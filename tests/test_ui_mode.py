@@ -9,7 +9,7 @@ from streamlit.testing.v1 import AppTest
 from scanpath_studio import session_keys as sk
 from scanpath_studio import tabs, ui_mode
 from scanpath_studio.code_snippet import SNIPPET_STATE_KEY
-from scanpath_studio.constants import _VIEW_CORPUS, _VIEW_DATA, _VIEW_SCANPATH
+from scanpath_studio.constants import _VIEW_CORPUS, _VIEW_SCANPATH, VIEW_DATA
 from scanpath_studio.figure_mode import Mode
 from tests.conftest import (
     APP_SCRIPT,
@@ -221,7 +221,7 @@ def _switch_style(at: AppTest) -> str:
     )
 
 
-@pytest.mark.parametrize("view", [_VIEW_SCANPATH, _VIEW_CORPUS, _VIEW_DATA])
+@pytest.mark.parametrize("view", [_VIEW_SCANPATH, _VIEW_CORPUS, VIEW_DATA])
 def test_switch_is_drawn_on_every_view_but_shown_on_scanpath(view):
     at = _boot(view)
     # Drawn on every run, so nothing above a view shifts with the view.

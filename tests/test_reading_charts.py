@@ -445,7 +445,7 @@ def test_private_link_fingerprint_keeps_value_types():
 
 def test_rejected_private_link_keeps_recovered_view_and_settings(tmp_path, monkeypatch):
     from scanpath_studio import persistence
-    from scanpath_studio.menu import _VIEW_DATA
+    from scanpath_studio.menu import VIEW_DATA
 
     monkeypatch.setenv("SCANPATH_STUDIO_PERSIST", "1")
     monkeypatch.setattr(
@@ -453,7 +453,7 @@ def test_rejected_private_link_keeps_recovered_view_and_settings(tmp_path, monke
     )
     w, f = example_import_tables()
     session = {
-        "main_nav": _VIEW_DATA,
+        "main_nav": VIEW_DATA,
         "tour_seen": True,
         "global_heatmap_colorscale": "Reds",
         "_datasets": {"Mine": {"words": w, "fixations": f}},
@@ -470,7 +470,7 @@ def test_rejected_private_link_keeps_recovered_view_and_settings(tmp_path, monke
     at.run()
     assert not at.exception
     assert any("different data" in notice.value for notice in at.warning)
-    assert at.session_state["main_nav"] == _VIEW_DATA
+    assert at.session_state["main_nav"] == VIEW_DATA
     assert at.session_state["global_heatmap_colorscale"] == "Reds"
 
 

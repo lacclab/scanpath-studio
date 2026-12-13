@@ -21,11 +21,11 @@ from typing import TYPE_CHECKING
 import streamlit as st
 
 from .constants import (
-    _VIEW_DATA,
     DEMO_CHOICE,
     EXAMPLE_CHOICE,
     EXAMPLE_NAME,
     SAMPLE_DATA_NAME,
+    VIEW_DATA,
 )
 from .icons import ICONS
 
@@ -99,10 +99,10 @@ def _open_all_datasets() -> None:
     filter left over from an earlier visit."""
     from . import app
 
-    st.session_state[app._DATASET_KIND_FILTER_KEY] = []
-    st.session_state[app._DATASET_SEARCH_KEY] = ""
-    app._show_dataset_library()
-    st.session_state["main_nav"] = _VIEW_DATA
+    st.session_state[app.DATASET_KIND_FILTER_KEY] = []
+    st.session_state[app.DATASET_SEARCH_KEY] = ""
+    app.show_dataset_library()
+    st.session_state["main_nav"] = VIEW_DATA
 
 
 def _open_dataset_library() -> None:
@@ -115,7 +115,7 @@ def _open_dataset_library() -> None:
         and app.public_datasets_enabled()
         and app.public_dataset_registry()
     ):
-        app._open_public_dataset_library()
+        app.open_public_dataset_library()
         return
     _open_all_datasets()
 
@@ -131,7 +131,7 @@ def _render_your_datasets(host: DeltaGenerator, tokens: list[str]) -> None:
     for index, token in enumerate(tokens[:YOUR_DATASETS_SHOWN]):
         drawn = bool((stored.get(token) or {}).get("authoring"))
         row.button(
-            app._dataset_display_name(token),
+            app.dataset_display_name(token),
             icon=ICONS["author" if drawn else "private"],
             key=f"open_recordings_yours_{index}",
             type="tertiary",
@@ -154,7 +154,7 @@ def render_open_recordings(host: DeltaGenerator) -> None:
     there are any, and then the bundled datasets and the Dataset library sit on
     quiet lines under them."""
     from . import app
-    from .wizard import _enter_add_data_wizard
+    from .wizard import enter_add_data_wizard
 
     with host.container(border=True, key="open_recordings_panel"):
         st.markdown(f"### {ICONS['upload']} Open your recordings")
@@ -176,7 +176,7 @@ def render_open_recordings(host: DeltaGenerator) -> None:
             icon=ICONS["upload"],
             key="open_recordings_import",
             type="primary",
-            on_click=_enter_add_data_wizard,
+            on_click=enter_add_data_wizard,
             help="Add your Fixations and Words (interest areas) tables, map "
             "their columns and set up the screen.",
         )
@@ -184,7 +184,7 @@ def render_open_recordings(host: DeltaGenerator) -> None:
             "Draw a scanpath",
             icon=ICONS["author"],
             key="open_recordings_draw",
-            on_click=app._enter_manual_dataset,
+            on_click=app.enter_manual_dataset,
             help="Write a text and place its fixations by hand.",
         )
         if yours := _your_datasets():

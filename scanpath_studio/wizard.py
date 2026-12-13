@@ -35,12 +35,12 @@ from .column_names import (
     stored_source_recipe,
 )
 from .constants import (
-    _VIEW_DATA,
     CITATION,
     DATA_RUN_SHEETS_KEY,
     DATASET_DESCRIPTIONS_KEY,
     DATASET_NAME_MAX_CHARS,
     DATASET_STIMULUS_IMAGES_KEY,
+    VIEW_DATA,
     WIZARD_FOOTER_DIVIDER_GAP,
     WORD_KEY,
     multipleye_format_enabled,
@@ -771,7 +771,7 @@ def rename_dataset(token: str, requested: str) -> str | None:
     name, and a dataset saved as "Example study" keeps it through an edit."""
     if token not in (st.session_state.get("_datasets") or {}):
         return None
-    current = app._dataset_display_name(token)
+    current = app.dataset_display_name(token)
     if requested.strip() == current:
         return None
     label = _safe_dataset_name(requested, exclude=token)
@@ -847,7 +847,7 @@ def _leave_prompt_dialog(destination: str) -> None:
         st.rerun(scope="app")
 
 
-def _enter_add_data_wizard() -> None:
+def enter_add_data_wizard() -> None:
     """Open the upload wizard (the "➕ Add data" button's ``on_click`` callback).
 
     Tracks the wizard in a *plain* ``_show_upload_wizard`` flag rather than
@@ -876,7 +876,7 @@ def _enter_add_data_wizard() -> None:
     # user there. Written as a *request* (`menu.render_nav` reconciles it on the
     # next run) rather than a `switch_to_view` — this is an `on_click` callback,
     # where Streamlit forbids `st.switch_page`.
-    st.session_state["main_nav"] = _VIEW_DATA
+    st.session_state["main_nav"] = VIEW_DATA
     _reset_wizard_widgets()
 
 
@@ -2143,7 +2143,7 @@ def _dataset_setup_config(name: str) -> dict[str, Any] | None:
     choices = choices if isinstance(choices, dict) else {}
     setup = entry.get("setup")
     return {
-        "data_source": app._dataset_display_name(name),
+        "data_source": app.dataset_display_name(name),
         # An older stored upload with no `source_recipe` gets one rebuilt
         # from its stored mapping (`column_names.stored_source_recipe`).
         "column_mapping": _mapping_keys_from_schemas(
@@ -2375,7 +2375,7 @@ def _copy_dataset_setup() -> None:
     config = _dataset_setup_config(name) if name else None
     if name and config is not None:
         _apply_setup_config(
-            config, source=app._dataset_display_name(name), kind="dataset"
+            config, source=app.dataset_display_name(name), kind="dataset"
         )
 
 
@@ -2472,7 +2472,7 @@ def _render_start_from(host) -> None:
         row.selectbox(
             "Dataset to copy from",
             uploads,
-            format_func=app._dataset_display_name,
+            format_func=app.dataset_display_name,
             key=_COPY_FROM_KEY,
             label_visibility="collapsed",
             width=260,
@@ -4981,7 +4981,7 @@ def _render_data_setup(active: bool) -> _UploadResult:
             help="Leave the wizard and go back to the dataset you were on.",
             width="content",
         ):
-            dialogs.arm(dialogs.LeaveSetup(_VIEW_DATA))
+            dialogs.arm(dialogs.LeaveSetup(VIEW_DATA))
         if isinstance(leave := dialogs.armed(), dialogs.LeaveSetup):
             _leave_prompt_dialog(leave.destination)
         # No progress chips: the parts are linear, so there is nothing to flip

@@ -34,7 +34,6 @@ from scanpath_studio.session_keys import (
 
 from .constants import (
     _VIEW_CORPUS,
-    _VIEW_DATA,
     _VIEW_SCANPATH,
     DATA_CURRENT,
     DATA_INSPECTION_KEY,
@@ -48,6 +47,7 @@ from .constants import (
     SUBTAB_ANNOTATIONS,
     SUBTAB_EXPORT,
     SUBTAB_SHARE,
+    VIEW_DATA,
     preprocessing_enabled,
 )
 from .icons import ICONS, spoken
@@ -219,28 +219,28 @@ TUTORIALS = (
                 "In **Data Management → Dataset library**, choose **Add dataset → Import files**. "
                 "Add a Fixations, Words or Raw gaze table, map its columns, and check the recording setup.",
                 ".st-key-data_page_add",
-                Surface(_VIEW_DATA, data_section=DATA_LIBRARY),
+                Surface(VIEW_DATA, data_section=DATA_LIBRARY),
             ),
             GuideStep(
                 "Check the column mapping",
                 "In **Current dataset**, open **Edit dataset → Data tables & column mapping**. Check that the participant, "
                 "trial, and coordinates match your source columns. Save changes if you correct a mapping.",
                 ".st-key-tutorial_column_mapping",
-                Surface(_VIEW_DATA, dataset_editor=True),
+                Surface(VIEW_DATA, dataset_editor=True),
             ),
             GuideStep(
                 "Check what loaded",
                 "In **Current dataset → Overview**, check the participant and trial counts. "
                 "Open **Tables** to inspect the records.",
                 ".st-key-tutorial_data_inspection",
-                Surface(_VIEW_DATA),
+                Surface(VIEW_DATA),
             ),
             GuideStep(
                 "Review preprocessing if needed",
                 "Under **Edit dataset → Preprocessing**, you can exclude or merge short fixations. "
                 "This is optional and is off by default.",
                 ".st-key-tutorial_preprocessing",
-                Surface(_VIEW_DATA, dataset_editor=True),
+                Surface(VIEW_DATA, dataset_editor=True),
                 gate=Gate.PREPROCESSING,
             ),
         ),
@@ -531,10 +531,10 @@ def _dismiss_invitation() -> None:
 
 
 def _use_own_data() -> None:
-    from .wizard import _enter_add_data_wizard
+    from .wizard import enter_add_data_wizard
 
     _dismiss_invitation()
-    _enter_add_data_wizard()
+    enter_add_data_wizard()
 
 
 # The floating card: a keyed st.container pinned bottom-right via its
@@ -1539,7 +1539,7 @@ def _arm_tour() -> None:
         original = {"main_nav": view}
         if view == _VIEW_CORPUS and CORPUS_SUBTAB in state:
             original.update(_corpus_location())
-        elif view == _VIEW_DATA:
+        elif view == VIEW_DATA:
             original.update(_data_location())
         state[GUIDE_RETURN_KEY] = original
     # This guide follows one reader's fixation markers, including when the
@@ -1795,7 +1795,7 @@ def _open_surface(surface: Surface) -> None:
         state[CORPUS_SUBTAB] = surface.corpus_subtab
     if surface.corpus_group_by is not None:
         state["corpus_group_by"] = surface.corpus_group_by
-    if surface.view == _VIEW_DATA:
+    if surface.view == VIEW_DATA:
         if surface.dataset_editor:
             state[DATASET_EDITOR_OPEN_KEY] = True
         elif surface.data_section == DATA_CURRENT or state.get(DATASET_EDITOR_OPEN_KEY):
@@ -1809,7 +1809,7 @@ def _open_surface(surface: Surface) -> None:
         state[DATA_WORKSPACE_REQUEST] = surface.data_section
 
 
-_KNOWN_VIEWS = (_VIEW_SCANPATH, _VIEW_CORPUS, _VIEW_DATA)
+_KNOWN_VIEWS = (_VIEW_SCANPATH, _VIEW_CORPUS, VIEW_DATA)
 
 
 def _surface_is_open(surface: Surface) -> bool:
@@ -1817,7 +1817,7 @@ def _surface_is_open(surface: Surface) -> bool:
 
     Each known view is compared as itself; only an unknown ``main_nav`` value
     counts as Scanpath. Folding the Data page into Scanpath would report a
-    ``view=_VIEW_DATA`` step "not open" *while the user stands on the Data
+    ``view=VIEW_DATA`` step "not open" *while the user stands on the Data
     page*, offering to open the panel they are looking at and withholding its
     spotlight.
     """
@@ -1827,7 +1827,7 @@ def _surface_is_open(surface: Surface) -> bool:
         current_view = _VIEW_SCANPATH
     if current_view != surface.view:
         return False
-    if surface.view == _VIEW_DATA and (
+    if surface.view == VIEW_DATA and (
         state.get(DATA_WORKSPACE_KEY, DATA_CURRENT) != surface.data_section
         or (
             surface.data_section == DATA_CURRENT
@@ -1839,7 +1839,7 @@ def _surface_is_open(surface: Surface) -> bool:
     # On the Data page, "which screen" is part of the answer — an
     # editor step is not open while the overview is showing, and vice versa.
     if (
-        surface.view == _VIEW_DATA
+        surface.view == VIEW_DATA
         and surface.data_section == DATA_CURRENT
         and bool(state.get(DATASET_EDITOR_OPEN_KEY)) != surface.dataset_editor
     ):

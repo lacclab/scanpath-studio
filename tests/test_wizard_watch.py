@@ -16,7 +16,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from scanpath_studio import wizard_watch
-from scanpath_studio.constants import _VIEW_DATA, _VIEW_SCANPATH
+from scanpath_studio.constants import _VIEW_SCANPATH, VIEW_DATA
 
 NODE = shutil.which("node")
 needs_node = pytest.mark.skipif(NODE is None, reason="needs node to run the script")
@@ -164,7 +164,7 @@ def _warnings(at: AppTest) -> list[str]:
 def _data_page_app() -> AppTest:
     at = AppTest.from_file(APP_SCRIPT)
     at.session_state["data_source_choice"] = SYNTHETIC_SOURCE
-    at.session_state["main_nav"] = _VIEW_DATA
+    at.session_state["main_nav"] = VIEW_DATA
     at.session_state["tour_seen"] = True
     return at
 

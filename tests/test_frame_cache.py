@@ -500,7 +500,7 @@ class TestEveryWayIntoTheStoreNamesItsTables:
 
         tables = _dataset()
         assert not any(data_module._known(tables[k]) for k in ("words", "fixations"))
-        wizard._enter_add_data_wizard()
+        wizard.enter_add_data_wizard()
         st.session_state["_wizard_finalize_payload"] = {
             "words": tables["words"],
             "fixations": tables["fixations"],

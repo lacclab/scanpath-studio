@@ -49,7 +49,6 @@ from scanpath_studio import (
 from scanpath_studio import metadata as md
 from scanpath_studio.constants import (
     _VIEW_CORPUS,
-    _VIEW_DATA,
     _VIEW_SCANPATH,
     DATA_INSPECTION_KEY,
     DATA_LIBRARY,
@@ -57,6 +56,7 @@ from scanpath_studio.constants import (
     DEMO_CHOICE,
     DOWNLOAD_DIR_ENV,
     EXAMPLE_CHOICE,
+    VIEW_DATA,
 )
 from scanpath_studio.controls import metadata_filter_key
 from scanpath_studio.session_keys import COMPARE_SOURCE_STATE_KEY, CORPUS_SUBTAB
@@ -222,7 +222,7 @@ VIEWS = {
         for name in (view.name for view in tabs._GROUP_VIEWS[1:])
     },
     **{
-        f"data · {name}": (_VIEW_DATA, {DATA_INSPECTION_KEY: name})
+        f"data · {name}": (VIEW_DATA, {DATA_INSPECTION_KEY: name})
         for name in ("Overview", "Tables", "Data checks", "Annotations")
     },
     # The example study: its own samples, its design's groups, and as B.
@@ -445,7 +445,7 @@ def test_a_rerun_in_an_installed_copy_does_no_work(view, installed, work):
 
 
 @pytest.mark.timeout(300)
-@pytest.mark.parametrize("view", [_VIEW_SCANPATH, _VIEW_CORPUS, _VIEW_DATA])
+@pytest.mark.parametrize("view", [_VIEW_SCANPATH, _VIEW_CORPUS, VIEW_DATA])
 def test_no_dataset_open_reads_nothing_and_a_rerun_does_no_work(
     view, work, monkeypatch
 ):
@@ -465,7 +465,7 @@ def test_no_dataset_open_reads_nothing_and_a_rerun_does_no_work(
         or name.startswith("build ")
     }
     # The Data page's Dataset library counts the hand-drawn samples it holds.
-    if view == _VIEW_DATA:
+    if view == VIEW_DATA:
         loaded.pop("trial_keys", None)
     assert not loaded, f"opening with no dataset loaded or drew: {loaded}"
     work.reset()

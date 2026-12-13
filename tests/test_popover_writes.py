@@ -23,9 +23,9 @@ from streamlit.testing.v1 import AppTest
 import scanpath_studio
 from scanpath_studio.constants import (
     _VIEW_CORPUS,
-    _VIEW_DATA,
     _VIEW_SCANPATH,
     DATA_INSPECTION_KEY,
+    VIEW_DATA,
 )
 from scanpath_studio.session_keys import CORPUS_SUBTAB
 from tests.conftest import APP_SCRIPT, pin_view
@@ -64,7 +64,7 @@ def _states() -> list[tuple[str, dict, str]]:
         )
     ]
     states += [
-        (_VIEW_DATA, {DATA_INSPECTION_KEY: name}, "full")
+        (VIEW_DATA, {DATA_INSPECTION_KEY: name}, "full")
         for name in ("Overview", "Tables", "Data checks", "Annotations")
     ]
     return states

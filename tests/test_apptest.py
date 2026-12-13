@@ -718,15 +718,15 @@ class TestDataInspectionTab:
         """
         from scanpath_studio.constants import (
             _VIEW_CORPUS,
-            _VIEW_DATA,
             _VIEW_SCANPATH,
+            VIEW_DATA,
         )
         from scanpath_studio.menu import _HELP_PAGES, _NAV_PAGES
 
         assert list(_NAV_PAGES) == [
             _VIEW_SCANPATH,
             _VIEW_CORPUS,
-            _VIEW_DATA,
+            VIEW_DATA,
         ]
         assert list(_HELP_PAGES) == [
             "help_tutorials",
@@ -1304,11 +1304,11 @@ class TestDatasetTable:
         import pandas as pd
 
         from scanpath_studio import api
-        from scanpath_studio.app import _DATASET_SEARCH_KEY
+        from scanpath_studio.app import DATASET_SEARCH_KEY
         from scanpath_studio.data import load_sample_data
 
         at = self._at()
-        assert at.text_input(key=editor_key(at, _DATASET_SEARCH_KEY))
+        assert at.text_input(key=editor_key(at, DATASET_SEARCH_KEY))
 
         words, fixations = api.load_scanpath_data(
             *load_sample_data(), names="canonical"
@@ -1326,13 +1326,11 @@ class TestDatasetTable:
         # Seeded before the run rather than typed between runs: AppTest drops a
         # value set on a widget inside a fragment (the table is one) before the
         # next run reads it — the browser keeps it, as it does every widget's.
-        at.session_state[_DATASET_SEARCH_KEY] = "study 3"
+        at.session_state[DATASET_SEARCH_KEY] = "study 3"
         pin_data_view(at, section="Dataset library")
         at.run(timeout=90)
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
-        assert [
-            t for t in at.text_input if t.key == editor_key(at, _DATASET_SEARCH_KEY)
-        ]
+        assert [t for t in at.text_input if t.key == editor_key(at, DATASET_SEARCH_KEY)]
         shown = {b.key for b in at.button if str(b.key).startswith("dataset_open_")}
         assert shown == {f"dataset_open_{self._slug('Study 3')}"}
 
@@ -1454,7 +1452,7 @@ class TestDatasetRename:
 
         assert set(_session["_datasets"]) == {self.NAME}
         assert _session["data_source_choice"] == self.NAME
-        assert wizard.app._dataset_display_name(self.NAME) == "Reading study 2026"
+        assert wizard.app.dataset_display_name(self.NAME) == "Reading study 2026"
 
     def test_a_taken_name_is_suffixed(self, _session):
         from scanpath_studio import wizard
@@ -1462,7 +1460,7 @@ class TestDatasetRename:
         self._store(_session, self.NAME, "Other corpus")
         assert wizard.rename_dataset(self.NAME, "Other corpus") == "Other corpus (2)"
 
-        assert wizard.app._dataset_display_name(self.NAME) == "Other corpus (2)"
+        assert wizard.app.dataset_display_name(self.NAME) == "Other corpus (2)"
         # Both datasets survive — a rename must never overwrite another entry's
         # frames, which is what an un-suffixed re-key would do.
         assert _session["_datasets"]["Other corpus"] == {"words": "Other corpus"}
@@ -1547,9 +1545,7 @@ class TestDatasetRename:
         wizard.rename_dataset(self.NAME, DEMO_CHOICE)
 
         assert DEMO_CHOICE not in _session["_datasets"]
-        assert (
-            wizard.app._dataset_display_name(self.NAME) == f"{DEMO_CHOICE} (uploaded)"
-        )
+        assert wizard.app.dataset_display_name(self.NAME) == f"{DEMO_CHOICE} (uploaded)"
 
     def test_every_built_in_source_label_is_reserved(self, _session):
         """Derived from the picker's own tokens and the corpus registry, not a
@@ -1647,8 +1643,8 @@ class TestDatasetRename:
         assert token != self.NAME
         _session["_datasets"][token] = {"words": "Another dataset"}
         assert dataset_share_id(_session, token) != original_id
-        assert wizard.app._dataset_display_name(token) == self.NAME
-        assert wizard.app._dataset_display_name(self.NAME) == "Pilot"
+        assert wizard.app.dataset_display_name(token) == self.NAME
+        assert wizard.app.dataset_display_name(self.NAME) == "Pilot"
 
     def test_saving_an_authored_draft_takes_its_annotations(self, _session):
         """The draft's annotations were made on the scanpath being
@@ -2117,7 +2113,7 @@ class TestUnmappedRawDataView:
                 yield from _errors_under(child, key, here)
 
         shown = list(_errors_under(at._tree, "data_overview"))
-        name = app._dataset_display_name(potec_key)
+        name = app.dataset_display_name(potec_key)
         assert any(name in e and message in e for e in shown), shown
 
         # The way back still works: the demo loads and the error is gone.
@@ -2602,9 +2598,9 @@ class TestSampleReading:
 
     @pytest.mark.parametrize("start", ["data", "corpus"])
     def test_replaying_a_sample_from_another_view_returns_to_that_view(self, start):
-        from scanpath_studio.constants import _VIEW_CORPUS, _VIEW_DATA, _VIEW_SCANPATH
+        from scanpath_studio.constants import _VIEW_CORPUS, _VIEW_SCANPATH, VIEW_DATA
 
-        view = _VIEW_DATA if start == "data" else _VIEW_CORPUS
+        view = VIEW_DATA if start == "data" else _VIEW_CORPUS
         at = _make_apptest()
         pin_view(at, view)
         at.run(timeout=45)
@@ -4645,7 +4641,7 @@ class TestOpenTrialFromCorpusTable:
         import pandas as pd
 
         from scanpath_studio.annotations import ANNOTATIONS_STATE_KEY
-        from scanpath_studio.constants import _VIEW_DATA
+        from scanpath_studio.constants import VIEW_DATA
         from scanpath_studio.synthetic import make_multipart_synthetic_data
         from scanpath_studio.url_state import PENDING_TRIAL_KEY
 
@@ -4672,7 +4668,7 @@ class TestOpenTrialFromCorpusTable:
             }
         }
         at.session_state["data_inspection_panel"] = "Annotations"
-        at.session_state["main_nav"] = _VIEW_DATA
+        at.session_state["main_nav"] = VIEW_DATA
         at.run()
         assert not at.exception, at.exception
         tables = [d.value for d in at.dataframe if "Note" in d.value.columns]

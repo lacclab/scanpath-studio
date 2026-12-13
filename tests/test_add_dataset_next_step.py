@@ -25,9 +25,9 @@ def data_page() -> AppTest:
 
 
 def test_the_data_page_offers_open_in_scanpath(data_page):
-    from scanpath_studio.menu import _VIEW_DATA, _VIEW_SCANPATH
+    from scanpath_studio.menu import _VIEW_SCANPATH, VIEW_DATA
 
-    assert data_page.session_state[NAV_KEY] == _VIEW_DATA
+    assert data_page.session_state[NAV_KEY] == VIEW_DATA
     button = data_page.button(key="data_open_in_scanpath")
     assert button.label == "Open in Scanpath View"
     assert "Sample data" in button.help

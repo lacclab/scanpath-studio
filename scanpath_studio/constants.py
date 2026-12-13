@@ -481,7 +481,7 @@ _VIEW_SCANPATH = "Scanpath Visualization"
 _VIEW_CORPUS = "Corpus Analysis"
 # The third top-level view — everything about the dataset *itself* (source,
 # location, column mapping, contents, recording setup, preprocessing).
-_VIEW_DATA = "Data"
+VIEW_DATA = "Data"
 
 #: The dataset table's remembered headline counts, `{token: {...}}`.
 #: A session-state key that also travels in the recovery cache's manifest, so it

@@ -32,10 +32,10 @@ from scanpath_studio import dialogs, ui_mode
 from scanpath_studio.build_info import build_info
 from scanpath_studio.constants import (
     _VIEW_CORPUS,
-    _VIEW_DATA,
     _VIEW_SCANPATH,
     DATA_WORKSPACE_LAST,
     DATA_WORKSPACE_REQUEST,
+    VIEW_DATA,
 )
 from scanpath_studio.icons import ICONS
 
@@ -49,7 +49,7 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
 _NAV_PAGES = {
     _VIEW_SCANPATH: ("Scanpath View", ICONS["view_scanpath"], "scanpath"),
     _VIEW_CORPUS: ("Corpus Analysis", ICONS["view_corpus"], "corpus-analysis"),
-    _VIEW_DATA: ("Data Management", ICONS["view_data"], "data"),
+    VIEW_DATA: ("Data Management", ICONS["view_data"], "data"),
 }
 
 #: The tooltip each view's nav entry shows on hover.
@@ -62,7 +62,7 @@ _NAV_HELP = {
         "Summarize the selected trials and their reading measures by text, "
         "participant and group."
     ),
-    _VIEW_DATA: (
+    VIEW_DATA: (
         "Add, open and edit datasets with their metadata and annotations, and "
         "find saved figures and sessions."
     ),
@@ -236,7 +236,7 @@ def render_nav() -> str:
     if chosen_action is not None:
         _arm_help_action(chosen_action)
         back = st.session_state.get(_MIRROR_KEY)
-        if back == _VIEW_DATA and DATA_WORKSPACE_LAST in st.session_state:
+        if back == VIEW_DATA and DATA_WORKSPACE_LAST in st.session_state:
             st.session_state.setdefault(
                 DATA_WORKSPACE_REQUEST, st.session_state[DATA_WORKSPACE_LAST]
             )

@@ -251,21 +251,21 @@ def _surface_open_probe_app():
     """
     import streamlit as st
 
-    from scanpath_studio.constants import _VIEW_CORPUS, _VIEW_DATA, _VIEW_SCANPATH
+    from scanpath_studio.constants import _VIEW_CORPUS, _VIEW_SCANPATH, VIEW_DATA
     from scanpath_studio.tour import TUTORIALS, Surface, _surface_is_open
 
     data_surface = next(
         s.surface
         for tutorial in TUTORIALS
         for s in tutorial.steps
-        if s.surface is not None and s.surface.view == _VIEW_DATA
+        if s.surface is not None and s.surface.view == VIEW_DATA
     )
     st.session_state["data_workspace"] = data_surface.data_section
     verdicts = []
-    for view in (_VIEW_DATA, _VIEW_CORPUS, _VIEW_SCANPATH):
+    for view in (VIEW_DATA, _VIEW_CORPUS, _VIEW_SCANPATH):
         st.session_state["main_nav"] = view
         verdicts.append(_surface_is_open(data_surface))
-    st.session_state["main_nav"] = _VIEW_DATA
+    st.session_state["main_nav"] = VIEW_DATA
     verdicts.append(_surface_is_open(Surface(_VIEW_SCANPATH)))
     st.markdown(",".join(str(v) for v in verdicts))
 
@@ -465,7 +465,7 @@ class TestUseCaseTutorials:
         """The surface check knows all three top-level views.
 
         Treating anything that is not Corpus Analysis as Scanpath would make a
-        ``view=_VIEW_DATA`` step report "not open" *while the user stands on
+        ``view=VIEW_DATA`` step report "not open" *while the user stands on
         the Data page* — the card would offer to open the panel already on
         screen, and withhold the spotlight that belongs on it.
         """
@@ -576,10 +576,10 @@ class TestUseCaseTutorials:
         self, section, panel, editing, guide
     ):
         from scanpath_studio.constants import (
-            _VIEW_DATA,
             DATA_INSPECTION_KEY,
             DATA_WORKSPACE_KEY,
             DATASET_EDITOR_OPEN_KEY,
+            VIEW_DATA,
         )
         from scanpath_studio.tabs import EDITOR_NAME_FIELD_KEY
         from tests.conftest import APP_SCRIPT, editor_key, pin_data_view
@@ -604,7 +604,7 @@ class TestUseCaseTutorials:
             key="tour_sp_close" if guide == "welcome" else "tutorial_exit"
         ).click().run()
         assert not at.exception, at.exception
-        assert at.session_state["main_nav"] == _VIEW_DATA
+        assert at.session_state["main_nav"] == VIEW_DATA
         assert at.session_state[DATA_WORKSPACE_KEY] == section
         assert at.session_state[DATA_INSPECTION_KEY] == panel
         assert at.session_state[DATASET_EDITOR_OPEN_KEY] is editing

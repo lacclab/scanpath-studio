@@ -95,7 +95,6 @@ from scanpath_studio.column_names import (
 from scanpath_studio.column_names import active as active_names
 from scanpath_studio.constants import (
     _VIEW_CORPUS,
-    _VIEW_DATA,
     _VIEW_SCANPATH,
     AUTHOR_CHOICE,
     BUILTIN_SHOWN_NAMES,
@@ -147,6 +146,7 @@ from scanpath_studio.constants import (
     TRIAL_IDENTITY_FULL_KEY,
     UPLOAD_CHOICE,
     UPLOAD_FILE_TYPES,
+    VIEW_DATA,
     WIZARD_FOOTER_DIVIDER_GAP,
     WIZARD_STAY_KEY,
     data_checks_enabled,
@@ -1047,7 +1047,7 @@ def render_cache_recovery_notice(host, app_url: str, *, key: str) -> bool:
     )
     for index, (name, reason) in enumerate(sorted(failed.items())):
         row = box.container(horizontal=True, vertical_alignment="center")
-        row.markdown(f"**{md_literal(_dataset_display_name(name))}**: {reason}")
+        row.markdown(f"**{md_literal(dataset_display_name(name))}**: {reason}")
         row.button(
             "Retry",
             icon=ICONS["refresh"],
@@ -1211,7 +1211,7 @@ def _delete_download_dialog(choice: str) -> None:
     )
 
 
-def _show_dataset_library() -> None:
+def show_dataset_library() -> None:
     """Open the Dataset library, which checks every corpus' files once as it
     opens: files deleted outside the app, or fetched by another tab, show."""
     _forget_files_present()
@@ -1225,14 +1225,14 @@ def _on_data_workspace_change() -> None:
         _forget_files_present()
 
 
-def _open_public_dataset_library() -> None:
+def open_public_dataset_library() -> None:
     """+ → **Open a public dataset**: the Dataset library, showing the public
     datasets only, wherever the menu was opened."""
     _forget_files_present()
-    st.session_state[_DATASET_KIND_FILTER_KEY] = [_DATASET_KIND_LABELS["🌐"]]
-    st.session_state[_DATASET_SEARCH_KEY] = ""
+    st.session_state[DATASET_KIND_FILTER_KEY] = [_DATASET_KIND_LABELS["🌐"]]
+    st.session_state[DATASET_SEARCH_KEY] = ""
     st.session_state[DATA_WORKSPACE_REQUEST] = DATA_LIBRARY
-    st.session_state["main_nav"] = _VIEW_DATA
+    st.session_state["main_nav"] = VIEW_DATA
 
 
 def _public_dataset_button(key: str) -> None:
@@ -1244,7 +1244,7 @@ def _public_dataset_button(key: str) -> None:
         icon=ICONS["public"],
         key=key,
         help="Browse the public eye-tracking corpora in the Dataset library.",
-        on_click=_open_public_dataset_library,
+        on_click=open_public_dataset_library,
         width="stretch",
     )
     # The list is short and growing: say so, so the entry doesn't read as a
@@ -1280,7 +1280,7 @@ def _render_downloads(host) -> None:
     host.button(
         "Browse dataset library",
         key="storage_browse_library",
-        on_click=_show_dataset_library,
+        on_click=show_dataset_library,
     )
     _render_download_folder_section(host)
 
@@ -3429,7 +3429,7 @@ def _offer_sample_data() -> None:
     # A machine-local path, shown only where local folders are the user's own.
     root = str(sample_store.download_folder()) if local_filesystem_enabled() else None
     _note_dataset_unavailable(
-        label=_dataset_display_name(DEMO_CHOICE),
+        label=dataset_display_name(DEMO_CHOICE),
         reason="the sample data hasn't been downloaded yet.",
         action="Download it once; later loads read it from this computer",
         root=root,
@@ -3480,7 +3480,7 @@ def sample_data_download_button(host: DeltaGenerator, *, key: str) -> None:
                     slot,
                     _download_sample_data,
                     "",
-                    label=_dataset_display_name(DEMO_CHOICE),
+                    label=dataset_display_name(DEMO_CHOICE),
                     key=key,
                 ),
                 offline=_sample_data_offline_hint(named_above=False),
@@ -5003,7 +5003,7 @@ def resolve_data_source() -> str:
 
     # The upload wizard is tracked by a plain flag, not by parking UPLOAD_CHOICE
     # in the radio key (which Streamlit would garbage-collect mid-wizard — see
-    # _enter_add_data_wizard). ``data_source_choice == UPLOAD_CHOICE`` is
+    # enter_add_data_wizard). ``data_source_choice == UPLOAD_CHOICE`` is
     # honoured too, so AppTests and `?source=upload` deep links can open the
     # wizard directly. While it's open the wizard owns the page.
     if (
@@ -5444,7 +5444,7 @@ def _save_authored_dataset(
     st.session_state["setup_complete"] = True
 
 
-def _enter_manual_dataset() -> None:
+def enter_manual_dataset() -> None:
     """Open (or resume) the manual editor through the ordinary source switch."""
     _remember_authoring_return()
     hidden = list(st.session_state.get(HIDDEN_DATASETS_KEY) or [])
@@ -5515,7 +5515,7 @@ def render_data_source_picker(host=None) -> None:
     the Data Management page on the dataset's tables. Creation goes
     through the manual editor or the file wizard.
     """
-    from scanpath_studio.wizard import _enter_add_data_wizard
+    from scanpath_studio.wizard import enter_add_data_wizard
 
     entries = list(st.session_state.get("_data_source_entries") or [])
     if not entries:
@@ -5535,11 +5535,11 @@ def render_data_source_picker(host=None) -> None:
             # — the entry's `short`. Anything that tells the user to "select X"
             # reads it too, so the two cannot drift. The snapshot is passed in
             # for the reason above.
-            name = _dataset_display_name(token, registry)
+            name = dataset_display_name(token, registry)
         elif token in uploaded:
-            name = f"{_dataset_display_name(token, registry)} (yours)"
+            name = f"{dataset_display_name(token, registry)} (yours)"
         else:
-            name = _dataset_display_name(token, registry)
+            name = dataset_display_name(token, registry)
         return f"{tag} {name}".strip()
 
     # Keyed wrapper → stable `.st-key-…` selector for the spotlight tour.
@@ -5591,7 +5591,7 @@ def render_data_source_picker(host=None) -> None:
             icon=ICONS["author"],
             key="add_manual_dataset_btn",
             help="Write a text and place its fixations, or resume your manual scanpath.",
-            on_click=_enter_manual_dataset,
+            on_click=enter_manual_dataset,
             width="stretch",
         )
         st.button(
@@ -5599,7 +5599,7 @@ def render_data_source_picker(host=None) -> None:
             icon=ICONS["upload"],
             key="import_dataset_btn",
             help="Add your Fixations and Words (interest areas) tables.",
-            on_click=_enter_add_data_wizard,
+            on_click=enter_add_data_wizard,
             width="stretch",
         )
         _public_dataset_button("open_public_dataset_btn")
@@ -5649,7 +5649,7 @@ DATA_SOURCE_STATUS_KEY = "_data_source_status"
 FILES_PRESENT_KEY = "_sps_public_files_present"
 
 
-def _dataset_display_name(token: str, registry: dict[str, Any] | None = None) -> str:
+def dataset_display_name(token: str, registry: dict[str, Any] | None = None) -> str:
     """User-facing dataset name without changing the source's stable token."""
     alias = (st.session_state.get(DATASET_ALIASES_KEY) or {}).get(token)
     if alias:
@@ -5907,7 +5907,7 @@ def _delete_confirmation_dialog(
             else " and column mapping"
         )
         st.warning(
-            f"Remove **{md_literal(_dataset_display_name(token))}**? Its tables{taken} are "
+            f"Remove **{md_literal(dataset_display_name(token))}**? Its tables{taken} are "
             "deleted from the app and from what is saved on this computer. This "
             "can't be undone."
         )
@@ -5918,7 +5918,7 @@ def _delete_confirmation_dialog(
             )
     else:
         st.caption(
-            f"Remove **{md_literal(_dataset_display_name(token))}** from the dataset "
+            f"Remove **{md_literal(dataset_display_name(token))}** from the dataset "
             "list for "
             "this session? Its data files are not deleted."
         )
@@ -5933,7 +5933,7 @@ def _delete_confirmation_dialog(
     ):
         dialogs.close()
         if owned:
-            # Local import, like `_enter_add_data_wizard` above: `wizard`
+            # Local import, like `enter_add_data_wizard` above: `wizard`
             # imports `app` back, so it cannot be imported at module load.
             from scanpath_studio.wizard import _remove_dataset
 
@@ -5959,10 +5959,10 @@ def _delete_confirmation_dialog(
 def _unique_dataset_alias(requested: str, token: str, tokens: list[str]) -> str:
     """A non-empty display name that does not duplicate another table row."""
     base = requested.strip()[:DATASET_NAME_MAX_CHARS].rstrip()
-    base = base or _dataset_display_name(token)
+    base = base or dataset_display_name(token)
     return unique_name(
         base,
-        (_dataset_display_name(other) for other in tokens if other != token),
+        (dataset_display_name(other) for other in tokens if other != token),
         max_chars=DATASET_NAME_MAX_CHARS,
     )
 
@@ -6395,7 +6395,7 @@ def _annotation_trial_labels(combos: pd.DataFrame | None) -> dict[str, str] | No
 def render_dataset_inspection_head(token: str) -> None:
     """Identify the selected dataset and keep its actions with its name."""
     registry = public_dataset_registry()
-    name = dataset_table.short_name(_dataset_display_name(token, registry))
+    name = dataset_table.short_name(dataset_display_name(token, registry))
     with st.container(border=True, key="data_identity"):
         row = st.container(horizontal=True, vertical_alignment="center")
         row.subheader(md_literal(name), anchor=False, width="stretch")
@@ -6470,7 +6470,7 @@ def _render_current_dataset(
                 _annotation_trials(combos_all),
                 open_trials=_annotation_trials(combos),
                 trial_labels=_annotation_trial_labels(combos_all),
-                dataset_name=_dataset_display_name(_annotations_dataset(token)),
+                dataset_name=dataset_display_name(_annotations_dataset(token)),
             )
         else:
             scope = data_scope_text(combos, combos_all, words_all, fixations_all)
@@ -6501,7 +6501,7 @@ def _builtin_name_draft(token: str) -> str | None:
     if EDITOR_NAME_FIELD_KEY not in st.session_state:
         return None
     requested = str(st.session_state.get(EDITOR_NAME_FIELD_KEY) or "").strip()
-    if not requested or requested == _dataset_display_name(token):
+    if not requested or requested == dataset_display_name(token):
         return None
     return requested
 
@@ -6539,7 +6539,7 @@ def render_name_field(host, token: str) -> None:
     Applied by ✅ Save changes with the rest of the edit, and an unsaved change
     until then. The editor stores the label under the dataset’s immutable key.
     """
-    st.session_state.setdefault(EDITOR_NAME_FIELD_KEY, _dataset_display_name(token))
+    st.session_state.setdefault(EDITOR_NAME_FIELD_KEY, dataset_display_name(token))
     help_text = (
         "Shown in the list of datasets and the dataset picker. Saved with "
         f"**{ICONS['confirm']} Save changes**."
@@ -6602,7 +6602,7 @@ def _show_loaded_dialog(
                 _trial_identity_alert_dialog("edit", warning)
         case dialogs.DatasetAdded(token=token):
             message = dataset_added_message(
-                _dataset_display_name(token), words, fixations
+                dataset_display_name(token), words, fixations
             )
             if warning:
                 _trial_identity_alert_dialog("add", warning)
@@ -6692,9 +6692,9 @@ def _dataset_added_dialog(message: str) -> None:
         width="stretch",
         help="Open Import files again for the next dataset.",
     ):
-        from scanpath_studio.wizard import _enter_add_data_wizard
+        from scanpath_studio.wizard import enter_add_data_wizard
 
-        _enter_add_data_wizard()
+        enter_add_data_wizard()
         st.rerun(scope="app")
     st.caption(
         f"Close this to stay on {ICONS['view_data']} Data Management. "
@@ -7038,7 +7038,7 @@ def _render_dataset_editor_bar(host, data_choice: str) -> None:
     because a table uploaded here to fill a missing half is pending until
     ✅ Save changes runs and leaving would drop it in silence.
     """
-    name = _dataset_display_name(
+    name = dataset_display_name(
         str(st.session_state.get("data_source_choice") or data_choice)
     )
     bar = host.container(key="dataset_editor_bar")
@@ -7075,8 +7075,8 @@ DATASET_TABLE_ROWS_KEY = "_dataset_table_rows_current"
 #: ``(column, descending)`` or absent (the list's own order). Plain state, not a
 #: widget: it is written by the header buttons' callbacks.
 _DATASET_TABLE_SORT_KEY = "_dataset_table_sort"
-_DATASET_SEARCH_KEY = "dataset_table_search"
-_DATASET_KIND_FILTER_KEY = "dataset_table_kinds"
+DATASET_SEARCH_KEY = "dataset_table_search"
+DATASET_KIND_FILTER_KEY = "dataset_table_kinds"
 _DATASET_SORTABLE = ("Kind", "Dataset", *DATASET_COUNT_FIELDS, "Status")
 #: Cell widths, in px, shared by the header and every row so the columns line
 #: up. The name takes whatever is left (`width="stretch"`, with a CSS minimum).
@@ -7180,7 +7180,7 @@ def _dataset_table_rows(
         rows.append(
             DatasetRow(
                 token=token,
-                name=_dataset_display_name(token, registry),
+                name=dataset_display_name(token, registry),
                 kind=kind,
                 language=str(about.get("language") or ""),
                 source=row_counts.source,
@@ -7259,7 +7259,7 @@ def _corpus_row(
     search_names = dict.fromkeys(
         name
         for m in members
-        for name in (labels.get(m, ""), _dataset_display_name(m))
+        for name in (labels.get(m, ""), dataset_display_name(m))
         if name
     )
     return DatasetRow(
@@ -7424,7 +7424,7 @@ def _unreachable_dataset_dialog(token: str) -> None:
     corpus = _library_corpus(token)
     members = corpus.members if corpus is not None else (token,)
     name = md_literal(
-        corpus.short if corpus is not None else _dataset_display_name(token)
+        corpus.short if corpus is not None else dataset_display_name(token)
     )
     registry = public_dataset_registry()
     if all((registry.get(m) or {}).get("downloadable") for m in members):
@@ -7485,7 +7485,7 @@ def _choose_variant_dialog(choice: dialogs.ChooseVariant) -> None:
             vertical_alignment="center",
         )
         clicked = line.button(
-            md_literal(_dataset_display_name(member)),
+            md_literal(dataset_display_name(member)),
             key=f"variant_open_{_dataset_row_slug(member)}",
             width="stretch",
             help=str((about.get(member) or {}).get("description") or ""),
@@ -7612,7 +7612,7 @@ def _render_dataset_table_tools(box, rows: list[DatasetRow]) -> list[DatasetRow]
     query = edit_model(
         tools.text_input,
         "Search datasets",
-        key=_DATASET_SEARCH_KEY,
+        key=DATASET_SEARCH_KEY,
         placeholder="Search by name",
         icon=ICONS["search"],
         label_visibility="collapsed",
@@ -7629,7 +7629,7 @@ def _render_dataset_table_tools(box, rows: list[DatasetRow]) -> list[DatasetRow]
             options=kinds,
             vocabulary=tuple(kinds),
             selection_mode="multi",
-            key=_DATASET_KIND_FILTER_KEY,
+            key=DATASET_KIND_FILTER_KEY,
             label_visibility="collapsed",
         )
         if len(kinds) > 1
@@ -9051,7 +9051,7 @@ def _render_authoring_source() -> tuple[pd.DataFrame, pd.DataFrame]:
         st.session_state.pop("_author_upload_error", None)
         st.session_state["_author_editor_source"] = source
     named = bool(_stored_authoring(source))
-    display_name = _dataset_display_name(source)
+    display_name = dataset_display_name(source)
     header = st.container(horizontal=True, vertical_alignment="center")
     title = "Draw a scanpath"
     if named or source in MANUAL_SAMPLE_CHOICES:
@@ -9616,7 +9616,7 @@ def _dataset_cancel(token: str, task_key: tuple[Any, ...]) -> loading.Cancel | N
         return loading.Cancel(
             "Cancel",
             _cancel_dataset_load,
-            args=(task_key, token, _dataset_display_name(token), NO_DATASET_CHOICE),
+            args=(task_key, token, dataset_display_name(token), NO_DATASET_CHOICE),
         )
     back = last or DEMO_CHOICE
     if back == token:
@@ -9627,9 +9627,9 @@ def _dataset_cancel(token: str, task_key: tuple[Any, ...]) -> loading.Cancel | N
             return None
         back = DEMO_CHOICE
     return loading.Cancel(
-        f"Back to {md_literal(_dataset_display_name(back))}",
+        f"Back to {md_literal(dataset_display_name(back))}",
         _cancel_dataset_load,
-        args=(task_key, token, _dataset_display_name(token), back),
+        args=(task_key, token, dataset_display_name(token), back),
     )
 
 
@@ -9733,7 +9733,7 @@ def _render_backup_reminder(host, active_view: str) -> None:
         f"[How to keep copies of your work ↗]({BACKUP_GUIDE_URL})"
     )
     row = box.container(horizontal=True, gap="small")
-    if active_view != _VIEW_DATA:
+    if active_view != VIEW_DATA:
         row.button(
             "Go to Data Management",
             key="sps_backup_reminder_go",
@@ -9834,7 +9834,7 @@ def _open_dataset_card(
     # just added is always a load: the wizard, not a dataset, was on screen.
     updating = not finalizing and st.session_state.get(LAST_LOADED_SOURCE_KEY) == token
     return page.open_card(
-        title=f"{'Updating' if updating else 'Loading'} {_dataset_display_name(token)}",
+        title=f"{'Updating' if updating else 'Loading'} {dataset_display_name(token)}",
         steps=steps,
         cancel=_dataset_cancel(token, task_key),
         task_key=task_key,
@@ -10008,7 +10008,7 @@ def _open_upload_link() -> None:
     """``?source=upload`` opens the import screen, once per session."""
     if "_show_upload_wizard" not in st.session_state:
         st.session_state["_show_upload_wizard"] = True
-        st.session_state["main_nav"] = _VIEW_DATA
+        st.session_state["main_nav"] = VIEW_DATA
         # Keep a direct import link from showing the sample invitation
         # when the viewer later opens Scanpath.
         st.session_state["tour_seen"] = True
@@ -10024,7 +10024,7 @@ def _open_private_link(private_choice: str, page_notices: DeltaGenerator) -> Non
         st.session_state.get("_pending_source_choice"),
         st.session_state.get("data_source_choice"),
     ):
-        name = md_literal(_dataset_display_name(private_choice))
+        name = md_literal(dataset_display_name(private_choice))
         match = (
             f"This link opened **{name}** without checking the recording tables."
             if st.query_params.get(PARAM_DATASET_ID)
@@ -10095,7 +10095,7 @@ def _render_corpus_view(view: _ViewInputs) -> None:
     recipe_context = {
         **pool,
         "dataset": {
-            "name": _dataset_display_name(source_token),
+            "name": dataset_display_name(source_token),
             "source": source_token,
         },
     }
@@ -10606,17 +10606,15 @@ def _run_app() -> None:
     # `active_view=`, so everything drawn after it agrees on the view.
     if st.session_state.get("_show_upload_wizard"):
         if (
-            active_view != _VIEW_DATA
+            active_view != VIEW_DATA
             and st.session_state.get(WIZARD_STAY_KEY) != active_view
         ):
             dialogs.arm(dialogs.LeaveSetup(active_view))
         else:
             dialogs.close(dialogs.LeaveSetup)
-        active_view = _VIEW_DATA
+        active_view = VIEW_DATA
     # A reconnect that landed on a new session lost the wizard's uploads.
-    wizard_watch.render_lost_notice(
-        page_notices, on_data_view=active_view == _VIEW_DATA
-    )
+    wizard_watch.render_lost_notice(page_notices, on_data_view=active_view == VIEW_DATA)
 
     notices = render_top_menu(active_view=active_view)
     _render_cancelled_load_notice(notices)
@@ -10682,7 +10680,7 @@ def _run_app() -> None:
     # conditional notices below (`view_notices`) so the view's own blocks after
     # them keep their place whether or not a notice draws this run.
     view_notices_slot = view_area.container()
-    if active_view == _VIEW_DATA:
+    if active_view == VIEW_DATA:
         # The Data page draws outside the area, so on that view it only
         # ever holds what the previous view left there — until this run ends,
         # the old page, above the new one. This marker hides it (styles.py) for
@@ -10715,7 +10713,7 @@ def _run_app() -> None:
     # The source controls feed the loader even off the Data page. Reserve
     # their editor slots on every run. The workspace navigation itself is
     # only mounted on the Data page, and the import wizard takes its place.
-    data_view = active_view == _VIEW_DATA
+    data_view = active_view == VIEW_DATA
     setup_page = st.container(
         key=DATA_PAGE_KEY if data_view else DATA_PAGE_OFFSCREEN_KEY
     )
@@ -10863,7 +10861,7 @@ def _run_app() -> None:
     # Data source selection. Only the *resolution* happens here (it must
     # precede the load); the picker itself renders in the Scanpath and Corpus
     # views.
-    from scanpath_studio.wizard import _enter_add_data_wizard
+    from scanpath_studio.wizard import enter_add_data_wizard
 
     data_choice = resolve_data_source()
     # The metadata tables belong to a dataset. Swap the selected one's
@@ -10921,7 +10919,7 @@ def _run_app() -> None:
                 "Draw a scanpath",
                 icon=ICONS["author"],
                 key="create_manual_scanpath_btn",
-                on_click=_enter_manual_dataset,
+                on_click=enter_manual_dataset,
                 help="Write a text and place its fixations by hand. Saved "
                 "scanpaths join the list of datasets.",
                 width="stretch",
@@ -10930,7 +10928,7 @@ def _run_app() -> None:
                 "Import files",
                 icon=ICONS["upload"],
                 key="add_data_btn",
-                on_click=_enter_add_data_wizard,
+                on_click=enter_add_data_wizard,
                 help="Add your Fixations and Words (interest areas) tables.",
                 width="stretch",
             )
@@ -11030,14 +11028,14 @@ def _run_app() -> None:
         builtin_saved = st.session_state.pop(BUILTIN_MAPPING_SAVED_KEY, None)
         if builtin_saved is not None:
             data_notices_slot.success(
-                f"**{md_literal(_dataset_display_name(str(builtin_saved)))}** "
+                f"**{md_literal(dataset_display_name(str(builtin_saved)))}** "
                 "updated. "
                 "Your changes are saved.",
                 icon=ICONS["success"],
             )
         if saved:
             data_notices_slot.success(
-                f"**{md_literal(_dataset_display_name(str(saved)))}** updated. "
+                f"**{md_literal(dataset_display_name(str(saved)))}** updated. "
                 "The mapping, "
                 "recording setup and any table you added are saved.",
                 icon=ICONS["success"],
@@ -11120,7 +11118,7 @@ def _run_app() -> None:
         # The add-dataset wizard is the **Data page's add-a-dataset mode** —
         # adding a dataset *is* setup. It owns the page while active: there is
         # nothing for the other views to draw until it finishes, so `main`
-        # returns here. `_enter_add_data_wizard` requests the Data view when
+        # returns here. `enter_add_data_wizard` requests the Data view when
         # the ➕ button is clicked, so the user is already here.
         wizard_active = not st.session_state.get("setup_complete", False)
         with setup_wizard_slot:
@@ -11214,7 +11212,7 @@ def _run_app() -> None:
         if workspace_open and current_page.open and not editing:
             with setup_body_slot:
                 _render_dataset_load_failure(
-                    _dataset_display_name(_dataset_owner), mapping_problems
+                    dataset_display_name(_dataset_owner), mapping_problems
                 )
         # The mapping panels on ✏️ Edit dataset are a draft until ✅ Save
         # changes, and the dataset keeps the mapping that cannot load — so the
@@ -11751,7 +11749,7 @@ def _run_app() -> None:
                 filtered=trials_filtered,
                 stand_in_for=(
                     md_literal(
-                        _dataset_display_name(
+                        dataset_display_name(
                             str(
                                 st.session_state.get("data_source_choice")
                                 or data_choice

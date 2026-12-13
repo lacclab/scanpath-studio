@@ -12,7 +12,6 @@ from streamlit.testing.v1 import AppTest
 from scanpath_studio import api, app, dialogs, persistence
 from scanpath_studio.constants import (
     _VIEW_CORPUS,
-    _VIEW_DATA,
     _VIEW_SCANPATH,
     AUTHOR_CHOICE,
     DATA_LIBRARY,
@@ -20,6 +19,7 @@ from scanpath_studio.constants import (
     DEMO_CHOICE,
     EXAMPLE_CHOICE,
     NO_DATASET_CHOICE,
+    VIEW_DATA,
 )
 from scanpath_studio.empty_start import OPEN_EMPTY_ENV, YOUR_DATASETS_SHOWN, opens_empty
 from tests.conftest import APP_SCRIPT, pin_data_view, pin_view
@@ -202,7 +202,7 @@ class TestThePanelsWaysOut:
         at.button(key="open_recordings_import").click()
         _run(at)
         assert at.session_state["_show_upload_wizard"] is True
-        assert at.session_state["main_nav"] == _VIEW_DATA
+        assert at.session_state["main_nav"] == VIEW_DATA
         assert at.session_state["_prev_source"] == NO_DATASET_CHOICE
         at.button(key="cancel_add_data").click()
         _run(at)
@@ -234,7 +234,7 @@ class TestThePanelsWaysOut:
         at = _fresh()
         at.button(key="open_recordings_library").click()
         _run(at)
-        assert at.session_state["main_nav"] == _VIEW_DATA
+        assert at.session_state["main_nav"] == VIEW_DATA
         assert at.session_state[DATA_WORKSPACE_KEY] == DATA_LIBRARY
 
     def test_a_selection_that_is_gone_closes_rather_than_opening_an_example(
@@ -269,13 +269,13 @@ class TestYourDatasets:
         at = _with_datasets(*names)
         shown = {k for k in _keys(at) if k.startswith("open_recordings_yours_")}
         assert len(shown) == YOUR_DATASETS_SHOWN
-        at.session_state[app._DATASET_SEARCH_KEY] = "left over"
+        at.session_state[app.DATASET_SEARCH_KEY] = "left over"
         at.button(key="open_recordings_all_datasets").click()
         _run(at)
-        assert at.session_state["main_nav"] == _VIEW_DATA
+        assert at.session_state["main_nav"] == VIEW_DATA
         assert at.session_state[DATA_WORKSPACE_KEY] == DATA_LIBRARY
-        assert at.session_state[app._DATASET_SEARCH_KEY] == ""
-        assert not at.session_state[app._DATASET_KIND_FILTER_KEY]
+        assert at.session_state[app.DATASET_SEARCH_KEY] == ""
+        assert not at.session_state[app.DATASET_KIND_FILTER_KEY]
 
     def test_without_any_there_is_no_line_for_them(self, forced):
         at = _fresh()
@@ -289,7 +289,7 @@ class TestYourDatasets:
         at.button(key="open_recordings_library").click()
         _run(at)
         assert at.session_state[DATA_WORKSPACE_KEY] == DATA_LIBRARY
-        assert not at.session_state[app._DATASET_KIND_FILTER_KEY]
+        assert not at.session_state[app.DATASET_KIND_FILTER_KEY]
 
 
 class TestWhereTheFilesGo:

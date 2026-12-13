@@ -850,3 +850,10 @@ def rename_legacy_keys(values: Mapping[str, Any]) -> dict[str, Any]:
             for new in new_keys:
                 out.setdefault(new, value)
     return out
+
+
+#: The plot settings the empty Scanpath view seeded, by key, with the value it
+#: seeded (`tabs.render_scanpath_view_without_data`); the first run with a
+#: dataset seeds those still unchanged afresh. Saved with the session, as the
+#: settings are: a relaunch while still empty restores both.
+EMPTY_VIEW_SEEDED_KEY = "_empty_view_seeded"

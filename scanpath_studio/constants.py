@@ -10,7 +10,8 @@ Figure defaults and palettes are in `figure_style`, the icon vocabulary in
 from __future__ import annotations
 
 import os
-from typing import TYPE_CHECKING
+from collections.abc import Callable, Iterable
+from typing import TYPE_CHECKING, TypeVar
 
 from .build_info import DOCS_ROOT
 from .icons import ICONS
@@ -348,7 +349,29 @@ MANUAL_SAMPLE_CHOICES = {
     HEBREW_SAMPLE_CHOICE: "Hand-drawn sample (Hebrew)",
 }
 DEMO_CHOICE = "Bundled demo"
+#: The generated example study (`example_study`): the stable token that links,
+#: annotations and saved settings key it on, and the name the dataset list
+#: shows.
+EXAMPLE_CHOICE = "builtin:example_study"
+EXAMPLE_NAME = "Example study"
+#: The name the app, the CLI and the API show for `DEMO_CHOICE`. The token
+#: itself keys annotation stores, saved sessions and ``?source=demo`` links, so
+#: only the shown name is this one.
+SAMPLE_DATA_NAME = "Sample data"
+#: Each built-in source the dataset list shows under a name other than its
+#: token → that name.
+BUILTIN_SHOWN_NAMES = {
+    **MANUAL_SAMPLE_CHOICES,
+    DEMO_CHOICE: SAMPLE_DATA_NAME,
+    EXAMPLE_CHOICE: EXAMPLE_NAME,
+}
 SYNTHETIC_CHOICE = "Synthetic test trial"
+#: The app's own made-up datasets: nothing in them was recorded, so their
+#: figures carry the Illustration label's "synthetic data" reason. Matched by
+#: token, so a user's dataset whose name merely says "synthetic" is not one.
+GENERATED_SOURCES = frozenset(
+    {SYNTHETIC_CHOICE, EXAMPLE_CHOICE, AUTHOR_CHOICE, *MANUAL_SAMPLE_CHOICES}
+)
 PUBLIC_DATASETS_CHOICE = "Public datasets"
 POTEC_CHOICE = "PoTeC — Potsdam Textbook Corpus"
 POTEC_DEFAULT_DIR = "data/PoTeC"
@@ -395,9 +418,8 @@ RESERVED_SOURCE_NAMES = frozenset(
     {
         UPLOAD_CHOICE,
         AUTHOR_CHOICE,
-        *MANUAL_SAMPLE_CHOICES,
-        *MANUAL_SAMPLE_CHOICES.values(),
-        DEMO_CHOICE,
+        *BUILTIN_SHOWN_NAMES,
+        *BUILTIN_SHOWN_NAMES.values(),
         SYNTHETIC_CHOICE,
         PUBLIC_DATASETS_CHOICE,
         POTEC_CHOICE,
@@ -405,6 +427,43 @@ RESERVED_SOURCE_NAMES = frozenset(
         *ONESTOP_REGIME_CHOICES.values(),
     }
 )
+
+
+_Name = TypeVar("_Name")
+
+
+def builtin_token(name: _Name, own: Callable[[], Iterable[str]]) -> _Name | str:
+    """The token of the built-in source a dataset name read from a file names,
+    else ``name`` itself.
+
+    A file a user saved names its dataset as the app showed it when it was
+    saved: the settings file's ``data_source``, an export bundle's dataset
+    name. A file can therefore carry the token or the shown name
+    (`BUILTIN_SHOWN_NAMES`); either, in any case, is read as the source.
+
+    ``own`` returns the names the user's own datasets are listed under. One of
+    them may hold a shown name, saved before the name was reserved, and then
+    a file naming it means that dataset, as an annotation file naming a saved
+    dataset means it (`persistence._annotation_dataset`): ``name`` is
+    returned as it is. ``own`` is called only for a name a built-in source
+    goes by, so a name that is no built-in's never reads the saved work. A
+    name the app itself holds (``data_source_choice``) is already a token and
+    is compared as it is, never through this.
+    """
+    if not isinstance(name, str):
+        return name
+    wanted = name.strip().casefold()
+    token = next(
+        (
+            key
+            for key, shown in BUILTIN_SHOWN_NAMES.items()
+            if wanted in (key.casefold(), shown.casefold())
+        ),
+        None,
+    )
+    if token is None or any(wanted == str(mine).strip().casefold() for mine in own()):
+        return name
+    return token
 
 
 def onestop_regime_for_choice(choice: str | None) -> str | None:

@@ -38,6 +38,7 @@ from .code_snippet import (
     SNIPPET_STATE_KEY,
     SOURCE_AUTHOR,
     SOURCE_DEMO,
+    SOURCE_EXAMPLE,
     SOURCE_ONESTOP,
     SOURCE_POTEC,
     SOURCE_RAW_GAZE,
@@ -60,6 +61,7 @@ from .constants import (
     DATA_CURRENT,
     DATA_WORKSPACE_REQUEST,
     DEMO_CHOICE,
+    EXAMPLE_CHOICE,
     HEBREW_SAMPLE_CHOICE,
     MANUAL_SAMPLE_CHOICE,
     MANUAL_SAMPLE_CHOICES,
@@ -69,6 +71,7 @@ from .constants import (
     PUBLIC_DATASETS_CHOICE,
     SETUP_OVERRIDE_SESSION_KEYS,
     SYNTHETIC_CHOICE,
+    builtin_token,
     drift_correction_enabled,
     onestop_regime_for_choice,
     plural,
@@ -85,7 +88,11 @@ from .controls import (
     numeric_field_options,
 )
 from .data import share_dataset_fingerprint
-from .dataset_identity import dataset_share_id, resolve_dataset_reference
+from .dataset_identity import (
+    dataset_share_id,
+    own_dataset_names,
+    resolve_dataset_reference,
+)
 from .documents import DocumentError
 from .experimental_setup import format_provenance_param, parse_provenance_param
 from .figure_style import (
@@ -350,11 +357,17 @@ AUTHORING_LINK_SOURCES = {
     "manual_sample": MANUAL_SAMPLE_CHOICE,
     "manual_sample_he": HEBREW_SAMPLE_CHOICE,
 }
+#: The datasets every build ships, by token: `app._source_token_choice` opens
+#: them from a link as they are, and Share writes the same tokens.
+BUILTIN_LINK_SOURCES = {
+    "demo": DEMO_CHOICE,
+    "example": EXAMPLE_CHOICE,
+    "synthetic": SYNTHETIC_CHOICE,
+}
 _SHAREABLE_SOURCES = {
     **{choice: token for token, choice in AUTHORING_LINK_SOURCES.items()},
-    DEMO_CHOICE: "demo",
+    **{choice: token for token, choice in BUILTIN_LINK_SOURCES.items()},
     ONESTOP_CHOICE: "onestop",
-    SYNTHETIC_CHOICE: "synthetic",
     # The public OneStop corpus (OSF download-on-demand) is shareable too: one
     # dataset per regime, each its own token (`onestop_<regime>`).
     **{
@@ -663,7 +676,8 @@ def _apply_url_preset() -> str | None:
 
     URL schema (all params optional):
         ?source=onestop          → force "OneStop (local export)" data source
-                                   (also demo / synthetic / upload — see main())
+                                   (also demo / example / synthetic / upload —
+                                   see main())
         ?source=corpus&corpus=potec
                                  → a public corpus: one entry of
                                    `app.public_dataset_registry()`.
@@ -1278,7 +1292,9 @@ def _demo_compare_selection(compare: dict[str, Any]) -> dict[str, Any]:
     B's dataset; none means A's."""
     from .data_source import THIS_DATASET
 
-    source = compare.get("source")
+    source = builtin_token(
+        compare.get("source"), lambda: own_dataset_names(st.session_state)
+    )
     open_is_demo = st.session_state.get(DATA_SOURCE_CHOICE) == DEMO_CHOICE
     demo = source == DEMO_CHOICE or (source in (None, THIS_DATASET) and open_is_demo)
     return _with_demo_screen(compare, demo=demo)[0]
@@ -2241,6 +2257,9 @@ def _compare_b_problem(compare: object, combos: pd.DataFrame) -> tuple[str | Non
             source = upload
         elif "source_id" in compare:
             return None, f"its dataset {source} is not available here"
+        else:
+            # A built-in B is named by its token or by the name it was shown as.
+            source = builtin_token(source, lambda: own_dataset_names(st.session_state))
     if source in (None, "") or source == st.session_state.get("data_source_choice"):
         _row, reason = _match_selection(compare, combos)
         return None, reason
@@ -3120,6 +3139,8 @@ def _snippet_source(data_choice: str) -> SnippetSource:
     shown = _dataset_display_name(data_choice)
     if data_choice == DEMO_CHOICE:
         return SnippetSource(kind=SOURCE_DEMO, label=shown)
+    if data_choice == EXAMPLE_CHOICE:
+        return SnippetSource(kind=SOURCE_EXAMPLE, label=shown)
     if data_choice == SYNTHETIC_CHOICE:
         return SnippetSource(kind=SOURCE_SYNTHETIC, label=shown)
     stored = (st.session_state.get("_datasets") or {}).get(data_choice)

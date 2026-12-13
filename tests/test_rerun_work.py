@@ -37,6 +37,7 @@ from scanpath_studio import (
     aggregation,
     api,
     data,
+    datasets,
     measures,
     persistence,
     plots,
@@ -51,11 +52,13 @@ from scanpath_studio.constants import (
     _VIEW_DATA,
     _VIEW_SCANPATH,
     DATA_INSPECTION_KEY,
+    DATA_LIBRARY,
     DATASET_EDITOR_OPEN_KEY,
     DOWNLOAD_DIR_ENV,
+    EXAMPLE_CHOICE,
 )
 from scanpath_studio.controls import metadata_filter_key
-from scanpath_studio.session_keys import CORPUS_SUBTAB
+from scanpath_studio.session_keys import COMPARE_SOURCE_STATE_KEY, CORPUS_SUBTAB
 from tests.conftest import APP_SCRIPT, editor_key, pin_data_view, pin_view
 
 #: The data work a rerun must not redo outside a cache.
@@ -87,6 +90,11 @@ DATA_WORK = [
     # ✏️ Edit dataset's reads of a dataset's copy of its files, and its counts.
     (source_tables, "read_kept_table"),
     (tabs, "census_rows"),
+    # Whether each public corpus' files are here: the picker and the Dataset
+    # library ask after every corpus, and on a network share each check is
+    # many round trips.
+    (datasets, "potec_present"),
+    (datasets, "onestop_present"),
 ]
 #: The figure builders: a plot setting may redraw, nothing else may.
 FIGURE_WORK = [
@@ -153,6 +161,10 @@ VIEWS = {
     ),
     "scanpath · fixations panel": (_VIEW_SCANPATH, {"single_data_panel": "Fixations"}),
     "scanpath · AOIs panel": (_VIEW_SCANPATH, {"single_data_panel": "AOIs"}),
+    "scanpath · panel closed, last AOIs": (
+        _VIEW_SCANPATH,
+        {"_data_panel_last_table": "AOIs"},
+    ),
     "replay": (_VIEW_SCANPATH, {"single_animate": True}),
     "compare": (_VIEW_SCANPATH, {"single_compare_toggle": True}),
     "compare · raw gaze": (
@@ -212,6 +224,23 @@ VIEWS = {
         f"data · {name}": (_VIEW_DATA, {DATA_INSPECTION_KEY: name})
         for name in ("Overview", "Tables", "Data checks", "Annotations")
     },
+    # The example study: its own samples, its design's groups, and as B.
+    "example · scanpath · raw gaze": (
+        _VIEW_SCANPATH,
+        {"data_source_choice": EXAMPLE_CHOICE, "global_show_raw_gaze": True},
+    ),
+    "example · corpus · Groups": (
+        _VIEW_CORPUS,
+        {"data_source_choice": EXAMPLE_CHOICE, CORPUS_SUBTAB: "Groups"},
+    ),
+    "compare · raw gaze · B the example": (
+        _VIEW_SCANPATH,
+        {
+            "single_compare_toggle": True,
+            "global_show_raw_gaze": True,
+            COMPARE_SOURCE_STATE_KEY: EXAMPLE_CHOICE,
+        },
+    ),
 }
 
 #: Work that runs on every rerun of a view today, each with why. It must keep
@@ -401,6 +430,24 @@ def test_a_rerun_in_an_installed_copy_does_no_work(view, installed, work):
         m.value for m in at.markdown
     )
     assert offered == (installed == "not downloaded")
+
+
+@pytest.mark.timeout(300)
+def test_a_rerun_of_the_dataset_library_does_no_work(work):
+    """The Dataset library states every public corpus' status from what the
+    session already found: its files are checked once, not on every rerun."""
+    at = AppTest.from_file(APP_SCRIPT, default_timeout=180)
+    pin_data_view(at, section=DATA_LIBRARY)
+    at.run()
+    assert not at.exception, at.exception
+    assert work["potec_present"] and work["onestop_present"], "nothing was checked"
+    work.reset()
+    # AppTest does not echo the selected tab, so the library is asked for again.
+    pin_data_view(at, section=DATA_LIBRARY)
+    at.run()
+    assert not at.exception, at.exception
+    redone = {name: n for name, n in work.items() if name != "drawing"}
+    assert not redone, f"a rerun with nothing changed redid: {redone}"
 
 
 @pytest.mark.timeout(300)

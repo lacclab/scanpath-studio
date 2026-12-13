@@ -9,7 +9,7 @@ hide:
 # Across the experiment
 
 Mean total fixation duration per paragraph word across one participant’s
-trials in the bundled demo. Each point is one trial. The bundled demo holds only part of the
+trials in the sample data. Each point is one trial. The sample data holds only part of the
 session.
 
 ```python exec="true" html="true"

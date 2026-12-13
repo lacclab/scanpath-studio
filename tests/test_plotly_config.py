@@ -44,6 +44,23 @@ def test_the_app_embed_turns_it_off():
     assert _OFF.search(tabs._true_scale_plot_html(_fig(), key="t"))
 
 
+def _removed_buttons(markup: str) -> set[str]:
+    removed = re.search(r'"modeBarButtonsToRemove":\s*(\[[^\]]*\])', markup)
+    assert removed
+    return set(json.loads(removed.group(1)))
+
+
+def test_only_the_linked_figure_offers_select_and_lasso():
+    """Box and lasso pick data panel rows, which link only to the Scanpath
+    view's static figure; any other figure drops them, zoomable or not."""
+    select = {"select2d", "lasso2d"}
+    for zoomable in (True, False):
+        markup = tabs._true_scale_plot_html(_fig(), key="t", zoomable=zoomable)
+        assert select <= _removed_buttons(markup)
+    linked = tabs._true_scale_plot_html(_fig(), key=tabs.DATA_PANEL_PLOT_KEY)
+    assert not select & _removed_buttons(linked)
+
+
 def test_the_html_downloads_turn_it_off():
     download = tabs._figure_download_data(
         _fig(), "HTML", canvas_width=300, canvas_height=200

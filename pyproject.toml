@@ -171,6 +171,7 @@ include = ["scanpath_studio", "scanpath_studio.*"]
     "sample_data/coauthor/*.json",
     "sample_data/coauthor/*.md",
     "sample_data/coauthor/*.sha256",
+    "sample_data/example_study/*.parquet",
 ]
 
 [tool.ruff.lint]

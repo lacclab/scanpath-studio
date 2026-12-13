@@ -5,10 +5,10 @@ description: "Load your own eye-tracking data from EyeLink, Tobii, Gazepoint, SM
 
 # Data Management
 
-Load your own data, open a public dataset, or try the bundled demo.
+Load your own data, open a public dataset, or try the sample data.
 
 <figure class="sps-screenshot" markdown>
-![The bundled demo in Data Management, with participant and trial counts, averages and the number of trials containing each type of data](../../assets/screenshots/data-page.webp)
+![A dataset in Data Management, with participant and trial counts, averages and the number of trials containing each type of data](../../assets/screenshots/data-page.webp)
 </figure>
 
 ## Choose a dataset
@@ -16,17 +16,19 @@ Load your own data, open a public dataset, or try the bundled demo.
 Pick a dataset in **Select dataset** above the plot or open **Dataset library**
 on the :material/database: **Data Management** page.
 
-- **Bundled demo** includes 24 readings by two L1 English readers of 12 OneStop texts. Each reading keeps every screen the reader saw: the article's title (first paragraph only), the question preview, the paragraph, the question, the answers and the feedback. Each screen shows the experiment's own stimulus image, placed where the experiment drew it. The 1,000 Hz EyeLink samples cover each screen from its onset to the response that ended it. Each sample keeps its timestamp, screen coordinates, pupil area in tracker units and tracked eye. During tracking loss the coordinates and the pupil area are blank.
+- **Sample data** includes 24 readings by two L1 English readers of the same 12 paragraphs, from [OneStop](public-datasets.md). Each reading keeps every screen the reader saw: the article's title (first paragraph only), the question preview, the paragraph, the question, the answers and the feedback. Each screen shows the experiment's own stimulus image, placed where the experiment drew it. The 1,000 Hz EyeLink samples cover each screen from its onset to the response that ended it. Each sample keeps its timestamp, screen coordinates, pupil area in tracker units and tracked eye. During tracking loss the coordinates and the pupil area are blank.
+- **Example study** is generated data by six fictional readers. No real person's eye movements are in it; the app makes it up, the same way every time, so you can try every page on a small complete study. Three readers have English as their first language (L1) and three as their second (L2). Each reads four short texts, three in English and one in Hebrew that reads right to left, either for comprehension or skimming. Each reading is a passage screen followed by a question screen on a 1920×1080 screen, with 500 Hz gaze samples. One reading has a blink and another drifts slowly down the screen. The columns `reader_group`, `condition`, `text_title` and `text_language` carry the design, and the Words table brings its own reading measures. A link opens it with `?source=example`, the CLI with `--example` and Python with [`load_example_data`][scanpath_studio.api.load_example_data].
 - **Hand-drawn sample (English)** and **Hand-drawn sample (Hebrew)** open directly
   in Scanpath View. The English text reads left to right and the Hebrew text reads
   right to left. To edit either example, select it, open **Data Management** and
   click **Edit drawing** beside its name. You can change the text, move a fixation
   or add a visit. **Save dataset** saves your version under its own name.
-- Public datasets: OneStop and PoTeC. In the desktop app or a pip install, each
-  downloads the first time you open it.
 - **+** → :material/upload: **Import files**: your own tables.
 - **+** → :material/draw: **Draw a scanpath**: write a text and place its
   fixations by hand.
+- **+** → :material/public: **Open a public dataset**: a published
+  eye-tracking corpus, listed in **Dataset library**. See
+  [Public datasets](public-datasets.md) for what each one holds.
 
 ### Draw a scanpath
 
@@ -45,15 +47,6 @@ center of its target word.
 click **Edit drawing** beside its name. **Save changes** updates the drawing, and **Save as
 copy** keeps a separate version. For another computer, download the editable
 draft from **Share** and open it with **Load a saved draft** in the drawing editor.
-
-### OneStop { #onestop }
-
-The bundled demo comes from [OneStop Eye Movements](https://github.com/lacclab/OneStop-Eye-Movements)
-(Berzak et al., 2025), an English corpus with 360 participants. The full corpus
-is available as four public datasets: **OneStop · Ordinary reading**,
-**OneStop · Information seeking**, **OneStop · Repeated reading** and
-**OneStop · Information seeking (repeated)**. Each downloads once from
-[OSF](https://osf.io/2prdq/).
 
 ## What your data needs
 
@@ -308,7 +301,9 @@ dataset’s favorites, tags and notes. A script can read and write them too; see
 [Annotations from a script](#annotations-from-a-script).
 
 To switch datasets, open **Dataset library**. Search by name or filter by
-source, then click a dataset to open its overview. **Saved work** shows what
+source, then click a dataset to open its overview. **Select dataset** lists the
+datasets on this computer; the library also lists the
+[public datasets](public-datasets.md) not downloaded yet. **Saved work** shows what
 will reopen next time. On a local install, **Dataset downloads** lists the
 public datasets on disk and lets you choose where future downloads go.
 

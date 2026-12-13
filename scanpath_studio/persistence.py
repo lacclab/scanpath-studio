@@ -63,6 +63,7 @@ import scanpath_studio.annotations as annotations_mod
 
 from . import dataset_credit, progress
 from .constants import (
+    BUILTIN_SHOWN_NAMES,
     DATASET_ALIASES_KEY,
     DATASET_COUNTS_STORE_KEY,
     DATASET_DESCRIPTIONS_KEY,
@@ -71,10 +72,10 @@ from .constants import (
     DATASET_STIMULUS_IMAGES_KEY,
     DEMO_CHOICE,
     DOWNLOAD_DIR_KEY,
+    EXAMPLE_CHOICE,
     GUIDE_RETURN_KEY,
     HEBREW_SAMPLE_CHOICE,
     MANUAL_SAMPLE_CHOICE,
-    MANUAL_SAMPLE_CHOICES,
     ONESTOP_CHOICE,
     ONESTOP_REGIME_CHOICES,
     ONESTOP_REGIME_LABELS,
@@ -2473,13 +2474,14 @@ def _stored_dataset(manifest: dict[str, Any], label: str) -> tuple[str, str]:
 
 #: The built-in and public datasets that keep annotations, by the key the app
 #: files them under (the dataset list's choice) → the name the list shows by
-#: default (`app.picker_name_for`: a public corpus' ``short``, a hand-drawn
-#: sample's language-marked name). A name is matched by either.
+#: default (`app.picker_name_for`: a public corpus' ``short``, a built-in
+#: source's `BUILTIN_SHOWN_NAMES` entry). A name is matched by either.
 BUILTIN_ANNOTATION_DATASETS: dict[str, str] = {
-    DEMO_CHOICE: DEMO_CHOICE,
+    DEMO_CHOICE: BUILTIN_SHOWN_NAMES[DEMO_CHOICE],
+    EXAMPLE_CHOICE: BUILTIN_SHOWN_NAMES[EXAMPLE_CHOICE],
     SYNTHETIC_CHOICE: SYNTHETIC_CHOICE,
-    MANUAL_SAMPLE_CHOICE: MANUAL_SAMPLE_CHOICES[MANUAL_SAMPLE_CHOICE],
-    HEBREW_SAMPLE_CHOICE: MANUAL_SAMPLE_CHOICES[HEBREW_SAMPLE_CHOICE],
+    MANUAL_SAMPLE_CHOICE: BUILTIN_SHOWN_NAMES[MANUAL_SAMPLE_CHOICE],
+    HEBREW_SAMPLE_CHOICE: BUILTIN_SHOWN_NAMES[HEBREW_SAMPLE_CHOICE],
     POTEC_CHOICE: "PoTeC",
     ONESTOP_CHOICE: ONESTOP_CHOICE,
     **{
@@ -2491,7 +2493,7 @@ BUILTIN_ANNOTATION_DATASETS: dict[str, str] = {
 #: The built-in datasets recorded over several screens, whose annotations
 #: list a ``screen_id`` even before any is on a screen.
 _MULTIPART_BUILTINS = frozenset(
-    {DEMO_CHOICE, ONESTOP_CHOICE, *ONESTOP_REGIME_CHOICES.values()}
+    {DEMO_CHOICE, EXAMPLE_CHOICE, ONESTOP_CHOICE, *ONESTOP_REGIME_CHOICES.values()}
 )
 
 
@@ -2884,6 +2886,25 @@ def stored_dataset_aliases(*, root: Path | None = None) -> dict[str, str]:
         except (OSError, ValueError, TypeError, KeyError, AttributeError):
             return {}
     return {str(token): str(alias) for token, alias in aliases.items() if alias}
+
+
+def stored_dataset_names(*, root: Path | None = None) -> frozenset[str]:
+    """The names the list shows the datasets saved on this computer under:
+    each one's new name if it was renamed, else its own. Empty when nothing is
+    saved or the saved work can't be read. Only the manifest is read."""
+    root = state_directory() if root is None else Path(root)
+    if not (root / "manifest.json").exists():
+        return frozenset()
+    with _STATE_LOCK, contextlib.ExitStack() as locks:
+        try:
+            locks.enter_context(_cache_file_lock(root, reading=True))
+            manifest = _read_manifest_for_update(root)
+            aliases = _session_map(manifest["session"], DATASET_ALIASES_KEY)
+            return frozenset(
+                str(aliases.get(token) or token) for token in manifest["datasets"]
+            )
+        except (OSError, ValueError, TypeError, KeyError, AttributeError):
+            return frozenset()
 
 
 def local_state_restored(session) -> bool:

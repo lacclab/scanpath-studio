@@ -18,6 +18,7 @@ from .column_names import ColumnNames
 from .constants import (
     AUTHOR_CHOICE,
     DEMO_CHOICE,
+    EXAMPLE_CHOICE,
     MANUAL_SAMPLE_CHOICES,
     ONESTOP_CHOICE,
     PUBLIC_DATASETS_CHOICE,
@@ -29,8 +30,10 @@ from .data import (
     adopt_source,
     empty_fixations_frame,
     empty_words_frame,
+    load_example_data,
     load_onestop_server_bundle,
     load_sample_data,
+    normalized_example_raw_gaze,
     normalized_sample_raw_gaze,
     stamp_source,
 )
@@ -51,6 +54,20 @@ Frames = tuple[pd.DataFrame, pd.DataFrame]
 class Demo:
     def load(self) -> Frames:
         return load_sample_data()
+
+
+@dataclass(frozen=True)
+class Example:
+    """The generated example study (`example_study`)."""
+
+    def load(self) -> Frames:
+        """Its tables, or empty ones and the missing-installation message in
+        the page."""
+        try:
+            return load_example_data()
+        except FileNotFoundError as exc:
+            st.error(str(exc))
+            return pd.DataFrame(), pd.DataFrame()
 
 
 @dataclass(frozen=True)
@@ -133,12 +150,21 @@ class Stored:
 
 
 DataSource = (
-    Demo | Synthetic | Public | Stored | Authored | ManualSample | ServerBundle | Upload
+    Demo
+    | Example
+    | Synthetic
+    | Public
+    | Stored
+    | Authored
+    | ManualSample
+    | ServerBundle
+    | Upload
 )
 
 
 _BUILTINS: dict[str, DataSource] = {
     DEMO_CHOICE: Demo(),
+    EXAMPLE_CHOICE: Example(),
     SYNTHETIC_CHOICE: Synthetic(),
     ONESTOP_CHOICE: ServerBundle(),
 }
@@ -224,8 +250,8 @@ class SecondaryDataset:
     combos: pd.DataFrame
     setup: SetupSnapshot
     composite_trial_columns: tuple[str, ...] = field(default=())
-    #: The source's normalized raw gaze, when it carries any — an upload's, or
-    #: the bundled demo's. The public corpora ship none.
+    #: The source's normalized raw gaze, when it carries any — an upload's, the
+    #: bundled demo's or the example study's. The public corpora ship none.
     raw_gaze: pd.DataFrame | None = None
     #: B's column-name map per table — a stored upload's own, or the one its
     #: corpus' loader (or the demo's auto-detected schema) gives; empty when the
@@ -244,12 +270,23 @@ def public_dataset_readiness(label: str, *, refresh: bool = False) -> tuple[bool
     Cached on the resolved location + source options: this runs for *every*
     registry entry on every rerun that Compare is on. Location changes bust the
     key. Opening a new link rechecks the files, which may have been added or
-    removed since the picker last listed them.
+    removed since the picker last listed them, and so does a download, a
+    deleted download or a visit to the Dataset library
+    (`forget_public_readiness`).
     """
     args = (label, Public(label).location(), _short_name(label))
     if refresh:
         _public_ready_cached.clear(*args)
     return _public_ready_cached(*args)
+
+
+def forget_public_readiness() -> None:
+    """Check every corpus' files again the next time its readiness is asked.
+
+    The answers are process-wide, so this asks again for every session: files
+    one session downloaded or deleted are other sessions' files too.
+    """
+    _public_ready_cached.clear()
 
 
 def _short_name(label: str) -> str:
@@ -300,13 +337,14 @@ def secondary_dataset_options(
 ) -> list[tuple[str, bool, str]]:
     """Every source compare mode could draw B from: ``(name, ready, why_not)``.
 
-    Stored uploads and the synthetic trial are always ready — they are in
-    memory or in the package. The bundled demo is ready once its sample data is
-    on this computer (`sample_store.sample_folder`). Public corpora are *always
-    offered* but ready only when their files are already where the main picker
-    last looked; an unready entry renders disabled with ``why_not`` rather than
-    disappearing, so the capability is discoverable instead of mysteriously
-    absent.
+    Stored uploads, the example study and the synthetic trial are always
+    ready — they are in memory or in the package. The sample data is ready once
+    it is on this computer (`sample_store.sample_folder`); until then the
+    picker offers its download beside ``why_not``. Public corpora are always
+    listed but ready only when their files are already where the main picker
+    last looked, with ``why_not`` for one that isn't: a settings file naming it
+    says why its B can't be drawn, and Compare's menu offers it only while it
+    is picked (`tabs._compare_source_choices`), labelled as needing setup.
 
     The ``$ONESTOP_DATA_DIR`` **server bundle is deliberately not offered.**
     `data.load_onestop_server_bundle` is sub-second only when it is given a
@@ -326,6 +364,7 @@ def secondary_dataset_options(
         (name, True, "") for name in sorted(st.session_state.get("_datasets") or {})
     ]
     options.append(_demo_readiness())
+    options.append((EXAMPLE_CHOICE, True, ""))
     options.append((SYNTHETIC_CHOICE, True, ""))
     if app.public_datasets_enabled():
         options.extend(
@@ -336,17 +375,17 @@ def secondary_dataset_options(
 
 
 def _demo_readiness() -> tuple[str, bool, str]:
-    """The bundled demo as a comparison source: ready once its sample data is
-    here. Until then the picker offers its download beside this reason
+    """The sample data as a comparison source: ready once it is here. Until
+    then the picker offers its download beside this reason
     (`app.sample_data_download_button`)."""
     if sample_store.sample_folder() is not None:
         return DEMO_CHOICE, True, ""
-    return DEMO_CHOICE, False, "The bundled demo's sample data isn't downloaded yet."
+    return DEMO_CHOICE, False, "The sample data isn't downloaded yet."
 
 
 @st.cache_data(show_spinner=False)
 def _comparison_frames(
-    source: Demo | Synthetic | Public, root: str = ""
+    source: Demo | Example | Synthetic | Public, root: str = ""
 ) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, Any]]:
     """Normalize a comparison's tables once per source and location."""
     from . import api, datasets
@@ -359,7 +398,10 @@ def _comparison_frames(
         else:
             loaded = api.load_scanpath_data(words, fixations, names="canonical")
     else:
-        loaded = api.load_scanpath_data(*source.load(), names="canonical")
+        # The example study's own loader raises, where `Example.load` would
+        # draw its message here, in a cached function.
+        tables = load_example_data() if isinstance(source, Example) else source.load()
+        loaded = api.load_scanpath_data(*tables, names="canonical")
     words, fixations = stamp_source((loaded.words, loaded.fixations))
     return (
         words,
@@ -408,14 +450,28 @@ def snapshot_for(
     )
 
 
-def _comparison_root(source: Demo | Synthetic | Public) -> str | None:
-    """Where a built-in or public comparison source loads from (``""`` for one
-    the package finds itself), or ``None`` while its files aren't here."""
+def _builtin_comparison_frames(
+    source: Demo | Example | Synthetic | Public,
+) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, Any]] | None:
+    """A built-in's or a public corpus' tables as Compare reads them, or
+    ``None`` when they cannot be read here: a corpus or the sample data not
+    downloaded yet, or a built-in missing from this installation, which says
+    so in the page."""
+    root = ""
     if isinstance(source, Public):
-        return source.location() if public_dataset_readiness(source.label)[0] else None
-    if isinstance(source, Demo) and sample_store.sample_folder() is None:
+        if not public_dataset_readiness(source.label)[0]:
+            return None
+        root = source.location()
+    elif isinstance(source, Demo) and sample_store.sample_folder() is None:
         return None
-    return ""
+    try:
+        words, fixations, payloads = _comparison_frames(source, root)
+    except FileNotFoundError as exc:
+        # `_comparison_frames` is cached, so its readers raise and this draws.
+        st.error(str(exc))
+        return None
+    adopt_source(words, fixations)
+    return words, fixations, payloads
 
 
 def load_secondary_dataset(name: str | None) -> SecondaryDataset | None:
@@ -437,19 +493,21 @@ def load_secondary_dataset(name: str | None) -> SecondaryDataset | None:
         composite = tuple(entry.get("composite_trial_columns") or ())
         raw_gaze = entry.get("raw_gaze")
         payloads = entry.get("column_names") or {}
-    elif isinstance(source, (Demo, Synthetic, Public)):
-        root = _comparison_root(source)
-        if root is None:
+    elif isinstance(source, (Demo, Example, Synthetic, Public)):
+        if (frames := _builtin_comparison_frames(source)) is None:
             return None
-        words, fixations, payloads = _comparison_frames(source, root)
-        adopt_source(words, fixations)
+        words, fixations, payloads = frames
     else:
         return None
     column_names = {
         table: ColumnNames.from_payload(payload) for table, payload in payloads.items()
     }
-    if isinstance(source, Demo):
-        raw_gaze, schema, names = normalized_sample_raw_gaze()
+    if isinstance(source, (Demo, Example)):
+        raw_gaze, schema, names = (
+            normalized_sample_raw_gaze()
+            if isinstance(source, Demo)
+            else normalized_example_raw_gaze()
+        )
         if schema and names is not None:
             column_names["raw_gaze"] = names
     has_fixations = fixations is not None and not fixations.empty

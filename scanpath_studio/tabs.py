@@ -127,14 +127,14 @@ from scanpath_studio.column_names import (
 from scanpath_studio.column_names import active as active_column_names
 from scanpath_studio.computations import measure_description, measure_entry
 from scanpath_studio.constants import (
-    AUTHOR_CHOICE,
     DATA_INSPECTION_KEY,
     DATA_PAGE_DIVIDER_GAP,
     DATA_RUN_SHEETS_KEY,
     DATASET_EDITOR_OPEN_KEY,
     DEMO_CHOICE,
     FOCUS_MAPPING_KEY,
-    MANUAL_SAMPLE_CHOICES,
+    GENERATED_SOURCES,
+    SAMPLE_DATA_NAME,
     SELECTOR_ROW_GRID,
     SELECTOR_ROW_TRIO,
     SELECTOR_SCREEN_TRACK,
@@ -146,7 +146,6 @@ from scanpath_studio.constants import (
     SUBTAB_MORE,
     SUBTAB_SHARE,
     SUBTAB_STIMULUS,
-    SYNTHETIC_CHOICE,
     TRIAL_IDENTITY_FULL_KEY,
     UPLOAD_FILE_TYPES,
     WIZARD_FOOTER_DIVIDER_GAP,
@@ -802,6 +801,13 @@ _NATIVE_ZOOM_BUTTONS = (
     "resetScale2d",
 )
 
+# Box and lasso select pick rows in the data panel (`data_panel`), which links
+# only to the Scanpath view's static figure. On any other figure they would
+# just dim the unselected points, so those drop them.
+_SELECT_BUTTONS = ("select2d", "lasso2d")
+#: The Scanpath view's static figure: the one the data panel links to.
+DATA_PANEL_PLOT_KEY = "single"
+
 _ZOOM_MAX = 8.0
 
 _TRUE_SCALE_TEMPLATE = """
@@ -1025,10 +1031,16 @@ _TRUE_SCALE_TEMPLATE = """
 
   // Drag to pan once zoomed. Capture phase, because Plotly's drag layer sits on
   // top; the click is only swallowed once the pointer actually moves, so the
-  // modebar and hover still work.
+  // modebar and hover still work. While box or lasso select is the drag
+  // mode, the drag draws the shape instead.
   var panning = false, moved = false, sx = 0, sy = 0, sl = 0, st = 0;
+  function selecting() {
+    var gd = outer.querySelector(".js-plotly-plot");
+    var mode = gd && gd._fullLayout && gd._fullLayout.dragmode;
+    return mode === "select" || mode === "lasso";
+  }
   outer.addEventListener("mousedown", function(e) {
-    if (zoom <= 1.001 || e.button !== 0) { return; }
+    if (zoom <= 1.001 || e.button !== 0 || selecting()) { return; }
     panning = true; moved = false;
     sx = e.clientX; sy = e.clientY; sl = outer.scrollLeft; st = outer.scrollTop;
   }, true);
@@ -1355,7 +1367,10 @@ def _render_true_scale_chart(
     width, height, toolbar = replay_page_box(fig)
     _render_true_scale_plot(
         _true_scale_plot_html(
-            fig, key=key, download_name=download_name, zoomable=zoomable
+            fig,
+            key=key,
+            download_name=download_name,
+            zoomable=zoomable,
         ),
         key=key,
         width=width,
@@ -1377,6 +1392,10 @@ def _true_scale_plot_html(
     figure_dict: dict[str, Any] | None = None,
 ) -> str:
     """The figure's own markup for `_render_true_scale_chart`: div, config, player.
+
+    The figure the data panel links to (key `DATA_PANEL_PLOT_KEY`) keeps the
+    modebar's box and lasso select, which `data_panel` turns into picked rows;
+    every other figure drops them.
 
     Everything but plotly.js itself, which `_render_true_scale_plot` loads on
     every run — so this string is what a replay's cached view keeps.
@@ -1411,8 +1430,10 @@ def _true_scale_plot_html(
     }
     if download_name:
         config["toImageButtonOptions"]["filename"] = download_name
-    if zoomable:
-        config["modeBarButtonsToRemove"] = list(_NATIVE_ZOOM_BUTTONS)
+    config["modeBarButtonsToRemove"] = [
+        *(() if key == DATA_PANEL_PLOT_KEY else _SELECT_BUTTONS),
+        *(_NATIVE_ZOOM_BUTTONS if zoomable else ()),
+    ]
     return pio.to_html(
         fig if figure_dict is None else figure_dict,
         validate=figure_dict is None,
@@ -3003,10 +3024,26 @@ def _compare_source_choices() -> tuple[list[str], dict[str, bool], dict[str, str
     has to know how many candidate trials B has before it can pick its grid —
     which means resolving the dataset *before* any of the row's widgets render,
     the same order ``app.main`` resolves A's pool in.
+
+    As in **Select dataset**, a public corpus is offered once its files are
+    here, or while scanpath B, C or D is drawn from it (its files deleted since
+    it was picked, say), so a pick is never dropped. A link to one that is not
+    here says so as it opens (`url_state`).
     """
-    options = secondary_dataset_options(
-        exclude=st.session_state.get("data_source_choice")
-    )
+    picked = {
+        st.session_state.get(COMPARE_SOURCE_KEY),
+        *(
+            st.session_state.get(compare_extra_key(slot, "dataset"))
+            for slot in COMPARE_EXTRA_SLOTS
+        ),
+    }
+    options = [
+        (name, ready, why)
+        for name, ready, why in secondary_dataset_options(
+            exclude=st.session_state.get("data_source_choice")
+        )
+        if ready or name in picked
+    ]
     ready_by_name = {name: ready for name, ready, _ in options}
     reason_by_name = {name: why for name, _, why in options}
     names = [THIS_DATASET, *(name for name, _, _ in options)]
@@ -6821,10 +6858,8 @@ def _render_export_panel(
     bulk_settings["data_source"] = st.session_state.get("data_source_choice")
     bulk_settings["data_source_label"] = current_dataset_name()
     bulk_settings["dataset_references"] = dataset_credit.references(st.session_state)
-    bulk_settings["synthetic_source"] = bulk_settings["data_source"] in (
-        AUTHOR_CHOICE,
-        *MANUAL_SAMPLE_CHOICES,
-        SYNTHETIC_CHOICE,
+    bulk_settings["synthetic_source"] = (
+        bulk_settings["data_source"] in GENERATED_SOURCES
     )
     # The bulk export rebuilds every figure from scratch, so the drift
     # correction must ride along or the batch silently differs from
@@ -7701,7 +7736,7 @@ def _render_compare_mode(
     comparing: bool,
     has_reading: bool,
 ) -> DeltaGenerator:
-    """The **Compare readings** switch and its **Compare settings** menu.
+    """The **Compare trials** switch and its **Compare settings** menu.
 
     ``has_reading`` says the selected trial has fixations, or gaze samples that
     replay. Returns the menu's *Reading labels* section, which the plot stage
@@ -7728,19 +7763,17 @@ def _render_compare_mode(
             st.session_state[SINGLE_COMPARE_TOGGLE] = False
         edit_model(
             st.container(key=SINGLE_COMPARE_TOGGLE, width="content").toggle,
-            f"{ICONS['compare']} Compare readings",
+            f"{ICONS['compare']} Compare trials",
             key=SINGLE_COMPARE_TOGGLE,
             wrap=True,
             disabled=compare_unavailable,
-            help="Choose Scanpath, Animation or Heatmap to compare readings."
+            help="Choose Scanpath, Animation or Heatmap to compare trials."
             if compare_unavailable
             else "Add a second scanpath to the figure, overlaid or in a separate panel.",
         )
         cmp_disabled = not comparing
         if not compare_requested:
-            cmp_gate = (
-                f"{ICONS['warning']} Turn on **Compare readings** to change these."
-            )
+            cmp_gate = f"{ICONS['warning']} Turn on **Compare trials** to change these."
         elif not has_reading:
             cmp_gate = f"{ICONS['warning']} This trial has no fixations to compare."
         elif not comparing:
@@ -7962,7 +7995,7 @@ def _render_static_scanpath(reading: _StaticReading, view: _StaticView) -> go.Fi
                 st.caption("Illustration · figure selected for export")
             _render_true_scale_chart(
                 displayed_fig,
-                key="single",
+                key=DATA_PANEL_PLOT_KEY,
                 download_name=f"scanpath_{_safe_filename(view.save_slug)}",
                 alt=_scanpath_alt(
                     reading.participant,
@@ -8134,7 +8167,7 @@ class _ReplayReadings:
     extra_metas: list[dict[str, Any]]
     #: Whose stimulus the comparison draws: "a", "b" or "both".
     compare_stimulus: str
-    #: Compare readings is on with a second reading picked.
+    #: Compare trials is on with a second reading picked.
     comparing: bool
     #: The pair can share one screen, and why not when it can't.
     comparable: bool
@@ -9418,7 +9451,7 @@ def render_single_trial_tab(
         static=not (animate or comparing),
         data_source=st.session_state.get("_active_data_source"),
         synthetic=any(
-            source in (SYNTHETIC_CHOICE, *MANUAL_SAMPLE_CHOICES, AUTHOR_CHOICE)
+            source in GENERATED_SOURCES
             or st.session_state.get("_datasets", {}).get(source, {}).get("authoring")
             for source in source_names
         ),
@@ -9965,6 +9998,23 @@ def render_single_trial_tab(
                 ),
             )
 
+    if data_panel_slot is None and mode is Mode.STATIC:
+        data_panel.render_closed_link(
+            plot_notes_slot,
+            trial_words,
+            plot_fixations,
+            data_panel.FigureLink(
+                plot_id=_true_scale_plot_id(DATA_PANEL_PLOT_KEY),
+                spatial=fields == ("x", "y"),
+            ),
+            (
+                st.session_state.get("data_source_choice"),
+                selected_participant,
+                selected_trial,
+                selected_screen,
+                fix_range if windowed else None,
+            ),
+        )
     if data_panel_slot is not None:
         linkable = mode is Mode.STATIC
         data_panel.render_panel(
@@ -9972,7 +10022,7 @@ def render_single_trial_tab(
             trial_words,
             plot_fixations if linkable else fig_fixations,
             data_panel.FigureLink(
-                plot_id=_true_scale_plot_id("single") if linkable else None,
+                plot_id=_true_scale_plot_id(DATA_PANEL_PLOT_KEY) if linkable else None,
                 spatial=fields == ("x", "y"),
                 note="The table is linked to the figure in the static view, "
                 "without Animate or Compare.",
@@ -11907,6 +11957,9 @@ def _apply_rate_min_readers(host, df, min_readers):
 # (``{column: [allowed values]}``) consumed by ``aggregation.group_mask``.
 
 _GROUP_SPLIT_CANDIDATES = (
+    "reader_group",
+    "condition",
+    "text_language",
     "difficulty_level",
     "question_preview",
     "repeated_reading_trial",
@@ -11917,6 +11970,9 @@ _GROUP_SPLIT_CANDIDATES = (
     "participant_id",
 )
 _FILTER_SET_FIELDS = (
+    "reader_group",
+    "condition",
+    "text_language",
     "difficulty_level",
     "question_preview",
     "repeated_reading_trial",
@@ -12415,7 +12471,7 @@ def _corpus_unavailable_notice(
             "Choose **Map reading measures**, then select the column that records "
             "a measure such as first fixation duration in your Words table."
             if can_map_measures
-            else "This dataset is built in. Choose **Bundled demo** to try the analysis, "
+            else f"This dataset is built in. Choose **{SAMPLE_DATA_NAME}** to try the analysis, "
             "or use **Add dataset** to import a Words table with per-word measures."
         )
         st.info(f"{ICONS['info']} **No reading measures are mapped.** {where}")

@@ -98,7 +98,7 @@ back your last hand-edited figure.
 | **Presets** | switch **Animation** on or off, or choose **Scanpath**, **Heatmap**, **Illustration**, **Gaze over time** or **Custom** |
 | :material/palette: **My presets** | save a named preset, apply it to another reading, or share it |
 | **Palette** | choose **Colorblind-safe**, **Grayscale**, or **High contrast** |
-| :material/compare: **Compare readings** | add a second reading over this one, beside it, or below it |
+| :material/compare: **Compare trials** | add a second reading over this one, beside it, or below it |
 | :material/movie: **Playback settings** | set playback speed, autoplay, and frame quality |
 | :material/blur_on: **Fixations** | the fixation markers: color, shape and size, and the fixation index |
 | :material/arrow_outward: **Saccades** | the saccade lines and arrows, in one color, by direction or by saccade type |
@@ -146,7 +146,7 @@ Set up a figure in the app, then open **Share** → **Code** for the Python or
 CLI code that redraws it. For a dataset you imported, replace the placeholder
 file paths with your own.
 
-??? example "Python and CLI: render the demo"
+??? example "Python and CLI: render the sample data"
 
     === "Python"
 

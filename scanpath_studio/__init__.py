@@ -30,6 +30,8 @@ __all__ = [
     "list_parts",
     "list_trials",
     "load_authored_scanpath",
+    "load_example_data",
+    "load_example_raw_gaze",
     "load_onestop",
     "load_participant_metadata",
     "load_potec",

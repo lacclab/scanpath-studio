@@ -1033,6 +1033,19 @@ def onestop_files(
     ]
 
 
+def onestop_download_bytes(regimes: Iterable[str]) -> int:
+    """What :func:`download_onestop` fetches for every part of ``regimes``, in
+    bytes, by the pinned sizes. A report two regimes share counts once."""
+    resources = {
+        resource
+        for regime in regimes
+        for part in onestop_regime_parts(regime)
+        for kind in ("ia", "fixations")
+        if (resource := _onestop_osf_resource(kind, part, regime)) is not None
+    }
+    return sum(_ONESTOP_OSF_SIZES[resource] for resource in resources)
+
+
 def remove_downloaded_files(root, files: Iterable[Path]) -> int:
     """Delete ``files`` from ``root``, and then the folders under it they emptied.
 

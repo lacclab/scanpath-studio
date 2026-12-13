@@ -37,7 +37,7 @@ fixation duration. Use those names when selecting columns in functions and
 figure options. Columns created by Scanpath Studio use its internal names.
 
 Pass `names="canonical"` to `load_scanpath_data` to use the same internal names
-across datasets. The example below shows the names returned for the bundled demo:
+across datasets. The example below shows the names returned for the sample data:
 
 ```python exec="true" source="above" result="text" session="api"
 import scanpath_studio as sps
@@ -67,11 +67,15 @@ print(words[columns].head(3))
 
 ::: scanpath_studio.api.load_text_metadata
 
-## Load the bundled demo and public datasets
+## Load the sample data, the example study and public datasets { #load-the-sample-data-and-public-datasets }
 
 ::: scanpath_studio.api.load_sample_data
 
 ::: scanpath_studio.api.load_sample_raw_gaze
+
+::: scanpath_studio.api.load_example_data
+
+::: scanpath_studio.api.load_example_raw_gaze
 
 ::: scanpath_studio.datasets.download_sample_data
 
@@ -202,7 +206,7 @@ sps.export_bundle(
         include_html=True,
         include_fixations=True,
         scope=sps.OneParticipant("l7_183"),
-        dataset_name="Bundled demo",
+        dataset_name="Sample data",
     ),
 )
 ```
@@ -247,7 +251,7 @@ url = sps.app_link("Pilot 3", "p07", "t12", show_heatmap=True)
 ::: scanpath_studio.api.remove_dataset
 
 A dataset's favorites, tags and notes can be read and written too, on a
-dataset you added and on a built-in or public one such as `"Bundled demo"`:
+dataset you added and on a built-in or public one such as `"Sample data"`:
 `write_annotations` tags the readings a script flags, so reviewers find them in
 the app, and `read_annotations` gives back what they marked.
 

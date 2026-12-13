@@ -22,7 +22,13 @@ features (`gpt2_surprisal`, `wordfreq_frequency`, `subtlex_frequency`,
 repository holds it (the tests, the docs build and the hosted app read it
 there); the wheel and the desktop bundles do not: an installed copy downloads
 it on first use, as one archive pinned by its size and SHA-256 (`sample_store.py`,
-`datasets.download_sample_data`).
+`datasets.download_sample_data`). Users see it as **Sample data**
+(`constants.SAMPLE_DATA_NAME`); its token, `DEMO_CHOICE` (`"Bundled demo"`),
+keys annotation stores, saved sessions and `?source=demo` links. A name read
+back from a user's file goes through `constants.builtin_token`, which takes
+either, unless one of the user's own datasets is listed under it (saved before
+the name was reserved): then the name means theirs. The app's own token is
+compared exactly (`citation.corpus_for`), never through it.
 
 ## Architecture
 
@@ -128,6 +134,8 @@ scanpath_studio/
 │  ├─ data_health.py     the Data page's *Data checks* (experimental)
 │  ├─ lazy_streamlit.py  `st.cache_data` / `st.cache_resource` / `st.session_state`, Streamlit imported on first use, so `data` and its dependents import without it
 │  ├─ synthetic.py       the hand-built ground-truth trial and the example import pair
+│  ├─ example_study.py   the *Example study*'s seeded generator (fictional readers, two groups,
+│  │                     two conditions, a Hebrew text, 500 Hz raw gaze) and its shipped files
 │  └─ update_sample_data.py, onestop_shard.py
 │                        maintainer scripts: regenerate the bundled demo; shard full OneStop
 ├─ Measures & analysis

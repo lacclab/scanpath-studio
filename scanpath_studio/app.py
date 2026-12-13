@@ -98,6 +98,7 @@ from scanpath_studio.constants import (
     _VIEW_DATA,
     _VIEW_SCANPATH,
     AUTHOR_CHOICE,
+    BUILTIN_SHOWN_NAMES,
     CITATION,
     DATA_CURRENT,
     DATA_EDITOR_KEY,
@@ -122,6 +123,7 @@ from scanpath_studio.constants import (
     DEMO_CHOICE,
     DOWNLOAD_DIR_ENV,
     DOWNLOAD_DIR_KEY,
+    EXAMPLE_CHOICE,
     FOCUS_MAPPING_KEY,
     HEBREW_SAMPLE_CHOICE,
     MANUAL_SAMPLE_CHOICE,
@@ -208,6 +210,7 @@ from scanpath_studio.data import (
     load_sample_data,
     match_stimulus_images,
     normalize,
+    normalized_example_raw_gaze,
     normalized_sample_raw_gaze,
     onestop_data_dir,
     onestop_full_bundle_exists,
@@ -239,11 +242,17 @@ from scanpath_studio.data import (
     zip_member_split,
 )
 from scanpath_studio.data_fields import TableKind, TableName
-from scanpath_studio.dataset_table import DATASET_COUNT_FIELDS, DatasetRow
+from scanpath_studio.dataset_table import (
+    CORPUS_ROW_PREFIX,
+    DATASET_COUNT_FIELDS,
+    CatalogueEntry,
+    DatasetRow,
+)
 from scanpath_studio.datasets import (
     POTEC_FIX_SCHEMA,
     POTEC_MONITOR,
     POTEC_WORD_SCHEMA,
+    onestop_download_bytes,
 )
 from scanpath_studio.debug_log import (
     _debug_dialog,
@@ -386,6 +395,7 @@ from scanpath_studio.trial_picker import (
 from scanpath_studio.upload_ui import say_read_error
 from scanpath_studio.url_state import (
     AUTHORING_LINK_SOURCES,
+    BUILTIN_LINK_SOURCES,
     CORPUS_SOURCE_TOKEN,
     _apply_pending_trial_selection,
     _apply_uploaded_plot_config,
@@ -1131,6 +1141,9 @@ def _delete_download(choice: str) -> None:
     except (OSError, ValueError) as exc:
         st.session_state[DOWNLOAD_DELETED_KEY] = (row.name, 0, str(exc))
         return
+    finally:
+        # Even a deletion that failed part way may have removed some files.
+        _forget_files_present()
     st.session_state[DOWNLOAD_DELETED_KEY] = (row.name, freed, "")
 
 
@@ -1192,7 +1205,41 @@ def _delete_download_dialog(choice: str) -> None:
 
 
 def _show_dataset_library() -> None:
+    """Open the Dataset library, which checks every corpus' files once as it
+    opens: files deleted outside the app, or fetched by another tab, show."""
+    _forget_files_present()
     st.session_state[DATA_WORKSPACE_REQUEST] = DATA_LIBRARY
+
+
+def _on_data_workspace_change() -> None:
+    """Data Management's tabs: switching to the Dataset library checks every
+    corpus' files again, as opening it from a button does."""
+    if st.session_state.get(DATA_WORKSPACE_KEY) == DATA_LIBRARY:
+        _forget_files_present()
+
+
+def _open_public_dataset_library() -> None:
+    """+ → **Open a public dataset**: the Dataset library, showing the public
+    datasets only, wherever the menu was opened."""
+    _forget_files_present()
+    st.session_state[_DATASET_KIND_FILTER_KEY] = [_DATASET_KIND_LABELS["🌐"]]
+    st.session_state[_DATASET_SEARCH_KEY] = ""
+    st.session_state[DATA_WORKSPACE_REQUEST] = DATA_LIBRARY
+    st.session_state["main_nav"] = _VIEW_DATA
+
+
+def _public_dataset_button(key: str) -> None:
+    """The + menu's **Open a public dataset**, where public datasets are offered."""
+    if not (public_datasets_enabled() and public_dataset_registry()):
+        return
+    st.button(
+        "Open a public dataset",
+        icon=ICONS["public"],
+        key=key,
+        help="Browse the public eye-tracking corpora in the Dataset library.",
+        on_click=_open_public_dataset_library,
+        width="stretch",
+    )
 
 
 def _render_downloads(host) -> None:
@@ -1478,7 +1525,7 @@ def _about_privacy_line(
 @guarded()
 def _about_dialog() -> None:
     """Project information, the software citation and details of this installation."""
-    from scanpath_studio.citation import CORPORA, software_apa, software_bibtex
+    from scanpath_studio.citation import software_apa, software_bibtex
 
     info = build_info()
     with st.container(gap=None):
@@ -1518,11 +1565,6 @@ def _about_dialog() -> None:
         st.markdown(software_apa())
         with st.expander("BibTeX"):
             st.code(software_bibtex(), language="bibtex", wrap_lines=True)
-        demo = CORPORA["onestop"]
-        st.markdown(
-            f"If you use the bundled demo, also cite [{demo.name}](https://doi.org/{demo.doi}) "
-            f"(Berzak et al., {demo.year})."
-        )
 
     with details:
         privacy = _about_privacy_line(
@@ -2301,7 +2343,11 @@ def _download_with_card(
         task_key=task_key,
         cancel=loading.Cancel("Stop download", _stop_download, args=(task_key,)),
     ):
-        download(root)
+        try:
+            download(root)
+        finally:
+            # Finished or stopped part way, the folder holds other files now.
+            _forget_files_present()
 
 
 def _download_now(fetch: Callable[[], None], *, offline: str) -> str:
@@ -2320,15 +2366,16 @@ def _download_now(fetch: Callable[[], None], *, offline: str) -> str:
     st.rerun()
 
 
-def _stand_in_sentence(*, switched: bool) -> str:
+def _stand_in_sentence(*, elsewhere: bool) -> str:
     """How the unavailable-dataset panel's first sentence ends: what is on
-    screen in the dataset's place."""
+    screen in the dataset's place, ``elsewhere`` when the picker switched to
+    the sample data for a corpus this server doesn't fetch."""
     if sample_store.sample_folder() is None:
         # Nothing stands in: the sample data is not on this computer either.
         return "."
-    if switched:
-        return ", so the app **switched to the bundled demo**."
-    return ". The app is **showing the bundled demo** for now."
+    if elsewhere:
+        return ", so the sample data is open in its place."
+    return ". The app is **showing the sample data** for now."
 
 
 def _render_dataset_unavailable() -> None:
@@ -2356,14 +2403,26 @@ def _render_dataset_unavailable() -> None:
         return
     download = note["download"]
     size = f" · {note['size_hint']}" if note["size_hint"] else ""
-    shown = _stand_in_sentence(switched=switched)
+    reason = f"{note['reason'][:1].upper()}{note['reason'][1:].rstrip('.')}"
     # One panel, not a banner, a caption, a paragraph and a button stacked in
-    # three type colours and three backgrounds: it is a single message.
-    with st.container(border=True, key="dataset_unavailable_panel"):
-        st.markdown(
-            f"#### {ICONS['missing_bundle']} {note['label']} isn't here yet\n"
-            f"{note['reason'][:1].upper()}{note['reason'][1:].rstrip('.')}{shown}"
-        )
+    # three type colours and three backgrounds: it is a single message. A
+    # corpus that opens elsewhere is a fact about this server, not something to
+    # fix, so its panel is neutral rather than amber.
+    elsewhere = bool(note.get("switch_to_demo"))
+    panel_key = "dataset_elsewhere_panel" if elsewhere else "dataset_unavailable_panel"
+    with st.container(border=True, key=panel_key):
+        if elsewhere:
+            # A server that downloads nothing: where the corpus does open, said
+            # as a fact rather than as something gone wrong.
+            st.markdown(
+                f"#### {ICONS['desktop']} {note['label']} opens in the desktop app\n"
+                f"{reason}{_stand_in_sentence(elsewhere=True)}"
+            )
+        else:
+            st.markdown(
+                f"#### {ICONS['missing_bundle']} {note['label']} isn't here yet\n"
+                f"{reason}{_stand_in_sentence(elsewhere=False)}"
+            )
         details = [f"{note['action'].rstrip('.')}{size}"]
         if note["root"]:
             # Say where a download will land, not only where it looked.
@@ -2443,9 +2502,8 @@ def _dataset_access_status(
         _note_dataset_unavailable(
             label=label,
             reason="this server doesn't download datasets.",
-            action=f"Open it in the [desktop app]({CITATION['desktop_url']}) ↗ "
-            "or a pip install (`pip install scanpath-studio`), where it "
-            "downloads in one click",
+            action=f"[Install Scanpath Studio ↗]({_install_url()}) to open it on "
+            "your computer, where it downloads once, in one click",
             switch_to_demo=True,
         )
         return False
@@ -2499,12 +2557,14 @@ def _load_potec_source(location_host=None) -> tuple[pd.DataFrame, pd.DataFrame]:
         structure_md=_POTEC_STRUCTURE_MD,
         key_prefix="potec",
     )
+    present = datasets.potec_present(root)
+    _remember_files_present(POTEC_CHOICE, root, present=present)
     ready = _dataset_access_status(
         loc,
         root=root,
-        present=datasets.potec_present(root),
+        present=present,
         download=datasets.download_potec,
-        size_hint="~45 MB",
+        size_hint=_POTEC_DOWNLOAD_SIZE,
         key_prefix="potec",
         label=POTEC_CHOICE,
     )
@@ -2553,6 +2613,7 @@ def _load_onestop_regime_source(
         key_prefix="onestop_public",
     )
     present = datasets.onestop_present(root, regime=regime, parts=parts)
+    _remember_files_present(ONESTOP_REGIME_CHOICES[regime], root, present=present)
     ready = _dataset_access_status(
         loc,
         root=root,
@@ -2588,9 +2649,10 @@ def picker_name_for(choice: str, registry: dict[str, Any] | None = None) -> str:
 
     Anything that tells a user to "select X" must quote this, not the registry
     key. The two differ: the picker shows the entry's `short`, so *"PoTeC —
-    Potsdam Textbook Corpus"* is offered as *"PoTeC"*. A remedy naming a string
-    that appears nowhere in the list is worse than no remedy — the reader hunts
-    for it and concludes the app is broken.
+    Potsdam Textbook Corpus"* is offered as *"PoTeC"*, and a built-in source
+    by its `BUILTIN_SHOWN_NAMES` entry (the demo as *"Sample data"*). A remedy
+    naming a string that appears nowhere in the list is worse than no remedy —
+    the reader hunts for it and concludes the app is broken.
 
     Pass ``registry`` when formatting a list of options, so one run formats
     every option against **one** snapshot. Re-resolving per option lets an
@@ -2599,7 +2661,7 @@ def picker_name_for(choice: str, registry: dict[str, Any] | None = None) -> str:
     """
     spec = (registry if registry is not None else public_dataset_registry()).get(choice)
     if spec is None:
-        return MANUAL_SAMPLE_CHOICES.get(choice, choice)
+        return BUILTIN_SHOWN_NAMES.get(choice, choice)
     return str(spec.get("short") or choice)
 
 
@@ -2697,6 +2759,9 @@ def _onestop_regime_entry(regime: str) -> dict[str, Any]:
     return dict(
         **extra,
         loader=partial(_load_onestop_regime_source, regime=regime),
+        # One of OneStop's datasets, listed as one corpus in the library.
+        family="onestop",
+        variant=label,
         # The dataset table's Status, for a row that is not open.
         files_present=partial(_onestop_files_present, regime),
         # Where those files are, and which they are: *Saved work*
@@ -2721,6 +2786,39 @@ def _onestop_regime_entry(regime: str) -> dict[str, Any]:
     )
 
 
+#: Corpora published as several datasets, one per variant. A registry entry
+#: joins one by naming it as its ``family``, with its ``variant`` label. The
+#: Dataset library and the docs list the corpus once, and the library asks for
+#: the variant when it is opened; everywhere else (the picker, links, settings
+#: files, annotations) each variant is a dataset of its own.
+#: ``published_counts`` holds what does not add up over the variants;
+#: `dataset_table.catalogue_entries` sums the rest.
+PUBLIC_DATASET_FAMILIES: dict[str, dict[str, object]] = {
+    "onestop": dict(
+        name="OneStop Eye Movements",
+        short="OneStop",
+        variant_kind="reading regime",
+        language="English (L1)",
+        link="https://github.com/lacclab/OneStop-Eye-Movements",
+        license="CC BY 4.0 (texts: CC BY-SA 4.0)",
+        provides="Fixations, word boxes, per-word reading measures and "
+        "linguistic annotations, for every screen of a trial. One dataset per "
+        "reading regime: " + ", ".join(ONESTOP_REGIME_LABELS.values()) + ".",
+        download_size=human_size(onestop_download_bytes(ONESTOP_REGIME_CHOICES)),
+        published_counts={"Participants": 360, "Texts": 330},
+        published_counts_source=(
+            "Participants from the OneStop paper (Berzak et al. 2025). Texts are "
+            "the 330 each first-reading regime covers. Trials and fixations add "
+            "up the four reading regimes' own counts."
+        ),
+    ),
+}
+
+#: PoTeC's files on disk once downloaded: the OSF archive, extracted, and the
+#: AOI files from its repository.
+_POTEC_DOWNLOAD_SIZE = "~45 MB"
+
+
 PUBLIC_DATASET_REGISTRY: dict[str, Any] = {
     POTEC_CHOICE: dict(
         loader=_load_potec_source,
@@ -2728,6 +2826,9 @@ PUBLIC_DATASET_REGISTRY: dict[str, Any] = {
         folder=_potec_folder,  # where those files are
         download_files=_potec_download_files,  # and which they are
         downloadable=True,
+        download_size=_POTEC_DOWNLOAD_SIZE,
+        provides="Fixations and word boxes. Fixation positions are "
+        "reconstructed from the character each fixation landed on.",
         # The schema `load_potec` uses, so the app's Trial ID is the headless
         # one: reader + text, not the text name every reader shares.
         declared_schemas=(POTEC_WORD_SCHEMA, POTEC_FIX_SCHEMA),
@@ -2775,10 +2876,13 @@ PUBLIC_DATASET_REGISTRY: dict[str, Any] = {
 _BUILTIN_DATASET_ABOUT: dict[str, dict[str, Any]] = {
     DEMO_CHOICE: dict(
         language="English (L1)",
-        # Regenerated by `python -m scanpath_studio.update_sample_data`.
-        description="A small sample of OneStop Eye Movements (native English "
-        "speakers reading Guardian articles), bundled so the app opens with "
-        "real data.",
+        # The subset `python -m scanpath_studio.update_sample_data` writes. A
+        # test recounts these numbers from the files, as it does the counts
+        # below.
+        description="24 readings by 2 native English speakers of the same 12 "
+        "paragraphs from 2 Guardian articles, with fixations, word boxes, "
+        "stimulus images and 1,000 Hz raw gaze for every screen, a subset of "
+        "OneStop Eye Movements.",
         link="https://github.com/lacclab/OneStop-Eye-Movements",
         # This corpus is pinned with the package (`sample_store`), so its
         # figures are checked against the files themselves — the tests
@@ -2800,6 +2904,31 @@ _BUILTIN_DATASET_ABOUT: dict[str, dict[str, Any]] = {
         "article's title to the answer feedback, each with the experiment's own "
         "stimulus image. Raw gaze comes from the EyeLink recordings for every "
         "screen. Gaps mark samples without a recorded position.",
+    ),
+    EXAMPLE_CHOICE: dict(
+        language="English, Hebrew",
+        # Written by `python -m scanpath_studio.example_study`.
+        description="Generated readings by six fictional readers, three with "
+        "English as their first language (L1) and three with English as their "
+        "second (L2), of three short English texts and one Hebrew text, read "
+        "for comprehension or skimmed.",
+        published_counts={
+            "Participants": 6,
+            "Texts": 4,
+            "Trials": 24,
+            "Screens": 48,
+            "Words": 1434,
+            "Fixations": 1247,
+            "Gaze points": 152_314,
+        },
+        published_counts_source=(
+            "Counted from the files bundled with this release of the package."
+        ),
+        reading_note="Nothing in it was recorded: the app generates every "
+        "fixation and gaze sample, for trying the app out, so it shows no real "
+        "person's eye movements. Every trial has a passage screen and a question "
+        "screen, with gaze sampled at 500 Hz; one reading (p01, ferry) has a "
+        "blink and one (p05, maps) drifts down the screen.",
     ),
     ONESTOP_CHOICE: dict(
         language="English (L1)",
@@ -2896,6 +3025,24 @@ def public_dataset_registry() -> dict[str, Any]:
     every consumer calls this instead of reading the dict.
     """
     return dict(PUBLIC_DATASET_REGISTRY)
+
+
+def public_catalogue(
+    registry: Mapping[str, Mapping[str, object]] | None = None,
+) -> list[CatalogueEntry]:
+    """The public corpora, one entry each: what the Dataset library lists as
+    rows and the docs' *Public datasets* table as lines."""
+    return dataset_table.catalogue_entries(
+        public_dataset_registry() if registry is None else registry,
+        PUBLIC_DATASET_FAMILIES,
+    )
+
+
+def _library_corpus(token: str) -> CatalogueEntry | None:
+    """The corpus a library row stands for, when ``token`` is a corpus row's."""
+    if not token.startswith(CORPUS_ROW_PREFIX):
+        return None
+    return next((e for e in public_catalogue() if e.token == token), None)
 
 
 def _load_public_dataset(
@@ -3216,6 +3363,7 @@ def _cached_trial_identity_report(
 
 def load_words_and_fixations(
     source: data_source.Demo
+    | data_source.Example
     | data_source.Synthetic
     | data_source.Public
     | data_source.ServerBundle,
@@ -3268,7 +3416,7 @@ def _offer_sample_data() -> None:
     root = str(sample_store.download_folder()) if local_filesystem_enabled() else None
     _note_dataset_unavailable(
         label=_dataset_display_name(DEMO_CHOICE),
-        reason="its sample data hasn't been downloaded yet.",
+        reason="the sample data hasn't been downloaded yet.",
         action="Download it once; later loads read it from this computer",
         root=root,
         size_hint=f"{sample_store.ARCHIVE_SIZE / 1e6:.1f} MB",
@@ -3305,7 +3453,7 @@ def sample_data_download_button(host: DeltaGenerator, *, key: str) -> None:
     clicked = host.button(
         "⬇ Download now",
         key=f"{key}_download",
-        help="Download the bundled demo's sample data "
+        help="Download the sample data "
         f"({sample_store.ARCHIVE_SIZE / 1e6:.1f} MB) once; later loads read it "
         "from this computer.",
     )
@@ -3721,9 +3869,9 @@ def _render_builtin_editor_footer(host, *, mapping: bool = True) -> None:
 
 
 #: Label + tooltip of the off-page signpost's "known-good state" button.
-DEMO_RESET_LABEL = f"{ICONS['demo']} Load the bundled demo"
+DEMO_RESET_LABEL = f"{ICONS['demo']} Load the sample data"
 DEMO_RESET_HELP = (
-    "Switches to the bundled demo and re-detects its column mapping. Your "
+    "Switches to the sample data and re-detects its column mapping. Your "
     "uploaded datasets stay in the list."
 )
 
@@ -4130,7 +4278,7 @@ def _render_offpage_setup_notice(data_view: bool) -> None:
         return
     st.info(
         "**This dataset isn't set up yet**, so there's nothing to plot. "
-        f"Finish it on the {ICONS['view_data']} **Data Management** page, or start over from the demo.",
+        f"Finish it on the {ICONS['view_data']} **Data Management** page, or start over from the sample data.",
         icon=ICONS["view_data"],
     )
     finish, demo = st.columns(2)
@@ -4657,6 +4805,10 @@ def _picked_columns(state_prefix: str, fields, header) -> tuple[Any, ...]:
     return tuple(sorted(set(picked)))
 
 
+#: The built-in datasets that ship raw gaze, by what a warning calls them.
+_BUNDLED_RAW_GAZE = {DEMO_CHOICE: "sample data", EXAMPLE_CHOICE: "example study"}
+
+
 def load_raw_gaze_data(data_choice: str, *, host=None, notices=None) -> pd.DataFrame:
     """Load and normalize optional raw gaze data (millisecond-level eye positions).
 
@@ -4700,12 +4852,17 @@ def load_raw_gaze_data(data_choice: str, *, host=None, notices=None) -> pd.DataF
     # rows — re-reading and re-normalizing it on every rerun would cost ~1.4 s
     # per click at 1M rows. `frame_cache` keeps the result while its inputs
     # hold and hands back the same object, as for the corpus.
-    if data_choice == DEMO_CHOICE:
-        raw_gaze_df, raw_gaze_schema, raw_gaze_names = normalized_sample_raw_gaze()
+    if data_choice in _BUNDLED_RAW_GAZE:
+        name = _BUNDLED_RAW_GAZE[data_choice]
+        raw_gaze_df, raw_gaze_schema, raw_gaze_names = (
+            normalized_sample_raw_gaze()
+            if data_choice == DEMO_CHOICE
+            else normalized_example_raw_gaze()
+        )
         if raw_gaze_schema:
             _stash_active_mapping("raw_gaze", raw_gaze_schema, raw_gaze_names)
         elif raw_gaze_names is not None:
-            warn.warning("The bundled demo's raw-gaze samples couldn't be read.")
+            warn.warning(f"The {name}'s raw-gaze samples couldn't be read.")
     else:
         uploaded_raw_gaze = cfg.file_uploader(
             "Raw gaze table (optional)",
@@ -4772,6 +4929,7 @@ def load_raw_gaze_data(data_choice: str, *, host=None, notices=None) -> pd.DataF
 BUILTIN_SOURCE_CHOICES = (
     ONESTOP_CHOICE,
     DEMO_CHOICE,
+    EXAMPLE_CHOICE,
     *MANUAL_SAMPLE_CHOICES,
     SYNTHETIC_CHOICE,
     AUTHOR_CHOICE,
@@ -4785,7 +4943,7 @@ def reserved_source_names() -> frozenset[str]:
     return frozenset(
         (
             *BUILTIN_SOURCE_CHOICES,
-            *MANUAL_SAMPLE_CHOICES.values(),
+            *BUILTIN_SHOWN_NAMES.values(),
             *public_dataset_registry(),
         )
     )
@@ -4805,7 +4963,10 @@ def resolve_data_source() -> str:
     view, long after the data is loaded, so this function runs at the top of
     ``main`` as the resolver: it applies the pre-widget
     ``_pending_source_choice`` seam, heals a stale selection, and publishes the
-    entry list the picker renders from (``_data_source_entries``).
+    entry list the picker renders from (``_data_source_entries``), the one
+    the Dataset library lists (`DATASET_LIBRARY_ENTRIES_KEY`) and the public
+    corpora's statuses (`DATA_SOURCE_STATUS_KEY`). A public corpus is on the
+    picker's list only while its files are here or it is selected.
     ``data_source_choice`` is the canonical key (``?source=…`` deep links and
     the wizard's finalize / cancel path both write it).
     """
@@ -4850,8 +5011,9 @@ def resolve_data_source() -> str:
     if onestop_data_dir() is not None:
         entries.append(ONESTOP_CHOICE)
         kinds[ONESTOP_CHOICE] = "🔒"
-    entries.append(DEMO_CHOICE)
-    kinds[DEMO_CHOICE] = "🧪"
+    for builtin in (DEMO_CHOICE, EXAMPLE_CHOICE):
+        entries.append(builtin)
+        kinds[builtin] = "🧪"
     for sample in MANUAL_SAMPLE_CHOICES:
         entries.append(sample)
         kinds[sample] = "✏️"
@@ -4873,36 +5035,26 @@ def resolve_data_source() -> str:
         kinds[name] = (
             "✏️" if st.session_state["_datasets"][name].get("authoring") else "🔒"
         )
-    # Every public corpus is its own 🌐 entry. Resolved once and reused below so
+    # Every public corpus is its own 🌐 dataset. Resolved once and reused below so
     # the whole run agrees on one snapshot of the registry.
     registry = public_dataset_registry() if public_datasets_enabled() else {}
-    for label in registry:
-        entries.append(label)
-        kinds[label] = "🌐"
+    library, statuses = _list_public_datasets(registry, entries, kinds)
     # Removing an app-owned/public source means removing it from this session's
     # available list, not deleting packaged files or a public corpus. Keep the
     # stable token intact for links and loader dispatch; the ordinary stale-
     # selection healing below moves away from a source that was just hidden.
     hidden = set(st.session_state.get(HIDDEN_DATASETS_KEY) or [])
     entries = [token for token in entries if token not in hidden]
-    kinds = {token: kind for token, kind in kinds.items() if token in entries}
+    library = [token for token in library if token not in hidden]
+    kinds = {token: kind for token, kind in kinds.items() if token in library}
     if not entries:
         # Never strand the app without a loadable source. This can only happen
         # after the user has removed every row one by one in the same session.
         hidden.discard(DEMO_CHOICE)
         st.session_state[HIDDEN_DATASETS_KEY] = sorted(hidden)
         entries = [DEMO_CHOICE]
-        kinds = {DEMO_CHOICE: "🧪"}
-
-    # A bare `PUBLIC_DATASETS_CHOICE` selection (old saved state or deep link)
-    # resolves to the concrete corpus token so it lands on the right entry,
-    # falling back to the first public corpus (not the demo) when no corpus was
-    # remembered.
-    if st.session_state.get("data_source_choice") == PUBLIC_DATASETS_CHOICE:
-        corpus = st.session_state.get("public_dataset_choice")
-        if corpus not in registry:
-            corpus = next(iter(registry), None)
-        st.session_state["data_source_choice"] = corpus or entries[0]
+        library = [DEMO_CHOICE, *library]
+        kinds[DEMO_CHOICE] = "🧪"
 
     # Heal a stale/invalid selection (e.g. a removed dataset) so the picker never
     # errors on an option that is no longer in the list.
@@ -4915,8 +5067,10 @@ def resolve_data_source() -> str:
     # after this; recomputing the list there would duplicate the registry /
     # stored-dataset logic above (and could disagree with the healed selection).
     st.session_state["_data_source_entries"] = entries
+    st.session_state[DATASET_LIBRARY_ENTRIES_KEY] = library
     st.session_state["_data_source_kinds"] = kinds
     st.session_state["_data_source_uploaded"] = uploaded
+    st.session_state[DATA_SOURCE_STATUS_KEY] = statuses
 
     # Resolve a public-corpus token back to the canonical PUBLIC_DATASETS_CHOICE so
     # every downstream consumer (load dispatch, monitor, filter/col-map reset keys)
@@ -4925,6 +5079,42 @@ def resolve_data_source() -> str:
         st.session_state["public_dataset_choice"] = choice
         return PUBLIC_DATASETS_CHOICE
     return choice
+
+
+def _list_public_datasets(
+    registry: Mapping[str, Mapping[str, Any]],
+    entries: list[str],
+    kinds: dict[str, str],
+) -> tuple[list[str], dict[str, str]]:
+    """Add the public corpora to the picker's ``entries`` and ``kinds``, and
+    return the Dataset library's list — ``entries`` with every public corpus —
+    and each corpus' **Status** (`_files_status`).
+
+    The picker lists only the corpora whose files are on this computer, and
+    the one that is selected (a link, a library row or a restored session can
+    open one that isn't), so a dataset that would only show the demo in its
+    place is never offered. A bare `PUBLIC_DATASETS_CHOICE` selection (old
+    saved state or deep link) resolves to the concrete corpus token first, so
+    it lands on the right entry, falling back to the first public corpus (not
+    the demo) when no corpus was remembered.
+    """
+    if (
+        registry
+        and st.session_state.get("data_source_choice") == PUBLIC_DATASETS_CHOICE
+    ):
+        corpus = st.session_state.get("public_dataset_choice")
+        st.session_state["data_source_choice"] = (
+            corpus if corpus in registry else next(iter(registry))
+        )
+    selected = st.session_state.get("data_source_choice")
+    library = list(entries)
+    statuses = {label: _files_status(label, spec) for label, spec in registry.items()}
+    for label in registry:
+        library.append(label)
+        kinds[label] = "🌐"
+        if label == selected or not statuses[label]:
+            entries.append(label)
+    return library, statuses
 
 
 def _on_data_source_pick() -> None:
@@ -5294,9 +5484,9 @@ def render_data_source_picker(host=None) -> None:
         "",
         width="content",
         help=(
-            "The dataset the app is showing. Use + to create a scanpath or "
-            "import files. Rename datasets, or remove ones you added, on the "
-            f"{ICONS['view_data']} Data Management page."
+            "The dataset the app is showing. Use + to draw a scanpath, import "
+            "files or open a public dataset. Rename datasets, or remove ones you "
+            f"added, on the {ICONS['view_data']} Data Management page."
         ),
     )
     # Named for screen readers; `styles.py` clips the name, so + is
@@ -5324,6 +5514,7 @@ def render_data_source_picker(host=None) -> None:
             on_click=_enter_add_data_wizard,
             width="stretch",
         )
+        _public_dataset_button("open_public_dataset_btn")
     # Icon-only: `spoken` names it for screen readers and is clipped from view.
     box.button(
         spoken("Open the data tables"),
@@ -5340,19 +5531,34 @@ def render_data_source_picker(host=None) -> None:
 #: and the Material Symbol the table draws beside it (the picker keeps its emoji,
 #: since a selectbox option is plain text).
 _DATASET_KIND_LABELS = {
-    "🧪": "Demo",
+    "🧪": "Sample",
     "✏️": "Hand-drawn",
     "🔒": "Private",
     "🌐": "Public",
 }
 _DATASET_KIND_ICONS = {
-    "Demo": ICONS["demo"],
+    "Sample": ICONS["demo"],
     "Hand-drawn": ICONS["author"],
     "Private": ICONS["private"],
     "Public": ICONS["public"],
 }
 
 HIDDEN_DATASETS_KEY = "_hidden_dataset_tokens"
+#: Every dataset the Dataset library lists, in order — the picker's
+#: `_data_source_entries` and the public corpora not on this computer.
+#: Published by `resolve_data_source`.
+DATASET_LIBRARY_ENTRIES_KEY = "_dataset_library_entries"
+#: Each public corpus' **Status** by token (`_files_status`), published by
+#: `resolve_data_source`: the picker's list follows it, and the Dataset
+#: library's rows read it instead of checking the files again.
+DATA_SOURCE_STATUS_KEY = "_data_source_status"
+#: Whether each public corpus' files are here, by ``(token, folder)``
+#: (`_files_present`). Kept for the session: a changed **Data directory** is a
+#: folder not asked about yet, a download, a deleted download or a visit to
+#: the Dataset library drops every answer (`_forget_files_present`), and the
+#: open corpus' loader writes the answer its own check gives on every run
+#: (`_remember_files_present`).
+FILES_PRESENT_KEY = "_sps_public_files_present"
 
 
 def _dataset_display_name(token: str, registry: dict[str, Any] | None = None) -> str:
@@ -6028,9 +6234,10 @@ def _render_dataset_overview(token: str, *, registry: dict[str, Any]) -> None:
     Only what a new reader can use: the description (its first sentence,
     unless the user wrote it), the corpus' home page on the same line, and —
     only where it changes how a figure is read — one ``reading_note`` (PoTeC's
-    reconstructed positions, the demo's raw-gaze coverage). Maintainer
-    provenance, such as how each published figure was counted, stays out; the
-    table's count headers say whether a row's numbers are published or loaded.
+    reconstructed positions, the demo's raw-gaze coverage, the example study's
+    generated readings). Maintainer provenance, such as how each published
+    figure was counted, stays out; the table's count headers say whether a
+    row's numbers are published or loaded.
 
     Editing it is the ✏️ on the dataset's row.
     """
@@ -6049,7 +6256,7 @@ def _render_dataset_overview(token: str, *, registry: dict[str, Any]) -> None:
         line.caption(overview, width="content")
     if st.session_state.get(_PLACEHOLDER_SHOWN_KEY):
         st.info(
-            "The figures, tables and annotations shown here belong to the bundled demo."
+            "The figures, tables and annotations shown here belong to the sample data."
         )
         about = dataset_about(DEMO_CHOICE, registry)
     if note := about.get("reading_note"):
@@ -6220,7 +6427,11 @@ def _apply_builtin_name(token: str) -> None:
     requested = _builtin_name_draft(token)
     if requested is None:
         return
-    tokens = list(st.session_state.get("_data_source_entries") or [])
+    tokens = list(
+        st.session_state.get(DATASET_LIBRARY_ENTRIES_KEY)
+        or st.session_state.get("_data_source_entries")
+        or []
+    )
     final = _unique_dataset_alias(requested, token, tokens)
     aliases = dict(st.session_state.get(DATASET_ALIASES_KEY) or {})
     aliases[token] = final
@@ -6786,7 +6997,7 @@ _DATASET_KIND_W = 92
 #: the free space goes between Status and the counts (`head.space("stretch")`).
 _DATASET_NAME_W = 280
 _DATASET_COUNT_W = 96
-_DATASET_STATUS_W = 156  # fits the "Needs download" badge
+_DATASET_STATUS_W = 196  # fits the "Opens in the desktop app" badge
 #: ✏️ Edit and 🗑 Remove, each an icon of `_DATASET_ICON_W`.
 _DATASET_ICON_W = 32
 _DATASET_ACTIONS_W = 72
@@ -6810,8 +7021,16 @@ def _dataset_table_rows(
     fixations: pd.DataFrame | None,
     raw_gaze: pd.DataFrame | None,
 ) -> list[DatasetRow]:
-    """One `DatasetRow` per listed dataset, in the order they are offered."""
-    entries = list(st.session_state.get("_data_source_entries") or [])
+    """One `DatasetRow` per listed dataset, in the order they are offered.
+
+    A corpus published as several datasets is one row (`_corpus_row`), where
+    its first variant is listed.
+    """
+    entries = list(
+        st.session_state.get(DATASET_LIBRARY_ENTRIES_KEY)
+        or st.session_state.get("_data_source_entries")
+        or []
+    )
     kinds = dict(st.session_state.get("_data_source_kinds") or {})
     uploaded = set(st.session_state.get("_data_source_uploaded") or [])
     stored_uploads = dict(st.session_state.get("_datasets") or {})
@@ -6831,32 +7050,35 @@ def _dataset_table_rows(
         stand_in = _counts_key(words, fixations, raw_gaze)
         if isinstance(entry, dict) and entry.get("key") == stand_in:
             store.pop(active, None)
+    corpora = {
+        member: corpus
+        for corpus in public_catalogue(registry)
+        if corpus.token.startswith(CORPUS_ROW_PREFIX)
+        for member in corpus.members
+    }
     rows: list[DatasetRow] = []
     for token in entries:
         if token in (UPLOAD_CHOICE, AUTHOR_CHOICE):
             continue  # creation flows have their own buttons by the heading
+        if (corpus := corpora.get(token)) is not None:
+            if corpus.token not in {row.token for row in rows}:
+                rows.append(
+                    _corpus_row(
+                        corpus,
+                        [m for m in corpus.members if m in entries],
+                        active=active if not placeholder else None,
+                        stood_in_for=active if placeholder else None,
+                        order=len(rows),
+                    )
+                )
+            continue
         # Counted once per version of a dataset and remembered, so a
         # row keeps its numbers without the frames being in memory. A corpus
         # nobody has opened yet is never loaded to fill its row.
-        if token == active and placeholder:
-            frames = (None, None, None)
-        elif token == active:
-            frames = (words, fixations, raw_gaze)
-        elif token in stored_uploads:
-            entry = stored_uploads.get(token) or {}
-            frames = (
-                entry.get("words"),
-                entry.get("fixations"),
-                entry.get("raw_gaze"),
-            )
-        elif token in MANUAL_SAMPLE_CHOICES:
-            # Built from the session's draft, not read from disk, so it is as
-            # cheap to count as to open — and nothing else would ever count it
-            # on a server with no recovery cache. Its frames change with each
-            # edit, so it publishes no figures and is counted here instead.
-            frames = (*_manual_sample_frames(token), None)
+        if token == active:
+            frames = (None, None, None) if placeholder else (words, fixations, raw_gaze)
         else:
-            frames = (None, None, None)
+            frames = _row_frames(token, stored_uploads)
         about = dataset_about(token, registry)
         measured = remembered_dataset_counts(token, *frames)
         # A row that has never been opened shows the figures the corpus
@@ -6879,8 +7101,7 @@ def _dataset_table_rows(
                 active=token == active,
                 measured=bool(measured),
                 status=_dataset_status(
-                    registry.get(token) or _BUILTIN_DATASET_FILES.get(token),
-                    stood_in_for=token == active and placeholder,
+                    token, stood_in_for=token == active and placeholder
                 ),
                 # In memory: the open dataset, a stored upload, or one this
                 # session already read (its loader's cache holds it).
@@ -6898,37 +7119,189 @@ def _sample_data_present() -> bool:
 
 
 #: The bundled datasets whose files may not be on this computer yet, with the
-#: registry's status hooks (`_dataset_status`): the sample data downloads on
+#: registry's status hooks (`_files_status`): the sample data downloads on
 #: first use in an installed copy.
 _BUILTIN_DATASET_FILES: dict[str, dict[str, Any]] = {
     DEMO_CHOICE: dict(files_present=_sample_data_present, downloadable=True),
 }
 
 
-def _dataset_status(
-    spec: Mapping[str, Any] | None, *, stood_in_for: bool = False
-) -> str:
+_RowFrames = tuple[pd.DataFrame | None, pd.DataFrame | None, pd.DataFrame | None]
+
+
+def _row_frames(
+    token: str, stored_uploads: Mapping[str, Mapping[str, object]]
+) -> _RowFrames:
+    """The ``(words, fixations, raw_gaze)`` a dataset that is not open is
+    counted from: a stored upload's, the manual sample's, else none."""
+    if token in stored_uploads:
+        entry = stored_uploads.get(token) or {}
+        frames = (entry.get(name) for name in ("words", "fixations", "raw_gaze"))
+        words, fixations, raw_gaze = (
+            frame if isinstance(frame, pd.DataFrame) else None for frame in frames
+        )
+        return words, fixations, raw_gaze
+    if token in MANUAL_SAMPLE_CHOICES:
+        # Built from the session's draft, not read from disk, so it is as
+        # cheap to count as to open — and nothing else would ever count it
+        # on a server with no recovery cache. Its frames change with each
+        # edit, so it publishes no figures and is counted here instead.
+        return (*_manual_sample_frames(token), None)
+    return None, None, None
+
+
+def _corpus_row(
+    corpus: CatalogueEntry,
+    members: list[str],
+    *,
+    active: str | None,
+    stood_in_for: str | None,
+    order: int,
+) -> DatasetRow:
+    """The one row of a corpus published as several datasets (``members``).
+
+    It shows what the corpus publishes, is current while one of its variants
+    is open (``active``; ``stood_in_for`` while the demo stands in for one),
+    and is here when any variant's files are. A search finds it by its
+    variants' labels and their datasets' names too.
+    """
+    statuses = [_dataset_status(m, stood_in_for=m == stood_in_for) for m in members]
+    read = st.session_state.get(LOADED_THIS_SESSION_KEY, ())
+    labels = corpus.variant_labels
+    search_names = dict.fromkeys(
+        name
+        for m in members
+        for name in (labels.get(m, ""), _dataset_display_name(m))
+        if name
+    )
+    return DatasetRow(
+        token=corpus.token,
+        name=corpus.short,
+        kind=_DATASET_KIND_LABELS["🌐"],
+        language=corpus.language,
+        source="published" if corpus.counts else "",
+        counts=dict(corpus.counts),
+        active=bool({active, stood_in_for} & set(members)),
+        status="" if "" in statuses else next(iter(statuses), ""),
+        loaded=any(m == active or m in read for m in members),
+        order=order,
+        members=tuple(members),
+        current=next((m for m in members if m in (active, stood_in_for)), ""),
+        search_names=tuple(search_names),
+    )
+
+
+def _dataset_status(token: str, *, stood_in_for: bool = False) -> str:
     """One row's **Status** — ``""`` (here) or what is missing.
 
-    Asked the same way of every row, open or not: a corpus with files on disk
-    has a ``files_present`` check in its registry entry — path stats only, never
-    a read — and a missing set reads *Needs download* where the app can fetch
-    it and *Needs setup* where it cannot. Bundled datasets and stored uploads
-    have no check and are always here. The open row whose loader fell back to
-    the demo (``stood_in_for``) is not here either, whatever the check says.
+    Asked the same way of every row, open or not: a public corpus says what
+    `_files_status` found, as the resolver published it this run
+    (`DATA_SOURCE_STATUS_KEY`), so a row never checks the files again. Bundled
+    datasets and stored uploads have nothing to check and are always here. The
+    open row whose loader fell back to the demo (``stood_in_for``) is not here
+    either, whatever its files say.
     """
-    check = (spec or {}).get("files_present")
-    if check is None:
-        return dataset_table.NEEDS_SETUP if stood_in_for else ""
-    try:
-        present = bool(check())
-    except _MANIFEST_ERRORS:
-        present = False
-    if present:
-        return dataset_table.NEEDS_SETUP if stood_in_for else ""
+    statuses = st.session_state.get(DATA_SOURCE_STATUS_KEY) or {}
+    if token in statuses:
+        status = str(statuses[token])
+    else:
+        spec = public_dataset_registry().get(token) or _BUILTIN_DATASET_FILES.get(token)
+        status = _files_status(token, spec)
+    if stood_in_for:
+        return status or dataset_table.NEEDS_SETUP
+    return status
+
+
+def _files_status(token: str, spec: Mapping[str, Any] | None) -> str:
+    """``token``'s **Status** by its files alone — ``""`` when they are here.
+
+    A corpus with files on disk has a ``files_present`` check in its registry
+    entry (`_files_present`), and a missing set reads *Not downloaded* where
+    the app can fetch it and *Needs setup* where it cannot. A server other
+    machines reach fetches nothing and takes no folder, so there a missing set
+    reads *Opens in the desktop app*.
+    """
+    if _files_present(token, spec or {}) is not False:
+        return ""
+    if token in _BUILTIN_DATASET_FILES:
+        # Downloaded into a folder of its own, which any server can fetch.
+        return dataset_table.NOT_DOWNLOADED
+    if not local_filesystem_enabled():
+        return dataset_table.OPENS_IN_DESKTOP
     if (spec or {}).get("downloadable"):
-        return dataset_table.NEEDS_DOWNLOAD
+        return dataset_table.NOT_DOWNLOADED
     return dataset_table.NEEDS_SETUP
+
+
+def _files_present(token: str, spec: Mapping[str, Any]) -> bool | None:
+    """Whether ``token``'s files are here, by its registry entry's
+    ``files_present`` check — path stats only, never a read — or ``None`` for
+    a dataset with no files to check.
+
+    Asked once per session and folder (`FILES_PRESENT_KEY`): the resolver asks
+    after every corpus on every rerun, and on a network share each check is
+    many round trips.
+    """
+    check = spec.get("files_present")
+    if check is None:
+        return None
+    memo = _files_present_memo()
+    key = (token, _corpus_folder(spec))
+    if key not in memo:
+        try:
+            memo[key] = bool(check())
+        except _MANIFEST_ERRORS:
+            memo[key] = False
+    return memo[key]
+
+
+def _corpus_folder(spec: Mapping[str, Any]) -> str:
+    """The folder a registry entry's files are looked for in, ``""`` if none."""
+    folder = spec.get("folder")
+    if not callable(folder):
+        return ""
+    try:
+        return str(folder())
+    except _MANIFEST_ERRORS:
+        return ""
+
+
+def _files_present_memo() -> dict[tuple[str, str], bool]:
+    memo = st.session_state.get(FILES_PRESENT_KEY)
+    if isinstance(memo, dict):
+        return cast("dict[tuple[str, str], bool]", memo)
+    fresh: dict[tuple[str, str], bool] = {}
+    st.session_state[FILES_PRESENT_KEY] = fresh
+    return fresh
+
+
+def _remember_files_present(token: str, folder: str, *, present: bool) -> None:
+    """Keep what the open corpus' loader found in its folder this run, for the
+    picker and the rows that ask after it — the one check made on every run,
+    so files put there by hand show as soon as the corpus is opened."""
+    present = bool(present)
+    memo = _files_present_memo()
+    if memo.get((token, folder)) is present:
+        return
+    memo[(token, folder)] = present
+    statuses = st.session_state.get(DATA_SOURCE_STATUS_KEY)
+    if isinstance(statuses, dict) and token in statuses:
+        spec = public_dataset_registry().get(token)
+        st.session_state[DATA_SOURCE_STATUS_KEY] = {
+            **statuses,
+            token: _files_status(token, spec),
+        }
+
+
+def _forget_files_present() -> None:
+    """Ask every corpus' files again: a download or a deletion changed them,
+    or the Dataset library is being opened, which lists what is here now.
+
+    Compare's dataset options are asked again too, so a corpus is offered as
+    B, C or D exactly when **Select dataset** offers it.
+    """
+    st.session_state.pop(FILES_PRESENT_KEY, None)
+    data_source.forget_public_readiness()
 
 
 def _unreachable_here(token: str) -> bool:
@@ -6936,48 +7309,119 @@ def _unreachable_here(token: str) -> bool:
 
     The hosted demo (any server other machines can reach, `local_filesystem_enabled`)
     downloads nothing and takes no folder, so a corpus whose files are not
-    already on it can never open there.
+    already on it can never open there. A corpus row is unreachable when every
+    one of its variants is.
     """
     if local_filesystem_enabled():
         return False
-    status = _dataset_status(public_dataset_registry().get(token))
-    return status in (dataset_table.NEEDS_DOWNLOAD, dataset_table.NEEDS_SETUP)
+    corpus = _library_corpus(token)
+    members = corpus.members if corpus is not None else (token,)
+    return all(_dataset_status(m) == dataset_table.OPENS_IN_DESKTOP for m in members)
 
 
-@st.dialog(f"{ICONS['desktop']} Open it on your own computer", on_dismiss=dialogs.close)
+def _install_url() -> str:
+    """The docs' install page, on the channel this build's Help links use."""
+    return f"{build_info().docs_url}install/"
+
+
+@st.dialog(f"{ICONS['desktop']} Opens in the desktop app", on_dismiss=dialogs.close)
 @guarded()
 def _unreachable_dataset_dialog(token: str) -> None:
-    """Why a public corpus did not open here, and where it does.
+    """Why a public corpus does not open here, and where it does, in one line:
+    one the app downloads, or one read from a folder the user points it at.
 
     Handled by the button's return value, as in `_delete_confirmation_dialog`:
     a dialog body is a fragment.
     """
+    corpus = _library_corpus(token)
+    members = corpus.members if corpus is not None else (token,)
+    name = md_literal(
+        corpus.short if corpus is not None else _dataset_display_name(token)
+    )
     registry = public_dataset_registry()
-    name = md_literal(_dataset_display_name(token, registry))
-    if (registry.get(token) or {}).get("downloadable"):
-        st.markdown(
-            f"**{name}** downloads the first time you open it, and this server "
-            "doesn't download datasets. In the desktop app or a pip install, it "
-            "downloads once with one click and stays on your computer."
+    if all((registry.get(m) or {}).get("downloadable") for m in members):
+        why = (
+            f"This server doesn't download datasets. **{name}** downloads once, "
+            "in one click, in the desktop app or a pip install."
         )
     else:
-        st.markdown(
+        why = (
             f"**{name}** is read from a folder on the computer running the app, "
-            "and this server can't be pointed at one. Open it in the desktop "
-            "app or a pip install instead."
+            "and this server can't be pointed at one. It opens in the desktop "
+            "app or a pip install."
         )
-    st.markdown(
-        f"{ICONS['desktop']} [Get the desktop app]({CITATION['desktop_url']}) ↗ "
-        "(Windows, macOS, Linux), or install it with pip:"
-    )
-    st.code("pip install scanpath-studio\nscanpath-studio", language="bash")
-    st.caption(
-        "If you run this server yourself, put the files in its data location, "
-        "or start it with `SCANPATH_LOCAL_FS=1` on a trusted network."
-    )
+    st.markdown(f"{why} [Install Scanpath Studio ↗]({_install_url()})")
     if st.button("OK", key="dataset_unreachable_ok", type="primary"):
         dialogs.close()
         st.rerun(scope="app")
+
+
+def _variant_status(token: str, current: str) -> str:
+    """What the variant chooser says beside one variant: open, here or not."""
+    if token == current:
+        return "Current"
+    status = _dataset_status(token)
+    if status:
+        return status
+    read = st.session_state.get(LOADED_THIS_SESSION_KEY, ())
+    return dataset_table.LOADED if token in read else dataset_table.AVAILABLE
+
+
+@st.dialog("Choose a dataset", on_dismiss=dialogs.close)
+@guarded()
+def _choose_variant_dialog(choice: dialogs.ChooseVariant) -> None:
+    """A corpus row's variants, one button each, to open (or edit) one.
+
+    The variants are datasets of their own — each with its own name in the
+    picker, link token, settings and annotations — so choosing one opens it as
+    its own row would. Handled by the button's return value: a dialog body is
+    a fragment.
+    """
+    corpus = _library_corpus(choice.token)
+    if corpus is None:
+        dialogs.close()
+        return
+    listed = set(st.session_state.get(DATASET_LIBRARY_ENTRIES_KEY) or ())
+    current = str(st.session_state.get("data_source_choice") or "")
+    about = public_dataset_registry()
+    st.markdown(
+        f"**{md_literal(corpus.name)}** is one dataset per "
+        f"{corpus.variant_kind}. Choose the one to {'edit' if choice.edit else 'open'}."
+    )
+    for member in corpus.members:
+        if member not in listed:
+            continue
+        line = st.container(
+            key=f"variant_{_dataset_row_slug(member)}",
+            horizontal=True,
+            vertical_alignment="center",
+        )
+        clicked = line.button(
+            md_literal(_dataset_display_name(member)),
+            key=f"variant_open_{_dataset_row_slug(member)}",
+            width="stretch",
+            help=str((about.get(member) or {}).get("description") or ""),
+        )
+        line.markdown(
+            f'<span class="sps-ds-status">{_variant_status(member, current)}</span>',
+            unsafe_allow_html=True,
+            width=_DATASET_STATUS_W,
+        )
+        if clicked:
+            dialogs.close()
+            (_edit_dataset_row if choice.edit else _open_dataset_row)(member)
+            # This rerun is the app's; the table's own request for one is spent.
+            st.session_state.pop(_TABLE_NEEDS_APP_RERUN, None)
+            st.rerun(scope="app")
+
+
+def _open_corpus_row(token: str, *, edit: bool = False) -> None:
+    """A corpus row opens its variant chooser — or, where none of its variants
+    can open, says where they do."""
+    if _unreachable_here(token):
+        dialogs.arm(dialogs.UnreachableDataset(token))
+        return
+    dialogs.arm(dialogs.ChooseVariant(token, edit=edit))
 
 
 def _open_dataset_row(token: str) -> None:
@@ -6986,6 +7430,9 @@ def _open_dataset_row(token: str) -> None:
     Selecting another dataset closes its editor. Unsaved changes trigger
     the same confirmation as Cancel.
     """
+    if token.startswith(CORPUS_ROW_PREFIX):
+        _open_corpus_row(token)
+        return
     if token == st.session_state.get("data_source_choice"):
         st.session_state[DATA_WORKSPACE_REQUEST] = DATA_CURRENT
         st.session_state[_TABLE_NEEDS_APP_RERUN] = True
@@ -7040,7 +7487,15 @@ def _edit_dataset_row(token: str) -> None:
     a click on it would (`_open_dataset_row`) — the unreachable-dataset note
     and the open editor's *Leave without saving?* included. When that prompt
     is up, ✕ Leave raises the editor on this dataset (`dialogs.LeaveEditor.edit`).
+    A corpus row edits its open variant, or asks which one to open and edit.
     """
+    if token.startswith(CORPUS_ROW_PREFIX):
+        current = st.session_state.get("data_source_choice")
+        corpus = _library_corpus(token)
+        if corpus is None or current not in corpus.members:
+            _open_corpus_row(token, edit=True)
+            return
+        token = str(current)
     st.session_state[_TABLE_NEEDS_APP_RERUN] = True
     if token != st.session_state.get("data_source_choice"):
         _open_dataset_row(token)
@@ -7129,7 +7584,7 @@ def _render_dataset_table_head(grid, sort) -> None:
     _sort_button(
         head.container(key="dsh_kind", width=_DATASET_KIND_W),
         "Kind",
-        "Sort by kind: Demo, Hand-drawn, Private, Public.",
+        "Sort by kind: Sample, Hand-drawn, Private, Public.",
     )
     _sort_button(
         head.container(key="dsh_name", width=_DATASET_NAME_W),
@@ -7244,8 +7699,15 @@ def _render_dataset_table_row(grid, row: DatasetRow) -> None:
         width="content",
     )
     if row.active:
-        # A word, not only a colour: the badge says it, the tint repeats it.
-        name.badge("Current", icon=ICONS["current"], color="blue")
+        # A word, not only a colour: the badge says it, the tint repeats it. A
+        # corpus row names which of its datasets is the open one.
+        corpus = _library_corpus(row.token)
+        variant = corpus.variant_labels.get(row.current) if corpus else None
+        name.badge(
+            f"Current: {variant}" if variant else "Current",
+            icon=ICONS["current"],
+            color="blue",
+        )
     if row.exceeds_published:
         # The discrepancy warning — rare, and the one thing on a row that says
         # a number elsewhere is wrong.
@@ -7260,8 +7722,11 @@ def _render_dataset_table_row(grid, row: DatasetRow) -> None:
         )
 
     status = line.container(key=f"dsc_status_{slug}", width=_DATASET_STATUS_W)
-    if row.status:
-        # Something is missing before the dataset can open.
+    if row.status in dataset_table.NEUTRAL_STATUSES:
+        # A public dataset not fetched yet: a state, not a problem.
+        status.badge(row.status, color="gray")
+    elif row.status:
+        # Files it expects are missing before the dataset can open.
         status.badge(row.status, icon=ICONS["warning"], color="orange")
     else:
         status.markdown(
@@ -7295,10 +7760,7 @@ def _render_dataset_table_row(grid, row: DatasetRow) -> None:
         type="tertiary",
         on_click=_edit_dataset_row,
         args=(row.token,),
-        help="Open the editor to change the text, drag fixations, or edit their timing."
-        if row.token in MANUAL_SAMPLE_CHOICES or _stored_authoring(row.token)
-        else f"Edit {short}: its name, description, column mapping, "
-        "recording setup, location and metadata tables.",
+        help=_dataset_edit_help(row, short),
     )
     # Only a dataset you added can be removed. For the demo, a public corpus
     # or a local bundle, Remove could only hide the row for the rest of the
@@ -7322,6 +7784,30 @@ def _render_dataset_table_row(grid, row: DatasetRow) -> None:
     )
 
 
+def _dataset_edit_help(row: DatasetRow, short: str) -> str:
+    """The hover text of a row's ✏️."""
+    if row.token in MANUAL_SAMPLE_CHOICES or _stored_authoring(row.token):
+        return (
+            "Open the editor to change the text, drag fixations, or edit their timing."
+        )
+    if row.members and not row.current:
+        return (
+            f"Choose one of {short}'s datasets, then edit its name, description, "
+            "column mapping, recording setup, location and metadata tables."
+        )
+    return (
+        f"Edit {short}: its name, description, column mapping, "
+        "recording setup, location and metadata tables."
+    )
+
+
+#: Where a new public dataset is suggested: an issue from its template.
+SUGGEST_DATASET_URL = (
+    "https://github.com/lacclab/scanpath-studio/issues/new"
+    "?template=dataset_suggestion.md"
+)
+
+
 def dataset_table_scope_note(*, filtered: bool, stand_in_for: str | None) -> str | None:
     """The library caption when Overview counts something else
     — a trial-filtered pool, or the bundled demo standing in for
@@ -7331,7 +7817,7 @@ def dataset_table_scope_note(*, filtered: bool, stand_in_for: str | None) -> str
     if stand_in_for:
         return (
             f"Rows count whole datasets. {stand_in_for} isn't loaded, so Overview "
-            "counts the bundled demo shown in its place"
+            "counts the sample data shown in its place"
             + (", narrowed by the trial filters." if filtered else ".")
         )
     if filtered:
@@ -7396,20 +7882,33 @@ def render_dataset_table(
         _render_dataset_table_row(grid, row)
     if not ordered:
         box.caption("No dataset matches the search and filters.")
+    if any(row.kind == _DATASET_KIND_LABELS["🌐"] for row in ordered):
+        box.container(key="dataset_table_more_public").caption(
+            "More public datasets are being added. "
+            f"[Suggest one ↗]({SUGGEST_DATASET_URL})"
+        )
     if scope_note:
         box.container(key="dataset_table_scope").caption(
             f"{ICONS['trial_filter']} {scope_note}"
         )
 
+    _open_table_dialog(tokens, uploaded)
+    if note := st.session_state.pop("_dataset_table_note", None):
+        box.success(note)
+
+
+def _open_table_dialog(tokens: list[str], uploaded: set[str]) -> None:
+    """Open the armed `dialogs.TableDialog`, if any, from inside the table's
+    fragment, or close one whose row left the table meanwhile."""
     match dialogs.armed():
         case dialogs.RemoveDataset(token=token) if token in tokens:
             _delete_confirmation_dialog(token, uploaded=uploaded, available=tokens)
-        case dialogs.RemoveDataset():
-            dialogs.close()  # its dataset went another way meanwhile
         case dialogs.UnreachableDataset(token=token):
             _unreachable_dataset_dialog(token)
-    if note := st.session_state.pop("_dataset_table_note", None):
-        box.success(note)
+        case dialogs.ChooseVariant(token=token) as choice if token in tokens:
+            _choose_variant_dialog(choice)
+        case dialogs.RemoveDataset() | dialogs.ChooseVariant():
+            dialogs.close()
 
 
 def resolve_source_monitor(
@@ -7451,6 +7950,10 @@ def resolve_source_monitor(
     # (Dell U2715H, 2560x1440) — cited once at `figure_style.DEFAULT_FIGURE_SIZE`.
     if data_choice in (ONESTOP_CHOICE, DEMO_CHOICE):
         return 2560, 1440, True
+    if data_choice == EXAMPLE_CHOICE:
+        from .example_study import SCREEN_SIZE
+
+        return SCREEN_SIZE[0], SCREEN_SIZE[1], True
     if data_choice in MANUAL_SAMPLE_CHOICES:
         return (*_manual_sample_canvas(data_choice), True)
     if (monitor := _public_dataset_monitor(data_choice)) is not None:
@@ -7692,7 +8195,7 @@ def _declared_setup_snapshot(choice: str | None) -> SetupSnapshot | None:
     """What a built-in source itself declares (``active_setup_snapshot``'s
     answer without an override), or ``None`` when it declares nothing."""
     declared = (
-        choice in (ONESTOP_CHOICE, DEMO_CHOICE)
+        choice in (ONESTOP_CHOICE, DEMO_CHOICE, EXAMPLE_CHOICE)
         or _public_dataset_monitor(choice) is not None
         # A public corpus reached by its own label rather than through the
         # `Public datasets` picker still declares a monitor in the registry.
@@ -9321,10 +9824,8 @@ def _source_token_choice(url_source: str | None) -> str | None:
     offers it."""
     if url_source == "onestop" and onestop_data_dir() is not None:
         return ONESTOP_CHOICE
-    if url_source == "demo":
-        return DEMO_CHOICE
-    if url_source == "synthetic":
-        return SYNTHETIC_CHOICE
+    if url_source in BUILTIN_LINK_SOURCES:
+        return BUILTIN_LINK_SOURCES[url_source]
     if url_source in AUTHORING_LINK_SOURCES:
         return AUTHORING_LINK_SOURCES[url_source]
     if url_source in ONESTOP_REGIME_TOKEN_CHOICES and public_datasets_enabled():
@@ -9588,14 +10089,15 @@ class _BuiltinTables(NamedTuple):
 
 def _load_builtin_source(
     source: data_source.Demo
+    | data_source.Example
     | data_source.Synthetic
     | data_source.Public
     | data_source.ServerBundle,
     load: _BuiltinLoad,
 ) -> _BuiltinTables:
-    """Load a built-in source (demo, synthetic, OneStop, public) and normalize
-    it with its auto-detected or declared mapping."""
-    # Built-in sources (demo / synthetic / OneStop / public) auto-detect
+    """Load a built-in source (demo, example, synthetic, OneStop, public) and
+    normalize it with its auto-detected or declared mapping."""
+    # Built-in sources (demo / example / synthetic / OneStop / public) auto-detect
     # their mapping, so they skip the wizard entirely. Drop any wizard filter
     # fields left over from a prior upload so the funnel falls back to the
     # built-in default conditions for these sources.
@@ -10113,7 +10615,7 @@ def _run_app() -> None:
         current_page, library_page, storage_page = setup_page.tabs(
             [DATA_CURRENT, DATA_LIBRARY, DATA_STORAGE],
             key=DATA_WORKSPACE_KEY,
-            on_change="rerun",
+            on_change=_on_data_workspace_change,
         )
         st.session_state[DATA_WORKSPACE_LAST] = st.session_state[DATA_WORKSPACE_KEY]
     else:
@@ -10293,6 +10795,7 @@ def _run_app() -> None:
                 help="Add your Fixations and Words (interest areas) tables.",
                 width="stretch",
             )
+            _public_dataset_button("data_open_public_dataset_btn")
     if data_view and editing:
         editor_name_body = _editor_part(editor_part_name_slot, "edit_name")
         _render_dataset_editor_bar(editor_head_slot, data_choice)

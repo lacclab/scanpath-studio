@@ -201,10 +201,7 @@ script, pin the SHA-256 and size it prints, and publish that release as above.
 - **Dependencies** are declared only in `pyproject.toml`. The hosted apps
   install from `requirements.txt`, which holds only `-e .`. Don't commit a
   `uv.lock`, `Pipfile` or `environment.yml` at the root: Streamlit Community
-  Cloud would silently switch onto it. `packages.txt` lists the Debian
-  packages Cloud installs with apt, one name per line and no comments: the
-  headless-only Chromium that image and clip export draw with, and the fonts
-  those exports use.
+  Cloud would silently switch onto it.
 - **Releasing:** AGENTS.md → *Releasing* (or the `/release` skill).
 - **Reviewing a change:** [REVIEW.md](REVIEW.md) — what to check, by what the
   diff touches.

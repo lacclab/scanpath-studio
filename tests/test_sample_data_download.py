@@ -580,7 +580,7 @@ def test_scanpath_b_names_the_folder_when_its_download_fails(absent, offline):
 
 
 def test_the_library_lists_the_sample_data_as_not_downloaded(online):
-    """Its row reads *Needs download* until it is opened and downloaded, the
+    """Its row reads *Not downloaded* until it is opened and downloaded, the
     way a public dataset's does."""
     from scanpath_studio.app import _dataset_row_slug
 
@@ -589,7 +589,7 @@ def test_the_library_lists_the_sample_data_as_not_downloaded(online):
     pin_data_view(at, section="Dataset library")
     at.run()
     assert not at.exception, at.exception
-    assert _rows(at).loc[DEMO_CHOICE, "Status"] == "Needs download"
+    assert _rows(at).loc[DEMO_CHOICE, "Status"] == "Not downloaded"
     at.button(key=f"dataset_open_{_dataset_row_slug(DEMO_CHOICE)}").click()
     pin_data_view(at)
     at.run()
@@ -670,8 +670,11 @@ def test_the_wheel_ships_the_small_examples_but_not_the_subset(tmp_path):
     assert not [n for n in names if "sample_data/images/" in n]
     assert "scanpath_studio/sample_data/mixed_script_words.csv" in names
     assert "scanpath_studio/sample_data/coauthor/README.md" in names
+    assert "scanpath_studio/sample_data/example_study/raw_gaze.parquet" in names
     assert "scanpath_studio/sample_store.py" in names
     (sdist,) = (tmp_path / "dist").glob("*.tar.gz")
     with tarfile.open(sdist) as archive:
         members = archive.getnames()
-    assert not [m for m in members if m.endswith(("ia.parquet", "raw_gaze.parquet"))]
+    subset = ("/sample_data/ia.parquet", "/sample_data/raw_gaze.parquet")
+    assert not [m for m in members if m.endswith(subset)]
+    assert [m for m in members if m.endswith("/example_study/raw_gaze.parquet")]

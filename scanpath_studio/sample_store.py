@@ -51,9 +51,9 @@ ARCHIVE_URL = (
 ARCHIVE_SHA256 = "4151b1da83065c88c8c10da7577dbf7065574dda568972bae2a0378f7a8975a7"
 ARCHIVE_SIZE = 7_394_857
 
-#: The subset's files under its folder, as globs. The mixed-script tables and
-#: the ``coauthor/`` example in ``sample_data/`` are not OneStop's and ship
-#: in the package. The tables' CSV copies stay in the repository only: the
+#: The subset's files under its folder, as globs. The mixed-script tables,
+#: the ``coauthor/`` example and the ``example_study/`` in ``sample_data/``
+#: are not OneStop's and ship in the package. The tables' CSV copies stay in the repository only: the
 #: loaders read the Parquet.
 ARCHIVE_GLOBS = (
     "fixations.parquet",

@@ -36,6 +36,7 @@ from scanpath_studio.constants import (
     AUTHOR_CHOICE,
     HEBREW_SAMPLE_CHOICE,
     MANUAL_SAMPLE_CHOICES,
+    SAMPLE_DATA_NAME,
 )
 from scanpath_studio.data import load_sample_data
 from scanpath_studio.data_fields import TableKind
@@ -959,8 +960,10 @@ class TestRecoveryCachePanelFlow:
         """A downloaded corpus is on this computer too, though the cache never
         copies it: the list names it, beside the datasets you added, with its
         size and folder, and its own 🗑
-        deletes its files — only after a confirmation, and only its files."""
+        deletes its files — only after a confirmation, and only its files —
+        and **Select dataset** stops offering it."""
         from scanpath_studio import datasets
+        from scanpath_studio.constants import POTEC_CHOICE
 
         potec = tmp_path / "downloads" / "PoTeC"
         tsv = potec / "eyetracking_data" / "scanpaths" / "reader1.tsv"
@@ -985,6 +988,7 @@ class TestRecoveryCachePanelFlow:
         assert "**Corpus** · " in body
         assert "**PoTeC**" in body
         assert any(f"2.0 KB · `{potec}`" in c.value for c in at.caption)
+        assert POTEC_CHOICE in at.session_state["_data_source_entries"]
 
         at.button(key="saved_here_delete_0").click()
         _rerun(at, view=VIEW_DATA)
@@ -1003,6 +1007,7 @@ class TestRecoveryCachePanelFlow:
         )
         body = " ".join(str(m.value) for m in at.markdown)
         assert "**PoTeC**" not in body
+        assert POTEC_CHOICE not in at.session_state["_data_source_entries"]
 
     def test_a_loopback_run_names_the_computer_as_the_saved_location(
         self, tmp_path, monkeypatch
@@ -1472,7 +1477,7 @@ class TestCrossDatasetCompareFlow:
         picker = at.selectbox(key=editor_key(at, COMPARE_SOURCE_KEY))
         assert "This dataset" in picker.options
         assert SYNTHETIC_SOURCE in picker.options
-        assert "Bundled demo" not in picker.options
+        assert SAMPLE_DATA_NAME not in picker.options
 
         picker.set_value(SYNTHETIC_SOURCE)
         at.run(timeout=90)

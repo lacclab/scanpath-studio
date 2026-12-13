@@ -1293,14 +1293,15 @@ def _load_metadata(
 
 
 def load_sample_data(*, names: str = NAMES_SOURCE) -> ScanpathData:
-    """Load the bundled demo, normalized and ready to plot.
+    """Load the sample data, normalized and ready to plot.
 
-    The bundled demo is a subset of OneStop: two participants, twelve trials each, every
-    one with fixations. Each trial has the screens its reader saw (``screen_id``: Title
-    on an article's first paragraph, Question_Preview, Paragraph, Questions, Answers,
-    Feedback), each with the experiment's stimulus image. The frames carry the
-    demo's recorded screen (OneStop's 2560×1440), so ``plot_scanpath`` draws them on it
-    without a ``canvas_size``, as ``scanpath-studio render --sample`` does.
+    Two participants, twelve trials each, every one with fixations. Each trial has
+    the screens its reader saw (``screen_id``: Title on an article's first paragraph,
+    Question_Preview, Paragraph, Questions, Answers, Feedback), each with the
+    experiment's stimulus image. The frames carry the recording's screen (2560×1440),
+    so ``plot_scanpath`` draws them on it without a ``canvas_size``, as
+    ``scanpath-studio render --sample`` does. The readings are a subset of OneStop
+    Eye Movements (Berzak et al., 2025), the corpus to cite for them.
 
     The package does not ship the sample data: the first call downloads it
     (about 7 MB, once; see
@@ -1308,7 +1309,7 @@ def load_sample_data(*, names: str = NAMES_SOURCE) -> ScanpathData:
     so it needs an internet connection.
 
     Args:
-        names: ``"source"`` for the demo's own column names, ``"canonical"`` for the
+        names: ``"source"`` for the sample data's own column names, ``"canonical"`` for the
             internal ones (see
             [`load_scanpath_data`][scanpath_studio.api.load_scanpath_data]).
 
@@ -1334,6 +1335,19 @@ def load_sample_data(*, names: str = NAMES_SOURCE) -> ScanpathData:
 #: The `DataFrame.attrs` key a frame carries its dataset's recorded screen in,
 #: ``(width, height)`` px — read when no ``canvas_size`` is passed.
 RECORDED_SCREEN_ATTR = "scanpath_studio.recorded_screen"
+
+#: The `DataFrame.attrs` key that marks a frame the app generated
+#: (`load_example_data`, `load_example_raw_gaze`): nothing in it was recorded, so
+#: a figure drawn from it carries the Illustration label's "synthetic data"
+#: reason, as the app's own made-up sources do.
+GENERATED_ATTR = "scanpath_studio.generated"
+
+
+def _made_up(*frames: pd.DataFrame | None) -> bool:
+    """Whether any of ``frames`` was drawn by hand or generated, not recorded."""
+    return is_authored(*frames) or any(
+        frame is not None and frame.attrs.get(GENERATED_ATTR) for frame in frames
+    )
 
 
 def _recorded_screen(*frames) -> tuple[int, int] | None:
@@ -1410,7 +1424,7 @@ def load_raw_gaze(
 
 
 def load_sample_raw_gaze(*, names: str = NAMES_SOURCE) -> pd.DataFrame:
-    """Load recorded EyeLink gaze samples for every reading in the bundled OneStop demo.
+    """Load recorded EyeLink gaze samples for every reading in the sample data.
 
     The table includes each sample while each screen of a reading was shown,
     with the screen it belongs to (``part`` / ``screen_index``), screen x/y in
@@ -1439,6 +1453,75 @@ def load_sample_raw_gaze(*, names: str = NAMES_SOURCE) -> pd.DataFrame:
         _data.read_sample_raw_gaze(download_sample_data()), names=names
     )
     samples.attrs[RECORDED_SCREEN_ATTR] = source_canvas(SOURCE_DEMO)
+    return samples
+
+
+def load_example_data(*, names: str = NAMES_SOURCE) -> ScanpathData:
+    """Load the example study: generated readings by fictional readers.
+
+    No person's eye movements are in it. The app generates it, with a fixed
+    seed, for trying the app out on a small complete study: six fictional
+    readers in two groups (``reader_group``: L1 or L2 readers of English),
+    each reading four short texts (three in English and one in Hebrew, laid out
+    right to left) in one of two conditions (``condition``: Reading or
+    Skimming). Each trial is a passage screen followed by a question screen
+    (``screen_id``), on a 1920×1080 screen the frames carry, as
+    [`load_sample_data`][scanpath_studio.api.load_sample_data] does. The Words
+    table brings its own reading measures (first fixation duration, gaze
+    duration, total fixation duration, skips and regressions). The frames are
+    marked as generated, so a figure drawn from them is labelled *Illustration ·
+    synthetic data*, as the app labels it (``illustration_label="hide"`` leaves
+    the label off).
+
+    Args:
+        names: ``"source"`` for the study's own column names, ``"canonical"`` for
+            the internal ones (see
+            [`load_scanpath_data`][scanpath_studio.api.load_scanpath_data]).
+
+    Returns:
+        The ``(words, fixations)`` frames, as a
+            [`ScanpathData`][scanpath_studio.api.ScanpathData].
+
+    Examples:
+        ```python
+        words, fixations = sps.load_example_data()
+        fig = sps.plot_scanpath(words, fixations, "p04", "fisherman", screen="passage")
+        ```
+    """
+    from .code_snippet import SOURCE_EXAMPLE, source_canvas
+    from .example_study import read_table
+
+    data = load_scanpath_data(read_table("words"), read_table("fixations"), names=names)
+    screen = source_canvas(SOURCE_EXAMPLE)
+    for frame in data:
+        frame.attrs[RECORDED_SCREEN_ATTR] = screen
+        frame.attrs[GENERATED_ATTR] = True
+    return data
+
+
+def load_example_raw_gaze(*, names: str = NAMES_SOURCE) -> pd.DataFrame:
+    """Load the example study's generated 500 Hz gaze samples.
+
+    One sample every 2 ms for every screen of every reading in
+    [`load_example_data`][scanpath_studio.api.load_example_data], with the
+    screen it belongs to (``screen_id`` / ``screen_index``), screen x/y in
+    pixels and a pupil area. One reading has a blink, whose samples keep their
+    timestamps with no position or pupil value, and one drifts down the
+    screen as it goes on, the way a calibration can.
+
+    Args:
+        names: ``"source"`` or ``"canonical"``, as
+            [`load_example_data`][scanpath_studio.api.load_example_data] takes.
+
+    Returns:
+        The normalized samples.
+    """
+    from .code_snippet import SOURCE_EXAMPLE, source_canvas
+    from .example_study import read_table
+
+    samples = load_raw_gaze(read_table("raw_gaze"), names=names)
+    samples.attrs[RECORDED_SCREEN_ATTR] = source_canvas(SOURCE_EXAMPLE)
+    samples.attrs[GENERATED_ATTR] = True
     return samples
 
 
@@ -3016,7 +3099,7 @@ def plot_scanpath(
               scanpath, as the app's **Stimulus** → **Image** does: the ``image_path`` its
               rows carry (from ``load_scanpath_data(image_root=…)`` or
               [`attach_stimulus_images`][scanpath_studio.api.attach_stimulus_images];
-              the bundled demo ships its pages), at its ``image_x`` / ``image_y``. A
+              the sample data ships its pages), at its ``image_x`` / ``image_y``. A
               ``background_image=`` you pass wins.
             - ``fixation_snap_to_line=True`` moves each fixation up or down onto its
               text line, keeping its x: its word's line, else the nearest.
@@ -3115,7 +3198,7 @@ def plot_scanpath(
 
         reasons = illustration_reasons(
             settings,
-            synthetic=is_authored(words, fixations),
+            synthetic=_made_up(words, fixations, raw_gaze),
             fix_index_range=fix_index_range,
             full_fixation_range=full_fix_range,
         )
@@ -3589,14 +3672,16 @@ def animate_scanpath(
 
         reasons = illustration_reasons(
             {**animation_overrides, "playback_speed": playback_speed},
-            synthetic=is_authored(
+            synthetic=_made_up(
                 words,
                 fixations,
+                raw_gaze,
+                raw_gaze_b,
                 *passed_b,
                 *(
                     frame
                     for extra in extras
-                    for frame in (extra.words, extra.fixations)
+                    for frame in (extra.words, extra.fixations, extra.raw_gaze)
                 ),
             ),
             # The replay draws neither the snap nor the arcs.
@@ -4599,8 +4684,12 @@ def compare_scanpaths(
             illustration_reasons(
                 settings,
                 static=False,
-                synthetic=is_authored(
-                    *(frame for r in readings for frame in (r.words, r.fixations))
+                synthetic=_made_up(
+                    *(
+                        frame
+                        for r in readings
+                        for frame in (r.words, r.fixations, r.raw_gaze)
+                    )
                 ),
             ),
         )
@@ -5574,7 +5663,7 @@ def export_bundle(
                 include_fixations=True,
                 scope=sps.OneParticipant("l7_183"),
                 screens=("Paragraph",),
-                dataset_name="Bundled demo",
+                dataset_name="Sample data",
             ),
             show_heatmap=True,
         )
@@ -5634,7 +5723,7 @@ def export_bundle(
     settings.update(
         illustration_label=label_mode,
         stimulus_image_opacity=settings["background_image_opacity"],
-        synthetic_source=is_authored(words, fixations),
+        synthetic_source=_made_up(words, fixations, raw_gaze),
         title_pattern=options.title_pattern,
         caption_pattern=options.caption_pattern,
     )
@@ -5946,14 +6035,15 @@ def figure_code(
     Args:
         kind: ``"static"``, ``"animation"`` or ``"comparison"``: the builder the snippet
             calls.
-        source: How the data is loaded: ``"demo"``, ``"synthetic"``, ``"files"``,
+        source: How the data is loaded: ``"demo"``, ``"example"`` (the example
+            study), ``"synthetic"``, ``"files"``,
             ``"potec"``, ``"onestop"``, ``"author"``, ``"raw_gaze"`` (a dataset
             recorded as raw gaze alone, whose samples at ``source_options["raw_gaze"]``
             are the data), or ``"unknown"`` for data a snippet can't name.
         source_options: That loader's arguments: ``{"root": …}``, ``{"words": [...],
             "fixations": [...]}`` and so on. With ``show_raw_gaze=True``, ``"raw_gaze"``
-            (and an optional ``"raw_gaze_schema"``) names the raw-gaze files; the demo
-            uses its own.
+            (and an optional ``"raw_gaze_schema"``) names the raw-gaze files; the
+            sample data and the example study use their own.
         participant: The participant ID. Left empty, the snippet renders the first
             available trial, as ``render`` does.
         trial: The trial ID, likewise.
@@ -5981,7 +6071,7 @@ def figure_code(
             (``--compare-word-schema`` and its siblings). Without
             ``compare_dataset``, B is named ``"Dataset B"``, as ``render`` names it.
         canvas_size: The monitor size. Defaults to the screen ``render`` assumes for the
-            source (the bundled demo's 2560×1440, PoTeC's 1680×1050, …), so both forms draw the
+            source (the sample data's 2560×1440, PoTeC's 1680×1050, …), so both forms draw the
             same figure.
         base_font_size: As the builders take it.
         font_family: As the builders take it.
@@ -6043,7 +6133,8 @@ def figure_code(
     compare_dataset, compare_tables = _snippet_compare_tables(
         compare_source_options,
         compare_dataset,
-        a_has_raw_gaze=source == "demo" or bool((source_options or {}).get("raw_gaze")),
+        a_has_raw_gaze=source in ("demo", "example")
+        or bool((source_options or {}).get("raw_gaze")),
     )
     if canvas_size is None:
         # `render` snaps these sources to their recorded screen while
@@ -6687,10 +6778,12 @@ def _builtin_readings(
     downloaded, and is large), and a hand-drawn sample's readings are whatever
     the app's editor made of it, so those give ``None``."""
     from .annotations import frame_readings
-    from .constants import DEMO_CHOICE, SYNTHETIC_CHOICE
+    from .constants import DEMO_CHOICE, EXAMPLE_CHOICE, SYNTHETIC_CHOICE
 
     if token == DEMO_CHOICE:
         return frame_readings(*load_sample_data(names=NAMES_CANONICAL))
+    if token == EXAMPLE_CHOICE:
+        return frame_readings(*load_example_data(names=NAMES_CANONICAL))
     if token == SYNTHETIC_CHOICE:
         from .synthetic import load_synthetic_data
 
@@ -6707,11 +6800,12 @@ def read_annotations(dataset: str) -> pd.DataFrame:
     the app's saved work on this computer: what reviewers marked in the app,
     for an analysis to use. The dataset is one you added (in the app or with
     [`add_dataset`][scanpath_studio.api.add_dataset]), or a built-in or public
-    one such as ``"Bundled demo"`` or ``"PoTeC"``.
+    one such as ``"Sample data"`` or ``"PoTeC"``.
     An app that is open saves an edit within moments of it being made.
 
     Args:
-        dataset: The name the dataset list shows, ignoring case.
+        dataset: The name the dataset list shows, ignoring case. The sample
+            data is also found by its token, ``"Bundled demo"``.
 
     Returns:
         One row per annotated reading: ``participant_id``, ``trial_id``,
@@ -6752,7 +6846,7 @@ def write_annotations(
     them in the app — under the trial's **Annotations**, and with the ⭐ / tag trial
     filters. The dataset is one you added (in the app or with
     [`add_dataset`][scanpath_studio.api.add_dataset]), or a built-in or public
-    one such as ``"Bundled demo"``; the annotations are saved with it on this
+    one such as ``"Sample data"``; the annotations are saved with it on this
     computer, as the 🗂️ **Data** page's **Annotations → Import** saves an
     imported file.
 
@@ -6773,7 +6867,8 @@ def write_annotations(
     an edit of the same reading, which the tab reports as a conflict.
 
     Args:
-        dataset: The name the dataset list shows, ignoring case.
+        dataset: The name the dataset list shows, ignoring case. The sample
+            data is also found by its token, ``"Bundled demo"``.
         annotations: A table with ``participant_id``, ``trial_id`` (or
             ``unique_trial_id``, which wins when there are both, as the trial
             picker lists it), optionally ``screen_id``, and any of ``favorite`` (true/false), ``tags`` (a list,
@@ -6874,7 +6969,7 @@ def app_link(
     on this computer (``scanpath-studio`` serves it at ``localhost:8501``), or let
     ``scanpath-studio open`` start the app and open it. The dataset is one added in
     the app or with [`add_dataset`][scanpath_studio.api.add_dataset], or one the
-    app has itself: the bundled demo or a public corpus, named as its list shows
+    app has itself: the sample data or a public corpus, named as its list shows
     it. The same as ``scanpath-studio open --print``.
 
     For a dataset saved on this computer the link also carries its share ID and

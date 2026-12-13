@@ -111,6 +111,15 @@ class UnreachableDataset:
 
 
 @dataclass(frozen=True)
+class ChooseVariant:
+    """A row that stands for a corpus of several datasets: which one to open,
+    or to open and edit (``edit``, the row's ✏️)."""
+
+    token: str
+    edit: bool = False
+
+
+@dataclass(frozen=True)
 class LeaveEditor:
     """✏️ Edit dataset with unsaved edits, left by ✕ Cancel or another way.
 
@@ -149,7 +158,7 @@ class LeaveSetup:
 
 PageDialog = About | Feedback | Debug | DeleteDownload | ClearSaved
 LoadedDialog = DatasetAdded | MappingSaved
-TableDialog = RemoveDataset | UnreachableDataset
+TableDialog = RemoveDataset | UnreachableDataset | ChooseVariant
 PresetDialog = SavePreset | DeletePreset
 OpenDialog = (
     PageDialog

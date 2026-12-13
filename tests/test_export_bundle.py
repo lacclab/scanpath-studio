@@ -16,7 +16,7 @@ import pytest
 
 import scanpath_studio as sps
 from scanpath_studio import api, cli, export
-from scanpath_studio.constants import DEMO_CHOICE, EXPERIMENTAL_ENV_VAR
+from scanpath_studio.constants import EXPERIMENTAL_ENV_VAR, SAMPLE_DATA_NAME
 from scanpath_studio.experimental_setup import SetupSnapshot
 
 #: The demo's first reader, and the screen of each trial its paragraph is on.
@@ -281,12 +281,46 @@ def test_a_script_bundle_of_every_trial_says_it_holds_the_whole_dataset(tmp_path
             include_png=False,
             include_svg=False,
             screens=_PARAGRAPH,
-            dataset_name=DEMO_CHOICE,
+            dataset_name=SAMPLE_DATA_NAME,
         ),
     )
     readme = _read(path.read_bytes(), "README.md").decode()
     assert "- Trials: the whole dataset" in readme
     assert "please cite Scanpath Studio and OneStop" in readme
+
+
+def test_a_bundle_named_as_a_saved_dataset_of_yours_cites_no_corpus(
+    tmp_path, monkeypatch
+):
+    """A dataset saved on this computer under the sample data's name, before
+    the name was reserved, is the user's own: a script's bundle naming it
+    cites only the software."""
+    from scanpath_studio import persistence
+    from scanpath_studio.documents import envelope
+
+    root = tmp_path / "cache"
+    root.mkdir()
+    stored = {"datasets": {"sample data": {}}, "session": {}}
+    (root / "manifest.json").write_text(
+        json.dumps(envelope(persistence.RECOVERY_CACHE, stored)), encoding="utf-8"
+    )
+    monkeypatch.setenv(persistence.STATE_DIR_ENV_VAR, str(root))
+    words, fixations = sps.load_sample_data()
+    path = sps.export_bundle(
+        words,
+        fixations,
+        tmp_path / "bundle.zip",
+        options=sps.ExportOptions(
+            include_png=False,
+            include_svg=False,
+            screens=_PARAGRAPH,
+            scope=sps.OneParticipant(_READER),
+            dataset_name=SAMPLE_DATA_NAME,
+        ),
+    )
+    readme = _read(path.read_bytes(), "README.md").decode()
+    assert "please cite Scanpath Studio:" in readme
+    assert "OneStop" not in readme
 
 
 @pytest.mark.parametrize(
@@ -398,7 +432,7 @@ def test_the_export_command_writes_the_api_bundle(tmp_path):
             _HTML_AND_FIXATIONS,
             combine_trials=True,
             title_pattern="{participant_id} · {trial_id}",
-            dataset_name=DEMO_CHOICE,
+            dataset_name=SAMPLE_DATA_NAME,
         ),
         show_heatmap=True,
     )

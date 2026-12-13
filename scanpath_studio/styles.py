@@ -508,6 +508,10 @@ def get_app_css() -> str:
         background: var(--sps-hover-soft);
     }
     [class*="st-key-more_to_advanced_"] { margin-top: 0.35rem; }
+    /* The data panel's figure link draws over the figure from script and has
+       no box of its own; without this its empty element would still take a
+       block gap above the figure while the panel is closed. */
+    .st-key-data_panel_link { display: none; }
     /* An icon-only *button* names itself with `icons.spoken`, an
        `<em>` in its label clipped the same way, so the glyph or icon stays
        all that is drawn. No button label uses emphasis for anything else
@@ -835,8 +839,16 @@ def get_app_css() -> str:
         border-color: rgba(240, 173, 78, 0.42) !important;
         border-radius: 0.6rem;
     }
+    /* A corpus that opens in the desktop app, on a server that downloads
+       nothing: a neutral card, since there is nothing to fix here. */
+    .st-key-dataset_elsewhere_panel {
+        background: rgba(128, 128, 128, 0.06);
+        border-color: rgba(128, 128, 128, 0.3) !important;
+        border-radius: 0.6rem;
+    }
     .st-key-empty_state_panel [data-testid="stHeading"] h4,
-    .st-key-dataset_unavailable_panel [data-testid="stHeading"] h4 {
+    .st-key-dataset_unavailable_panel [data-testid="stHeading"] h4,
+    .st-key-dataset_elsewhere_panel [data-testid="stHeading"] h4 {
         margin-top: 0;
         padding-top: 0;
         font-weight: 700;

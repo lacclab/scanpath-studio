@@ -62,7 +62,7 @@ from .column_names import (
     table_figure_labels,
     written_columns,
 )
-from .constants import CITATION, computed_measures_enabled
+from .constants import CITATION, builtin_token, computed_measures_enabled
 from .data import (
     brought_reading_measures,
     compute_word_metrics,
@@ -348,8 +348,9 @@ class ExportOptions:
             placeholders. Empty for none.
         caption_pattern: A caption, likewise.
         dataset_name: What ``{dataset_name}`` stands for, and the dataset the
-            README names. The name the app's dataset list gives a public
-            corpus, such as ``"Bundled demo"``, also cites that corpus.
+            README names. ``"Sample data"``, the name the app's dataset list
+            gives the sample data, also cites the corpus it comes from, unless
+            a dataset of yours saved on this computer has that name.
         metadata_fields: The participant metadata fields written to
             ``metadata/participants.*``: ``None`` for every field, a tuple for
             those (beside the participant id), an empty tuple to leave the table
@@ -1327,18 +1328,12 @@ def _write_figure_file(zf: zipfile.ZipFile, path: str, data: bytes, fmt: str) ->
 @contextmanager
 def _figure_renderer(native_readings: int):
     """Draw and cite native images. Multi-reading exports can reuse the plotting page."""
-    from .animation_export import (
-        KALEIDO_LOCK,
-        chromium_browser_path,
-        cold_calc_fig,
-        warm_calc_fig,
-    )
+    from .animation_export import KALEIDO_LOCK, chromium_browser_path, warm_calc_fig
 
     with KALEIDO_LOCK if native_readings else nullcontext(), ExitStack() as stack:
         calc = None
         server = None
-        path = chromium_browser_path() if native_readings else None
-        if path is not None:
+        if native_readings and (path := chromium_browser_path()) is not None:
             if native_readings > 1:
                 # A startup failure can still use the ordinary Kaleido path.
                 with suppress(Exception):
@@ -1354,17 +1349,21 @@ def _figure_renderer(native_readings: int):
                     server = kaleido
 
         def render(fig, fmt: str, width: int, height: int, scale: int) -> bytes:
-            opts = {
-                "format": fmt,
-                "width": int(width),
-                "height": int(height),
-                "scale": scale,
-            }
             try:
                 if calc is not None:
-                    data = calc(fig, opts)
+                    data = calc(
+                        fig,
+                        {
+                            "format": fmt,
+                            "width": int(width),
+                            "height": int(height),
+                            "scale": scale,
+                        },
+                    )
                 else:
-                    data = cold_calc_fig(fig, opts, path)
+                    data = fig.to_image(
+                        format=fmt, width=int(width), height=int(height), scale=scale
+                    )
             except Exception as exc:
                 if "kaleido_scopes" in str(exc):
                     raise RuntimeError(
@@ -2787,6 +2786,24 @@ def describe_plan(plan: ExportPlan) -> str:
     return f"Exports {readings}: {' and '.join(parts)}."
 
 
+def _bundle_corpus(settings: Mapping[str, Any], dataset_name: str) -> str | None:
+    """The public corpus a bundle's trials come from (`citation.corpus_for`).
+
+    The app's export names its dataset by its token, ``data_source``. A
+    script's names it only by ``ExportOptions.dataset_name``, as the app lists
+    it, so a built-in source's shown name counts too, unless a dataset saved
+    on this computer is listed under that name: then it is the user's own.
+    """
+    source = settings.get("data_source")
+    if source:
+        return corpus_for(source)
+    if not dataset_name:
+        return None
+    from .persistence import stored_dataset_names
+
+    return corpus_for(builtin_token(dataset_name, stored_dataset_names))
+
+
 def _cite_lines(corpus: str | None) -> list[str]:
     """The README's *Cite* section: the software, and the corpus the trials
     come from when it is a public one (`citation.corpus_for`)."""
@@ -3441,7 +3458,7 @@ def write_bundle(
         if exported[table]
     }
 
-    corpus = corpus_for(settings.get("data_source") or options.dataset_name)
+    corpus = _bundle_corpus(settings, options.dataset_name)
     refs = settings.get("dataset_references") or []
     readme_lines = _bundle_readme_lines(
         _ReadmeFacts(

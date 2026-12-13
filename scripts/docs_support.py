@@ -23,6 +23,7 @@ from packaging.version import Version
 from scanpath_studio import __release__
 from scanpath_studio.build_info import Channel
 from scanpath_studio.code_snippet import option_flags
+from scanpath_studio.dataset_table import CatalogueEntry
 from scanpath_studio.figure_fields import (
     INDEX_LABEL_OPTIONS,
     STYLE_KEYS_FOR_TWO_SCANPATHS,
@@ -63,6 +64,62 @@ def software_citation() -> str:
             "",
         ]
     )
+
+
+# ---------------------------------------------------------------------------
+# Public datasets
+# ---------------------------------------------------------------------------
+
+#: The *Public datasets* table's columns, filled by `_public_dataset_row`.
+_PUBLIC_DATASET_COLUMNS = (
+    "Dataset",
+    "Language",
+    "Readers",
+    "Texts",
+    "Size",
+    "Screen",
+    "What it provides",
+    "License",
+    "Home page",
+)
+
+
+def _public_dataset_row(entry: CatalogueEntry) -> list[str]:
+    def count(field: str) -> str:
+        value = entry.counts.get(field)
+        return f"{value:,}" if value is not None else "Not reported"
+
+    host = re.sub(r"^https?://(www\.)?", "", entry.link).rstrip("/")
+    return [
+        f"**{_cell(entry.name)}**",
+        _cell(entry.language),
+        count("Participants"),
+        count("Texts"),
+        _cell(entry.download_size),
+        "{} × {} px".format(*entry.screen) if entry.screen else "Not reported",
+        _cell(entry.provides),
+        _cell(entry.license or "Not stated; see its home page"),
+        f"[{html.escape(host)}]({entry.link})" if entry.link else "",
+    ]
+
+
+def public_datasets_table() -> str:
+    """Every public corpus the app opens, one row each and the same columns.
+
+    Read from the app's own catalogue (`app.public_catalogue`), the list the
+    Dataset library draws its rows from, so a corpus added there is listed here.
+    """
+    from scanpath_studio.app import public_catalogue
+
+    lines = [
+        "| " + " | ".join(_PUBLIC_DATASET_COLUMNS) + " |",
+        "|" + " --- |" * len(_PUBLIC_DATASET_COLUMNS),
+    ]
+    lines += [
+        "| " + " | ".join(_public_dataset_row(entry)) + " |"
+        for entry in public_catalogue()
+    ]
+    return "\n".join(lines)
 
 
 # ---------------------------------------------------------------------------
@@ -463,6 +520,7 @@ _FLAG_TOPICS = {
     "--font-size": "Stimulus",
     "--font-family": "Stimulus",
     "--sample-raw-gaze": "Raw gaze",
+    "--example-raw-gaze": "Raw gaze",
     "--raw-gaze-schema": "Raw gaze",
     "--title": "Title & labels",
     "--caption": "Title & labels",

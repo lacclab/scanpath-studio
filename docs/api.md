@@ -67,11 +67,15 @@ print(words[columns].head(3))
 
 ::: scanpath_studio.api.load_text_metadata
 
-## Load the sample data and public datasets
+## Load the sample data, the example study and public datasets { #load-the-sample-data-and-public-datasets }
 
 ::: scanpath_studio.api.load_sample_data
 
 ::: scanpath_studio.api.load_sample_raw_gaze
+
+::: scanpath_studio.api.load_example_data
+
+::: scanpath_studio.api.load_example_raw_gaze
 
 ::: scanpath_studio.datasets.load_potec
 

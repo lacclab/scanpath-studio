@@ -349,14 +349,29 @@ MANUAL_SAMPLE_CHOICES = {
     HEBREW_SAMPLE_CHOICE: "Hand-drawn sample (Hebrew)",
 }
 DEMO_CHOICE = "Bundled demo"
+#: The generated example study (`example_study`): the stable token that links,
+#: annotations and saved settings key it on, and the name the dataset list
+#: shows.
+EXAMPLE_CHOICE = "builtin:example_study"
+EXAMPLE_NAME = "Example study"
 #: The name the app, the CLI and the API show for `DEMO_CHOICE`. The token
 #: itself keys annotation stores, saved sessions and ``?source=demo`` links, so
 #: only the shown name is this one.
 SAMPLE_DATA_NAME = "Sample data"
 #: Each built-in source the dataset list shows under a name other than its
 #: token → that name.
-BUILTIN_SHOWN_NAMES = {**MANUAL_SAMPLE_CHOICES, DEMO_CHOICE: SAMPLE_DATA_NAME}
+BUILTIN_SHOWN_NAMES = {
+    **MANUAL_SAMPLE_CHOICES,
+    DEMO_CHOICE: SAMPLE_DATA_NAME,
+    EXAMPLE_CHOICE: EXAMPLE_NAME,
+}
 SYNTHETIC_CHOICE = "Synthetic test trial"
+#: The app's own made-up datasets: nothing in them was recorded, so their
+#: figures carry the Illustration label's "synthetic data" reason. Matched by
+#: token, so a user's dataset whose name merely says "synthetic" is not one.
+GENERATED_SOURCES = frozenset(
+    {SYNTHETIC_CHOICE, EXAMPLE_CHOICE, AUTHOR_CHOICE, *MANUAL_SAMPLE_CHOICES}
+)
 PUBLIC_DATASETS_CHOICE = "Public datasets"
 POTEC_CHOICE = "PoTeC — Potsdam Textbook Corpus"
 POTEC_DEFAULT_DIR = "data/PoTeC"

@@ -1,5 +1,13 @@
 import plotly.graph_objects as go
+import pytest
 
+from scanpath_studio.constants import (
+    AUTHOR_CHOICE,
+    EXAMPLE_CHOICE,
+    GENERATED_SOURCES,
+    MANUAL_SAMPLE_CHOICES,
+    SYNTHETIC_CHOICE,
+)
 from scanpath_studio.illustration import illustration_reasons, resolve_label_reasons
 from scanpath_studio.plots import add_illustration_label
 
@@ -62,6 +70,24 @@ def test_the_api_does_not_label_a_snap_with_the_fixations_off():
         next(t for t in fig.data if t.name == "saccades") for fig in (hidden, plain)
     ]
     assert list(saccades[0].y) == list(saccades[1].y)
+
+
+def test_the_apps_generated_datasets_are_its_own_made_up_ones():
+    assert {
+        SYNTHETIC_CHOICE,
+        EXAMPLE_CHOICE,
+        AUTHOR_CHOICE,
+        *MANUAL_SAMPLE_CHOICES,
+    } == GENERATED_SOURCES
+
+
+@pytest.mark.parametrize("source", sorted(GENERATED_SOURCES))
+def test_a_generated_dataset_is_labelled_synthetic(source):
+    assert illustration_reasons({}, data_source=source) == ["synthetic data"]
+
+
+def test_a_users_dataset_named_synthetic_is_not():
+    assert illustration_reasons({}, data_source="My synthetic study") == []
 
 
 def test_manual_label_override():

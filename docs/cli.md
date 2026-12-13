@@ -93,6 +93,10 @@ scanpath-studio render --sample --list-trials
 # The sample data: each reading has several screens, so name the one to draw
 scanpath-studio render --sample --screen Paragraph -o scanpath.html
 
+# The example study: generated readings by fictional readers, a passage and
+# a question screen each
+scanpath-studio render --example -p p04 -t fisherman --screen passage -o hebrew.html
+
 # Your own data (replace p1 / t3 with IDs from --list-trials)
 scanpath-studio render \
   --words ia.csv --fixations fixations.csv \
@@ -251,7 +255,8 @@ The `--animate` replay draws one set of word boxes and ignores the per-reading `
 a comparison it covers both scanpaths, each in its scanpath's color.
 `--compare-raw-gaze PATH…` gives B's samples when B comes from another
 dataset. With the sample data, `--sample-raw-gaze` draws the recorded samples
-for the selected reading. Add `--animate` to replay timestamped screen positions.
+for the selected reading, and with the example study, `--example-raw-gaze` its
+generated 500 Hz samples. Add `--animate` to replay timestamped screen positions.
 The current point disappears during tracking loss unless you pass `--gaze-hold`.
 `--show-raw-gaze-legend` names the samples in the legend, which they leave out by default. For a trail, use `--gaze-history trail --gaze-trail-ms 250`. For every position
 reached so far, use `--gaze-history all`. Either history can use `--gaze-fade`.
@@ -259,6 +264,8 @@ reached so far, use `--gaze-history all`. Either history can use `--gaze-fade`.
 ```bash
 scanpath-studio render --sample -p l37_273 -t l37_273_2_2_2_Adv --screen Paragraph \
   --sample-raw-gaze --raw-gaze-opacity 0.4 -o raw_gaze.html
+scanpath-studio render --example -p p01 -t ferry --screen passage \
+  --example-raw-gaze --raw-gaze-opacity 0.4 -o example_raw_gaze.html
 ```
 
 To plot the same reading's pupil area over its recorded clock, use
@@ -342,6 +349,7 @@ Python, use [`export_bundle`][scanpath_studio.api.export_bundle].
 ```bash
 scanpath-studio export --sample -o bundle.zip --formats html \
   --tables fixations,word-measures --combine-trials -p l7_183 --screens Paragraph
+scanpath-studio export --example -o example.zip --formats html --screens passage
 scanpath-studio export --words ia.csv --fixations fix.csv -o bundle.zip \
   --trial-metadata trials.csv --path-pattern '{trials.condition}/{trial_id}/{artifact}.{ext}' \
   --heatmap
@@ -395,6 +403,7 @@ the regenerated CSV against the checksum in the recipe when available.
 
 ```bash
 scanpath-studio recipe profile.recipe.json --words words.csv --fixations fixations.csv -o profile.csv
+scanpath-studio recipe profile.recipe.json --example -o profile.csv
 ```
 
 ```python exec="true"

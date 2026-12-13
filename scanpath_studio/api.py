@@ -1325,6 +1325,19 @@ def load_sample_data(*, names: str = NAMES_SOURCE) -> ScanpathData:
 #: ``(width, height)`` px — read when no ``canvas_size`` is passed.
 RECORDED_SCREEN_ATTR = "scanpath_studio.recorded_screen"
 
+#: The `DataFrame.attrs` key that marks a frame the app generated
+#: (`load_example_data`, `load_example_raw_gaze`): nothing in it was recorded, so
+#: a figure drawn from it carries the Illustration label's "synthetic data"
+#: reason, as the app's own made-up sources do.
+GENERATED_ATTR = "scanpath_studio.generated"
+
+
+def _made_up(*frames: pd.DataFrame | None) -> bool:
+    """Whether any of ``frames`` was drawn by hand or generated, not recorded."""
+    return is_authored(*frames) or any(
+        frame is not None and frame.attrs.get(GENERATED_ATTR) for frame in frames
+    )
+
 
 def _recorded_screen(*frames) -> tuple[int, int] | None:
     """The recorded screen one of ``frames`` carries (`load_sample_data`)."""
@@ -1420,6 +1433,75 @@ def load_sample_raw_gaze(*, names: str = NAMES_SOURCE) -> pd.DataFrame:
 
     samples = load_raw_gaze(_data.read_sample_raw_gaze(), names=names)
     samples.attrs[RECORDED_SCREEN_ATTR] = source_canvas(SOURCE_DEMO)
+    return samples
+
+
+def load_example_data(*, names: str = NAMES_SOURCE) -> ScanpathData:
+    """Load the example study: generated readings by fictional readers.
+
+    No person's eye movements are in it. The app generates it, with a fixed
+    seed, for trying the app out on a small complete study: six fictional
+    readers in two groups (``reader_group``: L1 or L2 readers of English),
+    each reading four short texts (three in English and one in Hebrew, laid out
+    right to left) in one of two conditions (``condition``: Reading or
+    Skimming). Each trial is a passage screen followed by a question screen
+    (``screen_id``), on a 1920×1080 screen the frames carry, as
+    [`load_sample_data`][scanpath_studio.api.load_sample_data] does. The Words
+    table brings its own reading measures (first fixation duration, gaze
+    duration, total fixation duration, skips and regressions). The frames are
+    marked as generated, so a figure drawn from them is labelled *Illustration ·
+    synthetic data*, as the app labels it (``illustration_label="hide"`` leaves
+    the label off).
+
+    Args:
+        names: ``"source"`` for the study's own column names, ``"canonical"`` for
+            the internal ones (see
+            [`load_scanpath_data`][scanpath_studio.api.load_scanpath_data]).
+
+    Returns:
+        The ``(words, fixations)`` frames, as a
+            [`ScanpathData`][scanpath_studio.api.ScanpathData].
+
+    Examples:
+        ```python
+        words, fixations = sps.load_example_data()
+        fig = sps.plot_scanpath(words, fixations, "p04", "fisherman", screen="passage")
+        ```
+    """
+    from .code_snippet import SOURCE_EXAMPLE, source_canvas
+    from .example_study import read_table
+
+    data = load_scanpath_data(read_table("words"), read_table("fixations"), names=names)
+    screen = source_canvas(SOURCE_EXAMPLE)
+    for frame in data:
+        frame.attrs[RECORDED_SCREEN_ATTR] = screen
+        frame.attrs[GENERATED_ATTR] = True
+    return data
+
+
+def load_example_raw_gaze(*, names: str = NAMES_SOURCE) -> pd.DataFrame:
+    """Load the example study's generated 500 Hz gaze samples.
+
+    One sample every 2 ms for every screen of every reading in
+    [`load_example_data`][scanpath_studio.api.load_example_data], with the
+    screen it belongs to (``screen_id`` / ``screen_index``), screen x/y in
+    pixels and a pupil area. One reading has a blink, whose samples keep their
+    timestamps with no position or pupil value, and one drifts down the
+    screen as it goes on, the way a calibration can.
+
+    Args:
+        names: ``"source"`` or ``"canonical"``, as
+            [`load_example_data`][scanpath_studio.api.load_example_data] takes.
+
+    Returns:
+        The normalized samples.
+    """
+    from .code_snippet import SOURCE_EXAMPLE, source_canvas
+    from .example_study import read_table
+
+    samples = load_raw_gaze(read_table("raw_gaze"), names=names)
+    samples.attrs[RECORDED_SCREEN_ATTR] = source_canvas(SOURCE_EXAMPLE)
+    samples.attrs[GENERATED_ATTR] = True
     return samples
 
 
@@ -3096,7 +3178,7 @@ def plot_scanpath(
 
         reasons = illustration_reasons(
             settings,
-            synthetic=is_authored(words, fixations),
+            synthetic=_made_up(words, fixations, raw_gaze),
             fix_index_range=fix_index_range,
             full_fixation_range=full_fix_range,
         )
@@ -3570,14 +3652,16 @@ def animate_scanpath(
 
         reasons = illustration_reasons(
             {**animation_overrides, "playback_speed": playback_speed},
-            synthetic=is_authored(
+            synthetic=_made_up(
                 words,
                 fixations,
+                raw_gaze,
+                raw_gaze_b,
                 *passed_b,
                 *(
                     frame
                     for extra in extras
-                    for frame in (extra.words, extra.fixations)
+                    for frame in (extra.words, extra.fixations, extra.raw_gaze)
                 ),
             ),
             # The replay draws neither the snap nor the arcs.
@@ -4580,8 +4664,12 @@ def compare_scanpaths(
             illustration_reasons(
                 settings,
                 static=False,
-                synthetic=is_authored(
-                    *(frame for r in readings for frame in (r.words, r.fixations))
+                synthetic=_made_up(
+                    *(
+                        frame
+                        for r in readings
+                        for frame in (r.words, r.fixations, r.raw_gaze)
+                    )
                 ),
             ),
         )
@@ -5615,7 +5703,7 @@ def export_bundle(
     settings.update(
         illustration_label=label_mode,
         stimulus_image_opacity=settings["background_image_opacity"],
-        synthetic_source=is_authored(words, fixations),
+        synthetic_source=_made_up(words, fixations, raw_gaze),
         title_pattern=options.title_pattern,
         caption_pattern=options.caption_pattern,
     )
@@ -5927,14 +6015,15 @@ def figure_code(
     Args:
         kind: ``"static"``, ``"animation"`` or ``"comparison"``: the builder the snippet
             calls.
-        source: How the data is loaded: ``"demo"``, ``"synthetic"``, ``"files"``,
+        source: How the data is loaded: ``"demo"``, ``"example"`` (the example
+            study), ``"synthetic"``, ``"files"``,
             ``"potec"``, ``"onestop"``, ``"author"``, ``"raw_gaze"`` (a dataset
             recorded as raw gaze alone, whose samples at ``source_options["raw_gaze"]``
             are the data), or ``"unknown"`` for data a snippet can't name.
         source_options: That loader's arguments: ``{"root": …}``, ``{"words": [...],
             "fixations": [...]}`` and so on. With ``show_raw_gaze=True``, ``"raw_gaze"``
             (and an optional ``"raw_gaze_schema"``) names the raw-gaze files; the
-            sample data uses its own.
+            sample data and the example study use their own.
         participant: The participant ID. Left empty, the snippet renders the first
             available trial, as ``render`` does.
         trial: The trial ID, likewise.
@@ -6024,7 +6113,8 @@ def figure_code(
     compare_dataset, compare_tables = _snippet_compare_tables(
         compare_source_options,
         compare_dataset,
-        a_has_raw_gaze=source == "demo" or bool((source_options or {}).get("raw_gaze")),
+        a_has_raw_gaze=source in ("demo", "example")
+        or bool((source_options or {}).get("raw_gaze")),
     )
     if canvas_size is None:
         # `render` snaps these sources to their recorded screen while
@@ -6667,10 +6757,12 @@ def _builtin_readings(
     (it may not be downloaded, and is large), and a hand-drawn sample's
     readings are whatever the app's editor made of it, so those give ``None``."""
     from .annotations import frame_readings
-    from .constants import DEMO_CHOICE, SYNTHETIC_CHOICE
+    from .constants import DEMO_CHOICE, EXAMPLE_CHOICE, SYNTHETIC_CHOICE
 
     if token == DEMO_CHOICE:
         return frame_readings(*load_sample_data(names=NAMES_CANONICAL))
+    if token == EXAMPLE_CHOICE:
+        return frame_readings(*load_example_data(names=NAMES_CANONICAL))
     if token == SYNTHETIC_CHOICE:
         from .synthetic import load_synthetic_data
 

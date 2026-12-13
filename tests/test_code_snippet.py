@@ -1411,6 +1411,22 @@ def test_the_bundled_demo_maps_to_the_demo_loader():
     assert _resolve_source(DEMO_CHOICE).kind == cs.SOURCE_DEMO
 
 
+def test_the_example_study_maps_to_the_example_loader():
+    from scanpath_studio.constants import EXAMPLE_CHOICE
+
+    assert _resolve_source(EXAMPLE_CHOICE).kind == cs.SOURCE_EXAMPLE
+
+
+def test_the_example_studys_raw_gaze_is_its_own():
+    example = cs.SnippetSource(kind=cs.SOURCE_EXAMPLE, label="Example study")
+    code = cs.reproduction_code(example, _state(figure={"show_raw_gaze": True}))
+    assert "words, fixations = sps.load_example_data()" in code.python
+    assert "raw_gaze = sps.load_example_raw_gaze()" in code.python
+    assert "--example-raw-gaze" in code.cli
+    assert "--sample" not in code.cli
+    assert not code.caveats and not code.cli_unsupported
+
+
 def test_an_uploaded_dataset_maps_to_the_unnameable_source():
     source = _resolve_source("Some dataset I uploaded")
     assert source.kind == cs.SOURCE_UNKNOWN

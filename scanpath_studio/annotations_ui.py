@@ -276,8 +276,8 @@ def render_trial_annotations(
             note=note,
             screen_id=annotation_screen,
         )
-        # The destination reads as a link inside the sentence: a tertiary
-        # button on the caption's row, not a full-width button.
+        # The destination is a content-width button on the caption's row, not
+        # a full-width one, so the sentence leads into it.
         from .app import open_dataset_panel
 
         pointer = st.container(
@@ -293,7 +293,6 @@ def render_trial_annotations(
         pointer.button(
             "Data Management → Annotations",
             icon=ICONS["view_data"],
-            type="tertiary",
             key="annotation_open_data_annotations",
             help="Open the Data Management page on its Annotations panel.",
             on_click=open_dataset_panel,

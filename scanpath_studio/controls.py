@@ -6647,7 +6647,6 @@ def corpus_style_controls(
     target = host or st
     with target.popover(
         "Figure style",
-        type="tertiary",
         icon=ICONS["designs"],
         key="corpus_figure_style",
         width="content",

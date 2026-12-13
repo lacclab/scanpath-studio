@@ -345,12 +345,18 @@ def get_app_css() -> str:
        `title`. `anywhere` breaks a name with no spaces. */
     .sps-ds-name {
         font-weight: 600;
+        color: var(--sps-accent);
         display: -webkit-box;
         -webkit-box-orient: vertical;
         -webkit-line-clamp: 2;
         line-clamp: 2;
         overflow: hidden;
         overflow-wrap: anywhere;
+    }
+    /* The name is drawn as a link, the cue that a click on the row opens
+       it, like the table rows on Current dataset. */
+    .st-key-dataset_table_grid [class*="st-key-dsrow_"]:hover .sps-ds-name {
+        text-decoration: underline;
     }
     /* Streamlit pulls each block up by a negative bottom margin and gives a
        paragraph its own, which in one-line cells puts their text at different

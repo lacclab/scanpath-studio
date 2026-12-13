@@ -505,7 +505,6 @@ def render_hidden_settings_note(host: DeltaGenerator, reasons: list[str]) -> Non
     row.button(
         "Edit in Full",
         key="hidden_note_to_advanced",
-        type="tertiary",
         on_click=_switch_to_advanced,
     )
 
@@ -604,7 +603,6 @@ def render_export_pointer(host: DeltaGenerator) -> None:
     row.button(
         "Switch to Full",
         key="export_to_advanced",
-        type="tertiary",
         on_click=_switch_to_advanced,
     )
 

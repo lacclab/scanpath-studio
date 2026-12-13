@@ -8338,7 +8338,9 @@ def _render_reading_chips(chips: _ChipsInput) -> None:
 
 
 def _render_subtab_bar() -> tuple[bool, dict[str, TabContainer]]:
-    """The Scanpath view's subtab bar: whether Essentials is on, and each
+    """Draw the Scanpath view's subtab bar, and a ``?match=`` link's note
+    above it, and settle which subtab is open (``single_subtab``) before the
+    caller draws the bodies. Returns whether Essentials is on and each
     subtab of this mode by its label."""
     simple = ui_mode.is_simple()
     subtab_labels = subtab_labels_for(
@@ -8369,7 +8371,7 @@ def _render_subtab_bar() -> tuple[bool, dict[str, TabContainer]]:
     _subtabs = st.tabs(
         subtab_labels,
         # A plain `st.tabs` executes EVERY tab's body on every run — only the
-        # display is client-side — so the four expensive panels below would be
+        # display is client-side — so the four expensive panels the caller draws would be
         # rebuilt on every rail tweak whether or not the user ever opened
         # them: 42% of a rerun on the bundled demo, and it scales with corpus
         # size.

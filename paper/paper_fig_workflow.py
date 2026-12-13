@@ -46,7 +46,7 @@ ZOOM: dict[str, Rect] = {"compare": DETAIL, "heatmap": DETAIL}
 # compare_scanpaths' colors for the first and second reading; Reader 1's is also
 # the single-reader views' color, so the views read as the same person.
 READER_COLORS = ("#1f77b4", "#e45756")
-MORE_VIEWS = "and more: replay, sentence schematic, raw gaze, custom axes"
+MORE_VIEWS = "and more: replay, illustration, raw gaze, custom axes"
 
 WIDTH = 6.27  # in, the manuscript's text width
 MARGIN = 0.03  # in, between the figure edge and a card
@@ -134,7 +134,7 @@ def _render_views(workdir: Path) -> dict[str, View]:
             fixations,
             (READER, trial[READER]),
             (OTHER, trial[OTHER]),
-            labels=("Reader 1", "Reader 2"),
+            labels=("Trial 1", "Trial 2"),
             show_words=False,
             show_legend=False,
             **screen,
@@ -397,7 +397,7 @@ def _inspect_card(
     canvas.card(top, height)
     canvas.heading(top + 0.2, 2, "Inspect and compare", "Scanpath View")
     canvas.text(
-        WIDTH - MARGIN - PAD, top + 0.2, "One reading; marker size shows fixation duration",
+        WIDTH - MARGIN - PAD, top + 0.2, "One trial; marker size shows fixation duration",
         fontsize=7.3, color=MUTED, va="center", ha="right",
     )  # fmt: skip
     x, y = MARGIN + PAD, top + HEAD
@@ -411,7 +411,7 @@ def _inspect_card(
     )
     y += 0.27
     thumbs = (
-        ("compare", "Two readers"),
+        ("compare", "Two trials"),
         ("heatmap", "Word heatmap"),
         ("time", "Position over time"),
     )
@@ -427,7 +427,7 @@ def _inspect_card(
             # The overlay's own legend lies outside the detail, so name the readers here.
             for k, color in enumerate(READER_COLORS):
                 canvas.text(
-                    tx + w - (1 - k) * 0.6, y - 0.09, f"● Reader {k + 1}",
+                    tx + w - (1 - k) * 0.6, y - 0.09, f"● Trial {k + 1}",
                     fontsize=6.8, color=color, va="center", ha="right",
                 )  # fmt: skip
         canvas.view((tx, y, w, thumb_h), views[name])

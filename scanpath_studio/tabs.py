@@ -2808,14 +2808,15 @@ def _cached_panel_figure(
 
 def _panel_figure(
     words: pd.DataFrame, fixations: pd.DataFrame, options: dict[str, Any]
-):
+) -> go.Figure:
     """A grid panel's static figure, keyed on its frames and every option."""
-    return _cached_panel_figure(
+    figure = _cached_panel_figure(
         words,
         fixations,
         options,
         fig_key=_figure_input_key(words, fixations, options),
     )
+    return cast("go.Figure", figure)
 
 
 @st.cache_data(show_spinner=False, max_entries=8)
@@ -10651,13 +10652,15 @@ def render_single_trial_tab(
             render_alignment_comparison_tab(
                 trial_words,
                 trial_fixations,
-                canvas_width=canvas_width,
-                canvas_height=canvas_height,
-                base_font_size=base_font_size,
-                font_family=font_family,
+                screen=PanelScreen(
+                    canvas_width,
+                    canvas_height,
+                    base_font_size,
+                    font_family,
+                    line_spacing,
+                    scale_text_to_boxes,
+                ),
                 viz_settings=viz_settings,
-                line_spacing=line_spacing,
-                scale_text_to_boxes=scale_text_to_boxes,
             )
 
     with tab_export:
@@ -15791,28 +15794,29 @@ def _style_similarity_table(table: pd.DataFrame):
     return display.style.apply(_highlight, axis=1)
 
 
-def render_alignment_comparison_tab(
-    trial_words: pd.DataFrame,
-    trial_fixations: pd.DataFrame,
-    *,
-    canvas_width: int,
-    canvas_height: int,
-    base_font_size: int,
-    font_family: str,
-    viz_settings: dict[str, Any],
-    line_spacing: float,
-    scale_text_to_boxes: bool,
-) -> None:
-    """Side-by-side grid comparing the vertical drift-correction algorithms.
+class PanelScreen(NamedTuple):
+    """The screen and text a comparison panel is drawn with: the main figure's."""
 
-    One panel per algorithm (plus the uncorrected original), each snapping
-    fixations to their assigned text line and colouring by line, so a researcher
-    can see how the ten Carr et al. (2021) algorithms assign fixations for this
-    trial. The in-place version (a single algorithm applied on the main plot)
-    lives in the Fixations popover; this subtab is the all-at-once comparison.
-    """
-    from scanpath_studio.measures import assign_fixation_lines
+    canvas_width: int
+    canvas_height: int
+    base_font_size: int
+    font_family: str
+    line_spacing: float = DEFAULT_LINE_SPACING
+    scale_text_to_boxes: bool = True
 
+
+def _comparison_base_settings(
+    viz_settings: dict[str, Any], screen: PanelScreen
+) -> dict[str, Any]:
+    """The rail's figure settings for a grid panel, without raw gaze."""
+    base_settings = _build_figure_settings(viz_settings, False)
+    base_settings["raw_gaze"] = None
+    base_settings["line_spacing"] = screen.line_spacing
+    base_settings["scale_text_to_boxes"] = screen.scale_text_to_boxes
+    return base_settings
+
+
+def _render_alignment_citations() -> None:
     st.caption(
         "Each panel moves fixations onto the text line a vertical "
         "drift-correction algorithm assigns them to "
@@ -15831,10 +15835,137 @@ def render_alignment_comparison_tab(
                 f"{alignment.METHOD_CITATIONS[method]}"
             )
 
-    if trial_fixations.empty or trial_words.empty:
-        st.info("This trial has no fixations or no word boxes to align.")
-        return
 
+def _render_alignment_sensitivity(
+    trial_fixations: pd.DataFrame, trial_words: pd.DataFrame
+) -> None:
+    """How far each algorithm moves this trial's fixations, as a table."""
+    _, sensitivity_report = alignment.correction_sensitivity(
+        trial_fixations, trial_words
+    )
+    st.dataframe(
+        sensitivity_report.assign(
+            algorithm=sensitivity_report["algorithm"].map(alignment.method_label)
+        ),
+        hide_index=True,
+        width="stretch",
+        column_config={
+            "algorithm": st.column_config.TextColumn("Algorithm"),
+            "average_y_correction": st.column_config.NumberColumn(
+                "Mean vertical correction", format="%.1f px"
+            ),
+            "max_y_correction": st.column_config.NumberColumn(
+                "Largest vertical correction", format="%.1f px"
+            ),
+        },
+    )
+    st.caption(
+        "Large mean corrections, or disagreement between methods, flag trials "
+        "worth checking by hand."
+    )
+
+
+@dataclass(frozen=True, eq=False)
+class _AlignmentPanels:
+    """What every Line assignment panel is drawn from."""
+
+    words: pd.DataFrame
+    fixations: pd.DataFrame
+    screen: PanelScreen
+    #: The rail's settings, pinned to a clean spatial view coloured by line.
+    settings: dict[str, Any]
+    #: Each fixation's nearest line, which a panel counts its moves against.
+    baseline: pd.Series
+    show_connectors: bool
+
+    def figure(
+        self, fix: pd.DataFrame, *, connectors: pd.Series | None = None
+    ) -> go.Figure:
+        kwargs = dict(self.settings)
+        if connectors is not None:
+            kwargs["show_connectors"] = True
+            kwargs["connector_y"] = tuple(pd.to_numeric(connectors, errors="coerce"))
+        return _panel_figure(
+            self.words,
+            fix,
+            {
+                "canvas_width": int(self.screen.canvas_width),
+                "canvas_height": int(self.screen.canvas_height),
+                "base_font_size": int(self.screen.base_font_size),
+                "font_family": self.screen.font_family,
+                "x_field": "x",
+                "y_field": "y",
+                "column_labels": active_figure_labels(
+                    st.session_state, words=self.words.columns, fixations=fix.columns
+                ),
+                **kwargs,
+            },
+        )
+
+    def cell_height(self, n_cols: int) -> int:
+        """A uniform cell height, so panels line up (as Comparisons' do)."""
+        probe = self.figure(self.fixations)
+        fig_w = float(probe.layout.width or 900)
+        fig_h = float(probe.layout.height or 600)
+        aspect = fig_h / fig_w if fig_w else 0.5
+        assumed_col_px = max(200, int(780 / max(1, n_cols)))
+        return max(150, int(assumed_col_px * aspect) + 16)
+
+
+def _moved_fixations_trace(
+    corrected: pd.DataFrame, moved_mask: pd.Series
+) -> go.Scatter:
+    """Open red rings on the fixations a correction moved."""
+    import plotly.graph_objects as go
+
+    return go.Scatter(
+        x=corrected.loc[moved_mask, "x"],
+        y=corrected.loc[moved_mask, "y"],
+        mode="markers",
+        marker=dict(
+            symbol="circle-open",
+            size=16,
+            color="#d62728",
+            line=dict(width=2, color="#d62728"),
+        ),
+        name="Moved by correction",
+        customdata=corrected.loc[moved_mask, "y_correction"].to_numpy(),
+        hovertemplate="Moved Δy %{customdata:.1f}px<extra></extra>",
+    )
+
+
+def _alignment_panel_figure(
+    panels: _AlignmentPanels, label: str, method: str | None
+) -> go.Figure:
+    """One panel's caption, drawn here, and its figure: the original
+    scanpath when ``method`` is None, else that algorithm's correction."""
+    trial_fixations = panels.fixations
+    if method is None:
+        st.caption(f"**{label}** · {plural(len(trial_fixations), 'fixation')}")
+        return panels.figure(trial_fixations)
+    corrected, line = alignment.correct(trial_fixations, panels.words, method=method)
+    n_lines_used = int(line.dropna().nunique())
+    moved = (
+        (line.fillna(-1) != panels.baseline.fillna(-1)).sum()
+        if len(panels.baseline) == len(line)
+        else 0
+    )
+    st.caption(
+        f"**{label}** · {n_lines_used} lines · {int(moved)} moved · "
+        f"mean |Δy| {corrected['y_correction'].abs().mean():.1f}px"
+    )
+    fig = panels.figure(
+        corrected,
+        connectors=trial_fixations["y"] if panels.show_connectors else None,
+    )
+    moved_mask = corrected["y_correction"].abs().gt(0.5)
+    if moved_mask.any():
+        fig.add_trace(_moved_fixations_trace(corrected, moved_mask))
+    return fig
+
+
+def _alignment_grid_shown() -> bool:
+    """The grid's opt-in toggle, and a pointer to it while it is off."""
     # Building the 11-panel grid (each a true-scale Plotly figure) is
     # expensive, so gate it behind a toggle the user opts into. The toggle
     # state persists, so it stays on while browsing trials once enabled.
@@ -15851,6 +15982,32 @@ def render_alignment_comparison_tab(
             "by side, or apply one on the main plot under **Fixations** ▾ → "
             "**Drift correction**."
         )
+        return False
+    return True
+
+
+def render_alignment_comparison_tab(
+    trial_words: pd.DataFrame,
+    trial_fixations: pd.DataFrame,
+    *,
+    screen: PanelScreen,
+    viz_settings: dict[str, Any],
+) -> None:
+    """Side-by-side grid comparing the vertical drift-correction algorithms.
+
+    One panel per algorithm (plus the uncorrected original), each snapping
+    fixations to their assigned text line and colouring by line, so a researcher
+    can see how the ten Carr et al. (2021) algorithms assign fixations for this
+    trial. The in-place version (a single algorithm applied on the main plot)
+    lives in the Fixations popover; this subtab is the all-at-once comparison.
+    """
+    from scanpath_studio.measures import assign_fixation_lines
+
+    _render_alignment_citations()
+    if trial_fixations.empty or trial_words.empty:
+        st.info("This trial has no fixations or no word boxes to align.")
+        return
+    if not _alignment_grid_shown():
         return
 
     # The text lines we snap to (shared with the per-algorithm panels). Fewer than
@@ -15885,136 +16042,38 @@ def render_alignment_comparison_tab(
 
     # Clean, comparable spatial view: pin axes to x/y, drop the heatmap / raw gaze
     # / labels / order numbers (illegible at grid scale), colour by line.
-    base_settings = _build_figure_settings(viz_settings, False)
-    base_settings["raw_gaze"] = None
-    base_settings["line_spacing"] = line_spacing
-    base_settings["scale_text_to_boxes"] = scale_text_to_boxes
-    panel_settings = {
-        **base_settings,
-        "show_heatmap": False,
-        "show_raw_gaze": False,
-        "show_word_labels": False,
-        "show_order": False,
-        "fixation_flags": None,
-        "color_by_line": True,
-    }
-
-    def _make_fig(fix: pd.DataFrame, *, connectors=None):
-        kwargs = dict(panel_settings)
-        if connectors is not None:
-            kwargs["show_connectors"] = True
-            kwargs["connector_y"] = tuple(pd.to_numeric(connectors, errors="coerce"))
-        return _panel_figure(
-            trial_words,
-            fix,
-            {
-                "canvas_width": int(canvas_width),
-                "canvas_height": int(canvas_height),
-                "base_font_size": int(base_font_size),
-                "font_family": font_family,
-                "x_field": "x",
-                "y_field": "y",
-                "column_labels": active_figure_labels(
-                    st.session_state, words=trial_words.columns, fixations=fix.columns
-                ),
-                **kwargs,
-            },
-        )
-
-    # Naive baseline (nearest-line) to count how many fixations each algorithm
-    # moves relative to the current "color by line" behaviour.
-    baseline = assign_fixation_lines(trial_fixations, trial_words)
-    _, sensitivity_report = alignment.correction_sensitivity(
-        trial_fixations, trial_words
-    )
-    st.dataframe(
-        sensitivity_report.assign(
-            algorithm=sensitivity_report["algorithm"].map(alignment.method_label)
-        ),
-        hide_index=True,
-        width="stretch",
-        column_config={
-            "algorithm": st.column_config.TextColumn("Algorithm"),
-            "average_y_correction": st.column_config.NumberColumn(
-                "Mean vertical correction", format="%.1f px"
-            ),
-            "max_y_correction": st.column_config.NumberColumn(
-                "Largest vertical correction", format="%.1f px"
-            ),
+    panels = _AlignmentPanels(
+        trial_words,
+        trial_fixations,
+        screen,
+        {
+            **_comparison_base_settings(viz_settings, screen),
+            "show_heatmap": False,
+            "show_raw_gaze": False,
+            "show_word_labels": False,
+            "show_order": False,
+            "fixation_flags": None,
+            "color_by_line": True,
         },
+        # Naive baseline (nearest-line) to count how many fixations each
+        # algorithm moves relative to the current "color by line" behaviour.
+        assign_fixation_lines(trial_fixations, trial_words),
+        bool(show_connectors),
     )
-    st.caption(
-        "Large mean corrections, or disagreement between methods, flag trials "
-        "worth checking by hand."
-    )
+    _render_alignment_sensitivity(trial_fixations, trial_words)
 
     # Build the panel list: original first, then the 10 algorithms (skipped when
     # there is only a single line, where they would all be no-ops).
-    panels = [("Original (uncorrected)", None)]
+    shown: list[tuple[str, str | None]] = [("Original (uncorrected)", None)]
     if not single_line:
-        panels += [(alignment.method_label(a), a) for a in alignment.ALGORITHMS]
-
-    # Estimate a uniform cell height so panels line up (mirrors the
-    # Comparisons grid).
-    probe = _make_fig(trial_fixations)
-    fig_w = float(probe.layout.width or 900)
-    fig_h = float(probe.layout.height or 600)
-    aspect = fig_h / fig_w if fig_w else 0.5
-    assumed_col_px = max(200, int(780 / max(1, n_cols)))
-    cell_h = max(150, int(assumed_col_px * aspect) + 16)
-
-    for start in range(0, len(panels), n_cols):
-        row = panels[start : start + n_cols]
+        shown += [(alignment.method_label(a), a) for a in alignment.ALGORITHMS]
+    cell_h = panels.cell_height(n_cols)
+    for start in range(0, len(shown), n_cols):
         grid_cols = st.columns(n_cols)
-        for cell, (label, method) in zip(grid_cols, row):
+        for cell, (label, method) in zip(grid_cols, shown[start : start + n_cols]):
             with cell:
-                if method is None:
-                    st.caption(
-                        f"**{label}** · {plural(len(trial_fixations), 'fixation')}"
-                    )
-                    fig = _make_fig(trial_fixations)
-                else:
-                    corrected, line = alignment.correct(
-                        trial_fixations, trial_words, method=method
-                    )
-                    n_lines_used = int(line.dropna().nunique())
-                    moved = (
-                        (line.fillna(-1) != baseline.fillna(-1)).sum()
-                        if len(baseline) == len(line)
-                        else 0
-                    )
-                    st.caption(
-                        f"**{label}** · {n_lines_used} lines · {int(moved)} moved · "
-                        f"mean |Δy| {corrected['y_correction'].abs().mean():.1f}px"
-                    )
-                    fig = _make_fig(
-                        corrected,
-                        connectors=trial_fixations["y"] if show_connectors else None,
-                    )
-                    moved_mask = corrected["y_correction"].abs().gt(0.5)
-                    if moved_mask.any():
-                        import plotly.graph_objects as go
-
-                        fig.add_trace(
-                            go.Scatter(
-                                x=corrected.loc[moved_mask, "x"],
-                                y=corrected.loc[moved_mask, "y"],
-                                mode="markers",
-                                marker=dict(
-                                    symbol="circle-open",
-                                    size=16,
-                                    color="#d62728",
-                                    line=dict(width=2, color="#d62728"),
-                                ),
-                                name="Moved by correction",
-                                customdata=corrected.loc[
-                                    moved_mask, "y_correction"
-                                ].to_numpy(),
-                                hovertemplate="Moved Δy %{customdata:.1f}px<extra></extra>",
-                            )
-                        )
                 _render_true_scale_chart(
-                    fig,
+                    _alignment_panel_figure(panels, label, method),
                     key=f"align_{label.replace(' ', '_').replace('(', '').replace(')', '')}",
                     max_height=cell_h,
                 )

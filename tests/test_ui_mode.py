@@ -374,6 +374,15 @@ def test_more_lists_cover_the_spec():
     assert all(line.strip() for items in more.values() for _, line in items)
 
 
+def test_a_more_row_switches_to_advanced():
+    at = _boot()
+    at.session_state["single_subtab"] = tabs.SUBTAB_MORE
+    at.run()
+    at.button(key="more_subtabs_tool_2").click().run()
+    assert not at.exception
+    assert at.session_state["ui_mode"] == "full"
+
+
 def test_more_button_switches_to_advanced():
     at = _boot()
     at.button(key="more_to_advanced_picker").click().run()
@@ -952,7 +961,7 @@ def test_simple_more_subtab_lists_advanced_and_switches():
     at.session_state["single_subtab"] = tabs.SUBTAB_MORE
     at.run()
     assert not at.exception
-    assert any("Annotations" in str(m.value) for m in at.markdown)
+    assert "Annotations" in at.button(key="more_subtabs_tool_0").label
     at.button(key="more_to_advanced_subtabs").click().run()
     assert not at.exception
     assert at.session_state["ui_mode"] == "full"

@@ -250,12 +250,13 @@ class TestEveryPlotControlIsAccountedFor:
             and key not in NOT_A_DESIGN_SETTING
             and key not in menu_keys
             # Buttons, not settings: the view tiles and the
-            # rail's ＋ More list's switch to Full.
+            # rail's ＋ More list's rows and switch to Full.
             and not key.startswith(
                 (
                     "viz_view_",
                     "viz_palette_",
                     "more_to_advanced_",
+                    "more_rail_tool_",
                     "design_",
                     "quick_view",
                     "plot_detail_",

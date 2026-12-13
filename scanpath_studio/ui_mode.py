@@ -358,29 +358,34 @@ def _picker_focus_script(index: int) -> str:
 def render_more_list(
     host: DeltaGenerator, area: str, *, multiple_trials: bool = True
 ) -> None:
-    """Draw ``area``'s list of Full-only features, ending in a switch button.
+    """Draw ``area``'s Full-only features as a short menu, then a switch button.
 
-    The picker tools open their control in Full. Opening More alone preserves
-    the current mode.
+    Each feature is one line a new user can scan: its name, with the longer
+    description on hover. Picking one switches to Full, and a trial-row tool
+    also opens there; the button at the foot switches without opening anything.
     """
+    host.caption("Available in Full mode")
     for index, (title, line) in enumerate(MORE_IN_ADVANCED[area]):
-        if area == "picker":
-            needs_readings = index in (1, 2) and not multiple_trials
-            host.button(
-                title.split(" ", 1)[1],
-                key=f"more_picker_tool_{index}",
-                help="Available with two or more readings in the trial list."
-                if needs_readings
-                else line,
-                disabled=needs_readings,
-                on_click=_open_full_picker_tool,
-                args=(index,),
-            )
-        else:
-            host.markdown(f"**{title}**  \n{line}")
+        needs_readings = area == "picker" and index in (1, 2) and not multiple_trials
+        host.button(
+            title,
+            key=f"more_{area}_tool_{index}",
+            help="Available with two or more readings in the trial list."
+            if needs_readings
+            else line,
+            type="tertiary",
+            width="stretch",
+            disabled=needs_readings,
+            on_click=_open_full_picker_tool
+            if area == "picker"
+            else _switch_to_advanced,
+            args=(index,) if area == "picker" else (),
+        )
     host.button(
         "Switch to Full",
         key=f"more_to_advanced_{area}",
+        type="primary",
+        width="stretch",
         on_click=_switch_to_advanced,
     )
 

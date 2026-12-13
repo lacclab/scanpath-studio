@@ -8504,6 +8504,97 @@ def _reserve_plot_layout(host: DeltaGenerator) -> _PlotLayout:
     )
 
 
+@dataclass(frozen=True)
+class _ModesFacts:
+    """What the rail's Modes section reads about the reading on screen."""
+
+    #: The view is a replay, and the Playback switch asks for one.
+    animate: bool
+    animate_requested: bool
+    #: A's and B's timed gaze samples, when their raw gaze replays.
+    timed: tuple[pd.DataFrame | None, pd.DataFrame | None]
+    #: A has raw gaze; B's gaze carries a clock.
+    has_raw_gaze: bool
+    b_has_clock: bool
+    #: The Raw gaze layer is on.
+    raw_gaze_shown: bool
+    has_fixations: bool
+    #: A's timed raw gaze can drive a replay.
+    samples_play: bool
+    compare_meta: dict[str, Any] | None
+    #: Compare is switched on, and B has resolved to a reading.
+    compare_requested: bool
+    comparing: bool
+
+
+class _ModesRow(NamedTuple):
+    """What the Modes section hands the figure: the playback speed and the
+    slots the replay fills, and the Compare menu's *Reading labels* section,
+    which the plot stage fills later."""
+
+    playback_speed: Any
+    anim_timing_slot: DeltaGenerator | None
+    anim_frames_slot: DeltaGenerator | None
+    compare_labels: DeltaGenerator
+
+
+def _render_modes_section(modes: DeltaGenerator, facts: _ModesFacts) -> _ModesRow:
+    """The rail's Modes section: Compare above Playback and its settings menu.
+    Compare's slot is reserved first, and filled after Playback is drawn."""
+    compare_host = modes.container(key="rail_compare")
+    anim_gate = (
+        ""
+        if facts.animate
+        else f"{ICONS['warning']} Playback needs fixations or a visible raw gaze layer with recorded timestamps."
+        if facts.animate_requested
+        else f"{ICONS['warning']} Turn on **Playback** to change these settings."
+    )
+    animation_row = ui_mode.advanced_only(modes, "rail_animation").container(
+        horizontal=True,
+        wrap=False,
+        vertical_alignment="center",
+        gap=None,
+        key="split_mode_animation",
+    )
+    edit_model(
+        animation_row.container(key=SINGLE_ANIMATE, width="content").toggle,
+        f"{ICONS['animate']} Playback",
+        key=SINGLE_ANIMATE,
+        wrap=True,
+        on_change=on_animation_change,
+        help="Switch between the replay and the current static view.",
+    )
+    animation_settings = animation_row.popover(
+        "Playback settings",
+        width="content",
+        key="plot_menu_animation",
+        on_change=plot_popover_on_change(),
+        help="Playback settings. Adjust speed, autoplay and frame timing.",
+    )
+    playback_speed, anim_timing_slot, anim_frames_slot = _render_playback_settings(
+        animation_settings,
+        _PlaybackFacts(
+            animate=facts.animate,
+            gate=anim_gate,
+            timed=facts.timed,
+            has_gaze_clock=facts.has_raw_gaze or facts.b_has_clock,
+            raw_gaze_shown=facts.raw_gaze_shown,
+            marks_reason=_replay_marks_reason(
+                trial_has_fixations=facts.has_fixations,
+                compare_meta=facts.compare_meta,
+            ),
+        ),
+    )
+    compare_labels = _render_compare_mode(
+        compare_host,
+        animate=facts.animate,
+        compare_requested=facts.compare_requested,
+        comparing=facts.comparing,
+        has_reading=facts.has_fixations or facts.samples_play,
+    )
+    return _ModesRow(playback_speed, anim_timing_slot, anim_frames_slot, compare_labels)
+
+
 def render_single_trial_tab(
     words_filtered: pd.DataFrame,
     fixations_filtered: pd.DataFrame,
@@ -8945,58 +9036,23 @@ def render_single_trial_tab(
             modes_summary(),
         )
         with modes:
-            compare_host = modes.container(key="rail_compare")
-            anim_gate = (
-                ""
-                if animate
-                else f"{ICONS['warning']} Playback needs fixations or a visible raw gaze layer with recorded timestamps."
-                if animate_requested
-                else f"{ICONS['warning']} Turn on **Playback** to change these settings."
-            )
-            animation_row = ui_mode.advanced_only(modes, "rail_animation").container(
-                horizontal=True,
-                wrap=False,
-                vertical_alignment="center",
-                gap=None,
-                key="split_mode_animation",
-            )
-            edit_model(
-                animation_row.container(key=SINGLE_ANIMATE, width="content").toggle,
-                f"{ICONS['animate']} Playback",
-                key=SINGLE_ANIMATE,
-                wrap=True,
-                on_change=on_animation_change,
-                help="Switch between the replay and the current static view.",
-            )
-            animation_settings = animation_row.popover(
-                "Playback settings",
-                width="content",
-                key="plot_menu_animation",
-                on_change=plot_popover_on_change(),
-                help="Playback settings. Adjust speed, autoplay and frame timing.",
-            )
-            playback_speed, anim_timing_slot, anim_frames_slot = (
-                _render_playback_settings(
-                    animation_settings,
-                    _PlaybackFacts(
+            playback_speed, anim_timing_slot, anim_frames_slot, compare_labels = (
+                _render_modes_section(
+                    modes,
+                    _ModesFacts(
                         animate=animate,
-                        gate=anim_gate,
+                        animate_requested=animate_requested,
                         timed=(timed_a, timed_b),
-                        has_gaze_clock=trial_has_raw_gaze or b_has_clock,
+                        has_raw_gaze=trial_has_raw_gaze,
+                        b_has_clock=b_has_clock,
                         raw_gaze_shown=global_raw_toggle,
-                        marks_reason=_replay_marks_reason(
-                            trial_has_fixations=trial_has_fixations,
-                            compare_meta=compare_meta,
-                        ),
+                        has_fixations=trial_has_fixations,
+                        samples_play=samples_play,
+                        compare_meta=compare_meta,
+                        compare_requested=compare_requested,
+                        comparing=comparing,
                     ),
                 )
-            )
-            compare_labels = _render_compare_mode(
-                compare_host,
-                animate=animate,
-                compare_requested=compare_requested,
-                comparing=comparing,
-                has_reading=trial_has_fixations or samples_play,
             )
         # The selected trial's `combos` row, masked at most **once**
         # per rerun and only if something asks — the rail's title / caption

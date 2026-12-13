@@ -370,6 +370,7 @@ from scanpath_studio.tabs import (
     render_data_tables,
     render_dataset_editor_footer,
     render_dataset_summary,
+    render_scanpath_view_without_data,
     render_settings_file,
     render_single_trial_tab,
     render_trial_identity_section,
@@ -5555,9 +5556,17 @@ def render_data_source_picker(host=None) -> None:
     current = st.session_state.get("data_source_choice")
     if current in entries:
         st.session_state["data_source_picker"] = current
+    # With no dataset open the picker shows its placeholder, and picking any
+    # entry opens it. Its value is set to None rather than dropped: a dropped
+    # key leaves the browser showing the dataset just closed.
+    empty = current == NO_DATASET_CHOICE
+    if empty:
+        st.session_state["data_source_picker"] = None
     box.selectbox(
         "Select dataset",
         entries,
+        index=None if empty else 0,
+        placeholder="No dataset open",
         format_func=_entry_label,
         key="data_source_picker",
         on_change=_on_data_source_pick,
@@ -5612,6 +5621,7 @@ def render_data_source_picker(host=None) -> None:
         f"metadata) on the {ICONS['view_data']} Data Management page.",
         on_click=open_dataset_panel,
         args=("Tables",),
+        disabled=empty,
     )
 
 
@@ -8407,6 +8417,21 @@ def active_setup_snapshot(
     return None
 
 
+#: The figure's text and background defaults: constants, unlike the canvas
+#: size and the screen `seed_canvas_state` resolves from the dataset.
+_FIGURE_TEXT_DEFAULTS: dict[str, Any] = {
+    "global_scale_text_to_boxes": True,
+    "global_line_spacing": float(DEFAULT_LINE_SPACING),
+    "global_font_family": FONT_FAMILY,
+    "global_text_color": WORD_LABEL_COLOR,
+    "global_bg_choice": BG_CHOICES[0],
+    # No widget owns this key (the swatch is a shadow of it), so it is
+    # pinned here: without this a custom background is lost the first time
+    # the user opens Corpus Analysis and the choice falls back to a preset.
+    "global_bg_custom": DEFAULT_BACKGROUND_COLOR,
+}
+
+
 def seed_canvas_state(
     words_filtered: pd.DataFrame,
     fixations_filtered: pd.DataFrame,
@@ -8617,15 +8642,7 @@ def seed_canvas_state(
         "global_canvas_width": canvas_width,
         "global_canvas_height": canvas_height,
         **SETUP_DEFAULTS,
-        "global_scale_text_to_boxes": True,
-        "global_line_spacing": float(DEFAULT_LINE_SPACING),
-        "global_font_family": FONT_FAMILY,
-        "global_text_color": WORD_LABEL_COLOR,
-        "global_bg_choice": BG_CHOICES[0],
-        # No widget owns this key (the swatch is a shadow of it), so it is
-        # pinned here: without this a custom background is lost the first time
-        # the user opens Corpus Analysis and the choice falls back to a preset.
-        "global_bg_custom": DEFAULT_BACKGROUND_COLOR,
+        **_FIGURE_TEXT_DEFAULTS,
     }
 
     def _resolved(key):
@@ -9854,21 +9871,35 @@ def _tab_open(tab: DeltaGenerator) -> bool:
 def _render_without_dataset(
     view: DeltaGenerator | None,
     *,
+    corpus: bool,
     current: DeltaGenerator | None,
     library: DeltaGenerator | None,
     library_open: bool,
 ) -> None:
     """The page while no dataset is open (`NO_DATASET_CHOICE`).
 
-    The Scanpath and Corpus Analysis views draw **Open your recordings** in
-    ``view`` instead of their pickers, rail and figure; Data Management's
-    ``current`` says no dataset is open, and its ``library`` lists every
-    dataset to open. An editor left open has nothing to edit, so it closes.
+    The Scanpath and Corpus Analysis views keep their page in ``view`` — the
+    dataset picker, and on Scanpath the trial row and the Plot controls rail —
+    with **Open your recordings** where the figure or the charts stand;
+    Data Management's ``current`` says no dataset is open, and its ``library``
+    lists every dataset to open. An editor left open has nothing to edit, so
+    it closes.
     """
     if st.session_state.get(DATASET_EDITOR_OPEN_KEY):
         _close_dataset_editor()
     if view is not None:
-        render_open_recordings(view)
+        with view:
+            if corpus:
+                _render_corpus_view_without_data()
+            else:
+                # The rail's presets and palette compare these, which a
+                # dataset's canvas seeds (`seed_canvas_state`) once one opens.
+                for key, default in _FIGURE_TEXT_DEFAULTS.items():
+                    _pin(key, default)
+                render_scanpath_view_without_data(
+                    data_source_renderer=render_data_source_picker,
+                    figure_renderer=render_open_recordings,
+                )
     if current is not None:
         render_no_dataset_note(current)
     if library is not None:
@@ -10061,6 +10092,25 @@ class _ViewInputs:
     #: Opens the task guides once a reading is chosen, given whether it has
     #: fixations.
     on_reading_selected: Callable[[bool], None]
+
+
+def _render_corpus_view_without_data() -> None:
+    """Corpus Analysis while no dataset is open: its dataset row, with
+    **Open your recordings** where the charts stand. The pool bar, the
+    measure picker and the chart tabs all read a dataset, so they wait for
+    one."""
+    dataset_row = st.container(
+        horizontal=True, vertical_alignment="bottom", gap="small"
+    )
+    render_data_source_picker(host=dataset_row.container(width=400))
+    render_open_recordings(
+        st.container(
+            key="no_dataset_charts",
+            border=True,
+            vertical_alignment="center",
+            horizontal_alignment="center",
+        )
+    )
 
 
 def _render_corpus_view(view: _ViewInputs) -> None:
@@ -10934,9 +10984,10 @@ def _run_app() -> None:
             )
             _public_dataset_button("data_open_public_dataset_btn")
     if data_choice == NO_DATASET_CHOICE:
-        # Open your recordings in place of the view; the run ends here.
+        # The view with no dataset in it; the run ends here.
         _render_without_dataset(
             None if data_view else view_area,
+            corpus=active_view == _VIEW_CORPUS,
             current=setup_body_slot
             if workspace_open and _tab_open(current_page)
             else None,

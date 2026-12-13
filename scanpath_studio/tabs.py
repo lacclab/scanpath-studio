@@ -210,6 +210,7 @@ from scanpath_studio.controls import (
     shadow_widget_key,
     shown_compare_scanpaths,
     static_plot_view,
+    viz_settings_from_state,
 )
 from scanpath_studio.corpus_figures import (
     break_at_gaps,
@@ -513,6 +514,7 @@ from scanpath_studio.trial_picker import (
     reading_key,
     reading_owner,
     remember_compare_identity,
+    render_empty_trial_row,
     row_tail,
     safe_summary,
     select_trial,
@@ -8665,6 +8667,101 @@ def _render_modes_section(modes: DeltaGenerator, facts: _ModesFacts) -> _ModesRo
         has_reading=facts.has_fixations or facts.samples_play,
     )
     return _ModesRow(playback_speed, anim_timing_slot, anim_frames_slot, compare_labels)
+
+
+def render_scanpath_view_without_data(
+    *,
+    data_source_renderer: Callable[[object], None],
+    figure_renderer: Callable[[DeltaGenerator], None],
+) -> None:
+    """The Scanpath view while no dataset is open: the page as it is with one
+    — the picker row, the Plot controls rail and, while Playback is on, the
+    transport bar — with ``figure_renderer`` drawn where the figure stands.
+
+    Nothing here reads a dataset. The rail is drawn from the canonical empty
+    tables, so its presets and palette work and carry over to the first
+    dataset opened; the trial picker and its steps, and the transport bar,
+    are drawn disabled. What needs a reading is left out: the filters, the
+    trial's chips, the subtabs (Export, Share, …) and the screen settings.
+    The figure's text defaults are the caller's to seed (`app` pins them).
+    """
+    fixations, words = empty_fixations_frame(), empty_words_frame()
+    # Seeded before any control draws, as the run with a dataset seeds them
+    # before its view: a Playback slider drawn unseeded would write its
+    # minimum into the setting.
+    viz_settings_from_state(fixations, words=words)
+    with st.container(key="scanpath_workspace"):
+        plot_col, rail_col = st.columns([4, 1], gap="large")
+    with rail_col:
+        rail = st.container(key="scanpath_rail")
+    with plot_col:
+        with st.container(key="tour_grp_trial_picker"):
+            render_empty_trial_row("single", leading_renderer=data_source_renderer)
+        if st.session_state.setdefault(SINGLE_ANIMATE, False):
+            _render_idle_transport(st.container(key="no_dataset_transport"))
+        figure_renderer(
+            st.container(
+                key="no_dataset_figure",
+                border=True,
+                vertical_alignment="center",
+                horizontal_alignment="center",
+            )
+        )
+    rail_slots: dict[str, Any] = {}
+    with rail:
+        with st.container(key="plot_controls_header"):
+            st.markdown(f"## {ICONS['plot_controls']} Plot controls")
+        view_host = rail.container(key="rail_view_controls")
+        modes = rail_section(
+            rail.container(key="tour_grp_view_modes"),
+            "modes",
+            "Modes",
+            modes_summary(),
+        )
+        with modes:
+            _render_modes_section(
+                modes,
+                _ModesFacts(
+                    animate=False,
+                    animate_requested=bool(st.session_state.get(SINGLE_ANIMATE)),
+                    timed=(None, None),
+                    has_raw_gaze=False,
+                    b_has_clock=False,
+                    raw_gaze_shown=bool(st.session_state.get("global_show_raw_gaze")),
+                    has_fixations=False,
+                    samples_play=False,
+                    compare_meta=None,
+                    compare_requested=bool(
+                        st.session_state.setdefault(SINGLE_COMPARE_TOGGLE, False)
+                    ),
+                    comparing=False,
+                ),
+            )
+        render_plot_controls(
+            fixations,
+            host=rail,
+            view_host=view_host,
+            slots=rail_slots,
+            has_fixations=False,
+            has_words=False,
+            words=words,
+            mode=Mode.from_flags(animate=False, compare=False),
+        )
+    rail_slots["view_tiles"](comparing=False)
+
+
+def _render_idle_transport(host: DeltaGenerator) -> None:
+    """The replay's transport bar with nothing to play: Play, Pause and
+    Restart disabled, and an empty time line."""
+    row = host.container(horizontal=True, vertical_alignment="center", gap="small")
+    for label, name in (
+        ("▶ Play", "play"),
+        ("⏸ Pause", "pause"),
+        ("⟲ Restart", "restart"),
+    ):
+        row.button(label, key=f"no_dataset_{name}", disabled=True, type="secondary")
+    row.progress(0)
+    row.caption("Trial time – s", width="content")
 
 
 def render_single_trial_tab(

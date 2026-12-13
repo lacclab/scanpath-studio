@@ -6,8 +6,10 @@ example: its users came with data of their own. A hosted copy keeps opening
 the default dataset, which is what a visitor came to look at. A link, or a
 session the recovery cache restores, opens what it names either way.
 
-While no dataset is open the selection is `NO_DATASET_CHOICE`, and the
-Scanpath and Corpus Analysis views draw the panel below in place of the view;
+While no dataset is open the selection is `NO_DATASET_CHOICE`. The Scanpath
+view keeps its page (the picker row, with the trial picker disabled, and the
+Plot controls rail) and draws the panel below where its figure stands;
+Corpus Analysis keeps its dataset row and draws it where its charts stand;
 Data Management's *Current dataset* says so. Leaving something with nothing to
 go back to (cancelling the import, a load, the drawing canvas, or removing
 the open dataset) lands here too, never on an example the user did not open.
@@ -148,15 +150,20 @@ def _render_your_datasets(host: DeltaGenerator, tokens: list[str]) -> None:
         )
 
 
+#: How wide the panel's text runs, in pixels, inside the figure's frame.
+PANEL_WIDTH = 760
+
+
 def render_open_recordings(host: DeltaGenerator) -> None:
-    """**Open your recordings**: the Scanpath and Corpus Analysis views while
-    no dataset is open. Import and drawing lead; the user's own datasets, when
-    there are any, and then the bundled datasets and the Dataset library sit on
-    quiet lines under them."""
+    """**Open your recordings**: what the Scanpath view's figure area and
+    Corpus Analysis' chart area hold while no dataset is open. Import and
+    drawing lead; the user's own datasets, when there are any, and then the
+    bundled datasets and the Dataset library sit on quiet lines under them.
+    ``host`` is the frame; the panel draws no border of its own."""
     from . import app
     from .wizard import enter_add_data_wizard
 
-    with host.container(border=True, key="open_recordings_panel"):
+    with host.container(key="open_recordings_panel", width=PANEL_WIDTH):
         st.markdown(f"### {ICONS['upload']} Open your recordings")
         # Only a copy on the user's own computer keeps the files there; a
         # server forced to open empty (`OPEN_EMPTY_ENV`) receives them.

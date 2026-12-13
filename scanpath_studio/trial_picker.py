@@ -1822,6 +1822,52 @@ def _select_trial_none_mode(
     return chosen["participant_id"], chosen["trial_id"], selected_text
 
 
+def render_empty_trial_row(
+    key_prefix: str, *, leading_renderer: Callable[[Any], None]
+) -> None:
+    """The picker row while no dataset is open: the dataset cell, then the
+    trial picker and its ◀ ▶ steps drawn disabled, with nothing to pick.
+
+    The same tracks and step cluster as the row with a dataset
+    (`_select_trial_none_mode`), so the page keeps its layout. Its widgets have
+    keys of their own: they never write the trial a link or the next dataset
+    reads (``{key_prefix}_trial_id``)."""
+    lead_col, sel_col, slider_col, trail_col = st.columns(
+        SELECTOR_ROW_GRID, vertical_alignment="bottom"
+    )
+    leading_renderer(lead_col)
+    sel_col.selectbox(
+        "Select trial",
+        [],
+        index=None,
+        placeholder="No trials",
+        key=f"{key_prefix}_no_dataset_trial",
+        disabled=True,
+        help="Open a dataset to pick one of its trials.",
+    )
+    _advanced_part(slider_col, ui_mode.TRIAL_SLIDER, key_prefix).slider(
+        "Trial",
+        key=f"{key_prefix}_no_dataset_trial_pos",
+        # No position to show over the thumb.
+        format=" ",
+        disabled=True,
+        label_visibility="collapsed",
+    )
+    steps = trail_col.container(key=f"railbtn_{key_prefix}_trail").container(
+        key=f"railbtn_{key_prefix}_step"
+    )
+    for glyph, name, step in (
+        ("◀", "Previous trial", "prev"),
+        ("▶", "Next trial", "next"),
+    ):
+        steps.button(
+            f"{glyph} {spoken(name)}",
+            key=f"{key_prefix}_no_dataset_{step}_trial",
+            wrap=True,
+            disabled=True,
+        )
+
+
 def select_trial(
     combos: pd.DataFrame,
     key_prefix: str = "",

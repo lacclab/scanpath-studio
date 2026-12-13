@@ -17,7 +17,9 @@ Pick a dataset in **Select dataset** above the plot or open **Dataset library**
 on the :material/database: **Data Management** page.
 
 An installed copy (the desktop app or `scanpath-studio`) starts with no dataset
-open, on **Open your recordings**: **Import files** opens the steps under
+open. The Scanpath View shows its usual page with **Select dataset** reading
+*No dataset open*, and **Open your recordings** where the scanpath would be:
+**Import files** opens the steps under
 [Add your own data](#add-your-own-data), **Draw a scanpath** opens the drawing
 canvas, and the line under them opens **Example study**, **Sample data** or
 **Dataset library**. Once you have datasets of your own, **Your datasets** names

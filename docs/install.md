@@ -70,7 +70,8 @@ revision in your original install command when you are ready to move.
 
 The online app opens a reading from the [sample data](guides/loading-data/index.md#choose-a-dataset)
 on your first visit. An installed copy (the desktop app or `scanpath-studio`)
-opens on **Open your recordings**: choose **Import files** to add your own
+opens with no dataset, and the Scanpath View shows **Open your recordings**
+where the scanpath would be: choose **Import files** to add your own
 tables or **Draw a scanpath** to place fixations by hand. To look around first,
 choose **Example study**, **Sample data** (downloaded once, about 7 MB) or
 **Dataset library** on the line below them. After that, the app reopens the

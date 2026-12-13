@@ -9,7 +9,7 @@ import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from scanpath_studio import api, app, dialogs, persistence
+from scanpath_studio import api, app, dialogs, persistence, ui_mode
 from scanpath_studio.constants import (
     _VIEW_CORPUS,
     _VIEW_SCANPATH,
@@ -22,7 +22,7 @@ from scanpath_studio.constants import (
     VIEW_DATA,
 )
 from scanpath_studio.empty_start import OPEN_EMPTY_ENV, YOUR_DATASETS_SHOWN, opens_empty
-from tests.conftest import APP_SCRIPT, pin_data_view, pin_view
+from tests.conftest import APP_SCRIPT, keys_around, pin_data_view, pin_view
 
 pytestmark = pytest.mark.timeout(240)
 
@@ -124,6 +124,26 @@ def _text(at: AppTest) -> str:
     return "\n".join(m.value for m in at.markdown)
 
 
+def _shows_the_scanpath_page_without_a_scanpath(at: AppTest) -> None:
+    """The Scanpath page as it is with a dataset — the picker row and the
+    Plot controls rail — with the panel where the figure stands."""
+    picker = at.selectbox(key="data_source_picker")
+    assert picker.value is None
+    assert picker.placeholder == "No dataset open"
+    assert at.button(key="open_data_tables_btn").disabled
+    trial = at.selectbox(key="single_no_dataset_trial")
+    assert trial.disabled and not trial.options
+    assert at.button(key="single_no_dataset_prev_trial").disabled
+    assert at.button(key="single_no_dataset_next_trial").disabled
+    assert "scanpath_rail" in keys_around(at, "plot_controls_header")
+    # The panel stands in the figure's frame, and no figure is built.
+    assert "no_dataset_figure" in keys_around(at, "open_recordings_panel")
+    assert not at.get("plotly_chart")
+    # Nothing a link, Share or the next dataset reads.
+    assert "single_trial_id" not in at.session_state
+    assert "_share_selection" not in at.session_state
+
+
 class TestWhoOpensEmpty:
     def test_a_copy_on_loopback_with_its_folders_opens_empty(self, desktop):
         assert opens_empty()
@@ -150,10 +170,7 @@ class TestFirstVisit:
         assert at.session_state["data_source_choice"] == NO_DATASET_CHOICE
         assert _shows_panel(at)
         assert "Open your recordings" in _text(at)
-        # No selector row, rail or figure, and nothing loaded.
-        assert not any(s.key == "data_source_picker" for s in at.selectbox)
-        assert not at.get("plotly_chart")
-        assert "single_trial_id" not in at.session_state
+        _shows_the_scanpath_page_without_a_scanpath(at)
         # Nothing to tour yet, and the first visit's offer is kept for later.
         assert "sample_invitation_replay" not in _keys(at)
         assert "tour_seen" not in at.session_state
@@ -179,12 +196,43 @@ class TestFirstVisit:
         at = _fresh(trial_id="anything")
         assert at.session_state["data_source_choice"] != NO_DATASET_CHOICE
 
-    def test_corpus_analysis_shows_the_same_panel(self, forced):
+    def test_corpus_analysis_shows_the_panel_where_its_charts_stand(self, forced):
         at = AppTest.from_file(APP_SCRIPT, default_timeout=180)
         pin_view(at, _VIEW_CORPUS)
         _run(at)
         assert _shows_panel(at)
+        assert at.selectbox(key="data_source_picker").value is None
+        assert "no_dataset_charts" in keys_around(at, "open_recordings_panel")
         assert not at.get("plotly_chart")
+
+    def test_full_mode_while_empty_changes_no_setting(self, forced):
+        """Full draws the Playback settings' sliders too; drawn before their
+        defaults were seeded, they would write their minimum."""
+        at = AppTest.from_file(APP_SCRIPT, default_timeout=180)
+        at.session_state[ui_mode.UI_MODE] = ui_mode.ADVANCED
+        at.session_state[ui_mode.CHOSEN_KEY] = True
+        _run(at)
+        _run(at)
+        assert at.session_state["global_anim_quality"] == "Standard"
+        assert at.session_state["_quick_view_selection"] == "scanpath"
+
+    def test_the_dataset_picker_opens_any_dataset(self, forced):
+        at = _fresh()
+        at.selectbox(key="data_source_picker").select(EXAMPLE_CHOICE)
+        _run(at)
+        assert at.session_state["data_source_choice"] == EXAMPLE_CHOICE
+        assert not _shows_panel(at)
+        assert at.selectbox(key="data_source_picker").value == EXAMPLE_CHOICE
+
+    def test_a_preset_picked_while_empty_carries_to_the_first_dataset(self, forced):
+        at = _fresh()
+        assert at.session_state["_quick_view_selection"] == "scanpath"
+        at.button(key="viz_view_heatmap").click()
+        _run(at)
+        assert at.session_state["data_source_choice"] == NO_DATASET_CHOICE
+        at.button(key="open_recordings_example").click()
+        _run(at)
+        assert at.session_state["_quick_view_selection"] == "heatmap"
 
     def test_data_management_says_no_dataset_is_open(self, forced):
         at = AppTest.from_file(APP_SCRIPT, default_timeout=180)
@@ -257,6 +305,8 @@ class TestYourDatasets:
         pin_view(at, _VIEW_SCANPATH)
         _run(at)
         assert _shows_panel(at)
+        # The picker no longer shows the dataset just removed.
+        assert at.selectbox(key="data_source_picker").value is None
         yours = at.button(key="open_recordings_yours_0")
         assert yours.label == "Pilot B"
         yours.click()

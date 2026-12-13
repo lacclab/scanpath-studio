@@ -337,7 +337,7 @@ def secondary_dataset_options(
 ) -> list[tuple[str, bool, str]]:
     """Every source compare mode could draw B from: ``(name, ready, why_not)``.
 
-    Stored uploads, the sample data, the example study and the synthetic
+    Stored uploads, the example study, the sample data and the synthetic
     trial are always ready — they are in memory or in the package. Public corpora are always listed but
     ready only when their files are already where the main picker last looked,
     with ``why_not`` for one that isn't: a settings file naming it says why its
@@ -361,8 +361,9 @@ def secondary_dataset_options(
     options: list[tuple[str, bool, str]] = [
         (name, True, "") for name in sorted(st.session_state.get("_datasets") or {})
     ]
-    options.append((DEMO_CHOICE, True, ""))
+    # The built-ins in Select dataset's order.
     options.append((EXAMPLE_CHOICE, True, ""))
+    options.append((DEMO_CHOICE, True, ""))
     options.append((SYNTHETIC_CHOICE, True, ""))
     if app.public_datasets_enabled():
         options.extend(

@@ -2645,15 +2645,13 @@ class TestSampleReading:
         assert at.session_state["single_animate"] == (start == "saccades_only")
 
     def test_switching_datasets_ends_the_sample_guide(self):
-        from scanpath_studio.constants import MANUAL_SAMPLE_CHOICE
+        from scanpath_studio.constants import EXAMPLE_CHOICE
 
         at = _make_apptest().run(timeout=45)
         at.button(key="sample_invitation_replay").click().run(timeout=45)
-        at.selectbox(key="data_source_picker").select(MANUAL_SAMPLE_CHOICE).run(
-            timeout=45
-        )
+        at.selectbox(key="data_source_picker").select(EXAMPLE_CHOICE).run(timeout=45)
         assert not at.exception, at.exception
-        assert at.session_state["data_source_choice"] == MANUAL_SAMPLE_CHOICE
+        assert at.session_state["data_source_choice"] == EXAMPLE_CHOICE
         assert not any(b.key == "tour_sp_next" for b in at.button)
 
     @pytest.mark.parametrize("replaying", [False, True])

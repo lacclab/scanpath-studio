@@ -4859,7 +4859,8 @@ def resolve_data_source() -> str:
     entry list the picker renders from (``_data_source_entries``), the one
     the Dataset library lists (`DATASET_LIBRARY_ENTRIES_KEY`) and the public
     corpora's statuses (`DATA_SOURCE_STATUS_KEY`). A public corpus is on the
-    picker's list only while its files are here or it is selected.
+    picker's list only while its files are here or it is selected, and a
+    hand-drawn sample only while it is selected.
     ``data_source_choice`` is the canonical key (``?source=…`` deep links and
     the wizard's finalize / cancel path both write it).
     """
@@ -4904,9 +4905,12 @@ def resolve_data_source() -> str:
     if onestop_data_dir() is not None:
         entries.append(ONESTOP_CHOICE)
         kinds[ONESTOP_CHOICE] = "🔒"
-    for builtin in (DEMO_CHOICE, EXAMPLE_CHOICE):
+    for builtin in (EXAMPLE_CHOICE, DEMO_CHOICE):
         entries.append(builtin)
         kinds[builtin] = "🧪"
+    # The hand-drawn samples are the Dataset library's, and the picker's only
+    # while one is selected (a link, a library row or a restored session),
+    # as a public corpus not on this computer is.
     for sample in MANUAL_SAMPLE_CHOICES:
         entries.append(sample)
         kinds[sample] = "✏️"
@@ -4932,6 +4936,12 @@ def resolve_data_source() -> str:
     # the whole run agrees on one snapshot of the registry.
     registry = public_dataset_registry() if public_datasets_enabled() else {}
     library, statuses = _list_public_datasets(registry, entries, kinds)
+    selected = st.session_state.get("data_source_choice")
+    entries = [
+        token
+        for token in entries
+        if token not in MANUAL_SAMPLE_CHOICES or token == selected
+    ]
     # Removing an app-owned/public source means removing it from this session's
     # available list, not deleting packaged files or a public corpus. Keep the
     # stable token intact for links and loader dispatch; the ordinary stale-
@@ -4953,7 +4963,7 @@ def resolve_data_source() -> str:
     # errors on an option that is no longer in the list.
     stale = str(st.session_state.get("data_source_choice") or "")
     if stale not in entries:
-        st.session_state["data_source_choice"] = entries[0]
+        st.session_state["data_source_choice"] = _default_source(entries)
     choice = st.session_state["data_source_choice"]
 
     # Publish what the main-view picker renders from. It runs inside the tab,
@@ -4972,6 +4982,13 @@ def resolve_data_source() -> str:
         st.session_state["public_dataset_choice"] = choice
         return PUBLIC_DATASETS_CHOICE
     return choice
+
+
+def _default_source(entries: list[str]) -> str:
+    """The dataset a session without a selection opens on: the server's
+    OneStop bundle, else the sample data, else the first one listed. The
+    example study is listed above the sample data without being the default."""
+    return next((t for t in (ONESTOP_CHOICE, DEMO_CHOICE) if t in entries), entries[0])
 
 
 def _list_public_datasets(
@@ -9390,7 +9407,7 @@ def _dataset_cancel(token: str, task_key: tuple[Any, ...]) -> loading.Cancel | N
 
     `back` must also be a dataset this run can actually open —
     `resolve_data_source` heals a stale/hidden/removed selection to
-    `entries[0]` (published as `_data_source_entries`, before this runs), so a
+    `_default_source` (out of `_data_source_entries`, before this runs), so a
     button still reading "Back to <back>" could silently reopen something else.
     Falls back to the demo when it is offered and isn't `token`, else no
     Cancel.

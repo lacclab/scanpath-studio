@@ -1,0 +1,1 @@
+Select dataset lists Example study first and Sample data second, and the two hand-drawn samples only while one is open; they stay in the Dataset library, and links and saved sessions that name one still open it.

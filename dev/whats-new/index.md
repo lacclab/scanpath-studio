@@ -24,6 +24,7 @@
 - Each GitHub release now carries SHA-256 sums and a build manifest for the wheel, the sdist and the desktop downloads, with signed build provenance for each, which `gh attestation verify` checks.
 - The CLI guide lists the environment variables an installed or self-hosted copy reads.
 - Compare's scanpaths C and D now have their own fixation and saccade styles, label pattern, fixation filters and index window, carried by the link, the settings file, the CLI and the copied code.
+- Box and lasso select in the Scanpath figure's toolbar pick every fixation or word box inside the shape in the data panel, opening it if it is closed. Other figures no longer show these two tools, which did nothing there.
 
 ### Changed
 
@@ -73,6 +74,7 @@
 - The sample reading's guide, renamed from Replay a sample reading to Take a quick tour, now has six steps: a welcome, the replay, picking a trial, the presets, Export and Share, and Essentials or Full.
 - Essentials' More lists name each Full feature on one short row, with its description on hover; picking a row or Switch to Full opens Full mode.
 - The hosted apps install with uv from requirements.txt instead of conda, so they start faster after a restart. The repository's environment.yml is gone: conda users create an environment with Python and pip and run `pip install -e .`.
+- Compare readings is now called Compare trials, in the app and the docs.
 
 ### Removed
 
@@ -160,6 +162,7 @@
 - Icons in icon-only buttons, such as Open the data tables and Save the plot settings as a preset, sit in the middle of the button.
 - A PDF export whose trailer lacks its /Size or /Root entry is now saved without the citation stamp, instead of failing.
 - Scanpath figures no longer jitter between two sizes in browsers that always show scrollbars.
+- The Scanpath A and B titles in the layer menus sit on their own line, so they are no longer cut off.
 
 ## Release v0.50.0
 

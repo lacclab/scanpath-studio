@@ -2,7 +2,7 @@
 
 Save a scanpath, heatmap or comparison at the size you need.
 
-In either mode, use the **Presets** tiles to choose a figure. For **Compare readings** and **My presets**, switch to **Full** at the top of the **Scanpath View** ([Essentials and Full](https://lacclab.github.io/scanpath-studio/dev/guides/scanpath-visualization/#essentials-and-full)).
+In either mode, use the **Presets** tiles to choose a figure. For **Compare trials** and **My presets**, switch to **Full** at the top of the **Scanpath View** ([Essentials and Full](https://lacclab.github.io/scanpath-studio/dev/guides/scanpath-visualization/#essentials-and-full)).
 
 ## 1. Choose the view
 

@@ -2841,7 +2841,7 @@ appears on screen. Search this page (<span class="keys"><kbd class="key-control"
   each layer of the figure, its colors and sizes, and the figure as a whole.</li>
 </ul>
 <p>Use the tabs under the plot to annotate the current trial, read its context,
-compare readings, export a figure or share the view. For how the parts fit
+compare trials, export a figure or share the view. For how the parts fit
 together, see the <a href="../">Scanpath visualization</a> guide.</p>
 <p>For the corresponding Python keywords and CLI flags, use the
 <a href="../../../api/#figure-options">figure options table</a>.</p>
@@ -2946,7 +2946,7 @@ pencil (<span class="sps-icon" data-icon="edit" aria-hidden="true"></span>), whi
 </tr>
 <tr>
 <td><span class="sps-icon" data-icon="left_panel_open" aria-hidden="true"></span> <strong>Data panel</strong></td>
-<td>Open a panel left of the plot with the trial's <strong>Fixations</strong> (onset, duration, position, word) or <strong><abbr title="Areas of interest: here, the words' bounding boxes">AOIs</abbr></strong> (each word box: ID, word, line, rectangle). Click a row to ring its fixation or word box in the figure; click a fixation or word box in the figure to select its row and scroll to it. The link works in the static figure, without Animate or Compare, and the ring never appears in exports. A link carries it as <code>data_panel=Fixations</code> or <code>data_panel=AOIs</code>.</td>
+<td>Open a panel left of the plot with the trial's <strong>Fixations</strong> (onset, duration, position, word) or <strong><abbr title="Areas of interest: here, the words' bounding boxes">AOIs</abbr></strong> (each word box: ID, word, line, rectangle). Click a row to ring its fixation or word box in the figure; click a fixation or word box in the figure to select its row and scroll to it. The figure toolbar's <strong>Box select</strong> and <strong>Lasso select</strong> pick every fixation or word box inside the shape you draw (opening the panel if it is closed), and the line above the table sums them up: how many, total and mean duration, and the words they cover. The link works in the static figure, without Animate or Compare, and the ring never appears in exports. A link carries it as <code>data_panel=Fixations</code> or <code>data_panel=AOIs</code>.</td>
 </tr>
 </tbody>
 </table>
@@ -3041,7 +3041,7 @@ keyboard, see <a href="../#keyboard-shortcuts">Keyboard shortcuts</a>. Open <str
 <p>For a trail or full history with more than 2,000 usable samples in one reading, <strong>Sampled preview</strong> appears above the plot. It draws up to 2,000 points from each reading’s visible history, spaced by sample order, including the first and last. Turn it off to see every point. HTML opens in exact mode, movie frames use every visible sample, and raw-data downloads include the original rows.</p>
 <h3 id="compare"><span class="sps-icon" data-icon="compare" aria-hidden="true"></span> Compare<a class="headerlink" href="#compare" title="Permanent link">&para;</a></h3>
 <p><a class="sps-ctl sps-ctl--menu" href="../../../assets/screenshots/controls/compare-menu.webp" title="Open full size"><img src="../../../assets/screenshots/controls/compare-menu.webp" alt="The Compare menu" loading="lazy"></a></p>
-<p><strong>Compare readings</strong> shows a second scanpath, B, beside or over this one.
+<p><strong>Compare trials</strong> shows a second scanpath, B, beside or over this one.
 To find everyone who read the same text, open the <strong>Comparisons</strong> tab and match on text.
 Pick B in the <a href="#trial-control-bar">trial control bar</a>, above the plot. Its
 <strong>▾</strong> holds:</p>

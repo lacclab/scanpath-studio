@@ -483,6 +483,16 @@ PRIVATE_REFERENCES: dict[tuple[str, str], set[str]] = {
     ("code_snippet", "citation"): {"_release"},
     ("code_snippet", "plots"): {"_comparison_scanpath_style", "_legend_is_moved"},
     ("controls", "plots"): {"_compute_axis_ranges"},
+    ("comparisons_tab", "alignment"): {"_line_centers"},
+    ("comparisons_tab", "tabs"): {
+        "_build_figure_settings",
+        "_figure_alt",
+        "_match_gaze_samples",
+        "_panel_figure",
+        "_render_matches_chip_table",
+        "_render_true_scale_chart",
+    },
+    ("comparisons_tab", "url_state"): {"_warn_invalid_link_param"},
     ("corpus_overview", "controls"): {"_drop_stale"},
     ("data_source", "app"): {"_manual_sample_frames", "_render_authoring_source"},
     ("data_source", "datasets"): {"_normalize_potec"},
@@ -493,7 +503,6 @@ PRIVATE_REFERENCES: dict[tuple[str, str], set[str]] = {
     ("menu", "constants"): {"_VIEW_CORPUS", "_VIEW_SCANPATH"},
     ("saved_view", "api"): {"_expand_palette", "_select_part"},
     ("similarity", "measures"): {"_assign_word_ids_single"},
-    ("tabs", "alignment"): {"_line_centers"},
     ("tabs", "app"): {
         "_apply_dataset_values",
         "_open_mapping_editor",
@@ -511,7 +520,7 @@ PRIVATE_REFERENCES: dict[tuple[str, str], set[str]] = {
         "_text_field_and_frame",
     },
     ("tabs", "plots"): {"_discard_flagged_fixations", "_maybe_add_duration_key"},
-    ("tabs", "url_state"): {"_go_data", "_warn_invalid_link_param"},
+    ("tabs", "url_state"): {"_go_data"},
     ("tabs", "wizard"): {
         "_FIX_GEOMETRY_FIELDS",
         "_FOOTER_ROW_W",

@@ -696,7 +696,7 @@ def _apply_url_preset() -> str | None:
                                  → open B from an installed public corpus
         &tab=animation           → open the replay
         &match=same_text         → open Comparisons on this Match field
-                                   (checked there — see tabs.match_from_link)
+                                   (checked there — see comparisons_tab.match_from_link)
         &match_view=overlay      → … in its Overlay view (only beside match)
         &heatmap_colorscale=Greens
         &show_order=0

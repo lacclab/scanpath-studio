@@ -2495,30 +2495,6 @@
       {
         "rule": "unsound-return",
         "startColumn": 11,
-        "endColumn": 18,
-        "lineCount": 1
-      },
-      {
-        "rule": "possibly-unresolved-reference",
-        "startColumn": 8,
-        "endColumn": 17,
-        "lineCount": 1
-      },
-      {
-        "rule": "not-subscriptable",
-        "startColumn": 47,
-        "endColumn": 57,
-        "lineCount": 1
-      },
-      {
-        "rule": "not-subscriptable",
-        "startColumn": 67,
-        "endColumn": 77,
-        "lineCount": 1
-      },
-      {
-        "rule": "unsound-return",
-        "startColumn": 11,
         "endColumn": 67,
         "lineCount": 1
       },

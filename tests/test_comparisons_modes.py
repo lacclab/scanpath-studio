@@ -71,6 +71,9 @@ CASES: dict[str, Case] = {
     ),
     "scored": Case(SUBTAB_COMPARISONS, {}, experimental=True),
     "scored_many": Case(SUBTAB_COMPARISONS, MANY_MATCHES, experimental=True),
+    "scored_overlay": Case(
+        SUBTAB_COMPARISONS, {MULTI_VIEW: MULTI_VIEW_OVERLAY}, experimental=True
+    ),
     "synthetic": Case(SUBTAB_COMPARISONS, {}, synthetic=True),
     # Line assignment is offered only with the experimental features on.
     "line_assignment_closed": Case(

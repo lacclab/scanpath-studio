@@ -11,8 +11,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from scanpath_studio.similarity import METRICS
-from scanpath_studio.tabs import (
+from scanpath_studio.comparisons_tab import (
     _best_model_indices,
     _c_convergence,
     _collect_generations,
@@ -20,9 +19,10 @@ from scanpath_studio.tabs import (
     _comparison_trial_words,
     _generation_column_options,
     _scores,
-    _slice_fix_range,
     _style_similarity_table,
 )
+from scanpath_studio.similarity import METRICS
+from scanpath_studio.tabs import _slice_fix_range
 
 _PLACEHOLDER_LABELS = [m.label for m in METRICS if m.fn is None]
 
@@ -129,7 +129,9 @@ def test_generation_column_options_empty_frame():
 
 def test_collect_generations_matches_selected_field_value_across_texts():
     fix = _gen_fixations()
-    gens = _collect_generations(fix, fix[fix["trial_id"] == "t1"], "model", "p1", "t1")
+    gens = _collect_generations(
+        fix, fix[fix["trial_id"] == "t1"], "model", ("p1", "t1")
+    )
     # The comparison field is a selector. The other human trial survives even
     # though it is text B; the selected p1/t1 trial is excluded.
     assert set(gens) == {("pX", "tX")}
@@ -158,7 +160,7 @@ def test_collect_generations_by_participant_id():
         ignore_index=True,
     )
     gens = _collect_generations(
-        fix, fix[fix["trial_id"] == "t1"], "participant_id", "p1", "t1"
+        fix, fix[fix["trial_id"] == "t1"], "participant_id", ("p1", "t1")
     )
     # Participant matching crosses texts and returns one panel per trial.
     assert set(gens) == {("p1", "t4")}
@@ -167,7 +169,9 @@ def test_collect_generations_by_participant_id():
 def test_collect_generations_none_when_only_selected_matches():
     fix = _gen_fixations()
     # Claude occurs only on p3/t3, so no other trial matches that value.
-    gens = _collect_generations(fix, fix[fix["trial_id"] == "t3"], "model", "p3", "t3")
+    gens = _collect_generations(
+        fix, fix[fix["trial_id"] == "t3"], "model", ("p3", "t3")
+    )
     assert gens == {}
 
 
@@ -175,7 +179,7 @@ def test_collect_generations_can_match_on_paragraph_id():
     fix = _gen_fixations(text_col="paragraph_id")
     assert "text_id" not in fix.columns
     gens = _collect_generations(
-        fix, fix[fix["trial_id"] == "t1"], "paragraph_id", "p1", "t1"
+        fix, fix[fix["trial_id"] == "t1"], "paragraph_id", ("p1", "t1")
     )
     # Matching on the text field yields the other readings of A, one per trial.
     assert set(gens) == {("p2", "t2"), ("p3", "t3")}
@@ -214,7 +218,7 @@ def test_collect_generations_preserves_distinct_matching_trials():
             "order_in_trial": [1, 1, 1, 1],
         }
     )
-    gens = _collect_generations(fix, fix[fix["trial_id"] == "t1"], "gen", "p1", "t1")
+    gens = _collect_generations(fix, fix[fix["trial_id"] == "t1"], "gen", ("p1", "t1"))
     # Each matching trial gets its own panel; the string "0" is not int 0.
     assert set(gens) == {("p2", "t2"), ("p4", "t4")}
 
@@ -269,7 +273,7 @@ def test_match_offers_same_text_first_then_conditions_once():
     """The two readings-of-interest lead, ids are not conditions, and
     no field is offered twice."""
     from scanpath_studio.column_names import ColumnNames
-    from scanpath_studio.tabs import (
+    from scanpath_studio.comparisons_tab import (
         _MATCH_SAME_PARTICIPANT,
         _MATCH_SAME_TEXT,
         _match_options,
@@ -286,7 +290,7 @@ def test_match_offers_same_text_first_then_conditions_once():
 
 
 def test_same_text_shows_other_participants_only():
-    from scanpath_studio.tabs import _MATCH_SAME_TEXT, _resolve_match
+    from scanpath_studio.comparisons_tab import _MATCH_SAME_TEXT, _resolve_match
 
     fix = _gen_fixations()
     # p1 rereads text A: a second trial of the same participant.
@@ -294,7 +298,7 @@ def test_same_text_shows_other_participants_only():
     fix = pd.concat([fix, reread], ignore_index=True)
     column, differ = _resolve_match(_MATCH_SAME_TEXT, fix)
     gens = _collect_generations(
-        fix, fix[fix["trial_id"] == "t1"], column, "p1", "t1", differ
+        fix, fix[fix["trial_id"] == "t1"], column, ("p1", "t1"), differ_col=differ
     )
     assert set(gens) == {("p2", "t2"), ("p3", "t3")}
 
@@ -352,14 +356,14 @@ def _lookalike_frames() -> tuple[pd.DataFrame, pd.DataFrame]:
 def test_readings_whose_labels_match_are_two_matches():
     _words, fix = _lookalike_frames()
     selected = fix[fix["participant_id"] == "p0"]
-    gens = _collect_generations(fix, selected, "text_id", "p0", "base")
+    gens = _collect_generations(fix, selected, "text_id", ("p0", "base"))
     assert list(gens) == [("p1", "t1 · t2"), ("p1 · t1", "t2"), ("p9", "z")]
     assert gens[("p1", "t1 · t2")]["participant_id"].unique().tolist() == ["p1"]
     assert gens[("p1 · t1", "t2")]["participant_id"].unique().tolist() == ["p1 · t1"]
 
 
 def test_lookalike_readings_are_labelled_apart():
-    from scanpath_studio.tabs import (
+    from scanpath_studio.comparisons_tab import (
         _MATCH_SAME_PARTICIPANT,
         _panel_captions,
         _reading_labels,
@@ -385,20 +389,20 @@ def test_lookalike_readings_are_labelled_apart():
 
 
 def _lookalike_comparisons_app() -> None:
-    from scanpath_studio import tabs
+    from scanpath_studio import comparisons_tab
     from tests.test_mode_parity import _viz
     from tests.test_multiple_comparison_ui import _lookalike_frames
 
     words, fixations = _lookalike_frames()
-    tabs.render_multiple_comparison_tab(
-        tabs.SelectedReading(
+    comparisons_tab.render_multiple_comparison_tab(
+        comparisons_tab.SelectedReading(
             "p0",
             "base",
             words[words["participant_id"] == "p0"],
             fixations[fixations["participant_id"] == "p0"],
         ),
-        tabs.ComparisonPool(words, fixations),
-        screen=tabs.PanelScreen(400, 200, 14, "Arial"),
+        comparisons_tab.ComparisonPool(words, fixations),
+        screen=comparisons_tab.PanelScreen(400, 200, 14, "Arial"),
         viz_settings=_viz(),
     )
 
@@ -408,9 +412,9 @@ def test_lookalike_readings_get_a_panel_each_on_a_page_of_two(monkeypatch):
     a page holds two — and the similarity table names all three apart."""
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio import tabs
+    from scanpath_studio import comparisons_tab
 
-    monkeypatch.setattr(tabs, "_GEN_PAGE_SIZE", 2)
+    monkeypatch.setattr(comparisons_tab, "_GEN_PAGE_SIZE", 2)
     at = AppTest.from_function(_lookalike_comparisons_app).run(timeout=60)
     assert not at.exception, at.exception
     panels = [c.value for c in at.caption if str(c.value).startswith("**")]
@@ -436,9 +440,9 @@ def _count_line(at) -> str:
 def test_the_grid_shows_one_page_and_says_how_to_see_more(monkeypatch):
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio import tabs
+    from scanpath_studio import comparisons_tab
 
-    monkeypatch.setattr(tabs, "_GEN_PAGE_SIZE", 2)
+    monkeypatch.setattr(comparisons_tab, "_GEN_PAGE_SIZE", 2)
     at = AppTest.from_function(_lookalike_comparisons_app).run(timeout=60)
     assert not at.exception, at.exception
     assert len(_panel_captions_shown(at)) == 2
@@ -467,12 +471,12 @@ def test_one_page_has_no_pager():
 def test_another_match_set_starts_on_page_one(monkeypatch):
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio import tabs
+    from scanpath_studio import comparisons_tab
 
-    monkeypatch.setattr(tabs, "_GEN_PAGE_SIZE", 2)
+    monkeypatch.setattr(comparisons_tab, "_GEN_PAGE_SIZE", 2)
     at = AppTest.from_function(_lookalike_comparisons_app)
     at.session_state["multi_gen_page"] = 2
-    at.session_state[tabs._GEN_PAGE_FOR_KEY] = ("another trial",)
+    at.session_state[comparisons_tab._GEN_PAGE_FOR_KEY] = ("another trial",)
     at.run(timeout=60)
     assert not at.exception, at.exception
     assert _count_line(at).startswith("Showing 1–2 of 3")
@@ -481,9 +485,9 @@ def test_another_match_set_starts_on_page_one(monkeypatch):
 def test_either_pager_moves_both(monkeypatch):
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio import tabs
+    from scanpath_studio import comparisons_tab
 
-    monkeypatch.setattr(tabs, "_GEN_PAGE_SIZE", 2)
+    monkeypatch.setattr(comparisons_tab, "_GEN_PAGE_SIZE", 2)
     at = AppTest.from_function(_lookalike_comparisons_app).run(timeout=60)
     at.pagination[1].set_value(2).run(timeout=60)
     assert [pager.value for pager in at.pagination] == [2, 2]
@@ -496,7 +500,7 @@ def test_either_pager_moves_both(monkeypatch):
 
 
 def test_matches_are_in_number_order():
-    from scanpath_studio.tabs import _reading_order
+    from scanpath_studio.comparisons_tab import _reading_order
 
     readings = [("10", "t"), ("2", "t"), ("1", "t2"), ("1", "t10"), ("007", "t")]
     assert sorted(readings, key=_reading_order) == [
@@ -519,9 +523,9 @@ def test_the_matches_get_the_chip_table_one_row_each(monkeypatch):
 
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio import tabs
+    from scanpath_studio import comparisons_tab
 
-    monkeypatch.setattr(tabs, "_GEN_PAGE_SIZE", 2)
+    monkeypatch.setattr(comparisons_tab, "_GEN_PAGE_SIZE", 2)
     at = AppTest.from_function(_lookalike_comparisons_app)
     at.session_state["trial_chip_fields"] = ["participant_id", "@fixation_count"]
     at.run(timeout=60)
@@ -575,7 +579,7 @@ def _chart_comparisons_app() -> None:
     the matches' scanpaths of different lengths."""
     import pandas as pd
 
-    from scanpath_studio import tabs
+    from scanpath_studio import comparisons_tab
     from tests.test_mode_parity import _viz
     from tests.test_multiple_comparison_ui import _lookalike_frames
 
@@ -585,15 +589,15 @@ def _chart_comparisons_app() -> None:
         order_in_trial=lambda f: f["order_in_trial"] + 5, word_id=0
     )
     fixations = pd.concat([fixations, longer], ignore_index=True)
-    tabs.render_multiple_comparison_tab(
-        tabs.SelectedReading(
+    comparisons_tab.render_multiple_comparison_tab(
+        comparisons_tab.SelectedReading(
             "p0",
             "base",
             words[words["participant_id"] == "p0"],
             fixations[fixations["participant_id"] == "p0"],
         ),
-        tabs.ComparisonPool(words, fixations),
-        screen=tabs.PanelScreen(400, 200, 14, "Arial"),
+        comparisons_tab.ComparisonPool(words, fixations),
+        screen=comparisons_tab.PanelScreen(400, 200, 14, "Arial"),
         viz_settings={**_viz(), "x_field": "order_in_trial", "y_field": "word_id"},
     )
 
@@ -603,7 +607,7 @@ def test_the_grid_follows_the_rail_axes_with_one_x_range_per_page(monkeypatch):
     panels share one X range, so the longer scanpath reads as longer."""
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio import tabs
+    from scanpath_studio import comparisons_tab, tabs
 
     built = []
     real_make = tabs.make_scanpath_figure
@@ -613,14 +617,14 @@ def test_the_grid_follows_the_rail_axes_with_one_x_range_per_page(monkeypatch):
         return real_make(words, fix, **kwargs)
 
     shown = []
-    real_render = tabs._render_true_scale_chart
+    real_render = comparisons_tab._render_true_scale_chart
 
     def recording_render(fig, **kwargs):
         shown.append(fig.layout.xaxis.range)
         return real_render(fig, **kwargs)
 
     monkeypatch.setattr(tabs, "make_scanpath_figure", recording_make)
-    monkeypatch.setattr(tabs, "_render_true_scale_chart", recording_render)
+    monkeypatch.setattr(comparisons_tab, "_render_true_scale_chart", recording_render)
     at = AppTest.from_function(_chart_comparisons_app).run(timeout=60)
     assert not at.exception, at.exception
     assert built and set(built) == {("order_in_trial", "word_id")}
@@ -631,7 +635,7 @@ def test_the_grid_follows_the_rail_axes_with_one_x_range_per_page(monkeypatch):
 
 
 def test_shared_chart_range_pads_and_ignores_frames_without_the_field():
-    from scanpath_studio.tabs import _shared_chart_range
+    from scanpath_studio.comparisons_tab import _shared_chart_range
 
     frames = [
         pd.DataFrame({"order_in_trial": [1, 2]}),
@@ -647,7 +651,7 @@ def test_condition_matches_on_one_trial_are_captioned_by_participant():
     """Matching on a field every panel shares, when several readers' readings
     are filed under one trial id, puts every panel on the same trial; each is
     then named by its reader, not by that trial."""
-    from scanpath_studio.tabs import _panel_captions, _reading_labels
+    from scanpath_studio.comparisons_tab import _panel_captions, _reading_labels
 
     panels = {
         (p, "T"): pd.DataFrame(
@@ -675,7 +679,7 @@ def test_condition_matches_on_one_trial_are_captioned_by_participant():
 def _wordless_comparisons_app(axes=("order_in_trial", "word_id"), clock=False) -> None:
     """The look-alike grid with no word boxes at all, as a dataset loaded from
     its fixations alone has."""
-    from scanpath_studio import tabs
+    from scanpath_studio import comparisons_tab
     from tests.test_mode_parity import _viz
     from tests.test_multiple_comparison_ui import _lookalike_frames
 
@@ -688,15 +692,15 @@ def _wordless_comparisons_app(axes=("order_in_trial", "word_id"), clock=False) -
             fixations["order_in_trial"] * 250.0
             + (fixations["participant_id"] != "p0") * 3_000_000.0
         )
-    tabs.render_multiple_comparison_tab(
-        tabs.SelectedReading(
+    comparisons_tab.render_multiple_comparison_tab(
+        comparisons_tab.SelectedReading(
             "p0",
             "base",
             words.iloc[:0],
             fixations[fixations["participant_id"] == "p0"],
         ),
-        tabs.ComparisonPool(words.iloc[:0], fixations),
-        screen=tabs.PanelScreen(400, 200, 14, "Arial"),
+        comparisons_tab.ComparisonPool(words.iloc[:0], fixations),
+        screen=comparisons_tab.PanelScreen(400, 200, 14, "Arial"),
         viz_settings={**_viz(), "x_field": axes[0], "y_field": axes[1]},
     )
 
@@ -705,16 +709,16 @@ def _wordless_comparisons_app(axes=("order_in_trial", "word_id"), clock=False) -
 def test_a_reading_chart_grid_needs_no_word_boxes(monkeypatch, on_chart):
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio import tabs
+    from scanpath_studio import comparisons_tab
 
     shown = []
-    real_render = tabs._render_true_scale_chart
+    real_render = comparisons_tab._render_true_scale_chart
 
     def recording_render(fig, **kwargs):
         shown.append(sum(len(t.x) for t in fig.data if t.mode == "markers"))
         return real_render(fig, **kwargs)
 
-    monkeypatch.setattr(tabs, "_render_true_scale_chart", recording_render)
+    monkeypatch.setattr(comparisons_tab, "_render_true_scale_chart", recording_render)
     at = AppTest.from_function(
         _wordless_comparisons_app,
         kwargs={"axes": ("order_in_trial", "word_id") if on_chart else ("x", "y")},
@@ -730,11 +734,11 @@ def test_a_reading_chart_grid_needs_no_word_boxes(monkeypatch, on_chart):
 
 
 def _recorded_panels(monkeypatch):
-    from scanpath_studio import tabs
+    from scanpath_studio import comparisons_tab, tabs
 
     built, ranges = [], []
     real_make = tabs.make_scanpath_figure
-    real_render = tabs._render_true_scale_chart
+    real_render = comparisons_tab._render_true_scale_chart
 
     def recording_make(words, fix, **kwargs):
         built.append((kwargs["x_field"], kwargs["y_field"]))
@@ -745,7 +749,7 @@ def _recorded_panels(monkeypatch):
         return real_render(fig, **kwargs)
 
     monkeypatch.setattr(tabs, "make_scanpath_figure", recording_make)
-    monkeypatch.setattr(tabs, "_render_true_scale_chart", recording_render)
+    monkeypatch.setattr(comparisons_tab, "_render_true_scale_chart", recording_render)
     return built, ranges
 
 
@@ -842,16 +846,16 @@ def _points(fig) -> list:
 
 
 def _figures_shown(monkeypatch) -> list:
-    from scanpath_studio import tabs
+    from scanpath_studio import comparisons_tab
 
     shown = []
-    real_render = tabs._render_true_scale_chart
+    real_render = comparisons_tab._render_true_scale_chart
 
     def recording_render(fig, **kwargs):
         shown.append((kwargs["key"], fig))
         return real_render(fig, **kwargs)
 
-    monkeypatch.setattr(tabs, "_render_true_scale_chart", recording_render)
+    monkeypatch.setattr(comparisons_tab, "_render_true_scale_chart", recording_render)
     return shown
 
 
@@ -905,7 +909,7 @@ def test_the_overlay_on_the_screen_draws_readings_of_one_text_over_its_words(
 
 def _two_texts_app(axes=("x", "y")) -> None:
     """Readers of two texts who share a condition."""
-    from scanpath_studio import tabs
+    from scanpath_studio import comparisons_tab
     from tests.test_mode_parity import _viz
     from tests.test_multiple_comparison_ui import _lookalike_frames
 
@@ -916,15 +920,15 @@ def _two_texts_app(axes=("x", "y")) -> None:
     fixations["condition"] = "c"
     fixations.loc[fixations["participant_id"] == "p1 · t1", "condition"] = "d"
     fixations.loc[fixations["participant_id"] == "p9", "text_id"] = "other"
-    tabs.render_multiple_comparison_tab(
-        tabs.SelectedReading(
+    comparisons_tab.render_multiple_comparison_tab(
+        comparisons_tab.SelectedReading(
             "p0",
             "base",
             words[words["participant_id"] == "p0"],
             fixations[fixations["participant_id"] == "p0"],
         ),
-        tabs.ComparisonPool(words, fixations),
-        screen=tabs.PanelScreen(400, 200, 14, "Arial"),
+        comparisons_tab.ComparisonPool(words, fixations),
+        screen=comparisons_tab.PanelScreen(400, 200, 14, "Arial"),
         viz_settings={**_viz(), "x_field": axes[0], "y_field": axes[1]},
     )
 
@@ -1060,9 +1064,9 @@ def test_convergence_follows_the_fixations_not_their_sums():
     fix = make_synthetic_fixations()
     swapped = fix.copy()
     swapped.loc[[0, len(fix) - 1], "x"] = fix.loc[[len(fix) - 1, 0], "x"].to_numpy()
-    _scores(_c_convergence, fix, words, {"m": fix}, key="curves", title="Curves")
+    _scores(_c_convergence, fix, words, {"m": fix}, card=("curves", "Curves"))
     by_fixation, by_time = _scores(
-        _c_convergence, swapped, words, {"m": fix}, key="curves", title="Curves"
+        _c_convergence, swapped, words, {"m": fix}, card=("curves", "Curves")
     )
     assert by_fixation == {"m": nld_by_fixation_index(swapped, fix, words)}
     assert by_time == {"m": nld_by_time(swapped, fix, words)}
@@ -1073,7 +1077,7 @@ def _pool_app() -> None:
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio import tabs
+    from scanpath_studio import comparisons_tab
     from tests.test_mode_parity import _viz
     from tests.test_multiple_comparison_ui import _lookalike_frames
 
@@ -1088,15 +1092,15 @@ def _pool_app() -> None:
         words = pd.concat(
             [words, words[base].assign(participant_id="p9", text_id="other")]
         )
-    tabs.render_multiple_comparison_tab(
-        tabs.SelectedReading(
+    comparisons_tab.render_multiple_comparison_tab(
+        comparisons_tab.SelectedReading(
             "p0",
             "base",
             words[words["participant_id"] == "p0"],
             fixations[fixations["participant_id"] == "p0"],
         ),
-        tabs.ComparisonPool(words, fixations),
-        screen=tabs.PanelScreen(400, 200, 14, "Arial"),
+        comparisons_tab.ComparisonPool(words, fixations),
+        screen=comparisons_tab.PanelScreen(400, 200, 14, "Arial"),
         viz_settings=_viz(),
     )
 
@@ -1106,20 +1110,25 @@ def test_a_filter_that_keeps_the_page_keeps_its_scores(monkeypatch):
     similarity table and the curves are not worked out again."""
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio import tabs
+    from scanpath_studio import comparisons_tab
 
     worked: list[str] = []
-    table, by_time = tabs.compute_similarity_table, tabs.nld_by_time
+    table, by_time = (
+        comparisons_tab.compute_similarity_table,
+        comparisons_tab.nld_by_time,
+    )
     monkeypatch.setattr(
-        tabs,
+        comparisons_tab,
         "compute_similarity_table",
         lambda *args: worked.append("table") or table(*args),
     )
     monkeypatch.setattr(
-        tabs, "nld_by_time", lambda *args: worked.append("curve") or by_time(*args)
+        comparisons_tab,
+        "nld_by_time",
+        lambda *args: worked.append("curve") or by_time(*args),
     )
-    tabs._c_similarity_table.clear()
-    tabs._c_convergence.clear()
+    comparisons_tab._c_similarity_table.clear()
+    comparisons_tab._c_convergence.clear()
     at = AppTest.from_function(_pool_app).run(timeout=60)
     assert not at.exception, at.exception
     assert any(m.value == "#### Convergence" for m in at.markdown)

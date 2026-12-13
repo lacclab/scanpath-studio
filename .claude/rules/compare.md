@@ -8,6 +8,7 @@ paths:
   - "scanpath_studio/plots.py"
   - "scanpath_studio/api.py"
   - "scanpath_studio/cli.py"
+  - "scanpath_studio/comparisons_tab.py"
   - "scanpath_studio/tabs.py"
   - "scanpath_studio/app.py"
   - "scanpath_studio/url_state.py"

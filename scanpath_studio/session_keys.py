@@ -297,8 +297,9 @@ PARAM_TAB = "tab"
 PARAM_UI = "ui"
 PARAM_PREPARE = "prepare"
 # Opens the Comparisons subtab on this *Match field*: a column as the dataset
-# names it, or `same_text` / `same_participant` (`tabs.match_from_link`). Where
-# to look, not a figure setting, so the settings file leaves it out.
+# names it, or `same_text` / `same_participant`
+# (`comparisons_tab.match_from_link`). Where to look, not a figure setting, so
+# the settings file leaves it out.
 PARAM_MATCH = "match"
 # Beside `match=`: the Comparisons subtab's *View*, `grid` or `overlay`.
 PARAM_MATCH_VIEW = "match_view"

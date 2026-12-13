@@ -23,6 +23,7 @@ paths:
   - "tests/synthetic_data.py"
   - "scanpath_studio/constants.py"
   - "scanpath_studio/app.py"
+  - "scanpath_studio/comparisons_tab.py"
   - "scanpath_studio/tabs.py"
   - "scanpath_studio/url_state.py"
   - "scanpath_studio/controls.py"

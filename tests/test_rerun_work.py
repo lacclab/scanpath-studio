@@ -36,6 +36,7 @@ import scanpath_studio.app  # every importer exists before the patch
 from scanpath_studio import (
     aggregation,
     api,
+    comparisons_tab,
     data,
     datasets,
     measures,
@@ -86,8 +87,8 @@ DATA_WORK = [
     (aggregation, "progressive_regressive_counts"),
     (aggregation, "landing_positions"),
     # The Comparisons subtab's options and matches, each a pass over the pool.
-    (tabs, "_generation_column_options"),
-    (tabs, "_collect_generations"),
+    (comparisons_tab, "_generation_column_options"),
+    (comparisons_tab, "_collect_generations"),
     # ✏️ Edit dataset's reads of a dataset's copy of its files, and its counts.
     (source_tables, "read_kept_table"),
     (tabs, "census_rows"),

@@ -557,22 +557,23 @@ class TestLazySubtabs:
     """
 
     def test_closed_subtabs_do_not_run_their_bodies(self, monkeypatch):
+        from scanpath_studio import comparisons_tab
         from scanpath_studio import tabs as tabs_module
 
         ran: list[str] = []
-        for name in (
-            "render_multiple_comparison_tab",
-            "render_alignment_comparison_tab",
-            "render_data_tables",
-            "_render_export_panel",
+        for module, name in (
+            (comparisons_tab, "render_multiple_comparison_tab"),
+            (comparisons_tab, "render_alignment_comparison_tab"),
+            (tabs_module, "render_data_tables"),
+            (tabs_module, "_render_export_panel"),
         ):
-            real = getattr(tabs_module, name)
+            real = getattr(module, name)
 
             def spy(*a, _n=name, _r=real, **k):
                 ran.append(_n)
                 return _r(*a, **k)
 
-            monkeypatch.setattr(tabs_module, name, spy)
+            monkeypatch.setattr(module, name, spy)
 
         at = _make_apptest(synthetic=True)
         at.run(timeout=60)

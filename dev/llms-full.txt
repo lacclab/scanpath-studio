@@ -5315,6 +5315,7 @@ Developed with AI assistance. Cross-check results before publishing.
 - The copied code for a comparison now says when it leaves out scanpath C or D because that reading comes from another dataset.
 - Controls above the plot and in the plot-controls rail line up: + beside the dataset picker, the sort, filter, data-panel and edit buttons beside the ◀ ▶ arrows, the Screen picker beside the trial picker (its label no longer wraps), the Compare readings and Playback switches, and the palette tiles, whose Colorblind-safe label is no longer cut off.
 - Icons in icon-only buttons, such as Open the data tables and Save the plot settings as a preset, sit in the middle of the button.
+- A PDF export whose trailer lacks its /Size or /Root entry is now saved without the citation stamp, instead of failing.
 - Scanpath figures no longer jitter between two sizes in browsers that always show scrollbars.
 
 ## Release v0.50.0

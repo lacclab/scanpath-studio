@@ -8,7 +8,16 @@ from contextvars import ContextVar
 from copy import deepcopy
 from dataclasses import dataclass, replace
 from functools import partial
-from typing import TYPE_CHECKING, Any, Literal, Required, TypedDict, Unpack, cast
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    Literal,
+    NamedTuple,
+    Required,
+    TypedDict,
+    Unpack,
+    cast,
+)
 
 import numpy as np
 import pandas as pd
@@ -7341,6 +7350,2161 @@ def _draw_labels_popover(
                 )
 
 
+_SCREEN_HELP = "Choose screen X and Y to draw this layer."
+_RAW_AXIS_HELP = "Both axes must be fields available in the raw samples."
+_REPLAY_LAYER_HELP = "Keep one replay layer on. Turn another on first."
+#: `_mode_gate`'s arguments for a setting only the static figure honours, and
+#: for one Compare does not.
+_STATIC_ONLY_GATE: dict[str, bool] = dict(in_animation=False, in_compare=False)
+_NO_COMPARE_GATE: dict[str, bool] = dict(in_compare=False)
+
+
+@dataclass(frozen=True, eq=False)
+class _RailFacts:
+    """What the plot rail's sections read about the reading on screen and the
+    figure drawn for it, worked out once a run by `render_plot_controls`."""
+
+    mode: Mode
+    #: The chart's X and Y fields; anything but ``("x", "y")`` makes a static
+    #: figure a chart rather than the screen.
+    fields: tuple[str, str]
+    chart_axes: bool
+    #: A's fixations, and the selected trial's, which size its index window.
+    trial_fixations: pd.DataFrame
+    fix_range_fixations: pd.DataFrame | None
+    words: pd.DataFrame | None
+    #: A's raw gaze on this trial, and the samples of the trials shown.
+    trial_samples: pd.DataFrame | None
+    raw_gaze: pd.DataFrame | None
+    #: What the view hands the rail about B, and B's frames while Compare draws B.
+    compare_meta: Mapping[str, Any] | None
+    secondary: Mapping[str, Any]
+    b_fix: pd.DataFrame | None
+    b_samples: pd.DataFrame | None
+    #: A or B has fixations; A, or B in Compare, has raw gaze on the trial
+    #: shown; the reading has a stimulus image.
+    has_fixations: bool
+    has_raw_gaze: bool
+    has_stimulus_image: bool
+    #: A has word boxes, B has, either has.
+    primary_words: bool
+    b_has_words: bool
+    has_words: bool
+    #: A's, and B's, fixations can be placed on the chosen axes.
+    primary_markers: bool
+    secondary_markers: bool
+    #: The fixations carry a clock.
+    has_time: bool
+    #: The replay has raw gaze it can time, and the Raw gaze layer is on.
+    timed_gaze: bool
+    gaze_on: bool
+    #: The fixations carry recorded saccades.
+    recorded_saccades: bool
+    #: Why the fixation-built controls grey, on a trial with no fixations.
+    no_fixations_note: str
+    color_fields: list[str]
+    numeric_fields: list[str]
+    highlight_options: list[str]
+
+    @property
+    def primary_fix(self) -> pd.DataFrame:
+        """A's fixations as its index window counts them."""
+        return (
+            self.fix_range_fixations
+            if self.fix_range_fixations is not None
+            else self.trial_fixations
+        )
+
+    @property
+    def has_markers(self) -> bool:
+        return self.primary_markers or self.secondary_markers
+
+    @property
+    def sequence(self) -> bool:
+        """On a reading chart the Saccades layer joins the fixations in order."""
+        return self.chart_axes
+
+    @property
+    def fix_axis_help(self) -> str:
+        """Why Fixations greys when the trial has fixations but none of them
+        can be placed on the chosen axes (a pupil-area chart, say)."""
+        return (
+            "Both axes must be fields available in the fixations."
+            if self.chart_axes
+            else "No fixation has a screen position to draw."
+        )
+
+
+class _Layer(NamedTuple):
+    """A layer's switch, as this run reads it, and the menu beside it."""
+
+    shown: bool
+    menu: PopoverContainer
+
+
+class _LayerRows(NamedTuple):
+    fix: _Layer
+    sac: _Layer
+    stim: _Layer
+    boxes: _Layer
+    heatmap: _Layer
+    raw: _Layer
+
+
+class _HeatmapGate(NamedTuple):
+    """Why the Heatmap layer greys: a mode that does not draw it, or a trial
+    with nothing for it."""
+
+    disabled: bool
+    reason: str
+    #: The heatmap draws from fixations or from the word boxes' own measures,
+    #: so only a trial with neither has nothing for it.
+    nothing: bool
+    nothing_note: str
+
+
+class _RawGazeGate(NamedTuple):
+    """Why the Raw gaze layer greys: a replay without timed samples, or axes
+    none of the trial's samples can be placed on."""
+
+    disabled: bool
+    reason: str
+    #: Only samples on this trial can fail the axes; whether a trial with
+    #: none has anything to draw is the layer row's to decide.
+    axis_off: bool
+
+
+def _heatmap_gate(facts: _RailFacts) -> _HeatmapGate:
+    """The Heatmap layer's gate, which its row and its menu share."""
+    heat_disabled, heat_reason = _mode_gate(facts.mode, in_animation=False)
+    heat_nothing = not facts.has_fixations and not facts.has_words
+    heat_nothing_note = (
+        f"{ICONS['warning']} This trial has no fixations and no word boxes."
+        + (
+            f" Its gaze samples are under {ICONS['raw_gaze']} **Raw gaze**."
+            if facts.has_raw_gaze
+            else ""
+        )
+    )
+    return _HeatmapGate(heat_disabled, heat_reason, heat_nothing, heat_nothing_note)
+
+
+def _raw_gaze_gate(facts: _RailFacts) -> _RawGazeGate:
+    """The Raw gaze layer's gate, which its row, its menu and the Legends menu
+    share."""
+    raw_disabled = facts.mode.animates and facts.has_raw_gaze and not facts.timed_gaze
+    raw_reason = (
+        "Playback needs samples with recorded timestamps and screen coordinates."
+        if raw_disabled
+        else ""
+    )
+    raw_axis_off = (
+        not facts.mode.animates
+        and facts.has_raw_gaze
+        and not (
+            charts.drawable_raw_samples(
+                facts.fields, facts.trial_samples, facts.primary_fix
+            )
+            or charts.drawable_raw_samples(facts.fields, facts.b_samples, facts.b_fix)
+        )
+    )
+    return _RawGazeGate(bool(raw_disabled), raw_reason, bool(raw_axis_off))
+
+
+def _draw_layer_rows(
+    layers: DeltaGenerator,
+    facts: _RailFacts,
+    heat: _HeatmapGate,
+    raw: _RawGazeGate,
+) -> _LayerRows:
+    """The Layers tab's rows: each layer's menu beside its switch."""
+    ss = st.session_state
+    last_replay_fix = (
+        facts.mode.animates
+        and not facts.gaze_on
+        and not ss.get("global_show_saccades", True)
+    )
+    last_replay_sac = (
+        facts.mode.animates
+        and not facts.gaze_on
+        and not ss.get("global_show_fixations", True)
+    )
+    show_fix, fix_grp = _layer_row(
+        layers,
+        "Fixations",
+        icon=ICONS["fixations"],
+        slug="fix",
+        visibility_key="global_show_fixations",
+        on_change=clear_replay_layer_restore,
+        disabled=not facts.has_fixations or not facts.has_markers or last_replay_fix,
+        help=_greyed_help(
+            (not facts.has_fixations, "This trial has no fixations."),
+            (not facts.has_markers, facts.fix_axis_help),
+            (last_replay_fix, _REPLAY_LAYER_HELP),
+        ),
+    )
+    show_saccades, sac_grp = _layer_row(
+        layers,
+        "Connect fixations in order" if facts.sequence else "Saccades",
+        icon=ICONS["saccades"],
+        slug="sac",
+        visibility_key="global_show_saccades",
+        on_change=clear_replay_layer_restore,
+        # On a chart the line joins the markers' points, so it needs them.
+        disabled=not facts.has_fixations
+        or (facts.chart_axes and not facts.has_markers)
+        or last_replay_sac,
+        help=_greyed_help(
+            (not facts.has_fixations, "This trial has no fixations."),
+            (facts.chart_axes and not facts.has_markers, facts.fix_axis_help),
+            (last_replay_sac, _REPLAY_LAYER_HELP),
+            (facts.sequence, "Join each reading's fixations in reading order."),
+        ),
+    )
+    # A master switch for the section's layers (text, image), matching
+    # Fixations/Saccades. It never touches `global_show_word_labels` /
+    # `global_show_stimulus_image` themselves, so each keeps whatever the user
+    # set; it only ANDs into the *effective* values `_collect_viz_settings`
+    # returns — turning it back on reveals exactly what was configured before,
+    # with nothing to restore.
+    show_stimulus, stim_grp = _layer_row(
+        layers,
+        "Stimulus",
+        icon=ICONS["stimulus"],
+        slug="stim",
+        visibility_key="global_show_stimulus",
+        disabled=facts.chart_axes,
+        help=_SCREEN_HELP if facts.chart_axes else None,
+    )
+    # Word boxes are a section of their own, with a style (outline + fill) that
+    # the Stimulus popover has no room for. Its switch is `global_show_words`,
+    # and the Stimulus master switch does not gate it.
+    show_word_boxes, boxes_grp = _layer_row(
+        layers,
+        "Word boxes",
+        icon=ICONS["word_boxes"],
+        slug="boxes",
+        visibility_key="global_show_words",
+        # No word boxes: the popover body's own `_layer_off` caption says it.
+        disabled=not facts.has_words or facts.chart_axes,
+        help=_greyed_help(
+            (not facts.has_words, "This trial has no word boxes."),
+            (facts.chart_axes, _SCREEN_HELP),
+        ),
+    )
+    # Heatmap and Raw gaze are peer sections,
+    # each with exactly one thing to switch, so each carries its own toggle
+    # on the row the way Fixations/Saccades do.
+    show_heatmap, heatmap_grp = _layer_row(
+        layers,
+        "Heatmap",
+        icon=ICONS["heatmap"],
+        slug="heatmap",
+        visibility_key="global_show_heatmap",
+        disabled=heat.disabled or heat.nothing or facts.chart_axes,
+        help=_greyed_help(
+            (facts.chart_axes, _SCREEN_HELP),
+            (heat.nothing, "This trial has no fixations and no word boxes."),
+            (heat.disabled, _ANIMATE_GREYS["heatmap"]),
+        ),
+        # Nothing to draw: the popover body's own `_layer_off` caption says it.
+        note="" if heat.nothing else heat.reason,
+    )
+    last_replay_raw = bool(
+        facts.gaze_on and not (facts.has_fixations and (show_fix or show_saccades))
+    )
+    # The switch is one setting for every trial, so a trial with no samples of
+    # its own keeps it live while the dataset has samples elsewhere: switched on
+    # elsewhere, it says above the plot that nothing is drawn here, and it can
+    # be switched off from here. The gate never reads the switch's own value —
+    # greying it in the rerun that turns it off would drop the click.
+    raw_nothing = not facts.has_raw_gaze and (
+        facts.raw_gaze is None or facts.raw_gaze.empty
+    )
+    show_raw_gaze, raw_gaze_grp = _layer_row(
+        layers,
+        "Raw gaze",
+        icon=ICONS["raw_gaze"],
+        slug="rawgaze",
+        visibility_key="global_show_raw_gaze",
+        disabled=raw_nothing or raw.disabled or raw.axis_off or last_replay_raw,
+        help=_greyed_help(
+            (raw.axis_off, _RAW_AXIS_HELP),
+            (raw_nothing, "No raw gaze samples in the trials shown."),
+            (raw.disabled, raw.reason),
+            (last_replay_raw, _REPLAY_LAYER_HELP),
+        ),
+        note=_gated_help(
+            ""
+            if facts.has_raw_gaze
+            else f"{ICONS['warning']} No raw gaze samples to show.",
+            raw.reason,
+        ),
+    )
+    return _LayerRows(
+        _Layer(show_fix, fix_grp),
+        _Layer(show_saccades, sac_grp),
+        _Layer(show_stimulus, stim_grp),
+        _Layer(show_word_boxes, boxes_grp),
+        _Layer(show_heatmap, heatmap_grp),
+        _Layer(show_raw_gaze, raw_gaze_grp),
+    )
+
+
+class _FilterSlots(NamedTuple):
+    """Where Filters & highlights draws A's fixation and saccade filters, and
+    the status beside its button."""
+
+    status: DeltaGenerator
+    fixations: DeltaGenerator
+    saccades: DeltaGenerator
+
+
+def _draw_filter_menu(
+    layers: DeltaGenerator, facts: _RailFacts, slots: dict[str, Any] | None
+) -> _FilterSlots:
+    """The Filters & highlights menu, with a tab per reading in Compare, whose
+    B, C and D tabs the view fills (``slots``)."""
+    filter_row = layers.container(
+        horizontal=True,
+        wrap=False,
+        vertical_alignment="center",
+        gap="xsmall",
+        key="plot_filter_row",
+    )
+    filter_grp = _plot_menu(
+        filter_row, "Filters & highlights", icon=ICONS["plot_filter"], slug="filter"
+    )
+    # A stateful popover's label is part of its identity. Keep the live status
+    # beside the button so editing a filter leaves the menu open.
+    filter_status = filter_row.empty()
+    if facts.no_fixations_note:
+        filter_grp.caption(facts.no_fixations_note)
+    filter_grp.caption("Choose which fixations and saccades appear in this figure.")
+    if (facts.mode.compares or facts.compare_meta is not None) and slots is not None:
+        # Keep the window available when it excludes all of B's fixations.
+        # C and D get a tab each while Compare has a row for them.
+        shown = shown_compare_scanpaths()
+        reading_a, reading_b, *later = filter_grp.tabs(
+            [f"Reading {COMPARE_SIDE_LETTERS[idx]}" for idx, _name in shown],
+            key="plot_filter_readings",
+            on_change="rerun"
+            if st.session_state.get("_plot_finder_used")
+            else "ignore",
+        )
+        slots["compare_filter"] = reading_b
+        for (idx, _name), tab in zip(shown[2:], later, strict=True):
+            slots[f"compare_filter_{idx}"] = tab
+        slots["compare_filter_status"] = filter_status
+    else:
+        reading_a = filter_grp
+    filter_fix_slot = reading_a.container()
+    filter_sac_slot = reading_a.container()
+    return _FilterSlots(filter_status, filter_fix_slot, filter_sac_slot)
+
+
+class _FixationPicks(NamedTuple):
+    """What the Fixations menu's detail sections read off its first rows."""
+
+    color_by: str | None
+    #: The column the markers are coloured by is numeric.
+    numeric_color: bool
+    show_order: bool
+    #: Whether the mode draws the colour mapping, and why not.
+    metric_disabled: bool
+    metric_reason: str
+
+
+def _draw_fixations_menu(facts: _RailFacts, layer: _Layer) -> None:
+    """The Fixations menu: the markers' colour, size, opacity and index, then
+    their shape, duration scale, colour range and position."""
+    # Every title in this popover is short, so its label column is
+    # narrower than the rail's, bringing the fields closer to their titles; the
+    # keyed container is what `styles.py` spaces the rows apart by.
+    with (
+        layer.menu,
+        _layer_off(
+            f"{ICONS['fixations']} Fixations",
+            off=not layer.shown or not facts.has_fixations or not facts.has_markers,
+            reason=facts.no_fixations_note
+            or (None if facts.has_markers else facts.fix_axis_help),
+        ),
+        _popover_rows("fix") as form,
+    ):
+        primary = st.container()
+        fix_marker = detail_section(
+            "Marker appearance", key="plot_detail_fix_marker", track=True
+        )
+        fix_duration = detail_section(
+            "Size by duration", key="plot_detail_fix_duration", track=True
+        )
+        fix_colors = detail_section(
+            "Color range and color bar", key="plot_detail_fix_colors", track=True
+        )
+        fix_position = detail_section(
+            "Position on the text", key="plot_detail_fix_position", track=True
+        )
+        if _menu_drawn(layer.menu):
+            with primary:
+                picks = _draw_fixation_marker_rows(form, facts)
+            if _details_drawn(layer.menu, fix_marker):
+                with fix_marker:
+                    _draw_fixation_shape_rows(form, facts, picks)
+            if _details_drawn(layer.menu, fix_duration):
+                with fix_duration:
+                    _render_duration_scale_rows()
+            if _details_drawn(layer.menu, fix_colors):
+                with fix_colors:
+                    _draw_fixation_color_range_rows(form, facts, picks)
+            if _details_drawn(layer.menu, fix_position):
+                with fix_position:
+                    _draw_fixation_position_rows(form, facts)
+
+
+def _draw_fixation_marker_rows(form: Form, facts: _RailFacts) -> _FixationPicks:
+    """The Fixations menu's first rows: Color, Size, Opacity and Fixation index."""
+    color_by, metric_disabled, metric_reason = _draw_fixation_color_rows(form, facts)
+    numeric_color = color_by in facts.trial_fixations and pd.api.types.is_numeric_dtype(
+        facts.trial_fixations[color_by]
+    )
+    _draw_fixation_size_rows(form, facts, uniform=color_by == UNIFORM_COLOR_FIELD)
+    show_order = _draw_fixation_index_rows(form, facts)
+    return _FixationPicks(
+        color_by, bool(numeric_color), show_order, metric_disabled, metric_reason
+    )
+
+
+def _draw_fixation_color_rows(
+    form: Form, facts: _RailFacts
+) -> tuple[str | None, bool, str]:
+    """The fixations' Color row (and A's outline in Compare): the field the
+    markers are coloured by, and whether the mode draws that mapping, and why
+    not."""
+    # The metric that maps to fixation HUE — applies on every render path.
+    # In Compare and the co-animation (Animate + Compare) the chosen values
+    # — numeric, a category, or the text line — fill both scanpaths'
+    # markers on one shared scale / one shared category→colour mapping,
+    # and each scanpath's flat colour becomes its marker outline.
+    metric_disabled, metric_reason = _mode_gate(facts.mode)
+    by_text = _gated_help(
+        "Choose one color, a numeric field for a color scale, or a category "
+        "for a separate color per group. Both readings use the same mapping in Compare.",
+        metric_reason,
+    )
+    by_disabled, by_help = form.grey(metric_disabled, by_text)
+    # In Compare this group *is* scanpath A's: its colour, size and opacity
+    # rows write A's `cmp0_*` keys (the figure-wide ones are inert there),
+    # and scanpath B's group follows it. Shape and the duration scale stay
+    # shared by both.
+    by_col, style_col = _split(
+        (
+            form.heading(
+                _COMPARE_SCANPATHS[0][1],
+                _COMPARE_SCANPATH_HELP[0] + " Color, size and opacity "
+                "are set per scanpath; shape and duration scale are shared.",
+            ).sub("Color", by_text)
+            if facts.mode.compares
+            else form.sub(
+                "Color",
+                by_text,
+                section="Marker",
+                section_help="How fixation markers are drawn.",
+            )
+        ),
+        0.6,
+        0.4,
+    )
+    # The dataset's own names, its columns before the app's.
+    rail_names = _rail_names()
+    color_labels = rail_names.option_labels(
+        facts.color_fields,
+        {
+            UNIFORM_COLOR_FIELD: "One color",
+            "line": "Text line" + cn.COMPUTED_SUFFIX,
+        },
+        roles=True,
+    )
+    color_by = edit_model(
+        by_col.selectbox,
+        "Color fixations by",
+        # "line" is no column of either table, so it is placed by hand,
+        # after the app's own fields like the computed field it is.
+        options=rail_names.sort_options(
+            [f for f in facts.color_fields if f != "line"],
+            first=(UNIFORM_COLOR_FIELD,),
+        )
+        + (["line"] if "line" in facts.color_fields else []),
+        format_func=color_labels.__getitem__,
+        key="global_color_by",
+        vocabulary=tuple(color_labels.items()),
+        # A chosen colour range is in the units of the column it was
+        # chosen for, so picking another column puts it back to auto rather
+        # than clamping ms into, say, surprisal's (often one-value) span.
+        on_change=partial(forget_color_range, "global_fixation_color_range"),
+        disabled=by_disabled,
+        help=by_help,
+        label_visibility="collapsed",
+    )
+    if color_by == UNIFORM_COLOR_FIELD and facts.mode.compares:
+        _compare_fix_color_picker(style_col, 0)
+    elif color_by == UNIFORM_COLOR_FIELD:
+        _dis, _reason = _mode_gate(facts.mode, **_NO_COMPARE_GATE)
+        _dis, _tip = form.grey(
+            _dis,
+            _gated_help("The color of every fixation marker.", _reason),
+        )
+        edit_model(
+            style_col.color_picker,
+            "Fixation color",
+            key="global_fixation_color",
+            disabled=_dis,
+            help=_tip,
+            label_visibility="collapsed",
+        )
+    else:
+        # 'line' and a categorical column are drawn from a discrete
+        # palette, so the colorscale is idle for them — greyed, not hidden.
+        discrete = color_by == "line" or (
+            color_by in facts.trial_fixations.columns
+            and not pd.api.types.is_numeric_dtype(facts.trial_fixations[color_by])
+        )
+        _dis, _tip = form.grey(
+            metric_disabled or discrete,
+            _gated_help(
+                "The color scale for a numeric column. Not used for **Text line** or "
+                "a categorical column.",
+                metric_reason,
+            ),
+        )
+        _colorscale_picker(
+            style_col,
+            "Colorscale",
+            "global_fixation_colorscale",
+            disabled=_dis,
+            help_text=_tip,
+        )
+    if facts.mode.compares and color_by != UNIFORM_COLOR_FIELD:
+        # A column fills the markers, so A's colour is their outline.
+        _compare_fix_color_picker(form.sub("Outline", _COMPARE_OUTLINE_HELP), 0)
+    return color_by, metric_disabled, metric_reason
+
+
+def _draw_fixation_size_rows(form: Form, facts: _RailFacts, *, uniform: bool) -> None:
+    """The fixations' Size and Opacity rows, A's in Compare, with B's group
+    after them. ``uniform``: the markers are one colour."""
+    # Size / opacity are per-scanpath in Compare (`cmp*_marker_size_range`
+    # / `cmp*_opacity` override these there), so they carry its gate.
+    _dis, _reason = _mode_gate(facts.mode, **_NO_COMPARE_GATE)
+    size_text = "Smallest and largest marker diameter, in px."
+    if facts.mode.compares:
+        _compare_size_slider(0, size_text)
+    else:
+        size_help = _gated_help(size_text, _reason)
+        _range_slider(
+            form.sub("Size", size_help),
+            "Size",
+            key="global_marker_size_range",
+            min_value=4,
+            max_value=40,
+            disabled=_dis,
+            help=size_help,
+        )
+    if facts.mode.compares:
+        _compare_opacity_slider(0)
+        # Scanpath B's group, straight under A's.
+        _render_compare_fix_styles(uniform=uniform)
+    else:
+        opac_help = _gated_help(
+            "Marker opacity; lower it to see overlapping fixations.",
+            _reason,
+        )
+        _numeric_slider(
+            form.sub("Opacity", opac_help),
+            "Opacity",
+            key=GLOBAL_FIXATION_OPACITY,
+            min_value=field_bounds("fixation_opacity")[0],
+            max_value=field_bounds("fixation_opacity")[1],
+            step=0.05,
+            slider_format="%.2f",
+            disabled=_dis,
+            help=opac_help,
+        )
+
+
+def _draw_fixation_index_rows(form: Form, facts: _RailFacts) -> bool:
+    """The Fixation index row: whether each fixation is numbered."""
+    # The checkbox says what it does ("Show") and the number box is
+    # captioned, so the row reads without hovering.
+    show_order, color_col, size_cap_col, size_col = form.check(
+        "Fixation index",
+        "Number each fixation by its order in the trial.",
+        key="global_show_order",
+        editor=ModelMenu(),
+        split=(0.26, 0.2, 0.18, 0.36),
+    )
+    # In Compare (and in a dual animation) the index labels are tinted to
+    # each scanpath's own colour, so the global colour is inert there.
+    _dis, _reason = _mode_gate(facts.mode, **_NO_COMPARE_GATE)
+    _dis, _tip = form.grey(
+        _dis or not show_order,
+        _gated_help("Fixation-index label color.", _reason),
+    )
+    edit_model(
+        color_col.color_picker,
+        "Index label color",
+        key=GLOBAL_ORDER_FONT_COLOR,
+        disabled=_dis,
+        help=_tip,
+        label_visibility="collapsed",
+    )
+    _dis, _tip = form.grey(
+        not show_order,
+        "Index label size, in px.",
+    )
+    row_label(size_cap_col, "Size", muted=True)
+    ModelMenu().draw(
+        size_col.number_input,
+        "Index label size",
+        key=(GLOBAL_ORDER_FONT_SIZE, "__num_px"),
+        min_value=ORDER_FONT_SIZE_BOUNDS[0],
+        max_value=ORDER_FONT_SIZE_BOUNDS[1],
+        step=1,
+        disabled=_dis,
+        help=_tip,
+        label_visibility="collapsed",
+    )
+    return show_order
+
+
+def _draw_fixation_shape_rows(
+    form: Form, facts: _RailFacts, picks: _FixationPicks
+) -> None:
+    """Marker appearance: shape, outline and where the index number sits."""
+    # Shape survives greyscale printing where hue doesn't, and it is a
+    # true global — the one marker property Compare does NOT override
+    # per scanpath.
+    shape_text = (
+        "Marker shape. Applies to every figure, and to both scanpaths in Compare."
+    )
+    shape_dis, shape_help = form.grey(False, shape_text)
+    edit_model(
+        form.sub("Shape", shape_text).selectbox,
+        "Marker shape",
+        options=list(FIXATION_SYMBOLS),
+        format_func=lambda s: FIXATION_SYMBOLS[s],
+        key="global_fixation_symbol",
+        disabled=shape_dis,
+        help=shape_help,
+        label_visibility="collapsed",
+    )
+    # The outline round each filled marker — one for every figure, both
+    # scanpaths of a comparison included. A hollow marker's ring is its
+    # colour.
+    if facts.mode.compares:
+        # Cross-dataset colouring falls back to uniform if the field
+        # is absent or has different types in the two readings.
+        shared_fill = picks.color_by not in (
+            None,
+            UNIFORM_COLOR_FIELD,
+            "line",
+        ) and (
+            picks.color_by in facts.primary_fix
+            and facts.b_fix is not None
+            and picks.color_by in facts.b_fix
+            and pd.api.types.is_numeric_dtype(facts.primary_fix[picks.color_by])
+            == pd.api.types.is_numeric_dtype(facts.b_fix[picks.color_by])
+        )
+        fixed_outline = all(
+            not drawable
+            or shared_fill
+            or (picks.color_by == "line" and boxes)
+            or st.session_state.get(f"cmp{idx}_hollow")
+            for idx, (drawable, boxes) in enumerate(
+                (
+                    (facts.primary_markers, facts.primary_words),
+                    (facts.secondary_markers, facts.b_has_words),
+                )
+            )
+        )
+    else:
+        fixed_outline = bool(st.session_state.get("global_hollow_fixations"))
+    _render_marker_outline_row(facts.mode.compares, identity_outline=fixed_outline)
+    position_text = "Put each index number above its fixation, inside it, or below it."
+    _dis, _tip = form.grey(not picks.show_order, position_text)
+    edit_model(
+        form.row("Number position", position_text)[0].segmented_control,
+        "Index label position",
+        options=choice("order_label_position").values,
+        format_func=str.capitalize,
+        key=GLOBAL_ORDER_LABEL_POSITION,
+        disabled=_dis,
+        help=_tip,
+        label_visibility="collapsed",
+    )
+
+
+def _draw_fixation_color_range_rows(
+    form: Form, facts: _RailFacts, picks: _FixationPicks
+) -> None:
+    """Color range and color bar, for a numeric colour mapping."""
+    if picks.numeric_color:
+        values = facts.trial_fixations[picks.color_by]
+        finite = values[np.isfinite(values)]
+        if finite.empty:
+            st.caption("No finite values for the fixation color range.")
+        else:
+            cmin, cmax = float(finite.min()), float(finite.max())
+            explicit = _explicit_pair(
+                st.session_state.get("global_fixation_color_range")
+            )
+            fractional = any(v % 1 for v in (cmin, cmax, *(explicit or ())))
+            range_help = "The values at the two ends of the color scale."
+            _render_color_range(
+                form.sub("Range", range_help),
+                "Fixation color range",
+                "global_fixation_color_range",
+                cmin,
+                cmax if cmax > cmin else cmin + 1.0,
+                step=0.01 if fractional else 1.0,
+                slider_format="%.3g" if fractional else "%d",
+                number_format="%.6g" if fractional else "%d",
+                disabled=picks.metric_disabled,
+                reason=picks.metric_reason,
+                help=range_help,
+            )
+    if picks.color_by == UNIFORM_COLOR_FIELD:
+        bar_idle = f"{ICONS['warning']} No color bar: the markers are one color."
+    elif not picks.numeric_color:
+        bar_idle = (
+            f"{ICONS['warning']} No color bar for **Text line** or a categorical "
+            f"color. Its legend is in {ICONS['figure']} **Figure** "
+            f"→ **Legends** → **{LEGEND_KIND_LABELS['colors']}**."
+        )
+    else:
+        bar_idle = ""
+    _render_colorbar_rows(
+        "fixation",
+        disabled=picks.metric_disabled or bool(bar_idle),
+        reason=picks.metric_reason or bar_idle,
+    )
+
+
+def _draw_fixation_position_rows(form: Form, facts: _RailFacts) -> None:
+    """Position on the text: snapping onto the line, and drift correction."""
+    static_disabled, static_reason = _mode_gate(facts.mode, **_STATIC_ONLY_GATE)
+    snap_disabled = static_disabled or facts.chart_axes or not facts.primary_words
+    snap_reason = _SCREEN_HELP if facts.chart_axes else static_reason
+    snapped, _ = form.check(
+        "Snap",
+        _gated_help(
+            "Move each fixation up or down onto its text line, keeping its "
+            "x. It goes to its word's line, or else the nearest line.",
+            snap_reason,
+        ),
+        label="To line",
+        split=(0.4, 0.6),
+        key="global_fixation_snap_to_line",
+        editor=ModelMenu(),
+        disabled=snap_disabled,
+    )
+    position_help = _gated_help(
+        "Where on its line a snapped fixation sits, in line heights: 0 is "
+        "the middle, −0.5 the top edge, 0.5 the bottom edge.",
+        snap_reason,
+    )
+    _numeric_slider(
+        form.sub("Position", position_help),
+        "Snap position",
+        key="global_fixation_snap_position",
+        min_value=SNAP_POSITION_BOUNDS[0],
+        max_value=SNAP_POSITION_BOUNDS[1],
+        step=0.05,
+        slider_format="%.2f",
+        disabled=snap_disabled or not snapped,
+        help=position_help,
+    )
+    # Not fully integrated, so hidden unless SCANPATH_EXPERIMENTAL
+    # is set. The keys keep their defaults ("Off"), so nothing downstream
+    # needs a second gate to render correctly.
+    if drift_correction_enabled():
+        align_algo = form.field(
+            "selectbox",
+            "Drift correction",
+            options=ALIGN_OPTIONS,
+            format_func=align_method_label,
+            key="global_drift_correction",
+            editor=ModelMenu(),
+            help="Move each fixation vertically onto the text line an "
+            "algorithm assigns it to (Carr et al., 2021). Off keeps the "
+            "recorded positions. Compare the algorithms in "
+            f"{ICONS['line_assignment']} Line assignment.",
+        )
+        if align_algo != "Off":
+            form.field(
+                "checkbox",
+                "Show drift connectors",
+                key="global_drift_connectors",
+                editor=ModelMenu(),
+                disabled=static_disabled
+                or facts.chart_axes
+                or not facts.primary_words
+                or st.session_state.get("global_drift_correction", "Off") == "Off",
+                help=_gated_help(
+                    "A faint line from each fixation's recorded position to "
+                    "its corrected one.",
+                    static_reason,
+                ),
+            )
+
+
+def _draw_fixation_filters(
+    slot: DeltaGenerator, facts: _RailFacts, rows: _LayerRows, status: DeltaGenerator
+) -> None:
+    """A's fixation filters: the index window and the cleaning rules."""
+    with (
+        _rail_subsection(
+            slot,
+            f"{ICONS['fixations']} Fixations{_fixation_filter_badge()}",
+            first=True,
+        ),
+        _popover_rows("filter_fix"),
+    ):
+        line_visible = rows.sac.shown and (
+            not facts.chart_axes or facts.primary_markers
+        )
+        show_markers = rows.fix.shown and facts.primary_markers
+        window_active = (
+            show_markers
+            or line_visible
+            or (not facts.chart_axes and not facts.mode.animates and rows.heatmap.shown)
+        )
+        with _layer_off(
+            "Fixation index range",
+            off=not window_active or not facts.has_fixations,
+            reason="Show a layer that uses fixations to adjust the index range.",
+        ):
+            windowed = _render_fix_range_slider(facts.fix_range_fixations)
+        _mark_active_plot_filters(status, windowed)
+        _render_fixation_cleaning(
+            disabled=not facts.has_fixations
+            or not (
+                show_markers
+                or ((facts.mode.animates or facts.sequence) and line_visible)
+            ),
+            available=_available_fixation_rules(
+                facts.primary_fix, has_words=facts.primary_words
+            ),
+            comparing=facts.mode.compares,
+            show_markers=show_markers,
+            secondary_available=_available_fixation_rules(
+                facts.b_fix, has_words=facts.b_has_words
+            )
+            if rows.fix.shown and facts.secondary_markers
+            else None,
+        )
+
+
+class _SaccadePicks(NamedTuple):
+    """What the Saccades menu's detail section reads off its first rows."""
+
+    #: Whether reading-class colours and arcs are drawn here, and why not.
+    class_disabled: bool
+    class_reason: str
+    arrows_on: bool
+
+
+def _draw_saccades_menu(facts: _RailFacts, layer: _Layer) -> None:
+    """The Saccades menu: their colour, width and arrows, then the line's
+    style, opacity, shape and arrowheads."""
+    # Each scanpath can use its own colour, width, and dash in Compare.
+    with (
+        layer.menu,
+        _layer_off(
+            f"{ICONS['saccades']} Saccades",
+            off=not layer.shown
+            or not facts.has_fixations
+            or (facts.chart_axes and not facts.has_markers),
+            reason=facts.no_fixations_note
+            or (
+                facts.fix_axis_help
+                if facts.chart_axes and not facts.has_markers
+                else None
+            ),
+        ),
+        _popover_rows("sac") as form,
+    ):
+        primary = st.container()
+        sac_line = detail_section(
+            "Line and arrow appearance", key="plot_detail_sac_line", track=True
+        )
+        if _menu_drawn(layer.menu):
+            with primary:
+                picks = _draw_saccade_line_rows(form, facts)
+            if _details_drawn(layer.menu, sac_line):
+                with sac_line:
+                    _draw_saccade_style_rows(form, facts, picks)
+
+
+def _draw_saccade_line_rows(form: Form, facts: _RailFacts) -> _SaccadePicks:
+    """The Saccades menu's first rows: Source, Color, Width and Direction arrows."""
+    # Uniform colour, the two-way forward-vs-regression
+    # split, or the full reading-class breakdown. Reading-class colouring
+    # is a `make_scanpath_figure` feature — the animation draws one
+    # uniform saccade colour and the comparison overlay one colour per
+    # scanpath — so the mode picker greys out in both.
+    class_disabled, class_reason = _mode_gate(facts.mode, **_STATIC_ONLY_GATE)
+    if facts.sequence:
+        class_disabled, class_reason = (
+            True,
+            "Saccade classes and arcs use screen coordinates.",
+        )
+    if facts.recorded_saccades:
+        # Honoured by the static figure and Compare, not the replay.
+        source_disabled, source_reason = _mode_gate(facts.mode, in_animation=False)
+        if facts.sequence:
+            source_disabled, source_reason = class_disabled, class_reason
+        _render_saccade_source(form, disabled=source_disabled, reason=source_reason)
+    _draw_saccade_color_rows(form, facts, (class_disabled, class_reason))
+    if facts.mode.compares:
+        _compare_saccade_line_rows(0)
+    else:
+        _dis, _reason = _mode_gate(facts.mode, **_NO_COMPARE_GATE)
+        width_help = _gated_help("Thickness of the saccade lines. Default 2.", _reason)
+        _numeric_slider(
+            form.sub("Width", width_help),
+            "Saccade line width",
+            key="global_saccade_width",
+            min_value=SACCADE_WIDTH_BOUNDS[0],
+            max_value=SACCADE_WIDTH_BOUNDS[1],
+            step=0.5,
+            slider_format="%.1f px",
+            number_format="%.1f",
+            disabled=_dis,
+            help=width_help,
+        )
+    if facts.mode.compares:
+        _render_compare_saccade_styles()
+    # `make_scanpath_animation` has an arrow layer of its own (each
+    # arrowhead un-masks with the saccade it belongs to), so direction
+    # arrows reach all three builders.
+    arrows_on, _ = form.check(
+        "Direction arrows",
+        _SCREEN_HELP
+        if facts.sequence
+        else "An arrowhead on each saccade, pointing in the gaze direction.",
+        key="global_show_saccade_arrows",
+        editor=ModelMenu(),
+        disabled=facts.sequence,
+    )
+    return _SaccadePicks(class_disabled, class_reason, arrows_on)
+
+
+def _draw_saccade_color_rows(
+    form: Form, facts: _RailFacts, class_gate: tuple[bool, str]
+) -> None:
+    """The saccades' Color row: one colour, two, or one per reading class.
+    ``class_gate``: whether reading-class colours are drawn here, and why not."""
+    class_disabled, class_reason = class_gate
+    # The single uniform colour, style and width: honoured by the static
+    # figure and the animation; Compare paints each scanpath in its own
+    # colour and style instead (see `_render_compare_saccade_styles`).
+    _dis, _reason = _mode_gate(facts.mode, **_NO_COMPARE_GATE)
+    mode_text = _gated_help(
+        "One color: all saccades alike. Forward / regression: two colors. By type: "
+        "forward, skip, refixation, return sweep and regression.",
+        class_reason,
+    )
+    mode_disabled, mode_help = form.grey(class_disabled, mode_text)
+    # In Compare this group *is* scanpath A's, as the Fixations popover's
+    # *Marker* group is: its colour, style and width rows write A's
+    # `cmp0_*` keys, and scanpath B's group follows the shared Shape row.
+    mode_col, swatch_col = _split(
+        (
+            form.heading(
+                _COMPARE_SCANPATHS[0][1],
+                _COMPARE_SCANPATH_HELP[0] + " Color, style and width are "
+                "set per scanpath; opacity, shape and direction arrows "
+                "are shared.",
+            ).sub("Color", mode_text)
+            if facts.mode.compares
+            else form.sub(
+                "Color",
+                mode_text,
+                section="Line",
+                section_help="The line connects visible fixations in reading order."
+                if facts.sequence
+                else "How saccades are drawn.",
+            )
+        ),
+        0.6,
+        0.4,
+    )
+    color_mode = edit_model(
+        mode_col.selectbox,
+        "Saccade color",
+        options=SACCADE_COLOR_MODES,
+        key="global_saccade_color_mode",
+        disabled=mode_disabled,
+        help=mode_help,
+        label_visibility="collapsed",
+    )
+    # In Animate / Compare the class breakdown never draws, so the slot
+    # keeps the uniform swatch rather than showing five dead class ones.
+    if facts.mode.compares:
+        _compare_saccade_color_picker(swatch_col, 0)
+    elif color_mode == "One color" or class_disabled:
+        swatch_disabled, swatch_help = form.grey(
+            _dis,
+            _gated_help("Color of the saccade lines and direction arrows.", _reason),
+        )
+        edit_model(
+            swatch_col.color_picker,
+            "Line color",
+            key="global_saccade_color",
+            disabled=swatch_disabled,
+            help=swatch_help,
+            label_visibility="collapsed",
+        )
+    else:
+        _draw_saccade_class_swatches(form, color_mode)
+
+
+def _draw_saccade_class_swatches(form: Form, color_mode: str | None) -> None:
+    """A colour picker for each reading class ``color_mode`` draws with."""
+    # The two-way mode reuses the same class colours, so only
+    # the pickers it actually draws with, three to a row.
+    classes = (
+        list(SACCADE_DIRECTION_CLASSES)
+        if color_mode == "Forward / regression"
+        else list(SACCADE_CLASS_EDITABLE)
+    )
+    classes_help = (
+        "Saccades grouped by where they land relative to the fixation they leave."
+        if color_mode == "By type"
+        else "Skips, refixations and return sweeps count as forward; "
+        "saccades that start or land off the text are *Off the text*."
+    )
+    swatch_disabled, _ = form.grey(False, None)
+    for start in range(0, len(classes), 3):
+        row = form.sub("Types" if start == 0 else None, classes_help)
+        for col, cls_name in zip(
+            row.columns(3, gap=LABEL_GAP), classes[start : start + 3]
+        ):
+            edit_model(
+                col.color_picker,
+                SACCADE_CLASS_LABELS[cls_name],
+                key=f"global_saccade_color_{cls_name}",
+                disabled=swatch_disabled,
+            )
+
+
+def _draw_saccade_style_rows(
+    form: Form, facts: _RailFacts, picks: _SaccadePicks
+) -> None:
+    """Line and arrow appearance: style, opacity, shape and arrowhead size."""
+    _dis, _reason = _mode_gate(facts.mode, **_NO_COMPARE_GATE)
+    if not facts.mode.compares:
+        if st.session_state.get("global_saccade_style") not in SACCADE_DASH_OPTIONS:
+            st.session_state["global_saccade_style"] = "Solid"
+        style_text = _gated_help(
+            "Stroke style for the line connecting fixations.", _reason
+        )
+        style_disabled, style_help = form.grey(_dis, style_text)
+        edit_model(
+            form.sub("Style", style_text).selectbox,
+            "Saccade line style",
+            options=list(SACCADE_DASH_OPTIONS.keys()),
+            format_func=_SACCADE_DASH_LABELS.__getitem__,
+            key="global_saccade_style",
+            disabled=style_disabled,
+            help=style_help,
+            label_visibility="collapsed",
+        )
+    # One opacity for the lines and their arrows, on every figure —
+    # in Compare and the co-animation both scanpaths share it, as they
+    # share Shape below (their own colour, style and width tell them apart).
+    opacity_text = (
+        "Opacity of the saccade lines and direction arrows; lower it to bring "
+        "the fixations forward."
+        + (" Shared by both scanpaths." if facts.mode.compares else "")
+    )
+    _numeric_slider(
+        form.sub("Opacity", opacity_text),
+        "Saccade opacity",
+        key=GLOBAL_SACCADE_OPACITY,
+        min_value=field_bounds("saccade_opacity")[0],
+        max_value=field_bounds("saccade_opacity")[1],
+        step=0.05,
+        slider_format="%.2f",
+        help=opacity_text,
+    )
+    # "Linear reading" schematic — arched saccades. Its paired
+    # control, Snap to line, is under Fixations because it moves
+    # fixations. Arcs are a `make_scanpath_figure` feature.
+    shape_text = _gated_help(
+        "Straight lines, or upward **arcs** over the text. Arcs pair "
+        f"well with {ICONS['fixations']} Fixations → **Position on the text** → **Snap** → "
+        "**To line**.",
+        picks.class_reason,
+    )
+    shape_disabled, shape_help = form.grey(picks.class_disabled, shape_text)
+    edit_model(
+        form.sub("Shape", shape_text).segmented_control,
+        "Line shape",
+        options=choice("saccade_render_mode").values,
+        format_func={
+            "Straight": "─ Straight",
+            "Arc": "⌒ Arc",
+        }.__getitem__,
+        key="global_saccade_render_mode",
+        disabled=shape_disabled,
+        help=shape_help,
+        label_visibility="collapsed",
+    )
+    # The arrowheads' size.
+    arrow_help = (
+        "The arrowheads' size, in px. Default 12."
+        if picks.arrows_on
+        else f"{ICONS['warning']} Used only with **Direction arrows** on."
+    )
+    _numeric_slider(
+        form.sub("Arrow size", arrow_help),
+        "Arrowhead size",
+        key="global_saccade_arrow_size",
+        min_value=SACCADE_ARROW_SIZE_BOUNDS[0],
+        max_value=SACCADE_ARROW_SIZE_BOUNDS[1],
+        step=1.0,
+        slider_format="%.0f",
+        disabled=facts.sequence or not picks.arrows_on,
+        help=arrow_help,
+    )
+
+
+def _draw_saccade_filters(
+    slot: DeltaGenerator, facts: _RailFacts, *, shown: bool
+) -> None:
+    """A's saccade filter: which reading classes are drawn at all."""
+    # The saccade *filter* block, the counterpart to `_draw_fixation_filters` —
+    # which reading classes are drawn at all, as opposed to what colour they are
+    # drawn in. "Show only the regressions" is the figure a reading paper asks
+    # for. The static and comparison builders honour it (Compare per scanpath);
+    # the animation has no classification to filter on, so the picker greys out
+    # there rather than silently dropping the filter (see `RENDER_PATHS.md`).
+    _cls_dis, _cls_reason = _mode_gate(facts.mode, in_animation=False)
+    with (
+        _rail_subsection(
+            slot,
+            f"{ICONS['saccades']} Saccades{_saccade_filter_badge()}",
+            note=_cls_reason,
+        ),
+        _layer_off(
+            f"{ICONS['saccades']} Saccades",
+            off=facts.chart_axes or not shown or not facts.has_fixations,
+            reason=(
+                "Saccade styles apply to screen X and Y."
+                if facts.chart_axes
+                else facts.no_fixations_note or None
+            ),
+            caption=facts.has_fixations,
+        ),
+        _popover_rows("filter_sac") as form,
+    ):
+        form.field(
+            "multiselect",
+            "Show saccade types",
+            display="Types",
+            **_saccade_picker("global_saccade_classes"),
+            editor=ModelMenu(),
+            disabled=_cls_dis,
+            help=_gated_help(
+                "Draw only saccades of these types (*Off the text*: starts or lands "
+                "outside every word box). Empty draws all.",
+                _cls_reason,
+            ),
+        )
+
+
+class _StimulusText(NamedTuple):
+    """The Text switch as the Stimulus menu reads it, and where the canvas
+    panel's typography rows go (``None`` while Text appearance is not drawn)."""
+
+    show_labels: bool
+    text_slot: DeltaGenerator | None
+
+
+def _draw_stimulus_menu(facts: _RailFacts, layer: _Layer) -> _StimulusText:
+    """The Stimulus menu: Text and Redact, then text appearance, word
+    highlights and the stimulus image."""
+    # Preserve the stimulus preferences while the selected view hides that layer.
+    show_labels = bool(st.session_state.get("global_show_word_labels", True))
+    stim_text_slot = None
+    with (
+        layer.menu,
+        _layer_off(
+            "Stimulus",
+            off=facts.chart_axes or not layer.shown,
+            reason=_SCREEN_HELP if facts.chart_axes else None,
+        ),
+        _popover_rows("stim") as form,
+    ):
+        primary = st.container()
+        stim_text = detail_section(
+            "Text appearance", key="plot_detail_stim_text", track=True
+        )
+        stim_highlight = detail_section(
+            "Word highlights", key="plot_detail_stim_highlight", track=True
+        )
+        stim_image = detail_section("Stimulus image", key="plot_detail_stim_image")
+        if _menu_drawn(layer.menu):
+            with primary:
+                show_labels, text_rest = form.check(
+                    "Text",
+                    "Draw the words at their recorded positions. Text appearance starts "
+                    "with the font and size from the dataset’s recording setup.",
+                    key="global_show_word_labels",
+                    disabled=not facts.has_words,
+                    editor=ModelMenu(),
+                )
+                edit_model(
+                    text_rest.checkbox,
+                    "Redact",
+                    key="global_redact_text",
+                    disabled=not facts.has_words,
+                    help=(
+                        "Replace each word with a rounded block and hide its text in tooltips. "
+                        "Other selected tooltip columns and the stimulus image can still carry text."
+                    ),
+                )
+
+            if _details_drawn(layer.menu, stim_text):
+                with stim_text:
+                    stim_text_slot = st.container(key="rail_rows_stim_text")
+            if _details_drawn(layer.menu, stim_highlight):
+                with stim_highlight:
+                    _draw_word_highlight_rows(form, facts, show_labels=show_labels)
+        with stim_image:
+            _draw_stimulus_image_rows(form, facts, layer)
+    return _StimulusText(show_labels, stim_text_slot)
+
+
+def _draw_word_highlight_rows(
+    form: Form, facts: _RailFacts, *, show_labels: bool
+) -> None:
+    """Word highlights: mark the words a true/false column flags, and how."""
+    # "Highlight a span": the canonical value lives in
+    # `global_critical_span_style` (the chosen style or "None"),
+    # which is what deep links / Share / restore carry. The on/off and
+    # the style are shadows of it (`shadow_widget_key`): Undo, a design
+    # or a settings file changes it without them, and under fixed keys
+    # a closed menu would send back the switch and style it last
+    # showed, and their callbacks would write that old style back.
+    canonical = st.session_state.get("global_critical_span_style", "None")
+    if canonical in _SPAN_STYLES:
+        st.session_state[_SPAN_STYLE_SHOWN_KEY] = canonical
+    span_style = st.session_state.get(_SPAN_STYLE_SHOWN_KEY, _SPAN_STYLES[0])
+    on_key = shadow_widget_key("highlight_span_on", canonical != "None", seed=False)
+    mode_key = shadow_widget_key("highlight_span_mode", span_style, seed=False)
+
+    def _on_span_toggle():
+        if on_key not in st.session_state:
+            return  # the menu was not drawn: no change to apply
+        st.session_state["global_critical_span_style"] = (
+            span_style if st.session_state[on_key] else "None"
+        )
+
+    def _on_span_mode():
+        if mode_key not in st.session_state:
+            return
+        chosen = st.session_state[mode_key]
+        st.session_state[_SPAN_STYLE_SHOWN_KEY] = chosen
+        st.session_state["global_critical_span_style"] = chosen
+
+    span_on, span_rest = form.check(
+        "Highlight words",
+        "Mark the words where the chosen true/false column is true "
+        "(e.g. a target span).",
+        key=on_key,
+        value=canonical != "None",
+        disabled=not facts.has_words or not facts.highlight_options,
+        on_change=_on_span_toggle,
+    )
+    span_off_disabled, _ = form.grey(
+        not span_on or not facts.has_words or not facts.highlight_options, None
+    )
+    if facts.highlight_options:
+        highlight_labels = cn.active(st.session_state, "words").option_labels(
+            facts.highlight_options
+        )
+        # Nothing is seeded outside the demo, and an unseeded
+        # selectbox would otherwise pick its first option itself.
+        unseeded: dict[str, Any] = (
+            {} if "global_highlight_column" in st.session_state else {"index": None}
+        )
+        edit_model(
+            span_rest.selectbox,
+            "Highlight words by",
+            options=facts.highlight_options,
+            format_func=highlight_labels.__getitem__,
+            key="global_highlight_column",
+            vocabulary=tuple(highlight_labels.items()),
+            disabled=span_off_disabled,
+            label_visibility="collapsed",
+            placeholder="Choose a column",
+            **unseeded,
+        )
+    style_help = (
+        "**Mark text** colors the span's words (needs **Text** on). "
+        "**Mark border** outlines the span. **Underline** draws a line beneath each marked word in its text color (needs **Text** on)."
+    )
+    mode_col, span_color_col = _split(form.sub("Style", style_help), 0.75, 0.25)
+    span_mode = mode_col.radio(
+        "Style",
+        options=list(_SPAN_STYLES),
+        index=_SPAN_STYLES.index(span_style),
+        horizontal=True,
+        key=mode_key,
+        on_change=_on_span_mode,
+        disabled=span_off_disabled,
+        label_visibility="collapsed",
+    )
+    critical_span_style = span_mode if span_on else "None"
+    st.session_state["global_critical_span_style"] = critical_span_style
+    if span_mode == "Mark border":
+        edit_model(
+            span_color_col.color_picker,
+            "Border color",
+            key="global_span_border_color",
+            disabled=span_off_disabled,
+            help=_gated_help(
+                "Color of the span outline (used with **Mark border**).",
+                "",
+            ),
+            label_visibility="collapsed",
+        )
+    elif span_mode == "Mark text":
+        edit_model(
+            span_color_col.color_picker,
+            "Highlighted text color",
+            key="global_highlight_text_color",
+            disabled=span_off_disabled or not show_labels,
+            label_visibility="collapsed",
+        )
+
+
+def _draw_stimulus_image_rows(form: Form, facts: _RailFacts, layer: _Layer) -> None:
+    """Stimulus image: the Image switch, the upload, and the image's placement."""
+    uploaded_img = st.session_state.get("global_stimulus_image_upload")
+    upload_uri = _uploaded_image_data_uri(uploaded_img)
+    st.session_state["_stimulus_image_upload_uri"] = upload_uri
+    can_show_image = facts.has_stimulus_image or upload_uri is not None
+    toggle_slot = st.container()
+    if _menu_drawn(layer.menu):
+        with toggle_slot:
+            # `background_image*` are parameters of all three builders — the
+            # comparison figure places one `layout.image` per panel in the split
+            # layouts — so the whole image group is live in every mode.
+            form.check(
+                "Image",
+                "The stimulus page behind the scanpath: the dataset's image, "
+                "or one you upload."
+                + ("" if can_show_image else " Upload one below to switch it on."),
+                key="global_show_stimulus_image",
+                editor=ModelMenu(),
+                disabled=not can_show_image,
+            )
+    # An uploader cannot restore its selected file after Streamlit
+    # unmounts it. Keep a populated uploader mounted until removal.
+    if _menu_drawn(layer.menu) or uploaded_img is not None:
+        form.sub(
+            "File",
+            "Upload a screenshot of the reading screen. It replaces "
+            "the dataset's image and is stretched to fill the monitor; use "
+            "Offset and Scale to align it. Not included in Share links.",
+        ).file_uploader(
+            "Upload a stimulus image",
+            type=["png", "jpg", "jpeg", "gif", "webp"],
+            key="global_stimulus_image_upload",
+            disabled=facts.chart_axes or not layer.shown,
+            max_upload_size=upload_limit_mb(),
+            label_visibility="collapsed",
+        )
+    # The placement rows need an image to place: with none loaded they
+    # could never come alive, so they wait for one rather than sit greyed.
+    # Loaded but switched off, they grey.
+    if _menu_drawn(layer.menu) and can_show_image:
+        _draw_image_placement_rows(form, facts, stimulus_shown=layer.shown)
+
+
+def _draw_image_placement_rows(
+    form: Form, facts: _RailFacts, *, stimulus_shown: bool
+) -> None:
+    """The stimulus image's opacity, offset and scale."""
+    image_idle = (
+        facts.chart_axes
+        or not stimulus_shown
+        or not st.session_state.get("global_show_stimulus_image")
+    )
+    opacity_help = "Image opacity."
+    _numeric_slider(
+        form.sub("Opacity", opacity_help),
+        "Image opacity",
+        key="global_background_image_opacity",
+        min_value=0.1,
+        max_value=1.0,
+        step=0.05,
+        number_format="%.2f",
+        disabled=image_idle,
+        help=opacity_help,
+    )
+    # Manual alignment. When the data's coordinates don't match the
+    # image exactly, nudge it (X/Y px) and scale it to line it up with the
+    # word boxes and fixations. Dataset and uploaded images alike.
+    offset = form.sub(
+        "Offset",
+        "Shift the image right (X) and down (Y), in px, to align it with the text.",
+    )
+    x_cap, x_col, y_cap, y_col = _split(offset, 0.1, 0.4, 0.1, 0.4)
+    row_label(x_cap, "X", muted=True)
+    edit_model(
+        x_col.number_input,
+        "Image X offset (px)",
+        min_value=STIMULUS_IMAGE_OFFSET_BOUNDS[0],
+        max_value=STIMULUS_IMAGE_OFFSET_BOUNDS[1],
+        step=5.0,
+        key="global_stimulus_image_offset_x",
+        disabled=image_idle,
+        label_visibility="collapsed",
+    )
+    row_label(y_cap, "Y", muted=True)
+    edit_model(
+        y_col.number_input,
+        "Image Y offset (px)",
+        min_value=STIMULUS_IMAGE_OFFSET_BOUNDS[0],
+        max_value=STIMULUS_IMAGE_OFFSET_BOUNDS[1],
+        step=5.0,
+        key="global_stimulus_image_offset_y",
+        disabled=image_idle,
+        label_visibility="collapsed",
+    )
+    scale_help = "Scale the image so its text matches the word boxes (1 = no scaling)."
+    _numeric_slider(
+        form.sub("Scale", scale_help),
+        "Image scale",
+        key="global_stimulus_image_scale",
+        min_value=0.25,
+        max_value=3.0,
+        step=0.05,
+        number_format="%.2f",
+        disabled=image_idle,
+        help=scale_help,
+    )
+
+
+class _HeatmapPicks(NamedTuple):
+    """What the Heatmap menu's detail sections read off its first rows."""
+
+    #: The fixations have no durations, so the heatmap counts them.
+    untimed: bool
+    metric: str | None
+    style: str | None
+    #: A's fixations have screen positions, which Smoothed needs.
+    has_positions: bool
+
+
+def _draw_heatmap_menu(facts: _RailFacts, layer: _Layer, gate: _HeatmapGate) -> None:
+    """The Heatmap menu: measure, colours, style and opacity, then smoothing,
+    scale and range, and the color bar."""
+    # Compare shares a numeric range. Overlay splits each box into A/B halves,
+    # while side-by-side and stacked layouts tint each reading's full boxes.
+    with (
+        layer.menu,
+        _layer_off(
+            f"{ICONS['heatmap']} Heatmap",
+            off=facts.chart_axes or not layer.shown or gate.nothing,
+            reason=_SCREEN_HELP
+            if facts.chart_axes
+            else gate.nothing_note
+            if gate.nothing
+            else None,
+        ),
+        _popover_rows("heatmap") as form,
+    ):
+        primary = st.container()
+        heat_scale = detail_section(
+            "Smoothing and scale", key="plot_detail_heat_scale", track=True
+        )
+        heat_bar = detail_section("Color bar", key="plot_detail_heat_bar", track=True)
+        if _menu_drawn(layer.menu):
+            with primary:
+                picks = _draw_heatmap_measure_rows(form, facts, gate)
+            if _details_drawn(layer.menu, heat_scale):
+                with heat_scale:
+                    _draw_heatmap_scale_rows(form, facts, gate, picks)
+                    _draw_heatmap_range_rows(
+                        form, facts, gate, picks, shown=layer.shown
+                    )
+            if _details_drawn(layer.menu, heat_bar):
+                with heat_bar:
+                    _render_colorbar_rows(
+                        "heatmap", disabled=gate.disabled, reason=gate.reason
+                    )
+
+
+def _draw_heatmap_measure_rows(
+    form: Form, facts: _RailFacts, gate: _HeatmapGate
+) -> _HeatmapPicks:
+    """The Heatmap menu's first rows: Measure, Colors, Draw as and Opacity."""
+    # Fixations without durations have no dwell to add: the
+    # figure counts them, and the menu says so instead of offering
+    # a choice it would ignore.
+    untimed = facts.has_fixations and not _compared_have_durations(
+        facts.fix_range_fixations
+        if facts.fix_range_fixations is not None
+        else facts.trial_fixations,
+        facts.compare_meta if facts.mode.compares else None,
+    )
+    metric_text = _gated_help(
+        "These fixations have no durations, so the heatmap counts them."
+        if untimed
+        else "Dwell time adds fixation durations. Fixation count gives each fixation equal weight.",
+        gate.reason,
+    )
+    metric_disabled_h, metric_help = form.grey(gate.disabled, metric_text)
+    (metric_col,) = form.row("Measure", metric_text)
+    metric_labels = _rail_names().option_labels(
+        ["duration_ms", "counts"], {"counts": "Fixation count"}, roles=True
+    )
+    heatmap_metric = edit_model(
+        metric_col.selectbox,
+        "Metric",
+        options=["duration_ms", "counts"],
+        format_func=metric_labels.__getitem__,
+        key="global_heatmap_metric",
+        # A pinned range is in the old metric's units: back to auto.
+        on_change=partial(forget_color_range, "global_heatmap_range"),
+        disabled=metric_disabled_h or untimed,
+        help=metric_help,
+        label_visibility="collapsed",
+    )
+    if not facts.mode.compares:
+        scale_text = _gated_help("Color scale for the heatmap.", gate.reason)
+        _, scale_help = form.grey(gate.disabled, scale_text)
+        _colorscale_picker(
+            form.row("Colors", scale_text)[0],
+            "Colors",
+            "global_heatmap_colorscale",
+            disabled=metric_disabled_h,
+            help_text=scale_help,
+        )
+
+    if facts.mode.compares:
+        # The per-scanpath groups, after the rows both share.
+        for idx, _ in shown_compare_scanpaths():
+            _compare_heatmap_colorscale_row(
+                idx, disabled=gate.disabled, reason=gate.reason
+            )
+    # A selectbox rather than a radio: long options do not fit one line
+    # beside a title, and a wrapped radio reads as two settings.
+    has_positions = charts.drawable_fixations(("x", "y"), facts.primary_fix)
+    style_text = _gated_help(
+        "Word boxes: color each word box by its fixations. Smoothed: "
+        "the fixations blurred with a Gaussian (see Blur), scaled to the "
+        "figure's peak. Compare always uses word boxes.",
+        "Comparison heatmaps use split word boxes."
+        if facts.mode.compares
+        else gate.reason,
+    )
+    style_disabled, style_help = form.grey(
+        gate.disabled or facts.mode.compares or not has_positions, style_text
+    )
+    heat_style = edit_model(
+        form.row("Draw as", style_text)[0].selectbox,
+        "Style",
+        options=choice("heatmap_style").values,
+        key=(
+            "_effective_word_box_heatmap"
+            if (facts.mode.compares or not has_positions)
+            and st.session_state.get("global_heatmap_style") == "Smoothed"
+            else "global_heatmap_style"
+        ),
+        disabled=style_disabled,
+        help=style_help,
+        label_visibility="collapsed",
+    )
+    _draw_heatmap_opacity_row(form, facts, gate)
+    return _HeatmapPicks(untimed, heatmap_metric, heat_style, has_positions)
+
+
+def _draw_heatmap_opacity_row(
+    form: Form, facts: _RailFacts, gate: _HeatmapGate
+) -> None:
+    """The heatmap's one opacity; Auto keeps each style's own."""
+    opacity_help = _gated_help(
+        "Heatmap opacity. Auto: 0.5 for Word boxes (0.35 for a trial with "
+        "no word boxes) and 0.45 for Smoothed. Untick to set one value "
+        "for both styles."
+        + (" Shared by both scanpaths." if facts.mode.compares else ""),
+        gate.reason,
+    )
+    auto_col, opacity_col = _split(form.row("Opacity", opacity_help)[0], 0.4, 0.6)
+    auto_opacity = edit_model(
+        auto_col.checkbox,
+        "Auto",
+        key="global_heatmap_opacity_auto",
+        disabled=form.grey(gate.disabled, None)[0],
+        help=opacity_help,
+    )
+    edit_model(
+        opacity_col.number_input,
+        "Heatmap opacity",
+        min_value=HEATMAP_OPACITY_BOUNDS[0],
+        max_value=HEATMAP_OPACITY_BOUNDS[1],
+        step=0.05,
+        format="%.2f",
+        key="global_heatmap_opacity",
+        disabled=form.grey(gate.disabled or auto_opacity, None)[0],
+        label_visibility="collapsed",
+    )
+
+
+def _draw_heatmap_scale_rows(
+    form: Form, facts: _RailFacts, gate: _HeatmapGate, picks: _HeatmapPicks
+) -> None:
+    """Smoothing and scale: the blur, and linear or log scaling."""
+    _render_heatmap_blur_row(
+        facts.trial_fixations,
+        facts.words,
+        disabled=gate.disabled
+        or facts.mode.compares
+        or not picks.has_positions
+        or picks.style != "Smoothed",
+        reason="Comparison heatmaps use split word boxes."
+        if facts.mode.compares
+        else gate.reason,
+    )
+    norm_text = _gated_help(
+        "Linear: color follows the value. Log: color follows log(1 + "
+        "value), so a few high values don't wash out the rest.",
+        gate.reason,
+    )
+    norm_disabled, norm_help = form.grey(gate.disabled, norm_text)
+    # `required`, so it can never be deselected: an empty segmented
+    # control would read "nothing" while the figure draws Linear (the
+    # collector's fallback).
+    edit_model(
+        form.sub("Scale", norm_text).segmented_control,
+        "Scaling",
+        options=choice("heatmap_norm").values,
+        required=True,
+        key="global_heatmap_norm",
+        disabled=norm_disabled,
+        help=norm_help,
+        label_visibility="collapsed",
+    )
+
+
+def _draw_heatmap_range_rows(
+    form: Form,
+    facts: _RailFacts,
+    gate: _HeatmapGate,
+    picks: _HeatmapPicks,
+    *,
+    shown: bool,
+) -> None:
+    """The heatmap's colour range, bounded by what a word box maps. ``shown``:
+    the Heatmap layer is on."""
+    # Bounded by what a word box maps — its summed dwell —
+    # not by the longest single fixation, which refixations exceed.
+    # The dwell groupby runs only while the heatmap is shown; switched off,
+    # the greyed range is drawn from the single-fixation span instead.
+    counts = picks.metric == "counts" or picks.untimed
+    heat_bounds = (
+        _heatmap_bounds_for_rail(facts.trial_fixations, facts.words, counts=counts)
+        if shown
+        else _cheap_heatmap_bounds(facts.trial_fixations, counts=counts)
+    )
+    if heat_bounds is not None:
+        # The scale starts at 0 (an empty word), as the figure's auto does.
+        hmin = 0.0
+        hmax = float(math.ceil(heat_bounds[1]))
+        hmax_eff = hmax if hmax > hmin else hmin + 1.0
+        range_text = ("Fixations per word" if counts else "Word dwell time (ms)") + (
+            " at the two ends of the color scale. Auto runs from 0 to the "
+            "trial's highest value. You can type values beyond the slider's "
+            "range."
+        )
+        # The smoothed styles scale their density to their own
+        # peak, so a range does nothing there — greyed, and kept for Word
+        # boxes. Compare always draws word boxes, so it applies again.
+        self_scaled = (
+            not facts.mode.compares and picks.style in SELF_SCALED_HEATMAP_STYLES
+        )
+        # Auto (per trial, like the API) until a range is chosen.
+        _render_color_range(
+            form.sub("Range", range_text),
+            "Color range",
+            "global_heatmap_range",
+            hmin,
+            hmax_eff,
+            disabled=gate.disabled or self_scaled,
+            reason=gate.reason
+            or (
+                f"{ICONS['warning']} **{picks.style}** is scaled to each "
+                "figure's peak, so the range has no effect."
+                if self_scaled
+                else ""
+            ),
+            help=range_text,
+            slider_format="%d" if counts else "%d ms",
+        )
+
+    elif (
+        shown
+        and not counts
+        and facts.trial_fixations is not None
+        and not facts.trial_fixations.empty
+    ):
+        st.caption(
+            "No positive finite dwell times are available for the heatmap range."
+        )
+
+
+def _draw_raw_gaze_menu(facts: _RailFacts, layer: _Layer, gate: _RawGazeGate) -> None:
+    """The Raw gaze menu: dot size, opacity and legend, then the samples'
+    colours."""
+    with (
+        layer.menu,
+        _layer_off(
+            f"{ICONS['raw_gaze']} Raw gaze",
+            off=not layer.shown or gate.axis_off,
+            reason=_RAW_AXIS_HELP if gate.axis_off else None,
+        ),
+        _popover_rows("rawgaze") as form,
+    ):
+        primary = st.container()
+        sample_color = (
+            detail_section("Sample color", key="plot_detail_raw_color")
+            if not facts.mode.compares
+            else None
+        )
+        if _menu_drawn(layer.menu):
+            with primary:
+                size_help = "Diameter of each raw-gaze sample dot, in px."
+                _numeric_slider(
+                    form.row("Dot size", size_help)[0],
+                    "Marker size",
+                    key="global_raw_gaze_marker_size",
+                    min_value=1.0,
+                    max_value=12.0,
+                    step=0.5,
+                    disabled=gate.disabled,
+                    help=size_help,
+                )
+                opacity_help = "Sample opacity; lower it to see dense clusters."
+                _numeric_slider(
+                    form.row("Opacity", opacity_help)[0],
+                    "Opacity",
+                    key="global_raw_gaze_opacity",
+                    min_value=0.1,
+                    max_value=1.0,
+                    step=0.05,
+                    number_format="%.2f",
+                    disabled=gate.disabled,
+                    help=opacity_help,
+                )
+                legend_off, legend_reason = _mode_gate(facts.mode, in_compare=False)
+                form.check(
+                    "Legend",
+                    _gated_help(
+                        "Name the samples in the plot's legend. Compare names "
+                        "each reading's samples with its Legend switch.",
+                        legend_reason,
+                    ),
+                    key="global_show_raw_gaze_legend",
+                    editor=ModelMenu(),
+                    disabled=gate.disabled or legend_off,
+                )
+
+                _draw_raw_gaze_color_rows(form, facts, gate, sample_color)
+
+
+def _draw_raw_gaze_color_rows(
+    form: Form,
+    facts: _RailFacts,
+    gate: _RawGazeGate,
+    sample_color: ExpanderContainer | None,
+) -> None:
+    """Each reading's sample colour in Compare, or the Sample color section."""
+    if sample_color is None:
+        for idx, _ in shown_compare_scanpaths():
+            # C's and D's samples load below the rail, so their
+            # rows are gated on the layer alone.
+            _compare_raw_gaze_color_row(
+                idx,
+                disabled=gate.disabled
+                or (
+                    idx < 2
+                    and not charts.drawable_raw_samples(
+                        ("x", "y") if facts.mode.animates else facts.fields,
+                        (facts.trial_samples, facts.b_samples)[idx],
+                        (facts.primary_fix, facts.b_fix)[idx],
+                    )
+                ),
+            )
+    else:
+        with sample_color:
+            st.caption(
+                "A single reading colors samples by recorded time or, when it has no timestamps, by sample order."
+            )
+            color_text = _gated_help(
+                "The flat color for samples that have neither timestamps nor sample order.",
+                gate.reason,
+            )
+            color_disabled, color_help = form.grey(gate.disabled, color_text)
+            edit_model(
+                form.row("Fallback color", color_text)[0].color_picker,
+                "Color",
+                key="global_raw_gaze_color",
+                disabled=color_disabled
+                or facts.trial_samples is None
+                or bool(
+                    {"timestamp_ms", "sample_index"}.intersection(facts.trial_samples)
+                ),
+                help=color_help,
+                label_visibility="collapsed",
+            )
+
+
+def _draw_word_boxes_menu(facts: _RailFacts, layer: _Layer) -> None:
+    """The Word boxes menu: the boxes' outline and fill, each reading's in a
+    static comparison."""
+    # A static comparison outlines and fills each reading's boxes in its own colours.
+    with (
+        layer.menu,
+        _layer_off(
+            f"{ICONS['word_boxes']} Word boxes",
+            off=facts.chart_axes or not layer.shown or not facts.has_words,
+            reason=_SCREEN_HELP
+            if facts.chart_axes
+            else None
+            if facts.has_words
+            else f"{ICONS['warning']} This trial has no word boxes to draw.",
+        ),
+        _popover_rows("boxes") as form,
+    ):
+        if _menu_drawn(layer.menu):
+            color_heading, opacity_heading = form.sub(None).columns(
+                _COLOR_OPACITY_W, gap=LABEL_GAP
+            )
+            row_label(color_heading, "Color", muted=True)
+            row_label(opacity_heading, "Opacity", muted=True)
+            fill_text = (
+                "Keep the opacity low so the text, fixations and image under the "
+                f"boxes stay visible; 0 draws outlines only. {_FILL_PICK_NOTE}"
+            )
+            if facts.mode.compares and not facts.mode.animates:
+                _render_compare_box_groups(
+                    "Defaults to the figure's fill color. " + fill_text
+                )
+            else:
+                line_text = "Color of each word box's outline."
+                line_disabled, line_help = form.grey(False, line_text)
+                color_col, opacity_col = _split(
+                    form.row("Outline", line_text)[0], *_COLOR_OPACITY_W
+                )
+                edit_model(
+                    color_col.color_picker,
+                    "Line color",
+                    key="global_word_box_color",
+                    disabled=line_disabled,
+                    help=line_help,
+                    label_visibility="collapsed",
+                )
+                _box_opacity(
+                    opacity_col,
+                    key="global_word_box_line_opacity",
+                    label="Line opacity",
+                    help=_LINE_OPACITY_HELP,
+                )
+                fill_tip = (
+                    "Fill color of each box, at the opacity beside it. " + fill_text
+                )
+                fill_disabled, fill_help = form.grey(False, fill_tip)
+                color_col, opacity_col = _split(
+                    form.row("Fill", fill_tip)[0], *_COLOR_OPACITY_W
+                )
+                edit_model(
+                    color_col.color_picker,
+                    "Fill color",
+                    key="global_word_box_fill_color",
+                    on_change=_show_picked_fill,
+                    disabled=fill_disabled,
+                    help=fill_help,
+                    label_visibility="collapsed",
+                )
+                _box_opacity(
+                    opacity_col,
+                    key="global_word_box_fill_opacity",
+                    label="Fill opacity",
+                    help=_FILL_OPACITY_HELP,
+                )
+
+
+def _draw_screen_menu(
+    menu: PopoverContainer, facts: _RailFacts, chart_reason: str
+) -> DeltaGenerator:
+    """Screen & framing: crop, border and background, and their details.
+    Returns where the canvas panel puts its screen rows."""
+    with menu, _popover_rows("screen"):
+        if facts.chart_axes:
+            st.caption(
+                "To crop the screen or draw a border, choose **Screen X and Y** under **Axes**."
+            )
+        # The box reads "crop", the wire key "fit to monitor" — its inverse. The
+        # box is a shadow re-seeded from the key every run, so links, configs and
+        # presets that set the key move it, and only a click writes the key.
+        crop_key = "_rail_crop_to_data"
+        st.session_state[crop_key] = not st.session_state.get(
+            "global_fit_to_monitor", True
+        )
+
+        def _apply_crop() -> None:
+            if _shadow_key_missing(crop_key):
+                return
+            st.session_state["global_fit_to_monitor"] = not st.session_state[crop_key]
+
+        cropping = st.checkbox(
+            "Crop to data",
+            key=crop_key,
+            on_change=_apply_crop,
+            disabled=facts.chart_axes,
+            help=_gated_help(
+                "Zoom in on the fixations and word boxes. Turn this off to show the whole screen.",
+                chart_reason,
+            ),
+        )
+        frame_shown = edit_model(
+            st.checkbox,
+            "Show plot border",
+            key="global_show_plot_frame",
+            disabled=facts.chart_axes,
+            help=_gated_help("Draw a thin border around the plot area.", chart_reason),
+        )
+        render_plot_background(st)
+        framing_style = detail_section(
+            "Margins and border color", key="plot_detail_frame_style"
+        )
+        automatic_margin = edit_model(
+            framing_style.checkbox,
+            "Set crop margin automatically",
+            key="global_crop_margin_auto",
+            disabled=facts.chart_axes or not cropping,
+            help=_gated_help(
+                "Leave 5% of the reading’s extent around it, with a minimum of 20 pixels.",
+                chart_reason,
+            ),
+        )
+        edit_model(
+            framing_style.number_input,
+            "Crop margin (px)",
+            min_value=CROP_MARGIN_BOUNDS[0],
+            max_value=CROP_MARGIN_BOUNDS[1],
+            step=10.0,
+            key="global_crop_margin",
+            disabled=facts.chart_axes or not cropping or automatic_margin,
+        )
+        edit_model(
+            framing_style.color_picker,
+            "Border color",
+            key="global_plot_frame_color",
+            disabled=facts.chart_axes or not frame_shown,
+        )
+        screen_rows = st.container(key="rail_rows_fig_screen_canvas")
+    return screen_rows
+
+
+def _axis_presets(
+    facts: _RailFacts,
+) -> tuple[dict[str, tuple[str, str]], dict[str, tuple[str, str]], bool]:
+    """The Axis layout shortcuts, those that chart the raw samples, and whether
+    the samples carry recorded times."""
+    presets = {
+        "Screen X and Y": ("x", "y"),
+        "Horizontal position over time": charts.GAZE_OVER_TIME,
+        "Vertical position over time": (charts.ELAPSED, "y"),
+        "Horizontal position by fixation index": ("order_in_trial", "x"),
+        "Vertical position by fixation index": ("order_in_trial", "y"),
+        "Duration by fixation index": ("order_in_trial", "duration_ms"),
+        "Elapsed time by fixation index": ("order_in_trial", charts.ELAPSED),
+        "Fixation index by word number": ("word_id", "order_in_trial"),
+    }
+    # A tracker can timestamp its samples even when it recorded no
+    # fixation onsets. Only the fixation clock supplies elapsed seconds.
+    samples = facts.trial_samples if facts.trial_samples is not None else facts.raw_gaze
+    has_sample_time = charts.drawable_raw_samples(
+        ("timestamp_ms", "timestamp_ms"), samples
+    )
+    clock = "timestamp_ms" if has_sample_time else "sample_index"
+    sample_presets = {}
+    if samples is not None and not samples.empty and clock in samples:
+        along = "over recorded time" if has_sample_time else "by sample number"
+        for field, label in (
+            ("x", "Horizontal gaze position"),
+            ("y", "Vertical gaze position"),
+            ("pupil_area", "Pupil area"),
+            ("pupil_diameter", "Pupil diameter"),
+        ):
+            if field in samples:
+                sample_presets[f"{label} {along}"] = (clock, field)
+    presets.update(sample_presets)
+    return presets, sample_presets, has_sample_time
+
+
+def _reading_fields(facts: _RailFacts, *, has_sample_time: bool) -> set[str]:
+    """The fields the axes can chart for every reading drawn."""
+    reading_fields = {
+        field
+        for field in facts.numeric_fields
+        if field not in charts.CLOCK_FIELDS
+        or facts.has_time
+        or (field == "timestamp_ms" and has_sample_time)
+    }
+    if facts.mode.compares and facts.b_fix is not None:
+        reading_fields.intersection_update(
+            numeric_field_options(facts.b_fix, facts.b_samples)
+        )
+        if facts.secondary.get("dataset"):
+            reading_fields.intersection_update(charts.COMPARISON_FIELDS)
+            if any(field not in reading_fields for field in facts.fields):
+                st.caption(
+                    "These saved axes use dataset-specific fields. Check their units or choose a shared preset."
+                )
+    return reading_fields
+
+
+def _draw_axes_tab(axes: DeltaGenerator, facts: _RailFacts, *, raw_shown: bool) -> None:
+    """The Axes tab: the Axis layout shortcut, each axis's field, and reversing
+    an axis. ``raw_shown``: the Raw gaze layer is on."""
+    with axes:
+        axis_disabled, axis_help = _form().grey(
+            facts.mode.animates,
+            "Animation uses screen coordinates. Choose a static view to edit the axes."
+            if facts.mode.animates
+            else "Choose screen X and Y for the stimulus view, or select two numeric fields.",
+        )
+        presets, sample_presets, has_sample_time = _axis_presets(facts)
+        reading_fields = _reading_fields(facts, has_sample_time=has_sample_time)
+        available = {
+            name: pair
+            for name, pair in presets.items()
+            if all(field in reading_fields for field in pair)
+        }
+        current = next(
+            (
+                name
+                for name, pair in available.items()
+                if pair == facts.fields and (name not in sample_presets or raw_shown)
+            ),
+            None,
+        )
+        picker_key = "_plot_axis_preset"
+
+        def apply_axis_preset() -> None:
+            choice = st.session_state[picker_key]
+            if choice in available:
+                (
+                    st.session_state["global_x_field"],
+                    st.session_state["global_y_field"],
+                ) = available[choice]
+                if choice in sample_presets:
+                    st.session_state["global_show_raw_gaze"] = True
+
+        # The field pair is the saved setting. Reflect manual edits, links and
+        # Undo in the shortcut picker on the same run.
+        st.session_state[picker_key] = current
+        if axis_disabled:
+            st.caption(axis_help)
+        st.selectbox(
+            "Axis layout",
+            list(available),
+            key=picker_key,
+            placeholder="Custom axes",
+            on_change=apply_axis_preset,
+            disabled=axis_disabled,
+            help=axis_help,
+        )
+        _draw_axis_field_rows(
+            facts,
+            reading_fields,
+            axis_gate=(axis_disabled, axis_help),
+            preset=current,
+        )
+
+
+def _draw_axis_field_rows(
+    facts: _RailFacts,
+    reading_fields: set[str],
+    *,
+    axis_gate: tuple[bool, str | None],
+    preset: str | None,
+) -> None:
+    """Choose axis fields, Reverse each axis, and what the axes chart.
+    ``axis_gate``: whether the axes are greyed and why; ``preset``: the Axis
+    layout shortcut the fields match, if any."""
+    axis_disabled, axis_help = axis_gate
+    axis_labels = _rail_names().option_labels(facts.numeric_fields, roles=True)
+    axis_labels[charts.ELAPSED] = charts.ELAPSED_LABEL
+    custom_fields = detail_section("Choose axis fields", key="plot_detail_axis_fields")
+    for axis, direction in (("x", "Horizontal"), ("y", "Vertical")):
+        field_key = f"global_{axis}_field"
+        axis_options = [
+            field
+            for field in facts.numeric_fields
+            if field in reading_fields or field == st.session_state[field_key]
+        ]
+        edit_model(
+            custom_fields.selectbox,
+            f"{direction} axis ({axis.upper()})",
+            options=axis_options,
+            format_func=axis_labels.__getitem__,
+            key=field_key,
+            vocabulary=tuple((field, axis_labels[field]) for field in axis_options),
+            disabled=axis_disabled,
+            help=axis_help if axis_disabled else None,
+        )
+    reverse_reason = (
+        axis_help
+        if axis_disabled
+        else "The screen view keeps the stimulus as it was shown. Choose a chart under **Axis layout** to reverse an axis."
+    )
+    for axis, direction, usual in (
+        ("x", "horizontal", "Run the axis right to left."),
+        (
+            "y",
+            "vertical",
+            "Flip the axis: what runs bottom to top runs top to bottom, and the other way round.",
+        ),
+    ):
+        edit_model(
+            st.checkbox,
+            f"Reverse {direction} axis",
+            key=f"global_reverse_{axis}_axis",
+            disabled=axis_disabled or not facts.chart_axes,
+            help=_gated_help(
+                usual,
+                "" if facts.chart_axes and not axis_disabled else reverse_reason,
+            ),
+        )
+    if facts.chart_axes and preset is None:
+        st.caption(
+            f"{md_literal(axis_labels[facts.fields[1]])} by {md_literal(axis_labels[facts.fields[0]])}"
+        )
+    if facts.chart_axes and facts.fields == ("order_in_trial", "order_in_trial"):
+        st.caption(
+            "Both axes show fixation order. Choose Duration or Word ID on one axis to see how it changes over the reading."
+        )
+
+
 def render_plot_controls(
     trial_fixations: pd.DataFrame,
     *,
@@ -7433,7 +9597,6 @@ def render_plot_controls(
         key="plot_editor_tabs",
         on_change="rerun" if st.session_state.get("_plot_finder_used") else "ignore",
     )
-
     fields = (
         st.session_state.get("global_x_field", "x"),
         st.session_state.get("global_y_field", "y"),
@@ -7447,7 +9610,6 @@ def render_plot_controls(
     b_samples = secondary.get("raw_gaze")
     primary_words = has_words
     b_has_words = charts.has_word_boxes(b_words)
-    has_words = primary_words or b_has_words
     primary_markers = has_fixations and (
         (not chart_axes and mode.animates)
         or charts.drawable_fixations(fields, primary_fix)
@@ -7457,26 +9619,7 @@ def render_plot_controls(
         and not b_fix.empty
         and (not chart_axes or charts.drawable_fixations(fields, b_fix))
     )
-    has_markers = primary_markers or secondary_markers
     has_fixations = has_fixations or (b_fix is not None and not b_fix.empty)
-    # On a reading chart the Saccades layer joins the fixations in order.
-    sequence = chart_axes
-    # The Saccades menu offers recorded saccades only when the fixations carry them.
-    recorded_saccades = carries_recorded_saccades(
-        trial_fixations
-    ) or carries_recorded_saccades(b_fix)
-    screen_help = "Choose screen X and Y to draw this layer."
-    # Why Fixations greys when the trial has fixations but none of them can be
-    # placed on the chosen axes (a pupil-area chart, say).
-    fix_axis_help = (
-        "Both axes must be fields available in the fixations."
-        if chart_axes
-        else "No fixation has a screen position to draw."
-    )
-    # Handy shorthands for the two recurring gates.
-    _static_only = dict(in_animation=False, in_compare=False)
-    _no_compare = dict(in_compare=False)
-
     # A trial with no fixations (raw gaze only, or words only) has nothing for
     # the fixation-built controls to act on — Fixations, Saccades, Filters &
     # highlights and its index window — and the samples are never turned into
@@ -7508,1564 +9651,50 @@ def render_plot_controls(
     ):
         ss["global_show_fixations"] = True
         ss[_AUTO_REPLAY_FIXATIONS] = True
-    replay_layer_help = "Keep one replay layer on. Turn another on first."
-    last_replay_fix = (
-        mode.animates and not gaze_on and not ss.get("global_show_saccades", True)
+    facts = _RailFacts(
+        mode=mode,
+        fields=fields,
+        chart_axes=chart_axes,
+        trial_fixations=trial_fixations,
+        fix_range_fixations=fix_range_fixations,
+        words=words,
+        trial_samples=trial_samples,
+        raw_gaze=raw_gaze,
+        compare_meta=compare_meta,
+        secondary=secondary,
+        b_fix=b_fix,
+        b_samples=b_samples,
+        has_fixations=has_fixations,
+        has_raw_gaze=has_raw_gaze,
+        has_stimulus_image=has_stimulus_image,
+        primary_words=primary_words,
+        b_has_words=b_has_words,
+        has_words=primary_words or b_has_words,
+        primary_markers=primary_markers,
+        secondary_markers=secondary_markers,
+        has_time=has_time,
+        timed_gaze=bool(timed_gaze),
+        gaze_on=bool(gaze_on),
+        # The Saccades menu offers recorded saccades only when the fixations carry them.
+        recorded_saccades=carries_recorded_saccades(trial_fixations)
+        or carries_recorded_saccades(b_fix),
+        no_fixations_note=no_fixations_note,
+        color_fields=color_fields,
+        numeric_fields=numeric_fields,
+        highlight_options=highlight_options,
     )
-    last_replay_sac = (
-        mode.animates and not gaze_on and not ss.get("global_show_fixations", True)
-    )
-    show_fix, fix_grp = _layer_row(
-        layers,
-        "Fixations",
-        icon=ICONS["fixations"],
-        slug="fix",
-        visibility_key="global_show_fixations",
-        on_change=clear_replay_layer_restore,
-        disabled=not has_fixations or not has_markers or last_replay_fix,
-        help=_greyed_help(
-            (not has_fixations, "This trial has no fixations."),
-            (not has_markers, fix_axis_help),
-            (last_replay_fix, replay_layer_help),
-        ),
-    )
-    show_saccades, sac_grp = _layer_row(
-        layers,
-        "Connect fixations in order" if sequence else "Saccades",
-        icon=ICONS["saccades"],
-        slug="sac",
-        visibility_key="global_show_saccades",
-        on_change=clear_replay_layer_restore,
-        # On a chart the line joins the markers' points, so it needs them.
-        disabled=not has_fixations
-        or (chart_axes and not has_markers)
-        or last_replay_sac,
-        help=_greyed_help(
-            (not has_fixations, "This trial has no fixations."),
-            (chart_axes and not has_markers, fix_axis_help),
-            (last_replay_sac, replay_layer_help),
-            (sequence, "Join each reading's fixations in reading order."),
-        ),
-    )
-    # A master switch for the section's layers (text, image), matching
-    # Fixations/Saccades. It never touches `global_show_word_labels` /
-    # `global_show_stimulus_image` themselves, so each keeps whatever the user
-    # set; it only ANDs into the *effective* values `_collect_viz_settings`
-    # returns — turning it back on reveals exactly what was configured before,
-    # with nothing to restore.
-    show_stimulus, stim_grp = _layer_row(
-        layers,
-        "Stimulus",
-        icon=ICONS["stimulus"],
-        slug="stim",
-        visibility_key="global_show_stimulus",
-        disabled=chart_axes,
-        help=screen_help if chart_axes else None,
-    )
-    # Word boxes are a section of their own, with a style (outline + fill) that
-    # the Stimulus popover has no room for. Its switch is `global_show_words`,
-    # and the Stimulus master switch does not gate it.
-    show_word_boxes, boxes_grp = _layer_row(
-        layers,
-        "Word boxes",
-        icon=ICONS["word_boxes"],
-        slug="boxes",
-        visibility_key="global_show_words",
-        # No word boxes: the popover body's own `_layer_off` caption says it.
-        disabled=not has_words or chart_axes,
-        help=_greyed_help(
-            (not has_words, "This trial has no word boxes."), (chart_axes, screen_help)
-        ),
-    )
-    # Heatmap and Raw gaze are peer sections,
-    # each with exactly one thing to switch, so each carries its own toggle
-    # on the row the way Fixations/Saccades do. `_mode_gate` is called again
-    # (cheaply) where each layer's style popover needs its own `reason` text.
-    heat_disabled, heat_reason = _mode_gate(mode, in_animation=False)
-    # The heatmap draws from fixations or from the word boxes' own
-    # measures, so only a trial with neither has nothing for it.
-    heat_nothing = not has_fixations and not has_words
-    heat_nothing_note = (
-        f"{ICONS['warning']} This trial has no fixations and no word boxes."
-        + (
-            f" Its gaze samples are under {ICONS['raw_gaze']} **Raw gaze**."
-            if has_raw_gaze
-            else ""
-        )
-    )
-    show_heatmap, heatmap_grp = _layer_row(
-        layers,
-        "Heatmap",
-        icon=ICONS["heatmap"],
-        slug="heatmap",
-        visibility_key="global_show_heatmap",
-        disabled=heat_disabled or heat_nothing or chart_axes,
-        help=_greyed_help(
-            (chart_axes, screen_help),
-            (heat_nothing, "This trial has no fixations and no word boxes."),
-            (heat_disabled, _ANIMATE_GREYS["heatmap"]),
-        ),
-        # Nothing to draw: the popover body's own `_layer_off` caption says it.
-        note="" if heat_nothing else heat_reason,
-    )
-    raw_disabled = mode.animates and has_raw_gaze and not timed_gaze
-    raw_reason = (
-        "Playback needs samples with recorded timestamps and screen coordinates."
-        if raw_disabled
-        else ""
-    )
-    last_replay_raw = bool(
-        gaze_on and not (has_fixations and (show_fix or show_saccades))
-    )
-    # Only samples on this trial can fail the axes; a trial with none is
-    # `raw_nothing`'s to decide.
-    raw_axis_off = (
-        not mode.animates
-        and has_raw_gaze
-        and not (
-            charts.drawable_raw_samples(fields, trial_samples, primary_fix)
-            or charts.drawable_raw_samples(fields, b_samples, b_fix)
-        )
-    )
-    raw_axis_help = "Both axes must be fields available in the raw samples."
-    # The switch is one setting for every trial, so a trial with no samples of
-    # its own keeps it live while the dataset has samples elsewhere: switched on
-    # elsewhere, it says above the plot that nothing is drawn here, and it can
-    # be switched off from here. The gate never reads the switch's own value —
-    # greying it in the rerun that turns it off would drop the click.
-    raw_nothing = not has_raw_gaze and (raw_gaze is None or raw_gaze.empty)
-    show_raw_gaze, raw_gaze_grp = _layer_row(
-        layers,
-        "Raw gaze",
-        icon=ICONS["raw_gaze"],
-        slug="rawgaze",
-        visibility_key="global_show_raw_gaze",
-        disabled=raw_nothing or raw_disabled or raw_axis_off or last_replay_raw,
-        help=_greyed_help(
-            (raw_axis_off, raw_axis_help),
-            (raw_nothing, "No raw gaze samples in the trials shown."),
-            (raw_disabled, raw_reason),
-            (last_replay_raw, replay_layer_help),
-        ),
-        note=_gated_help(
-            "" if has_raw_gaze else f"{ICONS['warning']} No raw gaze samples to show.",
-            raw_reason,
-        ),
-    )
-    filter_row = layers.container(
-        horizontal=True,
-        wrap=False,
-        vertical_alignment="center",
-        gap="xsmall",
-        key="plot_filter_row",
-    )
-    filter_grp = _plot_menu(
-        filter_row, "Filters & highlights", icon=ICONS["plot_filter"], slug="filter"
-    )
-    # A stateful popover's label is part of its identity. Keep the live status
-    # beside the button so editing a filter leaves the menu open.
-    filter_status = filter_row.empty()
-    if no_fixations_note:
-        filter_grp.caption(no_fixations_note)
-    filter_grp.caption("Choose which fixations and saccades appear in this figure.")
-    if (mode.compares or compare_meta is not None) and slots is not None:
-        # Keep the window available when it excludes all of B's fixations.
-        # C and D get a tab each while Compare has a row for them.
-        shown = shown_compare_scanpaths()
-        reading_a, reading_b, *later = filter_grp.tabs(
-            [f"Reading {COMPARE_SIDE_LETTERS[idx]}" for idx, _name in shown],
-            key="plot_filter_readings",
-            on_change="rerun"
-            if st.session_state.get("_plot_finder_used")
-            else "ignore",
-        )
-        slots["compare_filter"] = reading_b
-        for (idx, _name), tab in zip(shown[2:], later, strict=True):
-            slots[f"compare_filter_{idx}"] = tab
-        slots["compare_filter_status"] = filter_status
-    else:
-        reading_a = filter_grp
-    filter_fix_slot = reading_a.container()
-    filter_sac_slot = reading_a.container()
-
-    # --- Fixations --------------------------------------------------------
-    # Every title in this popover is short, so its label column is
-    # narrower than the rail's, bringing the fields closer to their titles; the
-    # keyed container is what `styles.py` spaces the rows apart by.
-    with (
-        fix_grp,
-        _layer_off(
-            f"{ICONS['fixations']} Fixations",
-            off=not show_fix or not has_fixations or not has_markers,
-            reason=no_fixations_note or (None if has_markers else fix_axis_help),
-        ),
-        _popover_rows("fix") as form,
-    ):
-        primary = st.container()
-        fix_marker = detail_section(
-            "Marker appearance", key="plot_detail_fix_marker", track=True
-        )
-        fix_duration = detail_section(
-            "Size by duration", key="plot_detail_fix_duration", track=True
-        )
-        fix_colors = detail_section(
-            "Color range and color bar", key="plot_detail_fix_colors", track=True
-        )
-        fix_position = detail_section(
-            "Position on the text", key="plot_detail_fix_position", track=True
-        )
-        if _menu_drawn(fix_grp):
-            with primary:
-                # The metric that maps to fixation HUE — applies on every render path.
-                # In Compare and the co-animation (Animate + Compare) the chosen values
-                # — numeric, a category, or the text line — fill both scanpaths'
-                # markers on one shared scale / one shared category→colour mapping,
-                # and each scanpath's flat colour becomes its marker outline.
-                metric_disabled, metric_reason = _mode_gate(mode)
-                by_text = _gated_help(
-                    "Choose one color, a numeric field for a color scale, or a category "
-                    "for a separate color per group. Both readings use the same mapping in Compare.",
-                    metric_reason,
-                )
-                by_disabled, by_help = form.grey(metric_disabled, by_text)
-                # In Compare this group *is* scanpath A's: its colour, size and opacity
-                # rows write A's `cmp0_*` keys (the figure-wide ones are inert there),
-                # and scanpath B's group follows it. Shape and the duration scale stay
-                # shared by both.
-                by_col, style_col = _split(
-                    (
-                        form.heading(
-                            _COMPARE_SCANPATHS[0][1],
-                            _COMPARE_SCANPATH_HELP[0] + " Color, size and opacity "
-                            "are set per scanpath; shape and duration scale are shared.",
-                        ).sub("Color", by_text)
-                        if mode.compares
-                        else form.sub(
-                            "Color",
-                            by_text,
-                            section="Marker",
-                            section_help="How fixation markers are drawn.",
-                        )
-                    ),
-                    0.6,
-                    0.4,
-                )
-                # The dataset's own names, its columns before the app's.
-                rail_names = _rail_names()
-                color_labels = rail_names.option_labels(
-                    color_fields,
-                    {
-                        UNIFORM_COLOR_FIELD: "One color",
-                        "line": "Text line" + cn.COMPUTED_SUFFIX,
-                    },
-                    roles=True,
-                )
-                color_by = edit_model(
-                    by_col.selectbox,
-                    "Color fixations by",
-                    # "line" is no column of either table, so it is placed by hand,
-                    # after the app's own fields like the computed field it is.
-                    options=rail_names.sort_options(
-                        [f for f in color_fields if f != "line"],
-                        first=(UNIFORM_COLOR_FIELD,),
-                    )
-                    + (["line"] if "line" in color_fields else []),
-                    format_func=color_labels.__getitem__,
-                    key="global_color_by",
-                    vocabulary=tuple(color_labels.items()),
-                    # A chosen colour range is in the units of the column it was
-                    # chosen for, so picking another column puts it back to auto rather
-                    # than clamping ms into, say, surprisal's (often one-value) span.
-                    on_change=partial(
-                        forget_color_range, "global_fixation_color_range"
-                    ),
-                    disabled=by_disabled,
-                    help=by_help,
-                    label_visibility="collapsed",
-                )
-                if color_by == UNIFORM_COLOR_FIELD and mode.compares:
-                    _compare_fix_color_picker(style_col, 0)
-                elif color_by == UNIFORM_COLOR_FIELD:
-                    _dis, _reason = _mode_gate(mode, **_no_compare)
-                    _dis, _tip = form.grey(
-                        _dis,
-                        _gated_help("The color of every fixation marker.", _reason),
-                    )
-                    edit_model(
-                        style_col.color_picker,
-                        "Fixation color",
-                        key="global_fixation_color",
-                        disabled=_dis,
-                        help=_tip,
-                        label_visibility="collapsed",
-                    )
-                else:
-                    # 'line' and a categorical column are drawn from a discrete
-                    # palette, so the colorscale is idle for them — greyed, not hidden.
-                    discrete = color_by == "line" or (
-                        color_by in trial_fixations.columns
-                        and not pd.api.types.is_numeric_dtype(trial_fixations[color_by])
-                    )
-                    _dis, _tip = form.grey(
-                        metric_disabled or discrete,
-                        _gated_help(
-                            "The color scale for a numeric column. Not used for **Text line** or "
-                            "a categorical column.",
-                            metric_reason,
-                        ),
-                    )
-                    _colorscale_picker(
-                        style_col,
-                        "Colorscale",
-                        "global_fixation_colorscale",
-                        disabled=_dis,
-                        help_text=_tip,
-                    )
-                if mode.compares and color_by != UNIFORM_COLOR_FIELD:
-                    # A column fills the markers, so A's colour is their outline.
-                    _compare_fix_color_picker(
-                        form.sub("Outline", _COMPARE_OUTLINE_HELP), 0
-                    )
-                numeric_color = (
-                    color_by in trial_fixations
-                    and pd.api.types.is_numeric_dtype(trial_fixations[color_by])
-                )
-                # Size / opacity are per-scanpath in Compare (`cmp*_marker_size_range`
-                # / `cmp*_opacity` override these there), so they carry its gate.
-                _dis, _reason = _mode_gate(mode, **_no_compare)
-                size_text = "Smallest and largest marker diameter, in px."
-                if mode.compares:
-                    _compare_size_slider(0, size_text)
-                else:
-                    size_help = _gated_help(size_text, _reason)
-                    _range_slider(
-                        form.sub("Size", size_help),
-                        "Size",
-                        key="global_marker_size_range",
-                        min_value=4,
-                        max_value=40,
-                        disabled=_dis,
-                        help=size_help,
-                    )
-                if mode.compares:
-                    _compare_opacity_slider(0)
-                    # Scanpath B's group, straight under A's.
-                    _render_compare_fix_styles(uniform=color_by == UNIFORM_COLOR_FIELD)
-                else:
-                    opac_help = _gated_help(
-                        "Marker opacity; lower it to see overlapping fixations.",
-                        _reason,
-                    )
-                    _numeric_slider(
-                        form.sub("Opacity", opac_help),
-                        "Opacity",
-                        key=GLOBAL_FIXATION_OPACITY,
-                        min_value=field_bounds("fixation_opacity")[0],
-                        max_value=field_bounds("fixation_opacity")[1],
-                        step=0.05,
-                        slider_format="%.2f",
-                        disabled=_dis,
-                        help=opac_help,
-                    )
-
-                # The checkbox says what it does ("Show") and the number box is
-                # captioned, so the row reads without hovering.
-                show_order, color_col, size_cap_col, size_col = form.check(
-                    "Fixation index",
-                    "Number each fixation by its order in the trial.",
-                    key="global_show_order",
-                    editor=ModelMenu(),
-                    split=(0.26, 0.2, 0.18, 0.36),
-                )
-                # In Compare (and in a dual animation) the index labels are tinted to
-                # each scanpath's own colour, so the global colour is inert there.
-                _dis, _reason = _mode_gate(mode, **_no_compare)
-                _dis, _tip = form.grey(
-                    _dis or not show_order,
-                    _gated_help("Fixation-index label color.", _reason),
-                )
-                edit_model(
-                    color_col.color_picker,
-                    "Index label color",
-                    key=GLOBAL_ORDER_FONT_COLOR,
-                    disabled=_dis,
-                    help=_tip,
-                    label_visibility="collapsed",
-                )
-                _dis, _tip = form.grey(
-                    not show_order,
-                    "Index label size, in px.",
-                )
-                row_label(size_cap_col, "Size", muted=True)
-                ModelMenu().draw(
-                    size_col.number_input,
-                    "Index label size",
-                    key=(GLOBAL_ORDER_FONT_SIZE, "__num_px"),
-                    min_value=ORDER_FONT_SIZE_BOUNDS[0],
-                    max_value=ORDER_FONT_SIZE_BOUNDS[1],
-                    step=1,
-                    disabled=_dis,
-                    help=_tip,
-                    label_visibility="collapsed",
-                )
-
-            if _details_drawn(fix_grp, fix_marker):
-                with fix_marker:
-                    # Shape survives greyscale printing where hue doesn't, and it is a
-                    # true global — the one marker property Compare does NOT override
-                    # per scanpath.
-                    shape_text = "Marker shape. Applies to every figure, and to both scanpaths in Compare."
-                    shape_dis, shape_help = form.grey(False, shape_text)
-                    edit_model(
-                        form.sub("Shape", shape_text).selectbox,
-                        "Marker shape",
-                        options=list(FIXATION_SYMBOLS),
-                        format_func=lambda s: FIXATION_SYMBOLS[s],
-                        key="global_fixation_symbol",
-                        disabled=shape_dis,
-                        help=shape_help,
-                        label_visibility="collapsed",
-                    )
-                    # The outline round each filled marker — one for every figure, both
-                    # scanpaths of a comparison included. A hollow marker's ring is its
-                    # colour.
-                    if mode.compares:
-                        # Cross-dataset colouring falls back to uniform if the field
-                        # is absent or has different types in the two readings.
-                        shared_fill = color_by not in (
-                            None,
-                            UNIFORM_COLOR_FIELD,
-                            "line",
-                        ) and (
-                            color_by in primary_fix
-                            and b_fix is not None
-                            and color_by in b_fix
-                            and pd.api.types.is_numeric_dtype(primary_fix[color_by])
-                            == pd.api.types.is_numeric_dtype(b_fix[color_by])
-                        )
-                        fixed_outline = all(
-                            not drawable
-                            or shared_fill
-                            or (color_by == "line" and boxes)
-                            or st.session_state.get(f"cmp{idx}_hollow")
-                            for idx, (drawable, boxes) in enumerate(
-                                (
-                                    (primary_markers, primary_words),
-                                    (secondary_markers, b_has_words),
-                                )
-                            )
-                        )
-                    else:
-                        fixed_outline = bool(
-                            st.session_state.get("global_hollow_fixations")
-                        )
-                    _render_marker_outline_row(
-                        mode.compares, identity_outline=fixed_outline
-                    )
-                    position_text = "Put each index number above its fixation, inside it, or below it."
-                    _dis, _tip = form.grey(not show_order, position_text)
-                    edit_model(
-                        form.row("Number position", position_text)[0].segmented_control,
-                        "Index label position",
-                        options=choice("order_label_position").values,
-                        format_func=str.capitalize,
-                        key=GLOBAL_ORDER_LABEL_POSITION,
-                        disabled=_dis,
-                        help=_tip,
-                        label_visibility="collapsed",
-                    )
-            if _details_drawn(fix_grp, fix_duration):
-                with fix_duration:
-                    _render_duration_scale_rows()
-            if _details_drawn(fix_grp, fix_colors):
-                with fix_colors:
-                    if numeric_color:
-                        values = trial_fixations[color_by]
-                        finite = values[np.isfinite(values)]
-                        if finite.empty:
-                            st.caption("No finite values for the fixation color range.")
-                        else:
-                            cmin, cmax = float(finite.min()), float(finite.max())
-                            explicit = _explicit_pair(
-                                st.session_state.get("global_fixation_color_range")
-                            )
-                            fractional = any(
-                                v % 1 for v in (cmin, cmax, *(explicit or ()))
-                            )
-                            range_help = (
-                                "The values at the two ends of the color scale."
-                            )
-                            _render_color_range(
-                                form.sub("Range", range_help),
-                                "Fixation color range",
-                                "global_fixation_color_range",
-                                cmin,
-                                cmax if cmax > cmin else cmin + 1.0,
-                                step=0.01 if fractional else 1.0,
-                                slider_format="%.3g" if fractional else "%d",
-                                number_format="%.6g" if fractional else "%d",
-                                disabled=metric_disabled,
-                                reason=metric_reason,
-                                help=range_help,
-                            )
-                    if color_by == UNIFORM_COLOR_FIELD:
-                        bar_idle = f"{ICONS['warning']} No color bar: the markers are one color."
-                    elif not numeric_color:
-                        bar_idle = (
-                            f"{ICONS['warning']} No color bar for **Text line** or a categorical "
-                            f"color. Its legend is in {ICONS['figure']} **Figure** "
-                            f"→ **Legends** → **{LEGEND_KIND_LABELS['colors']}**."
-                        )
-                    else:
-                        bar_idle = ""
-                    _render_colorbar_rows(
-                        "fixation",
-                        disabled=metric_disabled or bool(bar_idle),
-                        reason=metric_reason or bar_idle,
-                    )
-            if _details_drawn(fix_grp, fix_position):
-                with fix_position:
-                    static_disabled, static_reason = _mode_gate(mode, **_static_only)
-                    snap_disabled = static_disabled or chart_axes or not primary_words
-                    snap_reason = screen_help if chart_axes else static_reason
-                    snapped, _ = form.check(
-                        "Snap",
-                        _gated_help(
-                            "Move each fixation up or down onto its text line, keeping its "
-                            "x. It goes to its word's line, or else the nearest line.",
-                            snap_reason,
-                        ),
-                        label="To line",
-                        split=(0.4, 0.6),
-                        key="global_fixation_snap_to_line",
-                        editor=ModelMenu(),
-                        disabled=snap_disabled,
-                    )
-                    position_help = _gated_help(
-                        "Where on its line a snapped fixation sits, in line heights: 0 is "
-                        "the middle, −0.5 the top edge, 0.5 the bottom edge.",
-                        snap_reason,
-                    )
-                    _numeric_slider(
-                        form.sub("Position", position_help),
-                        "Snap position",
-                        key="global_fixation_snap_position",
-                        min_value=SNAP_POSITION_BOUNDS[0],
-                        max_value=SNAP_POSITION_BOUNDS[1],
-                        step=0.05,
-                        slider_format="%.2f",
-                        disabled=snap_disabled or not snapped,
-                        help=position_help,
-                    )
-                    # Not fully integrated, so hidden unless SCANPATH_EXPERIMENTAL
-                    # is set. The keys keep their defaults ("Off"), so nothing downstream
-                    # needs a second gate to render correctly.
-                    if drift_correction_enabled():
-                        align_algo = form.field(
-                            "selectbox",
-                            "Drift correction",
-                            options=ALIGN_OPTIONS,
-                            format_func=align_method_label,
-                            key="global_drift_correction",
-                            editor=ModelMenu(),
-                            help="Move each fixation vertically onto the text line an "
-                            "algorithm assigns it to (Carr et al., 2021). Off keeps the "
-                            "recorded positions. Compare the algorithms in "
-                            f"{ICONS['line_assignment']} Line assignment.",
-                        )
-                        if align_algo != "Off":
-                            form.field(
-                                "checkbox",
-                                "Show drift connectors",
-                                key="global_drift_connectors",
-                                editor=ModelMenu(),
-                                disabled=static_disabled
-                                or chart_axes
-                                or not primary_words
-                                or st.session_state.get(
-                                    "global_drift_correction", "Off"
-                                )
-                                == "Off",
-                                help=_gated_help(
-                                    "A faint line from each fixation's recorded position to "
-                                    "its corrected one.",
-                                    static_reason,
-                                ),
-                            )
-
-    with (
-        _rail_subsection(
-            filter_fix_slot,
-            f"{ICONS['fixations']} Fixations{_fixation_filter_badge()}",
-            first=True,
-        ),
-        _popover_rows("filter_fix"),
-    ):
-        line_visible = show_saccades and (not chart_axes or primary_markers)
-        show_markers = show_fix and primary_markers
-        window_active = (
-            show_markers
-            or line_visible
-            or (not chart_axes and not mode.animates and show_heatmap)
-        )
-        with _layer_off(
-            "Fixation index range",
-            off=not window_active or not has_fixations,
-            reason="Show a layer that uses fixations to adjust the index range.",
-        ):
-            windowed = _render_fix_range_slider(fix_range_fixations)
-        _mark_active_plot_filters(filter_status, windowed)
-        _render_fixation_cleaning(
-            disabled=not has_fixations
-            or not (show_markers or ((mode.animates or sequence) and line_visible)),
-            available=_available_fixation_rules(primary_fix, has_words=primary_words),
-            comparing=mode.compares,
-            show_markers=show_markers,
-            secondary_available=_available_fixation_rules(b_fix, has_words=b_has_words)
-            if show_fix and secondary_markers
-            else None,
-        )
-
-    # --- Saccades ---------------------------------------------------------
-    # Each scanpath can use its own colour, width, and dash in Compare.
-    with (
-        sac_grp,
-        _layer_off(
-            f"{ICONS['saccades']} Saccades",
-            off=not show_saccades
-            or not has_fixations
-            or (chart_axes and not has_markers),
-            reason=no_fixations_note
-            or (fix_axis_help if chart_axes and not has_markers else None),
-        ),
-        _popover_rows("sac") as form,
-    ):
-        primary = st.container()
-        sac_line = detail_section(
-            "Line and arrow appearance", key="plot_detail_sac_line", track=True
-        )
-        if _menu_drawn(sac_grp):
-            with primary:
-                # Uniform colour, the two-way forward-vs-regression
-                # split, or the full reading-class breakdown. Reading-class colouring
-                # is a `make_scanpath_figure` feature — the animation draws one
-                # uniform saccade colour and the comparison overlay one colour per
-                # scanpath — so the mode picker greys out in both.
-                class_disabled, class_reason = _mode_gate(mode, **_static_only)
-                if sequence:
-                    class_disabled, class_reason = (
-                        True,
-                        "Saccade classes and arcs use screen coordinates.",
-                    )
-                if recorded_saccades:
-                    # Honoured by the static figure and Compare, not the replay.
-                    source_disabled, source_reason = _mode_gate(
-                        mode, in_animation=False
-                    )
-                    if sequence:
-                        source_disabled, source_reason = class_disabled, class_reason
-                    _render_saccade_source(
-                        form, disabled=source_disabled, reason=source_reason
-                    )
-                # The single uniform colour, style and width: honoured by the static
-                # figure and the animation; Compare paints each scanpath in its own
-                # colour and style instead (see `_render_compare_saccade_styles`).
-                _dis, _reason = _mode_gate(mode, **_no_compare)
-                mode_text = _gated_help(
-                    "One color: all saccades alike. Forward / regression: two colors. By type: "
-                    "forward, skip, refixation, return sweep and regression.",
-                    class_reason,
-                )
-                mode_disabled, mode_help = form.grey(class_disabled, mode_text)
-                # In Compare this group *is* scanpath A's, as the Fixations popover's
-                # *Marker* group is: its colour, style and width rows write A's
-                # `cmp0_*` keys, and scanpath B's group follows the shared Shape row.
-                mode_col, swatch_col = _split(
-                    (
-                        form.heading(
-                            _COMPARE_SCANPATHS[0][1],
-                            _COMPARE_SCANPATH_HELP[0] + " Color, style and width are "
-                            "set per scanpath; opacity, shape and direction arrows "
-                            "are shared.",
-                        ).sub("Color", mode_text)
-                        if mode.compares
-                        else form.sub(
-                            "Color",
-                            mode_text,
-                            section="Line",
-                            section_help="The line connects visible fixations in "
-                            "reading order."
-                            if sequence
-                            else "How saccades are drawn.",
-                        )
-                    ),
-                    0.6,
-                    0.4,
-                )
-                color_mode = edit_model(
-                    mode_col.selectbox,
-                    "Saccade color",
-                    options=SACCADE_COLOR_MODES,
-                    key="global_saccade_color_mode",
-                    disabled=mode_disabled,
-                    help=mode_help,
-                    label_visibility="collapsed",
-                )
-                # In Animate / Compare the class breakdown never draws, so the slot
-                # keeps the uniform swatch rather than showing five dead class ones.
-                if mode.compares:
-                    _compare_saccade_color_picker(swatch_col, 0)
-                elif color_mode == "One color" or class_disabled:
-                    swatch_disabled, swatch_help = form.grey(
-                        _dis,
-                        _gated_help(
-                            "Color of the saccade lines and direction arrows.", _reason
-                        ),
-                    )
-                    edit_model(
-                        swatch_col.color_picker,
-                        "Line color",
-                        key="global_saccade_color",
-                        disabled=swatch_disabled,
-                        help=swatch_help,
-                        label_visibility="collapsed",
-                    )
-                else:
-                    # The two-way mode reuses the same class colours, so only
-                    # the pickers it actually draws with, three to a row.
-                    classes = (
-                        list(SACCADE_DIRECTION_CLASSES)
-                        if color_mode == "Forward / regression"
-                        else list(SACCADE_CLASS_EDITABLE)
-                    )
-                    classes_help = (
-                        "Saccades grouped by where they land relative to the fixation they "
-                        "leave."
-                        if color_mode == "By type"
-                        else "Skips, refixations and return sweeps count as forward; "
-                        "saccades that start or land off the text are *Off the text*."
-                    )
-                    swatch_disabled, _ = form.grey(False, None)
-                    for start in range(0, len(classes), 3):
-                        row = form.sub("Types" if start == 0 else None, classes_help)
-                        for col, cls_name in zip(
-                            row.columns(3, gap=LABEL_GAP), classes[start : start + 3]
-                        ):
-                            edit_model(
-                                col.color_picker,
-                                SACCADE_CLASS_LABELS[cls_name],
-                                key=f"global_saccade_color_{cls_name}",
-                                disabled=swatch_disabled,
-                            )
-                if mode.compares:
-                    _compare_saccade_line_rows(0)
-                else:
-                    width_help = _gated_help(
-                        "Thickness of the saccade lines. Default 2.", _reason
-                    )
-                    _numeric_slider(
-                        form.sub("Width", width_help),
-                        "Saccade line width",
-                        key="global_saccade_width",
-                        min_value=SACCADE_WIDTH_BOUNDS[0],
-                        max_value=SACCADE_WIDTH_BOUNDS[1],
-                        step=0.5,
-                        slider_format="%.1f px",
-                        number_format="%.1f",
-                        disabled=_dis,
-                        help=width_help,
-                    )
-                if mode.compares:
-                    _render_compare_saccade_styles()
-                # `make_scanpath_animation` has an arrow layer of its own (each
-                # arrowhead un-masks with the saccade it belongs to), so direction
-                # arrows reach all three builders.
-                arrows_on, _ = form.check(
-                    "Direction arrows",
-                    screen_help
-                    if sequence
-                    else "An arrowhead on each saccade, pointing in the gaze direction.",
-                    key="global_show_saccade_arrows",
-                    editor=ModelMenu(),
-                    disabled=sequence,
-                )
-
-            if _details_drawn(sac_grp, sac_line):
-                with sac_line:
-                    if not mode.compares:
-                        if (
-                            st.session_state.get("global_saccade_style")
-                            not in SACCADE_DASH_OPTIONS
-                        ):
-                            st.session_state["global_saccade_style"] = "Solid"
-                        style_text = _gated_help(
-                            "Stroke style for the line connecting fixations.", _reason
-                        )
-                        style_disabled, style_help = form.grey(_dis, style_text)
-                        edit_model(
-                            form.sub("Style", style_text).selectbox,
-                            "Saccade line style",
-                            options=list(SACCADE_DASH_OPTIONS.keys()),
-                            format_func=_SACCADE_DASH_LABELS.__getitem__,
-                            key="global_saccade_style",
-                            disabled=style_disabled,
-                            help=style_help,
-                            label_visibility="collapsed",
-                        )
-                    # One opacity for the lines and their arrows, on every figure —
-                    # in Compare and the co-animation both scanpaths share it, as they
-                    # share Shape below (their own colour, style and width tell them apart).
-                    opacity_text = (
-                        "Opacity of the saccade lines and direction arrows; lower it to bring "
-                        "the fixations forward."
-                        + (" Shared by both scanpaths." if mode.compares else "")
-                    )
-                    _numeric_slider(
-                        form.sub("Opacity", opacity_text),
-                        "Saccade opacity",
-                        key=GLOBAL_SACCADE_OPACITY,
-                        min_value=field_bounds("saccade_opacity")[0],
-                        max_value=field_bounds("saccade_opacity")[1],
-                        step=0.05,
-                        slider_format="%.2f",
-                        help=opacity_text,
-                    )
-                    # "Linear reading" schematic — arched saccades. Its paired
-                    # control, Snap to line, is under Fixations because it moves
-                    # fixations. Arcs are a `make_scanpath_figure` feature.
-                    shape_text = _gated_help(
-                        "Straight lines, or upward **arcs** over the text. Arcs pair "
-                        f"well with {ICONS['fixations']} Fixations → **Position on the text** → **Snap** → "
-                        "**To line**.",
-                        class_reason,
-                    )
-                    shape_disabled, shape_help = form.grey(class_disabled, shape_text)
-                    edit_model(
-                        form.sub("Shape", shape_text).segmented_control,
-                        "Line shape",
-                        options=choice("saccade_render_mode").values,
-                        format_func={
-                            "Straight": "─ Straight",
-                            "Arc": "⌒ Arc",
-                        }.__getitem__,
-                        key="global_saccade_render_mode",
-                        disabled=shape_disabled,
-                        help=shape_help,
-                        label_visibility="collapsed",
-                    )
-                    # The arrowheads' size.
-                    arrow_help = (
-                        "The arrowheads' size, in px. Default 12."
-                        if arrows_on
-                        else f"{ICONS['warning']} Used only with **Direction arrows** on."
-                    )
-                    _numeric_slider(
-                        form.sub("Arrow size", arrow_help),
-                        "Arrowhead size",
-                        key="global_saccade_arrow_size",
-                        min_value=SACCADE_ARROW_SIZE_BOUNDS[0],
-                        max_value=SACCADE_ARROW_SIZE_BOUNDS[1],
-                        step=1.0,
-                        slider_format="%.0f",
-                        disabled=sequence or not arrows_on,
-                        help=arrow_help,
-                    )
-
-    # The saccade *filter* block, the counterpart to the fixation one above —
-    # which reading classes are drawn at all, as opposed to what colour they are
-    # drawn in. "Show only the regressions" is the figure a reading paper asks
-    # for. The static and comparison builders honour it (Compare per scanpath);
-    # the animation has no classification to filter on, so the picker greys out
-    # there rather than silently dropping the filter (see `RENDER_PATHS.md`).
-    _cls_dis, _cls_reason = _mode_gate(mode, in_animation=False)
-    with (
-        _rail_subsection(
-            filter_sac_slot,
-            f"{ICONS['saccades']} Saccades{_saccade_filter_badge()}",
-            note=_cls_reason,
-        ),
-        _layer_off(
-            f"{ICONS['saccades']} Saccades",
-            off=chart_axes or not show_saccades or not has_fixations,
-            reason=(
-                "Saccade styles apply to screen X and Y."
-                if chart_axes
-                else no_fixations_note or None
-            ),
-            caption=has_fixations,
-        ),
-        _popover_rows("filter_sac") as form,
-    ):
-        form.field(
-            "multiselect",
-            "Show saccade types",
-            display="Types",
-            **_saccade_picker("global_saccade_classes"),
-            editor=ModelMenu(),
-            disabled=_cls_dis,
-            help=_gated_help(
-                "Draw only saccades of these types (*Off the text*: starts or lands "
-                "outside every word box). Empty draws all.",
-                _cls_reason,
-            ),
-        )
-
-    # --- Stimulus ---------------------------------------------------------
-    # Preserve the stimulus preferences while the selected view hides that layer.
-    show_labels = bool(st.session_state.get("global_show_word_labels", True))
-    stim_text_slot = None
-    with (
-        stim_grp,
-        _layer_off(
-            "Stimulus",
-            off=chart_axes or not show_stimulus,
-            reason=screen_help if chart_axes else None,
-        ),
-        _popover_rows("stim") as form,
-    ):
-        primary = st.container()
-        stim_text = detail_section(
-            "Text appearance", key="plot_detail_stim_text", track=True
-        )
-        stim_highlight = detail_section(
-            "Word highlights", key="plot_detail_stim_highlight", track=True
-        )
-        stim_image = detail_section("Stimulus image", key="plot_detail_stim_image")
-        if _menu_drawn(stim_grp):
-            with primary:
-                show_labels, text_rest = form.check(
-                    "Text",
-                    "Draw the words at their recorded positions. Text appearance starts "
-                    "with the font and size from the dataset’s recording setup.",
-                    key="global_show_word_labels",
-                    disabled=not has_words,
-                    editor=ModelMenu(),
-                )
-                edit_model(
-                    text_rest.checkbox,
-                    "Redact",
-                    key="global_redact_text",
-                    disabled=not has_words,
-                    help=(
-                        "Replace each word with a rounded block and hide its text in tooltips. "
-                        "Other selected tooltip columns and the stimulus image can still carry text."
-                    ),
-                )
-
-            if _details_drawn(stim_grp, stim_text):
-                with stim_text:
-                    stim_text_slot = st.container(key="rail_rows_stim_text")
-            if _details_drawn(stim_grp, stim_highlight):
-                with stim_highlight:
-                    # "Highlight a span": the canonical value lives in
-                    # `global_critical_span_style` (the chosen style or "None"),
-                    # which is what deep links / Share / restore carry. The on/off and
-                    # the style are shadows of it (`shadow_widget_key`): Undo, a design
-                    # or a settings file changes it without them, and under fixed keys
-                    # a closed menu would send back the switch and style it last
-                    # showed, and their callbacks would write that old style back.
-                    canonical = st.session_state.get(
-                        "global_critical_span_style", "None"
-                    )
-                    if canonical in _SPAN_STYLES:
-                        st.session_state[_SPAN_STYLE_SHOWN_KEY] = canonical
-                    span_style = st.session_state.get(
-                        _SPAN_STYLE_SHOWN_KEY, _SPAN_STYLES[0]
-                    )
-                    on_key = shadow_widget_key(
-                        "highlight_span_on", canonical != "None", seed=False
-                    )
-                    mode_key = shadow_widget_key(
-                        "highlight_span_mode", span_style, seed=False
-                    )
-
-                    def _on_span_toggle():
-                        if on_key not in st.session_state:
-                            return  # the menu was not drawn: no change to apply
-                        st.session_state["global_critical_span_style"] = (
-                            span_style if st.session_state[on_key] else "None"
-                        )
-
-                    def _on_span_mode():
-                        if mode_key not in st.session_state:
-                            return
-                        chosen = st.session_state[mode_key]
-                        st.session_state[_SPAN_STYLE_SHOWN_KEY] = chosen
-                        st.session_state["global_critical_span_style"] = chosen
-
-                    span_on, span_rest = form.check(
-                        "Highlight words",
-                        "Mark the words where the chosen true/false column is true "
-                        "(e.g. a target span).",
-                        key=on_key,
-                        value=canonical != "None",
-                        disabled=not has_words or not highlight_options,
-                        on_change=_on_span_toggle,
-                    )
-                    span_off_disabled, _ = form.grey(
-                        not span_on or not has_words or not highlight_options, None
-                    )
-                    if highlight_options:
-                        highlight_labels = cn.active(
-                            st.session_state, "words"
-                        ).option_labels(highlight_options)
-                        # Nothing is seeded outside the demo, and an unseeded
-                        # selectbox would otherwise pick its first option itself.
-                        unseeded: dict[str, Any] = (
-                            {}
-                            if "global_highlight_column" in st.session_state
-                            else {"index": None}
-                        )
-                        edit_model(
-                            span_rest.selectbox,
-                            "Highlight words by",
-                            options=highlight_options,
-                            format_func=highlight_labels.__getitem__,
-                            key="global_highlight_column",
-                            vocabulary=tuple(highlight_labels.items()),
-                            disabled=span_off_disabled,
-                            label_visibility="collapsed",
-                            placeholder="Choose a column",
-                            **unseeded,
-                        )
-                    style_help = (
-                        "**Mark text** colors the span's words (needs **Text** on). "
-                        "**Mark border** outlines the span. **Underline** draws a line beneath each marked word in its text color (needs **Text** on)."
-                    )
-                    mode_col, span_color_col = _split(
-                        form.sub("Style", style_help), 0.75, 0.25
-                    )
-                    span_mode = mode_col.radio(
-                        "Style",
-                        options=list(_SPAN_STYLES),
-                        index=_SPAN_STYLES.index(span_style),
-                        horizontal=True,
-                        key=mode_key,
-                        on_change=_on_span_mode,
-                        disabled=span_off_disabled,
-                        label_visibility="collapsed",
-                    )
-                    critical_span_style = span_mode if span_on else "None"
-                    st.session_state["global_critical_span_style"] = critical_span_style
-                    if span_mode == "Mark border":
-                        edit_model(
-                            span_color_col.color_picker,
-                            "Border color",
-                            key="global_span_border_color",
-                            disabled=span_off_disabled,
-                            help=_gated_help(
-                                "Color of the span outline (used with **Mark border**).",
-                                "",
-                            ),
-                            label_visibility="collapsed",
-                        )
-                    elif span_mode == "Mark text":
-                        edit_model(
-                            span_color_col.color_picker,
-                            "Highlighted text color",
-                            key="global_highlight_text_color",
-                            disabled=span_off_disabled or not show_labels,
-                            label_visibility="collapsed",
-                        )
-        with stim_image:
-            uploaded_img = st.session_state.get("global_stimulus_image_upload")
-            upload_uri = _uploaded_image_data_uri(uploaded_img)
-            st.session_state["_stimulus_image_upload_uri"] = upload_uri
-            can_show_image = has_stimulus_image or upload_uri is not None
-            toggle_slot = st.container()
-            if _menu_drawn(stim_grp):
-                with toggle_slot:
-                    # `background_image*` are parameters of all three builders — the
-                    # comparison figure places one `layout.image` per panel in the split
-                    # layouts — so the whole image group is live in every mode.
-                    form.check(
-                        "Image",
-                        "The stimulus page behind the scanpath: the dataset's image, "
-                        "or one you upload."
-                        + (
-                            ""
-                            if can_show_image
-                            else " Upload one below to switch it on."
-                        ),
-                        key="global_show_stimulus_image",
-                        editor=ModelMenu(),
-                        disabled=not can_show_image,
-                    )
-            # An uploader cannot restore its selected file after Streamlit
-            # unmounts it. Keep a populated uploader mounted until removal.
-            if _menu_drawn(stim_grp) or uploaded_img is not None:
-                form.sub(
-                    "File",
-                    "Upload a screenshot of the reading screen. It replaces "
-                    "the dataset's image and is stretched to fill the monitor; use "
-                    "Offset and Scale to align it. Not included in Share links.",
-                ).file_uploader(
-                    "Upload a stimulus image",
-                    type=["png", "jpg", "jpeg", "gif", "webp"],
-                    key="global_stimulus_image_upload",
-                    disabled=chart_axes or not show_stimulus,
-                    max_upload_size=upload_limit_mb(),
-                    label_visibility="collapsed",
-                )
-            # The placement rows need an image to place: with none loaded they
-            # could never come alive, so they wait for one rather than sit greyed.
-            # Loaded but switched off, they grey.
-            if _menu_drawn(stim_grp) and can_show_image:
-                image_idle = (
-                    chart_axes
-                    or not show_stimulus
-                    or not st.session_state.get("global_show_stimulus_image")
-                )
-                opacity_help = "Image opacity."
-                _numeric_slider(
-                    form.sub("Opacity", opacity_help),
-                    "Image opacity",
-                    key="global_background_image_opacity",
-                    min_value=0.1,
-                    max_value=1.0,
-                    step=0.05,
-                    number_format="%.2f",
-                    disabled=image_idle,
-                    help=opacity_help,
-                )
-                # Manual alignment. When the data's coordinates don't match the
-                # image exactly, nudge it (X/Y px) and scale it to line it up with the
-                # word boxes and fixations. Dataset and uploaded images alike.
-                offset = form.sub(
-                    "Offset",
-                    "Shift the image right (X) and down (Y), in px, to "
-                    "align it with the text.",
-                )
-                x_cap, x_col, y_cap, y_col = _split(offset, 0.1, 0.4, 0.1, 0.4)
-                row_label(x_cap, "X", muted=True)
-                edit_model(
-                    x_col.number_input,
-                    "Image X offset (px)",
-                    min_value=STIMULUS_IMAGE_OFFSET_BOUNDS[0],
-                    max_value=STIMULUS_IMAGE_OFFSET_BOUNDS[1],
-                    step=5.0,
-                    key="global_stimulus_image_offset_x",
-                    disabled=image_idle,
-                    label_visibility="collapsed",
-                )
-                row_label(y_cap, "Y", muted=True)
-                edit_model(
-                    y_col.number_input,
-                    "Image Y offset (px)",
-                    min_value=STIMULUS_IMAGE_OFFSET_BOUNDS[0],
-                    max_value=STIMULUS_IMAGE_OFFSET_BOUNDS[1],
-                    step=5.0,
-                    key="global_stimulus_image_offset_y",
-                    disabled=image_idle,
-                    label_visibility="collapsed",
-                )
-                scale_help = "Scale the image so its text matches the word boxes (1 = no scaling)."
-                _numeric_slider(
-                    form.sub("Scale", scale_help),
-                    "Image scale",
-                    key="global_stimulus_image_scale",
-                    min_value=0.25,
-                    max_value=3.0,
-                    step=0.05,
-                    number_format="%.2f",
-                    disabled=image_idle,
-                    help=scale_help,
-                )
-
-    # --- Heatmap ----------------------------------------------------------
-    # Compare shares a numeric range. Overlay splits each box into A/B halves,
-    # while side-by-side and stacked layouts tint each reading's full boxes.
-    with (
-        heatmap_grp,
-        _layer_off(
-            f"{ICONS['heatmap']} Heatmap",
-            off=chart_axes or not show_heatmap or heat_nothing,
-            reason=screen_help
-            if chart_axes
-            else heat_nothing_note
-            if heat_nothing
-            else None,
-        ),
-        _popover_rows("heatmap") as form,
-    ):
-        primary = st.container()
-        heat_scale = detail_section(
-            "Smoothing and scale", key="plot_detail_heat_scale", track=True
-        )
-        heat_bar = detail_section("Color bar", key="plot_detail_heat_bar", track=True)
-        if _menu_drawn(heatmap_grp):
-            with primary:
-                # Fixations without durations have no dwell to add: the
-                # figure counts them, and the menu says so instead of offering
-                # a choice it would ignore.
-                untimed = has_fixations and not _compared_have_durations(
-                    fix_range_fixations
-                    if fix_range_fixations is not None
-                    else trial_fixations,
-                    compare_meta if mode.compares else None,
-                )
-                metric_text = _gated_help(
-                    "These fixations have no durations, so the heatmap counts them."
-                    if untimed
-                    else "Dwell time adds fixation durations. Fixation count gives each fixation equal weight.",
-                    heat_reason,
-                )
-                metric_disabled_h, metric_help = form.grey(heat_disabled, metric_text)
-                (metric_col,) = form.row("Measure", metric_text)
-                metric_labels = _rail_names().option_labels(
-                    ["duration_ms", "counts"], {"counts": "Fixation count"}, roles=True
-                )
-                heatmap_metric = edit_model(
-                    metric_col.selectbox,
-                    "Metric",
-                    options=["duration_ms", "counts"],
-                    format_func=metric_labels.__getitem__,
-                    key="global_heatmap_metric",
-                    # A pinned range is in the old metric's units: back to auto.
-                    on_change=partial(forget_color_range, "global_heatmap_range"),
-                    disabled=metric_disabled_h or untimed,
-                    help=metric_help,
-                    label_visibility="collapsed",
-                )
-                if not mode.compares:
-                    scale_text = _gated_help(
-                        "Color scale for the heatmap.", heat_reason
-                    )
-                    _, scale_help = form.grey(heat_disabled, scale_text)
-                    _colorscale_picker(
-                        form.row("Colors", scale_text)[0],
-                        "Colors",
-                        "global_heatmap_colorscale",
-                        disabled=metric_disabled_h,
-                        help_text=scale_help,
-                    )
-
-                if mode.compares:
-                    # The per-scanpath groups, after the rows both share.
-                    for idx, _ in shown_compare_scanpaths():
-                        _compare_heatmap_colorscale_row(
-                            idx, disabled=heat_disabled, reason=heat_reason
-                        )
-                # A selectbox rather than a radio: long options do not fit one line
-                # beside a title, and a wrapped radio reads as two settings.
-                has_positions = charts.drawable_fixations(("x", "y"), primary_fix)
-                style_text = _gated_help(
-                    "Word boxes: color each word box by its fixations. Smoothed: "
-                    "the fixations blurred with a Gaussian (see Blur), scaled to the "
-                    "figure's peak. Compare always uses word boxes.",
-                    "Comparison heatmaps use split word boxes."
-                    if mode.compares
-                    else heat_reason,
-                )
-                style_disabled, style_help = form.grey(
-                    heat_disabled or mode.compares or not has_positions, style_text
-                )
-                heat_style = edit_model(
-                    form.row("Draw as", style_text)[0].selectbox,
-                    "Style",
-                    options=choice("heatmap_style").values,
-                    key=(
-                        "_effective_word_box_heatmap"
-                        if (mode.compares or not has_positions)
-                        and st.session_state.get("global_heatmap_style") == "Smoothed"
-                        else "global_heatmap_style"
-                    ),
-                    disabled=style_disabled,
-                    help=style_help,
-                    label_visibility="collapsed",
-                )
-
-                # One opacity for the heatmap; Auto keeps each style's own.
-                opacity_help = _gated_help(
-                    "Heatmap opacity. Auto: 0.5 for Word boxes (0.35 for a trial with "
-                    "no word boxes) and 0.45 for Smoothed. Untick to set one value "
-                    "for both styles."
-                    + (" Shared by both scanpaths." if mode.compares else ""),
-                    heat_reason,
-                )
-                auto_col, opacity_col = _split(
-                    form.row("Opacity", opacity_help)[0], 0.4, 0.6
-                )
-                auto_opacity = edit_model(
-                    auto_col.checkbox,
-                    "Auto",
-                    key="global_heatmap_opacity_auto",
-                    disabled=form.grey(heat_disabled, None)[0],
-                    help=opacity_help,
-                )
-                edit_model(
-                    opacity_col.number_input,
-                    "Heatmap opacity",
-                    min_value=HEATMAP_OPACITY_BOUNDS[0],
-                    max_value=HEATMAP_OPACITY_BOUNDS[1],
-                    step=0.05,
-                    format="%.2f",
-                    key="global_heatmap_opacity",
-                    disabled=form.grey(heat_disabled or auto_opacity, None)[0],
-                    label_visibility="collapsed",
-                )
-
-            if _details_drawn(heatmap_grp, heat_scale):
-                with heat_scale:
-                    _render_heatmap_blur_row(
-                        trial_fixations,
-                        words,
-                        disabled=heat_disabled
-                        or mode.compares
-                        or not has_positions
-                        or heat_style != "Smoothed",
-                        reason="Comparison heatmaps use split word boxes."
-                        if mode.compares
-                        else heat_reason,
-                    )
-                    norm_text = _gated_help(
-                        "Linear: color follows the value. Log: color follows log(1 + "
-                        "value), so a few high values don't wash out the rest.",
-                        heat_reason,
-                    )
-                    norm_disabled, norm_help = form.grey(heat_disabled, norm_text)
-                    # `required`, so it can never be deselected: an empty segmented
-                    # control would read "nothing" while the figure draws Linear (the
-                    # collector's fallback).
-                    edit_model(
-                        form.sub("Scale", norm_text).segmented_control,
-                        "Scaling",
-                        options=choice("heatmap_norm").values,
-                        required=True,
-                        key="global_heatmap_norm",
-                        disabled=norm_disabled,
-                        help=norm_help,
-                        label_visibility="collapsed",
-                    )
-                    # Bounded by what a word box maps — its summed dwell —
-                    # not by the longest single fixation, which refixations exceed.
-                    # The dwell groupby runs only while the heatmap is shown; switched off,
-                    # the greyed range is drawn from the single-fixation span instead.
-                    counts = heatmap_metric == "counts" or untimed
-                    heat_bounds = (
-                        _heatmap_bounds_for_rail(trial_fixations, words, counts=counts)
-                        if show_heatmap
-                        else _cheap_heatmap_bounds(trial_fixations, counts=counts)
-                    )
-                    if heat_bounds is not None:
-                        # The scale starts at 0 (an empty word), as the figure's auto does.
-                        hmin = 0.0
-                        hmax = float(math.ceil(heat_bounds[1]))
-                        hmax_eff = hmax if hmax > hmin else hmin + 1.0
-                        range_text = (
-                            "Fixations per word" if counts else "Word dwell time (ms)"
-                        ) + (
-                            " at the two ends of the color scale. Auto runs from 0 to the "
-                            "trial's highest value. You can type values beyond the slider's "
-                            "range."
-                        )
-                        # The smoothed styles scale their density to their own
-                        # peak, so a range does nothing there — greyed, and kept for Word
-                        # boxes. Compare always draws word boxes, so it applies again.
-                        self_scaled = (
-                            not mode.compares
-                            and heat_style in SELF_SCALED_HEATMAP_STYLES
-                        )
-                        # Auto (per trial, like the API) until a range is chosen.
-                        _render_color_range(
-                            form.sub("Range", range_text),
-                            "Color range",
-                            "global_heatmap_range",
-                            hmin,
-                            hmax_eff,
-                            disabled=heat_disabled or self_scaled,
-                            reason=heat_reason
-                            or (
-                                f"{ICONS['warning']} **{heat_style}** is scaled to each "
-                                "figure's peak, so the range has no effect."
-                                if self_scaled
-                                else ""
-                            ),
-                            help=range_text,
-                            slider_format="%d" if counts else "%d ms",
-                        )
-
-                    elif (
-                        show_heatmap
-                        and not counts
-                        and trial_fixations is not None
-                        and not trial_fixations.empty
-                    ):
-                        st.caption(
-                            "No positive finite dwell times are available for the heatmap range."
-                        )
-            if _details_drawn(heatmap_grp, heat_bar):
-                with heat_bar:
-                    _render_colorbar_rows(
-                        "heatmap", disabled=heat_disabled, reason=heat_reason
-                    )
-
-    # --- Raw gaze ---------------------------------------------------------
-    with (
-        raw_gaze_grp,
-        _layer_off(
-            f"{ICONS['raw_gaze']} Raw gaze",
-            off=not show_raw_gaze or raw_axis_off,
-            reason=raw_axis_help if raw_axis_off else None,
-        ),
-        _popover_rows("rawgaze") as form,
-    ):
-        primary = st.container()
-        sample_color = (
-            detail_section("Sample color", key="plot_detail_raw_color")
-            if not mode.compares
-            else None
-        )
-        if _menu_drawn(raw_gaze_grp):
-            with primary:
-                size_help = "Diameter of each raw-gaze sample dot, in px."
-                _numeric_slider(
-                    form.row("Dot size", size_help)[0],
-                    "Marker size",
-                    key="global_raw_gaze_marker_size",
-                    min_value=1.0,
-                    max_value=12.0,
-                    step=0.5,
-                    disabled=raw_disabled,
-                    help=size_help,
-                )
-                opacity_help = "Sample opacity; lower it to see dense clusters."
-                _numeric_slider(
-                    form.row("Opacity", opacity_help)[0],
-                    "Opacity",
-                    key="global_raw_gaze_opacity",
-                    min_value=0.1,
-                    max_value=1.0,
-                    step=0.05,
-                    number_format="%.2f",
-                    disabled=raw_disabled,
-                    help=opacity_help,
-                )
-                legend_off, legend_reason = _mode_gate(mode, in_compare=False)
-                form.check(
-                    "Legend",
-                    _gated_help(
-                        "Name the samples in the plot's legend. Compare names "
-                        "each reading's samples with its Legend switch.",
-                        legend_reason,
-                    ),
-                    key="global_show_raw_gaze_legend",
-                    editor=ModelMenu(),
-                    disabled=raw_disabled or legend_off,
-                )
-
-                if sample_color is None:
-                    for idx, _ in shown_compare_scanpaths():
-                        # C's and D's samples load below the rail, so their
-                        # rows are gated on the layer alone.
-                        _compare_raw_gaze_color_row(
-                            idx,
-                            disabled=raw_disabled
-                            or (
-                                idx < 2
-                                and not charts.drawable_raw_samples(
-                                    ("x", "y") if mode.animates else fields,
-                                    (trial_samples, b_samples)[idx],
-                                    (primary_fix, b_fix)[idx],
-                                )
-                            ),
-                        )
-                else:
-                    with sample_color:
-                        st.caption(
-                            "A single reading colors samples by recorded time or, when it has no timestamps, by sample order."
-                        )
-                        color_text = _gated_help(
-                            "The flat color for samples that have neither timestamps nor sample order.",
-                            raw_reason,
-                        )
-                        color_disabled, color_help = form.grey(raw_disabled, color_text)
-                        edit_model(
-                            form.row("Fallback color", color_text)[0].color_picker,
-                            "Color",
-                            key="global_raw_gaze_color",
-                            disabled=color_disabled
-                            or trial_samples is None
-                            or bool(
-                                {"timestamp_ms", "sample_index"}.intersection(
-                                    trial_samples
-                                )
-                            ),
-                            help=color_help,
-                            label_visibility="collapsed",
-                        )
-
-    # --- Word boxes -------------------------------------------------------
-    # A static comparison outlines and fills each reading's boxes in its own colours.
-    with (
-        boxes_grp,
-        _layer_off(
-            f"{ICONS['word_boxes']} Word boxes",
-            off=chart_axes or not show_word_boxes or not has_words,
-            reason=screen_help
-            if chart_axes
-            else None
-            if has_words
-            else f"{ICONS['warning']} This trial has no word boxes to draw.",
-        ),
-        _popover_rows("boxes") as form,
-    ):
-        if _menu_drawn(boxes_grp):
-            color_heading, opacity_heading = form.sub(None).columns(
-                _COLOR_OPACITY_W, gap=LABEL_GAP
-            )
-            row_label(color_heading, "Color", muted=True)
-            row_label(opacity_heading, "Opacity", muted=True)
-            fill_text = (
-                "Keep the opacity low so the text, fixations and image under the "
-                f"boxes stay visible; 0 draws outlines only. {_FILL_PICK_NOTE}"
-            )
-            if mode.compares and not mode.animates:
-                _render_compare_box_groups(
-                    "Defaults to the figure's fill color. " + fill_text
-                )
-            else:
-                line_text = "Color of each word box's outline."
-                line_disabled, line_help = form.grey(False, line_text)
-                color_col, opacity_col = _split(
-                    form.row("Outline", line_text)[0], *_COLOR_OPACITY_W
-                )
-                edit_model(
-                    color_col.color_picker,
-                    "Line color",
-                    key="global_word_box_color",
-                    disabled=line_disabled,
-                    help=line_help,
-                    label_visibility="collapsed",
-                )
-                _box_opacity(
-                    opacity_col,
-                    key="global_word_box_line_opacity",
-                    label="Line opacity",
-                    help=_LINE_OPACITY_HELP,
-                )
-                fill_tip = (
-                    "Fill color of each box, at the opacity beside it. " + fill_text
-                )
-                fill_disabled, fill_help = form.grey(False, fill_tip)
-                color_col, opacity_col = _split(
-                    form.row("Fill", fill_tip)[0], *_COLOR_OPACITY_W
-                )
-                edit_model(
-                    color_col.color_picker,
-                    "Fill color",
-                    key="global_word_box_fill_color",
-                    on_change=_show_picked_fill,
-                    disabled=fill_disabled,
-                    help=fill_help,
-                    label_visibility="collapsed",
-                )
-                _box_opacity(
-                    opacity_col,
-                    key="global_word_box_fill_opacity",
-                    label="Fill opacity",
-                    help=_FILL_OPACITY_HELP,
-                )
+    heat_gate = _heatmap_gate(facts)
+    raw_gate = _raw_gaze_gate(facts)
+    rows = _draw_layer_rows(layers, facts, heat_gate, raw_gate)
+    filter_slots = _draw_filter_menu(layers, facts, slots)
+    _draw_fixations_menu(facts, rows.fix)
+    _draw_fixation_filters(filter_slots.fixations, facts, rows, filter_slots.status)
+    _draw_saccades_menu(facts, rows.sac)
+    _draw_saccade_filters(filter_slots.saccades, facts, shown=rows.sac.shown)
+    show_labels, stim_text_slot = _draw_stimulus_menu(facts, rows.stim)
+    _draw_heatmap_menu(facts, rows.heatmap, heat_gate)
+    _draw_raw_gaze_menu(facts, rows.raw, raw_gate)
+    _draw_word_boxes_menu(facts, rows.boxes)
 
     # The chart fields sit directly on Axes. Each group of figure properties
     # opens a full-width menu over the plot, including on a narrow screen.
@@ -9090,72 +9719,7 @@ def render_plot_controls(
         if chart_axes
         else ""
     )
-
-    with screen_group, _popover_rows("screen"):
-        if chart_axes:
-            st.caption(
-                "To crop the screen or draw a border, choose **Screen X and Y** under **Axes**."
-            )
-        # The box reads "crop", the wire key "fit to monitor" — its inverse. The
-        # box is a shadow re-seeded from the key every run, so links, configs and
-        # presets that set the key move it, and only a click writes the key.
-        crop_key = "_rail_crop_to_data"
-        st.session_state[crop_key] = not st.session_state.get(
-            "global_fit_to_monitor", True
-        )
-
-        def _apply_crop() -> None:
-            if _shadow_key_missing(crop_key):
-                return
-            st.session_state["global_fit_to_monitor"] = not st.session_state[crop_key]
-
-        cropping = st.checkbox(
-            "Crop to data",
-            key=crop_key,
-            on_change=_apply_crop,
-            disabled=chart_axes,
-            help=_gated_help(
-                "Zoom in on the fixations and word boxes. Turn this off to show the whole screen.",
-                chart_reason,
-            ),
-        )
-        frame_shown = edit_model(
-            st.checkbox,
-            "Show plot border",
-            key="global_show_plot_frame",
-            disabled=chart_axes,
-            help=_gated_help("Draw a thin border around the plot area.", chart_reason),
-        )
-        render_plot_background(st)
-        framing_style = detail_section(
-            "Margins and border color", key="plot_detail_frame_style"
-        )
-        automatic_margin = edit_model(
-            framing_style.checkbox,
-            "Set crop margin automatically",
-            key="global_crop_margin_auto",
-            disabled=chart_axes or not cropping,
-            help=_gated_help(
-                "Leave 5% of the reading’s extent around it, with a minimum of 20 pixels.",
-                chart_reason,
-            ),
-        )
-        edit_model(
-            framing_style.number_input,
-            "Crop margin (px)",
-            min_value=CROP_MARGIN_BOUNDS[0],
-            max_value=CROP_MARGIN_BOUNDS[1],
-            step=10.0,
-            key="global_crop_margin",
-            disabled=chart_axes or not cropping or automatic_margin,
-        )
-        edit_model(
-            framing_style.color_picker,
-            "Border color",
-            key="global_plot_frame_color",
-            disabled=chart_axes or not frame_shown,
-        )
-        screen_rows = st.container(key="rail_rows_fig_screen_canvas")
+    screen_rows = _draw_screen_menu(screen_group, facts, chart_reason)
     if canvas_renderer is not None and stim_text_slot is not None:
         # The typography rows are greyed while *Text* is off
         # (`text_disabled`), at the popovers' label width. They belong to
@@ -9165,153 +9729,10 @@ def render_plot_controls(
                 screen_rows,
                 text_host=stim_text_slot,
                 text_disabled=chart_axes
-                or not (show_stimulus and show_labels and has_words),
+                or not (rows.stim.shown and show_labels and facts.has_words),
             )
 
-    with axes:
-        axis_disabled, axis_help = _form().grey(
-            mode.animates,
-            "Animation uses screen coordinates. Choose a static view to edit the axes."
-            if mode.animates
-            else "Choose screen X and Y for the stimulus view, or select two numeric fields.",
-        )
-        presets = {
-            "Screen X and Y": ("x", "y"),
-            "Horizontal position over time": charts.GAZE_OVER_TIME,
-            "Vertical position over time": (charts.ELAPSED, "y"),
-            "Horizontal position by fixation index": ("order_in_trial", "x"),
-            "Vertical position by fixation index": ("order_in_trial", "y"),
-            "Duration by fixation index": ("order_in_trial", "duration_ms"),
-            "Elapsed time by fixation index": ("order_in_trial", charts.ELAPSED),
-            "Fixation index by word number": ("word_id", "order_in_trial"),
-        }
-        # A tracker can timestamp its samples even when it recorded no
-        # fixation onsets. Only the fixation clock supplies elapsed seconds.
-        samples = trial_samples if trial_samples is not None else raw_gaze
-        has_sample_time = charts.drawable_raw_samples(
-            ("timestamp_ms", "timestamp_ms"), samples
-        )
-        clock = "timestamp_ms" if has_sample_time else "sample_index"
-        sample_presets = {}
-        if samples is not None and not samples.empty and clock in samples:
-            along = "over recorded time" if has_sample_time else "by sample number"
-            for field, label in (
-                ("x", "Horizontal gaze position"),
-                ("y", "Vertical gaze position"),
-                ("pupil_area", "Pupil area"),
-                ("pupil_diameter", "Pupil diameter"),
-            ):
-                if field in samples:
-                    sample_presets[f"{label} {along}"] = (clock, field)
-        presets.update(sample_presets)
-
-        reading_fields = {
-            field
-            for field in numeric_fields
-            if field not in charts.CLOCK_FIELDS
-            or has_time
-            or (field == "timestamp_ms" and has_sample_time)
-        }
-        if mode.compares and b_fix is not None:
-            reading_fields.intersection_update(numeric_field_options(b_fix, b_samples))
-            if secondary.get("dataset"):
-                reading_fields.intersection_update(charts.COMPARISON_FIELDS)
-                if any(field not in reading_fields for field in fields):
-                    st.caption(
-                        "These saved axes use dataset-specific fields. Check their units or choose a shared preset."
-                    )
-        available = {
-            name: pair
-            for name, pair in presets.items()
-            if all(field in reading_fields for field in pair)
-        }
-        current = next(
-            (
-                name
-                for name, pair in available.items()
-                if pair == fields and (name not in sample_presets or show_raw_gaze)
-            ),
-            None,
-        )
-        picker_key = "_plot_axis_preset"
-
-        def apply_axis_preset() -> None:
-            choice = st.session_state[picker_key]
-            if choice in available:
-                (
-                    st.session_state["global_x_field"],
-                    st.session_state["global_y_field"],
-                ) = available[choice]
-                if choice in sample_presets:
-                    st.session_state["global_show_raw_gaze"] = True
-
-        # The field pair is the saved setting. Reflect manual edits, links and
-        # Undo in the shortcut picker on the same run.
-        st.session_state[picker_key] = current
-        if axis_disabled:
-            st.caption(axis_help)
-        st.selectbox(
-            "Axis layout",
-            list(available),
-            key=picker_key,
-            placeholder="Custom axes",
-            on_change=apply_axis_preset,
-            disabled=axis_disabled,
-            help=axis_help,
-        )
-        axis_labels = _rail_names().option_labels(numeric_fields, roles=True)
-        axis_labels[charts.ELAPSED] = charts.ELAPSED_LABEL
-        custom_fields = detail_section(
-            "Choose axis fields", key="plot_detail_axis_fields"
-        )
-        for axis, direction in (("x", "Horizontal"), ("y", "Vertical")):
-            field_key = f"global_{axis}_field"
-            axis_options = [
-                field
-                for field in numeric_fields
-                if field in reading_fields or field == st.session_state[field_key]
-            ]
-            edit_model(
-                custom_fields.selectbox,
-                f"{direction} axis ({axis.upper()})",
-                options=axis_options,
-                format_func=axis_labels.__getitem__,
-                key=field_key,
-                vocabulary=tuple((field, axis_labels[field]) for field in axis_options),
-                disabled=axis_disabled,
-                help=axis_help if axis_disabled else None,
-            )
-        reverse_reason = (
-            axis_help
-            if axis_disabled
-            else "The screen view keeps the stimulus as it was shown. Choose a chart under **Axis layout** to reverse an axis."
-        )
-        for axis, direction, usual in (
-            ("x", "horizontal", "Run the axis right to left."),
-            (
-                "y",
-                "vertical",
-                "Flip the axis: what runs bottom to top runs top to bottom, and the other way round.",
-            ),
-        ):
-            edit_model(
-                st.checkbox,
-                f"Reverse {direction} axis",
-                key=f"global_reverse_{axis}_axis",
-                disabled=axis_disabled or not chart_axes,
-                help=_gated_help(
-                    usual,
-                    "" if chart_axes and not axis_disabled else reverse_reason,
-                ),
-            )
-        if chart_axes and current is None:
-            st.caption(
-                f"{md_literal(axis_labels[fields[1]])} by {md_literal(axis_labels[fields[0]])}"
-            )
-        if chart_axes and fields == ("order_in_trial", "order_in_trial"):
-            st.caption(
-                "Both axes show fixation order. Choose Duration or Word ID on one axis to see how it changes over the reading."
-            )
+    _draw_axes_tab(axes, facts, raw_shown=rows.raw.shown)
 
     grid = _plot_menu(
         axes, "Coordinate grid", icon=ICONS["axes"], slug="grid", lazy=True
@@ -9329,20 +9750,21 @@ def render_plot_controls(
         hover,
         trial_fixations=trial_fixations,
         words=words,
-        fixation_off=not (show_fix and has_markers),
-        word_off=chart_axes or not (show_stimulus and show_labels and has_words),
+        fixation_off=not (rows.fix.shown and facts.has_markers),
+        word_off=chart_axes
+        or not (rows.stim.shown and show_labels and facts.has_words),
     )
     _draw_legends_popover(
         legends,
         mode=mode,
         legends_drawn=partial(
             _legends_drawn,
-            show_fix=show_fix and has_markers,
-            show_saccades=show_saccades,
+            show_fix=rows.fix.shown and facts.has_markers,
+            show_saccades=rows.sac.shown,
             mode=mode,
             numeric_fields=numeric_fields,
             chart_axes=chart_axes,
-            raw_available=has_raw_gaze and not raw_axis_off,
+            raw_available=has_raw_gaze and not raw_gate.axis_off,
         ),
     )
 

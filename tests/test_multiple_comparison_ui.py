@@ -391,16 +391,14 @@ def _lookalike_comparisons_app() -> None:
 
     words, fixations = _lookalike_frames()
     tabs.render_multiple_comparison_tab(
-        words[words["participant_id"] == "p0"],
-        fixations[fixations["participant_id"] == "p0"],
-        words,
-        fixations,
-        selected_participant="p0",
-        selected_trial="base",
-        canvas_width=400,
-        canvas_height=200,
-        base_font_size=14,
-        font_family="Arial",
+        tabs.SelectedReading(
+            "p0",
+            "base",
+            words[words["participant_id"] == "p0"],
+            fixations[fixations["participant_id"] == "p0"],
+        ),
+        tabs.ComparisonPool(words, fixations),
+        screen=tabs.PanelScreen(400, 200, 14, "Arial"),
         viz_settings=_viz(),
     )
 
@@ -588,16 +586,14 @@ def _chart_comparisons_app() -> None:
     )
     fixations = pd.concat([fixations, longer], ignore_index=True)
     tabs.render_multiple_comparison_tab(
-        words[words["participant_id"] == "p0"],
-        fixations[fixations["participant_id"] == "p0"],
-        words,
-        fixations,
-        selected_participant="p0",
-        selected_trial="base",
-        canvas_width=400,
-        canvas_height=200,
-        base_font_size=14,
-        font_family="Arial",
+        tabs.SelectedReading(
+            "p0",
+            "base",
+            words[words["participant_id"] == "p0"],
+            fixations[fixations["participant_id"] == "p0"],
+        ),
+        tabs.ComparisonPool(words, fixations),
+        screen=tabs.PanelScreen(400, 200, 14, "Arial"),
         viz_settings={**_viz(), "x_field": "order_in_trial", "y_field": "word_id"},
     )
 
@@ -693,16 +689,14 @@ def _wordless_comparisons_app(axes=("order_in_trial", "word_id"), clock=False) -
             + (fixations["participant_id"] != "p0") * 3_000_000.0
         )
     tabs.render_multiple_comparison_tab(
-        words.iloc[:0],
-        fixations[fixations["participant_id"] == "p0"],
-        words.iloc[:0],
-        fixations,
-        selected_participant="p0",
-        selected_trial="base",
-        canvas_width=400,
-        canvas_height=200,
-        base_font_size=14,
-        font_family="Arial",
+        tabs.SelectedReading(
+            "p0",
+            "base",
+            words.iloc[:0],
+            fixations[fixations["participant_id"] == "p0"],
+        ),
+        tabs.ComparisonPool(words.iloc[:0], fixations),
+        screen=tabs.PanelScreen(400, 200, 14, "Arial"),
         viz_settings={**_viz(), "x_field": axes[0], "y_field": axes[1]},
     )
 
@@ -923,16 +917,14 @@ def _two_texts_app(axes=("x", "y")) -> None:
     fixations.loc[fixations["participant_id"] == "p1 · t1", "condition"] = "d"
     fixations.loc[fixations["participant_id"] == "p9", "text_id"] = "other"
     tabs.render_multiple_comparison_tab(
-        words[words["participant_id"] == "p0"],
-        fixations[fixations["participant_id"] == "p0"],
-        words,
-        fixations,
-        selected_participant="p0",
-        selected_trial="base",
-        canvas_width=400,
-        canvas_height=200,
-        base_font_size=14,
-        font_family="Arial",
+        tabs.SelectedReading(
+            "p0",
+            "base",
+            words[words["participant_id"] == "p0"],
+            fixations[fixations["participant_id"] == "p0"],
+        ),
+        tabs.ComparisonPool(words, fixations),
+        screen=tabs.PanelScreen(400, 200, 14, "Arial"),
         viz_settings={**_viz(), "x_field": axes[0], "y_field": axes[1]},
     )
 
@@ -1097,16 +1089,14 @@ def _pool_app() -> None:
             [words, words[base].assign(participant_id="p9", text_id="other")]
         )
     tabs.render_multiple_comparison_tab(
-        words[words["participant_id"] == "p0"],
-        fixations[fixations["participant_id"] == "p0"],
-        words,
-        fixations,
-        selected_participant="p0",
-        selected_trial="base",
-        canvas_width=400,
-        canvas_height=200,
-        base_font_size=14,
-        font_family="Arial",
+        tabs.SelectedReading(
+            "p0",
+            "base",
+            words[words["participant_id"] == "p0"],
+            fixations[fixations["participant_id"] == "p0"],
+        ),
+        tabs.ComparisonPool(words, fixations),
+        screen=tabs.PanelScreen(400, 200, 14, "Arial"),
         viz_settings=_viz(),
     )
 

@@ -10590,6 +10590,15 @@ def render_single_trial_tab(
         tab_export = by_label[SUBTAB_EXPORT]
         tab_share = by_label[SUBTAB_SHARE]
         tab_more = by_label.get(SUBTAB_MORE)
+    # The screen the Comparisons and Line assignment panels are drawn on.
+    panel_screen = PanelScreen(
+        canvas_width,
+        canvas_height,
+        base_font_size,
+        font_family,
+        line_spacing,
+        scale_text_to_boxes,
+    )
     # Annotations, Stimulus and Comparisons are absent entirely in Essentials mode.
     if tab_annot is not None:
         with tab_annot, st.container(key="tutorial_annotations"):
@@ -10619,21 +10628,16 @@ def render_single_trial_tab(
             # another field can intentionally cross texts.
             with st.container(key="tutorial_comparisons"):
                 render_multiple_comparison_tab(
-                    trial_words,
-                    trial_fixations,
-                    words_filtered,
-                    fixations_filtered,
-                    selected_participant=selected_participant,
-                    selected_trial=selected_trial,
-                    canvas_width=canvas_width,
-                    canvas_height=canvas_height,
-                    base_font_size=base_font_size,
-                    font_family=font_family,
+                    SelectedReading(
+                        selected_participant,
+                        selected_trial,
+                        trial_words,
+                        trial_fixations,
+                        trial_raw_gaze,
+                    ),
+                    ComparisonPool(words_filtered, fixations_filtered, raw_gaze),
+                    screen=panel_screen,
                     viz_settings=viz_settings,
-                    line_spacing=line_spacing,
-                    scale_text_to_boxes=scale_text_to_boxes,
-                    trial_raw_gaze=trial_raw_gaze,
-                    raw_gaze=raw_gaze,
                     color_categories=_dataset_color_categories(
                         viz_settings.get("color_by"), fixations_all
                     ),
@@ -10652,14 +10656,7 @@ def render_single_trial_tab(
             render_alignment_comparison_tab(
                 trial_words,
                 trial_fixations,
-                screen=PanelScreen(
-                    canvas_width,
-                    canvas_height,
-                    base_font_size,
-                    font_family,
-                    line_spacing,
-                    scale_text_to_boxes,
-                ),
+                screen=panel_screen,
                 viz_settings=viz_settings,
             )
 
@@ -16738,62 +16735,49 @@ def _panel_captions(
     )
 
 
-def render_multiple_comparison_tab(
-    trial_words: pd.DataFrame,
-    trial_fixations: pd.DataFrame,
-    words_filtered: pd.DataFrame,
-    fixations_filtered: pd.DataFrame,
-    *,
-    selected_participant: str,
-    selected_trial: str,
-    canvas_width: int,
-    canvas_height: int,
-    base_font_size: int,
-    font_family: str,
-    viz_settings: dict[str, Any],
-    line_spacing: float = DEFAULT_LINE_SPACING,
-    scale_text_to_boxes: bool = True,
-    trial_raw_gaze: pd.DataFrame | None = None,
-    raw_gaze: pd.DataFrame | None = None,
-    color_categories: tuple[str, ...] | None = None,
-) -> None:
-    """Render the **Comparisons** subtab.
+class SelectedReading(NamedTuple):
+    """The reading the Scanpath View shows, which Comparisons matches others to."""
 
-    Shows other trials whose selected comparison-field value matches the main
-    trial. The field decides the set: text id yields other readings of the text,
-    participant id yields that reader's other texts, and so on.
+    participant: str
+    trial: str
+    words: pd.DataFrame
+    fixations: pd.DataFrame
+    #: Its samples, for the chip table's gaze-sample count.
+    raw_gaze: pd.DataFrame | None = None
 
-    ``trial_raw_gaze`` / ``raw_gaze`` are the selected trial's samples and the
-    filtered pool's, for the chip table's gaze-sample count.
-    ``color_categories`` is the dataset's `FigureSettings.color_categories`, so
-    each panel colours a category as the main figure does.
-    """
-    st.caption(
-        "Browse related readings by selecting a field they share with this trial."
-    )
-    # Written again below once a field is chosen, so an early return leaves
-    # Share no field from an earlier reading.
-    st.session_state.pop(MATCH_SHARE_STATE_KEY, None)
-    names = active_all(st.session_state)
-    match_options = _match_options(fixations_filtered, names)
-    _check_match_link(match_options, names)
-    # A reading chart places fixations by their own fields, so only the screen
-    # view needs the trial's word boxes.
-    axes = (viz_settings.get("x_field", "x"), viz_settings.get("y_field", "y"))
-    on_chart = axes != ("x", "y")
-    if trial_fixations.empty:
-        st.info("This trial has no fixations. Pick another trial.")
-        return
-    if trial_words.empty and not on_chart:
-        st.info(
+
+class ComparisonPool(NamedTuple):
+    """The filtered readings Comparisons draws its matches from."""
+
+    words: pd.DataFrame
+    fixations: pd.DataFrame
+    #: Their samples, for the chip table's gaze-sample count.
+    raw_gaze: pd.DataFrame | None = None
+
+
+def _comparison_refusal(reading: SelectedReading, *, on_chart: bool) -> str | None:
+    """Why the selected reading has nothing to match, or None."""
+    if reading.fixations.empty:
+        return "This trial has no fixations. Pick another trial."
+    if reading.words.empty and not on_chart:
+        return (
             "This trial has no word boxes. Pick another trial, or choose chart "
             "axes such as Fixation order by Word ID."
         )
-        return
+    return None
 
-    if not match_options:
-        st.info("No field to match trials on.")
-        return
+
+class _MatchRow(NamedTuple):
+    """The Comparisons subtab's top row, as the user set it."""
+
+    choice: str
+    labels: dict[str, str]
+    overlay_chosen: bool
+    n_cols: int
+
+
+def _render_match_row(match_options: list[str], names: ColumnNames) -> _MatchRow:
+    """The *Match field*, *View* and *Columns* row; publishes the field to Share."""
     match_labels = {
         **names.option_labels(match_options, roles=True),
         **_MATCH_LABELS,
@@ -16860,17 +16844,28 @@ def render_multiple_comparison_tab(
         help=cols_help,
         label_visibility="collapsed",
     )
-    gen_col, differ_col = _resolve_match(choice, fixations_filtered)
+    return _MatchRow(choice, match_labels, overlay_chosen, n_cols)
 
-    # Masks and groups the whole pool, so the matches are kept until the pool,
-    # the selected reading or the Match choice changes.
+
+def _comparison_matches(
+    reading: SelectedReading,
+    pool_fixations: pd.DataFrame,
+    gen_col: str,
+    differ_col: str | None,
+) -> dict[Any, Any]:
+    """The pool's readings that match the selected one on ``gen_col``.
+
+    Masks and groups the whole pool, so the matches are kept until the pool,
+    the selected reading or the Match choice changes.
+    """
+
     def _matches() -> dict[Any, Any]:
         found = _collect_generations(
-            fixations_filtered,
-            trial_fixations,
+            pool_fixations,
+            reading.fixations,
             gen_col,
-            selected_participant,
-            selected_trial,
+            reading.participant,
+            reading.trial,
             differ_col,
         )
         # Each match is named by its own rows, not by the pool it was cut
@@ -16878,20 +16873,387 @@ def render_multiple_comparison_tab(
         vouch_for_frames(found)
         return found
 
-    candidates = frame_cache(
+    return frame_cache(
         "comparison_matches",
         (
-            frame_fingerprint(fixations_filtered),
-            frame_fingerprint(trial_fixations),
+            frame_fingerprint(pool_fixations),
+            frame_fingerprint(reading.fixations),
             gen_col,
-            str(selected_participant),
-            str(selected_trial),
+            str(reading.participant),
+            str(reading.trial),
             differ_col,
         ),
         _matches,
     )
+
+
+@dataclass(frozen=True, eq=False)
+class _ComparisonPanels:
+    """What every Comparisons panel is drawn from."""
+
+    screen: PanelScreen
+    #: The rail's settings, made comparable (`_comparison_panel_settings`).
+    settings: dict[str, Any]
+    #: The pool, whose columns the panels' labels name.
+    pool: ComparisonPool
+    color_categories: tuple[str, ...] | None
+    #: The rail's axes; a panel whose frame lacks either draws screen x / y.
+    axes: tuple[str, str]
+
+    def options(self, fields: tuple[str, str]) -> dict[str, Any]:
+        return {
+            "canvas_width": int(self.screen.canvas_width),
+            "canvas_height": int(self.screen.canvas_height),
+            "base_font_size": int(self.screen.base_font_size),
+            "font_family": self.screen.font_family,
+            "x_field": fields[0],
+            "y_field": fields[1],
+            "column_labels": active_figure_labels(
+                st.session_state,
+                words=self.pool.words.columns,
+                fixations=self.pool.fixations.columns,
+            ),
+            "color_categories": self.color_categories,
+            **self.settings,
+        }
+
+    def figure(
+        self,
+        words: pd.DataFrame,
+        fix: pd.DataFrame,
+        x_range: list[float] | None = None,
+    ) -> go.Figure:
+        # Computed axes (elapsed seconds) count as present when the frame
+        # has what they are computed from.
+        x_field, y_field = (
+            self.axes if chart_axes.drawable_fixations(self.axes, fix) else ("x", "y")
+        )
+        fig = _panel_figure(words, fix, self.options((x_field, y_field)))
+        if x_range is not None and (x_field, y_field) == self.axes:
+            fig.update_xaxes(range=x_range, autorange=False)
+        return fig
+
+
+class _ScoredMatches(NamedTuple):
+    """The matches in the grid's order, and their NLD when they are scored."""
+
+    #: The selected reading's text column, which every scored match shares.
+    text_col: str | None
+    scoring: bool
+    table: pd.DataFrame
+    nld_by_gen: dict[Any, Any]
+    ranked: list[Any]
+
+
+def _score_matches(
+    reading: SelectedReading, candidates: dict[Any, Any]
+) -> _ScoredMatches:
+    """Score the matches against the selected scanpath — at most
+    `_GEN_MAX_SCORE` of them. The NLD annotates each grid panel and orders
+    the grid and the table; the full table is shown beneath the grid.
+
+    With similarity gated off (the experimental flag) nothing is scored,
+    and the grid is in `_reading_order`.
+    """
+    trial_fixations = reading.fixations
+    text_col = next(
+        (
+            column
+            for column in ("unique_text_id", "text_id", "paragraph_id")
+            if column in trial_fixations.columns
+        ),
+        None,
+    )
+    # Scoring (experimental) only, and only the matches it would score:
+    # the check is a Python loop, so walking every match would cost a
+    # rerun seconds on a large corpus.
+    head = (
+        dict(itertools.islice(candidates.items(), _GEN_MAX_SCORE))
+        if similarity_enabled()
+        else {}
+    )
+    scoring = bool(head) and _all_read_the_selected_text(
+        trial_fixations, head.values(), text_col
+    )
+    table = (
+        _scores(
+            _c_similarity_table,
+            trial_fixations,
+            reading.words,
+            head,
+            key="comparison_scores",
+            title="Scoring the matches",
+        )
+        if scoring
+        else pd.DataFrame()
+    )
+    nld_by_gen = (
+        dict(zip(table["Model"], table["NLD"])) if "NLD" in table.columns else {}
+    )
+
+    # Rank by similarity (lowest NLD = most similar; unscored/NaN last).
+    # Every key here is a `(participant_id, trial_id)` reading; the
+    # labels below are only how it is written.
+    if scoring:
+        ranked = sorted(
+            candidates,
+            key=lambda n: (
+                pd.isna(nld_by_gen.get(n)),
+                nld_by_gen.get(n) if pd.notna(nld_by_gen.get(n)) else 0.0,
+            ),
+        )
+    else:
+        ranked = list(candidates)  # already in `_reading_order`
+    return _ScoredMatches(text_col, scoring, table, nld_by_gen, ranked)
+
+
+@dataclass(frozen=True, eq=False)
+class _MatchPage:
+    """The page of matches on screen, beside the selected reading."""
+
+    selected: SelectedReading
+    #: The page's readings, in the grid's order.
+    names: list[Any]
+    candidates: dict[Any, Any]
+    captions: dict[Any, Any]
+    words: dict[Any, pd.DataFrame]
+    nld_by_gen: dict[Any, Any]
+    #: Draw the page on one figure rather than in a grid.
+    overlay: bool
+
+
+def _render_match_chips(page: _MatchPage, pool_raw_gaze: pd.DataFrame | None) -> None:
+    """The chips above the plot, for the selected trial and the page's
+    matches — one row each, so they compare down each column."""
+    chip_fields = st.session_state.get("trial_chip_fields") or []
+    if not chip_fields:
+        return
+    count_samples = "@gaze_sample_count" in chip_fields
+    selected = page.selected
+    _render_matches_chip_table(
+        chip_fields,
+        [
+            (
+                "Selected",
+                ChipReading(
+                    selected.words,
+                    selected.fixations,
+                    selected.participant,
+                    raw_gaze=selected.raw_gaze,
+                ),
+            ),
+            *(
+                (
+                    page.captions[name],
+                    ChipReading(
+                        page.words[name],
+                        page.candidates[name],
+                        name[0],
+                        gaze_samples=(
+                            _match_gaze_samples(pool_raw_gaze, page.candidates[name])
+                            if count_samples
+                            else None
+                        ),
+                    ),
+                )
+                for name in page.names
+            ),
+        ],
+        colors=(
+            [overlay_reading_color(i) for i in range(len(page.names) + 1)]
+            if page.overlay
+            else None
+        ),
+    )
+
+
+def _render_match_grid(
+    panels: _ComparisonPanels, page: _MatchPage, n_cols: int
+) -> None:
+    """The page's matches, one true-scale panel each, ``n_cols`` to a row."""
+    on_chart = panels.axes != ("x", "y")
+    # On chart axes the page's panels share one X range, so a longer
+    # scanpath reads as longer rather than as the same width squeezed. Not
+    # on an absolute clock: readings recorded apart would each fill a sliver.
+    page_x_range = (
+        _shared_chart_range(
+            [page.candidates[name] for name in page.names] + [page.selected.fixations],
+            panels.axes[0],
+        )
+        if on_chart and panels.axes[0] != "timestamp_ms"
+        else None
+    )
+    # Estimate a uniform cell height from the figure aspect + column count so
+    # panels line up and don't leave a tall whitespace band below each. A
+    # chart has no screen, so it takes a fixed landscape aspect.
+    screen = panels.screen
+    aspect = (
+        0.6
+        if on_chart
+        else float(screen.canvas_height) / float(screen.canvas_width or 1)
+    )
+    assumed_col_px = max(360, int(1200 / max(1, n_cols)))
+    cell_h = max(280, int(assumed_col_px * aspect) + 24)
+
+    for start in range(0, 0 if page.overlay else len(page.names), n_cols):
+        row_names = page.names[start : start + n_cols]
+        grid_cols = st.columns(n_cols)
+        for offset, (cell, name) in enumerate(zip(grid_cols, row_names)):
+            with cell:
+                nld = page.nld_by_gen.get(name)
+                trial_label = page.captions[name]
+                if nld is not None and pd.notna(nld):
+                    st.caption(f"**{trial_label}** · NLD {nld:.2f}")
+                else:
+                    st.caption(f"**{trial_label}**")
+                # Key on the absolute panel index (dict order is stable), so two
+                # labels differing only by spaces can't collide on the iframe key.
+                _render_true_scale_chart(
+                    panels.figure(
+                        page.words[name], page.candidates[name], page_x_range
+                    ),
+                    key=f"multi_gen_{start + offset}",
+                    max_height=cell_h,
+                )
+
+
+def _render_convergence_chart(
+    curves: dict[Any, Any], x_title: str, title: str, screen: PanelScreen
+) -> None:
+    fig = make_metric_convergence_figure(
+        curves,
+        x_title=x_title,
+        y_title="NLD",
+        title=title,
+        canvas_width=520,
+        base_font_size=int(screen.base_font_size),
+        font_family=screen.font_family,
+    )
+    st.plotly_chart(  # noqa: TID251 — a chart, no screen coordinates
+        fig,
+        width="stretch",
+        config={**PLOTLY_CONFIG, "responsive": True},
+        alt=_figure_alt(fig, "NLD convergence chart"),
+    )
+
+
+def _render_match_similarity(
+    page: _MatchPage,
+    table: pd.DataFrame,
+    reading_labels: dict[Any, Any],
+    screen: PanelScreen,
+) -> None:
+    """The scored matches' similarity table, and the page's NLD convergence."""
+    st.markdown("#### Similarity")
+    shown = table.assign(Model=[reading_labels[name] for name in table["Model"]])
+    st.dataframe(
+        _style_similarity_table(shown.rename(columns={"Model": "Trial"})),
+        hide_index=True,
+        width="stretch",
+    )
+
+    # Cumulative NLD convergence over the full scanpaths, for the page on
+    # screen: it matches the grid and stays bounded on a high-cardinality
+    # column.
+    st.markdown("#### Convergence")
+    st.caption("Cumulative NLD by fixation and time. Lower is more similar.")
+    conv_gens = {name: page.candidates[name] for name in page.names}
+    by_fixation, by_time = _scores(
+        _c_convergence,
+        page.selected.fixations,
+        page.selected.words,
+        conv_gens,
+        key="comparison_curves",
+        title="Drawing the convergence curves",
+    )
+    fix_curves = {reading_labels[name]: curve for name, curve in by_fixation.items()}
+    time_curves = {reading_labels[name]: curve for name, curve in by_time.items()}
+
+    conv_cols = st.columns(2)
+    with conv_cols[0]:
+        _render_convergence_chart(
+            fix_curves, "Cumulative fixation index", "NLD vs fixation index", screen
+        )
+    with conv_cols[1]:
+        _render_convergence_chart(
+            time_curves, "Elapsed reading time (s)", "NLD vs time", screen
+        )
+
+
+def _render_match_pager(
+    reading: SelectedReading,
+    scored: _ScoredMatches,
+    match: tuple[str, str | None],
+    n_matches: int,
+) -> list[Any]:
+    """The page the pager shows, drawn above the grid with its count line.
+
+    ``match`` is the field the matches share and the one they must differ on.
+    """
+    gen_col, differ_col = match
+    trial_fixations = reading.fixations
+    # One page of matches at a time — each is a figure.
+    return _render_gen_pager(
+        scored.ranked,
+        top=True,
+        match_set=(
+            reading.participant,
+            reading.trial,
+            trial_fixations[SCREEN_ID].iloc[0]
+            if SCREEN_ID in trial_fixations and not trial_fixations.empty
+            else None,
+            gen_col,
+            differ_col,
+        ),
+        note=(
+            f" The first {_GEN_MAX_SCORE} are ranked by NLD; the rest follow."
+            if scored.scoring and n_matches > _GEN_MAX_SCORE
+            else ""
+        ),
+    )
+
+
+def render_multiple_comparison_tab(
+    reading: SelectedReading,
+    pool: ComparisonPool,
+    *,
+    screen: PanelScreen,
+    viz_settings: dict[str, Any],
+    color_categories: tuple[str, ...] | None = None,
+) -> None:
+    """Render the **Comparisons** subtab.
+
+    Shows other trials whose selected comparison-field value matches the main
+    trial. The field decides the set: text id yields other readings of the text,
+    participant id yields that reader's other texts, and so on.
+
+    ``color_categories`` is the dataset's `FigureSettings.color_categories`, so
+    each panel colours a category as the main figure does.
+    """
+    st.caption(
+        "Browse related readings by selecting a field they share with this trial."
+    )
+    # Written again below once a field is chosen, so an early return leaves
+    # Share no field from an earlier reading.
+    st.session_state.pop(MATCH_SHARE_STATE_KEY, None)
+    names = active_all(st.session_state)
+    match_options = _match_options(pool.fixations, names)
+    _check_match_link(match_options, names)
+    # A reading chart places fixations by their own fields, so only the screen
+    # view needs the trial's word boxes.
+    axes = (viz_settings.get("x_field", "x"), viz_settings.get("y_field", "y"))
+    refusal = _comparison_refusal(reading, on_chart=axes != ("x", "y"))
+    if refusal:
+        st.info(refusal)
+        return
+    if not match_options:
+        st.info("No field to match trials on.")
+        return
+    row = _render_match_row(match_options, names)
+    gen_col, differ_col = _resolve_match(row.choice, pool.fixations)
+    candidates = _comparison_matches(reading, pool.fixations, gen_col, differ_col)
     if not candidates:
-        st.info(f"No other trial in the filters matches **{match_labels[choice]}**.")
+        st.info(f"No other trial in the filters matches **{row.labels[row.choice]}**.")
         return
 
     # Reuse the user's viz toggles but force a clean, comparable view: turn off
@@ -16900,305 +17262,74 @@ def render_multiple_comparison_tab(
     # rail's, so a chart of fixation order x word id compares readings as the
     # plot above draws one; a panel whose frame lacks either field falls back
     # to screen x / y.
-    base_settings = _build_figure_settings(viz_settings, False)
-    base_settings["raw_gaze"] = None
-    base_settings["line_spacing"] = line_spacing
-    base_settings["scale_text_to_boxes"] = scale_text_to_boxes
-    panel_settings = _comparison_panel_settings(base_settings)
-
-    def _panel_options(
-        fields: tuple[str, str], settings: dict[str, Any] = panel_settings
-    ):
-        return {
-            "canvas_width": int(canvas_width),
-            "canvas_height": int(canvas_height),
-            "base_font_size": int(base_font_size),
-            "font_family": font_family,
-            "x_field": fields[0],
-            "y_field": fields[1],
-            "column_labels": active_figure_labels(
-                st.session_state,
-                words=words_filtered.columns,
-                fixations=fixations_filtered.columns,
-            ),
-            "color_categories": color_categories,
-            **settings,
-        }
-
-    def _make_fig(
-        words: pd.DataFrame,
-        fix: pd.DataFrame,
-        settings: dict[str, Any],
-        x_range: list[float] | None = None,
-    ):
-        # Computed axes (elapsed seconds) count as present when the frame
-        # has what they are computed from.
-        x_field, y_field = (
-            axes if chart_axes.drawable_fixations(axes, fix) else ("x", "y")
-        )
-        fig = _panel_figure(words, fix, _panel_options((x_field, y_field), settings))
-        if x_range is not None and (x_field, y_field) == axes:
-            fig.update_xaxes(range=x_range, autorange=False)
-        return fig
+    panels = _ComparisonPanels(
+        screen,
+        _comparison_panel_settings(_comparison_base_settings(viz_settings, screen)),
+        pool,
+        color_categories,
+        axes,
+    )
 
     with st.container():
-        # Score the matches against the selected scanpath — at most
-        # `_GEN_MAX_SCORE` of them. The NLD annotates each grid panel and orders
-        # the grid and the table; the full table is shown beneath the grid.
-        #
-        # With similarity gated off (the experimental flag) nothing is scored,
-        # and the grid is in `_reading_order`.
-        text_col = next(
-            (
-                column
-                for column in ("unique_text_id", "text_id", "paragraph_id")
-                if column in trial_fixations.columns
-            ),
-            None,
-        )
-        # Scoring (experimental) only, and only the matches it would score:
-        # the check is a Python loop, so walking every match would cost a
-        # rerun seconds on a large corpus.
-        head = (
-            dict(itertools.islice(candidates.items(), _GEN_MAX_SCORE))
-            if similarity_enabled()
-            else {}
-        )
-        scoring = bool(head) and _all_read_the_selected_text(
-            trial_fixations, head.values(), text_col
-        )
-        table = (
-            _scores(
-                _c_similarity_table,
-                trial_fixations,
-                trial_words,
-                head,
-                key="comparison_scores",
-                title="Scoring the matches",
-            )
-            if scoring
-            else pd.DataFrame()
-        )
-        nld_by_gen = (
-            dict(zip(table["Model"], table["NLD"])) if "NLD" in table.columns else {}
-        )
-
-        # Rank by similarity (lowest NLD = most similar; unscored/NaN last).
-        # Every key here is a `(participant_id, trial_id)` reading; the
-        # labels below are only how it is written.
-        if scoring:
-            ranked = sorted(
-                candidates,
-                key=lambda n: (
-                    pd.isna(nld_by_gen.get(n)),
-                    nld_by_gen.get(n) if pd.notna(nld_by_gen.get(n)) else 0.0,
-                ),
-            )
-        else:
-            ranked = list(candidates)  # already in `_reading_order`
+        scored = _score_matches(reading, candidates)
         reading_labels = _reading_labels(candidates)
 
         st.markdown("#### Matching trials")
-        # One page of matches at a time — each is a figure.
-        grid_names = _render_gen_pager(
-            ranked,
-            top=True,
-            match_set=(
-                selected_participant,
-                selected_trial,
-                trial_fixations[SCREEN_ID].iloc[0]
-                if SCREEN_ID in trial_fixations and not trial_fixations.empty
-                else None,
-                gen_col,
-                differ_col,
-            ),
-            note=(
-                f" The first {_GEN_MAX_SCORE} are ranked by NLD; the rest follow."
-                if scoring and len(candidates) > _GEN_MAX_SCORE
-                else ""
-            ),
+        grid_names = _render_match_pager(
+            reading, scored, (gen_col, differ_col), len(candidates)
         )
         captions = _panel_captions(
-            choice,
+            row.choice,
             {name: candidates[name] for name in grid_names},
-            text_col,
+            scored.text_col,
             reading_labels,
         )
         page_words = {
-            name: _comparison_trial_words(words_filtered, candidates[name])
+            name: _comparison_trial_words(pool.words, candidates[name])
             for name in grid_names
         }
-        refusal = (
+        overlay_refusal = (
             _overlay_refusal(
                 axes,
-                trial_fixations,
+                reading.fixations,
                 [candidates[name] for name in grid_names],
-                text_col,
+                scored.text_col,
             )
-            if overlay_chosen
+            if row.overlay_chosen
             else None
         )
-        if refusal:
-            st.info(refusal)
-        overlay = overlay_chosen and refusal is None
-        # The chips above the plot, for the selected trial and the page's
-        # matches — one row each, so they compare down each column.
-        chip_fields = st.session_state.get("trial_chip_fields") or []
-        if chip_fields:
-            count_samples = "@gaze_sample_count" in chip_fields
-            _render_matches_chip_table(
-                chip_fields,
-                [
-                    (
-                        "Selected",
-                        ChipReading(
-                            trial_words,
-                            trial_fixations,
-                            selected_participant,
-                            raw_gaze=trial_raw_gaze,
-                        ),
-                    ),
-                    *(
-                        (
-                            captions[name],
-                            ChipReading(
-                                page_words[name],
-                                candidates[name],
-                                name[0],
-                                gaze_samples=(
-                                    _match_gaze_samples(raw_gaze, candidates[name])
-                                    if count_samples
-                                    else None
-                                ),
-                            ),
-                        )
-                        for name in grid_names
-                    ),
-                ],
-                colors=(
-                    [overlay_reading_color(i) for i in range(len(grid_names) + 1)]
-                    if overlay
-                    else None
-                ),
-            )
-        if overlay:
+        if overlay_refusal:
+            st.info(overlay_refusal)
+        page = _MatchPage(
+            reading,
+            grid_names,
+            candidates,
+            captions,
+            page_words,
+            scored.nld_by_gen,
+            row.overlay_chosen and overlay_refusal is None,
+        )
+        _render_match_chips(page, pool.raw_gaze)
+        if page.overlay:
             _render_comparison_overlay(
-                trial_words,
-                trial_fixations,
+                reading.words,
+                reading.fixations,
                 [(name, candidates[name]) for name in grid_names],
                 captions=captions,
-                nld_by_gen=nld_by_gen,
+                nld_by_gen=scored.nld_by_gen,
                 axes=axes,
-                options=_panel_options(axes),
-                text_col=text_col,
+                options=panels.options(axes),
+                text_col=scored.text_col,
             )
-        # On chart axes the page's panels share one X range, so a longer
-        # scanpath reads as longer rather than as the same width squeezed. Not
-        # on an absolute clock: readings recorded apart would each fill a sliver.
-        page_x_range = (
-            _shared_chart_range(
-                [candidates[name] for name in grid_names] + [trial_fixations],
-                axes[0],
-            )
-            if on_chart and axes[0] != "timestamp_ms"
-            else None
-        )
-        # Estimate a uniform cell height from the figure aspect + column count so
-        # panels line up and don't leave a tall whitespace band below each. A
-        # chart has no screen, so it takes a fixed landscape aspect.
-        aspect = 0.6 if on_chart else float(canvas_height) / float(canvas_width or 1)
-        assumed_col_px = max(360, int(1200 / max(1, n_cols)))
-        cell_h = max(280, int(assumed_col_px * aspect) + 24)
-
-        for start in range(0, 0 if overlay else len(grid_names), n_cols):
-            row_names = grid_names[start : start + n_cols]
-            grid_cols = st.columns(n_cols)
-            for offset, (cell, name) in enumerate(zip(grid_cols, row_names)):
-                with cell:
-                    fix = candidates[name]
-                    nld = nld_by_gen.get(name)
-                    trial_label = captions[name]
-                    if nld is not None and pd.notna(nld):
-                        st.caption(f"**{trial_label}** · NLD {nld:.2f}")
-                    else:
-                        st.caption(f"**{trial_label}**")
-                    words = page_words[name]
-                    # Key on the absolute panel index (dict order is stable), so two
-                    # labels differing only by spaces can't collide on the iframe key.
-                    _render_true_scale_chart(
-                        _make_fig(words, fix, panel_settings, page_x_range),
-                        key=f"multi_gen_{start + offset}",
-                        max_height=cell_h,
-                    )
-        _render_gen_pager(ranked, top=False)
+        _render_match_grid(panels, page, row.n_cols)
+        _render_gen_pager(scored.ranked, top=False)
 
         # The scoring half of this panel — the similarity table (three of its
         # four metrics still read "Not yet computed") and the convergence
         # plots — is behind the experimental flag. The comparison grid above
         # stays; only the scoring comes off it.
-        if not scoring:
-            return
-
-        st.markdown("#### Similarity")
-        shown = table.assign(Model=[reading_labels[name] for name in table["Model"]])
-        st.dataframe(
-            _style_similarity_table(shown.rename(columns={"Model": "Trial"})),
-            hide_index=True,
-            width="stretch",
-        )
-
-        # Cumulative NLD convergence over the full scanpaths, for the page on
-        # screen: it matches the grid and stays bounded on a high-cardinality
-        # column.
-        st.markdown("#### Convergence")
-        st.caption("Cumulative NLD by fixation and time. Lower is more similar.")
-        conv_gens = {name: candidates[name] for name in grid_names}
-        by_fixation, by_time = _scores(
-            _c_convergence,
-            trial_fixations,
-            trial_words,
-            conv_gens,
-            key="comparison_curves",
-            title="Drawing the convergence curves",
-        )
-        fix_curves = {
-            reading_labels[name]: curve for name, curve in by_fixation.items()
-        }
-        time_curves = {reading_labels[name]: curve for name, curve in by_time.items()}
-
-        conv_cols = st.columns(2)
-        with conv_cols[0]:
-            fig_idx = make_metric_convergence_figure(
-                fix_curves,
-                x_title="Cumulative fixation index",
-                y_title="NLD",
-                title="NLD vs fixation index",
-                canvas_width=520,
-                base_font_size=int(base_font_size),
-                font_family=font_family,
-            )
-            st.plotly_chart(  # noqa: TID251 — a chart, no screen coordinates
-                fig_idx,
-                width="stretch",
-                config={**PLOTLY_CONFIG, "responsive": True},
-                alt=_figure_alt(fig_idx, "NLD convergence chart"),
-            )
-        with conv_cols[1]:
-            fig_time = make_metric_convergence_figure(
-                time_curves,
-                x_title="Elapsed reading time (s)",
-                y_title="NLD",
-                title="NLD vs time",
-                canvas_width=520,
-                base_font_size=int(base_font_size),
-                font_family=font_family,
-            )
-            st.plotly_chart(  # noqa: TID251 — a chart, no screen coordinates
-                fig_time,
-                width="stretch",
-                config={**PLOTLY_CONFIG, "responsive": True},
-                alt=_figure_alt(fig_time, "NLD convergence chart"),
-            )
+        if scored.scoring:
+            _render_match_similarity(page, scored.table, reading_labels, screen)
 
 
 # -----------------------------------------------------------------------------

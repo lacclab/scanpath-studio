@@ -86,12 +86,15 @@ def test_keyboard_picker_opens_and_focuses_the_selected_full_tool(
     from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
     from playwright.sync_api import sync_playwright
 
+    from scanpath_studio import ui_mode
+
     with sync_playwright() as playwright, playwright.webkit.launch() as browser:
         page = smoke._open(browser, f"{local_app_url}/?ui=essentials")
         more = page.locator(".st-key-iconpop_more_picker button:visible").first
         more.focus()
         page.keyboard.press("Enter")
-        page.get_by_role("button", name="Filter trials", exact=True).wait_for()
+        filter_title = ui_mode.MORE_IN_ADVANCED["picker"][0][0]
+        page.get_by_role("button", name=filter_title, exact=True).wait_for()
         page.keyboard.press("Escape")
         page.wait_for_function(
             "document.activeElement.closest('.st-key-iconpop_more_picker')"

@@ -363,8 +363,9 @@ def secondary_dataset_options(
     options: list[tuple[str, bool, str]] = [
         (name, True, "") for name in sorted(st.session_state.get("_datasets") or {})
     ]
-    options.append(_demo_readiness())
+    # The built-ins in Select dataset's order.
     options.append((EXAMPLE_CHOICE, True, ""))
+    options.append(_demo_readiness())
     options.append((SYNTHETIC_CHOICE, True, ""))
     if app.public_datasets_enabled():
         options.extend(

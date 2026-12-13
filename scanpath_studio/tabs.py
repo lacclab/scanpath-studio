@@ -134,6 +134,7 @@ from scanpath_studio.constants import (
     DATASET_EDITOR_OPEN_KEY,
     FOCUS_MAPPING_KEY,
     MANUAL_SAMPLE_CHOICES,
+    SAMPLE_DATA_NAME,
     SELECTOR_ROW_GRID,
     SELECTOR_ROW_TRIO,
     SELECTOR_SCREEN_TRACK,
@@ -12429,7 +12430,7 @@ def _corpus_unavailable_notice(
             "Choose **Map reading measures**, then select the column that records "
             "a measure such as first fixation duration in your Words table."
             if can_map_measures
-            else "This dataset is built in. Choose **Bundled demo** to try the analysis, "
+            else f"This dataset is built in. Choose **{SAMPLE_DATA_NAME}** to try the analysis, "
             "or use **Add dataset** to import a Words table with per-word measures."
         )
         st.info(f"{ICONS['info']} **No reading measures are mapped.** {where}")

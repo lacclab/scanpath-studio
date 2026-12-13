@@ -53,7 +53,7 @@ To add a visible credit to the figure, use **Figure** → **Title & labels** →
 - :material/format_quote: **Cite**, under each download and in
   :material/share: **Share** → **Code**, gives a one-line figure credit, the
   APA reference and BibTeX, and `.bib` and `.ris` files for Zotero, Mendeley or
-  EndNote. For the bundled demo, OneStop or PoTeC, it cites the corpus too.
+  EndNote. For the sample data, OneStop or PoTeC, it cites the corpus too.
 - Each export bundle includes `CITATION.bib` and citation instructions in `README.md`.
 - **Figure** → **Title & labels** → **Credit** adds a small *Made with Scanpath Studio*
   line under the plot, for a figure shared without its caption. In code, pass

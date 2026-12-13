@@ -2210,6 +2210,108 @@ def test_a_script_link_opens_its_dataset_reading_and_settings(
 
 
 # ---------------------------------------------------------------------------
+# The sample data's name in a saved settings file
+# ---------------------------------------------------------------------------
+def _any_case(name: str) -> st.SearchStrategy[str]:
+    return st.lists(st.booleans(), min_size=len(name), max_size=len(name)).map(
+        lambda upper: "".join(
+            c.upper() if u else c.lower() for c, u in zip(name, upper, strict=True)
+        )
+    )
+
+
+def _sample_data_names() -> st.SearchStrategy[str]:
+    """Every name a settings file can carry for the sample data: its token, as
+    files saved under that shown name hold it, and the name the app shows now,
+    in any case."""
+    from scanpath_studio import app
+    from scanpath_studio.constants import DEMO_CHOICE
+
+    return st.sampled_from([DEMO_CHOICE, app.picker_name_for(DEMO_CHOICE)]).flatmap(
+        _any_case
+    )
+
+
+@settings(max_examples=40, suppress_health_check=[HealthCheck.too_slow])
+@given(
+    name=st.one_of(_sample_data_names(), st.text(max_size=20)),
+    padded=st.booleans(),
+    yours=st.booleans(),
+)
+@example(name="sample data", padded=False, yours=True)
+@example(name="Sample data", padded=False, yours=False)
+@example(name="Bundled demo", padded=True, yours=False)
+def test_a_settings_file_from_the_sample_data_reads_back_as_the_sample_data(
+    name, padded, yours
+):
+    """A settings file written on the sample data, under the name the app
+    showed then or shows now, is read back as the sample data: `read_view`
+    opens its reading's paragraph and names it as the app does now,
+    ``render --settings`` loads ``--sample`` without being told, and an export
+    of it cites OneStop. Any other name is left as the dataset it names, and
+    so is the sample data's name when a dataset saved on this computer is
+    listed under it (``yours``): one saved before the name was reserved."""
+    import os
+    import tempfile
+    from unittest import mock
+
+    from scanpath_studio import cli, plot_config
+    from scanpath_studio.constants import (
+        BUILTIN_SHOWN_NAMES,
+        DEMO_CHOICE,
+        SAMPLE_DATA_NAME,
+    )
+    from scanpath_studio.documents import envelope
+    from scanpath_studio.export import _bundle_corpus
+    from scanpath_studio.saved_view import read_view
+    from scanpath_studio.view_request import ViewRequest
+
+    saved = f"  {name} " if padded else name
+    sample = not yours and name.strip().casefold() in {
+        DEMO_CHOICE.casefold(),
+        BUILTIN_SHOWN_NAMES[DEMO_CHOICE].casefold(),
+    }
+    config = plot_config.build_plot_config(
+        ViewRequest(
+            mode=Mode.STATIC,
+            participant="l37_273",
+            trial="l37_273_2_2_2_Adv",
+            canvas=(2560, 1440),
+            base_font_size=16,
+            settings={},
+        ),
+        viz_settings={},
+        gaze_points=0,
+        data_source=saved,
+        app_version="test",
+        exported_at="now",
+        state={},
+    )
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder) / "cache"
+        if yours:
+            root.mkdir()
+            stored = {"datasets": {name.strip(): {}}, "session": {}}
+            (root / "manifest.json").write_text(
+                json.dumps(envelope(persistence.RECOVERY_CACHE, stored)),
+                encoding="utf-8",
+            )
+        path = Path(folder) / "settings.json"
+        path.write_text(json.dumps(config), encoding="utf-8")
+        with mock.patch.dict(os.environ, {persistence.STATE_DIR_ENV_VAR: str(root)}):
+            view = read_view(config)
+            args, _ = cli._saved_render_args(
+                cli._render_parser(), ["--settings", str(path), "-o", "x.html"]
+            )
+            # No other name this short is a corpus' label.
+            assert (_bundle_corpus({}, saved) == "onestop") is sample
+    assert view.sample is sample
+    assert view.dataset_name == (SAMPLE_DATA_NAME if sample else saved)
+    assert view.screen == ("Paragraph" if sample else None)
+    assert args.sample is sample
+
+
+# ---------------------------------------------------------------------------
 # The Comparisons subtab's Match field on a link (`?match=`)
 # ---------------------------------------------------------------------------
 _MATCH_NAME = st.one_of(

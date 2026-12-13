@@ -453,7 +453,7 @@ class TestAMissingCorpusShownAsTheDemo:
         picker = next(s for s in at.selectbox if s.key == "data_source_picker")
         assert picker.value == app.DEMO_CHOICE
         notice = self._notice(at)
-        assert "PoTeC" in notice and "switched to the bundled demo" in notice
+        assert "PoTeC" in notice and "switched to the sample data" in notice
         assert at.session_state["global_canvas_width"] == 2560
         # The notice stays while the demo is open, until it is dismissed…
         at.run()
@@ -478,7 +478,7 @@ class TestAMissingCorpusShownAsTheDemo:
         at = self._open_missing_potec(monkeypatch, tmp_path, local_fs=True)
         # Here it can be downloaded, so PoTeC stays selected with ⬇ Download now.
         assert at.session_state["data_source_choice"] == POTEC_LABEL
-        assert "showing the bundled demo" in self._notice(at)
+        assert "showing the sample data" in self._notice(at)
         assert (
             at.session_state["global_canvas_width"],
             at.session_state["global_canvas_height"],

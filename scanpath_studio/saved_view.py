@@ -7,12 +7,18 @@ import json
 import warnings
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
+from functools import cached_property
 from pathlib import Path
 from typing import Any
 
 import pandas as pd
 
-from .constants import DEMO_CHOICE, preprocessing_enabled
+from .constants import (
+    BUILTIN_SHOWN_NAMES,
+    DEMO_CHOICE,
+    builtin_token,
+    preprocessing_enabled,
+)
 from .figure_fields import (
     BY_NAME,
     Color,
@@ -70,7 +76,10 @@ class SavedView(ViewRequest):
 
     requested_comparison: bool = False
     preprocessing: dict[str, Any] = field(default_factory=dict)
+    #: The saved dataset's name, as the app lists that dataset now.
     dataset_name: str = ""
+    #: Whether the saved dataset is the sample data (`DEMO_CHOICE`).
+    sample: bool = False
     patterns: dict[str, str] = field(default_factory=dict)
     replay_labels: tuple[ReplayLabel, ...] = ()
     original_reading: tuple[str, str, str | None] = ("", "", None)
@@ -265,8 +274,48 @@ def _saved_canvas(value: object) -> tuple[int, int] | None:
     return width, height
 
 
+@dataclass(frozen=True)
+class _SavedDatasets:
+    """How the dataset names in a settings file read here.
+
+    A file names a built-in source by its token or by the name the app showed
+    when it was saved (`constants.builtin_token`). A dataset saved on this
+    computer under that name is the user's own, and then the name means it:
+    ``own`` holds the names their datasets are listed under.
+    """
+
+    #: The file's ``data_source``: scanpath A's dataset, and B's unless B
+    #: names its own.
+    source: object
+
+    @cached_property
+    def own(self) -> frozenset[str]:
+        """The names the datasets saved on this computer are listed under.
+
+        Read from the saved work at most once, and only when a name in the
+        file is one a built-in source goes by.
+        """
+        from .persistence import stored_dataset_names
+
+        return stored_dataset_names()
+
+    def is_demo(self, name: object) -> bool:
+        """Whether ``name`` is the sample data."""
+        return builtin_token(name, lambda: self.own) == DEMO_CHOICE
+
+    def shown(self, name: object) -> str:
+        """``name`` as the app lists that dataset now: a built-in source's
+        token or earlier shown name becomes its `BUILTIN_SHOWN_NAMES` entry,
+        so ``{dataset_name}`` expands as it does in the app."""
+        text = str(name or "")
+        return BUILTIN_SHOWN_NAMES.get(builtin_token(text, lambda: self.own), text)
+
+
 def _saved_target(
-    selection: dict[str, Any], source: object, text: dict[str, Any], mode: Mode
+    selection: dict[str, Any],
+    names: _SavedDatasets,
+    text: dict[str, Any],
+    mode: Mode,
 ) -> tuple[CompareTarget | None, tuple[int, int] | None]:
     if not mode.compares:
         return None, None
@@ -276,13 +325,13 @@ def _saved_target(
             "The saved comparison needs a participant and trial for scanpath B."
         )
     dataset = str(other.get("source") or "")
-    other, _ = with_demo_screen(other, demo=(dataset or source) == DEMO_CHOICE)
+    other, _ = with_demo_screen(other, demo=names.is_demo(dataset or names.source))
     labels = text.get("labels")
     return CompareTarget(
         participant=str(other["participant_id"]),
         trial=str(other["trial_id"]),
         screen=other.get("screen_id"),
-        dataset=dataset,
+        dataset=names.shown(dataset),
         labels=tuple(labels) if isinstance(labels, list) and len(labels) == 2 else None,
         canvas=_saved_canvas(other.get("canvas_px")),
     ), _window(other)
@@ -291,12 +340,12 @@ def _saved_target(
 def _replay_labels(
     selection: dict[str, Any],
     second: dict[str, Any],
-    source: object,
+    names: _SavedDatasets,
     styles: object,
     other: CompareTarget | None,
 ) -> tuple[ReplayLabel, ...]:
     second, _ = with_demo_screen(
-        second, demo=(second.get("source") or source) == DEMO_CHOICE
+        second, demo=names.is_demo(second.get("source") or names.source)
     )
     return tuple(
         ReplayLabel(
@@ -310,7 +359,7 @@ def _replay_labels(
             ),
             screen=side.get("screen_id") or None,
             window=_window(side),
-            dataset=str(side.get("source") or source or ""),
+            dataset=names.shown(side.get("source") or names.source),
         )
         for i, side in enumerate((selection, second))
     )
@@ -426,8 +475,8 @@ def read_view(
     selection = _object(document.get("selection"), "selection")
     if not options and not selection:
         raise ValueError("The file contains no figure settings or selected reading.")
-    source = document.get("data_source")
-    selection, _ = with_demo_screen(selection, demo=source == DEMO_CHOICE)
+    names = _SavedDatasets(document.get("data_source"))
+    selection, _ = with_demo_screen(selection, demo=names.is_demo(names.source))
     rendered = _object(document.get("rendered_view"), "rendered_view")
     recorded_mode = Mode(str(rendered.get("mode", document.get("mode", "static"))))
     mode = mode or recorded_mode
@@ -453,7 +502,7 @@ def read_view(
             },
         }
     text = _object(document.get("figure_text"), "figure_text")
-    other, window_b = _saved_target(selection, source, text, mode)
+    other, window_b = _saved_target(selection, names, text, mode)
     if other is not None:
         other = replace(
             other,
@@ -483,12 +532,13 @@ def read_view(
         else None
     )
     return SavedView(
-        replay_labels=_replay_labels(selection, original_b, source, styles, other)
+        replay_labels=_replay_labels(selection, original_b, names, styles, other)
         if mode.compares
         else (),
         requested_comparison=Mode(str(document.get("mode", "static"))).compares,
         preprocessing=_object(document.get("preprocessing"), "preprocessing"),
-        dataset_name=str(source or ""),
+        dataset_name=names.shown(names.source),
+        sample=names.is_demo(names.source),
         original_reading=(
             str(selection.get("participant_id", "")),
             str(selection.get("trial_id", "")),

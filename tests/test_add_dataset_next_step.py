@@ -30,7 +30,7 @@ def test_the_data_page_offers_open_in_scanpath(data_page):
     assert data_page.session_state[NAV_KEY] == _VIEW_DATA
     button = data_page.button(key="data_open_in_scanpath")
     assert button.label == "Open in Scanpath View"
-    assert "Bundled demo" in button.help
+    assert "Sample data" in button.help
 
     button.click().run(timeout=90)
     assert not data_page.exception, data_page.exception

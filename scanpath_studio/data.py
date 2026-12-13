@@ -5012,7 +5012,7 @@ def read_sample_tables() -> tuple[pd.DataFrame, pd.DataFrame]:
     fixations = _resolve_sample_image_paths(_load_bundled("fixations"))
     if words.empty or fixations.empty:
         raise FileNotFoundError(
-            "The bundled demo is missing from this installation. Reinstall Scanpath Studio."
+            "The sample data is missing from this installation. Reinstall Scanpath Studio."
         )
     return _with_onestop_font(words), fixations
 

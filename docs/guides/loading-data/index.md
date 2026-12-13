@@ -5,10 +5,10 @@ description: "Load your own eye-tracking data from EyeLink, Tobii, Gazepoint, SM
 
 # Data Management
 
-Load your own data, open a public dataset, or try the bundled demo.
+Load your own data, open a public dataset, or try the sample data.
 
 <figure class="sps-screenshot" markdown>
-![The bundled demo in Data Management, with participant and trial counts, averages and the number of trials containing each type of data](../../assets/screenshots/data-page.webp)
+![A dataset in Data Management, with participant and trial counts, averages and the number of trials containing each type of data](../../assets/screenshots/data-page.webp)
 </figure>
 
 ## Choose a dataset
@@ -16,7 +16,7 @@ Load your own data, open a public dataset, or try the bundled demo.
 Pick a dataset in **Select dataset** above the plot or open **Dataset library**
 on the :material/database: **Data Management** page.
 
-- **Bundled demo** includes 24 readings by two L1 English readers of 12 OneStop texts. Each reading keeps every screen the reader saw: the article's title (first paragraph only), the question preview, the paragraph, the question, the answers and the feedback. Each screen shows the experiment's own stimulus image, placed where the experiment drew it. The 1,000 Hz EyeLink samples cover each screen from its onset to the response that ended it. Each sample keeps its timestamp, screen coordinates, pupil area in tracker units and tracked eye. During tracking loss the coordinates and the pupil area are blank.
+- **Sample data** includes 24 readings by two L1 English readers of the same 12 paragraphs, from [OneStop](#onestop). Each reading keeps every screen the reader saw: the article's title (first paragraph only), the question preview, the paragraph, the question, the answers and the feedback. Each screen shows the experiment's own stimulus image, placed where the experiment drew it. The 1,000 Hz EyeLink samples cover each screen from its onset to the response that ended it. Each sample keeps its timestamp, screen coordinates, pupil area in tracker units and tracked eye. During tracking loss the coordinates and the pupil area are blank.
 - **Hand-drawn sample (English)** and **Hand-drawn sample (Hebrew)** open directly
   in Scanpath View. The English text reads left to right and the Hebrew text reads
   right to left. To edit either example, select it, open **Data Management** and

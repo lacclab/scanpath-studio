@@ -1,5 +1,5 @@
 ---
-description: "About Scanpath Studio: developers, citation, bundled demo, privacy and feedback."
+description: "About Scanpath Studio: developers, citation, sample data, privacy and feedback."
 hide:
   - navigation
 ---
@@ -37,9 +37,9 @@ in Python to get the citation. Both also offer RIS and CSL-JSON formats.
     print(software_citation())
     ```
 
-## Bundled demo
+## Sample data
 
-The bundled demo is a subset of **OneStop Eye Movements**. If you use it, also cite
+The sample data is a subset of **OneStop Eye Movements**. If you use it, also cite
 Berzak et al. (2025), *OneStop: A 360-Participant English Eye Tracking Dataset
 with Different Reading Regimes*, Scientific Data.
 [DOI: 10.1038/s41597-025-06272-2](https://doi.org/10.1038/s41597-025-06272-2).
@@ -62,7 +62,7 @@ computer, so a refresh or a restart picks up where you left off.
   added from, whole, columns it did not keep included
   ([which keep one](guides/loading-data/index.md#manage-datasets)); your
   annotations, your saved designs, attached metadata tables, and your view,
-  trial and plot settings. The bundled demo and public datasets are not
+  trial and plot settings. The sample data and public datasets are not
   copied, since they reload from their source.
 - **Where:** `~/.cache/scanpath-studio/session-v1` in your home folder
   (`C:\Users\<you>\.cache\scanpath-studio\session-v1` on Windows), or the

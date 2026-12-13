@@ -27,7 +27,7 @@ print(gallery_figure("hearts-arrows"))
 
     Save the look under :material/palette: **My presets** to apply it to your own data.
 
-    [Open the demo](https://scanpath-studio.streamlit.app) · [All controls](../guides/scanpath-visualization/controls.md)
+    [Try it online](https://scanpath-studio.streamlit.app) · [All controls](../guides/scanpath-visualization/controls.md)
 
 === "CLI"
 

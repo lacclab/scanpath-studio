@@ -975,7 +975,7 @@ class TestDatasetTable:
         assert int(row["Participants"].iloc[0]) > 0
         assert int(row["Fixations"].iloc[0]) > 0
         assert row["Kind"].iloc[0] == "Private"
-        assert set(frame["Kind"]) <= {"Demo", "Hand-drawn", "Private", "Public", ""}
+        assert set(frame["Kind"]) <= {"Sample", "Hand-drawn", "Private", "Public", ""}
         # Every row carries the row-wide button that opens it, keyed by its
         # dataset, and a dataset you added carries Remove too — the demo and
         # the public corpora have none, since removing one would only hide it
@@ -1394,7 +1394,7 @@ class TestDatasetTable:
         )
         assert any("EyeLink recordings for every screen" in c for c in captions)
         assert all("Fixation positions are reconstructed" not in c for c in captions)
-        assert any("belong to the bundled demo" in msg.value for msg in at.info)
+        assert any("belong to the sample data" in msg.value for msg in at.info)
         # What an *About this dataset* popover would write (its own label is
         # not in the tree).
         tree = str(at._tree)
@@ -4748,7 +4748,7 @@ class TestLazySubtabBodiesStillRender:
         pin_data_view(at)
         at.run(timeout=120)
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
-        assert "Bundled demo" in [s.value for s in at.subheader]
+        assert "Sample data" in [s.value for s in at.subheader]
         at.button(key="data_inspect_fixations").click()
         pin_data_view(at)
         at.run(timeout=120)

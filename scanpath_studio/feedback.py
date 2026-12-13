@@ -74,9 +74,9 @@ def troubleshooting_items() -> list[tuple[str, str]]:
         ),
         (
             "My coauthor can’t open my shared view.",
-            "Links carry settings. The demo and available public corpora open directly. "
-            "For uploads, choose **Download setup file** in **Data Management → Current "
-            "dataset → Edit dataset**. Send it with the original files. Your coauthor "
+            "Links carry settings. Sample data and available public corpora open directly. "
+            "For uploads, use **Download setup file** in **Data Management → Current "
+            "dataset → Edit dataset**. Send it with the data files. Your coauthor "
             "uses **Add dataset → Import files → Start from → A setup file**, imports "
             "under the name in the link and reopens it at their app’s address. "
             f"[Sharing a view]({docs}guides/scanpath-visualization/controls/#under-the-plot)",

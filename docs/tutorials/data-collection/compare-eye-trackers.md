@@ -25,7 +25,7 @@ Before you start, switch to **Full** at the top of the :material/route:
   <source src="../../../assets/workflows/compare.mp4" type="video/mp4">
 </video>
 
-*This recording compares two participants in the bundled demo. For two
+*This recording compares two participants in the sample data. For two
 trackers, choose the second recording in **Dataset B**.*
 
 Use [the session-review steps](check-a-session.md#4-record-the-review) to save observations.

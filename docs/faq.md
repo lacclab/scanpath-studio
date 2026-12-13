@@ -82,7 +82,7 @@ the current figure's PNG and SVG, work without a browser.
 ### Can someone else open my share link?
 
 Yes, but the link does not contain your data, so they need to load the same
-dataset first. The bundled demo opens directly. A public dataset opens if they
+dataset first. The sample data opens directly. A public dataset opens if they
 have it set up.
 
 ## Privacy and storage
@@ -171,7 +171,7 @@ used and install that one: `pip install scanpath-studio==<version>`.
 ### How do I cite Scanpath Studio?
 
 See [Cite Scanpath Studio](about.md#cite-scanpath-studio) for BibTeX and APA
-entries, and [Bundled demo](about.md#bundled-demo) for the bundled demo's
+entries, and [Sample data](about.md#sample-data) for the sample data's
 source. In the app, :material/format_quote: **Cite** under each download gives
 the same entries, and every exported file carries the citation in its metadata
 ([Cite what you export](guides/exporting/index.md#cite)).

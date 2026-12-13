@@ -136,15 +136,14 @@ def _render_your_datasets(host: DeltaGenerator, tokens: list[str]) -> None:
             app.dataset_display_name(token),
             icon=ICONS["author" if drawn else "private"],
             key=f"open_recordings_yours_{index}",
-            type="tertiary",
             on_click=_open_dataset,
             args=(token,),
         )
     if len(tokens) > YOUR_DATASETS_SHOWN:
         row.button(
             "All datasets",
+            icon=ICONS["datasets"],
             key="open_recordings_all_datasets",
-            type="tertiary",
             on_click=_open_all_datasets,
             help="Every dataset, in the Dataset library.",
         )
@@ -173,9 +172,9 @@ def render_open_recordings(host: DeltaGenerator) -> None:
             else ""
         )
         st.markdown(
-            "Import a fixation report and its interest areas (word boxes) "
-            "from EyeLink, Tobii or your own pipeline, as CSV, Excel or "
-            f"Parquet tables. Raw gaze samples are optional.{local}"
+            "Import fixations, interest areas (word boxes) and raw gaze "
+            "samples from any eye tracker, as CSV, Excel or Parquet "
+            f"tables.{local}"
         )
         actions = st.container(horizontal=True, gap="small")
         actions.button(
@@ -184,7 +183,7 @@ def render_open_recordings(host: DeltaGenerator) -> None:
             key="open_recordings_import",
             type="primary",
             on_click=enter_add_data_wizard,
-            help="Add your Fixations and Words (interest areas) tables, map "
+            help="Add your fixations, interest areas and raw gaze tables, map "
             "their columns and set up the screen.",
         )
         actions.button(
@@ -202,24 +201,24 @@ def render_open_recordings(host: DeltaGenerator) -> None:
         others.caption("Or look around first:", width="content")
         others.button(
             EXAMPLE_NAME,
+            icon=ICONS["demo"],
             key="open_recordings_example",
-            type="tertiary",
             on_click=_open_dataset,
             args=(EXAMPLE_CHOICE,),
             help="Six made-up readers, built into the app.",
         )
         others.button(
             SAMPLE_DATA_NAME,
+            icon=ICONS["demo"],
             key="open_recordings_sample",
-            type="tertiary",
             on_click=_open_sample_data,
-            help="24 real readings from OneStop, with gaze samples. Downloads "
+            help="24 recorded readings by two readers, with raw gaze. Downloads "
             "once (about 7 MB) the first time.",
         )
         others.button(
             "Dataset library",
+            icon=ICONS["datasets"],
             key="open_recordings_library",
-            type="tertiary",
             on_click=_open_dataset_library,
             help="Every dataset, yours and the public eye-tracking-while-reading "
             "corpora."

@@ -693,3 +693,50 @@ def test_native_movie_frames_accept_arbitrary_plotly_metadata():
     assert [(i, list(updates)) for i, updates in ae._frame_updates(fig, [0])] == [
         (0, [])
     ]
+
+
+def test_cold_frames_open_the_browser_that_was_found(monkeypatch, anim_fig):
+    """When the warm server won't start, each frame still uses the found browser."""
+    import kaleido
+
+    def no_server(**_kw):
+        raise RuntimeError("the warm server did not start")
+
+    paths = []
+
+    def cold(fig, opts, path):
+        paths.append(path)
+        return _png("white")
+
+    shell = "/usr/bin/chromium-headless-shell"
+    monkeypatch.setattr(ae, "chromium_browser_path", lambda: shell)
+    monkeypatch.setattr(kaleido, "start_sync_server", no_server)
+    monkeypatch.setattr(ae, "cold_calc_fig", cold)
+    ae.render_png_frames(anim_fig, frame_indices=[0, 1])
+    assert paths == [shell, shell]
+
+
+def test_cold_render_names_the_browser_to_kaleido(monkeypatch):
+    import kaleido
+
+    sent = []
+
+    def calc(fig, *, opts, kopts):
+        sent.append((opts, kopts))
+        return b"image"
+
+    monkeypatch.setattr(kaleido, "calc_fig_sync", calc)
+    opts = {"format": "png", "width": 10, "height": 10, "scale": 1}
+    assert ae.cold_calc_fig(go.Figure(), opts, "/shell") == b"image"
+    assert sent == [(opts, {"path": "/shell"})]
+
+
+def test_cold_render_without_a_browser_is_plotlys(monkeypatch):
+    """Plotly's own error says how to install Chrome."""
+    seen = []
+    monkeypatch.setattr(
+        go.Figure, "to_image", lambda self, **opts: seen.append(opts) or b"image"
+    )
+    opts = {"format": "png", "width": 10, "height": 10, "scale": 1}
+    assert ae.cold_calc_fig(go.Figure(), opts, None) == b"image"
+    assert seen == [opts]

@@ -26,7 +26,7 @@ from __future__ import annotations
 import json
 import warnings
 from collections.abc import Iterable
-from typing import Any
+from typing import Any, TypedDict
 
 import pandas as pd
 import streamlit as st
@@ -63,7 +63,14 @@ PRESET_TAGS = ["To exclude", "Review", "Good example", "Check alignment"]
 # ``screen_id`` component. Keeping parent keys unchanged preserves filtering and
 # every schema-1 annotation sidecar.
 Key = tuple[str, ...]
-Entry = dict[str, object]
+
+
+class Entry(TypedDict):
+    """One reading's annotation as the store keeps it."""
+
+    star: bool
+    tags: list[str]
+    note: str
 
 
 # ---------------------------------------------------------------------------

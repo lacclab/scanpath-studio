@@ -159,7 +159,9 @@ def _hex_to_rgba(color: str, alpha: float) -> str:
     return f"rgba(120,120,120,{alpha})"
 
 
-def _no_data_figure(title: str, *, font_family: str, base_font_size: int, height=340):
+def _no_data_figure(
+    title: str, *, font_family: str, base_font_size: int, height: int = 340
+) -> go.Figure:
     fig = go.Figure()
     fig.update_layout(
         template="plotly_white",

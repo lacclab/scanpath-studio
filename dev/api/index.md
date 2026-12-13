@@ -18,67 +18,69 @@ Every function on this page is importable from `scanpath_studio`. The figure bui
 
 ## At a glance
 
-| Function                                     | What it does                                                                          |
-| -------------------------------------------- | ------------------------------------------------------------------------------------- |
-| **Load your data**                           |                                                                                       |
-| load_scanpath_data                           | Load and normalize a Words table, a Fixations table, or both.                         |
-| ScanpathData                                 | The `(words, fixations)` frames `load_scanpath_data` returns, with their names.       |
-| propose_schema                               | Find the column mapping auto-detection would use for a raw table.                     |
-| attach_stimulus_images                       | Fill `image_path` from a folder of stimulus images, on frames already loaded.         |
-| load_raw_gaze                                | Load and normalize a raw, sample-level gaze table, for `raw_gaze=`.                   |
-| load_participant_metadata                    | Load a participant-level metadata table: one row per participant.                     |
-| load_trial_metadata                          | Load a trial-level metadata table: one row per trial.                                 |
-| load_text_metadata                           | Load a text-level metadata table: one row per text.                                   |
-| **Load the sample data and public datasets** |                                                                                       |
-| load_sample_data                             | Load the sample data that ships with the package, normalized and ready to plot.       |
-| load_sample_raw_gaze                         | Load recorded EyeLink gaze samples for every reading in the sample data.              |
-| load_potec                                   | Load PoTeC as normalized `(words, fixations)` frames, ready to plot.                  |
-| load_onestop                                 | Load OneStop as normalized `(words, fixations)` frames, ready to plot.                |
-| **Draw a scanpath**                          |                                                                                       |
-| build_authored_scanpath                      | Build normalized Words and Fixations frames from a hand-drawn scanpath.               |
-| load_authored_scanpath                       | Load a draft file as normalized Words and Fixations frames.                           |
-| **Inspect**                                  |                                                                                       |
-| list_trials                                  | List every plottable trial: one row per participant and trial.                        |
-| list_parts                                   | List the ordered screens of multipart data, optionally for one trial.                 |
-| run_analysis_recipe                          | Recreate a corpus overview, per-word cohort profile or two-group difference profile.  |
-| **Plot**                                     |                                                                                       |
-| figure_from_settings                         | Draw the reading saved by Share → Settings file or an export bundle.                  |
-| plot_scanpath                                | Build one trial's scanpath figure, by default in the app's Scanpath design.           |
-| animate_scanpath                             | Build the animated replay of one trial's scanpath, or of two to four on one clock.    |
-| compare_scanpaths                            | Build a figure comparing two to four scanpaths: the app's **Compare** mode.           |
-| CompareScanpath                              | A scanpath after B in compare_scanpaths and animate_scanpath: C or D.                 |
-| render_parent_trial                          | Render every screen of one multipart trial, each in its own coordinates.              |
-| plot_corpus_figure                           | Plot a corpus overview, profile, distribution or difference from a tidy table.        |
-| **Figure options**                           |                                                                                       |
-| figure_options                               | List figure options and their default values.                                         |
-| **Reproduce a figure in code**               |                                                                                       |
-| figure_code                                  | Write the API or CLI code that reproduces a figure.                                   |
-| **Save**                                     |                                                                                       |
-| save_figure                                  | Save a figure as HTML, PNG, SVG or PDF, or a replay as GIF or MP4.                    |
-| publication_figure                           | Prepare one Plotly figure to edit and export.                                         |
-| save_publication                             | Save an editable publication project or its physical-size SVG, PDF, PNG, TIFF or MP4. |
-| save_panel_proof                             | Save a split comparison as an SVG with its manuscript width in millimetres.           |
-| save_figure_layers                           | Save a scanpath figure as one file per layer, for editing.                            |
-| export_bundle                                | Write many trials' figures and tables into one ZIP, as the app's Export bundle.       |
-| ExportOptions                                | What an export bundle holds: the choices of the app's **Export bundle**.              |
-| AllTrials                                    | Every trial the bundle is given.                                                      |
-| OneTrial                                     | One participant's reading of one trial.                                               |
-| OneParticipant                               | Every trial one participant read.                                                     |
-| OneText                                      | Every reading of one text.                                                            |
-| **Recovery cache**                           |                                                                                       |
-| add_dataset                                  | Add a dataset to the app's dataset list from a script.                                |
-| app_link                                     | A link that opens the local app on a dataset, a reading and a figure.                 |
-| remove_dataset                               | Remove a dataset from the app's dataset list from a script.                           |
-| read_annotations                             | Read the favorites, tags and notes saved on a dataset's readings.                     |
-| write_annotations                            | Save favorites, tags and notes on a dataset's readings from a script.                 |
-| AnnotationsWriteResult                       | What write_annotations did.                                                           |
-| cache_status                                 | Describe the recovery cache a local run keeps, without launching the app.             |
-| clear_cache                                  | Delete the recovery cache.                                                            |
-| **Version and updates**                      |                                                                                       |
-| version_info                                 | Return version and installation details without a network request.                    |
-| check_for_updates                            | Check GitHub for a newer release.                                                     |
-| **Citation**                                 |                                                                                       |
-| cite                                         | Return a citation for Scanpath Studio and, optionally, a public corpus.               |
+| Function                                                                                                      | What it does                                                                          |
+| ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| **Load your data**                                                                                            |                                                                                       |
+| load_scanpath_data                                                                                            | Load and normalize a Words table, a Fixations table, or both.                         |
+| ScanpathData                                                                                                  | The `(words, fixations)` frames `load_scanpath_data` returns, with their names.       |
+| propose_schema                                                                                                | Find the column mapping auto-detection would use for a raw table.                     |
+| attach_stimulus_images                                                                                        | Fill `image_path` from a folder of stimulus images, on frames already loaded.         |
+| load_raw_gaze                                                                                                 | Load and normalize a raw, sample-level gaze table, for `raw_gaze=`.                   |
+| load_participant_metadata                                                                                     | Load a participant-level metadata table: one row per participant.                     |
+| load_trial_metadata                                                                                           | Load a trial-level metadata table: one row per trial.                                 |
+| load_text_metadata                                                                                            | Load a text-level metadata table: one row per text.                                   |
+| **Load the sample data, the example study and public datasets { #load-the-sample-data-and-public-datasets }** |                                                                                       |
+| load_sample_data                                                                                              | Load the sample data that ships with the package, normalized and ready to plot.       |
+| load_sample_raw_gaze                                                                                          | Load recorded EyeLink gaze samples for every reading in the sample data.              |
+| load_example_data                                                                                             | Load the example study: generated readings by fictional readers.                      |
+| load_example_raw_gaze                                                                                         | Load the example study's generated 500 Hz gaze samples.                               |
+| load_potec                                                                                                    | Load PoTeC as normalized `(words, fixations)` frames, ready to plot.                  |
+| load_onestop                                                                                                  | Load OneStop as normalized `(words, fixations)` frames, ready to plot.                |
+| **Draw a scanpath**                                                                                           |                                                                                       |
+| build_authored_scanpath                                                                                       | Build normalized Words and Fixations frames from a hand-drawn scanpath.               |
+| load_authored_scanpath                                                                                        | Load a draft file as normalized Words and Fixations frames.                           |
+| **Inspect**                                                                                                   |                                                                                       |
+| list_trials                                                                                                   | List every plottable trial: one row per participant and trial.                        |
+| list_parts                                                                                                    | List the ordered screens of multipart data, optionally for one trial.                 |
+| run_analysis_recipe                                                                                           | Recreate a corpus overview, per-word cohort profile or two-group difference profile.  |
+| **Plot**                                                                                                      |                                                                                       |
+| figure_from_settings                                                                                          | Draw the reading saved by Share → Settings file or an export bundle.                  |
+| plot_scanpath                                                                                                 | Build one trial's scanpath figure, by default in the app's Scanpath design.           |
+| animate_scanpath                                                                                              | Build the animated replay of one trial's scanpath, or of two to four on one clock.    |
+| compare_scanpaths                                                                                             | Build a figure comparing two to four scanpaths: the app's **Compare** mode.           |
+| CompareScanpath                                                                                               | A scanpath after B in compare_scanpaths and animate_scanpath: C or D.                 |
+| render_parent_trial                                                                                           | Render every screen of one multipart trial, each in its own coordinates.              |
+| plot_corpus_figure                                                                                            | Plot a corpus overview, profile, distribution or difference from a tidy table.        |
+| **Figure options**                                                                                            |                                                                                       |
+| figure_options                                                                                                | List figure options and their default values.                                         |
+| **Reproduce a figure in code**                                                                                |                                                                                       |
+| figure_code                                                                                                   | Write the API or CLI code that reproduces a figure.                                   |
+| **Save**                                                                                                      |                                                                                       |
+| save_figure                                                                                                   | Save a figure as HTML, PNG, SVG or PDF, or a replay as GIF or MP4.                    |
+| publication_figure                                                                                            | Prepare one Plotly figure to edit and export.                                         |
+| save_publication                                                                                              | Save an editable publication project or its physical-size SVG, PDF, PNG, TIFF or MP4. |
+| save_panel_proof                                                                                              | Save a split comparison as an SVG with its manuscript width in millimetres.           |
+| save_figure_layers                                                                                            | Save a scanpath figure as one file per layer, for editing.                            |
+| export_bundle                                                                                                 | Write many trials' figures and tables into one ZIP, as the app's Export bundle.       |
+| ExportOptions                                                                                                 | What an export bundle holds: the choices of the app's **Export bundle**.              |
+| AllTrials                                                                                                     | Every trial the bundle is given.                                                      |
+| OneTrial                                                                                                      | One participant's reading of one trial.                                               |
+| OneParticipant                                                                                                | Every trial one participant read.                                                     |
+| OneText                                                                                                       | Every reading of one text.                                                            |
+| **Recovery cache**                                                                                            |                                                                                       |
+| add_dataset                                                                                                   | Add a dataset to the app's dataset list from a script.                                |
+| app_link                                                                                                      | A link that opens the local app on a dataset, a reading and a figure.                 |
+| remove_dataset                                                                                                | Remove a dataset from the app's dataset list from a script.                           |
+| read_annotations                                                                                              | Read the favorites, tags and notes saved on a dataset's readings.                     |
+| write_annotations                                                                                             | Save favorites, tags and notes on a dataset's readings from a script.                 |
+| AnnotationsWriteResult                                                                                        | What write_annotations did.                                                           |
+| cache_status                                                                                                  | Describe the recovery cache a local run keeps, without launching the app.             |
+| clear_cache                                                                                                   | Delete the recovery cache.                                                            |
+| **Version and updates**                                                                                       |                                                                                       |
+| version_info                                                                                                  | Return version and installation details without a network request.                    |
+| check_for_updates                                                                                             | Check GitHub for a newer release.                                                     |
+| **Citation**                                                                                                  |                                                                                       |
+| cite                                                                                                          | Return a citation for Scanpath Studio and, optionally, a public corpus.               |
 
 ## Column names
 
@@ -379,7 +381,7 @@ meta = sps.load_text_metadata("texts.csv", texts=words)
 meta.names  # ('genre', 'difficulty')
 ```
 
-## Load the sample data and public datasets
+## Load the sample data, the example study and public datasets
 
 ### load_sample_data
 
@@ -412,6 +414,49 @@ The table includes each sample while each screen of a reading was shown, with th
 Parameters:
 
 - **`names`** (`str`, default: `NAMES_SOURCE` ) – "source" or "canonical", as load_sample_data takes.
+
+Returns:
+
+- `DataFrame` – The normalized samples.
+
+### load_example_data
+
+```
+load_example_data(*, names=NAMES_SOURCE)
+```
+
+Load the example study: generated readings by fictional readers.
+
+No person's eye movements are in it. The app generates it, with a fixed seed, for trying the app out on a small complete study: six fictional readers in two groups (`reader_group`: L1 or L2 readers of English), each reading four short texts (three in English and one in Hebrew, laid out right to left) in one of two conditions (`condition`: Reading or Skimming). Each trial is a passage screen followed by a question screen (`screen_id`), on a 1920×1080 screen the frames carry, as load_sample_data does. The Words table brings its own reading measures (first fixation duration, gaze duration, total fixation duration, skips and regressions). The frames are marked as generated, so a figure drawn from them is labelled *Illustration · synthetic data*, as the app labels it (`illustration_label="hide"` leaves the label off).
+
+Parameters:
+
+- **`names`** (`str`, default: `NAMES_SOURCE` ) – "source" for the study's own column names, "canonical" for the internal ones (see load_scanpath_data).
+
+Returns:
+
+- `ScanpathData` – The (words, fixations) frames, as a ScanpathData.
+
+Examples:
+
+```
+words, fixations = sps.load_example_data()
+fig = sps.plot_scanpath(words, fixations, "p04", "fisherman", screen="passage")
+```
+
+### load_example_raw_gaze
+
+```
+load_example_raw_gaze(*, names=NAMES_SOURCE)
+```
+
+Load the example study's generated 500 Hz gaze samples.
+
+One sample every 2 ms for every screen of every reading in load_example_data, with the screen it belongs to (`screen_id` / `screen_index`), screen x/y in pixels and a pupil area. One reading has a blink, whose samples keep their timestamps with no position or pupil value, and one drifts down the screen as it goes on, the way a calibration can.
+
+Parameters:
+
+- **`names`** (`str`, default: `NAMES_SOURCE` ) – "source" or "canonical", as load_example_data takes.
 
 Returns:
 
@@ -1181,7 +1226,7 @@ Every option not listed here changes all four views.
 
 | Option and `render` flag                                                    | Default     | Description                                                                                                                                                                |
 | --------------------------------------------------------------------------- | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `show_raw_gaze` `--show-raw-gaze` `--no-show-raw-gaze` `--raw-gaze`         | `False`     | Draw the raw gaze samples supplied with `--raw-gaze` or `--sample-raw-gaze`.                                                                                               |
+| `show_raw_gaze` `--show-raw-gaze` `--no-show-raw-gaze` `--raw-gaze`         | `False`     | Draw the raw gaze samples supplied with `--raw-gaze`, `--sample-raw-gaze` or `--example-raw-gaze`.                                                                         |
 | `raw_gaze_color` `--raw-gaze-color`                                         | `'#888888'` | Raw gaze sample color. In a comparison, each scanpath's samples are drawn in its color instead. In Compare, set `raw_gaze_color` in `style_a` or `style_b`. *Single plot.* |
 | `raw_gaze_marker_size` `--raw-gaze-marker-size`                             | `4.0`       | Raw gaze sample size, 1–12 px.                                                                                                                                             |
 | `raw_gaze_opacity` `--raw-gaze-opacity`                                     | `0.6`       | Raw gaze sample opacity, 0.1–1.0.                                                                                                                                          |
@@ -1355,8 +1400,8 @@ The headless form of the app's **Share** → **Code**. Give it the arguments you
 Parameters:
 
 - **`kind`** (`str`, default: `'static'` ) – "static", "animation" or "comparison": the builder the snippet calls.
-- **`source`** (`str`, default: `'demo'` ) – How the data is loaded: "demo", "synthetic", "files", "potec", "onestop", "author", "raw_gaze" (a dataset recorded as raw gaze alone, whose samples at source_options["raw_gaze"] are the data), or "unknown" for data a snippet can't name.
-- **`source_options`** (`dict[str, Any] | None`, default: `None` ) – That loader's arguments: {"root": …}, {"words": [...], "fixations": [...]} and so on. With show_raw_gaze=True, "raw_gaze" (and an optional "raw_gaze_schema") names the raw-gaze files; the sample data uses its own.
+- **`source`** (`str`, default: `'demo'` ) – How the data is loaded: "demo", "example" (the example study), "synthetic", "files", "potec", "onestop", "author", "raw_gaze" (a dataset recorded as raw gaze alone, whose samples at source_options["raw_gaze"] are the data), or "unknown" for data a snippet can't name.
+- **`source_options`** (`dict[str, Any] | None`, default: `None` ) – That loader's arguments: {"root": …}, {"words": [...], "fixations": [...]} and so on. With show_raw_gaze=True, "raw_gaze" (and an optional "raw_gaze_schema") names the raw-gaze files; the sample data and the example study use their own.
 - **`participant`** (`str`, default: `''` ) – The participant ID. Left empty, the snippet renders the first available trial, as render does.
 - **`trial`** (`str`, default: `''` ) – The trial ID, likewise.
 - **`screen`** (`str | None`, default: `None` ) – A's screen of a multipart trial (screen=, --screen).

@@ -25,6 +25,7 @@
 - The CLI guide lists the environment variables an installed or self-hosted copy reads.
 - Compare's scanpaths C and D now have their own fixation and saccade styles, label pattern, fixation filters and index window, carried by the link, the settings file, the CLI and the copied code.
 - Box and lasso select in the Scanpath figure's toolbar pick every fixation or word box inside the shape in the data panel, opening it if it is closed. Other figures no longer show these two tools, which did nothing there.
+- A built-in Example study of generated readings by six fictional readers (two groups, two conditions, three English texts and one Hebrew one, with 500 Hz raw gaze), opened from the dataset list, a link with `?source=example`, `--example` in the CLI or `load_example_data()` in Python.
 
 ### Changed
 
@@ -77,6 +78,8 @@
 - Compare readings is now called Compare trials, in the app and the docs.
 - The dataset that ships with the app is now called Sample data in the app, the CLI help, the API docs and new saved files, so `{dataset_name}` in titles, captions and export file names now expands to "Sample data", and the dataset library's Kind column says Sample instead of Demo; settings files, annotation files and scripts that name it "Bundled demo" still open it, and a dataset of yours already named "Sample data" keeps its name, is listed as "Sample data (yours)", and is the one a file or script naming "Sample data" means on that computer.
 - Public datasets are listed like any other dataset: Select dataset and Compare's Dataset B offer one once its files are on this computer (a link still opens one that isn't), + Add dataset → Open a public dataset shows them in the Dataset library, OneStop is one row there that asks for the reading regime, a dataset not fetched yet reads Not downloaded (Opens in the desktop app on the online demo), and the new Public datasets docs page lists them all.
+- The name Example study now belongs to the built-in example study. A dataset of yours saved under it keeps the name and is listed as Example study (yours) beside the built-in, and scanpath-studio render --settings still reads a settings file that names it as yours, but no dataset can be added under the name any more: the add screen names it Example study (uploaded), and scanpath-studio add and add_dataset refuse it, --replace included.
+- A reader_group, condition, text_title or text_language column in your own tables is now kept by default, as your file holds it, when you add a dataset or load one in Python, and the trial filters, chips and Corpus Analysis groups offer it; before, it was dropped unless you chose to keep it.
 
 ### Removed
 
@@ -166,6 +169,7 @@
 - Scanpath figures no longer jitter between two sizes in browsers that always show scrollbars.
 - The Scanpath A and B titles in the layer menus sit on their own line, so they are no longer cut off.
 - In Full mode, the Layers, Axes and Figure menus open with every setting already in place, instead of filling in a moment after they open.
+- A Words table whose word boxes are x and width no longer has its right_to_left column proposed as the boxes' left and right edges.
 
 ## Release v0.50.0
 

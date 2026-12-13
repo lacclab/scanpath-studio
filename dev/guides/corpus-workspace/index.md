@@ -53,7 +53,7 @@ Save the recipe alongside the CSV from a text or participant summary, a **Cohort
 scanpath-studio recipe profile.recipe.json --words words.csv --fixations fixations.csv -o profile.csv
 ```
 
-For the sample data, use `--sample` in place of the table paths. If you filtered by participant, trial or text metadata, supply the original table with `--participant-metadata`, `--trial-metadata` or `--text-metadata`. For a star or tag filter, supply the dataset’s exported annotations with `--annotations`. A recipe also records a checksum of the CSV. If the rows or values differ, the command reports the mismatch before writing the output. A recipe without a checksum skips this check. Supply its original mappings if needed, and download a fresh recipe when one of its filter labels is ambiguous. In Python, pass the decoded recipe or its path and the normalized frames to run_analysis_recipe.
+For the sample data, use `--sample` in place of the table paths, and for the example study `--example`. If you filtered by participant, trial or text metadata, supply the original table with `--participant-metadata`, `--trial-metadata` or `--text-metadata`. For a star or tag filter, supply the dataset’s exported annotations with `--annotations`. A recipe also records a checksum of the CSV. If the rows or values differ, the command reports the mismatch before writing the output. A recipe without a checksum skips this check. Supply its original mappings if needed, and download a fresh recipe when one of its filter labels is ambiguous. In Python, pass the decoded recipe or its path and the normalized frames to run_analysis_recipe.
 
 ## Plot a summary in code
 

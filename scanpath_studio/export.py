@@ -1327,12 +1327,18 @@ def _write_figure_file(zf: zipfile.ZipFile, path: str, data: bytes, fmt: str) ->
 @contextmanager
 def _figure_renderer(native_readings: int):
     """Draw and cite native images. Multi-reading exports can reuse the plotting page."""
-    from .animation_export import KALEIDO_LOCK, chromium_browser_path, warm_calc_fig
+    from .animation_export import (
+        KALEIDO_LOCK,
+        chromium_browser_path,
+        cold_calc_fig,
+        warm_calc_fig,
+    )
 
     with KALEIDO_LOCK if native_readings else nullcontext(), ExitStack() as stack:
         calc = None
         server = None
-        if native_readings and (path := chromium_browser_path()) is not None:
+        path = chromium_browser_path() if native_readings else None
+        if path is not None:
             if native_readings > 1:
                 # A startup failure can still use the ordinary Kaleido path.
                 with suppress(Exception):
@@ -1348,21 +1354,17 @@ def _figure_renderer(native_readings: int):
                     server = kaleido
 
         def render(fig, fmt: str, width: int, height: int, scale: int) -> bytes:
+            opts = {
+                "format": fmt,
+                "width": int(width),
+                "height": int(height),
+                "scale": scale,
+            }
             try:
                 if calc is not None:
-                    data = calc(
-                        fig,
-                        {
-                            "format": fmt,
-                            "width": int(width),
-                            "height": int(height),
-                            "scale": scale,
-                        },
-                    )
+                    data = calc(fig, opts)
                 else:
-                    data = fig.to_image(
-                        format=fmt, width=int(width), height=int(height), scale=scale
-                    )
+                    data = cold_calc_fig(fig, opts, path)
             except Exception as exc:
                 if "kaleido_scopes" in str(exc):
                     raise RuntimeError(

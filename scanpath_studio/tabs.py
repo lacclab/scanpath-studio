@@ -8925,6 +8925,191 @@ def _render_idle_transport(host: DeltaGenerator) -> None:
     row.caption("Trial time – s", width="content")
 
 
+@dataclass(frozen=True, eq=False)
+class _ViewFrames:
+    """The Scanpath view's tables: those A's trial filters leave, and the whole
+    dataset's (the filtered ones when the view is handed none), which B's
+    *This dataset* pool and the Export subtab's whole-dataset scope read."""
+
+    words: pd.DataFrame
+    fixations: pd.DataFrame
+    combos: pd.DataFrame
+    raw_gaze: pd.DataFrame | None
+    words_all: pd.DataFrame
+    fixations_all: pd.DataFrame
+    combos_all: pd.DataFrame
+    raw_gaze_all: pd.DataFrame | None
+
+
+@dataclass(frozen=True, eq=False)
+class _CompareRow:
+    """Where Compare's rows draw, and what they read about A's reading."""
+
+    layout: _PlotLayout
+    #: The trial row's screen cells (B's under ``"b"``), and whether the
+    #: dataset has screens at all.
+    screen_cells: dict[str, Any]
+    has_screens: bool
+    #: A's participant, trial and text.
+    selected: tuple[str, str, str | None]
+    dataset_canvas: tuple[int, int]
+    elapsed_axis: bool
+
+
+class _CompareSelection(NamedTuple):
+    """Scanpath B as its row resolves it, then C's and D's readings."""
+
+    participant: str | None
+    trial: str | None
+    data_source: SecondaryDataset | None
+    #: B's own filtered pool (its dataset's, for *This dataset* too), else
+    #: the frames A draws from.
+    words_pool: pd.DataFrame
+    fixations_pool: pd.DataFrame
+    screen: str | None
+    screen_canvas: tuple[int, int] | None
+    screen_error: str
+    extra_metas: list[dict[str, Any]]
+
+
+def _resolve_compare_selection(
+    frames: _ViewFrames, row: _CompareRow, *, active: bool
+) -> _CompareSelection:
+    """Compare's rows: B's reading, pool and screen, then C and D. ``active``:
+    Compare is on and A has something to compare."""
+    if not active:
+        # Compare off loads no second dataset — stop the one an
+        # earlier run left loading for B — and keeps no copy of B's pool.
+        _abandon_compare_task()
+        _forget_compare_narrowing()
+        return _CompareSelection(
+            None, None, None, frames.words, frames.fixations, None, None, "", []
+        )
+    b = _select_reading_b(frames, row)
+    participant, trial = b.participant, b.trial
+    if participant is None or trial is None:
+        return b
+    with row.layout.compare_slot:
+        extra_metas = _select_compare_extras(
+            frames, row, (participant, trial), b.data_source
+        )
+    return b._replace(extra_metas=extra_metas)
+
+
+def _select_reading_b(frames: _ViewFrames, row: _CompareRow) -> _CompareSelection:
+    """B's row: its dataset and reading, and its own screen navigator."""
+    selected_participant, selected_trial, selected_text = row.selected
+    with row.layout.compare_slot:
+        compare_participant, compare_trial, data_source, compare_pool = (
+            _render_compare_selector(
+                frames.combos,
+                selected_participant,
+                selected_trial,
+                selected_text,
+                # Lets the selector order candidates by the main
+                # picker's own sort keys (fixation count, reading time, …).
+                fixations_filtered=frames.fixations,
+                words_filtered=frames.words,
+                combos_all=frames.combos_all,
+                words_all=frames.words_all,
+                fixations_all=frames.fixations_all,
+                loading_slot=row.layout.plot_loading_slot,
+                screen_cells=row.screen_cells,
+                screen_track=row.has_screens,
+                raw_gaze_all=frames.raw_gaze_all,
+            )
+        )
+    # B's own screen navigator, at the end of B's own row — built from
+    # B's own trial (not A's), so B can pick any of its own screens
+    # independently of whichever one A has selected.
+    # `compare_words_pool`/`compare_fixations_pool` (which
+    # `_build_compare_meta` reads too) are B's own filtered pool
+    # (`compare_pool`, for "This dataset" too), else the frames A draws
+    # from when the selector returns no pool.
+    compare_words_pool = (
+        compare_pool.words if compare_pool is not None else frames.words
+    )
+    compare_fixations_pool = (
+        compare_pool.fixations if compare_pool is not None else frames.fixations
+    )
+    compare_screen_error = ""
+    if compare_participant is not None and compare_trial is not None:
+        compare_parent_words = extract_trial(
+            compare_words_pool, compare_participant, compare_trial
+        )
+        compare_parent_fixations = extract_trial(
+            compare_fixations_pool, compare_participant, compare_trial
+        )
+        compare_samples = (
+            data_source.raw_gaze
+            if data_source is not None
+            else frames.raw_gaze_all
+            if frames.raw_gaze_all is not None
+            else frames.raw_gaze
+        )
+        compare_screens, compare_screen_error = _screen_catalog_status(
+            compare_parent_words,
+            compare_parent_fixations,
+            extract_trial(compare_samples, compare_participant, compare_trial)
+            if compare_samples is not None and SCREEN_ID in compare_samples
+            else None,
+        )
+        if compare_screen_error:
+            row.layout.plot_notes_slot.warning(compare_screen_error)
+            compare_participant = compare_trial = None
+    else:
+        compare_screens = pd.DataFrame()
+    selected_compare_screen = _render_screen_navigator(
+        compare_screens, key_prefix="single_compare", host=row.screen_cells.get("b")
+    )
+    compare_screen_canvas = None
+    if selected_compare_screen is not None:
+        compare_screen_canvas = screen_canvas_size(
+            screen_rows(compare_screens, selected_compare_screen)
+        )
+    return _CompareSelection(
+        compare_participant,
+        compare_trial,
+        data_source,
+        compare_words_pool,
+        compare_fixations_pool,
+        selected_compare_screen,
+        compare_screen_canvas,
+        compare_screen_error,
+        [],
+    )
+
+
+def _select_compare_extras(
+    frames: _ViewFrames,
+    row: _CompareRow,
+    reading_b: tuple[str, str],
+    data_source: SecondaryDataset | None,
+) -> list[dict[str, Any]]:
+    """C's and D's rows, under B's, and **Add scanpath**. ``reading_b``: B's
+    participant and trial; ``data_source``: B's dataset, unless it is A's."""
+    selected_participant, selected_trial, _ = row.selected
+    return _render_compare_extras(
+        _ExtraContext(
+            this_dataset=partial(
+                _this_dataset_pool,
+                frames.words_all,
+                frames.fixations_all,
+                frames.combos_all,
+                frames.raw_gaze_all
+                if frames.raw_gaze_all is not None
+                else frames.raw_gaze,
+            ),
+            # B's dataset, already loaded, for a slot naming it.
+            loaded={data_source.name: data_source} if data_source is not None else {},
+            selected=row.selected,
+            taken=((selected_participant, selected_trial), reading_b),
+            dataset_canvas=row.dataset_canvas,
+            elapsed_axis=row.elapsed_axis,
+        )
+    )
+
+
 def render_single_trial_tab(
     words_filtered: pd.DataFrame,
     fixations_filtered: pd.DataFrame,
@@ -9048,15 +9233,16 @@ def render_single_trial_tab(
             words_all,
             fixations_all,
         )
+        plot_layout = _reserve_plot_layout(plot_col)
         (
-            compare_slot,
+            _,
             chips_slot,
             data_panel_slot,
             plot_notes_slot,
             plot_slot,
             plot_loading_slot,
             subtabs_slot,
-        ) = _reserve_plot_layout(plot_col)
+        ) = plot_layout
 
     # A dataset that fails its data checks badly (most fixations at 0 ms, most
     # positions missing) still draws a plausible figure; say so above it.
@@ -9166,113 +9352,37 @@ def render_single_trial_tab(
     # same reading or B's filters leave no trial. Its row was reserved above.
     animate = animate_requested and (trial_has_fixations or samples_play)
     compare_requested = st.session_state.setdefault(SINGLE_COMPARE_TOGGLE, False)
-    compare_participant, compare_trial = None, None
-    extra_metas: list[dict[str, Any]] = []
-    data_source: SecondaryDataset | None = None
-    compare_pool: SecondaryDataset | None = None
-    selected_compare_screen: str | None = None
-    compare_screen_canvas = None
-    compare_screen_error = ""
-    if compare_requested and (trial_has_fixations or animate):
-        with compare_slot:
-            compare_participant, compare_trial, data_source, compare_pool = (
-                _render_compare_selector(
-                    combos,
-                    selected_participant,
-                    selected_trial,
-                    selected_text,
-                    # Lets the selector order candidates by the main
-                    # picker's own sort keys (fixation count, reading time, …).
-                    fixations_filtered=fixations_filtered,
-                    words_filtered=words_filtered,
-                    combos_all=combos_all,
-                    words_all=words_all,
-                    fixations_all=fixations_all,
-                    loading_slot=plot_loading_slot,
-                    screen_cells=screen_cells,
-                    screen_track=has_screens,
-                    raw_gaze_all=raw_gaze_all,
-                )
-            )
-        # B's own screen navigator, at the end of B's own row — built from
-        # B's own trial (not A's), so B can pick any of its own screens
-        # independently of whichever one A has selected.
-        # `compare_words_pool`/`compare_fixations_pool` (also read further
-        # down, at `_build_compare_meta`) are B's own filtered pool
-        # (`compare_pool`, for "This dataset" too), else the frames A draws
-        # from when the selector returns no pool.
-        compare_words_pool = (
-            compare_pool.words if compare_pool is not None else words_filtered
-        )
-        compare_fixations_pool = (
-            compare_pool.fixations if compare_pool is not None else fixations_filtered
-        )
-        if compare_participant is not None and compare_trial is not None:
-            compare_parent_words = extract_trial(
-                compare_words_pool, compare_participant, compare_trial
-            )
-            compare_parent_fixations = extract_trial(
-                compare_fixations_pool, compare_participant, compare_trial
-            )
-            compare_samples = (
-                data_source.raw_gaze
-                if data_source is not None
-                else raw_gaze_all
-                if raw_gaze_all is not None
-                else raw_gaze
-            )
-            compare_screens, compare_screen_error = _screen_catalog_status(
-                compare_parent_words,
-                compare_parent_fixations,
-                extract_trial(compare_samples, compare_participant, compare_trial)
-                if compare_samples is not None and SCREEN_ID in compare_samples
-                else None,
-            )
-            if compare_screen_error:
-                plot_notes_slot.warning(compare_screen_error)
-                compare_participant = compare_trial = None
-        else:
-            compare_screens = pd.DataFrame()
-        selected_compare_screen = _render_screen_navigator(
-            compare_screens, key_prefix="single_compare", host=screen_cells.get("b")
-        )
-        if selected_compare_screen is not None:
-            compare_screen_canvas = screen_canvas_size(
-                screen_rows(compare_screens, selected_compare_screen)
-            )
-        if compare_participant is not None and compare_trial is not None:
-            with compare_slot:
-                extra_metas = _render_compare_extras(
-                    _ExtraContext(
-                        this_dataset=partial(
-                            _this_dataset_pool,
-                            words_all if words_all is not None else words_filtered,
-                            fixations_all
-                            if fixations_all is not None
-                            else fixations_filtered,
-                            combos_all if combos_all is not None else combos,
-                            raw_gaze_all if raw_gaze_all is not None else raw_gaze,
-                        ),
-                        # B's dataset, already loaded, for a slot naming it.
-                        loaded={data_source.name: data_source}
-                        if data_source is not None
-                        else {},
-                        selected=(selected_participant, selected_trial, selected_text),
-                        taken=(
-                            (selected_participant, selected_trial),
-                            (compare_participant, compare_trial),
-                        ),
-                        dataset_canvas=dataset_canvas,
-                        elapsed_axis=elapsed_axis,
-                    )
-                )
-    else:
-        # Compare off loads no second dataset — stop the one an
-        # earlier run left loading for B — and keeps no copy of B's pool.
-        _abandon_compare_task()
-        _forget_compare_narrowing()
-        compare_words_pool = words_filtered
-        compare_fixations_pool = fixations_filtered
+    (
+        compare_participant,
+        compare_trial,
+        data_source,
+        compare_words_pool,
+        compare_fixations_pool,
+        selected_compare_screen,
+        compare_screen_canvas,
+        compare_screen_error,
+        extra_metas,
+    ) = _resolve_compare_selection(
+        _ViewFrames(
+            words_filtered,
+            fixations_filtered,
+            combos,
+            raw_gaze,
+            words_all,
+            fixations_all,
+            combos_all,
+            raw_gaze_all,
+        ),
+        _CompareRow(
+            plot_layout,
+            screen_cells,
+            has_screens,
+            (selected_participant, selected_trial, selected_text),
+            dataset_canvas,
+            elapsed_axis,
+        ),
+        active=bool(compare_requested and (trial_has_fixations or animate)),
+    )
 
     compare_meta = _build_compare_meta(
         compare_words_pool,

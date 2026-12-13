@@ -1,0 +1,117 @@
+"""The Corpus Analysis page in each of its subtabs and views, as the app draws it.
+
+Each case boots the app on the bundled demo, opens Corpus Analysis on one
+subtab, sets the case's session values and runs it again. None may raise, and
+each view the case picks is the one drawn. With ``SCANPATH_SNAPSHOT`` set, each
+case writes its rendered tree (`tests/element_tree.py`), so a change that only
+moves code can be checked against main's.
+"""
+
+from __future__ import annotations
+
+from typing import Any, NamedTuple
+
+import pytest
+
+from tests.conftest import APP_SCRIPT, editor_owners, pin_view
+from tests.element_tree import snapshot, write_snapshot
+
+AppTest = pytest.importorskip("streamlit.testing.v1").AppTest
+
+#: The tiny two-line trial the app offers as a data source in tests.
+SYNTHETIC_SOURCE = "Synthetic test trial"
+
+PER_TEXT_VIEWS = (
+    "Cohort profile",
+    "Per-participant profiles",
+    "Word × participant heatmap",
+    "Measure on the stimulus",
+    "Measure vs feature",
+    "Skip / regression rate",
+)
+#: Their stored values; the first is labelled *Compare with other participants*.
+PER_PARTICIPANT_VIEWS = (
+    "Distribution vs cohort",
+    "Fixation duration over time",
+    "Saccade vs fixation duration",
+    "Per-trial trend",
+)
+GROUP_VIEWS = (
+    "Group means & difference",
+    "Overlaid distributions",
+    "Difference word profile",
+    "Side-by-side summary bars",
+    "Within-participant contrast",
+    "Two-group word heatmap",
+)
+
+
+class Case(NamedTuple):
+    subtab: str
+    state: dict[str, Any]
+    synthetic: bool = False
+
+
+def _slug(text: str) -> str:
+    return "".join(c if c.isalnum() else "_" for c in text.lower()).strip("_")
+
+
+CASES: dict[str, Case] = {
+    "overview": Case("Overview", {}),
+    "overview_synthetic": Case("Overview", {}, synthetic=True),
+    **{
+        f"per_text_{_slug(view)}": Case("Per text", {"ptext_view": view})
+        for view in PER_TEXT_VIEWS
+    },
+    "per_text_paragraph_median": Case(
+        "Per text",
+        {"ptext_screen": "Paragraph", "ptext_agg": "median", "ptext3_spread": "IQR"},
+    ),
+    "per_text_skip_rate": Case(
+        "Per text", {"ptext_measure": "Skip rate", "ptext_view": PER_TEXT_VIEWS[0]}
+    ),
+    **{
+        f"per_participant_{_slug(view)}": Case("Per participant", {"prdr_view": view})
+        for view in PER_PARTICIPANT_VIEWS
+    },
+    "per_participant_box": Case(
+        "Per participant", {"prdr_view": PER_PARTICIPANT_VIEWS[0], "prdr7_kind": "box"}
+    ),
+    **{
+        f"groups_{_slug(view)}": Case("Groups", {"cmp_view": view})
+        for view in GROUP_VIEWS
+    },
+    "groups_by_correctness": Case("Groups", {"cmp_field": "is_correct"}),
+    "groups_filter_sets": Case("Groups", {"cmp_mode": "Independent filter sets"}),
+}
+
+
+def _page(name: str) -> AppTest:
+    case = CASES[name]
+    at = AppTest.from_file(APP_SCRIPT, default_timeout=180)
+    if case.synthetic:
+        at.session_state["data_source_choice"] = SYNTHETIC_SOURCE
+    at.run()
+    assert not at.exception, at.exception
+    pin_view(at, "Corpus Analysis")
+    at.session_state["ui_mode"] = "full"
+    at.session_state["corpus_subtab"] = case.subtab
+    for key, value in case.state.items():
+        at.session_state[key] = value
+    at.run()
+    assert not at.exception, at.exception
+    return at
+
+
+@pytest.mark.parametrize("name", list(CASES))
+def test_the_page_draws_every_view(name):
+    at = _page(name)
+    # Each choice the case makes is the one on screen.
+    owners = editor_owners(at)
+    shown = {
+        owners.get(widget.key, widget.key): widget.value
+        for widget in [*at.selectbox, *at.radio]
+    }
+    for key, value in CASES[name].state.items():
+        assert shown.get(key) == value, (key, shown.get(key))
+    write_snapshot(f"corpus-{name}", snapshot(at))

@@ -3682,3 +3682,47 @@ def test_every_public_dataset_is_on_exactly_one_catalogue_entry(specs):
         assert entry.counts["Trials"] == sum(
             registry[m]["published_counts"]["Trials"] for m in entry.members
         )
+
+
+# --- The highlight outline groups words into lines as colour-by-line does ----
+
+
+@st.composite
+def _word_lines(draw):
+    """Words laid out on a few lines, each word with its own height (mixed
+    scripts, a bold title), some of them highlighted."""
+    rows = []
+    for line in range(draw(st.integers(1, 4))):
+        baseline = 100.0 + 60.0 * line
+        x = 10.0
+        for _ in range(draw(st.integers(1, 6))):
+            height = draw(st.floats(14.0, 30.0))
+            width = draw(st.floats(10.0, 60.0))
+            rows.append(
+                {
+                    "x": x,
+                    "y": baseline - height,
+                    "width": width,
+                    "height": height,
+                    "flag": draw(st.booleans()),
+                }
+            )
+            x += width
+    words = pd.DataFrame(rows)
+    assume(words["flag"].any())
+    return words
+
+
+@given(_word_lines())
+def test_the_highlight_outline_draws_one_box_per_colour_by_line_line(words):
+    lines = measures.cluster_word_lines(words)
+    flagged = lines[words["flag"]]
+    shapes = plots.build_critical_span_overlay(words, "flag")
+    assert len(shapes) == flagged.nunique()
+    for shape, (_, members) in zip(
+        sorted(shapes, key=lambda s: s["y0"]),
+        sorted(words[words["flag"]].groupby(flagged), key=lambda g: g[1]["y"].min()),
+        strict=True,
+    ):
+        assert shape["y0"] == pytest.approx(members["y"].min())
+        assert shape["x0"] == pytest.approx(members["x"].min())

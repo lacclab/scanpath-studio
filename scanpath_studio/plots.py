@@ -3154,18 +3154,12 @@ def build_critical_span_overlay(
     mask = words[column].fillna(False).astype(bool)
     if not mask.any():
         return []
+    from .measures import cluster_word_lines, word_box_bounds
+
+    # The visual lines are those colour-by-line draws, clustered over the
+    # whole text: `line_idx` is often a constant in IA exports.
     span = words[mask].copy()
-
-    # Cluster words into visual lines by y. `line_idx` upstream is often a
-    # constant (no real per-word line numbers in OneStop IA exports), so we
-    # group by y with a tolerance of ~half a word-height: rows whose y jumps
-    # by more than that are on a new line.
-    typical_h = float(span["height"].median() or 1.0)
-    y_sorted = span["y"].sort_values()
-    line_ids = (y_sorted.diff().fillna(0) > typical_h * 0.5).cumsum()
-    span["_line_id"] = line_ids.reindex(span.index)
-
-    from .measures import word_box_bounds
+    span["_line_id"] = cluster_word_lines(words)[mask]
 
     span_x0, _, span_x1, _ = word_box_bounds(span)
     span["_box_x0"], span["_box_x1"] = span_x0, span_x1

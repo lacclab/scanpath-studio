@@ -654,7 +654,8 @@ def cluster_word_lines(words: pd.DataFrame, tol_frac: float = 0.5) -> pd.Series:
     word height. Lines are numbered top-to-bottom starting at 0.
 
     Returns an int Series aligned to ``words.index`` (empty when ``words`` is
-    empty). Mirrors the line clustering used by ``plots.build_critical_span_overlay``.
+    empty). The figures' line guides, colour-by-line and highlight outlines all
+    group words with it.
     """
     if words.empty:
         return pd.Series([], dtype="int64", index=words.index)

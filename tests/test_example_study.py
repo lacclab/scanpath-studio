@@ -18,7 +18,7 @@ import pandas as pd
 import pytest
 
 import scanpath_studio as sps
-from scanpath_studio import api, cli, example_study
+from scanpath_studio import api, cli, example_study, persistence
 from scanpath_studio.aggregation import MEASURES
 from scanpath_studio.analysis_recipe import analysis_choices, build_analysis_recipe
 from scanpath_studio.constants import EXAMPLE_CHOICE, EXAMPLE_NAME
@@ -604,8 +604,11 @@ class TestTheCli:
     ):
         """A dataset saved under the name the example shows owns a file that
         names it so; the example's own token still opens the example."""
-        saved = {"datasets": [{"name": EXAMPLE_NAME.upper()}]}
-        monkeypatch.setattr(api, "cache_status", lambda: saved)
+        monkeypatch.setattr(
+            persistence,
+            "stored_dataset_names",
+            lambda: frozenset({EXAMPLE_NAME.upper()}),
+        )
         with pytest.raises(SystemExit):
             self._render_saved(tmp_path, EXAMPLE_NAME)
         assert "is a dataset saved on this computer" in capsys.readouterr().err

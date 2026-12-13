@@ -44,7 +44,6 @@ from .code_snippet import (
 )
 from .constants import (
     DEFAULT_STIMULUS_IMAGE_PATTERN,
-    EXAMPLE_CHOICE,
     EXAMPLE_NAME,
     SAMPLE_DATA_NAME,
     drift_correction_enabled,
@@ -3113,23 +3112,8 @@ def _saved_render_args(
 
 #: The built-in datasets a settings file can name and `render` loads itself:
 #: the name the file records → the input flag and its raw-gaze flag's dest.
-_SAVED_BUILTINS = {
-    EXAMPLE_CHOICE: ("example", "example_raw_gaze"),
-    EXAMPLE_NAME: ("example", "example_raw_gaze"),
-}
 #: Each built-in's input flag and its raw-gaze flag.
 _BUILTIN_INPUT_FLAGS = (("sample", "sample_raw_gaze"), ("example", "example_raw_gaze"))
-
-
-def _names_a_stored_dataset(name: str) -> bool:
-    """Whether a dataset saved on this computer goes by ``name``."""
-    from . import api
-
-    try:
-        saved = api.cache_status()["datasets"]
-    except (OSError, ValueError, KeyError):
-        return False
-    return any(str(row["name"]).casefold() == name.casefold() for row in saved)
 
 
 def _saved_builtin_defaults(
@@ -3146,16 +3130,17 @@ def _saved_builtin_defaults(
     flags = (
         ("sample", "sample_raw_gaze")
         if view.sample
-        else _SAVED_BUILTINS.get(view.dataset_name)
+        else ("example", "example_raw_gaze")
+        if view.example
+        else None
     )
-    if view.dataset_name == EXAMPLE_NAME and _names_a_stored_dataset(EXAMPLE_NAME):
+    if not view.example and view.dataset_name.casefold() == EXAMPLE_NAME.casefold():
         print(
-            f"--settings: {EXAMPLE_NAME!r} is a dataset saved on this computer, so "
-            "the file is read as that dataset's: give its tables, or --example "
+            f"--settings: {view.dataset_name!r} is a dataset saved on this computer, "
+            "so the file is read as that dataset's: give its tables, or --example "
             "for the built-in example study.",
             file=sys.stderr,
         )
-        flags = None
     given = (
         args.words,
         args.fixations,

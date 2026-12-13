@@ -16,6 +16,7 @@ import pandas as pd
 from .constants import (
     BUILTIN_SHOWN_NAMES,
     DEMO_CHOICE,
+    EXAMPLE_CHOICE,
     builtin_token,
     preprocessing_enabled,
 )
@@ -80,6 +81,8 @@ class SavedView(ViewRequest):
     dataset_name: str = ""
     #: Whether the saved dataset is the sample data (`DEMO_CHOICE`).
     sample: bool = False
+    #: Whether the saved dataset is the example study (`EXAMPLE_CHOICE`).
+    example: bool = False
     patterns: dict[str, str] = field(default_factory=dict)
     replay_labels: tuple[ReplayLabel, ...] = ()
     original_reading: tuple[str, str, str | None] = ("", "", None)
@@ -302,6 +305,10 @@ class _SavedDatasets:
     def is_demo(self, name: object) -> bool:
         """Whether ``name`` is the sample data."""
         return builtin_token(name, lambda: self.own) == DEMO_CHOICE
+
+    def is_example(self, name: object) -> bool:
+        """Whether ``name`` is the example study."""
+        return builtin_token(name, lambda: self.own) == EXAMPLE_CHOICE
 
     def shown(self, name: object) -> str:
         """``name`` as the app lists that dataset now: a built-in source's
@@ -539,6 +546,7 @@ def read_view(
         preprocessing=_object(document.get("preprocessing"), "preprocessing"),
         dataset_name=names.shown(names.source),
         sample=names.is_demo(names.source),
+        example=names.is_example(names.source),
         original_reading=(
             str(selection.get("participant_id", "")),
             str(selection.get("trial_id", "")),

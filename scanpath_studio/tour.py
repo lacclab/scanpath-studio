@@ -277,7 +277,7 @@ TUTORIALS = (
     Guide(
         GuideKind.TUTORIAL,
         "compare_readings",
-        "Compare readings",
+        "Compare trials",
         (
             GuideStep(
                 "Choose the first reading",
@@ -287,7 +287,7 @@ TUTORIALS = (
             ),
             GuideStep(
                 "Choose the second reading",
-                "Turn on **Compare readings**. Choose a different reading with fixations in **Trial B**. "
+                "Turn on **Compare trials**. Choose a different reading with fixations in **Trial B**. "
                 "If you only have one, choose another dataset under **Dataset B**.",
                 ".st-key-tour_grp_view_modes",
                 Surface(),

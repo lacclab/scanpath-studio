@@ -148,6 +148,10 @@ VIEWS = {
     ),
     "scanpath · fixations panel": (_VIEW_SCANPATH, {"single_data_panel": "Fixations"}),
     "scanpath · AOIs panel": (_VIEW_SCANPATH, {"single_data_panel": "AOIs"}),
+    "scanpath · panel closed, last AOIs": (
+        _VIEW_SCANPATH,
+        {"_data_panel_last_table": "AOIs"},
+    ),
     "replay": (_VIEW_SCANPATH, {"single_animate": True}),
     "compare": (_VIEW_SCANPATH, {"single_compare_toggle": True}),
     "compare · raw gaze": (

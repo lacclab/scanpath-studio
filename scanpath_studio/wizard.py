@@ -742,11 +742,12 @@ def _remove_dataset(name: str) -> None:
     from scanpath_studio import metadata as _metadata
 
     _metadata.forget_dataset(st.session_state, name)
-    # Its filters, Loaded status, remembered readings, design baseline and
-    # place as scanpath B.
-    from scanpath_studio import controls, data_source, trial_picker
+    # Its filters, Loaded status, remembered readings, design baseline, data
+    # panel selection and place as scanpath B.
+    from scanpath_studio import controls, data_panel, data_source, trial_picker
 
     app.forget_source_state(st.session_state, name)
+    data_panel.forget_dataset(st.session_state, name)
     trial_picker.forget_trial_memory(st.session_state, name)
     controls.forget_quick_view_dataset(st.session_state, name)
     data_source.forget_compare_dataset(st.session_state, name)

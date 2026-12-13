@@ -12,7 +12,7 @@ import sys
 from importlib.resources import files
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import Any
+from typing import Any, TypeGuard
 
 import plotly.io as pio
 
@@ -103,7 +103,7 @@ def project(
     return doc
 
 
-def _finite_number(value) -> bool:
+def _finite_number(value) -> TypeGuard[int | float]:
     """A number the browser can represent as a finite JavaScript Number."""
     return (
         isinstance(value, (int, float))

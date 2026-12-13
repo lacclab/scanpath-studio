@@ -3941,7 +3941,7 @@ def render(argv: list[str]) -> None:
                     + _inferred_screen_hint(args, canvas)
                 ) from None
         else:
-            static_options = dict(
+            static_options: dict[str, Any] = dict(
                 raw_gaze=raw_gaze,
                 drift_correction=args.drift_correction,
                 drift_connectors=args.drift_connectors,
@@ -4774,7 +4774,9 @@ def _open_parser() -> argparse.ArgumentParser:
         help="Print the link and exit, without opening or starting anything.",
     )
     render = _render_parser()
-    (viz,) = (g for g in render._action_groups if g.title.startswith("visualization"))
+    (viz,) = (
+        g for g in render._action_groups if (g.title or "").startswith("visualization")
+    )
     figure = parser.add_argument_group(
         "figure (the flags render takes, spelled the same; see `scanpath-studio "
         "render --help`)"
@@ -5957,6 +5959,7 @@ def check(argv: list[str]) -> None:
         )
         print(json.dumps(report, indent=2, allow_nan=False, default=str))
         return
+    assert counts is not None  # only --json leaves the row counts out
     print(_health_report(findings, counts))
 
 

@@ -1293,6 +1293,7 @@ def _write_table(
     # The pipeline's bookkeeping columns stay out of what is shared.
     df = strip_local_paths(shareable_frame(df, table=table))
     # And the columns the user's file named go out under those names.
+    canonical = None
     if dictionary is not None and fmt == "csv":
         if hidden is None and names is not None:
             hidden = names.redundant_aliases(df)
@@ -1314,7 +1315,7 @@ def _write_table(
         io.TextIOWrapper(member, encoding="utf-8", newline="") as text,
     ):
         df.to_csv(text, index=False, chunksize=5000)
-    if dictionary is not None:
+    if dictionary is not None and canonical is not None:
         dictionary.record(path, canonical, df)
 
 
@@ -1696,7 +1697,7 @@ class NamingExample:
 
 def _screen_folder(row: dict[str, Any]) -> str:
     screen = row.get(SCREEN_ID)
-    if pd.isna(screen):
+    if screen is None or pd.isna(screen):
         return ""
     return f"screen-{int(row[SCREEN_INDEX]):03d}-{_safe_id(screen)}"
 

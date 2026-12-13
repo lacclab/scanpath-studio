@@ -116,6 +116,7 @@ class _PartReader(io.RawIOBase):
                 self.file.close()
             self.file = self.bundle.part(index).open("rb")
             self.index = index
+        assert self.file is not None  # `index` starts as None, so the first read opens
         self.file.seek(offset)
         count = self.file.readinto(target)
         self.pos += count
@@ -142,6 +143,7 @@ class _PartWriter:
                 self.close()
                 self.file = self.bundle.part(self.bundle.parts).open("wb")
                 self.bundle.parts += 1
+            assert self.file is not None  # the bundle starts empty: offset 0 opens
             count = self.file.write(view[: self.bundle.part_size - offset])
             self.bundle.size += count
             view = view[count:]

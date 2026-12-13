@@ -150,6 +150,12 @@ def test_pdf_gains_an_info_update_that_keeps_the_producer():
     assert b"/Prev %d" % (original.rfind(b"\nxref\n") + 1) in update
 
 
+@pytest.mark.parametrize("entry", [b"/Size 4 ", b"/Root 2 0 R "])
+def test_a_pdf_trailer_without_size_or_root_is_returned_unchanged(entry):
+    original = _pdf().replace(entry, b"")
+    assert stamp(original, "pdf") == original
+
+
 @pytest.mark.parametrize("fmt", ["png", "pdf", "gif", "svg"])
 def test_a_file_it_cannot_parse_is_returned_unchanged(fmt):
     junk = b"not really a file"

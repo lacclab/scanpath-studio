@@ -153,8 +153,12 @@ def _stamp_pdf(data: bytes, meta: dict[str, str]) -> bytes:
         raise ValueError("no classic trailer")
     prev = int(data[startxref + len(b"startxref") :].split()[0])
     trailer = data[trailer_at:startxref]
-    size = int(re.search(rb"/Size\s+(\d+)", trailer).group(1))
-    root = re.search(rb"/Root\s+(\d+\s+\d+\s+R)", trailer).group(1)
+    size_entry = re.search(rb"/Size\s+(\d+)", trailer)
+    root_entry = re.search(rb"/Root\s+(\d+\s+\d+\s+R)", trailer)
+    if size_entry is None or root_entry is None:
+        raise ValueError("trailer without /Size or /Root")
+    size = int(size_entry.group(1))
+    root = root_entry.group(1)
 
     kept = b""
     info_ref = re.search(rb"/Info\s+(\d+)\s+(\d+)\s+R", trailer)

@@ -515,6 +515,8 @@ def authored_fixations(words: pd.DataFrame, events: pd.DataFrame) -> pd.DataFram
         duration = duration if duration is not None and duration > 0 else 220.0
         order = _positive_int(event.get("order_in_trial"))
         fixation_id = _positive_int(event.get("fixation_id"))
+        # reconcile_event_table numbered every event that lacked either.
+        assert order is not None and fixation_id is not None
         rows.append(
             {
                 "participant_id": "author",
@@ -525,7 +527,9 @@ def authored_fixations(words: pd.DataFrame, events: pd.DataFrame) -> pd.DataFram
                 "duration_ms": duration,
                 "timestamp_ms": timestamp,
                 "fixation_id": float(fixation_id),
-                "word_id": float(word_id) if word_id in centers.index else float("nan"),
+                "word_id": float(word_id)
+                if word_id is not None and word_id in centers.index
+                else float("nan"),
                 "order_in_trial": int(order),
             }
         )
@@ -540,7 +544,7 @@ def _json_records(events: pd.DataFrame) -> list[dict[str, Any]]:
     for row in normalize_event_table(events).to_dict("records"):
         records.append(
             {
-                key: None
+                str(key): None
                 if value is None or (isinstance(value, float) and math.isnan(value))
                 else value
                 for key, value in row.items()

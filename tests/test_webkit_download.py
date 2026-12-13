@@ -93,7 +93,7 @@ def test_keyboard_picker_opens_and_focuses_the_selected_full_tool(
         more = page.locator(".st-key-iconpop_more_picker button:visible").first
         more.focus()
         page.keyboard.press("Enter")
-        filter_title = ui_mode.MORE_IN_ADVANCED["picker"][0][0]
+        filter_title = ui_mode.MORE_IN_ADVANCED["picker"][0][1]
         page.get_by_role("button", name=filter_title, exact=True).wait_for()
         page.keyboard.press("Escape")
         page.wait_for_function(

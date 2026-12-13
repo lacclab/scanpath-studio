@@ -59,55 +59,84 @@ _LABELS = {SIMPLE: "Essentials", ADVANCED: "Full"}
 
 _COOKIE_MAX_AGE = 365 * 24 * 60 * 60
 
-#: What Full adds, area by area, as ``(title, one line)`` pairs. Essentials names
-#: these where a viewer would look for them (the ＋ More lists) instead of
+#: What Full adds, area by area, as ``(icon, title, one line)`` triples. Essentials
+#: names these where a viewer would look for them (the ＋ More lists) instead of
 #: drawing the controls, so the lines describe features and carry no widget.
-MORE_IN_ADVANCED: dict[str, tuple[tuple[str, str], ...]] = {
+#: Each icon matches the one Full draws for that control, where Full draws one.
+MORE_IN_ADVANCED: dict[str, tuple[tuple[str, str, str], ...]] = {
     "picker": (
         (
-            "🔍 Filter trials",
+            ICONS["trial_filter"],
+            "Filter trials",
             "Narrow the list by text, participant, condition or your annotations.",
         ),
-        ("⇅ Sort the trial list", "Order trials by a statistic or a property."),
         (
-            "🎚 Trial slider",
+            ICONS["sort_list"],
+            "Sort the trial list",
+            "Order trials by a statistic or a property.",
+        ),
+        (
+            ICONS["trial_slider"],
+            "Trial slider",
             "Sweep through the trials quickly, with the count and id on it.",
         ),
         (
-            "📋 Trial summary table",
+            ICONS["trial_metadata"],
+            "Trial summary table",
             "Who read what, in which condition, with the trial's statistics "
             "in a table above the plot; choose and reorder its fields.",
         ),
     ),
     "rail": (
-        ("🎬 Playback settings", "Speed and frame rate."),
-        ("👥 Compare readings", "Two readings, overlaid or side by side."),
+        (ICONS["animate"], "Playback settings", "Speed and frame rate."),
         (
-            "🎨 Layers",
+            ICONS["compare"],
+            "Compare readings",
+            "Two readings, overlaid or side by side.",
+        ),
+        (
+            ICONS["layers"],
+            "Layers",
             "Colour fixations by a measure; sizes, word boxes and raw gaze.",
         ),
         (
-            "🎯 Filters & highlights",
+            ICONS["plot_filter"],
+            "Filters & highlights",
             "A fixation window, short or long fixations, saccade types.",
         ),
         (
-            "📈 Axes",
+            ICONS["axes"],
+            "Axes",
             "Plot screen position, fixation order, elapsed time or another field.",
         ),
-        ("🖼 Figure", "Framing, titles, hover fields and legends."),
-        ("💾 My presets", "Keep your own figure presets and reuse them."),
+        (ICONS["figure"], "Figure", "Framing, titles, hover fields and legends."),
+        (
+            ICONS["designs"],
+            "My presets",
+            "Keep your own figure presets and reuse them.",
+        ),
     ),
     "subtabs": (
         (
-            "📝 Annotations",
+            ICONS["annotations"],
+            "Annotations",
             "Mark trials to come back to: a favourite, tags and notes.",
         ),
         (
-            "📄 Stimulus & context",
+            ICONS["stimulus"],
+            "Stimulus & context",
             "The passage with highlights, and its comprehension questions.",
         ),
-        ("🔬 Comparisons", "Every other reading of this text, side by side."),
-        ("📤 Export bundle", "Figures and tables for all trials at once."),
+        (
+            ICONS["comparisons"],
+            "Comparisons",
+            "Every other reading of this text, side by side.",
+        ),
+        (
+            ICONS["export"],
+            "Export bundle",
+            "Figures and tables for all trials at once.",
+        ),
     ),
 }
 
@@ -365,10 +394,11 @@ def render_more_list(
     also opens there; the button at the foot switches without opening anything.
     """
     host.caption("Available in Full mode")
-    for index, (title, line) in enumerate(MORE_IN_ADVANCED[area]):
+    for index, (icon, title, line) in enumerate(MORE_IN_ADVANCED[area]):
         needs_readings = area == "picker" and index in (1, 2) and not multiple_trials
         host.button(
             title,
+            icon=icon,
             key=f"more_{area}_tool_{index}",
             help="Available with two or more readings in the trial list."
             if needs_readings

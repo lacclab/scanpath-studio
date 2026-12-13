@@ -1,0 +1,1 @@
+Any Example study reading opens as a drawing to edit: **Draw this reading** in Data Management, or **Start from an Example study reading** in the drawing editor, and `example_reading_draft` in Python. The two hand-drawn samples leave the Dataset library; old links to them still open.

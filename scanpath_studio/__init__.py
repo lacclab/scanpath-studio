@@ -23,6 +23,7 @@ __all__ = [
     "clear_cache",
     "compare_scanpaths",
     "download_sample_data",
+    "example_reading_draft",
     "export_bundle",
     "figure_code",
     "figure_from_settings",

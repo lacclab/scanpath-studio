@@ -190,6 +190,7 @@ def _parsers() -> dict:
         "analyze": cli._analyze_parser,
         "corpus": cli._corpus_parser,
         "recipe": cli._recipe_parser,
+        "draft": cli._draft_parser,
         "check": cli._check_parser,
         "add": cli._add_parser,
         "remove": cli._remove_parser,

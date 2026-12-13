@@ -9885,21 +9885,24 @@ def _render_without_dataset(
     current: DeltaGenerator | None,
     library: DeltaGenerator | None,
     library_open: bool,
-    panel: Callable[[DeltaGenerator], None] = render_open_recordings,
 ) -> None:
     """The page while no dataset is open (`NO_DATASET_CHOICE`), or while the
     sample data is selected but not downloaded yet.
 
     The Scanpath and Corpus Analysis views keep their page in ``view`` — the
     dataset picker, and on Scanpath the trial row and the Plot controls rail —
-    with ``panel`` (**Open your recordings**, or the sample data's download)
-    where the figure or the charts stand;
+    with **Open your recordings**, or the sample data's download, where the
+    figure or the charts stand;
     Data Management's ``current`` says no dataset is open, and its ``library``
     lists every dataset to open. An editor left open has nothing to edit, so
     it closes.
     """
     if st.session_state.get(DATASET_EDITOR_OPEN_KEY):
         _close_dataset_editor()
+    panel = render_open_recordings
+    if _sample_data_missing(str(st.session_state.get("data_source_choice"))):
+        _offer_sample_data()
+        panel = _render_sample_download_panel
     if view is not None:
         with view:
             if corpus:
@@ -11004,8 +11007,6 @@ def _run_app() -> None:
         # The view with no dataset in it; the run ends here. The sample data
         # not downloaded yet is the same page, with its download panel where
         # Open your recordings stands.
-        if sample_missing:
-            _offer_sample_data()
         _render_without_dataset(
             None if data_view else view_area,
             corpus=active_view == _VIEW_CORPUS,
@@ -11014,9 +11015,6 @@ def _run_app() -> None:
             else None,
             library=dataset_table_slot if workspace_open else None,
             library_open=workspace_open and _tab_open(library_page),
-            panel=_render_sample_download_panel
-            if sample_missing
-            else render_open_recordings,
         )
         _open_dataset_card(
             page, data_choice, view=active_view, view_switched=False, finalizing=False

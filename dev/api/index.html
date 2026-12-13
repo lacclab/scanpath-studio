@@ -2506,6 +2506,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#scanpath_studio.datasets.download_sample_data" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        <code class="doc-symbol doc-symbol-toc doc-symbol-function"></code>&nbsp;download_sample_data
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#scanpath_studio.datasets.load_potec" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3604,6 +3615,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#scanpath_studio.datasets.download_sample_data" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        <code class="doc-symbol doc-symbol-toc doc-symbol-function"></code>&nbsp;download_sample_data
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#scanpath_studio.datasets.load_potec" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4509,7 +4531,7 @@ builders also take the <a href="#figure-options">figure options</a> as keywords.
 </tr>
 <tr>
 <td><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;load_sample_data&lt;/span&gt;" href="#scanpath_studio.api.load_sample_data"><code>load_sample_data</code></a></td>
-<td>Load the sample data that ships with the package, normalized and ready to plot.</td>
+<td>Load the sample data, normalized and ready to plot.</td>
 </tr>
 <tr>
 <td><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;load_sample_raw_gaze&lt;/span&gt;" href="#scanpath_studio.api.load_sample_raw_gaze"><code>load_sample_raw_gaze</code></a></td>
@@ -4522,6 +4544,10 @@ builders also take the <a href="#figure-options">figure options</a> as keywords.
 <tr>
 <td><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;load_example_raw_gaze&lt;/span&gt;" href="#scanpath_studio.api.load_example_raw_gaze"><code>load_example_raw_gaze</code></a></td>
 <td>Load the example study's generated 500 Hz gaze samples.</td>
+</tr>
+<tr>
+<td><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;download_sample_data&lt;/span&gt;" href="#scanpath_studio.datasets.download_sample_data"><code>download_sample_data</code></a></td>
+<td>Download the sample data unless it is already here; the folder holding it.</td>
 </tr>
 <tr>
 <td><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;load_potec&lt;/span&gt;" href="#scanpath_studio.datasets.load_potec"><code>load_potec</code></a></td>
@@ -5625,7 +5651,7 @@ missing from either side.</p>
 
     <div class="doc doc-contents first">
 
-        <p>Load the sample data that ships with the package, normalized and ready to plot.</p>
+        <p>Load the sample data, normalized and ready to plot.</p>
 <p>Two participants, twelve trials each, every one with fixations. Each trial has
 the screens its reader saw (<code>screen_id</code>: Title on an article's first paragraph,
 Question_Preview, Paragraph, Questions, Answers, Feedback), each with the
@@ -5633,6 +5659,10 @@ experiment's stimulus image. The frames carry the recording's screen (2560×1440
 so <code>plot_scanpath</code> draws them on it without a <code>canvas_size</code>, as
 <code>scanpath-studio render --sample</code> does. The readings are a subset of OneStop
 Eye Movements (Berzak et al., 2025), the corpus to cite for them.</p>
+<p>The package does not ship the sample data: the first call downloads it
+(about 7 MB, once; see
+<a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;download_sample_data&lt;/span&gt;" href="#scanpath_studio.datasets.download_sample_data"><code>download_sample_data</code></a>),
+so it needs an internet connection.</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -5665,6 +5695,18 @@ internal ones (see
     </ul>
 
 
+<p><span class="doc-section-title">Raises:</span></p>
+    <ul>
+        <li class="doc-section-item field-body">
+              <code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/exceptions.html#OSError">OSError</a></code>
+            –
+          <div class="doc-md-description">
+            <p>The sample data is not downloaded yet and the download failed.</p>
+          </div>
+        </li>
+    </ul>
+
+
     </div>
 
 </div>
@@ -5689,6 +5731,8 @@ pixels, the tracked eye and pupil area in the tracker's units. Timestamps
 are milliseconds from trial recording start on the fixation report's clock.
 Samples with missing positions keep their timestamps; their pupil value is
 missing too, since the tracker measured nothing.</p>
+<p>Like <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;load_sample_data&lt;/span&gt;" href="#scanpath_studio.api.load_sample_data"><code>load_sample_data</code></a>, the first
+call downloads the sample data.</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -5714,6 +5758,18 @@ missing too, since the tracker measured nothing.</p>
           –
           <div class="doc-md-description">
             <p>The normalized samples.</p>
+          </div>
+        </li>
+    </ul>
+
+
+<p><span class="doc-section-title">Raises:</span></p>
+    <ul>
+        <li class="doc-section-item field-body">
+              <code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/exceptions.html#OSError">OSError</a></code>
+            –
+          <div class="doc-md-description">
+            <p>The sample data is not downloaded yet and the download failed.</p>
           </div>
         </li>
     </ul>
@@ -5837,6 +5893,64 @@ screen as it goes on, the way a calibration can.</p>
           –
           <div class="doc-md-description">
             <p>The normalized samples.</p>
+          </div>
+        </li>
+    </ul>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="scanpath_studio.datasets.download_sample_data" class="doc doc-heading">
+<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <span class="doc doc-object-name doc-function-name">download_sample_data</span>
+
+
+<a href="#scanpath_studio.datasets.download_sample_data" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">download_sample_data</span><span class="p">()</span>
+</code></pre></div>
+
+    <div class="doc doc-contents first">
+
+        <p>Download the sample data unless it is already here; the folder holding it.</p>
+<p>The sample data, the subset of OneStop Eye Movements that
+<a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;load_sample_data&lt;/span&gt;" href="#scanpath_studio.api.load_sample_data"><code>load_sample_data</code></a> and
+<a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;load_sample_raw_gaze&lt;/span&gt;" href="#scanpath_studio.api.load_sample_raw_gaze"><code>load_sample_raw_gaze</code></a> read,
+is not shipped in the package. Both download it on first use; call this to
+fetch it ahead of time, before working offline, say. It downloads one
+archive (about 7 MB) from Scanpath Studio's GitHub releases, checks it
+against the size and SHA-256 this version pins, and unpacks it into a
+folder of its own under the download folder the public datasets use:
+<code>SCANPATH_STUDIO_DOWNLOAD_DIR</code> when set, else <code>data</code> under the per-user
+data folder (<code>SCANPATH_STUDIO_DATA_HOME</code>, else <code>~/.local/share/scanpath-studio</code>,
+or <code>%LOCALAPPDATA%\scanpath-studio</code> on Windows). Nothing is downloaded
+when the files are already there, or when the package holds them, as a
+source checkout does.</p>
+
+
+<p><span class="doc-section-title">Returns:</span></p>
+    <ul>
+        <li class="doc-section-item field-body">
+              <code><a class="autorefs autorefs-external" title="&lt;code&gt;pathlib.Path&lt;/code&gt;" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path">Path</a></code>
+          –
+          <div class="doc-md-description">
+            <p>The folder holding the sample data.</p>
+          </div>
+        </li>
+    </ul>
+
+
+<p><span class="doc-section-title">Raises:</span></p>
+    <ul>
+        <li class="doc-section-item field-body">
+              <code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/exceptions.html#OSError">OSError</a></code>
+            –
+          <div class="doc-md-description">
+            <p>The download failed (no internet connection, say), or it is
+not the pinned archive.</p>
           </div>
         </li>
     </ul>
@@ -12027,6 +12141,17 @@ saved then.</p>
             –
           <div class="doc-md-description">
             <p>Saving is turned off (<code>SCANPATH_STUDIO_PERSIST=0</code>).</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+              <code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/exceptions.html#OSError">OSError</a></code>
+            –
+          <div class="doc-md-description">
+            <p>The dataset is the bundled demo, whose readings are read from
+its sample data, and that is not downloaded yet and the download
+failed (see
+<a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;load_sample_data&lt;/span&gt;" href="#scanpath_studio.api.load_sample_data"><code>load_sample_data</code></a>).
+Nothing is saved then.</p>
           </div>
         </li>
     </ul>

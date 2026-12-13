@@ -30,10 +30,11 @@ Every function on this page is importable from `scanpath_studio`. The figure bui
 | load_trial_metadata                                                                                           | Load a trial-level metadata table: one row per trial.                                 |
 | load_text_metadata                                                                                            | Load a text-level metadata table: one row per text.                                   |
 | **Load the sample data, the example study and public datasets { #load-the-sample-data-and-public-datasets }** |                                                                                       |
-| load_sample_data                                                                                              | Load the sample data that ships with the package, normalized and ready to plot.       |
+| load_sample_data                                                                                              | Load the sample data, normalized and ready to plot.                                   |
 | load_sample_raw_gaze                                                                                          | Load recorded EyeLink gaze samples for every reading in the sample data.              |
 | load_example_data                                                                                             | Load the example study: generated readings by fictional readers.                      |
 | load_example_raw_gaze                                                                                         | Load the example study's generated 500 Hz gaze samples.                               |
+| download_sample_data                                                                                          | Download the sample data unless it is already here; the folder holding it.            |
 | load_potec                                                                                                    | Load PoTeC as normalized `(words, fixations)` frames, ready to plot.                  |
 | load_onestop                                                                                                  | Load OneStop as normalized `(words, fixations)` frames, ready to plot.                |
 | **Draw a scanpath**                                                                                           |                                                                                       |
@@ -389,9 +390,11 @@ meta.names  # ('genre', 'difficulty')
 load_sample_data(*, names=NAMES_SOURCE)
 ```
 
-Load the sample data that ships with the package, normalized and ready to plot.
+Load the sample data, normalized and ready to plot.
 
 Two participants, twelve trials each, every one with fixations. Each trial has the screens its reader saw (`screen_id`: Title on an article's first paragraph, Question_Preview, Paragraph, Questions, Answers, Feedback), each with the experiment's stimulus image. The frames carry the recording's screen (2560×1440), so `plot_scanpath` draws them on it without a `canvas_size`, as `scanpath-studio render --sample` does. The readings are a subset of OneStop Eye Movements (Berzak et al., 2025), the corpus to cite for them.
+
+The package does not ship the sample data: the first call downloads it (about 7 MB, once; see download_sample_data), so it needs an internet connection.
 
 Parameters:
 
@@ -400,6 +403,10 @@ Parameters:
 Returns:
 
 - `ScanpathData` – The (words, fixations) frames, as a ScanpathData.
+
+Raises:
+
+- `OSError` – The sample data is not downloaded yet and the download failed.
 
 ### load_sample_raw_gaze
 
@@ -411,6 +418,8 @@ Load recorded EyeLink gaze samples for every reading in the sample data.
 
 The table includes each sample while each screen of a reading was shown, with the screen it belongs to (`part` / `screen_index`), screen x/y in pixels, the tracked eye and pupil area in the tracker's units. Timestamps are milliseconds from trial recording start on the fixation report's clock. Samples with missing positions keep their timestamps; their pupil value is missing too, since the tracker measured nothing.
 
+Like load_sample_data, the first call downloads the sample data.
+
 Parameters:
 
 - **`names`** (`str`, default: `NAMES_SOURCE` ) – "source" or "canonical", as load_sample_data takes.
@@ -418,6 +427,10 @@ Parameters:
 Returns:
 
 - `DataFrame` – The normalized samples.
+
+Raises:
+
+- `OSError` – The sample data is not downloaded yet and the download failed.
 
 ### load_example_data
 
@@ -461,6 +474,24 @@ Parameters:
 Returns:
 
 - `DataFrame` – The normalized samples.
+
+### download_sample_data
+
+```
+download_sample_data()
+```
+
+Download the sample data unless it is already here; the folder holding it.
+
+The sample data, the subset of OneStop Eye Movements that load_sample_data and load_sample_raw_gaze read, is not shipped in the package. Both download it on first use; call this to fetch it ahead of time, before working offline, say. It downloads one archive (about 7 MB) from Scanpath Studio's GitHub releases, checks it against the size and SHA-256 this version pins, and unpacks it into a folder of its own under the download folder the public datasets use: `SCANPATH_STUDIO_DOWNLOAD_DIR` when set, else `data` under the per-user data folder (`SCANPATH_STUDIO_DATA_HOME`, else `~/.local/share/scanpath-studio`, or `%LOCALAPPDATA%\scanpath-studio` on Windows). Nothing is downloaded when the files are already there, or when the package holds them, as a source checkout does.
+
+Returns:
+
+- `Path` – The folder holding the sample data.
+
+Raises:
+
+- `OSError` – The download failed (no internet connection, say), or it is not the pinned archive.
 
 ### load_potec
 
@@ -2037,6 +2068,7 @@ Raises:
 - `ValueError` – mode is neither "merge" nor "replace"; the annotations are not in a form above (a missing id column, a favorite that is not true or false, two rows on one reading with different notes); "replace" names no reading the dataset has; or the saved work can't be read or was written by another version. Nothing is saved then.
 - `TypeError` – annotations is none of the forms above.
 - `RuntimeError` – Saving is turned off (SCANPATH_STUDIO_PERSIST=0).
+- `OSError` – The dataset is the bundled demo, whose readings are read from its sample data, and that is not downloaded yet and the download failed (see load_sample_data). Nothing is saved then.
 
 Examples:
 

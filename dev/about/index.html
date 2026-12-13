@@ -2635,6 +2635,15 @@ in Python to get the citation. Both also offer RIS and CSL-JSON formats.</p>
 Berzak et al. (2025), <em>OneStop: A 360-Participant English Eye Tracking Dataset
 with Different Reading Regimes</em>, Scientific Data.
 <a href="https://doi.org/10.1038/s41597-025-06272-2">DOI: 10.1038/s41597-025-06272-2</a>.</p>
+<p>The desktop app and a pip install download the sample data (about 7 MB) the
+first time it is opened, from Scanpath Studio's GitHub releases, so the first
+use needs an internet connection. It is kept in the download folder
+(<code>SCANPATH_STUDIO_DOWNLOAD_DIR</code>, by default <code>data</code> in the per-user data folder:
+<code>~/.local/share/scanpath-studio</code> on Linux and macOS,
+<code>%LOCALAPPDATA%\scanpath-studio</code> on Windows), and later uses read it from
+there. To fetch it ahead of time with a pip install, run
+<code>python -c "import scanpath_studio; scanpath_studio.download_sample_data()"</code>.
+The online demo has it already.</p>
 <h2 id="privacy">Privacy<a class="headerlink" href="#privacy" title="Permanent link">&para;</a></h2>
 <p>With the desktop app or a local install, your recordings stay on your computer
 and are processed locally. The online demo processes the files you upload on

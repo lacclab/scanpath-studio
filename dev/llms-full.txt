@@ -1480,10 +1480,11 @@ Every function on this page is importable from `scanpath_studio`. The figure bui
 | load_trial_metadata                                                                                           | Load a trial-level metadata table: one row per trial.                                 |
 | load_text_metadata                                                                                            | Load a text-level metadata table: one row per text.                                   |
 | **Load the sample data, the example study and public datasets { #load-the-sample-data-and-public-datasets }** |                                                                                       |
-| load_sample_data                                                                                              | Load the sample data that ships with the package, normalized and ready to plot.       |
+| load_sample_data                                                                                              | Load the sample data, normalized and ready to plot.                                   |
 | load_sample_raw_gaze                                                                                          | Load recorded EyeLink gaze samples for every reading in the sample data.              |
 | load_example_data                                                                                             | Load the example study: generated readings by fictional readers.                      |
 | load_example_raw_gaze                                                                                         | Load the example study's generated 500 Hz gaze samples.                               |
+| download_sample_data                                                                                          | Download the sample data unless it is already here; the folder holding it.            |
 | load_potec                                                                                                    | Load PoTeC as normalized `(words, fixations)` frames, ready to plot.                  |
 | load_onestop                                                                                                  | Load OneStop as normalized `(words, fixations)` frames, ready to plot.                |
 | **Draw a scanpath**                                                                                           |                                                                                       |
@@ -1839,9 +1840,11 @@ meta.names  # ('genre', 'difficulty')
 load_sample_data(*, names=NAMES_SOURCE)
 ```
 
-Load the sample data that ships with the package, normalized and ready to plot.
+Load the sample data, normalized and ready to plot.
 
 Two participants, twelve trials each, every one with fixations. Each trial has the screens its reader saw (`screen_id`: Title on an article's first paragraph, Question_Preview, Paragraph, Questions, Answers, Feedback), each with the experiment's stimulus image. The frames carry the recording's screen (2560×1440), so `plot_scanpath` draws them on it without a `canvas_size`, as `scanpath-studio render --sample` does. The readings are a subset of OneStop Eye Movements (Berzak et al., 2025), the corpus to cite for them.
+
+The package does not ship the sample data: the first call downloads it (about 7 MB, once; see download_sample_data), so it needs an internet connection.
 
 Parameters:
 
@@ -1850,6 +1853,10 @@ Parameters:
 Returns:
 
 - `ScanpathData` – The (words, fixations) frames, as a ScanpathData.
+
+Raises:
+
+- `OSError` – The sample data is not downloaded yet and the download failed.
 
 ### load_sample_raw_gaze
 
@@ -1861,6 +1868,8 @@ Load recorded EyeLink gaze samples for every reading in the sample data.
 
 The table includes each sample while each screen of a reading was shown, with the screen it belongs to (`part` / `screen_index`), screen x/y in pixels, the tracked eye and pupil area in the tracker's units. Timestamps are milliseconds from trial recording start on the fixation report's clock. Samples with missing positions keep their timestamps; their pupil value is missing too, since the tracker measured nothing.
 
+Like load_sample_data, the first call downloads the sample data.
+
 Parameters:
 
 - **`names`** (`str`, default: `NAMES_SOURCE` ) – "source" or "canonical", as load_sample_data takes.
@@ -1868,6 +1877,10 @@ Parameters:
 Returns:
 
 - `DataFrame` – The normalized samples.
+
+Raises:
+
+- `OSError` – The sample data is not downloaded yet and the download failed.
 
 ### load_example_data
 
@@ -1911,6 +1924,24 @@ Parameters:
 Returns:
 
 - `DataFrame` – The normalized samples.
+
+### download_sample_data
+
+```
+download_sample_data()
+```
+
+Download the sample data unless it is already here; the folder holding it.
+
+The sample data, the subset of OneStop Eye Movements that load_sample_data and load_sample_raw_gaze read, is not shipped in the package. Both download it on first use; call this to fetch it ahead of time, before working offline, say. It downloads one archive (about 7 MB) from Scanpath Studio's GitHub releases, checks it against the size and SHA-256 this version pins, and unpacks it into a folder of its own under the download folder the public datasets use: `SCANPATH_STUDIO_DOWNLOAD_DIR` when set, else `data` under the per-user data folder (`SCANPATH_STUDIO_DATA_HOME`, else `~/.local/share/scanpath-studio`, or `%LOCALAPPDATA%\scanpath-studio` on Windows). Nothing is downloaded when the files are already there, or when the package holds them, as a source checkout does.
+
+Returns:
+
+- `Path` – The folder holding the sample data.
+
+Raises:
+
+- `OSError` – The download failed (no internet connection, say), or it is not the pinned archive.
 
 ### load_potec
 
@@ -3487,6 +3518,7 @@ Raises:
 - `ValueError` – mode is neither "merge" nor "replace"; the annotations are not in a form above (a missing id column, a favorite that is not true or false, two rows on one reading with different notes); "replace" names no reading the dataset has; or the saved work can't be read or was written by another version. Nothing is saved then.
 - `TypeError` – annotations is none of the forms above.
 - `RuntimeError` – Saving is turned off (SCANPATH_STUDIO_PERSIST=0).
+- `OSError` – The dataset is the bundled demo, whose readings are read from its sample data, and that is not downloaded yet and the download failed (see load_sample_data). Nothing is saved then.
 
 Examples:
 
@@ -3918,7 +3950,7 @@ Every `render` flag, generated from the command's parser, with the defaults and 
 
 | Option                                                                 | Value                                                                              | Default         | Description                                                                                                                                                                                                                                                                                                                                                         |
 | ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--sample`                                                             | switch                                                                             | —               | Use the sample data that ships with the package: 2 participants, 12 trials each, every screen of a trial from title to feedback (`--list-trials` shows them; `--screen` picks one).                                                                                                                                                                                 |
+| `--sample`                                                             | switch                                                                             | —               | Use the sample data, from OneStop: 2 participants, 12 trials each, every screen of a trial from title to feedback (`--list-trials` shows them; `--screen` picks one). The first use downloads it (about 7 MB).                                                                                                                                                      |
 | `--example`                                                            | switch                                                                             | —               | Use the example study: generated readings by 6 fictional readers of 4 short texts (one in Hebrew), each a passage screen and a question screen (`--list-trials` shows them; `--screen` picks one).                                                                                                                                                                  |
 | `--authoring`                                                          | `PATH`                                                                             | —               | A draft file from the app's Draw a scanpath screen.                                                                                                                                                                                                                                                                                                                 |
 | `--words`                                                              | `PATH [PATH ...]`                                                                  | —               | The Words table: CSV, TSV, TXT, TAB, Parquet, Feather, XLSX or XLS, or a .zip of them. Columns are auto-detected from EyeLink, Gazepoint, Tobii, SMI, Pupil Labs and snake_case names. Several paths, or a quoted glob, are stacked into one table.                                                                                                                 |
@@ -4549,7 +4581,7 @@ These change how an installed or self-hosted copy behaves. Set them before start
 | ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
 | `SCANPATH_STUDIO_PERSIST`      | `0` turns off the on-device recovery cache ([cache](#cache))                                                                            |
 | `SCANPATH_STUDIO_STATE_DIR`    | moves the recovery cache's folder                                                                                                       |
-| `SCANPATH_STUDIO_DOWNLOAD_DIR` | the folder public corpora download into, unless one is chosen on the Data page                                                          |
+| `SCANPATH_STUDIO_DOWNLOAD_DIR` | the folder public corpora download into, unless one is chosen on the Data page; the sample data always downloads here                   |
 | `SCANPATH_STUDIO_DATA_HOME`    | the per-user data folder an installed copy uses                                                                                         |
 | `SCANPATH_LOCAL_FS`            | `1` keeps the folder controls on when the app is served on a network, `0` turns them off everywhere ([Launch the app](#launch-the-app)) |
 | `SCANPATH_DATA_ROOT`           | keeps every folder path inside this one                                                                                                 |
@@ -5206,6 +5238,8 @@ Shubi, O., Grossman, M., Gruteke Klein, K., Jakobi, D. N., Lion, E., Büth, C., 
 
 The sample data is a subset of **OneStop Eye Movements**. If you use it, also cite Berzak et al. (2025), *OneStop: A 360-Participant English Eye Tracking Dataset with Different Reading Regimes*, Scientific Data. [DOI: 10.1038/s41597-025-06272-2](https://doi.org/10.1038/s41597-025-06272-2).
 
+The desktop app and a pip install download the sample data (about 7 MB) the first time it is opened, from Scanpath Studio's GitHub releases, so the first use needs an internet connection. It is kept in the download folder (`SCANPATH_STUDIO_DOWNLOAD_DIR`, by default `data` in the per-user data folder: `~/.local/share/scanpath-studio` on Linux and macOS, `%LOCALAPPDATA%\scanpath-studio` on Windows), and later uses read it from there. To fetch it ahead of time with a pip install, run `python -c "import scanpath_studio; scanpath_studio.download_sample_data()"`. The online demo has it already.
+
 ## Privacy
 
 With the desktop app or a local install, your recordings stay on your computer and are processed locally. The online demo processes the files you upload on its hosted server. **Help** → **About & citation** → **App details** shows where your files are processed and whether a recovery copy is saved.
@@ -5311,6 +5345,7 @@ Developed with AI assistance. Cross-check results before publishing.
 - Public datasets are listed like any other dataset: Select dataset and Compare's Dataset B offer one once its files are on this computer (a link still opens one that isn't), + Add dataset → Open a public dataset shows them in the Dataset library, OneStop is one row there that asks for the reading regime, a dataset not fetched yet reads Not downloaded (Opens in the desktop app on the online demo), and the new Public datasets docs page lists them all.
 - The name Example study now belongs to the built-in example study. A dataset of yours saved under it keeps the name and is listed as Example study (yours) beside the built-in, and scanpath-studio render --settings still reads a settings file that names it as yours, but no dataset can be added under the name any more: the add screen names it Example study (uploaded), and scanpath-studio add and add_dataset refuse it, --replace included.
 - A reader_group, condition, text_title or text_language column in your own tables is now kept by default, as your file holds it, when you add a dataset or load one in Python, and the trial filters, chips and Corpus Analysis groups offer it; before, it was dropped unless you chose to keep it.
+- The bundled demo's sample data no longer ships inside the pip package (8.4 MB down to 1.9 MB) or the desktop app: the app, `render --sample` and `load_sample_data()` download it (about 7 MB) the first time it is used, so that first use needs an internet connection, and the new `download_sample_data()` fetches it ahead of time.
 
 ### Removed
 

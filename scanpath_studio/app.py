@@ -2994,7 +2994,7 @@ def narrowed_raw_gaze(
         filters.readings_digest,
         hashable_key(drop_unknown),
     )
-    return cast("pd.DataFrame", frame_cache(slot, key, _build))
+    return frame_cache(slot, key, _build)
 
 
 #: The words frame `filter_trials` is handed beside the samples — built once.

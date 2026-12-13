@@ -8,7 +8,7 @@ import warnings
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
 import pandas as pd
 
@@ -115,7 +115,7 @@ class SavedView(ViewRequest):
         )
         names = column_names.frame_names(fixations)
         if names:
-            prepared = cast(pd.DataFrame, column_names.attach(prepared, *names))
+            prepared = column_names.attach(prepared, *names)
         return prepared, report
 
     def resolve(

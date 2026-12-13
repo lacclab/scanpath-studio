@@ -2621,7 +2621,7 @@ def _owner_store(
 
 def stored_annotations(
     name: str, *, root: Path | None = None
-) -> tuple[str, dict[tuple[str, ...], dict[str, object]], bool]:
+) -> tuple[str, dict[tuple[str, ...], annotations_mod.Entry], bool]:
     """A dataset's annotations, read from outside the app: a saved dataset's,
     or a built-in or public one's (`BUILTIN_ANNOTATION_DATASETS`).
 
@@ -2671,7 +2671,9 @@ def write_stored_annotations(
     replace: bool = False,
     root: Path | None = None,
     builtin_readings: BuiltinReadings | None = None,
-) -> tuple[str, int, list[tuple[str, ...]], dict[tuple[str, ...], dict[str, object]]]:
+) -> tuple[
+    str, int, list[tuple[str, ...]], dict[tuple[str, ...], annotations_mod.Entry]
+]:
     """Write annotations into a dataset from outside the app: a saved one, or
     a built-in or public one (`BUILTIN_ANNOTATION_DATASETS`).
 

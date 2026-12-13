@@ -746,7 +746,9 @@ def _named_in(
     return frame, (found[1] if found else None)
 
 
-def _named_out(frame, table: str, names: ColumnNames | None):
+def _named_out(
+    frame: pd.DataFrame, table: str, names: ColumnNames | None
+) -> pd.DataFrame:
     """An output frame in the names its inputs carried: a table that
     is the dataset's own under its whole map, else (``names`` already
     restricted by the caller) only its ids. Canonical inputs, canonical out."""
@@ -1711,8 +1713,11 @@ def alignment_sensitivity(
     tables = measure_sensitivity(words, fixations, methods)
     if names is None:
         return tables
-    return tuple(
-        _named_out(table, "alignment_sensitivity", names.identity()) for table in tables
+    ids = names.identity()
+    merged, correction_report = tables
+    return (
+        _named_out(merged, "alignment_sensitivity", ids),
+        _named_out(correction_report, "alignment_sensitivity", ids),
     )
 
 
@@ -4458,8 +4463,8 @@ def compare_scanpaths(
         figure_overrides, names, words=word_side, raw_gaze=sample_side
     )
     fields = figure_overrides.get("x_field", "x"), figure_overrides.get("y_field", "y")
-    canonical_words = cast("pd.DataFrame", _cn.to_canonical_frame(words))
-    canonical_fixations = cast("pd.DataFrame", _cn.to_canonical_frame(fixations))
+    canonical_words = _cn.to_canonical_frame(words)
+    canonical_fixations = _cn.to_canonical_frame(fixations)
     if raw_gaze is not None:
         raw_gaze = _require_normalized(raw_gaze, "raw_gaze")
     first = _CompareReading(
@@ -4829,8 +4834,8 @@ def _later_reading(
         letter=letter,
         trial=spec.trial,
         params=params,
-        words=cast("pd.DataFrame", words),
-        fixations=cast("pd.DataFrame", fixations),
+        words=words,
+        fixations=fixations,
         raw_gaze=raw_gaze,
         cross=cross,
         dataset=spec.dataset or f"Dataset {letter}",

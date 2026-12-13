@@ -5882,7 +5882,7 @@ def _title_caption_fields(
     """Every ``{field}`` the figure's title / caption can name, with this
     trial's values — what `_rendered_title_caption` renders with, and
     what the rail's *Available fields* list, validation and preview show."""
-    if callable(combo_row):
+    if combo_row is not None and not isinstance(combo_row, dict):
         combo_row = combo_row()
     settings_summary_input = {
         "show_words": viz_settings.get("show_words", False),
@@ -10435,7 +10435,7 @@ def _render_bulk_export(
         EXPORTER_VERSION,
         names_key,
     )
-    cache = st.session_state.get("_bulk_export_cache")
+    cache: dict[str, Any] | None = st.session_state.get("_bulk_export_cache")
     if cache and cache.get("sig") != sig:
         _drop_bulk_export_cache()
         cache = None

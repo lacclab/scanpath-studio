@@ -3243,7 +3243,7 @@ def column_mapping_ui(
     # the caller asks for a subset (`only_keys`) — that is the wizard, which
     # already groups these fields into its own ordered steps.
     group_advanced = only_keys is None
-    hosts: dict[str, object] = {}
+    hosts: dict[str, DeltaGenerator] = {}
 
     def _host_for(field_key: str):
         """The container a field's row renders into (main, or Advanced)."""
@@ -3582,6 +3582,8 @@ def column_mapping_ui(
             if box_format_lock is not None:
                 head.caption(box_format_lock)
                 return BOX_FORMAT_ORIGIN
+            # A radio with options and no ``index=None`` always has one chosen.
+            assert chosen is not None
             return chosen
 
         def _render_multi(spec: dict[str, Any], default, label: str) -> list[str]:

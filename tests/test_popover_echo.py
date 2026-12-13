@@ -1,9 +1,9 @@
 """A closed popover's echo cannot undo a change made outside it.
 
-A widget inside a popover is mounted only while the popover is open. Once it
-has been open, the browser sends back the value it last showed on every rerun,
-and Streamlit runs the widget's callback whenever that differs from what the
-server last wrote. A control that shows a value derived from another key is
+A widget inside a popover is mounted in the browser only while the popover
+is open. Once it has been open, the browser sends back the value it last
+showed on every rerun, and Streamlit runs the widget's callback whenever that
+differs from what the server last wrote. A control that shows a value derived from another key is
 drawn as a shadow (`controls.shadow_widget_key`): when the value changes
 without it, the control moves to a fresh key, and the value the browser
 remembers has nowhere to land. Each test changes the value outside the

@@ -22,7 +22,7 @@ print(gallery_figure("highlighted-text"))
     2. In :material/article: **Stimulus** ▾, tick **Highlight words** and choose that column.
     3. Under **Style**, keep **Mark text** and pick the highlight color in the box beside it. To show only the highlighted text and the fixations, turn off :material/arrow_outward: **Saccades**.
 
-    [Open the demo](https://scanpath-studio.streamlit.app) · [All controls](../guides/scanpath-visualization/controls.md)
+    [Try it online](https://scanpath-studio.streamlit.app) · [All controls](../guides/scanpath-visualization/controls.md)
 
 === "CLI"
 

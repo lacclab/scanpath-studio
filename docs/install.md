@@ -32,9 +32,9 @@ description: "Download Scanpath Studio for Windows, macOS or Linux, install it w
 
 - :material-cloud-outline:{ .lg .middle } **Try online**
 
-    Explore the bundled demo without installing anything.
+    Explore the sample data without installing anything.
 
-    [Launch demo :material-arrow-right:](https://scanpath-studio.streamlit.app){ .md-button }
+    [Open online :material-arrow-right:](https://scanpath-studio.streamlit.app){ .md-button }
 
 - :fontawesome-brands-python:{ .lg .middle } **Install with Python**
 
@@ -68,7 +68,7 @@ revision in your original install command when you are ready to move.
 
 ## Take a quick tour { #replay-a-sample-reading }
 
-On your first visit, the app opens a reading from the [OneStop demo](guides/loading-data/index.md#onestop).
+On your first visit, the app opens a reading from the [sample data](guides/loading-data/index.md#choose-a-dataset).
 Choose **Take a quick tour** for six short cards: the replay and its fixations,
 picking another reading, the presets, Export and Share, and the Essentials and
 Full modes. Press **Pause**, then **Next fixation** to step through the
@@ -79,7 +79,7 @@ To work with your own recording, choose **Import my data** or follow
 
 ## Your first figure { #explore }
 
-Choose a reading in the demo to explore and save as an interactive figure.
+Choose a reading in the sample data to explore and save as an interactive figure.
 
 <video class="sps-shot" controls muted loop playsinline preload="none"
        poster="../assets/workflows/design-presets_poster.webp" data-autoplay
@@ -91,7 +91,7 @@ Choose a reading in the demo to explore and save as an interactive figure.
 
 - **1 · Open a reading**
 
-    In the :material/route: **Scanpath View**, choose **Bundled demo** in **Select dataset**.
+    In the :material/route: **Scanpath View**, choose **Sample data** in **Select dataset**.
     Then choose a reading in **Select trial**.
 
 - **2 · Choose a view**

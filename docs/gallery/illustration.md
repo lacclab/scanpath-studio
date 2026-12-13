@@ -24,7 +24,7 @@ print(gallery_figure("illustration"))
     3. In :material/blur_on: **Fixations** ▾, open **Position on the text** and tick **Snap to line** and **Fixation index** → **Show**. In :material/arrow_outward: **Saccades** → **Line and arrow appearance** → **Shape**, choose **Arc**.
     4. In :material/aspect_ratio: **Figure** → **Title & labels** → **Illustration label**, enter “Illustration · hand-drawn” in **Label text**.
 
-    [Open the demo](https://scanpath-studio.streamlit.app) · [All controls](../guides/scanpath-visualization/controls.md)
+    [Try it online](https://scanpath-studio.streamlit.app) · [All controls](../guides/scanpath-visualization/controls.md)
 
 === "CLI"
 

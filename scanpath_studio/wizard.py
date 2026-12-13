@@ -536,7 +536,9 @@ def _safe_dataset_name(name: str | None, *, exclude: str | None = None) -> str:
     # The fields stop typing at the limit; a name from a setup file is cut to it.
     name = (name or "").strip()[:DATASET_NAME_MAX_CHARS].rstrip()
     name = name or _default_dataset_name()
-    if name in app.reserved_source_names():
+    # Ignoring case, as `persistence.store_dataset` refuses one: a name read
+    # back from a file matches a built-in source's in any case.
+    if name.casefold() in {n.casefold() for n in app.reserved_source_names()}:
         name = f"{name} (uploaded)"
     aliases = st.session_state.get(app.DATASET_ALIASES_KEY) or {}
     return unique_name(

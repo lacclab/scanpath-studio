@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
+from typing import Any
 from uuid import uuid4
 
 from .constants import DATASET_ALIASES_KEY
@@ -37,6 +38,16 @@ def resolve_dataset_reference(
     elif name in uploads:
         return name
     return dataset_key_for_display_name(session, name)
+
+
+def own_dataset_names(session: Mapping[Any, Any]) -> frozenset[str]:
+    """The names the list shows the session's uploads under: each one's new
+    name if it was renamed, else its own (`constants.builtin_token`'s
+    ``own``)."""
+    aliases = session.get(DATASET_ALIASES_KEY) or {}
+    return frozenset(
+        str(aliases.get(token) or token) for token in session.get("_datasets") or {}
+    )
 
 
 def dataset_key_for_display_name(session, name: str) -> str | None:

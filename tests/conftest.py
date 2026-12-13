@@ -136,6 +136,24 @@ def _advanced_ui_mode(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _empty_saved_work(monkeypatch, tmp_path_factory):
+    """Point the saved-work folder (`persistence.state_directory`) at an empty
+    one of each test's own.
+
+    Unset, it is the developer's real cache, and code that reads it without a
+    session to restore reads that: a settings file or a bundle naming a
+    built-in source checks whether one of the user's own datasets has that
+    name (`constants.builtin_token`). A dataset the developer saved as
+    "Sample data" would then change what the test sees. A test that sets the
+    variable itself overrides this one; a folder apart from ``tmp_path``
+    leaves that one as empty as the test expects it.
+    """
+    from scanpath_studio.persistence import STATE_DIR_ENV_VAR
+
+    monkeypatch.setenv(STATE_DIR_ENV_VAR, str(tmp_path_factory.mktemp("saved-work")))
+
+
+@pytest.fixture(autouse=True)
 def _bare_session_state_cleared():
     """Clear the session state a test leaves when it calls the app's code
     with no app running.

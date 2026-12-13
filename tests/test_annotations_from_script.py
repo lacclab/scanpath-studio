@@ -17,7 +17,12 @@ import pytest
 import scanpath_studio.annotations as ann
 import scanpath_studio.api as sps
 from scanpath_studio import cli, persistence
-from scanpath_studio.constants import AUTHOR_CHOICE, DATASET_ALIASES_KEY, DEMO_CHOICE
+from scanpath_studio.constants import (
+    AUTHOR_CHOICE,
+    DATASET_ALIASES_KEY,
+    DEMO_CHOICE,
+    SAMPLE_DATA_NAME,
+)
 from scanpath_studio.data import read_sample_tables
 from tests.conftest import APP_SCRIPT, editor_key
 
@@ -304,7 +309,7 @@ class TestBuiltinDatasets:
             ),
         )
         assert (result.dataset, result.written, result.annotated) == (
-            DEMO_CHOICE,
+            SAMPLE_DATA_NAME,
             2,
             2,
         )
@@ -314,7 +319,7 @@ class TestBuiltinDatasets:
         ]
         owners = _manifest(cache_dir)["annotations"]["datasets"]
         assert set(owners) == {DEMO_CHOICE}
-        frame = sps.read_annotations(DEMO_CHOICE)
+        frame = sps.read_annotations("sample DATA")
         assert _rows(frame[["screen_id", "tags"]]) == [
             {"screen_id": None, "tags": ["Trial"]},
             {"screen_id": "Title", "tags": ["Title"]},
@@ -364,12 +369,14 @@ class TestBuiltinDatasets:
             f"participant_id,trial_id,tags\n{p},{t},QC\n", encoding="utf-8"
         )
         cli.main(["annotations", "import", "Bundled demo", str(table)])
-        assert "Saved annotations on 1 reading of 'Bundled demo'" in (
+        assert "Saved annotations on 1 reading of 'Sample data'" in (
             capsys.readouterr().out
         )
         out = tmp_path / "out.json"
-        cli.main(["annotations", "export", "bundled demo", "-o", str(out)])
-        assert json.loads(out.read_text(encoding="utf-8"))["dataset"] == DEMO_CHOICE
+        cli.main(["annotations", "export", "sample data", "-o", str(out)])
+        assert json.loads(out.read_text(encoding="utf-8"))["dataset"] == (
+            SAMPLE_DATA_NAME
+        )
 
     def test_the_app_filters_the_demo_by_a_tag_a_script_wrote(self, cache_dir):
         """End to end: the app opens on the demo, offers a script's tag as a

@@ -182,7 +182,7 @@ class TestDatasetTableScopeNote:
         bare = dataset_table_scope_note(filtered=False, stand_in_for="PoTeC")
         assert bare == (
             "Rows count whole datasets. PoTeC isn't loaded, so Overview "
-            "counts the bundled demo shown in its place."
+            "counts the sample data shown in its place."
         )
         both = dataset_table_scope_note(filtered=True, stand_in_for="PoTeC")
         assert both.endswith("in its place, narrowed by the trial filters.")
@@ -191,7 +191,7 @@ class TestDatasetTableScopeNote:
 @pytest.mark.timeout(180)
 def test_the_table_says_when_stats_counts_the_demo_standing_in(monkeypatch):
     """A corpus that isn't on disk: its row keeps its published counts while
-    Stats counts the bundled demo shown in its place — the note says so even
+    Stats counts the sample data shown in its place — the note says so even
     with no filter on."""
     from scanpath_studio import datasets
 
@@ -201,6 +201,6 @@ def test_the_table_says_when_stats_counts_the_demo_standing_in(monkeypatch):
     pin_data_view(at, section="Dataset library")
     at.run(timeout=90)
     assert not at.exception, at.exception
-    notes = _captions(at, "counts the bundled demo shown in its place.")
+    notes = _captions(at, "counts the sample data shown in its place.")
     assert len(notes) == 1, notes
     assert "isn't loaded" in notes[0]

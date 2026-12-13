@@ -36,6 +36,7 @@ from scanpath_studio.constants import (
     AUTHOR_CHOICE,
     HEBREW_SAMPLE_CHOICE,
     MANUAL_SAMPLE_CHOICES,
+    SAMPLE_DATA_NAME,
 )
 from scanpath_studio.data import load_sample_data
 from scanpath_studio.data_fields import TableKind
@@ -1472,7 +1473,7 @@ class TestCrossDatasetCompareFlow:
         picker = at.selectbox(key=editor_key(at, COMPARE_SOURCE_KEY))
         assert "This dataset" in picker.options
         assert SYNTHETIC_SOURCE in picker.options
-        assert "Bundled demo" not in picker.options
+        assert SAMPLE_DATA_NAME not in picker.options
 
         picker.set_value(SYNTHETIC_SOURCE)
         at.run(timeout=90)

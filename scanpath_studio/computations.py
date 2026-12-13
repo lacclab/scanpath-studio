@@ -372,10 +372,10 @@ REGISTER: tuple[Computation, ...] = (
         missing="Unassignable fixations keep NaN and are excluded from word measures.",
         precedence=(
             "Runs only when the fixations carry no word id. A mapped `word_id` "
-            "(on the bundled demo, EyeLink's `CURRENT_FIX_INTEREST_AREA_ID`) is "
+            "(on the sample data, EyeLink's `CURRENT_FIX_INTEREST_AREA_ID`) is "
             "used exactly as given, blanks included — nothing is computed and "
             "no blank is filled — unless `overwrite=True`. Geometry "
-            "agrees with that column on all 3,208 of the demo's EyeLink-assigned "
+            "agrees with that column on all 3,208 of the sample data's EyeLink-assigned "
             "fixations."
         ),
         tiers="A, C",
@@ -549,7 +549,7 @@ REGISTER: tuple[Computation, ...] = (
             "on a **later** word — every fixation in between, including a first "
             "visit to an earlier, skipped word during the regression. "
             "Matches EyeLink's `IA_REGRESSION_PATH_DURATION` on 1779 of the "
-            "bundled demo's 1780 fixated words. Fixations outside every word "
+            "sample data's 1780 fixated words. Fixations outside every word "
             "neither extend nor close the window."
         ),
         code="scanpath_studio/measures.py:compute_per_word_measures",

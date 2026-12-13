@@ -22,6 +22,7 @@ from .link_names import LINK_ALIASES
 from .plots import FigureSettings, normalize_legend_layout
 from .preprocessing import DEFAULT_PREPROCESSING
 from .session_keys import (
+    AUTO_REPLAY_FIXATIONS,
     COMPARE_EXTRA_FIX_RANGES,
     COMPARE_EXTRA_SLOTS,
     DESIGN_COLOR_PARAMS,
@@ -250,7 +251,7 @@ def build_plot_config(
             "exported_at": exported_at,
             **(
                 {"replay_only_fixations": True}
-                if view.mode.animates and state.get("_auto_replay_fixations")
+                if view.mode.animates and state.get(AUTO_REPLAY_FIXATIONS)
                 else {}
             ),
             "experimental_setup": {

@@ -861,7 +861,7 @@ def replay(d: Demo) -> None:
         wait=False,
         hold=0.4,
     )
-    # ×4 is the 8th of the ten speeds (tabs._ANIM_SPEED_OPTIONS), 7/9 along.
+    # ×4 is the 8th of the ten speeds (figure_style.PLAYBACK_SPEED_OPTIONS), 7/9 along.
     d.drag_slider("single_playback_speed", 7 / 9, "×4 speed")
     d.close_popover()
     d.settle()

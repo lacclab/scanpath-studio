@@ -66,7 +66,11 @@ from scanpath_studio.data_fields import (
     TableKind,
 )
 from scanpath_studio.figure_mode import Mode
-from scanpath_studio.figure_style import LEGEND_ARRANGEMENTS, LEGEND_POSITIONS
+from scanpath_studio.figure_style import (
+    LEGEND_ARRANGEMENTS,
+    LEGEND_POSITIONS,
+    PLAYBACK_SPEED_OPTIONS,
+)
 from scanpath_studio.trial_filters import (
     Filter,
     Membership,
@@ -3682,3 +3686,33 @@ def test_every_public_dataset_is_on_exactly_one_catalogue_entry(specs):
         assert entry.counts["Trials"] == sum(
             registry[m]["published_counts"]["Trials"] for m in entry.members
         )
+
+
+#: The ⚙ Playback slider's speeds, as a released link or settings file may
+#: name them.
+_RELEASED_PLAYBACK_SPEEDS = (0.25, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 6.0, 8.0)
+
+
+@given(
+    st.one_of(
+        st.sampled_from(_RELEASED_PLAYBACK_SPEEDS),
+        st.floats(min_value=0, max_value=16, allow_nan=False),
+    )
+)
+@example(3.3)
+@example(1.0000000001)
+def test_a_playback_speed_is_accepted_only_when_the_slider_offers_it(speed):
+    """A link's ``playback_speed=`` resolves to the slider option it is close
+    to, and anything else is rejected rather than wedging the slider."""
+    released = [s for s in _RELEASED_PLAYBACK_SPEEDS if math.isclose(speed, s)]
+    if released:
+        assert settings_kinds.parse_playback_speed(speed) == released[0]
+        assert settings_kinds.parse_playback_speed(str(speed)) == released[0]
+        return
+    assume(not any(math.isclose(speed, s) for s in PLAYBACK_SPEED_OPTIONS))
+    with pytest.raises(ValueError, match="slider offers"):
+        settings_kinds.parse_playback_speed(speed)
+
+
+def test_the_slider_still_offers_every_released_playback_speed():
+    assert set(_RELEASED_PLAYBACK_SPEEDS) <= set(PLAYBACK_SPEED_OPTIONS)

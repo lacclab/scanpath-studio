@@ -432,6 +432,12 @@ FIX_RANGE_ALL_TRIALS_PARAM = "fix_range_all_trials"
 #: ``replay_fixations`` opens it with them shown; ``show_fixations`` then sets
 #: the static figure's.
 REPLAY_FIXATIONS_PARAM = "replay_fixations"
+#: Set while a replay shows fixations only because its static figure has both
+#: gaze layers off; leaving the replay switches them off again, unless the
+#: user edited the layers meanwhile. A shared link spells it
+#: ``show_fixations=0&replay_fixations=1``, a settings file
+#: ``replay_only_fixations``.
+AUTO_REPLAY_FIXATIONS = "_auto_replay_fixations"
 #: Where an arriving `compare=` selection waits until the candidate list exists.
 #: The picker's own key holds a *label* built at render time, so a link can't
 #: seed it directly — the same problem `PENDING_TRIAL_KEY` solves for A.

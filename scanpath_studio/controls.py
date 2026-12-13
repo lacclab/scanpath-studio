@@ -60,6 +60,7 @@ from .data_fields import (
     keys_placed,
     unit_key,
 )
+from .data_source import current_dataset_name
 from .documents import DocumentError
 from .export import (
     DEFAULT_CAPTION_PATTERN,
@@ -171,6 +172,7 @@ from .icons import ICONS, icon_html, icons_to_html, md_literal, spoken
 from .measures import has_durations
 from .plot_navigation import detail_section, render_setting_finder
 from .session_keys import (
+    AUTO_REPLAY_FIXATIONS,
     COMPARE_EXTRA_COUNT,
     COMPARE_EXTRA_FIX_RANGES,
     COMPARE_EXTRA_SLOTS,
@@ -1594,7 +1596,7 @@ def _apply_view_preset_state(ss, name: str, saved: dict[str, Any]) -> None:
     current = ss.get(_QUICK_VIEW_SELECTION_KEY)
     if current == _CUSTOM_VIEW:
         ss[_QUICK_VIEW_CUSTOM_STATE] = _capture_quick_view_state()
-    ss.pop(_AUTO_REPLAY_FIXATIONS, None)
+    ss.pop(AUTO_REPLAY_FIXATIONS, None)
 
     if name in saved:
         preset = presets.Preset.saved(saved[name], _VIZ_WIDGET_DEFAULTS)
@@ -1940,7 +1942,7 @@ def _capture_quick_view_state() -> dict[str, object]:
         for key, value in ss.items()
         if presets.is_design_key(key) and str(key) not in presets.FIX_WINDOW_KEYS
     }
-    if ss.get(_AUTO_REPLAY_FIXATIONS):
+    if ss.get(AUTO_REPLAY_FIXATIONS):
         state["global_show_fixations"] = False  # The underlying static design.
     for window_key, user_set_key in presets.FIX_WINDOWS:
         window = ss.get(window_key)
@@ -2235,20 +2237,15 @@ def static_plot_view(*, comparing: bool = False) -> str | None:
     return None
 
 
-# When a static view has both gaze layers off, show fixations for playback
-# and switch them off again on return unless the user edits the layers.
-_AUTO_REPLAY_FIXATIONS = "_auto_replay_fixations"
-
-
 def clear_replay_layer_restore() -> None:
     """Keep the newly chosen layers when leaving Animation."""
-    st.session_state.pop(_AUTO_REPLAY_FIXATIONS, None)
+    st.session_state.pop(AUTO_REPLAY_FIXATIONS, None)
 
 
 def leave_animation() -> None:
     """Return to the static layers, including a view with both gaze layers off."""
     ss = st.session_state
-    if ss.pop(_AUTO_REPLAY_FIXATIONS, False):
+    if ss.pop(AUTO_REPLAY_FIXATIONS, False):
         ss["global_show_fixations"] = False
     ss[SINGLE_ANIMATE] = False
 
@@ -2264,7 +2261,7 @@ def on_animation_change() -> None:
         or ss.get("global_show_raw_gaze")
     ):
         ss["global_show_fixations"] = True
-        ss[_AUTO_REPLAY_FIXATIONS] = True
+        ss[AUTO_REPLAY_FIXATIONS] = True
 
 
 def _toggle_animation_from_tile() -> None:
@@ -4651,23 +4648,6 @@ def _selected_metadata_rows(trial_fixations: pd.DataFrame | None) -> dict[str, A
     )
 
 
-def current_dataset_name() -> str:
-    """The name the dataset picker shows for the source now loaded.
-
-    Returns ``""`` rather than a placeholder when there is no session (headless
-    render, import time): ``{dataset_name}`` then renders empty, which is the
-    same thing an unnamed CLI render produces, instead of inventing a label
-    that would disagree with the app.
-    """
-    try:
-        from .app import dataset_display_name
-
-        token = st.session_state.get("data_source_choice")
-        return dataset_display_name(token) if token else ""
-    except Exception:  # no ScriptRunContext — headless import, tests, docs
-        return ""
-
-
 def render_pattern_input(
     host,
     label: str,
@@ -6863,9 +6843,9 @@ def _record_plot_edit() -> PlotHistory:
         if not _is_drift_mirror(key)
     }
     settings["single_animate"] = bool(ss.get("single_animate"))
-    if ss.get(_AUTO_REPLAY_FIXATIONS):
+    if ss.get(AUTO_REPLAY_FIXATIONS):
         settings["global_show_fixations"] = True  # Undo restores the displayed replay.
-        settings[_AUTO_REPLAY_FIXATIONS] = True
+        settings[AUTO_REPLAY_FIXATIONS] = True
     # Presets and Reset remove their incoming URL options. Record only those
     # plot parameters so undoing a change leaves the address's reading intact.
     for param in st.query_params:
@@ -7507,7 +7487,7 @@ def render_plot_controls(
         or gaze_on
     ):
         ss["global_show_fixations"] = True
-        ss[_AUTO_REPLAY_FIXATIONS] = True
+        ss[AUTO_REPLAY_FIXATIONS] = True
     replay_layer_help = "Keep one replay layer on. Turn another on first."
     last_replay_fix = (
         mode.animates and not gaze_on and not ss.get("global_show_saccades", True)
@@ -9681,7 +9661,7 @@ def reset_viz_settings() -> None:
         "single_fix_range",
         "single_fix_range_all_trials",
         _PRE_ILLUSTRATION_STATE,
-        _AUTO_REPLAY_FIXATIONS,
+        AUTO_REPLAY_FIXATIONS,
         _QUICK_VIEW_SELECTION_KEY,
         _QUICK_VIEW_CUSTOM_STATE,
         _QUICK_VIEW_APPLIED_STATE,

@@ -79,7 +79,6 @@ from .constants import (
     upload_identity,
 )
 from .controls import (
-    _AUTO_REPLAY_FIXATIONS,
     claim_mapping,
     clear_replay_layer_restore,
     color_field_options,
@@ -114,6 +113,7 @@ from .figure_style import (
 from .icons import ICONS, md_literal
 from .presets import palette_state
 from .session_keys import (
+    AUTO_REPLAY_FIXATIONS,
     COMPARE_CORPUS_PARAM,
     COMPARE_DATASET_DIGEST_PARAM,
     COMPARE_DATASET_ID_PARAM,
@@ -802,7 +802,7 @@ def _apply_url_preset() -> str | None:
             # The replay draws the fixations, and leaving it returns to the
             # static figure without them, as the switch's own replay does.
             st.session_state[GLOBAL_SHOW_FIXATIONS] = True
-            st.session_state[_AUTO_REPLAY_FIXATIONS] = True
+            st.session_state[AUTO_REPLAY_FIXATIONS] = True
     if qp.get("screen") not in (None, ""):
         st.session_state.setdefault("single_screen_id", str(qp["screen"]))
     # `?match=` waits for the Comparisons subtab, the only place that knows the
@@ -1790,7 +1790,7 @@ def _restore_plot_config(
         if cfg_key in layers:
             put(state_key, bool(layers[cfg_key]))
     if section("mode").get(REPLAY_ONLY_FIXATIONS) is True:
-        st.session_state[_AUTO_REPLAY_FIXATIONS] = True
+        st.session_state[AUTO_REPLAY_FIXATIONS] = True
 
     for name in ("illustration", "preprocessing"):
         restore.put_plain(name, section(name))
@@ -2786,7 +2786,7 @@ def _build_share_query(
     if st.session_state.get("single_animate"):
         params["tab"] = "animation"
         # Preserve both layers when replay turned fixations on temporarily.
-        if st.session_state.get(_AUTO_REPLAY_FIXATIONS):
+        if st.session_state.get(AUTO_REPLAY_FIXATIONS):
             params["show_fixations"] = "0"
             params[REPLAY_FIXATIONS_PARAM] = "1"
         elif params.get("show_fixations") == "0":

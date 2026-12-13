@@ -70,7 +70,7 @@ revision in your original install command when you are ready to move.
 
 On your first visit, the app opens a reading from the [OneStop demo](guides/loading-data/index.md#onestop).
 Choose **Take a quick tour** for six short cards: the replay and its fixations,
-picking another reading, the views, Export and Share, and the Essentials and
+picking another reading, the presets, Export and Share, and the Essentials and
 Full modes. Press **Pause**, then **Next fixation** to step through the
 recording. You can take the tour again from **Help → Task guides**.
 

@@ -163,44 +163,46 @@ SAMPLE_GUIDE = Guide(
     (
         GuideStep(
             "Welcome to Scanpath Studio",
-            "Scanpath Studio shows where a reader's eyes went while reading. "
-            "This sample is one reader of the bundled demo. The next cards point "
-            "out each part of the page.",
+            "This is one trial from the bundled OneStop demo: an L1 English reader, "
+            "every screen of the trial, with fixations, word boxes and 1,000 Hz "
+            "EyeLink samples. The next cards show where the replay, trial "
+            "selection, presets, export and sharing, and the two interface modes "
+            "live.",
         ),
         GuideStep(
-            "Follow the fixations",
-            "During a fixation, the eyes stay relatively still; the longer it "
-            "lasted, the bigger its circle. The lines between circles are saccades. "
-            "Choose **Pause**, then **Next fixation** to step through them, or "
-            "**Restart** to watch again.",
+            "The replay",
+            "Fixations sit at their recorded positions, sized by duration and "
+            "joined by saccades. **Pause**, then **›** (Next fixation) steps through "
+            "them with each one's onset and duration; **Restart** replays the trial.",
             ".st-key-tour_grp_plot",
         ),
         GuideStep(
-            "Pick a reading",
-            "Choose another **trial** of the demo here, or go to the previous or "
-            "next one with ◀ ▶, to see how the eyes moved during another reading.",
+            "Pick a trial",
+            "Switch trial and screen here, or step through trials with ◀ ▶. "
+            "Full adds sorting and filtering by metadata, reading statistics or "
+            "your annotations.",
             ".st-key-tour_grp_trial_picker",
         ),
         GuideStep(
-            "Choose a view",
-            "**Animation** replays the reading, **Scanpath** shows a still figure, "
-            "**Heatmap** shades each word by fixation time, **Illustration** draws "
-            "a schematic for slides and papers, and **Gaze over time** plots position "
-            "against time. The **Palette** tiles below change the colors.",
+            "Presets",
+            "**Animation** replays the trial, **Scanpath** is the static plot, "
+            "**Heatmap** shades word boxes by summed fixation duration, "
+            "**Illustration** is a schematic for papers, and **Gaze over time** "
+            "plots position against time. **Palette** below sets the colors.",
             ".st-key-tour_grp_views",
         ),
         GuideStep(
             "Export and share",
-            "**Export** downloads the figure or the replay. **Share** makes a "
-            "link that reopens this exact view, or the Python and command-line "
-            "code that draws it.",
+            "**Export** downloads the figure or replay; Full also exports figures "
+            "and tables for many trials. **Share** gives a link that reopens this "
+            "view, the equivalent Python API or CLI call, or a settings file.",
             ".st-key-tour_grp_subtabs",
         ),
         GuideStep(
             "Essentials or Full",
-            "**Essentials** keeps the page simple. **Full** adds trial filters, "
-            "the Comparisons tab, annotations and every plot setting. Switch here at any "
-            "time; your settings stay as they are.",
+            "**Full** adds fixation coloring by measure, fixation windows and "
+            "saccade filters, axes, annotations, the Comparisons tab and "
+            "multi-trial export. Switching keeps your settings.",
             f".st-key-{ui_mode.SWITCH_BOX_KEY}",
         ),
     ),

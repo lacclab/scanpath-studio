@@ -1,1 +1,1 @@
-The sample reading's guide, renamed from Replay a sample reading to Take a quick tour, now has six steps: a welcome, the replay, picking a reading, the views, Export and Share, and Essentials or Full.
+The sample reading's guide, renamed from Replay a sample reading to Take a quick tour, now has six steps: a welcome, the replay, picking a trial, the presets, Export and Share, and Essentials or Full.

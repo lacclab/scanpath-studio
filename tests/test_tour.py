@@ -168,7 +168,7 @@ class TestSampleInvitation:
             SINGLE_COMPARE_TOGGLE: True,
             "global_autoplay": False,
         }
-        assert any("where a reader's eyes went" in m.value for m in at.markdown)
+        assert any("bundled OneStop demo" in m.value for m in at.markdown)
         for step in range(2, len(SAMPLE_GUIDE.steps) + 1):
             at.button(key="tour_sp_next").click().run()
             assert not at.exception, at.exception

@@ -3026,10 +3026,26 @@ def _compare_source_choices() -> tuple[list[str], dict[str, bool], dict[str, str
     has to know how many candidate trials B has before it can pick its grid —
     which means resolving the dataset *before* any of the row's widgets render,
     the same order ``app.main`` resolves A's pool in.
+
+    As in **Select dataset**, a public corpus is offered once its files are
+    here, or while scanpath B, C or D is drawn from it (its files deleted since
+    it was picked, say), so a pick is never dropped. A link to one that is not
+    here says so as it opens (`url_state`).
     """
-    options = secondary_dataset_options(
-        exclude=st.session_state.get("data_source_choice")
-    )
+    picked = {
+        st.session_state.get(COMPARE_SOURCE_KEY),
+        *(
+            st.session_state.get(compare_extra_key(slot, "dataset"))
+            for slot in COMPARE_EXTRA_SLOTS
+        ),
+    }
+    options = [
+        (name, ready, why)
+        for name, ready, why in secondary_dataset_options(
+            exclude=st.session_state.get("data_source_choice")
+        )
+        if ready or name in picked
+    ]
     ready_by_name = {name: ready for name, ready, _ in options}
     reason_by_name = {name: why for name, _, why in options}
     names = [THIS_DATASET, *(name for name, _, _ in options)]

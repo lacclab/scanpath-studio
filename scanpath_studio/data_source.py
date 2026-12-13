@@ -244,12 +244,23 @@ def public_dataset_readiness(label: str, *, refresh: bool = False) -> tuple[bool
     Cached on the resolved location + source options: this runs for *every*
     registry entry on every rerun that Compare is on. Location changes bust the
     key. Opening a new link rechecks the files, which may have been added or
-    removed since the picker last listed them.
+    removed since the picker last listed them, and so does a download, a
+    deleted download or a visit to the Dataset library
+    (`forget_public_readiness`).
     """
     args = (label, Public(label).location(), _short_name(label))
     if refresh:
         _public_ready_cached.clear(*args)
     return _public_ready_cached(*args)
+
+
+def forget_public_readiness() -> None:
+    """Check every corpus' files again the next time its readiness is asked.
+
+    The answers are process-wide, so this asks again for every session: files
+    one session downloaded or deleted are other sessions' files too.
+    """
+    _public_ready_cached.clear()
 
 
 def _short_name(label: str) -> str:
@@ -301,10 +312,11 @@ def secondary_dataset_options(
     """Every source compare mode could draw B from: ``(name, ready, why_not)``.
 
     Stored uploads, the bundled demo and the synthetic trial are always ready —
-    they are in memory or in the package. Public corpora are *always offered* but
-    ready only when their files are already where the main picker last looked;
-    an unready entry renders disabled with ``why_not`` rather than disappearing,
-    so the capability is discoverable instead of mysteriously absent.
+    they are in memory or in the package. Public corpora are always listed but
+    ready only when their files are already where the main picker last looked,
+    with ``why_not`` for one that isn't: a settings file naming it says why its
+    B can't be drawn, and Compare's menu offers it only while it is picked
+    (`tabs._compare_source_choices`), labelled as needing setup.
 
     The ``$ONESTOP_DATA_DIR`` **server bundle is deliberately not offered.**
     `data.load_onestop_server_bundle` is sub-second only when it is given a

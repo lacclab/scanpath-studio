@@ -1,13 +1,16 @@
-# Contributing a dataset
+# Adding a public dataset
 
-This page explains how to ship a public corpus with Scanpath Studio, so that
-every user finds it in the dataset picker. Two corpora ship with the app,
-OneStop and PoTeC. This page lists what a new one needs.
+This page explains how to ship a public eye-tracking corpus with Scanpath
+Studio, so that every user finds it in the **Dataset library** and on the
+[Public datasets](guides/loading-data/public-datasets.md) page. It lists what a
+new corpus needs, then walks through the corpora already there as worked
+examples.
 
 !!! tip "You probably don't need this page"
     To load a corpus **you already have**, you need no code. See
     [Data Management](guides/loading-data/index.md). This page is only for making a
-    corpus appear as a built-in dataset for everyone.
+    corpus appear as a built-in dataset for everyone. To ask for one instead,
+    [suggest it](https://github.com/lacclab/scanpath-studio/issues/new?template=dataset_suggestion.md).
 
 ## Do you need an adapter?
 
@@ -15,24 +18,19 @@ If your corpus is two tables with recognizable column names, **no**. The generic
 loader already takes a list or glob of files and auto-detects EyeLink, Gazepoint,
 Tobii, SMI, Pupil Labs and snake_case columns.
 
-An adapter handles what the generic loader can't guess. The two existing
-adapters solve these problems:
-
-| Corpus | The problem it solves |
-| --- | --- |
-| **OneStop** | Picking the right regime × part files out of the OSF release, and keeping the parts of one trial from colliding. The columns themselves are already fine. |
-| **PoTeC** | 900 per-trial files to concatenate, word boxes with no participant column, and fixations with **no coordinates**. Their x/y is reconstructed from the character each fixation landed on. |
-
-If your corpus has none of these problems, open an
+An adapter handles what the generic loader can't guess: files to pick out of a
+larger release, many per-trial files to concatenate, word boxes shared by every
+participant, or fixations whose positions must be reconstructed. If your corpus
+has none of these problems, open an
 [issue](https://github.com/lacclab/scanpath-studio/issues) that describes its
 shape before you write code. The generic loader often handles it already.
 
 ## Where the data lives
 
 No corpus-sized data goes into the installed package. A new corpus is either
-**downloaded on demand** into a folder the user picks (PoTeC, OneStop) or
-**read from a folder the user already has**. Both look the same to the user:
-one picker entry and one `load_*` function.
+**downloaded on demand** into a folder the user picks or **read from a folder
+the user already has**. Both look the same to the user: one row in the Dataset
+library and one `load_*` function.
 
 ## What an adapter provides
 
@@ -63,45 +61,23 @@ page, so it is the error the user sees.
 frames. Pass explicit schema dicts when the corpus' column names are stable;
 omit them to let auto-detection run.
 
-??? note "Schema dicts, and why auto-detection still has to work"
-    PoTeC's are the model. `participant=None` marks the Words table as one
-    layout shared by every participant, with no participant column:
+By default your dicts bind only the **headless** loader. The app takes the raw
+frames and runs auto-detection, as for an upload. Detection has to find the
+same mapping, or your users open the corpus and have to fix the mapping by
+hand. Check it:
 
-    ```python
-    POTEC_WORD_SCHEMA = dict(
-        participant=None,
-        trial="text_id",
-        text_id="text_id",
-        word_id="aoi",
-        text="word",
-        line="line",
-        left="start_x",
-        right="end_x",
-        top="start_y",
-        bottom="end_y",
-    )
-    ```
+```python
+words, fixations = datasets.<corpus>_raw_frames("data/<Corpus>")
+assert data.validate_word_schema(data.propose_word_schema(words)) == []
+assert data.validate_fix_schema(data.propose_fix_schema(fixations)) == []
+```
 
-    By default your dicts bind only the **headless** loader. The app takes the
-    raw frames and runs auto-detection, as for an upload. Detection has to find
-    the same mapping, or your users open the corpus and have to fix the mapping
-    by hand. Check it:
-
-    ```python
-    words, fixations = datasets.potec_raw_frames("data/PoTeC", texts=["b0"])
-    assert data.validate_word_schema(data.propose_word_schema(words)) == []
-    assert data.validate_fix_schema(data.propose_fix_schema(fixations)) == []
-    ```
-
-    If a column can't be guessed, add its name to the field's `candidates` in
-    `data_fields.py` instead of renaming it in your loader. That fixes it for every
-    corpus that uses the same convention.
-
-    When the column names can't give the right mapping, give the app's registry
-    entry `declared_schemas=(word_schema, fix_schema)`, and the app maps through
-    your dicts instead. PoTeC does this. A trial is one participant's reading of
-    a text, so its fixations' Trial ID is `["reader_id", "text_id"]`, where
-    detection would pick the text alone.
+If a column can't be guessed, add its name to the field's `candidates` in
+`data_fields.py` instead of renaming it in your loader. That fixes it for every
+corpus that uses the same convention. When the column names can't give the
+right mapping, give the app's registry entry
+`declared_schemas=(word_schema, fix_schema)`, and the app maps through your
+dicts instead.
 
 **3. Register any extra column you add.** Normalization builds a new frame and
 drops, without a warning, any column it doesn't recognize. A corpus-specific
@@ -128,10 +104,11 @@ it.
 publicly. Skip files already present. Download to `<name>.part` and rename it
 into place, so an interrupted download never passes the presence check. Print
 the URL, and download from the corpus' **own** host. Scanpath Studio does not
-mirror anyone's data.
+mirror anyone's data. Pin each file to a version and its size, and check the
+download against both, so two users never get two corpora under one name.
 
-**6. The presentation monitor** as a constant, such as
-`POTEC_MONITOR = (1680, 1050)`. It makes the plot true to scale.
+**6. The presentation monitor** as a constant, `<CORPUS>_MONITOR = (width,
+height)`. It makes the plot true to scale.
 
 ## Wiring it into the app
 
@@ -141,38 +118,34 @@ corpus' controls and returns raw frames, and one entry in
 time:
 
 ```python
-"PoTeC — Potsdam Textbook Corpus": dict(
-    loader=_load_potec_source,
-    files_present=_potec_files_present,  # the dataset table's Status
-    downloadable=True,             # missing files read "Needs download"
-    declared_schemas=(POTEC_WORD_SCHEMA, POTEC_FIX_SCHEMA),
-    monitor=(1680, 1050),          # DELL P2210: the recording screen
-    short="PoTeC",                 # what the picker shows
-    language="German",
-    size="75 participants · 12 texts",
-    description="Potsdam Textbook Corpus: German experts and novices "
-    "reading biology and physics textbook passages.",
-    link="https://github.com/DiLi-Lab/PoTeC",
+"<Corpus> — <Full name>": dict(
+    loader=_load_<corpus>_source,
+    files_present=_<corpus>_files_present,  # the dataset table's Status
+    folder=_<corpus>_folder,                # where the files are
+    download_files=_<corpus>_download_files,  # and which they are
+    downloadable=True,             # missing files read "Not downloaded"
+    monitor=<CORPUS>_MONITOR,      # the recording screen, in px
+    short="<Corpus>",              # what the picker and the library show
+    language="<Language>",
+    size="<N> participants · <M> texts",
+    description="<One sentence: who read what, and how>.",
+    link="https://…",              # the corpus' home page
+    download_size="~<N> MB",       # on disk once downloaded
+    provides="<The tables it brings, and anything reconstructed>.",
+    license="<The corpus' license>",
     published_counts={             # the row before anyone opens it
-        "Participants": 75,
-        "Texts": 12,
-        "Trials": 900,
-        "Words": 142125,
-        "Fixations": 404420,
+        "Participants": ...,
+        "Texts": ...,
+        "Trials": ...,
     },
-    published_counts_source=(
-        "PoTeC's README for participants, texts and trials. Words and "
-        "fixations were measured from the released corpus."
-    ),
-    reading_note="Fixation positions are reconstructed, not recorded: "
-    "PoTeC's release keeps no screen coordinates, so each fixation is drawn "
-    "at the center of the character it landed on.",
+    published_counts_source="<Which published document each count is from>.",
 ),
 ```
 
 `files_present` wraps your `<corpus>_present` check, and `downloadable` says
-whether the app can fetch what is missing (*Needs download*) or the user has to
-supply it (*Needs setup*).
+whether the app can fetch what is missing (*Not downloaded*) or the user has to
+supply it (*Needs setup*). On a server that downloads nothing, such as the
+hosted app, a missing corpus reads *Opens in the desktop app*.
 
 **`published_counts` describes the corpus as published.** In
 `published_counts_source`, say which published document each count came from,
@@ -183,11 +156,22 @@ about the data's origin shown with the dataset on the **Data Management** page.
 Use it for anything that changes how a figure is read, such as reconstructed
 positions or synthesized samples.
 
-Each entry is **one dataset in the picker**, listed with Kind *Public* beside
-the sample data and the user's own datasets. Entries don't nest, and an entry
-has no picker of its own. A corpus that ships in several variants gets one
-entry per variant, named by what differs between them, as OneStop's reading
-regimes are.
+`language`, `published_counts`, `download_size`, `monitor`, `provides`,
+`license` and `link` also fill the corpus' line on the
+[Public datasets](guides/loading-data/public-datasets.md) page, which the docs
+build generates from the registry. Give every one of them, so the corpus is
+described like every other.
+
+**A corpus in several variants.** Each entry is **one dataset**. A corpus that
+ships in several variants gets one entry per variant, named by what differs
+between them, and each entry names its corpus as `family="<key>"` with its
+`variant="<label>"`. One `PUBLIC_DATASET_FAMILIES` entry describes the corpus
+as a whole: its `name`, `short`, `variant_kind`, `language`, `link`, `license`,
+`provides`, `download_size`, and the `published_counts` that do not add up over
+its variants (participants, texts). The Dataset library then lists the corpus
+as one row that asks for the variant when it is opened; trials and fixations
+are summed over the variants. Every variant keeps its own name in **Select
+dataset**, its own link token, settings and annotations.
 
 **Read the registry through `public_dataset_registry()`, not the dict.** The
 function returns the static entries above *and* any entry built at runtime.
@@ -206,25 +190,22 @@ usable. Put the default directory in `constants.py` as `<CORPUS>_DEFAULT_DIR`.
 ## The other three surfaces
 
 A dataset is a user-facing feature, so the project's rule to expose a feature
-on every surface applies. The picker entry is one of four:
+on every surface applies. The library row is one of four:
 
 - **Headless API**: `load_<corpus>` plus a lazy re-export in `__init__.py`
   (`__all__` and `_DATASET_EXPORTS`), and a `:::` autodoc block in
   [`docs/api.md`](api.md).
 - **CLI**: a `--<corpus> DIR` flag in `render`'s input group, added to the
   check that allows one input only, so it can't be combined with `--sample`.
+  Its screen goes in `code_snippet.source_canvas`, so `render` draws it to
+  scale without `--canvas`.
 - **Deep link / Share**: this comes with the registry entry.
   `?source=corpus&corpus=<slug>` names any entry `public_dataset_registry()`
   returns, by a slug made from the entry's `short`. Check that your `short`
   gives a slug no other entry has. A slug that two entries share is dropped
   from both, so neither can be shared by link. Register the source in
   `_SHAREABLE_SOURCES` only if it needs its **own** token, and add any
-  per-corpus options (OneStop's variant / regime / parts) to
-  `_apply_url_preset` / `_build_share_query`.
-
-Then describe the corpus, and the modeling decisions your adapter makes, in
-the Data Management guide beside
-[OneStop](guides/loading-data/index.md#onestop).
+  per-corpus options to `_apply_url_preset` / `_build_share_query`.
 
 ## Licensing
 
@@ -244,8 +225,7 @@ host for the user.
 
 ## Tests
 
-Cover the loader against a tiny corpus-shaped tree built in `tmp_path` (see the
-`potec_root` fixture in `tests/test_dataset_support.py`),
+Cover the loader against a tiny corpus-shaped tree built in `tmp_path`,
 and assert the normalized output: IDs, word text, reconstructed coordinates
 and durations. Also test the failure paths: an unknown text ID raises
 `ValueError`, a missing file raises a `FileNotFoundError` whose message tells the
@@ -265,7 +245,17 @@ Two rules hold for every test. **Tests never use the network**: monkeypatch
 the downloader or build the tree directly. **Expected values are computed by
 hand**, not copied from what the code printed.
 
-## Reading PoTeC as a worked example
+## Worked examples
+
+The corpora already in the registry show each part of the contract on real
+data.
+
+| Corpus | The problem its adapter solves |
+| --- | --- |
+| **PoTeC** | 900 per-trial files to concatenate, word boxes with no participant column, and fixations with **no coordinates**. Their x/y is reconstructed from the character each fixation landed on. |
+| **OneStop** | Picking the right regime × part files out of the OSF release, and keeping the parts of one trial from colliding. The columns themselves are already fine. |
+
+### PoTeC: a corpus in one dataset
 
 PoTeC is the smallest complete adapter. In `datasets.py`, read it in this order:
 `download_potec` (download) → `potec_present` (check) → `_potec_words` (reads
@@ -273,24 +263,64 @@ PoTeC is the smallest complete adapter. In `datasets.py`, read it in this order:
 character boxes) → `_potec_fixations` (concatenates the per-trial files and
 places x/y at the character-box centers, which gives PoTeC its landing
 positions) → `potec_raw_frames` → `load_potec`. Then `_load_potec_source`
-in `app.py`, and the test tree in `tests/test_dataset_support.py`.
+in `app.py`, its registry entry, and the `potec_root` test tree in
+`tests/test_dataset_support.py`.
+
+Its schema dicts are the model. `participant=None` marks the Words table as one
+layout shared by every participant, with no participant column:
+
+```python
+POTEC_WORD_SCHEMA = dict(
+    participant=None,
+    trial="text_id",
+    text_id="text_id",
+    word_id="aoi",
+    text="word",
+    line="line",
+    left="start_x",
+    right="end_x",
+    top="start_y",
+    bottom="end_y",
+)
+```
+
+Its registry entry gives `declared_schemas=(POTEC_WORD_SCHEMA, POTEC_FIX_SCHEMA)`.
+A trial is one participant's reading of a text, so its fixations' Trial ID is
+`["reader_id", "text_id"]`, where detection would pick the text alone. Its
+`reading_note` says that fixation positions are reconstructed, the one fact
+that changes how its figures are read.
+
+### OneStop: a corpus in several variants
+
+OneStop is one dataset per reading regime, each holding every part (screen) of
+its trials. `onestop_regime_parts` lists the parts a regime's readers saw, and
+`download_onestop` fetches each part's interest-area and fixation reports,
+pinned by version and size, into one folder the regimes share. In `app.py`,
+`_onestop_regime_entry` builds the four registry entries, each with
+`family="onestop"` and its regime as `variant`, and
+`PUBLIC_DATASET_FAMILIES["onestop"]` describes the corpus as a whole, with the
+release's participant count. Each regime publishes the figures this app
+counted from the pinned reports, since the corpus publishes figures for the
+whole release only. The regimes keep their own `?source=` tokens
+(`ONESTOP_REGIME_SOURCE_TOKENS`), because a token also names Compare's
+dataset B.
 
 ## Submitting it
 
 Send one pull request with all of it: the adapter, any optional-field rows in
 `data.py`, the loader and registry entry, the default directory, the CLI
-flag, the API re-export, the tests, and the docs section. In the PR
-description state the corpus' **license**, a **citation**, its **public URL**, and
-its **on-disk size**.
+flag, the API re-export and the tests. In the PR description state the
+corpus' **license**, a **citation**, its **public URL**, and its **on-disk
+size**.
 
 Before you open it:
 
 ```bash
-pip install -e ".[test,lint,docs]"
-pytest
-ruff check .
-ruff format .
-mkdocs build --strict          # if you edited the docs
+uv sync --extra test --extra lint --extra docs
+uv run --extra test pytest
+uv run --extra lint ruff check .
+uv run --extra lint ruff format .
+uv run --extra docs mkdocs build --strict
 ```
 
 Add a changelog entry as a file in `changelog.d/` (its README says how), and see

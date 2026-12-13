@@ -839,8 +839,16 @@ def get_app_css() -> str:
         border-color: rgba(240, 173, 78, 0.42) !important;
         border-radius: 0.6rem;
     }
+    /* A corpus that opens in the desktop app, on a server that downloads
+       nothing: a neutral card, since there is nothing to fix here. */
+    .st-key-dataset_elsewhere_panel {
+        background: rgba(128, 128, 128, 0.06);
+        border-color: rgba(128, 128, 128, 0.3) !important;
+        border-radius: 0.6rem;
+    }
     .st-key-empty_state_panel [data-testid="stHeading"] h4,
-    .st-key-dataset_unavailable_panel [data-testid="stHeading"] h4 {
+    .st-key-dataset_unavailable_panel [data-testid="stHeading"] h4,
+    .st-key-dataset_elsewhere_panel [data-testid="stHeading"] h4 {
         margin-top: 0;
         padding-top: 0;
         font-weight: 700;

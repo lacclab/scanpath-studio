@@ -537,7 +537,7 @@ def registry_corpus_slugs() -> dict[str, str]:
     """
     from scanpath_studio.app import public_dataset_registry
 
-    claimed: dict[str, list] = {}
+    claimed: dict[str, list[Any]] = {}
     for label, spec in public_dataset_registry().items():
         if slug := corpus_slug(label, spec):
             claimed.setdefault(slug, []).append(str(label))
@@ -562,7 +562,7 @@ def corpus_choice_for_slug(value) -> str | None:
     return None
 
 
-def _selected_corpus(data_choice: str) -> tuple[str, dict]:
+def _selected_corpus(data_choice: str) -> tuple[str, dict[str, Any]]:
     """Which registry corpus a share is describing: ``(label, spec)``.
 
     ``("", {})`` when the active source is not a public corpus.
@@ -584,7 +584,7 @@ def _selected_corpus(data_choice: str) -> tuple[str, dict]:
     return "", {}
 
 
-def _legend_state(kind: str, spec: dict) -> dict:
+def _legend_state(kind: str, spec: dict[str, Any]) -> dict[str, Any]:
     """One legend's three session keys, from a parsed spec."""
     return {
         f"global_legend_{kind}_position": spec.get("position", "auto"),
@@ -616,7 +616,7 @@ def _apply_url_legends(qp) -> None:
             st.session_state.setdefault(key, value)
 
 
-def _legend_query(params: dict, state: Mapping) -> None:
+def _legend_query(params: dict[str, Any], state: Mapping[str, Any]) -> None:
     """Write ``legend_<kind>`` for each legend moved off Auto (the inverse)."""
     from .plots import _legend_is_moved, legend_spec_text, normalize_legend_layout
 
@@ -1126,7 +1126,7 @@ def scope_link_setup(choice: str | None) -> None:
         st.session_state[LINK_SETUP_STATE_KEY] = {**marker, "choice": str(choice)}
 
 
-def link_setup_keys_for(source_key: tuple) -> frozenset:
+def link_setup_keys_for(source_key: tuple[Any, ...]) -> frozenset[Any]:
     """The linked keys the source snap must leave alone for ``source_key``.
 
     ``source_key`` is `seed_canvas_state`'s ``(data_choice,
@@ -1148,7 +1148,7 @@ def link_setup_keys_for(source_key: tuple) -> frozenset:
 PLOT_CONFIG_SCHEMA = PLOT_CONFIG_SCHEMA_VERSION
 
 
-def _migrate_plot_config(config: dict) -> tuple[dict, str | None]:
+def _migrate_plot_config(config: dict[str, Any]) -> tuple[dict[str, Any], str | None]:
     """``config`` as a current settings file, in a new dict
     (`documents.decode`), and the warning a newer file gets (``None``
     otherwise)."""
@@ -1160,7 +1160,7 @@ def _migrate_plot_config(config: dict) -> tuple[dict, str | None]:
 
 
 def _match_selection(
-    selection: dict, combos: pd.DataFrame
+    selection: dict[str, Any], combos: pd.DataFrame
 ) -> tuple[pd.Series | None, str]:
     """Find the one reading ``selection`` names in ``combos``, or say why not.
 
@@ -1207,7 +1207,9 @@ def _match_selection(
 #: Share names the screen of every multi-screen trial, so one without a screen
 #: was saved on a single-screen demo trial, whose screen this is; a link made
 #: without `screen=` (`api.app_link`) opens it too.
-def _with_demo_screen(selection: dict, *, demo: bool | None = None) -> tuple[dict, int]:
+def _with_demo_screen(
+    selection: dict[str, Any], *, demo: bool | None = None
+) -> tuple[dict[str, Any], int]:
     from .settings_document import with_demo_screen
 
     if demo is None:
@@ -1257,7 +1259,7 @@ def _seed_demo_compare_screen(qp: Mapping[str, str]) -> None:
     )
 
 
-def _demo_compare_selection(compare: dict) -> dict:
+def _demo_compare_selection(compare: dict[str, Any]) -> dict[str, Any]:
     """A saved scanpath B, opening its paragraph when it is a bundled-demo B
     that names no screen (see `_with_demo_screen`). ``compare["source"]`` names
     B's dataset; none means A's."""
@@ -1270,7 +1272,7 @@ def _demo_compare_selection(compare: dict) -> dict:
 
 
 def _restore_selection(
-    selection: dict, combos: pd.DataFrame, key_prefix: str = "single"
+    selection: dict[str, Any], combos: pd.DataFrame, key_prefix: str = "single"
 ) -> bool:
     """Best-effort: point a tab's trial picker at the saved ``(participant,
     trial)``. Returns True when that reading is found in the current
@@ -1587,11 +1589,11 @@ _COMPARE_FIELDS = {
 class _RestoreContext:
     """Validated writes and diagnostics for one plot-config restoration."""
 
-    config: dict
+    config: dict[str, Any]
     applied: int = 0
-    skipped: list = field(default_factory=list)
+    skipped: list[Any] = field(default_factory=list)
 
-    def section(self, name: str) -> dict:
+    def section(self, name: str) -> dict[str, Any]:
         value = self.config.get(name)
         return value if isinstance(value, dict) else {}
 
@@ -1683,7 +1685,7 @@ class _RestoreContext:
 
 
 def _restore_window(
-    selection: dict, key: str, trial_key: str, restore: _RestoreContext
+    selection: dict[str, Any], key: str, trial_key: str, restore: _RestoreContext
 ) -> None:
     if "fixation_window" not in selection:
         return
@@ -1706,11 +1708,11 @@ def _restore_window(
 
 
 def _restore_plot_config(
-    config: dict,
+    config: dict[str, Any],
     combos: pd.DataFrame,
     fixations: pd.DataFrame,
     raw_gaze: pd.DataFrame | None = None,
-) -> tuple[int, list]:
+) -> tuple[int, list[Any]]:
     """Seed session_state from an uploaded plot-config dict so the rail
     widgets render with the saved settings. Returns ``(applied, skipped)`` where
     ``skipped`` lists human-readable labels that didn't fit the current data.
@@ -2235,7 +2237,11 @@ def _compare_b_problem(compare: object, combos: pd.DataFrame) -> tuple[str | Non
 
 
 def _restore_figure_mode(
-    config: dict, selection: dict, combos: pd.DataFrame, put, skipped: list
+    config: dict[str, Any],
+    selection: dict[str, Any],
+    combos: pd.DataFrame,
+    put,
+    skipped: list[Any],
 ) -> None:
     """Put the figure back in the mode it was saved in.
 
@@ -2409,7 +2415,7 @@ def _toast_restored(applied: int, any_skipped: bool) -> None:
         st.toast("The settings file had no recognized settings.", icon=ICONS["warning"])
 
 
-def settings_params(state: Mapping) -> dict[str, str]:
+def settings_params(state: Mapping[Any, Any]) -> dict[str, str]:
     """The link params for the figure settings in ``state`` (session keys →
     values), as Share → Link writes them.
 
@@ -2438,7 +2444,7 @@ def _build_share_query(
     include_participant: bool = True,
     include_trial: bool = True,
     with_digest: bool = True,
-) -> tuple[str, list]:
+) -> tuple[str, list[Any]]:
     """Build the deep-link query string that reproduces the current view.
 
     Reads the resolved trial selection and visualization settings back out of
@@ -2466,7 +2472,7 @@ def _build_share_query(
     """
 
     params: dict[str, str] = {}
-    caveats: list = []
+    caveats: list[Any] = []
     extra_slots: dict[int, int] = {}
 
     source = _SHAREABLE_SOURCES.get(data_choice)
@@ -2851,7 +2857,7 @@ def _restore_compare_filters(
             put(f"{prefix}_saccade_classes", kept or [NO_SACCADE_TYPES])
 
 
-def _link_defaults(data_choice: str) -> dict:
+def _link_defaults(data_choice: str) -> dict[str, Any]:
     """What a recipient's own session resolves for the settings a link
     carries only when they differ, as ``{session key: value}``.
 
@@ -3181,7 +3187,9 @@ def _snippet_source(data_choice: str) -> SnippetSource:
     )
 
 
-def second_dataset_load(data_choice: str) -> tuple[dict[str, dict], tuple[str, ...]]:
+def second_dataset_load(
+    data_choice: str,
+) -> tuple[dict[str, dict[str, Any]], tuple[str, ...]]:
     """How Share → Code loads scanpath B when B comes from ``data_choice``.
 
     Returns ``(schemas, caveats)``. For an uploaded dataset, ``schemas`` holds
@@ -3215,7 +3223,7 @@ def _has_rows(frame) -> bool:
     return frame is not None and not getattr(frame, "empty", True)
 
 
-def _samples_only(stored: dict) -> bool:
+def _samples_only(stored: dict[str, Any]) -> bool:
     """A stored dataset whose only table is raw gaze."""
 
     def empty(frame) -> bool:
@@ -3228,7 +3236,7 @@ def _samples_only(stored: dict) -> bool:
     )
 
 
-def _snippet_save_kwargs() -> dict:
+def _snippet_save_kwargs() -> dict[str, Any]:
     """`save_figure`'s size keywords for the PNG the Export subtab writes."""
     from scanpath_studio.export import png_save_kwargs
 

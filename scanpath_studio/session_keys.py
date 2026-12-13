@@ -35,6 +35,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from enum import StrEnum
 from types import MappingProxyType
+from typing import Any
 
 from .settings_kinds import WireType, released_fields
 
@@ -765,7 +766,7 @@ PLOT_CONFIG_OTHER_STATE_KEYS = frozenset(
 )
 
 
-def compare_state_keys(index: int) -> frozenset:
+def compare_state_keys(index: int) -> frozenset[Any]:
     """The `cmp{index}_*` session keys one `compare` config entry restores."""
     return frozenset(
         f"cmp{index}_{key.removeprefix('cmp0_')}"
@@ -838,7 +839,7 @@ LEGACY_SESSION_KEYS: Mapping[str, tuple[str, ...]] = MappingProxyType(
 )
 
 
-def rename_legacy_keys(values: Mapping) -> dict:
+def rename_legacy_keys(values: Mapping[str, Any]) -> dict[str, Any]:
     """``values`` (a recovery-cache session or a saved design) with each renamed
     key moved to what it now sets; a new key already there wins. Returns a
     copy."""

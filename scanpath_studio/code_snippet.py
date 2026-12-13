@@ -151,7 +151,7 @@ class SnippetSource:
 
     kind: str = SOURCE_UNKNOWN
     label: str = ""
-    options: dict = field(default_factory=dict)
+    options: dict[str, Any] = field(default_factory=dict)
     note: str = ""
     #: Loader options this source needs that ``render`` has no flag for, folded
     #: into :attr:`ReproductionCode.cli_unsupported` beside the figure ones.
@@ -210,7 +210,7 @@ _FIGURE_COLUMN_OPTIONS = (
 )
 
 
-def _loader_columns() -> frozenset:
+def _loader_columns() -> frozenset[Any]:
     """Every column ``load_scanpath_data`` hands back without being asked — the
     canonical ones, the recognized optional ones, and the per-fixation fields
     the builders compute — plus the two non-column ``color_by`` values."""
@@ -240,7 +240,7 @@ def _loader_columns() -> frozenset:
     )
 
 
-def kept_columns(settings: dict) -> list[str]:
+def kept_columns(settings: dict[str, Any]) -> list[str]:
     """The dataset's own columns a figure names (a retained pupil size as
     ``color_by``, say), which the loader has to be told to keep."""
     named: list[str] = []
@@ -285,7 +285,7 @@ def _synthetic_python(source: SnippetSource) -> list[str]:
     ]
 
 
-def _file_tables(source: SnippetSource) -> tuple[list, list]:
+def _file_tables(source: SnippetSource) -> tuple[list[Any], list[Any]]:
     if "words" not in source.options and "fixations" not in source.options:
         return ["words.csv"], ["fixations.csv"]
     return source.options.get("words") or [], source.options.get("fixations") or []
@@ -303,7 +303,7 @@ def _files_python(source: SnippetSource) -> list[str]:
     ]
 
 
-def _schema_python(options: Mapping) -> list[str]:
+def _schema_python(options: Mapping[str, Any]) -> list[str]:
     """The ``word_schema=`` / ``fix_schema=`` arguments a file or upload source
     (or a second dataset, B) was loaded with, one field per line."""
     lines: list[str] = []
@@ -442,7 +442,7 @@ UPLOAD_STEP_NOTES = {
 
 def upload_source(
     label: str,
-    recipe: dict | None,
+    recipe: dict[str, Any] | None,
     *,
     words: bool,
     fixations: bool,
@@ -476,7 +476,7 @@ def upload_source(
         "The snippet includes the dataset's column mapping."
     ]
     notes += upload_caveats(recipe)
-    options: dict = {
+    options: dict[str, Any] = {
         "words": UPLOAD_WORDS_PLACEHOLDER if words else None,
         "fixations": UPLOAD_FIXATIONS_PLACEHOLDER if fixations else None,
     }
@@ -496,7 +496,7 @@ def upload_source(
     )
 
 
-def upload_caveats(recipe: dict | None) -> list[str]:
+def upload_caveats(recipe: dict[str, Any] | None) -> list[str]:
     """What adding a dataset did that loading its files with its mapping does
     not repeat: the add's own ``steps``, columns ``derived`` from the file
     names, and fields an edit left ``unresolved``. Said of "this dataset", for
@@ -531,7 +531,7 @@ def upload_caveats(recipe: dict | None) -> list[str]:
 
 
 def multipleye_source(
-    label: str, recipe: dict, *, edited: bool = False
+    label: str, recipe: dict[str, Any], *, edited: bool = False
 ) -> SnippetSource:
     """The data half for a MultiplEYE session set added through the app.
 
@@ -566,7 +566,7 @@ def multipleye_source(
     )
 
 
-def _compact_schema(schema: dict) -> dict:
+def _compact_schema(schema: dict[str, Any]) -> dict[str, Any]:
     """A mapping without its unmapped fields, so the snippet stays readable.
 
     An absent field and an unmapped one load the same — except a reading
@@ -679,7 +679,7 @@ _SOURCE_WRITERS: dict[str, tuple[Any, Any]] = {
 _IMAGE_SLOT = ("background_image", "background_image_size", "background_image_origin")
 
 
-def _same_page(settings: dict, suffix: str, page) -> bool:
+def _same_page(settings: dict[str, Any], suffix: str, page) -> bool:
     """Whether ``settings`` draws ``page`` — ``(path, size, origin)`` — in the
     image slot ``suffix``, unmoved and unscaled."""
     path, size, origin = (settings.get(f"{key}{suffix}") for key in _IMAGE_SLOT)
@@ -698,8 +698,10 @@ def _floats(pair) -> tuple[float, ...]:
 
 
 def name_own_pages(
-    settings: dict, own_pages: Mapping, slots: tuple[str, ...] = ("",)
-) -> dict:
+    settings: dict[str, Any],
+    own_pages: Mapping[str, Any],
+    slots: tuple[str, ...] = ("",),
+) -> dict[str, Any]:
     """``settings`` with every image slot that draws its reading's own page
     written as ``show_stimulus_image=True`` instead of a path.
 
@@ -856,7 +858,7 @@ def _snippet_options(settings, mode: Mode, compare, *, explicit):
     )
 
 
-def _file_label_overrides(source: SnippetSource, state: ViewRequest) -> dict:
+def _file_label_overrides(source: SnippetSource, state: ViewRequest) -> dict[str, Any]:
     """An explicit label overrides a file even if it spells the builder's default."""
     if source.options.get("settings_file") and state.mode is Mode.CO_REPLAY:
         return {
@@ -866,12 +868,12 @@ def _file_label_overrides(source: SnippetSource, state: ViewRequest) -> dict:
 
 
 def figure_kwargs(
-    settings: dict,
+    settings: dict[str, Any],
     mode: Mode = Mode.STATIC,
     *,
     explicit: bool = False,
     compare: CompareTarget | None = None,
-) -> dict:
+) -> dict[str, Any]:
     """The figure keywords a snippet has to pass, in ``api`` vocabulary.
 
     Keys the chosen builder doesn't accept are dropped (the rail's dict carries
@@ -999,7 +1001,7 @@ _DRAWN_WITH = {
 }
 
 
-def _inert(key: str, settings: dict) -> bool:
+def _inert(key: str, settings: dict[str, Any]) -> bool:
     """Whether ``key`` changes nothing on this figure: it styles a layer that
     is off, a highlight with no highlight column, class colors in *One color*,
     or a color scale on uniformly colored fixations."""
@@ -1034,7 +1036,7 @@ def _inert(key: str, settings: dict) -> bool:
     return False
 
 
-def _heatmap_self_scaled(settings: dict, mode: Mode) -> bool:
+def _heatmap_self_scaled(settings: dict[str, Any], mode: Mode) -> bool:
     """Whether the figure's heatmap ignores ``heatmap_range``: a smoothed style,
     which scales to its own peak, outside a comparison (always word boxes)."""
     from .figure_style import SELF_SCALED_HEATMAP_STYLES
@@ -1049,7 +1051,7 @@ def _heatmap_self_scaled(settings: dict, mode: Mode) -> bool:
 _COMPARE_STYLE_SIDES = {"style_a": 0, "style_b": 1}
 
 
-def _active_flags(flags) -> dict:
+def _active_flags(flags) -> dict[str, Any]:
     """The part of a fixation-flags dict that draws anything: each category not
     *Off*, with the threshold short/long use. Two dicts with the same active
     part filter identically."""
@@ -1068,7 +1070,7 @@ def _same_flags(a, b) -> bool:
     return _active_flags(a) == _active_flags(b)
 
 
-def _visible_classes(classes) -> frozenset | None:
+def _visible_classes(classes) -> frozenset[Any] | None:
     from .figure_style import SACCADE_CLASS_ORDER
 
     if classes is None or set(classes) >= set(SACCADE_CLASS_ORDER):
@@ -1076,7 +1078,7 @@ def _visible_classes(classes) -> frozenset | None:
     return frozenset(classes)
 
 
-def _drop_inherited_filters(style, settings: dict):
+def _drop_inherited_filters(style, settings: dict[str, Any]):
     """A per-scanpath style without the filters it merely repeats.
 
     The rail hands B its whole filter set every run; where it equals the
@@ -1097,7 +1099,7 @@ def _drop_inherited_filters(style, settings: dict):
     return style
 
 
-def compare_style_delta(style, idx: int, marker_size_range) -> dict | None:
+def compare_style_delta(style, idx: int, marker_size_range) -> dict[str, Any] | None:
     """What a per-scanpath style changes, or ``None`` when it changes nothing.
 
     Measured against the style the comparison builder would draw *without* it
@@ -1257,7 +1259,7 @@ def _heatmap_metric(value):
     return ["--heatmap-metric", "counts" if value is None else str(value)]
 
 
-def _saccade_class_colors(value, baseline: dict | None = None):
+def _saccade_class_colors(value, baseline: dict[str, Any] | None = None):
     """One ``--saccade-class-colors`` per class color that differs from
     ``baseline`` — the stock classes, or the colors a named ``--palette`` has
     just written (so a stock color it moved is moved back)."""
@@ -1284,20 +1286,22 @@ def _effective_color(key: str, value):
     return value
 
 
-def _palette_colors(name: str) -> dict:
+def _palette_colors(name: str) -> dict[str, Any]:
     """The figure keywords palette ``name`` writes, as `api` expands them."""
     from . import api
 
     return api._expand_palette({"palette": name})
 
 
-def _classes_coloured(settings: dict) -> bool:
+def _classes_coloured(settings: dict[str, Any]) -> bool:
     """Whether the reading-class colors are drawn at all. In *One color* they are
     not, so they can be neither a reason to name a palette nor a flag to emit."""
     return settings.get("saccade_color_mode") in ("By type", "Forward / regression")
 
 
-def _matching_palette(settings: dict, defaults: dict) -> tuple[str | None, dict]:
+def _matching_palette(
+    settings: dict[str, Any], defaults: dict[str, Any]
+) -> tuple[str | None, dict[str, Any]]:
     """The ``--palette`` a CLI snippet can name instead of spelling it out.
 
     A palette writes eight colors at once, so naming it saves flags. A
@@ -1311,7 +1315,7 @@ def _matching_palette(settings: dict, defaults: dict) -> tuple[str | None, dict]
     ``(None, {})``."""
     from .figure_style import PALETTES
 
-    best: tuple[str | None, dict] = (None, {})
+    best: tuple[str | None, dict[str, Any]] = (None, {})
     best_score = 0
     for name in PALETTES:
         colors = {k: v for k, v in _palette_colors(name).items() if k in defaults}
@@ -1355,8 +1359,11 @@ def _extras_palette(
 
 
 def _restate_against_palette(
-    kwargs: dict, settings: dict, defaults: dict, palette_colors: dict
-) -> dict:
+    kwargs: dict[str, Any],
+    settings: dict[str, Any],
+    defaults: dict[str, Any],
+    palette_colors: dict[str, Any],
+) -> dict[str, Any]:
     """The figure keywords to write after ``--palette``: the colors it got right
     dropped, and every one it got wrong restated — a color still at its default
     included, which `figure_kwargs` would not otherwise write."""
@@ -1762,7 +1769,7 @@ def second_dataset(state: ViewRequest) -> CompareTarget | None:
     return compare
 
 
-def _second_dataset_tables(compare: CompareTarget) -> tuple[list, list]:
+def _second_dataset_tables(compare: CompareTarget) -> tuple[list[Any], list[Any]]:
     """B's words / fixations paths: the ones it was read from, when there are
     any (either may be absent, as `render` allows), else both placeholders."""
     if compare.samples_only or compare.words or compare.fixations:
@@ -1835,7 +1842,7 @@ def python_snippet(
     *,
     explicit: bool = False,
     output: str = "",
-    save_kwargs: dict | None = None,
+    save_kwargs: dict[str, Any] | None = None,
 ) -> str:
     """The ``scanpath_studio.api`` code that rebuilds ``state``'s figure.
 
@@ -2147,7 +2154,7 @@ def _id_argument(flag: str, value: str) -> list[str]:
     return [f"{flag}={value}"] if value.startswith("-") else [flag, value]
 
 
-def _cli_comparison_filters(settings: dict) -> dict:
+def _cli_comparison_filters(settings: dict[str, Any]) -> dict[str, Any]:
     """The CLI sets A's filters on the figure and overrides them for B."""
     from .figure_style import SACCADE_CLASS_ORDER
 
@@ -2180,7 +2187,7 @@ def cli_snippet(
     *,
     explicit: bool = False,
     output: str = "scanpath.png",
-    save_kwargs: dict | None = None,
+    save_kwargs: dict[str, Any] | None = None,
 ) -> tuple[str, list[str]]:
     """The ``scanpath-studio render`` invocation that rebuilds ``state``'s figure.
 
@@ -2520,7 +2527,7 @@ def reproduction_code(
     *,
     explicit: bool = False,
     output: str = "scanpath.png",
-    save_kwargs: dict | None = None,
+    save_kwargs: dict[str, Any] | None = None,
     extra_caveats: tuple[str, ...] = (),
 ) -> ReproductionCode:
     """Both snippets for one figure — the pair the Share subtab shows."""

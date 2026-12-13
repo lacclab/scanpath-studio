@@ -136,7 +136,7 @@ EMPTY_KEY = Hashed(0, (), "")
 #: assumes its frame is never written into while it lives (no in-place
 #: ``frame[col] = …``): copy instead, or the caches downstream serve
 #: pre-mutation results.
-_STABLE_FINGERPRINTS: dict[int, tuple[weakref.ref, FrameKey | None]] = {}
+_STABLE_FINGERPRINTS: dict[int, tuple[weakref.ref[Any], FrameKey | None]] = {}
 #: Dead entries are swept once the registry grows past this. Not a cap — an
 #: entry is only bookkeeping for a frame that is still alive.
 _STABLE_FINGERPRINTS_SWEEP = 64
@@ -232,7 +232,7 @@ def frames_held(*frames: pd.DataFrame | None) -> Generator[None]:
     if not new:
         yield
         return
-    held: dict[int, weakref.ref] = {}
+    held: dict[int, weakref.ref[Any]] = {}
     with _STABLE_FINGERPRINTS_LOCK:
         for frame in new:
             if id(frame) not in held and not _known(frame):
@@ -366,7 +366,7 @@ def _plain(value) -> bool:
     return isinstance(value, _PLAIN_TYPES)
 
 
-def _as_frames(value) -> tuple:
+def _as_frames(value) -> tuple[Any, ...]:
     if isinstance(value, pd.DataFrame) or value is None:
         return (value,)
     return tuple(value)
@@ -433,7 +433,7 @@ class _InFlight:
 #: (`runner.fastReruns`); without this the new run would normalize the corpus
 #: again beside the first. `st.cache_data` has the same guarantee through its own
 #: per-key lock.
-_INFLIGHT: dict[tuple, _InFlight] = {}
+_INFLIGHT: dict[tuple[Any, ...], _InFlight] = {}
 _INFLIGHT_LOCK = threading.Lock()
 
 #: `lookup`/`publish` (see `_shared_build`) return/accept this to mean "no
@@ -442,7 +442,7 @@ _MISSING = object()
 
 
 def _shared_build(
-    ident: tuple,
+    ident: tuple[Any, ...],
     build: Callable[[], Any],
     *,
     lookup: Callable[[], Any] | None = None,
@@ -746,7 +746,7 @@ def frame_fingerprint(df: pd.DataFrame | None) -> FrameKey:
     return value
 
 
-def share_dataset_fingerprint(entry: dict) -> str:
+def share_dataset_fingerprint(entry: dict[str, Any]) -> str:
     """Portable identity for the three recording tables of an added dataset."""
     tables = tuple(entry.get(k) for k in ("words", "fixations", "raw_gaze"))
     keys = tuple(frame_fingerprint(table) for table in tables)
@@ -754,7 +754,7 @@ def share_dataset_fingerprint(entry: dict) -> str:
 
 
 @lazy_streamlit.cache_data(show_spinner=False, max_entries=128)
-def _share_dataset_digest(keys: tuple[FrameKey, ...], _tables: tuple) -> str:
+def _share_dataset_digest(keys: tuple[FrameKey, ...], _tables: tuple[Any, ...]) -> str:
     # A cache key may describe a local loader or path. Only table contents
     # belong on a link another installation must be able to verify.
     parts = [
@@ -856,7 +856,7 @@ def _onestop_shard_paths(base: Path, pid: str) -> tuple[Path, Path]:
     )
 
 
-def onestop_data_provenance(participant: str | None = None) -> dict:
+def onestop_data_provenance(participant: str | None = None) -> dict[str, Any]:
     """Where the currently-loaded OneStop data came from, for the provenance panel
     (`tabs._render_data_provenance`).
 
@@ -873,7 +873,7 @@ def onestop_data_provenance(participant: str | None = None) -> dict:
     if base is None:
         return {}
 
-    info: dict = {"data_dir": str(base)}
+    info: dict[str, Any] = {"data_dir": str(base)}
 
     # Best-effort parse of the canonical path layout.
     parts = base.resolve().parts
@@ -1177,7 +1177,7 @@ def _as_ms(values: pd.Series, column, declared: str | None = None) -> pd.Series:
     return values if factor == 1.0 else values * factor
 
 
-def trial_mapping_columns(trial_mapping) -> list:
+def trial_mapping_columns(trial_mapping) -> list[Any]:
     """Column list behind a trial mapping — a plain column name or a list of
     names (the column-mapping UI returns a list when the user composes a
     unique trial ID from several columns)."""
@@ -1241,7 +1241,7 @@ def stable_id(series: pd.Series) -> pd.Series:
 _DIGITS_ONLY = re.compile(r"^\d+$")
 
 
-def zero_padding_map(ids: Iterable, reference: Iterable) -> dict[str, str]:
+def zero_padding_map(ids: Iterable[Any], reference: Iterable[Any]) -> dict[str, str]:
     """How ``ids`` would be spelled in ``reference``, when the only thing
     keeping the two apart is zero-padding.
 
@@ -1259,8 +1259,8 @@ def zero_padding_map(ids: Iterable, reference: Iterable) -> dict[str, str]:
     if not own or not other or own & other:
         return {}
 
-    def by_value(values: set) -> dict | None:
-        keyed: dict = {}
+    def by_value(values: set[Any]) -> dict[str, Any] | None:
+        keyed: dict[str, Any] = {}
         for value in values:
             if _DIGITS_ONLY.match(value):
                 key = value.lstrip("0") or "0"
@@ -1292,7 +1292,7 @@ def _escape_parts(parts: pd.Series) -> pd.Series:
     )
 
 
-def compose_id(parts: Iterable) -> str:
+def compose_id(parts: Iterable[Any]) -> str:
     r"""One composite id from its parts, such that different parts never give
     the same id.
 
@@ -1432,7 +1432,7 @@ def brought_reading_measures(words: pd.DataFrame | None) -> list[str]:
 def _apply_reading_measures(
     df: pd.DataFrame,
     source: pd.DataFrame,
-    schema: dict,
+    schema: dict[str, Any],
     names: dict[str, SourceName],
 ) -> None:
     """Write the mapped reading measures onto ``df``, and what each was read
@@ -1582,7 +1582,7 @@ class MappingBlocker:
     fields: tuple[str, ...]
 
 
-def mapping_blockers(table: str, schema: dict) -> list[MappingBlocker]:
+def mapping_blockers(table: str, schema: dict[str, Any]) -> list[MappingBlocker]:
     """Each blocking requirement and the mapping controls that can satisfy it."""
     issues = [
         MappingBlocker(f"missing {f.required}", (f.key,))
@@ -1627,7 +1627,7 @@ SOURCE_FILE_COLUMN = "source_file"
 # `split_source_file` (file_part_1, file_part_2, …).
 FILE_PART_PREFIX = "file_part_"
 
-TablesInput = str | os.PathLike | object | list
+TablesInput = str | os.PathLike[str] | object | list[Any]
 
 
 def split_source_file(
@@ -1658,7 +1658,7 @@ def split_source_file(
 
 
 def split_named_columns(
-    frame, column: str, delimiter: str, existing: set
+    frame, column: str, delimiter: str, existing: set[Any]
 ) -> tuple[pd.DataFrame, list[str]]:
     """Split a source column into the next available numbered columns."""
     split = split_source_file(frame, delimiter=delimiter, column=column)
@@ -1715,7 +1715,7 @@ def extract_columns_from_source_file(
     return df
 
 
-def source_file_regex_collisions(df: pd.DataFrame, pattern: str) -> list:
+def source_file_regex_collisions(df: pd.DataFrame, pattern: str) -> list[Any]:
     """Named groups of ``pattern`` that already exist as columns in ``df``.
 
     :func:`extract_columns_from_source_file` skips these (so it never clobbers
@@ -1732,7 +1732,7 @@ def source_file_regex_collisions(df: pd.DataFrame, pattern: str) -> list:
 
 
 def _renumber_word_ids_across_blocks(
-    out: pd.DataFrame, *, screen_cols: list, block_col: str, word_col: str
+    out: pd.DataFrame, *, screen_cols: list[Any], block_col: str, word_col: str
 ) -> pd.DataFrame:
     """Reassign ``word_col`` sequentially per screen, in block-then-original
     order — the post-aggregation half of :func:`aggregate_char_boxes`'s block
@@ -1934,7 +1934,7 @@ def _read_by_extension(
     *,
     sep: str | None = None,
     file_columns: Sequence[str] | None = None,
-    reopen: Callable[[], contextlib.AbstractContextManager] | None = None,
+    reopen: Callable[[], contextlib.AbstractContextManager[Any]] | None = None,
     nrows: int | None = None,
 ) -> pd.DataFrame:
     """Dispatch a buffer/path to a pandas reader by its (lowercased) name.
@@ -2205,7 +2205,7 @@ def _read_delimited(
     *,
     file_columns: Sequence[str] | None = None,
     filter_chunk: Callable[[pd.DataFrame], pd.DataFrame] | None = None,
-    reopen: Callable[[], contextlib.AbstractContextManager] | None = None,
+    reopen: Callable[[], contextlib.AbstractContextManager[Any]] | None = None,
     nrows: int | None = None,
 ) -> pd.DataFrame:
     """``read_csv`` with the encoding fallback a non-UTF-8 export needs.
@@ -2320,7 +2320,9 @@ def _unused_name(header: Sequence[str]) -> str:
     return name
 
 
-def _probe_kwargs(plan: ReadPlan, header: list[str], kwargs: dict, probe: str) -> dict:
+def _probe_kwargs(
+    plan: ReadPlan, header: list[str], kwargs: dict[str, Any], probe: str
+) -> dict[str, Any]:
     """``kwargs`` for a read that also takes the extra column ``probe``.
 
     Any text in the probe's column is a field, "NA" included, so pandas'
@@ -2339,7 +2341,7 @@ def _parse_delimited(
     buf,
     sep: str,
     bom: str | None,
-    kwargs: dict,
+    kwargs: dict[str, Any],
     filter_chunk: Callable[[pd.DataFrame], pd.DataFrame] | None,
     *,
     probe: str | None = None,
@@ -2965,7 +2967,9 @@ def wrong_column_note(
     )
 
 
-def _mapped_numeric_columns(raw: pd.DataFrame, schema: dict) -> list[tuple[str, str]]:
+def _mapped_numeric_columns(
+    raw: pd.DataFrame, schema: dict[str, Any]
+) -> list[tuple[str, str]]:
     """``(key, column)`` for each numeric field mapped to a column of ``raw``,
     the first field for a column mapped twice."""
     pairs, seen = [], set()
@@ -2980,8 +2984,11 @@ def _mapped_numeric_columns(raw: pd.DataFrame, schema: dict) -> list[tuple[str, 
 
 
 def _parses_for(
-    raw: pd.DataFrame, schema: dict, parses: dict | None, fingerprint=None
-) -> dict:
+    raw: pd.DataFrame,
+    schema: dict[str, Any],
+    parses: dict[str, Any] | None,
+    fingerprint=None,
+) -> dict[str, Any]:
     """``{column: ColumnParse}`` for every mapped numeric column, reusing
     ``parses`` when the caller has them."""
     if parses is not None:
@@ -2994,11 +3001,11 @@ def _parses_for(
 
 def numeric_parse_issues(
     raw: pd.DataFrame,
-    schema: dict,
+    schema: dict[str, Any],
     *,
     table: str,
     fixations: bool = True,
-    parses: dict | None = None,
+    parses: dict[str, Any] | None = None,
     keep: pd.Series | None = None,
 ) -> list[str]:
     """Plain-language warnings for mapped numeric columns that did not parse.
@@ -3082,11 +3089,11 @@ def _counted(parts: list[tuple[int, str]]) -> str:
 
 def value_range_issues(
     raw: pd.DataFrame,
-    schema: dict,
+    schema: dict[str, Any],
     *,
     table: str,
     fixations: bool = True,
-    parses: dict | None = None,
+    parses: dict[str, Any] | None = None,
     keep: pd.Series | None = None,
 ) -> list[str]:
     """Warnings for mapped values that read as numbers but cannot be right.
@@ -3183,9 +3190,9 @@ class UnplacedFixationsError(ValueError):
     leaves only that fixation unplaced."""
 
 
-def _identity_columns(source: pd.DataFrame, schema: dict) -> list[str]:
+def _identity_columns(source: pd.DataFrame, schema: dict[str, Any]) -> list[str]:
     """The source columns a row's (participant, trial) identity is built from."""
-    columns: list = []
+    columns: list[Any] = []
     if schema.get("participant"):
         columns += trial_mapping_columns(schema["participant"])
     columns += trial_mapping_columns(schema["trial"])
@@ -3205,7 +3212,7 @@ def _id_missing(values: pd.Series) -> pd.Series:
 
 
 def _rows_missing_identity(
-    source: pd.DataFrame, schema: dict
+    source: pd.DataFrame, schema: dict[str, Any]
 ) -> tuple[pd.Series, pd.Series]:
     """``(blank, unkeyed)`` row masks: rows with no participant or trial id.
 
@@ -3230,7 +3237,9 @@ def _rows_missing_identity(
     return blank, missing & ~blank
 
 
-def input_row_counts(source: pd.DataFrame, schema: dict, normalized_rows: int) -> dict:
+def input_row_counts(
+    source: pd.DataFrame, schema: dict[str, Any], normalized_rows: int
+) -> dict[str, Any]:
     """Rows supplied and rows usable before stimulus words expand across readings."""
     counts = {
         "read": len(source),
@@ -3253,7 +3262,9 @@ def input_row_counts(source: pd.DataFrame, schema: dict, normalized_rows: int) -
     return counts
 
 
-def _drop_rows_missing_identity(source: pd.DataFrame, schema: dict) -> pd.DataFrame:
+def _drop_rows_missing_identity(
+    source: pd.DataFrame, schema: dict[str, Any]
+) -> pd.DataFrame:
     """``source`` without the rows :func:`_rows_missing_identity` flags."""
     blank, unkeyed = _rows_missing_identity(source, schema)
     keep = ~(blank | unkeyed)
@@ -3262,7 +3273,7 @@ def _drop_rows_missing_identity(source: pd.DataFrame, schema: dict) -> pd.DataFr
 
 def identity_issues(
     raw: pd.DataFrame,
-    schema: dict,
+    schema: dict[str, Any],
     *,
     table: str,
     unkeyed: pd.Series | None = None,
@@ -3296,8 +3307,12 @@ _FRACTION_BAND = (-0.5, 1.5)
 
 
 def screen_fraction_issues(
-    raw: pd.DataFrame, schema: dict, *, table: str, parses: dict | None = None
-) -> list:
+    raw: pd.DataFrame,
+    schema: dict[str, Any],
+    *,
+    table: str,
+    parses: dict[str, Any] | None = None,
+) -> list[Any]:
     """A warning when the mapped X/Y are screen fractions rather than pixels.
 
     Not converted: the load knows no screen size to scale by, and a
@@ -3335,7 +3350,7 @@ def screen_fraction_issues(
 
 def normalization_issues(
     raw: pd.DataFrame,
-    schema: dict,
+    schema: dict[str, Any],
     *,
     table: str,
     fixations: bool = False,
@@ -3371,7 +3386,7 @@ def normalization_issues(
 
 
 def _warn_normalization_issues(
-    raw: pd.DataFrame, schema: dict, *, table: str, fixations: bool = False
+    raw: pd.DataFrame, schema: dict[str, Any], *, table: str, fixations: bool = False
 ) -> None:
     """Raise each :func:`normalization_issues` line as a ``UserWarning``.
 
@@ -3435,7 +3450,7 @@ class ReadPlan:
 
 def _read_kwargs(
     plan: ReadPlan | None, file_columns: Sequence[str] | None = None
-) -> dict:
+) -> dict[str, Any]:
     """``read_csv`` keywords for a plan (nothing at all for ``None``).
 
     An empty ``columns`` reads the whole file, matching the columnar readers in
@@ -3447,7 +3462,7 @@ def _read_kwargs(
     """
     if plan is None:
         return {}
-    kwargs: dict = {}
+    kwargs: dict[str, Any] = {}
     if plan.columns:
         kwargs["usecols"] = list(plan.columns)
     text = {column: str for column in (*plan.identity, *plan.verbatim)}
@@ -3460,7 +3475,7 @@ def _read_kwargs(
     return kwargs
 
 
-def _verbatim_na_kwargs(plan: ReadPlan, columns: Iterable[str]) -> dict:
+def _verbatim_na_kwargs(plan: ReadPlan, columns: Iterable[str]) -> dict[str, Any]:
     """NA keywords under which no cell of a plan's verbatim columns is missing.
 
     A per-column ``na_values`` only adds to pandas' default spellings, and the
@@ -3509,11 +3524,11 @@ PANDAS_DEFAULT_NA = frozenset(
 )
 
 
-def _excel_na_kwargs(buf, plan: ReadPlan | None) -> dict:
+def _excel_na_kwargs(buf, plan: ReadPlan | None) -> dict[str, Any]:
     """Read the header from the open workbook to set each column's NA rules."""
     if plan is None:
         return {}
-    kwargs: dict = {}
+    kwargs: dict[str, Any] = {}
     if plan.identity:
         kwargs["dtype"] = {column: str for column in plan.identity}
     if not (plan.verbatim or plan.identity):
@@ -3522,7 +3537,9 @@ def _excel_na_kwargs(buf, plan: ReadPlan | None) -> dict:
     return {**kwargs, **_verbatim_na_kwargs(plan, header)}
 
 
-def verbatim_text_plan(header: Sequence[str], schema: dict | None = None) -> ReadPlan:
+def verbatim_text_plan(
+    header: Sequence[str], schema: dict[str, Any] | None = None
+) -> ReadPlan:
     """A whole-table words plan: the word text verbatim, the ids as text.
 
     For readers that parse every column (the headless API) but still must not
@@ -3541,7 +3558,10 @@ def verbatim_text_plan(header: Sequence[str], schema: dict | None = None) -> Rea
 
 
 def identity_text_plan(
-    header: Sequence[str], schema: dict | None = None, *, kind: TableName = "fixations"
+    header: Sequence[str],
+    schema: dict[str, Any] | None = None,
+    *,
+    kind: TableName = "fixations",
 ) -> ReadPlan:
     """A whole-table plan that reads only the identity columns as text.
 
@@ -3563,7 +3583,7 @@ def identity_text_plan(
 
 
 def _identity_columns_in(
-    names: Sequence[str], schema: dict, verbatim: Sequence[str]
+    names: Sequence[str], schema: dict[str, Any], verbatim: Sequence[str]
 ) -> tuple[str, ...]:
     """The schema's identity source columns that this header carries."""
     present = set(names)
@@ -3578,8 +3598,8 @@ def _identity_columns_in(
 
 def plan_table_read(
     header: Sequence[str],
-    schema: dict,
-    registry: Sequence[tuple],
+    schema: dict[str, Any],
+    registry: Sequence[tuple[Any, ...]],
     *,
     filter_fields: Iterable[str] | None = None,
     keep_columns: Iterable[str] | None = None,
@@ -3650,9 +3670,9 @@ _IDENTITY_SOURCES = ("unique_trial_id", "unique_paragraph_id")
 _ORDINALS = frozenset({"TRIAL_INDEX", "trial_index"})
 
 
-def _schema_identity_columns(schema: dict) -> list[str]:
+def _schema_identity_columns(schema: dict[str, Any]) -> list[str]:
     """The source columns a schema's identity fields name (lists expanded)."""
-    columns: list = []
+    columns: list[Any] = []
     for key in IDENTITY_SCHEMA_FIELDS:
         value = schema.get(key)
         if value:
@@ -3871,7 +3891,7 @@ _HEADER_MAX_BYTES = 1024 * 1024
 _HEADER_FIRST_BYTES = 8 * 1024
 
 
-def _member_layout(zf: zipfile.ZipFile, info: zipfile.ZipInfo) -> tuple[list, str]:
+def _member_layout(zf: zipfile.ZipFile, info: zipfile.ZipInfo) -> tuple[list[Any], str]:
     """Column names and delimiter of one delimited zip member, from its first
     line alone, decompressed no further than that line needs.
 
@@ -3940,7 +3960,7 @@ def read_mapped_table(
     file_like_or_path,
     *,
     kind: TableName,
-    declared: dict | None = None,
+    declared: dict[str, Any] | None = None,
     filter_fields: Iterable[str] | None = None,
 ) -> pd.DataFrame:
     """Read one words or fixations table, parsing only the columns it needs.
@@ -3995,7 +4015,7 @@ def source_labels(paths: Sequence[str]) -> list[str]:
         split.append((tuple(parts[:-1]), parts[-1]))
     stems = [Path(name).stem for _, name in split]
 
-    def shared_tail(a: tuple, b: tuple) -> int:
+    def shared_tail(a: tuple[Any, ...], b: tuple[Any, ...]) -> int:
         n = 0
         while n < min(len(a), len(b)) and a[-1 - n] == b[-1 - n]:
             n += 1
@@ -4328,7 +4348,7 @@ class ZipMemberSplit:
     left_out: tuple[str, ...] = ()
     kind: str | None = None
     left_out_kind: str | None = None
-    used_infos: tuple = ()
+    used_infos: tuple[Any, ...] = ()
 
     @property
     def mixed(self) -> bool:
@@ -4377,7 +4397,7 @@ def _zip_split(
     )
     if kind not in _ZIP_KIND_NOUNS or len(infos) < 2:
         return every
-    by_columns: dict[tuple, str | None] = {}
+    by_columns: dict[tuple[Any, ...], str | None] = {}
     kinds = []
     for info in infos:
         columns = tuple(_zip_member_columns(zf, info))
@@ -4655,7 +4675,7 @@ def read_table(
         raise _empty_file_error(name) from exc
 
 
-def expand_table_inputs(inputs: TablesInput) -> list:
+def expand_table_inputs(inputs: TablesInput) -> list[Any]:
     """Flatten a path / glob pattern / file-like / list-of-those into a list.
 
     Glob patterns are expanded in sorted order so multi-file datasets (one
@@ -4665,7 +4685,7 @@ def expand_table_inputs(inputs: TablesInput) -> list:
     success."""
     if not isinstance(inputs, (list, tuple)):
         inputs = [inputs]
-    expanded: list = []
+    expanded: list[Any] = []
     for item in inputs:
         if isinstance(item, (str, os.PathLike)) and glob.has_magic(str(item)):
             matches = sorted(glob.glob(str(item), recursive=True))
@@ -4840,7 +4860,7 @@ class StimulusImageMatch:
 
 def match_stimulus_images(
     frame: pd.DataFrame | None,
-    root: str | os.PathLike,
+    root: str | os.PathLike[str],
     pattern: str = DEFAULT_STIMULUS_IMAGE_PATTERN,
     *,
     require_exists: bool = True,
@@ -4859,7 +4879,7 @@ def match_stimulus_images(
     if not pattern or Path(pattern).is_absolute():
         raise ValueError("Image filename pattern must be a non-empty relative path.")
 
-    class _Row(dict):
+    class _Row(dict[str, Any]):
         def __missing__(self, key):
             raise KeyError(key)
 
@@ -4926,7 +4946,7 @@ def match_stimulus_images(
 
 def resolve_stimulus_image_paths(
     frame: pd.DataFrame,
-    root: str | os.PathLike,
+    root: str | os.PathLike[str],
     pattern: str = DEFAULT_STIMULUS_IMAGE_PATTERN,
     *,
     require_exists: bool = True,
@@ -5054,7 +5074,7 @@ def read_sample_raw_gaze() -> pd.DataFrame:
 
 
 def normalized_sample_raw_gaze() -> tuple[
-    pd.DataFrame, dict | None, ColumnNames | None
+    pd.DataFrame, dict[str, Any] | None, ColumnNames | None
 ]:
     """The demo samples, their mapping and what each column was read from,
     shared by both scanpaths.
@@ -5086,7 +5106,7 @@ def normalized_sample_raw_gaze() -> tuple[
 
 @lazy_streamlit.cache_resource(show_spinner=False)
 def _shared_sample_raw_gaze() -> tuple[
-    pd.DataFrame, dict | None, ColumnNames | None, tuple[str, str]
+    pd.DataFrame, dict[str, Any] | None, ColumnNames | None, tuple[str, str]
 ]:
     """The one normalized demo frame, private to `normalized_sample_raw_gaze`."""
     # Drawn once per load, so no session hashes 400k rows to look it up.
@@ -5121,9 +5141,9 @@ _RAW_GAZE_NAMED = ("x", "y", "text", "word_id", "eye", "pupil_area", "pupil_diam
 
 def _normalize_raw_gaze(
     raw_gaze: pd.DataFrame,
-    schema: dict,
+    schema: dict[str, Any],
     *,
-    keep_columns: set | None,
+    keep_columns: set[Any] | None,
     renormalizing: bool,
 ) -> Normalized:
     """:func:`normalize` for raw gaze samples.
@@ -5302,7 +5322,7 @@ def with_onset_provenance(fixations: pd.DataFrame) -> pd.DataFrame:
 _STIMULUS_KEY = "_stimulus_key"
 
 
-def user_columns(frame: pd.DataFrame) -> list:
+def user_columns(frame: pd.DataFrame) -> list[Any]:
     """``frame``'s columns a user can pick — every one but :data:`INTERNAL_COLUMNS`.
 
     The one list every widget offering a frame's fields should draw from, so a
@@ -5556,7 +5576,7 @@ def _lookup(
     readings: pd.DataFrame,
     keys: pd.Series,
     table: pd.DataFrame,
-    screen: list,
+    screen: list[Any],
     value: str = _STIMULUS_KEY,
 ) -> np.ndarray:
     """For each reading, ``table[value]`` where ``table["_key"]`` equals ``keys``.
@@ -5605,7 +5625,7 @@ def _plan_stimulus_join(
     trials = trials.assign(_key=_as_key(trials["trial_id"]))
     trials[_STIMULUS_KEY] = trials["_key"]
 
-    def by_trial_routes(table: pd.DataFrame, on_screen: list) -> np.ndarray:
+    def by_trial_routes(table: pd.DataFrame, on_screen: list[Any]) -> np.ndarray:
         found = _lookup(readings, _as_key(readings["trial_id"]), table, on_screen)
         if BASE_TRIAL_ID in readings.columns:
             # A repeat's `_r2` tells the readings apart; it never costs the
@@ -6297,7 +6317,7 @@ def correct_word_id_offset(
     return fixations
 
 
-def _pad_ids(frame: pd.DataFrame, column: str, mapping: dict) -> pd.DataFrame:
+def _pad_ids(frame: pd.DataFrame, column: str, mapping: dict[str, Any]) -> pd.DataFrame:
     """``frame`` with ``column`` respelled by a zero-padding ``mapping``.
 
     Padding a trial id also pads what was copied from it: a repeat's
@@ -7032,9 +7052,9 @@ FIX_OPTIONAL_FIELDS = [
 ]
 
 
-def schema_source_columns(schema: dict) -> set:
+def schema_source_columns(schema: dict[str, Any]) -> set[Any]:
     """Set of raw source column names a normalization schema references."""
-    cols: set = set()
+    cols: set[Any] = set()
     for value in column_fields(schema).values():
         if not value:
             continue
@@ -7048,8 +7068,8 @@ def schema_source_columns(schema: dict) -> set:
 def dropped_columns(
     raw: pd.DataFrame,
     *,
-    keep: set | None = None,
-    schema: dict | None = None,
+    keep: set[Any] | None = None,
+    schema: dict[str, Any] | None = None,
 ) -> list[str]:
     """Original source columns discarded during normalization (sorted).
 
@@ -7170,17 +7190,17 @@ def coerce_measure_flag(col: pd.Series) -> pd.Series:
 def _apply_optional_fields(
     df: pd.DataFrame,
     source: pd.DataFrame,
-    registry: list,
-    keep: set | None,
+    registry: list[Any],
+    keep: set[Any] | None,
     names: dict[str, SourceName],
-) -> set:
+) -> set[Any]:
     """Carry registry-listed optional source columns into ``df`` (renamed +
     dtype-coerced). ``keep`` is ``None`` (carry every detected field — the
     backward-compatible default) or a set of *source* column names to limit to.
     A renamed field goes into ``names`` under its new name; a later entry for
     the same destination overwrites an earlier one, in the frame and in
     ``names``. Returns the set of source columns actually emitted."""
-    emitted: set = set()
+    emitted: set[Any] = set()
     for src, dest, kind, category in registry:
         if src not in source.columns:
             continue
@@ -7205,7 +7225,7 @@ def _apply_optional_fields(
 
 
 def _carry_extra_columns(
-    df: pd.DataFrame, source: pd.DataFrame, keep: set | None, skip: set
+    df: pd.DataFrame, source: pd.DataFrame, keep: set[Any] | None, skip: set[Any]
 ) -> None:
     """Carry user-chosen extra ``keep`` source columns through verbatim, skipping
     those already emitted (canonical / registry) or in ``skip``."""
@@ -7216,7 +7236,9 @@ def _carry_extra_columns(
             df[col] = source[col].to_numpy()
 
 
-def categorize_columns(raw: pd.DataFrame, schema: dict, registry: list) -> dict:
+def categorize_columns(
+    raw: pd.DataFrame, schema: dict[str, Any], registry: list[Any]
+) -> dict[str, Any]:
     """Split a raw frame's columns into {mapped, detected_optional, unclaimed}.
 
     ``mapped`` = source columns the schema references; ``detected_optional`` =
@@ -7232,8 +7254,8 @@ def categorize_columns(raw: pd.DataFrame, schema: dict, registry: list) -> dict:
     condition, which is what offers it as a trial filter."""
     mapped = {c for c in schema_source_columns(schema) if c in raw.columns}
     as_measure = {schema.get(key) for key in READING_MEASURE_KEYS if schema.get(key)}
-    detected: list = []
-    seen: set = set()
+    detected: list[Any] = []
+    seen: set[Any] = set()
     for src, dest, _kind, category in registry:
         if src in raw.columns and src not in as_measure and src not in seen:
             seen.add(src)
@@ -7246,12 +7268,12 @@ def categorize_columns(raw: pd.DataFrame, schema: dict, registry: list) -> dict:
 
 
 def compute_keep_columns(
-    schema: dict,
+    schema: dict[str, Any],
     *,
     optional_sources: Iterable[str] | None = None,
     filter_fields: Iterable[str] | None = None,
     keep_columns: Iterable[str] | None = None,
-) -> set:
+) -> set[Any]:
     """Source columns to retain before normalization (everything else is dropped
     for speed). Union of: schema-mapped sources, always-kept structural columns,
     chosen optional fields, chosen filter fields, and extra keep columns."""
@@ -7272,7 +7294,10 @@ def compute_keep_columns(
 
 
 def _copy_screen_fields(
-    df: pd.DataFrame, source: pd.DataFrame, schema: dict, names: dict[str, SourceName]
+    df: pd.DataFrame,
+    source: pd.DataFrame,
+    schema: dict[str, Any],
+    names: dict[str, SourceName],
 ) -> pd.DataFrame:
     """Copy mapped part identity/metadata and normalize it in one place."""
     fields = (
@@ -7361,7 +7386,7 @@ _ONE_PARTICIPANT = SourceName((), GENERATED, "one participant for the whole tabl
 
 
 def _read_participant(
-    df: pd.DataFrame, source: pd.DataFrame, schema: dict, *, kind: TableKind
+    df: pd.DataFrame, source: pd.DataFrame, schema: dict[str, Any], *, kind: TableKind
 ) -> SourceName:
     """Write ``participant_id`` onto ``df``; return what it was read from.
 
@@ -7383,7 +7408,7 @@ def _read_participant(
 
 
 def _read_trial(
-    df: pd.DataFrame, source: pd.DataFrame, schema: dict, *, kind: TableKind
+    df: pd.DataFrame, source: pd.DataFrame, schema: dict[str, Any], *, kind: TableKind
 ) -> tuple[pd.DataFrame, pd.Series]:
     """``df`` with ``trial_id`` (and ``unique_trial_id``), and the trial id
     before any repeat suffix — the id that names the text that was read.
@@ -7412,7 +7437,11 @@ def _read_trial(
 
 
 def _text_ids(
-    source: pd.DataFrame, schema: dict, unsuffixed: pd.Series, *, paragraph: bool
+    source: pd.DataFrame,
+    schema: dict[str, Any],
+    unsuffixed: pd.Series,
+    *,
+    paragraph: bool,
 ) -> tuple[pd.Series, dict[str, SourceName]]:
     """The canonical ``text_id`` and what it, and ``unique_text_id``, were read
     from (:func:`_text_id_names`): the mapped Text ID, else a literal
@@ -7438,7 +7467,7 @@ def _text_ids(
 
 
 def _text_id_names(
-    schema: dict, columns: Iterable[Hashable], *, paragraph: bool
+    schema: dict[str, Any], columns: Iterable[Hashable], *, paragraph: bool
 ) -> dict[str, SourceName]:
     """What ``text_id`` and ``unique_text_id`` were read from, in a table of
     ``columns`` (:func:`_text_ids`).
@@ -7462,7 +7491,11 @@ def _text_id_names(
 
 
 def _text_id_mapped_flag(
-    source: pd.DataFrame, schema: dict, *, renormalizing: bool, paragraph: bool
+    source: pd.DataFrame,
+    schema: dict[str, Any],
+    *,
+    renormalizing: bool,
+    paragraph: bool,
 ) -> bool | np.ndarray | None:
     """What ``normalize`` writes to ``_text_id_mapped`` (``None``: nothing).
 
@@ -7482,7 +7515,7 @@ def _text_id_mapped_flag(
 def _read_identity(
     df: pd.DataFrame,
     source: pd.DataFrame,
-    schema: dict,
+    schema: dict[str, Any],
     *,
     kind: TableKind,
     renormalizing: bool,
@@ -7512,7 +7545,7 @@ def _read_identity(
 
 
 def _drop_reserved_columns(
-    raw: pd.DataFrame, schema: dict, *, table: str
+    raw: pd.DataFrame, schema: dict[str, Any], *, table: str
 ) -> pd.DataFrame:
     """Drop incoming columns named like :data:`INTERNAL_COLUMNS`, quietly.
 
@@ -7656,9 +7689,9 @@ class Normalized(NamedTuple):
 def normalize(
     kind: TableKind,
     raw: pd.DataFrame,
-    schema: dict,
+    schema: dict[str, Any],
     *,
-    keep_columns: set | None = None,
+    keep_columns: set[Any] | None = None,
     keep_source_cells: bool = False,
     renormalizing: bool = False,
 ) -> Normalized:
@@ -7696,7 +7729,10 @@ def normalize(
 
 
 def _read_word_boxes(
-    df: pd.DataFrame, words: pd.DataFrame, schema: dict, names: dict[str, SourceName]
+    df: pd.DataFrame,
+    words: pd.DataFrame,
+    schema: dict[str, Any],
+    names: dict[str, SourceName],
 ) -> None:
     """Write each word's box — ``x`` / ``y`` / ``width`` / ``height`` — onto
     ``df``, from its origin and size, or else from its four edges, and name
@@ -7726,7 +7762,7 @@ def _read_word_boxes(
 def _read_word_text(
     df: pd.DataFrame,
     words: pd.DataFrame,
-    schema: dict,
+    schema: dict[str, Any],
     word_key: pd.Series | None,
     names: dict[str, SourceName],
 ) -> None:
@@ -7753,9 +7789,9 @@ def _read_word_text(
 
 def _normalize_words(
     words: pd.DataFrame,
-    schema: dict,
+    schema: dict[str, Any],
     *,
-    keep_columns: set | None,
+    keep_columns: set[Any] | None,
     renormalizing: bool,
 ) -> Normalized:
     """:func:`normalize` for a Words table."""
@@ -7811,7 +7847,7 @@ def _normalize_words(
 def _read_fixation_times(
     df: pd.DataFrame,
     fixations: pd.DataFrame,
-    schema: dict,
+    schema: dict[str, Any],
     names: dict[str, SourceName],
     *,
     renormalizing: bool,
@@ -7866,7 +7902,7 @@ def _read_fixation_onsets(
 def _read_fixation_ids(
     df: pd.DataFrame,
     fixations: pd.DataFrame,
-    schema: dict,
+    schema: dict[str, Any],
     names: dict[str, SourceName],
 ) -> None:
     """Write each fixation's ``fixation_id`` (and ``screen_fixation_id``) and
@@ -7923,9 +7959,9 @@ def _read_landing_positions(
 
 def _normalize_fixations(
     fixations: pd.DataFrame,
-    schema: dict,
+    schema: dict[str, Any],
     *,
-    keep_columns: set | None,
+    keep_columns: set[Any] | None,
     keep_source_cells: bool,
     renormalizing: bool,
 ) -> Normalized:
@@ -8059,7 +8095,7 @@ _REMAP_DERIVED_IDS = ("unique_trial_id", "unique_text_id")
 
 
 def _composite_copies(
-    frame: pd.DataFrame, stored_schema: dict | None, schema: dict
+    frame: pd.DataFrame, stored_schema: dict[str, Any] | None, schema: dict[str, Any]
 ) -> list[str]:
     """The stored composite Trial ID's part columns that only copy a column
     the new mapping still uses (`remap_normalized_frame`): no field of the new
@@ -8094,7 +8130,7 @@ def _composite_copies(
     ]
 
 
-def repeat_bases(fixations: pd.DataFrame | None) -> dict:
+def repeat_bases(fixations: pd.DataFrame | None) -> dict[Any, Any]:
     """Each repeated reading's ``(reader, trial id)`` → the trial id it was
     recorded under.
 
@@ -8135,7 +8171,7 @@ def repeat_bases(fixations: pd.DataFrame | None) -> dict:
 _REPEAT_SUFFIX = r"^(.+)_r(?:[2-9]|[1-9]\d+)$"
 
 
-def _map_repeats(frame: pd.DataFrame, repeat_of: dict) -> pd.Series:
+def _map_repeats(frame: pd.DataFrame, repeat_of: dict[Any, Any]) -> pd.Series:
     """``frame``'s trial ids with each repeat replaced by its base, looked up
     per ``(reader, trial)`` in a :func:`repeat_bases` mapping."""
     ids = frame["trial_id"].astype(str)
@@ -8150,7 +8186,7 @@ def _map_repeats(frame: pd.DataFrame, repeat_of: dict) -> pd.Series:
 
 
 def _synthesized_timestamps(
-    fixations: pd.DataFrame, schema: dict, renormalizing: bool
+    fixations: pd.DataFrame, schema: dict[str, Any], renormalizing: bool
 ) -> pd.Series | None:
     """The :data:`TIMESTAMP_SYNTHESIZED` flags for a normalized fixations frame.
 
@@ -8175,8 +8211,8 @@ def remap_normalized_frame(
     schema: dict[str, str | None],
     *,
     kind: TableName,
-    repeat_of: dict | None = None,
-    stored_schema: dict | None = None,
+    repeat_of: dict[str, Any] | None = None,
+    stored_schema: dict[str, Any] | None = None,
 ) -> Normalized:
     """Re-derive an already-normalized frame under a new column mapping.
 
@@ -8321,10 +8357,10 @@ def remap_normalized_frame(
 
 def _union_column_values(
     words: pd.DataFrame, fixations: pd.DataFrame, column: str
-) -> list:
+) -> list[Any]:
     """Sorted union of a column's values across both frames (either may be
     empty — single-report datasets have words or fixations, not both)."""
-    values: set = set()
+    values: set[Any] = set()
     for df in (words, fixations):
         if df is not None and not df.empty and column in df.columns:
             values.update(df[column].unique())
@@ -8334,7 +8370,7 @@ def _union_column_values(
 def filter_data(
     words: pd.DataFrame,
     fixations: pd.DataFrame,
-    filters: dict,
+    filters: dict[str, Any],
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     # When the participant/trial selection covers the whole frame (the default —
     # any narrowing already happened upstream in filter_trials), skip the two
@@ -8402,9 +8438,9 @@ class TrialSelection:
     them.
     """
 
-    kept: frozenset
+    kept: frozenset[Any]
     keeps_unknown: bool = True
-    conflicts: dict = field(default_factory=dict)
+    conflicts: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -8421,7 +8457,7 @@ class TrialFilterResult:
     selection: TrialSelection | None = None
 
     @property
-    def conflicts(self) -> dict:
+    def conflicts(self) -> dict[str, Any]:
         return self.selection.conflicts if self.selection is not None else {}
 
 
@@ -8435,7 +8471,7 @@ READING_KEY_COLUMNS = ("participant_id", "trial_id")
 #: edited before the next is grouped again. The weak ref makes the `id()` key
 #: safe — a collected frame's id may be reissued, but its ref is dead — and
 #: dead entries are swept before a live one is evicted.
-_KEY_CODES_MEMO: OrderedDict = OrderedDict()
+_KEY_CODES_MEMO: OrderedDict[Any, Any] = OrderedDict()
 _KEY_CODES_LOCK = threading.Lock()
 #: Live frames worth remembering at once: the pool and the filtered pool (two
 #: tables each), Compare's B, a group's frames. The codes are 4 bytes a row.
@@ -8531,8 +8567,8 @@ def _filter_owners(frames: list[pd.DataFrame], column: str) -> list[pd.DataFrame
 def _resolve_trial_filters(
     words: pd.DataFrame,
     fixations: pd.DataFrame,
-    metadata: dict | None,
-    ranges: dict | None,
+    metadata: dict[str, Any] | None,
+    ranges: dict[str, Any] | None,
     drop_unknown: Iterable[str] | None,
     *,
     as_text: bool = False,
@@ -8554,7 +8590,9 @@ def _resolve_trial_filters(
         for f in frames
     ]
     usable = [f for f, ok in zip(frames, keyed) if ok]
-    rules: list[tuple[str, Callable[[pd.Series], tuple], bool, list]] = []
+    rules: list[
+        tuple[str, Callable[[pd.Series], tuple[Any, ...]], bool, list[Any]]
+    ] = []
     for col, allowed in (metadata or {}).items():
         if not allowed:
             continue
@@ -8598,7 +8636,7 @@ def _resolve_trial_filters(
     n = len(universe)
     keep = np.ones(n, dtype=bool)
     keeps_unknown = True
-    conflicts: dict[str, tuple] = {}
+    conflicts: dict[str, tuple[Any, ...]] = {}
     for col, rule, keep_unvalued, owners in rules:
         matched = np.zeros(n, dtype=bool)
         refuted = np.zeros(n, dtype=bool)
@@ -8631,8 +8669,8 @@ def _resolve_trial_filters(
 def select_trials(
     words: pd.DataFrame,
     fixations: pd.DataFrame,
-    participants: list | None = None,
-    metadata: dict[str, set] | None = None,
+    participants: list[Any] | None = None,
+    metadata: dict[str, set[Any]] | None = None,
     ranges: dict[str, tuple[float, float]] | None = None,
     drop_unknown: Iterable[str] | None = None,
 ) -> TrialFilterResult:
@@ -8686,7 +8724,9 @@ def select_trials(
     return TrialFilterResult(w, f, selection)
 
 
-def _selection_of_readers(selection: TrialSelection, readers: set) -> TrialSelection:
+def _selection_of_readers(
+    selection: TrialSelection, readers: set[Any]
+) -> TrialSelection:
     """``selection`` with only the readings of ``readers``: what it kept, and
     the conflicts the caller reports."""
     conflicts = {
@@ -8703,8 +8743,8 @@ def _selection_of_readers(selection: TrialSelection, readers: set) -> TrialSelec
 def filter_trials(
     words: pd.DataFrame,
     fixations: pd.DataFrame,
-    participants: list | None = None,
-    metadata: dict[str, set] | None = None,
+    participants: list[Any] | None = None,
+    metadata: dict[str, set[Any]] | None = None,
     ranges: dict[str, tuple[float, float]] | None = None,
     drop_unknown: Iterable[str] | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -8747,7 +8787,7 @@ def select_trials_cached(
         hashable_key(params),
     )
 
-    def _build() -> tuple:
+    def _build() -> tuple[Any, ...]:
         progress.report()  # a miss is work: a gated card over it may show
         result = select_trials(
             words,
@@ -8791,7 +8831,7 @@ def filter_to_keys_cached(
     digest = digest or set_digest(keys)
     pool = (words, fixations)
 
-    def _build() -> tuple:
+    def _build() -> tuple[Any, ...]:
         progress.report()  # a miss is work: a gated card over it may show
         return filter_to_keys(words, fixations, keys)
 
@@ -8807,7 +8847,7 @@ def filter_to_keys_cached(
 def select_readings(
     words: pd.DataFrame | None,
     fixations: pd.DataFrame | None,
-    conditions: dict,
+    conditions: dict[str, Any],
 ) -> TrialSelection | None:
     """The readings matching every ``{column: allowed values}`` condition.
 
@@ -8830,7 +8870,7 @@ def select_readings(
 
 
 def trial_filter_conflict_note(
-    conflicts: dict, label=str, *, subject: str | None = None, limit: int = 3
+    conflicts: dict[str, Any], label=str, *, subject: str | None = None, limit: int = 3
 ) -> str:
     """One sentence per filtered column whose two tables disagree.
 
@@ -8853,7 +8893,7 @@ def trial_filter_conflict_note(
     return " ".join(lines)
 
 
-def trial_keys(frame: pd.DataFrame) -> set:
+def trial_keys(frame: pd.DataFrame) -> set[Any]:
     """The distinct ``(participant_id, trial_id)`` string keys a frame carries.
 
     Deduplicates before materializing the tuples, so it stays cheap on a
@@ -9049,7 +9089,7 @@ def raw_gaze_in_pool(
 
 
 @lazy_streamlit.cache_data(show_spinner=False, max_entries=8)
-def raw_gaze_trial_keys(_raw_gaze: pd.DataFrame, cache_key) -> set:
+def raw_gaze_trial_keys(_raw_gaze: pd.DataFrame, cache_key) -> set[Any]:
     """`trial_keys` of one (narrowed) raw-gaze table, cached on its fingerprint."""
     progress.report()
     return trial_keys(_raw_gaze)
@@ -9058,7 +9098,7 @@ def raw_gaze_trial_keys(_raw_gaze: pd.DataFrame, cache_key) -> set:
 @lazy_streamlit.cache_data(show_spinner=False, max_entries=8)
 def _known_trial_keys(
     _words_all: pd.DataFrame, _fixations_all: pd.DataFrame, cache_key
-) -> set:
+) -> set[Any]:
     """The trials the unfiltered words and fixations know, once per dataset —
     not once per filter change (`raw_gaze_in_pool`)."""
     progress.report()
@@ -9216,7 +9256,7 @@ def diagnose_trial_identity(
     # can carry word boxes for readers who have no fixations (the bundled demo
     # does), and counting the numerator over words against a fixations-only
     # denominator reads as "6 of 4 trials".
-    all_keys: set = set()
+    all_keys: set[Any] = set()
     for frame in (words, fixations):
         if frame is None or frame.empty:
             continue
@@ -9226,9 +9266,9 @@ def diagnose_trial_identity(
         sub = frame[fkey].drop_duplicates()
         all_keys |= {tuple(str(v) for v in row) for row in sub.to_numpy()}
     report["trials"] = len(all_keys)
-    flagged: set = set()
+    flagged: set[Any] = set()
 
-    def _keys_of(frame: pd.DataFrame, mask) -> set:
+    def _keys_of(frame: pd.DataFrame, mask) -> set[Any]:
         sub = frame.loc[mask, key].drop_duplicates()
         return {tuple(str(v) for v in row) for row in sub.to_numpy()}
 
@@ -9310,7 +9350,7 @@ def _mixed_source_shapes(frame: pd.DataFrame | None) -> bool:
     return len(filled.drop_duplicates()) > 1
 
 
-def _as_tuple(key) -> tuple:
+def _as_tuple(key) -> tuple[Any, ...]:
     """A groupby index label as a tuple, whether or not it was a MultiIndex."""
     return key if isinstance(key, tuple) else (key,)
 
@@ -9373,7 +9413,7 @@ def count_trials(words: pd.DataFrame, fixations: pd.DataFrame) -> int:
     Counts across both frames, so a words-only or fixations-only dataset is
     measured just as well as a paired one.
     """
-    keys: set = set()
+    keys: set[Any] = set()
     for df in (words, fixations):
         if df is None or df.empty:
             continue
@@ -9386,8 +9426,8 @@ def count_trials(words: pd.DataFrame, fixations: pd.DataFrame) -> int:
 def diagnose_filters(
     words: pd.DataFrame,
     fixations: pd.DataFrame,
-    steps: Sequence[tuple],
-) -> list[dict]:
+    steps: Sequence[tuple[Any, ...]],
+) -> list[dict[str, Any]]:
     """Attribute an empty trial pool to the filter(s) that caused it.
 
     ``steps`` is ``(label, apply)`` or ``(label, apply, keys)``, where
@@ -9402,7 +9442,7 @@ def diagnose_filters(
     Returns one dict per step: ``{"label", "kept", "dropped", "empties", "keys"}``.
     """
     total = count_trials(words, fixations)
-    report: list[dict] = []
+    report: list[dict[str, Any]] = []
     for step in steps:
         label, apply = step[0], step[1]
         keys = tuple(step[2]) if len(step) > 2 else ()
@@ -9422,8 +9462,8 @@ def diagnose_filters(
 
 def filter_raw_gaze(
     raw_gaze: pd.DataFrame,
-    participants: list,
-    trials: list,
+    participants: list[Any],
+    trials: list[Any],
 ) -> pd.DataFrame:
     """Filter raw gaze data by participants and trials."""
     if raw_gaze.empty:
@@ -9478,9 +9518,9 @@ def compute_canvas_size(
 
 def canvas_geometry_frames(
     words: pd.DataFrame | None,
-    word_schema: dict | None,
+    word_schema: dict[str, Any] | None,
     fixations: pd.DataFrame | None,
-    fixation_schema: dict | None,
+    fixation_schema: dict[str, Any] | None,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """The mapped geometry of *raw* tables, in the canonical columns
     :func:`compute_canvas_size` reads.
@@ -9495,7 +9535,7 @@ def canvas_geometry_frames(
     A field that is not mapped yet is simply absent.
     """
 
-    def column(frame: pd.DataFrame, schema: dict, key: str):
+    def column(frame: pd.DataFrame, schema: dict[str, Any], key: str):
         name = schema.get(key)
         if not isinstance(name, str) or name not in frame.columns:
             return None
@@ -9555,7 +9595,7 @@ def compute_word_metrics(words: pd.DataFrame, fixations: pd.DataFrame) -> pd.Dat
 
 
 def preprocess_fixation_stage(
-    words: pd.DataFrame, fixations: pd.DataFrame, settings: dict
+    words: pd.DataFrame, fixations: pd.DataFrame, settings: dict[str, Any]
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Cached preprocessing stage; disabled returns the original fixation object."""
     if not settings.get("enabled"):
@@ -9598,7 +9638,7 @@ def trial_part_catalog(*frames: pd.DataFrame | None) -> pd.DataFrame:
 
 @lazy_streamlit.cache_data(show_spinner=False, max_entries=PER_TRIAL_CACHE_ENTRIES)
 def _trial_part_catalog_cached(
-    _frames: tuple[pd.DataFrame | None, ...], cache_key: tuple
+    _frames: tuple[pd.DataFrame | None, ...], cache_key: tuple[Any, ...]
 ) -> pd.DataFrame:
     return part_catalog(*_frames)
 
@@ -9607,7 +9647,7 @@ def _trial_part_catalog_cached(
     show_spinner="Preprocessing fixations…", max_entries=PER_TRIAL_CACHE_ENTRIES
 )
 def _preprocess_fixation_stage_cached(
-    _words: pd.DataFrame, _fixations: pd.DataFrame, settings: dict, cache_key
+    _words: pd.DataFrame, _fixations: pd.DataFrame, settings: dict[str, Any], cache_key
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     from .measures import assign_fixations_to_words, enrich_fixations
     from .preprocessing import preprocess_fixations
@@ -9748,7 +9788,7 @@ def measured_words(words: pd.DataFrame, fixations: pd.DataFrame) -> pd.DataFrame
     return metrics
 
 
-def default_filters(words: pd.DataFrame, fixations: pd.DataFrame) -> dict:
+def default_filters(words: pd.DataFrame, fixations: pd.DataFrame) -> dict[str, Any]:
     """Default ("everything selected") filter dict for the current frames.
 
     Cached on a cheap content fingerprint so the full-column ``unique()`` scans
@@ -9764,7 +9804,7 @@ def default_filters(words: pd.DataFrame, fixations: pd.DataFrame) -> dict:
 @lazy_streamlit.cache_data(show_spinner=False)
 def _default_filters_cached(
     _words: pd.DataFrame, _fixations: pd.DataFrame, cache_key
-) -> dict:
+) -> dict[str, Any]:
     # Keyed on the filtered pair, so this misses on every filter change
     # while everything upstream hits — the report shows the gated dataset card
     # while the new pool is worked out, not only once the trial list builds.

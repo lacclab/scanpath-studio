@@ -3096,7 +3096,7 @@ def _second_dataset_load(token: str) -> dict[str, Any]:
 
 def _dataset_label(token: str) -> str:
     """A dataset as its picker names it (Select Dataset's name)."""
-    from scanpath_studio.app import dataset_display_name
+    from scanpath_studio.dataset_registry import dataset_display_name
 
     return dataset_display_name(token)
 
@@ -4796,7 +4796,7 @@ def _servable_image_path(path: str | None, source: str | None = None) -> str | N
     """
     if not path:
         return None
-    from scanpath_studio.app import local_filesystem_enabled
+    from scanpath_studio.dataset_registry import local_filesystem_enabled
 
     if local_filesystem_enabled():
         return path
@@ -6089,7 +6089,7 @@ def _render_compare_reading_labels(
 def _shown_dataset_name(token: str | None = None) -> str:
     """``{dataset_name}`` in a figure: the name Select Dataset shows,
     not the stored token — a renamed or public dataset reads the same."""
-    from scanpath_studio.app import dataset_display_name
+    from scanpath_studio.dataset_registry import dataset_display_name
 
     return dataset_display_name(token) if token else current_dataset_name()
 
@@ -10664,7 +10664,8 @@ def _render_bulk_export(
     )
     # The file names the dataset its annotations were made on, as the
     # one 🗂️ Data → Annotations exports does.
-    from scanpath_studio.app import active_setup_snapshot, dataset_display_name
+    from scanpath_studio.app import active_setup_snapshot
+    from scanpath_studio.dataset_registry import dataset_display_name
 
     annotation_owner = _annotations_mod.current_dataset(st.session_state)
     annotation_dataset = None

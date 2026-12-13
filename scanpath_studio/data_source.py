@@ -83,7 +83,7 @@ class Public:
     label: str
 
     def location(self) -> str:
-        from .app import public_dataset_registry
+        from .dataset_registry import public_dataset_registry
 
         folder = (public_dataset_registry().get(self.label) or {}).get("folder")
         return folder() if folder else ""
@@ -182,7 +182,7 @@ def source_for(token: str, *, authoring: bool = False) -> DataSource | None:
         return Stored(token)
     if token in _BUILTINS:
         return _BUILTINS[token]
-    from .app import public_dataset_registry
+    from .dataset_registry import public_dataset_registry
 
     registry = public_dataset_registry()
     if token == PUBLIC_DATASETS_CHOICE:
@@ -204,7 +204,7 @@ def current_dataset_name() -> str:
     that would disagree with the app.
     """
     try:
-        from .app import dataset_display_name
+        from .dataset_registry import dataset_display_name
 
         token = st.session_state.get("data_source_choice")
         return dataset_display_name(token) if token else ""
@@ -247,7 +247,7 @@ def forget_compare_dataset(session, token: str) -> None:
 
 
 #: Label substrings that route a registry entry to its loader. The locations
-#: come from the `<key_prefix>_dir` session keys `app._dataset_dir_input` writes,
+#: come from the `<key_prefix>_dir` session keys `dataset_registry._dataset_dir_input` writes,
 #: plus the default each loader passes it. Read-only here: this module never
 #: writes a location, it only reports whether one is usable.
 _POTEC_LABEL_HINT = "PoTeC"
@@ -314,9 +314,9 @@ def _short_name(label: str) -> str:
     so a prefix-derived hint would tell the user to go and open one of several
     entries it couldn't tell apart.
     """
-    from scanpath_studio import app
+    from scanpath_studio import dataset_registry
 
-    spec = app.public_dataset_registry().get(label) or {}
+    spec = dataset_registry.public_dataset_registry().get(label) or {}
     return str(spec.get("short") or "").strip() or label.split(" — ")[0]
 
 
@@ -375,7 +375,7 @@ def secondary_dataset_options(
     ``exclude`` drops one name (the active source — comparing a dataset with
     itself is what `THIS_DATASET` already means).
     """
-    from scanpath_studio import app
+    from scanpath_studio import dataset_registry
 
     options: list[tuple[str, bool, str]] = [
         (name, True, "") for name in sorted(st.session_state.get("_datasets") or {})
@@ -384,10 +384,10 @@ def secondary_dataset_options(
     options.append((EXAMPLE_CHOICE, True, ""))
     options.append(_demo_readiness())
     options.append((SYNTHETIC_CHOICE, True, ""))
-    if app.public_datasets_enabled():
+    if dataset_registry.public_datasets_enabled():
         options.extend(
             (label, *public_dataset_readiness(label))
-            for label in app.public_dataset_registry()
+            for label in dataset_registry.public_dataset_registry()
         )
     return [option for option in options if option[0] != exclude]
 
@@ -534,9 +534,9 @@ def load_secondary_dataset(name: str | None) -> SecondaryDataset | None:
     # and drawn without that layer, as A's are.
     if not has_fixations and (words is None or words.empty) and raw_gaze is None:
         return None
-    from scanpath_studio import app
+    from scanpath_studio import app, dataset_registry
 
-    if app.local_filesystem_enabled():
+    if dataset_registry.local_filesystem_enabled():
         # B draws its own dataset's stimulus images, kept in a slot of
         # their own so they and A's do not evict each other on every run.
         images = app.with_dataset_stimulus_images(

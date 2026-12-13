@@ -324,7 +324,7 @@ def work(monkeypatch) -> Work:
 
     # The sample data's presence check is its registry entry's, which the
     # resolver asks on every run through the session's memo.
-    sample = scanpath_studio.app._BUILTIN_DATASET_FILES[DEMO_CHOICE]
+    sample = scanpath_studio.dataset_registry.BUILTIN_DATASET_FILES[DEMO_CHOICE]
     checked = wrap("sample_data_present", sample["files_present"], builder=False)
     monkeypatch.setitem(sample, "files_present", checked)
 

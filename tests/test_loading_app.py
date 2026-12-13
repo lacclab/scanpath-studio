@@ -24,6 +24,7 @@ from scanpath_studio import (
     app,
     data,
     data_source,
+    dataset_registry,
     datasets,
     loading,
     progress,
@@ -76,7 +77,7 @@ def _loading_an_unavailable_corpus(monkeypatch, download=None):
     real_load = app.load_words_and_fixations
 
     def _load(*args, **kwargs):
-        app._note_dataset_unavailable(
+        dataset_registry.note_dataset_unavailable(
             label="A corpus",
             reason="it hasn't been downloaded yet.",
             action="Fetch it once",
@@ -233,7 +234,7 @@ def test_the_same_slow_rerun_that_loads_a_dataset_shows_the_page_card(at, monkey
     assert not at.exception, at.exception
     text = _markdown(at)
     assert "sps-reveal-page" in text
-    assert f"Loading {app.dataset_display_name(app.DEMO_CHOICE)}" in text
+    assert f"Loading {dataset_registry.dataset_display_name(app.DEMO_CHOICE)}" in text
 
 
 def _reports_on_a_miss(build: Callable[[], object]) -> bool:
@@ -386,7 +387,9 @@ def test_the_missing_corpus_notice_stays_above_the_view(at, monkeypatch):
     assert order.index("missing-corpus-notice") < order.index("scanpath-view-body")
 
 
-@pytest.mark.parametrize("source", [app.AUTHOR_CHOICE, app.MANUAL_SAMPLE_CHOICE])
+@pytest.mark.parametrize(
+    "source", [app.AUTHOR_CHOICE, dataset_registry.MANUAL_SAMPLE_CHOICE]
+)
 def test_the_author_editor_replaces_the_view(at, monkeypatch, source):
     """Authoring uses its editable canvas without a second visualization."""
     real_editor = app._render_authoring_source
@@ -405,7 +408,7 @@ def test_the_author_editor_replaces_the_view(at, monkeypatch, source):
     monkeypatch.setattr(app, "_render_authoring_source", _editor)
     monkeypatch.setattr(app, "render_single_trial_tab", _view)
     at.session_state["data_source_choice"] = source
-    if source == app.MANUAL_SAMPLE_CHOICE:
+    if source == dataset_registry.MANUAL_SAMPLE_CHOICE:
         at.session_state["_author_editing"] = source  # armed by its Edit button
     at.run()
     assert not at.exception, at.exception
@@ -421,7 +424,7 @@ def test_the_synthetic_sample_shows_its_view_until_edited(at, monkeypatch):
         import streamlit as st
 
         st.markdown("author-editor")
-        return app._manual_sample_frames(app.MANUAL_SAMPLE_CHOICE)
+        return app._manual_sample_frames(dataset_registry.MANUAL_SAMPLE_CHOICE)
 
     def _view(*_args, **_kwargs):
         import streamlit as st
@@ -430,7 +433,7 @@ def test_the_synthetic_sample_shows_its_view_until_edited(at, monkeypatch):
 
     monkeypatch.setattr(app, "_render_authoring_source", _editor)
     monkeypatch.setattr(app, "render_single_trial_tab", _view)
-    at.session_state["data_source_choice"] = app.MANUAL_SAMPLE_CHOICE
+    at.session_state["data_source_choice"] = dataset_registry.MANUAL_SAMPLE_CHOICE
     at.run()
     assert not at.exception, at.exception
     order = [m.value for m in at.markdown]
@@ -882,7 +885,7 @@ def test_a_view_switch_onto_an_in_flight_load_opens_the_loads_own_card(at, monke
     pin_view(at, _VIEW_CORPUS)
     at.run()  # a view switch landing on that same in-flight load
     text = _markdown(at)
-    assert f"Loading {app.dataset_display_name(demo)}" in text
+    assert f"Loading {dataset_registry.dataset_display_name(demo)}" in text
     assert "sps-reveal-page" in text
     assert "sps-step-done" in text  # Reading files ✓ — the in-flight task's own
     cancel = at.button(key="sps_cancel_page")
@@ -912,7 +915,9 @@ def test_cancel_goes_back_to_the_author_editor_you_had_open(at, monkeypatch):
     at.run()
     assert not at.exception, at.exception
     labels = _cancel_labels_of_a_slow_switch_to(at, monkeypatch, SYNTHETIC)
-    assert labels == [f"Back to {app.dataset_display_name(app.AUTHOR_CHOICE)}"]
+    assert labels == [
+        f"Back to {dataset_registry.dataset_display_name(app.AUTHOR_CHOICE)}"
+    ]
 
 
 def test_cancel_goes_back_to_a_hand_drawn_sample_the_picker_dropped(at, monkeypatch):
@@ -925,7 +930,7 @@ def test_cancel_goes_back_to_a_hand_drawn_sample_the_picker_dropped(at, monkeypa
     assert not at.exception, at.exception
     labels = _cancel_labels_of_a_slow_switch_to(at, monkeypatch, app.DEMO_CHOICE)
     assert sample not in at.session_state["_data_source_entries"]
-    assert labels == [f"Back to {app.dataset_display_name(sample)}"]
+    assert labels == [f"Back to {dataset_registry.dataset_display_name(sample)}"]
 
 
 def test_cancel_never_goes_back_to_a_removed_hand_drawn_sample(at, monkeypatch):
@@ -935,7 +940,9 @@ def test_cancel_never_goes_back_to_a_removed_hand_drawn_sample(at, monkeypatch):
     assert not at.exception, at.exception
     at.session_state[app.HIDDEN_DATASETS_KEY] = [sample]
     labels = _cancel_labels_of_a_slow_switch_to(at, monkeypatch, SYNTHETIC)
-    assert labels == [f"Back to {app.dataset_display_name(app.DEMO_CHOICE)}"]
+    assert labels == [
+        f"Back to {dataset_registry.dataset_display_name(app.DEMO_CHOICE)}"
+    ]
 
 
 def test_cancel_goes_back_to_a_dataset_whose_mapping_needs_fixing(at, monkeypatch):
@@ -987,7 +994,7 @@ def test_a_view_switch_after_a_stopped_load_shows_the_view_not_a_load(at, monkey
     at.run()
     text = _markdown(at)
     assert "Opening Corpus Analysis" in text
-    assert f"Loading {app.dataset_display_name(demo)}" not in text
+    assert f"Loading {dataset_registry.dataset_display_name(demo)}" not in text
     assert "sps_cancel_page" not in [button.key for button in at.button]
 
 
@@ -1227,12 +1234,14 @@ def test_animate_on_a_trial_with_no_fixations_stops_the_replay_left_building():
 
 def test_the_synthetic_sample_declares_its_own_canvas(at):
     """It is drawn on the editor's canvas, not the previous source's screen."""
-    at.session_state["data_source_choice"] = app.MANUAL_SAMPLE_CHOICE
+    at.session_state["data_source_choice"] = dataset_registry.MANUAL_SAMPLE_CHOICE
     at.run()
     assert not at.exception, at.exception
-    width, height = app._manual_sample_canvas(app.MANUAL_SAMPLE_CHOICE)
+    width, height = app._manual_sample_canvas(dataset_registry.MANUAL_SAMPLE_CHOICE)
     assert (width, height) == (1200, 480)
-    assert app.resolve_source_monitor(app.MANUAL_SAMPLE_CHOICE, None, None) == (
+    assert app.resolve_source_monitor(
+        dataset_registry.MANUAL_SAMPLE_CHOICE, None, None
+    ) == (
         1200,
         480,
         True,

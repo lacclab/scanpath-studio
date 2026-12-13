@@ -674,14 +674,14 @@ class TestTheCli:
 
 class TestTheApp:
     def test_the_link_token_opens_the_example(self):
-        from scanpath_studio import app, url_state
+        from scanpath_studio import app, dataset_registry, url_state
 
         # Share writes the token a link reads back, for A and for B.
         token = url_state._SHAREABLE_SOURCES[EXAMPLE_CHOICE]
         assert token == "example"
         assert app._source_token_choice(token) == EXAMPLE_CHOICE
         assert url_state._source_choice_for_param(token) == EXAMPLE_CHOICE
-        assert app.picker_name_for(EXAMPLE_CHOICE) == EXAMPLE_NAME
+        assert dataset_registry.picker_name_for(EXAMPLE_CHOICE) == EXAMPLE_NAME
 
     def test_a_link_opens_it_in_the_picker_as_a_built_in(self):
         from streamlit.testing.v1 import AppTest

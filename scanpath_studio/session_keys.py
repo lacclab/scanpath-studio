@@ -306,7 +306,7 @@ PARAM_MATCH_VIEW = "match_view"
 # Every public corpus on the deep link.
 #
 # `?source=corpus` says the data source is one entry of
-# `app.public_dataset_registry()` — the public corpora, a catalogue that varies
+# `dataset_registry.public_dataset_registry()` — the public corpora, a catalogue that varies
 # per machine and so cannot have one `?source=` token each. `?corpus=` names
 # which, by a slug of the entry's *stable identifier* (its registry `short`) —
 # never of its display label, which is copy and will be reworded.

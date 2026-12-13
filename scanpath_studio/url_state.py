@@ -512,7 +512,7 @@ def _source_choice_for_param(value) -> str | None:
 # Every public corpus on the link — `?source=corpus&corpus=…`
 #
 # `_SHAREABLE_SOURCES` above works for sources whose *identity is the token*.
-# The public corpora can't: `app.public_dataset_registry()` is a catalogue that
+# The public corpora can't: `dataset_registry.public_dataset_registry()` is a catalogue that
 # varies per machine, so there is no fixed token per corpus to freeze. One
 # generic token names the kind and a second param names the corpus.
 CORPUS_SOURCE_TOKEN = "corpus"
@@ -547,11 +547,10 @@ def registry_corpus_slugs() -> dict[str, str]:
     Picking a winner opens the wrong corpus, silently, which is the worst
     failure this feature can have.
 
-    Reads `app.public_dataset_registry()` — the *function*, never the static
-    `PUBLIC_DATASET_REGISTRY` dict. The import is inside the function because
-    `app` imports this module.
+    Reads `dataset_registry.public_dataset_registry()` — the *function*, never
+    the static `PUBLIC_DATASET_REGISTRY` dict.
     """
-    from scanpath_studio.app import public_dataset_registry
+    from scanpath_studio.dataset_registry import public_dataset_registry
 
     claimed: dict[str, list[Any]] = {}
     for label, spec in public_dataset_registry().items():
@@ -588,7 +587,7 @@ def _selected_corpus(data_choice: str) -> tuple[str, dict[str, Any]]:
     that is where the answer lives for a link built from the running app. A
     caller holding the label itself (the tests do) is honoured as-is.
     """
-    from scanpath_studio.app import public_dataset_registry
+    from scanpath_studio.dataset_registry import public_dataset_registry
 
     registry = public_dataset_registry()
     if data_choice in registry:
@@ -683,7 +682,7 @@ def _apply_url_preset() -> str | None:
                                    see main())
         ?source=corpus&corpus=potec
                                  → a public corpus: one entry of
-                                   `app.public_dataset_registry()`.
+                                   `dataset_registry.public_dataset_registry()`.
                                    Resolved in main(); an unresolvable slug
                                    leaves the picker alone and says so.
         &participant=p001        → preselect participant (Participant mode)
@@ -1019,8 +1018,8 @@ def _linked_compare_source_kind(params) -> str | None:
 
 def _linked_public_comparison(source, slug) -> tuple[str | None, str | None]:
     """Check B against this installation's catalogue and files, without downloading."""
-    from .app import public_dataset_registry, public_datasets_enabled
     from .data_source import public_dataset_readiness
+    from .dataset_registry import public_dataset_registry, public_datasets_enabled
 
     if source in ("", CORPUS_SOURCE_TOKEN) and not slug:
         return None, (
@@ -2556,7 +2555,7 @@ def _build_share_query(
         # that name and say which is missing when it has none.
         stored = (st.session_state.get("_datasets") or {}).get(data_choice)
         if stored is not None:
-            from .app import dataset_display_name
+            from .dataset_registry import dataset_display_name
 
             params[PARAM_DATASET] = dataset_display_name(data_choice)
             params[PARAM_DATASET_ID] = dataset_share_id(st.session_state, data_choice)
@@ -2641,7 +2640,7 @@ def _build_share_query(
             if token:
                 params[COMPARE_SOURCE_PARAM] = token
             else:
-                from .app import dataset_display_name
+                from .dataset_registry import dataset_display_name
 
                 name_b = dataset_display_name(source_b)
                 if share_id := dataset_share_id(st.session_state, source_b):
@@ -3124,9 +3123,9 @@ def _snippet_source(data_choice: str) -> SnippetSource:
     never sees it, so quoting it back in a copyable snippet would hand every
     visitor the server's layout. There the snippet carries a placeholder.
     """
-    from scanpath_studio.app import (
-        _download_target,
+    from scanpath_studio.dataset_registry import (
         dataset_display_name,
+        download_target,
         local_filesystem_enabled,
     )
 
@@ -3135,7 +3134,7 @@ def _snippet_source(data_choice: str) -> SnippetSource:
             return placeholder
         # Before its box renders, a downloadable corpus is where the
         # Download folder puts it — the folder the snippet's reader has it in.
-        fallback = _download_target(placeholder) if downloadable else placeholder
+        fallback = download_target(placeholder) if downloadable else placeholder
         return str(st.session_state.get(key) or fallback)
 
     # The name the dataset picker shows, which the snippet's notes quote.
@@ -3447,7 +3446,7 @@ def _render_share_body(
                 text, layout, events = draft
                 payload = authoring_json(text, events, layout=layout)
         if payload:
-            from .app import dataset_display_name
+            from .dataset_registry import dataset_display_name
 
             st.download_button(
                 "Download editable draft",

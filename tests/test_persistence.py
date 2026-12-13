@@ -1553,7 +1553,7 @@ class TestRememberedDatasetCounts:
         counts from a load of the real corpus are."""
         import streamlit as st
 
-        from scanpath_studio import app
+        from scanpath_studio import app, dataset_registry
         from scanpath_studio.constants import DATASET_COUNTS_STORE_KEY
 
         corpus = "Some corpus"
@@ -1561,14 +1561,14 @@ class TestRememberedDatasetCounts:
 
         def listed_with_the_demo_standing_in() -> dict:
             st.session_state["_data_source_entries"] = [corpus]
-            st.session_state[app._PLACEHOLDER_SHOWN_KEY] = True
+            st.session_state[dataset_registry.PLACEHOLDER_SHOWN_KEY] = True
             try:
                 app._dataset_table_rows(
                     active=corpus, words=words, fixations=fixations, raw_gaze=None
                 )
             finally:
                 st.session_state.pop("_data_source_entries", None)
-                st.session_state.pop(app._PLACEHOLDER_SHOWN_KEY, None)
+                st.session_state.pop(dataset_registry.PLACEHOLDER_SHOWN_KEY, None)
             return app.remembered_dataset_counts(corpus, None, None)
 
         st.session_state.pop(DATASET_COUNTS_STORE_KEY, None)

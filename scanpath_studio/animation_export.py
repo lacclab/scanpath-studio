@@ -32,9 +32,12 @@ browser renders each frame in a fraction of a second.
 from __future__ import annotations
 
 import io
+import os
 import queue
+import shutil
 import threading
 from collections.abc import Callable, Iterable
+from pathlib import Path
 from time import perf_counter
 from typing import Any
 
@@ -151,10 +154,9 @@ def warm_calc_fig(fig, opts: dict[str, Any]):
     This sends the task the way ``calc_fig_sync`` does and checks the thread
     while it waits, raising :class:`RendererStoppedError` once it is gone.
     Without a running warm server (or with a Kaleido whose internals differ)
-    it is ``calc_fig_sync`` itself.
+    it is :func:`cold_calc_fig` with the browser :func:`chromium_browser_path`
+    finds.
     """
-    import kaleido
-
     try:
         from kaleido._sync_server import GlobalKaleidoServer, Task
 
@@ -168,7 +170,7 @@ def warm_calc_fig(fig, opts: dict[str, Any]):
     except Exception:
         running = False
     if not running:
-        return kaleido.calc_fig_sync(fig, opts=opts)
+        return cold_calc_fig(fig, opts, chromium_browser_path())
 
     tasks.put(Task("calc_fig", (fig,), {"opts": opts}))
     while True:
@@ -185,14 +187,33 @@ def warm_calc_fig(fig, opts: dict[str, Any]):
     return result
 
 
+def cold_calc_fig(fig: go.Figure, opts: dict[str, Any], path: str | None) -> bytes:
+    """Draw one figure in a browser started for this call alone.
+
+    The fallback when the warm server will not start. It opens the browser
+    :func:`chromium_browser_path` found, which Kaleido's own search misses when
+    that is a headless-only build. With no browser it is Plotly's ``to_image``,
+    whose error says how to install Chrome. Call it holding ``KALEIDO_LOCK``:
+    while a warm server runs, ``calc_fig_sync`` hands the figure to that server
+    and ignores the path.
+    """
+    if path is None:
+        return bytes(fig.to_image(**opts))
+    import kaleido
+
+    return bytes(kaleido.calc_fig_sync(fig, opts=opts, kopts={"path": path}))
+
+
 def chromium_browser_path() -> str | None:
-    """Return the browser path Kaleido would use, without launching it.
+    """Return the browser every Kaleido export here opens, without launching it.
 
     ``Chromium.find_browser`` is Choreographer's complete discovery path: it
     honors ``BROWSER_PATH``, searches ``PATH``, checks platform-specific
     locations for Chrome, Chromium, Edge, Brave, and Vivaldi, and can fall back
     to Choreographer's managed Chrome download. We prefer a system browser: a
     stale managed download must not shadow a working installed Edge/Chrome.
+    Between the two comes a headless-only build, which Choreographer does not
+    look for (:func:`_headless_shell_path`).
 
     Passing the browser-info mapping to ``get_browser_path`` only searches for
     the mapping's *keys* (``chrome``, ``edge``, …), which misses both managed
@@ -202,13 +223,32 @@ def chromium_browser_path() -> str | None:
         from choreographer.browsers.chromium import Chromium
     except Exception:
         return None
-    for skip_local in (True, False):
+
+    def find(*, skip_local: bool) -> str | None:
         try:
             path = Chromium.find_browser(skip_local=skip_local)
         except Exception:
-            continue
-        if path:
-            return str(path)
+            return None
+        return str(path) if path else None
+
+    return find(skip_local=True) or _headless_shell_path() or find(skip_local=False)
+
+
+#: Headless-only Chromium builds, which Choreographer does not search for:
+#: Debian's package (what the hosted apps install from ``packages.txt``) and
+#: Chrome for Testing's. They draw everything Kaleido asks for.
+_HEADLESS_SHELL_NAMES = ("chromium-headless-shell", "chrome-headless-shell")
+#: Where Debian's package puts the binary when no ``PATH`` entry points to it.
+_DEBIAN_HEADLESS_SHELL = Path("/usr/lib/chromium/chromium-headless-shell")
+
+
+def _headless_shell_path() -> str | None:
+    """A headless-only Chromium on ``PATH`` or at Debian's location, if any."""
+    for name in _HEADLESS_SHELL_NAMES:
+        if found := shutil.which(name):
+            return found
+    if os.access(_DEBIAN_HEADLESS_SHELL, os.X_OK):
+        return str(_DEBIAN_HEADLESS_SHELL)
     return None
 
 
@@ -453,7 +493,7 @@ def render_png_frames(
     elapsed_index = _add_elapsed_annotation(base) if elapsed is not None else None
 
     # A single warm browser renders every frame fast; if it won't start, fall back
-    # to per-frame cold `to_image` (slow, ~10 s/frame) ONLY when Chrome is actually
+    # to per-frame cold renders (slow, ~10 s/frame) ONLY when Chrome is actually
     # present (a transient/port/profile issue), mirroring export._figure_renderer.
     # When Chrome is genuinely missing, abort early with the actionable hint.
     cold_fallback = False
@@ -477,8 +517,15 @@ def render_png_frames(
                     ].text = f"Elapsed: {elapsed[k]}"
                 try:
                     if cold_fallback:
-                        png = base.to_image(
-                            format="png", width=width, height=height, scale=scale
+                        png = cold_calc_fig(
+                            base,
+                            {
+                                "format": "png",
+                                "width": width,
+                                "height": height,
+                                "scale": scale,
+                            },
+                            browser_path,
                         )
                     else:
                         png = warm_calc_fig(

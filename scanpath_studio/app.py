@@ -5034,14 +5034,9 @@ def resolve_data_source() -> str:
     for builtin in (EXAMPLE_CHOICE, DEMO_CHOICE):
         entries.append(builtin)
         kinds[builtin] = "🧪"
-    # A hand-drawn sample is listed only while it is open (an old link) or
-    # holds an edit of this session's; drawing starts from an Example study
-    # reading instead.
-    drafts = st.session_state.get("_manual_scanpath_drafts", {})
-    for sample in MANUAL_SAMPLE_CHOICES:
-        if st.session_state.get("data_source_choice") == sample or sample in drafts:
-            entries.append(sample)
-            kinds[sample] = "✏️"
+    for sample in _hand_drawn_samples_listed():
+        entries.append(sample)
+        kinds[sample] = "✏️"
     if (
         debug_enabled()
         or st.session_state.get("data_source_choice") == SYNTHETIC_CHOICE
@@ -5114,6 +5109,19 @@ def _drop_unselected(entries: list[str], only_selected: set[str]) -> list[str]:
     selected = st.session_state.get("data_source_choice")
     return [
         token for token in entries if token not in only_selected or token == selected
+    ]
+
+
+def _hand_drawn_samples_listed() -> list[str]:
+    """The hand-drawn samples on the dataset lists: one while it is open (an
+    old link) or holds an edit of this session's. Drawing starts from an
+    Example study reading instead."""
+    drafts = st.session_state.get("_manual_scanpath_drafts", {})
+    selected = st.session_state.get("data_source_choice")
+    return [
+        sample
+        for sample in MANUAL_SAMPLE_CHOICES
+        if sample == selected or sample in drafts
     ]
 
 

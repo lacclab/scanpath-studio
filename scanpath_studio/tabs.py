@@ -802,6 +802,11 @@ _NATIVE_ZOOM_BUTTONS = (
     "resetScale2d",
 )
 
+# Box and lasso select only dim the unselected points: the figure sits in its
+# own frame, so nothing in the app reads a selection back, and the buttons
+# would be tools that do nothing. Every true-scale figure drops them.
+_SELECT_BUTTONS = ("select2d", "lasso2d")
+
 _ZOOM_MAX = 8.0
 
 _TRUE_SCALE_TEMPLATE = """
@@ -1411,8 +1416,10 @@ def _true_scale_plot_html(
     }
     if download_name:
         config["toImageButtonOptions"]["filename"] = download_name
-    if zoomable:
-        config["modeBarButtonsToRemove"] = list(_NATIVE_ZOOM_BUTTONS)
+    config["modeBarButtonsToRemove"] = [
+        *_SELECT_BUTTONS,
+        *(_NATIVE_ZOOM_BUTTONS if zoomable else ()),
+    ]
     return pio.to_html(
         fig if figure_dict is None else figure_dict,
         validate=figure_dict is None,

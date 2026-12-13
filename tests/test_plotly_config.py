@@ -44,6 +44,15 @@ def test_the_app_embed_turns_it_off():
     assert _OFF.search(tabs._true_scale_plot_html(_fig(), key="t"))
 
 
+def test_the_app_embed_drops_select_and_lasso():
+    """Nothing reads a selection back from the framed figure, zoomable or not."""
+    for zoomable in (True, False):
+        markup = tabs._true_scale_plot_html(_fig(), key="t", zoomable=zoomable)
+        removed = re.search(r'"modeBarButtonsToRemove":\s*(\[[^\]]*\])', markup)
+        assert removed
+        assert {"select2d", "lasso2d"} <= set(json.loads(removed.group(1)))
+
+
 def test_the_html_downloads_turn_it_off():
     download = tabs._figure_download_data(
         _fig(), "HTML", canvas_width=300, canvas_height=200

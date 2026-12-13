@@ -112,6 +112,12 @@ class TestSafeDatasetName:
             == f"{app.DEMO_CHOICE} (uploaded)"
         )
 
+    @pytest.mark.parametrize("name", ["sample data", "SAMPLE DATA", "bundled demo"])
+    def test_reserved_label_in_another_case_is_suffixed(self, name):
+        """Ignoring case, as `persistence.store_dataset` does: a file names a
+        built-in source in any case, so an upload under one would be read as it."""
+        assert wizard._safe_dataset_name(name) == f"{name} (uploaded)"
+
     def test_plain_name_passes_through_trimmed(self):
         assert wizard._safe_dataset_name("  My data  ") == "My data"
 

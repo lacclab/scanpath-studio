@@ -8,7 +8,7 @@ hide:
 # Plot gallery
 
 Choose a figure to see how to make it with your own data in the app. The CLI
-and Python recipes reproduce each pictured example from the bundled demo or from
+and Python recipes reproduce each pictured example from the sample data or from
 downloadable data.
 
 ```python exec="true" html="true"

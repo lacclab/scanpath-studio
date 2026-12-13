@@ -37,7 +37,7 @@ stream the ZIP, the download page offers numbered parts and instructions for joi
   <source src="../../../assets/workflows/export-bundle.mp4" type="video/mp4">
 </video>
 
-*Exporting figures and tables for the bundled demo's trials. The build is
+*Exporting figures and tables for the sample data's trials. The build is
 sped up in this recording.*
 
 Keep each trial's `plot_config.json` for the design, `README.md` for the build

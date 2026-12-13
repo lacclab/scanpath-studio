@@ -586,6 +586,27 @@ def test_title_pattern_and_the_readings_own_shifted_image(sample):
     assert "Reading l37_273" in drawn.to_json()
 
 
+def test_a_dataset_name_title_names_the_sample_data_as_the_app_does(
+    sample, tmp_path, monkeypatch
+):
+    """A file saved when the app called the sample data "Bundled demo" draws
+    ``{dataset_name}`` as the app now lists it, through the API and the CLI."""
+    monkeypatch.setenv("SCANPATH_STUDIO_STATE_DIR", str(tmp_path / "no-state"))
+    config = _file(show_title=True, title_pattern="{dataset_name} · {participant_id}")
+    config["data_source"] = "Bundled demo"
+    assert (
+        "Sample data · l37_273" in api.figure_from_settings(*sample, config).to_json()
+    )
+    drawn = []
+    monkeypatch.setattr(
+        api, "save_figure", lambda fig, *_args, **_kwargs: drawn.append(fig)
+    )
+    path = tmp_path / "old.json"
+    path.write_text(json.dumps(config))
+    cli.render(["--settings", str(path), "-o", str(tmp_path / "old.html")])
+    assert "Sample data · l37_273" in drawn[0].to_json()
+
+
 def test_applies_saved_preprocessing_and_discloses_the_counts(sample, monkeypatch):
     monkeypatch.setenv("SCANPATH_EXPERIMENTAL", "1")
     config = _file()

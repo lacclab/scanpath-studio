@@ -114,7 +114,7 @@ merges used at import. Supply the original files to reproduce the CSV.
 scanpath-studio recipe profile.recipe.json --words words.csv --fixations fixations.csv -o profile.csv
 ```
 
-For the bundled demo, use `--sample` in place of the table paths. If you
+For the sample data, use `--sample` in place of the table paths. If you
 filtered by participant, trial or text metadata, supply the original table with
 `--participant-metadata`, `--trial-metadata` or `--text-metadata`. For a star
 or tag filter, supply the dataset’s exported annotations with `--annotations`.

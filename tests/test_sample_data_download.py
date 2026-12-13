@@ -34,7 +34,7 @@ from scanpath_studio.constants import (
     EXAMPLE_CHOICE,
     SYNTHETIC_CHOICE,
 )
-from tests.conftest import APP_SCRIPT, pin_data_view
+from tests.conftest import APP_SCRIPT, pin_data_view, pin_view
 
 REPO = Path(__file__).resolve().parents[1]
 #: The package folder of this checkout, which holds the sample data.
@@ -509,9 +509,8 @@ def test_a_fresh_session_without_the_sample_data_opens_the_example_study(online)
 
 def test_a_link_to_the_sample_data_offers_it_before_it_is_here(online, absent):
     """``?source=demo`` still opens the sample data without it: the picker
-    lists it while it is open, the panel offers the download, and no tour is
-    offered for a reading that is not there. Once downloaded, the picker
-    keeps it after another dataset is opened."""
+    lists it while it is open and the panel offers the download. Once
+    downloaded, the picker keeps it after another dataset is opened."""
     at = AppTest.from_file(APP_SCRIPT, default_timeout=120)
     at.query_params["source"] = "demo"
     at.run()
@@ -532,6 +531,33 @@ def test_a_link_to_the_sample_data_offers_it_before_it_is_here(online, absent):
     assert not at.exception, at.exception
     assert at.session_state["data_source_choice"] == EXAMPLE_CHOICE
     assert at.session_state["_data_source_entries"] == [EXAMPLE_CHOICE, DEMO_CHOICE]
+
+
+def test_the_sample_data_opened_from_the_library_offers_the_tour_once_here(online):
+    """A fresh session opens the sample data from the Dataset library: no tour
+    is offered for a reading that is not there, and the download brings the
+    invitation."""
+    from scanpath_studio.app import _VIEW_SCANPATH
+
+    at = AppTest.from_file(APP_SCRIPT, default_timeout=120)
+    at.run()
+    assert not at.exception, at.exception
+    _open_from_library(at, DEMO_CHOICE)
+    assert not at.exception, at.exception
+    assert at.session_state["data_source_choice"] == DEMO_CHOICE
+    # Back on Scanpath View as a first visit is, where the invitation shows;
+    # pinning a view counts the visit as one that skipped it.
+    pin_view(at, _VIEW_SCANPATH)
+    del at.session_state["tour_seen"]
+    at.run()
+    assert not at.exception, at.exception
+    assert "isn't here yet" in _text(at)
+    assert not [b for b in at.button if b.key == "sample_invitation_replay"]
+    at.button(key="sample_data_download_main").click().run()
+    assert not at.exception, at.exception
+    assert len(online) == 1
+    assert "isn't here yet" not in _text(at)
+    assert [b for b in at.button if b.key == "sample_invitation_replay"]
 
 
 def test_without_the_sample_data_the_picker_drops_it_once_another_is_open(

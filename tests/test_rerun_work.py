@@ -32,7 +32,7 @@ import pytest
 from streamlit.runtime.caching import cache_utils
 from streamlit.testing.v1 import AppTest
 
-import scanpath_studio.app  # noqa: F401 — every importer exists before the patch
+import scanpath_studio.app  # every importer exists before the patch
 from scanpath_studio import (
     aggregation,
     api,
@@ -322,6 +322,12 @@ def work(monkeypatch) -> Work:
             if getattr(loaded, name, None) is original:
                 monkeypatch.setattr(loaded, name, counting)
 
+    # The sample data's presence check is its registry entry's, which the
+    # resolver asks on every run through the session's memo.
+    sample = scanpath_studio.app._BUILTIN_DATASET_FILES[DEMO_CHOICE]
+    checked = wrap("sample_data_present", sample["files_present"], builder=False)
+    monkeypatch.setitem(sample, "files_present", checked)
+
     real_miss = cache_utils.CachedFunc._handle_cache_miss
 
     def miss(self, cache, value_key, func_args, func_kwargs, *rest):
@@ -446,7 +452,8 @@ def test_a_rerun_of_the_dataset_library_does_no_work(work):
     pin_data_view(at, section=DATA_LIBRARY)
     at.run()
     assert not at.exception, at.exception
-    assert work["potec_present"] and work["onestop_present"], "nothing was checked"
+    checks = ("potec_present", "onestop_present", "sample_data_present")
+    assert all(work[name] for name in checks), "nothing was checked"
     work.reset()
     # AppTest does not echo the selected tab, so the library is asked for again.
     pin_data_view(at, section=DATA_LIBRARY)

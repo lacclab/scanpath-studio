@@ -1015,6 +1015,11 @@ class TestDatasetTable:
         assert "create_manual_scanpath_btn" in keys
         assert "add_data_btn" in keys
         assert "data_open_public_dataset_btn" in keys
+        # Marked Beta, with as many corpora as the library has rows.
+        from scanpath_studio.app import public_catalogue
+
+        corpora = f"{len(public_catalogue())} corpora so far"
+        assert any(corpora in caption.value for caption in at.caption)
 
     def test_no_cell_ever_reads_none_or_nan(self):
         from scanpath_studio.app import DATASET_TABLE_ROWS_KEY

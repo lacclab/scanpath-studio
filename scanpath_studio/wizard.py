@@ -41,7 +41,6 @@ from .constants import (
     DATASET_DESCRIPTIONS_KEY,
     DATASET_NAME_MAX_CHARS,
     DATASET_STIMULUS_IMAGES_KEY,
-    DEMO_CHOICE,
     WIZARD_FOOTER_DIVIDER_GAP,
     WORD_KEY,
     multipleye_format_enabled,
@@ -760,7 +759,7 @@ def _remove_dataset(name: str) -> None:
         # removed dataset is restored on the way out.
         st.session_state.pop(app._EDITOR_SNAPSHOT_KEY, None)
         app._close_dataset_editor()
-        st.session_state["_pending_source_choice"] = DEMO_CHOICE
+        st.session_state["_pending_source_choice"] = app.fallback_source()
     app.clear_computation_cache()
 
 
@@ -858,8 +857,8 @@ def _enter_add_data_wizard() -> None:
     drop ``data_source_choice`` mid-wizard (more so for a composite trial id,
     which needs more interactions/reruns) and bounce the user back to the main
     app. The flag is never GC'd, and the radio's value stays a real source."""
-    st.session_state["_prev_source"] = st.session_state.get(
-        "data_source_choice", DEMO_CHOICE
+    st.session_state["_prev_source"] = (
+        st.session_state.get("data_source_choice") or app.fallback_source()
     )
     if not st.session_state.get("_show_upload_wizard"):
         app.remember_setup_before_wizard()

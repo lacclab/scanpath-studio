@@ -69,6 +69,9 @@ revision in your original install command when you are ready to move.
 ## Take a quick tour { #replay-a-sample-reading }
 
 On your first visit, the app opens a reading from the [sample data](guides/loading-data/index.md#choose-a-dataset).
+An installed copy opens the *Example study* until the sample data is on your
+computer: open **Sample data** from :material/database: **Data Management** →
+**Dataset library** to download it (about 7 MB, once).
 Choose **Take a quick tour** for six short cards: the replay and its fixations,
 picking another reading, the presets, Export and Share, and the Essentials and
 Full modes. Press **Pause**, then **Next fixation** to step through the
@@ -91,7 +94,9 @@ Choose a reading in the sample data to explore and save as an interactive figure
 
 - **1 · Open a reading**
 
-    In the :material/route: **Scanpath View**, choose **Sample data** in **Select dataset**.
+    In the :material/route: **Scanpath View**, choose **Example study** in **Select dataset**,
+    or open **Sample data** from :material/database: **Data Management** → **Dataset library**
+    (an installed copy downloads it the first time, about 7 MB).
     Then choose a reading in **Select trial**.
 
 - **2 · Choose a view**

@@ -807,8 +807,13 @@ _TRUE_SCALE_TEMPLATE = """
 <style>
   /* The frame is the figure's height + 12px; the browser's default 8px
      body margin, top and bottom, would make the page 4px taller than that,
-     so a figure drawn at full size would scroll by 4px. */
-  html, body { margin: 0; }
+     so a figure drawn at full size would scroll by 4px.
+     The frame's own document never scrolls: the script sizes the frame to the
+     figure, and a zoomed figure pans inside `fit-…`. With always-on
+     scrollbars, a scrollbar here would take 15px off the width the figure is
+     fitted to, the refit figure would no longer overflow, the scrollbar would
+     go, and the figure would flip between the two sizes for good. */
+  html, body { margin: 0; overflow: hidden; }
   /* A placeholder at the figure's size while plotly.js loads and the
      figure draws — seconds for a big replay. It fades in only after 300 ms, so
      a small figure never flickers, and goes on Plotly's first draw. Ahead of
@@ -853,8 +858,12 @@ _TRUE_SCALE_TEMPLATE = """
   // it, and `render()` runs before the fullscreen wiring below.
   var fsOn = false, fsSavedStyle = null, fsSavedZoom = 1, fsSavedOverflow = null;
 
+  // The width the figure is fitted to. Read off `wrap`, which never scrolls:
+  // a zoomed `fit-…` box scrolls, and with always-on scrollbars its own
+  // scrollbar would take 15px off its `clientWidth` and refit the figure.
+  function columnWidth() { return wrap.clientWidth || outer.clientWidth; }
   function baseScale() {
-    var avail = outer.clientWidth || W;
+    var avail = columnWidth() || W;
     // Fullscreen fits *both* dimensions and is allowed above 1x — the
     // point of it is to use the screen, and on a large monitor the fit-to-width
     // rule below would leave the figure at true size in the middle of it. Still
@@ -928,9 +937,9 @@ _TRUE_SCALE_TEMPLATE = """
     size.style.height = Math.round(H * s) + "px";
     // Centred in its column; a zoomed figure wider than the column starts
     // at its left edge, so the scroll reaches all of it.
-    var left = Math.max(0, Math.round((outer.clientWidth - W * s) / 2));
+    var left = Math.max(0, Math.round((columnWidth() - W * s) / 2));
     size.style.marginLeft = left + "px";
-    var fitLeft = Math.max(0, Math.round((outer.clientWidth - W * base) / 2));
+    var fitLeft = Math.max(0, Math.round((columnWidth() - W * base) / 2));
     var zb = wrap && wrap.querySelector("[data-toolbar]");
     if (zb && !(transport && transport.contains(zb))) {
       zb.style.left = fitLeft + 4 + "px";
@@ -938,7 +947,7 @@ _TRUE_SCALE_TEMPLATE = """
     // The toolbar spans the fitted figure, whatever the zoom.
     if (transport) {
       transport.style.marginLeft = fitLeft + "px";
-      transport.style.width = Math.min(outer.clientWidth, Math.round(W * base)) + "px";
+      transport.style.width = Math.min(columnWidth(), Math.round(W * base)) + "px";
     }
     outer.style.height = Math.round(H * base) + "px";
     fitFrame();

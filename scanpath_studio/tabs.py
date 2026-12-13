@@ -7685,7 +7685,7 @@ def _render_compare_mode(
     comparing: bool,
     has_reading: bool,
 ) -> DeltaGenerator:
-    """The **Compare readings** switch and its **Compare settings** menu.
+    """The **Compare trials** switch and its **Compare settings** menu.
 
     ``has_reading`` says the selected trial has fixations, or gaze samples that
     replay. Returns the menu's *Reading labels* section, which the plot stage
@@ -7712,18 +7712,18 @@ def _render_compare_mode(
             st.session_state[SINGLE_COMPARE_TOGGLE] = False
         edit_model(
             st.container(key=SINGLE_COMPARE_TOGGLE, width="content").toggle,
-            f"{ICONS['compare']} Compare readings",
+            f"{ICONS['compare']} Compare trials",
             key=SINGLE_COMPARE_TOGGLE,
             wrap=True,
             disabled=compare_unavailable,
-            help="Choose Scanpath, Animation or Heatmap to compare readings."
+            help="Choose Scanpath, Animation or Heatmap to compare trials."
             if compare_unavailable
             else "Add a second scanpath to the figure, overlaid or in a separate panel.",
         )
         cmp_disabled = not comparing
         if not compare_requested:
             cmp_gate = (
-                f"{ICONS['warning']} Turn on **Compare readings** to change these."
+                f"{ICONS['warning']} Turn on **Compare trials** to change these."
             )
         elif not has_reading:
             cmp_gate = f"{ICONS['warning']} This trial has no fixations to compare."
@@ -8118,7 +8118,7 @@ class _ReplayReadings:
     extra_metas: list[dict[str, Any]]
     #: Whose stimulus the comparison draws: "a", "b" or "both".
     compare_stimulus: str
-    #: Compare readings is on with a second reading picked.
+    #: Compare trials is on with a second reading picked.
     comparing: bool
     #: The pair can share one screen, and why not when it can't.
     comparable: bool

@@ -6,7 +6,7 @@ description: "Export a publication-ready scanpath, gaze heatmap or comparison fi
 
 Save a scanpath, heatmap or comparison at the size you need.
 
-In either mode, use the **Presets** tiles to choose a figure. For **Compare readings**
+In either mode, use the **Presets** tiles to choose a figure. For **Compare trials**
 and **My presets**, switch to **Full** at the top of the
 :material/route: **Scanpath View**
 ([Essentials and Full](../../guides/scanpath-visualization/index.md#essentials-and-full)).

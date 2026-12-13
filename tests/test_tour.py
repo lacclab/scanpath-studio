@@ -487,7 +487,7 @@ class TestUseCaseTutorials:
             "Take a quick tour",
             "Import and check a recording",
             "Filter and mark trials",
-            "Compare readings",
+            "Compare trials",
             "Analyze a corpus",
             "Export or reproduce a figure",
         ]

@@ -2290,7 +2290,7 @@ def _draw_view_grid(
             row = grid.columns(2, gap="small", wrap=False)
         reason = None
         if name == "illustration" and comparing:
-            reason = f"Turn off Compare readings to use {label}."
+            reason = f"Turn off Compare trials to use {label}."
         elif name == "gaze_over_time" and not has_time:
             reason = (
                 "Both readings need recorded fixation onsets to compare gaze over time."
@@ -6087,7 +6087,7 @@ def _legends_drawn(
 
 #: What each Legends row places (📐 Figure → Legends).
 _LEGEND_ROW_HELP = {
-    "compare": "Identifies readings A and B. Edit their labels in Compare readings.",
+    "compare": "Identifies readings A and B. Edit their labels in Compare trials.",
     "saccades": "Identifies each color when saccades are colored by type.",
     "colors": "Identifies fixation color categories, highlighted fixations and raw gaze.",
     "size_key": "Shows the fixation duration in milliseconds for each reference marker size.",

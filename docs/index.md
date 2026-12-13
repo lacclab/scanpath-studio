@@ -103,7 +103,7 @@ Bring your own data, or start with the bundled demo.
 
     [Select trials for analysis :material-arrow-right:](tutorials/data-filtering/index.md){ .md-button }
 
-=== "Compare readings"
+=== "Compare trials"
 
     <video class="sps-shot" controls muted loop playsinline preload="none"
            poster="assets/workflows/home-compare_poster.webp" data-autoplay

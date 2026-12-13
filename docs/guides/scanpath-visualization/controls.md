@@ -18,7 +18,7 @@ The view has two sets of controls:
   each layer of the figure, its colors and sizes, and the figure as a whole.
 
 Use the tabs under the plot to annotate the current trial, read its context,
-compare readings, export a figure or share the view. For how the parts fit
+compare trials, export a figure or share the view. For how the parts fit
 together, see the [Scanpath visualization](index.md) guide.
 
 For the corresponding Python keywords and CLI flags, use the
@@ -110,7 +110,7 @@ For a trail or full history with more than 2,000 usable samples in one reading, 
 
 <a class="sps-ctl sps-ctl--menu" href="../../../assets/screenshots/controls/compare-menu.webp" title="Open full size"><img src="../../../assets/screenshots/controls/compare-menu.webp" alt="The Compare menu" loading="lazy"></a>
 
-**Compare readings** shows a second scanpath, B, beside or over this one.
+**Compare trials** shows a second scanpath, B, beside or over this one.
 To find everyone who read the same text, open the **Comparisons** tab and match on text.
 Pick B in the [trial control bar](#trial-control-bar), above the plot. Its
 **▾** holds:

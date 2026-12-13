@@ -58,7 +58,7 @@ pencil (:material/edit:), which are in Full.
 | :material/edit: → **Field colors** | Give a field a highlight color. Its **✕** puts it back to the default gray. |
 | :material/edit: → :material/refresh: **Refresh fields** | Check again which fields have one value per trial. |
 | **Screen** and its **◀ ▶** | On a trial recorded over several screens: the screen to show. |
-| :material/left_panel_open: **Data panel** | Open a panel left of the plot with the trial's **Fixations** (onset, duration, position, word) or **AOIs** (each word box: ID, word, line, rectangle). Click a row to ring its fixation or word box in the figure; click a fixation or word box in the figure to select its row and scroll to it. The link works in the static figure, without Animate or Compare, and the ring never appears in exports. A link carries it as `data_panel=Fixations` or `data_panel=AOIs`. |
+| :material/left_panel_open: **Data panel** | Open a panel left of the plot with the trial's **Fixations** (onset, duration, position, word) or **AOIs** (each word box: ID, word, line, rectangle). Click a row to ring its fixation or word box in the figure; click a fixation or word box in the figure to select its row and scroll to it. The figure toolbar's **Box select** and **Lasso select** pick every fixation or word box inside the shape you draw (opening the panel if it is closed), and the line above the table sums them up: how many, total and mean duration, and the words they cover. The link works in the static figure, without Animate or Compare, and the ring never appears in exports. A link carries it as `data_panel=Fixations` or `data_panel=AOIs`. |
 
 ## Plot controls
 

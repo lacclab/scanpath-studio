@@ -1,8 +1,10 @@
 """The data panel beside the Scanpath figure: the trial's fixations or AOIs in a
 table, linked to the figure both ways.
 
-A row picked in the table rings its fixation marker or word box in the figure;
-a click on a marker or box picks its row and scrolls it into view. The link is
+Rows picked in the table ring their fixation markers or word boxes in the
+figure; a click on a marker or box picks its row and scrolls it into view, and
+the figure's box and lasso select pick every fixation or box inside the shape
+(opening the panel when it is closed). The link is
 view-only, like the figure's zoom: it draws over the embedded figure in the
 browser and never changes the figure, its exports or its settings.
 
@@ -49,7 +51,8 @@ TABLE_KEYS = {
 }
 #: The reading the selections belong to; a new one clears them.
 _SCOPE_KEY = "_data_panel_scope"
-#: One-shot: a click in the figure picked the row, so the table scrolls to it.
+#: One-shot: a click or a selection in the figure picked rows, so the table
+#: scrolls to the first.
 _SCROLL_KEY = "_data_panel_scroll"
 LINK_COMPONENT_KEY = "data_panel_link"
 GRID_CONTAINER_KEY = "data_panel_grid"
@@ -106,7 +109,7 @@ def render_toggle(host: DeltaGenerator) -> None:
             if open_
             else "Show the trial’s fixations and areas of interest beside the "
             "plot. Click a row to find it in the figure, or a fixation or word "
-            "box to find its row."
+            "box to find its row; box or lasso select in the figure picks several."
         ),
         on_click=_toggle_panel,
     )
@@ -195,20 +198,33 @@ def aoi_boxes(words: pd.DataFrame) -> list[list[float] | None]:
     return boxes
 
 
-def _selected_row(table: str, n_rows: int) -> int | None:
+def _valid_rows(rows: object, n_rows: int | None = None) -> list[int]:
+    """The distinct row positions in ``rows``, in order, inside the table."""
+    if not isinstance(rows, (list, tuple)):
+        return []
+    valid = [
+        row
+        for row in rows
+        if isinstance(row, int)
+        and not isinstance(row, bool)
+        and row >= 0
+        and (n_rows is None or row < n_rows)
+    ]
+    return list(dict.fromkeys(valid))
+
+
+def _selected_rows(table: str, n_rows: int) -> list[int]:
     state = st.session_state.get(TABLE_KEYS[table])
-    rows = []
     if isinstance(state, dict):
-        rows = (state.get("selection") or {}).get("rows") or []
+        rows = (state.get("selection") or {}).get("rows")
     else:
-        rows = getattr(getattr(state, "selection", None), "rows", None) or []
-    row = rows[0] if rows else None
-    return row if isinstance(row, int) and 0 <= row < n_rows else None
+        rows = getattr(getattr(state, "selection", None), "rows", None)
+    return _valid_rows(rows, n_rows)
 
 
-def _select(table: str, row: int | None) -> None:
+def _select(table: str, rows: list[int]) -> None:
     st.session_state[TABLE_KEYS[table]] = {
-        "selection": {"rows": [] if row is None else [row], "columns": [], "cells": []}
+        "selection": {"rows": list(rows), "columns": [], "cells": []}
     }
 
 
@@ -222,29 +238,76 @@ def _forget_selection_on_new_reading(scope: tuple[object, ...]) -> None:
 
 
 def _on_pick() -> None:
-    """``on_pick_change``: a marker or word box was clicked in the figure."""
-    result = st.session_state.get(LINK_COMPONENT_KEY)
+    """``on_pick_change``: a click or a box/lasso selection in the figure.
+
+    The report names the table and the rows it picked (``rows``). A selection
+    that picks rows while the panel is closed opens it on that table, so the
+    picked rows are seen; one around nothing leaves a closed panel closed.
+    """
+    state = st.session_state
+    result = state.get(LINK_COMPONENT_KEY)
     pick = getattr(result, "pick", None)
     if pick is None and isinstance(result, dict):
         pick = result.get("pick")
     if not isinstance(pick, dict) or pick.get("table") not in PANEL_TABLES:
         return
-    row = pick.get("row")
-    if not isinstance(row, int):
+    raw = pick.get("rows")
+    rows = _valid_rows(raw)
+    if not isinstance(raw, (list, tuple)) or len(rows) != len(
+        dict.fromkeys(map(repr, raw))
+    ):
         return
-    _select(pick["table"], row)
-    st.session_state[_SCROLL_KEY] = True
+    table = pick["table"]
+    _select(table, rows)
+    if rows and state.get(SINGLE_DATA_PANEL) != table:
+        state[SINGLE_DATA_PANEL] = table
+    state[_SCROLL_KEY] = bool(rows)
 
 
-def _detail(table: str, frame: pd.DataFrame, row: int | None) -> str:
-    """One line about the selected row, or how to pick one."""
-    if row is None:
+def _num(value: object, unit: str = "") -> str:
+    if pd.isna(value):
+        return "–"
+    return f"{value:,.1f}".rstrip("0").rstrip(".") + unit
+
+
+#: How many words a several-row detail line names before it stops.
+_DETAIL_WORDS = 6
+
+
+def _word_list(words: pd.Series) -> str:
+    """The distinct words in ``words``, in order, quoted, cut after a few."""
+    shown = list(dict.fromkeys(str(w) for w in words.dropna()))
+    text = ", ".join(f"“{w}”" for w in shown[:_DETAIL_WORDS])
+    return text + (", …" if len(shown) > _DETAIL_WORDS else "")
+
+
+def _detail_of_rows(table: str, picked: pd.DataFrame) -> str:
+    """One line about several selected rows: how many, and what they cover."""
+    words = _word_list(picked["Word"])
+    on = f" · {words}" if words else ""
+    if table != PANEL_FIXATIONS:
+        return f"**{len(picked)} word boxes**{on}"
+    durations = pd.to_numeric(picked["Duration (ms)"], errors="coerce")
+    timing = (
+        f" · total {_num(durations.sum(), ' ms')} · mean {_num(durations.mean(), ' ms')}"
+        if durations.notna().any()
+        else ""
+    )
+    return f"**{len(picked)} fixations**{timing}{on}"
+
+
+def _detail(table: str, frame: pd.DataFrame, rows: list[int]) -> str:
+    """One line about the selected rows, or how to pick some."""
+    if not rows:
         what = "a fixation" if table == PANEL_FIXATIONS else "a word box"
-        return f"Click a row, or {what} in the figure."
-    rec = frame.iloc[row]
-
-    def num(value: object, unit: str = "") -> str:
-        return "–" if pd.isna(value) else f"{value:,.1f}".rstrip("0").rstrip(".") + unit
+        return (
+            f"Click a row, or {what} in the figure. Box or lasso select in the "
+            "figure picks several."
+        )
+    if len(rows) > 1:
+        return _detail_of_rows(table, frame.iloc[rows])
+    rec = frame.iloc[rows[0]]
+    num = _num
 
     if table == PANEL_FIXATIONS:
         word = "" if pd.isna(rec["Word"]) else f" · on “{rec['Word']}”"
@@ -361,8 +424,8 @@ export default function (component) {
       top.appendChild(g);
     }
     g.replaceChildren();
-    const d = link.data, row = d.selected;
-    if (row === null || row === undefined) return;
+    const d = link.data;
+    if (!d.open) return;
     const make = (tag, attrs) => {
       const el = gd.ownerDocument.createElementNS(SVGNS, tag);
       for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
@@ -370,8 +433,13 @@ export default function (component) {
       return el;
     };
     const ring = { fill: 'none', 'stroke-linejoin': 'round' };
+    const drawn = d.table === 'Fixations' ? markers(gd) : null;
+    for (const row of d.selected || []) drawRow(gd, d, row, drawn, make, ring);
+  };
+
+  const drawRow = (gd, d, row, drawn, make, ring) => {
     if (d.table === 'Fixations') {
-      const m = markers(gd).get(d.orders[row]);
+      const m = drawn.get(d.orders[row]);
       if (!m) return;
       const [cx, cy] = toPx(gd, m.x, m.y);
       const r = m.r + 5;
@@ -392,33 +460,101 @@ export default function (component) {
     make('rect', { ...rect, fill: 'none', stroke: '#FFC400', 'stroke-width': 2.5 });
   };
 
+  // The rows a box or lasso selection encloses, in table order: a fixation
+  // whose marker centre is inside, or a word box whose centre is. The shape
+  // comes in data units (`range` for a box, `lassoPoints` for a lasso).
+  const inside = (ev) => {
+    if (ev.range && ev.range.x && ev.range.y) {
+      const [xa, xb] = ev.range.x, [ya, yb] = ev.range.y;
+      return (x, y) => x >= Math.min(xa, xb) && x <= Math.max(xa, xb)
+        && y >= Math.min(ya, yb) && y <= Math.max(ya, yb);
+    }
+    const poly = ev.lassoPoints;
+    if (!poly || !poly.x || poly.x.length < 3) return null;
+    const px = poly.x.map(Number), py = poly.y.map(Number);
+    return (x, y) => {  // even-odd ray casting
+      let hit = false;
+      for (let i = 0, j = px.length - 1; i < px.length; j = i++) {
+        if ((py[i] > y) !== (py[j] > y)
+            && x < (px[j] - px[i]) * (y - py[i]) / (py[j] - py[i]) + px[i]) hit = !hit;
+      }
+      return hit;
+    };
+  };
+
+  const rowsIn = (gd, ev) => {
+    const d = link.data, test = inside(ev);
+    if (!test) return [];
+    const rows = [];
+    if (d.table === 'Fixations') {
+      const drawn = markers(gd);
+      d.orders.forEach((order, row) => {
+        const m = drawn.get(order);
+        if (m && test(m.x, m.y)) rows.push(row);
+      });
+      return rows;
+    }
+    if (!d.spatial) return rows;
+    d.boxes.forEach((b, row) => {
+      if (b && test((b[0] + b[2]) / 2, (b[1] + b[3]) / 2)) rows.push(row);
+    });
+    return rows;
+  };
+
   const attach = (gd) => {
     let down = null;
     const onDown = (e) => { down = e.button === 0 ? [e.clientX, e.clientY] : null; };
     const onClick = (e) => {
+      if (!link.data.open) return;
       if (!down || Math.abs(e.clientX - down[0]) + Math.abs(e.clientY - down[1]) > 4) return;
       if (e.target.closest && e.target.closest('.modebar, .legend, .updatemenu-container')) return;
       const row = hit(gd, e);
       if (row === null) return;
-      link.data = { ...link.data, selected: row };
+      link.data = { ...link.data, selected: [row] };
       draw();
       link.nonce += 1;
-      setTriggerValue('pick', { table: link.data.table, row, nonce: link.nonce });
+      setTriggerValue('pick', { table: link.data.table, rows: [row], nonce: link.nonce });
+    };
+    // Box and lasso are one-shot: once a shape is drawn, its rows are picked,
+    // Plotly's own selection (the dimmed points, the outline) is cleared, and
+    // dragging goes back to panning the zoomed view.
+    // Clearing the selection makes Plotly report an empty one, with no shape:
+    // that report (and a double-click's) carries no range or lasso and is
+    // ignored, so only a drawn shape picks rows.
+    const onSelected = (ev) => {
+      if (!ev || (!ev.range && !ev.lassoPoints)) return;
+      const rows = rowsIn(gd, ev);
+      link.data = { ...link.data, open: link.data.open || rows.length > 0, selected: rows };
+      link.nonce += 1;
+      setTriggerValue('pick', { table: link.data.table, rows, nonce: link.nonce });
+      const Plotly = gd.ownerDocument.defaultView.Plotly;
+      if (Plotly) {
+        Plotly.restyle(gd, { selectedpoints: [null] });
+        Plotly.relayout(gd, { dragmode: false, selections: [] });
+      }
+      draw();
     };
     // A pointer over something clickable says so.
     const onMove = (e) => {
+      if (!link.data.open) return;
       const drag = gd.querySelector('.nsewdrag');
       if (drag) drag.style.cursor = hit(gd, e) === null ? '' : 'pointer';
     };
     gd.addEventListener('mousedown', onDown, true);
     gd.addEventListener('click', onClick, true);
     gd.addEventListener('mousemove', onMove);
-    if (gd.on) gd.on('plotly_afterplot', draw);
+    if (gd.on) {
+      gd.on('plotly_afterplot', draw);
+      gd.on('plotly_selected', onSelected);
+    }
     return () => {
       gd.removeEventListener('mousedown', onDown, true);
       gd.removeEventListener('click', onClick, true);
       gd.removeEventListener('mousemove', onMove);
-      if (gd.removeListener) gd.removeListener('plotly_afterplot', draw);
+      if (gd.removeListener) {
+        gd.removeListener('plotly_afterplot', draw);
+        gd.removeListener('plotly_selected', onSelected);
+      }
       const drag = gd.querySelector('.nsewdrag');
       if (drag) drag.style.cursor = '';
       const g = gd.querySelector('g.sps-data-link');
@@ -427,7 +563,9 @@ export default function (component) {
   };
 
   // The figure redraws in a new iframe for each new reading or setting, and
-  // may still be loading on this run: look for it until it is there.
+  // may still be loading on this run (a first load can take longer than any
+  // fixed wait), or be swapped for a new frame later: look for it quickly at
+  // first, then keep checking once a second while this link is mounted.
   const connect = (tries) => {
     clearTimeout(link.retry);
     const gd = findPlot();
@@ -435,21 +573,21 @@ export default function (component) {
       if (link.detach) link.detach();
       link.gd = gd;
       link.detach = attach(gd);
+      draw();
     }
-    if (link.gd && link.gd.isConnected) draw();
-    if ((!gd || !gd.isConnected) && tries > 0) {
-      link.retry = setTimeout(() => connect(tries - 1), 250);
-    }
+    const found = gd && gd.isConnected;
+    link.retry = setTimeout(() => connect(tries - 1), !found && tries > 0 ? 250 : 1000);
   };
   connect(80);
+  if (link.gd && link.gd.isConnected) draw();
 
   // A row a click in the figure picked is scrolled into view in the table.
-  if (data.scroll && data.selected !== null) {
+  if (data.scroll && data.selected && data.selected.length) {
     setTimeout(() => {
       const scroller = document.querySelector(
         `.st-key-${data.grid_key} .dvn-scroller`);
       if (!scroller) return;
-      const top = data.selected * data.row_px;
+      const top = data.selected[0] * data.row_px;
       const room = scroller.clientHeight - data.row_px;  // under the header
       if (top < scroller.scrollTop || top + data.row_px > scroller.scrollTop + room) {
         scroller.scrollTop = Math.max(0, top - room / 2);
@@ -516,8 +654,7 @@ def render_panel(
             if table == PANEL_FIXATIONS
             else aoi_table(words)
         )
-        selected = _selected_row(table, len(frame))
-        st.markdown(_detail(table, frame, selected))
+        st.markdown(_detail(table, frame, _selected_rows(table, len(frame))))
         if frame.empty:
             st.caption(
                 "This reading has no fixations."
@@ -529,15 +666,16 @@ def render_panel(
                 frame,
                 key=TABLE_KEYS[table],
                 on_select="rerun",
-                selection_mode="single-row",
+                selection_mode="multi-row",
                 hide_index=True,
                 width="stretch",
                 height=min(_ROW_PX * (len(frame) + 1) + 3, _MAX_TABLE_PX),
                 row_height=_ROW_PX,
                 column_config=_COLUMN_WIDTHS,
             )
-        rows = getattr(getattr(event, "selection", None), "rows", None) or []
-        selected = rows[0] if rows and rows[0] < len(frame) else None
+        selected = _valid_rows(
+            getattr(getattr(event, "selection", None), "rows", None), len(frame)
+        )
         if table == PANEL_AOIS and not spatial:
             st.caption("Word boxes are found in the figure only on screen axes.")
         if plot_id is None:
@@ -545,21 +683,80 @@ def render_panel(
                 st.caption(unlinked_note)
             st.session_state.pop(_SCROLL_KEY, None)
             return
-        _link_component()(
-            key=LINK_COMPONENT_KEY,
-            data={
-                "plot_id": plot_id,
-                "table": table,
-                "selected": selected,
-                "orders": [None if pd.isna(v) else int(v) for v in frame["#"]]
-                if table == PANEL_FIXATIONS
-                else [],
-                "boxes": aoi_boxes(words) if table == PANEL_AOIS else [],
-                "spatial": spatial,
-                "scroll": bool(st.session_state.pop(_SCROLL_KEY, False)),
-                "grid_key": GRID_CONTAINER_KEY,
-                "row_px": _ROW_PX,
-            },
-            on_pick_change=_on_pick,
-            height=0,
-        )
+        fixations_shown = table == PANEL_FIXATIONS
+        orders = _fixation_orders(frame) if fixations_shown else []
+        boxes = [] if fixations_shown else aoi_boxes(words)
+        _render_link(table, orders, boxes, figure, selected)
+
+
+def _fixation_orders(frame: pd.DataFrame) -> list[int | None]:
+    """The fixation table's ``#`` column, as the component reads it."""
+    return [None if pd.isna(v) else int(v) for v in frame["#"]]
+
+
+def _reading_orders(fixations: pd.DataFrame) -> list[int | None]:
+    """The fixation table's ``#`` column without building the table: each
+    fixation's ``order_in_trial``, in onset order."""
+    if fixations.empty or "order_in_trial" not in fixations.columns:
+        return []
+    ordered = fixations.sort_values("timestamp_ms", kind="stable")["order_in_trial"]
+    values = pd.to_numeric(ordered, errors="coerce")
+    return [None if pd.isna(v) else int(v) for v in values]
+
+
+def _render_link(
+    table: str,
+    orders: list[int | None],
+    boxes: list[list[float] | None],
+    figure: FigureLink,
+    selected: list[int],
+) -> None:
+    """The component that links ``table``'s rows to ``figure``'s graph div.
+
+    With the panel closed it draws nothing and ignores clicks; it only listens
+    for a box or lasso selection, which opens the panel on ``table`` with
+    those rows picked.
+    """
+    _link_component()(
+        key=LINK_COMPONENT_KEY,
+        data={
+            "plot_id": figure.plot_id,
+            "table": table,
+            "open": panel_table() is not None,
+            "selected": selected,
+            "orders": orders,
+            "boxes": boxes,
+            "spatial": figure.spatial,
+            "scroll": bool(st.session_state.pop(_SCROLL_KEY, False)),
+            "grid_key": GRID_CONTAINER_KEY,
+            "row_px": _ROW_PX,
+        },
+        on_pick_change=_on_pick,
+        height=0,
+    )
+
+
+def render_closed_link(
+    host: DeltaGenerator,
+    words: pd.DataFrame,
+    fixations: pd.DataFrame,
+    figure: FigureLink,
+    scope: tuple[object, ...],
+) -> None:
+    """With the panel closed, listen for a box or lasso selection in the figure.
+
+    The selection opens the panel on the table it last showed (Fixations
+    first, and on a figure without screen axes, where word boxes can't be
+    found).
+    """
+    if figure.plot_id is None or panel_table() is not None:
+        return
+    _forget_selection_on_new_reading(scope)
+    last = st.session_state.get(_LAST_TABLE_KEY)
+    table = PANEL_AOIS if last == PANEL_AOIS and figure.spatial else PANEL_FIXATIONS
+    if table == PANEL_FIXATIONS:
+        orders, boxes = _reading_orders(fixations), []
+    else:
+        orders, boxes = [], aoi_boxes(words)
+    with host:
+        _render_link(table, orders, boxes, figure, [])

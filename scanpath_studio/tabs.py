@@ -802,9 +802,9 @@ _NATIVE_ZOOM_BUTTONS = (
     "resetScale2d",
 )
 
-# Box and lasso select only dim the unselected points: the figure sits in its
-# own frame, so nothing in the app reads a selection back, and the buttons
-# would be tools that do nothing. Every true-scale figure drops them.
+# Box and lasso select pick rows in the data panel (`data_panel`), which links
+# only to the Scanpath view's static figure. On any other figure they would
+# just dim the unselected points, so those drop them.
 _SELECT_BUTTONS = ("select2d", "lasso2d")
 
 _ZOOM_MAX = 8.0
@@ -1030,10 +1030,16 @@ _TRUE_SCALE_TEMPLATE = """
 
   // Drag to pan once zoomed. Capture phase, because Plotly's drag layer sits on
   // top; the click is only swallowed once the pointer actually moves, so the
-  // modebar and hover still work.
+  // modebar and hover still work. While box or lasso select is the drag
+  // mode, the drag draws the shape instead.
   var panning = false, moved = false, sx = 0, sy = 0, sl = 0, st = 0;
+  function selecting() {
+    var gd = outer.querySelector(".js-plotly-plot");
+    var mode = gd && gd._fullLayout && gd._fullLayout.dragmode;
+    return mode === "select" || mode === "lasso";
+  }
   outer.addEventListener("mousedown", function(e) {
-    if (zoom <= 1.001 || e.button !== 0) { return; }
+    if (zoom <= 1.001 || e.button !== 0 || selecting()) { return; }
     panning = true; moved = false;
     sx = e.clientX; sy = e.clientY; sl = outer.scrollLeft; st = outer.scrollTop;
   }, true);
@@ -1312,6 +1318,7 @@ def _render_true_scale_chart(
     download_name: str | None = None,
     alt: str | None = None,
     fit_window: bool = False,
+    selectable: bool = False,
 ) -> None:
     """Display a spatial figure true-to-scale, fitted to the column width.
 
@@ -1360,7 +1367,11 @@ def _render_true_scale_chart(
     width, height, toolbar = replay_page_box(fig)
     _render_true_scale_plot(
         _true_scale_plot_html(
-            fig, key=key, download_name=download_name, zoomable=zoomable
+            fig,
+            key=key,
+            download_name=download_name,
+            zoomable=zoomable,
+            selectable=selectable,
         ),
         key=key,
         width=width,
@@ -1380,8 +1391,13 @@ def _true_scale_plot_html(
     download_name: str | None = None,
     zoomable: bool = True,
     figure_dict: dict[str, Any] | None = None,
+    selectable: bool = False,
 ) -> str:
     """The figure's own markup for `_render_true_scale_chart`: div, config, player.
+
+    ``selectable`` keeps the modebar's box and lasso select, for the figure
+    the data panel links to (`data_panel`), which turns a selection into
+    picked rows; every other figure drops them.
 
     Everything but plotly.js itself, which `_render_true_scale_plot` loads on
     every run — so this string is what a replay's cached view keeps.
@@ -1417,7 +1433,7 @@ def _true_scale_plot_html(
     if download_name:
         config["toImageButtonOptions"]["filename"] = download_name
     config["modeBarButtonsToRemove"] = [
-        *_SELECT_BUTTONS,
+        *(() if selectable else _SELECT_BUTTONS),
         *(_NATIVE_ZOOM_BUTTONS if zoomable else ()),
     ]
     return pio.to_html(
@@ -7722,9 +7738,7 @@ def _render_compare_mode(
         )
         cmp_disabled = not comparing
         if not compare_requested:
-            cmp_gate = (
-                f"{ICONS['warning']} Turn on **Compare trials** to change these."
-            )
+            cmp_gate = f"{ICONS['warning']} Turn on **Compare trials** to change these."
         elif not has_reading:
             cmp_gate = f"{ICONS['warning']} This trial has no fixations to compare."
         elif not comparing:
@@ -7956,6 +7970,7 @@ def _render_static_scanpath(reading: _StaticReading, view: _StaticView) -> go.Fi
                     displayed_fig,
                 ),
                 fit_window=True,
+                selectable=True,
             )
         if preview_positions:
             with right:
@@ -9949,6 +9964,22 @@ def render_single_trial_tab(
                 ),
             )
 
+    if data_panel_slot is None and mode is Mode.STATIC:
+        data_panel.render_closed_link(
+            plot_notes_slot,
+            trial_words,
+            plot_fixations,
+            data_panel.FigureLink(
+                plot_id=_true_scale_plot_id("single"), spatial=fields == ("x", "y")
+            ),
+            (
+                st.session_state.get("data_source_choice"),
+                selected_participant,
+                selected_trial,
+                selected_screen,
+                fix_range if windowed else None,
+            ),
+        )
     if data_panel_slot is not None:
         linkable = mode is Mode.STATIC
         data_panel.render_panel(

@@ -44,13 +44,21 @@ def test_the_app_embed_turns_it_off():
     assert _OFF.search(tabs._true_scale_plot_html(_fig(), key="t"))
 
 
-def test_the_app_embed_drops_select_and_lasso():
-    """Nothing reads a selection back from the framed figure, zoomable or not."""
+def _removed_buttons(markup: str) -> set[str]:
+    removed = re.search(r'"modeBarButtonsToRemove":\s*(\[[^\]]*\])', markup)
+    assert removed
+    return set(json.loads(removed.group(1)))
+
+
+def test_only_the_linked_figure_offers_select_and_lasso():
+    """Box and lasso pick data panel rows, which link only to the Scanpath
+    view's static figure; any other figure drops them, zoomable or not."""
+    select = {"select2d", "lasso2d"}
     for zoomable in (True, False):
         markup = tabs._true_scale_plot_html(_fig(), key="t", zoomable=zoomable)
-        removed = re.search(r'"modeBarButtonsToRemove":\s*(\[[^\]]*\])', markup)
-        assert removed
-        assert {"select2d", "lasso2d"} <= set(json.loads(removed.group(1)))
+        assert select <= _removed_buttons(markup)
+    linked = tabs._true_scale_plot_html(_fig(), key="single", selectable=True)
+    assert not select & _removed_buttons(linked)
 
 
 def test_the_html_downloads_turn_it_off():

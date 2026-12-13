@@ -175,6 +175,7 @@
 - The Scanpath A and B titles in the layer menus sit on their own line, so they are no longer cut off.
 - In Full mode, the Layers, Axes and Figure menus open with every setting already in place, instead of filling in a moment after they open.
 - A Words table whose word boxes are x and width no longer has its right_to_left column proposed as the boxes' left and right edges.
+- Sample data that isn't downloaded yet now opens in the normal Scanpath View, with the dataset picker and its download where the figure goes, and the first dataset opened after an empty start gets the same hover fields and defaults as a fresh session.
 
 ## Release v0.50.0
 

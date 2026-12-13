@@ -496,9 +496,9 @@ def sample_replay_outside_scanpath(
         rows = extract_trial(fixations, participant, trial)
         if rows.empty or (SCREEN_ID not in words and SCREEN_ID not in rows):
             return not rows.empty
-        from .tabs import _part_catalog_for_display
+        from .dataset_overview import part_catalog_for_display
 
-        catalog = _part_catalog_for_display(
+        catalog = part_catalog_for_display(
             extract_trial(words, participant, trial), rows
         )
         if catalog.empty:

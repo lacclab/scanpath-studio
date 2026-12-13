@@ -176,6 +176,7 @@ def test_package_import_spellings(source):
     [
         ("data", {"datasets"}),
         ("measures", {"preprocessing"}),
+        ("dataset_overview", {"controls", "tabs"}),
         ("dataset_registry", {"app", "controls", "tabs", "url_state", "wizard"}),
         ("metadata_editor", {"app", "tabs", "wizard"}),
         ("readings", {"trial_picker"}),
@@ -197,6 +198,7 @@ def test_module_dependencies_are_one_way(module, forbidden):
     [
         ("data", {"datasets"}),
         ("measures", {"preprocessing"}),
+        ("dataset_overview", {"controls", "tabs"}),
         ("dataset_registry", {"app", "controls", "tabs", "url_state", "wizard"}),
         ("metadata_editor", {"app", "tabs", "wizard"}),
         ("settings_kinds", {"tabs", "controls"}),
@@ -236,6 +238,7 @@ STREAMLIT_FREE = frozenset(
         "data_health",
         "dataset_credit",
         "dataset_identity",
+        "dataset_overview",
         "dataset_store",
         "dataset_table",
         "datasets",
@@ -532,7 +535,6 @@ PRIVATE_REFERENCES: dict[tuple[str, str], set[str]] = {
         "_wizard_setup_step",
     },
     ("tour", "constants"): {"_VIEW_CORPUS", "_VIEW_SCANPATH"},
-    ("tour", "tabs"): {"_part_catalog_for_display"},
     ("update_sample_data", "datasets"): {"_ONESTOP_PARTS", "_onestop_parts_as_screens"},
     ("url_state", "constants"): {"_VIEW_SCANPATH"},
     ("url_state", "plots"): {"_legend_is_moved"},

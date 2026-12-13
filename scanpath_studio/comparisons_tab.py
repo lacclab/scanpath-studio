@@ -70,12 +70,12 @@ from scanpath_studio.similarity import (
 )
 from scanpath_studio.tabs import (
     ChipReading,
-    _build_figure_settings,
     _figure_alt,
-    _match_gaze_samples,
-    _panel_figure,
-    _render_matches_chip_table,
-    _render_true_scale_chart,
+    build_figure_settings,
+    match_gaze_samples,
+    panel_figure,
+    render_matches_chip_table,
+    render_true_scale_chart,
 )
 from scanpath_studio.trial_picker import trial_id_shown
 from scanpath_studio.widget_model import ModelMenu, dataset_owner, edit_model
@@ -167,7 +167,7 @@ def _comparison_base_settings(
     viz_settings: dict[str, Any], screen: PanelScreen
 ) -> dict[str, Any]:
     """The rail's figure settings for a grid panel, without raw gaze."""
-    base_settings = _build_figure_settings(viz_settings, False)
+    base_settings = build_figure_settings(viz_settings, False)
     base_settings["raw_gaze"] = None
     base_settings["line_spacing"] = screen.line_spacing
     base_settings["scale_text_to_boxes"] = screen.scale_text_to_boxes
@@ -243,7 +243,7 @@ class _AlignmentPanels:
         if connectors is not None:
             kwargs["show_connectors"] = True
             kwargs["connector_y"] = tuple(pd.to_numeric(connectors, errors="coerce"))
-        return _panel_figure(
+        return panel_figure(
             self.words,
             fix,
             {
@@ -430,7 +430,7 @@ def render_alignment_comparison_tab(
         grid_cols = st.columns(n_cols)
         for cell, (label, method) in zip(grid_cols, shown[start : start + n_cols]):
             with cell:
-                _render_true_scale_chart(
+                render_true_scale_chart(
                     _alignment_panel_figure(panels, label, method),
                     key=f"align_{label.replace(' ', '_').replace('(', '').replace(')', '')}",
                     max_height=cell_h,
@@ -855,7 +855,7 @@ def _render_comparison_overlay(
     aspect = (
         0.6 if on_chart else options["canvas_height"] / (options["canvas_width"] or 1)
     )
-    _render_true_scale_chart(
+    render_true_scale_chart(
         # The overlay draws no raw gaze: its colours name readings.
         make_readings_overlay_figure(
             page.selected.words,
@@ -1314,7 +1314,7 @@ class _ComparisonPanels:
         x_field, y_field = (
             self.axes if chart_axes.drawable_fixations(self.axes, fix) else ("x", "y")
         )
-        fig = _panel_figure(words, fix, self.options((x_field, y_field)))
+        fig = panel_figure(words, fix, self.options((x_field, y_field)))
         if x_range is not None and (x_field, y_field) == self.axes:
             fig.update_xaxes(range=x_range, autorange=False)
         return fig
@@ -1415,7 +1415,7 @@ def _render_match_chips(page: _MatchPage, pool_raw_gaze: pd.DataFrame | None) ->
         return
     count_samples = "@gaze_sample_count" in chip_fields
     selected = page.selected
-    _render_matches_chip_table(
+    render_matches_chip_table(
         chip_fields,
         [
             (
@@ -1435,7 +1435,7 @@ def _render_match_chips(page: _MatchPage, pool_raw_gaze: pd.DataFrame | None) ->
                         page.candidates[name],
                         name[0],
                         gaze_samples=(
-                            _match_gaze_samples(pool_raw_gaze, page.candidates[name])
+                            match_gaze_samples(pool_raw_gaze, page.candidates[name])
                             if count_samples
                             else None
                         ),
@@ -1493,7 +1493,7 @@ def _render_match_grid(
                     st.caption(f"**{trial_label}**")
                 # Key on the absolute panel index (dict order is stable), so two
                 # labels differing only by spaces can't collide on the iframe key.
-                _render_true_scale_chart(
+                render_true_scale_chart(
                     panels.figure(
                         page.words[name], page.candidates[name], page_x_range
                     ),

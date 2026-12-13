@@ -51,7 +51,7 @@ figure option has a `code_snippet` emitter (`tests/test_render_every_option.py`)
 
 ## 3. Render-path invariants
 
-- Spatial plots stay on `tabs._render_true_scale_chart` (the cached replay on
+- Spatial plots stay on `tabs.render_true_scale_chart` (the cached replay on
   its two halves, `_true_scale_plot_html` + `_render_true_scale_plot`) — flag
   any new `st.plotly_chart` call on a spatial/scanpath figure.
 - New top-level traces in `make_scanpath_figure` with a non-fixation name are

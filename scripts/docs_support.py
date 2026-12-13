@@ -760,7 +760,7 @@ def option_views_reference(*, heading: str = "##") -> str:
 # Figures
 # ---------------------------------------------------------------------------
 
-#: The app's own figure config (`tabs._render_true_scale_chart`): Plotly's zoom
+#: The app's own figure config (`tabs.render_true_scale_chart`): Plotly's zoom
 #: re-lays-out the axes and leaves markers and text at their pixel sizes, which
 #: is exactly what the true-scale embed exists to avoid. No "Share chart…"
 #: upload to Plotly Cloud, as in the app (`figure_style.PLOTLY_CONFIG`).

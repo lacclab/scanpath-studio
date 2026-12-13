@@ -801,7 +801,7 @@ def test_canonical_defaults_supply_every_required_builder_argument():
 def _app_figure_defaults(words, fixations, monkeypatch):
     """The figure kwargs the app builds for a fresh session.
 
-    ``_seed_viz_state`` / ``_collect_viz_settings`` / ``_build_figure_settings``
+    ``_seed_viz_state`` / ``_collect_viz_settings`` / ``build_figure_settings``
     are pure, so the app's own defaults can be resolved headlessly with a plain
     dict standing in for ``st.session_state``."""
     monkeypatch.setattr(streamlit, "session_state", {})
@@ -810,8 +810,8 @@ def _app_figure_defaults(words, fixations, monkeypatch):
     streamlit.session_state["data_source_choice"] = constants.DEMO_CHOICE
     controls._seed_viz_state(fixations, words)
     viz = controls._collect_viz_settings(fixations, words)
-    settings = tabs._build_figure_settings(viz, viz["show_raw_gaze"])
-    # tabs.py passes these four outside _build_figure_settings: the axis fields
+    settings = tabs.build_figure_settings(viz, viz["show_raw_gaze"])
+    # tabs.py passes these four outside build_figure_settings: the axis fields
     # from viz_settings, and the text-sizing pair from the Experimental-setup
     # canvas controls (app.render_canvas_controls, which needs a widget
     # host — these are its `setdefault` values).
@@ -823,7 +823,7 @@ def _app_figure_defaults(words, fixations, monkeypatch):
 
 
 def test_the_rail_carries_every_figure_field_it_hands_on(sample, monkeypatch):
-    """`_build_figure_settings` draws the builders' default for a field the
+    """`build_figure_settings` draws the builders' default for a field the
     rail's settings lack, so the rail has to carry each of them."""
     words, fixations = sample
     monkeypatch.setattr(streamlit, "session_state", {})

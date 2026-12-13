@@ -357,8 +357,8 @@ from scanpath_studio.tabs import (
     EDITOR_NAME_FIELD_KEY,
     REMAP_SAVE_KEY,
     STIMULUS_JOIN_NOTICE_KEY,
-    _build_figure_settings,
     _render_column_mapping_section,
+    build_figure_settings,
     commit_builtin_setup,
     data_scope_text,
     dataset_editor_is_dirty,
@@ -10314,7 +10314,7 @@ def _render_share_settings_file(view: _ViewInputs) -> None:
         else pd.DataFrame()
     )
     trial_raw_gaze = screen_rows(trial_raw_gaze, screen)
-    figure_settings = _build_figure_settings(live, not trial_raw_gaze.empty)
+    figure_settings = build_figure_settings(live, not trial_raw_gaze.empty)
     figure_settings["raw_gaze"] = trial_raw_gaze if not trial_raw_gaze.empty else None
     figure_settings["line_spacing"] = view.line_spacing
     figure_settings["scale_text_to_boxes"] = view.scale_text_to_boxes

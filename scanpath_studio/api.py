@@ -294,10 +294,10 @@ TablesLike = TableLike | list["TableLike"]
 # numbers off (controls._VIZ_WIDGET_DEFAULTS), so a bare `plot_scanpath` /
 # `render` draws the figure the app opens on. Turn a layer on with its keyword
 # (`show_heatmap=True`). `heatmap_metric="counts"` is translated to the
-# figure-level `None` in _figure_kwargs, like tabs._build_figure_settings.
+# figure-level `None` in _figure_kwargs, like tabs.build_figure_settings.
 #
 # Every option tracks the app's own default (controls._VIZ_WIDGET_DEFAULTS →
-# controls._collect_viz_settings → tabs._build_figure_settings), so the same
+# controls._collect_viz_settings → tabs.build_figure_settings), so the same
 # call renders the same picture headless as on screen. `figure_options()`
 # prints the merged result.
 _FIGURE_CONTEXT_FIELDS = frozenset(

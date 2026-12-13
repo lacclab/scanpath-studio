@@ -70,7 +70,7 @@ class TestTheOptionIsAFigureOption:
         server may read; a builder resolving `image_path` for it would read an
         uploaded dataset's path on a shared deployment."""
         viz = collections.defaultdict(lambda: None, show_stimulus_image=True)
-        assert not tabs._build_figure_settings(viz, False).get("show_stimulus_image")
+        assert not tabs.build_figure_settings(viz, False).get("show_stimulus_image")
 
 
 class TestPlotScanpath:

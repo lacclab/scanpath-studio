@@ -138,7 +138,7 @@ def _rerun(at: AppTest) -> AppTest:
 
 def _app_settings(viz: dict) -> plots.FigureSettings:
     """The render contract the Scanpath view builds from the rail's dict."""
-    values = tabs._build_figure_settings(viz, False)
+    values = tabs.build_figure_settings(viz, False)
     values.update(x_field=viz["x_field"], y_field=viz["y_field"])
     return plots.FigureSettings.from_mapping(
         values,
@@ -461,7 +461,7 @@ class TestTheSavedConfig:
             canvas_height=CANVAS[1],
             x_field="x",
             y_field="y",
-            figure_settings=tabs._build_figure_settings(viz, False),
+            figure_settings=tabs.build_figure_settings(viz, False),
             viz_settings=viz,
             base_font_size=16,
             trial_raw_gaze=pd.DataFrame(),

@@ -90,7 +90,7 @@ def _rerun(at: AppTest) -> AppTest:
 
 def _settings(viz: dict, **overrides) -> plots.FigureSettings:
     return plots.FigureSettings.from_mapping(
-        tabs._build_figure_settings(viz, False),
+        tabs.build_figure_settings(viz, False),
         canvas_width=800,
         canvas_height=600,
         base_font_size=16,

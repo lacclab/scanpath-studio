@@ -783,7 +783,7 @@ def _plain_title(title: str | None) -> str:
 # true to scale the moment you zoom. These modebar buttons are therefore
 # removed and `dragmode` is switched off (in the template below), and
 # magnification is done by scaling the whole rendered block instead, exactly
-# like the fit-to-column transform `_render_true_scale_chart` applies.
+# like the fit-to-column transform `render_true_scale_chart` applies.
 _NATIVE_ZOOM_BUTTONS = (
     "zoom2d",
     "pan2d",
@@ -1299,11 +1299,11 @@ _PNG_EXPORT_SCALE = 3
 
 
 def _true_scale_plot_id(key: str) -> str:
-    """The Plotly graph div's id inside a `_render_true_scale_chart` iframe."""
+    """The Plotly graph div's id inside a `render_true_scale_chart` iframe."""
     return f"truescale-{key}"
 
 
-def _render_true_scale_chart(
+def render_true_scale_chart(
     fig,
     *,
     key: str,
@@ -1383,7 +1383,7 @@ def _true_scale_plot_html(
     zoomable: bool = True,
     figure_dict: dict[str, Any] | None = None,
 ) -> str:
-    """The figure's own markup for `_render_true_scale_chart`: div, config, player.
+    """The figure's own markup for `render_true_scale_chart`: div, config, player.
 
     The figure the data panel links to (key `DATA_PANEL_PLOT_KEY`) keeps the
     modebar's box and lasso select, which `data_panel` turns into picked rows;
@@ -1571,7 +1571,7 @@ export default function (component) {
   button.textContent = data.label;
   note.textContent = '';
 
-  // `_render_true_scale_chart` draws the figure in a same-origin srcdoc
+  // `render_true_scale_chart` draws the figure in a same-origin srcdoc
   // iframe whose graph div has a known id, next to that iframe's own Plotly.
   const findPlot = () => {
     for (const frame of document.querySelectorAll('iframe')) {
@@ -1759,7 +1759,7 @@ def _render_save_plot_button(
     """Download the currently displayed figure in one click.
 
     PNG and SVG are saved by the browser from the plot already on screen
-    (``plot_key`` names its `_render_true_scale_chart`), the way the modebar's
+    (``plot_key`` names its `render_true_scale_chart`), the way the modebar's
     camera saves one — instantly, and with no Chrome needed on the server. The
     image is the reader's browser's own drawing of the figure, so it is what they
     see; it can differ from Kaleido's (the API, the CLI and the bundles) wherever
@@ -2330,7 +2330,7 @@ _VIZ_FIELDS = (
 _VIZ_DEFAULTS = FigureSettings.defaults(_VIZ_FIELDS)
 
 
-def _build_figure_settings(
+def build_figure_settings(
     viz_settings: dict[str, Any], effective_show_raw_gaze: bool
 ) -> dict[str, Any]:
     """The figure keywords for the rail's ``viz_settings``."""
@@ -2481,7 +2481,7 @@ def _amend_snippet_settings(settings) -> None:
     """Correct the published snippet's settings to the ones the figure used.
 
     `_publish_snippet_state` runs above the three render branches and carries
-    `_build_figure_settings`'s dict, but each branch then layers its own
+    `build_figure_settings`'s dict, but each branch then layers its own
     `with_overrides(...)` on top — the comparison's per-scanpath `style_a` /
     `style_b` / `show_legend` / `trial_labels`, the animation's frame budget —
     and *those* are what the figure is actually built from. `figure_kwargs`
@@ -2792,7 +2792,7 @@ def _cached_panel_figure(
         return make_scanpath_figure(_words, _fixations, **_options)
 
 
-def _panel_figure(
+def panel_figure(
     words: pd.DataFrame, fixations: pd.DataFrame, options: dict[str, Any]
 ) -> go.Figure:
     """A grid panel's static figure, keyed on its frames and every option."""
@@ -5990,7 +5990,7 @@ def _apply_title_caption(
     the same two keys rather than keeping its own copy.
 
     Reads straight from `viz_settings` (`.get()`, tolerant of a minimal dict)
-    rather than `_build_figure_settings`'s translated figure keywords — the
+    rather than `build_figure_settings`'s translated figure keywords — the
     `{settings}` placeholder only needs a handful of them, and the
     animation/comparison call sites don't otherwise need a full figure-builder
     settings dict at all."""
@@ -6764,7 +6764,7 @@ def _render_export_panel(
             canvas_height,
             viz_settings.get("x_field", "x"),
             viz_settings.get("y_field", "y"),
-            _build_figure_settings(
+            build_figure_settings(
                 viz_settings, bool(viz_settings.get("show_raw_gaze"))
             ),
             viz_settings,
@@ -6827,7 +6827,7 @@ def _render_export_panel(
     # The batch draws raw gaze when the rail does — forced off, a
     # raw-gaze-only dataset would export blank figures. Each trial's own
     # samples are handed to its figure inside `bulk_export`.
-    bulk_settings = _build_figure_settings(
+    bulk_settings = build_figure_settings(
         viz_settings, bool(viz_settings.get("show_raw_gaze"))
     )
     bulk_settings["line_spacing"] = line_spacing
@@ -7300,7 +7300,7 @@ def _render_compare_chip_table(fields, *, a: ChipReading, b: ChipReading) -> Non
     )
 
 
-def _render_matches_chip_table(
+def render_matches_chip_table(
     fields,
     rows: list[tuple[str, ChipReading]],
     colors: list[str] | None = None,
@@ -7324,7 +7324,7 @@ def _render_matches_chip_table(
         )
 
 
-def _match_gaze_samples(raw_gaze: pd.DataFrame | None, fix: pd.DataFrame):
+def match_gaze_samples(raw_gaze: pd.DataFrame | None, fix: pd.DataFrame):
     """How many samples a Comparisons match has, on the screen it is drawn on
     — its gaze-sample chip, cached like Compare's B."""
     if raw_gaze is None or raw_gaze.empty or fix.empty:
@@ -7985,7 +7985,7 @@ def _render_static_scanpath(reading: _StaticReading, view: _StaticView) -> go.Fi
         with left:
             if preview_positions:
                 st.caption("Illustration · figure selected for export")
-            _render_true_scale_chart(
+            render_true_scale_chart(
                 displayed_fig,
                 key=DATA_PANEL_PLOT_KEY,
                 download_name=f"scanpath_{_safe_filename(view.save_slug)}",
@@ -8122,7 +8122,7 @@ def _render_unsnapped_preview(
         height=displayed_fig.layout.height,
     )
     st.caption("Trial coordinates before snapping")
-    _render_true_scale_chart(
+    render_true_scale_chart(
         preview,
         key="unsnapped_preview",
         fit_window=True,
@@ -9878,7 +9878,7 @@ def render_single_trial_tab(
         if animate
         else chart_axes.raw_axes_available(fields, trial_raw_gaze)
     )
-    figure_settings = _build_figure_settings(viz_settings, effective_show_raw_gaze)
+    figure_settings = build_figure_settings(viz_settings, effective_show_raw_gaze)
     figure_raw_gaze = trial_raw_gaze if trial_has_raw_gaze else None
     figure_settings.update(
         stimulus_image_settings(
@@ -10256,7 +10256,7 @@ def render_single_trial_tab(
         )
 
     displayed_fig = None
-    # Which `_render_true_scale_chart` drew it — the Export subtab's PNG
+    # Which `render_true_scale_chart` drew it — the Export subtab's PNG
     # and SVG are saved from that plot in the browser.
     displayed_plot_key = "single"
     save_slug = f"{selected_participant}__{selected_trial}"
@@ -11537,7 +11537,7 @@ def _render_comparison_figure(
             "text_id": compare_text_id,
         },
     )
-    _render_true_scale_chart(
+    render_true_scale_chart(
         fig_compare, key="compare", download_name=download_name, fit_window=True
     )
     # Only where the figure is misleading (see the note's docstring): a split
@@ -14344,7 +14344,7 @@ def _render_text_stimulus(t: _TextScope) -> None:
         return
     # Cached as a grid panel is, keyed on the tinted words and every option,
     # so a rerun that changes neither reuses the figure.
-    fig = _panel_figure(
+    fig = panel_figure(
         agg_words,
         pd.DataFrame(),
         dict(
@@ -14401,7 +14401,7 @@ def _render_text_stimulus(t: _TextScope) -> None:
         st.caption(
             f"Stimulus layout from {md_literal(str(chosen[0]))} / {md_literal(str(chosen[1]))}."
         )
-    _render_true_scale_chart(fig, key="ptext_stimulus")
+    render_true_scale_chart(fig, key="ptext_stimulus")
     from . import publication_ui
 
     publication_ui.render(

@@ -617,14 +617,14 @@ def test_the_grid_follows_the_rail_axes_with_one_x_range_per_page(monkeypatch):
         return real_make(words, fix, **kwargs)
 
     shown = []
-    real_render = comparisons_tab._render_true_scale_chart
+    real_render = comparisons_tab.render_true_scale_chart
 
     def recording_render(fig, **kwargs):
         shown.append(fig.layout.xaxis.range)
         return real_render(fig, **kwargs)
 
     monkeypatch.setattr(tabs, "make_scanpath_figure", recording_make)
-    monkeypatch.setattr(comparisons_tab, "_render_true_scale_chart", recording_render)
+    monkeypatch.setattr(comparisons_tab, "render_true_scale_chart", recording_render)
     at = AppTest.from_function(_chart_comparisons_app).run(timeout=60)
     assert not at.exception, at.exception
     assert built and set(built) == {("order_in_trial", "word_id")}
@@ -712,13 +712,13 @@ def test_a_reading_chart_grid_needs_no_word_boxes(monkeypatch, on_chart):
     from scanpath_studio import comparisons_tab
 
     shown = []
-    real_render = comparisons_tab._render_true_scale_chart
+    real_render = comparisons_tab.render_true_scale_chart
 
     def recording_render(fig, **kwargs):
         shown.append(sum(len(t.x) for t in fig.data if t.mode == "markers"))
         return real_render(fig, **kwargs)
 
-    monkeypatch.setattr(comparisons_tab, "_render_true_scale_chart", recording_render)
+    monkeypatch.setattr(comparisons_tab, "render_true_scale_chart", recording_render)
     at = AppTest.from_function(
         _wordless_comparisons_app,
         kwargs={"axes": ("order_in_trial", "word_id") if on_chart else ("x", "y")},
@@ -738,7 +738,7 @@ def _recorded_panels(monkeypatch):
 
     built, ranges = [], []
     real_make = tabs.make_scanpath_figure
-    real_render = comparisons_tab._render_true_scale_chart
+    real_render = comparisons_tab.render_true_scale_chart
 
     def recording_make(words, fix, **kwargs):
         built.append((kwargs["x_field"], kwargs["y_field"]))
@@ -749,7 +749,7 @@ def _recorded_panels(monkeypatch):
         return real_render(fig, **kwargs)
 
     monkeypatch.setattr(tabs, "make_scanpath_figure", recording_make)
-    monkeypatch.setattr(comparisons_tab, "_render_true_scale_chart", recording_render)
+    monkeypatch.setattr(comparisons_tab, "render_true_scale_chart", recording_render)
     return built, ranges
 
 
@@ -849,13 +849,13 @@ def _figures_shown(monkeypatch) -> list:
     from scanpath_studio import comparisons_tab
 
     shown = []
-    real_render = comparisons_tab._render_true_scale_chart
+    real_render = comparisons_tab.render_true_scale_chart
 
     def recording_render(fig, **kwargs):
         shown.append((kwargs["key"], fig))
         return real_render(fig, **kwargs)
 
-    monkeypatch.setattr(comparisons_tab, "_render_true_scale_chart", recording_render)
+    monkeypatch.setattr(comparisons_tab, "render_true_scale_chart", recording_render)
     return shown
 
 

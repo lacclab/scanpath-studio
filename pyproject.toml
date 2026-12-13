@@ -255,7 +255,7 @@ ignore = [
 # Each message names what to call instead. A site that has a reason to make the
 # call anyway says so beside a `# noqa: TID251`.
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
-"streamlit.plotly_chart".msg = "A spatial figure goes through `tabs._render_true_scale_chart`, which keeps its px-sized word labels to scale; a chart without screen coordinates may use this with `# noqa: TID251`."
+"streamlit.plotly_chart".msg = "A spatial figure goes through `tabs.render_true_scale_chart`, which keeps its px-sized word labels to scale; a chart without screen coordinates may use this with `# noqa: TID251`."
 "streamlit.spinner".msg = "A slow step gets a `loading.card` (with `progress.report` from its loop), or `loading.spinner`, which stays quiet under a card."
 "datetime.datetime.utcnow".msg = "Deprecated: `datetime.datetime.now(datetime.UTC)`."
 "datetime.datetime.utcfromtimestamp".msg = "Deprecated: `datetime.datetime.fromtimestamp(ts, datetime.UTC)`."

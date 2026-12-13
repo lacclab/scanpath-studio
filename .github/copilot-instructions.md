@@ -27,7 +27,7 @@ Read them before changing code. The rules most worth repeating:
   every surface*).
 - **Never rename the `global_*` / `single_*` / `filter_*` widget keys** — deep
   links and saved configs depend on them — and keep the spatial plot on
-  `tabs._render_true_scale_chart`, never `st.plotly_chart`.
+  `tabs.render_true_scale_chart`, never `st.plotly_chart`.
 - **Cite the issue's `#N`** in the commit subject, and add a changelog
   fragment, `changelog.d/<issue>.<group>.md` — or `<slug>.<group>.md` with no
   issue, which the release resolves to the PR (never an edit to

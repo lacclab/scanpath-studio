@@ -120,7 +120,7 @@ def _rerun(at: AppTest) -> AppTest:
 
 def _settings(viz: dict) -> plots.FigureSettings:
     return plots.FigureSettings.from_mapping(
-        tabs._build_figure_settings(viz, False),
+        tabs.build_figure_settings(viz, False),
         canvas_width=CANVAS[0],
         canvas_height=CANVAS[1],
         base_font_size=16,
@@ -170,7 +170,7 @@ def _config(viz: dict) -> dict:
         canvas_height=CANVAS[1],
         x_field="x",
         y_field="y",
-        figure_settings=tabs._build_figure_settings(viz, False),
+        figure_settings=tabs.build_figure_settings(viz, False),
         viz_settings=viz,
         base_font_size=16,
         trial_raw_gaze=pd.DataFrame(),

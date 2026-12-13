@@ -30,7 +30,7 @@ paths:
 
 # Figures
 
-- **Spatial plots go through `tabs._render_true_scale_chart`, never
+- **Spatial plots go through `tabs.render_true_scale_chart`, never
   `st.plotly_chart`**, which pins the width to the column but keeps the layout
   height and so mis-scales the px-sized word labels. The embed draws the
   figure's HTML at its exact pixel size and CSS-scales it. plotly.js comes from

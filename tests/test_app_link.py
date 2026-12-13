@@ -59,7 +59,7 @@ def _rail_figure(query: dict, monkeypatch) -> tuple[dict, dict, dict]:
     url_state._apply_url_preset()
     viz = controls._collect_viz_settings(fixations[mask], words)
     figure = tabs._snippet_settings_at_api_defaults(
-        tabs._build_figure_settings(viz, viz["show_raw_gaze"])
+        tabs.build_figure_settings(viz, viz["show_raw_gaze"])
     )
     return figure, viz, state
 

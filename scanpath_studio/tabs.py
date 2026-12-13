@@ -8680,11 +8680,11 @@ def render_scanpath_view_without_data(
 
     Nothing here reads a dataset. The rail is drawn from the canonical empty
     tables, so its presets and palette work and carry over to the first
-    dataset opened; the trial picker, its steps, sort and filters, and the
-    transport bar are drawn disabled; the subtab bar is the mode's own, each
-    subtab saying what it needs. What shows a reading is left out: the
-    trial's chips and the screen navigator. The figure's text defaults are
-    the caller's to seed (`app` pins them).
+    dataset opened; the trial picker, the screen navigator, their steps, the
+    sort and filters, and the transport bar are drawn disabled; the subtab bar
+    is the mode's own, each subtab saying what it needs. What shows a reading
+    is left out: the trial's chips. The figure's text defaults are the
+    caller's to seed (`app` pins them).
     """
     fixations, words = empty_fixations_frame(), empty_words_frame()
     # Seeded before any control draws, as the run with a dataset seeds them
@@ -8701,6 +8701,7 @@ def render_scanpath_view_without_data(
                 "single",
                 leading_renderer=data_source_renderer,
                 filter_renderer=_render_idle_trial_filters,
+                screen_renderer=_render_idle_screen_navigator,
             )
         if st.session_state.setdefault(SINGLE_ANIMATE, False):
             _render_idle_transport(st.container(key="no_dataset_transport"))
@@ -8754,6 +8755,41 @@ def render_scanpath_view_without_data(
             mode=Mode.from_flags(animate=False, compare=False),
         )
     rail_slots["view_tiles"](comparing=False)
+
+
+def _render_idle_screen_navigator(host: DeltaGenerator) -> None:
+    """The trial row's screen cell with no dataset open: the Screen dropdown
+    and its ◀ ▶, disabled, in the cell and containers `_render_screen_navigator`
+    draws, so the row keeps the layout of a trial with screens. Its keys are
+    its own: nothing here writes the screen a link reads (``single_screen_id``)."""
+    cell = host.container(key="no_dataset_screen_picker").container(
+        key="single_no_dataset_screen_cell",
+        horizontal=True,
+        vertical_alignment="bottom",
+        gap="small",
+    )
+    cell.container(key="single_no_dataset_screen_id").selectbox(
+        f"**{_screen_label('single')}**",
+        [],
+        index=None,
+        placeholder="–",
+        key="single_no_dataset_screen",
+        disabled=True,
+        help="Open a dataset to pick a screen of a trial with several.",
+    )
+    trail = cell.container(
+        key="railbtn_single_no_dataset_screen_trail", width="content"
+    )
+    for glyph, name, step in (
+        ("◀", "Previous screen", "previous"),
+        ("▶", "Next screen", "next"),
+    ):
+        trail.button(
+            f"{glyph} {spoken(name)}",
+            wrap=True,
+            key=f"single_no_dataset_screen_{step}",
+            disabled=True,
+        )
 
 
 def _render_idle_trial_filters(host: DeltaGenerator) -> None:

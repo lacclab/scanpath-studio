@@ -9349,6 +9349,106 @@ def _publish_share_compared(
         share_selection.pop("compare_extras", None)
 
 
+class _SnippetCompareView(NamedTuple):
+    """How the view draws B, for the snippet's `CompareTarget`."""
+
+    screen_b: str | None
+    layout: str
+    stimulus: str
+    chart_comparison: bool
+    raw_gaze_b: pd.DataFrame
+    #: Whether A's own dataset has raw gaze to load.
+    primary_raw_gaze: bool
+    data_source: SecondaryDataset | None
+
+
+def _snippet_compare_target(
+    compare_meta: dict[str, Any],
+    extra_metas: list[dict[str, Any]],
+    viz_settings: dict[str, Any],
+    view: _SnippetCompareView,
+) -> CompareTarget:
+    """B, then C and D, as the reproduction snippet names them."""
+    return CompareTarget(
+        # The real ids, never the namespaced ones — a snippet names readers
+        # the way their own corpus does, as `_publish_share_compared` does.
+        participant=str(compare_meta["raw_participant"]),
+        trial=str(compare_meta["trial"]),
+        # B's own screen, from its own navigator (`screen_b=`).
+        screen=view.screen_b,
+        # C and D of A's own dataset; the snippet names no
+        # other dataset's reading after B.
+        extras=tuple(
+            (
+                str(meta["raw_participant"]),
+                str(meta["trial"]),
+                meta.get("screen_id"),
+            )
+            for meta in extra_metas
+            if not meta.get("dataset")
+        ),
+        # Their own styles and windows, aligned with `extras`.
+        extra_styles=tuple(
+            _extra_style(viz_settings.get("compare_styles_extra"), meta)
+            for meta in extra_metas
+            if not meta.get("dataset")
+        ),
+        extra_windows=tuple(
+            meta.get("fix_window") for meta in extra_metas if not meta.get("dataset")
+        ),
+        # The rest, which the snippet's notes name as left out.
+        omitted_extras=tuple(
+            (str(meta["letter"]), _dataset_label(meta["dataset"]))
+            for meta in extra_metas
+            if meta.get("dataset")
+        ),
+        palette=str(st.session_state.get("global_palette") or DEFAULT_PALETTE)
+        if extra_metas
+        else None,
+        layout=view.layout,
+        # Only a screen overlay draws word boxes to choose between.
+        compare_stimulus=view.stimulus
+        if view.layout == "overlay" and not view.chart_comparison
+        else "both",
+        dataset=_dataset_label(compare_meta["dataset"])
+        if compare_meta.get("dataset")
+        else "",
+        # B's own screen, which a second dataset's snippet
+        # states (`setup_b=` / `--compare-canvas`).
+        canvas=(
+            tuple(compare_meta["setup"].canvas)
+            if compare_meta.get("dataset") and compare_meta.get("setup") is not None
+            else None
+        ),
+        # A second dataset's samples have no path the app can
+        # name, so the snippet loads a placeholder for them.
+        raw_gaze=(
+            () if compare_meta.get("dataset") and not view.raw_gaze_b.empty else None
+        ),
+        primary_raw_gaze=view.primary_raw_gaze,
+        samples_only=bool(
+            view.data_source is not None
+            and view.data_source.fixations.empty
+            and view.data_source.words.empty
+        ),
+        # A B of A's dataset only its samples have is found in them.
+        found_in_samples=bool(
+            not compare_meta.get("dataset")
+            and compare_meta["words"].empty
+            and compare_meta["fixations"].empty
+            and not compare_meta["raw_gaze"].empty
+        ),
+        # An uploaded B's column mapping, so the recipe reads B's
+        # files as the app did, and what its add did that the
+        # recipe cannot repeat.
+        **(
+            _second_dataset_load(compare_meta["dataset"])
+            if compare_meta.get("dataset")
+            else {}
+        ),
+    )
+
+
 def render_single_trial_tab(
     words_filtered: pd.DataFrame,
     fixations_filtered: pd.DataFrame,
@@ -10230,88 +10330,18 @@ def render_single_trial_tab(
         fix_index_range_b=snippet_window_b,
         own_pages={"": trial_image} if trial_image is not None else None,
         compare=(
-            CompareTarget(
-                # The real ids, never the namespaced ones — a snippet
-                # names readers the way their own corpus does, exactly as the
-                # Share link does two blocks above.
-                participant=str(compare_meta["raw_participant"]),
-                trial=str(compare_meta["trial"]),
-                # B's own screen, from its own navigator (`screen_b=`).
-                screen=selected_compare_screen,
-                # C and D of A's own dataset; the snippet names no
-                # other dataset's reading after B.
-                extras=tuple(
-                    (
-                        str(meta["raw_participant"]),
-                        str(meta["trial"]),
-                        meta.get("screen_id"),
-                    )
-                    for meta in extra_metas
-                    if not meta.get("dataset")
-                ),
-                # Their own styles and windows, aligned with `extras`.
-                extra_styles=tuple(
-                    _extra_style(viz_settings.get("compare_styles_extra"), meta)
-                    for meta in extra_metas
-                    if not meta.get("dataset")
-                ),
-                extra_windows=tuple(
-                    meta.get("fix_window")
-                    for meta in extra_metas
-                    if not meta.get("dataset")
-                ),
-                # The rest, which the snippet's notes name as left out.
-                omitted_extras=tuple(
-                    (str(meta["letter"]), _dataset_label(meta["dataset"]))
-                    for meta in extra_metas
-                    if meta.get("dataset")
-                ),
-                palette=str(st.session_state.get("global_palette") or DEFAULT_PALETTE)
-                if extra_metas
-                else None,
-                layout=str(compare_layout),
-                # Only a screen overlay draws word boxes to choose between.
-                compare_stimulus=str(compare_stimulus)
-                if compare_layout == "overlay" and not chart_comparison
-                else "both",
-                dataset=_dataset_label(compare_meta["dataset"])
-                if compare_meta.get("dataset")
-                else "",
-                # B's own screen, which a second dataset's snippet
-                # states (`setup_b=` / `--compare-canvas`).
-                canvas=(
-                    tuple(compare_meta["setup"].canvas)
-                    if compare_meta.get("dataset")
-                    and compare_meta.get("setup") is not None
-                    else None
-                ),
-                # A second dataset's samples have no path the app can
-                # name, so the snippet loads a placeholder for them.
-                raw_gaze=(
-                    ()
-                    if compare_meta.get("dataset") and not compare_raw_gaze.empty
-                    else None
-                ),
-                primary_raw_gaze=has_raw_gaze,
-                samples_only=bool(
-                    data_source is not None
-                    and data_source.fixations.empty
-                    and data_source.words.empty
-                ),
-                # A B of A's dataset only its samples have is found in them.
-                found_in_samples=bool(
-                    not compare_meta.get("dataset")
-                    and compare_meta["words"].empty
-                    and compare_meta["fixations"].empty
-                    and not compare_meta["raw_gaze"].empty
-                ),
-                # An uploaded B's column mapping, so the recipe reads B's
-                # files as the app did, and what its add did that the
-                # recipe cannot repeat.
-                **(
-                    _second_dataset_load(compare_meta["dataset"])
-                    if compare_meta.get("dataset")
-                    else {}
+            _snippet_compare_target(
+                compare_meta,
+                extra_metas,
+                viz_settings,
+                _SnippetCompareView(
+                    screen_b=selected_compare_screen,
+                    layout=compare_layout,
+                    stimulus=compare_stimulus,
+                    chart_comparison=chart_comparison,
+                    raw_gaze_b=compare_raw_gaze,
+                    primary_raw_gaze=has_raw_gaze,
+                    data_source=data_source,
                 ),
             )
             # An animation names B only when it co-animates B. Where it falls

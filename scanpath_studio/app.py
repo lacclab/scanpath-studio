@@ -362,6 +362,7 @@ from scanpath_studio.tabs import (
     data_scope_text,
     dataset_editor_is_dirty,
     discard_editor_widgets,
+    forget_empty_view_defaults,
     forget_kept_reads,
     pool_filter_frames,
     render_analysis_pool_bar,
@@ -3410,6 +3411,19 @@ def load_words_and_fixations(
     if isinstance(source, data_source.Demo) and sample_store.sample_folder() is None:
         _offer_sample_data()
     return source.load()
+
+
+def _sample_data_missing(data_choice: str) -> bool:
+    """Whether ``data_choice`` is the sample data and its files aren't on this
+    computer yet."""
+    return data_choice == DEMO_CHOICE and sample_store.sample_folder() is None
+
+
+def _render_sample_download_panel(host: DeltaGenerator) -> None:
+    """The sample data's download (`_render_dataset_unavailable`), in ``host``:
+    the frame where the figure or the charts would stand."""
+    with host:
+        _render_dataset_unavailable()
 
 
 def _download_sample_data(_root: str) -> None:
@@ -9875,12 +9889,15 @@ def _render_without_dataset(
     current: DeltaGenerator | None,
     library: DeltaGenerator | None,
     library_open: bool,
+    panel: Callable[[DeltaGenerator], None] = render_open_recordings,
 ) -> None:
-    """The page while no dataset is open (`NO_DATASET_CHOICE`).
+    """The page while no dataset is open (`NO_DATASET_CHOICE`), or while the
+    sample data is selected but not downloaded yet.
 
     The Scanpath and Corpus Analysis views keep their page in ``view`` — the
     dataset picker, and on Scanpath the trial row and the Plot controls rail —
-    with **Open your recordings** where the figure or the charts stand;
+    with ``panel`` (**Open your recordings**, or the sample data's download)
+    where the figure or the charts stand;
     Data Management's ``current`` says no dataset is open, and its ``library``
     lists every dataset to open. An editor left open has nothing to edit, so
     it closes.
@@ -9890,7 +9907,7 @@ def _render_without_dataset(
     if view is not None:
         with view:
             if corpus:
-                _render_corpus_view_without_data()
+                _render_corpus_view_without_data(panel)
             else:
                 # The rail's presets and palette compare these, which a
                 # dataset's canvas seeds (`seed_canvas_state`) once one opens.
@@ -9898,7 +9915,7 @@ def _render_without_dataset(
                     _pin(key, default)
                 render_scanpath_view_without_data(
                     data_source_renderer=render_data_source_picker,
-                    figure_renderer=render_open_recordings,
+                    figure_renderer=panel,
                 )
     if current is not None:
         render_no_dataset_note(current)
@@ -10094,16 +10111,19 @@ class _ViewInputs:
     on_reading_selected: Callable[[bool], None]
 
 
-def _render_corpus_view_without_data() -> None:
+def _render_corpus_view_without_data(
+    panel: Callable[[DeltaGenerator], None] = render_open_recordings,
+) -> None:
     """Corpus Analysis while no dataset is open: its dataset row, with
-    **Open your recordings** where the charts stand. The pool bar, the
-    measure picker and the chart tabs all read a dataset, so they wait for
+    ``panel`` (**Open your recordings**, or the sample data's download) where
+    the charts stand. The pool bar,
+    the measure picker and the chart tabs all read a dataset, so they wait for
     one."""
     dataset_row = st.container(
         horizontal=True, vertical_alignment="bottom", gap="small"
     )
     render_data_source_picker(host=dataset_row.container(width=400))
-    render_open_recordings(
+    panel(
         st.container(
             key="no_dataset_charts",
             border=True,
@@ -10983,8 +11003,13 @@ def _run_app() -> None:
                 width="stretch",
             )
             _public_dataset_button("data_open_public_dataset_btn")
-    if data_choice == NO_DATASET_CHOICE:
-        # The view with no dataset in it; the run ends here.
+    sample_missing = _sample_data_missing(data_choice) and not data_view
+    if data_choice == NO_DATASET_CHOICE or sample_missing:
+        # The view with no dataset in it; the run ends here. The sample data
+        # not downloaded yet is the same page, with its download panel where
+        # Open your recordings stands.
+        if sample_missing:
+            _offer_sample_data()
         _render_without_dataset(
             None if data_view else view_area,
             corpus=active_view == _VIEW_CORPUS,
@@ -10993,6 +11018,9 @@ def _run_app() -> None:
             else None,
             library=dataset_table_slot if workspace_open else None,
             library_open=workspace_open and _tab_open(library_page),
+            panel=_render_sample_download_panel
+            if sample_missing
+            else render_open_recordings,
         )
         _open_dataset_card(
             page, data_choice, view=active_view, view_switched=False, finalizing=False
@@ -11003,6 +11031,7 @@ def _run_app() -> None:
         save_local_state(st.session_state, app_url)
         _finish_page(tutorial_context)
         return
+    forget_empty_view_defaults()
     if data_view and editing:
         editor_name_body = _editor_part(editor_part_name_slot, "edit_name")
         _render_dataset_editor_bar(editor_head_slot, data_choice)

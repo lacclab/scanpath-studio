@@ -9,7 +9,7 @@ import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from scanpath_studio import api, app, dialogs, persistence, ui_mode
+from scanpath_studio import api, app, dialogs, persistence, sample_store, ui_mode
 from scanpath_studio.constants import (
     _VIEW_CORPUS,
     _VIEW_SCANPATH,
@@ -268,6 +268,39 @@ class TestFirstVisit:
         _run(at)
         assert at.session_state["_quick_view_selection"] == "heatmap"
 
+    def test_the_first_dataset_seeds_what_the_empty_rail_seeded(self, forced):
+        # The empty tables offer no measures to hover; the first dataset's
+        # hover list is the one a session opened on it would have.
+        at = _fresh()
+        assert (
+            "total_fixation_duration_ms"
+            not in (at.session_state["global_word_hover_fields"])
+        )
+        at.button(key="open_recordings_sample").click()
+        _run(at)
+        _run(at)
+        opened = AppTest.from_file(APP_SCRIPT, default_timeout=180)
+        opened.query_params["source"] = "demo"
+        _run(opened)
+        assert (
+            at.session_state["global_word_hover_fields"]
+            == opened.session_state["global_word_hover_fields"]
+        )
+        assert at.session_state["_quick_view_selection"] == "scanpath"
+
+    def test_after_a_relaunch_the_first_dataset_still_seeds_afresh(
+        self, forced, saving
+    ):
+        _fresh()
+        at = _fresh()
+        at.button(key="open_recordings_sample").click()
+        _run(at)
+        _run(at)
+        assert (
+            "total_fixation_duration_ms"
+            in (at.session_state["global_word_hover_fields"])
+        )
+
     def test_data_management_says_no_dataset_is_open(self, forced):
         at = AppTest.from_file(APP_SCRIPT, default_timeout=180)
         pin_data_view(at)
@@ -428,3 +461,24 @@ def test_a_reload_restores_the_dataset_once_one_is_open(forced, monkeypatch):
     reloaded = _fresh()
     assert reloaded.session_state["data_source_choice"] == EXAMPLE_CHOICE
     assert not _shows_panel(reloaded)
+
+
+class TestSampleDataNotDownloaded:
+    """The sample data selected (a link, a restored session) before it is
+    downloaded: the Scanpath View with its download where the figure goes."""
+
+    @pytest.fixture
+    def absent(self, monkeypatch, tmp_path):
+        package = tmp_path / "package" / "sample_data"
+        package.mkdir(parents=True)
+        monkeypatch.setattr(sample_store, "package_folder", lambda: package)
+        monkeypatch.setenv(sample_store.DOWNLOAD_DIR_ENV, str(tmp_path / "dl"))
+
+    def test_the_page_keeps_its_picker_and_offers_the_download(self, absent):
+        at = _fresh(source="demo")
+        assert at.session_state["data_source_choice"] == DEMO_CHOICE
+        assert at.selectbox(key="data_source_picker").value == DEMO_CHOICE
+        assert "sample_data_download_main" in _keys(at)
+        assert at.selectbox(key="single_no_dataset_trial").disabled
+        assert "isn't here yet" in _text(at)
+        assert not _shows_panel(at)

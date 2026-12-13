@@ -46,6 +46,7 @@ from .figure_style import (
     CURRENT_FIX_OUTLINE,
     DEFAULT_COLORBAR_THICKNESS,
     DEFAULT_FIXATION_COLOR,
+    DEFAULT_FIXATION_HOVER_FIELDS,
     DEFAULT_FIXATION_OPACITY,
     DEFAULT_FIXATION_OUTLINE_COLOR,
     DEFAULT_FIXATION_OUTLINE_WIDTH,
@@ -3508,11 +3509,6 @@ def _fixation_order_labels(ordered: pd.DataFrame) -> list[str]:
     return [str(j + 1) for j in range(n)]
 
 
-#: The fixation hover's lead line is written from these, in this
-#: order, as "Fixation 41 · 336 ms · on “Droppings!” (word 27)".
-_FIXATION_HEAD_FIELDS = ("order_in_trial", "duration_ms", "word_id")
-
-
 def _hover_number(value) -> str:
     """A hover number without a trailing ``.0`` (``27.0`` → ``27``)."""
     number = pd.to_numeric(value, errors="coerce")
@@ -3637,7 +3633,7 @@ def _hover_payload(
     values: list[pd.Series] = []
     rows: list[str] = []
     if fixation:
-        head = [field for field in _FIXATION_HEAD_FIELDS if field in valid]
+        head = [field for field in DEFAULT_FIXATION_HOVER_FIELDS if field in valid]
         if head:
             values.append(_fixation_hover_head(frame, head, words))
             rows.append("%{customdata[0]}")
@@ -5524,8 +5520,10 @@ def _fixation_hover_fields(
     onset when the rows carry a clock; a custom selection keeps exactly the
     fields the reader asked for."""
     chosen = settings.fixation_hover_fields
-    fields = list(_FIXATION_HEAD_FIELDS) if chosen is None else list(chosen)
-    if view.spatial or (chosen is not None and tuple(fields) != _FIXATION_HEAD_FIELDS):
+    fields = list(DEFAULT_FIXATION_HOVER_FIELDS) if chosen is None else list(chosen)
+    if view.spatial or (
+        chosen is not None and tuple(fields) != DEFAULT_FIXATION_HOVER_FIELDS
+    ):
         return fields
     fields = list(dict.fromkeys([*fields, *view.fields, "x", "y"]))
     if chart_axes.has_clock(rows):
@@ -8571,7 +8569,7 @@ def _add_comparison_fixation_trace(
     # comparing. Same fallback list the static + animation builders use
     # when nothing is explicitly chosen, so the three render paths agree.
     hover_fields = (
-        ["order_in_trial", "duration_ms", "word_id"]
+        list(DEFAULT_FIXATION_HOVER_FIELDS)
         if settings.fixation_hover_fields is None
         else list(settings.fixation_hover_fields)
     )

@@ -544,6 +544,7 @@ if TYPE_CHECKING:
 
     import plotly.graph_objects as go
     from streamlit.delta_generator import DeltaGenerator
+    from streamlit.elements.lib.mutable_tab_container import TabContainer
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -8336,6 +8337,61 @@ def _render_reading_chips(chips: _ChipsInput) -> None:
             )
 
 
+def _render_subtab_bar() -> tuple[bool, dict[str, TabContainer]]:
+    """The Scanpath view's subtab bar: whether Essentials is on, and each
+    subtab of this mode by its label."""
+    simple = ui_mode.is_simple()
+    subtab_labels = subtab_labels_for(
+        simple, line_assignment=drift_correction_enabled()
+    )
+    # A link's `?match=` opens Comparisons until the subtab has read it;
+    # Essentials, which has no Comparisons, says where it is instead.
+    match_link = st.session_state.get(MATCH_LINK_STATE_KEY)
+    match_waiting = bool(match_link) and not match_link.get("done")
+    if match_waiting and not simple:
+        st.session_state["single_subtab"] = SUBTAB_COMPARISONS
+    link_note = st.container()
+    if match_waiting and simple:
+        link_note.info(
+            "This link opens the Comparisons subtab, which only Full shows. "
+            "Switch to Full to see it."
+        )
+    # The bar's identity includes its labels, so a mode switch makes it a
+    # new widget that would start on its first tab. Writing the selection
+    # back before the bar is created carries it over, and a subtab the mode
+    # lacks (a switch to Essentials from Comparisons, a tutorial step naming
+    # one) falls back to the mode's first.
+    if "single_subtab" in st.session_state:
+        held = st.session_state["single_subtab"]
+        st.session_state["single_subtab"] = (
+            held if held in subtab_labels else subtab_labels[0]
+        )
+    _subtabs = st.tabs(
+        subtab_labels,
+        # A plain `st.tabs` executes EVERY tab's body on every run — only the
+        # display is client-side — so the four expensive panels below would be
+        # rebuilt on every rail tweak whether or not the user ever opened
+        # them: 42% of a rerun on the bundled demo, and it scales with corpus
+        # size.
+        #
+        # Keyed tabs fix that: with a `key` and `on_change="rerun"`, each tab
+        # object exposes `.open`, so a body can be rendered only when its tab
+        # is the selected one. The trade is that switching tabs costs a rerun
+        # instead of being instant — worth it at ~0.3s, and the tab the user
+        # is actually looking at is the one that stays fast.
+        key="single_subtab",
+        on_change="rerun",
+    )
+    by_label = dict(zip(subtab_labels, _subtabs))
+    # Share → Link carries the Match field only when shared from Comparisons.
+    if st.session_state.get("single_subtab") not in (
+        SUBTAB_COMPARISONS,
+        SUBTAB_SHARE,
+    ):
+        st.session_state.pop(MATCH_SHARE_STATE_KEY, None)
+    return simple, by_label
+
+
 def render_single_trial_tab(
     words_filtered: pd.DataFrame,
     fixations_filtered: pd.DataFrame,
@@ -9793,55 +9849,7 @@ def render_single_trial_tab(
     # and summary stats (configurable via the ✏️ chip editor).
     # The reserved keyed slot is the welcome-tour spotlight target.
     with subtabs_slot:
-        simple = ui_mode.is_simple()
-        subtab_labels = subtab_labels_for(
-            simple, line_assignment=drift_correction_enabled()
-        )
-        # A link's `?match=` opens Comparisons until the subtab has read it;
-        # Essentials, which has no Comparisons, says where it is instead.
-        match_link = st.session_state.get(MATCH_LINK_STATE_KEY)
-        match_waiting = bool(match_link) and not match_link.get("done")
-        if match_waiting and not simple:
-            st.session_state["single_subtab"] = SUBTAB_COMPARISONS
-        link_note = st.container()
-        if match_waiting and simple:
-            link_note.info(
-                "This link opens the Comparisons subtab, which only Full shows. "
-                "Switch to Full to see it."
-            )
-        # The bar's identity includes its labels, so a mode switch makes it a
-        # new widget that would start on its first tab. Writing the selection
-        # back before the bar is created carries it over, and a subtab the mode
-        # lacks (a switch to Essentials from Comparisons, a tutorial step naming
-        # one) falls back to the mode's first.
-        if "single_subtab" in st.session_state:
-            held = st.session_state["single_subtab"]
-            st.session_state["single_subtab"] = (
-                held if held in subtab_labels else subtab_labels[0]
-            )
-        _subtabs = st.tabs(
-            subtab_labels,
-            # A plain `st.tabs` executes EVERY tab's body on every run — only the
-            # display is client-side — so the four expensive panels below would be
-            # rebuilt on every rail tweak whether or not the user ever opened
-            # them: 42% of a rerun on the bundled demo, and it scales with corpus
-            # size.
-            #
-            # Keyed tabs fix that: with a `key` and `on_change="rerun"`, each tab
-            # object exposes `.open`, so a body can be rendered only when its tab
-            # is the selected one. The trade is that switching tabs costs a rerun
-            # instead of being instant — worth it at ~0.3s, and the tab the user
-            # is actually looking at is the one that stays fast.
-            key="single_subtab",
-            on_change="rerun",
-        )
-        by_label = dict(zip(subtab_labels, _subtabs))
-        # Share → Link carries the Match field only when shared from Comparisons.
-        if st.session_state.get("single_subtab") not in (
-            SUBTAB_COMPARISONS,
-            SUBTAB_SHARE,
-        ):
-            st.session_state.pop(MATCH_SHARE_STATE_KEY, None)
+        simple, by_label = _render_subtab_bar()
         tab_annot = by_label.get(SUBTAB_ANNOTATIONS)
         tab_stim = by_label.get(SUBTAB_STIMULUS)
         tab_compare = by_label.get(SUBTAB_COMPARISONS)

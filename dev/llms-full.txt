@@ -2,7 +2,7 @@
 
 > Free, open-source software for visualizing eye-tracking data from reading studies: scanpaths, fixations, saccades, gaze heatmaps and raw gaze drawn over the text, from EyeLink, Tobii and other eye trackers.
 
-Scanpath Studio is an interactive Streamlit workbench, a Python API (`import scanpath_studio as sps`) and a CLI (`scanpath-studio`) for eye-tracking-while-reading data: it draws fixations, saccades and heatmaps over the text at its true on-screen position, shows the per-word reading measures your data brings (FFD, FPRT, RPD, TFD, skips, regressions), compares participants, and exports figures and tables. The bundled demo is a subset of the OneStop Eye Movements corpus.
+Scanpath Studio is an interactive Streamlit workbench, a Python API (`import scanpath_studio as sps`) and a CLI (`scanpath-studio`) for eye-tracking-while-reading data: it draws fixations, saccades and heatmaps over the text at its true on-screen position, shows the per-word reading measures your data brings (FFD, FPRT, RPD, TFD, skips, regressions), compares participants, and exports figures and tables. It ships with sample data to try it on (`--sample`, `sps.load_sample_data()`).
 
 # Use the app
 
@@ -27,9 +27,9 @@ Scanpath Studio is an interactive Streamlit workbench, a Python API (`import sca
 
 - **Try online**
 
-  Explore the bundled demo without installing anything.
+  Explore the sample data without installing anything.
 
-  [Launch demo](https://scanpath-studio-dev.streamlit.app)
+  [Open online](https://scanpath-studio-dev.streamlit.app)
 
 - **Install with Python**
 
@@ -55,13 +55,13 @@ For a Git installation, the update command keeps your repository, requested ref 
 
 ## Take a quick tour
 
-On your first visit, the app opens a reading from the [OneStop demo](https://lacclab.github.io/scanpath-studio/dev/guides/loading-data/#onestop). Choose **Take a quick tour** for six short cards: the replay and its fixations, picking another reading, the presets, Export and Share, and the Essentials and Full modes. Press **Pause**, then **Next fixation** to step through the recording. You can take the tour again from **Help → Task guides**.
+On your first visit, the app opens a reading from the [sample data](https://lacclab.github.io/scanpath-studio/dev/guides/loading-data/#choose-a-dataset). Choose **Take a quick tour** for six short cards: the replay and its fixations, picking another reading, the presets, Export and Share, and the Essentials and Full modes. Press **Pause**, then **Next fixation** to step through the recording. You can take the tour again from **Help → Task guides**.
 
 To work with your own recording, choose **Import my data** or follow [Add your own data](https://lacclab.github.io/scanpath-studio/dev/guides/loading-data/#add-your-own-data).
 
 ## Your first figure
 
-Choose a reading in the demo to explore and save as an interactive figure.
+Choose a reading in the sample data to explore and save as an interactive figure.
 
 \[!\[
 
@@ -69,7 +69,7 @@ Choose a reading in the demo to explore and save as an interactive figure.
 
 - **1 · Open a reading**
 
-  In the **Scanpath View**, choose **Bundled demo** in **Select dataset**. Then choose a reading in **Select trial**.
+  In the **Scanpath View**, choose **Sample data** in **Select dataset**. Then choose a reading in **Select trial**.
 
 - **2 · Choose a view**
 
@@ -143,7 +143,7 @@ In the app, **Help** → **Task guides** has short steps you can read offline. O
 
 ## Before you start
 
-Open a dataset and set the trial filters for your question. Word-level views need [reading measures in the Words table](https://lacclab.github.io/scanpath-studio/dev/guides/loading-data/#reading-measures); the bundled demo includes them. To compare participants on one text, their trials of that text must share one text ID.
+Open a dataset and set the trial filters for your question. Word-level views need [reading measures in the Words table](https://lacclab.github.io/scanpath-studio/dev/guides/loading-data/#reading-measures); the sample data includes them. To compare participants on one text, their trials of that text must share one text ID.
 
 Choose **Texts** to compare passages or **Participants** to compare readers. Select a dot to see its mean, range and how many readings contributed. **Open word profile** shows where in a text the values change. **Open participant profile** compares one reader’s word values with the others.
 
@@ -155,7 +155,7 @@ To draw a summary with Python or the CLI, see [Plot a summary in code](https://l
 
 # Analyze one text
 
-1. [Select the trials](https://lacclab.github.io/scanpath-studio/dev/tutorials/corpus-analysis/#before-you-start), then open **Corpus Analysis** and choose a **Reading measure**. In the bundled demo, try **Total fixation duration — TFD**.
+1. [Select the trials](https://lacclab.github.io/scanpath-studio/dev/tutorials/corpus-analysis/#before-you-start), then open **Corpus Analysis** and choose a **Reading measure**. In the sample data, try **Total fixation duration — TFD**.
 1. In **Texts**, select a dot or use **Find a text**, then choose **Open word profile**. The **Cohort profile** shows a point for each word with enough observations. Hover over a point to read the word and its value.
 1. Open **Readings behind a word** to check which participants supplied a value. A blank cell means that reading had no recorded value for the selected measure. In **Chart settings**, **Aggregate** sets how the profile combines values, **Spread** controls the shaded band, and **Min participants per word** sets how many readers must contribute.
 1. In **Chart settings**, use **View** to explore the same text. **Measure on the stimulus** colors the words in their original positions. **Measure vs feature** compares the reading measure with a feature in the Words table, such as surprisal.
@@ -173,7 +173,7 @@ If your data has no mapped **Text ID**, open **Texts** to inspect a single readi
 
 # Compare groups or conditions
 
-To compare two reading conditions in the bundled demo, use the advanced (**Adv**) and elementary (**Ele**) versions of its texts.
+To compare two reading conditions in the sample data, use the advanced (**Adv**) and elementary (**Ele**) versions of its texts.
 
 1. [Select the trials](https://lacclab.github.io/scanpath-studio/dev/tutorials/corpus-analysis/#before-you-start), then open **Corpus Analysis** and select **Groups**. Choose a measure.
 1. In **Edit groups**, use **Split a field** and choose `difficulty_level`. Select **Adv** for Group A and **Ele** for Group B. Each group needs at least one value. To choose participants, texts or conditions separately for each group, use **Independent filter sets**. A group with no filters includes all selected trials.
@@ -291,7 +291,7 @@ Before you start, switch to **Full** at the top of the **Scanpath View** ([Essen
 
 \](../../../assets/workflows/compare_poster.webp)\](../../../assets/workflows/compare.mp4)
 
-*This recording compares two participants in the bundled demo. For two trackers, choose the second recording in **Dataset B**.*
+*This recording compares two participants in the sample data. For two trackers, choose the second recording in **Dataset B**.*
 
 Use [the session-review steps](https://lacclab.github.io/scanpath-studio/dev/tutorials/data-collection/check-a-session/#4-record-the-review) to save observations.
 
@@ -429,7 +429,7 @@ Large bundles are kept on temporary disk and download as one ZIP in a new tab. K
 
 \](../../../assets/workflows/export-bundle_poster.webp)\](../../../assets/workflows/export-bundle.mp4)
 
-*Exporting figures and tables for the bundled demo's trials. The build is sped up in this recording.*
+*Exporting figures and tables for the sample data's trials. The build is sped up in this recording.*
 
 Keep each trial's `plot_config.json` for the design, `README.md` for the build details and `index.csv` for the file list and failures. Keep your original data and record its version and the selected trial filters separately.
 
@@ -549,7 +549,7 @@ Save the recipe alongside the CSV from a text or participant summary, a **Cohort
 scanpath-studio recipe profile.recipe.json --words words.csv --fixations fixations.csv -o profile.csv
 ```
 
-For the bundled demo, use `--sample` in place of the table paths. If you filtered by participant, trial or text metadata, supply the original table with `--participant-metadata`, `--trial-metadata` or `--text-metadata`. For a star or tag filter, supply the dataset’s exported annotations with `--annotations`. A recipe also records a checksum of the CSV. If the rows or values differ, the command reports the mismatch before writing the output. A recipe without a checksum skips this check. Supply its original mappings if needed, and download a fresh recipe when one of its filter labels is ambiguous. In Python, pass the decoded recipe or its path and the normalized frames to run_analysis_recipe.
+For the sample data, use `--sample` in place of the table paths. If you filtered by participant, trial or text metadata, supply the original table with `--participant-metadata`, `--trial-metadata` or `--text-metadata`. For a star or tag filter, supply the dataset’s exported annotations with `--annotations`. A recipe also records a checksum of the CSV. If the rows or values differ, the command reports the mismatch before writing the output. A recipe without a checksum skips this check. Supply its original mappings if needed, and download a fresh recipe when one of its filter labels is ambiguous. In Python, pass the decoded recipe or its path and the normalized frames to run_analysis_recipe.
 
 ## Plot a summary in code
 
@@ -618,7 +618,7 @@ The commands recreate a figure and a two-word results table. A checksum from the
 
 Files saved through **Export** include citation information in their metadata. To add a visible credit to the figure, use **Figure** → **Title & labels** → **Credit**.
 
-- **Cite**, under each download and in **Share** → **Code**, gives a one-line figure credit, the APA reference and BibTeX, and `.bib` and `.ris` files for Zotero, Mendeley or EndNote. For the bundled demo, OneStop or PoTeC, it cites the corpus too.
+- **Cite**, under each download and in **Share** → **Code**, gives a one-line figure credit, the APA reference and BibTeX, and `.bib` and `.ris` files for Zotero, Mendeley or EndNote. For the sample data, OneStop or PoTeC, it cites the corpus too.
 - Each export bundle includes `CITATION.bib` and citation instructions in `README.md`.
 - **Figure** → **Title & labels** → **Credit** adds a small *Made with Scanpath Studio* line under the plot, for a figure shared without its caption. In code, pass `show_credit=True`, or `--credit` to `render`.
 - In code, cite and `scanpath-studio cite` print the citation.
@@ -698,13 +698,13 @@ In **Compare**, choose two readings with the same screen dimensions and a side-b
 
 # Data Management
 
-Load your own data, open a public dataset, or try the bundled demo.
+Load your own data, open a public dataset, or try the sample data.
 
 ## Choose a dataset
 
 Pick a dataset in **Select dataset** above the plot or open **Dataset library** on the **Data Management** page.
 
-- **Bundled demo** includes 24 readings by two L1 English readers of 12 OneStop texts. Each reading keeps every screen the reader saw: the article's title (first paragraph only), the question preview, the paragraph, the question, the answers and the feedback. Each screen shows the experiment's own stimulus image, placed where the experiment drew it. The 1,000 Hz EyeLink samples cover each screen from its onset to the response that ended it. Each sample keeps its timestamp, screen coordinates, pupil area in tracker units and tracked eye. During tracking loss the coordinates and the pupil area are blank.
+- **Sample data** includes 24 readings by two L1 English readers of the same 12 paragraphs, from [OneStop](#onestop). Each reading keeps every screen the reader saw: the article's title (first paragraph only), the question preview, the paragraph, the question, the answers and the feedback. Each screen shows the experiment's own stimulus image, placed where the experiment drew it. The 1,000 Hz EyeLink samples cover each screen from its onset to the response that ended it. Each sample keeps its timestamp, screen coordinates, pupil area in tracker units and tracked eye. During tracking loss the coordinates and the pupil area are blank.
 - **Hand-drawn sample (English)** and **Hand-drawn sample (Hebrew)** open directly in Scanpath View. The English text reads left to right and the Hebrew text reads right to left. To edit either example, select it, open **Data Management** and click **Edit drawing** beside its name. You can change the text, move a fixation or add a visit. **Save dataset** saves your version under its own name.
 - Public datasets: OneStop and PoTeC. In the desktop app or a pip install, each downloads the first time you open it.
 - **+** → **Import files**: your own tables.
@@ -988,7 +988,7 @@ Watch the tabs under the figure
 
 Set up a figure in the app, then open **Share** → **Code** for the Python or CLI code that redraws it. For a dataset you imported, replace the placeholder file paths with your own.
 
-Python and CLI: render the demo
+Python and CLI: render the sample data
 
 ```
 import scanpath_studio as sps
@@ -1227,7 +1227,7 @@ The **Raw gaze** switch draws the recorded gaze samples. Click **Raw gaze** to s
 
 To inspect samples from one reading, open **Axes → Axis layout**. Choose **Horizontal gaze position over recorded time**, **Vertical gaze position over recorded time**, or a recorded pupil measurement. These presets turn on **Raw gaze**. A recording without timestamps offers sample number on the horizontal axis.
 
-In the OneStop demo, the clock starts at trial onset and each screen's samples start when the reader sees that screen. A sample with missing gaze coordinates has no pupil area either, so the pupil chart shows a gap there. The raw table and its exports keep those samples.
+In the sample data, the clock starts at trial onset and each screen's samples start when the reader sees that screen. A sample with missing gaze coordinates has no pupil area either, so the pupil chart shows a gap there. The raw table and its exports keep those samples.
 
 ### Filters & highlights
 
@@ -1313,27 +1313,27 @@ With **Compare** on, scanpath B gets a second row in the trial control bar, and 
 
 The tabs under the figure. Essentials has **Export**, for the current figure, and **Share**; the other tabs and the export bundle are in Full.
 
-| Tab                    | Control                                                          | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| ---------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Annotations**        | **Favorite**                                                     | Star the trial as a favorite, to find it again with **Favorites only** in the trial filters.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-|                        | **Tags** / **Add a tag**                                         | Tag the trial, with an existing tag or a new one, such as `exclude`. Tags let you filter the trial list later: the in the trial control bar keeps or hides trials by tag.                                                                                                                                                                                                                                                                                                                                                                                                       |
-|                        | **Notes**                                                        | Write a free-text note on the trial.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| **Stimulus & context** | **Fields** → **Context fields**                                  | Choose the trial context to show, such as the text's title, a question or an answer.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-|                        | **Fields** → **Highlighted spans**                               | Choose true/false word columns to highlight in the text, each with a summary line.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| **Comparisons**        | **Match field**                                                  | Compare with other trials: show the trials that share this trial's value of a field, such as the same text. A Share link copied after opening this tab reopens it on the same field (`match=same_text`, `match=same_participant` or a column name). The panels use the plot's axes; on a reading chart they share one horizontal range.                                                                                                                                                                                                                                         |
-|                        | **View**                                                         | **Grid** draws each match in its own panel. **Overlay** draws the selected trial and the page's matches on one figure, each in its own colour, named in the legend and in the chip table. A Share link copied from Comparisons keeps it (`match_view=overlay`). On screen axes an overlay needs readings of the same text; on a reading chart it warns when a word axis lines up different texts.                                                                                                                                                                               |
-|                        | **Columns**                                                      | Set how many comparison panels per row, from 1 to 4.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| **Export**             | **Download format**                                              | Export (download) the figure on screen as PNG, SVG, PDF or HTML, or the animation as an HTML, GIF or MP4 video.                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-|                        | **Width**, unit, **DPI**                                         | Set the PNG export size for print: width (mm or in) and resolution (DPI). A blank width writes the figure at three times its screen size.                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-|                        | **Trials to include**                                            | Choose which trials to export in the bundle: **This trial**, **All filtered trials**, **All trials of one participant**, **All trials of one text**, or **All trials, ignoring filters**.                                                                                                                                                                                                                                                                                                                                                                                       |
-|                        | **Formats** / **Tabular data** / **Table format**                | Choose the bundle's figure formats, the data tables to include, and their format (CSV, Parquet or both).                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-|                        | **Layers as separate files**                                     | Export each visual layer (fixations, saccades, word boxes…) as a separate file, to stack in a vector editor.                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-|                        | **Annotations (JSON)** / **Settings file (JSON)**                | **Settings file**: beside each trial's figure, a `plot_config.json` recording how it was drawn (layers, colors, sizes, screen, title and caption), so the figures are documented. **Annotations**: one `annotations.json` with the exported trials' favorites, tags and notes, which **Data Management** → **Current dataset → Annotations** can import again.                                                                                                                                                                                                                  |
-|                        | **File path pattern**                                            | Set the file names inside the export bundle.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-|                        | **Build export**                                                 | Build the export bundle (a zip) to download.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| **Share**              | **Link**                                                         | Copy a link that reopens this trial and its settings. The bundled demo works anywhere. A public dataset has to be downloaded on the recipient's side. For each dataset you imported, send its data files and setup file (**Current dataset** → **Edit dataset** → **Download setup file**) so they can add it under the same name. If they have A but still need B for a comparison, the link opens A and names the dataset to add. On your own computer the link still works after either dataset is renamed. A `localhost` link opens where the app runs at the same address. |
-|                        | **Code** → **Python** / **CLI**, **Show every option**           | Get the Python or command-line code that redraws this figure, for scripts and reproduction.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-|                        | **Settings file** → **Download settings** / **Restore settings** | Save the plot settings to a file, or load (restore) a saved settings file.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| Tab                    | Control                                                          | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| ---------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Annotations**        | **Favorite**                                                     | Star the trial as a favorite, to find it again with **Favorites only** in the trial filters.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+|                        | **Tags** / **Add a tag**                                         | Tag the trial, with an existing tag or a new one, such as `exclude`. Tags let you filter the trial list later: the in the trial control bar keeps or hides trials by tag.                                                                                                                                                                                                                                                                                                                                                                                                      |
+|                        | **Notes**                                                        | Write a free-text note on the trial.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| **Stimulus & context** | **Fields** → **Context fields**                                  | Choose the trial context to show, such as the text's title, a question or an answer.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+|                        | **Fields** → **Highlighted spans**                               | Choose true/false word columns to highlight in the text, each with a summary line.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| **Comparisons**        | **Match field**                                                  | Compare with other trials: show the trials that share this trial's value of a field, such as the same text. A Share link copied after opening this tab reopens it on the same field (`match=same_text`, `match=same_participant` or a column name). The panels use the plot's axes; on a reading chart they share one horizontal range.                                                                                                                                                                                                                                        |
+|                        | **View**                                                         | **Grid** draws each match in its own panel. **Overlay** draws the selected trial and the page's matches on one figure, each in its own colour, named in the legend and in the chip table. A Share link copied from Comparisons keeps it (`match_view=overlay`). On screen axes an overlay needs readings of the same text; on a reading chart it warns when a word axis lines up different texts.                                                                                                                                                                              |
+|                        | **Columns**                                                      | Set how many comparison panels per row, from 1 to 4.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| **Export**             | **Download format**                                              | Export (download) the figure on screen as PNG, SVG, PDF or HTML, or the animation as an HTML, GIF or MP4 video.                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+|                        | **Width**, unit, **DPI**                                         | Set the PNG export size for print: width (mm or in) and resolution (DPI). A blank width writes the figure at three times its screen size.                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+|                        | **Trials to include**                                            | Choose which trials to export in the bundle: **This trial**, **All filtered trials**, **All trials of one participant**, **All trials of one text**, or **All trials, ignoring filters**.                                                                                                                                                                                                                                                                                                                                                                                      |
+|                        | **Formats** / **Tabular data** / **Table format**                | Choose the bundle's figure formats, the data tables to include, and their format (CSV, Parquet or both).                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+|                        | **Layers as separate files**                                     | Export each visual layer (fixations, saccades, word boxes…) as a separate file, to stack in a vector editor.                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+|                        | **Annotations (JSON)** / **Settings file (JSON)**                | **Settings file**: beside each trial's figure, a `plot_config.json` recording how it was drawn (layers, colors, sizes, screen, title and caption), so the figures are documented. **Annotations**: one `annotations.json` with the exported trials' favorites, tags and notes, which **Data Management** → **Current dataset → Annotations** can import again.                                                                                                                                                                                                                 |
+|                        | **File path pattern**                                            | Set the file names inside the export bundle.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+|                        | **Build export**                                                 | Build the export bundle (a zip) to download.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| **Share**              | **Link**                                                         | Copy a link that reopens this trial and its settings. The sample data works anywhere. A public dataset has to be downloaded on the recipient's side. For each dataset you imported, send its data files and setup file (**Current dataset** → **Edit dataset** → **Download setup file**) so they can add it under the same name. If they have A but still need B for a comparison, the link opens A and names the dataset to add. On your own computer the link still works after either dataset is renamed. A `localhost` link opens where the app runs at the same address. |
+|                        | **Code** → **Python** / **CLI**, **Show every option**           | Get the Python or command-line code that redraws this figure, for scripts and reproduction.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+|                        | **Settings file** → **Download settings** / **Restore settings** | Save the plot settings to a file, or load (restore) a saved settings file.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 
 # FAQ
 
@@ -1383,7 +1383,7 @@ These exports need Chrome, Chromium or Edge on the computer that runs Scanpath S
 
 ### Can someone else open my share link?
 
-Yes, but the link does not contain your data, so they need to load the same dataset first. The bundled demo opens directly. A public dataset opens if they have it set up.
+Yes, but the link does not contain your data, so they need to load the same dataset first. The sample data opens directly. A public dataset opens if they have it set up.
 
 ## Privacy and storage
 
@@ -1429,7 +1429,7 @@ Not necessarily. Until version 1.0, any release may change the app, its share li
 
 ### How do I cite Scanpath Studio?
 
-See [Cite Scanpath Studio](https://lacclab.github.io/scanpath-studio/dev/about/#cite-scanpath-studio) for BibTeX and APA entries, and [Bundled demo](https://lacclab.github.io/scanpath-studio/dev/about/#bundled-demo) for the bundled demo's source. In the app, **Cite** under each download gives the same entries, and every exported file carries the citation in its metadata ([Cite what you export](https://lacclab.github.io/scanpath-studio/dev/guides/exporting/#cite)).
+See [Cite Scanpath Studio](https://lacclab.github.io/scanpath-studio/dev/about/#cite-scanpath-studio) for BibTeX and APA entries, and [Sample data](https://lacclab.github.io/scanpath-studio/dev/about/#sample-data) for the sample data's source. In the app, **Cite** under each download gives the same entries, and every exported file carries the citation in its metadata ([Cite what you export](https://lacclab.github.io/scanpath-studio/dev/guides/exporting/#cite)).
 # Reference
 
 # Python API
@@ -1452,73 +1452,73 @@ Every function on this page is importable from `scanpath_studio`. The figure bui
 
 ## At a glance
 
-| Function                                      | What it does                                                                          |
-| --------------------------------------------- | ------------------------------------------------------------------------------------- |
-| **Load your data**                            |                                                                                       |
-| load_scanpath_data                            | Load and normalize a Words table, a Fixations table, or both.                         |
-| ScanpathData                                  | The `(words, fixations)` frames `load_scanpath_data` returns, with their names.       |
-| propose_schema                                | Find the column mapping auto-detection would use for a raw table.                     |
-| attach_stimulus_images                        | Fill `image_path` from a folder of stimulus images, on frames already loaded.         |
-| load_raw_gaze                                 | Load and normalize a raw, sample-level gaze table, for `raw_gaze=`.                   |
-| load_participant_metadata                     | Load a participant-level metadata table: one row per participant.                     |
-| load_trial_metadata                           | Load a trial-level metadata table: one row per trial.                                 |
-| load_text_metadata                            | Load a text-level metadata table: one row per text.                                   |
-| **Load the bundled demo and public datasets** |                                                                                       |
-| load_sample_data                              | Load the bundled demo, normalized and ready to plot.                                  |
-| load_sample_raw_gaze                          | Load recorded EyeLink gaze samples for every reading in the bundled OneStop demo.     |
-| load_potec                                    | Load PoTeC as normalized `(words, fixations)` frames, ready to plot.                  |
-| load_onestop                                  | Load OneStop as normalized `(words, fixations)` frames, ready to plot.                |
-| **Draw a scanpath**                           |                                                                                       |
-| build_authored_scanpath                       | Build normalized Words and Fixations frames from a hand-drawn scanpath.               |
-| load_authored_scanpath                        | Load a draft file as normalized Words and Fixations frames.                           |
-| **Inspect**                                   |                                                                                       |
-| list_trials                                   | List every plottable trial: one row per participant and trial.                        |
-| list_parts                                    | List the ordered screens of multipart data, optionally for one trial.                 |
-| run_analysis_recipe                           | Recreate a corpus overview, per-word cohort profile or two-group difference profile.  |
-| **Plot**                                      |                                                                                       |
-| figure_from_settings                          | Draw the reading saved by Share → Settings file or an export bundle.                  |
-| plot_scanpath                                 | Build one trial's scanpath figure, by default in the app's Scanpath design.           |
-| animate_scanpath                              | Build the animated replay of one trial's scanpath, or of two to four on one clock.    |
-| compare_scanpaths                             | Build a figure comparing two to four scanpaths: the app's **Compare** mode.           |
-| CompareScanpath                               | A scanpath after B in compare_scanpaths and animate_scanpath: C or D.                 |
-| render_parent_trial                           | Render every screen of one multipart trial, each in its own coordinates.              |
-| plot_corpus_figure                            | Plot a corpus overview, profile, distribution or difference from a tidy table.        |
-| **Figure options**                            |                                                                                       |
-| figure_options                                | List figure options and their default values.                                         |
-| **Reproduce a figure in code**                |                                                                                       |
-| figure_code                                   | Write the API or CLI code that reproduces a figure.                                   |
-| **Save**                                      |                                                                                       |
-| save_figure                                   | Save a figure as HTML, PNG, SVG or PDF, or a replay as GIF or MP4.                    |
-| publication_figure                            | Prepare one Plotly figure to edit and export.                                         |
-| save_publication                              | Save an editable publication project or its physical-size SVG, PDF, PNG, TIFF or MP4. |
-| save_panel_proof                              | Save a split comparison as an SVG with its manuscript width in millimetres.           |
-| save_figure_layers                            | Save a scanpath figure as one file per layer, for editing.                            |
-| export_bundle                                 | Write many trials' figures and tables into one ZIP, as the app's Export bundle.       |
-| ExportOptions                                 | What an export bundle holds: the choices of the app's **Export bundle**.              |
-| AllTrials                                     | Every trial the bundle is given.                                                      |
-| OneTrial                                      | One participant's reading of one trial.                                               |
-| OneParticipant                                | Every trial one participant read.                                                     |
-| OneText                                       | Every reading of one text.                                                            |
-| **Recovery cache**                            |                                                                                       |
-| add_dataset                                   | Add a dataset to the app's dataset list from a script.                                |
-| app_link                                      | A link that opens the local app on a dataset, a reading and a figure.                 |
-| remove_dataset                                | Remove a dataset from the app's dataset list from a script.                           |
-| read_annotations                              | Read the favorites, tags and notes saved on a dataset's readings.                     |
-| write_annotations                             | Save favorites, tags and notes on a dataset's readings from a script.                 |
-| AnnotationsWriteResult                        | What write_annotations did.                                                           |
-| cache_status                                  | Describe the recovery cache a local run keeps, without launching the app.             |
-| clear_cache                                   | Delete the recovery cache.                                                            |
-| **Version and updates**                       |                                                                                       |
-| version_info                                  | Return version and installation details without a network request.                    |
-| check_for_updates                             | Check GitHub for a newer release.                                                     |
-| **Citation**                                  |                                                                                       |
-| cite                                          | Return a citation for Scanpath Studio and, optionally, a public corpus.               |
+| Function                                     | What it does                                                                          |
+| -------------------------------------------- | ------------------------------------------------------------------------------------- |
+| **Load your data**                           |                                                                                       |
+| load_scanpath_data                           | Load and normalize a Words table, a Fixations table, or both.                         |
+| ScanpathData                                 | The `(words, fixations)` frames `load_scanpath_data` returns, with their names.       |
+| propose_schema                               | Find the column mapping auto-detection would use for a raw table.                     |
+| attach_stimulus_images                       | Fill `image_path` from a folder of stimulus images, on frames already loaded.         |
+| load_raw_gaze                                | Load and normalize a raw, sample-level gaze table, for `raw_gaze=`.                   |
+| load_participant_metadata                    | Load a participant-level metadata table: one row per participant.                     |
+| load_trial_metadata                          | Load a trial-level metadata table: one row per trial.                                 |
+| load_text_metadata                           | Load a text-level metadata table: one row per text.                                   |
+| **Load the sample data and public datasets** |                                                                                       |
+| load_sample_data                             | Load the sample data that ships with the package, normalized and ready to plot.       |
+| load_sample_raw_gaze                         | Load recorded EyeLink gaze samples for every reading in the sample data.              |
+| load_potec                                   | Load PoTeC as normalized `(words, fixations)` frames, ready to plot.                  |
+| load_onestop                                 | Load OneStop as normalized `(words, fixations)` frames, ready to plot.                |
+| **Draw a scanpath**                          |                                                                                       |
+| build_authored_scanpath                      | Build normalized Words and Fixations frames from a hand-drawn scanpath.               |
+| load_authored_scanpath                       | Load a draft file as normalized Words and Fixations frames.                           |
+| **Inspect**                                  |                                                                                       |
+| list_trials                                  | List every plottable trial: one row per participant and trial.                        |
+| list_parts                                   | List the ordered screens of multipart data, optionally for one trial.                 |
+| run_analysis_recipe                          | Recreate a corpus overview, per-word cohort profile or two-group difference profile.  |
+| **Plot**                                     |                                                                                       |
+| figure_from_settings                         | Draw the reading saved by Share → Settings file or an export bundle.                  |
+| plot_scanpath                                | Build one trial's scanpath figure, by default in the app's Scanpath design.           |
+| animate_scanpath                             | Build the animated replay of one trial's scanpath, or of two to four on one clock.    |
+| compare_scanpaths                            | Build a figure comparing two to four scanpaths: the app's **Compare** mode.           |
+| CompareScanpath                              | A scanpath after B in compare_scanpaths and animate_scanpath: C or D.                 |
+| render_parent_trial                          | Render every screen of one multipart trial, each in its own coordinates.              |
+| plot_corpus_figure                           | Plot a corpus overview, profile, distribution or difference from a tidy table.        |
+| **Figure options**                           |                                                                                       |
+| figure_options                               | List figure options and their default values.                                         |
+| **Reproduce a figure in code**               |                                                                                       |
+| figure_code                                  | Write the API or CLI code that reproduces a figure.                                   |
+| **Save**                                     |                                                                                       |
+| save_figure                                  | Save a figure as HTML, PNG, SVG or PDF, or a replay as GIF or MP4.                    |
+| publication_figure                           | Prepare one Plotly figure to edit and export.                                         |
+| save_publication                             | Save an editable publication project or its physical-size SVG, PDF, PNG, TIFF or MP4. |
+| save_panel_proof                             | Save a split comparison as an SVG with its manuscript width in millimetres.           |
+| save_figure_layers                           | Save a scanpath figure as one file per layer, for editing.                            |
+| export_bundle                                | Write many trials' figures and tables into one ZIP, as the app's Export bundle.       |
+| ExportOptions                                | What an export bundle holds: the choices of the app's **Export bundle**.              |
+| AllTrials                                    | Every trial the bundle is given.                                                      |
+| OneTrial                                     | One participant's reading of one trial.                                               |
+| OneParticipant                               | Every trial one participant read.                                                     |
+| OneText                                      | Every reading of one text.                                                            |
+| **Recovery cache**                           |                                                                                       |
+| add_dataset                                  | Add a dataset to the app's dataset list from a script.                                |
+| app_link                                     | A link that opens the local app on a dataset, a reading and a figure.                 |
+| remove_dataset                               | Remove a dataset from the app's dataset list from a script.                           |
+| read_annotations                             | Read the favorites, tags and notes saved on a dataset's readings.                     |
+| write_annotations                            | Save favorites, tags and notes on a dataset's readings from a script.                 |
+| AnnotationsWriteResult                       | What write_annotations did.                                                           |
+| cache_status                                 | Describe the recovery cache a local run keeps, without launching the app.             |
+| clear_cache                                  | Delete the recovery cache.                                                            |
+| **Version and updates**                      |                                                                                       |
+| version_info                                 | Return version and installation details without a network request.                    |
+| check_for_updates                            | Check GitHub for a newer release.                                                     |
+| **Citation**                                 |                                                                                       |
+| cite                                         | Return a citation for Scanpath Studio and, optionally, a public corpus.               |
 
 ## Column names
 
 The API preserves the column names from your files. For example, the bundled demo's Words table uses `IA_ID` for word IDs and `IA_DWELL_TIME` for total fixation duration. Use those names when selecting columns in functions and figure options. Columns created by Scanpath Studio use its internal names.
 
-Pass `names="canonical"` to `load_scanpath_data` to use the same internal names across datasets. The example below shows the names returned for the bundled demo:
+Pass `names="canonical"` to `load_scanpath_data` to use the same internal names across datasets. The example below shows the names returned for the sample data:
 
 ```
 import scanpath_studio as sps
@@ -1813,7 +1813,7 @@ meta = sps.load_text_metadata("texts.csv", texts=words)
 meta.names  # ('genre', 'difficulty')
 ```
 
-## Load the bundled demo and public datasets
+## Load the sample data and public datasets
 
 ### load_sample_data
 
@@ -1821,13 +1821,13 @@ meta.names  # ('genre', 'difficulty')
 load_sample_data(*, names=NAMES_SOURCE)
 ```
 
-Load the bundled demo, normalized and ready to plot.
+Load the sample data that ships with the package, normalized and ready to plot.
 
-The bundled demo is a subset of OneStop: two participants, twelve trials each, every one with fixations. Each trial has the screens its reader saw (`screen_id`: Title on an article's first paragraph, Question_Preview, Paragraph, Questions, Answers, Feedback), each with the experiment's stimulus image. The frames carry the demo's recorded screen (OneStop's 2560×1440), so `plot_scanpath` draws them on it without a `canvas_size`, as `scanpath-studio render --sample` does.
+Two participants, twelve trials each, every one with fixations. Each trial has the screens its reader saw (`screen_id`: Title on an article's first paragraph, Question_Preview, Paragraph, Questions, Answers, Feedback), each with the experiment's stimulus image. The frames carry the recording's screen (2560×1440), so `plot_scanpath` draws them on it without a `canvas_size`, as `scanpath-studio render --sample` does. The readings are a subset of OneStop Eye Movements (Berzak et al., 2025), the corpus to cite for them.
 
 Parameters:
 
-- **`names`** (`str`, default: `NAMES_SOURCE` ) – "source" for the demo's own column names, "canonical" for the internal ones (see load_scanpath_data).
+- **`names`** (`str`, default: `NAMES_SOURCE` ) – "source" for the sample data's own column names, "canonical" for the internal ones (see load_scanpath_data).
 
 Returns:
 
@@ -1839,7 +1839,7 @@ Returns:
 load_sample_raw_gaze(*, names=NAMES_SOURCE)
 ```
 
-Load recorded EyeLink gaze samples for every reading in the bundled OneStop demo.
+Load recorded EyeLink gaze samples for every reading in the sample data.
 
 The table includes each sample while each screen of a reading was shown, with the screen it belongs to (`part` / `screen_index`), screen x/y in pixels, the tracked eye and pupil area in the tracker's units. Timestamps are milliseconds from trial recording start on the fixation report's clock. Samples with missing positions keep their timestamps; their pupil value is missing too, since the tracker measured nothing.
 
@@ -2133,7 +2133,7 @@ Parameters:
 - **`title`** (`str`, default: `''` ) – A title band stamped onto the figure without shrinking the plot, like the app's Title & labels. Literal text, not the app's {trial_id}-style pattern, since you know which trial it is.
 - **`caption`** (`str`, default: `''` ) – A caption band, likewise.
 - **`column_names`** (`dict[str, Any] | None`, default: `None` ) – The column map for frames loaded with names="canonical" (data.column_names). The options then take the dataset's names too, and the figure's text uses them.
-- **`**figure_overrides`** (`Any`, default: `{}` ) – Any figure option, in place of the app's default. Three take a word of explanation: palette= ("default", "print" or "high-contrast", or the app's names) sets a group of colors at once. A color you pass explicitly wins. show_stimulus_image=True draws the trial's own stimulus page under the scanpath, as the app's Stimulus → Image does: the image_path its rows carry (from load_scanpath_data(image_root=…) or attach_stimulus_images; the bundled demo ships its pages), at its image_x / image_y. A background_image= you pass wins. fixation_snap_to_line=True moves each fixation up or down onto its text line, keeping its x: its word's line, else the nearest. fixation_snap_position says where, in line heights from the line's middle (default −0.5, its top edge). The saccades' ends move with the markers, and it does nothing with show_fixations=False.
+- **`**figure_overrides`** (`Any`, default: `{}` ) – Any figure option, in place of the app's default. Three take a word of explanation: palette= ("default", "print" or "high-contrast", or the app's names) sets a group of colors at once. A color you pass explicitly wins. show_stimulus_image=True draws the trial's own stimulus page under the scanpath, as the app's Stimulus → Image does: the image_path its rows carry (from load_scanpath_data(image_root=…) or attach_stimulus_images; the sample data ships its pages), at its image_x / image_y. A background_image= you pass wins. fixation_snap_to_line=True moves each fixation up or down onto its text line, keeping its x: its word's line, else the nearest. fixation_snap_position says where, in line heights from the line's middle (default −0.5, its top edge). The saccades' ends move with the markers, and it does nothing with show_fixations=False.
 
 Returns:
 
@@ -2790,7 +2790,7 @@ Parameters:
 
 - **`kind`** (`str`, default: `'static'` ) – "static", "animation" or "comparison": the builder the snippet calls.
 - **`source`** (`str`, default: `'demo'` ) – How the data is loaded: "demo", "synthetic", "files", "potec", "onestop", "author", "raw_gaze" (a dataset recorded as raw gaze alone, whose samples at source_options["raw_gaze"] are the data), or "unknown" for data a snippet can't name.
-- **`source_options`** (`dict[str, Any] | None`, default: `None` ) – That loader's arguments: {"root": …}, {"words": [...], "fixations": [...]} and so on. With show_raw_gaze=True, "raw_gaze" (and an optional "raw_gaze_schema") names the raw-gaze files; the demo uses its own.
+- **`source_options`** (`dict[str, Any] | None`, default: `None` ) – That loader's arguments: {"root": …}, {"words": [...], "fixations": [...]} and so on. With show_raw_gaze=True, "raw_gaze" (and an optional "raw_gaze_schema") names the raw-gaze files; the sample data uses its own.
 - **`participant`** (`str`, default: `''` ) – The participant ID. Left empty, the snippet renders the first available trial, as render does.
 - **`trial`** (`str`, default: `''` ) – The trial ID, likewise.
 - **`screen`** (`str | None`, default: `None` ) – A's screen of a multipart trial (screen=, --screen).
@@ -2802,7 +2802,7 @@ Parameters:
 - **`compare_canvas`** (`tuple[int, int] | None`, default: `None` ) – B's screen, (width, height), with compare_dataset: written as setup_b= and --compare-canvas, which a co-animation across datasets needs.
 - **`compare_labels`** (`tuple[str, str] | None`, default: `None` ) – The two trace labels, when they are not the composed defaults: labels= and --label-a / --label-b.
 - **`compare_source_options`** (`dict[str, Any] | None`, default: `None` ) – How B's tables load when B is a second dataset, as source_options says it for A's files: "words" / "fixations" / "raw_gaze" paths in place of the placeholders, and "word_schema" / "fix_schema" / "raw_gaze_schema" mappings (--compare-word-schema and its siblings). Without compare_dataset, B is named "Dataset B", as render names it.
-- **`canvas_size`** (`tuple[int, int] | None`, default: `None` ) – The monitor size. Defaults to the screen render assumes for the source (the bundled demo's 2560×1440, PoTeC's 1680×1050, …), so both forms draw the same figure.
+- **`canvas_size`** (`tuple[int, int] | None`, default: `None` ) – The monitor size. Defaults to the screen render assumes for the source (the sample data's 2560×1440, PoTeC's 1680×1050, …), so both forms draw the same figure.
 - **`base_font_size`** (`int`, default: `16` ) – As the builders take it.
 - **`font_family`** (`str | None`, default: `None` ) – As the builders take it.
 - **`title`** (`str`, default: `''` ) – As the builders take it.
@@ -2981,7 +2981,7 @@ sps.export_bundle(
         include_html=True,
         include_fixations=True,
         scope=sps.OneParticipant("l7_183"),
-        dataset_name="Bundled demo",
+        dataset_name="Sample data",
     ),
 )
 ```
@@ -3056,7 +3056,7 @@ sps.export_bundle(
         include_fixations=True,
         scope=sps.OneParticipant("l7_183"),
         screens=("Paragraph",),
-        dataset_name="Bundled demo",
+        dataset_name="Sample data",
     ),
     show_heatmap=True,
 )
@@ -3120,7 +3120,7 @@ Attributes:
 - **`path_pattern`** (`str`) – Where each file goes in the ZIP. {artifact} and {ext} name the file; every other placeholder is a trial's field, such as {participant_id}, or a metadata field, such as {trials.condition}.
 - **`title_pattern`** (`str`) – A title drawn on each figure, with the same placeholders. Empty for none.
 - **`caption_pattern`** (`str`) – A caption, likewise.
-- **`dataset_name`** (`str`) – What {dataset_name} stands for, and the dataset the README names. The name the app's dataset list gives a public corpus, such as "Bundled demo", also cites that corpus.
+- **`dataset_name`** (`str`) – What {dataset_name} stands for, and the dataset the README names. "Sample data", the name the app's dataset list gives the sample data, also cites the corpus it comes from, unless a dataset of yours saved on this computer has that name.
 - **`metadata_fields`** (`tuple[str, ...] | None`) – The participant metadata fields written to metadata/participants.\*: None for every field, a tuple for those (beside the participant id), an empty tuple to leave the table out. Reader attributes can identify a person, so each field can be left out.
 - **`trial_metadata_fields`** (`tuple[str, ...] | None`) – The same for the trial metadata table.
 - **`text_metadata_fields`** (`tuple[str, ...] | None`) – The same for the text metadata table.
@@ -3287,7 +3287,7 @@ app_link(
 
 A link that opens the local app on a dataset, a reading and a figure.
 
-The link names the dataset as the app's dataset list shows it, the reading by its participant and trial IDs, and the figure by the options plot_scanpath takes, written as 🔗 **Share → Link** writes the same view. Open it in a browser while the app runs on this computer (`scanpath-studio` serves it at `localhost:8501`), or let `scanpath-studio open` start the app and open it. The dataset is one added in the app or with add_dataset, or one the app has itself: the bundled demo or a public corpus, named as its list shows it. The same as `scanpath-studio open --print`.
+The link names the dataset as the app's dataset list shows it, the reading by its participant and trial IDs, and the figure by the options plot_scanpath takes, written as 🔗 **Share → Link** writes the same view. Open it in a browser while the app runs on this computer (`scanpath-studio` serves it at `localhost:8501`), or let `scanpath-studio open` start the app and open it. The dataset is one added in the app or with add_dataset, or one the app has itself: the sample data or a public corpus, named as its list shows it. The same as `scanpath-studio open --print`.
 
 For a dataset saved on this computer the link also carries its share ID and a digest of its tables, as Share's does, so the app checks it is the same data; its tables are read to compute it. Settings the link leaves out keep the values the app has. A link whose dataset the app doesn't have opens nothing from it, and says which dataset is missing.
 
@@ -3352,7 +3352,7 @@ Examples:
 sps.remove_dataset("Pilot 3")
 ```
 
-A dataset's favorites, tags and notes can be read and written too, on a dataset you added and on a built-in or public one such as `"Bundled demo"`: `write_annotations` tags the readings a script flags, so reviewers find them in the app, and `read_annotations` gives back what they marked.
+A dataset's favorites, tags and notes can be read and written too, on a dataset you added and on a built-in or public one such as `"Sample data"`: `write_annotations` tags the readings a script flags, so reviewers find them in the app, and `read_annotations` gives back what they marked.
 
 ```
 flags = pd.DataFrame({"participant_id": ["p01"], "trial_id": ["3"], "tags": "Review"})
@@ -3368,11 +3368,11 @@ read_annotations(dataset)
 
 Read the favorites, tags and notes saved on a dataset's readings.
 
-What the 🗂️ **Data** page's **Annotations** shows for a dataset, read from the app's saved work on this computer: what reviewers marked in the app, for an analysis to use. The dataset is one you added (in the app or with add_dataset), or a built-in or public one such as `"Bundled demo"` or `"PoTeC"`. An app that is open saves an edit within moments of it being made.
+What the 🗂️ **Data** page's **Annotations** shows for a dataset, read from the app's saved work on this computer: what reviewers marked in the app, for an analysis to use. The dataset is one you added (in the app or with add_dataset), or a built-in or public one such as `"Sample data"` or `"PoTeC"`. An app that is open saves an edit within moments of it being made.
 
 Parameters:
 
-- **`dataset`** (`str`) – The name the dataset list shows, ignoring case.
+- **`dataset`** (`str`) – The name the dataset list shows, ignoring case. The sample data is also found by its token, "Bundled demo".
 
 Returns:
 
@@ -3404,7 +3404,7 @@ write_annotations(dataset, annotations, *, mode='merge')
 
 Save favorites, tags and notes on a dataset's readings from a script.
 
-A quality-control script can tag the readings it flags, and reviewers find them in the app — under the trial's **Annotations**, and with the ⭐ / tag trial filters. The dataset is one you added (in the app or with add_dataset), or a built-in or public one such as `"Bundled demo"`; the annotations are saved with it on this computer, as the 🗂️ **Data** page's **Annotations → Import** saves an imported file.
+A quality-control script can tag the readings it flags, and reviewers find them in the app — under the trial's **Annotations**, and with the ⭐ / tag trial filters. The dataset is one you added (in the app or with add_dataset), or a built-in or public one such as `"Sample data"`; the annotations are saved with it on this computer, as the 🗂️ **Data** page's **Annotations → Import** saves an imported file.
 
 In `"merge"` mode a reading's tags are added to the ones it has, and a favorite or note you give replaces its own; what a row leaves blank, an empty note included, stays as it was. This differs from the app's **Import**, which adds new readings and keeps or swaps a reading's whole entry. `"replace"` makes the dataset's annotations exactly the ones given, and is refused when none of the given readings is in the dataset, so a file made for another dataset deletes nothing.
 
@@ -3412,7 +3412,7 @@ Each reading is looked up in the dataset's tables, as the trial picker lists it.
 
 Parameters:
 
-- **`dataset`** (`str`) – The name the dataset list shows, ignoring case.
+- **`dataset`** (`str`) – The name the dataset list shows, ignoring case. The sample data is also found by its token, "Bundled demo".
 - **`annotations`** (`DataFrame | list[dict[str, Any]] | dict[str, Any] | str | Path`) – A table with participant_id, trial_id (or unique_trial_id, which wins when there are both, as the trial picker lists it), optionally screen_id, and any of favorite (true/false), tags (a list, or text with tags separated by ;) and note — what read_annotations returns. Rows on the same reading add their tags together. Or the app's exported annotations.json: its records, the parsed file, or the path to it, where two records on one reading must agree. A path ending in .csv is read as a table.
 - **`mode`** (`str`, default: `'merge'` ) – "merge" (the default) or "replace".
 
@@ -3645,13 +3645,13 @@ scanpath-studio render --sample --settings scanpath_studio_settings.json -o read
 scanpath-studio render --words words.csv --fixations fixations.csv --settings plot_config.json -o reading.svg
 ```
 
-A file saved from the bundled demo can also be rendered with just `--settings` and `-o`. The CLI loads the demo’s raw gaze when the saved view shows it. For a comparison across datasets, give B’s tables with `--compare-words` and `--compare-fixations`. Add `--raw-gaze samples.csv` for recorded samples or `--sample-raw-gaze` for the demo.
+A file saved from the sample data can also be rendered with just `--settings` and `-o`, unless one of your own datasets on this computer is also named Sample data: the file then means yours. The CLI loads the sample data’s raw gaze when the saved view shows it. For a comparison across datasets, give B’s tables with `--compare-words` and `--compare-fixations`. Add `--raw-gaze samples.csv` for recorded samples or `--sample-raw-gaze` for the sample data.
 
 ```
 # List the trials to pick from
 scanpath-studio render --sample --list-trials
 
-# The bundled demo: each reading has several screens, so name the one to draw
+# The sample data: each reading has several screens, so name the one to draw
 scanpath-studio render --sample --screen Paragraph -o scanpath.html
 
 # Your own data (replace p1 / t3 with IDs from --list-trials)
@@ -3781,7 +3781,7 @@ The `--animate` replay draws one set of word boxes and ignores the per-reading `
 
 ### Raw gaze
 
-`--raw-gaze PATH…` reads a Raw gaze table, with its columns auto-detected like `--fixations`, and draws the plotted trial's samples under the fixations. With a comparison it covers both scanpaths, each in its scanpath's color. `--compare-raw-gaze PATH…` gives B's samples when B comes from another dataset. With the bundled demo, `--sample-raw-gaze` draws the recorded samples for the selected reading. Add `--animate` to replay timestamped screen positions. The current point disappears during tracking loss unless you pass `--gaze-hold`. `--show-raw-gaze-legend` names the samples in the legend, which they leave out by default. For a trail, use `--gaze-history trail --gaze-trail-ms 250`. For every position reached so far, use `--gaze-history all`. Either history can use `--gaze-fade`.
+`--raw-gaze PATH…` reads a Raw gaze table, with its columns auto-detected like `--fixations`, and draws the plotted trial's samples under the fixations. With a comparison it covers both scanpaths, each in its scanpath's color. `--compare-raw-gaze PATH…` gives B's samples when B comes from another dataset. With the sample data, `--sample-raw-gaze` draws the recorded samples for the selected reading. Add `--animate` to replay timestamped screen positions. The current point disappears during tracking loss unless you pass `--gaze-hold`. `--show-raw-gaze-legend` names the samples in the legend, which they leave out by default. For a trail, use `--gaze-history trail --gaze-trail-ms 250`. For every position reached so far, use `--gaze-history all`. Either history can use `--gaze-fade`.
 
 ```
 scanpath-studio render --sample -p l37_273 -t l37_273_2_2_2_Adv --screen Paragraph \
@@ -3851,7 +3851,7 @@ Every `render` flag, generated from the command's parser, with the defaults and 
 
 | Option                                                                 | Value                                                                              | Default         | Description                                                                                                                                                                                                                                                                                                                                                         |
 | ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--sample`                                                             | switch                                                                             | —               | Use the bundled demo, from OneStop: 2 participants, 12 trials each, every screen of a trial from title to feedback (`--list-trials` shows them; `--screen` picks one).                                                                                                                                                                                              |
+| `--sample`                                                             | switch                                                                             | —               | Use the sample data that ships with the package: 2 participants, 12 trials each, every screen of a trial from title to feedback (`--list-trials` shows them; `--screen` picks one).                                                                                                                                                                                 |
 | `--authoring`                                                          | `PATH`                                                                             | —               | A draft file from the app's Draw a scanpath screen.                                                                                                                                                                                                                                                                                                                 |
 | `--words`                                                              | `PATH [PATH ...]`                                                                  | —               | The Words table: CSV, TSV, TXT, TAB, Parquet, Feather, XLSX or XLS, or a .zip of them. Columns are auto-detected from EyeLink, Gazepoint, Tobii, SMI, Pupil Labs and snake_case names. Several paths, or a quoted glob, are stacked into one table.                                                                                                                 |
 | `--fixations`                                                          | `PATH [PATH ...]`                                                                  | —               | The Fixations table, in the formats `--words` reads and auto-detected the same way. Several paths, or a quoted glob, are stacked into one table (e.g. one file per participant).                                                                                                                                                                                    |
@@ -4181,7 +4181,7 @@ Every trial goes in unless `-p` (one participant's trials), `-p` with `-t` (one 
 | `--path-pattern`    | `PATH_PATTERN`    | `per_trial/{participant_id}__{trial_id}/{artifact}.{ext}` | Where each file goes in the ZIP, with {artifact}.{ext} and the trial's fields (default: per_trial/{participant_id}\_\_{trial_id}/{artifact}.{ext}). |
 | `--title-pattern`   | `TITLE_PATTERN`   | \`\`                                                      | A title drawn on each figure, e.g. '{participant_id} · {trial_id}'.                                                                                 |
 | `--caption-pattern` | `CAPTION_PATTERN` | \`\`                                                      | A caption, likewise.                                                                                                                                |
-| `--dataset-name`    | `DATASET_NAME`    | —                                                         | What {dataset_name} stands for, and the dataset README.md names (default: with `--sample`, 'Bundled demo', which also cites its corpus).            |
+| `--dataset-name`    | `DATASET_NAME`    | —                                                         | What {dataset_name} stands for, and the dataset README.md names (default: with `--sample`, 'Sample data', which also cites its corpus).             |
 
 **Image files**
 
@@ -4193,11 +4193,11 @@ Every trial goes in unless `-p` (one participant's trials), `-p` with `-t` (one 
 | `--compact-png`         | switch             | —       | Compress PNG files losslessly: smaller files, a slower build.                                 |
 | `--html-self-contained` | switch             | —       | Embed the plotting library in each HTML figure, so it opens offline (about 4.8 MB more each). |
 
-**Input (the bundled demo or your own tables, as for render)**
+**Input (your own tables or the sample data, as for render)**
 
 | Option                                                                 | Value                 | Default         | Description                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | ---------------------------------------------------------------------- | --------------------- | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--sample`                                                             | switch                | —               | Use the bundled demo, from OneStop.                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `--sample`                                                             | switch                | —               | Use the sample data.                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `--words`                                                              | `PATH [PATH ...]`     | —               | The Words table(s), as for render.                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `--fixations`                                                          | `PATH [PATH ...]`     | —               | The Fixations table(s), as for render.                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `--word-schema`                                                        | `JSON`                | —               | Column mapping for the `--words` table, replacing auto-detection. A JSON object from each field to a column name, or the path of a JSON file holding one, e.g. '{"trial": "TRIAL_INDEX", "word_id": "IA_ID", ...}'. It is the dict api.load_scanpath_data takes. Needed only when a column isn't recognized, and the error then prints a mapping to start from.                                                                          |
@@ -4264,7 +4264,7 @@ scanpath-studio recipe profile.recipe.json --words words.csv --fixations fixatio
 
 | Option                   | Value                       | Default  | Description                                                                                                                                                                                                                                                                                                                                                         |
 | ------------------------ | --------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--sample`               | switch                      | —        | Use the bundled demo.                                                                                                                                                                                                                                                                                                                                               |
+| `--sample`               | switch                      | —        | Use the sample data.                                                                                                                                                                                                                                                                                                                                                |
 | `--words`                | `WORDS [WORDS ...]`         | —        | Original Words table(s).                                                                                                                                                                                                                                                                                                                                            |
 | `--fixations`            | `FIXATIONS [FIXATIONS ...]` | —        | Original Fixations table(s).                                                                                                                                                                                                                                                                                                                                        |
 | `--raw-gaze`             | `RAW_GAZE [RAW_GAZE ...]`   | —        | Original raw gaze table(s) when a text metadata filter uses their IDs.                                                                                                                                                                                                                                                                                              |
@@ -4339,7 +4339,7 @@ In Python, use remove_dataset.
 
 ## open
 
-`open` opens the app on a dataset you added, or one the app has itself (the bundled demo, a public corpus), at one reading, with the figure set by the same flags [`render`](#render-flags) takes. If the app is running on this computer, the link opens in your browser. Otherwise `open` starts the app and opens the link once it is up. `--print` prints the link instead.
+`open` opens the app on a dataset you added, or one the app has itself (the sample data, a public corpus), at one reading, with the figure set by the same flags [`render`](#render-flags) takes. If the app is running on this computer, the link opens in your browser. Otherwise `open` starts the app and opens the link once it is up. `--print` prints the link instead.
 
 ```
 scanpath-studio open "Pilot 3" -p p07 -t t12
@@ -4369,7 +4369,7 @@ The link is the one **Share** → **Link** writes for the same view. Settings it
 
 ## annotations
 
-`annotations` reads and writes the favorites, tags and notes on a dataset: one you added, or a built-in or public one such as `"Bundled demo"`. `export` writes the same `annotations.json` as **Data Management → Annotations → Export**, or a CSV table with one row per annotated reading. `import` reads either: a CSV needs `participant_id` and `trial_id`, optionally `screen_id`, and any of `favorite`, `tags` (separated by `;`, so a tag can't contain one in a CSV) and `note`. Importing adds a reading's tags to the ones it has, and a favorite or note in the file replaces its own; a blank stays as it was. This differs from the app's **Import**, which keeps or swaps a reading's whole entry. `--replace` makes the dataset's annotations exactly the file's, and is refused when none of the file's readings is in the dataset. Readings the dataset does not have are listed and left out; on a public corpus or a hand-drawn sample, which are not loaded to check, every reading in the file is saved. If the app is open, reload its browser tab to see the new ones.
+`annotations` reads and writes the favorites, tags and notes on a dataset: one you added, or a built-in or public one such as `"Sample data"`. `export` writes the same `annotations.json` as **Data Management → Annotations → Export**, or a CSV table with one row per annotated reading. `import` reads either: a CSV needs `participant_id` and `trial_id`, optionally `screen_id`, and any of `favorite`, `tags` (separated by `;`, so a tag can't contain one in a CSV) and `note`. Importing adds a reading's tags to the ones it has, and a favorite or note in the file replaces its own; a blank stays as it was. This differs from the app's **Import**, which keeps or swaps a reading's whole entry. `--replace` makes the dataset's annotations exactly the file's, and is refused when none of the file's readings is in the dataset. Readings the dataset does not have are listed and left out; on a public corpus or a hand-drawn sample, which are not loaded to check, every reading in the file is saved. If the app is open, reload its browser tab to see the new ones.
 
 ```
 scanpath-studio annotations import "Pilot 3" qc_flags.csv
@@ -4487,7 +4487,7 @@ These change how an installed or self-hosted copy behaves. Set them before start
 
 # Across the experiment
 
-Mean total fixation duration per paragraph word across one participant’s trials in the bundled demo. Each point is one trial. The bundled demo holds only part of the session.
+Mean total fixation duration per paragraph word across one participant’s trials in the sample data. Each point is one trial. The sample data holds only part of the session.
 
 1. Open your data in the **Corpus Analysis** view and select **Participants**.
 1. Choose a participant and select **Open participant profile**. In **Chart settings**, set **View** to **Per-trial trend**.
@@ -4544,7 +4544,7 @@ Two complete readings of a shorter text, labeled Participant A and Participant B
 1. In **Figure** → **Screen & framing**, tick **Crop to data**. Under **Margins and border color**, untick the automatic margin and enter 50 px.
 1. Under **Legends** → **Legend position and style**, set **Compare (A/B)** to **Top center, outside** and **Side by side**, with text size 24.
 
-[Open the demo](https://scanpath-studio-dev.streamlit.app) · [All controls](https://lacclab.github.io/scanpath-studio/dev/guides/scanpath-visualization/controls/index.md)
+[Try it online](https://scanpath-studio-dev.streamlit.app) · [All controls](https://lacclab.github.io/scanpath-studio/dev/guides/scanpath-visualization/controls/index.md)
 
 ```
 scanpath-studio render --sample \
@@ -4599,7 +4599,7 @@ Make a figure for a talk or teaching: pink hearts for fixations, purple arrows f
 
 Save the look under **My presets** to apply it to your own data.
 
-[Open the demo](https://scanpath-studio-dev.streamlit.app) · [All controls](https://lacclab.github.io/scanpath-studio/dev/guides/scanpath-visualization/controls/index.md)
+[Try it online](https://scanpath-studio-dev.streamlit.app) · [All controls](https://lacclab.github.io/scanpath-studio/dev/guides/scanpath-visualization/controls/index.md)
 
 Download the example [words](https://lacclab.github.io/scanpath-studio/dev/gallery/hearts-arrows/words.csv) and [fixations](https://lacclab.github.io/scanpath-studio/dev/gallery/hearts-arrows/fixations.csv) into the same folder.
 
@@ -4664,7 +4664,7 @@ Where fixation time concentrates.
 1. Turn on **Heatmap**. In **Heatmap** ▾ → **Style**, choose **Smoothed**. Keep **Color** → **By** at **Duration (ms)**.
 1. Turn off **Fixations** and **Saccades**, and keep **Stimulus** on.
 
-[Open the demo](https://scanpath-studio-dev.streamlit.app) · [All controls](https://lacclab.github.io/scanpath-studio/dev/guides/scanpath-visualization/controls/index.md)
+[Try it online](https://scanpath-studio-dev.streamlit.app) · [All controls](https://lacclab.github.io/scanpath-studio/dev/guides/scanpath-visualization/controls/index.md)
 
 ```
 scanpath-studio render --sample \
@@ -4704,7 +4704,7 @@ Highlight a selected text span alongside its fixations.
 1. In **Stimulus** ▾, tick **Highlight words** and choose that column.
 1. Under **Style**, keep **Mark text** and pick the highlight color in the box beside it. To show only the highlighted text and the fixations, turn off **Saccades**.
 
-[Open the demo](https://scanpath-studio-dev.streamlit.app) · [All controls](https://lacclab.github.io/scanpath-studio/dev/guides/scanpath-visualization/controls/index.md)
+[Try it online](https://scanpath-studio-dev.streamlit.app) · [All controls](https://lacclab.github.io/scanpath-studio/dev/guides/scanpath-visualization/controls/index.md)
 
 ```
 scanpath-studio render --sample \
@@ -4743,7 +4743,7 @@ A hand-drawn two-line text, with one fixation per word in reading order: The →
 1. In **Fixations** ▾, open **Position on the text** and tick **Snap to line** and **Fixation index** → **Show**. In **Saccades** → **Line and arrow appearance** → **Shape**, choose **Arc**.
 1. In **Figure** → **Title & labels** → **Illustration label**, enter “Illustration · hand-drawn” in **Label text**.
 
-[Open the demo](https://scanpath-studio-dev.streamlit.app) · [All controls](https://lacclab.github.io/scanpath-studio/dev/guides/scanpath-visualization/controls/index.md)
+[Try it online](https://scanpath-studio-dev.streamlit.app) · [All controls](https://lacclab.github.io/scanpath-studio/dev/guides/scanpath-visualization/controls/index.md)
 
 Download the example [words](https://lacclab.github.io/scanpath-studio/dev/gallery/illustration/words.csv) and [fixations](https://lacclab.github.io/scanpath-studio/dev/gallery/illustration/fixations.csv) into the same folder.
 
@@ -4793,11 +4793,11 @@ sps.save_figure(fig, "illustration.html")
 
 EyeLink gaze samples recorded at 1,000 Hz under translucent fixation markers.
 
-1. Open the bundled demo in the **Scanpath View**. In **Select trial**, choose `l37_273` and `2_2_2_Adv`, and set **Screen** to **Paragraph**.
+1. Open **Sample data** in the **Scanpath View**. In **Select trial**, choose `l37_273` and `2_2_2_Adv`, and set **Screen** to **Paragraph**.
 1. Turn on **Raw gaze** and turn off **Saccades**.
 1. In **Fixations** → **Opacity**, set 0.35 so the samples show through.
 
-[Open the demo](https://scanpath-studio-dev.streamlit.app) · [All controls](https://lacclab.github.io/scanpath-studio/dev/guides/scanpath-visualization/controls/index.md)
+[Try it online](https://scanpath-studio-dev.streamlit.app) · [All controls](https://lacclab.github.io/scanpath-studio/dev/guides/scanpath-visualization/controls/index.md)
 
 ```
 scanpath-studio render --sample \
@@ -4836,7 +4836,7 @@ Show where the text was without showing what it said. Each word is drawn as a ro
 1. Open your data in the **Scanpath View** and pick a trial in **Select trial**.
 1. In **Stimulus** ▾ → **Text**, tick **Redact**. The blocks take the text color.
 
-[Open the demo](https://scanpath-studio-dev.streamlit.app) · [All controls](https://lacclab.github.io/scanpath-studio/dev/guides/scanpath-visualization/controls/index.md)
+[Try it online](https://scanpath-studio-dev.streamlit.app) · [All controls](https://lacclab.github.io/scanpath-studio/dev/guides/scanpath-visualization/controls/index.md)
 
 ```
 scanpath-studio render --sample \
@@ -4868,7 +4868,7 @@ Replay a reading in fixation order. Press **▶ Play** above the text to start t
 1. In **Playback settings** → **Speed**, choose **×2**, then press **▶ Play** above the plot. Use **⏸ Pause** or the time slider to inspect the reading.
 1. Save the replay from **Export** → **Current figure**.
 
-[Open the demo](https://scanpath-studio-dev.streamlit.app) · [All controls](https://lacclab.github.io/scanpath-studio/dev/guides/scanpath-visualization/controls/index.md)
+[Try it online](https://scanpath-studio-dev.streamlit.app) · [All controls](https://lacclab.github.io/scanpath-studio/dev/guides/scanpath-visualization/controls/index.md)
 
 ```
 scanpath-studio render --sample \
@@ -4908,7 +4908,7 @@ ForwardSkipRefixationReturn sweepRegressionOff the text
 1. In **Saccades** → **Color**, choose **By type**.
 1. To match this example, open **Figure** → **Legends** and untick **Show** for **Saccade types**. This page shows the color key below the figure.
 
-[Open the demo](https://scanpath-studio-dev.streamlit.app) · [All controls](https://lacclab.github.io/scanpath-studio/dev/guides/scanpath-visualization/controls/index.md)
+[Try it online](https://scanpath-studio-dev.streamlit.app) · [All controls](https://lacclab.github.io/scanpath-studio/dev/guides/scanpath-visualization/controls/index.md)
 
 ```
 scanpath-studio render --sample \
@@ -4946,7 +4946,7 @@ Fixations and saccades over the text.
 1. Under **View**, click **Scanpath**. It turns on **Fixations**, **Saccades** and **Stimulus**.
 1. Save the figure from **Export** → **Current figure**.
 
-[Open the demo](https://scanpath-studio-dev.streamlit.app) · [All controls](https://lacclab.github.io/scanpath-studio/dev/guides/scanpath-visualization/controls/index.md)
+[Try it online](https://scanpath-studio-dev.streamlit.app) · [All controls](https://lacclab.github.io/scanpath-studio/dev/guides/scanpath-visualization/controls/index.md)
 
 ```
 scanpath-studio render --sample \
@@ -4975,7 +4975,7 @@ Fixations colored by their nearest text line.
 1. In **Fixations** → **Color**, choose **Text line (computed)**.
 1. Keep **Saccades** and **Stimulus** on. Each fixation takes the color of the nearest line of word boxes.
 
-[Open the demo](https://scanpath-studio-dev.streamlit.app) · [All controls](https://lacclab.github.io/scanpath-studio/dev/guides/scanpath-visualization/controls/index.md)
+[Try it online](https://scanpath-studio-dev.streamlit.app) · [All controls](https://lacclab.github.io/scanpath-studio/dev/guides/scanpath-visualization/controls/index.md)
 
 ```
 scanpath-studio render --sample \
@@ -5009,7 +5009,7 @@ A figure ready for a slide or a paper. It has a title above the plot, a caption 
 1. Under **Legends**, tick **Show** for **Fixation sizes**. Open **Legend position and style** and set **Saccade types** to **Right, outside** and **Fixation sizes** to **Bottom right, outside**, both with text size 18.
 1. Under **Screen & framing**, tick **Crop to data**. Under **Margins and border color**, untick the automatic margin and enter 60 px.
 
-[Open the demo](https://scanpath-studio-dev.streamlit.app) · [All controls](https://lacclab.github.io/scanpath-studio/dev/guides/scanpath-visualization/controls/index.md)
+[Try it online](https://scanpath-studio-dev.streamlit.app) · [All controls](https://lacclab.github.io/scanpath-studio/dev/guides/scanpath-visualization/controls/index.md)
 
 ```
 scanpath-studio render --sample \
@@ -5061,7 +5061,7 @@ Fixation time within each word box.
 1. Turn on **Heatmap**. In **Heatmap** ▾ → **Style**, choose **Word boxes**. Keep **Color** → **By** at **Duration (ms)**.
 1. Turn off **Fixations** and **Saccades**, and keep **Stimulus** on.
 
-[Open the demo](https://scanpath-studio-dev.streamlit.app) · [All controls](https://lacclab.github.io/scanpath-studio/dev/guides/scanpath-visualization/controls/index.md)
+[Try it online](https://scanpath-studio-dev.streamlit.app) · [All controls](https://lacclab.github.io/scanpath-studio/dev/guides/scanpath-visualization/controls/index.md)
 
 ```
 scanpath-studio render --sample \
@@ -5128,9 +5128,9 @@ Show BibTeX and APA
 
 Shubi, O., Grossman, M., Gruteke Klein, K., Jakobi, D. N., Lion, E., Büth, C., Reich, D. R., Jäger, L., & Berzak, Y. (2026). *Scanpath Studio* (Version 0.50.0) [Computer software]. https://doi.org/10.5281/zenodo.22933884
 
-## Bundled demo
+## Sample data
 
-The bundled demo is a subset of **OneStop Eye Movements**. If you use it, also cite Berzak et al. (2025), *OneStop: A 360-Participant English Eye Tracking Dataset with Different Reading Regimes*, Scientific Data. [DOI: 10.1038/s41597-025-06272-2](https://doi.org/10.1038/s41597-025-06272-2).
+The sample data is a subset of **OneStop Eye Movements**. If you use it, also cite Berzak et al. (2025), *OneStop: A 360-Participant English Eye Tracking Dataset with Different Reading Regimes*, Scientific Data. [DOI: 10.1038/s41597-025-06272-2](https://doi.org/10.1038/s41597-025-06272-2).
 
 ## Privacy
 
@@ -5140,7 +5140,7 @@ With the desktop app or a local install, your recordings stay on your computer a
 
 A local install (`scanpath-studio`) and the desktop app save your work on your computer, so a refresh or a restart picks up where you left off.
 
-- **What is saved:** the datasets you added, with their column mappings and, for a dataset that keeps one, a compressed copy of the files it was added from, whole, columns it did not keep included ([which keep one](https://lacclab.github.io/scanpath-studio/dev/guides/loading-data/#manage-datasets)); your annotations, your saved designs, attached metadata tables, and your view, trial and plot settings. The bundled demo and public datasets are not copied, since they reload from their source.
+- **What is saved:** the datasets you added, with their column mappings and, for a dataset that keeps one, a compressed copy of the files it was added from, whole, columns it did not keep included ([which keep one](https://lacclab.github.io/scanpath-studio/dev/guides/loading-data/#manage-datasets)); your annotations, your saved designs, attached metadata tables, and your view, trial and plot settings. The sample data and public datasets are not copied, since they reload from their source.
 - **Where:** `~/.cache/scanpath-studio/session-v1` in your home folder (`C:\Users\<you>\.cache\scanpath-studio\session-v1` on Windows), or the folder set by `SCANPATH_STUDIO_STATE_DIR`. **Data Management** → **Saved work → Your session** lists the saved items. Open **Saved session details** for the folder. You can also check with `scanpath-studio cache`.
 - **How long:** until you clear it. Removing a dataset from the app removes its saved copy.
 - **To clear it:** **Clear saved session…** under **Saved session details**, or close the app and run `scanpath-studio cache --clear`.
@@ -5163,7 +5163,7 @@ Developed with AI assistance. Cross-check results before publishing.
 
 - Compare draws up to four scanpaths: in the app, Add scanpath C and D under B's row pick each one's dataset, trial and screen, kept by a Share link and a settings file; `compare_scanpaths` and `animate_scanpath` take scanpaths C and D through `extra_scanpaths` (each from A's dataset or its own, as a `CompareScanpath`), and `render` takes them with `--compare-extra PARTICIPANT:TRIAL` (named with `--compare-extra-label`), overlaid, side by side, stacked or replayed on one clock.
 - `figure_options(choices=True)` also gives each option's kind of value, its bounds, the `render` flags that set it and a description of what it does.
-- Scripts can read and write the favorites, tags and notes on the built-in and public datasets, such as the bundled demo, with read_annotations, write_annotations and the annotations command, as on a dataset you added.
+- Scripts can read and write the favorites, tags and notes on the built-in and public datasets, such as the sample data, with read_annotations, write_annotations and the annotations command, as on a dataset you added.
 - `save_figure` and the CLI's `render --animate` write a replay as GIF or MP4, with the app's Resolution (`scale` / `--scale`) and Frame cap (`frame_cap` / `--frame-cap`).
 - Export bundles can be written from Python with `export_bundle` and from the command line with `scanpath-studio export`, giving the same ZIP the app builds from the same choices.
 - A data panel beside the Scanpath plot lists the trial's fixations or word boxes; clicking a row rings it in the figure, and clicking a fixation or word box in the figure selects and scrolls to its row (link: data_panel=Fixations or data_panel=AOIs).
@@ -5199,7 +5199,7 @@ Developed with AI assistance. Cross-check results before publishing.
 - A `render` or `open` flag that sets a figure option to one number or one choice now takes the choice in any spelling or alias (`--heatmap-style word_boxes`, `--saccade-style dashed`, `--compare-layout side_by_side`) and a whole number written as `12.0` (`--title-size 12.0`), refuses `nan` or `inf` (`--heatmap-sigma nan`), and quotes a refused value as it was typed; `--stimulus-image-origin` refuses `nan` or `inf` too, and a static render (no `--animate`) given an out-of-range `--grow-start` or `--fade-opacity` used to ignore it and now fails. `api.compare_scanpaths(layout=…)` takes the same spellings as `--compare-layout`.
 - A saved file whose format version is not a plain whole number (null, true, 2.5, "abc", " 10", "+10") is refused as not that kind of file rather than read as a guessed format, and a settings, designs or saved-work file nested too deeply to read is refused instead of stopping the app; a version written as "2" or 2.0 reads as 2 in every saved file.
 - A draft file, analysis recipe, cohort snapshot, saved work or EyeLink study folder from a newer version of Scanpath Studio now says it comes from a newer version, names both format versions and says to update, in place of the message each one gave before.
-- Corpus Analysis → Per participant's views no longer go through every participant's rows on every click: Fixation duration over time, Saccade vs fixation duration, Per-trial trend, and, with `SCANPATH_EXPERIMENTAL=1`, Reading summary, Progressive vs regressive and Landing-position curve (Reading summary saves about 0.7 s a click on the demo).
+- Corpus Analysis → Per participant's views no longer go through every participant's rows on every click: Fixation duration over time, Saccade vs fixation duration, Per-trial trend, and, with `SCANPATH_EXPERIMENTAL=1`, Reading summary, Progressive vs regressive and Landing-position curve (Reading summary saves about 0.7 s a click on the sample data).
 - Importing an annotations file in a newer format now shows a notice in the app or a warning in a script and reads the fields this version recognizes.
 - The Python API and render command reject figure options outside their documented ranges. Share links report and skip those values while applying the other settings.
 - Share links and links from Python and the CLI now use the figure option names for fixation windows, replay styling and axes. Existing links still open.
@@ -5232,6 +5232,7 @@ Developed with AI assistance. Cross-check results before publishing.
 - Essentials' More lists name each Full feature on one short row, with its description on hover; picking a row or Switch to Full opens Full mode.
 - The hosted apps install with uv from requirements.txt instead of conda, so they start faster after a restart. The repository's environment.yml is gone: conda users create an environment with Python and pip and run `pip install -e .`.
 - Compare readings is now called Compare trials, in the app and the docs.
+- The dataset that ships with the app is now called Sample data in the app, the CLI help, the API docs and new saved files, so `{dataset_name}` in titles, captions and export file names now expands to "Sample data", and the dataset library's Kind column says Sample instead of Demo; settings files, annotation files and scripts that name it "Bundled demo" still open it, and a dataset of yours already named "Sample data" keeps its name, is listed as "Sample data (yours)", and is the one a file or script naming "Sample data" means on that computer.
 
 ### Removed
 
@@ -5290,7 +5291,7 @@ Developed with AI assistance. Cross-check results before publishing.
 - Saving a hand-drawn scanpath keeps text, reading direction and fixation edits submitted with Save.
 - ✅ Add dataset and ✅ Save changes keep a field changed just before the click, instead of saving its previous value.
 - The headless API recomputes a result when a table you passed in was edited in place, instead of returning the result for its earlier values.
-- The dataset table no longer recounts your added datasets each time the app restarts, and a corpus that isn't on disk no longer shows counts taken from the demo shown in its place.
+- The dataset table no longer recounts your added datasets each time the app restarts, and a corpus that isn't on disk no longer shows counts taken from the sample data shown in its place.
 - Fixations whose X or Y column holds whole numbers (or float32 values) now load when the other axis has blanks, instead of failing with "Invalid value … for dtype 'int64'"; those fixations are placed at their word's box center, and both columns now say so.
 - The experimental Convergence curves under Comparisons (with `SCANPATH_EXPERIMENTAL=1`) now update when the selected reading's fixations change while their totals stay the same (two fixations trading places, say), instead of showing the curves of the reading before.
 - A Raw gaze table that Add dataset leaves out because its mapping is incomplete no longer leaves that mapping on the dataset.

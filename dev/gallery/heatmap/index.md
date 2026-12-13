@@ -6,7 +6,7 @@ Where fixation time concentrates.
 1. Turn on **Heatmap**. In **Heatmap** ▾ → **Style**, choose **Smoothed**. Keep **Color** → **By** at **Duration (ms)**.
 1. Turn off **Fixations** and **Saccades**, and keep **Stimulus** on.
 
-[Open the demo](https://scanpath-studio-dev.streamlit.app) · [All controls](https://lacclab.github.io/scanpath-studio/dev/guides/scanpath-visualization/controls/index.md)
+[Try it online](https://scanpath-studio-dev.streamlit.app) · [All controls](https://lacclab.github.io/scanpath-studio/dev/guides/scanpath-visualization/controls/index.md)
 
 ```
 scanpath-studio render --sample \

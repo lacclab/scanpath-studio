@@ -32,9 +32,9 @@ Show BibTeX and APA
 
 Shubi, O., Grossman, M., Gruteke Klein, K., Jakobi, D. N., Lion, E., Büth, C., Reich, D. R., Jäger, L., & Berzak, Y. (2026). *Scanpath Studio* (Version 0.50.0) [Computer software]. https://doi.org/10.5281/zenodo.22933884
 
-## Bundled demo
+## Sample data
 
-The bundled demo is a subset of **OneStop Eye Movements**. If you use it, also cite Berzak et al. (2025), *OneStop: A 360-Participant English Eye Tracking Dataset with Different Reading Regimes*, Scientific Data. [DOI: 10.1038/s41597-025-06272-2](https://doi.org/10.1038/s41597-025-06272-2).
+The sample data is a subset of **OneStop Eye Movements**. If you use it, also cite Berzak et al. (2025), *OneStop: A 360-Participant English Eye Tracking Dataset with Different Reading Regimes*, Scientific Data. [DOI: 10.1038/s41597-025-06272-2](https://doi.org/10.1038/s41597-025-06272-2).
 
 ## Privacy
 
@@ -44,7 +44,7 @@ With the desktop app or a local install, your recordings stay on your computer a
 
 A local install (`scanpath-studio`) and the desktop app save your work on your computer, so a refresh or a restart picks up where you left off.
 
-- **What is saved:** the datasets you added, with their column mappings and, for a dataset that keeps one, a compressed copy of the files it was added from, whole, columns it did not keep included ([which keep one](https://lacclab.github.io/scanpath-studio/dev/guides/loading-data/#manage-datasets)); your annotations, your saved designs, attached metadata tables, and your view, trial and plot settings. The bundled demo and public datasets are not copied, since they reload from their source.
+- **What is saved:** the datasets you added, with their column mappings and, for a dataset that keeps one, a compressed copy of the files it was added from, whole, columns it did not keep included ([which keep one](https://lacclab.github.io/scanpath-studio/dev/guides/loading-data/#manage-datasets)); your annotations, your saved designs, attached metadata tables, and your view, trial and plot settings. The sample data and public datasets are not copied, since they reload from their source.
 - **Where:** `~/.cache/scanpath-studio/session-v1` in your home folder (`C:\Users\<you>\.cache\scanpath-studio\session-v1` on Windows), or the folder set by `SCANPATH_STUDIO_STATE_DIR`. **Data Management** → **Saved work → Your session** lists the saved items. Open **Saved session details** for the folder. You can also check with `scanpath-studio cache`.
 - **How long:** until you clear it. Removing a dataset from the app removes its saved copy.
 - **To clear it:** **Clear saved session…** under **Saved session details**, or close the app and run `scanpath-studio cache --clear`.

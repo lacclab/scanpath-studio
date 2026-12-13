@@ -19,9 +19,9 @@
 
 - **Try online**
 
-  Explore the bundled demo without installing anything.
+  Explore the sample data without installing anything.
 
-  [Launch demo](https://scanpath-studio-dev.streamlit.app)
+  [Open online](https://scanpath-studio-dev.streamlit.app)
 
 - **Install with Python**
 
@@ -47,13 +47,13 @@ For a Git installation, the update command keeps your repository, requested ref 
 
 ## Take a quick tour
 
-On your first visit, the app opens a reading from the [OneStop demo](https://lacclab.github.io/scanpath-studio/dev/guides/loading-data/#onestop). Choose **Take a quick tour** for six short cards: the replay and its fixations, picking another reading, the presets, Export and Share, and the Essentials and Full modes. Press **Pause**, then **Next fixation** to step through the recording. You can take the tour again from **Help → Task guides**.
+On your first visit, the app opens a reading from the [sample data](https://lacclab.github.io/scanpath-studio/dev/guides/loading-data/#choose-a-dataset). Choose **Take a quick tour** for six short cards: the replay and its fixations, picking another reading, the presets, Export and Share, and the Essentials and Full modes. Press **Pause**, then **Next fixation** to step through the recording. You can take the tour again from **Help → Task guides**.
 
 To work with your own recording, choose **Import my data** or follow [Add your own data](https://lacclab.github.io/scanpath-studio/dev/guides/loading-data/#add-your-own-data).
 
 ## Your first figure
 
-Choose a reading in the demo to explore and save as an interactive figure.
+Choose a reading in the sample data to explore and save as an interactive figure.
 
 \[!\[
 
@@ -61,7 +61,7 @@ Choose a reading in the demo to explore and save as an interactive figure.
 
 - **1 · Open a reading**
 
-  In the **Scanpath View**, choose **Bundled demo** in **Select dataset**. Then choose a reading in **Select trial**.
+  In the **Scanpath View**, choose **Sample data** in **Select dataset**. Then choose a reading in **Select trial**.
 
 - **2 · Choose a view**
 

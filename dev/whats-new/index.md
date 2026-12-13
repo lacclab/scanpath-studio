@@ -6,7 +6,7 @@
 
 - Compare draws up to four scanpaths: in the app, Add scanpath C and D under B's row pick each one's dataset, trial and screen, kept by a Share link and a settings file; `compare_scanpaths` and `animate_scanpath` take scanpaths C and D through `extra_scanpaths` (each from A's dataset or its own, as a `CompareScanpath`), and `render` takes them with `--compare-extra PARTICIPANT:TRIAL` (named with `--compare-extra-label`), overlaid, side by side, stacked or replayed on one clock.
 - `figure_options(choices=True)` also gives each option's kind of value, its bounds, the `render` flags that set it and a description of what it does.
-- Scripts can read and write the favorites, tags and notes on the built-in and public datasets, such as the bundled demo, with read_annotations, write_annotations and the annotations command, as on a dataset you added.
+- Scripts can read and write the favorites, tags and notes on the built-in and public datasets, such as the sample data, with read_annotations, write_annotations and the annotations command, as on a dataset you added.
 - `save_figure` and the CLI's `render --animate` write a replay as GIF or MP4, with the app's Resolution (`scale` / `--scale`) and Frame cap (`frame_cap` / `--frame-cap`).
 - Export bundles can be written from Python with `export_bundle` and from the command line with `scanpath-studio export`, giving the same ZIP the app builds from the same choices.
 - A data panel beside the Scanpath plot lists the trial's fixations or word boxes; clicking a row rings it in the figure, and clicking a fixation or word box in the figure selects and scrolls to its row (link: data_panel=Fixations or data_panel=AOIs).
@@ -42,7 +42,7 @@
 - A `render` or `open` flag that sets a figure option to one number or one choice now takes the choice in any spelling or alias (`--heatmap-style word_boxes`, `--saccade-style dashed`, `--compare-layout side_by_side`) and a whole number written as `12.0` (`--title-size 12.0`), refuses `nan` or `inf` (`--heatmap-sigma nan`), and quotes a refused value as it was typed; `--stimulus-image-origin` refuses `nan` or `inf` too, and a static render (no `--animate`) given an out-of-range `--grow-start` or `--fade-opacity` used to ignore it and now fails. `api.compare_scanpaths(layout=…)` takes the same spellings as `--compare-layout`.
 - A saved file whose format version is not a plain whole number (null, true, 2.5, "abc", " 10", "+10") is refused as not that kind of file rather than read as a guessed format, and a settings, designs or saved-work file nested too deeply to read is refused instead of stopping the app; a version written as "2" or 2.0 reads as 2 in every saved file.
 - A draft file, analysis recipe, cohort snapshot, saved work or EyeLink study folder from a newer version of Scanpath Studio now says it comes from a newer version, names both format versions and says to update, in place of the message each one gave before.
-- Corpus Analysis → Per participant's views no longer go through every participant's rows on every click: Fixation duration over time, Saccade vs fixation duration, Per-trial trend, and, with `SCANPATH_EXPERIMENTAL=1`, Reading summary, Progressive vs regressive and Landing-position curve (Reading summary saves about 0.7 s a click on the demo).
+- Corpus Analysis → Per participant's views no longer go through every participant's rows on every click: Fixation duration over time, Saccade vs fixation duration, Per-trial trend, and, with `SCANPATH_EXPERIMENTAL=1`, Reading summary, Progressive vs regressive and Landing-position curve (Reading summary saves about 0.7 s a click on the sample data).
 - Importing an annotations file in a newer format now shows a notice in the app or a warning in a script and reads the fields this version recognizes.
 - The Python API and render command reject figure options outside their documented ranges. Share links report and skip those values while applying the other settings.
 - Share links and links from Python and the CLI now use the figure option names for fixation windows, replay styling and axes. Existing links still open.
@@ -75,6 +75,7 @@
 - Essentials' More lists name each Full feature on one short row, with its description on hover; picking a row or Switch to Full opens Full mode.
 - The hosted apps install with uv from requirements.txt instead of conda, so they start faster after a restart. The repository's environment.yml is gone: conda users create an environment with Python and pip and run `pip install -e .`.
 - Compare readings is now called Compare trials, in the app and the docs.
+- The dataset that ships with the app is now called Sample data in the app, the CLI help, the API docs and new saved files, so `{dataset_name}` in titles, captions and export file names now expands to "Sample data", and the dataset library's Kind column says Sample instead of Demo; settings files, annotation files and scripts that name it "Bundled demo" still open it, and a dataset of yours already named "Sample data" keeps its name, is listed as "Sample data (yours)", and is the one a file or script naming "Sample data" means on that computer.
 
 ### Removed
 
@@ -133,7 +134,7 @@
 - Saving a hand-drawn scanpath keeps text, reading direction and fixation edits submitted with Save.
 - ✅ Add dataset and ✅ Save changes keep a field changed just before the click, instead of saving its previous value.
 - The headless API recomputes a result when a table you passed in was edited in place, instead of returning the result for its earlier values.
-- The dataset table no longer recounts your added datasets each time the app restarts, and a corpus that isn't on disk no longer shows counts taken from the demo shown in its place.
+- The dataset table no longer recounts your added datasets each time the app restarts, and a corpus that isn't on disk no longer shows counts taken from the sample data shown in its place.
 - Fixations whose X or Y column holds whole numbers (or float32 values) now load when the other axis has blanks, instead of failing with "Invalid value … for dtype 'int64'"; those fixations are placed at their word's box center, and both columns now say so.
 - The experimental Convergence curves under Comparisons (with `SCANPATH_EXPERIMENTAL=1`) now update when the selected reading's fixations change while their totals stay the same (two fixations trading places, say), instead of showing the curves of the reading before.
 - A Raw gaze table that Add dataset leaves out because its mapping is incomplete no longer leaves that mapping on the dataset.

@@ -2375,15 +2375,15 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#load-the-bundled-demo-and-public-datasets" class="md-nav__link">
+  <a href="#load-the-sample-data-and-public-datasets" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Load the bundled demo and public datasets
+        Load the sample data and public datasets
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Load the bundled demo and public datasets">
+    <nav class="md-nav" aria-label="Load the sample data and public datasets">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -3451,15 +3451,15 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#load-the-bundled-demo-and-public-datasets" class="md-nav__link">
+  <a href="#load-the-sample-data-and-public-datasets" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Load the bundled demo and public datasets
+        Load the sample data and public datasets
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Load the bundled demo and public datasets">
+    <nav class="md-nav" aria-label="Load the sample data and public datasets">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -4385,16 +4385,16 @@ builders also take the <a href="#figure-options">figure options</a> as keywords.
 <td>Load a text-level metadata table: one row per text.</td>
 </tr>
 <tr>
-<td><strong>Load the bundled demo and public datasets</strong></td>
+<td><strong>Load the sample data and public datasets</strong></td>
 <td></td>
 </tr>
 <tr>
 <td><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;load_sample_data&lt;/span&gt;" href="#scanpath_studio.api.load_sample_data"><code>load_sample_data</code></a></td>
-<td>Load the bundled demo, normalized and ready to plot.</td>
+<td>Load the sample data that ships with the package, normalized and ready to plot.</td>
 </tr>
 <tr>
 <td><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;load_sample_raw_gaze&lt;/span&gt;" href="#scanpath_studio.api.load_sample_raw_gaze"><code>load_sample_raw_gaze</code></a></td>
-<td>Load recorded EyeLink gaze samples for every reading in the bundled OneStop demo.</td>
+<td>Load recorded EyeLink gaze samples for every reading in the sample data.</td>
 </tr>
 <tr>
 <td><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;load_potec&lt;/span&gt;" href="#scanpath_studio.datasets.load_potec"><code>load_potec</code></a></td>
@@ -4628,7 +4628,7 @@ demo's Words table uses <code>IA_ID</code> for word IDs and <code>IA_DWELL_TIME<
 fixation duration. Use those names when selecting columns in functions and
 figure options. Columns created by Scanpath Studio use its internal names.</p>
 <p>Pass <code>names="canonical"</code> to <code>load_scanpath_data</code> to use the same internal names
-across datasets. The example below shows the names returned for the bundled demo:</p>
+across datasets. The example below shows the names returned for the sample data:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">scanpath_studio</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">sps</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="n">words</span><span class="p">,</span> <span class="n">fixations</span> <span class="o">=</span> <span class="n">sps</span><span class="o">.</span><span class="n">load_sample_data</span><span class="p">()</span>
@@ -5482,7 +5482,7 @@ missing from either side.</p>
 
     </div>
 
-</div><h2 id="load-the-bundled-demo-and-public-datasets">Load the bundled demo and public datasets<a class="headerlink" href="#load-the-bundled-demo-and-public-datasets" title="Permanent link">&para;</a></h2>
+</div><h2 id="load-the-sample-data-and-public-datasets">Load the sample data and public datasets<a class="headerlink" href="#load-the-sample-data-and-public-datasets" title="Permanent link">&para;</a></h2>
 
 
 <div class="doc doc-object doc-function">
@@ -5498,13 +5498,14 @@ missing from either side.</p>
 
     <div class="doc doc-contents first">
 
-        <p>Load the bundled demo, normalized and ready to plot.</p>
-<p>The bundled demo is a subset of OneStop: two participants, twelve trials each, every
-one with fixations. Each trial has the screens its reader saw (<code>screen_id</code>: Title
-on an article's first paragraph, Question_Preview, Paragraph, Questions, Answers,
-Feedback), each with the experiment's stimulus image. The frames carry the
-demo's recorded screen (OneStop's 2560×1440), so <code>plot_scanpath</code> draws them on it
-without a <code>canvas_size</code>, as <code>scanpath-studio render --sample</code> does.</p>
+        <p>Load the sample data that ships with the package, normalized and ready to plot.</p>
+<p>Two participants, twelve trials each, every one with fixations. Each trial has
+the screens its reader saw (<code>screen_id</code>: Title on an article's first paragraph,
+Question_Preview, Paragraph, Questions, Answers, Feedback), each with the
+experiment's stimulus image. The frames carry the recording's screen (2560×1440),
+so <code>plot_scanpath</code> draws them on it without a <code>canvas_size</code>, as
+<code>scanpath-studio render --sample</code> does. The readings are a subset of OneStop
+Eye Movements (Berzak et al., 2025), the corpus to cite for them.</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -5516,7 +5517,7 @@ without a <code>canvas_size</code>, as <code>scanpath-studio render --sample</co
 )
           –
           <div class="doc-md-description">
-            <p><code>"source"</code> for the demo's own column names, <code>"canonical"</code> for the
+            <p><code>"source"</code> for the sample data's own column names, <code>"canonical"</code> for the
 internal ones (see
 <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;load_scanpath_data&lt;/span&gt;" href="#scanpath_studio.api.load_scanpath_data"><code>load_scanpath_data</code></a>).</p>
           </div>
@@ -5554,7 +5555,7 @@ internal ones (see
 
     <div class="doc doc-contents first">
 
-        <p>Load recorded EyeLink gaze samples for every reading in the bundled OneStop demo.</p>
+        <p>Load recorded EyeLink gaze samples for every reading in the sample data.</p>
 <p>The table includes each sample while each screen of a reading was shown,
 with the screen it belongs to (<code>part</code> / <code>screen_index</code>), screen x/y in
 pixels, the tracked eye and pupil area in the tracker's units. Timestamps
@@ -6581,7 +6582,7 @@ a word of explanation:</p>
   scanpath, as the app's <strong>Stimulus</strong> → <strong>Image</strong> does: the <code>image_path</code> its
   rows carry (from <code>load_scanpath_data(image_root=…)</code> or
   <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;attach_stimulus_images&lt;/span&gt;" href="#scanpath_studio.api.attach_stimulus_images"><code>attach_stimulus_images</code></a>;
-  the bundled demo ships its pages), at its <code>image_x</code> / <code>image_y</code>. A
+  the sample data ships its pages), at its <code>image_x</code> / <code>image_y</code>. A
   <code>background_image=</code> you pass wins.</li>
 <li><code>fixation_snap_to_line=True</code> moves each fixation up or down onto its
   text line, keeping its x: its word's line, else the nearest.
@@ -9222,8 +9223,8 @@ are the data), or <code>"unknown"</code> for data a snippet can't name.</p>
           <div class="doc-md-description">
             <p>That loader's arguments: <code>{"root": …}</code>, <code>{"words": [...],
 "fixations": [...]}</code> and so on. With <code>show_raw_gaze=True</code>, <code>"raw_gaze"</code>
-(and an optional <code>"raw_gaze_schema"</code>) names the raw-gaze files; the demo
-uses its own.</p>
+(and an optional <code>"raw_gaze_schema"</code>) names the raw-gaze files; the
+sample data uses its own.</p>
           </div>
         </li>
         <li class="doc-section-item field-body">
@@ -9359,7 +9360,7 @@ across datasets needs.</p>
           –
           <div class="doc-md-description">
             <p>The monitor size. Defaults to the screen <code>render</code> assumes for the
-source (the bundled demo's 2560×1440, PoTeC's 1680×1050, …), so both forms draw the
+source (the sample data's 2560×1440, PoTeC's 1680×1050, …), so both forms draw the
 same figure.</p>
           </div>
         </li>
@@ -9996,7 +9997,7 @@ citation in the bundle's <code>README.md</code> and <code>CITATION.bib</code>.</
 <a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a>        <span class="n">include_html</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
 <a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a>        <span class="n">include_fixations</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
 <a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a>        <span class="n">scope</span><span class="o">=</span><span class="n">sps</span><span class="o">.</span><span class="n">OneParticipant</span><span class="p">(</span><span class="s2">"l7_183"</span><span class="p">),</span>
-<a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a>        <span class="n">dataset_name</span><span class="o">=</span><span class="s2">"Bundled demo"</span><span class="p">,</span>
+<a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a>        <span class="n">dataset_name</span><span class="o">=</span><span class="s2">"Sample data"</span><span class="p">,</span>
 <a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a>    <span class="p">),</span>
 <a id="__codelineno-3-13" name="__codelineno-3-13" href="#__codelineno-3-13"></a><span class="p">)</span>
 </code></pre></div>
@@ -10282,7 +10283,7 @@ Chromium or Edge (see the <a href="../faq/#export-fails">export FAQ</a>).</p>
 <a id="scanpath_studio.api.export_bundle--__codelineno-0-9" name="scanpath_studio.api.export_bundle--__codelineno-0-9" href="#scanpath_studio.api.export_bundle--__codelineno-0-9"></a>        <span class="n">include_fixations</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
 <a id="scanpath_studio.api.export_bundle--__codelineno-0-10" name="scanpath_studio.api.export_bundle--__codelineno-0-10" href="#scanpath_studio.api.export_bundle--__codelineno-0-10"></a>        <span class="n">scope</span><span class="o">=</span><span class="n">sps</span><span class="o">.</span><span class="n">OneParticipant</span><span class="p">(</span><span class="s2">"l7_183"</span><span class="p">),</span>
 <a id="scanpath_studio.api.export_bundle--__codelineno-0-11" name="scanpath_studio.api.export_bundle--__codelineno-0-11" href="#scanpath_studio.api.export_bundle--__codelineno-0-11"></a>        <span class="n">screens</span><span class="o">=</span><span class="p">(</span><span class="s2">"Paragraph"</span><span class="p">,),</span>
-<a id="scanpath_studio.api.export_bundle--__codelineno-0-12" name="scanpath_studio.api.export_bundle--__codelineno-0-12" href="#scanpath_studio.api.export_bundle--__codelineno-0-12"></a>        <span class="n">dataset_name</span><span class="o">=</span><span class="s2">"Bundled demo"</span><span class="p">,</span>
+<a id="scanpath_studio.api.export_bundle--__codelineno-0-12" name="scanpath_studio.api.export_bundle--__codelineno-0-12" href="#scanpath_studio.api.export_bundle--__codelineno-0-12"></a>        <span class="n">dataset_name</span><span class="o">=</span><span class="s2">"Sample data"</span><span class="p">,</span>
 <a id="scanpath_studio.api.export_bundle--__codelineno-0-13" name="scanpath_studio.api.export_bundle--__codelineno-0-13" href="#scanpath_studio.api.export_bundle--__codelineno-0-13"></a>    <span class="p">),</span>
 <a id="scanpath_studio.api.export_bundle--__codelineno-0-14" name="scanpath_studio.api.export_bundle--__codelineno-0-14" href="#scanpath_studio.api.export_bundle--__codelineno-0-14"></a>    <span class="n">show_heatmap</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
 <a id="scanpath_studio.api.export_bundle--__codelineno-0-15" name="scanpath_studio.api.export_bundle--__codelineno-0-15" href="#scanpath_studio.api.export_bundle--__codelineno-0-15"></a><span class="p">)</span>
@@ -10507,8 +10508,9 @@ placeholders. Empty for none.</p>
           –
           <div class="doc-md-description">
             <p>What <code>{dataset_name}</code> stands for, and the dataset the
-README names. The name the app's dataset list gives a public
-corpus, such as <code>"Bundled demo"</code>, also cites that corpus.</p>
+README names. <code>"Sample data"</code>, the name the app's dataset list
+gives the sample data, also cites the corpus it comes from, unless
+a dataset of yours saved on this computer has that name.</p>
           </div>
         </li>
         <li class="doc-section-item field-body">
@@ -11239,7 +11241,7 @@ its participant and trial IDs, and the figure by the options
 on this computer (<code>scanpath-studio</code> serves it at <code>localhost:8501</code>), or let
 <code>scanpath-studio open</code> start the app and open it. The dataset is one added in
 the app or with <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;add_dataset&lt;/span&gt;" href="#scanpath_studio.api.add_dataset"><code>add_dataset</code></a>, or one the
-app has itself: the bundled demo or a public corpus, named as its list shows
+app has itself: the sample data or a public corpus, named as its list shows
 it. The same as <code>scanpath-studio open --print</code>.</p>
 <p>For a dataset saved on this computer the link also carries its share ID and
 a digest of its tables, as Share's does, so the app checks it is the same
@@ -11510,7 +11512,7 @@ version. Nothing is removed then.</p>
     </div>
 
 </div><p>A dataset's favorites, tags and notes can be read and written too, on a
-dataset you added and on a built-in or public one such as <code>"Bundled demo"</code>:
+dataset you added and on a built-in or public one such as <code>"Sample data"</code>:
 <code>write_annotations</code> tags the readings a script flags, so reviewers find them in
 the app, and <code>read_annotations</code> gives back what they marked.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="n">flags</span> <span class="o">=</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">({</span><span class="s2">"participant_id"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"p01"</span><span class="p">],</span> <span class="s2">"trial_id"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"3"</span><span class="p">],</span> <span class="s2">"tags"</span><span class="p">:</span> <span class="s2">"Review"</span><span class="p">})</span>
@@ -11537,7 +11539,7 @@ the app, and <code>read_annotations</code> gives back what they marked.</p>
 the app's saved work on this computer: what reviewers marked in the app,
 for an analysis to use. The dataset is one you added (in the app or with
 <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;add_dataset&lt;/span&gt;" href="#scanpath_studio.api.add_dataset"><code>add_dataset</code></a>), or a built-in or public
-one such as <code>"Bundled demo"</code> or <code>"PoTeC"</code>.
+one such as <code>"Sample data"</code> or <code>"PoTeC"</code>.
 An app that is open saves an edit within moments of it being made.</p>
 
 
@@ -11548,7 +11550,8 @@ An app that is open saves an edit within moments of it being made.</p>
               (<code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a></code>)
           –
           <div class="doc-md-description">
-            <p>The name the dataset list shows, ignoring case.</p>
+            <p>The name the dataset list shows, ignoring case. The sample
+data is also found by its token, <code>"Bundled demo"</code>.</p>
           </div>
         </li>
     </ul>
@@ -11656,7 +11659,7 @@ this name. A <code>LookupError</code>.</p>
 them in the app — under the trial's <strong>Annotations</strong>, and with the ⭐ / tag trial
 filters. The dataset is one you added (in the app or with
 <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;add_dataset&lt;/span&gt;" href="#scanpath_studio.api.add_dataset"><code>add_dataset</code></a>), or a built-in or public
-one such as <code>"Bundled demo"</code>; the annotations are saved with it on this
+one such as <code>"Sample data"</code>; the annotations are saved with it on this
 computer, as the 🗂️ <strong>Data</strong> page's <strong>Annotations → Import</strong> saves an
 imported file.</p>
 <p>In <code>"merge"</code> mode a reading's tags are added to the ones it has, and a
@@ -11682,7 +11685,8 @@ an edit of the same reading, which the tab reports as a conflict.</p>
               (<code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a></code>)
           –
           <div class="doc-md-description">
-            <p>The name the dataset list shows, ignoring case.</p>
+            <p>The name the dataset list shows, ignoring case. The sample
+data is also found by its token, <code>"Bundled demo"</code>.</p>
           </div>
         </li>
         <li class="doc-section-item field-body">

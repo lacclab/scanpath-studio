@@ -6,7 +6,7 @@ Fixations colored by their nearest text line.
 1. In **Fixations** → **Color**, choose **Text line (computed)**.
 1. Keep **Saccades** and **Stimulus** on. Each fixation takes the color of the nearest line of word boxes.
 
-[Open the demo](https://scanpath-studio-dev.streamlit.app) · [All controls](https://lacclab.github.io/scanpath-studio/dev/guides/scanpath-visualization/controls/index.md)
+[Try it online](https://scanpath-studio-dev.streamlit.app) · [All controls](https://lacclab.github.io/scanpath-studio/dev/guides/scanpath-visualization/controls/index.md)
 
 ```
 scanpath-studio render --sample \

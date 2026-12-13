@@ -8,7 +8,7 @@ ForwardSkipRefixationReturn sweepRegressionOff the text
 1. In **Saccades** → **Color**, choose **By type**.
 1. To match this example, open **Figure** → **Legends** and untick **Show** for **Saccade types**. This page shows the color key below the figure.
 
-[Open the demo](https://scanpath-studio-dev.streamlit.app) · [All controls](https://lacclab.github.io/scanpath-studio/dev/guides/scanpath-visualization/controls/index.md)
+[Try it online](https://scanpath-studio-dev.streamlit.app) · [All controls](https://lacclab.github.io/scanpath-studio/dev/guides/scanpath-visualization/controls/index.md)
 
 ```
 scanpath-studio render --sample \

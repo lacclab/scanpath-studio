@@ -46,7 +46,7 @@ These exports need Chrome, Chromium or Edge on the computer that runs Scanpath S
 
 ### Can someone else open my share link?
 
-Yes, but the link does not contain your data, so they need to load the same dataset first. The bundled demo opens directly. A public dataset opens if they have it set up.
+Yes, but the link does not contain your data, so they need to load the same dataset first. The sample data opens directly. A public dataset opens if they have it set up.
 
 ## Privacy and storage
 
@@ -92,4 +92,4 @@ Not necessarily. Until version 1.0, any release may change the app, its share li
 
 ### How do I cite Scanpath Studio?
 
-See [Cite Scanpath Studio](https://lacclab.github.io/scanpath-studio/dev/about/#cite-scanpath-studio) for BibTeX and APA entries, and [Bundled demo](https://lacclab.github.io/scanpath-studio/dev/about/#bundled-demo) for the bundled demo's source. In the app, **Cite** under each download gives the same entries, and every exported file carries the citation in its metadata ([Cite what you export](https://lacclab.github.io/scanpath-studio/dev/guides/exporting/#cite)).
+See [Cite Scanpath Studio](https://lacclab.github.io/scanpath-studio/dev/about/#cite-scanpath-studio) for BibTeX and APA entries, and [Sample data](https://lacclab.github.io/scanpath-studio/dev/about/#sample-data) for the sample data's source. In the app, **Cite** under each download gives the same entries, and every exported file carries the citation in its metadata ([Cite what you export](https://lacclab.github.io/scanpath-studio/dev/guides/exporting/#cite)).

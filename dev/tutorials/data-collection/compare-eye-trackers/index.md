@@ -13,6 +13,6 @@ Before you start, switch to **Full** at the top of the **Scanpath View** ([Essen
 
 \](../../../assets/workflows/compare_poster.webp)\](../../../assets/workflows/compare.mp4)
 
-*This recording compares two participants in the bundled demo. For two trackers, choose the second recording in **Dataset B**.*
+*This recording compares two participants in the sample data. For two trackers, choose the second recording in **Dataset B**.*
 
 Use [the session-review steps](https://lacclab.github.io/scanpath-studio/dev/tutorials/data-collection/check-a-session/#4-record-the-review) to save observations.

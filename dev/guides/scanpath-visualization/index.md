@@ -101,7 +101,7 @@ Watch the tabs under the figure
 
 Set up a figure in the app, then open **Share** → **Code** for the Python or CLI code that redraws it. For a dataset you imported, replace the placeholder file paths with your own.
 
-Python and CLI: render the demo
+Python and CLI: render the sample data
 
 ```
 import scanpath_studio as sps

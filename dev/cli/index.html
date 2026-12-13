@@ -3478,11 +3478,11 @@ has a flag.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--sample<span class="w"> </span>--settings<span class="w"> </span>scanpath_studio_settings.json<span class="w"> </span>-o<span class="w"> </span>reading.html
 <a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--words<span class="w"> </span>words.csv<span class="w"> </span>--fixations<span class="w"> </span>fixations.csv<span class="w"> </span>--settings<span class="w"> </span>plot_config.json<span class="w"> </span>-o<span class="w"> </span>reading.svg
 </code></pre></div>
-<p>A file saved from the bundled demo can also be rendered with just <code>--settings</code> and <code>-o</code>. The CLI loads the demo’s raw gaze when the saved view shows it. For a comparison across datasets, give B’s tables with <code>--compare-words</code> and <code>--compare-fixations</code>. Add <code>--raw-gaze samples.csv</code> for recorded samples or <code>--sample-raw-gaze</code> for the demo.</p>
+<p>A file saved from the sample data can also be rendered with just <code>--settings</code> and <code>-o</code>, unless one of your own datasets on this computer is also named Sample data: the file then means yours. The CLI loads the sample data’s raw gaze when the saved view shows it. For a comparison across datasets, give B’s tables with <code>--compare-words</code> and <code>--compare-fixations</code>. Add <code>--raw-gaze samples.csv</code> for recorded samples or <code>--sample-raw-gaze</code> for the sample data.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="c1"># List the trials to pick from</span>
 <a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--sample<span class="w"> </span>--list-trials
 <a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>
-<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="c1"># The bundled demo: each reading has several screens, so name the one to draw</span>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="c1"># The sample data: each reading has several screens, so name the one to draw</span>
 <a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--sample<span class="w"> </span>--screen<span class="w"> </span>Paragraph<span class="w"> </span>-o<span class="w"> </span>scanpath.html
 <a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a>
 <a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="c1"># Your own data (replace p1 / t3 with IDs from --list-trials)</span>
@@ -3785,7 +3785,7 @@ scanpath's default.</p>
 <code>--fixations</code>, and draws the plotted trial's samples under the fixations. With
 a comparison it covers both scanpaths, each in its scanpath's color.
 <code>--compare-raw-gaze PATH…</code> gives B's samples when B comes from another
-dataset. With the bundled demo, <code>--sample-raw-gaze</code> draws the recorded samples
+dataset. With the sample data, <code>--sample-raw-gaze</code> draws the recorded samples
 for the selected reading. Add <code>--animate</code> to replay timestamped screen positions.
 The current point disappears during tracking loss unless you pass <code>--gaze-hold</code>.
 <code>--show-raw-gaze-legend</code> names the samples in the legend, which they leave out by default. For a trail, use <code>--gaze-history trail --gaze-trail-ms 250</code>. For every position
@@ -3938,7 +3938,7 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td><code>--sample</code></td>
 <td>switch</td>
 <td>—</td>
-<td>Use the bundled demo, from OneStop: 2 participants, 12 trials each, every screen of a trial from title to feedback (<code>--list-trials</code> shows them; <code>--screen</code> picks one).</td>
+<td>Use the sample data that ships with the package: 2 participants, 12 trials each, every screen of a trial from title to feedback (<code>--list-trials</code> shows them; <code>--screen</code> picks one).</td>
 </tr>
 <tr>
 <td><code>--authoring</code></td>
@@ -5582,7 +5582,7 @@ and the command exits with an error that names it.</p>
 <td><code>--dataset-name</code></td>
 <td><code>DATASET_NAME</code></td>
 <td>—</td>
-<td>What {dataset_name} stands for, and the dataset README.md names (default: with <code>--sample</code>, 'Bundled demo', which also cites its corpus).</td>
+<td>What {dataset_name} stands for, and the dataset README.md names (default: with <code>--sample</code>, 'Sample data', which also cites its corpus).</td>
 </tr>
 </tbody>
 </table>
@@ -5632,7 +5632,7 @@ and the command exits with an error that names it.</p>
 </tbody>
 </table>
 </div>
-<p><strong>Input (the bundled demo or your own tables, as for render)</strong></p>
+<p><strong>Input (your own tables or the sample data, as for render)</strong></p>
 <div class="sps-reference-table sps-flag-table">
 <table>
 <thead>
@@ -5648,7 +5648,7 @@ and the command exits with an error that names it.</p>
 <td><code>--sample</code></td>
 <td>switch</td>
 <td>—</td>
-<td>Use the bundled demo, from OneStop.</td>
+<td>Use the sample data.</td>
 </tr>
 <tr>
 <td><code>--words</code></td>
@@ -5898,7 +5898,7 @@ the regenerated CSV against the checksum in the recipe when available.</p>
 <td><code>--sample</code></td>
 <td>switch</td>
 <td>—</td>
-<td>Use the bundled demo.</td>
+<td>Use the sample data.</td>
 </tr>
 <tr>
 <td><code>--words</code></td>
@@ -6157,7 +6157,7 @@ opens on its default dataset.</p>
 </div>
 <h2 id="open">open<a class="headerlink" href="#open" title="Permanent link">&para;</a></h2>
 <p><code>open</code> opens the app on a dataset you added, or one the app has itself (the
-bundled demo, a public corpus), at one reading, with the figure set
+sample data, a public corpus), at one reading, with the figure set
 by the same flags <a href="#render-flags"><code>render</code></a> takes. If the app is running on this
 computer, the link opens in your browser. Otherwise <code>open</code> starts the app and
 opens the link once it is up. <code>--print</code> prints the link instead.</p>
@@ -6259,7 +6259,7 @@ with every match on one figure. In Python, use
 </div>
 <h2 id="annotations">annotations<a class="headerlink" href="#annotations" title="Permanent link">&para;</a></h2>
 <p><code>annotations</code> reads and writes the favorites, tags and notes on a dataset: one you
-added, or a built-in or public one such as <code>"Bundled demo"</code>. <code>export</code> writes the same <code>annotations.json</code> as <strong>Data Management →
+added, or a built-in or public one such as <code>"Sample data"</code>. <code>export</code> writes the same <code>annotations.json</code> as <strong>Data Management →
 Annotations → Export</strong>, or a CSV table with one row per annotated reading. <code>import</code> reads either: a CSV needs <code>participant_id</code> and
 <code>trial_id</code>, optionally <code>screen_id</code>, and any of <code>favorite</code>, <code>tags</code> (separated by
 <code>;</code>, so a tag can't contain one in a CSV) and <code>note</code>. Importing adds a reading's tags to the ones it has, and a

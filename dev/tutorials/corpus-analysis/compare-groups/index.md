@@ -1,6 +1,6 @@
 # Compare groups or conditions
 
-To compare two reading conditions in the bundled demo, use the advanced (**Adv**) and elementary (**Ele**) versions of its texts.
+To compare two reading conditions in the sample data, use the advanced (**Adv**) and elementary (**Ele**) versions of its texts.
 
 1. [Select the trials](https://lacclab.github.io/scanpath-studio/dev/tutorials/corpus-analysis/#before-you-start), then open **Corpus Analysis** and select **Groups**. Choose a measure.
 1. In **Edit groups**, use **Split a field** and choose `difficulty_level`. Select **Adv** for Group A and **Ele** for Group B. Each group needs at least one value. To choose participants, texts or conditions separately for each group, use **Independent filter sets**. A group with no filters includes all selected trials.

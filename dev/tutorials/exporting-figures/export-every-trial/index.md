@@ -17,7 +17,7 @@ Large bundles are kept on temporary disk and download as one ZIP in a new tab. K
 
 \](../../../assets/workflows/export-bundle_poster.webp)\](../../../assets/workflows/export-bundle.mp4)
 
-*Exporting figures and tables for the bundled demo's trials. The build is sped up in this recording.*
+*Exporting figures and tables for the sample data's trials. The build is sped up in this recording.*
 
 Keep each trial's `plot_config.json` for the design, `README.md` for the build details and `index.csv` for the file list and failures. Keep your original data and record its version and the selected trial filters separately.
 

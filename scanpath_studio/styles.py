@@ -1258,6 +1258,25 @@ def get_app_css() -> str:
         width: auto !important;
     }
     [class*="st-key-railbtn_"] > div + div { margin-left: 3px !important; }
+    /* The ⇅ 🔎 ◫ ✏️ cluster at the end of a trial row nests each trigger a few
+       blocks deep, and the usual 0.25rem under every block stacks up and lifts
+       the pills above the ◀ ▶ beside them. Without those margins the cluster is
+       one button tall; its own margin then puts its bottom where the ◀ ▶ end,
+       which sit two such margins above the row's foot. */
+    [class*="st-key-railbtn_"][class*="_menus"]
+        :is([data-testid="stLayoutWrapper"], [data-testid="stElementContainer"]) {
+        margin-bottom: 0 !important;
+    }
+    [class*="st-key-railbtn_"][class*="_menus"] { margin-bottom: 0.5rem; }
+    /* Each trigger takes the ◀ ▶ buttons' height, so the pills share their top
+       and bottom edges rather than only their centre. Where Streamlit draws a
+       trigger without its tooltip wrapper (on a narrow screen), the button is
+       inline and would sit on the text baseline, 2px high. */
+    [class*="st-key-railbtn_"][class*="_menus"]
+        :is([data-testid="stPopoverButton"], [data-testid^="stBaseButton"]) {
+        height: 1.68rem;
+        vertical-align: bottom;
+    }
     /* A ＋ More trigger is quiet: a faint outline and dimmed text until it is
        pointed at. It is the one popover that draws its name (the others clip
        it), and it sits in a `railbtn_*` cluster in Essentials only, where it is the
@@ -1400,6 +1419,14 @@ def get_app_css() -> str:
     [class*="_screen_cell"] {
         flex-wrap: nowrap !important;
     }
+    /* The screen dropdown ends on the row's foot, level with the dataset and
+       trial pickers, so its cell gives up the usual 0.25rem under it; its
+       ◀ ▶ take that margin back, to stay level with the trial's own ◀ ▶. */
+    [class*="screen_picker"]
+        > [data-testid="stLayoutWrapper"]:has(> [class*="_screen_cell"]) {
+        margin-bottom: 0 !important;
+    }
+    [class*="st-key-railbtn_"][class*="_screen_trail"] { margin-bottom: 0.25rem; }
     [class*="_screen_cell"] > [data-testid="stLayoutWrapper"]:has(> [class*="_screen_id"]) {
         flex: 1 1 0 !important;
         width: auto !important;
@@ -2269,9 +2296,14 @@ def get_app_css() -> str:
     .st-key-plot_editor_tabs [class*="st-key-plot_menu_"] button:hover {
         background: var(--sps-accent-soft);
     }
+    /* The label's line box leaves more room under the text than the swatch or
+       icon has above it, so the block sits 2px low of centre to look centred:
+       the gap above the swatch then matches the gap under the baseline. The
+       narrow side padding keeps "Colorblind-safe" whole at the tile widths the
+       rail gives it. */
     .st-key-scanpath_rail :is(.st-key-tour_grp_views, .st-key-rail_palette_tiles) button {
         min-height: 3.55rem;
-        padding-block: 0.25rem;
+        padding: 0.375rem 0.25rem 0.125rem;
     }
     .st-key-scanpath_rail :is(.st-key-tour_grp_views, .st-key-rail_palette_tiles) button > div > span {
         flex-direction: column;
@@ -2528,7 +2560,6 @@ def get_app_css() -> str:
     }
     @container sps-rail (max-width: 240px) {
         :is(.st-key-tour_grp_views, .st-key-rail_palette_tiles) [data-testid="stHorizontalBlock"] { gap: 0.4rem !important; }
-        .st-key-scanpath_rail :is(.st-key-tour_grp_views, .st-key-rail_palette_tiles) button { padding-inline: 0.25rem; }
         .st-key-scanpath_rail :is(.st-key-tour_grp_views, .st-key-rail_palette_tiles) button p { font-size: 0.95rem; }
     }
     /* The rail's heading row holds nothing but the heading; Reset sits
@@ -2701,6 +2732,7 @@ def get_app_css() -> str:
         .st-key-plot_controls_header h2 { padding-bottom: 0.25rem !important; }
         .st-key-scanpath_rail :is(.st-key-tour_grp_views, .st-key-rail_palette_tiles) button {
             min-height: 44px;
+            padding-block: 0.25rem;
         }
         .st-key-scanpath_rail :is(.st-key-tour_grp_views, .st-key-rail_palette_tiles)[data-testid="stVerticalBlock"] {
             gap: 0.15rem !important;

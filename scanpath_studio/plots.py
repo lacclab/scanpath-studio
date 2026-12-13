@@ -679,7 +679,7 @@ def _colorbar_dict(
     rotatable, sizable tick labels and a slim bar. ``thickness`` is in px;
     ``length`` a fraction of the plot's side, ``None`` the orientation's own."""
     horizontal = orientation == "Horizontal"
-    cb = dict(
+    cb: dict[str, Any] = dict(
         title=dict(
             text=title,
             side="top" if horizontal else "right",

@@ -21,7 +21,15 @@ from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field, replace
 from importlib import resources
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, NamedTuple, TypeGuard, assert_never, cast
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    NamedTuple,
+    TypeGuard,
+    TypeVar,
+    assert_never,
+    cast,
+)
 
 import numpy as np
 import pandas as pd
@@ -87,6 +95,8 @@ if TYPE_CHECKING:
     from .trial_filters import TrialFilters
 
 _LOGGER = logging.getLogger(__name__)
+
+_T = TypeVar("_T")
 
 
 class Hashed(NamedTuple):
@@ -278,7 +288,7 @@ def assign_fingerprint(frame: pd.DataFrame, ident: Hashable) -> None:
 SOURCE_TOKEN_ATTR = "_sps_source_token"
 
 
-def stamp_source(value):
+def stamp_source(value: _T) -> _T:
     """Label a loader's frames with a fresh random token, for `adopt_source`.
 
     Call it on the return value **inside** an ``@lazy_streamlit.cache_data`` loader: the
@@ -563,7 +573,9 @@ def _shared_build(
         # built this. Loop back and become the new owner ourselves.
 
 
-def frame_cache(slot: str, key, build, *, keep: int = 1):
+def frame_cache(
+    slot: str, key: Hashable, build: Callable[[], _T], *, keep: int = 1
+) -> _T:
     """Return ``build()``'s result, reusing the last one while ``key`` holds.
 
     ``st.cache_data`` hands every caller a private **deep copy** of its result.
@@ -612,7 +624,7 @@ def frame_cache(slot: str, key, build, *, keep: int = 1):
         store[(_LATEST_REQUESTED, slot)] = key
     entry = store.get(slot)
     if entry is not None and entry[0] == key:
-        return entry[1]
+        return cast(_T, entry[1])
     if keep > 1:
         with _INFLIGHT_LOCK:
             earlier = store.get((_EARLIER, slot)) or []
@@ -624,7 +636,7 @@ def frame_cache(slot: str, key, build, *, keep: int = 1):
                     current = store.get(slot)
                     store[(_EARLIER, slot)] = ([current] if current else []) + rest
                     store[slot] = (old_key, old_value)
-                    return old_value
+                    return cast(_T, old_value)
 
     def _lookup() -> Any:
         # A new owner re-checks the store before building — a
@@ -659,8 +671,9 @@ def frame_cache(slot: str, key, build, *, keep: int = 1):
             )
 
     # Shared with a build already running for this session, slot and key.
-    return _shared_build(
-        (id(store), slot, key), build, lookup=_lookup, publish=_publish
+    return cast(
+        _T,
+        _shared_build((id(store), slot, key), build, lookup=_lookup, publish=_publish),
     )
 
 
@@ -9091,7 +9104,7 @@ def raw_gaze_in_pool(
         keep = {k for k in present if k in pooled or (keep_unknown and k not in known)}
         return raw_gaze if keep == present else filter_frame_to_keys(raw_gaze, keep)
 
-    return cast("pd.DataFrame", frame_cache(slot, key, _build))
+    return frame_cache(slot, key, _build)
 
 
 @lazy_streamlit.cache_data(show_spinner=False, max_entries=8)

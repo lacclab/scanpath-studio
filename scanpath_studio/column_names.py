@@ -18,7 +18,7 @@ import json
 import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, Any, overload
 
 from .constants import SAMPLE_INDEX, WORD_KEY
 from .data_fields import (
@@ -28,6 +28,9 @@ from .data_fields import (
     TableKind,
     unit_key,
 )
+
+if TYPE_CHECKING:
+    import pandas as pd
 
 
 def split_field_list(value: str) -> list[str]:
@@ -706,7 +709,9 @@ def _written_plan(frame, names: ColumnNames) -> tuple[set[str], dict[str, str]]:
     return hidden, names.export_headers(kept)
 
 
-def as_written(frame, names: ColumnNames | None, hidden: set[str] | None = None):
+def as_written(
+    frame: pd.DataFrame, names: ColumnNames | None, hidden: set[str] | None = None
+) -> pd.DataFrame:
     """``frame`` as a bundle writes it: each column the user's file named under
     that name (`ColumnNames.export_headers`), and a `unique_*` alias that only
     repeats its partner left out. The same object when nothing changes.
@@ -912,7 +917,15 @@ def is_multipleye_entry(stored) -> bool:
 ATTRS_KEY = "scanpath_studio.columns"
 
 
-def attach(frame, table: str, names: ColumnNames | None):
+@overload
+def attach(
+    frame: pd.DataFrame, table: str, names: ColumnNames | None
+) -> pd.DataFrame: ...
+@overload
+def attach(frame: None, table: str, names: ColumnNames | None) -> None: ...
+def attach(
+    frame: pd.DataFrame | None, table: str, names: ColumnNames | None
+) -> pd.DataFrame | None:
     """``frame`` under the dataset's own names (:func:`as_written`), carrying
     its map in ``attrs`` so :func:`to_canonical_frame` can undo it. A frame
     with no names to apply comes back as it was."""
@@ -955,12 +968,16 @@ def frame_names(frame) -> tuple[str, ColumnNames] | None:
     return str(record.get("table", "")), ColumnNames.from_payload(record.get("names"))
 
 
-def to_canonical_frame(frame):
+@overload
+def to_canonical_frame(frame: pd.DataFrame) -> pd.DataFrame: ...
+@overload
+def to_canonical_frame(frame: None) -> None: ...
+def to_canonical_frame(frame: pd.DataFrame | None) -> pd.DataFrame | None:
     """A frame :func:`attach` named, back under the canonical names it is
     processed in — the inverse every API function applies on entry. Any other
     frame is returned unchanged."""
     record = _record(frame)
-    if record is None:
+    if frame is None or record is None:
         return frame
     renamed = {
         header: column

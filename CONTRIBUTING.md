@@ -157,6 +157,44 @@ New pages need a `mkdocs.yml` nav entry. Generated parts (gallery, references)
 come from `scripts/docs_support.py` at build time; the API
 reference comes from the `api.py` docstrings, so keep those current.
 
+## The sample data archive
+
+The bundled demo's OneStop subset (`scanpath_studio/sample_data/`: the tables,
+the raw gaze and `images/`) is in the repository, where the tests, the docs
+build and the hosted app read it, but not in the wheel or the desktop bundles.
+An installed copy downloads it on first use from a GitHub release of its own,
+pinned in `scanpath_studio/sample_store.py` (`ARCHIVE_TAG`, `ARCHIVE_SHA256`,
+`ARCHIVE_SIZE`). That release is made once per version of the sample data, not
+with each app release, and its asset is never replaced: every installed
+version checks the download against its pin.
+
+A maintainer with write access to the repository publishes it from a
+checkout of the branch that sets the pin, **before that branch merges**: CI's
+*Render the bundled sample from the installed wheel* step downloads the asset,
+and fails with a 404 until it is there. From the repository root:
+
+```bash
+uv run python scripts/build_sample_data_archive.py --check
+# → dist/scanpath-studio-sample-data-v1.zip, its sha256 and size; exits 1
+#   unless it is the archive sample_store pins
+gh release create sample-data-v1 dist/scanpath-studio-sample-data-v1.zip \
+  --repo lacclab/scanpath-studio --target main --prerelease --latest=false \
+  --title "Sample data v1" \
+  --notes "The bundled demo's sample data, which Scanpath Studio downloads on first use. A subset of OneStop Eye Movements (Berzak et al. 2025, https://doi.org/10.1038/s41597-025-06272-2): the eye-tracking data under CC BY 4.0, the texts and screen images from OneStopQA under CC BY-SA 4.0. See NOTICE."
+curl -fsSL https://github.com/lacclab/scanpath-studio/releases/download/sample-data-v1/scanpath-studio-sample-data-v1.zip | sha256sum
+```
+
+The release is a pre-release so that GitHub's *latest release*, which the
+update check and the desktop download links read, never points at it, and its
+tag does not start with `v`, so no release workflow runs for it. The archive is
+the same byte for byte wherever it is built, so the last line prints the pinned
+`ARCHIVE_SHA256`. Then re-run the branch's CI.
+
+Regenerating the sample data (`python -m scanpath_studio.update_sample_data`)
+changes the files, and `tests/test_sample_data_download.py` fails until they
+are published: move `ARCHIVE_TAG` to the next `sample-data-v<N>`, run the
+script, pin the SHA-256 and size it prints, and publish that release as above.
+
 ## More
 
 - **Adding a public dataset:** [docs/contributing-a-dataset.md](docs/contributing-a-dataset.md).

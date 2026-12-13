@@ -1293,7 +1293,7 @@ def _load_metadata(
 
 
 def load_sample_data(*, names: str = NAMES_SOURCE) -> ScanpathData:
-    """Load the sample data that ships with the package, normalized and ready to plot.
+    """Load the sample data, normalized and ready to plot.
 
     Two participants, twelve trials each, every one with fixations. Each trial has
     the screens its reader saw (``screen_id``: Title on an article's first paragraph,
@@ -1303,6 +1303,11 @@ def load_sample_data(*, names: str = NAMES_SOURCE) -> ScanpathData:
     ``scanpath-studio render --sample`` does. The readings are a subset of OneStop
     Eye Movements (Berzak et al., 2025), the corpus to cite for them.
 
+    The package does not ship the sample data: the first call downloads it
+    (about 7 MB, once; see
+    [`download_sample_data`][scanpath_studio.datasets.download_sample_data]),
+    so it needs an internet connection.
+
     Args:
         names: ``"source"`` for the sample data's own column names, ``"canonical"`` for the
             internal ones (see
@@ -1311,10 +1316,16 @@ def load_sample_data(*, names: str = NAMES_SOURCE) -> ScanpathData:
     Returns:
         The ``(words, fixations)`` frames, as a
             [`ScanpathData`][scanpath_studio.api.ScanpathData].
+
+    Raises:
+        OSError: The sample data is not downloaded yet and the download failed.
     """
     from .code_snippet import SOURCE_DEMO, source_canvas
+    from .datasets import download_sample_data
 
-    data = load_scanpath_data(*_data.read_sample_tables(), names=names)
+    data = load_scanpath_data(
+        *_data.read_sample_tables(download_sample_data()), names=names
+    )
     screen = source_canvas(SOURCE_DEMO)
     for frame in data:
         frame.attrs[RECORDED_SCREEN_ATTR] = screen
@@ -1422,16 +1433,25 @@ def load_sample_raw_gaze(*, names: str = NAMES_SOURCE) -> pd.DataFrame:
     Samples with missing positions keep their timestamps; their pupil value is
     missing too, since the tracker measured nothing.
 
+    Like [`load_sample_data`][scanpath_studio.api.load_sample_data], the first
+    call downloads the sample data.
+
     Args:
         names: ``"source"`` or ``"canonical"``, as
             [`load_sample_data`][scanpath_studio.api.load_sample_data] takes.
 
     Returns:
         The normalized samples.
+
+    Raises:
+        OSError: The sample data is not downloaded yet and the download failed.
     """
     from .code_snippet import SOURCE_DEMO, source_canvas
+    from .datasets import download_sample_data
 
-    samples = load_raw_gaze(_data.read_sample_raw_gaze(), names=names)
+    samples = load_raw_gaze(
+        _data.read_sample_raw_gaze(download_sample_data()), names=names
+    )
     samples.attrs[RECORDED_SCREEN_ATTR] = source_canvas(SOURCE_DEMO)
     return samples
 
@@ -6753,9 +6773,10 @@ def _builtin_readings(
     token: str,
 ) -> tuple[frozenset[tuple[str, str]], frozenset[tuple[str, str, str]]] | None:
     """A built-in dataset's readings, for ``write_annotations`` to check
-    against: the ones that ship in the package. A public corpus is not loaded
-    (it may not be downloaded, and is large), and a hand-drawn sample's
-    readings are whatever the app's editor made of it, so those give ``None``."""
+    against: the demo's (its sample data downloaded on first use) and the
+    synthetic trial's. A public corpus is not loaded (it may not be
+    downloaded, and is large), and a hand-drawn sample's readings are whatever
+    the app's editor made of it, so those give ``None``."""
     from .annotations import frame_readings
     from .constants import DEMO_CHOICE, EXAMPLE_CHOICE, SYNTHETIC_CHOICE
 
@@ -6875,6 +6896,11 @@ def write_annotations(
             saved then.
         TypeError: ``annotations`` is none of the forms above.
         RuntimeError: Saving is turned off (``SCANPATH_STUDIO_PERSIST=0``).
+        OSError: The dataset is the bundled demo, whose readings are read from
+            its sample data, and that is not downloaded yet and the download
+            failed (see
+            [`load_sample_data`][scanpath_studio.api.load_sample_data]).
+            Nothing is saved then.
 
     Examples:
         ```python

@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING, assert_never, cast
 
 import streamlit as st
 
-from scanpath_studio import dialogs, ui_mode
+from scanpath_studio import dialogs, sample_store, ui_mode
 from scanpath_studio.build_info import build_info
 from scanpath_studio.crash_report import guarded
 from scanpath_studio.html_embed import embed_html_iframe
@@ -1583,7 +1583,9 @@ def maybe_show_welcome_tour(active_view: str | None = None) -> None:
         )
     if state.get("tour_mode") == "wizard" and not state.get("_show_upload_wizard"):
         _leave(SETUP_GUIDE)
-    if not state.get("tour_seen"):
+    # Until the sample data is downloaded there is no sample reading to offer,
+    # so the first visit's offer waits for it rather than being spent.
+    if not state.get("tour_seen") and sample_store.sample_folder() is not None:
         state["tour_seen"] = True
         if (
             view == _VIEW_SCANPATH

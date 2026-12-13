@@ -22,10 +22,6 @@ PACKAGE = Path(scanpath_studio.__file__).parent
 
 #: Cached functions that draw, each with why that is right.
 _DRAWS_ON_PURPOSE = {
-    ("data.py", "load_sample_data"): (
-        "draws only the missing-installation error and returns no data; the "
-        "replay keeps the error on screen while that is the result"
-    ),
     ("data.py", "load_onestop_server_bundle"): (
         "draws only the server's missing-files errors: a participant without "
         "files stops the run, so nothing is cached; missing full exports return "

@@ -1,1 +1,4 @@
 /ty-baseline.json linguist-generated=true
+# Checked out byte for byte on every system: the sample data archive is built
+# from these files and must match its pinned SHA-256 (sample_store.py).
+/scanpath_studio/sample_data/** -text

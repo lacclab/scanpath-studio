@@ -817,9 +817,9 @@ def _render_parser() -> argparse.ArgumentParser:
     src.add_argument(
         "--sample",
         action="store_true",
-        help="Use the sample data that ships with the package: 2 participants, "
-        "12 trials each, every screen of a trial from title to feedback "
-        "(--list-trials shows them; --screen picks one).",
+        help="Use the sample data, from OneStop: 2 participants, 12 trials each, "
+        "every screen of a trial from title to feedback (--list-trials shows "
+        "them; --screen picks one). The first use downloads it (about 7 MB).",
     )
     src.add_argument(
         "--example",
@@ -3178,8 +3178,9 @@ def _render_sample(_args: argparse.Namespace) -> _RenderTables:
     from . import api
 
     try:
+        # The first use downloads the sample data, reporting on stderr.
         data = api.load_sample_data(names="canonical")
-    except FileNotFoundError as exc:
+    except OSError as exc:
         raise SystemExit(str(exc)) from None
     words, fixations = data
     return words, fixations, dict(data.column_names), source_canvas(SOURCE_DEMO)
@@ -4306,11 +4307,18 @@ def _recipe_parser() -> argparse.ArgumentParser:
 
 def _input_tables(args: argparse.Namespace) -> tuple[Any, Any, Any]:
     """The Words, Fixations and raw gaze a command reads: a built-in
-    dataset's own tables (``--sample``, ``--example``), or the paths given."""
+    dataset's own tables (``--sample``, ``--example``), or the paths given.
+    ``--sample`` downloads the sample data on first use."""
     from . import data
 
     if args.sample:
-        return (*data.read_sample_tables(), data.read_sample_raw_gaze())
+        from .datasets import download_sample_data
+
+        try:
+            sample = download_sample_data()
+        except OSError as exc:
+            raise SystemExit(str(exc)) from None
+        return (*data.read_sample_tables(sample), data.read_sample_raw_gaze(sample))
     if args.example:
         from . import example_study
 

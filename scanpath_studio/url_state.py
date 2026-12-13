@@ -21,7 +21,7 @@ import streamlit as st
 from scanpath_studio.cite_button import render_cite_button
 from scanpath_studio.html_embed import embed_html_iframe
 
-from . import link_names
+from . import link_names, sample_store
 from .authoring import (
     DEFAULT_LAYOUT,
     authoring_json,
@@ -1242,6 +1242,13 @@ def _shift_linked_window(shift: int, raw: str | None, key: str) -> None:
         st.session_state[key] = (linked[0] + shift, linked[1] + shift)
 
 
+#: Set while a link's scanpath B waits for the sample data: B is in the
+#: bundled demo and the link names no screen for it, but the demo's files are
+#: not on this computer yet, so the shift to its paragraph can't be counted.
+#: `_apply_url_trial_selection` seeds B once they are.
+_DEMO_COMPARE_WAITING_KEY = "_url_demo_compare_waiting"
+
+
 def _seed_demo_compare_screen(qp: Mapping[str, str]) -> None:
     """Open a linked scanpath B in the bundled demo on its paragraph when the
     link names no screen for it, shifting B's window as `_with_demo_screen`
@@ -1250,7 +1257,10 @@ def _seed_demo_compare_screen(qp: Mapping[str, str]) -> None:
     Runs once per link, with A's trial, after the open dataset is known: B is
     in the demo when the link names the demo as B's source, or names none and
     the open dataset is the demo. A B the link places in a public corpus or a
-    local dataset is never the demo."""
+    local dataset is never the demo. Before the sample data is downloaded, B
+    waits for it (`_DEMO_COMPARE_WAITING_KEY`) rather than open on the
+    paragraph with its window unshifted; the link's parameters stay in the
+    address for that later run."""
     compare_ids = parse_compare_value(qp.get(COMPARE_PARAM))
     if (
         compare_ids is None
@@ -1261,6 +1271,9 @@ def _seed_demo_compare_screen(qp: Mapping[str, str]) -> None:
     source_b = _source_choice_for_param(qp.get(COMPARE_SOURCE_PARAM))
     open_is_demo = st.session_state.get(DATA_SOURCE_CHOICE) == DEMO_CHOICE
     demo = source_b == DEMO_CHOICE or (not source_b and open_is_demo)
+    if demo and sample_store.sample_folder() is None:
+        st.session_state[_DEMO_COMPARE_WAITING_KEY] = True
+        return
     participant_b, trial_b = compare_ids
     selection, shift = _with_demo_screen(
         {"participant_id": participant_b, "trial_id": trial_b}, demo=demo
@@ -1341,8 +1354,17 @@ def _apply_url_trial_selection(combos: pd.DataFrame) -> str | None:
     otherwise a sentence saying why the link could not land (its reader filtered
     out, a trial id several readers share with no reader named, …) for the
     caller to show in the page notices.
+
+    A scanpath B in the bundled demo that waits for the sample data
+    (`_seed_demo_compare_screen`) is seeded on the first run that finds it.
     """
     if st.session_state.get("_url_trial_applied"):
+        if (
+            st.session_state.get(_DEMO_COMPARE_WAITING_KEY)
+            and sample_store.sample_folder() is not None
+        ):
+            del st.session_state[_DEMO_COMPARE_WAITING_KEY]
+            _seed_demo_compare_screen(_current_link_params())
         return None
     qp = _current_link_params()
     trial_id = qp.get("trial_id")

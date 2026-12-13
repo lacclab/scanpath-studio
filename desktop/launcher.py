@@ -19,9 +19,10 @@ Environment overrides (used by the smoke test, handy for debugging):
                                   server quits itself (0 disables)
 
 ``--selfcheck`` runs a headless sanity pass inside the frozen process (find
-the plotly.min.js the app serves, load the bundled sample, build a figure,
-render HTML) and exits — it catches missing hidden imports or data files
-without needing a browser.
+the plotly.min.js the app serves, write the synthetic trial to Parquet and
+load it back, build a figure, render HTML) and exits — it catches missing
+hidden imports or data files without needing a browser or the sample data,
+which the bundle does not ship.
 
 ``--update`` is About's *Update & restart*, headless: check GitHub
 (or ``SCANPATH_UPDATE_FEED``, a local JSON release CI uses), download,
@@ -461,20 +462,26 @@ def selfcheck() -> int:
             print(f"selfcheck FAILED: no TLS through the OS trust store: {failure}")
             return 1
 
-    words, fixations = api.load_sample_data()
+    # The synthetic trial the package builds in code, through a Parquet file
+    # and back, so the check reaches the bundle's Parquet engine without the
+    # sample data, which the bundle does not ship (the app downloads it on
+    # first use).
+    import tempfile
+
+    from scanpath_studio.synthetic import load_synthetic_data
+
+    with tempfile.TemporaryDirectory() as folder:
+        paths = [Path(folder) / "words.parquet", Path(folder) / "fixations.parquet"]
+        for frame, path in zip(load_synthetic_data(), paths, strict=True):
+            frame.to_parquet(path, index=False)
+        words, fixations = api.load_scanpath_data(*paths)
     combos = api.list_trials(words, fixations)
     if combos.empty:
-        print("selfcheck FAILED: bundled sample yielded no trials")
+        print("selfcheck FAILED: the synthetic trial yielded no trials")
         return 1
     # (participant, trial), named as the dataset names them.
     participant, trial = combos.iloc[0]
-    fig = api.plot_scanpath(
-        words,
-        fixations,
-        str(participant),
-        str(trial),
-        canvas_size=(2560, 1440),
-    )
+    fig = api.plot_scanpath(words, fixations, str(participant), str(trial))
     html = fig.to_html(include_plotlyjs=False)
     if "plotly" not in html.lower():
         print("selfcheck FAILED: figure HTML looks wrong")

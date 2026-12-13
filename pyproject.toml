@@ -145,7 +145,7 @@ package-dir = {"" = "."}
 
 [tool.setuptools.packages.find]
 where = ["."]
-# The data folders (assets/, sample_data/, sample_data/images/) have no
+# The data folders (assets/, sample_data/) have no
 # __init__.py, so they are namespace packages setuptools ships only when they
 # are listed — hence the `.*` pattern.
 include = ["scanpath_studio", "scanpath_studio.*"]
@@ -163,10 +163,10 @@ include = ["scanpath_studio", "scanpath_studio.*"]
     "assets/bundle_download/*.js",
     "assets/page_scripts/*.js",
     "assets/replay/*.js",
-    "sample_data/*.csv",
-    "sample_data/*.parquet",
-    "sample_data/images/*.png",
-    "sample_data/images/*.csv",
+    # The small examples in sample_data/. Its OneStop subset (the tables, the
+    # raw gaze and images/) stays in the repository and is downloaded on first
+    # use (`sample_store`), so it is listed nowhere here or in MANIFEST.in.
+    "sample_data/mixed_script_*.csv",
     "sample_data/coauthor/*.csv",
     "sample_data/coauthor/*.json",
     "sample_data/coauthor/*.md",

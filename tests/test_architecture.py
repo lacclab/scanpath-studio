@@ -268,6 +268,7 @@ STREAMLIT_FREE = frozenset(
         "progress",
         "publication",
         "replay_frames",
+        "sample_store",
         "saved_view",
         "session_keys",
         "settings_document",

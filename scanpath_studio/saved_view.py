@@ -277,6 +277,22 @@ def _saved_canvas(value: object) -> tuple[int, int] | None:
     return width, height
 
 
+def _with_demo_screen(
+    selection: dict[str, Any], *, demo: bool
+) -> tuple[dict[str, Any], int]:
+    """`with_demo_screen`, with the sample data downloaded first when the shift
+    is counted on its fixations: a demo reading that names no screen."""
+    if (
+        demo
+        and selection.get("screen_id") in (None, "")
+        and selection.get("trial_id") not in (None, "")
+    ):
+        from .datasets import download_sample_data
+
+        download_sample_data()
+    return with_demo_screen(selection, demo=demo)
+
+
 @dataclass(frozen=True)
 class _SavedDatasets:
     """How the dataset names in a settings file read here.
@@ -332,7 +348,7 @@ def _saved_target(
             "The saved comparison needs a participant and trial for scanpath B."
         )
     dataset = str(other.get("source") or "")
-    other, _ = with_demo_screen(other, demo=names.is_demo(dataset or names.source))
+    other, _ = _with_demo_screen(other, demo=names.is_demo(dataset or names.source))
     labels = text.get("labels")
     return CompareTarget(
         participant=str(other["participant_id"]),
@@ -351,7 +367,7 @@ def _replay_labels(
     styles: object,
     other: CompareTarget | None,
 ) -> tuple[ReplayLabel, ...]:
-    second, _ = with_demo_screen(
+    second, _ = _with_demo_screen(
         second, demo=names.is_demo(second.get("source") or names.source)
     )
     return tuple(
@@ -483,7 +499,7 @@ def read_view(
     if not options and not selection:
         raise ValueError("The file contains no figure settings or selected reading.")
     names = _SavedDatasets(document.get("data_source"))
-    selection, _ = with_demo_screen(selection, demo=names.is_demo(names.source))
+    selection, _ = _with_demo_screen(selection, demo=names.is_demo(names.source))
     rendered = _object(document.get("rendered_view"), "rendered_view")
     recorded_mode = Mode(str(rendered.get("mode", document.get("mode", "static"))))
     mode = mode or recorded_mode

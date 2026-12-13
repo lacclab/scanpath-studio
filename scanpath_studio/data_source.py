@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Any
 import pandas as pd
 import streamlit as st
 
-from . import progress
+from . import progress, sample_store
 from .column_names import ColumnNames
 from .constants import (
     AUTHOR_CHOICE,
@@ -337,12 +337,14 @@ def secondary_dataset_options(
 ) -> list[tuple[str, bool, str]]:
     """Every source compare mode could draw B from: ``(name, ready, why_not)``.
 
-    Stored uploads, the sample data, the example study and the synthetic
-    trial are always ready — they are in memory or in the package. Public corpora are always listed but
-    ready only when their files are already where the main picker last looked,
-    with ``why_not`` for one that isn't: a settings file naming it says why its
-    B can't be drawn, and Compare's menu offers it only while it is picked
-    (`tabs._compare_source_choices`), labelled as needing setup.
+    Stored uploads, the example study and the synthetic trial are always
+    ready — they are in memory or in the package. The sample data is ready once
+    it is on this computer (`sample_store.sample_folder`); until then the
+    picker offers its download beside ``why_not``. Public corpora are always
+    listed but ready only when their files are already where the main picker
+    last looked, with ``why_not`` for one that isn't: a settings file naming it
+    says why its B can't be drawn, and Compare's menu offers it only while it
+    is picked (`tabs._compare_source_choices`), labelled as needing setup.
 
     The ``$ONESTOP_DATA_DIR`` **server bundle is deliberately not offered.**
     `data.load_onestop_server_bundle` is sub-second only when it is given a
@@ -361,7 +363,7 @@ def secondary_dataset_options(
     options: list[tuple[str, bool, str]] = [
         (name, True, "") for name in sorted(st.session_state.get("_datasets") or {})
     ]
-    options.append((DEMO_CHOICE, True, ""))
+    options.append(_demo_readiness())
     options.append((EXAMPLE_CHOICE, True, ""))
     options.append((SYNTHETIC_CHOICE, True, ""))
     if app.public_datasets_enabled():
@@ -370,6 +372,15 @@ def secondary_dataset_options(
             for label in app.public_dataset_registry()
         )
     return [option for option in options if option[0] != exclude]
+
+
+def _demo_readiness() -> tuple[str, bool, str]:
+    """The sample data as a comparison source: ready once it is here. Until
+    then the picker offers its download beside this reason
+    (`app.sample_data_download_button`)."""
+    if sample_store.sample_folder() is not None:
+        return DEMO_CHOICE, True, ""
+    return DEMO_CHOICE, False, "The sample data isn't downloaded yet."
 
 
 @st.cache_data(show_spinner=False)
@@ -443,13 +454,16 @@ def _builtin_comparison_frames(
     source: Demo | Example | Synthetic | Public,
 ) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, Any]] | None:
     """A built-in's or a public corpus' tables as Compare reads them, or
-    ``None`` when they cannot be read here: a corpus not downloaded yet, or a
-    built-in missing from this installation, which says so in the page."""
+    ``None`` when they cannot be read here: a corpus or the sample data not
+    downloaded yet, or a built-in missing from this installation, which says
+    so in the page."""
     root = ""
     if isinstance(source, Public):
         if not public_dataset_readiness(source.label)[0]:
             return None
         root = source.location()
+    elif isinstance(source, Demo) and sample_store.sample_folder() is None:
+        return None
     try:
         words, fixations, payloads = _comparison_frames(source, root)
     except FileNotFoundError as exc:

@@ -16,16 +16,19 @@ hosted demo on Streamlit Community Cloud (`streamlit_app.py` at the repo root).
 Demo corpus: 2 participants × 2 articles × {Adv, Ele} from **OneStop Eye
 Movements** (Berzak, Malmaud, Shubi, Meiri, Lion, Levy, *Scientific Data* 2025;
 [doi:10.1038/s41597-025-06272-2](https://doi.org/10.1038/s41597-025-06272-2)),
-shipped under `scanpath_studio/sample_data/` as CSV and Parquet. Linguistic
+kept under `scanpath_studio/sample_data/` as CSV and Parquet. Linguistic
 features (`gpt2_surprisal`, `wordfreq_frequency`, `subtlex_frequency`,
-`universal_pos`, `ptb_pos`, `dependency_relation`, …) are preserved. Users see
-it as **Sample data** (`constants.SAMPLE_DATA_NAME`); its token, `DEMO_CHOICE`
-(`"Bundled demo"`), keys annotation stores, saved sessions and `?source=demo`
-links. A name read back from a user's file goes through
-`constants.builtin_token`, which takes either, unless one of the user's own
-datasets is listed under it (saved before the name was reserved): then the
-name means theirs. The app's own token is compared exactly
-(`citation.corpus_for`), never through it.
+`universal_pos`, `ptb_pos`, `dependency_relation`, …) are preserved. The
+repository holds it (the tests, the docs build and the hosted app read it
+there); the wheel and the desktop bundles do not: an installed copy downloads
+it on first use, as one archive pinned by its size and SHA-256 (`sample_store.py`,
+`datasets.download_sample_data`). Users see it as **Sample data**
+(`constants.SAMPLE_DATA_NAME`); its token, `DEMO_CHOICE` (`"Bundled demo"`),
+keys annotation stores, saved sessions and `?source=demo` links. A name read
+back from a user's file goes through `constants.builtin_token`, which takes
+either, unless one of the user's own datasets is listed under it (saved before
+the name was reserved): then the name means theirs. The app's own token is
+compared exactly (`citation.corpus_for`), never through it.
 
 ## Architecture
 
@@ -107,7 +110,10 @@ scanpath_studio/
 │  ├─ annotations.py     favorites / tags / notes, one store per dataset
 │  ├─ annotations_ui.py  the per-trial annotation editor and Data → Annotations
 │  ├─ dataset_store.py   the per-dataset swap the metadata tables and the annotations share
-│  ├─ datasets.py        public-corpus loaders: PoTeC, OneStop; the experimental MultiplEYE reader
+│  ├─ datasets.py        public-corpus loaders: PoTeC, OneStop; the experimental MultiplEYE reader;
+│  │                     the sample data's download
+│  ├─ sample_store.py    where the sample data is (the package folder, else the per-user download),
+│  │                     the archive it downloads from (URL, SHA-256) and its reproducible build
 │  ├─ eyelink.py         the experimental EyeLink EDF import: the `edf2asc` wrapper (found, never
 │  │                     bundled), ASC reading, trials / screens from `.vcl` draw lists and `.ias`
 │  │                     interest areas, composed stimulus images, the resumable study folder and
@@ -189,7 +195,8 @@ scanpath_studio/
    └─ updates.py         *Check for updates* against the latest GitHub release (on request only)
 ```
 
-`sample_data/` holds the bundled demo; `desktop/` the PyInstaller launcher, spec
+`sample_data/` holds the bundled demo (its OneStop subset in the repository only, downloaded
+on first use elsewhere; `scripts/build_sample_data_archive.py` builds the archive); `desktop/` the PyInstaller launcher, spec
 and smoke tests, and `desktop_update.py`, the desktop app's own *Update &
 restart*, which only the bundle ships, so the app imports it inside a `try`;
 `paper/` the scripts that make the manuscript's figures;

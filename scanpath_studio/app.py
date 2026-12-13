@@ -71,6 +71,7 @@ from scanpath_studio import (
     loading,
     page_scripts,
     progress,
+    sample_store,
     ui_mode,
     wizard_shell,
     wizard_watch,
@@ -1839,19 +1840,7 @@ def _project_root() -> Path:
     checkout = Path(__file__).resolve().parent.parent
     if (checkout / "pyproject.toml").is_file():
         return checkout
-    return _user_data_home()
-
-
-def _user_data_home() -> Path:
-    """Per-user home for downloaded corpora in an installed copy."""
-    override = os.environ.get("SCANPATH_STUDIO_DATA_HOME", "").strip()
-    if override:
-        return Path(override).expanduser()
-    if os.name == "nt":
-        base = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
-        return Path(base) / "scanpath-studio"
-    base = os.environ.get("XDG_DATA_HOME") or str(Path.home() / ".local" / "share")
-    return Path(base) / "scanpath-studio"
+    return sample_store.user_data_home()
 
 
 def _default_download_folder() -> Path:
@@ -2277,6 +2266,7 @@ def _note_dataset_unavailable(
     download: Callable[[str], None] | None = None,
     key_prefix: str = "",
     switch_to_demo: bool = False,
+    offline_hint: str = "",
 ) -> None:
     """Record that ``label`` couldn't be loaded, for the main-area empty state.
 
@@ -2284,6 +2274,9 @@ def _note_dataset_unavailable(
     doesn't download), so rather than leave the corpus selected over the demo's
     trials, the run switches the picker to the demo itself
     (`_switch_missing_corpus_to_demo`).
+
+    ``offline_hint``: what to do when the download fails, in place of the
+    generic advice to copy the files into the folder the panel names.
     """
     st.session_state[_PLACEHOLDER_SHOWN_KEY] = True
     st.session_state[_UNAVAILABLE_KEY] = dict(
@@ -2295,6 +2288,16 @@ def _note_dataset_unavailable(
         download=download,
         key_prefix=key_prefix,
         switch_to_demo=switch_to_demo,
+        offline_hint=offline_hint,
+    )
+
+
+def _nothing_to_stand_in() -> bool:
+    """Whether this run's dataset is missing and the sample data is too, so
+    the missing-dataset panel already says why there is nothing to show."""
+    return bool(
+        st.session_state.get(_PLACEHOLDER_SHOWN_KEY)
+        and sample_store.sample_folder() is None
     )
 
 
@@ -2347,6 +2350,34 @@ def _download_with_card(
             _forget_files_present()
 
 
+def _download_now(fetch: Callable[[], None], *, offline: str) -> str:
+    """Act on a ⬇ Download now click: run ``fetch`` (`_download_with_card`),
+    then rerun, so the next run reads the files. When the download fails,
+    return the message to show in its place: the error, and ``offline``, what
+    to do without the network."""
+    # The download is a wait of its own. Take the dataset card and the
+    # skeleton down first, or they hide the button and its card while
+    # describing a step that isn't what is running.
+    loading.release_page()
+    try:
+        fetch()
+    except (OSError, ValueError) as exc:
+        return f"Download failed: {exc}\n\nOffline? {offline}"
+    st.rerun()
+
+
+def _stand_in_sentence(*, elsewhere: bool) -> str:
+    """How the unavailable-dataset panel's first sentence ends: what is on
+    screen in the dataset's place, ``elsewhere`` when the picker switched to
+    the sample data for a corpus this server doesn't fetch."""
+    if sample_store.sample_folder() is None:
+        # Nothing stands in: the sample data is not on this computer either.
+        return "."
+    if elsewhere:
+        return ", so the sample data is open in its place."
+    return ". The app is **showing the sample data** for now."
+
+
 def _render_dataset_unavailable() -> None:
     """A first-class "this corpus isn't here yet" state in the main area.
 
@@ -2355,7 +2386,8 @@ def _render_dataset_unavailable() -> None:
     scanpaths as though the choice had taken effect, with only a line in the
     data-location panel to say otherwise. This names the dataset, says what's
     missing and how big the download is, offers the action inline, and states
-    plainly that the demo is what's on screen meanwhile.
+    plainly that the demo is what's on screen meanwhile
+    (`_stand_in_sentence`).
     """
     note = st.session_state.pop(_UNAVAILABLE_KEY, None)
     switched = False
@@ -2384,12 +2416,12 @@ def _render_dataset_unavailable() -> None:
             # as a fact rather than as something gone wrong.
             st.markdown(
                 f"#### {ICONS['desktop']} {note['label']} opens in the desktop app\n"
-                f"{reason}, so the sample data is open in its place."
+                f"{reason}{_stand_in_sentence(elsewhere=True)}"
             )
         else:
             st.markdown(
                 f"#### {ICONS['missing_bundle']} {note['label']} isn't here yet\n"
-                f"{reason}. The app is **showing the sample data** for now."
+                f"{reason}{_stand_in_sentence(elsewhere=False)}"
             )
         details = [f"{note['action'].rstrip('.')}{size}"]
         if note["root"]:
@@ -2412,25 +2444,21 @@ def _render_dataset_unavailable() -> None:
         )
         download_slot = st.empty()
         if clicked:
-            # The download is a wait of its own. Take the dataset card
-            # and the skeleton down first, or they hide this panel and its
-            # spinner while describing a step that isn't what is running.
-            loading.release_page()
-            try:
-                _download_with_card(
-                    download_slot,
-                    download,
-                    note["root"],
-                    label=note["label"],
-                    key=f"{note['key_prefix']}_main",
+            st.error(
+                _download_now(
+                    partial(
+                        _download_with_card,
+                        download_slot,
+                        download,
+                        note["root"],
+                        label=note["label"],
+                        key=f"{note['key_prefix']}_main",
+                    ),
+                    offline=note.get("offline_hint")
+                    or "Download the files on another computer and copy them "
+                    "into the folder named above.",
                 )
-            except (OSError, ValueError) as exc:
-                st.error(
-                    f"Download failed: {exc}\n\nOffline? Download the files on "
-                    "another computer and copy them into the folder named above."
-                )
-                return
-            st.rerun()
+            )
 
 
 def _dataset_access_status(
@@ -2856,10 +2884,10 @@ _BUILTIN_DATASET_ABOUT: dict[str, dict[str, Any]] = {
         "stimulus images and 1,000 Hz raw gaze for every screen, a subset of "
         "OneStop Eye Movements.",
         link="https://github.com/lacclab/OneStop-Eye-Movements",
-        # This corpus ships *inside* the package, so its figures are checked
-        # against the files themselves — the tests recount them, so
-        # regenerating the subset fails a test rather than quietly leaving a
-        # stale number in the table.
+        # This corpus is pinned with the package (`sample_store`), so its
+        # figures are checked against the files themselves — the tests
+        # recount them, so regenerating the subset fails a test rather than
+        # quietly leaving a stale number in the table.
         published_counts={
             "Participants": 2,
             "Texts": 12,
@@ -3364,7 +3392,86 @@ def load_words_and_fixations(
             )
             return load_sample_data()
         return words, fixations
+    if isinstance(source, data_source.Demo) and sample_store.sample_folder() is None:
+        _offer_sample_data()
     return source.load()
+
+
+def _download_sample_data(_root: str) -> None:
+    """⬇ Download for the sample data, which has one folder of its own."""
+    from scanpath_studio import datasets
+
+    datasets.download_sample_data()
+
+
+def _offer_sample_data() -> None:
+    """Say the sample data isn't downloaded yet, for the main area's offer to
+    download it (`_render_dataset_unavailable`); the demo meanwhile loads as
+    two empty tables.
+
+    Never downloads by itself: it is the dataset a first visit opens, and the
+    page must not wait on the network to draw.
+    """
+    # A machine-local path, shown only where local folders are the user's own.
+    root = str(sample_store.download_folder()) if local_filesystem_enabled() else None
+    _note_dataset_unavailable(
+        label=_dataset_display_name(DEMO_CHOICE),
+        reason="the sample data hasn't been downloaded yet.",
+        action="Download it once; later loads read it from this computer",
+        root=root,
+        size_hint=f"{sample_store.ARCHIVE_SIZE / 1e6:.1f} MB",
+        download=_download_sample_data,
+        key_prefix="sample_data",
+        offline_hint=_sample_data_offline_hint(named_above=root is not None),
+    )
+
+
+def _sample_data_offline_hint(*, named_above: bool) -> str:
+    """How to put the sample data in place by hand when its download fails.
+
+    The folder is the one ``named_above`` on screen, else spelled out where
+    local folders are the user's own. The files may sit in it directly or in
+    the one folder an unzip tool makes for the archive
+    (`sample_store.sample_folder` reads either).
+    """
+    folder = f"the `{sample_store.ARCHIVE_TAG}` folder in the download folder"
+    if named_above:
+        folder = f"the `{sample_store.ARCHIVE_TAG}` folder named above"
+    elif local_filesystem_enabled():
+        folder = f"`{sample_store.download_folder()}`"
+    return (
+        f"Download {sample_store.ARCHIVE_URL} on another computer, then unzip "
+        f"it into {folder}."
+    )
+
+
+def sample_data_download_button(host: DeltaGenerator, *, key: str) -> None:
+    """⬇ Download now for the sample data, under a control that offers the
+    demo while another dataset is open (Compare's scanpath B and the ones
+    after it). The main area's download (`_download_now`): its rerun finds
+    the demo ready, with the open dataset and the control's choice kept."""
+    clicked = host.button(
+        "⬇ Download now",
+        key=f"{key}_download",
+        help="Download the sample data "
+        f"({sample_store.ARCHIVE_SIZE / 1e6:.1f} MB) once; later loads read it "
+        "from this computer.",
+    )
+    slot = host.empty()
+    if clicked:
+        host.error(
+            _download_now(
+                partial(
+                    _download_with_card,
+                    slot,
+                    _download_sample_data,
+                    "",
+                    label=_dataset_display_name(DEMO_CHOICE),
+                    key=key,
+                ),
+                offline=_sample_data_offline_hint(named_above=False),
+            )
+        )
 
 
 def _schema_key(schema: dict[str, Any] | None) -> tuple[Any, ...] | None:
@@ -7007,6 +7114,18 @@ def _dataset_table_rows(
     return rows
 
 
+def _sample_data_present() -> bool:
+    return sample_store.sample_folder() is not None
+
+
+#: The bundled datasets whose files may not be on this computer yet, with the
+#: registry's status hooks (`_files_status`): the sample data downloads on
+#: first use in an installed copy.
+_BUILTIN_DATASET_FILES: dict[str, dict[str, Any]] = {
+    DEMO_CHOICE: dict(files_present=_sample_data_present, downloadable=True),
+}
+
+
 _RowFrames = tuple[pd.DataFrame | None, pd.DataFrame | None, pd.DataFrame | None]
 
 
@@ -7086,7 +7205,8 @@ def _dataset_status(token: str, *, stood_in_for: bool = False) -> str:
     if token in statuses:
         status = str(statuses[token])
     else:
-        status = _files_status(token, public_dataset_registry().get(token))
+        spec = public_dataset_registry().get(token) or _BUILTIN_DATASET_FILES.get(token)
+        status = _files_status(token, spec)
     if stood_in_for:
         return status or dataset_table.NEEDS_SETUP
     return status
@@ -7103,6 +7223,9 @@ def _files_status(token: str, spec: Mapping[str, Any] | None) -> str:
     """
     if _files_present(token, spec or {}) is not False:
         return ""
+    if token in _BUILTIN_DATASET_FILES:
+        # Downloaded into a folder of its own, which any server can fetch.
+        return dataset_table.NOT_DOWNLOADED
     if not local_filesystem_enabled():
         return dataset_table.OPENS_IN_DESKTOP
     if (spec or {}).get("downloadable"):
@@ -11243,7 +11366,7 @@ def _run_app() -> None:
             view_notices.info(
                 "The drawing is empty. Choose another dataset or add fixations on the Scanpath page."
             )
-        else:
+        elif not _nothing_to_stand_in():
             with view_notices:
                 _render_empty_after_filtering(
                     words_all, fixations_all, trial_filters, filter_frames

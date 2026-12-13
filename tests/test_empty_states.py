@@ -490,7 +490,7 @@ class TestAMissingCorpusShownAsTheDemo:
         at = self._open_missing_potec(monkeypatch, tmp_path, local_fs=True)
         # Here it can be downloaded, so PoTeC stays selected with ⬇ Download now.
         assert at.session_state["data_source_choice"] == POTEC_LABEL
-        assert "showing the bundled demo" in self._notice(at)
+        assert "showing the sample data" in self._notice(at)
         assert (
             at.session_state["global_canvas_width"],
             at.session_state["global_canvas_height"],

@@ -154,24 +154,55 @@ class Guide:
 DOCS_URL = build_info().docs_url
 DOCS_TUTORIALS_URL = f"{DOCS_URL}tutorials/"
 
-#: Two optional steps on the sample's plot and trial picker, shared by both modes.
+#: The quick tour of the sample reading: a welcome, then one card for each
+#: part of the Scanpath page, all on controls both modes draw.
 SAMPLE_GUIDE = Guide(
     GuideKind.TOUR,
     "welcome",
-    "Replay a sample reading",
+    "Take a quick tour",
     (
         GuideStep(
-            "Follow the fixations",
-            "During a fixation, the eyes stay relatively still. The replay follows one "
-            "reader's fixations in time order. Choose **Pause**, then **Next fixation** "
-            "to see when a fixation began and how long it lasted, in milliseconds.",
+            "Welcome to Scanpath Studio",
+            "Scanpath Studio replays, plots and exports reading recordings from "
+            "fixations, word boxes and raw gaze samples. This is a trial from the "
+            "bundled demo. The next cards show where the replay, trial selection, "
+            "presets, export and sharing, and the two interface modes live.",
+        ),
+        GuideStep(
+            "The replay",
+            "Fixations sit at their recorded positions, sized by duration and "
+            "joined by saccades. **Pause**, then **›** (Next fixation) steps through "
+            "them with each one's onset and duration; **Restart** replays the trial.",
             ".st-key-tour_grp_plot",
         ),
         GuideStep(
-            "Try another reading",
-            "Choose another trial to see how the eyes moved during that reading. "
-            "To watch the same trial again, choose **Restart**, then **Play** above the plot.",
+            "Pick a trial",
+            "Switch trial and screen here, or step through trials with ◀ ▶. "
+            "Full adds sorting and filtering by metadata, reading statistics or "
+            "your annotations.",
             ".st-key-tour_grp_trial_picker",
+        ),
+        GuideStep(
+            "Presets",
+            "**Animation** replays the trial, **Scanpath** is the static plot, "
+            "**Heatmap** shades word boxes by summed fixation duration, "
+            "**Illustration** is a schematic for papers, and **Gaze over time** "
+            "plots position against time. **Palette** below sets the colors.",
+            ".st-key-tour_grp_views",
+        ),
+        GuideStep(
+            "Export and share",
+            "**Export** downloads the figure or replay; Full also exports figures "
+            "and tables for many trials. **Share** gives a link that reopens this "
+            "view, the equivalent Python API or CLI call, or a settings file.",
+            ".st-key-tour_grp_subtabs",
+        ),
+        GuideStep(
+            "Essentials or Full",
+            "**Full** adds fixation coloring by measure, fixation windows and "
+            "saccade filters, axes, annotations, the Comparisons tab and "
+            "multi-trial export. Switching keeps your settings.",
+            f".st-key-{ui_mode.SWITCH_BOX_KEY}",
         ),
     ),
 )
@@ -1531,6 +1562,12 @@ def _arm_tour() -> None:
     _arm(SAMPLE_GUIDE, 0)
 
 
+#: The first-visit notice's greeting, beside its Take a quick tour button.
+SAMPLE_INVITATION_TEXT = (
+    f"{ICONS['app']} **Welcome!** This is a sample reading from the bundled demo."
+)
+
+
 def maybe_show_welcome_tour(active_view: str | None = None) -> None:
     """Offer the sample on a fresh demo visit, in the page beside the work."""
     from .persistence import session_was_restored
@@ -1567,22 +1604,35 @@ def maybe_show_welcome_tour(active_view: str | None = None) -> None:
         state.pop("_sample_invitation", None)
     if not state.get("_sample_invitation"):
         return
+    # A light notice, as wide as the page, like the app's other notices: a
+    # greeting, the two ways forward, and a ✕ at the far end. Essentials
+    # already plays the replay, so the first action names what it adds: the
+    # guided tour of that replay.
     with st.container(
         key="sample_invitation",
         horizontal=True,
         vertical_alignment="center",
         gap="small",
     ):
-        st.markdown("A sample reading is open.", width="content")
+        st.markdown(SAMPLE_INVITATION_TEXT, width="content")
         st.button(
-            "Replay this reading", key="sample_invitation_replay", on_click=_arm_tour
+            "Take a quick tour",
+            key="sample_invitation_replay",
+            icon=ICONS["tutorials"],
+            type="primary",
+            on_click=_arm_tour,
         )
         st.button(
-            "Import my data", key="sample_invitation_import", on_click=_use_own_data
+            "Import my data",
+            key="sample_invitation_import",
+            icon=ICONS["upload"],
+            on_click=_use_own_data,
         )
+        st.space("stretch")
         st.button(
-            "Dismiss",
+            spoken("Dismiss"),
             key="sample_invitation_dismiss",
+            icon=ICONS["close"],
             type="tertiary",
             on_click=_dismiss_invitation,
         )
@@ -1819,12 +1869,12 @@ def _tutorial_library_dialog() -> None:
     """Each row can be read locally, even when its walkthrough is unavailable."""
     _rerun_after_guide_navigation()
     context = st.session_state.get("_tutorial_context", {})
-    with st.expander("Replay a sample reading"):
+    with st.expander(SAMPLE_GUIDE.title):
         st.markdown(
-            "1. In **Scanpath View**, choose **Bundled demo**.\n"
-            "2. Pick a reading in **Select trial** and turn on **Animation**.\n"
-            "3. Press **Play** to watch the reading. Use **Pause** and **Next fixation** to inspect one fixation at a time. "
-            "Turn off **Animation** to return to your figure."
+            "In **Scanpath View**, open **Bundled demo**. The tour covers:\n"
+            + "\n".join(
+                f"{i}. **{step.title}**" for i, step in enumerate(SAMPLE_GUIDE.steps, 1)
+            )
         )
         if sample_reading_available():
             st.button(
@@ -1839,7 +1889,7 @@ def _tutorial_library_dialog() -> None:
                 "For a trial with several screens, choose a screen with fixations."
             )
         st.markdown(
-            f"[Read the replay guide online ↗]({DOCS_URL}install/#replay-a-sample-reading)"
+            f"[Read the tour guide online ↗]({DOCS_URL}install/#replay-a-sample-reading)"
         )
     for tutorial in TUTORIALS:
         with st.expander(tutorial.title):

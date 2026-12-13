@@ -2394,7 +2394,9 @@ def rail_section(host, name: str, title: str, current: str = ""):
     every section shows, since its steps point into them; what is stored is
     left as it is.
     """
-    folded = name in folded_sections() and not st.session_state.get("tutorial_active")
+    state = st.session_state
+    guiding = state.get("tutorial_active") or state.get("tour_mode") == "spotlight"
+    folded = name in folded_sections() and not guiding
     section = host.container(key=f"rail_{name}_section")
     head = section.container(
         key=f"rail_{name}_head{'_folded' if folded else ''}",

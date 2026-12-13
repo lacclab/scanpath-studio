@@ -1519,13 +1519,18 @@ def test_reduced_motion_keeps_a_steady_tour_target_as_the_keyboard_advances(
     with browser.new_context(reduced_motion="reduce") as context:
         page = context.new_page()
         page.goto(f"{app_url}/?ui=full")
+        # The tour's first card is a welcome with nothing to point at.
         for key, target in (
-            ("sample_invitation_replay", "plot"),
+            ("sample_invitation_replay", None),
+            ("tour_sp_next", "plot"),
             ("tour_sp_next", "trial_picker"),
         ):
             action = page.locator(f".st-key-{key} button")
             action.focus()
             action.press("Enter")
+            if target is None:
+                page.get_by_text("Step 1 of", exact=False).wait_for(timeout=60000)
+                continue
             page.wait_for_function(
                 """selector => {
                     const el = document.querySelector(selector);

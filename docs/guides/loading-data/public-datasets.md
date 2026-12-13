@@ -33,7 +33,7 @@ More public datasets are being added.
 
 Each public dataset has a loader in the Python API and a flag on
 `scanpath-studio render`, which download the files on first use as the app
-does. See [Load the bundled demo and public datasets](../../api.md#load-the-bundled-demo-and-public-datasets)
+does. See [Load the sample data and public datasets](../../api.md#load-the-sample-data-and-public-datasets)
 and the [`render` input options](../../cli.md#flags-input).
 
 To add a public dataset to Scanpath Studio yourself, see

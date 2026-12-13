@@ -23,6 +23,7 @@
 - The experimental Data checks (with `SCANPATH_EXPERIMENTAL=1`) and `check_data_health` now also report fixations that overlap in time (one ending more than 1 ms after the next begins, or two sharing an onset, compared per eye) and fixations more than a tenth of the screen past its edge. The Scanpath view's notice about wrong-looking values does not include them.
 - Each GitHub release now carries SHA-256 sums and a build manifest for the wheel, the sdist and the desktop downloads, with signed build provenance for each, which `gh attestation verify` checks.
 - The CLI guide lists the environment variables an installed or self-hosted copy reads.
+- Compare's scanpaths C and D now have their own fixation and saccade styles, label pattern, fixation filters and index window, carried by the link, the settings file, the CLI and the copied code.
 
 ### Changed
 
@@ -150,6 +151,7 @@
 - A table without a trial or text ID column no longer takes its stimulus_font_px or stimulus_font_family column as that ID.
 - Corpus Analysis's Per text skip and regression rates are computed from the fixations when the dataset brings no flags of its own, as its summaries are (with SCANPATH_EXPERIMENTAL=1).
 - Corpus Analysis shows a loading card while it summarizes a new selection's readings, and keeps far less of each selection in memory.
+- The copied code for a comparison now says when it leaves out scanpath C or D because that reading comes from another dataset.
 
 ## Release v0.50.0
 

@@ -2622,6 +2622,7 @@
 <li>The experimental Data checks (with <code>SCANPATH_EXPERIMENTAL=1</code>) and <code>check_data_health</code> now also report fixations that overlap in time (one ending more than 1 ms after the next begins, or two sharing an onset, compared per eye) and fixations more than a tenth of the screen past its edge. The Scanpath view's notice about wrong-looking values does not include them.</li>
 <li>Each GitHub release now carries SHA-256 sums and a build manifest for the wheel, the sdist and the desktop downloads, with signed build provenance for each, which <code>gh attestation verify</code> checks.</li>
 <li>The CLI guide lists the environment variables an installed or self-hosted copy reads.</li>
+<li>Compare's scanpaths C and D now have their own fixation and saccade styles, label pattern, fixation filters and index window, carried by the link, the settings file, the CLI and the copied code.</li>
 </ul>
 <h3 id="exec-18--changed">Changed<a class="headerlink" href="#exec-18--changed" title="Permanent link">&para;</a></h3>
 <ul>
@@ -2749,6 +2750,7 @@
 <li>A table without a trial or text ID column no longer takes its stimulus_font_px or stimulus_font_family column as that ID.</li>
 <li>Corpus Analysis's Per text skip and regression rates are computed from the fixations when the dataset brings no flags of its own, as its summaries are (with SCANPATH_EXPERIMENTAL=1).</li>
 <li>Corpus Analysis shows a loading card while it summarizes a new selection's readings, and keeps far less of each selection in memory.</li>
+<li>The copied code for a comparison now says when it leaves out scanpath C or D because that reading comes from another dataset.</li>
 </ul>
 <h2 id="exec-18--release-v0500">Release v0.50.0<a class="headerlink" href="#exec-18--release-v0500" title="Permanent link">&para;</a></h2>
 <h3 id="exec-18--added_1">Added<a class="headerlink" href="#exec-18--added_1" title="Permanent link">&para;</a></h3>

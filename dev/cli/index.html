@@ -3625,7 +3625,11 @@ Each ID is its own flag, so a colon in a trial ID needs no escaping:
 </tr>
 <tr>
 <td>add scanpaths C and D (up to four in all)</td>
-<td><code>--compare-extra PARTICIPANT:TRIAL</code>, once for C and again for D, from the loaded dataset; a colon inside the participant is written <code>\:</code>. C and D take their colours from <code>--palette</code> and keep every fixation; their own style, window and flags are set in Python (<code>CompareScanpath</code>)</td>
+<td><code>--compare-extra PARTICIPANT:TRIAL</code>, once for C and again for D, from the loaded dataset; a colon inside the participant is written <code>\:</code>. C and D take their colours from <code>--palette</code> and keep every fixation unless given their own flags (next row)</td>
+</tr>
+<tr>
+<td>style, filter or window C and D</td>
+<td><code>--style-c SPEC</code> / <code>--style-d SPEC</code> (<a href="#style-keys">keys below</a>), <code>--fixation-flags-c SPEC</code> (as <code>--fixation-flag</code>), <code>--saccade-classes-c CLASSES</code>, <code>--fix-index-range-c START:END</code>, and the same with <code>-d</code>; each needs its <code>--compare-extra</code></td>
 </tr>
 <tr>
 <td>name C and D in the legend</td>
@@ -3649,7 +3653,7 @@ Each ID is its own flag, so a colon in a trial ID needs no escaping:
 </tr>
 <tr>
 <td>style each scanpath</td>
-<td><code>--style-a SPEC</code>, <code>--style-b SPEC</code> (<a href="#style-keys">keys below</a>)</td>
+<td><code>--style-a SPEC</code>, <code>--style-b SPEC</code>, <code>--style-c SPEC</code>, <code>--style-d SPEC</code> (<a href="#style-keys">keys below</a>)</td>
 </tr>
 <tr>
 <td>leave out the A/B legend</td>
@@ -3680,9 +3684,9 @@ Each ID is its own flag, so a colon in a trial ID needs no escaping:
 <p><code>--label-a</code> / <code>--label-b</code> and <code>--style-a</code> / <code>--style-b</code> apply to the
 <code>--animate</code> replay too.</p>
 <h4 id="style-keys">Style keys<a class="headerlink" href="#style-keys" title="Permanent link">&para;</a></h4>
-<p><code>--style-a</code> and <code>--style-b</code> take a comma-separated <code>KEY=VALUE</code> list and can be
-repeated. They are the app's <em>Scanpath A</em> / <em>Scanpath B</em> rows and
-<code>compare_scanpaths</code>'s <code>style_a</code> / <code>style_b</code>. A key left out keeps that
+<p><code>--style-a</code> to <code>--style-d</code> take a comma-separated <code>KEY=VALUE</code> list and can be
+repeated. They are the app's <em>Scanpath A</em> to <em>Scanpath D</em> rows,
+<code>compare_scanpaths</code>'s <code>style_a</code> / <code>style_b</code> and <code>CompareScanpath</code>'s <code>style</code>. A key left out keeps that
 scanpath's default.</p>
 <table>
 <thead>
@@ -5281,13 +5285,25 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td><code>--style-a</code></td>
 <td><code>SPEC</code></td>
 <td>—</td>
-<td>Style for scanpath A, repeatable: KEY=VALUE[,...]. Colors (#RRGGBB): fix_color, saccade_color, box_color (word-box outline; default fix_color), box_fill_color (default <code>--word-box-fill-color</code>), raw_gaze_color (default fix_color). Also heatmap_colorscale (default <code>--heatmap-colorscale</code>, on the shared range), saccade_style (solid|dash|dot|dashdot), saccade_width (px), marker_size_range (MIN:MAX), opacity (0–1), box_line_opacity / box_fill_opacity (0–1; default <code>--word-box-line-opacity</code> / <code>--word-box-fill-opacity</code>), hollow (true|false). E.g. <code>--style-a</code> fix_color=#D55E00,opacity=0.5. A two-scanpath replay uses the fixation and saccade styles.</td>
+<td>Style for scanpath A, repeatable: KEY=VALUE[,...]. Colors (#RRGGBB): fix_color, saccade_color, box_color (word-box outline; default fix_color), box_fill_color (default <code>--word-box-fill-color</code>), raw_gaze_color (default fix_color). Also heatmap_colorscale (default <code>--heatmap-colorscale</code>, on the shared range), saccade_style (solid|dash|dot|dashdot), saccade_width (px), marker_size_range (MIN:MAX), opacity (0–1), box_line_opacity / box_fill_opacity (0–1; default <code>--word-box-line-opacity</code> / <code>--word-box-fill-opacity</code>), hollow (true|false). E.g. <code>--style-a</code> fix_color=#D55E00,opacity=0.5. A replay uses the fixation and saccade styles.</td>
 </tr>
 <tr>
 <td><code>--style-b</code></td>
 <td><code>SPEC</code></td>
 <td>—</td>
-<td>Style for scanpath B, repeatable: KEY=VALUE[,...]. Colors (#RRGGBB): fix_color, saccade_color, box_color (word-box outline; default fix_color), box_fill_color (default <code>--word-box-fill-color</code>), raw_gaze_color (default fix_color). Also heatmap_colorscale (default <code>--heatmap-colorscale</code>, on the shared range), saccade_style (solid|dash|dot|dashdot), saccade_width (px), marker_size_range (MIN:MAX), opacity (0–1), box_line_opacity / box_fill_opacity (0–1; default <code>--word-box-line-opacity</code> / <code>--word-box-fill-opacity</code>), hollow (true|false). E.g. <code>--style-b</code> fix_color=#D55E00,opacity=0.5. A two-scanpath replay uses the fixation and saccade styles.</td>
+<td>Style for scanpath B, repeatable: KEY=VALUE[,...]. Colors (#RRGGBB): fix_color, saccade_color, box_color (word-box outline; default fix_color), box_fill_color (default <code>--word-box-fill-color</code>), raw_gaze_color (default fix_color). Also heatmap_colorscale (default <code>--heatmap-colorscale</code>, on the shared range), saccade_style (solid|dash|dot|dashdot), saccade_width (px), marker_size_range (MIN:MAX), opacity (0–1), box_line_opacity / box_fill_opacity (0–1; default <code>--word-box-line-opacity</code> / <code>--word-box-fill-opacity</code>), hollow (true|false). E.g. <code>--style-b</code> fix_color=#D55E00,opacity=0.5. A replay uses the fixation and saccade styles.</td>
+</tr>
+<tr>
+<td><code>--style-c</code></td>
+<td><code>SPEC</code></td>
+<td>—</td>
+<td>Style for scanpath C, repeatable: KEY=VALUE[,...]. Colors (#RRGGBB): fix_color, saccade_color, box_color (word-box outline; default fix_color), box_fill_color (default <code>--word-box-fill-color</code>), raw_gaze_color (default fix_color). Also heatmap_colorscale (default <code>--heatmap-colorscale</code>, on the shared range), saccade_style (solid|dash|dot|dashdot), saccade_width (px), marker_size_range (MIN:MAX), opacity (0–1), box_line_opacity / box_fill_opacity (0–1; default <code>--word-box-line-opacity</code> / <code>--word-box-fill-opacity</code>), hollow (true|false). E.g. <code>--style-c</code> fix_color=#D55E00,opacity=0.5. A replay uses the fixation and saccade styles. Needs a scanpath C (<code>--compare-extra</code>).</td>
+</tr>
+<tr>
+<td><code>--style-d</code></td>
+<td><code>SPEC</code></td>
+<td>—</td>
+<td>Style for scanpath D, repeatable: KEY=VALUE[,...]. Colors (#RRGGBB): fix_color, saccade_color, box_color (word-box outline; default fix_color), box_fill_color (default <code>--word-box-fill-color</code>), raw_gaze_color (default fix_color). Also heatmap_colorscale (default <code>--heatmap-colorscale</code>, on the shared range), saccade_style (solid|dash|dot|dashdot), saccade_width (px), marker_size_range (MIN:MAX), opacity (0–1), box_line_opacity / box_fill_opacity (0–1; default <code>--word-box-line-opacity</code> / <code>--word-box-fill-opacity</code>), hollow (true|false). E.g. <code>--style-d</code> fix_color=#D55E00,opacity=0.5. A replay uses the fixation and saccade styles. Needs a scanpath D (<code>--compare-extra</code>).</td>
 </tr>
 <tr>
 <td><code>--compare-fixation-flag</code><br><code>--fixation-flags-b</code></td>
@@ -5306,6 +5322,42 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td><code>START:END|all</code></td>
 <td>—</td>
 <td>Draw only fixations START to END of scanpath B, counting from 1, both included. Use all to keep B’s full reading when A has a window.</td>
+</tr>
+<tr>
+<td><code>--fixation-flags-c</code></td>
+<td><code>SPEC</code></td>
+<td>—</td>
+<td>Filters &amp; highlights for scanpath C only. Repeatable. Same SPEC as <code>--fixation-flag</code>. Replaces <code>--fixation-flag</code> for C. Needs a scanpath C (<code>--compare-extra</code>).</td>
+</tr>
+<tr>
+<td><code>--saccade-classes-c</code></td>
+<td><code>CLASSES</code></td>
+<td>—</td>
+<td>The saccade types scanpath C draws, comma-separated, named as in <code>--saccade-classes</code>. Replaces <code>--saccade-classes</code> for C. Not with <code>--animate</code>. Needs a scanpath C (<code>--compare-extra</code>).</td>
+</tr>
+<tr>
+<td><code>--fix-index-range-c</code></td>
+<td><code>START:END</code></td>
+<td>—</td>
+<td>Draw only fixations START to END of scanpath C, counting from 1, both included. Without it, every fixation of C is drawn, whatever window A and B have.</td>
+</tr>
+<tr>
+<td><code>--fixation-flags-d</code></td>
+<td><code>SPEC</code></td>
+<td>—</td>
+<td>Filters &amp; highlights for scanpath D only. Repeatable. Same SPEC as <code>--fixation-flag</code>. Replaces <code>--fixation-flag</code> for D. Needs a scanpath D (<code>--compare-extra</code>).</td>
+</tr>
+<tr>
+<td><code>--saccade-classes-d</code></td>
+<td><code>CLASSES</code></td>
+<td>—</td>
+<td>The saccade types scanpath D draws, comma-separated, named as in <code>--saccade-classes</code>. Replaces <code>--saccade-classes</code> for D. Not with <code>--animate</code>. Needs a scanpath D (<code>--compare-extra</code>).</td>
+</tr>
+<tr>
+<td><code>--fix-index-range-d</code></td>
+<td><code>START:END</code></td>
+<td>—</td>
+<td>Draw only fixations START to END of scanpath D, counting from 1, both included. Without it, every fixation of D is drawn, whatever window A and B have.</td>
 </tr>
 <tr>
 <td><code>--stimulus-image-b</code><br><code>--background-image-b</code></td>

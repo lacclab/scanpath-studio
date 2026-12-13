@@ -295,6 +295,7 @@ class Form:
         section: str | None = None,
         section_help: str | None = None,
         section_share: float = 0.45,
+        section_above: bool = False,
     ) -> DeltaGenerator:
         """One row of a titled group of rows; return the column for its field.
 
@@ -302,16 +303,23 @@ class Form:
         first row only) and this row's short, quieter caption, so a run of
         related controls reads as one setting without a full title per row; the
         fields still line up with the plain rows around them. ``section_share``
-        is the group title's part of the column — wider for a longer one
-        ("Scanpath A"). A ``None`` caption leaves its cell empty.
+        is the group title's part of the column. A ``None`` caption leaves its
+        cell empty.
+
+        ``section_above`` puts the group's title on a line of its own above its
+        first row instead, for a title too long to share the column ("Scanpath
+        B" beside "Color" would be cut to "Scanpat…"). Its first row is then
+        indented like the rest of the group.
         """
+        if section_above and section is not None:
+            row_label(_HERE, section, self.grey(False, section_help)[1])
         section_w = self.label_w * section_share
         section_col, caption_col, field = _HERE.columns(
             [section_w, self.label_w - section_w, 1.0 - self.label_w],
             gap=LABEL_GAP,
             vertical_alignment="center",
         )
-        if section is not None:
+        if section is not None and not section_above:
             row_label(section_col, section, self.grey(False, section_help)[1])
         if caption:
             row_label(caption_col, caption, self.grey(False, help)[1], muted=True)
@@ -4855,7 +4863,7 @@ def _render_compare_fix_group(idx: int, name: str, *, uniform: bool) -> None:
             None if uniform else _COMPARE_OUTLINE_HELP,
             section=name,
             section_help=_COMPARE_SCANPATH_HELP[idx],
-            section_share=_COMPARE_SECTION_SHARE,
+            section_above=True,
         ),
         idx,
     )
@@ -4908,12 +4916,6 @@ def _compare_opacity_slider(idx: int) -> None:
         help="Marker opacity for this scanpath (1.0 = fully opaque).",
     )
 
-
-#: The per-scanpath groups' titles ("Scanpath A") are longer than a
-#: popover group title usually is, so their title row takes more of the label
-#: column. Only that row: the group's other captions keep the usual share, so
-#: "Opacity" is not cut to "Opa…".
-_COMPARE_SECTION_SHARE = 0.62
 
 #: The tooltip already leads with the group's title ("Scanpath A — …"), so
 #: these start at what follows it.
@@ -4983,7 +4985,7 @@ def _render_compare_saccade_styles() -> None:
                 "Color",
                 section=name,
                 section_help=_COMPARE_SCANPATH_HELP[idx],
-                section_share=_COMPARE_SECTION_SHARE,
+                section_above=True,
             ),
             idx,
         )
@@ -5364,7 +5366,7 @@ def _render_compare_box_groups(fill_help: str) -> None:
                     if idx == 0
                     else ""
                 ),
-                section_share=_COMPARE_SECTION_SHARE,
+                section_above=True,
             ),
             *_COLOR_OPACITY_W,
         )
@@ -5438,7 +5440,7 @@ def _compare_heatmap_colorscale_row(
             if idx == 0
             else ""
         ),
-        section_share=_COMPARE_SECTION_SHARE,
+        section_above=True,
     )
     _colorscale_picker(
         field,
@@ -5468,7 +5470,7 @@ def _compare_raw_gaze_color_row(idx: int, *, disabled: bool) -> None:
                 if idx == 0
                 else ""
             ),
-            section_share=_COMPARE_SECTION_SHARE,
+            section_above=True,
         ),
         idx,
         "raw_gaze",
@@ -7710,7 +7712,7 @@ def render_plot_controls(
                             if mode.compares
                             else "How fixation markers are drawn."
                         ),
-                        section_share=_COMPARE_SECTION_SHARE if mode.compares else 0.45,
+                        section_above=mode.compares,
                     ),
                     0.6,
                     0.4,
@@ -8153,7 +8155,7 @@ def render_plot_controls(
                             if sequence
                             else "How saccades are drawn."
                         ),
-                        section_share=_COMPARE_SECTION_SHARE if mode.compares else 0.45,
+                        section_above=mode.compares,
                     ),
                     0.6,
                     0.4,

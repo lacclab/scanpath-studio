@@ -22,11 +22,12 @@ on the :material/database: **Data Management** page.
   right to left. To edit either example, select it, open **Data Management** and
   click **Edit drawing** beside its name. You can change the text, move a fixation
   or add a visit. **Save dataset** saves your version under its own name.
-- Public datasets: OneStop and PoTeC. In the desktop app or a pip install, each
-  downloads the first time you open it.
 - **+** → :material/upload: **Import files**: your own tables.
 - **+** → :material/draw: **Draw a scanpath**: write a text and place its
   fixations by hand.
+- **+** → :material/public: **Open a public dataset**: a published
+  eye-tracking corpus, listed in **Dataset library**. See
+  [Public datasets](public-datasets.md) for what each one holds.
 
 ### Draw a scanpath
 
@@ -45,15 +46,6 @@ center of its target word.
 click **Edit drawing** beside its name. **Save changes** updates the drawing, and **Save as
 copy** keeps a separate version. For another computer, download the editable
 draft from **Share** and open it with **Load a saved draft** in the drawing editor.
-
-### OneStop { #onestop }
-
-The bundled demo comes from [OneStop Eye Movements](https://github.com/lacclab/OneStop-Eye-Movements)
-(Berzak et al., 2025), an English corpus with 360 participants. The full corpus
-is available as four public datasets: **OneStop · Ordinary reading**,
-**OneStop · Information seeking**, **OneStop · Repeated reading** and
-**OneStop · Information seeking (repeated)**. Each downloads once from
-[OSF](https://osf.io/2prdq/).
 
 ## What your data needs
 
@@ -308,7 +300,9 @@ dataset’s favorites, tags and notes. A script can read and write them too; see
 [Annotations from a script](#annotations-from-a-script).
 
 To switch datasets, open **Dataset library**. Search by name or filter by
-source, then click a dataset to open its overview. **Saved work** shows what
+source, then click a dataset to open its overview. **Select dataset** lists the
+datasets on this computer; the library also lists the
+[public datasets](public-datasets.md) not downloaded yet. **Saved work** shows what
 will reopen next time. On a local install, **Dataset downloads** lists the
 public datasets on disk and lets you choose where future downloads go.
 

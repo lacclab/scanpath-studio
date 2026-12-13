@@ -68,7 +68,7 @@ revision in your original install command when you are ready to move.
 
 ## Take a quick tour { #replay-a-sample-reading }
 
-On your first visit, the app opens a reading from the [OneStop demo](guides/loading-data/index.md#onestop).
+On your first visit, the app opens a reading from the [OneStop demo](guides/loading-data/index.md#choose-a-dataset).
 Choose **Take a quick tour** for six short cards: the replay and its fixations,
 picking another reading, the presets, Export and Share, and the Essentials and
 Full modes. Press **Pause**, then **Next fixation** to step through the

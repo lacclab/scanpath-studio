@@ -1253,9 +1253,8 @@ def _render_parser() -> argparse.ArgumentParser:
     viz.add_argument(
         "--canvas",
         metavar="WxH",
-        help="Screen size in px, e.g. 2560x1440 (default: 2560x1440 for "
-        "--sample and --onestop, 1680x1050 for --potec, 1200x800 for "
-        "--authoring, "
+        help="Screen size in px, e.g. 2560x1440 (default: the dataset's own "
+        "screen size for --sample, --potec, --onestop and --authoring, "
         + (
             "the session set's own monitor for --multipleye, "
             if multipleye_format_enabled()

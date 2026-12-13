@@ -36,6 +36,7 @@ from scanpath_studio import (
     aggregation,
     api,
     data,
+    datasets,
     measures,
     persistence,
     plots,
@@ -49,6 +50,7 @@ from scanpath_studio.constants import (
     _VIEW_DATA,
     _VIEW_SCANPATH,
     DATA_INSPECTION_KEY,
+    DATA_LIBRARY,
     DATASET_EDITOR_OPEN_KEY,
 )
 from scanpath_studio.controls import metadata_filter_key
@@ -84,6 +86,11 @@ DATA_WORK = [
     # ✏️ Edit dataset's reads of a dataset's copy of its files, and its counts.
     (source_tables, "read_kept_table"),
     (tabs, "census_rows"),
+    # Whether each public corpus' files are here: the picker and the Dataset
+    # library ask after every corpus, and on a network share each check is
+    # many round trips.
+    (datasets, "potec_present"),
+    (datasets, "onestop_present"),
 ]
 #: The figure builders: a plot setting may redraw, nothing else may.
 FIGURE_WORK = [
@@ -349,6 +356,24 @@ def test_a_rerun_that_changes_nothing_does_no_work(view, work):
     assert not redone, f"a rerun with nothing changed redid: {redone}"
     stopped = set(known) - set(work)
     assert not stopped, f"no longer redone on a rerun; drop from UNCACHED: {stopped}"
+
+
+@pytest.mark.timeout(300)
+def test_a_rerun_of_the_dataset_library_does_no_work(work):
+    """The Dataset library states every public corpus' status from what the
+    session already found: its files are checked once, not on every rerun."""
+    at = AppTest.from_file(APP_SCRIPT, default_timeout=180)
+    pin_data_view(at, section=DATA_LIBRARY)
+    at.run()
+    assert not at.exception, at.exception
+    assert work["potec_present"] and work["onestop_present"], "nothing was checked"
+    work.reset()
+    # AppTest does not echo the selected tab, so the library is asked for again.
+    pin_data_view(at, section=DATA_LIBRARY)
+    at.run()
+    assert not at.exception, at.exception
+    redone = {name: n for name, n in work.items() if name != "drawing"}
+    assert not redone, f"a rerun with nothing changed redid: {redone}"
 
 
 @pytest.mark.timeout(300)

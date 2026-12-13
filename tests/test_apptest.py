@@ -997,16 +997,24 @@ class TestDatasetTable:
         # upload is in memory, so it opens at once.
         status = frame.set_index("_token")["Status"]
         assert status[self.NAME] == "Loaded"
-        assert set(status) <= {"Loaded", "Available", "Needs download", "Needs setup"}
+        assert set(status) <= {
+            "Loaded",
+            "Available",
+            "Not downloaded",
+            "Opens in the desktop app",
+            "Needs setup",
+        }
         assert frame.set_index("_token")["Counts"][self.NAME] == "Loaded"
         demo = frame[frame["Dataset"].str.contains("demo", case=False)]
         if not demo.empty:
             # The demo is a OneStop subset, so it knows its language — on the
             # record, for the Language filter.
             assert demo["Language"].iloc[0]
-        # Both ways to make a dataset are in the + Add dataset menu.
+        # Both ways to make a dataset are in the + Add dataset menu, and the
+        # way to a public one.
         assert "create_manual_scanpath_btn" in keys
         assert "add_data_btn" in keys
+        assert "data_open_public_dataset_btn" in keys
 
     def test_no_cell_ever_reads_none_or_nan(self):
         from scanpath_studio.app import DATASET_TABLE_ROWS_KEY
@@ -1329,7 +1337,7 @@ class TestDatasetTable:
         """PoTeC picked but not on disk: the loader shows the bundled demo in its
         place, and the table must not count those demo rows as PoTeC's
         *loaded* figures — or remember them. The row keeps its published
-        figures, with *Needs download* as a state of its own."""
+        figures, with *Not downloaded* as a state of its own."""
         from scanpath_studio import datasets
 
         monkeypatch.setattr(datasets, "potec_present", lambda root: False)
@@ -1342,7 +1350,7 @@ class TestDatasetTable:
         row = self._table(at).set_index("_token").loc[token]
         assert row["_active"]
         assert row["Counts"] == "Published"
-        assert row["Status"] == "Needs download"
+        assert row["Status"] == "Not downloaded"
         assert row["Participants"] == 75
 
     def _status_with(self, monkeypatch, *, opened: str, present: bool) -> str:
@@ -1365,7 +1373,7 @@ class TestDatasetTable:
 
         closed = self._status_with(monkeypatch, opened=DEMO_CHOICE, present=False)
         opened = self._status_with(monkeypatch, opened=self.POTEC, present=False)
-        assert closed == opened == "Needs download"
+        assert closed == opened == "Not downloaded"
 
     def test_a_corpus_whose_files_are_here_is_available_before_it_is_opened(
         self, monkeypatch
@@ -1949,19 +1957,27 @@ class TestUnmappedRawDataView:
             "raw uploaded columns should be visible in the Raw Data tab"
         )
 
-    def test_public_datasets_shown_by_default(self, monkeypatch):
-        """The Public datasets corpora are offered by default in the flat source
-        picker (each corpus is its own tagged entry, not a category)."""
-        from scanpath_studio import app
+    def test_a_public_dataset_on_this_computer_is_in_the_picker(self, monkeypatch):
+        """A public corpus whose files are here is offered in the flat source
+        picker like any other dataset (its own tagged entry); one that isn't
+        is not, and is found in the Dataset library instead."""
+        from scanpath_studio import app, datasets
 
         monkeypatch.delenv("SCANPATH_PUBLIC_DATASETS", raising=False)
+        monkeypatch.setattr(datasets, "potec_present", lambda root: True)
+        monkeypatch.setattr(datasets, "onestop_present", lambda *a, **k: False)
         at = _make_apptest(synthetic=True)
         at.run(timeout=30)
         source = [s for s in at.selectbox if s.key == "data_source_picker"]
         assert source, "data source picker not found"
-        shorts = [spec["short"] for spec in app.public_dataset_registry().values()]
         # Options are formatted labels like "🌐 PoTeC".
-        assert any(any(s in o for s in shorts) for o in source[0].options)
+        assert "🌐 PoTeC" in source[0].options
+        onestop = [
+            spec["short"]
+            for label, spec in app.public_dataset_registry().items()
+            if label != app.POTEC_CHOICE
+        ]
+        assert not any(any(s in o for s in onestop) for o in source[0].options)
 
     def test_public_datasets_hidden_when_disabled(self, monkeypatch):
         """Setting SCANPATH_PUBLIC_DATASETS=0 hides the public corpora."""

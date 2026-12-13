@@ -150,7 +150,9 @@ nav:
       - Scanpath visualization:
           - guides/scanpath-visualization/index.md
           - All controls: guides/scanpath-visualization/controls.md
-      - Data Management: guides/loading-data/index.md
+      - Data Management:
+          - guides/loading-data/index.md
+          - Public datasets: guides/loading-data/public-datasets.md
       - Corpus Analysis:
           - guides/corpus-workspace/index.md
       - Export and share: guides/exporting/index.md
@@ -213,7 +215,7 @@ plugins:
   - redirects:
       redirect_maps:
         guides/outputs-sharing.md: guides/scanpath-visualization/index.md#under-the-plot
-        onestop.md: guides/loading-data/index.md#onestop
+        onestop.md: guides/loading-data/public-datasets.md
         glossary.md: guides/loading-data/index.md#what-your-data-needs
         data-format.md: guides/loading-data/index.md#what-your-data-needs
         bring-your-own-data.md: guides/loading-data/index.md

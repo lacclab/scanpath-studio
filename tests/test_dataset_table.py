@@ -85,19 +85,104 @@ class TestStatus:
         assert row.status_label == dt.NEEDS_SETUP
 
     def test_a_missing_state_takes_its_place(self):
-        row = _row("PoTeC", 0, source="loaded", status=dt.NEEDS_DOWNLOAD)
-        assert row.status_label == dt.NEEDS_DOWNLOAD
+        row = _row("PoTeC", 0, source="loaded", status=dt.NOT_DOWNLOADED)
+        assert row.status_label == dt.NOT_DOWNLOADED
 
     def test_opening_a_row_does_not_change_what_it_says(self):
         from dataclasses import replace
 
-        row = _row("OneStop", 0, source="loaded", status=dt.NEEDS_DOWNLOAD)
+        row = _row("OneStop", 0, source="loaded", status=dt.NOT_DOWNLOADED)
         assert replace(row, active=True).status_label == row.status_label
 
     def test_every_status_is_explained(self):
-        for label in (dt.LOADED, dt.AVAILABLE, dt.NEEDS_DOWNLOAD, dt.NEEDS_SETUP):
+        for label in (
+            dt.LOADED,
+            dt.AVAILABLE,
+            dt.NOT_DOWNLOADED,
+            dt.OPENS_IN_DESKTOP,
+            dt.NEEDS_SETUP,
+        ):
             assert dt.STATUS_EXPLANATIONS[label]
         assert dt.COUNTS_EXPLANATION
+
+    def test_a_dataset_not_fetched_yet_is_a_state_not_a_warning(self):
+        """Not downloaded and Opens in the desktop app are said neutrally;
+        only files expected and not found keep the warning."""
+        assert {dt.NOT_DOWNLOADED, dt.OPENS_IN_DESKTOP} == dt.NEUTRAL_STATUSES
+        assert dt.NEEDS_SETUP not in dt.NEUTRAL_STATUSES
+
+
+class TestCatalogue:
+    """A corpus published as several datasets is one entry; every other public
+    dataset is one of its own."""
+
+    REGISTRY = {
+        "Solo — A corpus": dict(
+            short="Solo",
+            language="German",
+            published_counts={"Participants": 10, "Trials": 40},
+            license="CC BY 4.0",
+            monitor=(1680, 1050),
+        ),
+        "Multi — First": dict(
+            family="multi",
+            variant="First",
+            monitor=(2560, 1440),
+            published_counts={"Participants": 5, "Trials": 30, "Fixations": 900},
+        ),
+        "Multi — Second": dict(
+            family="multi",
+            variant="Second",
+            monitor=(2560, 1440),
+            published_counts={"Participants": 5, "Trials": 12, "Fixations": 100},
+        ),
+    }
+    FAMILIES = {
+        "multi": dict(
+            name="Multi corpus",
+            short="Multi",
+            variant_kind="condition",
+            published_counts={"Participants": 10},
+        )
+    }
+
+    def test_each_corpus_is_one_entry_in_registry_order(self):
+        entries = dt.catalogue_entries(self.REGISTRY, self.FAMILIES)
+        assert [e.short for e in entries] == ["Solo", "Multi"]
+        solo, multi = entries
+        assert solo.token == "Solo — A corpus"
+        assert solo.members == ("Solo — A corpus",)
+        assert multi.token == dt.corpus_row_token("multi")
+        assert multi.members == ("Multi — First", "Multi — Second")
+        assert multi.variants == ("First", "Second")
+        assert multi.variant_labels == {
+            "Multi — First": "First",
+            "Multi — Second": "Second",
+        }
+        assert solo.variant_labels == {}
+
+    def test_a_corpus_adds_up_its_variants_readings_but_not_its_readers(self):
+        multi = dt.catalogue_entries(self.REGISTRY, self.FAMILIES)[1]
+        # 30 + 12 trials and 900 + 100 fixations; readers as the corpus says.
+        assert dict(multi.counts) == {
+            "Participants": 10,
+            "Trials": 42,
+            "Fixations": 1000,
+        }
+
+    def test_a_corpus_screen_is_its_variants_shared_one(self):
+        solo, multi = dt.catalogue_entries(self.REGISTRY, self.FAMILIES)
+        assert solo.screen == (1680, 1050)
+        assert multi.screen == (2560, 1440)
+        registry = {
+            **self.REGISTRY,
+            "Multi — Second": {**self.REGISTRY["Multi — Second"], "monitor": None},
+        }
+        assert dt.catalogue_entries(registry, self.FAMILIES)[1].screen is None
+
+    def test_a_corpus_row_token_is_never_a_dataset_name(self):
+        """A dataset name is typed text; the row's NUL prefix is not."""
+        assert dt.corpus_row_token("multi").startswith("\x00")
 
 
 class TestSorting:
@@ -193,6 +278,14 @@ class TestFiltering:
     def test_kind_narrows(self, rows):
         picked = dt.filter_rows(rows, kinds=["Public"])
         assert picked and {r.kind for r in picked} == {"Public"}
+
+    def test_a_corpus_row_is_found_by_its_variants(self):
+        corpus = _row(
+            "OneStop", 0, search_names=("Ordinary reading", "Information seeking")
+        )
+        other = _row("PoTeC", 1)
+        for query in ("ordinary", "Information seeking", "onestop"):
+            assert dt.filter_rows([corpus, other], query=query) == [corpus]
 
 
 def test_the_record_keeps_values_and_cells_apart():

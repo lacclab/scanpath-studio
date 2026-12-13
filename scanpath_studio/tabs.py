@@ -8519,7 +8519,7 @@ class _ModesFacts:
     #: The Raw gaze layer is on.
     raw_gaze_shown: bool
     has_fixations: bool
-    #: A's samples can replay without fixations.
+    #: A's timed raw gaze can drive a replay.
     samples_play: bool
     compare_meta: dict[str, Any] | None
     #: Compare is switched on, and B has resolved to a reading.
@@ -8529,7 +8529,8 @@ class _ModesFacts:
 
 class _ModesRow(NamedTuple):
     """What the Modes section hands the figure: the playback speed and the
-    slots the replay fills, and the Compare menu's labels."""
+    slots the replay fills, and the Compare menu's *Reading labels* section,
+    which the plot stage fills later."""
 
     playback_speed: Any
     anim_timing_slot: DeltaGenerator | None
@@ -8538,7 +8539,8 @@ class _ModesRow(NamedTuple):
 
 
 def _render_modes_section(modes: DeltaGenerator, facts: _ModesFacts) -> _ModesRow:
-    """The rail's Modes section: Playback with its settings, then Compare."""
+    """The rail's Modes section: Compare above Playback and its settings menu.
+    Compare's slot is reserved first, and filled after Playback is drawn."""
     compare_host = modes.container(key="rail_compare")
     anim_gate = (
         ""

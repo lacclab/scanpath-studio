@@ -213,7 +213,7 @@ def begin_widget_render(*menus: str) -> None:
 
 
 class ModelMenu:
-    """Draw the open menu's widgets as editors of plain session values."""
+    """Draw a menu's widgets as editors of plain session values."""
 
     def __init__(
         self,

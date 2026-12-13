@@ -18,7 +18,14 @@ Movements** (Berzak, Malmaud, Shubi, Meiri, Lion, Levy, *Scientific Data* 2025;
 [doi:10.1038/s41597-025-06272-2](https://doi.org/10.1038/s41597-025-06272-2)),
 shipped under `scanpath_studio/sample_data/` as CSV and Parquet. Linguistic
 features (`gpt2_surprisal`, `wordfreq_frequency`, `subtlex_frequency`,
-`universal_pos`, `ptb_pos`, `dependency_relation`, …) are preserved.
+`universal_pos`, `ptb_pos`, `dependency_relation`, …) are preserved. Users see
+it as **Sample data** (`constants.SAMPLE_DATA_NAME`); its token, `DEMO_CHOICE`
+(`"Bundled demo"`), keys annotation stores, saved sessions and `?source=demo`
+links. A name read back from a user's file goes through
+`constants.builtin_token`, which takes either, unless one of the user's own
+datasets is listed under it (saved before the name was reserved): then the
+name means theirs. The app's own token is compared exactly
+(`citation.corpus_for`), never through it.
 
 ## Architecture
 

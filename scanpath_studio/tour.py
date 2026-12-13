@@ -44,6 +44,7 @@ from .constants import (
     DATASET_EDITOR_OPEN_KEY,
     DEMO_CHOICE,
     GUIDE_RETURN_KEY,
+    SAMPLE_DATA_NAME,
     SUBTAB_ANNOTATIONS,
     SUBTAB_EXPORT,
     SUBTAB_SHARE,
@@ -165,7 +166,7 @@ SAMPLE_GUIDE = Guide(
             "Welcome to Scanpath Studio",
             "Scanpath Studio replays, plots and exports reading recordings from "
             "fixations, word boxes and raw gaze samples. This is a trial from the "
-            "bundled demo. The next cards show where the replay, trial selection, "
+            "sample data. The next cards show where the replay, trial selection, "
             "presets, export and sharing, and the two interface modes live.",
         ),
         GuideStep(
@@ -277,7 +278,7 @@ TUTORIALS = (
     Guide(
         GuideKind.TUTORIAL,
         "compare_readings",
-        "Compare readings",
+        "Compare trials",
         (
             GuideStep(
                 "Choose the first reading",
@@ -287,7 +288,7 @@ TUTORIALS = (
             ),
             GuideStep(
                 "Choose the second reading",
-                "Turn on **Compare readings**. Choose a different reading with fixations in **Trial B**. "
+                "Turn on **Compare trials**. Choose a different reading with fixations in **Trial B**. "
                 "If you only have one, choose another dataset under **Dataset B**.",
                 ".st-key-tour_grp_view_modes",
                 Surface(),
@@ -1564,7 +1565,7 @@ def _arm_tour() -> None:
 
 #: The first-visit notice's greeting, beside its Take a quick tour button.
 SAMPLE_INVITATION_TEXT = (
-    f"{ICONS['app']} **Welcome!** This is a sample reading from the bundled demo."
+    f"{ICONS['app']} **Welcome!** This is a reading from the sample data."
 )
 
 
@@ -1871,7 +1872,7 @@ def _tutorial_library_dialog() -> None:
     context = st.session_state.get("_tutorial_context", {})
     with st.expander(SAMPLE_GUIDE.title):
         st.markdown(
-            "In **Scanpath View**, open **Bundled demo**. The tour covers:\n"
+            f"In **Scanpath View**, open **{SAMPLE_DATA_NAME}**. The tour covers:\n"
             + "\n".join(
                 f"{i}. **{step.title}**" for i, step in enumerate(SAMPLE_GUIDE.steps, 1)
             )
@@ -1885,7 +1886,7 @@ def _tutorial_library_dialog() -> None:
             )
         else:
             st.caption(
-                "In **Scanpath View**, open **Bundled demo** and select a trial with fixations. "
+                f"In **Scanpath View**, open **{SAMPLE_DATA_NAME}** and select a trial with fixations. "
                 "For a trial with several screens, choose a screen with fixations."
             )
         st.markdown(

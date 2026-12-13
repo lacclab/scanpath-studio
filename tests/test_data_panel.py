@@ -79,12 +79,24 @@ def test_empty_readings_give_empty_tables():
 
 def test_the_detail_line_reads_the_selected_row():
     fix = data_panel.fixation_table(_fixations(), _words())
-    line = data_panel._detail(data_panel.PANEL_FIXATIONS, fix, 1)
+    line = data_panel._detail(data_panel.PANEL_FIXATIONS, fix, [1])
     assert line.startswith("**Fixation 2**")
     assert "onset 300 ms" in line and "250 ms" in line and "“cat”" in line
     aois = data_panel.aoi_table(_words())
-    assert "“cat”" in data_panel._detail(data_panel.PANEL_AOIS, aois, 1)
-    assert "word box" in data_panel._detail(data_panel.PANEL_AOIS, aois, None)
+    assert "“cat”" in data_panel._detail(data_panel.PANEL_AOIS, aois, [1])
+    assert "word box" in data_panel._detail(data_panel.PANEL_AOIS, aois, [])
+
+
+def test_the_detail_line_sums_up_several_rows():
+    fix = data_panel.fixation_table(_fixations(), _words())
+    line = data_panel._detail(data_panel.PANEL_FIXATIONS, fix, [0, 1, 2])
+    assert line.startswith("**3 fixations**")
+    assert "total 630 ms" in line and "mean 210 ms" in line
+    assert "“the”, “cat”" in line
+    aois = data_panel.aoi_table(_words())
+    # A repeated word is named once.
+    line = data_panel._detail(data_panel.PANEL_AOIS, aois, [0, 1, 2])
+    assert line == "**3 word boxes** · “the”, “cat”"
 
 
 def _run_with_panel(table: str) -> AppTest:
@@ -119,16 +131,54 @@ def test_a_link_opens_the_panel_and_a_figure_click_selects_its_row():
 def test_a_figure_click_selects_its_row_and_scrolls_to_it(monkeypatch):
     """`on_pick_change`: the component reports the row a click landed on."""
     state: dict = {
-        data_panel.LINK_COMPONENT_KEY: {"pick": {"table": "AOIs", "row": 4, "nonce": 1}}
+        data_panel.LINK_COMPONENT_KEY: {
+            "pick": {"table": "AOIs", "rows": [4], "nonce": 1}
+        }
     }
     monkeypatch.setattr(data_panel.st, "session_state", state)
     data_panel._on_pick()
     assert state[data_panel.TABLE_KEYS["AOIs"]]["selection"]["rows"] == [4]
     assert state[data_panel._SCROLL_KEY] is True
     # A malformed report changes nothing.
-    state[data_panel.LINK_COMPONENT_KEY] = {"pick": {"table": "Saccades", "row": 1}}
+    for pick in (
+        {"table": "Saccades", "row": 1},
+        {"table": "AOIs", "rows": [1, "2"]},
+        {"table": "AOIs", "rows": 3},
+    ):
+        state[data_panel.LINK_COMPONENT_KEY] = {"pick": pick}
+        data_panel._on_pick()
+        assert state[data_panel.TABLE_KEYS["AOIs"]]["selection"]["rows"] == [4]
+
+
+def test_a_box_or_lasso_selection_picks_rows_and_opens_the_panel(monkeypatch):
+    """A selection drawn with the panel closed opens it on the picked rows."""
+    state: dict = {
+        SINGLE_DATA_PANEL: data_panel.PANEL_OFF,
+        data_panel.LINK_COMPONENT_KEY: {
+            "pick": {"table": "Fixations", "rows": [3, 1, 3], "nonce": 2}
+        },
+    }
+    monkeypatch.setattr(data_panel.st, "session_state", state)
     data_panel._on_pick()
-    assert state[data_panel.TABLE_KEYS["AOIs"]]["selection"]["rows"] == [4]
+    assert state[SINGLE_DATA_PANEL] == data_panel.PANEL_FIXATIONS
+    assert state[data_panel.TABLE_KEYS["Fixations"]]["selection"]["rows"] == [3, 1]
+    assert state[data_panel._SCROLL_KEY] is True
+    # A shape around nothing clears the selection and scrolls nowhere.
+    state[data_panel.LINK_COMPONENT_KEY] = {"pick": {"table": "Fixations", "rows": []}}
+    data_panel._on_pick()
+    assert state[data_panel.TABLE_KEYS["Fixations"]]["selection"]["rows"] == []
+    assert state[data_panel._SCROLL_KEY] is False
+    # ... and leaves a closed panel closed.
+    state[SINGLE_DATA_PANEL] = data_panel.PANEL_OFF
+    data_panel._on_pick()
+    assert state[SINGLE_DATA_PANEL] == data_panel.PANEL_OFF
+
+
+def test_the_closed_link_sends_the_tables_fixation_order():
+    table = data_panel.fixation_table(_fixations(), _words())
+    orders = data_panel._reading_orders(_fixations())
+    assert orders == data_panel._fixation_orders(table)
+    assert data_panel._reading_orders(pd.DataFrame()) == []
 
 
 @pytest.mark.timeout(240)

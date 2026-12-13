@@ -439,7 +439,12 @@ class TestAMissingCorpusShownAsTheDemo:
     @staticmethod
     def _notice(at) -> str:
         return next(
-            (str(m.value) for m in at.markdown if "isn't here yet" in str(m.value)),
+            (
+                str(m.value)
+                for m in at.markdown
+                if "isn't here yet" in str(m.value)
+                or "opens in the desktop app" in str(m.value)
+            ),
             "",
         )
 
@@ -453,7 +458,14 @@ class TestAMissingCorpusShownAsTheDemo:
         picker = next(s for s in at.selectbox if s.key == "data_source_picker")
         assert picker.value == app.DEMO_CHOICE
         notice = self._notice(at)
-        assert "PoTeC" in notice and "switched to the bundled demo" in notice
+        # Said as where the corpus opens, not as something that went wrong.
+        assert "PoTeC" in notice and "opens in the desktop app" in notice
+        assert "sample data is open in its place" in notice
+        assert "isn't here yet" not in notice
+        assert any(
+            "/install/" in str(m.value) and "Install Scanpath Studio" in str(m.value)
+            for m in at.markdown
+        )
         assert at.session_state["global_canvas_width"] == 2560
         # The notice stays while the demo is open, until it is dismissed…
         at.run()
@@ -478,7 +490,7 @@ class TestAMissingCorpusShownAsTheDemo:
         at = self._open_missing_potec(monkeypatch, tmp_path, local_fs=True)
         # Here it can be downloaded, so PoTeC stays selected with ⬇ Download now.
         assert at.session_state["data_source_choice"] == POTEC_LABEL
-        assert "showing the bundled demo" in self._notice(at)
+        assert "showing the sample data" in self._notice(at)
         assert (
             at.session_state["global_canvas_width"],
             at.session_state["global_canvas_height"],

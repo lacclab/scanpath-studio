@@ -21,7 +21,12 @@ import pandas as pd
 import pytest
 
 from scanpath_studio import app
-from scanpath_studio.constants import DEMO_CHOICE, EXAMPLE_CHOICE, SYNTHETIC_CHOICE
+from scanpath_studio.constants import (
+    DEMO_CHOICE,
+    EXAMPLE_CHOICE,
+    SAMPLE_DATA_NAME,
+    SYNTHETIC_CHOICE,
+)
 from scanpath_studio.data import (
     load_example_data,
     load_sample_data,
@@ -129,6 +134,25 @@ class TestDatasetsThatShipHere:
         published = _published(DEMO_CHOICE)
         assert published, "the bundled demo publishes no figures"
         assert published == {k: v for k, v in measured.items() if v is not None}
+
+    def test_the_demo_description_states_the_bundled_corpus(self):
+        """The description's numbers are counted from the same files, so a
+        regenerated subset fails here instead of describing the old one."""
+        words, fixations = load_sample_data()
+        for table in (words, fixations):
+            readings = table[["participant_id", "unique_trial_id"]].drop_duplicates()
+            paragraphs = table.groupby("participant_id")["unique_paragraph_id"].agg(
+                frozenset
+            )
+            # Every reader read the same paragraphs.
+            assert paragraphs.nunique() == 1
+            stated = (
+                f"{len(readings)} readings by {table['participant_id'].nunique()} "
+                "native English speakers of the same "
+                f"{len(paragraphs.iloc[0])} paragraphs from "
+                f"{table['article_id'].nunique()} Guardian articles,"
+            )
+            assert app.dataset_about(DEMO_CHOICE)["description"].startswith(stated)
 
     def test_the_example_study_figures_match_its_files(self):
         words, fixations, raw_gaze = _normalized(
@@ -435,7 +459,7 @@ class TestTheTableItself:
         assert (row["Participants"], row["Texts"], row["Trials"]) == (75, 12, 900)
 
     def test_the_open_dataset_shows_what_it_loaded(self, table):
-        row = table.set_index("Dataset").loc["Bundled demo"]
+        row = table.set_index("Dataset").loc[SAMPLE_DATA_NAME]
         assert row["Counts"] == "Loaded"
         assert row["Participants"] == 2
 

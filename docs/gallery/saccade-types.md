@@ -22,7 +22,7 @@ print(gallery_figure("saccade-types"))
     2. In :material/arrow_outward: **Saccades** → **Color**, choose **By type**.
     3. To match this example, open :material/aspect_ratio: **Figure** → **Legends** and untick **Show** for **Saccade types**. This page shows the color key below the figure.
 
-    [Open the demo](https://scanpath-studio.streamlit.app) · [All controls](../guides/scanpath-visualization/controls.md)
+    [Try it online](https://scanpath-studio.streamlit.app) · [All controls](../guides/scanpath-visualization/controls.md)
 
 === "CLI"
 

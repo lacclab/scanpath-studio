@@ -504,6 +504,8 @@ def test_a_saved_dataset_is_named_as_its_list_shows_it(cache_dir):
 @pytest.mark.parametrize(
     ("name", "expected"),
     [
+        ("Sample data", {"source": "demo"}),
+        ("sample DATA", {"source": "demo"}),
         ("Bundled demo", {"source": "demo"}),
         ("bundled DEMO", {"source": "demo"}),
         ("PoTeC", {"source": "corpus", "corpus": "potec"}),

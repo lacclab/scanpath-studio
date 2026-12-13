@@ -176,6 +176,12 @@ def test_fresh_session_is_simple():
     assert at.segmented_control(key=editor_key(at, SWITCH)).value == "essentials"
 
 
+#: Full draws a closed Stimulus menu's image uploader, so its key registers
+#: there (``None`` with no file) and not in Essentials. An empty uploader holds
+#: nothing a mode switch could lose.
+_FULL_ONLY_UPLOADER = "global_stimulus_image_upload"
+
+
 def test_switch_flips_mode_and_keeps_every_value():
     at = _boot()
     assert at.session_state["ui_mode"] == "essentials"
@@ -183,7 +189,10 @@ def test_switch_flips_mode_and_keeps_every_value():
 
     def snapshot() -> dict:
         return {
-            k: at.session_state[k] for k in at.session_state if k.startswith(prefixes)
+            k: at.session_state[k]
+            for k in at.session_state
+            if k.startswith(prefixes)
+            and not (k == _FULL_ONLY_UPLOADER and at.session_state[k] is None)
         }
 
     before = snapshot()
@@ -1114,6 +1123,7 @@ def _viz_keys(at: AppTest) -> dict:
         k: at.session_state[k]
         for k in at.session_state
         if k.startswith(("global_", "filter_"))
+        and not (k == _FULL_ONLY_UPLOADER and at.session_state[k] is None)
     }
 
 

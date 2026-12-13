@@ -24,7 +24,7 @@ print(gallery_figure("comparison"))
     4. In :material/aspect_ratio: **Figure** → **Screen & framing**, tick **Crop to data**. Under **Margins and border color**, untick the automatic margin and enter 50 px.
     5. Under **Legends** → **Legend position and style**, set **Compare (A/B)** to **Top center, outside** and **Side by side**, with text size 24.
 
-    [Open the demo](https://scanpath-studio.streamlit.app) · [All controls](../guides/scanpath-visualization/controls.md)
+    [Try it online](https://scanpath-studio.streamlit.app) · [All controls](../guides/scanpath-visualization/controls.md)
 
 === "CLI"
 

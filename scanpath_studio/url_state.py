@@ -71,6 +71,7 @@ from .constants import (
     PUBLIC_DATASETS_CHOICE,
     SETUP_OVERRIDE_SESSION_KEYS,
     SYNTHETIC_CHOICE,
+    builtin_token,
     drift_correction_enabled,
     onestop_regime_for_choice,
     plural,
@@ -87,7 +88,11 @@ from .controls import (
     numeric_field_options,
 )
 from .data import share_dataset_fingerprint
-from .dataset_identity import dataset_share_id, resolve_dataset_reference
+from .dataset_identity import (
+    dataset_share_id,
+    own_dataset_names,
+    resolve_dataset_reference,
+)
 from .documents import DocumentError
 from .experimental_setup import format_provenance_param, parse_provenance_param
 from .figure_style import (
@@ -1274,7 +1279,9 @@ def _demo_compare_selection(compare: dict[str, Any]) -> dict[str, Any]:
     B's dataset; none means A's."""
     from .data_source import THIS_DATASET
 
-    source = compare.get("source")
+    source = builtin_token(
+        compare.get("source"), lambda: own_dataset_names(st.session_state)
+    )
     open_is_demo = st.session_state.get(DATA_SOURCE_CHOICE) == DEMO_CHOICE
     demo = source == DEMO_CHOICE or (source in (None, THIS_DATASET) and open_is_demo)
     return _with_demo_screen(compare, demo=demo)[0]
@@ -2228,6 +2235,9 @@ def _compare_b_problem(compare: object, combos: pd.DataFrame) -> tuple[str | Non
             source = upload
         elif "source_id" in compare:
             return None, f"its dataset {source} is not available here"
+        else:
+            # A built-in B is named by its token or by the name it was shown as.
+            source = builtin_token(source, lambda: own_dataset_names(st.session_state))
     if source in (None, "") or source == st.session_state.get("data_source_choice"):
         _row, reason = _match_selection(compare, combos)
         return None, reason

@@ -84,13 +84,13 @@ scanpath-studio render --sample --settings scanpath_studio_settings.json -o read
 scanpath-studio render --words words.csv --fixations fixations.csv --settings plot_config.json -o reading.svg
 ```
 
-A file saved from the bundled demo can also be rendered with just `--settings` and `-o`. The CLI loads the demo’s raw gaze when the saved view shows it. For a comparison across datasets, give B’s tables with `--compare-words` and `--compare-fixations`. Add `--raw-gaze samples.csv` for recorded samples or `--sample-raw-gaze` for the demo.
+A file saved from the sample data can also be rendered with just `--settings` and `-o`, unless one of your own datasets on this computer is also named Sample data: the file then means yours. The CLI loads the sample data’s raw gaze when the saved view shows it. For a comparison across datasets, give B’s tables with `--compare-words` and `--compare-fixations`. Add `--raw-gaze samples.csv` for recorded samples or `--sample-raw-gaze` for the sample data.
 
 ```bash
 # List the trials to pick from
 scanpath-studio render --sample --list-trials
 
-# The bundled demo: each reading has several screens, so name the one to draw
+# The sample data: each reading has several screens, so name the one to draw
 scanpath-studio render --sample --screen Paragraph -o scanpath.html
 
 # The example study: generated readings by fictional readers, a passage and
@@ -254,7 +254,7 @@ The `--animate` replay draws one set of word boxes and ignores the per-reading `
 `--fixations`, and draws the plotted trial's samples under the fixations. With
 a comparison it covers both scanpaths, each in its scanpath's color.
 `--compare-raw-gaze PATH…` gives B's samples when B comes from another
-dataset. With the bundled demo, `--sample-raw-gaze` draws the recorded samples
+dataset. With the sample data, `--sample-raw-gaze` draws the recorded samples
 for the selected reading, and with the example study, `--example-raw-gaze` its
 generated 500 Hz samples. Add `--animate` to replay timestamped screen positions.
 The current point disappears during tracking loss unless you pass `--gaze-hold`.
@@ -468,7 +468,7 @@ print(cli_reference("remove"))
 ## open
 
 `open` opens the app on a dataset you added, or one the app has itself (the
-bundled demo, a public corpus), at one reading, with the figure set
+sample data, a public corpus), at one reading, with the figure set
 by the same flags [`render`](#render-flags) takes. If the app is running on this
 computer, the link opens in your browser. Otherwise `open` starts the app and
 opens the link once it is up. `--print` prints the link instead.
@@ -497,7 +497,7 @@ print(cli_reference("open"))
 ## annotations
 
 `annotations` reads and writes the favorites, tags and notes on a dataset: one you
-added, or a built-in or public one such as `"Bundled demo"`. `export` writes the same `annotations.json` as **Data Management →
+added, or a built-in or public one such as `"Sample data"`. `export` writes the same `annotations.json` as **Data Management →
 Annotations → Export**, or a CSV table with one row per annotated reading. `import` reads either: a CSV needs `participant_id` and
 `trial_id`, optionally `screen_id`, and any of `favorite`, `tags` (separated by
 `;`, so a tag can't contain one in a CSV) and `note`. Importing adds a reading's tags to the ones it has, and a

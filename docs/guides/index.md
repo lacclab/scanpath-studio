@@ -11,7 +11,7 @@ they apply. For step-by-step workflows, see the [tutorials](../tutorials/index.m
 
 - :material-eye:{ .lg .middle } **[Scanpath visualization](scanpath-visualization/index.md)**
 
-    Explore layers and filters, replay a reading, or compare readings from one
+    Explore layers and filters, replay a reading, or compare trials from one
     or two datasets.
 
 - :material-database-import:{ .lg .middle } **[Data Management](loading-data/index.md)**

@@ -49,10 +49,17 @@ paths:
   apply.
   A settings-file shape change bumps `session_keys.PLOT_CONFIG_SCHEMA_VERSION`
   and registers a migration in `settings_document.MIGRATIONS`.
-- A plain model key survives while its control is unmounted. Draw the control
-  only while its menu is open, seed it from the model and commit edits in its
-  callback. `widget_model.ModelMenu` keeps delayed input from a previous
-  selection or column vocabulary out of the model. See `tests/test_popover_echo.py`.
+- A plain model key survives while its control is unmounted. Seed the control
+  from the model and commit edits in its callback, whether it is drawn every
+  run or only while its menu is open. `widget_model.ModelMenu` keeps delayed
+  input from a previous selection or column vocabulary out of the model. See
+  `tests/test_popover_echo.py`.
+- **A rail menu opens with its rows already drawn.** In Full, a layer or
+  figure menu draws its first rows on every run (`controls._menu_drawn`). Its
+  heavy detail sections, built with `detail_section(track=True)`, draw while
+  the menu is open or the section is expanded (`controls._details_drawn`).
+  Gate a menu's first rows on whether it is open and the menu fills in a
+  rerun after it opens.
 - **Keep saved settings in plain session keys.** Use `widget_model.edit_model` or
   `ModelMenu.draw` for their controls. A panel can close and reopen with its saved
   value, and late browser input cannot overwrite a restored setting
@@ -67,8 +74,11 @@ paths:
   `simple_only` in code, Full is `ADVANCED` / `advanced_only`. Mode-only UI
   goes in a `ui_mode.advanced_only(host, name)` (or `simple_only`) container,
   one per item, hidden by `ui_mode.mode_css`; never skip rendering a widget by
-  mode. The subtab list is the one structural difference. `?ui=` is read on a
-  session's first run; Share never writes it.
+  mode. The subtab list is one structural difference. The other is a closed
+  rail menu, which Full draws and Essentials (where the editor is hidden) does
+  not: its controls are `ModelMenu` / `edit_model` ones, so their values live
+  in model keys either way. `?ui=` is read on a session's first run; Share
+  never writes it.
 - **Never give `st.select_slider` a single option** — the browser throws and
   blanks the tab, invisibly to AppTest.
 - **Code changes not showing? Restart the server** (CONTRIBUTING → *If a code

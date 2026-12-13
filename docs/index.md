@@ -18,7 +18,7 @@ hide:
 <p class="sps-home-headline">See how people read.</p>
 
 A free, open-source app for exploring eye movements in reading.
-Bring your own data, or start with the bundled demo.
+Load fixation, word and raw-gaze tables from any eye tracker.
 
 <div class="sps-buttons" markdown>
 [:material-play-circle: Try online](https://scanpath-studio.streamlit.app){ .md-button .md-button--primary }
@@ -103,7 +103,7 @@ Bring your own data, or start with the bundled demo.
 
     [Select trials for analysis :material-arrow-right:](tutorials/data-filtering/index.md){ .md-button }
 
-=== "Compare readings"
+=== "Compare trials"
 
     <video class="sps-shot" controls muted loop playsinline preload="none"
            poster="assets/workflows/home-compare_poster.webp" data-autoplay

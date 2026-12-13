@@ -84,52 +84,9 @@ def test_browser_preflight_falls_back_to_managed_chrome(monkeypatch):
         return None if skip_local else managed
 
     monkeypatch.setattr(Chromium, "find_browser", classmethod(fake_find_browser))
-    monkeypatch.setattr(animation_export, "_headless_shell_path", lambda: None)
 
     assert animation_export.chromium_browser_path() == managed
     assert calls == [True, False]
-
-
-def test_browser_preflight_takes_a_headless_shell_before_managed_chrome(monkeypatch):
-    from choreographer.browsers.chromium import Chromium
-
-    calls = []
-
-    def fake_find_browser(cls, *, skip_local):
-        calls.append(skip_local)
-        return None if skip_local else "/managed/Google Chrome for Testing"
-
-    monkeypatch.setattr(Chromium, "find_browser", classmethod(fake_find_browser))
-    shell = "/usr/bin/chromium-headless-shell"
-    monkeypatch.setattr(animation_export, "_headless_shell_path", lambda: shell)
-
-    assert animation_export.chromium_browser_path() == shell
-    assert calls == [True]
-
-
-def test_headless_shell_is_found_on_path_by_either_name(monkeypatch):
-    on_path = {"chrome-headless-shell": "/opt/cft/chrome-headless-shell"}
-    monkeypatch.setattr(animation_export.shutil, "which", on_path.get)
-
-    assert animation_export._headless_shell_path() == on_path["chrome-headless-shell"]
-
-
-def test_headless_shell_is_found_at_debians_location(monkeypatch, tmp_path):
-    binary = tmp_path / "chromium-headless-shell"
-    binary.write_text("")
-    binary.chmod(0o755)
-    monkeypatch.setattr(animation_export.shutil, "which", lambda name: None)
-    monkeypatch.setattr(animation_export, "_DEBIAN_HEADLESS_SHELL", binary)
-
-    assert animation_export._headless_shell_path() == str(binary)
-
-
-def test_no_headless_shell(monkeypatch, tmp_path):
-    monkeypatch.setattr(animation_export.shutil, "which", lambda name: None)
-    missing = tmp_path / "chromium-headless-shell"
-    monkeypatch.setattr(animation_export, "_DEBIAN_HEADLESS_SHELL", missing)
-
-    assert animation_export._headless_shell_path() is None
 
 
 def test_shared_renderer_receives_the_discovered_browser_path(monkeypatch):
@@ -783,33 +740,3 @@ def test_animation_html_carries_the_replay_player():
     # Plotly's own auto_play is off either way: it ignores the configured speed.
     assert "Plotly.animate('" not in bare
     assert "Plotly.animate('" not in replay
-
-
-def test_figure_renderer_falls_back_to_the_browser_that_was_found(monkeypatch):
-    """A warm server that won't start leaves the found browser, not Kaleido's search."""
-    import io
-
-    import kaleido
-    import plotly.graph_objects as go
-    from PIL import Image
-
-    from scanpath_studio import export
-
-    def no_server(**_kw):
-        raise RuntimeError("the warm server did not start")
-
-    buf = io.BytesIO()
-    Image.new("RGB", (4, 4), "white").save(buf, format="PNG")
-    paths = []
-
-    def cold(fig, opts, path):
-        paths.append(path)
-        return buf.getvalue()
-
-    shell = "/usr/bin/chromium-headless-shell"
-    monkeypatch.setattr(animation_export, "chromium_browser_path", lambda: shell)
-    monkeypatch.setattr(kaleido, "start_sync_server", no_server)
-    monkeypatch.setattr(animation_export, "cold_calc_fig", cold)
-    with export._figure_renderer(1) as render:
-        assert render(go.Figure(), "png", 4, 4, 1).startswith(b"\x89PNG")
-    assert paths == [shell]

@@ -44,9 +44,9 @@ from .code_snippet import (
 )
 from .constants import (
     DEFAULT_STIMULUS_IMAGE_PATTERN,
-    DEMO_CHOICE,
     EXAMPLE_CHOICE,
     EXAMPLE_NAME,
+    SAMPLE_DATA_NAME,
     drift_correction_enabled,
     eyelink_import_enabled,
     multipleye_format_enabled,
@@ -812,15 +812,15 @@ def _render_parser() -> argparse.ArgumentParser:
         help="Draw the view saved by Share → Settings file or plot_config.json in an export bundle. Explicit flags override the saved view.",
     )
     src = parser.add_argument_group(
-        "input (the bundled demo, the example study, a public dataset, or your "
-        "own tables)"
+        "input (your own tables, the sample data, the example study, or a public "
+        "dataset)"
     )
     src.add_argument(
         "--sample",
         action="store_true",
-        help="Use the bundled demo, from OneStop: 2 participants, 12 trials each, "
-        "every screen of a trial from title to feedback (--list-trials shows "
-        "them; --screen picks one).",
+        help="Use the sample data that ships with the package: 2 participants, "
+        "12 trials each, every screen of a trial from title to feedback "
+        "(--list-trials shows them; --screen picks one).",
     )
     src.add_argument(
         "--example",
@@ -1269,9 +1269,8 @@ def _render_parser() -> argparse.ArgumentParser:
     viz.add_argument(
         "--canvas",
         metavar="WxH",
-        help="Screen size in px, e.g. 2560x1440 (default: 2560x1440 for "
-        "--sample and --onestop, 1920x1080 for --example, 1680x1050 for "
-        "--potec, 1200x800 for --authoring, "
+        help="Screen size in px, e.g. 2560x1440 (default: the dataset's own "
+        "screen size for --sample, --example, --potec, --onestop and --authoring, "
         + (
             "the session set's own monitor for --multipleye, "
             if multipleye_format_enabled()
@@ -2596,7 +2595,7 @@ def _snippet_data_source(args) -> SnippetSource:
             label="raw gaze",
             options={"raw_gaze": list(args.raw_gaze)},
         )
-    return cs.SnippetSource(kind=cs.SOURCE_DEMO, label="Bundled demo")
+    return cs.SnippetSource(kind=cs.SOURCE_DEMO, label=SAMPLE_DATA_NAME)
 
 
 def _files_snippet_source(args: argparse.Namespace) -> SnippetSource:
@@ -3115,10 +3114,11 @@ def _saved_render_args(
 #: The built-in datasets a settings file can name and `render` loads itself:
 #: the name the file records → the input flag and its raw-gaze flag's dest.
 _SAVED_BUILTINS = {
-    DEMO_CHOICE: ("sample", "sample_raw_gaze"),
     EXAMPLE_CHOICE: ("example", "example_raw_gaze"),
     EXAMPLE_NAME: ("example", "example_raw_gaze"),
 }
+#: Each built-in's input flag and its raw-gaze flag.
+_BUILTIN_INPUT_FLAGS = (("sample", "sample_raw_gaze"), ("example", "example_raw_gaze"))
 
 
 def _names_a_stored_dataset(name: str) -> bool:
@@ -3143,7 +3143,11 @@ def _saved_builtin_defaults(
     name even where a built-in shows the same one). That file is taken to be
     the saved dataset's, as the app's annotations take the name, so render asks
     for its tables rather than draw the example."""
-    flags = _SAVED_BUILTINS.get(view.dataset_name)
+    flags = (
+        ("sample", "sample_raw_gaze")
+        if view.sample
+        else _SAVED_BUILTINS.get(view.dataset_name)
+    )
     if view.dataset_name == EXAMPLE_NAME and _names_a_stored_dataset(EXAMPLE_NAME):
         print(
             f"--settings: {EXAMPLE_NAME!r} is a dataset saved on this computer, so "
@@ -3167,7 +3171,7 @@ def _saved_builtin_defaults(
     defaults: dict[str, bool] = {}
     if flags is not None and not any(given):
         defaults[flags[0]] = True
-    for source, samples in {*_SAVED_BUILTINS.values()}:
+    for source, samples in _BUILTIN_INPUT_FLAGS:
         if (
             (getattr(args, source) or defaults.get(source))
             and view.settings.get("show_raw_gaze")
@@ -3399,9 +3403,9 @@ def render(argv: list[str]) -> None:
             *(["--eyelink-study DIR"] if eyelink_import_enabled() else []),
         ]
         raise SystemExit(
-            f"Provide exactly one input: {', '.join(inputs)}, or your own tables "
-            "(--words and/or --fixations; one of them is enough for "
-            "single-report datasets; --raw-gaze alone for raw gaze only)."
+            "Provide exactly one input: your own tables (--words and/or "
+            "--fixations; one of them is enough for single-report datasets; "
+            f"--raw-gaze alone for raw gaze only), or {', '.join(inputs)}."
         )
     if not (args.list_trials or args.list_parts) and not args.output:
         raise SystemExit("Missing -o/--output (or use --list-trials/--list-parts).")
@@ -4288,7 +4292,7 @@ def _recipe_parser() -> argparse.ArgumentParser:
         help="Analysis recipe downloaded from Corpus Analysis.",
     )
     source = parser.add_mutually_exclusive_group(required=True)
-    source.add_argument("--sample", action="store_true", help="Use the bundled demo.")
+    source.add_argument("--sample", action="store_true", help="Use the sample data.")
     source.add_argument("--example", action="store_true", help="Use the example study.")
     source.add_argument("--words", nargs="+", help="Original Words table(s).")
     parser.add_argument("--fixations", nargs="+", help="Original Fixations table(s).")
@@ -4830,7 +4834,7 @@ def _open_parser() -> argparse.ArgumentParser:
         # `--stimulus-image` must not pass for `--stimulus-image-opacity`.
         allow_abbrev=False,
         description="Open the app on a dataset you added, or one the app has "
-        "itself (the bundled demo, a public corpus), at one reading, with "
+        "itself (the sample data, a public corpus), at one reading, with "
         "the figure set by the same flags render takes. If the app is running "
         "on this computer the link opens in its browser; otherwise the app is "
         "started first. Same as api.app_link.",
@@ -5109,11 +5113,9 @@ def _export_parser() -> argparse.ArgumentParser:
     )
     _export_bundle_flags(parser)
     src = parser.add_argument_group(
-        "input (the bundled demo, the example study or your own tables, as for render)"
+        "input (the sample data, the example study or your own tables, as for render)"
     )
-    src.add_argument(
-        "--sample", action="store_true", help="Use the bundled demo, from OneStop."
-    )
+    src.add_argument("--sample", action="store_true", help="Use the sample data.")
     src.add_argument("--example", action="store_true", help=_EXAMPLE_HELP + ".")
     src.add_argument(
         "--words", metavar="PATH", nargs="+", help="The Words table(s), as for render."
@@ -5244,7 +5246,7 @@ def _export_bundle_flags(parser: argparse.ArgumentParser) -> None:
     names.add_argument(
         "--dataset-name",
         help="What {dataset_name} stands for, and the dataset README.md names "
-        f"(default: with --sample, {DEMO_CHOICE!r}, which also cites its corpus; "
+        f"(default: with --sample, {SAMPLE_DATA_NAME!r}, which also cites its corpus; "
         f"with --example, {EXAMPLE_NAME!r}).",
     )
     size = parser.add_argument_group("image files")
@@ -5366,7 +5368,7 @@ def _export_options(args: argparse.Namespace) -> ExportOptions:
         dataset_name=(
             args.dataset_name
             if args.dataset_name is not None
-            else DEMO_CHOICE
+            else SAMPLE_DATA_NAME
             if args.sample
             else EXAMPLE_NAME
             if args.example
@@ -5612,8 +5614,8 @@ def _annotations_parser() -> argparse.ArgumentParser:
     parser = _ShortErrorParser(
         prog="scanpath-studio annotations",
         description="Read or write the favorites, tags and notes saved on a "
-        "dataset, one you added or a built-in or public one such as 'Bundled "
-        "demo', without opening the app. Same as "
+        "dataset, one you added or a built-in or public one such as 'Sample "
+        "data', without opening the app. Same as "
         "api.read_annotations and api.write_annotations.",
     )
     commands = parser.add_subparsers(dest="action", metavar="{export,import}")
@@ -5949,7 +5951,7 @@ def _check_parser() -> argparse.ArgumentParser:
     builtin.add_argument(
         "--sample",
         action="store_true",
-        help="Check the bundled demo instead of your own tables.",
+        help="Check the sample data instead of your own tables.",
     )
     builtin.add_argument(
         "--example",

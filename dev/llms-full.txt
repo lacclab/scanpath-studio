@@ -55,7 +55,7 @@ For a Git installation, the update command keeps your repository, requested ref 
 
 ## Take a quick tour
 
-On your first visit, the app opens a reading from the [sample data](https://lacclab.github.io/scanpath-studio/dev/guides/loading-data/#choose-a-dataset). Choose **Take a quick tour** for six short cards: the replay and its fixations, picking another reading, the presets, Export and Share, and the Essentials and Full modes. Press **Pause**, then **Next fixation** to step through the recording. You can take the tour again from **Help → Task guides**.
+On your first visit, the app opens a reading from the [sample data](https://lacclab.github.io/scanpath-studio/dev/guides/loading-data/#choose-a-dataset). An installed copy opens the *Example study* until the sample data is on your computer: open **Sample data** from **Data Management** → **Dataset library** to download it (about 7 MB, once). Choose **Take a quick tour** for six short cards: the replay and its fixations, picking another reading, the presets, Export and Share, and the Essentials and Full modes. Press **Pause**, then **Next fixation** to step through the recording. You can take the tour again from **Help → Task guides**.
 
 To work with your own recording, choose **Import my data** or follow [Add your own data](https://lacclab.github.io/scanpath-studio/dev/guides/loading-data/#add-your-own-data).
 
@@ -69,7 +69,7 @@ Choose a reading in the sample data to explore and save as an interactive figure
 
 - **1 · Open a reading**
 
-  In the **Scanpath View**, choose **Sample data** in **Select dataset**. Then choose a reading in **Select trial**.
+  In the **Scanpath View**, choose **Example study** in **Select dataset**, or open **Sample data** from **Data Management** → **Dataset library** (an installed copy downloads it the first time, about 7 MB). Then choose a reading in **Select trial**.
 
 - **2 · Choose a view**
 
@@ -704,9 +704,9 @@ Load your own data, open a public dataset, or try the sample data.
 
 Pick a dataset in **Select dataset** above the plot or open **Dataset library** on the **Data Management** page.
 
-- **Sample data** includes 24 readings by two L1 English readers of the same 12 paragraphs, from [OneStop](https://lacclab.github.io/scanpath-studio/dev/guides/loading-data/public-datasets/index.md). Each reading keeps every screen the reader saw: the article's title (first paragraph only), the question preview, the paragraph, the question, the answers and the feedback. Each screen shows the experiment's own stimulus image, placed where the experiment drew it. The 1,000 Hz EyeLink samples cover each screen from its onset to the response that ended it. Each sample keeps its timestamp, screen coordinates, pupil area in tracker units and tracked eye. During tracking loss the coordinates and the pupil area are blank.
 - **Example study** is generated data by six fictional readers. No real person's eye movements are in it; the app makes it up, the same way every time, so you can try every page on a small complete study. Three readers have English as their first language (L1) and three as their second (L2). Each reads four short texts, three in English and one in Hebrew that reads right to left, either for comprehension or skimming. Each reading is a passage screen followed by a question screen on a 1920×1080 screen, with 500 Hz gaze samples. One reading has a blink and another drifts slowly down the screen. The columns `reader_group`, `condition`, `text_title` and `text_language` carry the design, and the Words table brings its own reading measures. A link opens it with `?source=example`, the CLI with `--example` and Python with load_example_data.
-- **Hand-drawn sample (English)** and **Hand-drawn sample (Hebrew)** open directly in Scanpath View. The English text reads left to right and the Hebrew text reads right to left. To edit either example, select it, open **Data Management** and click **Edit drawing** beside its name. You can change the text, move a fixation or add a visit. **Save dataset** saves your version under its own name.
+- **Sample data** includes 24 readings by two L1 English readers of the same 12 paragraphs, from [OneStop](https://lacclab.github.io/scanpath-studio/dev/guides/loading-data/public-datasets/index.md). Each reading keeps every screen the reader saw: the article's title (first paragraph only), the question preview, the paragraph, the question, the answers and the feedback. Each screen shows the experiment's own stimulus image, placed where the experiment drew it. The 1,000 Hz EyeLink samples cover each screen from its onset to the response that ended it. Each sample keeps its timestamp, screen coordinates, pupil area in tracker units and tracked eye. During tracking loss the coordinates and the pupil area are blank. An installed copy downloads it (about 7 MB) from **Dataset library** the first time it is opened; **Select dataset** lists it once it is on your computer.
+- **Hand-drawn sample (English)** and **Hand-drawn sample (Hebrew)** are in **Dataset library**; **Select dataset** lists one while it is open. The English text reads left to right and the Hebrew text reads right to left. To edit either example, open it, go to **Data Management** and click **Edit drawing** beside its name. You can change the text, move a fixation or add a visit. **Save dataset** saves your version under its own name.
 - **+** → **Import files**: your own tables.
 - **+** → **Draw a scanpath**: write a text and place its fixations by hand.
 - **+** → **Open a public dataset**: a published eye-tracking corpus, listed in **Dataset library**. See [Public datasets](https://lacclab.github.io/scanpath-studio/dev/guides/loading-data/public-datasets/index.md) for what each one holds.
@@ -1399,7 +1399,7 @@ These exports need Chrome, Chromium or Edge on the computer that runs Scanpath S
 
 ### Can someone else open my share link?
 
-Yes, but the link does not contain your data, so they need to load the same dataset first. The sample data opens directly. A public dataset opens if they have it set up.
+Yes, but the link does not contain your data, so they need to load the same dataset first. The sample data opens directly; an installed copy offers to download it (about 7 MB) the first time. A public dataset opens if they have it set up.
 
 ## Privacy and storage
 
@@ -5346,6 +5346,8 @@ Developed with AI assistance. Cross-check results before publishing.
 - The name Example study now belongs to the built-in example study. A dataset of yours saved under it keeps the name and is listed as Example study (yours) beside the built-in, and scanpath-studio render --settings still reads a settings file that names it as yours, but no dataset can be added under the name any more: the add screen names it Example study (uploaded), and scanpath-studio add and add_dataset refuse it, --replace included.
 - A reader_group, condition, text_title or text_language column in your own tables is now kept by default, as your file holds it, when you add a dataset or load one in Python, and the trial filters, chips and Corpus Analysis groups offer it; before, it was dropped unless you chose to keep it.
 - The bundled demo's sample data no longer ships inside the pip package (8.4 MB down to 1.9 MB) or the desktop app: the app, `render --sample` and `load_sample_data()` download it (about 7 MB) the first time it is used, so that first use needs an internet connection, and the new `download_sample_data()` fetches it ahead of time.
+- Select dataset lists Example study first and Sample data second, Sample data only once it is downloaded and the two hand-drawn samples only while one is open; they stay in the Dataset library, links and saved sessions that name one still open it, and a fresh session without the sample data opens Example study.
+- Open a public dataset, in the + menu and in Data Management's Add dataset menu, is marked Beta and says how many corpora there are so far.
 
 ### Removed
 

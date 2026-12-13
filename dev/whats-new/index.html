@@ -2755,6 +2755,8 @@
 <li>The name Example study now belongs to the built-in example study. A dataset of yours saved under it keeps the name and is listed as Example study (yours) beside the built-in, and scanpath-studio render --settings still reads a settings file that names it as yours, but no dataset can be added under the name any more: the add screen names it Example study (uploaded), and scanpath-studio add and add_dataset refuse it, --replace included.</li>
 <li>A reader_group, condition, text_title or text_language column in your own tables is now kept by default, as your file holds it, when you add a dataset or load one in Python, and the trial filters, chips and Corpus Analysis groups offer it; before, it was dropped unless you chose to keep it.</li>
 <li>The bundled demo's sample data no longer ships inside the pip package (8.4 MB down to 1.9 MB) or the desktop app: the app, <code>render --sample</code> and <code>load_sample_data()</code> download it (about 7 MB) the first time it is used, so that first use needs an internet connection, and the new <code>download_sample_data()</code> fetches it ahead of time.</li>
+<li>Select dataset lists Example study first and Sample data second, Sample data only once it is downloaded and the two hand-drawn samples only while one is open; they stay in the Dataset library, links and saved sessions that name one still open it, and a fresh session without the sample data opens Example study.</li>
+<li>Open a public dataset, in the + menu and in Data Management's Add dataset menu, is marked Beta and says how many corpora there are so far.</li>
 </ul>
 <h3 id="exec-18--removed">Removed<a class="headerlink" href="#exec-18--removed" title="Permanent link">&para;</a></h3>
 <ul>

@@ -260,7 +260,6 @@ def back_to_summary(host, section: str, *, has_text: bool) -> None:
         host.button(
             "Back to texts" if group == "Text" else "Back to participants",
             key="corpus_back_to_summary",
-            type="tertiary",
             on_click=_open_summary,
             args=(group,),
         )

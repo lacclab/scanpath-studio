@@ -1602,7 +1602,6 @@ def _about_dialog() -> None:
             if st.button(
                 "Troubleshooting & feedback",
                 icon=ICONS["faq"],
-                type="tertiary",
                 key="about_open_feedback",
             ):
                 dialogs.arm(dialogs.Feedback())
@@ -1610,7 +1609,6 @@ def _about_dialog() -> None:
             if st.button(
                 "Debug",
                 icon=ICONS["debug"],
-                type="tertiary",
                 key="about_open_debug",
                 help="Open the debug log and a snapshot of what's loaded.",
             ):
@@ -9770,14 +9768,12 @@ def _render_backup_reminder(host, active_view: str) -> None:
             key="sps_backup_reminder_go",
             icon=ICONS["view_data"],
             on_click=_go_data,
-            type="tertiary",
         )
     row.button(
         "Dismiss",
         key="sps_backup_reminder_dismiss",
         icon=ICONS["close"],
         on_click=_dismiss_backup_reminder,
-        type="tertiary",
     )
 
 

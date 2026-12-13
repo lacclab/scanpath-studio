@@ -3565,7 +3565,6 @@ def _render_compare_extras(context: _ExtraContext) -> list[dict[str, Any]]:
             f"Add scanpath {letter}",
             icon=ICONS["add"],
             key="compare_extra_add",
-            type="tertiary",
             on_click=_add_compare_extra,
             help="Compare up to four scanpaths. Each one after B picks its own "
             "dataset and reading.",
@@ -12821,7 +12820,6 @@ def _render_filter_scope(
         "Clear filters",
         icon=ICONS["close"],
         key="trial_filter_scope_clear",
-        type="tertiary",
         on_click=clear_trial_filters,
         help="Reset every trial filter.",
     )

@@ -2529,7 +2529,6 @@ def _render_restored_config_caption(host) -> None:
         line.button(
             "Undo",
             key="wizard_restore_undo",
-            type="tertiary",
             icon=ICONS["undo"],
             on_click=_undo_and_start_from_scratch,
             help="Put this screen back as it was before.",
@@ -3083,7 +3082,6 @@ def _wizard_setup_step(
             line.button(
                 "Re-estimate",
                 key=f"{key_prefix}_setup_reestimate_btn",
-                type="tertiary",
                 icon=ICONS["refresh"],
                 on_click=lambda: st.session_state.__setitem__(reestimate_key, True),
                 help="Estimate the screen again from this dataset's mapped data. "

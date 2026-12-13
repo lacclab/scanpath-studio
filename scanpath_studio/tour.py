@@ -163,11 +163,10 @@ SAMPLE_GUIDE = Guide(
     (
         GuideStep(
             "Welcome to Scanpath Studio",
-            "This is one trial from the bundled OneStop demo: an L1 English reader, "
-            "every screen of the trial, with fixations, word boxes and 1,000 Hz "
-            "EyeLink samples. The next cards show where the replay, trial "
-            "selection, presets, export and sharing, and the two interface modes "
-            "live.",
+            "Scanpath Studio replays, plots and exports reading recordings from "
+            "fixations, word boxes and raw gaze samples. This is a trial from the "
+            "bundled demo. The next cards show where the replay, trial selection, "
+            "presets, export and sharing, and the two interface modes live.",
         ),
         GuideStep(
             "The replay",

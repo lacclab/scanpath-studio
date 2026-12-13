@@ -42,7 +42,10 @@ def _free_port() -> int:
 
 @pytest.fixture(scope="module")
 def app_url():
-    """The app on a free loopback port, saving nothing to the recovery cache."""
+    """The app on a free loopback port, saving nothing to the recovery cache.
+
+    A loopback server is a desktop copy, which opens a first visit with no
+    dataset; these tests drive the default dataset, so it is turned off."""
     port = _free_port()
     proc = subprocess.Popen(
         [
@@ -61,7 +64,7 @@ def app_url():
             "false",
         ],
         cwd=ROOT,
-        env={**os.environ, "SCANPATH_STUDIO_PERSIST": "0"},
+        env={**os.environ, "SCANPATH_STUDIO_PERSIST": "0", "SCANPATH_OPEN_EMPTY": "0"},
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )

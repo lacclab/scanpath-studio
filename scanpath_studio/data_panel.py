@@ -19,7 +19,8 @@ drift-corrected positions included; word boxes by the data's own rectangles
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, NamedTuple
+from collections.abc import MutableMapping
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 import numpy as np
 import pandas as pd
@@ -235,6 +236,17 @@ def _forget_selection_on_new_reading(scope: tuple[object, ...]) -> None:
         for key in TABLE_KEYS.values():
             state.pop(key, None)
         state.pop(_SCROLL_KEY, None)
+
+
+def forget_dataset(session: MutableMapping[Any, Any], token: str) -> None:
+    """Drop the panel's selections when they belong to the removed dataset
+    ``token``, so a dataset that later takes its name starts with none."""
+    scope = session.get(_SCOPE_KEY)
+    if isinstance(scope, tuple) and scope and scope[0] == token:
+        session.pop(_SCOPE_KEY, None)
+        for key in TABLE_KEYS.values():
+            session.pop(key, None)
+        session.pop(_SCROLL_KEY, None)
 
 
 def _on_pick() -> None:

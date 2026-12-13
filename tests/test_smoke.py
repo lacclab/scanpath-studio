@@ -791,6 +791,28 @@ def test_true_scale_html_carries_zoom_transform() -> None:
     assert "dragmode: false" in html
 
 
+def test_true_scale_frame_document_never_scrolls() -> None:
+    """The figure's frame shows no scrollbar of its own.
+
+    With always-on scrollbars, one would narrow the width the figure is fitted
+    to, the refit figure would stop overflowing, the scrollbar would go, and
+    the figure would flip between the two sizes. A zoomed figure pans inside
+    its own ``fit-`` box instead.
+    """
+    from scanpath_studio import tabs
+
+    html, _height = tabs._true_scale_html(
+        '<div id="truescale-single"></div>',
+        key="single",
+        width=900,
+        height=600,
+        max_height=None,
+        zoomable=True,
+    )
+    assert "html, body { margin: 0; overflow: hidden; }" in html
+    assert 'outer.style.overflow = zoom > 1.001 ? "auto" : "hidden"' in html
+
+
 def test_true_scale_html_small_multiples_have_no_zoom() -> None:
     """Capped grid panels keep the plain fit-to-cell behaviour."""
     from scanpath_studio import tabs

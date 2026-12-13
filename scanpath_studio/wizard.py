@@ -536,7 +536,9 @@ def _safe_dataset_name(name: str | None, *, exclude: str | None = None) -> str:
     # The fields stop typing at the limit; a name from a setup file is cut to it.
     name = (name or "").strip()[:DATASET_NAME_MAX_CHARS].rstrip()
     name = name or _default_dataset_name()
-    if name in app.reserved_source_names():
+    # Ignoring case, as `persistence.store_dataset` refuses one: a name read
+    # back from a file matches a built-in source's in any case.
+    if name.casefold() in {n.casefold() for n in app.reserved_source_names()}:
         name = f"{name} (uploaded)"
     aliases = st.session_state.get(app.DATASET_ALIASES_KEY) or {}
     return unique_name(
@@ -742,11 +744,12 @@ def _remove_dataset(name: str) -> None:
     from scanpath_studio import metadata as _metadata
 
     _metadata.forget_dataset(st.session_state, name)
-    # Its filters, Loaded status, remembered readings, design baseline and
-    # place as scanpath B.
-    from scanpath_studio import controls, data_source, trial_picker
+    # Its filters, Loaded status, remembered readings, design baseline, data
+    # panel selection and place as scanpath B.
+    from scanpath_studio import controls, data_panel, data_source, trial_picker
 
     app.forget_source_state(st.session_state, name)
+    data_panel.forget_dataset(st.session_state, name)
     trial_picker.forget_trial_memory(st.session_state, name)
     controls.forget_quick_view_dataset(st.session_state, name)
     data_source.forget_compare_dataset(st.session_state, name)

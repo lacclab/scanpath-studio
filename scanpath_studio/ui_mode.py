@@ -91,7 +91,7 @@ MORE_IN_ADVANCED: dict[str, tuple[tuple[str, str, str], ...]] = {
         (ICONS["animate"], "Playback settings", "Speed and frame rate."),
         (
             ICONS["compare"],
-            "Compare readings",
+            "Compare trials",
             "Two readings, overlaid or side by side.",
         ),
         (

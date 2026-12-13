@@ -111,7 +111,7 @@ COUNTS_EXPLANATION = (
 )
 
 #: Kind is ordered by what a row is, not alphabetically, when it is sorted.
-KIND_ORDER: tuple[str, ...] = ("Demo", "Hand-drawn", "Private", "Public")
+KIND_ORDER: tuple[str, ...] = ("Sample", "Hand-drawn", "Private", "Public")
 
 #: Where a corpus row's token starts. A dataset name is the user's text and is
 #: never this, so a corpus row's widgets can never share a key with a dataset's.

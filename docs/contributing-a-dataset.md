@@ -214,7 +214,7 @@ adapter does: reading it and, for a downloader, downloading it from its own
 host for the user.
 
 - **No corpus data is vendored into this repository.** The one exception is the
-  bundled demo, a subset of OneStop under OneStop's own license, cited in the
+  sample data, a subset of OneStop under OneStop's own license, cited in the
   README and written into every bundle exported from it, so the attribution
   travels with the data.
 - **Downloads point at the corpus' own host**, using the file IDs those

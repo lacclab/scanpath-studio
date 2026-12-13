@@ -25,7 +25,7 @@ print(gallery_figure("replay"))
     3. In **Playback settings** → **Speed**, choose **×2**, then press **▶ Play** above the plot. Use **⏸ Pause** or the time slider to inspect the reading.
     4. Save the replay from :material/file_export: **Export** → **Current figure**.
 
-    [Open the demo](https://scanpath-studio.streamlit.app) · [All controls](../guides/scanpath-visualization/controls.md)
+    [Try it online](https://scanpath-studio.streamlit.app) · [All controls](../guides/scanpath-visualization/controls.md)
 
 === "CLI"
 

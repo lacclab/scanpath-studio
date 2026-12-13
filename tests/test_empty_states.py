@@ -460,7 +460,7 @@ class TestAMissingCorpusShownAsTheDemo:
         notice = self._notice(at)
         # Said as where the corpus opens, not as something that went wrong.
         assert "PoTeC" in notice and "opens in the desktop app" in notice
-        assert "bundled demo is open in its place" in notice
+        assert "sample data is open in its place" in notice
         assert "isn't here yet" not in notice
         assert any(
             "/install/" in str(m.value) and "Install Scanpath Studio" in str(m.value)

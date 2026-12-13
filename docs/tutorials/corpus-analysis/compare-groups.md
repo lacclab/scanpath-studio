@@ -4,7 +4,7 @@ description: "Compare an eye-tracking reading measure between two groups or cond
 
 # Compare groups or conditions
 
-To compare two reading conditions in the bundled demo, use the advanced
+To compare two reading conditions in the sample data, use the advanced
 (**Adv**) and elementary (**Ele**) versions of its texts.
 
 1. [Select the trials](index.md#before-you-start), then open

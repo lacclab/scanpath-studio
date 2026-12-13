@@ -1030,6 +1030,17 @@ def get_app_css() -> str:
         flex: 1 1 auto;
         padding-right: 0.35rem;
     }
+    /* The ▾ trigger sets the row's height, which is taller than the switch.
+       Centre the switch in its slot, without the usual last-child margin, so
+       its top and bottom spacing match and it sits level with the ▾. */
+    [data-testid="stHorizontalBlock"][class*="st-key-split_mode_"]
+        > div:not(:has([data-testid="stPopover"])) > [data-testid="stVerticalBlock"] {
+        justify-content: center;
+    }
+    [data-testid="stHorizontalBlock"][class*="st-key-split_mode_"]
+        > div:not(:has([data-testid="stPopover"])) [data-testid="stElementContainer"] {
+        margin-bottom: 0 !important;
+    }
     [data-testid="stHorizontalBlock"][class*="st-key-split_mode_"]
         [data-testid="stWidgetLabel"] p,
     [data-testid="stHorizontalBlock"][class*="st-key-split_mode_"]
@@ -1044,6 +1055,12 @@ def get_app_css() -> str:
         .st-key-cmp_dataset, .st-key-single_compare_trial, .st-key-single_compare_pos,
         .st-key-single_screen_id, .st-key-single_compare_screen_id)
         > [data-testid="stElementContainer"]:only-child { margin-bottom: 0 !important; }
+    /* The dataset row is bottom-aligned, and + sits under its help icon in a
+       column of its own; the usual last-child margin would lift + above the
+       picker and the tables button. */
+    .st-key-tour_grp_data_source [data-testid="stVerticalBlock"] > div:last-child {
+        margin-bottom: 0 !important;
+    }
     /* The picker and rail-switch names are bold here, not as `**`
        in the label string: Streamlit reads a label verbatim as the widget's
        accessible name, so the markdown would be announced. */

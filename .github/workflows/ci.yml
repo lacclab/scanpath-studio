@@ -263,7 +263,8 @@ jobs:
       - name: ruff format check
         run: ruff format --check .
 
-      # ty needs the package's dependencies installed to resolve its imports.
+      # ty needs the package's dependencies installed to resolve its imports,
+      # and pandas' types from pandas-stubs (pinned with ty in the `lint` extra).
       - name: Install uv
         uses: astral-sh/setup-uv@v10.4.2
         with:
@@ -273,7 +274,7 @@ jobs:
       # With the optional EyeLink reader (`edf`), so ty checks the importer
       # against pymovements' types.
       - name: Install package + ty
-        run: uv pip install --system -e ".[edf]" ty==1.3.0
+        run: uv pip install --system -e ".[edf]" ty==1.3.0 pandas-stubs==3.1.2.261202
 
       - name: ty check
         run: ty check

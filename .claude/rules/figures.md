@@ -54,8 +54,7 @@ paths:
   `tabs._render_save_plot_button` hands its component. A new writer stamps its
   output too; only the toolbar camera's PNG can't.
 - **Kaleido** (PNG/SVG/PDF, GIF/MP4) needs Chrome (`plotly_get_chrome -y`;
-  on Streamlit Cloud, Debian's `chromium-headless-shell` from `packages.txt`,
-  found by `animation_export._headless_shell_path`). Hold `animation_export.KALEIDO_LOCK`
+  `packages.txt` on Streamlit Cloud). Hold `animation_export.KALEIDO_LOCK`
   for native rendering. Single figures and animations use Kaleido's process-wide
   warm server. Multi-reading bundles reuse one browser page and periodically
   replace the browser to release native memory. The on-screen PNG/SVG is saved

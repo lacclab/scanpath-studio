@@ -37,7 +37,9 @@ from .settings_document import PORTABLE_FIELDS, SETTINGS_FILE
 from .view_request import ViewRequest
 
 
-def _saved_window(state: Mapping, key: str, full_key: str) -> list[int] | None:
+def _saved_window(
+    state: Mapping[str, Any], key: str, full_key: str
+) -> list[int] | None:
     """Only save a deliberate window. Untouched slider bounds describe the data."""
     bounds = state.get(key)
     if (
@@ -122,7 +124,7 @@ _COLORBAR_STATE = {
 }
 
 
-def _editor_choices(viz: Mapping, state: Mapping) -> dict[str, Any]:
+def _editor_choices(viz: Mapping[str, Any], state: Mapping[str, Any]) -> dict[str, Any]:
     """Retain the actual switches and manual numbers behind automatic or hidden layers."""
     return {
         "show_raw_gaze": bool(viz.get("show_raw_gaze", False)),
@@ -158,7 +160,7 @@ def _editor_choices(viz: Mapping, state: Mapping) -> dict[str, Any]:
     }
 
 
-def _portable_options(view: ViewRequest, choices: Mapping) -> dict[str, Any]:
+def _portable_options(view: ViewRequest, choices: Mapping[str, Any]) -> dict[str, Any]:
     """Project the view onto the file schema, then apply its editor choices."""
     values = {
         name: view.settings.get(name, default)
@@ -207,16 +209,16 @@ def _portable_options(view: ViewRequest, choices: Mapping) -> dict[str, Any]:
 def build_plot_config(
     view: ViewRequest,
     *,
-    viz_settings: Mapping,
+    viz_settings: Mapping[str, Any],
     gaze_points: int,
     data_source: str | None,
     app_version: str,
     exported_at: str,
-    compare_styles: list | None = None,
-    state: Mapping,
-    setup_provenance: dict | None = None,
-    print_size: dict | None = None,
-) -> dict:
+    compare_styles: list[Any] | None = None,
+    state: Mapping[Any, Any],
+    setup_provenance: dict[str, Any] | None = None,
+    print_size: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     """Build the 🔗 Share → **File** settings JSON (pure — no Streamlit).
 
     The full figure configuration (layers, colouring, sizing, text and
@@ -286,12 +288,12 @@ def build_plot_config(
 
 def _view_document(
     view: ViewRequest,
-    choices: Mapping,
+    choices: Mapping[str, Any],
     *,
     data_source: str | None,
     app_version: str,
-    comparison: Mapping | None,
-    compare_styles: list | None,
+    comparison: Mapping[str, Any] | None,
+    compare_styles: list[Any] | None,
     comparison_extras: Sequence[Mapping[str, Any]] = (),
     gaze_points: int = 0,
     window: list[int] | None = None,
@@ -363,7 +365,7 @@ def _view_document(
 
 
 def render_plot_config(
-    settings: Mapping,
+    settings: Mapping[str, Any],
     *,
     participant: str,
     trial: str,
@@ -374,9 +376,9 @@ def render_plot_config(
     x_field: str,
     y_field: str,
     screen_id: str | None = None,
-    setup: dict | None = None,
-    comparison: dict | None = None,
-) -> dict:
+    setup: dict[str, Any] | None = None,
+    comparison: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     """Serialize an exported figure in Share's format, including a selected B."""
     from .build_info import build_info
 

@@ -631,7 +631,7 @@ def _render_screen_navigator(
         gap="small",
     )
 
-    def owner() -> tuple:
+    def owner() -> tuple[Any, ...]:
         slot = key_prefix.removeprefix("single_compare")
         if slot.isdigit():
             return (
@@ -1374,7 +1374,7 @@ def _true_scale_plot_html(
     key: str,
     download_name: str | None = None,
     zoomable: bool = True,
-    figure_dict: dict | None = None,
+    figure_dict: dict[str, Any] | None = None,
 ) -> str:
     """The figure's own markup for `_render_true_scale_chart`: div, config, player.
 
@@ -1398,7 +1398,7 @@ def _true_scale_plot_html(
     player_script = None
     if page is not None:
         figure_dict, player_script = page
-    config: dict = {
+    config: dict[str, Any] = {
         **PLOTLY_CONFIG,
         "responsive": False,
         "displaylogo": False,
@@ -1661,7 +1661,7 @@ def _image_download_component() -> Any:
     )
 
 
-def _print_size_setting() -> dict:
+def _print_size_setting() -> dict[str, Any]:
     """Export → Current figure's print size: ``width`` (``None``
     for the screen size), its ``unit`` and ``dpi`` — the settings file's
     ``export`` section, read by `url_state._restore_plot_config`."""
@@ -2317,7 +2317,9 @@ _VIZ_FIELDS = (
 _VIZ_DEFAULTS = FigureSettings.defaults(_VIZ_FIELDS)
 
 
-def _build_figure_settings(viz_settings: dict, effective_show_raw_gaze: bool) -> dict:
+def _build_figure_settings(
+    viz_settings: dict[str, Any], effective_show_raw_gaze: bool
+) -> dict[str, Any]:
     """The figure keywords for the rail's ``viz_settings``."""
     metric = viz_settings.get("heatmap_metric")
     return {
@@ -2347,7 +2349,7 @@ def _build_figure_settings(viz_settings: dict, effective_show_raw_gaze: bool) ->
     }
 
 
-def _snippet_settings_at_api_defaults(settings: dict) -> dict:
+def _snippet_settings_at_api_defaults(settings: dict[str, Any]) -> dict[str, Any]:
     """Settings the rail materializes in full, normalized to the API's default.
 
     ``api.figure_options`` reports ``None`` for ``fixation_flags`` and
@@ -2379,8 +2381,8 @@ def _snippet_settings_at_api_defaults(settings: dict) -> dict:
 
 def _publish_snippet_state(
     mode: Mode,
-    figure_settings: dict,
-    viz_settings: dict,
+    figure_settings: dict[str, Any],
+    viz_settings: dict[str, Any],
     *,
     participant: str,
     trial: str,
@@ -2395,7 +2397,7 @@ def _publish_snippet_state(
     declared_font_family: str | None = None,
     full_fix_range: tuple[int, int] | None = None,
     fix_index_range_b: tuple[int, int] | None = None,
-    own_pages: dict | None = None,
+    own_pages: dict[str, Any] | None = None,
 ) -> None:
     """Park the state the Share subtab's code snippet is written from.
 
@@ -2450,7 +2452,7 @@ def _publish_snippet_state(
     )
 
 
-def _amend_snippet_own_pages(pages: dict) -> None:
+def _amend_snippet_own_pages(pages: dict[str, Any]) -> None:
     """Record the own page of each image slot a branch fills with B's:
     a split comparison's ``"_b"``, and ``""`` when an overlay or co-animation
     draws B's text — see `_publish_snippet_state`."""
@@ -2603,8 +2605,8 @@ def _page_key(value: object) -> object:
 
 
 def _figure_input_key(
-    words: pd.DataFrame, fixations: pd.DataFrame, build_kwargs: dict
-) -> tuple:
+    words: pd.DataFrame, fixations: pd.DataFrame, build_kwargs: dict[str, Any]
+) -> tuple[Any, ...]:
     """Complete, hashable cache key for a single-trial scanpath figure.
 
     Auto-derived from *all* build inputs — the frame fingerprints plus every
@@ -2716,8 +2718,8 @@ def _comparison_figure_key(
     fixations: pd.DataFrame,
     settings: FigureSettings,
     raw_gaze: pd.DataFrame | None,
-    trials: tuple,
-) -> tuple:
+    trials: tuple[Any, ...],
+) -> tuple[Any, ...]:
     """Cache key for a comparison figure: both readings' frames, the two
     trials, the samples, and every field of its settings. Every field, not the
     comparison's own options: its layout, both styles, B's screen and page and
@@ -2735,7 +2737,7 @@ def _comparison_figure_key(
 def _cached_comparison_figure(
     _words: pd.DataFrame,
     _fixations: pd.DataFrame,
-    _trials: tuple,
+    _trials: tuple[Any, ...],
     _settings: FigureSettings,
     _raw_gaze: pd.DataFrame | None,
     fig_key,
@@ -2762,7 +2764,7 @@ def _cached_comparison_figure(
 def _cached_panel_figure(
     _words: pd.DataFrame,
     _fixations: pd.DataFrame,
-    _options: dict,
+    _options: dict[str, Any],
     fig_key,
 ):
     """Build + cache one panel of a grid of readings, or Per text's measure on
@@ -2777,7 +2779,9 @@ def _cached_panel_figure(
         return make_scanpath_figure(_words, _fixations, **_options)
 
 
-def _panel_figure(words: pd.DataFrame, fixations: pd.DataFrame, options: dict):
+def _panel_figure(
+    words: pd.DataFrame, fixations: pd.DataFrame, options: dict[str, Any]
+):
     """A grid panel's static figure, keyed on its frames and every option."""
     return _cached_panel_figure(
         words,
@@ -2882,7 +2886,7 @@ class _ReplayView:
         """The embed's markup, as `_true_scale_plot_html` wrote it."""
         return zlib.decompress(self.plot_html_z).decode("utf-8")
 
-    def figure_dict(self) -> dict:
+    def figure_dict(self) -> dict[str, Any]:
         """The finished replay's ``to_dict()``, unpickled afresh."""
         return pickle.loads(zlib.decompress(self.figure_z))
 
@@ -2932,12 +2936,12 @@ _CMP_SORT_DEFAULT = "Same text, then same participant"
 
 
 def _order_compare_options(
-    options: list,
+    options: list[Any],
     choice: str,
     sort_keys: dict[str, pd.Series],
     *,
     descending: bool = False,
-) -> list:
+) -> list[Any]:
     """Sort comparison candidates with the main trial picker's vocabulary.
 
     The comparison-specific default preserves ``build_comparison_options``'s
@@ -3011,7 +3015,7 @@ def _compare_source_choices() -> tuple[list[str], dict[str, bool], dict[str, str
     return names, ready_by_name, reason_by_name
 
 
-def _cancel_compare_source(task_key: tuple) -> None:
+def _cancel_compare_source(task_key: tuple[Any, ...]) -> None:
     """Cancel on B's dataset card — compare within A's dataset again."""
     progress.cancel(task_key)
     st.session_state[COMPARE_SOURCE_KEY] = THIS_DATASET
@@ -3024,7 +3028,7 @@ def _cancel_compare_source(task_key: tuple) -> None:
 COMPARE_TASK_KEY = "_sps_compare_task"
 
 
-def _claim_compare_task(task_key: tuple) -> None:
+def _claim_compare_task(task_key: tuple[Any, ...]) -> None:
     """Cancel the load a run started for another dataset as B, then remember
     this one's.
 
@@ -3038,7 +3042,7 @@ def _claim_compare_task(task_key: tuple) -> None:
     st.session_state[COMPARE_TASK_KEY] = task_key
 
 
-def _second_dataset_load(token: str) -> dict:
+def _second_dataset_load(token: str) -> dict[str, Any]:
     """`CompareTarget`'s ``schemas`` and ``caveats`` for B's dataset ``token``."""
     from scanpath_studio.url_state import second_dataset_load
 
@@ -3064,7 +3068,7 @@ def _abandon_compare_task() -> None:
         progress.cancel(tuple(previous))
 
 
-def _release_compare_task(task_key: tuple) -> None:
+def _release_compare_task(task_key: tuple[Any, ...]) -> None:
     """B's dataset is loaded: nothing of it is left to cancel.
 
     Only its own key is dropped — a later run may already have claimed another.
@@ -3745,7 +3749,7 @@ def _render_compare_selector(
     words_all: pd.DataFrame | None = None,
     fixations_all: pd.DataFrame | None = None,
     loading_slot=None,
-    screen_cells: dict | None = None,
+    screen_cells: dict[str, Any] | None = None,
     screen_track: bool = False,
     raw_gaze_all: pd.DataFrame | None = None,
 ) -> tuple[
@@ -4335,7 +4339,7 @@ _STIMULUS_SIG_KEY = "_stimulus_fields_signature"
 
 @st.cache_data(show_spinner=False)
 def _c_stimulus_field_candidates(
-    _trial_words: pd.DataFrame, cache_key: tuple
+    _trial_words: pd.DataFrame, cache_key: tuple[Any, ...]
 ) -> tuple[list[str], list[str]]:
     """Cached :func:`_stimulus_field_candidates` (house `_c_*` convention).
 
@@ -4638,7 +4642,7 @@ def _ordered_words(trial_words: pd.DataFrame) -> pd.DataFrame:
 
 
 def _render_paragraph_with_spans(
-    trial_words: pd.DataFrame, span_bg: dict | None = None
+    trial_words: pd.DataFrame, span_bg: dict[str, Any] | None = None
 ) -> None:
     """Render the stimulus text with each detected span column highlighted.
 
@@ -5006,7 +5010,7 @@ def _no_fixations_note(
     )
 
 
-def _full_screen_note(viz_settings: dict, canvas_width, canvas_height) -> str:
+def _full_screen_note(viz_settings: dict[str, Any], canvas_width, canvas_height) -> str:
     """The caption under a figure *cropped* to its data, else ``""``: what is
     shown is part of the screen, and where to see all of it."""
     if viz_settings.get("fit_to_monitor", True):
@@ -5050,7 +5054,7 @@ def _summary_rows(
     trial_raw_gaze: pd.DataFrame | None = None,
     *,
     gaze_samples: int | None = None,
-) -> list[dict]:
+) -> list[dict[str, Any]]:
     """Field/Value rows summarising a trial — totals + in-text fixation count.
 
     ``gaze_samples`` is the sample count when the caller has the count but not
@@ -5134,16 +5138,16 @@ def _build_studio_config(
     canvas_height: int,
     x_field: str,
     y_field: str,
-    figure_settings: dict,
-    viz_settings: dict,
+    figure_settings: dict[str, Any],
+    viz_settings: dict[str, Any],
     base_font_size: int,
     trial_raw_gaze: pd.DataFrame,
     font_family: str,
     data_source: str | None,
     app_version: str,
     exported_at: str,
-    compare_styles: list | None = None,
-) -> dict:
+    compare_styles: list[Any] | None = None,
+) -> dict[str, Any]:
     """Build Share's settings file using the bundle's serializer."""
     from scanpath_studio.app import active_setup_snapshot
     from scanpath_studio.plot_config import build_plot_config
@@ -5201,13 +5205,13 @@ def _current_figure_config(
     canvas_height: int,
     x_field: str,
     y_field: str,
-    figure_settings: dict,
-    viz_settings: dict,
+    figure_settings: dict[str, Any],
+    viz_settings: dict[str, Any],
     base_font_size: int,
     trial_raw_gaze: pd.DataFrame,
     *,
     font_family: str,
-) -> dict:
+) -> dict[str, Any]:
     """The current figure and both readers' styles for Share and manuscript proofs."""
     from datetime import datetime
 
@@ -5333,8 +5337,8 @@ def render_settings_file(
     canvas_height: int,
     x_field: str,
     y_field: str,
-    figure_settings: dict,
-    viz_settings: dict,
+    figure_settings: dict[str, Any],
+    viz_settings: dict[str, Any],
     base_font_size: int,
     trial_raw_gaze: pd.DataFrame,
     *,
@@ -5408,7 +5412,7 @@ _CROSS_DATASET_SAFE_METRICS = frozenset(
 
 
 def _compare_setups(
-    compare_meta: dict | None,
+    compare_meta: dict[str, Any] | None,
     words: pd.DataFrame,
     fixations: pd.DataFrame,
     canvas_width: int,
@@ -5489,7 +5493,7 @@ def _build_compare_meta(
     dataset_canvas: tuple[int, int] | None = None,
     screen_canvas: tuple[int, int] | None = None,
     elapsed_axis: bool = False,
-) -> dict | None:
+) -> dict[str, Any] | None:
     """Build the second trial's words/fixations + column labels for the
     Compare's A/B chip table, or None when no comparison is active.
 
@@ -5763,7 +5767,7 @@ _REPLAY_SPAN_NAMES = {True: "Trial", False: "Fixation time", None: "Replay span"
 _NO_ONSETS_NOTE = "no onset times, so fixations play back to back"
 
 
-def _replay_span_text(parts: dict[str, dict]) -> str:
+def _replay_span_text(parts: dict[str, dict[str, Any]]) -> str:
     """The Animate popover's Duration row, before its playback time, from one
     `animation_timeline_summary` per scanpath keyed by its label — ``{"": s}``
     for one replay, ``{"A": a, "B": b}`` for a co-animation — each span named
@@ -5796,12 +5800,14 @@ def _apply_preprocessing_caption(fig, participant, trial) -> None:
     annotate_report(fig, _preprocessing_report_row(participant, trial))
 
 
-def _preprocessing_report_row(participant, trial) -> dict | None:
+def _preprocessing_report_row(participant, trial) -> dict[str, Any] | None:
     """This trial's preprocessing report, or ``None`` when there is none."""
     return report_row(st.session_state.get("_preprocessing_report"), participant, trial)
 
 
-def _combo_row(combos: pd.DataFrame, participant: str, trial: str) -> dict | None:
+def _combo_row(
+    combos: pd.DataFrame, participant: str, trial: str
+) -> dict[Any, Any] | None:
     """One trial's `combos` row as a plain dict, or None when the pool lacks it.
 
     The single definition of this mask: ~3.9 ms per scan of a full-OneStop-grain
@@ -5822,14 +5828,14 @@ def _combo_row(combos: pd.DataFrame, participant: str, trial: str) -> dict | Non
 
 
 def _rendered_title_caption(
-    viz_settings: dict,
+    viz_settings: dict[str, Any],
     trial_words: pd.DataFrame,
     trial_fixations: pd.DataFrame,
     participant: str,
     trial: str,
-    combo_row: dict | Callable[[], dict | None] | None = None,
+    combo_row: dict[str, Any] | Callable[[], dict[str, Any] | None] | None = None,
     dataset_name: str | None = None,
-    compare_row: dict | None = None,
+    compare_row: dict[str, Any] | None = None,
 ) -> tuple[str, str]:
     """The rail's title/caption **patterns rendered against this trial**.
 
@@ -5864,15 +5870,15 @@ def _rendered_title_caption(
 
 
 def _title_caption_fields(
-    viz_settings: dict,
+    viz_settings: dict[str, Any],
     trial_words: pd.DataFrame,
     trial_fixations: pd.DataFrame,
     participant: str,
     trial: str,
-    combo_row: dict | Callable[[], dict | None] | None = None,
+    combo_row: dict[str, Any] | Callable[[], dict[str, Any] | None] | None = None,
     dataset_name: str | None = None,
-    compare_row: dict | None = None,
-) -> dict:
+    compare_row: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     """Every ``{field}`` the figure's title / caption can name, with this
     trial's values — what `_rendered_title_caption` renders with, and
     what the rail's *Available fields* list, validation and preview show."""
@@ -5912,14 +5918,14 @@ def _title_caption_fields(
 
 def _apply_title_caption(
     fig,
-    viz_settings: dict,
+    viz_settings: dict[str, Any],
     trial_words: pd.DataFrame,
     trial_fixations: pd.DataFrame,
     participant: str,
     trial: str,
-    combo_row: dict | Callable[[], dict | None] | None = None,
+    combo_row: dict[str, Any] | Callable[[], dict[str, Any] | None] | None = None,
     dataset_name: str | None = None,
-    compare_row: dict | None = None,
+    compare_row: dict[str, Any] | None = None,
 ) -> None:
     """Stamp the rail's title/caption pattern onto ``fig``.
 
@@ -5990,7 +5996,7 @@ def _resolve_compare_label(
 
 
 def _render_compare_reading_labels(
-    host, readings: list[tuple], *, disabled: bool
+    host, readings: list[tuple[Any, ...]], *, disabled: bool
 ) -> None:
     """Preview each label using the values from its own reading and dataset.
 
@@ -6036,7 +6042,7 @@ def _shown_dataset_name(token: str | None = None) -> str:
     return _dataset_display_name(token) if token else current_dataset_name()
 
 
-def _compare_dataset_name(compare_meta: dict | None) -> str:
+def _compare_dataset_name(compare_meta: dict[str, Any] | None) -> str:
     """The dataset scanpath B is drawn from.
 
     B can come from a second corpus, and `compare_meta["dataset"]`
@@ -6046,7 +6052,7 @@ def _compare_dataset_name(compare_meta: dict | None) -> str:
     return _shown_dataset_name((compare_meta or {}).get("dataset"))
 
 
-def _cancel_animation(task_key: tuple) -> None:
+def _cancel_animation(task_key: tuple[Any, ...]) -> None:
     """Cancel on the animation card — back to the static plot."""
     progress.cancel(task_key)
     leave_animation()
@@ -6063,9 +6069,9 @@ def _animation_task_key(
     trial,
     screen=None,
     *,
-    compare: tuple | None = None,
+    compare: tuple[Any, ...] | None = None,
     inputs: Hashable | None = None,
-) -> tuple:
+) -> tuple[Any, ...]:
     """The replay's task key: what it is a replay *of* — its frames.
 
     Keyed by the session alone, a run that stepped to another trial mid-build
@@ -6080,7 +6086,7 @@ def _animation_task_key(
     while the speed and autoplay, which the frames are built without, are not.
     """
 
-    def _identity(who, what, where) -> tuple:
+    def _identity(who, what, where) -> tuple[Any, ...]:
         return (str(who), str(what), None if where is None else str(where))
 
     key = ("anim", loading.session_id(), *_identity(participant, trial, screen))
@@ -6091,7 +6097,7 @@ def _animation_task_key(
     return key
 
 
-def _claim_animation_task(task_key: tuple) -> None:
+def _claim_animation_task(task_key: tuple[Any, ...]) -> None:
     """Cancel the replay a run was building of other frames, then remember
     this one's.
 
@@ -6118,7 +6124,7 @@ def _abandon_animation_task() -> None:
         progress.cancel(tuple(previous))
 
 
-def _release_animation_task(task_key: tuple) -> None:
+def _release_animation_task(task_key: tuple[Any, ...]) -> None:
     """This run's replay is built: nothing of it is left to cancel.
 
     Only its own key is dropped — a later run may already have claimed another.
@@ -6146,7 +6152,7 @@ _DUAL_UNREAD_STYLE = {
 }
 
 
-def _replay_style(style: dict | None) -> dict | None:
+def _replay_style(style: dict[str, Any] | None) -> dict[str, Any] | None:
     """A per-scanpath comparison style as the co-animation takes it: its look
     only, without the filters (`COMPARE_FILTER_STYLE_KEYS`) `_plan_replay`
     hands the replay another way, and without `box_color` / `box_fill_color` /
@@ -6296,8 +6302,8 @@ class _ReplayPlan:
 
     settings: FigureSettings
     frame_settings: FigureSettings
-    inputs: dict
-    key: tuple
+    inputs: dict[str, Any]
+    key: tuple[Any, ...]
 
 
 #: Design choices the replay's frames never read, at their defaults in
@@ -6323,7 +6329,7 @@ def _plan_replay(
     compare_trial: str | None,
     *,
     settings: FigureSettings,
-    viz_settings: dict,
+    viz_settings: dict[str, Any],
     playback_speed: float,
     raw_gaze: pd.DataFrame | None = None,
     raw_gaze_b: pd.DataFrame | None = None,
@@ -6468,7 +6474,7 @@ def _build_and_render_animation(
     compare_participant: str | None,
     compare_trial: str | None,
     *,
-    viz_settings: dict,
+    viz_settings: dict[str, Any],
     plan: _ReplayPlan,
     dataset_name_b: str = "",
 ):
@@ -6661,7 +6667,7 @@ def _render_export_panel(
     canvas_height: int,
     base_font_size: int,
     font_family: str,
-    viz_settings: dict,
+    viz_settings: dict[str, Any],
     raw_gaze_all: pd.DataFrame | None = None,
     line_spacing: float,
     scale_text_to_boxes: bool,
@@ -6698,7 +6704,7 @@ def _render_export_panel(
     quick_export = st.container()
     from . import publication_ui
 
-    def figure_settings() -> dict:
+    def figure_settings() -> dict[str, Any]:
         return _current_figure_config(
             selected_participant,
             selected_trial,
@@ -6997,7 +7003,8 @@ def _trial_chip_entries(
     if names is None:
         names = active_all(st.session_state)
     entries: list[ChipEntry] = []
-    summary_lookup: dict | None = None  # computed once, only if a summary chip
+    # Computed once, and only if a summary chip is shown.
+    summary_lookup: dict[str, Any] | None = None
     for col in fields or []:
         # Virtual summary fields (reading time / counts) — always trial-level,
         # computed once from `_summary_rows` rather than read off a column.
@@ -7203,7 +7210,7 @@ class ChipReading:
 
 @st.cache_data(show_spinner=False, max_entries=256)
 def _c_gaze_sample_count(
-    _raw_gaze: pd.DataFrame, cache_key: tuple, participant, trial, screen
+    _raw_gaze: pd.DataFrame, cache_key: tuple[Any, ...], participant, trial, screen
 ) -> int | None:
     """How many samples B has, for its gaze-sample chip in Compare.
 
@@ -8670,7 +8677,7 @@ def render_single_trial_tab(
     with st.container(key="scanpath_workspace"):
         plot_col, rail_col = st.columns([4, 1], gap="large")
     # Rail containers filled after the rail itself (B's filters).
-    rail_slots: dict = {}
+    rail_slots: dict[str, Any] = {}
     with rail_col:
         rail = st.container(key="scanpath_rail")
 
@@ -8695,7 +8702,7 @@ def render_single_trial_tab(
             frame is not None and SCREEN_ID in frame.columns
             for frame in (words_filtered, fixations_filtered, raw_gaze)
         )
-        screen_cells: dict = {}
+        screen_cells: dict[str, Any] = {}
 
         def _reserve_screen_cell(host) -> None:
             screen_cells["a"] = host.container(key="tour_grp_screen_picker")
@@ -9071,9 +9078,9 @@ def render_single_trial_tab(
         # whose renderers early-return before reading the row, so the thunk
         # keeps the default path free of the scan (~3.9 ms on a 60k-row
         # `combos`, on every widget toggle).
-        _combo_row_memo: list = []
+        _combo_row_memo: list[Any] = []
 
-        def primary_combo_row() -> dict | None:
+        def primary_combo_row() -> dict[str, Any] | None:
             if not _combo_row_memo:
                 _combo_row_memo.append(
                     _combo_row(combos, selected_participant, selected_trial)
@@ -10122,12 +10129,12 @@ def _drop_bulk_export_cache() -> None:
         _retire_bulk_bundle(cache["data"])
 
 
-def _bulk_export_task_key() -> tuple:
+def _bulk_export_task_key() -> tuple[Any, ...]:
     """The bundle build's progress task — one per session."""
     return ("bulk_export", loading.session_id())
 
 
-def _stop_bulk_export(task_key: tuple, retry: bool = False) -> None:
+def _stop_bulk_export(task_key: tuple[Any, ...], retry: bool = False) -> None:
     """Stop the build. A cancelled retry leaves its original download available."""
     progress.cancel(task_key)
     st.session_state[_BULK_EXPORT_STOPPED] = "retry" if retry else "build"
@@ -10165,7 +10172,7 @@ def _c_bundle_contents(
     _options: ExportOptions,
     axes: tuple[str, str],
     frame_keys: tuple[FrameKey, ...],
-    key: tuple,
+    key: tuple[Any, ...],
 ) -> BundleContents | str:
     """*Preview bundle contents*, which walks every reading and takes seconds
     over a large corpus for a custom path pattern. Cached on the four frames'
@@ -10206,11 +10213,11 @@ def _render_bulk_export(
     font_family: str,
     x_field: str,
     y_field: str,
-    figure_settings: dict,
+    figure_settings: dict[str, Any],
     selected_participant: str,
     selected_trial: str,
     raw_gaze_all: pd.DataFrame | None = None,
-    metadata: dict | None = None,
+    metadata: dict[Any, Any] | None = None,
 ) -> None:
     """Render configurable bulk-export UI (artifact picker + run + download).
 
@@ -10551,11 +10558,11 @@ def _render_bulk_export(
 
 def _comparison_image_b(
     settings: FigureSettings,
-    viz_settings: dict,
-    compare_meta: dict | None,
+    viz_settings: dict[str, Any],
+    compare_meta: dict[str, Any] | None,
     *,
     same_page: bool,
-) -> dict:
+) -> dict[str, Any]:
     """B's own stimulus page for a split comparison's B panel.
 
     Resolved from B's own trial and screen — never inherited from A because the
@@ -10612,8 +10619,10 @@ def _comparison_image_b(
 
 
 def _page_under_text_b(
-    settings: FigureSettings, viz_settings: dict, compare_meta: dict | None
-) -> dict:
+    settings: FigureSettings,
+    viz_settings: dict[str, Any],
+    compare_meta: dict[str, Any] | None,
+) -> dict[str, Any]:
     """The page an overlay or co-animation draws under B's text
     (``compare_stimulus="b"``): B's own, nudged as `_comparison_image_b`
     nudges it, or none. Never A's, which is a picture of another text; an
@@ -10625,7 +10634,7 @@ def _page_under_text_b(
     return {key.removesuffix("_b"): value for key, value in image_b.items()}
 
 
-def _own_page_b(viz_settings: dict, compare_meta: dict | None):
+def _own_page_b(viz_settings: dict[str, Any], compare_meta: dict[str, Any] | None):
     """B's own page, unmoved — what `api` would place for it — or ``None``
     while the layer is off, or when B comes from a second dataset: the snippet
     loads that one's tables from placeholders, which hold no page to find
@@ -10653,13 +10662,13 @@ def _render_comparison_figure(
     compare_participant: str,
     compare_trial: str,
     settings: FigureSettings,
-    viz_settings: dict,
+    viz_settings: dict[str, Any],
     layout: str = "overlay",
     compare_stimulus: str = "both",
-    compare_meta: dict | None = None,
+    compare_meta: dict[str, Any] | None = None,
     shared_numeric: frozenset[str] | None = None,
     setup_note: str = "",
-    primary_combo_row: Callable[[], dict | None] | None = None,
+    primary_combo_row: Callable[[], dict[str, Any] | None] | None = None,
     download_name: str = "scanpath",
     figure_participant_b: str | None = None,
     raw_gaze: pd.DataFrame | None = None,
@@ -10714,9 +10723,9 @@ def _render_comparison_figure(
     # function's consumers — A's text id just below and `_apply_title_caption`
     # at the end — read the same row. B's row is a different trial and is
     # looked up.
-    _local_memo: list = []
+    _local_memo: list[Any] = []
 
-    def _primary_row() -> dict | None:
+    def _primary_row() -> dict[str, Any] | None:
         if primary_combo_row is not None:
             return primary_combo_row()
         if not _local_memo:
@@ -10796,7 +10805,7 @@ def _render_comparison_figure(
     ]
     _amend_snippet_extra_labels(extra_metas, extra_labels)
 
-    overrides: dict = dict(
+    overrides: dict[str, Any] = dict(
         trial_labels=(primary_label, compare_label, *extra_labels),
         layout=layout,
         compare_stimulus=compare_stimulus,
@@ -11334,7 +11343,7 @@ def _c_group_means(_frame, mkey, _readings, _specs, key):
     return tuple(values(_frame.loc[mask, columns], measure) for mask in masks)
 
 
-def _group_means_key(frame, readings, specs) -> tuple:
+def _group_means_key(frame, readings, specs) -> tuple[Any, ...]:
     """`_c_group_means`'s key: the readings as exact, order-free digests
     (`data.set_digest`), or the specs when the frame has no reading key to
     look them up by."""
@@ -11482,7 +11491,7 @@ def _trial_order_trend(
     agg: str,
     *,
     of: object,
-    fonts: dict,
+    fonts: dict[str, Any],
     readers: bool = False,
 ) -> tuple[pd.DataFrame, Any]:
     """``measure`` per trial position in ``sub`` and its trend figure, titled
@@ -11711,7 +11720,11 @@ def _tidy_csv(df: pd.DataFrame, names: ColumnNames) -> bytes:
 
 
 def _recipe_json(
-    context: dict, recipe: dict, name: str, counts: dict, result_csv=None
+    context: dict[str, Any],
+    recipe: dict[str, Any],
+    name: str,
+    counts: dict[str, Any],
+    result_csv=None,
 ) -> str:
     """The recipe file's text, built when the button is clicked.
 
@@ -11989,7 +12002,7 @@ def _group_text_column(words, fixations) -> str:
     return field or "text_id"
 
 
-def _group_spec(col: str, values, words=None, fixations=None) -> dict:
+def _group_spec(col: str, values, words=None, fixations=None) -> dict[Any, Any]:
     """One ``{column: values}`` group spec — the metadata translation lives here.
 
     The rule is that a participant-grain constraint **is** a participant
@@ -12049,7 +12062,7 @@ def _no_match(column):
     return _NO_SUCH_PARTICIPANT
 
 
-def _merge_spec(spec: dict, column, values) -> None:
+def _merge_spec(spec: dict[Any, Any], column, values) -> None:
     """Add one ``column: values`` constraint to ``spec``, intersecting a repeat.
 
     Two metadata fields (or a metadata field and an explicit pick) can land on
@@ -12575,7 +12588,7 @@ def render_analysis_pool_bar(
     combos: pd.DataFrame,
     combos_all: pd.DataFrame,
     show_inclusion: Callable[[], None] | None = None,
-) -> dict:
+) -> dict[str, Any]:
     """The pool Corpus Analysis reads, on one line, with its filters.
 
     Filters set on the Scanpath view narrow this page too, so it says so —
@@ -12660,7 +12673,7 @@ def _clear_pool_filters() -> None:
 #: trial filters and the pool (set by `render_corpus_analysis_tab`), plus the
 #: section being drawn (`_recipe_section`). ``None`` outside the page, where
 #: `_download_tidy` draws the CSV alone.
-_RECIPE_CONTEXT: ContextVar[dict | None] = ContextVar(
+_RECIPE_CONTEXT: ContextVar[dict[str, Any] | None] = ContextVar(
     "corpus_recipe_context", default=None
 )
 
@@ -12689,7 +12702,7 @@ class CorpusContext:
 
     words: pd.DataFrame
     fixations: pd.DataFrame
-    viz_settings: dict
+    viz_settings: dict[str, Any]
     canvas_width: int
     canvas_height: int
     base_font_size: int
@@ -12726,13 +12739,13 @@ def render_corpus_analysis_tab(
     canvas_height: int,
     base_font_size: int,
     font_family: str,
-    viz_settings: dict,
+    viz_settings: dict[str, Any],
     line_spacing: float = DEFAULT_LINE_SPACING,
     scale_text_to_boxes: bool = True,
     canvas_renderer: Callable[[Any], None] | None = None,
     has_raw_gaze: bool = False,
     raw_gaze: pd.DataFrame | None = None,
-    recipe_context: dict | None = None,
+    recipe_context: dict[str, Any] | None = None,
     dataset_words: pd.DataFrame | None = None,
     can_remap_builtin: bool = False,
 ) -> None:
@@ -13290,7 +13303,7 @@ class _TextScope:
     text_id: Any
     screen_id: Any
     fkey: Any
-    top: list
+    top: list[Any]
     options: Any
     #: The word version chosen (``word_versions``' index and its readings),
     #: or ``None`` where every reading saw the same words.
@@ -13620,7 +13633,7 @@ def _render_profile_readings(
 
 
 def _render_profile_revisions(
-    t: _TextScope, m: _TextMeasure, supported: pd.DataFrame, choices: dict
+    t: _TextScope, m: _TextMeasure, supported: pd.DataFrame, choices: dict[str, Any]
 ) -> None:
     """The cohort profile's snapshot, and its comparison with an earlier one."""
     audit = st.expander(
@@ -14282,7 +14295,7 @@ class _GroupScope:
     measure_host: Any
     settings: Any
     label: str
-    spec: dict
+    spec: dict[Any, Any]
     words: pd.DataFrame
     fixations: pd.DataFrame
     n_readers: int
@@ -14565,14 +14578,14 @@ class _GroupsScope:
     settings: Any
     label_a: str
     label_b: str
-    spec_a: dict
-    spec_b: dict
-    use_a: dict
-    use_b: dict
+    spec_a: dict[Any, Any]
+    spec_b: dict[Any, Any]
+    use_a: dict[Any, Any]
+    use_b: dict[Any, Any]
     readings_a: pd.MultiIndex
     readings_b: pd.MultiIndex
-    ids_a: set
-    ids_b: set
+    ids_a: set[Any]
+    ids_b: set[Any]
 
     @property
     def shared(self) -> int:
@@ -15095,7 +15108,7 @@ _SECTION_VIEWS: dict[CorpusSection, Callable[[CorpusContext], None]] = {
 # -----------------------------------------------------------------------------
 
 
-def _best_model_indices(table: pd.DataFrame) -> dict:
+def _best_model_indices(table: pd.DataFrame) -> dict[str, Any]:
     """Row index of the best-scoring model per *real* metric column.
 
     Min when the metric is lower-is-better, max otherwise. Placeholder metrics
@@ -15168,7 +15181,7 @@ def render_alignment_comparison_tab(
     canvas_height: int,
     base_font_size: int,
     font_family: str,
-    viz_settings: dict,
+    viz_settings: dict[str, Any],
     line_spacing: float,
     scale_text_to_boxes: bool,
 ) -> None:
@@ -15421,7 +15434,7 @@ _GEN_PAGE_FOR_KEY = "_multi_gen_page_for"
 _GEN_MAX_SCORE = 60
 
 
-def _generation_column_options(fixations: pd.DataFrame) -> list:
+def _generation_column_options(fixations: pd.DataFrame) -> list[Any]:
     """Trial-level columns that can select a comparison set."""
     if fixations is None or fixations.empty:
         return []
@@ -15459,7 +15472,7 @@ def _generation_column_options(fixations: pd.DataFrame) -> list:
             # MultiplEYE's `comprehension_questions`) can't group scanpaths.
             continue
 
-    def _rank(col: str) -> tuple:
+    def _rank(col: str) -> tuple[Any, ...]:
         low = col.lower()
         if any(h in low for h in hints):
             return (0, col)
@@ -15471,7 +15484,7 @@ def _generation_column_options(fixations: pd.DataFrame) -> list:
 
 
 @st.cache_data(show_spinner=False, max_entries=8)
-def _c_generation_column_options(_fixations: pd.DataFrame, fixations_key) -> list:
+def _c_generation_column_options(_fixations: pd.DataFrame, fixations_key) -> list[Any]:
     """`_generation_column_options`, once per pool: it groups the whole pool
     by reading for every field, so a rerun must not repeat it."""
     return _generation_column_options(_fixations)
@@ -15667,7 +15680,7 @@ def _collect_generations(
     selected_participant,
     selected_trial,
     differ_col: str | None = None,
-) -> dict[tuple, pd.DataFrame]:
+) -> dict[tuple[Any, ...], pd.DataFrame]:
     """Trials matching the selected trial's ``gen_col`` value.
 
     The comparison column is a selector, not a grouping dimension: choosing
@@ -15713,7 +15726,7 @@ def _collect_generations(
                 & (pool["trial_id"] == selected_trial)
             )
         ]
-    candidates: dict[tuple, pd.DataFrame] = {}
+    candidates: dict[tuple[Any, ...], pd.DataFrame] = {}
     for reading, group in pool.groupby(
         ["participant_id", "trial_id"], dropna=False, sort=False
     ):
@@ -15756,12 +15769,12 @@ def _overlay_refusal(axes, trial_fixations, frames, text_col) -> str | None:
 def _render_comparison_overlay(
     trial_words: pd.DataFrame,
     trial_fixations: pd.DataFrame,
-    matches: list[tuple[tuple, pd.DataFrame]],
+    matches: list[tuple[tuple[Any, ...], pd.DataFrame]],
     *,
-    captions: dict,
-    nld_by_gen: dict,
+    captions: dict[Any, Any],
+    nld_by_gen: dict[Hashable, Any],
     axes: tuple[str, str],
-    options: dict,
+    options: dict[str, Any],
     text_col: str | None,
 ) -> None:
     """The Comparisons overlay: the selected trial and the page's matches on
@@ -15833,8 +15846,8 @@ def _gen_page_caption(first: int, last: int, total: int) -> str:
 
 
 def _render_gen_pager(
-    ranked: list, *, top: bool, match_set: tuple = (), note: str = ""
-) -> list:
+    ranked: list[Any], *, top: bool, match_set: tuple[Any, ...] = (), note: str = ""
+) -> list[Any]:
     """The Comparisons grid's page of ``ranked``, and its pager.
 
     ``top`` draws the count line with a pager beside it and returns the page's
@@ -15878,7 +15891,7 @@ def _render_gen_pager(
 _DIGIT_RUN = re.compile(r"([0-9]+)")
 
 
-def _reading_order(reading: tuple) -> tuple:
+def _reading_order(reading: tuple[Any, ...]) -> tuple[Any, ...]:
     """A reading's place in the Comparisons grid: by participant, then trial,
     as text with its numbers read as numbers — participant 2 before 10,
     which matters once the grid pages. Ids of mixed types, or a missing one,
@@ -15894,7 +15907,7 @@ def _reading_order(reading: tuple) -> tuple:
 _NATURAL_KEY_MEMO_MAX_LEN = 128
 
 
-def _natural_key(text: str) -> tuple:
+def _natural_key(text: str) -> tuple[Any, ...]:
     """``text`` split into runs of digits (compared as numbers) and the rest.
     Remembered for ordinary ids: the grid re-sorts every match on each rerun,
     and the ids repeat."""
@@ -15903,7 +15916,7 @@ def _natural_key(text: str) -> tuple:
     return _split_natural(text)
 
 
-def _split_natural(text: str) -> tuple:
+def _split_natural(text: str) -> tuple[Any, ...]:
     return tuple(
         (0, int(run), "") if run[0] in "0123456789" else (1, 0, run)
         for run in _DIGIT_RUN.split(text)
@@ -15914,7 +15927,9 @@ def _split_natural(text: str) -> tuple:
 _natural_key_memo = functools.lru_cache(maxsize=16384)(_split_natural)
 
 
-def _distinct_labels(labels: dict, qualify: Callable[[Hashable, str], str]) -> dict:
+def _distinct_labels(
+    labels: dict[Hashable, str], qualify: Callable[[Hashable, str], str]
+) -> dict[Hashable, str]:
     """``labels`` with each one that several readings share made unique —
     ``qualify(reading, label)``, then a counter if even that is taken. A label
     only one reading has is kept, and no qualified one lands on it."""
@@ -15936,7 +15951,7 @@ def _distinct_labels(labels: dict, qualify: Callable[[Hashable, str], str]) -> d
     return distinct
 
 
-def _reading_labels(readings) -> dict:
+def _reading_labels(readings) -> dict[Any, Any]:
     """``participant · trial`` for each ``(participant_id, trial_id)`` — the
     similarity table's rows and the convergence lines. Two readings whose ids
     join to the same text are spelled out instead."""
@@ -15987,7 +16002,7 @@ def _shared_chart_range(frames: list[pd.DataFrame], field: str) -> list[float] |
     return [low - pad, high + pad]
 
 
-def _comparison_panel_settings(base_settings: dict) -> dict:
+def _comparison_panel_settings(base_settings: dict[str, Any]) -> dict[str, Any]:
     """Comparable grid settings without hiding the main plot's stimulus text."""
     settings = {
         **base_settings,
@@ -16016,7 +16031,12 @@ def _match_panel_caption(choice: str, fix: pd.DataFrame, text_col) -> str:
     return trial_id_shown(first["trial_id"], fix)
 
 
-def _panel_captions(choice: str, panels: dict, text_col, reading_labels: dict) -> dict:
+def _panel_captions(
+    choice: str,
+    panels: dict[tuple[Any, ...], pd.DataFrame],
+    text_col,
+    reading_labels: dict[Any, Any],
+) -> dict[Hashable, str]:
     """:func:`_match_panel_caption` for each grid panel, made unique: a
     caption two panels share — one participant's two readings of a text, two
     readers' trials of one id — names its reading as well."""
@@ -16053,7 +16073,7 @@ def render_multiple_comparison_tab(
     canvas_height: int,
     base_font_size: int,
     font_family: str,
-    viz_settings: dict,
+    viz_settings: dict[str, Any],
     line_spacing: float = DEFAULT_LINE_SPACING,
     scale_text_to_boxes: bool = True,
     trial_raw_gaze: pd.DataFrame | None = None,
@@ -16167,7 +16187,7 @@ def render_multiple_comparison_tab(
 
     # Masks and groups the whole pool, so the matches are kept until the pool,
     # the selected reading or the Match choice changes.
-    def _matches() -> dict:
+    def _matches() -> dict[Any, Any]:
         found = _collect_generations(
             fixations_filtered,
             trial_fixations,
@@ -16209,7 +16229,9 @@ def render_multiple_comparison_tab(
     base_settings["scale_text_to_boxes"] = scale_text_to_boxes
     panel_settings = _comparison_panel_settings(base_settings)
 
-    def _panel_options(fields: tuple[str, str], settings: dict = panel_settings):
+    def _panel_options(
+        fields: tuple[str, str], settings: dict[str, Any] = panel_settings
+    ):
         return {
             "canvas_width": int(canvas_width),
             "canvas_height": int(canvas_height),
@@ -16229,7 +16251,7 @@ def render_multiple_comparison_tab(
     def _make_fig(
         words: pd.DataFrame,
         fix: pd.DataFrame,
-        settings: dict,
+        settings: dict[str, Any],
         x_range: list[float] | None = None,
     ):
         # Computed axes (elapsed seconds) count as present when the frame
@@ -16507,7 +16529,7 @@ def render_multiple_comparison_tab(
 # -----------------------------------------------------------------------------
 
 
-def column_label_config(columns, names: ColumnNames) -> dict:
+def column_label_config(columns, names: ColumnNames) -> dict[str, Any]:
     """Header labels for a table of canonical columns.
 
     The user's own names, and the app's columns marked, for every column whose
@@ -16976,7 +16998,7 @@ def _build_stimuli_table_cached(
         else None
     )
 
-    def _screen_marker(part: dict) -> str:
+    def _screen_marker(part: dict[str, Any]) -> str:
         labels = []
         if multipart:
             label = part[SCREEN_ID] or "(no screen id)"
@@ -16992,7 +17014,7 @@ def _build_stimuli_table_cached(
     # `sub` is sorted by text first, so each text's parts are consecutive.
     records = parts.to_dict("records")
     for text_id, text_parts in itertools.groupby(records, key=lambda p: p["text_id"]):
-        screens: dict[str | None, list[dict]] = {}
+        screens: dict[str | None, list[dict[Any, Any]]] = {}
         for part in text_parts:
             screens.setdefault(part[SCREEN_ID] if multipart else None, []).append(part)
         pieces, differing = [], []
@@ -17273,7 +17295,7 @@ def _dataset_statistics(
     _fixations: pd.DataFrame,
     _raw_gaze: pd.DataFrame,
     cache_key,
-) -> dict:
+) -> dict[str, Any]:
     """Compute counts and averages for the same filtered set of readings."""
     frames = {"fixations": _fixations, "words": _words, "raw_gaze": _raw_gaze}
     keys = {table: trial_keys(frame) for table, frame in frames.items()}
@@ -17357,10 +17379,10 @@ _MAPPING_TABLES = [
 ]
 
 
-def _column_mapping_rows(mapping: dict) -> list[dict]:
+def _column_mapping_rows(mapping: dict[str, Any]) -> list[dict[str, Any]]:
     """Flatten the stashed per-table schemas into one ``Table / Field / Mapped
     column`` row list, dropping unmapped fields and joining composite trial ids."""
-    rows: list[dict] = []
+    rows: list[dict[str, Any]] = []
     for table_label, schema_key, labels in _MAPPING_TABLES:
         schema = mapping.get(schema_key)
         if not schema:
@@ -17377,13 +17399,13 @@ def _column_mapping_rows(mapping: dict) -> list[dict]:
     return rows
 
 
-def _render_readonly_mapping_grid(rows: list[dict]) -> None:
+def _render_readonly_mapping_grid(rows: list[dict[str, Any]]) -> None:
     """Show a built-in source mapping in the add-dataset screen's field grid.
 
     Built-in mappings cannot be edited, but presenting them as label-over-value
     cells keeps the same visual grammar as the editable setup and remap screens.
     """
-    tables: dict[str, list[dict]] = {}
+    tables: dict[str, list[dict[str, Any]]] = {}
     for row in rows:
         tables.setdefault(str(row["Table"]), []).append(row)
     for table, fields in tables.items():
@@ -17473,7 +17495,7 @@ _REMAP_VALIDATORS = {
 }
 
 
-def _active_stored_dataset() -> tuple | None:
+def _active_stored_dataset() -> tuple[Any, ...] | None:
     """``(name, entry)`` for the active source when it's a stored upload, else
     ``None`` — gates the editable remap form to stored datasets only. The
     entry is the one the editor works on (`_editor_entry`)."""
@@ -17489,14 +17511,14 @@ def _active_stored_dataset() -> tuple | None:
 _KEPT_SET_ASIDE_KEY = "_kept_upload_set_aside"
 
 
-def _copy_set_aside(name: str, entry: dict) -> bool:
+def _copy_set_aside(name: str, entry: dict[str, Any]) -> bool:
     """Whether ``entry``'s copy of its files is set aside this session."""
     kept = kept_upload(entry)
     aside = st.session_state.get(_KEPT_SET_ASIDE_KEY) or {}
     return kept is not None and aside.get(name) == kept.signature()
 
 
-def _editor_entry(name: str, entry: dict) -> dict:
+def _editor_entry(name: str, entry: dict[str, Any]) -> dict[str, Any]:
     """The stored dataset ``name``, ``entry``, as ✏️ Edit dataset works on it:
     without its copy of its files while that is set aside (`_copy_set_aside`)."""
     if _copy_set_aside(name, entry):
@@ -17504,7 +17526,9 @@ def _editor_entry(name: str, entry: dict) -> dict:
     return entry
 
 
-def _remap_proposed(schema: dict | None, frame_columns, canon: dict) -> dict:
+def _remap_proposed(
+    schema: dict[str, Any] | None, frame_columns, canon: dict[str, Any]
+) -> dict[str, Any]:
     """Seed the remap editor from the stored schema: each field the dataset had
     mapped → its canonical column (present in the now-normalized frame), else
     ``None``. The word box (canon ``_WORD_REMAP_CANON``) always seeds its four
@@ -17512,7 +17536,7 @@ def _remap_proposed(schema: dict | None, frame_columns, canon: dict) -> dict:
     cols = set(frame_columns)
     schema = schema or {}
     is_word_box = canon is _WORD_REMAP_CANON
-    proposed: dict = {}
+    proposed: dict[str, Any] = {}
     for key, canonical in canon.items():
         if canonical not in cols:
             proposed[key] = None
@@ -17549,7 +17573,7 @@ _Built = TypeVar("_Built")
 def _harmonize_noting_join(
     words: pd.DataFrame,
     fixations: pd.DataFrame,
-    rewrites: list | None = None,
+    rewrites: list[Any] | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """``harmonize_frames``, keeping its ``StimulusJoinWarning`` and
     ``ScreensWithoutFixationsWarning`` for the page
@@ -17589,7 +17613,7 @@ def _noting_join(build: Callable[[], _Built]) -> _Built:
     return result
 
 
-def _reading_keys(frame, columns) -> set:
+def _reading_keys(frame, columns) -> set[Any]:
     if not isinstance(frame, pd.DataFrame) or frame.empty:
         return set()
     if not set(columns) <= set(frame.columns):
@@ -17599,7 +17623,9 @@ def _reading_keys(frame, columns) -> set:
     return set(map(tuple, rows.to_numpy()))
 
 
-def raw_gaze_identity_problem(raw_gaze: pd.DataFrame, entry: dict) -> str | None:
+def raw_gaze_identity_problem(
+    raw_gaze: pd.DataFrame, entry: dict[str, Any]
+) -> str | None:
     """Why a raw-gaze table cannot join this dataset, or ``None`` if it can.
 
     Samples are drawn under the scanpath of the reading — participant + trial,
@@ -17688,7 +17714,7 @@ def _apply_remap() -> None:
             st.session_state.get(_added_raw_key(name, table_key)), pd.DataFrame
         )
     ]
-    problems: dict = {}
+    problems: dict[str, Any] = {}
     for table_key in ("words", "fixations", "raw_gaze"):
         frame = stored.get(table_key)
         present = frame is not None and not frame.empty
@@ -17708,7 +17734,7 @@ def _apply_remap() -> None:
         # Nothing the frames are made from changed: they stay the same
         # objects, and so does the copy, set aside or not, so the recovery
         # cache writes none of them again and nothing is made from them again.
-        new_entry: dict | None = dict(real)
+        new_entry: dict[str, Any] | None = dict(real)
     elif kept is None:
         new_entry = _remapped_entry(name, stored, pending, added)
     else:
@@ -17771,7 +17797,11 @@ def _apply_remap() -> None:
 
 
 def _added_table_into(
-    entry: dict, kind: TableKind, raw: pd.DataFrame, schema: dict, rewrites: list
+    entry: dict[str, Any],
+    kind: TableKind,
+    raw: pd.DataFrame,
+    schema: dict[str, Any],
+    rewrites: list[Any],
 ) -> ColumnNames | None:
     """Normalize a table added on ✏️ Edit dataset and write it into ``entry``,
     matched to the tables there (raw gaze checked against them), returning its
@@ -17800,7 +17830,9 @@ def _added_table_into(
     return names
 
 
-def _harmonize_remapped(entry: dict, pending: dict, rewrites: list) -> bool:
+def _harmonize_remapped(
+    entry: dict[str, Any], pending: dict[str, Any], rewrites: list[Any]
+) -> bool:
     """Match the tables ✅ Save changes remapped to each other, in ``entry``.
     ``False`` once ``_remap_problems`` says why they cannot be."""
     before = entry.get("words")
@@ -17846,7 +17878,9 @@ def _harmonize_remapped(entry: dict, pending: dict, rewrites: list) -> bool:
     return True
 
 
-def _saved_as_it_is(name: str, real: dict, stored: dict, pending: dict) -> bool:
+def _saved_as_it_is(
+    name: str, real: dict[str, Any], stored: dict[str, Any], pending: dict[str, Any]
+) -> bool:
     """Whether ✅ Save changes leaves the frames of ``real``, a dataset that
     kept a copy of its files, as they are: the character-box switch as it was,
     and every field as saved — over the copy, the saved mapping; over the
@@ -17868,8 +17902,8 @@ def _saved_as_it_is(name: str, real: dict, stored: dict, pending: dict) -> bool:
 
 
 def _remapped_entry(
-    name: str, stored: dict, pending: dict, added: list[str]
-) -> dict | None:
+    name: str, stored: dict[str, Any], pending: dict[str, Any], added: list[str]
+) -> dict[str, Any] | None:
     """The entry ✅ Save changes stores for a dataset stored without its tables
     as uploaded: its normalized frames re-derived under the edited mapping
     (``data.remap_normalized_frame``), and any table added on this screen
@@ -17886,7 +17920,7 @@ def _remapped_entry(
     # boxes back into the trial it copied (`data.repeat_bases`).
     repeat_of = repeat_bases(stored.get("fixations"))
     # The columns the fixups below change the values of.
-    rewrites: list = []
+    rewrites: list[Any] = []
     # Share → Code's record of how a script loads this dataset's files: a
     # remap is restated in the files' own names, an added table is its own.
     recipe = stored_source_recipe(stored)
@@ -18008,7 +18042,7 @@ def _remapped_entry(
     return new_entry
 
 
-def _remapped_trial_parts(schemas: dict) -> list:
+def _remapped_trial_parts(schemas: dict[str, Any]) -> list[Any]:
     """The columns a Trial ID built from several columns joins under
     ``schemas`` — the fixations' mapping first — or none."""
     trial_schema = next(
@@ -18030,11 +18064,11 @@ _DATASET_PROBLEM = "dataset"
 
 def _converted_entry(
     name: str,
-    stored: dict,
+    stored: dict[str, Any],
     kept: KeptUpload,
-    pending: dict,
+    pending: dict[str, Any],
     added: list[str],
-) -> dict | None:
+) -> dict[str, Any] | None:
     """The entry ✅ Save changes stores for a dataset that kept a copy of its
     files: the copy, with any table added on this screen, read again for the
     edited mapping and converted the way ➕ Add dataset converts an upload —
@@ -18159,7 +18193,7 @@ class _UnreadableCopy(Exception):
 
 
 def _read_copy(
-    table: KeptTable, kind: TableKind, schema: dict, *, head: bool = False
+    table: KeptTable, kind: TableKind, schema: dict[str, Any], *, head: bool = False
 ) -> SourceTable:
     """`source_tables.read_kept_table`, its failure raised as `_UnreadableCopy`
     — told apart from a mapping the files do not fit."""
@@ -18169,14 +18203,14 @@ def _read_copy(
         raise _UnreadableCopy from exc
 
 
-def _copy_reader() -> Callable[[KeptTable, TableKind, dict], SourceTable]:
+def _copy_reader() -> Callable[[KeptTable, TableKind, dict[str, Any]], SourceTable]:
     """A reader of a dataset's copy of its files in full (`_read_copy`) that
     reads a table once for a plan (`_read_key`) while it is held: the mapping
     in force and the edited one share what they read alike. Each read
     reports, which shows the loading card around it (`_copy_card`)."""
-    reads: dict = {}
+    reads: dict[Any, Any] = {}
 
-    def read(table: KeptTable, kind: TableKind, schema: dict) -> SourceTable:
+    def read(table: KeptTable, kind: TableKind, schema: dict[str, Any]) -> SourceTable:
         key = _read_key(table, kind, schema)
         if key not in reads:
             progress.report(detail=_TABLE_LABELS.get(str(kind), str(kind)))
@@ -18186,13 +18220,15 @@ def _copy_reader() -> Callable[[KeptTable, TableKind, dict], SourceTable]:
     return read
 
 
-def _read_key(table: KeptTable, kind: TableKind, schema: dict) -> Hashable:
+def _read_key(table: KeptTable, kind: TableKind, schema: dict[str, Any]) -> Hashable:
     """What a read of ``table`` for ``schema`` is told apart by: its files and
     its plan (`source_tables.plan_key`)."""
     return (table.token, kind, plan_key(table, kind, schema))
 
 
-def _kept_head(table: KeptTable, kind: TableKind, schema: dict) -> SourceTable:
+def _kept_head(
+    table: KeptTable, kind: TableKind, schema: dict[str, Any]
+) -> SourceTable:
     """The first rows of ``kind``'s files read for ``schema``
     (`source_tables.read_kept_table`'s head), kept while the editor is open:
     what its fields and the preview's rows read, for the edited mapping and
@@ -18248,7 +18284,7 @@ def _copy_card(
     )
 
 
-def _edited_schemas(stored: dict, pending: dict) -> dict:
+def _edited_schemas(stored: dict[str, Any], pending: dict[str, Any]) -> dict[str, Any]:
     """The dataset's mapping with the editor's fields over it, table by
     table (`_over_saved`)."""
     saved = stored.get("schemas") or {}
@@ -18258,7 +18294,7 @@ def _edited_schemas(stored: dict, pending: dict) -> dict:
     }
 
 
-def _over_saved(saved: dict | None, fields: dict) -> dict:
+def _over_saved(saved: dict[str, Any] | None, fields: dict[str, Any]) -> dict[str, Any]:
     """A table's saved mapping with the editor's ``fields`` over it: a key no
     field draws (the order of the screens, say) keeps its saved value, and an
     empty field the saved mapping never named stays unnamed, so a mapping
@@ -18270,7 +18306,7 @@ def _over_saved(saved: dict | None, fields: dict) -> dict:
     }
 
 
-def _aggregating(name: str, stored: dict) -> bool:
+def _aggregating(name: str, stored: dict[str, Any]) -> bool:
     """Whether ✅ Save changes merges the Words table's character boxes: the
     editor's switch, which starts from how the dataset was added."""
     kept = kept_upload(stored)
@@ -18293,7 +18329,7 @@ def _aggregating(name: str, stored: dict) -> bool:
 #: Whatever a table's specs carry beyond these still lands on a trailing *More*
 #: line, so a field can never be dropped by this list falling behind
 #: ``*_FIELD_SPECS``.
-def _edit_rows() -> tuple:
+def _edit_rows() -> tuple[Any, ...]:
     from scanpath_studio.wizard import (
         _MAP_ROW_W,
         _META_ROW_W,
@@ -18302,7 +18338,7 @@ def _edit_rows() -> tuple:
         MEASURE_ROWS,
     )
 
-    def block(table: str, slug: str) -> tuple:
+    def block(table: str, slug: str) -> tuple[Any, ...]:
         return tuple(
             (
                 _TABLE_LABELS[table] if index == 0 else "",
@@ -18380,7 +18416,9 @@ def _added_raw_key(name: str, table_key: str) -> str:
     return f"_remap_add_raw_{name}_{table_key}"
 
 
-def _render_missing_table_uploads(name: str, stored: dict, *, host=None) -> dict:
+def _render_missing_table_uploads(
+    name: str, stored: dict[str, Any], *, host=None
+) -> dict[str, Any]:
     """Uploaders for the tables this dataset has none of.
 
     Returns ``{table_key: raw_frame}`` for whatever has been uploaded, which
@@ -18392,7 +18430,7 @@ def _render_missing_table_uploads(name: str, stored: dict, *, host=None) -> dict
     ``st.file_uploader`` hands back the same bytes on every run, and this page
     reruns on every keystroke in the mapping below it.
     """
-    added: dict = {}
+    added: dict[str, Any] = {}
     host = host if host is not None else st
     for table_key, headline, prompt, _propose in _ADDABLE_TABLES:
         frame = stored.get(table_key)
@@ -18476,7 +18514,7 @@ def _render_missing_table_uploads(name: str, stored: dict, *, host=None) -> dict
 _LITERAL_READ_FIELDS = (*IDENTITY_SCHEMA_FIELDS, "text")
 
 
-def _added_table_picks(name: str, table_key: str) -> tuple:
+def _added_table_picks(name: str, table_key: str) -> tuple[Any, ...]:
     """What the user has picked so far for the literal-text fields of a table
     being added — the part of its mapping the file's read depends on."""
     prefix = f"remap_{name}_{table_key}_add"
@@ -18522,7 +18560,7 @@ def aggregate_key(name: str) -> str:
     return f"remap_{name}_aggregate_char_boxes"
 
 
-def _render_aggregate_toggle(name: str, stored: dict, *, live: bool) -> None:
+def _render_aggregate_toggle(name: str, stored: dict[str, Any], *, live: bool) -> None:
     """The add screen's third AOI line, on the edit screen.
 
     Live while the Words table is read from its file — one being **added**, or
@@ -18561,7 +18599,7 @@ STORED_BOX_FORMAT_REASON = (
 )
 
 
-def box_edges_note(stored: dict) -> str | None:
+def box_edges_note(stored: dict[str, Any]) -> str | None:
     """What ✏️ Edit dataset says under *Word box* when the dataset was added
     with each box's edges (EyeLink's ``IA_LEFT`` … ``IA_BOTTOM``).
 
@@ -18586,8 +18624,11 @@ def box_edges_note(stored: dict) -> str | None:
 
 
 def _render_remap_fields(
-    name: str, stored: dict, composite: list, added: dict | None = None
-) -> dict:
+    name: str,
+    stored: dict[str, Any],
+    composite: list[Any],
+    added: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     """The stored dataset's mapping, laid out the way add-dataset lays it out.
 
     The editor looks like the add-dataset page: the controls are the same ones —
@@ -18655,7 +18696,7 @@ def _render_remap_fields(
         proposals[table_key] = propose(raw)
         detected_labels[table_key] = "detected"
 
-    def _cell(host, table_key: str, field: str) -> dict:
+    def _cell(host, table_key: str, field: str) -> dict[str, Any]:
         return column_mapping_ui(
             frames[table_key],
             table_label="",
@@ -18695,9 +18736,9 @@ def _render_remap_fields(
         for table_key in normalized
     }
 
-    pending: dict = {table: {} for table in frames}
-    seen: set = set()
-    drawn: set = set()
+    pending: dict[str, Any] = {table: {} for table in frames}
+    seen: set[Any] = set()
+    drawn: set[Any] = set()
     for label, widths, fields, extra in _edit_rows():
         live = [
             (table, field)
@@ -18767,7 +18808,9 @@ def _render_remap_fields(
     return pending
 
 
-def _kept_frames(name: str, stored: dict) -> dict[str, tuple[pd.DataFrame, list]]:
+def _kept_frames(
+    name: str, stored: dict[str, Any]
+) -> dict[str, tuple[pd.DataFrame, list[Any]]]:
     """``{table: (frame, columns)}`` for each table with rows that ``stored``
     kept a copy of the files of: the first rows of the files read for the
     mapping the editor's fields hold now (`_editor_read_schema`, `_kept_head`),
@@ -18824,7 +18867,11 @@ def _copy_failure(problem: BaseException | None) -> tuple[str, bool]:
 
 
 def _drop_unreadable_copy(
-    name: str, stored: dict, problem: BaseException | None, *, saving: bool = False
+    name: str,
+    stored: dict[str, Any],
+    problem: BaseException | None,
+    *,
+    saving: bool = False,
 ) -> None:
     """Edit ``name`` from its stored frames, and rerun: the fields that named
     the files' columns go, so that they start again from the stored frames'
@@ -18877,7 +18924,9 @@ def _drop_unreadable_copy(
 _SET_ASIDE_SAVE = "The dataset keeps the copy unless you save changes before then."
 
 
-def _editor_read_schema(name: str, stored: dict, kind: TableKind) -> dict:
+def _editor_read_schema(
+    name: str, stored: dict[str, Any], kind: TableKind
+) -> dict[str, Any]:
     """The mapping the editor's fields for ``kind`` hold now — the saved one
     where a field has not drawn yet — which its files' first rows are read
     for, so a column picked is read on the next run: the mapping ✅ Save
@@ -18890,7 +18939,7 @@ def _editor_read_schema(name: str, stored: dict, kind: TableKind) -> dict:
 
 
 def _pending_canvas_estimate(
-    tables: dict, pending: dict, added: dict
+    tables: dict[str, Any], pending: dict[str, Any], added: dict[str, Any]
 ) -> tuple[int, int]:
     """*Estimate from my data* on ✏️ Edit dataset: the screen the data **as it
     will be saved** needs — the pending mapping over ``tables``, the frames the
@@ -18906,7 +18955,7 @@ def _pending_canvas_estimate(
     """
     from scanpath_studio.wizard import _c_estimate_canvas
 
-    frames: dict = {}
+    frames: dict[str, Any] = {}
     for table in ("words", "fixations"):
         frame = added.get(table)
         if not isinstance(frame, pd.DataFrame) or frame.empty:
@@ -18926,7 +18975,7 @@ def _pending_canvas_estimate(
     )
 
 
-def _screen_geometry(schemas: dict) -> tuple:
+def _screen_geometry(schemas: dict[str, Any]) -> tuple[Any, ...]:
     """The fields of the Words and Fixations mappings in ``schemas`` that
     the screen estimate reads (`wizard._geometry_key`): what its caches key
     on, so a pick of any other field does not estimate again."""
@@ -18943,7 +18992,7 @@ def _screen_geometry(schemas: dict) -> tuple:
 
 
 def _editor_canvas_estimate(
-    name: str, stored: dict, pending: dict, added: dict
+    name: str, stored: dict[str, Any], pending: dict[str, Any], added: dict[str, Any]
 ) -> tuple[int, int]:
     """`_pending_canvas_estimate` over the frames ✏️ Edit dataset maps. A
     dataset that kept a copy of its files is measured from its stored frames
@@ -19031,12 +19080,12 @@ def _pending_field_values(
 
 def pending_value_changes(
     frame: pd.DataFrame,
-    schema: dict,
+    schema: dict[str, Any],
     *,
-    current: dict | None = None,
+    current: dict[str, Any] | None = None,
     current_frame: pd.DataFrame | None = None,
     limit: int = 3,
-) -> list[dict]:
+) -> list[dict[str, Any]]:
     """A few rows of what a pending remap does to ``frame``'s ids and
     coordinates — ``{"field", "now", "after"}`` per changed field, the values
     paired row by row (``now[i]`` becomes ``after[i]``).
@@ -19052,7 +19101,7 @@ def pending_value_changes(
     """
     head = frame.head(HEAD_ROWS)
     current_head = head if current_frame is None else current_frame.head(HEAD_ROWS)
-    rows: list[dict] = []
+    rows: list[dict[str, Any]] = []
     for key, canonical, is_id in _PREVIEW_CHANGE_FIELDS:
         if key not in schema:
             continue
@@ -19088,7 +19137,9 @@ def _column_parts(column: object) -> list[str]:
     return [str(c) for c in trial_mapping_columns(column)] if column else []
 
 
-def _pending_keys(frame: pd.DataFrame, schema: dict, fields: tuple) -> pd.DataFrame:
+def _pending_keys(
+    frame: pd.DataFrame, schema: dict[str, Any], fields: tuple[Any, ...]
+) -> pd.DataFrame:
     """``frame``'s id columns as the pending mapping would build them."""
     return pd.DataFrame(
         {
@@ -19098,7 +19149,7 @@ def _pending_keys(frame: pd.DataFrame, schema: dict, fields: tuple) -> pd.DataFr
     )
 
 
-def _current_keys(frame: pd.DataFrame, fields: tuple) -> pd.DataFrame:
+def _current_keys(frame: pd.DataFrame, fields: tuple[Any, ...]) -> pd.DataFrame:
     """``frame``'s id columns as it holds them, in its canonical columns."""
     canon = {key: column for key, column, _ in _PREVIEW_CHANGE_FIELDS}
     return pd.DataFrame(
@@ -19124,10 +19175,10 @@ class _CensusKeys(NamedTuple):
     #: The keys with each row's screen, for data with screens.
     screens: pd.DataFrame | None
     #: The Trial IDs the word boxes carry, when the readings are fixations.
-    boxes: set | None
+    boxes: set[Any] | None
 
 
-def _reading_table(frames: dict) -> tuple[pd.DataFrame | None, str]:
+def _reading_table(frames: dict[str, Any]) -> tuple[pd.DataFrame | None, str]:
     """The table the readings are counted in — the fixations, else the words."""
     for table in ("fixations", "words"):
         frame = frames.get(table)
@@ -19136,7 +19187,7 @@ def _reading_table(frames: dict) -> tuple[pd.DataFrame | None, str]:
     return None, ""
 
 
-def _census_keys(frames: dict) -> _CensusKeys | None:
+def _census_keys(frames: dict[str, Any]) -> _CensusKeys | None:
     """The keys normalized frames hold, in their canonical columns."""
     reading, table = _reading_table(frames)
     if reading is None:
@@ -19159,7 +19210,9 @@ def _census_keys(frames: dict) -> _CensusKeys | None:
     )
 
 
-def _pending_census_keys(frames: dict, pending: dict, now: _CensusKeys) -> _CensusKeys:
+def _pending_census_keys(
+    frames: dict[str, Any], pending: dict[str, Any], now: _CensusKeys
+) -> _CensusKeys:
     """The keys the pending mapping builds over the frames ``now`` was read
     from."""
     reading, table = _reading_table(frames)
@@ -19179,16 +19232,18 @@ def _pending_census_keys(frames: dict, pending: dict, now: _CensusKeys) -> _Cens
 
 @st.cache_data(show_spinner=False, max_entries=8)
 def _c_pending_census(
-    _frames: dict,
-    _metadata: dict,
+    _frames: dict[str, Any],
+    _metadata: dict[str, Any],
     pending_json: str,
     fingerprints: tuple[FrameKey | None, ...],
-) -> list[dict]:
+) -> list[dict[str, Any]]:
     """``pending_census``, cached on the frames' fingerprints and the mapping."""
     return pending_census(_frames, json.loads(pending_json), _metadata)
 
 
-def pending_census(frames: dict, pending: dict, metadata: dict) -> list[dict]:
+def pending_census(
+    frames: dict[str, Any], pending: dict[str, Any], metadata: dict[str, Any]
+) -> list[dict[str, Any]]:
     """Counts before and after a pending remap of stored frames —
     ``{"what", "now", "after"}`` (`census_rows`), the pending mapping's keys
     built over the frames' own columns. Reads every row, which is why the
@@ -19200,14 +19255,16 @@ def pending_census(frames: dict, pending: dict, metadata: dict) -> list[dict]:
     return census_rows(now, _pending_census_keys(frames, pending, now), metadata)
 
 
-def census_rows(now: _CensusKeys, after: _CensusKeys, metadata: dict) -> list[dict]:
+def census_rows(
+    now: _CensusKeys, after: _CensusKeys, metadata: dict[str, Any]
+) -> list[dict[str, Any]]:
     """Counts before and after a remap — ``{"what", "now", "after"}``.
 
     Trials (and screens, where the data has them) as each side splits them,
     and whether what hangs off those ids still finds them: the word boxes the
     fixations' trials point at, and an attached participant or trial table.
     """
-    rows: list[dict] = [
+    rows: list[dict[str, Any]] = [
         {
             "what": "Trials",
             "now": len(now.trials.drop_duplicates()),
@@ -19241,8 +19298,8 @@ def _screen_keys(keys: _CensusKeys) -> pd.DataFrame:
 
 
 def _metadata_census_rows(
-    now: _CensusKeys, after: _CensusKeys, metadata: dict
-) -> list[dict]:
+    now: _CensusKeys, after: _CensusKeys, metadata: dict[str, Any]
+) -> list[dict[str, Any]]:
     """Whether an attached participant or trial table still finds the readers
     and trials."""
     rows = []
@@ -19280,7 +19337,7 @@ def _metadata_census_rows(
 _PREVIEW_CENSUS_KEY = "_remap_preview_census"
 
 
-def _reading_pairs(frames: dict, pending: dict) -> pd.DataFrame:
+def _reading_pairs(frames: dict[str, Any], pending: dict[str, Any]) -> pd.DataFrame:
     """Each stored frame's reading keys now and under the pending mapping, row
     by row — ``old_``/``new_`` participant and trial — once per pair."""
     transitions = []
@@ -19313,7 +19370,7 @@ def _distinct_pairs(transitions: list[pd.DataFrame]) -> pd.DataFrame:
 
 
 @st.cache_data(show_spinner=False, max_entries=8)
-def _c_reading_pairs(_frames: dict, key: str) -> pd.DataFrame:
+def _c_reading_pairs(_frames: dict[str, Any], key: str) -> pd.DataFrame:
     """``_reading_pairs``, cached on ``key``: the mapping and the frames'
     fingerprints, as JSON."""
     return _reading_pairs(_frames, json.loads(key)["pending"])
@@ -19367,7 +19424,7 @@ def converted_reading_pairs(
     return pairs[~(left_out & old.isin(kept))].reset_index(drop=True)
 
 
-def reading_changes(pairs: pd.DataFrame, annotations: dict) -> pd.DataFrame:
+def reading_changes(pairs: pd.DataFrame, annotations: dict[Any, Any]) -> pd.DataFrame:
     """The reading keys a remap renames, splits or merges — from the distinct
     ``old_``/``new_`` key pairs — with the annotations whose reading no key
     keeps."""
@@ -19413,7 +19470,9 @@ def reading_changes(pairs: pd.DataFrame, annotations: dict) -> pd.DataFrame:
     )
 
 
-def _render_pending_change_preview(name: str, stored: dict, pending: dict) -> None:
+def _render_pending_change_preview(
+    name: str, stored: dict[str, Any], pending: dict[str, Any]
+) -> None:
     """What ✅ Save changes would do to the ids and coordinates — before it does.
 
     A changed pick is otherwise only a different column name in its select,
@@ -19500,7 +19559,9 @@ def _render_pending_change_preview(name: str, stored: dict, pending: dict) -> No
         box.dataframe(affected, hide_index=True)
 
 
-def _pending_changes(name: str, stored: dict, pending: dict) -> list[tuple[str, dict]]:
+def _pending_changes(
+    name: str, stored: dict[str, Any], pending: dict[str, Any]
+) -> list[tuple[str, dict[str, Any]]]:
     """``(table, row)`` for each id or coordinate the pending mapping reads
     differently (`pending_value_changes`): over the first rows of the files
     read for each mapping, for a dataset that kept a copy of them; else over
@@ -19535,11 +19596,11 @@ def _pending_changes(name: str, stored: dict, pending: dict) -> list[tuple[str, 
 
 def _preview_census(
     name: str,
-    stored: dict,
+    stored: dict[str, Any],
     kept: KeptUpload | None,
-    pending: dict,
+    pending: dict[str, Any],
     box: DeltaGenerator,
-) -> tuple[list[dict], pd.DataFrame] | None:
+) -> tuple[list[dict[str, Any]], pd.DataFrame] | None:
     """The counts and reading key pairs the preview shows on request, against
     the participant and trial tables attached — ``None`` once ``box`` says why
     the mapping cannot make them."""
@@ -19574,7 +19635,7 @@ def _preview_census(
 
 
 def _kept_frame_in_force(
-    kept: KeptUpload | None, kind: TableKind, schema: dict | None
+    kept: KeptUpload | None, kind: TableKind, schema: dict[str, Any] | None
 ) -> pd.DataFrame | None:
     """The first rows of ``kind``'s files read for the mapping in force, when
     the dataset kept a copy of them: the editor's own read is for the edited
@@ -19586,8 +19647,8 @@ def _kept_frame_in_force(
 
 
 def _stored_census(
-    stored: dict, pending: dict, metadata: dict
-) -> tuple[list[dict], pd.DataFrame]:
+    stored: dict[str, Any], pending: dict[str, Any], metadata: dict[str, Any]
+) -> tuple[list[dict[str, Any]], pd.DataFrame]:
     """The census (`pending_census`) and the reading key pairs
     (`_reading_pairs`) of a dataset stored without a copy of its files, over
     its stored frames — both cached, since the preview reruns with the page."""
@@ -19625,8 +19686,12 @@ def _stored_census(
 
 
 def _kept_census(
-    name: str, stored: dict, kept: KeptUpload, pending: dict, metadata: dict
-) -> tuple[list[dict], pd.DataFrame]:
+    name: str,
+    stored: dict[str, Any],
+    kept: KeptUpload,
+    pending: dict[str, Any],
+    metadata: dict[str, Any],
+) -> tuple[list[dict[str, Any]], pd.DataFrame]:
     """The census and the reading key pairs of a dataset that kept a copy of
     its files, from the dataset converted from it under the edited mapping:
     its counts against the stored frames', and its readings row by row against
@@ -19648,7 +19713,7 @@ def _kept_census(
     edited = _edited_schemas(stored, pending)
     after_kept = kept.with_aggregate(aggregate=_aggregating(name, stored))
 
-    def build() -> tuple[list[dict], pd.DataFrame]:
+    def build() -> tuple[list[dict[str, Any]], pd.DataFrame]:
         read = _copy_reader()
         in_force = _kept_keys_in_force(stored, kept, edited, read)
         after = _kept_conversion(stored, after_kept, edited, read)
@@ -19679,10 +19744,10 @@ def _kept_census(
 
 
 def _kept_conversion(
-    stored: dict,
+    stored: dict[str, Any],
     kept: KeptUpload,
-    schemas: dict,
-    read: Callable[[KeptTable, TableKind, dict], SourceTable] | None = None,
+    schemas: dict[str, Any],
+    read: Callable[[KeptTable, TableKind, dict[str, Any]], SourceTable] | None = None,
 ) -> Converted:
     """The dataset converted from its copy under the edited mapping
     ``schemas`` (`_converted_copy`), kept while the editor is open: the one
@@ -19695,10 +19760,10 @@ def _kept_conversion(
 
 
 def _kept_keys_in_force(
-    stored: dict,
+    stored: dict[str, Any],
     kept: KeptUpload,
-    edited: dict,
-    read: Callable[[KeptTable, TableKind, dict], SourceTable],
+    edited: dict[str, Any],
+    read: Callable[[KeptTable, TableKind, dict[str, Any]], SourceTable],
 ) -> dict[str, pd.DataFrame]:
     """The reading keys (`reading_keys`) of the dataset converted from its
     copy under the mapping in force — but raw gaze the ``edited`` mapping maps
@@ -19714,7 +19779,9 @@ def _kept_keys_in_force(
     )
 
 
-def _gaze_as_stored(stored: dict, kept: KeptUpload, schemas: dict) -> bool:
+def _gaze_as_stored(
+    stored: dict[str, Any], kept: KeptUpload, schemas: dict[str, Any]
+) -> bool:
     """Whether converting ``kept`` under ``schemas`` gives the raw gaze
     ``stored`` holds: the copy's own raw gaze, mapped as saved. Its conversion
     reads no other table (`source_tables.convert_raw_gaze`), so that raw gaze
@@ -19729,10 +19796,10 @@ def _gaze_as_stored(stored: dict, kept: KeptUpload, schemas: dict) -> bool:
 
 
 def _converted_copy(
-    stored: dict,
+    stored: dict[str, Any],
     kept: KeptUpload,
-    schemas: dict,
-    read: Callable[[KeptTable, TableKind, dict], SourceTable],
+    schemas: dict[str, Any],
+    read: Callable[[KeptTable, TableKind, dict[str, Any]], SourceTable],
     added: Mapping[TableKind, SourceTable] | None = None,
 ) -> Converted:
     """``kept``, with any tables ``added``, converted under ``schemas`` the way
@@ -19754,7 +19821,9 @@ def _converted_copy(
     )
 
 
-def _with_gaze_as_stored(entry: dict, stored: dict) -> dict:
+def _with_gaze_as_stored(
+    entry: dict[str, Any], stored: dict[str, Any]
+) -> dict[str, Any]:
     """``entry`` with what ``stored`` records of its raw gaze, for raw gaze the
     edit maps as saved, which is not read again (`_converted_copy`): the
     columns it left out, and those of its mapping derived from text."""
@@ -19826,7 +19895,7 @@ def discard_editor_widgets() -> None:
     forget_frame_cache(_KEPT_ESTIMATE_SLOT)
 
 
-def _render_mapping_source_note(name: str, stored: dict) -> None:
+def _render_mapping_source_note(name: str, stored: dict[str, Any]) -> None:
     """Say where the editor's columns come from: a MultiplEYE session set, the
     copy of the files the dataset was added from, or only the columns kept
     when it was added — and why, when a copy could not be read."""
@@ -19873,7 +19942,7 @@ def _render_mapping_source_note(name: str, stored: dict) -> None:
 
 
 def _render_remap_editor(
-    name: str, stored: dict, uploads_host=None, setup_host=None
+    name: str, stored: dict[str, Any], uploads_host=None, setup_host=None
 ) -> None:
     """Editable column-mapping form for a stored dataset (the surviving columns).
 
@@ -19914,7 +19983,7 @@ def _render_remap_editor(
     added = _render_missing_table_uploads(
         name, stored, host=uploads_host if uploads_host is not None else st
     )
-    pending: dict = _render_remap_fields(name, stored, composite, added)
+    pending: dict[str, Any] = _render_remap_fields(name, stored, composite, added)
     st.session_state["_remap_pending_schemas"] = pending
     _render_pending_change_preview(name, stored, pending)
 
@@ -20020,7 +20089,7 @@ EDITOR_NAME_FIELD_KEY = "dataset_editor_name"
 
 
 def _editor_signature(
-    pending: dict, setup_payload: dict, *, aggregate: bool = False
+    pending: dict[str, Any], setup_payload: dict[str, Any], *, aggregate: bool = False
 ) -> str:
     """A stable, comparable rendering of everything ✅ Save changes would save:
     the mapping, the setup and whether the character boxes are merged.
@@ -20237,12 +20306,12 @@ _BOX_ORIGIN_KEYS = ALTERNATIVES[TableKind.WORDS].groups["origin"]
 
 
 def _setup_file_mapping(
-    pending: dict,
-    stored: dict,
+    pending: dict[str, Any],
+    stored: dict[str, Any],
     *,
     from_files=(),
-    box_formats: dict | None = None,
-) -> tuple[dict, list[str]]:
+    box_formats: dict[str, Any] | None = None,
+) -> tuple[dict[str, Any], list[str]]:
     """The editor's pending mapping as the add screen's ``col_map_*`` keys, in
     the **dataset's own files'** column names, plus what the file cannot carry.
 
@@ -20281,7 +20350,7 @@ def _setup_file_mapping(
         ),
     }
     specs = {table: spec for table, _label, spec, _canon in _REMAP_TABLES}
-    mapping: dict = {}
+    mapping: dict[str, Any] = {}
     notes: list[str] = []
     for table, wizard_prefix in _EDITOR_TO_WIZARD_PREFIX.items():
         schema = pending.get(table)
@@ -20289,7 +20358,7 @@ def _setup_file_mapping(
             continue
         label = _SETUP_TABLE_NAMES[table]
         if table in from_files:
-            source: dict = dict(schema)
+            source: dict[str, Any] = dict(schema)
         else:
             names = ColumnNames.from_payload(names_by_table.get(table))
             if not names.entries:
@@ -20324,7 +20393,7 @@ def _setup_file_mapping(
                 source.pop(key, None)
             if box:
                 mapping[f"{wizard_prefix}_box_format"] = box
-        from_file_names: set = set()
+        from_file_names: set[Any] = set()
         for key, value in source.items():
             if key in _HIDDEN_MAPPING_KEYS:
                 continue  # never a widget: the add screen detects them
@@ -20346,7 +20415,7 @@ def _setup_file_mapping(
     return mapping, notes
 
 
-def _editor_setup_config(name: str) -> dict:
+def _editor_setup_config(name: str) -> dict[str, Any]:
     """The open editor's mapping + recording setup, in the add screen's setup
     format (``wizard._wizard_setup_config``).
 
@@ -20794,7 +20863,7 @@ def _c_derived_tables(
     fixations_fingerprint,
     raw_gaze_fingerprint,
     pixels_per_degree_value: float | None,
-) -> dict:
+) -> dict[str, Any]:
     """The seven derived tables (stimuli, sentences, saccades, trial summary,
     participant summary, characters, cleaning report), built once per dataset.
 
@@ -20852,7 +20921,7 @@ def _format_spread_mean(value) -> str:
     return f"{round(number):,}"
 
 
-def _spread_help(row: dict) -> str | None:
+def _spread_help(row: dict[Any, Any]) -> str | None:
     """The spread behind one mean, for that metric's own ❔.
 
     On the card's hover rather than its face: the mean is what the row is read
@@ -20965,7 +21034,7 @@ def render_dataset_summary(
 
 
 @st.cache_data(show_spinner=False, max_entries=8)
-def _c_data_health(_words, _fixations, _raw_gaze, key) -> list:
+def _c_data_health(_words, _fixations, _raw_gaze, key) -> list[Any]:
     """`data_health.check_data_health`, once per dataset (keyed on fingerprints)."""
     from .data_health import check_data_health
 
@@ -20982,7 +21051,7 @@ _HEALTH_ROW_NOUN = {"fixations": "fixation", "words": "word", "raw_gaze": "raw-g
 SERIOUS_HEALTH_SHARE = 0.5
 
 
-def _dataset_health_findings(words, fixations, raw_gaze) -> list:
+def _dataset_health_findings(words, fixations, raw_gaze) -> list[Any]:
     """`_c_data_health` under the key the Data page's *Data checks* uses, so
     the Scanpath view and the Data page share one run."""
     return _c_data_health(
@@ -21097,7 +21166,7 @@ def _attach_run_sheet(dataset: str, widget: str) -> None:
     )
 
 
-def _render_run_sheet(sheet, dataset: str, frames: dict) -> None:
+def _render_run_sheet(sheet, dataset: str, frames: dict[str, Any]) -> None:
     from .study_checks import reconcile_run_sheet
 
     sheets = st.session_state.setdefault(DATA_RUN_SHEETS_KEY, {})

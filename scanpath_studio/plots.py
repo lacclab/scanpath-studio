@@ -167,7 +167,7 @@ def _sample_colorscale_colors(
         return FIX_MARKER_OUTLINE
 
 
-def _make_hollow(marker: dict) -> dict:
+def _make_hollow(marker: dict[str, Any]) -> dict[str, Any]:
     """Return a copy of a fixation marker dict rendered as outline-only.
 
     The fill colour is moved onto the outline (so the colour is preserved) and
@@ -293,7 +293,9 @@ def _compute_axis_ranges(
     word_frames: Iterable[pd.DataFrame] = (),
     fit_to_monitor: bool = False,
     crop_margin: float | None = None,
-) -> tuple[list, list, float | None, float | None, float | None, float | None]:
+) -> tuple[
+    list[Any], list[Any], float | None, float | None, float | None, float | None
+]:
     """Compute padded x/y ranges from any number of (frame, x_col, y_col) tuples.
 
     word_frames contribute box-extent bounds: x, x+width and y, y+height.
@@ -311,8 +313,8 @@ def _compute_axis_ranges(
     — ``None``, the default — by 5% of its extent on each axis, at least
     ``CANVAS_PAD_MIN_PX``.
     """
-    x_candidates: list = []
-    y_candidates: list = []
+    x_candidates: list[Any] = []
+    y_candidates: list[Any] = []
 
     for df, x_col, y_col in frames_with_xy:
         if df is None or df.empty:
@@ -499,8 +501,8 @@ def _coordinate_grid_axis_options(
 
 
 def _apply_coordinate_grid_axes(
-    xaxis: dict,
-    yaxis: dict,
+    xaxis: dict[str, Any],
+    yaxis: dict[str, Any],
     *,
     show: bool,
     spacing: float | None,
@@ -537,8 +539,8 @@ _DISPLAY_MAX_WIDTH = 960
 def _fit_display_size(
     canvas_width: int,
     canvas_height: int,
-    x_range: list,
-    y_range: list,
+    x_range: list[Any],
+    y_range: list[Any],
     spatial_axes: bool,
 ) -> tuple[int, int]:
     """Return (width, height) for `fig.update_layout` so the plot fits onscreen.
@@ -611,7 +613,7 @@ def _legend_rows_height(labels: Sequence[str], width: int, font_size: int) -> in
     return int(rows * font_size * 1.5 + 10 + _LEGEND_GAP_PX)
 
 
-def _compare_legend_font(base_font_size, font_family=None) -> dict:
+def _compare_legend_font(base_font_size, font_family=None) -> dict[str, Any]:
     """The A/B legend's font in every Compare figure."""
     font = {"size": round(float(base_font_size or 16) * _COMPARE_LEGEND_FONT_SCALE)}
     if font_family:
@@ -633,7 +635,7 @@ def _decoration_margins(
     bottom: int = 0,
     coordinate_grid: bool = False,
     coordinate_grid_font_size: float = _GRID_TICK_FONT_PX,
-) -> dict:
+) -> dict[str, Any]:
     """Grow a spatial figure so a right/bottom colorbar + top legend sit in
     reserved margin instead of stealing space from the equal-aspect plot region.
 
@@ -672,7 +674,7 @@ def _colorbar_dict(
     tickfont_size: int = 12,
     thickness: int = DEFAULT_COLORBAR_THICKNESS,
     length: float | None = None,
-) -> dict:
+) -> dict[str, Any]:
     """A styled Plotly colorbar dict (vertical right / horizontal below), with
     rotatable, sizable tick labels and a slim bar. ``thickness`` is in px;
     ``length`` a fraction of the plot's side, ``None`` the orientation's own."""
@@ -721,7 +723,7 @@ def _colorbar_style(
     }
 
 
-def _figure_font(settings: FigureSettings) -> dict:
+def _figure_font(settings: FigureSettings) -> dict[str, Any]:
     """The figure's body font: its family, the house font when unset, at the
     base size. A new dict each call, so a caller can restyle its copy."""
     return dict(
@@ -729,7 +731,7 @@ def _figure_font(settings: FigureSettings) -> dict:
     )
 
 
-def _colorbar_owners(fig: go.Figure) -> list:
+def _colorbar_owners(fig: go.Figure) -> list[Any]:
     """Every object drawing a colour bar on ``fig``, in trace order: a trace
     with its own scale (``go.Heatmap``) or a trace's marker."""
     owners = []
@@ -1061,7 +1063,9 @@ def _word_label_x(words: pd.DataFrame) -> np.ndarray:
     return label_x
 
 
-def _display_scale(x_range: list, y_range: list, fitted_w: int, fitted_h: int) -> float:
+def _display_scale(
+    x_range: list[Any], y_range: list[Any], fitted_w: int, fitted_h: int
+) -> float:
     """Screen px per data unit for a fixed-size, equal-aspect spatial plot.
 
     With ``scaleratio=1`` the x and y mappings are identical; we take the min so
@@ -1143,7 +1147,7 @@ def _resolve_marker_colors(
     is_numeric_color: bool,
     uniform_color: str = DEFAULT_FIXATION_COLOR,
     vocabulary: Iterable[str] | None = None,
-) -> tuple[object, list]:
+) -> tuple[object, list[Any]]:
     """Return (marker_color, category_legend) for the fixation scatter trace.
 
     - Numeric color_data is passed straight through (Plotly maps it via colorscale).
@@ -1542,7 +1546,9 @@ _GLYPH_DIAMETER_PER_STROKE_PX = 2 * FIXATION_GLYPH_SIZE_SCALE
 _HOLLOW_GLYPHS = {"♥": "♡"}
 
 
-def _publication_events(rows: pd.DataFrame, *, spatial: bool, side: str = "") -> dict:
+def _publication_events(
+    rows: pd.DataFrame, *, spatial: bool, side: str = ""
+) -> dict[str, Any]:
     """Point identities and displayed-reading times, independent of marker labels."""
     from .measures import fixation_clock
 
@@ -1557,7 +1563,7 @@ def _publication_events(rows: pd.DataFrame, *, spatial: bool, side: str = "") ->
 
 
 def _glyph_scatter_traces(
-    x, y, marker: dict, glyph: str, **top: Any
+    x, y, marker: dict[str, Any], glyph: str, **top: Any
 ) -> list[go.Scatter]:
     """Draw a fixation ``marker`` dict as text glyphs (the ♥), bottom first.
 
@@ -1580,7 +1586,7 @@ def _glyph_scatter_traces(
 _DEFAULT_OUTLINES = frozenset({FIX_MARKER_OUTLINE, DEFAULT_FIXATION_OUTLINE_COLOR})
 
 
-def _glyph_layers(marker: dict, glyph: str, n: int) -> list[dict]:
+def _glyph_layers(marker: dict[str, Any], glyph: str, n: int) -> list[dict[str, Any]]:
     """What :func:`_glyph_scatter_traces` draws, bottom first, minus positions.
 
     One dict per layer — ``text`` / ``textfont`` / ``opacity`` — with the
@@ -1637,8 +1643,13 @@ def _glyph_layers(marker: dict, glyph: str, n: int) -> list[dict]:
 
 
 def _glyph_layer_traces(
-    x, y, layers: list[dict], *, make: Callable = go.Scatter, **top: Any
-) -> list:
+    x,
+    y,
+    layers: list[dict[str, Any]],
+    *,
+    make: Callable[..., Any] = go.Scatter,
+    **top: Any,
+) -> list[Any]:
     """:func:`_glyph_layers`' layers drawn at ``x``/``y``; ``top`` on the last.
 
     ``make=dict`` returns the traces unvalidated, for a replay frame template."""
@@ -1668,7 +1679,7 @@ def _glyph_layer_traces(
     return traces
 
 
-def _glyph_colorbar_trace(marker: dict, values) -> go.Scatter | None:
+def _glyph_colorbar_trace(marker: dict[str, Any], values) -> go.Scatter | None:
     """The colour bar a glyph marker's numeric colouring would have drawn.
 
     A text glyph carries no colorscale, so the bar rides on an invisible
@@ -1773,7 +1784,7 @@ def _compute_marker_sizes(
     return np.where(unknown, middle, min_size + frac * (max_size - min_size))
 
 
-def _settings_size_scale(settings: FigureSettings) -> dict:
+def _settings_size_scale(settings: FigureSettings) -> dict[str, Any]:
     """The duration-scale keywords of :func:`_compute_marker_sizes`."""
     return {
         "scale": settings.marker_size_scale,
@@ -1879,7 +1890,7 @@ LEGEND_TEXT_COLOR = "#000000"
 _ROW_SPOTS = ("top-center", "bottom-center")
 
 
-def normalize_legend_layout(layout: Mapping | None) -> dict:
+def normalize_legend_layout(layout: Mapping[str, Any] | None) -> dict[str, Any]:
     """``{kind: {"position", "arrangement", "size"}}`` with every kind present.
 
     Unknown kinds, positions and arrangements, and a size that is not a
@@ -1929,7 +1940,7 @@ def normalize_legend_layout(layout: Mapping | None) -> dict:
     return out
 
 
-def parse_legend_spec(text: str) -> dict:
+def parse_legend_spec(text: str) -> dict[str, Any]:
     """``"right-outside,stacked,14"`` → ``{"position", "arrangement"?, "size"?}``.
 
     The spelling shared by ``render --legend KIND=…``, the ``legend_<kind>``
@@ -1939,7 +1950,7 @@ def parse_legend_spec(text: str) -> dict:
     value. Raises ``ValueError`` on anything else.
     """
     head, *rest = [part.strip().lower() for part in str(text).split(",")]
-    spec: dict = {"position": head or "auto"}
+    spec: dict[str, Any] = {"position": head or "auto"}
     for part in (p for p in rest if p):
         if part in LEGEND_ARRANGEMENTS:
             spec["arrangement"] = part
@@ -1955,7 +1966,7 @@ def parse_legend_spec(text: str) -> dict:
     return spec
 
 
-def legend_spec_text(spec: Mapping) -> str:
+def legend_spec_text(spec: Mapping[str, Any]) -> str:
     """The inverse of :func:`parse_legend_spec`, for a normalized entry."""
     parts = [str(spec["position"])]
     if spec.get("arrangement", "auto") != "auto":
@@ -1965,7 +1976,7 @@ def legend_spec_text(spec: Mapping) -> str:
     return ",".join(parts)
 
 
-def _legend_is_moved(spec: Mapping) -> bool:
+def _legend_is_moved(spec: Mapping[str, Any]) -> bool:
     return (
         spec["position"] != "auto"
         or spec["arrangement"] != "auto"
@@ -2025,7 +2036,7 @@ def _placed_legend_extent(
     return row_w, h
 
 
-def _plot_px(fig: go.Figure) -> tuple:
+def _plot_px(fig: go.Figure) -> tuple[Any, ...]:
     """The plot region's ``(width, height)`` in px, and the margins."""
     m = fig.layout.margin
     margin = {k: float(getattr(m, k) or 0) for k in ("l", "r", "t", "b")}
@@ -2047,7 +2058,7 @@ def _grow(fig: go.Figure, side: str, px: float) -> None:
         fig.layout.height = float(fig.layout.height) + px
 
 
-def _free_top_px(fig: go.Figure, margin: Mapping) -> float:
+def _free_top_px(fig: go.Figure, margin: Mapping[str, Any]) -> float:
     """The top margin a legend above the plot may stand in: all of it, less a
     replay's transport band, which an HTML page takes back (`replay_page`)."""
     return float(margin["t"]) - _transport_band(fig.layout)[0]
@@ -2087,7 +2098,7 @@ _ANCHOR_SHARE = {
 }
 
 
-def _boxes_overlap(a: tuple, b: tuple) -> bool:
+def _boxes_overlap(a: tuple[Any, ...], b: tuple[Any, ...]) -> bool:
     """Whether two ``(x0, y0, x1, y1)`` px boxes share more than an edge."""
     return (
         a[0] < b[2] - 0.5
@@ -2123,9 +2134,9 @@ class _LegendSlots:
         self.carry: dict[str, float] = {}
         # The first legend's height on each outside edge, which a size key on
         # that edge is centred against.
-        self.rows: dict = {}
+        self.rows: dict[str, Any] = {}
         # Every box placed so far, in px from the plot's bottom-left corner.
-        self.boxes: list = []
+        self.boxes: list[Any] = []
 
     @classmethod
     def of(cls, fig: go.Figure) -> _LegendSlots:
@@ -2145,7 +2156,7 @@ class _LegendSlots:
         *,
         gap: float,
         pad: float = 0.0,
-    ) -> dict:
+    ) -> dict[str, Any]:
         """Claim a ``w`` x ``h`` px box at ``position``; return where it goes.
 
         The answer is a paper point (``x``, ``y``), which side of the box sits
@@ -2243,8 +2254,14 @@ class _LegendSlots:
         )
 
     def _clear(
-        self, fig: go.Figure, position: str, out: dict, w: float, h: float, gap: float
-    ) -> dict:
+        self,
+        fig: go.Figure,
+        position: str,
+        out: dict[str, Any],
+        w: float,
+        h: float,
+        gap: float,
+    ) -> dict[str, Any]:
         """Move a box just placed at ``position`` clear of the boxes placed
         before it, at other spots too: away from the plot from an outside spot,
         toward its middle from an inside one. Each spot stacks its own boxes,
@@ -2299,7 +2316,7 @@ class _LegendSlots:
         return out
 
 
-def _default_legend_entries(fig: go.Figure) -> list:
+def _default_legend_entries(fig: go.Figure) -> list[Any]:
     """The names still listed in the figure's default legend."""
     return [
         t.name
@@ -2405,7 +2422,7 @@ def _content_top_inset(fig: go.Figure) -> float:
 
 def apply_legend_layout(
     fig: go.Figure,
-    layout: Mapping | None,
+    layout: Mapping[str, Any] | None,
     *,
     comparing: bool = False,
     show_colors: bool = True,
@@ -2433,8 +2450,8 @@ def apply_legend_layout(
         for kind in ("compare", "saccades", "colors")
         if _legend_is_moved(specs[kind])
     }
-    names: dict = {kind: [] for kind in moved}
-    titled: set = set()
+    names: dict[str, Any] = {kind: [] for kind in moved}
+    titled: set[Any] = set()
     for trace in fig.data:
         kind = _trace_legend_kind(trace, comparing)
         if kind not in moved:
@@ -2492,7 +2509,7 @@ def apply_legend_layout(
         )
         at = slots.place(fig, position, w, h, gap=_LEGEND_GAP_PX)
         plot_w, plot_h, _margin = _plot_px(fig)
-        cfg: dict = {
+        cfg: dict[str, Any] = {
             "orientation": "h" if horizontal else "v",
             "bgcolor": "rgba(255,255,255,0.75)",
             "xanchor": at["xanchor"],
@@ -2511,7 +2528,7 @@ def apply_legend_layout(
     return fig
 
 
-def _size_key_layout(layout: Mapping | None) -> dict:
+def _size_key_layout(layout: Mapping[str, Any] | None) -> dict[str, Any]:
     """The size key's resolved spot, arrangement and label size."""
     spec = normalize_legend_layout(layout)["size_key"]
     position = spec["position"]
@@ -2531,7 +2548,7 @@ def _add_duration_size_key(
     duration_range,
     *,
     font_family: str | None = None,
-    legend_layout: Mapping | None = None,
+    legend_layout: Mapping[str, Any] | None = None,
 ) -> None:
     """Draw the fixed duration scale's key: reference circles labelled in ms.
 
@@ -2633,7 +2650,7 @@ def _add_duration_size_key(
 
 def _size_key_anchor(
     fig: go.Figure, position: str, w: float, h: float, *, clear: float = 8.0
-) -> tuple:
+) -> tuple[Any, ...]:
     """``(left, bottom, anchor_x, anchor_y)``: where the size key's box goes.
 
     ``left`` / ``bottom`` are px from the paper anchor to the box's bottom-left
@@ -2707,7 +2724,7 @@ def _arch_control_point(
 
 def _arch_points(
     x0: float, y0: float, x1: float, y1: float, frac: float, n: int = _ARCH_SAMPLES
-) -> tuple[list, list]:
+) -> tuple[list[Any], list[Any]]:
     """Sample a quadratic Bézier arch from (x0,y0) to (x1,y1), bulging upward.
 
     Screen y grows downward, so the control point is *above* the chord (smaller
@@ -2750,7 +2767,7 @@ def _arch_apex_y(x0: float, y0: float, x1: float, y1: float, frac: float) -> flo
 
 
 def _extend_segment(
-    xs: list, ys: list, x0, y0, x1, y1, arch_frac: float | None
+    xs: list[Any], ys: list[Any], x0, y0, x1, y1, arch_frac: float | None
 ) -> None:
     """Append one saccade segment (straight, or an arch when ``arch_frac``) to the
     None-separated ``xs``/``ys`` accumulators."""
@@ -2768,7 +2785,7 @@ def _saccade_segments(
     x_col: str,
     y_col: str,
     arch_frac: float | None = None,
-) -> tuple[list, list]:
+) -> tuple[list[Any], list[Any]]:
     """Return concatenated x/y arrays separated by None for a single saccade trace.
 
     ``arch_frac`` draws each segment as an upward arc instead of a straight
@@ -2782,11 +2799,11 @@ def _saccade_segments(
 
 
 def _ordered_saccade_segments(
-    x_vals: list, y_vals: list, arch_frac: float | None
-) -> tuple[list, list]:
+    x_vals: list[Any], y_vals: list[Any], arch_frac: float | None
+) -> tuple[list[Any], list[Any]]:
     """One segment per consecutive pair in reading order, in a single trace."""
-    xs: list = []
-    ys: list = []
+    xs: list[Any] = []
+    ys: list[Any] = []
     for i in range(len(x_vals) - 1):
         _extend_segment(
             xs, ys, x_vals[i], y_vals[i], x_vals[i + 1], y_vals[i + 1], arch_frac
@@ -2800,7 +2817,7 @@ def _saccade_segments_by_class(
     y_col: str,
     classes: pd.Series,
     arch_frac: float | None = None,
-) -> dict:
+) -> dict[str, Any]:
     """Group saccade segments by reading class → ``{class: (xs, ys)}``.
 
     Each segment (fixation i → i+1) takes the class of its *departing* fixation
@@ -2814,7 +2831,7 @@ def _saccade_segments_by_class(
     cls = classes.reindex(ordered.index).tolist()
     x_vals = ordered[x_col].tolist()
     y_vals = ordered[y_col].tolist()
-    out: dict = {}
+    out: dict[str, Any] = {}
     for i in range(len(ordered) - 1):
         c = cls[i]
         if pd.isna(c):
@@ -2945,7 +2962,7 @@ def _saccade_arrow_rows(
     x_col: str,
     y_col: str,
     arch_frac: float | None = None,
-) -> tuple[list, list, list, list]:
+) -> tuple[list[Any], list[Any], list[Any], list[Any]]:
     """:func:`_saccade_arrow_markers` plus each arrowhead's saccade index.
 
     Returns ``(mid_x, mid_y, angle_deg, segment_index)``. Arrowheads are dropped
@@ -2970,10 +2987,10 @@ def _saccade_arrow_rows(
         min_len = np.hypot(x_ext, y_ext) * _ARROW_MIN_LEN_FRAC
     else:
         min_len = 0.0
-    mid_x: list = []
-    mid_y: list = []
-    angles: list = []
-    seg_index: list = []
+    mid_x: list[Any] = []
+    mid_y: list[Any] = []
+    angles: list[Any] = []
+    seg_index: list[Any] = []
     for i in range(len(ordered) - 1):
         x0, y0, x1, y1 = xv[i], yv[i], xv[i + 1], yv[i + 1]
         if not np.isfinite((x0, y0, x1, y1)).all():
@@ -3000,7 +3017,7 @@ def _saccade_arrow_markers(
     x_col: str,
     y_col: str,
     arch_frac: float | None = None,
-) -> tuple[list, list, list]:
+) -> tuple[list[Any], list[Any], list[Any]]:
     """Arrowhead position + rotation for each saccade, for a marker trace.
 
     Returns (mid_x, mid_y, angle_deg) with one entry per consecutive-fixation
@@ -3073,7 +3090,7 @@ def build_word_boxes(
     fill_color: str = WORD_BOX_FILL_COLOR,
     fill_opacity: float = WORD_BOX_FILL_OPACITY,
     line_opacity: float = WORD_BOX_LINE_OPACITY,
-) -> list:
+) -> list[Any]:
     """Rectangles for the word interest areas.
 
     Drawn from ``measures.word_box_bounds`` — the experiment's own rectangles —
@@ -3122,7 +3139,7 @@ def build_critical_span_overlay(
     words: pd.DataFrame,
     column: str = "is_in_aspan",
     color: str = _CRITICAL_FRAME_COLOR,
-) -> list:
+) -> list[Any]:
     """Return outline shapes for the highlighted span (``column``, default the
     OneStop answer span ``is_in_aspan``), outlined in ``color``.
 
@@ -3690,7 +3707,7 @@ def _add_highlight_key(
 
 
 def _place_highlight_key(
-    fig: go.Figure, spec: Mapping, slots: _LegendSlots, *, show: bool
+    fig: go.Figure, spec: Mapping[str, Any], slots: _LegendSlots, *, show: bool
 ) -> None:
     """The text-highlight note's Legends row: hide it, or move and size it.
 
@@ -4145,10 +4162,10 @@ def _first_present(frame: pd.DataFrame | None, column: str, *, numeric: bool):
 
 
 def stimulus_image_settings(
-    settings: Mapping,
+    settings: Mapping[str, Any],
     canvas_size: tuple[int, int],
     page: tuple[str, tuple[int, int], tuple[float, float]] | None,
-) -> dict:
+) -> dict[str, Any]:
     """Place the requested stimulus page, including an upload and manual offsets."""
     image = None
     size = None
@@ -4222,7 +4239,9 @@ def reading_stimulus_image(
     return path, size, origin
 
 
-def _reading_rows(frame: pd.DataFrame | None, reading: tuple) -> pd.DataFrame | None:
+def _reading_rows(
+    frame: pd.DataFrame | None, reading: tuple[Any, ...]
+) -> pd.DataFrame | None:
     """``frame``'s rows of one ``(participant_id, trial_id)`` reading, matched
     the way the comparison builder slices its two scanpaths."""
     if frame is None or frame.empty:
@@ -4323,7 +4342,7 @@ def _background_image_spec(
     background_image_size: tuple[float, float] | None,
     background_image_origin: tuple[float, float] | None,
     background_image_opacity: float = 1.0,
-) -> dict | None:
+) -> dict[str, Any] | None:
     """The ``layout.image`` dict for the stimulus-page background.
 
     The rendered page sits at data coordinates ``(origin_x, origin_y)`` →
@@ -4626,17 +4645,17 @@ def _recorded_arrows(
     return mid_x, mid_y, angles
 
 
-def _saccade_line(color: str, settings: FigureSettings) -> dict:
+def _saccade_line(color: str, settings: FigureSettings) -> dict[str, Any]:
     """A saccade trace's line: ``color`` at the figure's width and dash."""
     return dict(color=color, width=settings.saccade_width, dash=settings.saccade_style)
 
 
-def _joined_segments(segs: dict) -> tuple[list, list]:
+def _joined_segments(segs: dict[str, Any]) -> tuple[list[Any], list[Any]]:
     """The classes that survived a filter, drawn in one colour: their
     None-separated arrays joined, the reading classes first. Their order
     within the trace doesn't render."""
-    sx: list = []
-    sy: list = []
+    sx: list[Any] = []
+    sy: list[Any] = []
     for cls_name in [
         *SACCADE_CLASS_ORDER,
         *(c for c in segs if c not in SACCADE_CLASS_ORDER),
@@ -4648,7 +4667,9 @@ def _joined_segments(segs: dict) -> tuple[list, list]:
     return sx, sy
 
 
-def _add_class_saccades(fig: go.Figure, segs: dict, settings: FigureSettings) -> bool:
+def _add_class_saccades(
+    fig: go.Figure, segs: dict[str, Any], settings: FigureSettings
+) -> bool:
     """One sub-trace per reading class, each in its colour, keyed in a
     "Saccade type" legend; "Forward / regression" first folds the classes
     into those two buckets, keyed as "Saccade direction" ("Forward" takes the
@@ -4659,7 +4680,7 @@ def _add_class_saccades(fig: go.Figure, segs: dict, settings: FigureSettings) ->
     # reading classes) keeps its own colour rather than the uniform one.
     palette = {**SACCADE_CLASS_COLORS, **(settings.saccade_class_colors or {})}
     if settings.saccade_color_mode == "Forward / regression":
-        folded: dict = {}
+        folded: dict[str, Any] = {}
         for cls_name, (fx, fy) in segs.items():
             bucket = SACCADE_DIRECTION_FOLD.get(cls_name, "other")
             bx, by = folded.setdefault(bucket, ([], []))
@@ -4698,7 +4719,7 @@ def _saccade_arrows(
     arch_frac: float | None,
     classes: pd.Series | None,
     keep: set[str] | None,
-) -> tuple[list, list, list]:
+) -> tuple[list[Any], list[Any], list[Any]]:
     """Each saccade's arrowhead on screen axes, ``(x, y, angle)``: on the
     drawn line (``arch_frac`` as the segments), without the arrows of the
     classes ``keep`` leaves out."""
@@ -4711,7 +4732,9 @@ def _saccade_arrows(
     return amx, amy, aang
 
 
-def _arrow_marker(angles: list, color: str, settings: FigureSettings) -> dict:
+def _arrow_marker(
+    angles: list[Any], color: str, settings: FigureSettings
+) -> dict[str, Any]:
     """The direction arrowheads' marker: ``color``, at the figure's arrow size."""
     return dict(
         symbol="arrow",
@@ -4803,7 +4826,7 @@ _FIX_FLAG_LONG_MS = 800.0
 def _fixation_flag_masks(
     fixations: pd.DataFrame,
     words: pd.DataFrame,
-    flags: dict | None,
+    flags: dict[str, Any] | None,
     *,
     modes=("Hide", "Highlight"),
 ) -> dict[str, pd.Series]:
@@ -4851,7 +4874,7 @@ def _fixation_flag_masks(
 def _discard_flagged_fixations(
     fixations: pd.DataFrame,
     words: pd.DataFrame,
-    flags: dict | None,
+    flags: dict[str, Any] | None,
 ) -> pd.DataFrame:
     """Drop the fixations whose flag mode is *Hide* (viz-only).
 
@@ -4959,7 +4982,7 @@ def _spatial_axes(
     *,
     anchor: str = "x",
     **extra: object,
-) -> tuple[dict, dict]:
+) -> tuple[dict[str, Any], dict[str, Any]]:
     """The screen axes of a scanpath panel: no ticks or grid but the coordinate
     grid's (drawn ``rendered`` px wide and tall), each held to its domain, and
     ``y`` scaled 1:1 to the ``anchor`` axis. ``extra`` goes on both."""
@@ -4992,7 +5015,7 @@ def _plot_frame(
     y_range: Sequence[float],
     settings: FigureSettings,
     **refs: str,
-) -> dict:
+) -> dict[str, Any]:
     """The plot border round the axis ranges, its own layer (a registration
     guide). ``refs`` (``xref`` / ``yref``) binds it to one panel's axes."""
     return dict(
@@ -5026,8 +5049,8 @@ class _StaticView:
     drawn: pd.DataFrame
     raw_gaze: pd.DataFrame | None
     fields: tuple[str, str]
-    x_range: list
-    y_range: list
+    x_range: list[Any]
+    y_range: list[Any]
     data_extent: tuple[float | None, ...]
     fitted: tuple[int, int]
     scale: float
@@ -5094,7 +5117,7 @@ def _static_ranges(
     fixations: pd.DataFrame,
     raw_gaze: pd.DataFrame | None,
     settings: FigureSettings,
-) -> tuple[list, list, tuple[float | None, ...]]:
+) -> tuple[list[Any], list[Any], tuple[float | None, ...]]:
     """The axis ranges and the data's own extent (`_compute_axis_ranges`) on
     screen axes. A chart takes the canvas's, and no extent: its axes are set
     from what was drawn (`_chart_axis_layout`)."""
@@ -5138,7 +5161,9 @@ def _snapped_fixations(
     )
 
 
-def _arc_headroom(drawn: pd.DataFrame, fields: tuple[str, str], y_range: list) -> list:
+def _arc_headroom(
+    drawn: pd.DataFrame, fields: tuple[str, str], y_range: list[Any]
+) -> list[Any]:
     """``y_range`` grown upward to hold the tallest saccade arch over
     ``drawn``, plus 2% of the view.
 
@@ -5201,7 +5226,7 @@ def _static_view(
 
 def _add_stimulus_layers(
     fig: go.Figure, words: pd.DataFrame, settings: FigureSettings, scale: float
-) -> list[dict]:
+) -> list[dict[str, Any]]:
     """The stimulus under a scanpath on screen axes: the page image and the
     word labels on ``fig``, and the word boxes and the highlight spans'
     borders returned, for the layout's shapes. The boxes (the "Bounding
@@ -5244,7 +5269,7 @@ def _heatmap_extent(view: _StaticView) -> tuple[float, ...]:
 
 def _add_words_only_heatmap(
     fig: go.Figure, words: pd.DataFrame, settings: FigureSettings
-) -> tuple[bool, list[dict]]:
+) -> tuple[bool, list[dict[str, Any]]]:
     """A words-only dataset's heatmap (no fixation report), from the words
     frame's own pre-aggregated measures: the column ``word_heatmap_col``
     names, titled ``word_heatmap_title`` — the corpus "word difficulty on the
@@ -5271,7 +5296,7 @@ def _add_words_only_heatmap(
 
 def _add_heatmap_layer(
     fig: go.Figure, view: _StaticView, settings: FigureSettings
-) -> tuple[bool, list[dict]]:
+) -> tuple[bool, list[dict[str, Any]]]:
     """The heatmap on screen axes, from the fixations: Gaussian-smoothed, the
     word boxes tinted, or — on a page with no words — a density grid. With no
     fixations it falls back to the words frame's own measures
@@ -5309,8 +5334,8 @@ def _add_drift_connectors(
         for field in view.fields
     )
     y_orig = np.asarray(settings.connector_y, dtype=float)
-    seg_x: list = []
-    seg_y: list = []
+    seg_x: list[Any] = []
+    seg_y: list[Any] = []
     for xi, yo, yc in zip(xs, y_orig, y_corr):
         if not (np.isfinite(xi) and np.isfinite(yo) and np.isfinite(yc)):
             continue
@@ -5407,10 +5432,10 @@ def _fixation_scale(
     settings: FigureSettings,
     label: str,
     limits: tuple[float, float] | None,
-    colorbar: dict | None,
+    colorbar: dict[str, Any] | None,
     *,
     numeric: bool = True,
-) -> dict:
+) -> dict[str, Any]:
     """The metric's scale and optional colorbar. A replay fixes its limits over the complete trail."""
     return dict(
         colorscale=settings.fixation_colorscale if numeric else None,
@@ -5432,7 +5457,7 @@ def _styled_fixation_marker(
     hollow: bool,
     side_color: str | None = None,
     **scale,
-) -> dict:
+) -> dict[str, Any]:
     """A fixation marker's shared appearance, including its reading's outline under a colour mapping."""
     line = (
         dict(color=side_color, width=1.4)
@@ -5454,7 +5479,7 @@ def _styled_fixation_marker(
 
 def _fixation_marker(
     rows: pd.DataFrame, color: _FixationColor, settings: FigureSettings
-) -> tuple[dict, list]:
+) -> tuple[dict[str, Any], list[Any]]:
     """The fixation markers' style — sized by duration, coloured by ``color``
     with a colour bar for a numeric one while ``show_fixation_colorbar`` — and
     the legend entries a discrete colouring names."""
@@ -5512,7 +5537,7 @@ def _add_fixation_markers(
     fig: go.Figure,
     view: _StaticView,
     rows: pd.DataFrame,
-    marker: dict,
+    marker: dict[str, Any],
     settings: FigureSettings,
 ) -> None:
     """The fixation markers, labelled with their index under ``show_order``.
@@ -5577,7 +5602,9 @@ def _add_fixation_markers(
         )
 
 
-def _flag_marker(flag: Mapping, *, outline: str = "#ffffff", width: float = 1) -> dict:
+def _flag_marker(
+    flag: Mapping[str, Any], *, outline: str = "#ffffff", width: float = 1
+) -> dict[str, Any]:
     return dict(
         symbol=flag.get("symbol") or "x",
         size=13,
@@ -5668,7 +5695,7 @@ _INDEX_FIELDS = frozenset(
 )
 
 
-def _index_ticks(fixations: pd.DataFrame, field: str) -> dict:
+def _index_ticks(fixations: pd.DataFrame, field: str) -> dict[str, Any]:
     """Whole-number ticks from 1, about ten across, for an index field's axis."""
     if field not in _INDEX_FIELDS or fixations.empty:
         return {}
@@ -5681,7 +5708,7 @@ def _index_ticks(fixations: pd.DataFrame, field: str) -> dict:
 
 def _chart_axis_layout(
     fig: go.Figure, view: _StaticView, settings: FigureSettings
-) -> tuple[dict, dict]:
+) -> tuple[dict[str, Any], dict[str, Any]]:
     """A chart's two axes, ticked and titled by their fields — as the raw
     samples' when no fixation is drawn — over the range of what ``fig``
     draws, reversed as the settings ask."""
@@ -5712,7 +5739,7 @@ def _static_decoration(
     fixation_bar: bool,
     heatmap_bar: bool,
     legend: bool,
-) -> dict:
+) -> dict[str, Any]:
     """The figure's size and margins. On screen axes the plot keeps its fitted
     size, and each colour bar (``fixation_bar`` / ``heatmap_bar``: drawn with
     a scale) and the ``legend`` get margin of their own, so none shrinks the
@@ -5875,7 +5902,7 @@ _WORD_DWELL_TITLE = "Dwell time per word (ms)"
 
 def _heatmap_ticks(
     z_min: float, z_max: float, norm: str, *, counts: bool = False
-) -> dict:
+) -> dict[str, Any]:
     """Tick positions share the colour transform, labels keep the recorded units."""
     if norm != "Log" or not np.isfinite(z_min + z_max) or z_min >= z_max:
         return {}
@@ -5938,7 +5965,7 @@ def _add_word_level_heatmap(
     words: pd.DataFrame,
     fixations: pd.DataFrame,
     settings: FigureSettings,
-) -> list[dict]:
+) -> list[dict[str, Any]]:
     """Tint each word box by the fixations in it, counted or summed by
     ``heatmap_metric``; returns the tint rects for the caller to put on the
     figure (`_draw_word_value_heatmap`)."""
@@ -5955,7 +5982,7 @@ def _tint_rects(
     colorscale: str,
     z_range: tuple[float, float],
     settings: FigureSettings,
-) -> list[dict]:
+) -> list[dict[str, Any]]:
     """The heatmap rects: each word box with a value above zero in ``raw``
     (one per row of ``words``), filled from ``colorscale`` at its place on
     ``z_range`` once the figure's normalization has mapped it, at the word-box
@@ -5998,10 +6025,10 @@ def _tint_rects(
 def _draw_word_value_heatmap(
     fig: go.Figure,
     words: pd.DataFrame,
-    word_values: list,
+    word_values: list[Any],
     settings: FigureSettings,
     measure: _WordMeasure,
-) -> list[dict]:
+) -> list[dict[str, Any]]:
     """Add the heatmap's colour bar to ``fig`` and return its tint rects
     (`_tint_rects`), one value per word, on ``heatmap_range`` or from zero to
     the largest.
@@ -6392,7 +6419,7 @@ _CONTROLS_SAFETY_PX = 24
 REPLAY_TOOLBAR_PX = 32
 
 
-def _transport_band(layout: Mapping | None) -> tuple[float, float]:
+def _transport_band(layout: Mapping[str, Any] | None) -> tuple[float, float]:
     """``(top margin, height)`` in px that a replay's own transport controls take.
 
     ``(0, 0)`` for a layout without them — a static figure, or a replay with
@@ -6551,11 +6578,16 @@ class _ReplayLayers:
 
     def __init__(self, fig: go.Figure) -> None:
         self.fig = fig
-        self.traces: list[dict] = []
+        self.traces: list[dict[str, Any]] = []
         self.indices: list[int] = []
 
     def add(
-        self, trace: dict, *, visible: int = 1, initial: dict | None = None, **base
+        self,
+        trace: dict[str, Any],
+        *,
+        visible: int = 1,
+        initial: dict[str, Any] | None = None,
+        **base,
     ) -> int:
         index = len(self.fig.data)
         self.traces.append(trace)
@@ -6574,7 +6606,7 @@ def animation_timeline_summary(
     grid_step_ms=None,
     max_frames=None,
     raw_gaze_list=(),
-) -> dict:
+) -> dict[str, Any]:
     """What the chosen frame grid actually produces, without building the figure.
 
     The grid step and the frame cap are user controls, so the UI has to show
@@ -6767,7 +6799,7 @@ def _frame_delta(prev, cur):
     return [0, cur]
 
 
-def pack_replay_frames(frames: Sequence[Mapping]) -> list[dict]:
+def pack_replay_frames(frames: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
     """Delta-encode a replay's frames for `_REPLAY_FRAMES_JS`.
 
     ``frames`` are the figure's ``to_dict()["frames"]`` (or the same as plain
@@ -6779,7 +6811,7 @@ def pack_replay_frames(frames: Sequence[Mapping]) -> list[dict]:
     ``to_html`` serializes frames (``to_json_plotly``) writes each exactly as
     the frames would have.
     """
-    state: dict = {}
+    state: dict[Any, Any] = {}
     packed = []
     for frame in frames:
         data = frame.get("data")
@@ -6797,7 +6829,7 @@ def pack_replay_frames(frames: Sequence[Mapping]) -> list[dict]:
     return packed
 
 
-def replay_page(fig, *, toolbar: bool = True) -> tuple[dict, str] | None:
+def replay_page(fig, *, toolbar: bool = True) -> tuple[dict[str, Any], str] | None:
     """A replay as its HTML page carries it: ``(figure dict, post_script)``.
 
     The dict is the figure without its ``frames``. The browser builds the requested
@@ -6863,7 +6895,7 @@ def replay_page(fig, *, toolbar: bool = True) -> tuple[dict, str] | None:
     return page, _packed_frames_script(frames) + "\n" + player
 
 
-def _toolbar_layout(layout: Mapping | None) -> dict:
+def _toolbar_layout(layout: Mapping[str, Any] | None) -> dict[str, Any]:
     """``layout`` for a page whose player draws the toolbar: the figure's own
     controls hidden — still there for the player to read their labels — their
     band taken back, and the toolbar's height on ``meta``. A copy; nested values
@@ -6916,7 +6948,7 @@ def replay_page_box(fig) -> tuple[int, int, int]:
     return width, round(height - height_px), REPLAY_TOOLBAR_PX
 
 
-def _packable(frame: Mapping) -> bool:
+def _packable(frame: Mapping[str, Any]) -> bool:
     """Whether `pack_replay_frames` can address ``frame``'s traces by index."""
     data = frame.get("data")
     traces = frame.get("traces")
@@ -6928,7 +6960,7 @@ def _packable(frame: Mapping) -> bool:
     )
 
 
-def _packed_frames_script(frames: Sequence[Mapping]) -> str:
+def _packed_frames_script(frames: Sequence[Mapping[str, Any]]) -> str:
     """`_REPLAY_FRAMES_JS` carrying ``frames``, packed."""
     from plotly.io.json import to_json_plotly
 
@@ -6962,7 +6994,7 @@ def animation_clip_frame_ms(fig) -> float | None:
     return float(times[-1]) / float(speed) / len(times)
 
 
-def _replay_terminal(traces: list, indices: list) -> dict:
+def _replay_terminal(traces: list[Any], indices: list[Any]) -> dict[str, Any]:
     """The replay's last frame, every animated trace drawn in full.
 
     Validated once, here: Plotly's coercions (a trace's ``type``, a named
@@ -6972,7 +7004,7 @@ def _replay_terminal(traces: list, indices: list) -> dict:
     return go.Frame(data=traces, traces=indices, name="terminal").to_plotly_json()
 
 
-def _set_replay_frames(fig: go.Figure, frames: Sequence[dict]) -> None:
+def _set_replay_frames(fig: go.Figure, frames: Sequence[dict[str, Any]]) -> None:
     """Give ``fig`` its replay ``frames`` without Plotly validating them again.
 
     A replay restates every animated trace at full length on each of its
@@ -7010,7 +7042,7 @@ def _set_replay_frames(fig: go.Figure, frames: Sequence[dict]) -> None:
         fig.frames = list(frames)
 
 
-def replay_figure(figure: Mapping) -> go.Figure:
+def replay_figure(figure: Mapping[str, Any]) -> go.Figure:
     """A replay's ``to_dict()`` (or `replay_frames.expand_figure`'s) as a figure.
 
     ``go.Figure(figure)``, but the frames, all derived from the replay's
@@ -7022,7 +7054,9 @@ def replay_figure(figure: Mapping) -> go.Figure:
     return fig
 
 
-def _replay_clock_meta(frame_times, playback_speed: float, autoplay: bool) -> dict:
+def _replay_clock_meta(
+    frame_times, playback_speed: float, autoplay: bool
+) -> dict[str, Any]:
     """The replay's ``layout.meta``: the clock the player reads, and autoplay."""
     return {
         _AUTOPLAY_META_FLAG: bool(autoplay and frame_times),
@@ -7197,8 +7231,11 @@ def _animation_time_slider(frame_times, total_ms, recorded_clock=True):
 
 
 def _replay_colors(
-    specs: list[dict], words: pd.DataFrame, settings: FigureSettings, dual: bool
-) -> tuple[list, str]:
+    specs: list[dict[str, Any]],
+    words: pd.DataFrame,
+    settings: FigureSettings,
+    dual: bool,
+) -> tuple[list[Any], str]:
     """Resolve each trail's fill and its legend before revealing any fixation.
 
     A co-replay shares its palette and numeric range across readings. On a lone
@@ -7259,9 +7296,9 @@ def _replay_colors(
 
 def _add_replay_trail(
     layers: _ReplayLayers,
-    spec: dict,
-    x: list,
-    y: list,
+    spec: dict[str, Any],
+    x: list[Any],
+    y: list[Any],
     settings: FigureSettings,
     *,
     dual: bool,
@@ -7333,7 +7370,7 @@ def _add_replay_trail(
 
 def _add_replay_track(
     layers: _ReplayLayers,
-    spec: dict,
+    spec: dict[str, Any],
     settings: FigureSettings,
     *,
     dual: bool,
@@ -7988,10 +8025,10 @@ def _resolve_trial_display_name(
 
 def _comparison_scanpath_style(
     idx: int,
-    override: dict | None = None,
+    override: dict[str, Any] | None = None,
     *,
     default_marker_size_range: tuple[int, int] = DEFAULT_MARKER_SIZE_RANGE,
-) -> dict:
+) -> dict[str, Any]:
     """Resolve the per-scanpath style for a comparison trace.
 
     Defaults are the two flat colours of ``COMPARISON_PALETTE``;
@@ -8068,7 +8105,7 @@ class SideStyle:
 
     @classmethod
     def resolve(
-        cls, idx: int, override: dict | None, settings: FigureSettings
+        cls, idx: int, override: dict[str, Any] | None, settings: FigureSettings
     ) -> SideStyle:
         style = _comparison_scanpath_style(
             idx, override, default_marker_size_range=settings.marker_size_range
@@ -8132,7 +8169,7 @@ class Track:
             return fixations
         return _discard_flagged_fixations(fixations, self.words, flags)
 
-    def word_boxes(self) -> list[dict]:
+    def word_boxes(self) -> list[dict[str, Any]]:
         """This reading's word boxes, outlined and filled in its style."""
         return build_word_boxes(
             self.words,
@@ -8163,7 +8200,7 @@ class TrackScales:
         )
 
 
-def _active_flags(style: SideStyle) -> dict[str, dict]:
+def _active_flags(style: SideStyle) -> dict[str, dict[str, Any]]:
     """The fixation-flag categories ``style`` turns on."""
     # Only the categories doing something: the rail always sends all four, so
     # an untouched set must cost nothing (the classification scans the boxes).
@@ -8175,7 +8212,7 @@ def _active_flags(style: SideStyle) -> dict[str, dict]:
 
 
 def _arrow_class_mask(
-    fixations: pd.DataFrame, saccade_classes: pd.Series, keep: set, aseg: list
+    fixations: pd.DataFrame, saccade_classes: pd.Series, keep: set[Any], aseg: list[Any]
 ) -> list[bool]:
     """Which arrowheads belong to a visible saccade class.
 
@@ -8740,7 +8777,7 @@ def _comparison_heatmap_shapes(
     colorscale: str,
     heatmap: WordHeatmap,
     settings: FigureSettings,
-) -> list[dict]:
+) -> list[dict[str, Any]]:
     """Tint each word box by one reading's ``values`` on the comparison's
     shared colour range (`_tint_rects`)."""
     if words.empty or not values or "word_id" not in words.columns:
@@ -8769,7 +8806,7 @@ def _comparison_heatmap_colorbar_trace(
     z_max: float,
     title: str,
     heatmap_norm: str,
-    colorbar_style: dict,
+    colorbar_style: dict[str, Any],
 ) -> go.Scatter:
     return go.Scatter(
         x=[None],
@@ -9165,7 +9202,7 @@ def _split_comparison(cmp: _Comparison, settings: FigureSettings) -> go.Figure:
         )
     fig.update_annotations(name=_PANEL_NAME)
 
-    all_shapes: list = []
+    all_shapes: list[Any] = []
     for idx, track in enumerate(tracks):
         cell = _Cell(idx + 1, 1) if is_stacked else _Cell(1, idx + 1)
         suffix = "" if idx == 0 else str(idx + 1)
@@ -9426,7 +9463,7 @@ def _extra_entry(values: Sequence[_Entry], idx: int) -> _Entry | None:
 
 def _add_overlay_heatmap(
     fig: go.Figure, cmp: _Comparison, settings: FigureSettings
-) -> list[dict]:
+) -> list[dict[str, Any]]:
     """The overlay's word heatmap: one set of boxes split into one vertical
     strip per reading, A's leftmost (halves for two). Adds its colour bars to
     ``fig`` and returns the boxes, for the layout's shapes."""
@@ -9436,7 +9473,7 @@ def _add_overlay_heatmap(
     reference_words = next(
         (track.words for track in tracks if not track.words.empty), pd.DataFrame()
     )
-    shapes: list[dict] = []
+    shapes: list[dict[str, Any]] = []
     for part, (track, values) in enumerate(zip(tracks, heatmap.values)):
         shapes.extend(
             _strip_rect(rect, part, len(tracks))
@@ -9563,7 +9600,7 @@ def _render_comparison_figure(cmp: _Comparison, settings: FigureSettings) -> go.
 
 
 def make_metric_convergence_figure(
-    series: dict,
+    series: dict[str, Any],
     *,
     x_title: str,
     y_title: str,
@@ -10097,7 +10134,7 @@ def make_comparison_figure(
         "y",
     ):
 
-        def page(reading: tuple) -> tuple:
+        def page(reading: tuple[Any, ...]) -> tuple[Any, ...]:
             return _reading_rows(words, reading), _reading_rows(fixations, reading)
 
         if resolved.layout in {"side_by_side", "stacked"}:

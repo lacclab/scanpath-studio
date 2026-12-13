@@ -626,8 +626,8 @@ def _range_slider(
     help: str | None = None,
     disabled: bool = False,
     on_change=None,
-    number_bounds: tuple | None = None,
-    value: tuple | None = None,
+    number_bounds: tuple[Any, ...] | None = None,
+    value: tuple[Any, ...] | None = None,
     owner: tuple[object, ...] | None = None,
 ) -> None:
     """A two-handle range slider plus min/max number boxes, all on one line.
@@ -653,7 +653,7 @@ def _range_slider(
     lo_key, hi_key = f"{key}__num_lo", f"{key}__num_hi"
     editor = ModelMenu(key, owner=owner, paired=True) if value is None else None
     slider_change = on_change
-    defaults: dict = {key: {}, lo_key: {}, hi_key: {}}
+    defaults: dict[str, Any] = {key: {}, lo_key: {}, hi_key: {}}
     if value is not None:
         # Each box a shadow of its own endpoint, so a drag moves it to a fresh
         # key showing the new one.
@@ -1237,7 +1237,7 @@ def _render_fixation_cleaning(
             )
 
 
-def _collect_fixation_flags(prefix: str = "global") -> dict:
+def _collect_fixation_flags(prefix: str = "global") -> dict[str, Any]:
     """Build the ``fixation_flags`` dict the figure builder consumes from the
     ``global_fixclass_*`` session keys. One entry per category; ``oob`` and
     ``blink`` have no threshold.
@@ -1359,7 +1359,7 @@ _DESIGN_ROW_W = (0.62, 0.19, 0.19)
 _DESIGN_SELECTION_PREFIX = "design:"
 
 
-def design_presets() -> dict[str, dict]:
+def design_presets() -> dict[str, dict[str, Any]]:
     """The user's saved designs, newest last. Always a dict."""
     stored = st.session_state.get(DESIGN_PRESETS_KEY)
     return stored if isinstance(stored, dict) else {}
@@ -1467,7 +1467,7 @@ def _import_designs() -> None:
     st.session_state[_DESIGN_IMPORT_NOTE_KEY] = note
 
 
-def _render_design_file_row(host, saved: dict[str, dict]) -> None:
+def _render_design_file_row(host, saved: dict[str, dict[str, Any]]) -> None:
     """*Export* / *Import* under the design list."""
     note = st.session_state.pop(_DESIGN_IMPORT_NOTE_KEY, None)
     if note and note.startswith("error:"):
@@ -1568,7 +1568,7 @@ def _apply_view_preset(
     ss.update(kept)
 
 
-def _apply_view_preset_state(ss, name: str, saved: dict) -> None:
+def _apply_view_preset_state(ss, name: str, saved: dict[str, Any]) -> None:
     """The body of `_apply_view_preset`: write the chosen design's state."""
     ss.pop(_QUICK_VIEW_DRIFTED_FROM, None)
     forget_set_aside_values(ss)
@@ -1998,7 +1998,7 @@ def _is_view_mode_key(key: object) -> bool:
     return str(key) in _VIEW_MODE_KEYS
 
 
-def _design_drifted(applied: dict, current: dict) -> bool:
+def _design_drifted(applied: dict[str, Any], current: dict[str, Any]) -> bool:
     """Whether the plot settings moved off the design that was applied.
 
     Every design key counts — a named view resets *all* of them to the widget
@@ -2018,7 +2018,7 @@ def _design_drifted(applied: dict, current: dict) -> bool:
     return False
 
 
-def _drift_to_custom(selected: str, applied: dict) -> str:
+def _drift_to_custom(selected: str, applied: dict[str, Any]) -> str:
     """Drop the highlight to Custom, remembering the design it left."""
     ss = st.session_state
     ss[_QUICK_VIEW_SELECTION_KEY] = _CUSTOM_VIEW
@@ -2066,7 +2066,7 @@ def forget_design_selection(state) -> None:
         state.pop(key, None)
 
 
-def _initial_plot_design(current: dict) -> str:
+def _initial_plot_design(current: dict[str, Any]) -> str:
     """Recognize the same stock figure on first visit, Share link or file restore."""
     ss = st.session_state
     palette = _active_palette()
@@ -2454,7 +2454,9 @@ def _palette_tile_label(name: str) -> str:
     }.get(name, name)
 
 
-def _render_view_controls(host, *, has_time: bool, slots: dict | None) -> None:
+def _render_view_controls(
+    host, *, has_time: bool, slots: dict[str, Any] | None
+) -> None:
     """Render the shared views, playback switch and palette at the top of the rail."""
     design = _active_quick_view()
     st.session_state["_custom_plot_in_use"] = (
@@ -2553,7 +2555,7 @@ _PALETTE_STYLE_KEYS = tuple(
 )
 
 
-def _palette_style() -> tuple:
+def _palette_style() -> tuple[Any, ...]:
     """All settings the palette picker would replace, including custom colours."""
     return tuple(
         _palette_match_key(st.session_state.get(key)) for key in _PALETTE_STYLE_KEYS
@@ -2596,7 +2598,7 @@ def _on_palette_change(name: str | None = None) -> None:
 BOX_FORMAT_EDGES = "Edges"
 BOX_FORMAT_ORIGIN = "Origin + size"
 _WORD_BOX = ALTERNATIVES[TableKind.WORDS]
-_BOX_SUBFIELDS: dict[str, list[tuple]] = {
+_BOX_SUBFIELDS: dict[str, list[tuple[Any, ...]]] = {
     fmt: [(key, FIELD[TableKind.WORDS, key].label) for key in _WORD_BOX.groups[group]]
     for fmt, group in ((BOX_FORMAT_EDGES, "edges"), (BOX_FORMAT_ORIGIN, "origin"))
 }
@@ -2627,7 +2629,7 @@ _MEASURE_MAPPING_KEYS = keys_placed(Place.MEASURE)
 _HIDDEN_MAPPING_KEYS = keys_placed(Place.RESOLVED)
 
 
-def _form_spec(table: TableKind, key: str) -> dict:
+def _form_spec(table: TableKind, key: str) -> dict[str, Any]:
     """One row of the mapping form, as `column_mapping_ui` reads it."""
     if key == BOX_ROW:
         return {
@@ -2647,24 +2649,24 @@ def _form_spec(table: TableKind, key: str) -> dict:
     return {**spec, "multi": True} if entry.multi else spec
 
 
-WORD_FIELD_SPECS: list[dict] = [
+WORD_FIELD_SPECS: list[dict[str, Any]] = [
     _form_spec(TableKind.WORDS, key) for key in FORM_ORDER[TableKind.WORDS]
 ]
-FIX_FIELD_SPECS: list[dict] = [
+FIX_FIELD_SPECS: list[dict[str, Any]] = [
     _form_spec(TableKind.FIXATIONS, key) for key in FORM_ORDER[TableKind.FIXATIONS]
 ]
-RAW_GAZE_FIELD_SPECS: list[dict] = [
+RAW_GAZE_FIELD_SPECS: list[dict[str, Any]] = [
     _form_spec(TableKind.RAW_GAZE, key) for key in FORM_ORDER[TableKind.RAW_GAZE]
 ]
 
 
 def _assemble_mapping(
-    field_specs: list[dict],
+    field_specs: list[dict[str, Any]],
     proposed: dict[str, str | None],
     only_keys: list[str] | None,
     *,
     pick: Callable[..., str | None],
-    pick_box_format: Callable[[dict], str],
+    pick_box_format: Callable[[dict[str, Any]], str],
     pick_multi: Callable[..., list[str]],
     pick_unit: Callable[[str], str | None],
 ) -> dict[str, str | None]:
@@ -2822,7 +2824,7 @@ def _mapped_columns_key(state_key_prefix: str) -> str:
     return f"_mapped_columns_{state_key_prefix}"
 
 
-def upload_file_ids(prefix: str) -> tuple:
+def upload_file_ids(prefix: str) -> tuple[Any, ...]:
     """The current upload, including a replacement sent with a picker edit."""
     files = st.session_state.get(f"{prefix}_upload") or ()
     uploads = files if isinstance(files, (list, tuple)) else (files,)
@@ -2854,7 +2856,9 @@ def claim_mapping(state_key_prefix: str, dataset: object) -> None:
     st.session_state[_mapped_columns_key(state_key_prefix)] = (dataset, None)
 
 
-def _mapping_state_keys(state_key_prefix: str, field_specs: list[dict]) -> list[str]:
+def _mapping_state_keys(
+    state_key_prefix: str, field_specs: list[dict[str, Any]]
+) -> list[str]:
     """Every session key the mapping widgets for ``field_specs`` write."""
     keys: list[str] = []
     for spec in field_specs:
@@ -2871,7 +2875,7 @@ def _mapping_state_keys(state_key_prefix: str, field_specs: list[dict]) -> list[
 def forget_mapping_for_other_table(
     df: pd.DataFrame,
     state_key_prefix: str,
-    field_specs: list[dict],
+    field_specs: list[dict[str, Any]],
     *,
     dataset: object = None,
 ) -> None:
@@ -2959,7 +2963,7 @@ def forget_mapping_for_other_table(
         st.session_state.get(TOUCHED_FIELDS_KEY, set()).discard(key)
 
 
-def _mapping_options(df: pd.DataFrame, state_key_prefix: str) -> list:
+def _mapping_options(df: pd.DataFrame, state_key_prefix: str) -> list[Any]:
     """The columns a mapping field may name.
 
     The file's full header, not `df.columns`: the planned read narrows `df` to
@@ -3002,7 +3006,7 @@ def _seed_unit_key(state_key: str, default: object) -> None:
     _seed_select_key(state_key, default, list(_UNIT_OPTIONS))
 
 
-def _seed_select_key(state_key: str, default, options: list) -> None:
+def _seed_select_key(state_key: str, default, options: list[Any]) -> None:
     """Settle one single-column field's key before it is read.
 
     Absent key -> seed from auto-detection. Present but holding something this
@@ -3019,7 +3023,7 @@ def _seed_select_key(state_key: str, default, options: list) -> None:
         st.session_state[state_key] = default if default in options else None
 
 
-def _seed_box_format_key(fmt_key: str, proposed: dict) -> None:
+def _seed_box_format_key(fmt_key: str, proposed: dict[str, Any]) -> None:
     """Seed the word box's format via session state (no `index=`), so it
     survives reruns and never fights a default arg.
 
@@ -3056,7 +3060,7 @@ def _seed_multi_key(state_key: str, default, df: pd.DataFrame) -> list[str]:
 def column_mapping_from_state(
     df: pd.DataFrame,
     state_key_prefix: str,
-    field_specs: list[dict],
+    field_specs: list[dict[str, Any]],
     proposed: dict[str, str | None],
     *,
     dataset: object = None,
@@ -3078,12 +3082,12 @@ def column_mapping_from_state(
         chosen = st.session_state[state_key]
         return None if chosen in (None, NONE_OPTION) else chosen
 
-    def _pick_box_format(_spec: dict) -> str:
+    def _pick_box_format(_spec: dict[str, Any]) -> str:
         fmt_key = f"{state_key_prefix}_box_format"
         _seed_box_format_key(fmt_key, proposed)
         return st.session_state[fmt_key]
 
-    def _pick_multi(spec: dict, default, _label: str) -> list[str]:
+    def _pick_multi(spec: dict[str, Any], default, _label: str) -> list[str]:
         state_key = f"{state_key_prefix}_{spec['key']}"
         _seed_multi_key(state_key, default, df)
         return list(st.session_state[state_key])
@@ -3106,7 +3110,9 @@ def column_mapping_from_state(
 
 
 def column_mapping_in_state(
-    state_key_prefix: str, field_specs: list[dict], proposed: dict[str, str | None]
+    state_key_prefix: str,
+    field_specs: list[dict[str, Any]],
+    proposed: dict[str, str | None],
 ) -> dict[str, str | None]:
     """The mapping :func:`column_mapping_ui` returns for the keys as they
     stand, read before the panels draw: a field not drawn yet holds
@@ -3118,11 +3124,11 @@ def column_mapping_in_state(
         chosen = session.get(f"{state_key_prefix}_{field_key}", proposed.get(field_key))
         return None if chosen in (None, NONE_OPTION, "") else chosen
 
-    def _pick_box_format(_spec: dict) -> str:
+    def _pick_box_format(_spec: dict[str, Any]) -> str:
         chosen = session.get(f"{state_key_prefix}_box_format")
         return chosen if chosen in _BOX_SUBFIELDS else _default_box_format(proposed)
 
-    def _pick_multi(spec: dict, default, _label: str) -> list[str]:
+    def _pick_multi(spec: dict[str, Any], default, _label: str) -> list[str]:
         chosen = session.get(f"{state_key_prefix}_{spec['key']}", default)
         parts = chosen if isinstance(chosen, (list, tuple)) else [chosen]
         return [c for c in parts if c not in (None, NONE_OPTION, "")]
@@ -3148,7 +3154,7 @@ def column_mapping_ui(
     df: pd.DataFrame,
     table_label: str,
     state_key_prefix: str,
-    field_specs: list[dict],
+    field_specs: list[dict[str, Any]],
     proposed: dict[str, str | None],
     expand_on_problem: bool = True,
     problems: list[str] | None = None,
@@ -3160,7 +3166,7 @@ def column_mapping_ui(
     columns_per_row: int = 1,
     stack_labels: bool | None = None,
     dataset: object = None,
-    option_labels: dict | None = None,
+    option_labels: dict[str, Any] | None = None,
     box_format_lock: str | None = None,
 ) -> dict[str, str | None]:
     """Render a column-mapping expander letting users override the inferred mapping.
@@ -3249,14 +3255,14 @@ def column_mapping_ui(
     #: Grid cursor for `columns_per_row > 1`: the current row's columns and how
     #: many of them are used. Reset whenever the host changes, so the Advanced
     #: group never continues a row started by the main one.
-    grid: dict = {"cols": [], "used": 0, "host": None}
+    grid: dict[str, Any] = {"cols": [], "used": 0, "host": None}
 
     #: The word box's own row. Reserved by `_render_box_format` and
     #: drained by the four sub-field picks that follow it — a separate cursor
     #: from `grid`, because the box is *one* top-level spec that expands into
     #: four, so it cannot borrow the group's `columns_per_row` without pulling
     #: the format radio into a cell meant for a select.
-    box_grid: dict = {"cells": [], "used": 0}
+    box_grid: dict[str, Any] = {"cells": [], "used": 0}
 
     def _grid_cell(host):
         """The next free cell in a `columns_per_row`-wide grid."""
@@ -3518,7 +3524,7 @@ def column_mapping_ui(
                 "numbered in blocks. Leave empty otherwise."
             )
 
-        def _render_box_format(spec: dict) -> str:
+        def _render_box_format(spec: dict[str, Any]) -> str:
             """The box's heading, its format radio, and the row its four
             sub-fields will render into.
 
@@ -3577,7 +3583,7 @@ def column_mapping_ui(
                 return BOX_FORMAT_ORIGIN
             return chosen
 
-        def _render_multi(spec: dict, default, label: str) -> list[str]:
+        def _render_multi(spec: dict[str, Any], default, label: str) -> list[str]:
             state_key = f"{state_key_prefix}_{spec['key']}"
             proposed_default = _seed_multi_key(state_key, default, df)
             field_col, note_col = _row(spec["key"], label, spec.get("help"))
@@ -3637,8 +3643,8 @@ def multi_field_flag(
     *,
     state_key: str,
     cell_key: str,
-    chosen: list,
-    default: list,
+    chosen: list[Any],
+    default: list[Any],
     required: bool,
     detected_label: str = "auto-detected",
     preview: str = "",
@@ -3763,7 +3769,7 @@ def _render_field_flag(
         host.markdown("".join(spans), unsafe_allow_html=True)
 
 
-def mark_cells(cells_by_state: dict) -> None:
+def mark_cells(cells_by_state: dict[str, Any]) -> None:
     """Paint mapping cells built outside `column_mapping_ui` —
     ``{state: [cell_key, …]}``, the same states and `<style>` block."""
     _emit_field_tints(
@@ -3954,7 +3960,7 @@ def selected_hover_text(
 
 
 @st.cache_data(show_spinner=False, max_entries=32)
-def _axis_clock_available(_fixations: pd.DataFrame, cache_key: tuple) -> bool:
+def _axis_clock_available(_fixations: pd.DataFrame, cache_key: tuple[Any, ...]) -> bool:
     return charts.has_clock(_fixations)
 
 
@@ -4023,7 +4029,7 @@ def forget_set_aside_values(session=None) -> None:
 
 
 def _hold_unavailable(
-    state_key: str, options: list, held: dict, *, multi: bool = False
+    state_key: str, options: list[Any], held: dict[str, Any], *, multi: bool = False
 ) -> None:
     """`_drop_stale` (or `_drop_stale_multi`) for one of the rail's column
     choices: bring back a value held earlier that ``options`` offer again, then
@@ -4035,7 +4041,7 @@ def _hold_unavailable(
         held[state_key] = before
 
 
-def _set_aside(held: dict) -> None:
+def _set_aside(held: dict[str, Any]) -> None:
     """Hold what `_hold_unavailable` dropped, each with the fallback seeding has
     put in its place by now — the value a later choice is told apart from."""
     if not held:
@@ -4046,7 +4052,7 @@ def _set_aside(held: dict) -> None:
         aside[state_key] = {"held": value, "fallback": deepcopy(ss.get(state_key))}
 
 
-def _bring_back(state_key: str, options: list, *, multi: bool) -> None:
+def _bring_back(state_key: str, options: list[Any], *, multi: bool) -> None:
     """Restore a held value once ``options`` offer it again, while the control
     still shows its fallback; anything else there is a newer choice, and the
     held value is forgotten."""
@@ -4072,7 +4078,7 @@ def _bring_back(state_key: str, options: list, *, multi: bool) -> None:
         aside.pop(state_key, None)
 
 
-def _drop_stale(state_key: str, options: list) -> None:
+def _drop_stale(state_key: str, options: list[Any]) -> None:
     """Clear a persisted selectbox value that isn't valid for the current
     ``options`` (e.g. after switching datasets, or restoring a config built on
     different data) so ``st.selectbox`` falls back to its ``index=`` default
@@ -4081,7 +4087,7 @@ def _drop_stale(state_key: str, options: list) -> None:
         del st.session_state[state_key]
 
 
-def _drop_stale_multi(state_key: str, options: list) -> None:
+def _drop_stale_multi(state_key: str, options: list[Any]) -> None:
     """Keep only still-valid values in a persisted multiselect list."""
     value = st.session_state.get(state_key)
     if isinstance(value, (list, tuple)):
@@ -4093,7 +4099,7 @@ def _drop_stale_multi(state_key: str, options: list) -> None:
         st.session_state.pop(state_key, None)
 
 
-def _explicit_pair(val) -> tuple | None:
+def _explicit_pair(val) -> tuple[Any, ...] | None:
     """A stored ``(min, max)`` as an ordered pair of finite floats, or ``None``
     for a malformed/missing value — WITHOUT touching session_state.
 
@@ -4532,7 +4538,7 @@ def shown_compare_scanpaths() -> tuple[tuple[int, str], ...]:
     return _COMPARE_SCANPATHS[: 2 + max(0, min(extra, len(_COMPARE_SCANPATHS) - 2))]
 
 
-def render_pattern_help(host, fields: dict) -> None:
+def render_pattern_help(host, fields: dict[str, Any]) -> None:
     """The one place the ``{field}`` vocabulary is spelled out.
 
     Three surfaces speak this little language — the figure title/caption, the
@@ -4592,14 +4598,16 @@ def _trial_rows(
 
 
 @st.cache_data(show_spinner=False, max_entries=8)
-def _c_trial_rows(_frame: pd.DataFrame, fingerprint, ids: tuple) -> pd.DataFrame:
+def _c_trial_rows(
+    _frame: pd.DataFrame, fingerprint, ids: tuple[Any, ...]
+) -> pd.DataFrame:
     mask = pd.Series(True, index=_frame.index)
     for column, value in ids:
         mask &= _frame[column].astype(str) == value
     return _frame[mask]
 
 
-def _selected_metadata_rows(trial_fixations: pd.DataFrame | None) -> dict:
+def _selected_metadata_rows(trial_fixations: pd.DataFrame | None) -> dict[str, Any]:
     """The attached metadata tables' rows for the trial ``trial_fixations`` is
     — enough to name every field, whichever trial it is."""
     from . import metadata as md
@@ -4635,7 +4643,7 @@ def render_pattern_input(
     host,
     label: str,
     key: str,
-    fields: dict,
+    fields: dict[str, Any],
     *,
     help: str | None = None,
     placeholder: str | None = None,
@@ -4737,7 +4745,7 @@ def _pin(key: str, default) -> None:
         pass
 
 
-def compare_style_defaults() -> dict:
+def compare_style_defaults() -> dict[str, Any]:
     """Every per-scanpath comparison styling key → the value a session seeds.
 
     One table for the seeding below and for the share link, which leaves a
@@ -4749,7 +4757,7 @@ def compare_style_defaults() -> dict:
     ``cmp{idx}_raw_gaze_color``, its absence being "the scanpath's own colour",
     and ``cmp{idx}_heatmap_colorscale``, "the figure's colour scale".
     """
-    defaults: dict = {}
+    defaults: dict[str, Any] = {}
     for idx, _ in _COMPARE_SCANPATHS:
         defaults.update(
             {
@@ -5466,7 +5474,7 @@ def _compare_raw_gaze_color_row(idx: int, *, disabled: bool) -> None:
     )
 
 
-def _collect_compare_styles() -> tuple[dict, dict]:
+def _collect_compare_styles() -> tuple[dict[str, Any], dict[str, Any]]:
     """Build the ``(style_a, style_b)`` dicts the comparison figure consumes from
     the ``cmp{idx}_*`` session keys (rendered under each layer's popover)."""
     style_a, style_b = _compare_style(0), _compare_style(1)
@@ -5530,7 +5538,7 @@ def _remove_empty_saccade_filter(key: str) -> None:
         st.session_state[key] = [cls for cls in selected if cls != NO_SACCADE_TYPES]
 
 
-def _saccade_picker(key: str) -> dict:
+def _saccade_picker(key: str) -> dict[str, Any]:
     """A saved figure can hide every type on one side of a comparison."""
     if NO_SACCADE_TYPES in (st.session_state.get(key) or ()):
         return dict(
@@ -5553,7 +5561,7 @@ def _ordered_saccade_classes(key: str) -> list[str]:
     return [cls_name for cls_name in SACCADE_CLASS_ORDER if cls_name in chosen]
 
 
-def compare_b_filters() -> dict:
+def compare_b_filters() -> dict[str, Any]:
     """Scanpath B's filters, as the comparison builders read them off its style
     — ``plots.COMPARE_FILTER_STYLE_KEYS``."""
     return compare_filters(1)
@@ -5693,7 +5701,7 @@ def _fix_range_bounds(fixations: pd.DataFrame | None) -> tuple[int, int]:
     return (int(order.min()), int(order.max()))
 
 
-def _fix_range_trial_key(fixations: pd.DataFrame | None) -> tuple | None:
+def _fix_range_trial_key(fixations: pd.DataFrame | None) -> tuple[Any, ...] | None:
     """Identity of the trial the window slider is sizing, or ``None`` if unclear.
 
     Used only to notice a *trial change*; a frame that isn't a single trial (or
@@ -5911,7 +5919,7 @@ def _seed_viz_state(
     _seed_compare_styles()
 
     # Column choices the current data lacks, set aside at the end of seeding.
-    held: dict = {}
+    held: dict[str, Any] = {}
     color_fields = color_field_options(trial_fixations)
     _hold_unavailable("global_color_by", color_fields, held)
     # One flat colour by default — see `color_field_options`.
@@ -6082,7 +6090,7 @@ _LEGEND_ROW_HELP = {
 }
 
 
-def _collect_legend_layout(ss) -> dict | None:
+def _collect_legend_layout(ss) -> dict[str, Any] | None:
     """The legend placements set under 📐 Figure → Legends.
 
     Only the legends moved off *Auto* are listed; ``None`` when none is, which
@@ -6238,7 +6246,7 @@ def render_plot_background(host) -> None:
     background_swatch(swatch, label="Background color")
 
 
-def _title_settings_state() -> dict:
+def _title_settings_state() -> dict[str, Any]:
     """What the title / caption fields read of the settings: the layer
     switches and colour choices `{settings}` names, and the fixation window
     `{n_fixations}` counts within — straight from session state, gated as
@@ -6268,7 +6276,7 @@ def _collect_viz_settings(
     words: pd.DataFrame | None,
     *,
     highlight_options: list[str] | None = None,
-) -> dict:
+) -> dict[str, Any]:
     """Build the viz-settings dict from session_state (pure — renders nothing).
 
     The single source of truth for the dict the figure builders consume, so the
@@ -6597,7 +6605,7 @@ def viz_settings_from_state(
     trial_fixations: pd.DataFrame,
     words: pd.DataFrame | None = None,
     raw_gaze: pd.DataFrame | None = None,
-) -> dict:
+) -> dict[str, Any]:
     """Resolve the viz-settings dict from session_state WITHOUT rendering widgets.
 
     Used by the views that consume the settings but don't host the controls — the
@@ -6618,7 +6626,7 @@ def corpus_style_controls(
     raw_gaze: pd.DataFrame | None = None,
     host=None,
     canvas_renderer=None,
-) -> dict:
+) -> dict[str, Any]:
     """Focused, shared-key styling controls for Corpus Analysis.
 
     Corpus figures intentionally expose only the palette channels they consume;
@@ -7305,17 +7313,17 @@ def render_plot_controls(
     timed_gaze_available: bool | None = None,
     has_stimulus_image: bool = False,
     trial_samples: pd.DataFrame | None = None,
-    compare_meta: dict | None = None,
+    compare_meta: dict[str, Any] | None = None,
     raw_gaze: pd.DataFrame | None = None,
     words: pd.DataFrame | None = None,
     fix_range_fixations: pd.DataFrame | None = None,
     canvas_renderer=None,
-    slots: dict | None = None,
+    slots: dict[str, Any] | None = None,
     has_fixations: bool = True,
     has_words: bool = True,
     title_fields=None,
     mode: Mode | None = None,
-) -> dict:
+) -> dict[str, Any]:
     """Render the visualization controls and return the resolved settings dict.
 
     Full adds three editing tabs after the view and palette controls. Layers
@@ -9373,7 +9381,7 @@ def _trials_missing_column(_df: pd.DataFrame, column: str, cache_key) -> int:
 
 
 @st.cache_data(show_spinner=False)
-def _column_present_bools(_df: pd.DataFrame, column: str, cache_key) -> frozenset:
+def _column_present_bools(_df: pd.DataFrame, column: str, cache_key) -> frozenset[Any]:
     if column not in _df.columns:
         return frozenset()
     # Callers pass only bool-dtype columns today (a string "True"/"False"
@@ -9383,7 +9391,7 @@ def _column_present_bools(_df: pd.DataFrame, column: str, cache_key) -> frozense
     return frozenset(bool(v) for v in flags.unique())
 
 
-def _filter_owner(prefix: str) -> tuple:
+def _filter_owner(prefix: str) -> tuple[Any, ...]:
     state = st.session_state
     return state.get("_filters_for"), state.get(
         COMPARE_SOURCE_STATE_KEY
@@ -9434,7 +9442,7 @@ def _bool_metadata_filter(
 
 def _bool_filter_narrowing(
     col: str, df: pd.DataFrame, true_label: str, false_label: str, key: str
-) -> set | None:
+) -> set[Any] | None:
     """The set of raw bool values to keep for a boolean metadata column, read
     from its widget key — or None when absent / fewer than two classes / the user
     kept everything (no narrowing). The read-side twin of ``_bool_metadata_filter``."""
@@ -9486,7 +9494,7 @@ _DEFAULT_FILTER_FIELDS = [
 #: clear-sweep uses this to know which keys are *not* its own — without it,
 #: "Clear all filters" on A would wipe B too, since ``"filter_"`` is a prefix of
 #: ``"cmpfilter_"``. Register a new instance here, not just at its call site.
-FILTER_PREFIXES: tuple = ("", "cmp")
+FILTER_PREFIXES: tuple[Any, ...] = ("", "cmp")
 
 
 def read_trial_filters(
@@ -9544,7 +9552,7 @@ def clear_trial_filters(prefix: str = "") -> None:
 FILTER_POPOVER_KEY = "iconpop_filter_trials"
 
 
-def _own_filter_keys(prefix: str) -> list:
+def _own_filter_keys(prefix: str) -> list[Any]:
     """Filter widget keys belonging to ``prefix`` and to no *longer* prefix.
 
     A prefix-blind sweep would be wrong with two filter sets: ``"filter_"`` is
@@ -9633,7 +9641,7 @@ def reset_viz_settings() -> None:
 
 
 def clear_trial_filter(
-    *keys: str, prefix: str = "", frames: tuple | None = None
+    *keys: str, prefix: str = "", frames: tuple[Any, ...] | None = None
 ) -> None:
     """Reset *one* trial filter — the same mechanism as the reset-all.
 
@@ -9705,7 +9713,7 @@ def _is_number(value) -> bool:
 
 def describe_filter_keys(
     keys, values, label_for: Callable[[str], str], prefix: str = ""
-) -> list[dict]:
+) -> list[dict[str, Any]]:
     """One ``{"field", "values" | "range"}`` entry per filter that narrows.
 
     Pure: ``values`` maps a key to its widget value and ``label_for`` titles it.
@@ -9721,7 +9729,7 @@ def describe_filter_keys(
     field has no range to slide, so its entry is only ``"unknown":
     "excluded"``: that choice is the whole filter.
     """
-    items: list[dict] = []
+    items: list[dict[str, Any]] = []
     for key in keys:
         value = values.get(key)
         bare = key[len(prefix) :] if prefix and key.startswith(prefix) else key
@@ -9753,7 +9761,7 @@ def describe_filter_keys(
 
 def active_filter_items(
     words: pd.DataFrame, fixations: pd.DataFrame, *, prefix: str = ""
-) -> list[dict]:
+) -> list[dict[str, Any]]:
     """What is narrowing the pool this run, one entry per filter.
 
     Read from the filters ``app.main`` filtered with (``read_trial_filters``),
@@ -9789,7 +9797,7 @@ def active_filter_items(
     return describe_filter_keys(keys, values, label_for, prefix)
 
 
-def format_filter_item(item: dict, *, max_values: int = 3) -> str:
+def format_filter_item(item: dict[str, Any], *, max_values: int = 3) -> str:
     """``Participant: p1, p2`` / ``Trial index: 3–10`` / ``Favorites only``.
 
     A filter that leaves out the records with no value says so:
@@ -9874,13 +9882,13 @@ _CHIP_DEFAULT_SUMMARY = (
 )
 
 
-def _trial_level_columns(words: pd.DataFrame, fixations: pd.DataFrame) -> set:
+def _trial_level_columns(words: pd.DataFrame, fixations: pd.DataFrame) -> set[Any]:
     """Columns that are constant within a trial (so a single chip value is
     meaningful), sampled from the first trial only — cheap, and trial-level-ness
     is essentially a property of the dataset, not the specific trial. A column
     counts as trial-level when it has ≤1 distinct value within that sample trial.
     """
-    level: set = set()
+    level: set[Any] = set()
     src = fixations if (fixations is not None and not fixations.empty) else words
     if (
         src is None
@@ -9910,7 +9918,7 @@ def _trial_level_columns(words: pd.DataFrame, fixations: pd.DataFrame) -> set:
     return level
 
 
-def _chip_field_options(words, fixations, trial_level: set) -> list[str]:
+def _chip_field_options(words, fixations, trial_level: set[Any]) -> list[str]:
     """Pickable chip fields: participant + a text id + the data's *trial-level*
     columns + the computed summary fields. Non-trial-level columns (per-word /
     per-fixation) are intentionally excluded — a single chip value for them would
@@ -10160,7 +10168,7 @@ def render_trial_chip_picker(
 
 
 def _seed_filter_widget(
-    key: str, options: list, default: list, *, prefix: str = ""
+    key: str, options: list[Any], default: list[Any], *, prefix: str = ""
 ) -> None:
     """Restore a filter selection, keeping values available in the current dataset."""
     state = st.session_state
@@ -10190,7 +10198,7 @@ def _seed_range_widget(col: str, lo, hi, *, prefix: str = "") -> None:
     cast = int if isinstance(lo, int) and isinstance(hi, int) else float
     key = _range_filter_key(col, prefix)
 
-    def _clamped(pair) -> tuple:
+    def _clamped(pair) -> tuple[Any, ...]:
         return (
             cast(min(max(pair[0], lo), hi)),
             cast(min(max(pair[1], lo), hi)),
@@ -10209,7 +10217,7 @@ def _seed_range_widget(col: str, lo, hi, *, prefix: str = "") -> None:
         st.session_state[key] = (lo, hi)
 
 
-def _filter_fields_for(words: pd.DataFrame, fixations: pd.DataFrame) -> list:
+def _filter_fields_for(words: pd.DataFrame, fixations: pd.DataFrame) -> list[Any]:
     """Trial-level condition columns to offer as filters (wizard-chosen for an
     upload, else the built-in defaults present in the data)."""
     filter_fields = st.session_state.get("wizard_filter_fields")
@@ -10222,7 +10230,9 @@ def _filter_fields_for(words: pd.DataFrame, fixations: pd.DataFrame) -> list:
     return filter_fields
 
 
-def cached_trial_level_columns(words: pd.DataFrame, fixations: pd.DataFrame) -> set:
+def cached_trial_level_columns(
+    words: pd.DataFrame, fixations: pd.DataFrame
+) -> set[Any]:
     """``_trial_level_columns`` memoized per column-signature for this session.
 
     Trial-level-ness is a property of the dataset's shape, so the signature is
@@ -10331,7 +10341,7 @@ def _render_fixed_value(host, label: str, value: float, noun: str) -> None:
 
 def _numeric_filter_fields(
     words: pd.DataFrame, fixations: pd.DataFrame
-) -> dict[str, tuple]:
+) -> dict[str, tuple[Any, ...]]:
     """Which of the offered filter fields render as a *range*, and over what.
 
     Maps column → ``(frame, lo, hi)``. The set of columns the panel offers does
@@ -10346,7 +10356,7 @@ def _numeric_filter_fields(
     distinct finite values**: fewer, and there is no range to pick.
     """
     trial_level = cached_trial_level_columns(words, fixations)
-    fields: dict[str, tuple] = {}
+    fields: dict[str, tuple[Any, ...]] = {}
     for col in _filter_fields_for(words, fixations):
         if col not in trial_level:
             continue
@@ -10381,7 +10391,7 @@ def metadata_filter_key(name: str, prefix: str = "", grain: str = "participant")
     return f"{prefix}{_METADATA_FILTER_STEM[grain]}{name}"
 
 
-def metadata_fields(grain: str, prefix: str = "") -> tuple:
+def metadata_fields(grain: str, prefix: str = "") -> tuple[Any, ...]:
     """The fields of the ``grain`` table the filters under ``prefix`` read, or
     ``()`` when there is none: scanpath B's (``cmp``) can come from another
     dataset."""
@@ -10392,7 +10402,7 @@ def metadata_fields(grain: str, prefix: str = "") -> tuple:
 
 
 def _render_metadata_range(
-    host, field, key: str, summary: tuple, *, prefix: str, on_change
+    host, field, key: str, summary: tuple[Any, ...], *, prefix: str, on_change
 ) -> None:
     """One numeric metadata field's filter, at any of the three grains.
 
@@ -10455,7 +10465,7 @@ def _metadata_range_narrowing(attached, field, key: str, prefix: str):
 
 
 def _render_metadata_filters(
-    host, grain: str, frames: tuple | None = None, *, prefix: str, on_change
+    host, grain: str, frames: tuple[Any, ...] | None = None, *, prefix: str, on_change
 ) -> None:
     """One control per registered field of ``grain``'s table.
 
@@ -10480,7 +10490,7 @@ def _render_metadata_filters(
     keys = pool_key = None
     if grain is md.Grain.TRIAL and frames is not None:
 
-        def keys() -> frozenset:
+        def keys() -> frozenset[Any]:
             return metadata_reading_keys(*frames)
 
         pool_key = tuple(frame_fingerprint(f) for f in frames)
@@ -10537,8 +10547,8 @@ def _metadata_narrowing(
     attached = md.active(grain, prefix)
     if attached is None or not attached.fields:
         return None, ()
-    selections: dict[str, list] = {}
-    ranges: dict[str, tuple] = {}
+    selections: dict[str, list[Any]] = {}
+    ranges: dict[str, tuple[Any, ...]] = {}
     keep_unknown: dict[str, bool] = {}
     widget_keys: list[str] = []
     for field in attached.fields:
@@ -10573,7 +10583,7 @@ def _metadata_narrowing(
     )
 
 
-def _recipe_id_columns(attached) -> dict:
+def _recipe_id_columns(attached) -> dict[str, Any]:
     """The id columns an analysis recipe names a metadata table's join by: one
     participant column; the trial or text table's mapping, and the trial
     table's reader column."""
@@ -10590,7 +10600,7 @@ def _recipe_id_columns(attached) -> dict:
 def _seed_range_bounds(key: str, low: float, high: float, *, prefix: str) -> None:
     """``_seed_range_widget`` for a key that is not derived from a column name."""
 
-    def _clamped(pair) -> tuple:
+    def _clamped(pair) -> tuple[Any, ...]:
         return (min(max(pair[0], low), high), min(max(pair[1], low), high))
 
     if key in st.session_state:
@@ -10622,7 +10632,7 @@ def metadata_readings(words, fixations, raw_gaze=None) -> pd.DataFrame:
     )
 
 
-def metadata_reading_keys(words, fixations, raw_gaze=None) -> frozenset:
+def metadata_reading_keys(words, fixations, raw_gaze=None) -> frozenset[Any]:
     """The ``(participant_id, trial_id)`` pairs of :func:`metadata_readings` —
     the pool a trial table's filters resolve against, on every rerun."""
     from . import metadata as md
@@ -10638,8 +10648,10 @@ def metadata_reading_keys(words, fixations, raw_gaze=None) -> frozenset:
 
 
 def _metadata_numeric_summary(
-    attached, keys: Callable[[], set] | None = None, pool_key: tuple | None = None
-) -> dict:
+    attached,
+    keys: Callable[[], set[Any]] | None = None,
+    pool_key: tuple[Any, ...] | None = None,
+) -> dict[str, Any]:
     """``{field: (extent, unknown count)}`` for an attached metadata table's
     numeric fields — what each range filter is drawn and narrowed from.
 
@@ -10665,7 +10677,9 @@ def _metadata_numeric_summary(
 
 
 @st.cache_data(show_spinner=False, max_entries=16)
-def _c_metadata_numeric_summary(_attached, table_key, _keys, pool_key) -> dict:
+def _c_metadata_numeric_summary(
+    _attached, table_key, _keys, pool_key
+) -> dict[str, Any]:
     from scanpath_studio import metadata as md
 
     loaded = _keys() if _keys is not None else None
@@ -11003,7 +11017,7 @@ def render_narrow_by(
 def trial_filter_labels(
     words: pd.DataFrame,
     fixations: pd.DataFrame,
-    numeric_fields: dict | None = None,
+    numeric_fields: dict[str, Any] | None = None,
     *,
     names: cn.ColumnNames | None = None,
 ) -> dict[str, str]:

@@ -503,7 +503,7 @@ def _add_schema_flags(group) -> None:
     )
 
 
-def _trial_parts_manifest(path: str | None) -> dict | None:
+def _trial_parts_manifest(path: str | None) -> dict[str, Any] | None:
     if path is None:
         return None
     try:
@@ -514,7 +514,7 @@ def _trial_parts_manifest(path: str | None) -> dict | None:
         ) from None
 
 
-def _parse_schema_arg(value: str | None, flag: str) -> dict | None:
+def _parse_schema_arg(value: str | None, flag: str) -> dict[str, Any] | None:
     """``--word-schema`` / ``--fix-schema`` → the mapping dict.
 
     Inline JSON when it starts with ``{``, a path to a ``.json`` file otherwise,
@@ -1860,7 +1860,7 @@ _STYLE_KEYS = (
 )
 
 
-def _parse_style_spec(specs: list[str] | None, flag: str) -> dict | None:
+def _parse_style_spec(specs: list[str] | None, flag: str) -> dict[str, Any] | None:
     """``["fix_color=#aa0000,opacity=0.5"]`` → ``compare_scanpaths``'s style dict.
 
     The inverse of `code_snippet._style_spec`. Colors are ``#RRGGBB`` only —
@@ -1870,7 +1870,7 @@ def _parse_style_spec(specs: list[str] | None, flag: str) -> dict | None:
     if not specs:
         return None
     dashes = tuple(SACCADE_DASH_OPTIONS.values())
-    style: dict = {}
+    style: dict[str, Any] = {}
     for spec in specs:
         for option in (part.strip() for part in spec.split(",") if part.strip()):
             name, sep, raw = option.partition("=")
@@ -2093,7 +2093,7 @@ def _extra_labels(args: argparse.Namespace) -> tuple[str | None, ...]:
     )
 
 
-def _compare_schemas(args) -> dict[str, dict]:
+def _compare_schemas(args) -> dict[str, dict[str, Any]]:
     """The second dataset's column mappings, keyed as the loaders take them
     (``word_schema`` / ``fix_schema`` / ``raw_gaze_schema``); only those given.
 
@@ -2203,7 +2203,7 @@ def _report_render_metadata(args, words, fixations, raw_gaze, column_names) -> N
     print(_listed(combos, column_names).to_string(index=False))
 
 
-def _listed(table: pd.DataFrame, column_names: dict) -> pd.DataFrame:
+def _listed(table: pd.DataFrame, column_names: dict[str, Any]) -> pd.DataFrame:
     """A trial or screen listing with its ids under the dataset's own names —
     what ``--list-trials`` / ``--list-parts`` print."""
     if not column_names:
@@ -2234,7 +2234,7 @@ def _load_compare_samples(api, args, cross_dataset):
     return raw_gaze_b
 
 
-def _compare_animation_frames(api, args, words, fixations, canvas) -> dict:
+def _compare_animation_frames(api, args, words, fixations, canvas) -> dict[str, Any]:
     """`animate_scanpath`'s keywords for scanpath B of a dual co-animation.
 
     B's single-trial frames and, when they come from a second dataset, that
@@ -2269,7 +2269,7 @@ def _compare_animation_frames(api, args, words, fixations, canvas) -> dict:
     return frames
 
 
-def _inferred_screen_hint(args, canvas: tuple | None) -> str:
+def _inferred_screen_hint(args, canvas: tuple[Any, ...] | None) -> str:
     """The flag that states a screen a refusal only read off the data.
 
     `setups_comparable` says the readings were *recorded* on different screens,
@@ -2298,7 +2298,7 @@ def _inferred_screen_hint(args, canvas: tuple | None) -> str:
     return ""
 
 
-def _compare_setup_snapshot(canvas: tuple | None):
+def _compare_setup_snapshot(canvas: tuple[Any, ...] | None):
     """A `SetupSnapshot` for a canvas the caller stated, or ``None`` if silent.
 
     ``None`` lets `api.compare_scanpaths` and `api.animate_scanpath` infer the
@@ -2347,7 +2347,7 @@ def _format_trial_key(key) -> str:
     return str(key)
 
 
-def _parse_canvas(value: str | None, flag: str = "--canvas") -> tuple | None:
+def _parse_canvas(value: str | None, flag: str = "--canvas") -> tuple[Any, ...] | None:
     if not value:
         return None
     try:
@@ -2417,7 +2417,7 @@ def _parse_saccade_classes_arg(value: str, flag: str) -> list[str]:
     return [cls for cls in SACCADE_CLASS_ORDER if cls in set(names)]
 
 
-def _parse_fix_index_range(value: str | None) -> tuple | None:
+def _parse_fix_index_range(value: str | None) -> tuple[Any, ...] | None:
     """``"1:40"`` → ``(1, 40)`` — the fixation-index window (both inclusive)."""
     if not value:
         return None
@@ -2433,7 +2433,7 @@ def _parse_compare_window(value: str | None) -> ComparisonWindow | None:
     return "all" if value == "all" else _parse_fix_index_range(value)
 
 
-def _parse_legend_layout(specs: list[str]) -> dict:
+def _parse_legend_layout(specs: list[str]) -> dict[str, Any]:
     """``["saccades=right,stacked,14"]`` → the ``legend_layout`` dict.
 
     One ``KIND=SPEC`` per flag; SPEC is ``plots.parse_legend_spec``'s spelling,
@@ -2441,7 +2441,7 @@ def _parse_legend_layout(specs: list[str]) -> dict:
     """
     from .plots import normalize_legend_layout, parse_legend_spec
 
-    layout: dict = {}
+    layout: dict[str, Any] = {}
     for spec in specs:
         kind, _, text = spec.partition("=")
         kind = kind.strip().lower().replace("-", "_")
@@ -2453,7 +2453,7 @@ def _parse_legend_layout(specs: list[str]) -> dict:
     return layout
 
 
-def _parse_fixation_flags(specs: list[str]) -> dict:
+def _parse_fixation_flags(specs: list[str]) -> dict[str, Any]:
     """``["short=hide,threshold_ms=80"]`` → the ``fixation_flags`` dict.
 
     The app builds the same dict from its ``global_fixclass_*`` keys
@@ -2461,8 +2461,8 @@ def _parse_fixation_flags(specs: list[str]) -> dict:
     so the CLI's job is only to spell one category per flag. Unspecified
     categories are left out entirely, which the builder reads as *Off*.
     """
-    modes = {mode.lower(): mode for mode in FIXATION_FLAG_MODES}
-    flags: dict = {}
+    modes: dict[str, str] = {mode.lower(): mode for mode in FIXATION_FLAG_MODES}
+    flags: dict[str, Any] = {}
     for spec in specs:
         head, _, rest = spec.partition(",")
         category, _, mode = head.partition("=")
@@ -2473,7 +2473,7 @@ def _parse_fixation_flags(specs: list[str]) -> dict:
                 f"{', '.join(FIXATION_FLAG_CATEGORIES)} and MODE one of "
                 f"{', '.join(modes)}; got {spec!r}."
             )
-        entry: dict = {"mode": modes[mode]}
+        entry: dict[str, Any] = {"mode": modes[mode]}
         for option in (part.strip() for part in rest.split(",") if part.strip()):
             name, _, raw = option.partition("=")
             name, raw = name.strip(), raw.strip()
@@ -2590,7 +2590,7 @@ def _print_reproduction_code(
     api,
     args,
     mode: Mode,
-    overrides: dict,
+    overrides: dict[str, Any],
     canvas,
     participant,
     trial,
@@ -2772,7 +2772,9 @@ def _print_reproduction_code(
         print(f"Note: {note}", file=sys.stderr)
 
 
-def _parse_xy(value: str | None, flag: str = "--stimulus-image-origin") -> tuple | None:
+def _parse_xy(
+    value: str | None, flag: str = "--stimulus-image-origin"
+) -> tuple[Any, ...] | None:
     """Parse an ``X,Y`` origin (--stimulus-image-origin) to two finite floats."""
     if not value:
         return None
@@ -2845,7 +2847,7 @@ def _load_eyelink_render(
     return words, fixations, display
 
 
-def _save_kwargs(args) -> dict:
+def _save_kwargs(args) -> dict[str, Any]:
     """`api.save_figure`'s size keywords from the render flags; the print
     width and proof width only when one was given."""
     kwargs = {"scale": args.scale, "width": args.width, "height": args.height}
@@ -2902,7 +2904,7 @@ def _parse_screen_list(value: str | None) -> tuple[str, ...] | None:
     return screens
 
 
-def _figure_overrides(args: argparse.Namespace) -> dict:
+def _figure_overrides(args: argparse.Namespace) -> dict[str, Any]:
     """The figure options `render`'s flags ask for, in the API's vocabulary.
 
     Only what a flag on the line sets, so a bare command keeps the builder's
@@ -3723,10 +3725,10 @@ def render(argv: list[str]) -> None:
     ):
         common["canvas_size"] = saved_view.editor_canvas
 
-    def render_screens(options: dict) -> dict:
+    def render_screens(options: dict[str, Any]) -> dict[str, Any]:
         from dataclasses import replace
 
-        def screen_options(screen: str | None) -> dict:
+        def screen_options(screen: str | None) -> dict[str, Any]:
             assert saved_view is not None
             resolved = replace(saved_view, screen=screen).resolve(
                 words, fixations, raw_gaze
@@ -4149,7 +4151,7 @@ def analyze(argv: list[str]) -> None:
     # The tables come back under the dataset's own names (the loader's
     # default); `columns.json` maps the two that are the dataset's own tables
     # back to the internal names, as an export bundle's does.
-    written: dict[str, list] = {}
+    written: dict[str, list[Any]] = {}
     for name, table in tables.items():
         found = _cn.frame_names(table)
         names = found[1] if found is not None else None
@@ -5276,7 +5278,7 @@ def _export_options(args: argparse.Namespace) -> ExportOptions:
     )
 
 
-def _export_choices(value: str, fields: Mapping[str, str], flag: str) -> dict:
+def _export_choices(value: str, fields: Mapping[str, str], flag: str) -> dict[str, Any]:
     """A comma-separated ``--formats`` / ``--tables`` as `ExportOptions`
     switches, every one of ``fields`` on or off."""
     words = {part.strip().lower() for part in value.split(",") if part.strip()}
@@ -5350,7 +5352,7 @@ def _export_frames(args: argparse.Namespace):
     return words, fixations, raw_gaze
 
 
-def _export_metadata(args: argparse.Namespace, *frames) -> list:
+def _export_metadata(args: argparse.Namespace, *frames) -> list[Any]:
     """The metadata tables `export`'s flags name, checked against every
     reading the tables hold."""
     from . import api
@@ -5832,7 +5834,7 @@ def _check_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _health_report(findings, counts: dict[str, dict]) -> str:
+def _health_report(findings, counts: dict[str, dict[str, Any]]) -> str:
     """The data-check findings as plain text for a terminal."""
     checked = ", ".join(
         f"{name} {row['checked']:,} rows" for name, row in counts.items()

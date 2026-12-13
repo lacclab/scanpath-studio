@@ -306,7 +306,7 @@ _ANIMATION_FIGURE_PARAMS = (
 #: own default (`FigureSettings`), and below, the ones the app opens on with
 #: another. ``show_raw_gaze`` is not among them: a call draws raw gaze when
 #: it passes the samples (`plot_scanpath`'s ``raw_gaze``).
-CANONICAL_FIGURE_DEFAULTS: dict = FigureSettings.defaults(
+CANONICAL_FIGURE_DEFAULTS: dict[str, Any] = FigureSettings.defaults(
     option.name
     for option in FIELDS
     if not isinstance(option, Context) and option.name != "show_raw_gaze"
@@ -401,7 +401,12 @@ class SchemaError(ValueError):
     ``None`` when the fix is to correct a mapping rather than write one)."""
 
     def __init__(
-        self, lines: list[str], hint: str, *, param: str, mapping: dict | None = None
+        self,
+        lines: list[str],
+        hint: str,
+        *,
+        param: str,
+        mapping: dict[str, Any] | None = None,
     ) -> None:
         self.detail = "\n".join(lines)
         self.hint = hint
@@ -435,12 +440,12 @@ def _schema_skeleton(kind: TableName, schema: dict[str, Any]) -> str:
     return "{" + items + "}"
 
 
-def _schema_columns(schema: dict) -> list[tuple[str, str]]:
+def _schema_columns(schema: dict[str, Any]) -> list[tuple[str, str]]:
     """``(schema key, column name)`` for every column a mapping names.
 
     Multi-column (composite) mappings — the trial / participant / text id may be
     a list, see :func:`data.trial_id_series` — expand to one pair per column."""
-    pairs: list = []
+    pairs: list[Any] = []
     for key, value in column_fields(schema).items():
         if value is None:
             continue
@@ -613,7 +618,7 @@ def _schema_error(
     )
 
 
-def propose_schema(table: TablesLike, kind: str = "words") -> dict:
+def propose_schema(table: TablesLike, kind: str = "words") -> dict[str, Any]:
     """Find the column mapping auto-detection would use for a raw table.
 
     It is the mapping [`load_scanpath_data`][scanpath_studio.api.load_scanpath_data]
@@ -692,7 +697,7 @@ class ScanpathData(tuple[pd.DataFrame, pd.DataFrame]):
 
     def explain_fixation(
         self, participant: str, trial: str, order: int, *, screen: str | None = None
-    ) -> dict:
+    ) -> dict[str, Any]:
         """Inspect a recorded fixation by its one-based parent trial order.
 
         Load with `include_source_cells=True` to keep original inputs and row numbers.
@@ -751,7 +756,7 @@ def _named_out(frame, table: str, names: ColumnNames | None):
 
 
 def _call_names(
-    given: dict | None = None, **maps: ColumnNames | None
+    given: dict[str, Any] | None = None, **maps: ColumnNames | None
 ) -> ColumnNames | None:
     """One map across the frames of a call (fixations', then words', then raw
     gaze's), or ``None`` when every frame was canonical. ``given`` is a
@@ -771,7 +776,7 @@ def _call_names(
 
 
 def _table_names(
-    given: dict | None, table: str, carried: ColumnNames | None
+    given: dict[str, Any] | None, table: str, carried: ColumnNames | None
 ) -> ColumnNames | None:
     """``table``'s own map for a call — from ``column_names=`` when given, else
     what its frame carried. A word option is read in the words table's names
@@ -819,16 +824,16 @@ def load_scanpath_data(
     words: TablesLike | None = None,
     fixations: TablesLike | None = None,
     *,
-    word_schema: dict | None = None,
-    fix_schema: dict | None = None,
-    trial_parts_manifest: dict | None = None,
+    word_schema: dict[str, Any] | None = None,
+    fix_schema: dict[str, Any] | None = None,
+    trial_parts_manifest: dict[str, Any] | None = None,
     image_root: str | Path | None = None,
     image_pattern: str = DEFAULT_STIMULUS_IMAGE_PATTERN,
     keep_columns: Iterable[str] | None = None,
     names: str = NAMES_SOURCE,
     include_source_cells: bool = False,
-    _row_counts: dict | None = None,
-    _schemas: dict | None = None,
+    _row_counts: dict[str, Any] | None = None,
+    _schemas: dict[str, Any] | None = None,
 ) -> ScanpathData:
     """Load and normalize a Words table, a Fixations table, or both.
 
@@ -1099,8 +1104,8 @@ def attach_stimulus_images(
 
 
 def _with_optional_fields(
-    keep_columns: Iterable[str] | None, registry: list
-) -> set | None:
+    keep_columns: Iterable[str] | None, registry: list[Any]
+) -> set[Any] | None:
     """``keep_columns`` as the normalizers take it: ``None`` (every recognized
     optional field, nothing else) when none are named, else those names *plus*
     every optional field — a non-``None`` set would otherwise limit them."""
@@ -1115,7 +1120,7 @@ def load_participant_metadata(
     table: TablesLike,
     *,
     id_column: str | None = None,
-    participants: pd.DataFrame | list | None = None,
+    participants: pd.DataFrame | list[Any] | None = None,
 ) -> ParticipantMetadata:
     """Load a participant-level metadata table: one row per participant.
 
@@ -1207,7 +1212,7 @@ def load_text_metadata(
     table: TablesLike,
     *,
     id_column: str | list[str] | None = None,
-    texts: pd.DataFrame | list | None = None,
+    texts: pd.DataFrame | list[Any] | None = None,
 ) -> TextMetadata:
     """Load a text-level metadata table: one row per text.
 
@@ -1245,7 +1250,7 @@ def _load_metadata(
     table: TablesLike,
     *,
     id_column: str | list[str] | None,
-    against: pd.DataFrame | Iterable | None,
+    against: pd.DataFrame | Iterable[Any] | None,
     participant_column: str | None = None,
 ) -> MetadataTable:
     """Read and validate one metadata table at ``grain``: the body of
@@ -1336,10 +1341,10 @@ def _recorded_screen(*frames) -> tuple[int, int] | None:
 def load_raw_gaze(
     table: TablesLike,
     *,
-    raw_gaze_schema: dict | None = None,
+    raw_gaze_schema: dict[str, Any] | None = None,
     names: str = NAMES_SOURCE,
-    _row_counts: dict | None = None,
-    _schemas: dict | None = None,
+    _row_counts: dict[str, Any] | None = None,
+    _schemas: dict[str, Any] | None = None,
 ) -> pd.DataFrame:
     """Load and normalize a raw, sample-level gaze table, for ``raw_gaze=``.
 
@@ -1472,7 +1477,7 @@ def check_data_health(
     return findings_frame(_health_findings(words, fixations, raw_gaze))
 
 
-def _health_findings(words, fixations, raw_gaze) -> list:
+def _health_findings(words, fixations, raw_gaze) -> list[Any]:
     """`data_health.check_data_health` on frames in either naming, its findings
     naming the columns as the frames did. The CLI's ``check`` prints
     these; :func:`check_data_health` tabulates them."""
@@ -1749,7 +1754,7 @@ def _require_corpus_columns(
 
 
 def run_analysis_recipe(
-    recipe: dict | str | Path,
+    recipe: dict[str, Any] | str | Path,
     words: pd.DataFrame,
     fixations: pd.DataFrame | None = None,
     *,
@@ -1758,7 +1763,7 @@ def run_analysis_recipe(
     trial_metadata: TablesLike | None = None,
     text_metadata: TablesLike | None = None,
     annotations: str | Path | None = None,
-    column_names: dict | None = None,
+    column_names: dict[str, Any] | None = None,
 ) -> pd.DataFrame:
     """Recreate a corpus overview, per-word cohort profile or two-group difference profile.
 
@@ -2242,7 +2247,9 @@ def _apply_fix_index_range(
     return windowed
 
 
-def _figure_kwargs(overrides: dict, *, comparing: bool = False) -> dict:
+def _figure_kwargs(
+    overrides: dict[str, Any], *, comparing: bool = False
+) -> dict[str, Any]:
     settings = {
         **CANONICAL_FIGURE_DEFAULTS,
         **_expand_palette(overrides, comparing=comparing),
@@ -2259,7 +2266,7 @@ def resolve_palette(value: object) -> str:
     return normalize_palette(value)
 
 
-def _check_colorscales(overrides: dict) -> None:
+def _check_colorscales(overrides: dict[str, Any]) -> None:
     """Name the option when Plotly doesn't know a color scale, rather than let
     Plotly raise its own lower-cased ``PlotlyError`` from inside the builder."""
     from plotly.colors import get_colorscale
@@ -2279,7 +2286,9 @@ def _check_colorscales(overrides: dict) -> None:
             ) from None
 
 
-def _expand_palette(overrides: dict, *, comparing: bool = False) -> dict:
+def _expand_palette(
+    overrides: dict[str, Any], *, comparing: bool = False
+) -> dict[str, Any]:
     """Expand a ``palette=`` override into the color kwargs it stands for.
 
     ``palette`` names a set of color defaults tuned for a medium — screen,
@@ -2336,7 +2345,7 @@ _NAMED_FIGURE_PARAMS = frozenset(
 )
 
 
-def _reject_unknown_options(overrides: dict, valid, func_name: str) -> None:
+def _reject_unknown_options(overrides: dict[str, Any], valid, func_name: str) -> None:
     """Fail on a misspelled/unsupported keyword, naming the closest valid ones.
 
     Forwarding blindly would surface as ``make_scanpath_figure() got an
@@ -2403,12 +2412,12 @@ _WORD_OPTIONS = frozenset(
 
 
 def _canonical_options(
-    overrides: dict,
+    overrides: dict[str, Any],
     names: ColumnNames | None,
     *,
     words: ColumnNames | None = None,
     raw_gaze: ColumnNames | None = None,
-) -> dict:
+) -> dict[str, Any]:
     """``overrides`` with every column it names in the internal vocabulary —
     a word option in the words table's names (``words``) before the merged
     map's.
@@ -2457,7 +2466,7 @@ def _column_labels(
     raw_gaze: pd.DataFrame | None = None,
     sample_names: ColumnNames | None = None,
     words: ColumnNames | None = None,
-) -> dict | None:
+) -> dict[str, Any] | None:
     """`FigureSettings.column_labels` for frames that carried names — the
     figure's text in the dataset's own names, as the app writes it, a word
     column also under the words table's own name (`table_figure_labels`)."""
@@ -2482,7 +2491,7 @@ def _column_labels(
 
 
 def _check_column_options(
-    overrides: dict, *, words: pd.DataFrame, fixations: pd.DataFrame
+    overrides: dict[str, Any], *, words: pd.DataFrame, fixations: pd.DataFrame
 ) -> None:
     """Raise when an option the caller *named* points at no column.
 
@@ -2508,7 +2517,7 @@ def _check_column_options(
         )
 
 
-def figure_options(kind: str = "static", *, choices: bool = False) -> dict:
+def figure_options(kind: str = "static", *, choices: bool = False) -> dict[str, Any]:
     """List figure options and their default values.
 
     The defaults follow the app's Scanpath design. Some accepted keywords affect
@@ -2588,7 +2597,7 @@ def figure_options(kind: str = "static", *, choices: bool = False) -> dict:
     return options
 
 
-def _option_details(name: str, default: object) -> dict:
+def _option_details(name: str, default: object) -> dict[str, Any]:
     """``figure_options(choices=True)``'s entry for the option ``name``."""
     from .cli import option_description
     from .code_snippet import option_flags
@@ -2603,7 +2612,7 @@ def _option_details(name: str, default: object) -> dict:
     }
 
 
-def _animation_defaults() -> dict:
+def _animation_defaults() -> dict[str, Any]:
     """The canonical defaults the animation builder can actually take."""
     return {
         key: value
@@ -2615,10 +2624,10 @@ def _animation_defaults() -> dict:
 def _apply_drift_correction(
     trial_words: pd.DataFrame,
     trial_fixations: pd.DataFrame,
-    settings: dict,
+    settings: dict[str, Any],
     method: str | None,
     connectors: bool,
-    explicit: dict,
+    explicit: dict[str, Any],
 ) -> pd.DataFrame:
     """Snap fixations to their assigned text line, in place of the raw y.
 
@@ -2912,7 +2921,7 @@ def plot_scanpath(
     illustration_label: str = "auto",
     title: str = "",
     caption: str = "",
-    column_names: dict | None = None,
+    column_names: dict[str, Any] | None = None,
     **figure_overrides: Any,
 ) -> go.Figure:
     """Build one trial's scanpath figure, by default in the app's Scanpath design.
@@ -3157,7 +3166,7 @@ def animate_scanpath(
     illustration_label: str = "auto",
     title: str = "",
     caption: str = "",
-    column_names: dict | None = None,
+    column_names: dict[str, Any] | None = None,
     trial_b: tuple[str, str] | None = None,
     dataset_b: str | None = None,
     setup: SetupSnapshot | None = None,
@@ -4263,8 +4272,8 @@ def compare_scanpaths(
     setup_b: SetupSnapshot | None = None,
     canvas_size: tuple[int, int] | None = None,
     labels: Sequence[str] | None = None,
-    style_a: dict | None = None,
-    style_b: dict | None = None,
+    style_a: dict[str, Any] | None = None,
+    style_b: dict[str, Any] | None = None,
     extra_scanpaths: Sequence[CompareScanpath | tuple[str, str]] = (),
     base_font_size: int = 16,
     font_family: str | None = None,
@@ -4274,7 +4283,7 @@ def compare_scanpaths(
     title: str = "",
     caption: str = "",
     illustration_label: str = "auto",
-    column_names: dict | None = None,
+    column_names: dict[str, Any] | None = None,
     **figure_overrides: Any,
 ) -> go.Figure:
     """Build a figure comparing two to four scanpaths: the app's **Compare** mode.
@@ -5070,7 +5079,7 @@ def publication_figure(
     name: str = "Untitled figure",
     width_mm: float = 170,
     layout: str = "stack",
-) -> dict:
+) -> dict[str, Any]:
     """Prepare one Plotly figure to edit and export.
 
     Use the returned recipe with save_publication or open its JSON in Prepare figure.
@@ -5104,7 +5113,7 @@ def publication_figure(
     )
 
 
-def save_publication(recipe: dict, path: str | Path) -> Path:
+def save_publication(recipe: dict[str, Any], path: str | Path) -> Path:
     """Save an editable publication project or its physical-size SVG, PDF, PNG, TIFF or MP4."""
     from .publication import save
 
@@ -5443,8 +5452,13 @@ def export_bundle(
     base_font_size: int = 16,
     font_family: str | None = None,
     metadata: Iterable[MetadataTable] = (),
-    annotations: pd.DataFrame | list[dict] | dict | str | Path | None = None,
-    column_names: dict | None = None,
+    annotations: pd.DataFrame
+    | list[dict[str, Any]]
+    | dict[str, Any]
+    | str
+    | Path
+    | None = None,
+    column_names: dict[str, Any] | None = None,
     illustration: bool = False,
     illustration_label: str = "auto",
     **figure_overrides: Any,
@@ -5719,7 +5733,7 @@ def _bundle_options(
     return options
 
 
-def _bundle_annotations(annotations: Any) -> list[dict] | None:
+def _bundle_annotations(annotations: Any) -> list[dict[str, Any]] | None:
     """The annotation records a bundle writes: ``annotations`` read as
     `write_annotations` reads them, or ``None`` for no ``annotations.json``."""
     if annotations is None:
@@ -5816,8 +5830,8 @@ _COMPARE_SOURCE_KEYS = (
 
 
 def _snippet_compare_tables(
-    options: dict | None, dataset: str, *, a_has_raw_gaze: bool
-) -> tuple[str, dict]:
+    options: dict[str, Any] | None, dataset: str, *, a_has_raw_gaze: bool
+) -> tuple[str, dict[str, Any]]:
     """``(dataset, fields)``: B's dataset name and `CompareTarget`'s table fields
     from ``figure_code``'s ``compare_source_options``.
 
@@ -5842,7 +5856,7 @@ def _snippet_compare_tables(
             (str(value),) if isinstance(value, (str, Path)) else tuple(map(str, value))
         )
 
-    fields: dict = {
+    fields: dict[str, Any] = {
         "words": paths("words"),
         "fixations": paths("fixations"),
         "schemas": {
@@ -5864,7 +5878,7 @@ def figure_code(
     *,
     kind: str = "static",
     source: str = "demo",
-    source_options: dict | None = None,
+    source_options: dict[str, Any] | None = None,
     participant: str = "",
     trial: str = "",
     screen: str | None = None,
@@ -5875,7 +5889,7 @@ def figure_code(
     compare_dataset: str = "",
     compare_canvas: tuple[int, int] | None = None,
     compare_labels: tuple[str, str] | None = None,
-    compare_source_options: dict | None = None,
+    compare_source_options: dict[str, Any] | None = None,
     canvas_size: tuple[int, int] | None = None,
     base_font_size: int = 16,
     font_family: str | None = None,
@@ -6090,7 +6104,7 @@ def figure_code(
     return f"{code.python}\n\n{cli}{notes}"
 
 
-def cache_status() -> dict:
+def cache_status() -> dict[str, Any]:
     """Describe the recovery cache a local run keeps, without launching the app.
 
     A local or desktop app stores completed uploaded datasets (with a compressed copy of
@@ -6119,7 +6133,7 @@ def cache_status() -> dict:
     return _cache_status(url="http://localhost")
 
 
-def clear_cache() -> dict:
+def clear_cache() -> dict[str, Any]:
     """Delete the recovery cache.
 
     Removes only the files the app wrote (``manifest.json`` and the datasets' Parquet
@@ -6143,10 +6157,10 @@ def add_dataset(
     fixations: TablesLike | None = None,
     *,
     raw_gaze: TablesLike | None = None,
-    word_schema: dict | None = None,
-    fix_schema: dict | None = None,
-    raw_gaze_schema: dict | None = None,
-    trial_parts_manifest: dict | None = None,
+    word_schema: dict[str, Any] | None = None,
+    fix_schema: dict[str, Any] | None = None,
+    raw_gaze_schema: dict[str, Any] | None = None,
+    trial_parts_manifest: dict[str, Any] | None = None,
     keep_columns: Iterable[str] | None = None,
     canvas_size: tuple[int, int] | None = None,
     setup: SetupSnapshot | None = None,
@@ -6252,7 +6266,7 @@ def add_dataset(
     trial_payload = (
         None if drop_trial_metadata else _trial_metadata_payload(_trial_metadata)
     )
-    schemas: dict = {}
+    schemas: dict[str, Any] = {}
     if words is not None or fixations is not None:
         loaded = load_scanpath_data(
             words,
@@ -6295,7 +6309,7 @@ def add_dataset(
         )
     # A Trial ID mapped to several columns is a composite id: the app keeps
     # which, read from the tables in the order `app._normalize_pair` reads them.
-    trial_columns: list = []
+    trial_columns: list[Any] = []
     for table in ("words", "fixations", "raw_gaze"):
         schema = schemas.get(table)
         if schema and schema.get("trial"):
@@ -6345,7 +6359,7 @@ def add_dataset(
 
 
 def _text_plan(
-    kind: TableKind, schema: dict | None
+    kind: TableKind, schema: dict[str, Any] | None
 ) -> Callable[[Sequence[str]], _data.ReadPlan]:
     """How this API reads ``kind``'s files for the caller's ``schema`` — the
     one auto-detection proposes from the header without one: the word text
@@ -6357,10 +6371,10 @@ def _text_plan(
 
 
 def _kept_files(
-    tables: dict[TableKind, tuple[TablesLike | None, dict | None]],
+    tables: dict[TableKind, tuple[TablesLike | None, dict[str, Any] | None]],
     keep_columns: Iterable[str] | None,
-    trial_parts_manifest: dict | None,
-) -> dict:
+    trial_parts_manifest: dict[str, Any] | None,
+) -> dict[str, Any]:
     """``{KEPT_UPLOAD_KEY: copy}`` — a copy of the files `add_dataset` read
     the tables from, by table with the caller's mapping, which ✏️ Edit dataset
     reads again as the add read them, under an edited mapping — or ``{}`` when
@@ -6408,7 +6422,7 @@ def _kept_files(
     return {KEPT_UPLOAD_KEY: KeptUpload(kept)} if kept else {}
 
 
-def _trial_metadata_payload(trial_metadata) -> dict | None:
+def _trial_metadata_payload(trial_metadata) -> dict[str, Any] | None:
     """``trial_metadata`` as the payload the app saves a trial table under."""
     from . import metadata as _metadata
 
@@ -6610,7 +6624,7 @@ class AnnotationsWriteResult:
     unknown: pd.DataFrame
 
 
-def _annotation_entries(annotations: Any) -> dict:
+def _annotation_entries(annotations: Any) -> dict[Any, Any]:
     """What ``write_annotations`` was given, as `annotations.frame_entries` /
     `record_entries` read it."""
     import scanpath_studio.annotations as _annotations
@@ -6702,7 +6716,7 @@ def read_annotations(dataset: str) -> pd.DataFrame:
 
 def write_annotations(
     dataset: str,
-    annotations: pd.DataFrame | list[dict] | dict | str | Path,
+    annotations: pd.DataFrame | list[dict[str, Any]] | dict[str, Any] | str | Path,
     *,
     mode: str = "merge",
 ) -> AnnotationsWriteResult:
@@ -6917,7 +6931,7 @@ def app_link(
     return local_url(query, port)
 
 
-def _condition_fields(frames: dict, schemas: dict) -> list[str]:
+def _condition_fields(frames: dict[str, Any], schemas: dict[str, Any]) -> list[str]:
     """The trial conditions a dataset offers as filters, as ➕ Add dataset
     picks them: every column the optional-field registry calls a trial-level
     "meta" field that the tables kept and the mapping did not use."""

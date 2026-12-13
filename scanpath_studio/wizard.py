@@ -22,7 +22,7 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass, replace
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, NamedTuple, assert_never
+from typing import TYPE_CHECKING, Any, NamedTuple, assert_never
 
 import pandas as pd
 import streamlit as st
@@ -200,7 +200,7 @@ class _UploadResult(NamedTuple):
     raw_gaze: pd.DataFrame
     raw_words: pd.DataFrame
     raw_fixations: pd.DataFrame
-    problems: list
+    problems: list[Any]
 
 
 #: The word table's one name on the add and edit screens; every label and
@@ -565,7 +565,7 @@ def _new_dataset_token(label: str) -> str:
     return token
 
 
-def text_setup_values(snapshot: SetupSnapshot) -> dict:
+def text_setup_values(snapshot: SetupSnapshot) -> dict[str, Any]:
     """The figure's text-sizing keys a dataset's setup writes.
 
     The size is the setup's in px, so the figure's own point size is switched
@@ -680,7 +680,7 @@ def _finalize_wizard_dataset() -> None:
     app.arm_backup_reminder()
 
 
-def upload_annotations(name: str) -> list[dict]:
+def upload_annotations(name: str) -> list[dict[str, Any]]:
     """The annotations removing upload ``name`` takes with it.
 
     All of its own: each dataset holds its annotations, so none
@@ -873,7 +873,7 @@ def _enter_add_data_wizard() -> None:
 
 def _map_section(
     raw, specs, proposed, prefix, host, keys, *, per_row: int = 1, stacked: bool = True
-) -> dict:
+) -> dict[str, Any]:
     """Render a subset of a table's mapping fields. Returns that partial mapping.
 
     ``per_row`` is how many fields share a line — several fixation fields to a
@@ -902,7 +902,7 @@ def _map_section(
     )
 
 
-def _default_trial_columns(proposed: dict, present_cols) -> list:
+def _default_trial_columns(proposed: dict[str, Any], present_cols) -> list[Any]:
     """Default trial-id mapping for the wizard, restricted to ``present_cols`` (the
     columns common to every table).
 
@@ -955,7 +955,7 @@ def _default_trial_columns(proposed: dict, present_cols) -> list:
 # -----------------------------------------------------------------------------
 
 
-def _mapping_key(mapping) -> tuple:
+def _mapping_key(mapping) -> tuple[Any, ...]:
     """A hashable cache key for a column mapping (str | list | None)."""
     if mapping is None:
         return ()
@@ -966,19 +966,19 @@ def _mapping_key(mapping) -> tuple:
 
 @st.cache_data(show_spinner="Counting trials…")
 def _trial_id_values_cached(
-    _raw, _mapping, fingerprint: FrameKey, key: tuple
-) -> frozenset:
+    _raw, _mapping, fingerprint: FrameKey, key: tuple[Any, ...]
+) -> frozenset[Any]:
     return frozenset(trial_id_series(_raw, _mapping).unique())
 
 
-def _trial_id_values(raw, schema) -> set | None:
+def _trial_id_values(raw, schema) -> set[Any] | None:
     """Set of distinct trial-id strings for a raw frame + its trial mapping
     (composite mappings are joined, mirroring ``data.trial_id_series``). ``None``
     when the trial isn't mapped or its columns are absent."""
     return _id_values(raw, schema.get("trial"))
 
 
-def _id_values(raw, mapping) -> set | None:
+def _id_values(raw, mapping) -> set[Any] | None:
     """Distinct values of one identifier mapping (one column or several,
     joined like ``data.trial_id_series``) on a raw frame; ``None`` when it is
     not mapped or its columns are absent."""
@@ -995,7 +995,7 @@ def _id_values(raw, mapping) -> set | None:
 
 
 def case_only_matches(
-    fixation_ids: set, word_ids: set
+    fixation_ids: set[Any], word_ids: set[Any]
 ) -> tuple[int, tuple[str, str] | None]:
     """How many of the fixations' ids name a Words-table id only when upper
     and lower case are ignored, with one such pair.
@@ -1067,20 +1067,22 @@ def _proposed(draft: TableDraft) -> TableDraft:
 
 
 @st.cache_data(show_spinner="Scanning fields…")
-def _c_categorize_columns(_raw, _schema, _registry, fingerprint: FrameKey, key: tuple):
+def _c_categorize_columns(
+    _raw, _schema, _registry, fingerprint: FrameKey, key: tuple[Any, ...]
+):
     # Only ``fingerprint`` + ``key`` form the cache key; the frame, the mapping
     # dict and the module-level registry table all ride un-hashed.
     return categorize_columns(_raw, _schema, _registry)
 
 
 @st.cache_data(show_spinner="Aggregating character boxes…")
-def _c_aggregate_char_boxes(_raw, _schema, fingerprint: FrameKey, key: tuple):
+def _c_aggregate_char_boxes(_raw, _schema, fingerprint: FrameKey, key: tuple[Any, ...]):
     return aggregate_char_boxes(_raw, _schema)
 
 
 @st.cache_data(show_spinner=False)
 def _c_words_with_several_boxes(
-    _raw, _schema, fingerprint: FrameKey, key: tuple
+    _raw, _schema, fingerprint: FrameKey, key: tuple[Any, ...]
 ) -> int:
     return words_with_several_boxes(_raw, _schema)
 
@@ -1149,8 +1151,8 @@ def _text_word_id_issues(words: pd.DataFrame, fixations: pd.DataFrame) -> list[s
 
 @st.cache_data(show_spinner=False)
 def _c_normalization_issues(
-    _raw, _schema, fingerprint: FrameKey, key: tuple, table: str
-) -> list:
+    _raw, _schema, fingerprint: FrameKey, key: tuple[Any, ...], table: str
+) -> list[Any]:
     # The fingerprint shares each column's reading with the mapping form's
     # field notes (`data.column_parse`).
     return normalization_issues(
@@ -1162,7 +1164,7 @@ def _c_normalization_issues(
     )
 
 
-def _schema_key(schema: dict | None) -> tuple:
+def _schema_key(schema: dict[str, Any] | None) -> tuple[Any, ...]:
     """A hashable, order-stable projection of a mapping dict for cache keys."""
     if not schema:
         return ()
@@ -1180,7 +1182,9 @@ _WORD_GEOMETRY_FIELDS = ("left", "right", "top", "bottom", "x", "y", "width", "h
 _FIX_GEOMETRY_FIELDS = ("x", "y")
 
 
-def _geometry_key(schema: dict | None, fields: tuple) -> tuple:
+def _geometry_key(
+    schema: dict[str, Any] | None, fields: tuple[Any, ...]
+) -> tuple[Any, ...]:
     return _schema_key({k: (schema or {}).get(k) for k in fields} if schema else None)
 
 
@@ -1191,7 +1195,7 @@ def _c_estimate_canvas(
     _fix,
     _fix_schema,
     fingerprints: tuple[FrameKey, ...],
-    keys: tuple,
+    keys: tuple[Any, ...],
 ) -> tuple[int, int]:
     """The screen estimate from the mapped geometry of a raw upload.
 
@@ -1210,7 +1214,7 @@ def _render_identity_field(
     help_text: str,
     core: list[TableDraft],
     rows: dict[TableKind, _TableRows],
-    default_cols: list,
+    default_cols: list[Any],
     *,
     required: bool = False,
 ) -> None:
@@ -1237,7 +1241,7 @@ def _render_identity_field(
             return None
         return chosen[0] if len(chosen) == 1 else list(chosen)
 
-    def _seed(key: str, options: list, fallback: list) -> None:
+    def _seed(key: str, options: list[Any], fallback: list[Any]) -> None:
         """Seed a multiselect's session value, dropping columns absent from
         ``options`` (a new upload changes the column universe), like
         ``column_mapping_ui`` — so the stale-reset never fights a default arg."""
@@ -1381,7 +1385,7 @@ _DERIVE_LINE_W = (0.14, 0.16, 0.15, 0.24, 0.09, 0.11, 0.11)
 _FILENAME_DERIVE_MEMO_KEY = "_wizard_filename_derive_memo"
 
 
-def _memo_derive(slot: tuple, key: tuple, compute):
+def _memo_derive(slot: tuple[Any, ...], key: tuple[Any, ...], compute):
     """``compute()``'s result for ``key``, reused while ``key`` is unchanged.
 
     ``key`` holds the input frame's fingerprint (`data.frame_fingerprint`, an
@@ -1413,7 +1417,7 @@ def _derive_widget_keys(count: int) -> list[str]:
     ]
 
 
-def _derivation_owner(table_key: str) -> tuple:
+def _derivation_owner(table_key: str) -> tuple[Any, ...]:
     table = submitted_choice(table_key, "")
     sources = st.session_state.get("_wizard_filename_sources", {})
     prefix, fingerprint = sources.get(table, ("", None))
@@ -1488,7 +1492,7 @@ def _wizard_filename_derive(body: DeltaGenerator, draft: WizardDraft) -> WizardD
     # line's draft, not just the first.
     line_count = max(1, int(st.session_state.get(_FILENAME_DERIVE_LINE_COUNT_KEY, 1)))
     another_col = apply_col = None
-    drafts: list[dict] = []
+    drafts: list[dict[str, Any]] = []
     for idx in range(line_count):
         table_key, column_key, mode_key, delim_key, regex_key, lower_key = (
             _derive_line_keys(idx)
@@ -1638,7 +1642,7 @@ def _wizard_filename_derive(body: DeltaGenerator, draft: WizardDraft) -> WizardD
     # what makes a second split of the same column continue numbering rather
     # than reusing (and silently overwriting) the first split's own columns.
     existing_by_table = {label: set(fr.columns) for label, fr in frames.items()}
-    derived_by_table: dict[str, list] = {}
+    derived_by_table: dict[str, list[Any]] = {}
     # The lines that made columns, per table, for the dataset's copy of its
     # files to make them again (`source_tables.KeptTable.derive`).
     lines_by_table: dict[str, list[DeriveLine]] = {}
@@ -1753,7 +1757,7 @@ def _regex_derive_applied() -> bool:
 
 
 def _derived_id_proposals(
-    derived_by_table: dict[str, list],
+    derived_by_table: dict[str, list[Any]],
 ) -> dict[str, dict[str, str]]:
     """``{col_map prefix: {field: column}}``: the identity fields each table's
     derived columns are detected as.
@@ -1890,7 +1894,9 @@ def _wizard_trial_step(
 
 
 @st.cache_data(show_spinner="Counting…")
-def _distinct_id_count_cached(_raw, _mapping, fingerprint: FrameKey, key: tuple) -> int:
+def _distinct_id_count_cached(
+    _raw, _mapping, fingerprint: FrameKey, key: tuple[Any, ...]
+) -> int:
     return int(trial_id_series(_raw, _mapping).nunique())
 
 
@@ -1963,7 +1969,7 @@ def _row_body(host):
 
 def _wizard_table_keep_picker(
     host: DeltaGenerator, draft: TableDraft
-) -> tuple[set, list]:
+) -> tuple[set[Any], list[Any]]:
     """One table's "fields to keep" decision — directly under that table's own
     mapping. Everything not mapped above and not kept here is dropped at
     normalization; everything kept becomes available to filter trials by, sort
@@ -2005,10 +2011,10 @@ def _wizard_table_keep_picker(
     if sample.empty:
         sample = raw
 
-    opts: list = []
-    labels: dict = {}
-    default: list = []
-    meta_dest_by_source: dict = {}
+    opts: list[Any] = []
+    labels: dict[str, Any] = {}
+    default: list[Any] = []
+    meta_dest_by_source: dict[str, Any] = {}
     for d in detected:
         src = d["source"]
         opts.append(src)
@@ -2084,10 +2090,10 @@ _RESTORE_UNDO_KEY = "_wizard_restore_undo"
 WIZARD_CHOICES_FIELD = "wizard_choices"
 
 
-def _mapping_keys_from_schemas(schemas: dict) -> dict:
+def _mapping_keys_from_schemas(schemas: dict[str, Any]) -> dict[str, Any]:
     """A stored dataset's mapping (`source_recipe`'s schemas, in its files' own
     column names) as the add screen's ``col_map_*`` widget values."""
-    keys: dict = {}
+    keys: dict[str, Any] = {}
     for kind, spec in _TABLES.items():
         schema, prefix = (schemas or {}).get(kind.value), spec.prefix
         if not isinstance(schema, dict):
@@ -2114,7 +2120,7 @@ def _mapping_keys_from_schemas(schemas: dict) -> dict:
     return keys
 
 
-def _dataset_setup_config(name: str) -> dict | None:
+def _dataset_setup_config(name: str) -> dict[str, Any] | None:
     """``name``'s setup in a setup file's shape: its mapping as it stands now
     (✏️ Edit dataset keeps `source_recipe` current), its recording setup, and
     the derivation and kept fields it was added with."""
@@ -2147,7 +2153,7 @@ _SETUP_CONFIG_SECTIONS = (
 )
 
 
-def _restored_derive_widgets(derive: dict) -> dict:
+def _restored_derive_widgets(derive: dict[str, Any]) -> dict[str, Any]:
     """Rebuild the editable lines. Older files saved only the first line's controls."""
     saved = derive.get("widgets") or {}
     applied = derive.get("applied")
@@ -2176,7 +2182,7 @@ def _restored_derive_widgets(derive: dict) -> dict:
     return draft
 
 
-def _clean_setup_config(config: dict) -> dict:
+def _clean_setup_config(config: dict[str, Any]) -> dict[str, Any]:
     """``config`` with every section that is not a table of values dropped, so
     a hand-edited or foreign file's bad section is skipped, not a crash."""
     clean = dict(config)
@@ -2201,7 +2207,7 @@ def _clean_setup_config(config: dict) -> dict:
     return clean
 
 
-def _setup_config_writes(config: dict) -> set:
+def _setup_config_writes(config: dict[str, Any]) -> set[Any]:
     """Every session key :func:`_apply_setup_config` may write for ``config`` —
     what Undo has to be able to put back."""
     keys = {
@@ -2228,7 +2234,7 @@ def _setup_config_writes(config: dict) -> set:
     return keys
 
 
-def _applied_summary(config: dict) -> str:
+def _applied_summary(config: dict[str, Any]) -> str:
     """What a setup filled in, in a phrase — for the line under *Start from*."""
     mapping = config.get("column_mapping") or {}
     tables = [
@@ -2256,7 +2262,7 @@ def _applied_summary(config: dict) -> str:
     return ", ".join(parts) if parts else "nothing this screen uses"
 
 
-def _apply_setup_config(config: dict, *, source: str, kind: str) -> None:
+def _apply_setup_config(config: dict[str, Any], *, source: str, kind: str) -> None:
     """Fill the add screen in from a setup (``kind`` "file" or "dataset").
 
     Runs before the mapping widgets are drawn — from a button's callback, or
@@ -2518,7 +2524,7 @@ def _render_restored_config_caption(host) -> None:
         )
 
 
-def _filename_derive_section() -> dict | None:
+def _filename_derive_section() -> dict[str, Any] | None:
     """The ``filename_derive`` section for a saved config: the
     committed derivation (``_FILENAME_DERIVE_APPLIED_KEY``) plus the live
     widget values needed to redisplay the control on restore. ``None`` when
@@ -2539,7 +2545,7 @@ def _filename_derive_section() -> dict | None:
     return {"applied": applied, "widgets": widgets}
 
 
-def _keep_and_filter_section() -> dict | None:
+def _keep_and_filter_section() -> dict[str, Any] | None:
     """The ``keep_and_filter`` section for a saved config. ``None`` when nothing
     was touched.
 
@@ -2565,7 +2571,7 @@ def _keep_and_filter_section() -> dict | None:
     }
 
 
-def _collect_column_mapping() -> dict:
+def _collect_column_mapping() -> dict[str, Any]:
     """The column-mapping selections from session_state, for a setup file.
 
     The upload boxes share the ``col_map_*`` prefix (``state_prefix="col_map_fix"``
@@ -2580,7 +2586,7 @@ def _collect_column_mapping() -> dict:
     }
 
 
-def _wizard_setup_config() -> dict:
+def _wizard_setup_config() -> dict[str, Any]:
     """The current wizard setup as a JSON-able dict: the column mapping plus
     provenance, in the schema the restore step (``_wizard_restore_config``) reads
     back. Lets a user save their mapping and re-apply it to similar data later."""
@@ -2616,7 +2622,7 @@ def _wizard_setup_config() -> dict:
     )
 
 
-def current_setup_section() -> dict | None:
+def current_setup_section() -> dict[str, Any] | None:
     """The ``experimental_setup`` section for a saved config, or ``None``.
 
     Shared by ``_wizard_setup_config`` and ``tabs._build_studio_config`` so both
@@ -2811,7 +2817,7 @@ def _recalled(field: str, fallback):
     return (st.session_state.get("_wizard_setup_recall") or {}).get(field, fallback)
 
 
-def _remember_setup(values: dict) -> None:
+def _remember_setup(values: dict[str, Any]) -> None:
     """Stash this dataset's answers as pre-fill for the next one (values only)."""
     recall = dict(st.session_state.get("_wizard_setup_recall") or {})
     recall.update(values)
@@ -2882,7 +2888,7 @@ def _seed_setup_answer(key: str, value: str) -> None:
     st.session_state[_SETUP_AUTO_KEY] = auto
 
 
-def _setup_choice(host, label: str, options: list, key: str, editor: ModelMenu):
+def _setup_choice(host, label: str, options: list[Any], key: str, editor: ModelMenu):
     """A line's answers, as one row of buttons."""
     return editor.draw(
         host.segmented_control,
@@ -3417,7 +3423,7 @@ def _wizard_setup_step(
     def _chosen(group: str) -> bool:
         return f"{key_prefix}_setup_{group}_mode" not in auto
 
-    recall: dict = {}
+    recall: dict[str, Any] = {}
     if publish and _chosen("screen") and snapshot.screen_provenance is not None:
         st.session_state["global_canvas_width"] = snapshot.canvas_width
         st.session_state["global_canvas_height"] = snapshot.canvas_height
@@ -3467,7 +3473,7 @@ def _restored_setup_snapshot() -> SetupSnapshot | None:
     return SetupSnapshot.from_dict(payload, fallback=SetupSnapshot())
 
 
-def _restored_setup_answerable_groups() -> set:
+def _restored_setup_answerable_groups() -> set[Any]:
     """Which groups a restored file may pre-answer — those it actually recorded.
 
     A plot config written by `tabs._build_studio_config` carries the physical
@@ -3612,7 +3618,7 @@ are read from the folder and file names, so there are no columns to map.
 """
 
 
-def _multipleye_folder_signature(root: str) -> tuple:
+def _multipleye_folder_signature(root: str) -> tuple[Any, ...]:
     """What the folder read is cached on besides its path.
 
     The folders it reads (a session's folder changes when a trial file is
@@ -3648,7 +3654,7 @@ def _multipleye_folder_signature(root: str) -> tuple:
 
 
 @st.cache_data(show_spinner="Reading the MultiplEYE session set…", max_entries=4)
-def _c_multipleye_folder(root: str, signature: tuple):
+def _c_multipleye_folder(root: str, signature: tuple[Any, ...]):
     from scanpath_studio.datasets import multipleye_raw_frames, multipleye_screen
 
     # Read once, and handed to the loader, so the frames are placed with the
@@ -3908,7 +3914,7 @@ def _apply_multipleye_screen(screen) -> None:
     ):
         ss.pop(key, None)
         auto.pop(key, None)
-    remembered: dict = {}
+    remembered: dict[str, Any] = {}
     # The values reach the number boxes as their starting values
     # (`_recalled`), as a restored setup's do; only the answers are written.
     if screen.placed:
@@ -4203,7 +4209,7 @@ MEASURE_ROWS = (READING_MEASURE_KEYS[:7], READING_MEASURE_KEYS[7:])
 _META_ROW_W = (0.155, 0.845)
 
 
-def _map_cells(block, first_row, lines) -> dict:
+def _map_cells(block, first_row, lines) -> dict[str, Any]:
     """``{field: cell}`` over one table's mapping lines (`MAP_LINES`).
 
     ``first_row`` is the line the uploader sits in, already drawn; the others
@@ -4221,7 +4227,7 @@ def _map_cells(block, first_row, lines) -> dict:
     return cells
 
 
-def _mapping_blocker_links(groups: list) -> tuple[list[str], dict]:
+def _mapping_blocker_links(groups: list[Any]) -> tuple[list[str], dict[str, Any]]:
     """Markdown links in each error and their ordered, available control targets."""
     lines, targets = [], {}
     for label, prefix, issues in groups:
@@ -4243,7 +4249,7 @@ def _mapping_blocker_links(groups: list) -> tuple[list[str], dict]:
     return lines, targets
 
 
-def _mapping_focus_script(targets: dict) -> str:
+def _mapping_focus_script(targets: dict[str, Any]) -> str:
     """Keyboard or pointer activation opens a collapsed section and focuses its field."""
     return """<script>
     (() => {
@@ -4766,7 +4772,7 @@ def _estimate_canvas(draft: WizardDraft) -> tuple[int, int]:
     )
 
 
-def _table_keep(d: TableDraft, kept: dict[TableKind, set]) -> frozenset[str]:
+def _table_keep(d: TableDraft, kept: dict[TableKind, set[Any]]) -> frozenset[str]:
     """What ``d`` keeps beyond its mapping: the extra fields picked for it,
     for Words and Fixations also the columns normalization reads by name."""
     if d.kind is TableKind.RAW_GAZE:
@@ -4777,7 +4783,7 @@ def _table_keep(d: TableDraft, kept: dict[TableKind, set]) -> frozenset[str]:
 def _source_tables(
     draft: WizardDraft,
     schemas: Schemas,
-    kept: dict[TableKind, set],
+    kept: dict[TableKind, set[Any]],
     uploaded_columns: dict[str, set[str]],
     *,
     aggregated: bool,
@@ -4800,7 +4806,7 @@ def _source_tables(
     )
 
 
-def _uploads(kind: TableKind) -> list | None:
+def _uploads(kind: TableKind) -> list[Any] | None:
     """The files in ``kind``'s upload box, or ``None`` when one is not an
     upload (a test's stand-in frame)."""
     spec = _TABLES[kind]
@@ -4842,7 +4848,7 @@ def _kept_upload(sources: SourceTables, draft: WizardDraft) -> KeptUpload | None
     return KeptUpload(tables, sources.aggregate_char_boxes) if tables else None
 
 
-def _with_copied_files(payload: dict) -> dict:
+def _with_copied_files(payload: dict[str, Any]) -> dict[str, Any]:
     """``payload`` with its copy holding the uploaded files, compressed, and
     the columns their read took as text, under a loading card that counts the
     files — or without a copy, when an upload box no longer holds a table's
@@ -5154,8 +5160,8 @@ def _render_data_setup(active: bool) -> _UploadResult:
     # `saccade_amplitude` common enough to earn a canonical name
     # (`data.normalize` carries the kept columns through,
     # `data._carry_extra_columns`).
-    kept: dict[TableKind, set] = {d.kind: set() for d in draft}
-    filter_fields: list = []
+    kept: dict[TableKind, set[Any]] = {d.kind: set() for d in draft}
+    filter_fields: list[Any] = []
     for d in draft:
         if d.present:
             kept[d.kind], meta_fields = _wizard_table_keep_picker(rows[d.kind].keep, d)

@@ -1,0 +1,7 @@
+# Streamlit Community Cloud installs the hosted apps from this file, with uv (pip
+# if uv fails). It looks for uv.lock, Pipfile and environment.yml before this
+# file, so none of those may be committed, and for pyproject.toml after it. The
+# app's Python is the one chosen in the Cloud app's settings. Dependencies are
+# declared in pyproject.toml; a dev environment adds the extras with
+# `pip install -e ".[test]"` or `uv sync --extra test`.
+-e .

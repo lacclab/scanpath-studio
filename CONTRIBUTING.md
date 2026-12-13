@@ -160,8 +160,10 @@ reference comes from the `api.py` docstrings, so keep those current.
 ## More
 
 - **Adding a public dataset:** [docs/contributing-a-dataset.md](docs/contributing-a-dataset.md).
-- **Dependencies** are declared only in `pyproject.toml`. Don't commit a
-  `uv.lock`: the hosted demo would silently switch onto it.
+- **Dependencies** are declared only in `pyproject.toml`. The hosted apps
+  install from `requirements.txt`, which holds only `-e .`. Don't commit a
+  `uv.lock`, `Pipfile` or `environment.yml` at the root: Streamlit Community
+  Cloud would silently switch onto it.
 - **Releasing:** AGENTS.md → *Releasing* (or the `/release` skill).
 - **Reviewing a change:** [REVIEW.md](REVIEW.md) — what to check, by what the
   diff touches.

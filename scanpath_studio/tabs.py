@@ -8238,6 +8238,104 @@ def _replay_compare_note(readings: _ReplayReadings) -> None:
             st.warning(text_note, icon=ICONS["warning"])
 
 
+@dataclass(frozen=True)
+class _ChipsInput:
+    """The reading the condition chips describe and, while comparing, B."""
+
+    participant: str
+    trial: str
+    #: The words, fixations and samples of the screen drawn.
+    words: pd.DataFrame
+    fixations: pd.DataFrame
+    trial_raw_gaze: pd.DataFrame
+    #: The dataset's samples after A's filters, and before them.
+    raw_gaze: pd.DataFrame | None
+    raw_gaze_all: pd.DataFrame | None
+    comparing: bool
+    compare_meta: dict[str, Any] | None
+    compare_participant: str | None
+    compare_trial: str | None
+    compare_screen: str | None
+    #: B's own dataset, when it is not A's.
+    data_source: SecondaryDataset | None
+
+
+def _render_reading_chips(chips: _ChipsInput) -> None:
+    """The condition chips above the plot: A's row, or one A/B table while
+    comparing."""
+    # The ✏️ menu that picks the fields — and hides the row — is
+    # at the end of A's trial row (`_render_chip_menu`), so the table has
+    # the plot's whole width.
+    chip_fields = st.session_state.get("trial_chip_fields") or []
+    if st.session_state.get(SINGLE_SHOW_CHIPS, True):
+        if chips.comparing and chips.compare_meta:
+            # B's gaze-sample count, only while that chip is shown. A
+            # cross-dataset B counts its own dataset's samples; otherwise
+            # read off the *unfiltered* samples: B's pool
+            # ignores A's filters, so A's `raw_gaze` can lack B.
+            b_samples = (
+                chips.data_source.raw_gaze
+                if chips.data_source is not None
+                else chips.raw_gaze
+                if chips.raw_gaze_all is None
+                else chips.raw_gaze_all
+            )
+            b_gaze_samples = (
+                _c_gaze_sample_count(
+                    b_samples,
+                    frame_fingerprint(b_samples),
+                    chips.compare_participant,
+                    chips.compare_trial,
+                    chips.compare_screen,
+                )
+                if "@gaze_sample_count" in chip_fields
+                and b_samples is not None
+                and not b_samples.empty
+                else None
+            )
+            _render_compare_chip_table(
+                chip_fields,
+                a=ChipReading(
+                    words=chips.words,
+                    fixations=chips.fixations,
+                    raw_gaze=chips.trial_raw_gaze,
+                    participant=chips.participant,
+                    trial_shown=trial_id_shown(
+                        chips.trial,
+                        chips.fixations,
+                        chips.words,
+                        composite_cols=st.session_state.get("_composite_trial_columns")
+                        or (),
+                    ),
+                ),
+                b=ChipReading(
+                    words=chips.compare_meta["words"],
+                    fixations=chips.compare_meta["fixations"],
+                    gaze_samples=b_gaze_samples,
+                    participant=chips.compare_participant,
+                    names=(
+                        across_tables(chips.data_source.column_names)
+                        if chips.data_source is not None
+                        else None
+                    ),
+                    trial_shown=trial_id_shown(
+                        chips.compare_trial,
+                        chips.compare_meta["fixations"],
+                        chips.compare_meta["words"],
+                        participant_id=chips.compare_meta.get("raw_participant"),
+                    ),
+                ),
+            )
+        else:
+            _render_trial_condition_chips(
+                chips.words,
+                chips.fixations,
+                chips.participant,
+                chip_fields,
+                trial_raw_gaze=chips.trial_raw_gaze,
+            )
+
+
 def render_single_trial_tab(
     words_filtered: pd.DataFrame,
     fixations_filtered: pd.DataFrame,
@@ -9311,79 +9409,23 @@ def render_single_trial_tab(
     # readings share one A/B table, which puts B's value directly under A's
     # rather than at another offset on another line.
     with chips_slot:
-        # The ✏️ menu that picks the fields — and hides the row — is
-        # at the end of A's trial row (`_render_chip_menu`), so the table has
-        # the plot's whole width.
-        chip_fields = st.session_state.get("trial_chip_fields") or []
-        if st.session_state.get(SINGLE_SHOW_CHIPS, True):
-            if comparing and compare_meta:
-                # B's gaze-sample count, only while that chip is shown. A
-                # cross-dataset B counts its own dataset's samples; otherwise
-                # read off the *unfiltered* samples: B's pool
-                # ignores A's filters, so A's `raw_gaze` can lack B.
-                b_samples = (
-                    data_source.raw_gaze
-                    if data_source is not None
-                    else raw_gaze
-                    if raw_gaze_all is None
-                    else raw_gaze_all
-                )
-                b_gaze_samples = (
-                    _c_gaze_sample_count(
-                        b_samples,
-                        frame_fingerprint(b_samples),
-                        compare_participant,
-                        compare_trial,
-                        selected_compare_screen,
-                    )
-                    if "@gaze_sample_count" in chip_fields
-                    and b_samples is not None
-                    and not b_samples.empty
-                    else None
-                )
-                _render_compare_chip_table(
-                    chip_fields,
-                    a=ChipReading(
-                        words=trial_words,
-                        fixations=trial_fixations,
-                        raw_gaze=trial_raw_gaze,
-                        participant=selected_participant,
-                        trial_shown=trial_id_shown(
-                            selected_trial,
-                            trial_fixations,
-                            trial_words,
-                            composite_cols=st.session_state.get(
-                                "_composite_trial_columns"
-                            )
-                            or (),
-                        ),
-                    ),
-                    b=ChipReading(
-                        words=compare_meta["words"],
-                        fixations=compare_meta["fixations"],
-                        gaze_samples=b_gaze_samples,
-                        participant=compare_participant,
-                        names=(
-                            across_tables(data_source.column_names)
-                            if data_source is not None
-                            else None
-                        ),
-                        trial_shown=trial_id_shown(
-                            compare_trial,
-                            compare_meta["fixations"],
-                            compare_meta["words"],
-                            participant_id=compare_meta.get("raw_participant"),
-                        ),
-                    ),
-                )
-            else:
-                _render_trial_condition_chips(
-                    trial_words,
-                    trial_fixations,
-                    selected_participant,
-                    chip_fields,
-                    trial_raw_gaze=trial_raw_gaze,
-                )
+        _render_reading_chips(
+            _ChipsInput(
+                participant=selected_participant,
+                trial=selected_trial,
+                words=trial_words,
+                fixations=trial_fixations,
+                trial_raw_gaze=trial_raw_gaze,
+                raw_gaze=raw_gaze,
+                raw_gaze_all=raw_gaze_all,
+                comparing=comparing,
+                compare_meta=compare_meta,
+                compare_participant=compare_participant,
+                compare_trial=compare_trial,
+                compare_screen=selected_compare_screen,
+                data_source=data_source,
+            )
+        )
 
     displayed_fig = None
     # Which `_render_true_scale_chart` drew it — the Export subtab's PNG

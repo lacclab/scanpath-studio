@@ -10,7 +10,7 @@ If the fixations sit on the words but the figure is framed or sized wrongly, set
 
 ### The text is too big or too small
 
-The text is drawn to scale from the word boxes and the recording screen size. Set the real resolution first (see above). For OneStop it is 2560×1440, and in Python you pass `canvas_size=(2560, 1440)`. If the text is still off, set the line spacing under **Recording setup** → **Text size** → **Fit to word boxes**, or `line_spacing=` in Python. Line spacing is the distance between lines, in font sizes.
+The text is drawn to scale from the word boxes and the recording screen size. Set the real resolution first (see above). A public dataset opens on the screen it was recorded on, listed under [Public datasets](https://lacclab.github.io/scanpath-studio/dev/guides/loading-data/public-datasets/index.md). In Python you pass the screen as `canvas_size=(width, height)`. If the text is still off, set the line spacing under **Recording setup** → **Text size** → **Fit to word boxes**, or `line_spacing=` in Python. Line spacing is the distance between lines, in font sizes.
 
 ### A column was detected wrongly
 
@@ -20,9 +20,9 @@ The app guesses columns from their names. Pick the right one under **Data Manage
 
 Yes. A Words table alone shows the text and any reading measures it carries. A Fixations table alone shows the fixations without the text. A Raw gaze table can also be the only table. Most features need both words and fixations. When your tables cover different trials, the app lists every trial found in any table and draws the layers available for it.
 
-### Can I open PoTeC or OneStop in the online demo?
+### Can I open public datasets online?
 
-No. The online demo has only the bundled demo, and it doesn't download public datasets. In the desktop app or a pip install, each public dataset downloads once, with one click, and stays on your computer.
+No. The online demo doesn't download datasets; its **Dataset library** lists them as *Opens in the desktop app*. In the desktop app or a pip install, each [public dataset](https://lacclab.github.io/scanpath-studio/dev/guides/loading-data/public-datasets/index.md) downloads once, with one click, and stays on your computer.
 
 ### My zip file is refused as too large
 

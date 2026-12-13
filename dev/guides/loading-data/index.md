@@ -6,11 +6,11 @@ Load your own data, open a public dataset, or try the sample data.
 
 Pick a dataset in **Select dataset** above the plot or open **Dataset library** on the **Data Management** page.
 
-- **Sample data** includes 24 readings by two L1 English readers of the same 12 paragraphs, from [OneStop](#onestop). Each reading keeps every screen the reader saw: the article's title (first paragraph only), the question preview, the paragraph, the question, the answers and the feedback. Each screen shows the experiment's own stimulus image, placed where the experiment drew it. The 1,000 Hz EyeLink samples cover each screen from its onset to the response that ended it. Each sample keeps its timestamp, screen coordinates, pupil area in tracker units and tracked eye. During tracking loss the coordinates and the pupil area are blank.
+- **Sample data** includes 24 readings by two L1 English readers of the same 12 paragraphs, from [OneStop](https://lacclab.github.io/scanpath-studio/dev/guides/loading-data/public-datasets/index.md). Each reading keeps every screen the reader saw: the article's title (first paragraph only), the question preview, the paragraph, the question, the answers and the feedback. Each screen shows the experiment's own stimulus image, placed where the experiment drew it. The 1,000 Hz EyeLink samples cover each screen from its onset to the response that ended it. Each sample keeps its timestamp, screen coordinates, pupil area in tracker units and tracked eye. During tracking loss the coordinates and the pupil area are blank.
 - **Hand-drawn sample (English)** and **Hand-drawn sample (Hebrew)** open directly in Scanpath View. The English text reads left to right and the Hebrew text reads right to left. To edit either example, select it, open **Data Management** and click **Edit drawing** beside its name. You can change the text, move a fixation or add a visit. **Save dataset** saves your version under its own name.
-- Public datasets: OneStop and PoTeC. In the desktop app or a pip install, each downloads the first time you open it.
 - **+** → **Import files**: your own tables.
 - **+** → **Draw a scanpath**: write a text and place its fixations by hand.
+- **+** → **Open a public dataset**: a published eye-tracking corpus, listed in **Dataset library**. See [Public datasets](https://lacclab.github.io/scanpath-studio/dev/guides/loading-data/public-datasets/index.md) for what each one holds.
 
 ### Draw a scanpath
 
@@ -19,10 +19,6 @@ Choose **+ → Draw a scanpath**, then type your passage. In **Draw** mode, clic
 Use **Select & move** to drag a marker. The **Fixation** list lets you select visits that land on top of one another. Change **Duration (ms)** and use **Play preview** to check the timing. The **Fixation table** also accepts keyboard edits. Leaving both coordinates empty places the fixation at the center of its target word.
 
 **Save dataset** opens the figure. To revise it, go to **Data Management** and click **Edit drawing** beside its name. **Save changes** updates the drawing, and **Save as copy** keeps a separate version. For another computer, download the editable draft from **Share** and open it with **Load a saved draft** in the drawing editor.
-
-### OneStop
-
-The bundled demo comes from [OneStop Eye Movements](https://github.com/lacclab/OneStop-Eye-Movements) (Berzak et al., 2025), an English corpus with 360 participants. The full corpus is available as four public datasets: **OneStop · Ordinary reading**, **OneStop · Information seeking**, **OneStop · Repeated reading** and **OneStop · Information seeking (repeated)**. Each downloads once from [OSF](https://osf.io/2prdq/).
 
 ## What your data needs
 
@@ -166,7 +162,7 @@ Click a table name to jump to its rows. **Tables** shows fixations, words, raw g
 
 **Annotations** lets you review, import and export the dataset’s favorites, tags and notes. A script can read and write them too; see [Annotations from a script](#annotations-from-a-script).
 
-To switch datasets, open **Dataset library**. Search by name or filter by source, then click a dataset to open its overview. **Saved work** shows what will reopen next time. On a local install, **Dataset downloads** lists the public datasets on disk and lets you choose where future downloads go.
+To switch datasets, open **Dataset library**. Search by name or filter by source, then click a dataset to open its overview. **Select dataset** lists the datasets on this computer; the library also lists the [public datasets](https://lacclab.github.io/scanpath-studio/dev/guides/loading-data/public-datasets/index.md) not downloaded yet. **Saved work** shows what will reopen next time. On a local install, **Dataset downloads** lists the public datasets on disk and lets you choose where future downloads go.
 
 Use **Edit dataset** to change its name, column mapping, recording setup or metadata, then click **Save changes**. **Download setup file** saves the mapping, recording setup and character-box merge, so you can apply them to similar data.
 

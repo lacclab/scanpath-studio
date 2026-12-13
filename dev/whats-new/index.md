@@ -76,6 +76,7 @@
 - The hosted apps install with uv from requirements.txt instead of conda, so they start faster after a restart. The repository's environment.yml is gone: conda users create an environment with Python and pip and run `pip install -e .`.
 - Compare readings is now called Compare trials, in the app and the docs.
 - The dataset that ships with the app is now called Sample data in the app, the CLI help, the API docs and new saved files, so `{dataset_name}` in titles, captions and export file names now expands to "Sample data", and the dataset library's Kind column says Sample instead of Demo; settings files, annotation files and scripts that name it "Bundled demo" still open it, and a dataset of yours already named "Sample data" keeps its name, is listed as "Sample data (yours)", and is the one a file or script naming "Sample data" means on that computer.
+- Public datasets are listed like any other dataset: Select dataset and Compare's Dataset B offer one once its files are on this computer (a link still opens one that isn't), + Add dataset → Open a public dataset shows them in the Dataset library, OneStop is one row there that asks for the reading regime, a dataset not fetched yet reads Not downloaded (Opens in the desktop app on the online demo), and the new Public datasets docs page lists them all.
 
 ### Removed
 

@@ -34,6 +34,7 @@ from scanpath_studio import (
     cohort_audit,
     controls,
     data,
+    dataset_table,
     dialogs,
     documents,
     export,
@@ -3634,4 +3635,32 @@ def test_recorded_saccades_between_the_fixations_draw_the_derived_lines(
             np.array(recorded[name], dtype=float),
             np.array((x, y), dtype=float),
             atol=1e-6,
+        )
+
+
+@given(
+    st.lists(
+        st.tuples(st.sampled_from(["", "a", "b"]), st.integers(1, 500)),
+        min_size=1,
+        max_size=8,
+    )
+)
+def test_every_public_dataset_is_on_exactly_one_catalogue_entry(specs):
+    """However a registry mixes corpora of one dataset and variants of several,
+    each dataset is a member of exactly one entry, the entries keep the
+    registry's order, and a corpus' trials are its variants' trials added up."""
+    registry = {
+        f"d{i}": ({"family": family, "variant": f"v{i}"} if family else {})
+        | {"published_counts": {"Trials": trials}}
+        for i, (family, trials) in enumerate(specs)
+    }
+    families = {key: {"name": key.upper()} for key in ("a", "b")}
+    entries = dataset_table.catalogue_entries(registry, families)
+    members = [m for entry in entries for m in entry.members]
+    assert sorted(members) == sorted(registry)
+    firsts = [entry.members[0] for entry in entries]
+    assert firsts == [t for t in registry if t in firsts]
+    for entry in entries:
+        assert entry.counts["Trials"] == sum(
+            registry[m]["published_counts"]["Trials"] for m in entry.members
         )

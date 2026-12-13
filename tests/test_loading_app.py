@@ -915,6 +915,29 @@ def test_cancel_goes_back_to_the_author_editor_you_had_open(at, monkeypatch):
     assert labels == [f"Back to {app._dataset_display_name(app.AUTHOR_CHOICE)}"]
 
 
+def test_cancel_goes_back_to_a_hand_drawn_sample_the_picker_dropped(at, monkeypatch):
+    """A hand-drawn sample is in Select dataset only while it is open, so it
+    leaves the picker's list as another load starts, yet it is where you
+    were — unless it was removed."""
+    sample = next(iter(app.MANUAL_SAMPLE_CHOICES))
+    at.session_state["data_source_choice"] = sample
+    at.run()
+    assert not at.exception, at.exception
+    labels = _cancel_labels_of_a_slow_switch_to(at, monkeypatch, app.DEMO_CHOICE)
+    assert sample not in at.session_state["_data_source_entries"]
+    assert labels == [f"Back to {app._dataset_display_name(sample)}"]
+
+
+def test_cancel_never_goes_back_to_a_removed_hand_drawn_sample(at, monkeypatch):
+    sample = next(iter(app.MANUAL_SAMPLE_CHOICES))
+    at.session_state["data_source_choice"] = sample
+    at.run()
+    assert not at.exception, at.exception
+    at.session_state[app.HIDDEN_DATASETS_KEY] = [sample]
+    labels = _cancel_labels_of_a_slow_switch_to(at, monkeypatch, SYNTHETIC)
+    assert labels == [f"Back to {app._dataset_display_name(app.DEMO_CHOICE)}"]
+
+
 def test_cancel_goes_back_to_a_dataset_whose_mapping_needs_fixing(at, monkeypatch):
     """A dataset open with its mapping still to fix returns early, before the
     pipeline finishes — but it is what was on screen."""

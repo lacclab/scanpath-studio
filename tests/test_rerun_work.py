@@ -32,7 +32,7 @@ import pytest
 from streamlit.runtime.caching import cache_utils
 from streamlit.testing.v1 import AppTest
 
-import scanpath_studio.app  # noqa: F401 — every importer exists before the patch
+import scanpath_studio.app  # every importer exists before the patch
 from scanpath_studio import (
     aggregation,
     api,
@@ -54,6 +54,7 @@ from scanpath_studio.constants import (
     DATA_INSPECTION_KEY,
     DATA_LIBRARY,
     DATASET_EDITOR_OPEN_KEY,
+    DEMO_CHOICE,
     DOWNLOAD_DIR_ENV,
     EXAMPLE_CHOICE,
 )
@@ -321,6 +322,12 @@ def work(monkeypatch) -> Work:
             if getattr(loaded, name, None) is original:
                 monkeypatch.setattr(loaded, name, counting)
 
+    # The sample data's presence check is its registry entry's, which the
+    # resolver asks on every run through the session's memo.
+    sample = scanpath_studio.app._BUILTIN_DATASET_FILES[DEMO_CHOICE]
+    checked = wrap("sample_data_present", sample["files_present"], builder=False)
+    monkeypatch.setitem(sample, "files_present", checked)
+
     real_miss = cache_utils.CachedFunc._handle_cache_miss
 
     def miss(self, cache, value_key, func_args, func_kwargs, *rest):
@@ -371,8 +378,11 @@ def _drawn(view: str, state: dict, then: dict | None = None) -> AppTest:
     return at
 
 
-def _rerun_does_no_work(view: str, work: Work) -> AppTest:
-    at = _drawn(*VIEWS[view])
+def _rerun_does_no_work(view: str, work: Work, opened: dict | None = None) -> AppTest:
+    """Draw ``view`` and rerun it; ``opened`` adds to the view's first-run
+    state."""
+    page, state, *then = VIEWS[view]
+    at = _drawn(page, {**state, **(opened or {})}, *then)
     work.reset()
     at.run()
     assert not at.exception, at.exception
@@ -424,8 +434,10 @@ def installed(request, monkeypatch, tmp_path) -> str:
 @pytest.mark.parametrize("view", INSTALLED_VIEWS)
 def test_a_rerun_in_an_installed_copy_does_no_work(view, installed, work):
     """The demo read from a downloaded copy, and before the download the demo's
-    empty tables with the offer to fetch them: a rerun does no work in either."""
-    at = _rerun_does_no_work(view, work)
+    empty tables with the offer to fetch them: a rerun does no work in either.
+    The demo is opened as a link or a restored session opens it: a fresh
+    session without it opens the example study."""
+    at = _rerun_does_no_work(view, work, {"data_source_choice": DEMO_CHOICE})
     offered = "sample data hasn't been downloaded yet" in " ".join(
         m.value for m in at.markdown
     )
@@ -440,7 +452,8 @@ def test_a_rerun_of_the_dataset_library_does_no_work(work):
     pin_data_view(at, section=DATA_LIBRARY)
     at.run()
     assert not at.exception, at.exception
-    assert work["potec_present"] and work["onestop_present"], "nothing was checked"
+    checks = ("potec_present", "onestop_present", "sample_data_present")
+    assert all(work[name] for name in checks), "nothing was checked"
     work.reset()
     # AppTest does not echo the selected tab, so the library is asked for again.
     pin_data_view(at, section=DATA_LIBRARY)

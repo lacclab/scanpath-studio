@@ -50,6 +50,7 @@ from tests.conftest import (
     editor_key,
     infer_raw_gaze_schema,
     open_dataset_editor,
+    pin_data_view,
     pin_view,
 )
 
@@ -157,6 +158,16 @@ def _dataset_names(at: AppTest) -> list[str]:
     from scanpath_studio.app import DATASET_TABLE_ROWS_KEY
 
     return [row["Dataset"] for row in at.session_state[DATASET_TABLE_ROWS_KEY]]
+
+
+def _open_from_library(at: AppTest, token: str) -> None:
+    """Open ``token`` with its row's button in Data Management → Dataset
+    library, where the hand-drawn samples are listed."""
+    from scanpath_studio.app import _dataset_row_slug
+
+    pin_data_view(at, section="Dataset library")
+    at.run(timeout=60)
+    at.button(key=f"dataset_open_{_dataset_row_slug(token)}").click().run(timeout=60)
 
 
 def _frames_with(at: AppTest, *columns: str) -> list[pd.DataFrame]:
@@ -1140,7 +1151,7 @@ class TestAddDatasetMenu:
             if source == AUTHOR_CHOICE:
                 at.button(key="add_manual_dataset_btn").click().run(timeout=60)
             else:
-                at.selectbox(key="data_source_picker").select(source).run(timeout=60)
+                _open_from_library(at, source)
                 _rerun(at, view=VIEW_DATA)
                 at.button(key="data_edit_current").click().run(timeout=60)
 
@@ -1199,11 +1210,11 @@ class TestAddDatasetMenu:
         from scanpath_studio.constants import MANUAL_SAMPLE_CHOICE
 
         at = _boot(synthetic=True)
-        at.selectbox(key="data_source_picker").select(MANUAL_SAMPLE_CHOICE).run(
-            timeout=60
-        )
+        _open_from_library(at, MANUAL_SAMPLE_CHOICE)
+        pin_view(at, _VIEW_SCANPATH)
+        at.run(timeout=60)
         _clean(at)
-        # Picking the sample *shows* it; only its Edit button opens the editor.
+        # Opening the sample *shows* it; only its Edit button opens the editor.
         assert at.session_state["data_source_choice"] == MANUAL_SAMPLE_CHOICE
         assert not any(t.key == "author_text" for t in at.text_area)
         assert not any(b.key == "cancel_authoring" for b in at.button)
@@ -1237,10 +1248,9 @@ class TestAddDatasetMenu:
         at.button(key="create_manual_scanpath_btn").click().run(timeout=60)
         _clean(at)
         assert at.session_state["main_nav"] == _VIEW_SCANPATH
-        _rerun(at, view="Corpus Analysis")
-        at.selectbox(key="data_source_picker").select(MANUAL_SAMPLE_CHOICE).run(
-            timeout=60
-        )
+        _open_from_library(at, MANUAL_SAMPLE_CHOICE)
+        pin_view(at, "Corpus Analysis")
+        at.run(timeout=60)
         _clean(at)
         assert not any(t.key == "author_text" for t in at.text_area)
         at.session_state["_author_editing"] = MANUAL_SAMPLE_CHOICE
@@ -1293,6 +1303,55 @@ class TestAddDatasetMenu:
         picker = at.selectbox(key="data_source_picker")
         assert "More coming soon!" not in picker.options
         assert len(picker.options) == len(at.session_state["_data_source_entries"])
+
+    def test_the_picker_lists_two_built_ins_beside_your_datasets(self):
+        """Example study then Sample data, and the user's datasets; the
+        hand-drawn samples are the Dataset library's."""
+        from scanpath_studio.constants import DEMO_CHOICE, EXAMPLE_CHOICE
+
+        at = AppTest.from_file(APP_SCRIPT, default_timeout=60)
+        at.session_state["_datasets"] = {
+            "My study": {
+                "words": load_sample_data()[0].head(40),
+                "fixations": load_sample_data()[1].head(40),
+            }
+        }
+        at.run(timeout=60)
+        _clean(at)
+        picker = at.selectbox(key="data_source_picker")
+        assert picker.value == DEMO_CHOICE
+        assert at.session_state["_data_source_entries"] == [
+            EXAMPLE_CHOICE,
+            DEMO_CHOICE,
+            "My study",
+        ]
+        assert set(MANUAL_SAMPLE_CHOICES) <= set(
+            at.session_state["_dataset_library_entries"]
+        )
+
+    @pytest.mark.parametrize(
+        ("link", "source"),
+        [
+            ("manual_sample", "Hand-drawn sample"),
+            ("manual_sample_he", HEBREW_SAMPLE_CHOICE),
+        ],
+    )
+    def test_a_link_to_a_hand_drawn_sample_opens_and_lists_it(self, link, source):
+        from scanpath_studio.constants import DEMO_CHOICE
+
+        at = AppTest.from_file(APP_SCRIPT, default_timeout=60)
+        at.query_params["source"] = link
+        at.run(timeout=60)
+        _clean(at)
+        assert at.session_state["data_source_choice"] == source
+        picker = at.selectbox(key="data_source_picker")
+        assert picker.value == source
+        assert any(MANUAL_SAMPLE_CHOICES[source] in o for o in picker.options)
+        # Another dataset picked, the sample leaves the picker again.
+        picker.select(DEMO_CHOICE).run(timeout=60)
+        _clean(at)
+        assert source not in at.session_state["_data_source_entries"]
+        assert source in at.session_state["_dataset_library_entries"]
 
 
 @pytest.mark.timeout(180)

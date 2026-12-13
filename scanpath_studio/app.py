@@ -1240,6 +1240,11 @@ def _public_dataset_button(key: str) -> None:
         on_click=_open_public_dataset_library,
         width="stretch",
     )
+    # The list is short and growing: say so, so the entry doesn't read as a
+    # full catalogue. Counted as the Dataset library's rows are.
+    corpora = len(public_catalogue())
+    count = "One corpus" if corpora == 1 else f"{corpora} corpora"
+    st.caption(f":gray-badge[Beta] {count} so far. More are being added.")
 
 
 def _render_downloads(host) -> None:
@@ -3409,8 +3414,8 @@ def _offer_sample_data() -> None:
     download it (`_render_dataset_unavailable`); the demo meanwhile loads as
     two empty tables.
 
-    Never downloads by itself: it is the dataset a first visit opens, and the
-    page must not wait on the network to draw.
+    Never downloads by itself: a link, a saved session or a Dataset library
+    row opens it, and the page must not wait on the network to draw.
     """
     # A machine-local path, shown only where local folders are the user's own.
     root = str(sample_store.download_folder()) if local_filesystem_enabled() else None
@@ -4966,7 +4971,9 @@ def resolve_data_source() -> str:
     entry list the picker renders from (``_data_source_entries``), the one
     the Dataset library lists (`DATASET_LIBRARY_ENTRIES_KEY`) and the public
     corpora's statuses (`DATA_SOURCE_STATUS_KEY`). A public corpus is on the
-    picker's list only while its files are here or it is selected.
+    picker's list only while its files are here or it is selected, and so is
+    the sample data; a hand-drawn sample only while it is selected
+    (`_listed_only_while_selected`).
     ``data_source_choice`` is the canonical key (``?source=…`` deep links and
     the wizard's finalize / cancel path both write it).
     """
@@ -5011,7 +5018,7 @@ def resolve_data_source() -> str:
     if onestop_data_dir() is not None:
         entries.append(ONESTOP_CHOICE)
         kinds[ONESTOP_CHOICE] = "🔒"
-    for builtin in (DEMO_CHOICE, EXAMPLE_CHOICE):
+    for builtin in (EXAMPLE_CHOICE, DEMO_CHOICE):
         entries.append(builtin)
         kinds[builtin] = "🧪"
     for sample in MANUAL_SAMPLE_CHOICES:
@@ -5039,6 +5046,7 @@ def resolve_data_source() -> str:
     # the whole run agrees on one snapshot of the registry.
     registry = public_dataset_registry() if public_datasets_enabled() else {}
     library, statuses = _list_public_datasets(registry, entries, kinds)
+    entries = _drop_unselected(entries, _listed_only_while_selected())
     # Removing an app-owned/public source means removing it from this session's
     # available list, not deleting packaged files or a public corpus. Keep the
     # stable token intact for links and loader dispatch; the ordinary stale-
@@ -5050,17 +5058,18 @@ def resolve_data_source() -> str:
     if not entries:
         # Never strand the app without a loadable source. This can only happen
         # after the user has removed every row one by one in the same session.
-        hidden.discard(DEMO_CHOICE)
+        fallback = _builtin_default()
+        hidden.discard(fallback)
         st.session_state[HIDDEN_DATASETS_KEY] = sorted(hidden)
-        entries = [DEMO_CHOICE]
-        library = [DEMO_CHOICE, *library]
-        kinds[DEMO_CHOICE] = "🧪"
+        entries = [fallback]
+        library = [fallback, *library]
+        kinds[fallback] = "🧪"
 
     # Heal a stale/invalid selection (e.g. a removed dataset) so the picker never
     # errors on an option that is no longer in the list.
     stale = str(st.session_state.get("data_source_choice") or "")
     if stale not in entries:
-        st.session_state["data_source_choice"] = entries[0]
+        st.session_state["data_source_choice"] = _default_source(entries)
     choice = st.session_state["data_source_choice"]
 
     # Publish what the main-view picker renders from. It runs inside the tab,
@@ -5079,6 +5088,57 @@ def resolve_data_source() -> str:
         st.session_state["public_dataset_choice"] = choice
         return PUBLIC_DATASETS_CHOICE
     return choice
+
+
+def _drop_unselected(entries: list[str], only_selected: set[str]) -> list[str]:
+    """``entries`` without those of ``only_selected`` that are not the
+    selected dataset."""
+    selected = st.session_state.get("data_source_choice")
+    return [
+        token for token in entries if token not in only_selected or token == selected
+    ]
+
+
+def _listed_only_while_selected() -> set[str]:
+    """The datasets Select dataset lists only while one is the selected
+    dataset (a link, a Dataset library row or a restored session), as it does
+    a public corpus not on this computer: the hand-drawn samples, and the
+    sample data until its files are here. The Dataset library lists them all,
+    the sample data with its Download status."""
+    only_selected = set(MANUAL_SAMPLE_CHOICES)
+    if not _sample_data_listed():
+        only_selected.add(DEMO_CHOICE)
+    return only_selected
+
+
+def _sample_data_listed() -> bool:
+    """Whether the sample data's files are here, as the session last found
+    them (`_files_present`): asked on every run, so it never stats the folder
+    again until a download or the Dataset library asks afresh."""
+    return _files_present(DEMO_CHOICE, _BUILTIN_DATASET_FILES[DEMO_CHOICE]) is not False
+
+
+def _builtin_default() -> str:
+    """The built-in dataset a session falls back on: the sample data once it
+    is on this computer, else the example study."""
+    return DEMO_CHOICE if _sample_data_listed() else EXAMPLE_CHOICE
+
+
+def fallback_source() -> str:
+    """Where leaving something with no source to go back to lands: the
+    dataset a fresh session opens (`_default_source`) among those the picker
+    last listed."""
+    entries: list[str] = list(st.session_state.get("_data_source_entries") or ())
+    return _default_source(entries) if entries else _builtin_default()
+
+
+def _default_source(entries: list[str]) -> str:
+    """The dataset a session without a selection opens on: the server's
+    OneStop bundle, else the sample data once it is on this computer, else the
+    example study, else the first one listed. The example study is listed
+    above the sample data without being the default while both are here."""
+    defaults = (ONESTOP_CHOICE, DEMO_CHOICE, EXAMPLE_CHOICE)
+    return next((token for token in defaults if token in entries), entries[0])
 
 
 def _list_public_datasets(
@@ -5135,7 +5195,7 @@ def _on_data_source_pick() -> None:
 
 
 def _remember_authoring_return() -> None:
-    source = st.session_state.get("data_source_choice", DEMO_CHOICE)
+    source = st.session_state.get("data_source_choice") or fallback_source()
     if source not in (AUTHOR_CHOICE, *MANUAL_SAMPLE_CHOICES):
         st.session_state["_author_return_source"] = source
 
@@ -5211,8 +5271,8 @@ def _cancel_authoring() -> None:
         st.session_state.pop(_AUTHOR_EDITING_KEY, None)
         st.session_state["main_nav"] = _VIEW_SCANPATH
         return
-    st.session_state["_pending_source_choice"] = st.session_state.get(
-        "_author_return_source", DEMO_CHOICE
+    st.session_state["_pending_source_choice"] = (
+        st.session_state.get("_author_return_source") or fallback_source()
     )
     st.session_state["main_nav"] = _VIEW_SCANPATH
 
@@ -5376,8 +5436,8 @@ def leave_add_data_wizard() -> None:
     (assigning the picker's value inline is reconciled away by the browser), so
     it is safe as an ``on_click``.
     """
-    st.session_state["_pending_source_choice"] = st.session_state.get(
-        "_prev_source", DEMO_CHOICE
+    st.session_state["_pending_source_choice"] = (
+        st.session_state.get("_prev_source") or fallback_source()
     )
     st.session_state["_show_upload_wizard"] = False
     st.session_state["setup_complete"] = True
@@ -9513,10 +9573,12 @@ def _dataset_cancel(token: str, task_key: tuple[Any, ...]) -> loading.Cancel | N
 
     `back` must also be a dataset this run can actually open —
     `resolve_data_source` heals a stale/hidden/removed selection to
-    `entries[0]` (published as `_data_source_entries`, before this runs), so a
+    `_default_source` (out of `_data_source_entries`, before this runs), so a
     button still reading "Back to <back>" could silently reopen something else.
-    Falls back to the demo when it is offered and isn't `token`, else no
-    Cancel.
+    The last dataset on screen may be one the picker lists only while it is
+    open (`_listed_only_while_selected`), which left the list as `token`
+    replaced it: it can still be gone back to unless it was removed. Falls
+    back to the demo when it is offered and isn't `token`, else no Cancel.
     """
     last = st.session_state.get(LAST_LOADED_SOURCE_KEY)
     if last == token:
@@ -9525,7 +9587,7 @@ def _dataset_cancel(token: str, task_key: tuple[Any, ...]) -> loading.Cancel | N
     if back == token:
         return None
     entries = st.session_state.get("_data_source_entries") or ()
-    if back not in entries:
+    if not (back in entries or (back == last and _reopenable(back))):
         if DEMO_CHOICE not in entries or DEMO_CHOICE == token:
             return None
         back = DEMO_CHOICE
@@ -9534,6 +9596,13 @@ def _dataset_cancel(token: str, task_key: tuple[Any, ...]) -> loading.Cancel | N
         _cancel_dataset_load,
         args=(task_key, token, _dataset_display_name(token), back),
     )
+
+
+def _reopenable(token: str) -> bool:
+    """Whether ``token`` is a dataset the picker lists only while it is open,
+    and was not removed: opening it again lists it again."""
+    hidden = st.session_state.get(HIDDEN_DATASETS_KEY) or ()
+    return token in _listed_only_while_selected() and token not in hidden
 
 
 def _cancel_dataset_load(

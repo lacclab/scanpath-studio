@@ -285,7 +285,7 @@ def test_new_dataset_starts_with_empty_history():
     assert not at.button(key="viz_undo").disabled
     picker = at.selectbox(key="data_source_picker")
     picker.select_index(
-        next(i for i, label in enumerate(picker.options) if "Hand-drawn" in label)
+        next(i for i, label in enumerate(picker.options) if "Example study" in label)
     ).run()
     assert not at.exception
     assert at.button(key="viz_undo").disabled and at.button(key="viz_redo").disabled

@@ -19,6 +19,7 @@ import zlib
 from collections import Counter
 from collections.abc import Callable, Hashable, Mapping, Sequence
 from contextvars import ContextVar
+from copy import deepcopy
 from dataclasses import dataclass, replace
 from dataclasses import fields as dataclass_fields
 from functools import partial
@@ -206,6 +207,7 @@ from scanpath_studio.controls import (
     render_trial_chip_picker,
     render_trial_filters,
     render_viz_reset,
+    retake_design_baseline,
     selected_hover_text,
     shadow_widget_key,
     shown_compare_scanpaths,
@@ -438,6 +440,7 @@ from scanpath_studio.session_keys import (
     DESIGN_FLOAT_PARAMS,
     DESIGN_INT_PARAMS,
     DESIGN_TOGGLE_PARAMS,
+    EMPTY_VIEW_SEEDED_KEY,
     EXPORT_FIGURE_DPI,
     EXPORT_FIGURE_WIDTH,
     EXPORT_FIGURE_WIDTH_UNIT,
@@ -448,6 +451,7 @@ from scanpath_studio.session_keys import (
     MULTI_VIEW_OVERLAY,
     PARAM_MATCH,
     PENDING_COMPARE_STATE_KEY,
+    PLOT_CONFIG_STATE_KEYS,
     SETUP_PROVENANCE_STATE_KEY,
     SINGLE_ANIMATE,
     SINGLE_COMPARE_LAYOUT,
@@ -8684,7 +8688,54 @@ def render_scanpath_view_without_data(
     is the mode's own, each subtab saying what it needs. What shows a reading
     is left out: the trial's chips. The figure's text defaults are the
     caller's to seed (`app` pins them).
+
+    What the rail seeds here from the empty tables (a hover list with no
+    measures in it, say) is recorded, so the first run with a dataset seeds
+    it afresh from the dataset (`forget_empty_view_defaults`).
     """
+    before = set(st.session_state.keys())
+    try:
+        _render_scanpath_view_without_data(data_source_renderer, figure_renderer)
+    finally:
+        seeded = st.session_state.setdefault(EMPTY_VIEW_SEEDED_KEY, {})
+        # Plot settings only, the keys a session saves and a link carries;
+        # the design preset follows them (`retake_design_baseline`).
+        for key in (set(st.session_state.keys()) - before) & PLOT_CONFIG_STATE_KEYS:
+            seeded.setdefault(key, deepcopy(st.session_state[key]))
+
+
+def forget_empty_view_defaults() -> None:
+    """On a run with a dataset, drop what the empty view seeded and nobody has
+    changed since, so the rail seeds it from this dataset as a fresh session
+    would. A value changed while the view was empty (a palette picked) is a
+    choice, and stays."""
+    seeded = st.session_state.pop(EMPTY_VIEW_SEEDED_KEY, None)
+    if not seeded:
+        return
+    for key, value in seeded.items():
+        if key in st.session_state and _same_value(st.session_state[key], value):
+            del st.session_state[key]
+    retake_design_baseline()
+
+
+def _same_value(left: object, right: object) -> bool:
+    """Equal, reading a tuple as the list the saved session gives it back as."""
+
+    def plain(value: object) -> object:
+        if isinstance(value, tuple | list):
+            return [plain(item) for item in value]
+        return value
+
+    try:
+        return bool(plain(left) == plain(right))
+    except (TypeError, ValueError):
+        return False
+
+
+def _render_scanpath_view_without_data(
+    data_source_renderer: Callable[[object], None],
+    figure_renderer: Callable[[DeltaGenerator], None],
+) -> None:
     fixations, words = empty_fixations_frame(), empty_words_frame()
     # Seeded before any control draws, as the run with a dataset seeds them
     # before its view: a Playback slider drawn unseeded would write its

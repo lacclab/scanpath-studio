@@ -2117,6 +2117,13 @@ def _initial_plot_design(current: dict[str, Any]) -> str:
     return _CUSTOM_VIEW
 
 
+def retake_design_baseline() -> None:
+    """Have the highlighted design preset retake its baseline on this run, as
+    it does on a dataset switch (`_active_quick_view`): the settings it
+    compares were just seeded afresh, which is not a departure from it."""
+    st.session_state[_QUICK_VIEW_DATASET] = None
+
+
 def _active_quick_view() -> str:
     """Keep the design-preset highlight in step with manual plot-control edits.
 

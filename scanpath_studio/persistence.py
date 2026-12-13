@@ -102,6 +102,7 @@ from .session_keys import (
     COMPARE_IDENTITY_STATE_KEY,
     COMPARE_SOURCE_STATE_KEY,
     DESIGN_PRESETS,
+    EMPTY_VIEW_SEEDED_KEY,
     EXPORT_FIGURE_DPI,
     EXPORT_FIGURE_WIDTH,
     EXPORT_FIGURE_WIDTH_UNIT,
@@ -301,6 +302,9 @@ _SESSION_KEYS = frozenset(PLOT_CONFIG_STATE_KEYS) | {
     # relaunch must not snap a font the user changed back to the corpus'.
     "_font_seeded_for",
     "_font_snap_restore",
+    # What the empty Scanpath view seeded: restored with the settings it
+    # describes, so the first dataset after a relaunch still seeds them anew.
+    EMPTY_VIEW_SEEDED_KEY,
     # The folder the user chose for corpus downloads. A preference, like the
     # design library: a restart must not send the next download back to the
     # default folder.

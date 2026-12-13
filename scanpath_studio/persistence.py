@@ -71,6 +71,8 @@ from .constants import (
     DATASET_STIMULUS_IMAGES_KEY,
     DEMO_CHOICE,
     DOWNLOAD_DIR_KEY,
+    EXAMPLE_CHOICE,
+    EXAMPLE_NAME,
     GUIDE_RETURN_KEY,
     HEBREW_SAMPLE_CHOICE,
     MANUAL_SAMPLE_CHOICE,
@@ -2477,6 +2479,7 @@ def _stored_dataset(manifest: dict[str, Any], label: str) -> tuple[str, str]:
 #: sample's language-marked name). A name is matched by either.
 BUILTIN_ANNOTATION_DATASETS: dict[str, str] = {
     DEMO_CHOICE: DEMO_CHOICE,
+    EXAMPLE_CHOICE: EXAMPLE_NAME,
     SYNTHETIC_CHOICE: SYNTHETIC_CHOICE,
     MANUAL_SAMPLE_CHOICE: MANUAL_SAMPLE_CHOICES[MANUAL_SAMPLE_CHOICE],
     HEBREW_SAMPLE_CHOICE: MANUAL_SAMPLE_CHOICES[HEBREW_SAMPLE_CHOICE],
@@ -2491,7 +2494,7 @@ BUILTIN_ANNOTATION_DATASETS: dict[str, str] = {
 #: The built-in datasets recorded over several screens, whose annotations
 #: list a ``screen_id`` even before any is on a screen.
 _MULTIPART_BUILTINS = frozenset(
-    {DEMO_CHOICE, ONESTOP_CHOICE, *ONESTOP_REGIME_CHOICES.values()}
+    {DEMO_CHOICE, EXAMPLE_CHOICE, ONESTOP_CHOICE, *ONESTOP_REGIME_CHOICES.values()}
 )
 
 

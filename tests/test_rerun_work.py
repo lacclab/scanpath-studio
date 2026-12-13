@@ -50,9 +50,10 @@ from scanpath_studio.constants import (
     _VIEW_SCANPATH,
     DATA_INSPECTION_KEY,
     DATASET_EDITOR_OPEN_KEY,
+    EXAMPLE_CHOICE,
 )
 from scanpath_studio.controls import metadata_filter_key
-from scanpath_studio.session_keys import CORPUS_SUBTAB
+from scanpath_studio.session_keys import COMPARE_SOURCE_STATE_KEY, CORPUS_SUBTAB
 from tests.conftest import APP_SCRIPT, editor_key, pin_data_view, pin_view
 
 #: The data work a rerun must not redo outside a cache.
@@ -207,6 +208,23 @@ VIEWS = {
         f"data · {name}": (_VIEW_DATA, {DATA_INSPECTION_KEY: name})
         for name in ("Overview", "Tables", "Data checks", "Annotations")
     },
+    # The example study: its own samples, its design's groups, and as B.
+    "example · scanpath · raw gaze": (
+        _VIEW_SCANPATH,
+        {"data_source_choice": EXAMPLE_CHOICE, "global_show_raw_gaze": True},
+    ),
+    "example · corpus · Groups": (
+        _VIEW_CORPUS,
+        {"data_source_choice": EXAMPLE_CHOICE, CORPUS_SUBTAB: "Groups"},
+    ),
+    "compare · raw gaze · B the example": (
+        _VIEW_SCANPATH,
+        {
+            "single_compare_toggle": True,
+            "global_show_raw_gaze": True,
+            COMPARE_SOURCE_STATE_KEY: EXAMPLE_CHOICE,
+        },
+    ),
 }
 
 #: Work that runs on every rerun of a view today, each with why. It must keep

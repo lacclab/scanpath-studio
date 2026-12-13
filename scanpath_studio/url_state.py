@@ -38,6 +38,7 @@ from .code_snippet import (
     SNIPPET_STATE_KEY,
     SOURCE_AUTHOR,
     SOURCE_DEMO,
+    SOURCE_EXAMPLE,
     SOURCE_ONESTOP,
     SOURCE_POTEC,
     SOURCE_RAW_GAZE,
@@ -60,6 +61,7 @@ from .constants import (
     DATA_CURRENT,
     DATA_WORKSPACE_REQUEST,
     DEMO_CHOICE,
+    EXAMPLE_CHOICE,
     HEBREW_SAMPLE_CHOICE,
     MANUAL_SAMPLE_CHOICE,
     MANUAL_SAMPLE_CHOICES,
@@ -350,11 +352,17 @@ AUTHORING_LINK_SOURCES = {
     "manual_sample": MANUAL_SAMPLE_CHOICE,
     "manual_sample_he": HEBREW_SAMPLE_CHOICE,
 }
+#: The datasets every build ships, by token: `app._source_token_choice` opens
+#: them from a link as they are, and Share writes the same tokens.
+BUILTIN_LINK_SOURCES = {
+    "demo": DEMO_CHOICE,
+    "example": EXAMPLE_CHOICE,
+    "synthetic": SYNTHETIC_CHOICE,
+}
 _SHAREABLE_SOURCES = {
     **{choice: token for token, choice in AUTHORING_LINK_SOURCES.items()},
-    DEMO_CHOICE: "demo",
+    **{choice: token for token, choice in BUILTIN_LINK_SOURCES.items()},
     ONESTOP_CHOICE: "onestop",
-    SYNTHETIC_CHOICE: "synthetic",
     # The public OneStop corpus (OSF download-on-demand) is shareable too: one
     # dataset per regime, each its own token (`onestop_<regime>`).
     **{
@@ -663,7 +671,8 @@ def _apply_url_preset() -> str | None:
 
     URL schema (all params optional):
         ?source=onestop          → force "OneStop (local export)" data source
-                                   (also demo / synthetic / upload — see main())
+                                   (also demo / example / synthetic / upload —
+                                   see main())
         ?source=corpus&corpus=potec
                                  → a public corpus: one entry of
                                    `app.public_dataset_registry()`.
@@ -3098,6 +3107,8 @@ def _snippet_source(data_choice: str) -> SnippetSource:
     shown = _dataset_display_name(data_choice)
     if data_choice == DEMO_CHOICE:
         return SnippetSource(kind=SOURCE_DEMO, label=shown)
+    if data_choice == EXAMPLE_CHOICE:
+        return SnippetSource(kind=SOURCE_EXAMPLE, label=shown)
     if data_choice == SYNTHETIC_CHOICE:
         return SnippetSource(kind=SOURCE_SYNTHETIC, label=shown)
     stored = (st.session_state.get("_datasets") or {}).get(data_choice)

@@ -9493,6 +9493,10 @@ _DEFAULT_FILTER_FIELDS = [
     "genre",
     "session",
     "is_practice",
+    # A study's design, as the example study states it on every row.
+    "reader_group",
+    "condition",
+    "text_language",
 ]
 
 
@@ -9847,6 +9851,9 @@ _CHIP_DEFAULT_CONDITIONS = [
     "session",
     "pp_age",
     "pp_gender",
+    # A study's design (the example study's).
+    "reader_group",
+    "condition",
 ]
 # Virtual chip fields → label. These are computed per trial (not data columns)
 # and always trial-level.

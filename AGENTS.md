@@ -121,6 +121,8 @@ scanpath_studio/
 │  ├─ data_health.py     the Data page's *Data checks* (experimental)
 │  ├─ lazy_streamlit.py  `st.cache_data` / `st.cache_resource` / `st.session_state`, Streamlit imported on first use, so `data` and its dependents import without it
 │  ├─ synthetic.py       the hand-built ground-truth trial and the example import pair
+│  ├─ example_study.py   the *Example study*'s seeded generator (fictional readers, two groups,
+│  │                     two conditions, a Hebrew text, 500 Hz raw gaze) and its shipped files
 │  └─ update_sample_data.py, onestop_shard.py
 │                        maintainer scripts: regenerate the bundled demo; shard full OneStop
 ├─ Measures & analysis

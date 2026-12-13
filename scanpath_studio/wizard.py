@@ -762,11 +762,18 @@ def _remove_dataset(name: str) -> None:
 
 
 def rename_dataset(token: str, requested: str) -> str | None:
-    """Change an upload's display name. Its store key stays valid across restarts."""
+    """Change an upload's display name. Its store key stays valid across restarts.
+
+    The name the dataset already has is kept as it is, even one a built-in
+    reserves: ✅ Save changes passes the **Name** field, which starts at that
+    name, and a dataset saved as "Example study" keeps it through an edit."""
     if token not in (st.session_state.get("_datasets") or {}):
         return None
+    current = app._dataset_display_name(token)
+    if requested.strip() == current:
+        return None
     label = _safe_dataset_name(requested, exclude=token)
-    if label == app._dataset_display_name(token):
+    if label == current:
         return None
     st.session_state[app.DATASET_ALIASES_KEY] = {
         **(st.session_state.get(app.DATASET_ALIASES_KEY) or {}),

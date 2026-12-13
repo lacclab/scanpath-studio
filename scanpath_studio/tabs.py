@@ -127,13 +127,12 @@ from scanpath_studio.column_names import (
 from scanpath_studio.column_names import active as active_column_names
 from scanpath_studio.computations import measure_description, measure_entry
 from scanpath_studio.constants import (
-    AUTHOR_CHOICE,
     DATA_INSPECTION_KEY,
     DATA_PAGE_DIVIDER_GAP,
     DATA_RUN_SHEETS_KEY,
     DATASET_EDITOR_OPEN_KEY,
     FOCUS_MAPPING_KEY,
-    MANUAL_SAMPLE_CHOICES,
+    GENERATED_SOURCES,
     SELECTOR_ROW_GRID,
     SELECTOR_ROW_TRIO,
     SELECTOR_SCREEN_TRACK,
@@ -145,7 +144,6 @@ from scanpath_studio.constants import (
     SUBTAB_MORE,
     SUBTAB_SHARE,
     SUBTAB_STIMULUS,
-    SYNTHETIC_CHOICE,
     TRIAL_IDENTITY_FULL_KEY,
     UPLOAD_FILE_TYPES,
     WIZARD_FOOTER_DIVIDER_GAP,
@@ -6798,10 +6796,8 @@ def _render_export_panel(
     bulk_settings["data_source"] = st.session_state.get("data_source_choice")
     bulk_settings["data_source_label"] = current_dataset_name()
     bulk_settings["dataset_references"] = dataset_credit.references(st.session_state)
-    bulk_settings["synthetic_source"] = bulk_settings["data_source"] in (
-        AUTHOR_CHOICE,
-        *MANUAL_SAMPLE_CHOICES,
-        SYNTHETIC_CHOICE,
+    bulk_settings["synthetic_source"] = (
+        bulk_settings["data_source"] in GENERATED_SOURCES
     )
     # The bulk export rebuilds every figure from scratch, so the drift
     # correction must ride along or the batch silently differs from
@@ -9395,7 +9391,7 @@ def render_single_trial_tab(
         static=not (animate or comparing),
         data_source=st.session_state.get("_active_data_source"),
         synthetic=any(
-            source in (SYNTHETIC_CHOICE, *MANUAL_SAMPLE_CHOICES, AUTHOR_CHOICE)
+            source in GENERATED_SOURCES
             or st.session_state.get("_datasets", {}).get(source, {}).get("authoring")
             for source in source_names
         ),
@@ -11884,6 +11880,9 @@ def _apply_rate_min_readers(host, df, min_readers):
 # (``{column: [allowed values]}``) consumed by ``aggregation.group_mask``.
 
 _GROUP_SPLIT_CANDIDATES = (
+    "reader_group",
+    "condition",
+    "text_language",
     "difficulty_level",
     "question_preview",
     "repeated_reading_trial",
@@ -11894,6 +11893,9 @@ _GROUP_SPLIT_CANDIDATES = (
     "participant_id",
 )
 _FILTER_SET_FIELDS = (
+    "reader_group",
+    "condition",
+    "text_language",
     "difficulty_level",
     "question_preview",
     "repeated_reading_trial",

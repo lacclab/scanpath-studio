@@ -463,6 +463,7 @@ _FLAG_TOPICS = {
     "--font-size": "Stimulus",
     "--font-family": "Stimulus",
     "--sample-raw-gaze": "Raw gaze",
+    "--example-raw-gaze": "Raw gaze",
     "--raw-gaze-schema": "Raw gaze",
     "--title": "Title & labels",
     "--caption": "Title & labels",

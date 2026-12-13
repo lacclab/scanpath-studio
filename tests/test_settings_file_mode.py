@@ -154,15 +154,17 @@ class TestSettingsFileMode:
             }[animate, compare]
         )
         if compare:
-            assert config["selection"]["compare"] == {
-                "participant_id": "synthetic",
-                "trial_id": TRIAL,
-                "source": None,
-                "screen_id": "question",
-                "fixation_window": None,
-            }
+            assert config["selection"]["compared"] == [
+                {
+                    "participant_id": "synthetic",
+                    "trial_id": TRIAL,
+                    "source": None,
+                    "screen_id": "question",
+                    "fixation_window": None,
+                }
+            ]
         else:
-            assert "compare" not in config["selection"]
+            assert "compared" not in config["selection"]
 
         at = _restore(config)
         assert at.session_state[SINGLE_ANIMATE] is animate
@@ -247,7 +249,7 @@ class TestSettingsFileMode:
         from scanpath_studio import api, cli
 
         config = _save(monkeypatch, animate=False, compare=True)
-        config["selection"]["compare"].update(
+        config["selection"]["compared"][0].update(
             source="Other dataset", canvas_px={"width": 800, "height": 600}
         )
         tables = _two_readers()
@@ -361,7 +363,7 @@ class TestSettingsFileMode:
 
     def test_an_unavailable_b_is_a_partial_restore_with_a_notice(self, monkeypatch):
         config = _save(monkeypatch, animate=True, compare=True)
-        config["selection"]["compare"]["source"] = "A dataset nobody added"
+        config["selection"]["compared"][0]["source"] = "A dataset nobody added"
         at = _restore(config)
         # The rest of the file still applies …
         assert at.session_state[SINGLE_ANIMATE] is True
@@ -378,7 +380,7 @@ class TestSettingsFileMode:
 
     def test_a_b_missing_from_the_pool_is_a_partial_restore(self, monkeypatch):
         config = _save(monkeypatch, animate=False, compare=True)
-        config["selection"]["compare"]["participant_id"] = "reader-not-here"
+        config["selection"]["compared"][0]["participant_id"] = "reader-not-here"
         at = _restore(config)
         assert at.session_state[SINGLE_COMPARE_TOGGLE] is False
         assert any(
@@ -392,7 +394,7 @@ class TestSettingsFileMode:
         from scanpath_studio.constants import SYNTHETIC_CHOICE
 
         config = _save(monkeypatch, animate=False, compare=True)
-        config["selection"]["compare"].update(
+        config["selection"]["compared"][0].update(
             source=SYNTHETIC_CHOICE, participant_id="reader-not-there"
         )
         # The run the file is applied on is the one that resolves B.

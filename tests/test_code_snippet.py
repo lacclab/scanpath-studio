@@ -17,6 +17,7 @@ import pytest
 
 from scanpath_studio import api, cli, url_state
 from scanpath_studio import code_snippet as cs
+from scanpath_studio.compared_readings import ComparedReading
 from scanpath_studio.figure_mode import Mode
 from scanpath_studio.plots import palette_slug
 from tests.conftest import (
@@ -246,9 +247,9 @@ def test_a_comparison_loads_its_raw_gaze():
     ("omitted", "said"),
     [
         ((), None),
-        ((("C", "Dataset C"),), "leaves out scanpath C (from `Dataset C`)."),
+        (((2, "Dataset C"),), "leaves out scanpath C (from `Dataset C`)."),
         (
-            (("C", "Corpus X"), ("D", "Corpus Y")),
+            ((2, "Corpus X"), (3, "Corpus Y")),
             "leaves out scanpath C (from `Corpus X`) and scanpath D (from `Corpus Y`).",
         ),
     ],
@@ -261,8 +262,13 @@ def test_a_later_scanpath_from_another_dataset_is_named_as_left_out(omitted, sai
         compare=cs.CompareTarget(
             participant="p2",
             trial="t2",
-            extras=(("p3", "t3", None),),
-            omitted_extras=omitted,
+            extras=(
+                ComparedReading("p3", "t3", slot=2),
+                *(
+                    ComparedReading("p", "t", dataset=dataset, slot=slot)
+                    for slot, dataset in omitted
+                ),
+            ),
         ),
     )
     notes = [n for n in cs.reproduction_code(DEMO, state).caveats if "after B" in n]

@@ -1315,8 +1315,9 @@ def _entry_files_present(root: Path, entry: dict[str, Any]) -> bool:
     if not isinstance(entry.get("frames"), dict):
         return False
     plain = [_plain_frame_file(relative) for relative in _entry_files(entry)]
-    if all(plain):
-        return all((root / relative).is_file() for relative in plain)
+    named = [relative for relative in plain if relative]
+    if len(named) == len(plain):
+        return all((root / relative).is_file() for relative in named)
     return not _entry_problem(root, entry)
 
 

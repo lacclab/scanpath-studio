@@ -172,7 +172,7 @@ def _http_reason(error: urllib.error.HTTPError) -> str:
         and str(headers.get("X-RateLimit-Remaining", "")) == "0"
     ):
         try:
-            reset = datetime.fromtimestamp(int(headers.get("X-RateLimit-Reset")))
+            reset = datetime.fromtimestamp(int(headers.get("X-RateLimit-Reset", "")))
             when = f" after {reset:%H:%M}"
         except (TypeError, ValueError, OverflowError, OSError):
             when = " later"
@@ -186,6 +186,8 @@ def _http_reason(error: urllib.error.HTTPError) -> str:
 
 
 def _release_from(payload: object) -> Release:
+    if not isinstance(payload, dict):
+        raise UpdateCheckError(_UNREADABLE)
     try:
         tag = str(payload["tag_name"])
         assets = tuple(

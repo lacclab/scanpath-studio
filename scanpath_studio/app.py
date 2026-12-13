@@ -1684,7 +1684,7 @@ def _render_desktop_update(result: update_check.UpdateCheck) -> None:
             else f"Download {result.download.name} ({human_size(result.download.size)})"
         )
         st.link_button(label, result.download.url, icon=ICONS["download"])
-    if clicked:
+    if clicked and install is not None:  # offered only when nothing refused it
         _run_desktop_update(result, install)
 
 
@@ -1697,6 +1697,8 @@ def _run_desktop_update(result: update_check.UpdateCheck, install: Install) -> N
     """Download, check and test under a card, then hand over to the helper and quit."""
     if desktop_update is None:  # only the desktop bundle offers Update & restart
         return
+    # Offered only when refusal() returned None, which needs a latest release.
+    assert result.latest is not None
     task_key = ("desktop_update", loading.session_id())
     try:
         with loading.card(
@@ -10469,6 +10471,8 @@ def _run_app() -> None:
             images_owner, words_df, fixations_df
         )
         words_df, fixations_df = stimulus_images.words, stimulus_images.fixations
+    # Without a mapping problem, every source has loaded both tables.
+    assert words_df is not None and fixations_df is not None
 
     # Optional raw gaze: the Upload source already mapped + normalized it above;
     # every other source loads it here (bundled demo sample, OneStop uploader).

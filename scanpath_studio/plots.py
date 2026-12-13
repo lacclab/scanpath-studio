@@ -8273,8 +8273,10 @@ def _add_comparison_raw_gaze_trace(
     """
     fields = settings.x_field, settings.y_field
     # Elapsed seconds have already been projected against this reading's origin.
-    if not chart_axes.raw_axes_available(fields, samples) or any(
-        field not in samples for field in fields
+    if (
+        samples is None
+        or not chart_axes.raw_axes_available(fields, samples)
+        or any(field not in samples for field in fields)
     ):
         return
     if not (np.isfinite(samples[fields[0]]) & np.isfinite(samples[fields[1]])).any():
@@ -8453,7 +8455,7 @@ def _add_comparison_fixation_trace(
                     if keep is None or c in keep
                 }
             )
-        elif class_series is not None:
+        elif class_series is not None and keep is not None:
             segs = _saccade_segments_by_class(
                 trial_fix, "x", "y", class_series, arch_frac
             )

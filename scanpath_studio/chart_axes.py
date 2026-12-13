@@ -189,7 +189,7 @@ def drawable_raw_samples(
     fixations: pd.DataFrame | None = None,
 ) -> bool:
     """Whether the figure can place at least one sample on these axes."""
-    if not raw_axes_available(fields, raw):
+    if raw is None or not raw_axes_available(fields, raw):
         return False
     if ELAPSED in fields and (
         fixations is None or not np.isfinite(origin_ms(fixations))

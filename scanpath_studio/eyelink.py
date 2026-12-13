@@ -598,8 +598,11 @@ def _session_path(
     return resolved if resolved.is_relative_to(root) else None
 
 
-def _refused(name: str, root: Path) -> str:
-    return f"{name} is outside the experiment folder {root}; it was not read."
+def _refused(name: str, root: Path | None) -> str:
+    # A path is refused only when its session folder is known, and then `root`
+    # is set; without one the message names no folder rather than "None".
+    folder = "" if root is None else f" {root}"
+    return f"{name} is outside the experiment folder{folder}; it was not read."
 
 
 def _image(args: list[str]):
@@ -928,8 +931,8 @@ def _trial_displays(
                 group = group[_BOX_COLUMNS].reset_index(drop=True)
                 groups.append((time - int(offset), group, path, name, files))
             files += 1
-        elif parts[:2] == ["!V", "CLEAR"] and _colour(parts[2:]):
-            inline[time] = Display(0, _colour(parts[2:]), [])
+        elif parts[:2] == ["!V", "CLEAR"] and (colour := _colour(parts[2:])):
+            inline[time] = Display(0, colour, [])
         elif parts[:2] == ["!V", "IMGLOAD"]:
             image = _image(parts[2:])
             display = inline.setdefault(time, Display(0, _WHITE, []))
@@ -1386,7 +1389,7 @@ def _fixation_table(
 
 def _pupil_column(rec: AscRecording, notes: list[str]) -> str:
     if rec.pupil is None:
-        if not len(rec.samples):
+        if rec.samples is None or not len(rec.samples):
             notes.append(
                 "The recording has no gaze samples (it was converted events only)."
             )
@@ -1410,6 +1413,8 @@ def _raw_gaze_table(
     keeps its row with a missing position and pupil.
     """
     samples = rec.samples
+    # Raw gaze is only asked of a recording read with its samples.
+    assert samples is not None
     pupil = _pupil_column(rec, notes)
     columns = [pupil if c == "pupil" else c for c in RAW_GAZE_COLUMNS]
     columns.remove("participant_id")

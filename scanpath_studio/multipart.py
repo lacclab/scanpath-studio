@@ -531,7 +531,7 @@ def apply_trial_parts_manifest(
     return normalize_screen_identity(out)
 
 
-def screen_canvas_size(frame: pd.DataFrame) -> tuple[int, int] | None:
+def screen_canvas_size(frame: pd.DataFrame | None) -> tuple[int, int] | None:
     """Per-screen canvas metadata when both dimensions are present.
 
     ``None`` — the caller's own screen size — unless each dimension holds one

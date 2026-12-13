@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from collections.abc import Collection, Hashable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any, cast
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -94,7 +94,7 @@ LINGUISTIC_FEATURES: dict[str, tuple[str, bool]] = {
 
 
 def available_measures(
-    words: pd.DataFrame, fixations: pd.DataFrame, *, per_word_only: bool = False
+    words: pd.DataFrame, fixations: pd.DataFrame | None, *, per_word_only: bool = False
 ) -> list[Measure]:
     """The measures whose backing column is actually present in the data."""
     out: list[Measure] = []
@@ -312,9 +312,7 @@ def _text_subset(
         version = versions[0]
     if not set(_READING) <= set(sub.columns):
         return sub
-    return cast(
-        "pd.DataFrame", sub[pd.MultiIndex.from_frame(sub[_READING]).isin(list(version))]
-    )
+    return sub[pd.MultiIndex.from_frame(sub[_READING]).isin(list(version))]
 
 
 def _text_screen_rows(
@@ -1853,7 +1851,7 @@ def two_group_rows(
     """The rows of either cohort of a two-group comparison: what its text,
     screen and word version are chosen from, in the app and on replay."""
     rows = pd.concat([apply_group(words, spec_a), apply_group(words, spec_b)])
-    return cast("pd.DataFrame", rows[~rows.index.duplicated()])
+    return rows[~rows.index.duplicated()]
 
 
 def _shared_version(

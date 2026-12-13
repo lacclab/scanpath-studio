@@ -2270,6 +2270,7 @@ def _restore_figure_mode(
         st.session_state.pop(PENDING_COMPARE_STATE_KEY, None)
         skipped.append(f"comparison ({reason})")
         return
+    assert isinstance(compare, dict)  # _compare_b_problem refuses anything else
     put(SINGLE_COMPARE_TOGGLE, True)
     from .data_source import THIS_DATASET
 

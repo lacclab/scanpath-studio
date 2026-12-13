@@ -843,18 +843,22 @@ def source_schema(
             out[key] = columns
     # A box read from edges is stored as x/y/width/height, its width and height
     # computed as right − left: restate it as the edges it came from.
-    sizes = [names.source(schema.get(side) or "") for side in ("width", "height")]
+    width, height = (
+        names.source(schema.get(side) or "") for side in ("width", "height")
+    )
     if (
         {"width", "height"} <= set(unresolved)
-        and all(e is not None and len(e.sources) == 2 for e in sizes)
+        and width is not None
+        and height is not None
+        and len(width.sources) == len(height.sources) == 2
         and isinstance(out.get("x"), str)
         and isinstance(out.get("y"), str)
     ):
         out.update(
             left=out["x"],
             top=out["y"],
-            right=sizes[0].sources[0],
-            bottom=sizes[1].sources[0],
+            right=width.sources[0],
+            bottom=height.sources[0],
             x=None,
             y=None,
             width=None,

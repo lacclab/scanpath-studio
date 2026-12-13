@@ -416,6 +416,7 @@ def check_data_health(
     findings: list[HealthFinding] = []
     for check in applicable_checks(frames):
         frame = frames[check.table]
+        assert frame is not None  # applicable_checks keeps only tables given
         masks = {k: m.fillna(False) for k, m in check.masks(frame).items()}
         union = pd.Series(False, index=frame.index)
         for mask in masks.values():

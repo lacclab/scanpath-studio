@@ -368,6 +368,9 @@ class RecoveryCache(AnnotatingTabs):
                 published = persistence.save_state(tab.state, self.root)
             except OSError:
                 pass
+            except persistence.AnnotationConflictError:
+                merged = _merge(tab.base, tab.local, self.annotations)
+                assert not stale and merged is None
             except persistence.RecoveryConflictError:
                 assert stale, "a tab that read the latest copy was refused"
             else:

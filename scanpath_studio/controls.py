@@ -3935,10 +3935,7 @@ def hover_field_options(
         return []
     preferred = (
         [
-            "text",
-            "word_id",
-            "line_idx",
-            "total_fixation_duration_ms",
+            *default_word_hover_fields(),
             "first_fixation_ms",
             "first_pass_gaze_duration_ms",
             "regression_path_duration_ms",
@@ -3946,9 +3943,7 @@ def hover_field_options(
         ]
         if words
         else [
-            "order_in_trial",
-            "duration_ms",
-            "word_id",
+            *DEFAULT_FIXATION_HOVER_FIELDS,
             "timestamp_ms",
             "pass_index",
             "eye",

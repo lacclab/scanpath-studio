@@ -3503,6 +3503,12 @@ def _fixation_order_labels(ordered: pd.DataFrame) -> list[str]:
     return [str(j + 1) for j in range(n)]
 
 
+#: The fields the fixation hover's lead line can write, in its order:
+#: "Fixation 41 · 336 ms · on “Droppings!” (word 27)". Any other chosen
+#: field follows as a ``Label: value`` row.
+FIXATION_HEAD_FIELDS = ("order_in_trial", "duration_ms", "word_id")
+
+
 def _hover_number(value) -> str:
     """A hover number without a trailing ``.0`` (``27.0`` → ``27``)."""
     number = pd.to_numeric(value, errors="coerce")
@@ -3627,7 +3633,7 @@ def _hover_payload(
     values: list[pd.Series] = []
     rows: list[str] = []
     if fixation:
-        head = [field for field in DEFAULT_FIXATION_HOVER_FIELDS if field in valid]
+        head = [field for field in FIXATION_HEAD_FIELDS if field in valid]
         if head:
             values.append(_fixation_hover_head(frame, head, words))
             rows.append("%{customdata[0]}")
@@ -7311,7 +7317,7 @@ def _add_replay_trail(
     fields = settings.fixation_hover_fields
     customdata, hover = _hover_payload(
         spec["ordered"],
-        ["order_in_trial", "duration_ms"] if fields is None else list(fields),
+        list(DEFAULT_FIXATION_HOVER_FIELDS) if fields is None else list(fields),
         fixation=True,
         words=spec["words"],
     )

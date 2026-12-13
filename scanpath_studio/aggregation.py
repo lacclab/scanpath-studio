@@ -1018,7 +1018,7 @@ def _run_summary(fixations: pd.DataFrame, n_words: int) -> dict[str, float]:
         c for c in ("timestamp_ms", "order_in_trial", "fixation_id") if c in fixations
     ]
     fx = fixations.sort_values(order, kind="stable") if order else fixations.copy()
-    word = fx["word_id"]
+    word = pd.to_numeric(fx["word_id"], errors="coerce").astype("float64")
     valid = word.notna()
     if not bool(valid.any()):
         return {}

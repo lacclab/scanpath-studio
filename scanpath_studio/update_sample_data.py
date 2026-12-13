@@ -1,9 +1,12 @@
 """Build a small, representative demo subset from the OneStop eye-tracking exports.
 
-The bundled sample data ships with the wheel and powers the "Bundled demo"
-mode. We aim for a corpus that lets users actually exercise every feature
-without uploading their own data: a handful of participants reading the same
-paragraphs at both Adv and Ele difficulty levels.
+The sample data powers the "Bundled demo" mode. The repository keeps it; an
+installed copy downloads it on first use, as an archive pinned in
+`sample_store` (rebuild it with ``scripts/build_sample_data_archive.py`` and
+publish it under a new tag after regenerating). We aim for a corpus that lets
+users actually exercise every feature without uploading their own data: a
+handful of participants reading the same paragraphs at both Adv and Ele
+difficulty levels.
 
 The default slice is two readers in the published L1 cohort who read twelve
 paragraphs. Each reading keeps every screen the reader saw — the article's
@@ -661,8 +664,8 @@ def with_stimulus_images(frame: pd.DataFrame, images: pd.DataFrame) -> pd.DataFr
     return placed
 
 
-#: Tables shipped as Parquet alone. The app reads the Parquet, and a CSV copy of
-#: every 1 kHz sample would triple the wheel's size.
+#: Tables kept as Parquet alone. The app reads the Parquet, and a CSV copy of
+#: every 1 kHz sample would triple the sample data's size.
 PARQUET_ONLY_TABLES = frozenset({"raw_gaze"})
 
 
@@ -985,7 +988,9 @@ def main() -> None:
         f"  fixation rows: {len(fix_sample):,}\n"
         f"  screens: {len(images):,} ({len(image_files) - 1:,} images)\n"
         f"  gaze samples: {len(raw_gaze):,}\n"
-        f"  output: {args.output_dir}"
+        f"  output: {args.output_dir}\n"
+        "Installed copies download the sample data: publish the files with "
+        "scripts/build_sample_data_archive.py under a new sample_store.ARCHIVE_TAG."
     )
 
 

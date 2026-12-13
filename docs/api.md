@@ -73,6 +73,8 @@ print(words[columns].head(3))
 
 ::: scanpath_studio.api.load_sample_raw_gaze
 
+::: scanpath_studio.datasets.download_sample_data
+
 ::: scanpath_studio.datasets.load_potec
 
 ::: scanpath_studio.datasets.load_onestop

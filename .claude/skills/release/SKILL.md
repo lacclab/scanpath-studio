@@ -29,7 +29,13 @@ like any other change, and the tag is cut on `main` *after* that PR merges.
 3. `python scripts/changelog_fragments.py check` passes and `changelog.d/`
    holds fragments — a release with none is almost always a mistake; confirm
    with the user if empty.
-4. **The app's media show this release.** List what changed in the UI since
+4. **The sample data archive this release pins is published.** An installed
+   copy downloads the demo's sample data on first use from
+   `sample_store.ARCHIVE_URL`, which is not part of the
+   release: `curl -fsIL "$(uv run python -c 'from scanpath_studio.sample_store import ARCHIVE_URL; print(ARCHIVE_URL)')"`
+   must answer 200. If it does not, stop: CONTRIBUTING.md → *The sample data
+   archive* has the one-time step, which needs the maintainer.
+5. **The app's media show this release.** List what changed in the UI since
    the media were last captured:
    `git log --oneline $(git log -1 --format=%H -- docs/assets/screenshots)..origin/main -- scanpath_studio/ ':!scanpath_studio/api.py' ':!scanpath_studio/cli.py'`.
    If any of it is visible in the app (a control, a label, a header element,

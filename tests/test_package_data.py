@@ -1,4 +1,5 @@
-"""Every data file in the package ships in the wheel.
+"""Every data file in the package ships in the wheel, except the sample data,
+which is downloaded on first use (`sample_store`).
 
 Only the globs in `pyproject.toml`'s package-data ship, so a new asset folder
 without a glob works from a checkout and is missing from every pip install and
@@ -10,6 +11,8 @@ from __future__ import annotations
 import glob
 import tomllib
 from pathlib import Path
+
+from scanpath_studio import sample_store
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = ROOT / "scanpath_studio"
@@ -33,5 +36,11 @@ def test_every_data_file_ships():
         and path.suffix != ".py"
         and not SKIPPED.intersection(path.relative_to(PACKAGE).parts)
     }
+    downloaded = {
+        Path(match).relative_to(PACKAGE).as_posix()
+        for pattern in sample_store.REPOSITORY_ONLY
+        for match in glob.glob(str(PACKAGE / "sample_data" / pattern))
+    }
     assert any(name.startswith("assets/replay/") for name in data)
-    assert sorted(data - shipped) == []
+    assert "sample_data/fixations.parquet" in downloaded
+    assert sorted(data - shipped - downloaded) == []

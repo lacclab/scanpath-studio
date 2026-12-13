@@ -610,7 +610,7 @@ starting the app, for example `SCANPATH_STUDIO_PERSIST=0 scanpath-studio`.
 | --- | --- |
 | `SCANPATH_STUDIO_PERSIST` | `0` turns off the on-device recovery cache ([cache](#cache)) |
 | `SCANPATH_STUDIO_STATE_DIR` | moves the recovery cache's folder |
-| `SCANPATH_STUDIO_DOWNLOAD_DIR` | the folder public corpora download into, unless one is chosen on the Data page |
+| `SCANPATH_STUDIO_DOWNLOAD_DIR` | the folder public corpora download into, unless one is chosen on the Data page; the sample data always downloads here |
 | `SCANPATH_STUDIO_DATA_HOME` | the per-user data folder an installed copy uses |
 | `SCANPATH_LOCAL_FS` | `1` keeps the folder controls on when the app is served on a network, `0` turns them off everywhere ([Launch the app](#launch-the-app)) |
 | `SCANPATH_DATA_ROOT` | keeps every folder path inside this one |

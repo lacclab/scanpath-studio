@@ -20,6 +20,9 @@ bounding box from the per-text ``.ias`` AOI files, giving within-word landing
 positions. (For AOI-sequence datasets *without* character AOIs, the generic
 fallback places fixations at word-box centers instead.)
 
+The sample data, a subset of OneStop the package does not ship, downloads
+through the same helpers (:func:`download_sample_data`).
+
 Typical use::
 
     from scanpath_studio.datasets import load_potec
@@ -38,6 +41,10 @@ import logging
 import re
 import shutil
 import ssl
+import sys
+import tempfile
+import time
+import urllib.error
 import urllib.request
 import zipfile
 from collections.abc import Callable, Iterable
@@ -150,7 +157,17 @@ def _content_length(response) -> int | None:
     return int(value) if value and str(value).isdigit() else None
 
 
-def _read_body(response, write: Callable[[bytes], object], *, detail: str) -> None:
+class _WrongSizeError(OSError):
+    """A download that is not the size its caller pinned (`_read_body`)."""
+
+
+def _read_body(
+    response,
+    write: Callable[[bytes], object],
+    *,
+    detail: str,
+    size: int | None = None,
+) -> None:
     """Hand ``response``'s body to ``write`` as it arrives, with progress.
 
     Only a body that arrives whole returns. `read1` returns ``b""`` on
@@ -160,14 +177,25 @@ def _read_body(response, write: Callable[[bytes], object], *, detail: str) -> No
     which `http.client` raises as an `IncompleteRead` (an `HTTPException`, not
     an `OSError`). Both ⬇ Download buttons report an `OSError`, and a caller
     must never commit what was read.
+
+    ``size`` is the body's exact size in bytes, for a pinned file: a body
+    announced or arriving at any other size is a `_WrongSizeError`, raised
+    before the first byte past ``size`` is written, so a server sending more
+    can never fill the disk.
     """
     total = _content_length(response)
+    if size is not None and total is not None and total != size:
+        raise _WrongSizeError(f"{total:,} bytes, expected {size:,}")
     done = 0
     try:
         while chunk := response.read1(_DOWNLOAD_CHUNK):
-            write(chunk)
             done += len(chunk)
-            progress.report(done, total, unit="bytes", detail=detail)
+            if size is not None and done > size:
+                raise _WrongSizeError(f"more than {size:,} bytes")
+            write(chunk)
+            progress.report(
+                done, total if size is None else size, unit="bytes", detail=detail
+            )
     except http.client.HTTPException as exc:
         raise ConnectionError(
             f"the download stopped after {done:,} bytes; try again"
@@ -176,6 +204,8 @@ def _read_body(response, write: Callable[[bytes], object], *, detail: str) -> No
         raise ConnectionError(
             f"the download stopped at {done:,} of {total:,} bytes; try again"
         )
+    if size is not None and done != size:
+        raise _WrongSizeError(f"{done:,} bytes, expected {size:,}")
 
 
 def _open_url(url: str):
@@ -202,13 +232,16 @@ def _fetch_bytes(url: str, *, detail: str) -> bytes:
         return buffer.getvalue()
 
 
-def _fetch_to_file(url: str, dest: Path, *, detail: str) -> None:
+def _fetch_to_file(
+    url: str, dest: Path, *, detail: str, size: int | None = None
+) -> None:
     """Stream ``url`` into ``dest`` through a ``.part`` file.
 
     The ``.part`` → final rename keeps an interrupted fetch from passing for a
     complete file, and it happens only once the whole body has arrived
-    (`_read_body`); a cancel (or any failure) deletes the partial file — and a
-    cleanup that fails in turn never masks the error that caused it.
+    (`_read_body`, which also holds it to ``size`` when given); a cancel (or
+    any failure) deletes the partial file — and a cleanup that fails in turn
+    never masks the error that caused it.
     """
     tmp = dest.with_name(dest.name + ".part")
     try:
@@ -216,12 +249,161 @@ def _fetch_to_file(url: str, dest: Path, *, detail: str) -> None:
             _open_url(url) as response,
             tmp.open("wb") as out,
         ):
-            _read_body(response, out.write, detail=detail)
+            _read_body(response, out.write, detail=detail, size=size)
         tmp.replace(dest)
     except BaseException:
         with contextlib.suppress(OSError):
             tmp.unlink(missing_ok=True)
         raise
+
+
+_ISSUES_URL = "https://github.com/lacclab/scanpath-studio/issues"
+
+
+def download_sample_data() -> Path:
+    """Download the sample data unless it is already here; the folder holding it.
+
+    The sample data, the subset of OneStop Eye Movements that
+    [`load_sample_data`][scanpath_studio.api.load_sample_data] and
+    [`load_sample_raw_gaze`][scanpath_studio.api.load_sample_raw_gaze] read,
+    is not shipped in the package. Both download it on first use; call this to
+    fetch it ahead of time, before working offline, say. It downloads one
+    archive (about 7 MB) from Scanpath Studio's GitHub releases, checks it
+    against the size and SHA-256 this version pins, and unpacks it into a
+    folder of its own under the download folder the public datasets use:
+    ``SCANPATH_STUDIO_DOWNLOAD_DIR`` when set, else ``data`` under the per-user
+    data folder (``SCANPATH_STUDIO_DATA_HOME``, else ``~/.local/share/scanpath-studio``,
+    or ``%LOCALAPPDATA%\\scanpath-studio`` on Windows). Nothing is downloaded
+    when the files are already there, or when the package holds them, as a
+    source checkout does.
+
+    Returns:
+        The folder holding the sample data.
+
+    Raises:
+        OSError: The download failed (no internet connection, say), or it is
+            not the pinned archive.
+    """
+    from . import sample_store
+
+    found = sample_store.sample_folder()
+    if found is not None:
+        return found
+    folder = sample_store.download_folder()
+    folder.parent.mkdir(parents=True, exist_ok=True)
+    url = sample_store.ARCHIVE_URL
+    prefix = f".{folder.name}-"
+    _remove_stale_downloads(folder.parent, prefix)
+    # Everything is fetched and unpacked in a folder of this download's own,
+    # so two processes downloading at once never write the same file, and the
+    # files appear under their name only once complete.
+    work = Path(tempfile.mkdtemp(prefix=prefix, dir=folder.parent))
+    try:
+        archive = work / sample_store.ARCHIVE_NAME
+        size = sample_store.ARCHIVE_SIZE / 1e6
+        print(
+            f"Downloading the sample data ({size:.1f} MB) from {url} …", file=sys.stderr
+        )
+        try:
+            _fetch_to_file(
+                url, archive, detail="Sample data", size=sample_store.ARCHIVE_SIZE
+            )
+        except _WrongSizeError as exc:
+            raise _not_the_sample_archive(url, str(exc)) from exc
+        except urllib.error.HTTPError as exc:
+            # The server answered, so the connection is not what failed.
+            raise OSError(
+                f"Couldn't download the sample data from {url} ({exc}). Try "
+                f"again later, or report it at {_ISSUES_URL} if it keeps failing."
+            ) from exc
+        except OSError as exc:
+            reason = getattr(exc, "reason", None) or exc
+            raise OSError(
+                f"Couldn't download the sample data from {url} ({reason}). It is "
+                "downloaded once, the first time it is used: check the internet "
+                "connection and try again."
+            ) from exc
+        digest = sample_store.file_sha256(archive)
+        if digest != sample_store.ARCHIVE_SHA256:
+            raise _not_the_sample_archive(
+                url, f"SHA-256 {digest}, expected {sample_store.ARCHIVE_SHA256}"
+            )
+        staging = work / "files"
+        with zipfile.ZipFile(archive) as unpack:
+            members = unpack.infolist()
+            for index, member in enumerate(members, start=1):
+                unpack.extract(member, staging)
+                progress.report(
+                    index,
+                    len(members),
+                    unit="files",
+                    detail="Unpacking the sample data",
+                )
+        _move_into_place(staging, folder)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    print(f"Saved the sample data to {folder}", file=sys.stderr)
+    return folder
+
+
+def _not_the_sample_archive(url: str, difference: str) -> OSError:
+    return OSError(
+        f"The sample data from {url} is not the archive this version of "
+        f"Scanpath Studio expects ({difference}), so it was not used. Try again "
+        "later."
+    )
+
+
+#: Seconds after which a sample-data download's own folder that nothing has
+#: written to belongs to a download that was killed. A live one writes at least
+#: every `_DOWNLOAD_TIMEOUT_S`, or gives up and removes its folder.
+_STALE_DOWNLOAD_S = 10 * _DOWNLOAD_TIMEOUT_S
+
+
+def _remove_stale_downloads(parent: Path, prefix: str) -> None:
+    """Remove the folders under ``parent`` named ``prefix…`` that killed
+    downloads left: a download removes its own when it ends, but a process
+    killed outright cannot. One another process is still writing to is
+    kept."""
+    cutoff = time.time() - _STALE_DOWNLOAD_S
+    for work in parent.glob(f"{prefix}*"):
+        try:
+            if not work.is_dir() or work.is_symlink():
+                continue
+            newest = max(
+                [work.lstat().st_mtime, *(p.lstat().st_mtime for p in work.rglob("*"))]
+            )
+        except OSError:
+            continue  # removed meanwhile by the download that owns it
+        if newest < cutoff:
+            shutil.rmtree(work, ignore_errors=True)
+
+
+def _move_into_place(staging: Path, folder: Path) -> None:
+    """Rename a complete download to ``folder``, or keep the copy another
+    process put there first.
+
+    The rename comes first, and fails on a folder that is there and not empty,
+    so a complete copy another process has just renamed into place is never
+    removed. Only a folder that is there and does not hold the sample (a copy
+    cut short by hand, say) is replaced: moved aside into the download's own
+    folder, which the download removes, then the rename tried again.
+    """
+    from .sample_store import holds_sample
+
+    try:
+        staging.replace(folder)
+        return
+    except OSError:
+        if holds_sample(folder):
+            return
+    with contextlib.suppress(FileNotFoundError):
+        folder.replace(staging.with_name(f"{staging.name}-replaced"))
+    try:
+        staging.replace(folder)
+    except OSError:
+        if not holds_sample(folder):
+            raise
 
 
 def download_potec(root, *, fixation_source: str = "scanpaths") -> Path:

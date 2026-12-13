@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Any
 import pandas as pd
 import streamlit as st
 
-from . import progress
+from . import progress, sample_store
 from .column_names import ColumnNames
 from .constants import (
     AUTHOR_CHOICE,
@@ -300,11 +300,13 @@ def secondary_dataset_options(
 ) -> list[tuple[str, bool, str]]:
     """Every source compare mode could draw B from: ``(name, ready, why_not)``.
 
-    Stored uploads, the bundled demo and the synthetic trial are always ready —
-    they are in memory or in the package. Public corpora are *always offered* but
-    ready only when their files are already where the main picker last looked;
-    an unready entry renders disabled with ``why_not`` rather than disappearing,
-    so the capability is discoverable instead of mysteriously absent.
+    Stored uploads and the synthetic trial are always ready — they are in
+    memory or in the package. The bundled demo is ready once its sample data is
+    on this computer (`sample_store.sample_folder`). Public corpora are *always
+    offered* but ready only when their files are already where the main picker
+    last looked; an unready entry renders disabled with ``why_not`` rather than
+    disappearing, so the capability is discoverable instead of mysteriously
+    absent.
 
     The ``$ONESTOP_DATA_DIR`` **server bundle is deliberately not offered.**
     `data.load_onestop_server_bundle` is sub-second only when it is given a
@@ -323,7 +325,7 @@ def secondary_dataset_options(
     options: list[tuple[str, bool, str]] = [
         (name, True, "") for name in sorted(st.session_state.get("_datasets") or {})
     ]
-    options.append((DEMO_CHOICE, True, ""))
+    options.append(_demo_readiness())
     options.append((SYNTHETIC_CHOICE, True, ""))
     if app.public_datasets_enabled():
         options.extend(
@@ -331,6 +333,15 @@ def secondary_dataset_options(
             for label in app.public_dataset_registry()
         )
     return [option for option in options if option[0] != exclude]
+
+
+def _demo_readiness() -> tuple[str, bool, str]:
+    """The bundled demo as a comparison source: ready once its sample data is
+    here. Until then the picker offers its download beside this reason
+    (`app.sample_data_download_button`)."""
+    if sample_store.sample_folder() is not None:
+        return DEMO_CHOICE, True, ""
+    return DEMO_CHOICE, False, "The bundled demo's sample data isn't downloaded yet."
 
 
 @st.cache_data(show_spinner=False)
@@ -397,6 +408,16 @@ def snapshot_for(
     )
 
 
+def _comparison_root(source: Demo | Synthetic | Public) -> str | None:
+    """Where a built-in or public comparison source loads from (``""`` for one
+    the package finds itself), or ``None`` while its files aren't here."""
+    if isinstance(source, Public):
+        return source.location() if public_dataset_readiness(source.label)[0] else None
+    if isinstance(source, Demo) and sample_store.sample_folder() is None:
+        return None
+    return ""
+
+
 def load_secondary_dataset(name: str | None) -> SecondaryDataset | None:
     """Load one comparison source by name, or ``None`` when there is nothing to load.
 
@@ -417,11 +438,9 @@ def load_secondary_dataset(name: str | None) -> SecondaryDataset | None:
         raw_gaze = entry.get("raw_gaze")
         payloads = entry.get("column_names") or {}
     elif isinstance(source, (Demo, Synthetic, Public)):
-        root = ""
-        if isinstance(source, Public):
-            if not public_dataset_readiness(source.label)[0]:
-                return None
-            root = source.location()
+        root = _comparison_root(source)
+        if root is None:
+            return None
         words, fixations, payloads = _comparison_frames(source, root)
         adopt_source(words, fixations)
     else:

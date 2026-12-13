@@ -19,7 +19,6 @@ from collections import OrderedDict
 from collections.abc import Callable, Generator, Hashable, Iterable, Mapping, Sequence
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field, replace
-from importlib import resources
 from pathlib import Path
 from typing import (
     TYPE_CHECKING,
@@ -34,7 +33,7 @@ from typing import (
 import numpy as np
 import pandas as pd
 
-from . import fixation_source, lazy_streamlit, progress
+from . import fixation_source, lazy_streamlit, progress, sample_store
 from .column_names import (
     COMPOSITE,
     COMPUTED,
@@ -48,7 +47,6 @@ from .constants import (
     DEFAULT_STIMULUS_IMAGE_PATTERN,
     ONESTOP_FONT_FAMILY,
     ONESTOP_FONT_PX,
-    PACKAGE_NAME,
     RECORDED_SACCADE_COLUMNS,
     SAMPLE_INDEX,
     UPLOAD_FILE_TYPES,
@@ -4772,39 +4770,29 @@ def read_tables(
     )
 
 
-def _load_bundled(name: str) -> pd.DataFrame:
-    """Load a single bundled sample, preferring Parquet over CSV."""
-    data_root = resources.files(PACKAGE_NAME).joinpath("sample_data")
+def _load_bundled(folder: Path, name: str) -> pd.DataFrame:
+    """Load one sample-data table from ``folder``, preferring Parquet over CSV."""
     for ext in (".parquet", ".csv"):
-        resource = data_root / f"{name}{ext}"
-        try:
-            with resources.as_file(resource) as path:
-                if not path.is_file():
-                    continue
-                return read_table(path)
-        except FileNotFoundError:
-            continue
+        path = folder / f"{name}{ext}"
+        if path.is_file():
+            return read_table(path)
     return pd.DataFrame()
 
 
-def _resolve_sample_image_paths(df: pd.DataFrame) -> pd.DataFrame:
-    """Expand the bundled demo's relative ``image_path`` (e.g.
+def _resolve_sample_image_paths(df: pd.DataFrame, folder: Path) -> pd.DataFrame:
+    """Expand the sample data's relative ``image_path`` (e.g.
     ``images/2_2_1_Adv__paragraph.png``) into an absolute path under the
-    packaged ``sample_data`` directory, so the stimulus-image background layer
+    ``folder`` the tables were read from, so the stimulus-image background layer
     (``tabs.render_single_trial_tab`` → ``plots.make_scanpath_figure``) can load it
-    via ``os.path.exists``. The CSVs ship a *relative* reference (stable across
-    installs); this resolves it at load time against wherever the wheel landed.
-    No-op when the column is absent or a value is already absolute."""
+    via ``os.path.exists``. The tables carry a *relative* reference, the same
+    in the package's folder and in a downloaded copy; this resolves it at load
+    time. No-op when the column is absent or a value is already absolute."""
     if "image_path" not in df.columns:
-        return df
-    try:
-        root = Path(str(resources.files(PACKAGE_NAME).joinpath("sample_data")))
-    except (ModuleNotFoundError, FileNotFoundError, TypeError):
         return df
 
     def _abs(value: object) -> object:
         if isinstance(value, str) and value and not os.path.isabs(value):
-            return str(root.joinpath(*value.split("/")))
+            return str(folder.joinpath(*value.split("/")))
         return value
 
     df = df.copy()
@@ -5000,20 +4988,40 @@ def resolve_stimulus_image_paths(
     return match.apply(frame)
 
 
-def read_sample_tables() -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Read bundled demo IA and fixation tables (prefer Parquet).
+#: What a read of the sample data says before it is downloaded.
+SAMPLE_DATA_MISSING = (
+    "The sample data isn't downloaded yet. `scanpath_studio.download_sample_data()` "
+    "downloads it (about 7 MB), as `load_sample_data()` and `scanpath-studio "
+    "render --sample` do on first use."
+)
 
-    The tables ship per-screen stimulus-image references (``image_path`` +
+
+def _sample_folder(folder: Path | None) -> Path:
+    """``folder``, else where the sample data is; ``FileNotFoundError`` when
+    it is nowhere yet (`sample_store.sample_folder`)."""
+    found = folder if folder is not None else sample_store.sample_folder()
+    if found is None:
+        raise FileNotFoundError(SAMPLE_DATA_MISSING)
+    return found
+
+
+def read_sample_tables(
+    folder: Path | None = None,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Read the sample data's IA and fixation tables (prefer Parquet).
+
+    From ``folder``, else wherever `sample_store.sample_folder` finds the sample
+    data; this never downloads it (`datasets.download_sample_data` does). The
+    tables carry per-screen stimulus-image references (``image_path`` +
     ``image_x``/``image_y`` origin) pointing at the experiment's screen images
-    under ``sample_data/images/``; the relative paths are resolved to absolute
-    here so the optional stimulus-image background layer renders each screen
-    behind the scanpath (aligned to the 2560x1440 OneStop monitor)."""
-    words = _resolve_sample_image_paths(_load_bundled("ia"))
-    fixations = _resolve_sample_image_paths(_load_bundled("fixations"))
+    under ``images/``; the relative paths are resolved to absolute here so the
+    optional stimulus-image background layer renders each screen behind the
+    scanpath (aligned to the 2560x1440 OneStop monitor)."""
+    folder = _sample_folder(folder)
+    words = _resolve_sample_image_paths(_load_bundled(folder, "ia"), folder)
+    fixations = _resolve_sample_image_paths(_load_bundled(folder, "fixations"), folder)
     if words.empty or fixations.empty:
-        raise FileNotFoundError(
-            "The bundled demo is missing from this installation. Reinstall Scanpath Studio."
-        )
+        raise FileNotFoundError(f"The sample data in {folder} is incomplete.")
     return _with_onestop_font(words), fixations
 
 
@@ -5073,23 +5081,29 @@ def with_stimulus_font(
     return words
 
 
-@lazy_streamlit.cache_data
 def load_sample_data() -> tuple[pd.DataFrame, pd.DataFrame]:
-    """The bundled demo for app sessions, with its missing-installation message."""
-    try:
-        # Labelled with the load, so the demo's tables are keyed on it rather
-        # than hashed on every run (`adopt_source` in `app.main`).
-        return stamp_source(read_sample_tables())
-    except FileNotFoundError as exc:
-        import streamlit as st  # an app session's loader: it reports in the page
-
-        st.error(str(exc))
+    """The sample data for app sessions: two empty frames before it is
+    downloaded, which the app offers to do rather than wait on the network."""
+    folder = sample_store.sample_folder()
+    if folder is None:
         return pd.DataFrame(), pd.DataFrame()
+    return _load_sample_from(str(folder))
 
 
-def read_sample_raw_gaze() -> pd.DataFrame:
-    """Read the demo's 1 kHz EyeLink positions, timestamps, pupil area and eye."""
-    return _load_bundled("raw_gaze")
+@lazy_streamlit.cache_data
+def _load_sample_from(folder: str) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """The sample data's tables in ``folder``, read once per folder."""
+    tables = read_sample_tables(Path(folder))
+    # Labelled with the load, so the demo's tables are keyed on it rather
+    # than hashed on every run (`adopt_source` in `app.main`).
+    stamp_source(tables)
+    return tables
+
+
+def read_sample_raw_gaze(folder: Path | None = None) -> pd.DataFrame:
+    """Read the demo's 1 kHz EyeLink positions, timestamps, pupil area and eye,
+    from ``folder`` or wherever the sample data is (`read_sample_tables`)."""
+    return _load_bundled(_sample_folder(folder), "raw_gaze")
 
 
 def normalized_sample_raw_gaze() -> tuple[
@@ -5105,10 +5119,14 @@ def normalized_sample_raw_gaze() -> tuple[
     session lands in its copy only (pandas copy-on-write). Every copy carries
     the shared frame's fingerprint, so caches keyed on it are shared too.
 
-    With no demo samples installed the mapping and the names are ``None``;
-    samples no mapping reads give an empty frame, no mapping and empty names.
+    Before the sample data is downloaded, or with no samples in it, the mapping
+    and the names are ``None``; samples no mapping reads give an empty frame,
+    no mapping and empty names.
     """
-    shared, schema, names, ident = _shared_sample_raw_gaze()
+    folder = sample_store.sample_folder()
+    if folder is None:
+        return pd.DataFrame(), None, None
+    shared, schema, names, ident = _shared_sample_raw_gaze(str(folder))
     if shared.empty or schema is None:
         return pd.DataFrame(), None, names
 
@@ -5124,13 +5142,14 @@ def normalized_sample_raw_gaze() -> tuple[
 
 
 @lazy_streamlit.cache_resource(show_spinner=False)
-def _shared_sample_raw_gaze() -> tuple[
-    pd.DataFrame, dict[str, Any] | None, ColumnNames | None, tuple[str, str]
-]:
-    """The one normalized demo frame, private to `normalized_sample_raw_gaze`."""
+def _shared_sample_raw_gaze(
+    folder: str,
+) -> tuple[pd.DataFrame, dict[str, Any] | None, ColumnNames | None, tuple[str, str]]:
+    """The one normalized demo frame per folder, private to
+    `normalized_sample_raw_gaze`."""
     # Drawn once per load, so no session hashes 400k rows to look it up.
     ident = ("source", uuid.uuid4().hex)
-    sample = read_sample_raw_gaze()
+    sample = read_sample_raw_gaze(Path(folder))
     if sample.empty:
         return sample, None, None, ident
     schema = propose_raw_gaze_schema(sample)

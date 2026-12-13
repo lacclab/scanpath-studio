@@ -22,6 +22,7 @@ __all__ = [
     "cite",
     "clear_cache",
     "compare_scanpaths",
+    "download_sample_data",
     "export_bundle",
     "figure_code",
     "figure_from_settings",
@@ -87,7 +88,9 @@ _HELD_BACK_EXPORTS |= {"add_eyelink_dataset", "import_eyelink", "load_eyelink"}
 _HELD_BACK_EXPORTS |= {"check_data_health"}
 # `load_multipleye` is experimental too (`constants.multipleye_format_enabled`):
 # it resolves, and raises without SCANPATH_EXPERIMENTAL=1, but is not listed.
-_DATASET_EXPORTS = frozenset({"load_potec", "load_multipleye", "load_onestop"})
+_DATASET_EXPORTS = frozenset(
+    {"download_sample_data", "load_potec", "load_multipleye", "load_onestop"}
+)
 # What an export bundle takes: its options, and the trials their scope names.
 _BUNDLE_EXPORTS = frozenset(
     {"AllTrials", "ExportOptions", "OneParticipant", "OneText", "OneTrial"}

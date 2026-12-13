@@ -809,7 +809,8 @@ def _render_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Use the bundled demo, from OneStop: 2 participants, 12 trials each, "
         "every screen of a trial from title to feedback (--list-trials shows "
-        "them; --screen picks one).",
+        "them; --screen picks one). The first use downloads the sample data "
+        "(about 7 MB).",
     )
     src.add_argument(
         "--authoring",
@@ -3109,8 +3110,9 @@ def _render_sample(_args: argparse.Namespace) -> _RenderTables:
     from . import api
 
     try:
+        # The first use downloads the sample data, reporting on stderr.
         data = api.load_sample_data(names="canonical")
-    except FileNotFoundError as exc:
+    except OSError as exc:
         raise SystemExit(str(exc)) from None
     words, fixations = data
     return words, fixations, dict(data.column_names), source_canvas(SOURCE_DEMO)
@@ -4249,18 +4251,20 @@ def recipe(argv: list[str]) -> None:
         )
     from . import api, data
     from .analysis_recipe import load_recipe_sources
+    from .datasets import download_sample_data
 
     try:
         saved = json.loads(Path(args.recipe).read_bytes())
+        sample = download_sample_data() if args.sample else None
         words, fixations = (
-            data.read_sample_tables() if args.sample else (args.words, args.fixations)
+            data.read_sample_tables(sample) if sample else (args.words, args.fixations)
         )
         manifest = _trial_parts_manifest(args.trial_parts_manifest)
         tables, raw_gaze = load_recipe_sources(
             saved,
             words,
             fixations,
-            data.read_sample_raw_gaze() if args.sample else args.raw_gaze,
+            data.read_sample_raw_gaze(sample) if sample else args.raw_gaze,
             word_schema=_parse_schema_arg(args.word_schema, "--word-schema"),
             fix_schema=_parse_schema_arg(args.fix_schema, "--fix-schema"),
             keep_columns=args.keep_columns,
@@ -5910,11 +5914,16 @@ def check(argv: list[str]) -> None:
     counts = None if args.json else {}
     if args.sample:
         from .data import read_sample_raw_gaze, read_sample_tables
+        from .datasets import download_sample_data
 
+        try:
+            sample = download_sample_data()
+        except OSError as exc:
+            raise SystemExit(str(exc)) from None
         words, fixations = api.load_scanpath_data(
-            *read_sample_tables(), _row_counts=counts
+            *read_sample_tables(sample), _row_counts=counts
         )
-        raw_gaze = api.load_raw_gaze(read_sample_raw_gaze(), _row_counts=counts)
+        raw_gaze = api.load_raw_gaze(read_sample_raw_gaze(sample), _row_counts=counts)
     elif args.words or args.fixations:
         manifest = _trial_parts_manifest(args.trial_parts_manifest)
         try:

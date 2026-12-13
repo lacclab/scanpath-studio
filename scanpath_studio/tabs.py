@@ -132,6 +132,7 @@ from scanpath_studio.constants import (
     DATA_PAGE_DIVIDER_GAP,
     DATA_RUN_SHEETS_KEY,
     DATASET_EDITOR_OPEN_KEY,
+    DEMO_CHOICE,
     FOCUS_MAPPING_KEY,
     MANUAL_SAMPLE_CHOICES,
     SELECTOR_ROW_GRID,
@@ -576,7 +577,6 @@ def _demo_opening_screen(*, compare: bool = False) -> str | None:
     and the one a link naming no screen opens (`settings_document.DEMO_UNNAMED_SCREEN`).
     ``compare`` asks about scanpath B, whose dataset is A's unless the
     comparison picker names another."""
-    from scanpath_studio.constants import DEMO_CHOICE
     from scanpath_studio.session_keys import DATA_SOURCE_CHOICE
     from scanpath_studio.settings_document import DEMO_UNNAMED_SCREEN
 
@@ -3156,6 +3156,18 @@ def _compare_pool(source: SecondaryDataset, chosen: str) -> SecondaryDataset:
     return _narrow_secondary(source, filters)
 
 
+def _offer_demo_download(
+    host: DeltaGenerator, chosen: str, ready: dict[str, bool], *, key: str
+) -> None:
+    """Under a compare picker set to the demo before its sample data is here,
+    the download that makes it ready (`app.sample_data_download_button`)."""
+    if chosen != DEMO_CHOICE or ready.get(chosen, True):
+        return
+    from scanpath_studio.app import sample_data_download_button
+
+    sample_data_download_button(host, key=key)
+
+
 def _render_compare_dataset_cell(
     host, names: list[str], ready_by_name: dict[str, bool]
 ) -> None:
@@ -3602,11 +3614,15 @@ def _render_compare_extra(
         args=(position,),
         help=f"Remove scanpath {letter}.",
     )
+    chosen = str(state[dataset_key])
     pool, source, problem = _extra_pool(
-        context, str(state[dataset_key]), sources, letter=letter, host=sel
+        context, chosen, sources, letter=letter, host=sel
     )
     if pool is None:
         sel.caption(problem)
+        _offer_demo_download(
+            sel, chosen, sources.ready, key=f"compare_extra_{slot}_sample_data"
+        )
         return None
     pid_a, tid_a, text_a = context.selected
     options = build_comparison_options(
@@ -3921,7 +3937,14 @@ def _render_compare_selector(
             cluster.container(key="railbtn_single_compare_filter"), filter_source
         )
     if source_notice:
-        st.caption(source_notice)
+        notice = st.container()
+        notice.caption(source_notice)
+        _offer_demo_download(
+            notice,
+            str(st.session_state.get(COMPARE_SOURCE_KEY)),
+            ready_by_name,
+            key="compare_sample_data",
+        )
     if not options:
         if source_notice:
             pass

@@ -8,6 +8,7 @@ paths:
   - "scanpath_studio/dataset_store.py"
   - "scanpath_studio/measures.py"
   - "scanpath_studio/datasets.py"
+  - "scanpath_studio/sample_store.py"
   - "scanpath_studio/eyelink.py"
   - "scanpath_studio/annotations.py"
   - "scanpath_studio/dataset_identity.py"
@@ -64,7 +65,15 @@ paths:
   frame needs one, or it is hashed every run. A table put in `_datasets` arrives
   named, since nothing names the store on a rerun: a new way in adds a case to
   `TestEveryWayIntoTheStoreNamesItsTables` (`tests/test_frame_cache.py`).
-- The bundled `raw_gaze.parquet` (Parquet only: no CSV copy in the wheel)
+- **The sample data is not in the package.** The repository keeps it under
+  `sample_data/`; an installed copy downloads it on first use
+  (`sample_store.sample_folder`: the package folder, then the download, else
+  `None`). The API and the CLI download (`datasets.download_sample_data`); the
+  app never does on its own, since the first visit opens the demo: it offers
+  the download. Changed sample files fail `tests/test_sample_data_download.py`
+  until `scripts/build_sample_data_archive.py`'s archive is published under a
+  new `sample_store.ARCHIVE_TAG` and its SHA-256 and size are pinned.
+- The demo's `raw_gaze.parquet` (Parquet only: no CSV copy anywhere)
   carries the two L1 readers' recorded EyeLink gaze positions for every screen
   of all 24 readings. Extract samples within each screen's interest period in
   its fixation report and subtract the trial start time to share the fixation

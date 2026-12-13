@@ -22,6 +22,7 @@ handed the whole corpus would make every redraw corpus-sized.
 
 from __future__ import annotations
 
+import shutil
 import sys
 from collections import Counter
 from pathlib import Path
@@ -40,6 +41,7 @@ from scanpath_studio import (
     persistence,
     plots,
     progress,
+    sample_store,
     source_tables,
     tabs,
 )
@@ -50,6 +52,7 @@ from scanpath_studio.constants import (
     _VIEW_SCANPATH,
     DATA_INSPECTION_KEY,
     DATASET_EDITOR_OPEN_KEY,
+    DOWNLOAD_DIR_ENV,
 )
 from scanpath_studio.controls import metadata_filter_key
 from scanpath_studio.session_keys import CORPUS_SUBTAB
@@ -102,6 +105,8 @@ TRIAL_SAMPLES = 60_000
 
 
 _WORDS, _FIXATIONS = api.load_sample_data(names="canonical")
+#: The package folder of this checkout, which holds the sample data.
+_CHECKOUT_SAMPLE = sample_store.package_folder()
 _STAR = {"star": True, "tags": [], "note": ""}
 
 
@@ -337,9 +342,7 @@ def _drawn(view: str, state: dict, then: dict | None = None) -> AppTest:
     return at
 
 
-@pytest.mark.timeout(300)
-@pytest.mark.parametrize("view", VIEWS)
-def test_a_rerun_that_changes_nothing_does_no_work(view, work):
+def _rerun_does_no_work(view: str, work: Work) -> AppTest:
     at = _drawn(*VIEWS[view])
     work.reset()
     at.run()
@@ -349,6 +352,55 @@ def test_a_rerun_that_changes_nothing_does_no_work(view, work):
     assert not redone, f"a rerun with nothing changed redid: {redone}"
     stopped = set(known) - set(work)
     assert not stopped, f"no longer redone on a rerun; drop from UNCACHED: {stopped}"
+    return at
+
+
+@pytest.mark.timeout(300)
+@pytest.mark.parametrize("view", VIEWS)
+def test_a_rerun_that_changes_nothing_does_no_work(view, work):
+    _rerun_does_no_work(view, work)
+
+
+#: The views drawn again with the sample data where an installed copy finds
+#: it: each table the demo reads, its raw gaze, and B's.
+INSTALLED_VIEWS = [
+    "scanpath",
+    "compare · raw gaze",
+    "corpus · Overview",
+    "data · Overview",
+]
+
+
+@pytest.fixture(params=["downloaded", "not downloaded"])
+def installed(request, monkeypatch, tmp_path) -> str:
+    """The sample data as an installed copy finds it: never in the package,
+    and in the per-user data home once downloaded."""
+    package = tmp_path / "package" / "sample_data"
+    package.mkdir(parents=True)
+    monkeypatch.setattr(sample_store, "package_folder", lambda: package)
+    monkeypatch.delenv(DOWNLOAD_DIR_ENV, raising=False)
+    monkeypatch.setenv("SCANPATH_STUDIO_DATA_HOME", str(tmp_path / "home"))
+    folder = sample_store.download_folder()
+    if request.param == "downloaded":
+        for name, path in sample_store.archive_files(_CHECKOUT_SAMPLE):
+            (folder / name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(path, folder / name)
+        assert sample_store.sample_folder() == folder
+    else:
+        assert sample_store.sample_folder() is None
+    return request.param
+
+
+@pytest.mark.timeout(300)
+@pytest.mark.parametrize("view", INSTALLED_VIEWS)
+def test_a_rerun_in_an_installed_copy_does_no_work(view, installed, work):
+    """The demo read from a downloaded copy, and before the download the demo's
+    empty tables with the offer to fetch them: a rerun does no work in either."""
+    at = _rerun_does_no_work(view, work)
+    offered = "sample data hasn't been downloaded yet" in " ".join(
+        m.value for m in at.markdown
+    )
+    assert offered == (installed == "not downloaded")
 
 
 @pytest.mark.timeout(300)

@@ -68,6 +68,10 @@ jobs:
       - name: Install package + test deps
         run: uv pip install --system -e ".[test]"
 
+      # The wheel does not ship the sample data, so this also downloads it from
+      # its pinned release asset (sample_store.ARCHIVE_URL) and checks the pin.
+      # A branch that sets a new pin fails here until its asset is published
+      # (CONTRIBUTING.md → The sample data archive).
       - name: Render the bundled sample from the installed wheel
         if: matrix.shard == 1
         run: |

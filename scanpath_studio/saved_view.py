@@ -265,6 +265,22 @@ def _saved_canvas(value: object) -> tuple[int, int] | None:
     return width, height
 
 
+def _with_demo_screen(
+    selection: dict[str, Any], *, demo: bool
+) -> tuple[dict[str, Any], int]:
+    """`with_demo_screen`, with the sample data downloaded first when the shift
+    is counted on its fixations: a demo reading that names no screen."""
+    if (
+        demo
+        and selection.get("screen_id") in (None, "")
+        and selection.get("trial_id") not in (None, "")
+    ):
+        from .datasets import download_sample_data
+
+        download_sample_data()
+    return with_demo_screen(selection, demo=demo)
+
+
 def _saved_target(
     selection: dict[str, Any], source: object, text: dict[str, Any], mode: Mode
 ) -> tuple[CompareTarget | None, tuple[int, int] | None]:
@@ -276,7 +292,7 @@ def _saved_target(
             "The saved comparison needs a participant and trial for scanpath B."
         )
     dataset = str(other.get("source") or "")
-    other, _ = with_demo_screen(other, demo=(dataset or source) == DEMO_CHOICE)
+    other, _ = _with_demo_screen(other, demo=(dataset or source) == DEMO_CHOICE)
     labels = text.get("labels")
     return CompareTarget(
         participant=str(other["participant_id"]),
@@ -295,7 +311,7 @@ def _replay_labels(
     styles: object,
     other: CompareTarget | None,
 ) -> tuple[ReplayLabel, ...]:
-    second, _ = with_demo_screen(
+    second, _ = _with_demo_screen(
         second, demo=(second.get("source") or source) == DEMO_CHOICE
     )
     return tuple(
@@ -427,7 +443,7 @@ def read_view(
     if not options and not selection:
         raise ValueError("The file contains no figure settings or selected reading.")
     source = document.get("data_source")
-    selection, _ = with_demo_screen(selection, demo=source == DEMO_CHOICE)
+    selection, _ = _with_demo_screen(selection, demo=source == DEMO_CHOICE)
     rendered = _object(document.get("rendered_view"), "rendered_view")
     recorded_mode = Mode(str(rendered.get("mode", document.get("mode", "static"))))
     mode = mode or recorded_mode

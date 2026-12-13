@@ -911,6 +911,7 @@ These change how an installed or self-hosted copy behaves. Set them before start
 | `SCANPATH_STUDIO_DATA_HOME`    | the per-user data folder an installed copy uses                                                                                         |
 | `SCANPATH_LOCAL_FS`            | `1` keeps the folder controls on when the app is served on a network, `0` turns them off everywhere ([Launch the app](#launch-the-app)) |
 | `SCANPATH_DATA_ROOT`           | keeps every folder path inside this one                                                                                                 |
+| `SCANPATH_OPEN_EMPTY`          | `1` starts a session with no dataset open, as an installed copy does; `0` opens the default dataset, as the online app does             |
 | `SCANPATH_PUBLIC_DATASETS`     | `0` hides the Public datasets source                                                                                                    |
 | `SCANPATH_MAX_UPLOAD_MB`       | a lower per-file upload limit, in MB                                                                                                    |
 | `SCANPATH_ZIP_MAX_MEMBER_GB`   | the largest file a zip may unpack to (default 32)                                                                                       |

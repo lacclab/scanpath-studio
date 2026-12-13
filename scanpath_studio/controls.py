@@ -6647,7 +6647,6 @@ def corpus_style_controls(
     target = host or st
     with target.popover(
         "Figure style",
-        type="tertiary",
         icon=ICONS["designs"],
         key="corpus_figure_style",
         width="content",
@@ -6714,8 +6713,7 @@ def _plot_menu(host, label: str, *, icon: str, slug: str, lazy: bool = False):
         label,
         icon=icon,
         key=f"plot_menu_{slug}",
-        type="tertiary",
-        width="stretch",
+        width="content",
         on_change="rerun" if lazy else plot_popover_on_change(),
     )
 

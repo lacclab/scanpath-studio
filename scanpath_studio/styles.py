@@ -345,12 +345,18 @@ def get_app_css() -> str:
        `title`. `anywhere` breaks a name with no spaces. */
     .sps-ds-name {
         font-weight: 600;
+        color: var(--sps-accent);
         display: -webkit-box;
         -webkit-box-orient: vertical;
         -webkit-line-clamp: 2;
         line-clamp: 2;
         overflow: hidden;
         overflow-wrap: anywhere;
+    }
+    /* The name is drawn as a link, the cue that a click on the row opens
+       it, like the table rows on Current dataset. */
+    .st-key-dataset_table_grid [class*="st-key-dsrow_"]:hover .sps-ds-name {
+        text-decoration: underline;
     }
     /* Streamlit pulls each block up by a negative bottom margin and gives a
        paragraph its own, which in one-line cells puts their text at different
@@ -2327,15 +2333,18 @@ def get_app_css() -> str:
     }
     .st-key-plot_editor_tabs [role="tabpanel"] { padding-top: 0.35rem; }
     .st-key-plot_editor_tabs [class*="st-key-plot_layer_"] {
-        border-bottom: 1px solid var(--sps-border);
         align-items: center;
+        justify-content: space-between;
         padding-right: 0.2rem;
     }
+    /* A layer's menu is a pill as wide as its name, so it reads as a
+       button and not as a label for the switch or status beside it. */
     .st-key-plot_filter_row > :first-child,
     .st-key-plot_editor_tabs [class*="st-key-plot_layer_"] > :first-child {
-        flex: 1 1 0;
+        flex: 0 1 auto;
         min-width: 0;
     }
+    .st-key-plot_filter_row { justify-content: space-between; }
     .st-key-plot_filter_row > :last-child,
     .st-key-plot_editor_tabs [class*="st-key-plot_layer_"] > :last-child {
         flex: 0 0 auto;
@@ -2362,17 +2371,13 @@ def get_app_css() -> str:
         display: none;
     }
     .st-key-plot_editor_tabs [class*="st-key-plot_menu_"] button {
-        min-height: 2.5rem;
-        border-radius: 0.4rem;
         justify-content: flex-start;
-        padding-inline: 0.4rem;
+        min-height: 2.1rem;
+        padding: 0.15rem 0.75rem;
     }
     .st-key-plot_editor_tabs [class*="st-key-plot_menu_"] button p {
         white-space: normal;
         text-align: left;
-    }
-    .st-key-plot_editor_tabs [class*="st-key-plot_menu_"] button:hover {
-        background: var(--sps-accent-soft);
     }
     /* The label's line box leaves more room under the text than the swatch or
        icon has above it, so the block sits 2px low of centre to look centred:

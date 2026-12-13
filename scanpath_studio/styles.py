@@ -2333,18 +2333,15 @@ def get_app_css() -> str:
     }
     .st-key-plot_editor_tabs [role="tabpanel"] { padding-top: 0.35rem; }
     .st-key-plot_editor_tabs [class*="st-key-plot_layer_"] {
+        border-bottom: 1px solid var(--sps-border);
         align-items: center;
-        justify-content: space-between;
         padding-right: 0.2rem;
     }
-    /* A layer's menu is a pill as wide as its name, so it reads as a
-       button and not as a label for the switch or status beside it. */
     .st-key-plot_filter_row > :first-child,
     .st-key-plot_editor_tabs [class*="st-key-plot_layer_"] > :first-child {
-        flex: 0 1 auto;
+        flex: 1 1 0;
         min-width: 0;
     }
-    .st-key-plot_filter_row { justify-content: space-between; }
     .st-key-plot_filter_row > :last-child,
     .st-key-plot_editor_tabs [class*="st-key-plot_layer_"] > :last-child {
         flex: 0 0 auto;
@@ -2371,13 +2368,17 @@ def get_app_css() -> str:
         display: none;
     }
     .st-key-plot_editor_tabs [class*="st-key-plot_menu_"] button {
+        min-height: 2.5rem;
+        border-radius: 0.4rem;
         justify-content: flex-start;
-        min-height: 2.1rem;
-        padding: 0.15rem 0.75rem;
+        padding-inline: 0.4rem;
     }
     .st-key-plot_editor_tabs [class*="st-key-plot_menu_"] button p {
         white-space: normal;
         text-align: left;
+    }
+    .st-key-plot_editor_tabs [class*="st-key-plot_menu_"] button:hover {
+        background: var(--sps-accent-soft);
     }
     /* The label's line box leaves more room under the text than the swatch or
        icon has above it, so the block sits 2px low of centre to look centred:

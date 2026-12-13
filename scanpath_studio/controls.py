@@ -6713,7 +6713,8 @@ def _plot_menu(host, label: str, *, icon: str, slug: str, lazy: bool = False):
         label,
         icon=icon,
         key=f"plot_menu_{slug}",
-        width="content",
+        type="tertiary",
+        width="stretch",
         on_change="rerun" if lazy else plot_popover_on_change(),
     )
 

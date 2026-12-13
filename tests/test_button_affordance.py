@@ -32,6 +32,7 @@ ALLOWED_TERTIARY = {
     "design_rename_go_{}": "an icon on a preset's row",
     "design_rename_cancel_{}": "an icon on a preset's row",
     "rail_{}_fold": "the ⌃ that folds a rail section",
+    "plot_menu_{}": "a Plot controls settings menu, a full-width row that tints on hover",
     "dataset_sort_{}": "a sortable column header",
     "dataset_open_{}": "the overlay that makes a library row clickable; its name is link-coloured",
     "dataset_row_edit_{}": "an icon on a library row",

@@ -72,6 +72,7 @@
 - The first-visit welcome beside the sample reading is now a light notice whose buttons are no longer cut off under the header, and its Replay this reading button is now Take a quick tour, which names the guided tour it starts.
 - The sample reading's guide, renamed from Replay a sample reading to Take a quick tour, now has six steps: a welcome, the replay, picking a trial, the presets, Export and Share, and Essentials or Full.
 - Essentials' More lists name each Full feature on one short row, with its description on hover; picking a row or Switch to Full opens Full mode.
+- The hosted apps install with uv from requirements.txt instead of conda, so they start faster after a restart. The repository's environment.yml is gone: conda users create an environment with Python and pip and run `pip install -e .`.
 
 ### Removed
 

@@ -9292,6 +9292,63 @@ def _resolve_reading_a(
     )
 
 
+def _publish_share_compared(
+    share_selection: dict[str, Any],
+    compare_meta: dict[str, Any] | None,
+    extra_metas: list[dict[str, Any]],
+    screen_b: str | None,
+) -> None:
+    """Name B, C and D in the Share link's selection, or drop them.
+
+    Always by their *real* ids, never the namespaced ones: a link names
+    readers as their own corpus does. ``source`` is None for a same-dataset
+    comparison.
+    """
+    if compare_meta is not None:
+        from .dataset_identity import dataset_share_id
+
+        source = cast("str | None", compare_meta.get("dataset"))
+        source_id = dataset_share_id(st.session_state, source) if source else None
+        share_selection["compare"] = {
+            "participant_id": compare_meta["raw_participant"],
+            "trial_id": compare_meta["trial"],
+            "source": source,
+            **(
+                {"canvas_px": {"width": int(canvas[0]), "height": int(canvas[1])}}
+                if source and (canvas := compare_meta.get("canvas"))
+                else {}
+            ),
+            **(
+                {"source_id": source_id, "source_name": _dataset_label(source)}
+                if source and source_id
+                else {}
+            ),
+            # B's own screen (`cmp_screen=`), from its own navigator.
+            "screen_id": screen_b,
+        }
+    else:
+        share_selection.pop("compare", None)
+    if compare_meta is not None and extra_metas:
+        # C and D, as B: their real ids, dataset and screen.
+        share_selection["compare_extras"] = [
+            {
+                "participant_id": meta["raw_participant"],
+                "trial_id": meta["trial"],
+                "source": meta.get("dataset"),
+                "screen_id": meta.get("screen_id"),
+                # Its window's bounds, which the link and the file test a
+                # chosen window against, as `compare_full_fix_range` is B's.
+                "full_fix_range": meta.get("full_fix_range"),
+                # Whose ``cmp{slot}_*`` settings and window it draws with:
+                # D keeps its own when C has no reading to draw.
+                "slot": _extra_index(meta),
+            }
+            for meta in extra_metas
+        ]
+    else:
+        share_selection.pop("compare_extras", None)
+
+
 def render_single_trial_tab(
     words_filtered: pd.DataFrame,
     fixations_filtered: pd.DataFrame,
@@ -9784,54 +9841,15 @@ def render_single_trial_tab(
     )
     if compare_shows_raw_gaze:
         figure_settings["show_raw_gaze"] = True
-    # Publish B for the Share link, alongside A above. Always the
-    # *real* ids, never the namespaced ones — a link names readers as their own
-    # corpus does. `source` is None for a same-dataset comparison.
+    # Publish B to D for the Share link, alongside A above.
     share_selection = st.session_state.get("_share_selection")
     if isinstance(share_selection, dict):
-        if comparing and compare_meta is not None:
-            from .dataset_identity import dataset_share_id
-
-            source = compare_meta.get("dataset")
-            source_id = dataset_share_id(st.session_state, source)
-            share_selection["compare"] = {
-                "participant_id": compare_meta["raw_participant"],
-                "trial_id": compare_meta["trial"],
-                "source": source,
-                **(
-                    {"canvas_px": {"width": int(canvas[0]), "height": int(canvas[1])}}
-                    if source and (canvas := compare_meta.get("canvas"))
-                    else {}
-                ),
-                **(
-                    {"source_id": source_id, "source_name": _dataset_label(source)}
-                    if source_id
-                    else {}
-                ),
-                # B's own screen (`cmp_screen=`), from its own navigator.
-                "screen_id": selected_compare_screen,
-            }
-        else:
-            share_selection.pop("compare", None)
-        if comparing and extra_metas:
-            # C and D, as B: their real ids, dataset and screen.
-            share_selection["compare_extras"] = [
-                {
-                    "participant_id": meta["raw_participant"],
-                    "trial_id": meta["trial"],
-                    "source": meta.get("dataset"),
-                    "screen_id": meta.get("screen_id"),
-                    # Its window's bounds, which the link and the file test a
-                    # chosen window against, as `compare_full_fix_range` is B's.
-                    "full_fix_range": meta.get("full_fix_range"),
-                    # Whose ``cmp{slot}_*`` settings and window it draws with:
-                    # D keeps its own when C has no reading to draw.
-                    "slot": _extra_index(meta),
-                }
-                for meta in extra_metas
-            ]
-        else:
-            share_selection.pop("compare_extras", None)
+        _publish_share_compared(
+            share_selection,
+            compare_meta,
+            extra_metas,
+            selected_compare_screen,
+        )
     # From here on, B's *figure* id is the namespaced one — the merged
     # frames below carry it, and `make_comparison_figure` slices by exactly that.
     figure_compare_participant = (

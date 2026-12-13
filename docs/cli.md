@@ -412,6 +412,24 @@ from docs_support import cli_reference
 print(cli_reference("recipe"))
 ```
 
+## draft
+
+Write an [Example study](guides/loading-data/index.md) reading as a drawing
+draft: its passage in the study's own lines and its fixations, the JSON the
+app's **Draw a scanpath** editor saves. Edit it, render it with
+`render --authoring`, or open it in the app with **Load a saved draft**.
+
+```bash
+scanpath-studio draft --example p02 bees -o bees.json
+scanpath-studio render --authoring bees.json -o bees.png
+```
+
+```python exec="true"
+from docs_support import cli_reference
+
+print(cli_reference("draft"))
+```
+
 ## add
 
 `add` adds your tables to the app's dataset list, as **Add dataset** does,

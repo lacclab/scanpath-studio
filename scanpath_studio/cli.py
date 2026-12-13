@@ -829,7 +829,8 @@ def _render_parser() -> argparse.ArgumentParser:
     src.add_argument(
         "--authoring",
         metavar="PATH",
-        help="A draft file from the app's Draw a scanpath screen.",
+        help="A draft file from the app's Draw a scanpath screen, or from "
+        "`scanpath-studio draft`.",
     )
     src.add_argument(
         "--words",
@@ -4326,6 +4327,47 @@ def _input_tables(args: argparse.Namespace) -> tuple[Any, Any, Any]:
     return args.words, args.fixations, args.raw_gaze
 
 
+def _draft_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="scanpath-studio draft",
+        description="Write a drawing draft: an Example study reading's passage "
+        "and fixations, as the app's Draw a scanpath editor saves it. Edit it, "
+        "render it with `render --authoring`, or open it in the app with Load a "
+        "saved draft.",
+    )
+    parser.add_argument(
+        "--example",
+        nargs=2,
+        metavar=("PARTICIPANT", "TRIAL"),
+        required=True,
+        help="The Example study reading: a reader p01 to p06 and a text "
+        "(ferry, bees, maps or fisherman).",
+    )
+    parser.add_argument(
+        "-o",
+        "--output",
+        metavar="FILE",
+        help="Write the draft to FILE instead of printing it.",
+    )
+    return parser
+
+
+def draft(argv: list[str]) -> None:
+    """Write an Example study reading's drawing draft (`api.example_reading_draft`)."""
+    args = _draft_parser().parse_args(argv)
+    from . import api
+
+    try:
+        document = api.example_reading_draft(*args.example)
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from None
+    if args.output:
+        Path(args.output).write_text(document + "\n", encoding="utf-8")
+        print(f"Wrote {args.output}", file=sys.stderr)
+    else:
+        print(document)
+
+
 def recipe(argv: list[str]) -> None:
     """Rerun a cohort profile using the same inputs as its author."""
     args = _recipe_parser().parse_args(argv)
@@ -6238,6 +6280,14 @@ _COMMANDS: tuple[_Command, ...] = (
         usage="  scanpath-studio analyze …        export preprocessing + the full "
         "measure family",
         offered=_computed_measures_on,
+    ),
+    _Command(
+        name="draft",
+        run=lambda argv: draft(argv),
+        usage="""\
+  scanpath-studio draft --example PARTICIPANT TRIAL
+                                   write an Example study reading as a drawing
+                                   draft, for `render --authoring` or the app""",
     ),
     _Command(
         name="corpus",

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 import json
 import math
 import re
@@ -9,6 +10,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
+import numpy as np
 import pandas as pd
 
 from .constants import HEBREW_SAMPLE_CHOICE, MANUAL_SAMPLE_CHOICE
@@ -182,6 +184,113 @@ def sample_draft(
     if source != MANUAL_SAMPLE_CHOICE:
         raise ValueError(f"Unknown hand-drawn sample: {source}")
     return SAMPLE_TEXT, dict(DEFAULT_LAYOUT), default_events(layout_text(SAMPLE_TEXT))
+
+
+@functools.cache
+def example_readings() -> tuple[tuple[str, str], ...]:
+    """The Example study's readings, as ``(participant_id, trial_id)`` in the
+    study's order: the ones `example_reading_draft` draws. The package ships
+    the study, so it is read once."""
+    from .example_study import read_table
+
+    words = read_table("words")
+    pairs = words[["participant_id", "trial_id"]].drop_duplicates()
+    return tuple((str(p), str(t)) for p, t in pairs.itertuples(index=False))
+
+
+def example_reading_draft(
+    participant_id: str, trial_id: str
+) -> tuple[str, dict[str, int], pd.DataFrame]:
+    """One Example study reading's passage as an editable drawing.
+
+    The text keeps the study's own lines, on its screen's width, in its letter
+    width and line pitch. The drawing lays words out its own way — a box starts
+    at a word's first letter, and a one-letter word is two letters wide, so a
+    line can wrap where the study's did not — so each fixation moves with its
+    word: by the distance between the word's first letter in the study and in
+    the drawing, across and down. A fixation off every word moves with the
+    nearest word, on its line if there is one, and keeps no target. Order and
+    durations are the reader's.
+    """
+    from .example_study import (
+        CHAR_ADVANCE,
+        LINE_PITCH,
+        MARGIN,
+        SCREEN_SIZE,
+        read_table,
+    )
+    from .measures import word_box_bounds, word_box_contains
+
+    def passage(frame: pd.DataFrame) -> pd.DataFrame:
+        return frame[
+            (frame["participant_id"].astype(str) == participant_id)
+            & (frame["trial_id"].astype(str) == trial_id)
+            & (frame["screen_id"] == "passage")
+        ]
+
+    words = passage(read_table("words")).sort_values("word_id")
+    if words.empty:
+        raise ValueError(
+            f"The Example study has no reading {trial_id!r} by {participant_id!r}."
+        )
+    right_to_left = bool(words["right_to_left"].iloc[0])
+    text = "\n".join(
+        " ".join(line["text"].astype(str))
+        for _, line in words.groupby("line_idx", sort=True)
+    )
+    # The drawing's one margin is both its left and its top: the study's
+    # passage starts that far from both.
+    layout = {
+        "canvas_width": int(SCREEN_SIZE[0]),
+        "margin": int(MARGIN),
+        "character_width": int(CHAR_ADVANCE),
+        "word_height": int(LINE_PITCH),
+        "line_height": int(LINE_PITCH),
+        "right_to_left": int(right_to_left),
+    }
+    drawn = layout_text(
+        text,
+        canvas_width=layout["canvas_width"],
+        margin=layout["margin"],
+        character_width=layout["character_width"],
+        word_height=layout["word_height"],
+        line_height=layout["line_height"],
+        right_to_left=right_to_left,
+    )
+    # A word's first letter: in the study, half a space inside its box (a
+    # centred tiling box, `measures.word_glyph_span`); in the drawing, at its
+    # box's edge.
+    x0, y0, x1, y1 = word_box_bounds(words)
+    dx0, dy0, dx1, _dy1 = word_box_bounds(drawn)
+    half = CHAR_ADVANCE / 2
+    across = dx1 - (x1 - half) if right_to_left else dx0 - (x0 + half)
+    down = dy0 - y0
+    word_ids = words["word_id"].to_numpy(int)
+    centres = (x0 + x1) / 2
+    fixations = passage(read_table("fixations")).sort_values("timestamp_ms")
+    xs = fixations["x"].to_numpy(float)
+    ys = fixations["y"].to_numpy(float)
+    inside = word_box_contains(xs[:, None], ys[:, None], x0, y0, x1, y1)
+    events = []
+    durations = fixations["duration_ms"].to_numpy(int)
+    for order, (x, y, duration, hits) in enumerate(
+        zip(xs, ys, durations, inside, strict=True), 1
+    ):
+        hit = int(hits.argmax()) if hits.any() else None
+        on_line = (y0 <= y) & (y < y1)
+        distance = np.abs(centres - x) + np.where(on_line, 0.0, np.abs(y0 - y) * 1e3)
+        nearest = hit if hit is not None else int(distance.argmin())
+        events.append(
+            (
+                order,
+                order,
+                int(word_ids[hit]) if hit is not None else None,
+                round(float(x + across[nearest]), 1),
+                round(float(y + down[nearest]), 1),
+                int(duration),
+            )
+        )
+    return text, layout, pd.DataFrame(events, columns=EVENT_COLUMNS)
 
 
 def _number(value: Any) -> float | None:

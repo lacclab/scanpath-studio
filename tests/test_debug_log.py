@@ -15,6 +15,7 @@ import logging
 import pytest
 
 from scanpath_studio import debug_log
+from scanpath_studio.constants import EXAMPLE_CHOICE
 from tests.conftest import APP_SCRIPT, arm_debug_dialog
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
@@ -353,14 +354,15 @@ def test_a_legacy_debug_url_param_still_arms_it():
 
 @pytest.mark.timeout(90)
 class TestTheGroundTruthTrialIsAlwaysAvailable:
-    """The editable sample is public; the verification fixture is debug-only."""
+    """The Example study (whose readings open as drawings) is public; the
+    verification fixture is debug-only."""
 
     def test_it_is_available_with_or_without_debug_mode(self):
         at = AppTest.from_file(APP_SCRIPT)
         arm_debug_dialog(at)
         at.run(timeout=60)
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
-        assert "Hand-drawn sample" in at.session_state["_dataset_library_entries"]
+        assert EXAMPLE_CHOICE in at.session_state["_dataset_library_entries"]
         assert "Synthetic test trial" not in at.session_state["_data_source_entries"]
 
         # The flip reruns the page, so the list beside the drawer has it at once,

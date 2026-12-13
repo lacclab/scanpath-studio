@@ -336,6 +336,7 @@ from scanpath_studio.session_keys import (
     PARAM_DATASET,
     PARAM_DATASET_DIGEST,
     PARAM_DATASET_ID,
+    SINGLE_TRIAL_ID,
 )
 from scanpath_studio.source_tables import (
     Converted,
@@ -398,6 +399,8 @@ from scanpath_studio.trial_picker import (
     build_combo_options,
     combo_source,
     extract_trial,
+    reading_key,
+    split_reading_key,
     trial_id_layout,
 )
 from scanpath_studio.upload_ui import say_read_error
@@ -5031,9 +5034,14 @@ def resolve_data_source() -> str:
     for builtin in (EXAMPLE_CHOICE, DEMO_CHOICE):
         entries.append(builtin)
         kinds[builtin] = "🧪"
+    # A hand-drawn sample is listed only while it is open (an old link) or
+    # holds an edit of this session's; drawing starts from an Example study
+    # reading instead.
+    drafts = st.session_state.get("_manual_scanpath_drafts", {})
     for sample in MANUAL_SAMPLE_CHOICES:
-        entries.append(sample)
-        kinds[sample] = "✏️"
+        if st.session_state.get("data_source_choice") == sample or sample in drafts:
+            entries.append(sample)
+            kinds[sample] = "✏️"
     if (
         debug_enabled()
         or st.session_state.get("data_source_choice") == SYNTHETIC_CHOICE
@@ -5113,8 +5121,9 @@ def _listed_only_while_selected() -> set[str]:
     """The datasets Select dataset lists only while one is the selected
     dataset (a link, a Dataset library row or a restored session), as it does
     a public corpus not on this computer: the hand-drawn samples, and the
-    sample data until its files are here. The Dataset library lists them all,
-    the sample data with its Download status."""
+    sample data until its files are here. The Dataset library lists the
+    sample data with its Download status, and a hand-drawn sample only while
+    it is open or holds an edit (`resolve_data_source`)."""
     only_selected = set(MANUAL_SAMPLE_CHOICES)
     if not _sample_data_listed():
         only_selected.add(DEMO_CHOICE)
@@ -5441,6 +5450,52 @@ def _save_authored_dataset(
     st.session_state["_pending_source_choice"] = name
     st.session_state["main_nav"] = _VIEW_SCANPATH
     st.session_state["setup_complete"] = True
+
+
+def _example_reading_choice() -> tuple[str, str]:
+    """The Example study reading to draw: the one selected in the Scanpath
+    View, else the study's first."""
+    from scanpath_studio.authoring import example_readings
+
+    readings = example_readings()
+    participant, trial = split_reading_key(st.session_state.get(SINGLE_TRIAL_ID))
+    if (str(participant), str(trial)) in readings:
+        return str(participant), str(trial)
+    return readings[0]
+
+
+def _draw_example_reading() -> None:
+    """**Draw this reading**: the drawing editor, holding the selected Example
+    study reading. The draft it replaces is a step back in the editor's Undo."""
+    from scanpath_studio.authoring import example_reading_draft
+
+    drafts = st.session_state.setdefault("_manual_scanpath_drafts", {})
+    if (previous := drafts.get(AUTHOR_CHOICE)) is not None:
+        flags = st.session_state.get("_author_draft_flags", {}).get(AUTHOR_CHOICE, {})
+        undo, redo = st.session_state.setdefault("_author_history", {}).setdefault(
+            AUTHOR_CHOICE, ([], [])
+        )
+        undo.append((previous, flags))
+        # As the editor records a step: a new step ends the redo trail.
+        redo.clear()
+        del undo[:-30]
+    drafts[AUTHOR_CHOICE] = example_reading_draft(*_example_reading_choice())
+    st.session_state.get("_author_draft_flags", {}).pop(AUTHOR_CHOICE, None)
+    # The editor loads the draft when it next opens.
+    st.session_state.pop("_author_editor_source", None)
+    enter_manual_dataset()
+
+
+def _start_author_from_example(source: str) -> None:
+    """**Use this reading** in the drawing editor: the chosen Example study
+    reading replaces the draft, which Undo brings back."""
+    from scanpath_studio.authoring import example_reading_draft
+
+    chosen = st.session_state.get(f"author_example_reading_{source}")
+    if not chosen:
+        return
+    participant, trial = split_reading_key(chosen)
+    _load_author_draft(source, example_reading_draft(str(participant), str(trial)))
 
 
 def enter_manual_dataset() -> None:
@@ -6416,6 +6471,16 @@ def render_dataset_inspection_head(token: str) -> None:
             on_click=_edit_open_dataset,
             args=(token,),
         )
+        if token == EXAMPLE_CHOICE:
+            actions.button(
+                "Draw this reading",
+                icon=ICONS["author"],
+                key="data_draw_example_reading",
+                on_click=_draw_example_reading,
+                help="Open the selected reading's passage in the drawing editor, "
+                "to change its text or move its fixations. Saving makes a "
+                "dataset of your own; the Example study stays as it is.",
+            )
         if _stored_authoring(token):
             actions.button(
                 "Dataset settings",
@@ -9017,6 +9082,34 @@ def render_canvas_controls(
 # -----------------------------------------------------------------------------
 
 
+def _render_example_reading_starter(source: str) -> None:
+    """Pick an Example study reading to draw on: its passage, laid out as the
+    reader saw it, with their fixations."""
+    from scanpath_studio.authoring import example_readings
+
+    readings = {
+        reading_key(participant, trial): f"{trial} [{participant}]"
+        for participant, trial in example_readings()
+    }
+    key = f"author_example_reading_{source}"
+    st.session_state.setdefault(key, next(iter(readings)))
+    row = st.container(horizontal=True, vertical_alignment="bottom")
+    row.selectbox(
+        "Reading",
+        list(readings),
+        format_func=readings.__getitem__,
+        key=key,
+    )
+    row.button(
+        "Use this reading",
+        key=f"author_use_example_reading_{source}",
+        on_click=_start_author_from_example,
+        args=(source,),
+        help="Replace the text and the fixations with this reading's passage. "
+        "Undo brings your draft back.",
+    )
+
+
 def _render_authoring_source() -> tuple[pd.DataFrame, pd.DataFrame]:
     """Standalone editor whose result joins the ordinary plot/export pipeline."""
     from scanpath_studio.authoring import (
@@ -9089,6 +9182,8 @@ def _render_authoring_source() -> tuple[pd.DataFrame, pd.DataFrame]:
             on_change=_upload_author_draft,
             args=(source,),
         )
+    with st.expander("Start from an Example study reading"):
+        _render_example_reading_starter(source)
     if error := st.session_state.get("_author_upload_error"):
         st.error(f"Couldn't restore this file: {error}")
     st.session_state.setdefault("author_text", "")

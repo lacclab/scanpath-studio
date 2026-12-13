@@ -89,6 +89,8 @@ print(words[columns].head(3))
 
 ::: scanpath_studio.api.load_authored_scanpath
 
+::: scanpath_studio.api.example_reading_draft
+
 ## Inspect
 
 ::: scanpath_studio.api.list_trials

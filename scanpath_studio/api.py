@@ -232,6 +232,33 @@ def build_authored_scanpath(
     return words, fixations
 
 
+def example_reading_draft(participant_id: str, trial_id: str) -> str:
+    """One Example study reading's passage as a drawing draft.
+
+    The draft holds the reading's text in its own lines, laid out on its screen,
+    and its fixations, as the app's *Draw a scanpath* opens it from **Draw this
+    reading** or **Start from an Example study reading**. Edit the JSON, then
+    plot it with `load_authored_scanpath`, render it with the CLI's
+    ``--authoring``, or open it in the app with **Load a saved draft**.
+
+    Args:
+        participant_id: The reader, ``p01`` to ``p06``.
+        trial_id: The text they read: ``ferry``, ``bees``, ``maps`` or
+            ``fisherman``.
+
+    Returns:
+        The draft, as the JSON the app's **Download draft (JSON)** saves.
+
+    Raises:
+        ValueError: The Example study has no such reading.
+    """
+    from .authoring import authoring_json
+    from .authoring import example_reading_draft as _draft
+
+    text, layout, events = _draft(participant_id, trial_id)
+    return authoring_json(text, events, layout=layout)
+
+
 def load_authored_scanpath(
     source: str | Path,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:

@@ -69,6 +69,8 @@
 - A dataset you added opens faster after a restart, because the app no longer reads through all its rows to recognize it. 📂 Available datasets also keeps its counts across the first restart after you add or edit it, unless it was counted while open with fixation preprocessing on or with stimulus images attached.
 - Figure settings built in a script (`FigureSettings(...)`, `FigureSettings.from_mapping`, `with_overrides`, and the `plots` figure builders' `settings=` and keyword options) now refuse a value out of range or none of a field's choices when they are built, as the `api` calls already did, even for a setting that figure would not draw. `None` is not read as a choice field's default.
 - Scanpath Studio now needs Streamlit 1.68 or later; the header wordmark is back to its intended size, and the spacing around dividers in the data editor stays even under Streamlit's new divider layout.
+- The first-visit welcome beside the sample reading is now a light notice whose buttons are no longer cut off under the header, and its Replay this reading button is now Take a quick tour, which names the guided tour it starts.
+- The sample reading's guide, renamed from Replay a sample reading to Take a quick tour, now has six steps: a welcome, the replay, picking a trial, the presets, Export and Share, and Essentials or Full.
 
 ### Removed
 

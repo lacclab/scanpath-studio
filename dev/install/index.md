@@ -45,9 +45,9 @@ scanpath-studio
 
 For a Git installation, the update command keeps your repository, requested ref and package subdirectory. An install from an official release tag follows the Stable channel for updates. If you selected a commit hash, choose the new revision in your original install command when you are ready to move.
 
-## Replay a sample reading
+## Take a quick tour
 
-On your first visit, the app opens a reading from the [OneStop demo](https://lacclab.github.io/scanpath-studio/dev/guides/loading-data/#onestop). Choose **Replay this reading** to follow the reader’s fixations over the text. Press **Pause**, then **Next fixation** to step through the recording. You can return to the sample walkthrough from **Help → Task guides**.
+On your first visit, the app opens a reading from the [OneStop demo](https://lacclab.github.io/scanpath-studio/dev/guides/loading-data/#onestop). Choose **Take a quick tour** for six short cards: the replay and its fixations, picking another reading, the presets, Export and Share, and the Essentials and Full modes. Press **Pause**, then **Next fixation** to step through the recording. You can take the tour again from **Help → Task guides**.
 
 To work with your own recording, choose **Import my data** or follow [Add your own data](https://lacclab.github.io/scanpath-studio/dev/guides/loading-data/#add-your-own-data).
 

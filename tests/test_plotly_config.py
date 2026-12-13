@@ -88,3 +88,20 @@ def test_every_figure_call_passes_a_config():
                 continue
             missing.append(f"{path.name}:{node.lineno}")
     assert not missing, missing
+
+
+def _removed_buttons(markup: str) -> list[str]:
+    match = re.search(r'"modeBarButtonsToRemove":\s*(\[[^\]]*\])', markup)
+    assert match, "the embed removes no modebar buttons"
+    return json.loads(match.group(1))
+
+
+def test_the_app_embed_drops_box_and_lasso_select():
+    for zoomable in (False, True):
+        removed = _removed_buttons(
+            tabs._true_scale_plot_html(_fig(), key="t", zoomable=zoomable)
+        )
+        assert {"select2d", "lasso2d"} <= set(removed)
+    assert "zoom2d" in _removed_buttons(
+        tabs._true_scale_plot_html(_fig(), key="t", zoomable=True)
+    )

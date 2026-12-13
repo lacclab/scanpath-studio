@@ -802,6 +802,11 @@ _NATIVE_ZOOM_BUTTONS = (
     "resetScale2d",
 )
 
+# Box and lasso select draw a selection that nothing in the app reads, and
+# picking either one turns Plotly's drag back on, so a drag stops panning the
+# block. The camera (PNG download) is the only modebar button the embed keeps.
+_DEAD_SELECT_BUTTONS = ("select2d", "lasso2d")
+
 _ZOOM_MAX = 8.0
 
 _TRUE_SCALE_TEMPLATE = """
@@ -1411,8 +1416,9 @@ def _true_scale_plot_html(
     }
     if download_name:
         config["toImageButtonOptions"]["filename"] = download_name
+    config["modeBarButtonsToRemove"] = list(_DEAD_SELECT_BUTTONS)
     if zoomable:
-        config["modeBarButtonsToRemove"] = list(_NATIVE_ZOOM_BUTTONS)
+        config["modeBarButtonsToRemove"] += _NATIVE_ZOOM_BUTTONS
     return pio.to_html(
         fig if figure_dict is None else figure_dict,
         validate=figure_dict is None,

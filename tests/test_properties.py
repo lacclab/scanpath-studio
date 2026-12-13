@@ -3726,3 +3726,56 @@ def test_the_highlight_outline_draws_one_box_per_colour_by_line_line(words):
     ):
         assert shape["y0"] == pytest.approx(members["y"].min())
         assert shape["x0"] == pytest.approx(members["x"].min())
+
+
+# --- The trial's first-pass time adds up its words' first runs ---------------
+
+
+@st.composite
+def _one_reading(draw):
+    """One reading of a six-word line: a fixation sequence that regresses,
+    refixates and leaves the text at random, its rows in any order."""
+    words = pd.DataFrame(
+        {
+            "participant_id": "p",
+            "trial_id": "t",
+            "word_id": [float(w) for w in range(1, 7)],
+            "text": [f"w{w}" for w in range(1, 7)],
+            "x": [100.0 * w for w in range(6)],
+            "y": 100.0,
+            "width": 100.0,
+            "height": 30.0,
+        }
+    )
+    targets = draw(
+        st.lists(st.one_of(st.none(), st.integers(1, 6)), min_size=1, max_size=25)
+    )
+    assume(any(t is not None for t in targets))
+    durations = draw(
+        st.lists(st.integers(50, 400), min_size=len(targets), max_size=len(targets))
+    )
+    fixations = pd.DataFrame(
+        {
+            "participant_id": "p",
+            "trial_id": "t",
+            "word_id": [np.nan if t is None else float(t) for t in targets],
+            "x": [900.0 if t is None else 100.0 * (t - 1) + 50 for t in targets],
+            "y": 115.0,
+            "duration_ms": [float(d) for d in durations],
+            "timestamp_ms": [500.0 * i for i in range(len(targets))],
+            "order_in_trial": list(range(1, len(targets) + 1)),
+        }
+    )
+    order = draw(st.permutations(range(len(fixations))))
+    return words, fixations.iloc[list(order)].reset_index(drop=True)
+
+
+@given(_one_reading())
+def test_the_trial_first_pass_time_is_the_sum_of_its_words_first_runs(reading):
+    words, fixations = reading
+    per_word = measures.compute_per_word_measures(fixations, words)
+    trial = aggregation.trial_summary_table(words, fixations).iloc[0]
+    first_runs = per_word["first_pass_gaze_duration_ms"].fillna(0).sum()
+    totals = per_word["total_fixation_duration_ms"].fillna(0).sum()
+    assert trial["first_pass_ms"] == pytest.approx(first_runs)
+    assert trial["first_pass_ms"] + trial["rereading_ms"] == pytest.approx(totals)

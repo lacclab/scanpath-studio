@@ -147,9 +147,9 @@ Parameters:
 
 - **`words`** (`TablesLike | None`, default: `None` ) – The Words table, one word box per row: a DataFrame; a .csv, .tsv, .txt, .tab, .parquet, .feather, .xlsx or .xls file, or a .zip of them; a glob pattern; or a list of paths. Several files (one per participant and/or text) are concatenated, with each file's stem in a source_file column.
 - **`fixations`** (`TablesLike | None`, default: `None` ) – The Fixations table, in any form words takes.
-- **`word_schema`** (`dict | None`, default: `None` ) – A mapping from field to column name for the Words table, replacing auto-detection. Start from propose_schema.
-- **`fix_schema`** (`dict | None`, default: `None` ) – The same for the Fixations table.
-- **`trial_parts_manifest`** (`dict | None`, default: `None` ) – A nested parent-trial/parts definition, for datasets whose tables identify screens through arbitrary selector columns. Explicit screen_id / screen_index columns can instead be mapped in each schema.
+- **`word_schema`** (`dict[str, Any] | None`, default: `None` ) – A mapping from field to column name for the Words table, replacing auto-detection. Start from propose_schema.
+- **`fix_schema`** (`dict[str, Any] | None`, default: `None` ) – The same for the Fixations table.
+- **`trial_parts_manifest`** (`dict[str, Any] | None`, default: `None` ) – A nested parent-trial/parts definition, for datasets whose tables identify screens through arbitrary selector columns. Explicit screen_id / screen_index columns can instead be mapped in each schema.
 - **`image_root`** (`str | Path | None`, default: `None` ) – A local folder of stimulus images, one page per trial (or screen). Each row the pattern finds a file for gets it as its image_path; a row without one keeps the image_path it had. show_stimulus_image=True then draws the page under the figure. attach_stimulus_images does the same for frames already loaded.
 - **`image_pattern`** (`str`, default: `DEFAULT_STIMULUS_IMAGE_PATTERN` ) – The file to look for under image_root, with {placeholders} naming the rows' canonical columns: "{text_id}.png", "{participant_id}/{trial_id}.png".
 - **`keep_columns`** (`Iterable[str] | None`, default: `None` ) – Further columns of your own to carry through under their own names, such as a pupil size or a detection confidence, from whichever table has them, so a figure can color, hover or plot by them. The app's Extra fields to keep; render --keep-columns.
@@ -203,7 +203,7 @@ Parameters:
 
 Returns:
 
-- `dict` – {canonical field: source column}, with None for a field it could not find.
+- `dict[str, Any]` – {canonical field: source column}, with None for a field it could not find.
 
 Examples:
 
@@ -276,7 +276,7 @@ Raw gaze is the third table plot_scanpath can draw, under the fixations: one row
 Parameters:
 
 - **`table`** (`TablesLike`) – A DataFrame, path, glob or list of paths, as load_scanpath_data takes. Columns are auto-detected the same way.
-- **`raw_gaze_schema`** (`dict | None`, default: `None` ) – A mapping from field to column, replacing auto-detection. Start from propose_schema(table, "raw_gaze").
+- **`raw_gaze_schema`** (`dict[str, Any] | None`, default: `None` ) – A mapping from field to column, replacing auto-detection. Start from propose_schema(table, "raw_gaze").
 - **`names`** (`str`, default: `NAMES_SOURCE` ) – "source" keeps the table's column names; "canonical" returns the internal ones.
 
 Returns:
@@ -304,7 +304,7 @@ Parameters:
 
 - **`table`** (`TablesLike`) – A DataFrame, or a path or glob to a CSV, TSV, Parquet or Excel file, or a list of them, stacked into one table. It holds an ID column plus anything known about each participant (native_language, age, a comprehension score).
 - **`id_column`** (`str | None`, default: `None` ) – The participant ID column. Defaults to the first recognized spelling (participant_id, subject, RECORDING_SESSION_LABEL, …).
-- **`participants`** (`DataFrame | list | None`, default: `None` ) – A normalized frame or a list of IDs to validate the join against. The result's .report then names the participants missing from either side.
+- **`participants`** (`DataFrame | list[Any] | None`, default: `None` ) – A normalized frame or a list of IDs to validate the join against. The result's .report then names the participants missing from either side.
 
 Returns:
 
@@ -365,7 +365,7 @@ Parameters:
 
 - **`table`** (`TablesLike`) – A DataFrame or file(s), as load_participant_metadata takes, stacked into one table. It holds a text ID column plus anything known about each text (genre, difficulty, a stimulus-level comprehension score).
 - **`id_column`** (`str | list[str] | None`, default: `None` ) – The text ID column, or several columns that build a composite ID, as the Text ID mapping can. Defaults to the first recognized spelling (text_id, paragraph_id, stimulus_id, …).
-- **`texts`** (`DataFrame | list | None`, default: `None` ) – A normalized fixations or words frame, or any iterable of text IDs, to validate the join against. The result's .report then names the texts missing from either side.
+- **`texts`** (`DataFrame | list[Any] | None`, default: `None` ) – A normalized fixations or words frame, or any iterable of text IDs, to validate the join against. The result's .report then names the texts missing from either side.
 
 Returns:
 
@@ -602,7 +602,7 @@ Recreate a corpus overview, per-word cohort profile or two-group difference prof
 
 Parameters:
 
-- **`recipe`** (`dict | str | Path`) – The downloaded recipe JSON path or its decoded object.
+- **`recipe`** (`dict[str, Any] | str | Path`) – The downloaded recipe JSON path or its decoded object.
 - **`words`** (`DataFrame`) – Normalized Words table from load_scanpath_data or a corpus loader.
 - **`fixations`** (`DataFrame | None`, default: `None` ) – The matching normalized Fixations table, when present.
 - **`raw_gaze`** (`DataFrame | None`, default: `None` ) – Normalized samples from load_raw_gaze when the text filter uses their IDs.
@@ -610,7 +610,7 @@ Parameters:
 - **`trial_metadata`** (`TablesLike | None`, default: `None` ) – The original trial metadata table for a trial filter.
 - **`text_metadata`** (`TablesLike | None`, default: `None` ) – The original text metadata table for a text filter.
 - **`annotations`** (`str | Path | None`, default: `None` ) – Path to the dataset's exported annotations JSON for a star or tag filter.
-- **`column_names`** (`dict | None`, default: `None` ) – Source column maps when supplying canonical frames.
+- **`column_names`** (`dict[str, Any] | None`, default: `None` ) – Source column maps when supplying canonical frames.
 
 Returns:
 
@@ -698,7 +698,7 @@ Parameters:
 - **`illustration_label`** (`str`, default: `'auto'` ) – "auto" labels the figure an illustration when it no longer shows the data as recorded; "show" and "hide" decide it.
 - **`title`** (`str`, default: `''` ) – A title band stamped onto the figure without shrinking the plot, like the app's Title & labels. Literal text, not the app's {trial_id}-style pattern, since you know which trial it is.
 - **`caption`** (`str`, default: `''` ) – A caption band, likewise.
-- **`column_names`** (`dict | None`, default: `None` ) – The column map for frames loaded with names="canonical" (data.column_names). The options then take the dataset's names too, and the figure's text uses them.
+- **`column_names`** (`dict[str, Any] | None`, default: `None` ) – The column map for frames loaded with names="canonical" (data.column_names). The options then take the dataset's names too, and the figure's text uses them.
 - **`**figure_overrides`** (`Any`, default: `{}` ) – Any figure option, in place of the app's default. Three take a word of explanation: palette= ("default", "print" or "high-contrast", or the app's names) sets a group of colors at once. A color you pass explicitly wins. show_stimulus_image=True draws the trial's own stimulus page under the scanpath, as the app's Stimulus → Image does: the image_path its rows carry (from load_scanpath_data(image_root=…) or attach_stimulus_images; the bundled demo ships its pages), at its image_x / image_y. A background_image= you pass wins. fixation_snap_to_line=True moves each fixation up or down onto its text line, keeping its x: its word's line, else the nearest. fixation_snap_position says where, in line heights from the line's middle (default −0.5, its top edge). The saccades' ends move with the markers, and it does nothing with show_fixations=False.
 
 Returns:
@@ -779,7 +779,7 @@ Parameters:
 - **`illustration_label`** (`str`, default: `'auto'` ) – As in plot_scanpath.
 - **`title`** (`str`, default: `''` ) – As in plot_scanpath.
 - **`caption`** (`str`, default: `''` ) – As in plot_scanpath.
-- **`column_names`** (`dict | None`, default: `None` ) – As in plot_scanpath.
+- **`column_names`** (`dict[str, Any] | None`, default: `None` ) – As in plot_scanpath.
 - **`trial_b`** (`tuple[str, str] | None`, default: `None` ) – B's (participant, trial). It is looked up in words_b / fixations_b when they are given, else in words / fixations, as compare_scanpaths takes it. An id those frames lack raises. A reading with neither fixations nor timestamped samples to replay leaves A's replay alone, with a UserWarning.
 - **`dataset_b`** (`str | None`, default: `None` ) – The name of B's dataset, when it is another one. The pair is then checked as an overlay, and B's participant IDs are prefixed with it, so a hover says which dataset the participant is from.
 - **`setup`** (`SetupSnapshot | None`, default: `None` ) – A's experimental_setup.SetupSnapshot, the screen the overlay check reads. A side without one is read off its data: the extent of that one trial, which rarely spans the whole screen, so state both when you know them.
@@ -886,8 +886,8 @@ Parameters:
 - **`setup_b`** (`SetupSnapshot | None`, default: `None` ) – B's.
 - **`canvas_size`** (`tuple[int, int] | None`, default: `None` ) – A's monitor size, when you only have a resolution. Left out with setup, the canvas is read off the data.
 - **`labels`** (`Sequence[str] | None`, default: `None` ) – The trace labels, one per scanpath, when not the composed defaults.
-- **`style_a`** (`dict | None`, default: `None` ) – A's style, with the keys above.
-- **`style_b`** (`dict | None`, default: `None` ) – B's style.
+- **`style_a`** (`dict[str, Any] | None`, default: `None` ) – A's style, with the keys above.
+- **`style_b`** (`dict[str, Any] | None`, default: `None` ) – B's style.
 - **`extra_scanpaths`** (`Sequence[CompareScanpath | tuple[str, str]]`, default: `()` ) – Scanpaths C and D (at most two), each a CompareScanpath or a (participant, trial) pair in A's frames.
 - **`base_font_size`** (`int`, default: `16` ) – The base font size in px.
 - **`font_family`** (`str | None`, default: `None` ) – The font family. Left out, the font the data declares for its stimulus (OneStop's Lucida Sans Typewriter), else monospace.
@@ -897,7 +897,7 @@ Parameters:
 - **`illustration_label`** (`str`, default: `'auto'` ) – As in plot_scanpath. An authored reading on either side labels the comparison.
 - **`title`** (`str`, default: `''` ) – As in plot_scanpath.
 - **`caption`** (`str`, default: `''` ) – As in plot_scanpath.
-- **`column_names`** (`dict | None`, default: `None` ) – As in plot_scanpath. A's names, or column_names, name the options and the figure's text; either dataset's frames may come under their own names.
+- **`column_names`** (`dict[str, Any] | None`, default: `None` ) – As in plot_scanpath. A's names, or column_names, name the options and the figure's text; either dataset's frames may come under their own names.
 - **`**figure_overrides`** (`Any`, default: `{}` ) – Any figure option a comparison takes (figure_options("comparison")). Some act per scanpath: fixation_flags and saccade_classes filter both scanpaths, unless a style gives one its own. background_image is A's page. A split layout draws B's panel over background_image_b (with background_image_size_b / background_image_origin_b), and over nothing without it, never A's, since sharing a dataset says nothing about sharing a page. show_stimulus_image=True takes each reading's own page from its rows: a split layout draws A's and B's, each in its panel, and an overlay the page of the text it draws (B's for compare_stimulus="b", else A's). An image passed explicitly wins.
 
 Returns:
@@ -1053,8 +1053,8 @@ Parameters:
 
 Returns:
 
-- `dict` – {name: default}, or {name: details} with choices, sorted by
-- `dict` – name.
+- `dict[str, Any]` – {name: default}, or {name: details} with choices, sorted by
+- `dict[str, Any]` – name.
 
 Raises:
 
@@ -1356,7 +1356,7 @@ Parameters:
 
 - **`kind`** (`str`, default: `'static'` ) – "static", "animation" or "comparison": the builder the snippet calls.
 - **`source`** (`str`, default: `'demo'` ) – How the data is loaded: "demo", "synthetic", "files", "potec", "onestop", "author", "raw_gaze" (a dataset recorded as raw gaze alone, whose samples at source_options["raw_gaze"] are the data), or "unknown" for data a snippet can't name.
-- **`source_options`** (`dict | None`, default: `None` ) – That loader's arguments: {"root": …}, {"words": [...], "fixations": [...]} and so on. With show_raw_gaze=True, "raw_gaze" (and an optional "raw_gaze_schema") names the raw-gaze files; the demo uses its own.
+- **`source_options`** (`dict[str, Any] | None`, default: `None` ) – That loader's arguments: {"root": …}, {"words": [...], "fixations": [...]} and so on. With show_raw_gaze=True, "raw_gaze" (and an optional "raw_gaze_schema") names the raw-gaze files; the demo uses its own.
 - **`participant`** (`str`, default: `''` ) – The participant ID. Left empty, the snippet renders the first available trial, as render does.
 - **`trial`** (`str`, default: `''` ) – The trial ID, likewise.
 - **`screen`** (`str | None`, default: `None` ) – A's screen of a multipart trial (screen=, --screen).
@@ -1367,7 +1367,7 @@ Parameters:
 - **`compare_dataset`** (`str`, default: `''` ) – The dataset B was loaded from, when it is a second one. Both forms then load B's own tables (words_b= / fixations_b= / dataset_b=, and --compare-words / --compare-fixations), from compare_source_options, else from the placeholder paths B_WORDS / B_FIXATIONS that you point at its files.
 - **`compare_canvas`** (`tuple[int, int] | None`, default: `None` ) – B's screen, (width, height), with compare_dataset: written as setup_b= and --compare-canvas, which a co-animation across datasets needs.
 - **`compare_labels`** (`tuple[str, str] | None`, default: `None` ) – The two trace labels, when they are not the composed defaults: labels= and --label-a / --label-b.
-- **`compare_source_options`** (`dict | None`, default: `None` ) – How B's tables load when B is a second dataset, as source_options says it for A's files: "words" / "fixations" / "raw_gaze" paths in place of the placeholders, and "word_schema" / "fix_schema" / "raw_gaze_schema" mappings (--compare-word-schema and its siblings). Without compare_dataset, B is named "Dataset B", as render names it.
+- **`compare_source_options`** (`dict[str, Any] | None`, default: `None` ) – How B's tables load when B is a second dataset, as source_options says it for A's files: "words" / "fixations" / "raw_gaze" paths in place of the placeholders, and "word_schema" / "fix_schema" / "raw_gaze_schema" mappings (--compare-word-schema and its siblings). Without compare_dataset, B is named "Dataset B", as render names it.
 - **`canvas_size`** (`tuple[int, int] | None`, default: `None` ) – The monitor size. Defaults to the screen render assumes for the source (the bundled demo's 2560×1440, PoTeC's 1680×1050, …), so both forms draw the same figure.
 - **`base_font_size`** (`int`, default: `16` ) – As the builders take it.
 - **`font_family`** (`str | None`, default: `None` ) – As the builders take it.
@@ -1589,8 +1589,8 @@ Parameters:
 - **`base_font_size`** (`int`, default: `16` ) – The base font size in px.
 - **`font_family`** (`str | None`, default: `None` ) – The font family. Left out, the font the data declares, else monospace.
 - **`metadata`** (`Iterable[MetadataTable]`, default: `()` ) – Tables from load_participant_metadata, load_trial_metadata and load_text_metadata, one per kind. Each is written under metadata/ (narrowed by options.metadata_fields and its siblings), and their fields can be named in the file and title patterns, as {trials.condition}.
-- **`annotations`** (`DataFrame | list[dict] | dict | str | Path | None`, default: `None` ) – Favorites, tags and notes to write as annotations.json, in any form write_annotations takes. Passing annotations includes them when options is omitted. With explicit options, set include_annotations=True to write the exported trials' annotations.
-- **`column_names`** (`dict | None`, default: `None` ) – The column map for frames loaded with names="canonical", as in plot_scanpath. The tables are written under the dataset's own column names either way.
+- **`annotations`** (`DataFrame | list[dict[str, Any]] | dict[str, Any] | str | Path | None`, default: `None` ) – Favorites, tags and notes to write as annotations.json, in any form write_annotations takes. Passing annotations includes them when options is omitted. With explicit options, set include_annotations=True to write the exported trials' annotations.
+- **`column_names`** (`dict[str, Any] | None`, default: `None` ) – The column map for frames loaded with names="canonical", as in plot_scanpath. The tables are written under the dataset's own column names either way.
 - **`illustration`** (`bool`, default: `False` ) – Apply the Illustration design, as in plot_scanpath.
 - **`illustration_label`** (`str`, default: `'auto'` ) – "auto", "show" or "hide", as in plot_scanpath.
 - **`**figure_overrides`** (`Any`, default: `{}` ) – Any figure option, as plot_scanpath takes it, for every figure in the bundle, except connector_y and show_connectors, which describe one reading's fixations.
@@ -1798,10 +1798,10 @@ Parameters:
 - **`words`** (`TablesLike | None`, default: `None` ) – The Words table, in any form load_scanpath_data takes.
 - **`fixations`** (`TablesLike | None`, default: `None` ) – The Fixations table, in the same forms.
 - **`raw_gaze`** (`TablesLike | None`, default: `None` ) – The Raw gaze table, in the same forms. Any one of the three tables is enough.
-- **`word_schema`** (`dict | None`, default: `None` ) – The Words table's column mapping, replacing auto-detection, as load_scanpath_data takes it. The app shows it as the dataset's mapping, and ✏️ Edit dataset starts from it.
-- **`fix_schema`** (`dict | None`, default: `None` ) – The same for the Fixations table.
-- **`raw_gaze_schema`** (`dict | None`, default: `None` ) – The same for the Raw gaze table, as load_raw_gaze takes it.
-- **`trial_parts_manifest`** (`dict | None`, default: `None` ) – As load_scanpath_data takes it.
+- **`word_schema`** (`dict[str, Any] | None`, default: `None` ) – The Words table's column mapping, replacing auto-detection, as load_scanpath_data takes it. The app shows it as the dataset's mapping, and ✏️ Edit dataset starts from it.
+- **`fix_schema`** (`dict[str, Any] | None`, default: `None` ) – The same for the Fixations table.
+- **`raw_gaze_schema`** (`dict[str, Any] | None`, default: `None` ) – The same for the Raw gaze table, as load_raw_gaze takes it.
+- **`trial_parts_manifest`** (`dict[str, Any] | None`, default: `None` ) – As load_scanpath_data takes it.
 - **`keep_columns`** (`Iterable[str] | None`, default: `None` ) – As load_scanpath_data takes it.
 - **`canvas_size`** (`tuple[int, int] | None`, default: `None` ) – The recording's screen, (width, height) px. Without it, the screen a table records is used, else one estimated from the extent of the data, as ➕ Add dataset suggests it. With replace, leaving out both this and setup keeps the saved dataset's setup.
 - **`setup`** (`SetupSnapshot | None`, default: `None` ) – The full recording setup, an experimental_setup.SetupSnapshot (screen, monitor width, text size), in place of canvas_size.
@@ -1979,7 +1979,7 @@ Each reading is looked up in the dataset's tables, as the trial picker lists it.
 Parameters:
 
 - **`dataset`** (`str`) – The name the dataset list shows, ignoring case.
-- **`annotations`** (`DataFrame | list[dict] | dict | str | Path`) – A table with participant_id, trial_id (or unique_trial_id, which wins when there are both, as the trial picker lists it), optionally screen_id, and any of favorite (true/false), tags (a list, or text with tags separated by ;) and note — what read_annotations returns. Rows on the same reading add their tags together. Or the app's exported annotations.json: its records, the parsed file, or the path to it, where two records on one reading must agree. A path ending in .csv is read as a table.
+- **`annotations`** (`DataFrame | list[dict[str, Any]] | dict[str, Any] | str | Path`) – A table with participant_id, trial_id (or unique_trial_id, which wins when there are both, as the trial picker lists it), optionally screen_id, and any of favorite (true/false), tags (a list, or text with tags separated by ;) and note — what read_annotations returns. Rows on the same reading add their tags together. Or the app's exported annotations.json: its records, the parsed file, or the path to it, where two records on one reading must agree. A path ending in .csv is read as a table.
 - **`mode`** (`str`, default: `'merge'` ) – "merge" (the default) or "replace".
 
 Returns:
@@ -2043,7 +2043,7 @@ A local or desktop app stores completed uploaded datasets (with a compressed cop
 
 Returns:
 
-- `dict` – The status, as a dict with the keys above. Delete the cache with clear_cache.
+- `dict[str, Any]` – The status, as a dict with the keys above. Delete the cache with clear_cache.
 
 ### clear_cache
 
@@ -2057,7 +2057,7 @@ Removes only the files the app wrote (`manifest.json` and the datasets' Parquet 
 
 Returns:
 
-- `dict` – The cache's status afterwards, as cache_status gives it.
+- `dict[str, Any]` – The cache's status afterwards, as cache_status gives it.
 
 ## Version and updates
 

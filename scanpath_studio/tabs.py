@@ -9110,6 +9110,85 @@ def _select_compare_extras(
     )
 
 
+def _compare_setups_all(
+    compare_meta: dict[str, Any] | None,
+    extra_metas: list[dict[str, Any]],
+    words: pd.DataFrame,
+    fixations: pd.DataFrame,
+    canvas: tuple[int, int],
+) -> tuple[bool, str]:
+    """`_compare_setups` for B, then for C and D, which must share A's screen too.
+
+    The first of C and D that can't be overlaid names itself in the note.
+    """
+    comparable, note = _compare_setups(compare_meta, words, fixations, *canvas)
+    for extra_meta in extra_metas if compare_meta is not None else ():
+        # C and D share A's screen as B does, or none of them is overlaid.
+        extra_comparable, extra_note = _compare_setups(
+            extra_meta, words, fixations, *canvas
+        )
+        if comparable and not extra_comparable:
+            comparable = False
+            note = f"Scanpath {extra_meta['letter']}: {extra_note}"
+    return comparable, note
+
+
+class _ReadingBWindow(NamedTuple):
+    """B's fixations, before and after its fixation window, and what B can show."""
+
+    compare_fix: pd.DataFrame
+    fig_compare_fix: pd.DataFrame
+    timed_b: pd.DataFrame | None
+    b_has_clock: bool
+    can_filter_b: bool
+    full_b: tuple[int, int] | None
+    window_b: Any
+
+
+def _window_reading_b(
+    compare_meta: dict[str, Any] | None,
+    extra_metas: list[dict[str, Any]],
+    *,
+    comparable: bool,
+    animate: bool,
+    raw_shown: bool,
+) -> _ReadingBWindow:
+    """Resolve B's fixation window (and C's and D's) before the rail draws it."""
+    if compare_meta is None:
+        empty = pd.DataFrame()
+        return _ReadingBWindow(empty, empty, None, False, False, None, None)
+    compare_raw = compare_meta["raw_gaze"]
+    timed_b = _timed_trial_samples(compare_raw, "b") if animate and raw_shown else None
+    b_has_clock = not compare_raw.empty and "timestamp_ms" in compare_raw
+    compare_fix = compare_meta["fixations"]
+    can_filter_b = not animate or (
+        comparable and (not compare_fix.empty or b_has_clock)
+    )
+    fig_compare_fix = compare_fix
+    full_b = prepare_fix_range(
+        compare_fix,
+        window_key="single_compare_fix_range",
+        trial_state_key="_compare_fix_range_trial",
+        all_trials_key=None,
+    )
+    window_b = st.session_state.get("single_compare_fix_range")
+    if window_b is not None and tuple(window_b) != full_b:
+        fig_compare_fix = _slice_fix_range(compare_fix, window_b)
+        if animate:
+            timed_b = _windowed_gaze(timed_b, compare_raw, fig_compare_fix, "b")
+    for extra_meta in extra_metas:
+        _window_extra(extra_meta)
+    return _ReadingBWindow(
+        compare_fix,
+        fig_compare_fix,
+        timed_b,
+        b_has_clock,
+        can_filter_b,
+        full_b,
+        window_b,
+    )
+
+
 def render_single_trial_tab(
     words_filtered: pd.DataFrame,
     fixations_filtered: pd.DataFrame,
@@ -9402,49 +9481,28 @@ def render_single_trial_tab(
         elapsed_axis=elapsed_axis,
     )
     comparing = compare_meta is not None
-    compare_comparable, compare_setup_note = _compare_setups(
-        compare_meta, trial_words, trial_fixations, canvas_width, canvas_height
+    compare_comparable, compare_setup_note = _compare_setups_all(
+        compare_meta,
+        extra_metas,
+        trial_words,
+        trial_fixations,
+        (canvas_width, canvas_height),
     )
-    for extra_meta in extra_metas if comparing else ():
-        # C and D share A's screen as B does, or none of them is overlaid.
-        extra_comparable, extra_note = _compare_setups(
-            extra_meta, trial_words, trial_fixations, canvas_width, canvas_height
-        )
-        if compare_comparable and not extra_comparable:
-            compare_comparable = False
-            compare_setup_note = f"Scanpath {extra_meta['letter']}: {extra_note}"
-    timed_b = (
-        _timed_trial_samples(compare_meta["raw_gaze"], "b")
-        if animate and comparing and global_raw_toggle
-        else None
+    (
+        compare_fix,
+        fig_compare_fix,
+        timed_b,
+        b_has_clock,
+        can_filter_b,
+        full_b,
+        window_b,
+    ) = _window_reading_b(
+        compare_meta,
+        extra_metas,
+        comparable=compare_comparable,
+        animate=animate,
+        raw_shown=global_raw_toggle,
     )
-    b_has_clock = (
-        comparing
-        and not compare_meta["raw_gaze"].empty
-        and "timestamp_ms" in compare_meta["raw_gaze"]
-    )
-    compare_fix = compare_meta["fixations"] if compare_meta else pd.DataFrame()
-    can_filter_b = comparing and (
-        not animate or (compare_comparable and (not compare_fix.empty or b_has_clock))
-    )
-    full_b = window_b = None
-    fig_compare_fix = compare_fix
-    if comparing:
-        full_b = prepare_fix_range(
-            compare_fix,
-            window_key="single_compare_fix_range",
-            trial_state_key="_compare_fix_range_trial",
-            all_trials_key=None,
-        )
-        window_b = st.session_state.get("single_compare_fix_range")
-        if window_b is not None and tuple(window_b) != full_b:
-            fig_compare_fix = _slice_fix_range(compare_fix, window_b)
-            if animate:
-                timed_b = _windowed_gaze(
-                    timed_b, compare_meta["raw_gaze"], fig_compare_fix, "b"
-                )
-        for extra_meta in extra_metas:
-            _window_extra(extra_meta)
     mode = Mode.from_flags(
         animate=bool(animate),
         compare=can_filter_b

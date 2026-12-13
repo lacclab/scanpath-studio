@@ -22,7 +22,7 @@ from scanpath_studio.data import (
 )
 from scanpath_studio.export import pattern_fields
 from scanpath_studio.figure_fields import FigureSettings
-from scanpath_studio.trial_picker import compute_trial_stats
+from scanpath_studio.readings import compute_trial_stats
 
 WORDS = pd.DataFrame(
     {

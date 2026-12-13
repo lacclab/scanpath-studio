@@ -71,6 +71,7 @@ from scanpath_studio.figure_style import (
     LEGEND_POSITIONS,
     PLAYBACK_SPEED_OPTIONS,
 )
+from scanpath_studio.readings import extract_trial
 from scanpath_studio.trial_filters import (
     Filter,
     Membership,
@@ -79,7 +80,6 @@ from scanpath_studio.trial_filters import (
     Readings,
     TrialFilters,
 )
-from scanpath_studio.trial_picker import extract_trial
 
 # Ids as they arrive from a user's file: any text, with the two characters the
 # composite-id escaping cares about made common rather than rare.

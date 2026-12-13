@@ -89,9 +89,9 @@ scanpath_studio/
 │  ├─ html_embed.py      same-origin HTML iframes; plotly.js served from the app's own server
 │  ├─ debug_log.py       in-app log + state inspector (❓ Help → About & citation → App details → Debug)
 │  ├─ crash_report.py    the "report this bug" note around every run
-│  ├─ trial_picker.py    the trial picker: its options, selection, labels and sort keys, and
-│  │                     Compare's options; also `extract_trial`, the cross-dataset comparison
-│  │                     frames and per-trial statistics
+│  ├─ trial_picker.py    the trial picker: its options, selection and sort keys, and Compare's options
+│  ├─ readings.py        Streamlit-free: one reading sliced out of a frame (`extract_trial`), reading keys,
+│  │                     trial id display and labels, per-trial statistics, cross-dataset comparison frames
 │  ├─ plot_navigation.py the rail's *Find a setting…*: which plot editor owns a setting
 │  ├─ widget_model.py    binds temporary plot controls to settings shared with history, files and links
 │  ├─ viz_history.py     session-local undo and redo of plot edits

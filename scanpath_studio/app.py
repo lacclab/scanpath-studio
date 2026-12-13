@@ -335,6 +335,12 @@ from scanpath_studio.persistence import (
     server_bound_to_loopback,
     session_was_restored,
 )
+from scanpath_studio.readings import (
+    extract_trial,
+    reading_key,
+    split_reading_key,
+    trial_id_layout,
+)
 from scanpath_studio.session_keys import (
     COLUMN_MAPPING_PREFIX,
     PARAM_CORPUS,
@@ -401,14 +407,7 @@ from scanpath_studio.tour import (
 # ``scanpath_studio.app``, so wizard's ``from . import app`` re-imports app fresh,
 # re-entering this import while wizard is still half-loaded → ImportError.
 # Deferring it lets app finish loading before wizard is ever imported.
-from scanpath_studio.trial_picker import (
-    build_combo_options,
-    combo_source,
-    extract_trial,
-    reading_key,
-    split_reading_key,
-    trial_id_layout,
-)
+from scanpath_studio.trial_picker import build_combo_options, combo_source
 from scanpath_studio.upload_ui import say_read_error
 from scanpath_studio.url_state import (
     AUTHORING_LINK_SOURCES,

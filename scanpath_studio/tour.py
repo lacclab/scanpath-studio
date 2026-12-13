@@ -481,7 +481,7 @@ def sample_replay_outside_scanpath(
     """Can the Scanpath selection replay when its trial picker is off screen?"""
     from .data import trial_keys
     from .multipart import PART_KEY, SCREEN_ID, extract_part
-    from .trial_picker import extract_trial, split_reading_key
+    from .readings import extract_trial, split_reading_key
 
     if fixations.empty or combos.empty:
         return False

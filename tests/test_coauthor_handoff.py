@@ -17,7 +17,7 @@ from streamlit.testing.v1 import AppTest
 
 import scanpath_studio.annotations as trial_annotations
 from scanpath_studio import cli
-from scanpath_studio.trial_picker import reading_key
+from scanpath_studio.readings import reading_key
 
 
 def _open_settings():

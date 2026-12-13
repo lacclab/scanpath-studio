@@ -115,6 +115,7 @@ from .figure_style import (
 )
 from .icons import ICONS, md_literal
 from .presets import palette_state
+from .readings import reading_key
 from .session_keys import (
     AUTO_REPLAY_FIXATIONS,
     COMPARE_CORPUS_PARAM,
@@ -200,9 +201,6 @@ from .settings_kinds import (
     read_text,
     sanitize_session_value,
     strip_markup,
-)
-from .trial_picker import (
-    reading_key,
 )
 from .view_request import LINK_ALIASES, ViewRequest, encode_link, link_params
 from .widget_model import edit_model
@@ -1317,7 +1315,7 @@ def _restore_selection(
         return False
     st.session_state[f"{key_prefix}_select_trial_mode"] = "Trial"
     # The picker renders a single dropdown keyed `<prefix>_trial_id` whose
-    # *options* are readings — `trial_picker.reading_key` of the participant and the
+    # *options* are readings — `readings.reading_key` of the participant and the
     # trial_field value (`unique_trial_id` when present) — so seed that
     # one key with this row's reading key, not a `<prefix>_<trial_field>` key,
     # which no widget reads. The slider (`<prefix>_trial_pos`) needs no

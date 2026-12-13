@@ -18,6 +18,7 @@ paths:
   - "scanpath_studio/synthetic.py"
   - "scanpath_studio/api.py"
   - "scanpath_studio/trial_picker.py"
+  - "scanpath_studio/readings.py"
   - "scanpath_studio/data_health.py"
   - "scanpath_studio/study_checks.py"
   - "tests/synthetic_data.py"

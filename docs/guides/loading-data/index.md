@@ -16,6 +16,14 @@ Load your own data, open a public dataset, or try the sample data.
 Pick a dataset in **Select dataset** above the plot or open **Dataset library**
 on the :material/database: **Data Management** page.
 
+An installed copy (the desktop app or `scanpath-studio`) starts with no dataset
+open, on **Open your recordings**: **Import files** opens the steps under
+[Add your own data](#add-your-own-data), **Draw a scanpath** opens the drawing
+canvas, and the line under them opens **Example study**, **Sample data** or
+**Dataset library**. Once you open a dataset, the app reopens it the next time
+it starts. A link opens the dataset it names, and the online app opens the
+sample data.
+
 - **Example study** is generated data by six fictional readers. No real person's eye movements are in it; the app makes it up, the same way every time, so you can try every page on a small complete study. Three readers have English as their first language (L1) and three as their second (L2). Each reads four short texts, three in English and one in Hebrew that reads right to left, either for comprehension or skimming. Each reading is a passage screen followed by a question screen on a 1920×1080 screen, with 500 Hz gaze samples. One reading has a blink and another drifts slowly down the screen. The columns `reader_group`, `condition`, `text_title` and `text_language` carry the design, and the Words table brings its own reading measures. A link opens it with `?source=example`, the CLI with `--example` and Python with [`load_example_data`][scanpath_studio.api.load_example_data].
 - **Sample data** includes 24 readings by two L1 English readers of the same 12 paragraphs, from [OneStop](public-datasets.md). Each reading keeps every screen the reader saw: the article's title (first paragraph only), the question preview, the paragraph, the question, the answers and the feedback. Each screen shows the experiment's own stimulus image, placed where the experiment drew it. The 1,000 Hz EyeLink samples cover each screen from its onset to the response that ended it. Each sample keeps its timestamp, screen coordinates, pupil area in tracker units and tracked eye. During tracking loss the coordinates and the pupil area are blank. An installed copy downloads it (about 7 MB) from **Dataset library** the first time it is opened; **Select dataset** lists it once it is on your computer.
 - **Hand-drawn sample (English)** and **Hand-drawn sample (Hebrew)** are in

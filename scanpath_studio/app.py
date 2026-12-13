@@ -128,6 +128,7 @@ from scanpath_studio.constants import (
     HEBREW_SAMPLE_CHOICE,
     MANUAL_SAMPLE_CHOICE,
     MANUAL_SAMPLE_CHOICES,
+    NO_DATASET_CHOICE,
     ONESTOP_CHOICE,
     ONESTOP_PUBLIC_DEFAULT_DIR,
     ONESTOP_REGIME_CHOICES,
@@ -263,6 +264,12 @@ from scanpath_studio.debug_log import (
     timed,
 )
 from scanpath_studio.easter_egg import render_easter_egg
+from scanpath_studio.empty_start import (
+    SAMPLE_DOWNLOAD_ASKED_KEY,
+    opens_empty,
+    render_no_dataset_note,
+    render_open_recordings,
+)
 from scanpath_studio.experimental_setup import (
     FONT_CHOICES,
     FONT_PT_RANGE,
@@ -2395,6 +2402,8 @@ def _render_dataset_unavailable() -> None:
     (`_stand_in_sentence`).
     """
     note = st.session_state.pop(_UNAVAILABLE_KEY, None)
+    # Asked for from Open your recordings: the download starts on its own.
+    asked = bool(st.session_state.pop(SAMPLE_DOWNLOAD_ASKED_KEY, False))
     switched = False
     if not note:
         # A corpus this server can't fetch already switched the picker to the
@@ -2448,7 +2457,7 @@ def _render_dataset_unavailable() -> None:
             type="primary",
         )
         download_slot = st.empty()
-        if clicked:
+        if clicked or (asked and note["key_prefix"] == "sample_data"):
             st.error(
                 _download_now(
                     partial(
@@ -4926,8 +4935,8 @@ def load_raw_gaze_data(data_choice: str, *, host=None, notices=None) -> pd.DataF
 # -----------------------------------------------------------------------------
 
 
-#: Every built-in token :func:`resolve_data_source` can put in the picker,
-#: whatever this run's gates — the ones a user's dataset may never be named
+#: Every built-in token :func:`resolve_data_source` can select (the picker's,
+#: and the one for no dataset open), whatever this run's gates — the ones a user's dataset may never be named
 #: (:func:`reserved_source_names`). A name that shadows one gives the picker a
 #: duplicate option, hijacks the built-in's load branch, and shares its
 #: metadata tables and annotations.
@@ -4940,6 +4949,7 @@ BUILTIN_SOURCE_CHOICES = (
     AUTHOR_CHOICE,
     UPLOAD_CHOICE,
     PUBLIC_DATASETS_CHOICE,
+    NO_DATASET_CHOICE,
 )
 
 
@@ -4960,7 +4970,8 @@ def resolve_data_source() -> str:
     Returns the selected source: ``DEMO_CHOICE`` ("Bundled demo"), a stored
     uploaded dataset's name, ``ONESTOP_CHOICE`` / ``PUBLIC_DATASETS_CHOICE`` when
     available, ``SYNTHETIC_CHOICE``, or ``UPLOAD_CHOICE``
-    while the "➕ Add data" wizard is active. Switching to a stored dataset reloads
+    while the "➕ Add data" wizard is active, or ``NO_DATASET_CHOICE`` while no
+    dataset is open (`_healed_choice`). Switching to a stored dataset reloads
     it from session (no re-upload). Manual authoring is opened by the + menu;
     its draft joins the list once opened, including through an old deep link.
 
@@ -5069,7 +5080,7 @@ def resolve_data_source() -> str:
     # errors on an option that is no longer in the list.
     stale = str(st.session_state.get("data_source_choice") or "")
     if stale not in entries:
-        st.session_state["data_source_choice"] = _default_source(entries)
+        st.session_state["data_source_choice"] = _healed_choice(stale, entries)
     choice = st.session_state["data_source_choice"]
 
     # Publish what the main-view picker renders from. It runs inside the tab,
@@ -5125,11 +5136,28 @@ def _builtin_default() -> str:
 
 
 def fallback_source() -> str:
-    """Where leaving something with no source to go back to lands: the
-    dataset a fresh session opens (`_default_source`) among those the picker
-    last listed."""
+    """Where leaving something with no source to go back to lands: what a
+    fresh session opens — no dataset on the user's own computer
+    (`empty_start.opens_empty`), else the default dataset (`_default_source`)
+    among those the picker last listed."""
+    if opens_empty():
+        return NO_DATASET_CHOICE
     entries: list[str] = list(st.session_state.get("_data_source_entries") or ())
     return _default_source(entries) if entries else _builtin_default()
+
+
+def _healed_choice(stale: str, entries: list[str]) -> str:
+    """What a selection the picker does not list becomes.
+
+    On the user's own computer (`empty_start.opens_empty`) a session with
+    nothing selected opens with no dataset, unless a link brought it, and a
+    selection that is gone (a removed dataset, one that did not restore)
+    closes rather than opening an example in its place. Elsewhere, and for a
+    link, the default dataset opens (`_default_source`).
+    """
+    if opens_empty() and (stale or not ui_mode.has_link_params(st.query_params)):
+        return NO_DATASET_CHOICE
+    return _default_source(entries)
 
 
 def _default_source(entries: list[str]) -> str:
@@ -9569,7 +9597,8 @@ def _dataset_cancel(token: str, task_key: tuple[Any, ...]) -> loading.Cancel | N
     at all — there is nothing the user asked to leave, and clicking it would
     abandon the dataset they are looking at. The Bundled demo is the fallback
     only when no dataset has been on screen yet this session, never back to
-    `token` itself either way.
+    `token` itself either way — or, where a fresh session opens with no
+    dataset (`empty_start.opens_empty`), no dataset: Cancel closes the load.
 
     `back` must also be a dataset this run can actually open —
     `resolve_data_source` heals a stale/hidden/removed selection to
@@ -9583,6 +9612,12 @@ def _dataset_cancel(token: str, task_key: tuple[Any, ...]) -> loading.Cancel | N
     last = st.session_state.get(LAST_LOADED_SOURCE_KEY)
     if last == token:
         return None
+    if not last and opens_empty():
+        return loading.Cancel(
+            "Cancel",
+            _cancel_dataset_load,
+            args=(task_key, token, _dataset_display_name(token), NO_DATASET_CHOICE),
+        )
     back = last or DEMO_CHOICE
     if back == token:
         return None
@@ -9765,7 +9800,9 @@ def _open_dataset_card(
     with no Cancel, no "last load" hint and no duration recorded — a filter
     change's re-run is not how long the dataset takes to open.
     """
-    if data_choice == UPLOAD_CHOICE or _authoring_editor_open(data_choice):
+    if data_choice in (UPLOAD_CHOICE, NO_DATASET_CHOICE) or _authoring_editor_open(
+        data_choice
+    ):
         previous = st.session_state.pop(DATASET_TASK_KEY, None)
         if previous is not None:
             progress.cancel(tuple(previous))
@@ -9805,6 +9842,38 @@ def _open_dataset_card(
         reveal_now=finalizing or view_switched,
         reveal_on_work=True,
     )
+
+
+def _tab_open(tab: DeltaGenerator) -> bool:
+    """Whether Data Management's ``tab`` is the one selected: a tab drawn
+    with ``on_change`` says so, and `st.tabs` types its tabs as plain
+    containers."""
+    return bool(getattr(tab, "open", False))
+
+
+def _render_without_dataset(
+    view: DeltaGenerator | None,
+    *,
+    current: DeltaGenerator | None,
+    library: DeltaGenerator | None,
+    library_open: bool,
+) -> None:
+    """The page while no dataset is open (`NO_DATASET_CHOICE`).
+
+    The Scanpath and Corpus Analysis views draw **Open your recordings** in
+    ``view`` instead of their pickers, rail and figure; Data Management's
+    ``current`` says no dataset is open, and its ``library`` lists every
+    dataset to open. An editor left open has nothing to edit, so it closes.
+    """
+    if st.session_state.get(DATASET_EDITOR_OPEN_KEY):
+        _close_dataset_editor()
+    if view is not None:
+        render_open_recordings(view)
+    if current is not None:
+        render_no_dataset_note(current)
+    if library is not None:
+        with library:
+            render_dataset_table(active=None, visible=library_open)
 
 
 def _remember_open_dataset(data_choice: str) -> None:
@@ -10567,7 +10636,8 @@ def _run_app() -> None:
         context["selected_has_fixations"] = selected_has_fixations
         stash_tutorial_context(context)
         with task_help_slot:
-            maybe_show_welcome_tour(active_view)
+            # Nothing to tour while no dataset is open: the offer waits.
+            maybe_show_welcome_tour(active_view, offer=data_choice != NO_DATASET_CHOICE)
             render_spotlight_tour()
             render_use_case_tutorial()
             maybe_show_tutorial_library()
@@ -10865,6 +10935,22 @@ def _run_app() -> None:
                 width="stretch",
             )
             _public_dataset_button("data_open_public_dataset_btn")
+    if data_choice == NO_DATASET_CHOICE:
+        # Open your recordings in place of the view; the run ends here.
+        _render_without_dataset(
+            None if data_view else view_area,
+            current=setup_body_slot
+            if workspace_open and _tab_open(current_page)
+            else None,
+            library=dataset_table_slot if workspace_open else None,
+            library_open=workspace_open and _tab_open(library_page),
+        )
+        _open_dataset_card(
+            page, data_choice, view=active_view, view_switched=False, finalizing=False
+        )
+        page.release()
+        _finish_page(tutorial_context)
+        return
     if data_view and editing:
         editor_name_body = _editor_part(editor_part_name_slot, "edit_name")
         _render_dataset_editor_bar(editor_head_slot, data_choice)

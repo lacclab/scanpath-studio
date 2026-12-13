@@ -1569,8 +1569,14 @@ SAMPLE_INVITATION_TEXT = (
 )
 
 
-def maybe_show_welcome_tour(active_view: str | None = None) -> None:
-    """Offer the sample on a fresh demo visit, in the page beside the work."""
+def maybe_show_welcome_tour(
+    active_view: str | None = None, *, offer: bool = True
+) -> None:
+    """Offer the sample on a fresh demo visit, in the page beside the work.
+
+    ``offer`` false (no dataset is open) keeps the first visit's offer for
+    the first run that has a dataset to offer it over.
+    """
     from .persistence import session_was_restored
 
     state = st.session_state
@@ -1585,7 +1591,11 @@ def maybe_show_welcome_tour(active_view: str | None = None) -> None:
         _leave(SETUP_GUIDE)
     # Until the sample data is downloaded there is no sample reading to offer,
     # so the first visit's offer waits for it rather than being spent.
-    if not state.get("tour_seen") and sample_store.sample_folder() is not None:
+    if (
+        offer
+        and not state.get("tour_seen")
+        and sample_store.sample_folder() is not None
+    ):
         state["tour_seen"] = True
         if (
             view == _VIEW_SCANPATH

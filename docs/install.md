@@ -68,11 +68,15 @@ revision in your original install command when you are ready to move.
 
 ## Take a quick tour { #replay-a-sample-reading }
 
-On your first visit, the app opens a reading from the [sample data](guides/loading-data/index.md#choose-a-dataset).
-An installed copy opens the *Example study* until the sample data is on your
-computer: open **Sample data** from :material/database: **Data Management** →
-**Dataset library** to download it (about 7 MB, once).
-Choose **Take a quick tour** for six short cards: the replay and its fixations,
+The online app opens a reading from the [sample data](guides/loading-data/index.md#choose-a-dataset)
+on your first visit. An installed copy (the desktop app or `scanpath-studio`)
+opens on **Open your recordings**: choose **Import files** to add your own
+tables or **Draw a scanpath** to place fixations by hand. To look around first,
+choose **Example study**, **Sample data** (downloaded once, about 7 MB) or
+**Dataset library** on the line below them. After that, the app reopens the
+dataset you last had open.
+
+With the sample data open, choose **Take a quick tour** for six short cards: the replay and its fixations,
 picking another reading, the presets, Export and Share, and the Essentials and
 Full modes. Press **Pause**, then **Next fixation** to step through the
 recording. You can take the tour again from **Help → Task guides**.
@@ -94,8 +98,9 @@ Choose a reading in the sample data to explore and save as an interactive figure
 
 - **1 · Open a reading**
 
-    In the :material/route: **Scanpath View**, choose **Example study** in **Select dataset**,
-    or open **Sample data** from :material/database: **Data Management** → **Dataset library**
+    In the :material/route: **Scanpath View**, choose **Example study** in **Select dataset**
+    (or on **Open your recordings** in an installed copy), or open **Sample data**
+    from :material/database: **Data Management** → **Dataset library**
     (an installed copy downloads it the first time, about 7 MB).
     Then choose a reading in **Select trial**.
 

@@ -445,6 +445,37 @@ def test_a_rerun_in_an_installed_copy_does_no_work(view, installed, work):
 
 
 @pytest.mark.timeout(300)
+@pytest.mark.parametrize("view", [_VIEW_SCANPATH, _VIEW_CORPUS, _VIEW_DATA])
+def test_no_dataset_open_reads_nothing_and_a_rerun_does_no_work(
+    view, work, monkeypatch
+):
+    """A desktop first visit opens with no dataset: it loads and draws
+    nothing, and a rerun of it asks after no file again."""
+    from scanpath_studio.constants import NO_DATASET_CHOICE
+    from scanpath_studio.empty_start import OPEN_EMPTY_ENV
+
+    monkeypatch.setenv(OPEN_EMPTY_ENV, "1")
+    at = _drawn(view, {})
+    assert at.session_state["data_source_choice"] == NO_DATASET_CHOICE
+    presence = {"potec_present", "onestop_present", "sample_data_present"}
+    loaded = {
+        name: n
+        for name, n in work.items()
+        if name in {name for _, name in DATA_WORK + FIGURE_WORK} - presence
+        or name.startswith("build ")
+    }
+    # The Data page's Dataset library counts the hand-drawn samples it holds.
+    if view == _VIEW_DATA:
+        loaded.pop("trial_keys", None)
+    assert not loaded, f"opening with no dataset loaded or drew: {loaded}"
+    work.reset()
+    at.run()
+    assert not at.exception, at.exception
+    redone = {name: n for name, n in work.items() if name != "drawing"}
+    assert not redone, f"a rerun with nothing changed redid: {redone}"
+
+
+@pytest.mark.timeout(300)
 def test_a_rerun_of_the_dataset_library_does_no_work(work):
     """The Dataset library states every public corpus' status from what the
     session already found: its files are checked once, not on every rerun."""

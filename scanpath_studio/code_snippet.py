@@ -115,6 +115,7 @@ _API_FUNCTION = {
 #: Python call and the CLI flags — so a new data source is one entry in
 #: `_SOURCE_WRITERS` rather than a branch in each emitter.
 SOURCE_DEMO = "demo"
+SOURCE_EXAMPLE = "example"
 SOURCE_SYNTHETIC = "synthetic"
 SOURCE_FILES = "files"
 SOURCE_AUTHOR = "author"
@@ -180,6 +181,10 @@ def source_canvas(kind: str) -> tuple[int, int] | None:
         from .figure_style import DEFAULT_FIGURE_SIZE
 
         return tuple(DEFAULT_FIGURE_SIZE)
+    if kind == SOURCE_EXAMPLE:
+        from .example_study import SCREEN_SIZE
+
+        return SCREEN_SIZE
     if kind == SOURCE_POTEC:
         from .datasets import POTEC_MONITOR
 
@@ -275,6 +280,10 @@ def _keep_cli(source: SnippetSource) -> list[str]:
 
 def _demo_python(source: SnippetSource) -> list[str]:
     return ["words, fixations = sps.load_sample_data()"]
+
+
+def _example_python(_source: SnippetSource) -> list[str]:
+    return ["words, fixations = sps.load_example_data()"]
 
 
 def _synthetic_python(source: SnippetSource) -> list[str]:
@@ -381,6 +390,10 @@ def _unknown_python(source: SnippetSource) -> list[str]:
 
 def _demo_cli(source: SnippetSource) -> list[str]:
     return ["--sample"]
+
+
+def _example_cli(_source: SnippetSource) -> list[str]:
+    return ["--example"]
 
 
 def _files_cli(source: SnippetSource) -> list[str]:
@@ -661,6 +674,7 @@ def _image_folder_cli(source: SnippetSource) -> list[str]:
 #: than inventing one.
 _SOURCE_WRITERS: dict[str, tuple[Any, Any]] = {
     SOURCE_DEMO: (_demo_python, _demo_cli),
+    SOURCE_EXAMPLE: (_example_python, _example_cli),
     SOURCE_SYNTHETIC: (_synthetic_python, None),
     SOURCE_FILES: (_files_python, _files_cli),
     SOURCE_AUTHOR: (_author_python, _author_cli),
@@ -1721,15 +1735,23 @@ def _raw_gaze_paths(source: SnippetSource) -> list[str] | None:
     return [str(paths)] if isinstance(paths, str) else [str(p) for p in paths]
 
 
+#: The built-in sources that ship their own raw gaze: how a snippet loads it
+#: in Python and on the command line.
+_BUNDLED_RAW_GAZE = {
+    SOURCE_DEMO: ("sps.load_sample_raw_gaze()", "--sample-raw-gaze"),
+    SOURCE_EXAMPLE: ("sps.load_example_raw_gaze()", "--example-raw-gaze"),
+}
+
+
 def _raw_gaze_named(source: SnippetSource) -> bool:
-    """A table the snippet can name: given as a path, or the demo's own."""
-    return _raw_gaze_paths(source) is not None or source.kind == SOURCE_DEMO
+    """A table the snippet can name: given as a path, or a built-in's own."""
+    return _raw_gaze_paths(source) is not None or source.kind in _BUNDLED_RAW_GAZE
 
 
 def _raw_gaze_python(source: SnippetSource) -> str:
     paths = _raw_gaze_paths(source)
-    if paths is None and source.kind == SOURCE_DEMO:
-        return "raw_gaze = sps.load_sample_raw_gaze()"
+    if paths is None and source.kind in _BUNDLED_RAW_GAZE:
+        return f"raw_gaze = {_BUNDLED_RAW_GAZE[source.kind][0]}"
     target = _py(_one_or_list(paths or [_RAW_GAZE_PLACEHOLDER]))
     schema = source.options.get("raw_gaze_schema")
     extra = f", raw_gaze_schema={_py(schema)}" if schema else ""
@@ -1738,8 +1760,8 @@ def _raw_gaze_python(source: SnippetSource) -> str:
 
 def _raw_gaze_cli(source: SnippetSource) -> list[str]:
     paths = _raw_gaze_paths(source)
-    if paths is None and source.kind == SOURCE_DEMO:
-        return ["--sample-raw-gaze"]
+    if paths is None and source.kind in _BUNDLED_RAW_GAZE:
+        return [_BUNDLED_RAW_GAZE[source.kind][1]]
     argv = ["--raw-gaze", *(paths or [_RAW_GAZE_PLACEHOLDER])]
     schema = source.options.get("raw_gaze_schema")
     if schema:

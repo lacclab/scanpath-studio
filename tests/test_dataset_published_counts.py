@@ -21,12 +21,19 @@ import pandas as pd
 import pytest
 
 from scanpath_studio import app
-from scanpath_studio.constants import DEMO_CHOICE, SAMPLE_DATA_NAME, SYNTHETIC_CHOICE
+from scanpath_studio.constants import (
+    DEMO_CHOICE,
+    EXAMPLE_CHOICE,
+    SAMPLE_DATA_NAME,
+    SYNTHETIC_CHOICE,
+)
 from scanpath_studio.data import (
+    load_example_data,
     load_sample_data,
     normalize,
     propose_fix_schema,
     propose_word_schema,
+    read_example_raw_gaze,
     read_sample_raw_gaze,
     text_ids,
 )
@@ -51,7 +58,13 @@ def _published(token: str) -> dict:
 
 
 def _normalized_sample() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
-    words_raw, fixations_raw = load_sample_data()
+    return _normalized(*load_sample_data(), read_sample_raw_gaze())
+
+
+def _normalized(
+    words_raw: pd.DataFrame, fixations_raw: pd.DataFrame, raw_gaze: pd.DataFrame
+) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    """A built-in's tables as the app loads them, raw gaze as it ships."""
     return (
         normalize(
             TableKind.WORDS,
@@ -65,7 +78,7 @@ def _normalized_sample() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
             propose_fix_schema(fixations_raw),
             keep_columns=None,
         ).frame,
-        read_sample_raw_gaze(),
+        raw_gaze,
     )
 
 
@@ -113,7 +126,7 @@ class TestDeclaredFigures:
 
 
 class TestDatasetsThatShipHere:
-    """The two datasets inside this repo are checked against their own files."""
+    """The datasets inside this repo are checked against their own files."""
 
     def test_the_demo_figures_match_the_bundled_corpus(self):
         words, fixations, raw_gaze = _normalized_sample()
@@ -140,6 +153,15 @@ class TestDatasetsThatShipHere:
                 f"{table['article_id'].nunique()} Guardian articles,"
             )
             assert app.dataset_about(DEMO_CHOICE)["description"].startswith(stated)
+
+    def test_the_example_study_figures_match_its_files(self):
+        words, fixations, raw_gaze = _normalized(
+            *load_example_data(), read_example_raw_gaze()
+        )
+        measured = _measure(words, fixations, raw_gaze, key=("example",))
+        published = _published(EXAMPLE_CHOICE)
+        assert published, "the example study publishes no figures"
+        assert published == {k: v for k, v in measured.items() if v is not None}
 
     def test_the_synthetic_figures_match_the_fixture(self):
         words, fixations = load_synthetic_data()
@@ -476,4 +498,8 @@ class TestWhatTheDataPageSays:
             for token in tokens
             if app.dataset_about(token, registry).get("reading_note")
         }
-        assert noted == {"PoTeC — Potsdam Textbook Corpus", DEMO_CHOICE}
+        assert noted == {
+            "PoTeC — Potsdam Textbook Corpus",
+            DEMO_CHOICE,
+            EXAMPLE_CHOICE,
+        }

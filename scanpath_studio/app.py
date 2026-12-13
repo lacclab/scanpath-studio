@@ -122,6 +122,7 @@ from scanpath_studio.constants import (
     DEMO_CHOICE,
     DOWNLOAD_DIR_ENV,
     DOWNLOAD_DIR_KEY,
+    EXAMPLE_CHOICE,
     FOCUS_MAPPING_KEY,
     HEBREW_SAMPLE_CHOICE,
     MANUAL_SAMPLE_CHOICE,
@@ -208,6 +209,7 @@ from scanpath_studio.data import (
     load_sample_data,
     match_stimulus_images,
     normalize,
+    normalized_example_raw_gaze,
     normalized_sample_raw_gaze,
     onestop_data_dir,
     onestop_full_bundle_exists,
@@ -392,6 +394,7 @@ from scanpath_studio.trial_picker import (
 from scanpath_studio.upload_ui import say_read_error
 from scanpath_studio.url_state import (
     AUTHORING_LINK_SOURCES,
+    BUILTIN_LINK_SOURCES,
     CORPUS_SOURCE_TOKEN,
     _apply_pending_trial_selection,
     _apply_uploaded_plot_config,
@@ -2874,6 +2877,31 @@ _BUILTIN_DATASET_ABOUT: dict[str, dict[str, Any]] = {
         "stimulus image. Raw gaze comes from the EyeLink recordings for every "
         "screen. Gaps mark samples without a recorded position.",
     ),
+    EXAMPLE_CHOICE: dict(
+        language="English, Hebrew",
+        # Written by `python -m scanpath_studio.example_study`.
+        description="Generated readings by six fictional readers, three with "
+        "English as their first language (L1) and three with English as their "
+        "second (L2), of three short English texts and one Hebrew text, read "
+        "for comprehension or skimmed.",
+        published_counts={
+            "Participants": 6,
+            "Texts": 4,
+            "Trials": 24,
+            "Screens": 48,
+            "Words": 1434,
+            "Fixations": 1247,
+            "Gaze points": 152_314,
+        },
+        published_counts_source=(
+            "Counted from the files bundled with this release of the package."
+        ),
+        reading_note="Nothing in it was recorded: the app generates every "
+        "fixation and gaze sample, for trying the app out, so it shows no real "
+        "person's eye movements. Every trial has a passage screen and a question "
+        "screen, with gaze sampled at 500 Hz; one reading (p01, ferry) has a "
+        "blink and one (p05, maps) drifts down the screen.",
+    ),
     ONESTOP_CHOICE: dict(
         language="English (L1)",
         description="OneStop Eye Movements (native English speakers reading "
@@ -3307,6 +3335,7 @@ def _cached_trial_identity_report(
 
 def load_words_and_fixations(
     source: data_source.Demo
+    | data_source.Example
     | data_source.Synthetic
     | data_source.Public
     | data_source.ServerBundle,
@@ -4669,6 +4698,10 @@ def _picked_columns(state_prefix: str, fields, header) -> tuple[Any, ...]:
     return tuple(sorted(set(picked)))
 
 
+#: The built-in datasets that ship raw gaze, by what a warning calls them.
+_BUNDLED_RAW_GAZE = {DEMO_CHOICE: "sample data", EXAMPLE_CHOICE: "example study"}
+
+
 def load_raw_gaze_data(data_choice: str, *, host=None, notices=None) -> pd.DataFrame:
     """Load and normalize optional raw gaze data (millisecond-level eye positions).
 
@@ -4712,12 +4745,17 @@ def load_raw_gaze_data(data_choice: str, *, host=None, notices=None) -> pd.DataF
     # rows — re-reading and re-normalizing it on every rerun would cost ~1.4 s
     # per click at 1M rows. `frame_cache` keeps the result while its inputs
     # hold and hands back the same object, as for the corpus.
-    if data_choice == DEMO_CHOICE:
-        raw_gaze_df, raw_gaze_schema, raw_gaze_names = normalized_sample_raw_gaze()
+    if data_choice in _BUNDLED_RAW_GAZE:
+        name = _BUNDLED_RAW_GAZE[data_choice]
+        raw_gaze_df, raw_gaze_schema, raw_gaze_names = (
+            normalized_sample_raw_gaze()
+            if data_choice == DEMO_CHOICE
+            else normalized_example_raw_gaze()
+        )
         if raw_gaze_schema:
             _stash_active_mapping("raw_gaze", raw_gaze_schema, raw_gaze_names)
         elif raw_gaze_names is not None:
-            warn.warning("The sample data's raw-gaze samples couldn't be read.")
+            warn.warning(f"The {name}'s raw-gaze samples couldn't be read.")
     else:
         uploaded_raw_gaze = cfg.file_uploader(
             "Raw gaze table (optional)",
@@ -4784,6 +4822,7 @@ def load_raw_gaze_data(data_choice: str, *, host=None, notices=None) -> pd.DataF
 BUILTIN_SOURCE_CHOICES = (
     ONESTOP_CHOICE,
     DEMO_CHOICE,
+    EXAMPLE_CHOICE,
     *MANUAL_SAMPLE_CHOICES,
     SYNTHETIC_CHOICE,
     AUTHOR_CHOICE,
@@ -4865,8 +4904,9 @@ def resolve_data_source() -> str:
     if onestop_data_dir() is not None:
         entries.append(ONESTOP_CHOICE)
         kinds[ONESTOP_CHOICE] = "🔒"
-    entries.append(DEMO_CHOICE)
-    kinds[DEMO_CHOICE] = "🧪"
+    for builtin in (DEMO_CHOICE, EXAMPLE_CHOICE):
+        entries.append(builtin)
+        kinds[builtin] = "🧪"
     for sample in MANUAL_SAMPLE_CHOICES:
         entries.append(sample)
         kinds[sample] = "✏️"
@@ -6087,9 +6127,10 @@ def _render_dataset_overview(token: str, *, registry: dict[str, Any]) -> None:
     Only what a new reader can use: the description (its first sentence,
     unless the user wrote it), the corpus' home page on the same line, and —
     only where it changes how a figure is read — one ``reading_note`` (PoTeC's
-    reconstructed positions, the demo's raw-gaze coverage). Maintainer
-    provenance, such as how each published figure was counted, stays out; the
-    table's count headers say whether a row's numbers are published or loaded.
+    reconstructed positions, the demo's raw-gaze coverage, the example study's
+    generated readings). Maintainer provenance, such as how each published
+    figure was counted, stays out; the table's count headers say whether a
+    row's numbers are published or loaded.
 
     Editing it is the ✏️ on the dataset's row.
     """
@@ -7786,6 +7827,10 @@ def resolve_source_monitor(
     # (Dell U2715H, 2560x1440) — cited once at `figure_style.DEFAULT_FIGURE_SIZE`.
     if data_choice in (ONESTOP_CHOICE, DEMO_CHOICE):
         return 2560, 1440, True
+    if data_choice == EXAMPLE_CHOICE:
+        from .example_study import SCREEN_SIZE
+
+        return SCREEN_SIZE[0], SCREEN_SIZE[1], True
     if data_choice in MANUAL_SAMPLE_CHOICES:
         return (*_manual_sample_canvas(data_choice), True)
     if (monitor := _public_dataset_monitor(data_choice)) is not None:
@@ -8027,7 +8072,7 @@ def _declared_setup_snapshot(choice: str | None) -> SetupSnapshot | None:
     """What a built-in source itself declares (``active_setup_snapshot``'s
     answer without an override), or ``None`` when it declares nothing."""
     declared = (
-        choice in (ONESTOP_CHOICE, DEMO_CHOICE)
+        choice in (ONESTOP_CHOICE, DEMO_CHOICE, EXAMPLE_CHOICE)
         or _public_dataset_monitor(choice) is not None
         # A public corpus reached by its own label rather than through the
         # `Public datasets` picker still declares a monitor in the registry.
@@ -9656,10 +9701,8 @@ def _source_token_choice(url_source: str | None) -> str | None:
     offers it."""
     if url_source == "onestop" and onestop_data_dir() is not None:
         return ONESTOP_CHOICE
-    if url_source == "demo":
-        return DEMO_CHOICE
-    if url_source == "synthetic":
-        return SYNTHETIC_CHOICE
+    if url_source in BUILTIN_LINK_SOURCES:
+        return BUILTIN_LINK_SOURCES[url_source]
     if url_source in AUTHORING_LINK_SOURCES:
         return AUTHORING_LINK_SOURCES[url_source]
     if url_source in ONESTOP_REGIME_TOKEN_CHOICES and public_datasets_enabled():
@@ -9923,14 +9966,15 @@ class _BuiltinTables(NamedTuple):
 
 def _load_builtin_source(
     source: data_source.Demo
+    | data_source.Example
     | data_source.Synthetic
     | data_source.Public
     | data_source.ServerBundle,
     load: _BuiltinLoad,
 ) -> _BuiltinTables:
-    """Load a built-in source (demo, synthetic, OneStop, public) and normalize
-    it with its auto-detected or declared mapping."""
-    # Built-in sources (demo / synthetic / OneStop / public) auto-detect
+    """Load a built-in source (demo, example, synthetic, OneStop, public) and
+    normalize it with its auto-detected or declared mapping."""
+    # Built-in sources (demo / example / synthetic / OneStop / public) auto-detect
     # their mapping, so they skip the wizard entirely. Drop any wizard filter
     # fields left over from a prior upload so the funnel falls back to the
     # built-in default conditions for these sources.

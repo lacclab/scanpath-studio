@@ -1048,10 +1048,12 @@ def _col_tokens(name) -> list[str]:
     return [tok.lower() for tok in _COL_SEPARATORS.split(text) if tok]
 
 
-#: The Words columns that declare the stimulus typeface, normalized
-#: (`with_stimulus_font`, `with_onestop_title_weight`).
-_TYPEFACE_COLUMNS = frozenset(
-    {"stimulusfontpx", "stimulusfontfamily", "stimulusfontweight"}
+#: The Words columns that declare how the stimulus was drawn, normalized: its
+#: typeface (`with_stimulus_font`, `with_onestop_title_weight`) and its reading
+#: direction (``right_to_left``, which is not a decorated ``left`` or ``right``
+#: box edge).
+_STIMULUS_DRAWING_COLUMNS = frozenset(
+    {"stimulusfontpx", "stimulusfontfamily", "stimulusfontweight", "righttoleft"}
 )
 
 
@@ -1086,8 +1088,9 @@ def pick_column(df: pd.DataFrame, candidates: Iterable[str]) -> str | None:
     none.
 
     A column that declares the stimulus typeface (``stimulus_font_px`` and
-    its siblings) counts toward that ambiguity but is never the answer: it is
-    its own column, not a decorated ``stimulus`` (a trial or text id)."""
+    its siblings) or its direction (``right_to_left``) counts toward that
+    ambiguity but is never the answer: it is its own column, not a decorated
+    ``stimulus`` (a trial or text id) or box edge."""
     lookup: dict[str, str] = {}
     for col in df.columns:
         lookup.setdefault(_norm_col(col), col)
@@ -1102,7 +1105,7 @@ def pick_column(df: pd.DataFrame, candidates: Iterable[str]) -> str | None:
     if len(survivors) > 1:
         vocabulary = {tok for name in candidates for tok in _col_tokens(name)}
         survivors = [col for col in survivors if set(_col_tokens(col)) <= vocabulary]
-    if len(survivors) == 1 and _norm_col(survivors[0]) not in _TYPEFACE_COLUMNS:
+    if len(survivors) == 1 and _norm_col(survivors[0]) not in _STIMULUS_DRAWING_COLUMNS:
         return survivors[0]
     return None
 
@@ -5087,6 +5090,23 @@ def load_sample_data() -> tuple[pd.DataFrame, pd.DataFrame]:
         return pd.DataFrame(), pd.DataFrame()
 
 
+@lazy_streamlit.cache_data
+def load_example_data() -> tuple[pd.DataFrame, pd.DataFrame]:
+    """The example study's words and fixations for app sessions, read once per
+    process.
+
+    Raises ``FileNotFoundError``, whose message says how to get them back, when
+    the files are not installed. It draws nothing: Streamlit replays what a
+    cached function drew wherever its result is reused, so the caller reports
+    it (`data_source.Example.load`, Compare's `load_secondary_dataset`)."""
+    from .example_study import read_table
+
+    tables = (read_table("words"), read_table("fixations"))
+    # Labelled with the load, as `load_sample_data` labels the demo's.
+    stamp_source(tables)
+    return tables
+
+
 def read_sample_raw_gaze() -> pd.DataFrame:
     """Read the demo's 1 kHz EyeLink positions, timestamps, pupil area and eye."""
     return _load_bundled("raw_gaze")
@@ -5096,19 +5116,49 @@ def normalized_sample_raw_gaze() -> tuple[
     pd.DataFrame, dict[str, Any] | None, ColumnNames | None
 ]:
     """The demo samples, their mapping and what each column was read from,
-    shared by both scanpaths.
+    shared by both scanpaths (`_normalized_bundled_raw_gaze`)."""
+    return _normalized_bundled_raw_gaze("demo")
 
-    The samples are read and normalized once per process: the demo is the same
-    file for everyone, and a copy per session would cost each visitor ~54 MB.
-    Each session gets its own shallow copy of that frame, which shares its
-    buffers, so a column assigned, a value set or ``attrs`` edited by one
-    session lands in its copy only (pandas copy-on-write). Every copy carries
-    the shared frame's fingerprint, so caches keyed on it are shared too.
 
-    With no demo samples installed the mapping and the names are ``None``;
+def normalized_example_raw_gaze() -> tuple[
+    pd.DataFrame, dict[str, Any] | None, ColumnNames | None
+]:
+    """The example study's samples, as :func:`normalized_sample_raw_gaze`
+    gives the demo's."""
+    return _normalized_bundled_raw_gaze("example")
+
+
+def read_example_raw_gaze() -> pd.DataFrame:
+    """Read the example study's generated 500 Hz samples."""
+    from .example_study import read_table
+
+    return read_table("raw_gaze")
+
+
+#: The raw gaze tables the package ships, by name, and how each is read.
+_BUNDLED_RAW_GAZE: dict[str, Callable[[], pd.DataFrame]] = {
+    "demo": read_sample_raw_gaze,
+    "example": read_example_raw_gaze,
+}
+
+
+def _normalized_bundled_raw_gaze(
+    name: str,
+) -> tuple[pd.DataFrame, dict[str, Any] | None, ColumnNames | None]:
+    """A bundled dataset's samples, their mapping and their column names.
+
+    The samples are read and normalized once per process: they are the same
+    file for everyone, and a copy per session would cost each visitor ~54 MB
+    for the demo. Each session gets its own shallow copy of that frame, which
+    shares its buffers, so a column assigned, a value set or ``attrs`` edited
+    by one session lands in its copy only (pandas copy-on-write). Every copy
+    carries the shared frame's fingerprint, so caches keyed on it are shared
+    too.
+
+    With no samples installed the mapping and the names are ``None``;
     samples no mapping reads give an empty frame, no mapping and empty names.
     """
-    shared, schema, names, ident = _shared_sample_raw_gaze()
+    shared, schema, names, ident = _shared_bundled_raw_gaze(name)
     if shared.empty or schema is None:
         return pd.DataFrame(), None, names
 
@@ -5118,19 +5168,24 @@ def normalized_sample_raw_gaze() -> tuple[
         return frame
 
     # Kept for the session rather than made per call: the trial index
-    # `trial_picker.extract_trial` reads is built once per frame object (~125 ms here).
-    frame = frame_cache("demo_raw_gaze", ident, own_copy)
+    # `trial_picker.extract_trial` reads is built once per frame object (~125 ms
+    # on the demo).
+    frame = frame_cache(f"{name}_raw_gaze", ident, own_copy)
     return frame, dict(schema), names
 
 
 @lazy_streamlit.cache_resource(show_spinner=False)
-def _shared_sample_raw_gaze() -> tuple[
-    pd.DataFrame, dict[str, Any] | None, ColumnNames | None, tuple[str, str]
-]:
-    """The one normalized demo frame, private to `normalized_sample_raw_gaze`."""
+def _shared_bundled_raw_gaze(
+    name: str,
+) -> tuple[pd.DataFrame, dict[str, Any] | None, ColumnNames | None, tuple[str, str]]:
+    """The one normalized frame of a bundled dataset's samples, private to
+    `_normalized_bundled_raw_gaze`."""
     # Drawn once per load, so no session hashes 400k rows to look it up.
     ident = ("source", uuid.uuid4().hex)
-    sample = read_sample_raw_gaze()
+    try:
+        sample = _BUNDLED_RAW_GAZE[name]()
+    except FileNotFoundError:
+        sample = pd.DataFrame()
     if sample.empty:
         return sample, None, None, ident
     schema = propose_raw_gaze_schema(sample)
@@ -6857,6 +6912,19 @@ def derive_trial_index(frame: pd.DataFrame) -> pd.Series:
     )
 
 
+#: A study's design, said on every row of a reading: the reader's group, the
+#: reading's condition, and the text's title and language (the example study's
+#: own columns, `example_study`). Trial-level, so the trial filters, chips and
+#: Corpus Analysis groups offer them. Read as they are, never converted: a
+#: study may code its conditions or groups as numbers, and a filter or a
+#: ``condition == 1`` on them should still see numbers.
+_STUDY_DESIGN_FIELDS = (
+    ("reader_group", "reader_group", "passthrough", "meta"),
+    ("condition", "condition", "passthrough", "meta"),
+    ("text_title", "text_title", "passthrough", "meta"),
+    ("text_language", "text_language", "passthrough", "meta"),
+)
+
 # ---------------------------------------------------------------------------
 # Optional-field registry. Drives (a) which known optional source columns are
 # carried into the normalized frame and (b) the setup wizard's opt-out checklist.
@@ -6967,6 +7035,7 @@ WORD_OPTIONAL_FIELDS = [
     # trial can be bold where the rest are not (OneStop's article title).
     ("stimulus_font_weight", "stimulus_font_weight", "passthrough", "meta"),
     ("genre", "genre", "string", "meta"),
+    *_STUDY_DESIGN_FIELDS,
     # Multipart screens: what a screen *is* (`reading` / `question` on
     # MultiplEYE — a trial mixes both, and their fixations have different
     # provenance), and which block of a question screen a word belongs to
@@ -7060,6 +7129,7 @@ FIX_OPTIONAL_FIELDS = [
     ("image_y", "image_y", "numeric", "meta"),
     ("stimulus_font_px", "stimulus_font_px", "numeric", "meta"),
     ("stimulus_font_family", "stimulus_font_family", "passthrough", "meta"),
+    *_STUDY_DESIGN_FIELDS,
     # Reader metadata merged from participant_data.csv (namespaced pp_*).
     ("pp_age", "pp_age", "numeric", "meta"),
     ("pp_gender", "pp_gender", "string", "meta"),

@@ -63,6 +63,27 @@ def test_item_is_proposed_as_the_text_id():
     assert propose_word_schema(words)["text_id"] == "ITEM_ID"
 
 
+def test_a_right_to_left_column_is_not_a_box_edge():
+    """``right_to_left`` holds the words' reading direction: a Words table
+    whose boxes are x and width keeps it out of the left and right edges."""
+    words = pd.DataFrame(
+        {
+            "participant_id": ["p1"] * 3,
+            "trial_id": [1] * 3,
+            "word_id": [1, 2, 3],
+            "word": ["אבג", "דה", "וזח"],
+            "x": [300.0, 200.0, 100.0],
+            "y": [50.0] * 3,
+            "width": [80.0] * 3,
+            "height": [40.0] * 3,
+            "right_to_left": [True] * 3,
+        }
+    )
+    schema = propose_word_schema(words)
+    assert (schema["x"], schema["width"]) == ("x", "width")
+    assert schema["left"] is None and schema["right"] is None
+
+
 def test_a_named_text_column_still_wins_over_item():
     frame = pd.DataFrame(columns=["item", "paragraph_id", "TRIAL_INDEX"])
     assert propose_fix_schema(frame)["text_id"] == "paragraph_id"

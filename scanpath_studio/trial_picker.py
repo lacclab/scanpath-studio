@@ -480,9 +480,12 @@ _TRIAL_SORT_STATS = {
 # order they're shown. Reader properties first, then text, then behaviour.
 _TRIAL_SORT_PREFERRED_COLS = (
     "participant_id",
+    "reader_group",
     "text_id",
     "unique_text_id",
     "paragraph_id",
+    "text_language",
+    "condition",
     "difficulty_level",
     "question_preview",
     "repeated_reading_trial",

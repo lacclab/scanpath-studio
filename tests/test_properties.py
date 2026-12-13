@@ -354,6 +354,24 @@ def test_compare_link_value_round_trips(participant, trial):
     assert url_state.parse_compare_value(value) == (participant, trial)
 
 
+@given(st.sampled_from(sorted(url_state._SHAREABLE_SOURCES.items())))
+def test_a_shared_source_token_opens_the_dataset_it_was_written_for(item):
+    """Every ``?source=`` token Share writes reads back as its dataset, as B's
+    ``cmp_source`` and, for a dataset every build ships, as A's ``source``."""
+    from scanpath_studio import app
+
+    choice, token = item
+    assert url_state._source_choice_for_param(token) == choice
+    assert url_state._source_choice_for_param(token.upper()) == choice
+    if token in {**url_state.BUILTIN_LINK_SOURCES, **url_state.AUTHORING_LINK_SOURCES}:
+        assert app._source_token_choice(token) == choice
+
+
+def test_no_two_shared_datasets_share_a_token():
+    tokens = list(url_state._SHAREABLE_SOURCES.values())
+    assert len(tokens) == len(set(tokens))
+
+
 @pytest.mark.parametrize("raw", [":t", "p:", ":", "", None, "pt", "p\\:t"])
 def test_a_compare_value_without_both_ids_reads_as_none(raw):
     """No separator, or nothing on one side of it, names no reading."""

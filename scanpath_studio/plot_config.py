@@ -22,6 +22,8 @@ from .link_names import LINK_ALIASES
 from .plots import FigureSettings, normalize_legend_layout
 from .preprocessing import DEFAULT_PREPROCESSING
 from .session_keys import (
+    COMPARE_EXTRA_FIX_RANGES,
+    COMPARE_EXTRA_SLOTS,
     DESIGN_COLOR_PARAMS,
     DESIGN_FLOAT_PARAMS,
     DESIGN_INT_PARAMS,
@@ -51,6 +53,31 @@ def _saved_window(state: Mapping, key: str, full_key: str) -> list[int] | None:
         if sticky or full is None or tuple(bounds) != tuple(full)
         else None
     )
+
+
+def _saved_extras(state: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """C and D as the selection names them, each with its own window when one
+    was chosen (`_saved_window`'s rule, against that reading's full range)."""
+    extras = (state.get("_share_selection") or {}).get("compare_extras") or ()
+    saved = []
+    for position, extra in enumerate(extras[: len(COMPARE_EXTRA_SLOTS)]):
+        entry = dict(extra)
+        slot = entry.pop("slot", None)
+        if slot not in COMPARE_EXTRA_SLOTS:
+            slot = COMPARE_EXTRA_SLOTS[position]
+        key = COMPARE_EXTRA_FIX_RANGES[slot]
+        bounds = state.get(key)
+        full = extra.get("full_fix_range")
+        window = (
+            list(map(int, bounds))
+            if state.get(f"{key}_user_set")
+            and isinstance(bounds, (list, tuple))
+            and len(bounds) == 2
+            and (full is None or tuple(bounds) != tuple(full))
+            else None
+        )
+        saved.append({**entry, "fixation_window": window})
+    return saved
 
 
 # Save only portable options. Local image paths, row-level arrays and other
@@ -207,8 +234,7 @@ def build_plot_config(
         app_version=app_version,
         gaze_points=gaze_points,
         comparison=(state.get("_share_selection") or {}).get("compare"),
-        comparison_extras=(state.get("_share_selection") or {}).get("compare_extras")
-        or (),
+        comparison_extras=_saved_extras(state),
         window=_saved_window(state, SINGLE_FIX_RANGE, "full_fix_range"),
         window_b=_saved_window(
             state, SINGLE_COMPARE_FIX_RANGE, "compare_full_fix_range"
@@ -308,6 +334,12 @@ def _view_document(
                     "screen_id": str(extra["screen_id"])
                     if extra.get("screen_id") not in (None, "")
                     else None,
+                    # Its own window, only when one was chosen.
+                    **(
+                        {"fixation_window": extra["fixation_window"]}
+                        if extra.get("fixation_window")
+                        else {}
+                    ),
                 }
                 for extra in comparison_extras
             ]

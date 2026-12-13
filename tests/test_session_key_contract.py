@@ -181,6 +181,8 @@ def test_url_bounded_state_keys_frozen():
         "global_fixation_color_range",
         "global_heatmap_range",
         "single_compare_fix_range",
+        "single_compare2_fix_range",
+        "single_compare3_fix_range",
         "single_fix_range",
         "single_playback_speed",
     }
@@ -368,8 +370,10 @@ def test_deep_link_seeds_frozen_state_keys():
         validated[f"fixclass_{category}_mode"] = "Hide"
         validated[f"fixclass_{category}_symbol"] = "x"
         # B's flag modes, the same closed vocabulary.
-        validated[f"cmp_b_fixclass_{category}_mode"] = "Hide"
-    validated["cmp_b_saccade_classes"] = "forward,regression"
+        for side in "bcd":
+            validated[f"cmp_{side}_fixclass_{category}_mode"] = "Hide"
+    for side in "bcd":
+        validated[f"cmp_{side}_saccade_classes"] = "forward,regression"
     # The print width's unit.
     validated["export_width_unit"] = "in"
     # The rest of the closed vocabularies: each control's own option.
@@ -723,6 +727,20 @@ def _restore_config_app():
                 },
                 "saccade_classes": ["forward", "regression"],
             },
+            # C's and D's styles, and their own filters.
+            *(
+                {
+                    **compare_entry,
+                    "fixation_flags": {
+                        "short": {"mode": "Hide", "threshold_ms": 90},
+                        "long": {"mode": "Highlight", "threshold_ms": 900},
+                        "oob": {"mode": "Hide"},
+                        "blink": {"mode": "Off"},
+                    },
+                    "saccade_classes": ["forward"],
+                }
+                for _ in range(2)
+            ),
         ],
         # The compare *view*, distinct from the per-scanpath styling
         # list above. Both fields are validated against the segmented controls'
@@ -741,8 +759,18 @@ def _restore_config_app():
             },
             # Scanpaths C and D, each with a screen.
             "compare_extras": [
-                {"participant_id": "p1", "trial_id": "t2", "screen_id": "1"},
-                {"participant_id": "p2", "trial_id": "t1", "screen_id": "1"},
+                {
+                    "participant_id": "p1",
+                    "trial_id": "t2",
+                    "screen_id": "1",
+                    "fixation_window": [2, 3],
+                },
+                {
+                    "participant_id": "p2",
+                    "trial_id": "t1",
+                    "screen_id": "1",
+                    "fixation_window": [1, 2],
+                },
             ],
         },
         "mode": {"animate": True, "compare": True},
@@ -835,6 +863,8 @@ def test_saved_config_restore_writes_frozen_state_keys(schema):
         | sk.PLOT_CONFIG_OTHER_STATE_KEYS
         | sk.compare_state_keys(0)
         | sk.compare_state_keys(1)
+        | sk.compare_state_keys(2)
+        | sk.compare_state_keys(3)
     )
     _assert_frozen(
         written - mapping_keys,

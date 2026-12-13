@@ -600,11 +600,78 @@ def test_c_and_d_keep_every_fixation_under_a_window(tmp_path, monkeypatch):
     assert sizes[2:] == whole[2:]
 
 
+@pytest.mark.parametrize("language", ["cli", "python"])
+def test_style_c_and_d_restyle_them_and_survive_the_recipe(
+    tmp_path, monkeypatch, capsys, language
+):
+    import shlex
+
+    import scanpath_studio as sps
+    from scanpath_studio import cli
+
+    styles = ("--style-c", "fix_color=#112233", "--style-d", "opacity=0.25")
+    built = _render_four(tmp_path, monkeypatch, *styles)
+    markers = _markers(built[-1])
+    assert str(markers[2].marker.color) == "#112233"
+    assert markers[3].marker.opacity == 0.25
+    expected = _marker_colors(built[-1])
+    _render_four(tmp_path, monkeypatch, *styles, "--print-code", language)
+    recipe = capsys.readouterr().out
+    if language == "cli":
+        assert "--style-c 'fix_color=#112233'" in recipe
+        cli.render(
+            shlex.split(recipe.replace(chr(92) + chr(10), " "), comments=True)[2:]
+        )
+    else:
+        assert "style={'fix_color': '#112233'}" in recipe
+        monkeypatch.setattr(sps, "save_figure", lambda *a, **k: None)
+        monkeypatch.chdir(tmp_path)
+        exec(compile(recipe, "recipe", "exec"), {})  # noqa: S102
+    assert _marker_colors(built[-1]) == expected
+    assert _markers(built[-1])[3].marker.opacity == 0.25
+
+
+@pytest.mark.parametrize("language", ["cli", "python"])
+def test_c_and_d_take_their_own_window_and_filters(
+    tmp_path, monkeypatch, capsys, language
+):
+    import shlex
+
+    import scanpath_studio as sps
+    from scanpath_studio import cli
+
+    whole = [
+        len(trace.x) for trace in _markers(_render_four(tmp_path, monkeypatch)[-1])
+    ]
+    own = ("--fix-index-range-c", "2:3", "--fixation-flags-d", "long=hide")
+    built = _render_four(tmp_path, monkeypatch, *own)
+    sizes = [len(trace.x) for trace in _markers(built[-1])]
+    assert sizes[:2] == whole[:2]
+    assert sizes[2] == 2
+    expected = sizes
+    _render_four(tmp_path, monkeypatch, *own, "--print-code", language)
+    recipe = capsys.readouterr().out
+    if language == "cli":
+        assert "--fix-index-range-c 2:3" in recipe
+        assert "--fixation-flags-d long=hide" in recipe
+        cli.render(
+            shlex.split(recipe.replace(chr(92) + chr(10), " "), comments=True)[2:]
+        )
+    else:
+        assert "fix_index_range=(2, 3)" in recipe
+        monkeypatch.setattr(sps, "save_figure", lambda *a, **k: None)
+        monkeypatch.chdir(tmp_path)
+        exec(compile(recipe, "recipe", "exec"), {})  # noqa: S102
+    assert [len(trace.x) for trace in _markers(built[-1])] == expected
+
+
 @pytest.mark.parametrize(
     ("argv", "message"),
     [
+        (["--fix-index-range-c", "1:2"], "needs a --compare-extra"),
         (["--compare-extra", "p:t"], "needs --compare-participant"),
         (["--compare-extra-screen", "s"], "needs --compare-extra"),
+        (["--style-c", "fix_color=#112233"], "needs a --compare-extra"),
     ],
 )
 def test_render_refuses_an_extra_without_b(tmp_path, argv, message):

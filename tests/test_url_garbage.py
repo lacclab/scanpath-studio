@@ -294,11 +294,26 @@ _COLORSCALE_PICKER = "the colour-scale picker draws on a `<key>_pick` key"
 _LEGEND_OFF = "drawn only while that legend is shown"
 
 #: Checked menus the test's runs do not draw, each with why.
+_NO_EXTRAS = "drawn only while Compare has a scanpath C or D, which this app has not"
 _MENUS_NOT_DRAWN_HERE: dict[str, str] = {
     "global_fixation_colorscale": _COLORSCALE_PICKER,
     "global_heatmap_colorscale": _COLORSCALE_PICKER,
     "cmp0_heatmap_colorscale": _COLORSCALE_PICKER,
     "cmp1_heatmap_colorscale": _COLORSCALE_PICKER,
+    "cmp2_heatmap_colorscale": _COLORSCALE_PICKER,
+    "cmp3_heatmap_colorscale": _COLORSCALE_PICKER,
+    "cmp2_saccade_style": _NO_EXTRAS,
+    "cmp3_saccade_style": _NO_EXTRAS,
+    "cmp2_saccade_classes": _NO_EXTRAS,
+    "cmp2_fixclass_short_mode": _NO_EXTRAS,
+    "cmp2_fixclass_long_mode": _NO_EXTRAS,
+    "cmp2_fixclass_blink_mode": _NO_EXTRAS,
+    "cmp2_fixclass_oob_mode": _NO_EXTRAS,
+    "cmp3_saccade_classes": _NO_EXTRAS,
+    "cmp3_fixclass_short_mode": _NO_EXTRAS,
+    "cmp3_fixclass_long_mode": _NO_EXTRAS,
+    "cmp3_fixclass_blink_mode": _NO_EXTRAS,
+    "cmp3_fixclass_oob_mode": _NO_EXTRAS,
     "global_palette": "the palette is a row of tiles (buttons), not a menu",
     "global_marker_size_scale": "its control writes the key from a callback",
     "global_critical_span_style": "drawn only while a highlight column is on",

@@ -299,6 +299,11 @@ class TestBuildShareQuery:
             "participant_id": "a",
             "trial_id": "1",
             "compare": {"participant_id": "b", "trial_id": "2"},
+            # C and D too, whose styles ride beside the readings they name.
+            "compare_extras": [
+                {"participant_id": "c", "trial_id": "3"},
+                {"participant_id": "d", "trial_id": "4"},
+            ],
         }
         expected = {k: fake_st.session_state[k] for k in styles if k.startswith("cmp")}
         query, _ = _build_share_query(DEMO_CHOICE)

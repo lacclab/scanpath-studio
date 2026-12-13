@@ -112,8 +112,11 @@ from .session_keys import (
     COMPARE_DATASET_ID_PARAM,
     COMPARE_DATASET_PARAM,
     COMPARE_EXTRA_COUNT,
+    COMPARE_EXTRA_FIX_RANGE_PARAMS,
+    COMPARE_EXTRA_FIX_RANGES,
     COMPARE_EXTRA_PARAMS,
     COMPARE_EXTRA_SLOTS,
+    COMPARE_EXTRA_STYLE_PARAMS,
     COMPARE_FIX_RANGE_PARAM,
     COMPARE_IDENTITY_STATE_KEY,
     COMPARE_LAYOUT_PARAM,
@@ -361,22 +364,35 @@ _SHAREABLE_SOURCES = {
 }
 
 
+def _extra_slot(extra: dict[str, Any], position: int) -> int:
+    """The slot (2 for C, 3 for D) whose ``cmp{slot}_*`` keys and window style
+    a `compare_extras` entry: its own ``slot``, else its place in the list."""
+    slot = extra.get("slot")
+    return int(slot) if slot in COMPARE_EXTRA_SLOTS else COMPARE_EXTRA_SLOTS[position]
+
+
 def _extra_link_params(
     extras: object, params: dict[str, str], caveats: list[str]
-) -> None:
+) -> dict[int, int]:
     """Scanpaths C and D's params (`COMPARE_EXTRA_PARAMS`), numbered in the
     order they are kept. A reading from a dataset only a built-in token can
     name travels; one from an upload or a public corpus is left out, and the
-    caveat says so."""
+    caveat says so.
+
+    Returns each kept reading's slot on the link mapped to the slot its
+    settings are under in the session: D moves up to ``compare2`` when C is
+    left out, and its ``cmp3_*`` settings go with it (`_renumber_extra_params`)."""
+    kept: dict[int, int] = {}
     if not isinstance(extras, list):
-        return
+        return kept
     slots = iter(COMPARE_EXTRA_SLOTS)
     for position, extra in enumerate(extras[: len(COMPARE_EXTRA_SLOTS)]):
-        letter = "CD"[position]
         if not isinstance(extra, dict) or any(
             extra.get(key) in (None, "") for key in ("participant_id", "trial_id")
         ):
             continue
+        own_slot = _extra_slot(extra, position)
+        letter = COMPARE_SIDE_LETTERS[own_slot]
         source = extra.get("source")
         token = _SHAREABLE_SOURCES.get(source) if source else None
         if source and not token:
@@ -385,7 +401,9 @@ def _extra_link_params(
                 "the link leaves it out."
             )
             continue
-        names = COMPARE_EXTRA_PARAMS[next(slots)]
+        link_slot = next(slots)
+        kept[link_slot] = own_slot
+        names = COMPARE_EXTRA_PARAMS[link_slot]
         params[names["trial"]] = compare_value(
             extra["participant_id"], extra["trial_id"]
         )
@@ -393,6 +411,39 @@ def _extra_link_params(
             params[names["source"]] = token
         if extra.get("screen_id") not in (None, ""):
             params[names["screen"]] = str(extra["screen_id"])
+    return kept
+
+
+def _moved_name(name: str, own_slot: int, link_slot: int) -> str:
+    """``name`` (a ``cmp_d_*`` param) as the letter ``link_slot`` spells it."""
+    own = COMPARE_SIDE_LETTERS[own_slot].lower()
+    link = COMPARE_SIDE_LETTERS[link_slot].lower()
+    return name.replace(f"cmp_{own}_", f"cmp_{link}_", 1)
+
+
+def _extra_landing_keys(kept: Mapping[int, int]) -> dict[str, str]:
+    """For each style param of a reading that moves up a letter on the link,
+    the session key it restores into on the recipient's side."""
+    return {
+        name: COMPARE_STYLE_PARAMS[_moved_name(name, own_slot, link_slot)]
+        for link_slot, own_slot in kept.items()
+        if link_slot != own_slot
+        for name in COMPARE_EXTRA_STYLE_PARAMS[own_slot]
+    }
+
+
+def _renumber_extra_params(params: dict[str, Any], kept: Mapping[int, int]) -> None:
+    """Write a reading's own settings under the letter it took on the link:
+    D's ``cmp_d_*`` and window become ``cmp_c_*`` when it moved up to C."""
+    for link_slot, own_slot in sorted(kept.items()):
+        if link_slot == own_slot:
+            continue
+        for name in COMPARE_EXTRA_STYLE_PARAMS[own_slot]:
+            if name in params:
+                params[_moved_name(name, own_slot, link_slot)] = params.pop(name)
+        window = COMPARE_EXTRA_FIX_RANGE_PARAMS[own_slot]
+        if window in params:
+            params[COMPARE_EXTRA_FIX_RANGE_PARAMS[link_slot]] = params.pop(window)
 
 
 def _seed_linked_extras(qp: Mapping[str, str]) -> None:
@@ -2061,11 +2112,12 @@ def _restore_plot_config(
                 continue
             put(f"single_compare_{field}", value)
 
-    # Per-scanpath comparison styling (cmp{idx}_*). A short or hand-edited list
-    # degrades gracefully — a missing field just keeps the seeded default.
+    # Per-scanpath comparison styling (cmp{idx}_*), A to D. A short or
+    # hand-edited list degrades gracefully — a missing field just keeps the
+    # seeded default.
     compare = config.get("compare")
     if isinstance(compare, list):
-        for idx, entry in enumerate(compare[:2]):
+        for idx, entry in enumerate(compare[:4]):
             if not isinstance(entry, dict):
                 continue
             # A blank colour or colour scale is a real value (follow the
@@ -2098,11 +2150,11 @@ def _restore_plot_config(
                 else:
                     key = f"cmp{idx}_marker_size_range"
                     put(key, clamp(key, (int(lo), int(hi))))
-            # Scanpath B's own filters ride its entry. A's are the
+            # B's, C's and D's own filters ride their entries. A's are the
             # config's ordinary `fixation_flags` / `saccade_classes`, so an
             # entry-level copy on the first scanpath is not read.
-            if idx == 1:
-                _restore_compare_b_filters(entry, put)
+            if idx >= 1:
+                _restore_compare_filters(entry, put, f"cmp{idx}")
 
     selection = section("selection")
     if selection:
@@ -2131,6 +2183,7 @@ def _restore_plot_config(
         _restore_window(
             compare, SINGLE_COMPARE_FIX_RANGE, "_compare_fix_range_trial", restore
         )
+        _restore_extra_windows(selection, restore)
 
     if has_plot_section(config) and restore.applied:
         forget_design_selection(st.session_state)
@@ -2257,6 +2310,23 @@ def _restore_compare_extras(
             put(compare_extra_key(slot, "screen_id"), str(entry["screen_id"]))
         count += 1
     put(COMPARE_EXTRA_COUNT, count)
+
+
+def _restore_extra_windows(selection: dict[str, Any], restore: _RestoreContext) -> None:
+    """C's and D's own windows, from their ``compare_extras`` entries, for
+    each slot the file put back (`_restore_compare_extras`)."""
+    saved = selection.get("compare_extras")
+    count = int(st.session_state.get(COMPARE_EXTRA_COUNT) or 0)
+    for position, (slot, entry) in enumerate(
+        zip(COMPARE_EXTRA_SLOTS, saved if isinstance(saved, list) else [], strict=False)
+    ):
+        if position < count and isinstance(entry, dict):
+            _restore_window(
+                entry,
+                COMPARE_EXTRA_FIX_RANGES[slot],
+                f"_compare{slot}_fix_range_trial",
+                restore,
+            )
 
 
 def _apply_uploaded_plot_config(
@@ -2397,6 +2467,7 @@ def _build_share_query(
 
     params: dict[str, str] = {}
     caveats: list = []
+    extra_slots: dict[int, int] = {}
 
     source = _SHAREABLE_SOURCES.get(data_choice)
     # Which public corpus this is, if any. Resolved only when
@@ -2553,7 +2624,9 @@ def _build_share_query(
         if COMPARE_PARAM in params and compare.get("screen_id") not in (None, ""):
             params[COMPARE_SCREEN_PARAM] = str(compare["screen_id"])
         if COMPARE_PARAM in params:
-            _extra_link_params(selection.get("compare_extras"), params, caveats)
+            extra_slots = _extra_link_params(
+                selection.get("compare_extras"), params, caveats
+            )
 
     params.update(settings_params(st.session_state))
     # The two compare-view params describe a comparison, so they only travel
@@ -2623,6 +2696,7 @@ def _build_share_query(
             int(v) for v in full_b
         ):
             params.pop(COMPARE_FIX_RANGE_PARAM, None)
+    _prune_extra_windows(params, extra_slots)
     # The recording setup and Compare's per-scanpath styles travel only
     # when they say something the recipient's own session would not: the
     # generic sweeps above stamp every seeded key, and a demo link that restated
@@ -2633,6 +2707,7 @@ def _build_share_query(
     if COMPARE_PARAM in params and (palette := params.get("palette")) in PALETTES:
         # The link reader seeds the palette before applying individual overrides.
         defaults.update(palette_state(palette, include_compare=True))
+    landing_keys = _extra_landing_keys(extra_slots)
     for url_key, state_key in {**SETUP_PARAMS, **COMPARE_STYLE_PARAMS}.items():
         if url_key not in params:
             continue
@@ -2642,13 +2717,19 @@ def _build_share_query(
         # file (⬇️ Download setup file) instead, which the source caveat above
         # already points at.
         orphaned = (
-            url_key in COMPARE_STYLE_PARAMS and COMPARE_PARAM not in params
-        ) or (url_key in SETUP_PARAMS and "source" not in params)
-        restated = state_key in defaults and _same_setting(
-            st.session_state.get(state_key), defaults[state_key]
+            (url_key in COMPARE_STYLE_PARAMS and COMPARE_PARAM not in params)
+            or (url_key in SETUP_PARAMS and "source" not in params)
+            or _extra_style_orphaned(url_key, extra_slots)
+        )
+        # A reading that moves up a letter is seeded with that letter's
+        # defaults on the recipient's side, so its value is tested against those.
+        default_key = landing_keys.get(url_key, state_key)
+        restated = default_key in defaults and _same_setting(
+            st.session_state.get(state_key), defaults[default_key]
         )
         if orphaned or restated:
             params.pop(url_key)
+    _renumber_extra_params(params, extra_slots)
     # The print size travels only while a width is set; without
     # one the PNG is drawn at the screen size, which needs nothing said.
     if not st.session_state.get(EXPORT_PARAMS["export_width"]):
@@ -2704,11 +2785,53 @@ def _build_share_query(
     return encode_link(params), caveats
 
 
-def _restore_compare_b_filters(entry: dict, put) -> None:
-    """Seed scanpath B's filter keys from its saved-config ``compare`` entry
-    — the same validation A's ``fixation_flags`` / ``saccade_classes``
-    get, onto B's ``cmp1_*`` keys. B saves no marker or colour (it draws with
-    A's), so only each category's mode and threshold are read."""
+def _prune_extra_windows(params: dict[str, Any], kept: Mapping[int, int]) -> None:
+    """C's and D's windows on B's terms: each travels only while the link
+    names its reading (``kept``, `_extra_link_params`), once its slider was
+    dragged, and while it cuts that reading's full range."""
+    extras = (st.session_state.get("_share_selection") or {}).get(
+        "compare_extras"
+    ) or ()
+    fulls = {
+        _extra_slot(extra, position): extra.get("full_fix_range")
+        for position, extra in enumerate(extras[: len(COMPARE_EXTRA_SLOTS)])
+        if isinstance(extra, dict)
+    }
+    for slot in COMPARE_EXTRA_SLOTS:
+        param = COMPARE_EXTRA_FIX_RANGE_PARAMS[slot]
+        key = COMPARE_EXTRA_FIX_RANGES[slot]
+        window = st.session_state.get(key)
+        full = fulls.get(slot)
+        if (
+            slot not in kept.values()
+            or not st.session_state.get(f"{key}_user_set")
+            or not isinstance(window, (list, tuple))
+            or (
+                full is not None
+                and tuple(int(v) for v in window) == tuple(int(v) for v in full)
+            )
+        ):
+            params.pop(param, None)
+
+
+def _extra_style_orphaned(url_key: str, kept: Mapping[int, int]) -> bool:
+    """Whether ``url_key`` styles scanpath C or D and the link does not name
+    that reading (``kept``, `_extra_link_params`): a style for a scanpath the
+    recipient will not draw."""
+    return any(
+        url_key in names and slot not in kept.values()
+        for slot, names in COMPARE_EXTRA_STYLE_PARAMS.items()
+    )
+
+
+def _restore_compare_filters(
+    entry: dict[str, Any], put: Callable[[str, object], None], prefix: str
+) -> None:
+    """Seed a later scanpath's filter keys from its saved-config ``compare``
+    entry — the same validation A's ``fixation_flags`` / ``saccade_classes``
+    get, onto its ``cmp1_*`` (B), ``cmp2_*`` (C) or ``cmp3_*`` (D) keys. It
+    saves no marker or colour (it draws with A's), so only each category's
+    mode and threshold are read."""
     flags = entry.get("fixation_flags")
     if isinstance(flags, dict):
         for cat in FIXATION_FLAG_CATEGORIES:
@@ -2716,16 +2839,16 @@ def _restore_compare_b_filters(entry: dict, put) -> None:
             if not isinstance(spec, dict):
                 continue
             if spec.get("mode") in FIXATION_FLAG_MODES:
-                put(f"cmp1_fixclass_{cat}_mode", spec["mode"])
+                put(f"{prefix}_fixclass_{cat}_mode", spec["mode"])
             if cat in FIXATION_DURATION_FLAGS and spec.get("threshold_ms") is not None:
                 threshold = _RestoreContext.number(spec["threshold_ms"])
                 if threshold is not None:
-                    put(f"cmp1_fixclass_{cat}_threshold_ms", int(threshold))
+                    put(f"{prefix}_fixclass_{cat}_threshold_ms", int(threshold))
     classes = entry.get("saccade_classes")
     if isinstance(classes, list):
         kept = [cls for cls in SACCADE_CLASS_ORDER if cls in classes]
         if kept or not classes:
-            put("cmp1_saccade_classes", kept or [NO_SACCADE_TYPES])
+            put(f"{prefix}_saccade_classes", kept or [NO_SACCADE_TYPES])
 
 
 def _link_defaults(data_choice: str) -> dict:

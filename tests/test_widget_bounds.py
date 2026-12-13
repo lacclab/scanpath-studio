@@ -13,6 +13,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from scanpath_studio import url_state
+from scanpath_studio.session_keys import COMPARE_EXTRA_COUNT
 from scanpath_studio.settings_kinds import BOUNDS
 from tests.conftest import APP_SCRIPT, editor_owners
 
@@ -72,6 +73,10 @@ _NOT_DRAWN_HERE: dict[str, str] = {
     "cmp0_box_line_opacity": _SHADOW,
     "cmp1_box_fill_opacity": _SHADOW,
     "cmp1_box_line_opacity": _SHADOW,
+    "cmp2_box_fill_opacity": _SHADOW,
+    "cmp2_box_line_opacity": _SHADOW,
+    "cmp3_box_fill_opacity": _SHADOW,
+    "cmp3_box_line_opacity": _SHADOW,
     "global_heatmap_sigma_px": _SHADOW,
     "export_figure_dpi": _PRINT,
     "export_figure_width": _PRINT,
@@ -90,6 +95,9 @@ def test_each_number_control_holds_the_links_range():
     for state in (
         {},
         {"single_compare_toggle": True},
+        # Scanpaths C and D, whose rows and filter tabs only a comparison
+        # with them draws.
+        {"single_compare_toggle": True, COMPARE_EXTRA_COUNT: 2},
         {
             "single_animate": True,
             "global_gaze_history": "trail",

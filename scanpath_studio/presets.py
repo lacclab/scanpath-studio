@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from . import chart_axes as charts
 from .documents import DocumentFormat, decode, envelope
 from .figure_style import (
+    MAX_COMPARE_SCANPATHS,
     SACCADE_CLASS_EDITABLE,
     SACCADE_DASH_OPTIONS,
     comparison_palette_style,
@@ -17,6 +18,8 @@ from .figure_style import (
 )
 from .session_keys import (
     COMPARE_B_FILTER_STATE_KEYS,
+    COMPARE_EXTRA_FILTER_STATE_KEYS,
+    COMPARE_EXTRA_FIX_RANGES,
     SINGLE_COMPARE_FIX_RANGE,
     SINGLE_COMPARE_LAYOUT,
     SINGLE_COMPARE_STIMULUS,
@@ -45,19 +48,23 @@ def is_global_setting(key: object) -> bool:
 FIX_WINDOWS = (
     ("single_fix_range", "single_fix_range_user_set"),
     (SINGLE_COMPARE_FIX_RANGE, f"{SINGLE_COMPARE_FIX_RANGE}_user_set"),
+    *((key, f"{key}_user_set") for key in COMPARE_EXTRA_FIX_RANGES.values()),
 )
 FIX_WINDOW_KEYS = frozenset(key for pair in FIX_WINDOWS for key in pair)
 _FIX_WINDOW_ALL_TRIALS_KEY = "single_fix_range_all_trials"
 
 #: Plot controls that are not `global_*` — the rest of what the rail, the Compare
-#: view and the replay let you set: each scanpath's own styling (`cmp{0,1}_*`),
-#: scanpath B's filters (`cmp1_fixclass_*`, `cmp1_saccade_classes`), whether
+#: view and the replay let you set: each scanpath's own styling (`cmp{0..3}_*`),
+#: B's, C's and D's filters (`cmp1_fixclass_*`, `cmp1_saccade_classes`, …), whether
 #: Compare is on and how it lays out, the fixation windows and the replay speed.
 #: Only the stimulus-image upload stays out, and that is `is_global_setting`'s.
 DESIGN_EXTRA_KEYS = (
     compare_state_keys(0)
     | compare_state_keys(1)
+    | compare_state_keys(2)
+    | compare_state_keys(3)
     | COMPARE_B_FILTER_STATE_KEYS
+    | COMPARE_EXTRA_FILTER_STATE_KEYS
     | {
         SINGLE_COMPARE_TOGGLE,
         SINGLE_COMPARE_LAYOUT,
@@ -157,7 +164,7 @@ def palette_state(name: str, *, include_compare: bool = False) -> dict[str, obje
             state[f"global_saccade_color_{cls_name}"] = color
     if include_compare:
         labels = {dash: label for label, dash in SACCADE_DASH_OPTIONS.items()}
-        for idx in (0, 1):
+        for idx in range(MAX_COMPARE_SCANPATHS):
             for key, value in comparison_palette_style(name, idx).items():
                 state[f"cmp{idx}_{key}"] = (
                     labels[value] if key == "saccade_style" else value
@@ -182,7 +189,7 @@ class Preset:
             key: value for key, value in defaults.items() if is_global_setting(key)
         }
         values.update(VIEW_SETTINGS[name])
-        for side in (0, 1):
+        for side in range(MAX_COMPARE_SCANPATHS):
             values[f"cmp{side}_marker_size_range"] = values["global_marker_size_range"]
         return cls(values, is_global_setting)
 

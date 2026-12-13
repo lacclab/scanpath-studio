@@ -3308,12 +3308,6 @@
       },
       {
         "rule": "missing-type-argument",
-        "startColumn": 17,
-        "endColumn": 21,
-        "lineCount": 1
-      },
-      {
-        "rule": "missing-type-argument",
         "startColumn": 33,
         "endColumn": 37,
         "lineCount": 1
@@ -11050,12 +11044,6 @@
         "rule": "invalid-assignment",
         "startColumn": 12,
         "endColumn": 86,
-        "lineCount": 1
-      },
-      {
-        "rule": "missing-type-argument",
-        "startColumn": 38,
-        "endColumn": 42,
         "lineCount": 1
       },
       {

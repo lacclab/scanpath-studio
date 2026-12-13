@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import streamlit as st
-from streamlit.delta_generator import DeltaGenerator
 
 from .icons import ICONS
+
+if TYPE_CHECKING:
+    from streamlit.elements.lib.mutable_expander_container import ExpanderContainer
 
 # Search the terms researchers see on the figure as well as the menu names.
 # A destination without a tab lives beside the shared view controls.
@@ -137,8 +141,11 @@ _DESTINATIONS = {
 
 def detail_section(
     label: str, *, key: str, expanded: bool = False, track: bool = False
-) -> DeltaGenerator:
-    """A native disclosure the setting finder can open along with its menu."""
+) -> ExpanderContainer:
+    """A native disclosure the setting finder can open along with its menu.
+
+    ``track`` makes its ``.open`` report whether it is expanded.
+    """
     return st.expander(
         label,
         key=key,

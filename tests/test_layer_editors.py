@@ -33,13 +33,45 @@ def _previews(app, layer):
     ]
 
 
-def test_closed_layer_menus_only_build_controls_when_opened():
+def _drawn_settings(app, layer) -> set[str]:
+    """The settings whose controls one menu draws this run."""
+    owners = editor_owners(app)
+    menu = _menu(app, layer)
+    return {
+        owners.get(w.key, w.key)
+        for w in (*menu.slider, *menu.checkbox, *menu.selectbox, *menu.color_picker)
+    }
+
+
+def _editor_keys(app, model_key: str) -> set[str]:
+    return {key for key, owner in editor_owners(app).items() if owner == model_key}
+
+
+def test_full_mode_draws_a_closed_menus_first_rows_so_it_opens_complete():
+    """A menu opens with its first rows drawn, not filled in a rerun later.
+
+    Its collapsed detail sections fill with the rerun opening it starts, so a
+    closed menu leaves them out. Opening and closing must not re-key a
+    widget, or an edit made just after opening would land on one the next run
+    replaces.
+    """
     app = _app()
     for layer in ("fix", "sac", "stim", "heatmap", "rawgaze", "boxes"):
         menu = _menu(app, layer)
-        assert not any((menu.slider, menu.checkbox, menu.selectbox, menu.color_picker))
-    app.session_state["plot_menu_stim"] = True
+        assert any((menu.slider, menu.checkbox, menu.selectbox, menu.color_picker))
+    closed = _drawn_settings(app, "fix")
+    assert "global_marker_size_range" in closed
+    assert "global_fixation_symbol" not in closed  # Marker appearance
+
+    app.session_state["plot_menu_fix"] = True
     app.run()
+    assert {"global_fixation_symbol", "global_show_fixation_colorbar"} <= (
+        _drawn_settings(app, "fix")
+    )
+    size_keys = _editor_keys(app, "global_marker_size_range")
+    app.session_state["plot_menu_fix"] = False
+    app.run()
+    assert _editor_keys(app, "global_marker_size_range") == size_keys
 
     def highlight_key():
         return next(
@@ -48,20 +80,52 @@ def test_closed_layer_menus_only_build_controls_when_opened():
             if w.key.startswith("_highlight_span_on__w")
         )
 
+    app.session_state["plot_menu_stim"] = True
+    app.run()
     original = highlight_key()
     app.session_state["plot_menu_stim"] = False
     app.run()
-    assert not _menu(app, "stim").checkbox
+    assert not any(
+        w.key.startswith("_highlight_span_on__w") for w in _menu(app, "stim").checkbox
+    )
     app.session_state["plot_menu_stim"] = True
     app.run()
     assert highlight_key() == original
     assert not app.exception
 
 
+def test_a_detail_section_left_expanded_is_drawn_while_its_menu_is_closed():
+    """Reopening the menu shows the section still expanded, rows in place."""
+    app = _app()
+    app.session_state["plot_detail_fix_marker"] = True
+    app.run()
+    assert "global_fixation_symbol" in _drawn_settings(app, "fix")
+    assert "global_show_fixation_colorbar" not in _drawn_settings(app, "fix")
+    assert not app.exception
+
+
+def test_essentials_builds_a_layer_menu_only_while_it_is_open():
+    """Essentials hides the editor, so its closed menus cost nothing to draw."""
+    app = AppTest.from_file(APP_SCRIPT, default_timeout=60)
+    app.query_params.update({"ui": "essentials", "source": "synthetic"})
+    app.run()
+    for layer in ("fix", "sac", "stim", "heatmap", "rawgaze", "boxes"):
+        menu = _menu(app, layer)
+        assert not any((menu.slider, menu.checkbox, menu.selectbox, menu.color_picker))
+    app.session_state["plot_menu_stim"] = True
+    app.run()
+    assert _menu(app, "stim").checkbox
+    assert not app.exception
+
+
 def test_uploaded_stimulus_survives_closing_the_menu_until_removed():
+    """Essentials draws a closed menu's rows only while it holds a file."""
     from base64 import b64decode
 
-    app = _app(menus=("stim",))
+    app = AppTest.from_file(APP_SCRIPT, default_timeout=60)
+    app.query_params.update({"ui": "essentials", "source": "synthetic"})
+    app.session_state["plot_menu_stim"] = True
+    app.run()
     key = "global_stimulus_image_upload"
     image = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jFOQAAAAASUVORK5CYII="
     app.file_uploader(key=key).upload("page.png", b64decode(image), "image/png").run()

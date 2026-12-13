@@ -191,7 +191,13 @@ from .session_keys import (
     compare_extra_key,
 )
 from .session_keys import DESIGN_PRESETS as _DESIGN_PRESETS_WIRE_KEY
-from .ui_mode import advanced_only, render_more_popover, simple_only
+from .ui_mode import (
+    ADVANCED,
+    advanced_only,
+    current_mode,
+    render_more_popover,
+    simple_only,
+)
 from .view_request import LINK_ALIASES
 from .viz_history import Design, PlotHistory
 from .widget_model import (
@@ -204,6 +210,7 @@ from .widget_model import (
 
 if TYPE_CHECKING:
     from streamlit.delta_generator import DeltaGenerator
+    from streamlit.elements.lib.mutable_expander_container import ExpanderContainer
     from streamlit.elements.lib.mutable_popover_container import PopoverContainer
 
 NONE_OPTION = "(none)"
@@ -6708,7 +6715,11 @@ def _greyed_help(*reasons: tuple[bool, str]) -> str | None:
 
 
 def _plot_menu(host, label: str, *, icon: str, slug: str, lazy: bool = False):
-    """A named settings button. Its stable key also tracks edits after Undo."""
+    """A named settings button. Its stable key also tracks edits after Undo.
+
+    A ``lazy`` menu tracks whether it is open, for `_menu_drawn` and
+    `_details_drawn`.
+    """
     return host.popover(
         label,
         icon=icon,
@@ -6717,6 +6728,29 @@ def _plot_menu(host, label: str, *, icon: str, slug: str, lazy: bool = False):
         width="stretch",
         on_change="rerun" if lazy else plot_popover_on_change(),
     )
+
+
+def _menu_drawn(menu: PopoverContainer) -> bool:
+    """Whether a lazy menu draws its first rows this run.
+
+    Full mode draws them open or closed, so a menu opens with those rows in
+    place rather than filling in when the rerun its click starts comes back.
+    Its heaviest collapsed detail sections are gated by `_details_drawn`
+    instead: they hold most of its widgets, and they arrive with that rerun,
+    before one can be expanded. Essentials hides the editor, so a menu there
+    draws only while open.
+    """
+    return bool(menu.open) or current_mode() == ADVANCED
+
+
+def _details_drawn(menu: PopoverContainer, section: ExpanderContainer) -> bool:
+    """Whether a menu's collapsed detail section draws its rows this run.
+
+    While the menu is open, or while the section is expanded: a section left
+    expanded is still expanded when the menu opens again, so its rows must
+    already be there. ``section`` comes from ``detail_section(track=True)``.
+    """
+    return bool(menu.open or section.open)
 
 
 def _layer_row(
@@ -6966,13 +7000,13 @@ def _draw_grid_popover(
 ) -> None:
     """The Grid popover: gridlines, their spacing and labels."""
     # Keep the native disclosures mounted between visits so they remember
-    # expansion locally. Only open menus need their field widgets.
+    # expansion locally.
     with grid, _popover_rows("grid"):
         primary = st.container()
         grid_details = detail_section(
             "Grid spacing and labels", key="plot_detail_grid_spacing"
         )
-        if grid.open:
+        if _menu_drawn(grid):
             with primary:
                 editor = ModelMenu("plot_menu_grid")
                 if chart_axes:
@@ -7027,8 +7061,8 @@ def _draw_hover_popover(
     word_off: bool,
 ) -> None:
     """The Hover fields popover: which fields a fixation's and a word's hover
-    show, drawn only while it is open."""
-    if hover.open:
+    show, drawn when `_menu_drawn` says so."""
+    if _menu_drawn(hover):
         with hover, _popover_rows("hover"):
             editor = ModelMenu("plot_menu_hover")
             _hover_fields_picker(
@@ -7068,20 +7102,20 @@ def _draw_legends_popover(
     legends_drawn: Callable[[], list[str]],
 ) -> None:
     """The Legends popover. It offers each legend while the figure can draw
-    it (``legends_drawn``, asked only while the popover is open), including
+    it (``legends_drawn``, asked only when `_menu_drawn` says so), including
     when that legend's own visibility switch is off."""
     with legends, _popover_rows("legends"):
         primary = st.container()
-        drawn = legends_drawn() if legends.open else []
+        drawn = legends_drawn() if _menu_drawn(legends) else []
         layout = (
             detail_section(
                 "Legend position and style",
                 key="plot_detail_legend_layout",
             )
-            if drawn or not legends.open
+            if drawn or not _menu_drawn(legends)
             else None
         )
-        if legends.open:
+        if _menu_drawn(legends):
             with primary:
                 editor = ModelMenu("plot_menu_legends")
                 if drawn:
@@ -7182,7 +7216,7 @@ def _draw_labels_popover(
             "Illustration label",
             key="plot_detail_illustration_label",
         )
-        if labels.open:
+        if _menu_drawn(labels):
             with primary:
                 editor = ModelMenu("plot_menu_labels")
                 # The *selected* trial's frames, not the corpus the rail was
@@ -7672,17 +7706,19 @@ def render_plot_controls(
         _popover_rows("fix") as form,
     ):
         primary = st.container()
-        fix_marker = detail_section("Marker appearance", key="plot_detail_fix_marker")
+        fix_marker = detail_section(
+            "Marker appearance", key="plot_detail_fix_marker", track=True
+        )
         fix_duration = detail_section(
-            "Size by duration", key="plot_detail_fix_duration"
+            "Size by duration", key="plot_detail_fix_duration", track=True
         )
         fix_colors = detail_section(
-            "Color range and color bar", key="plot_detail_fix_colors"
+            "Color range and color bar", key="plot_detail_fix_colors", track=True
         )
         fix_position = detail_section(
-            "Position on the text", key="plot_detail_fix_position"
+            "Position on the text", key="plot_detail_fix_position", track=True
         )
-        if fix_grp.open:
+        if _menu_drawn(fix_grp):
             with primary:
                 # The metric that maps to fixation HUE — applies on every render path.
                 # In Compare and the co-animation (Animate + Compare) the chosen values
@@ -7876,183 +7912,189 @@ def render_plot_controls(
                     label_visibility="collapsed",
                 )
 
-            with fix_marker:
-                # Shape survives greyscale printing where hue doesn't, and it is a
-                # true global — the one marker property Compare does NOT override
-                # per scanpath.
-                shape_text = "Marker shape. Applies to every figure, and to both scanpaths in Compare."
-                shape_dis, shape_help = form.grey(False, shape_text)
-                edit_model(
-                    form.sub("Shape", shape_text).selectbox,
-                    "Marker shape",
-                    options=list(FIXATION_SYMBOLS),
-                    format_func=lambda s: FIXATION_SYMBOLS[s],
-                    key="global_fixation_symbol",
-                    disabled=shape_dis,
-                    help=shape_help,
-                    label_visibility="collapsed",
-                )
-                # The outline round each filled marker — one for every figure, both
-                # scanpaths of a comparison included. A hollow marker's ring is its
-                # colour.
-                if mode.compares:
-                    # Cross-dataset colouring falls back to uniform if the field
-                    # is absent or has different types in the two readings.
-                    shared_fill = color_by not in (
-                        None,
-                        UNIFORM_COLOR_FIELD,
-                        "line",
-                    ) and (
-                        color_by in primary_fix
-                        and b_fix is not None
-                        and color_by in b_fix
-                        and pd.api.types.is_numeric_dtype(primary_fix[color_by])
-                        == pd.api.types.is_numeric_dtype(b_fix[color_by])
+            if _details_drawn(fix_grp, fix_marker):
+                with fix_marker:
+                    # Shape survives greyscale printing where hue doesn't, and it is a
+                    # true global — the one marker property Compare does NOT override
+                    # per scanpath.
+                    shape_text = "Marker shape. Applies to every figure, and to both scanpaths in Compare."
+                    shape_dis, shape_help = form.grey(False, shape_text)
+                    edit_model(
+                        form.sub("Shape", shape_text).selectbox,
+                        "Marker shape",
+                        options=list(FIXATION_SYMBOLS),
+                        format_func=lambda s: FIXATION_SYMBOLS[s],
+                        key="global_fixation_symbol",
+                        disabled=shape_dis,
+                        help=shape_help,
+                        label_visibility="collapsed",
                     )
-                    fixed_outline = all(
-                        not drawable
-                        or shared_fill
-                        or (color_by == "line" and boxes)
-                        or st.session_state.get(f"cmp{idx}_hollow")
-                        for idx, (drawable, boxes) in enumerate(
-                            (
-                                (primary_markers, primary_words),
-                                (secondary_markers, b_has_words),
+                    # The outline round each filled marker — one for every figure, both
+                    # scanpaths of a comparison included. A hollow marker's ring is its
+                    # colour.
+                    if mode.compares:
+                        # Cross-dataset colouring falls back to uniform if the field
+                        # is absent or has different types in the two readings.
+                        shared_fill = color_by not in (
+                            None,
+                            UNIFORM_COLOR_FIELD,
+                            "line",
+                        ) and (
+                            color_by in primary_fix
+                            and b_fix is not None
+                            and color_by in b_fix
+                            and pd.api.types.is_numeric_dtype(primary_fix[color_by])
+                            == pd.api.types.is_numeric_dtype(b_fix[color_by])
+                        )
+                        fixed_outline = all(
+                            not drawable
+                            or shared_fill
+                            or (color_by == "line" and boxes)
+                            or st.session_state.get(f"cmp{idx}_hollow")
+                            for idx, (drawable, boxes) in enumerate(
+                                (
+                                    (primary_markers, primary_words),
+                                    (secondary_markers, b_has_words),
+                                )
                             )
                         )
-                    )
-                else:
-                    fixed_outline = bool(
-                        st.session_state.get("global_hollow_fixations")
-                    )
-                _render_marker_outline_row(
-                    mode.compares, identity_outline=fixed_outline
-                )
-                position_text = (
-                    "Put each index number above its fixation, inside it, or below it."
-                )
-                _dis, _tip = form.grey(not show_order, position_text)
-                edit_model(
-                    form.row("Number position", position_text)[0].segmented_control,
-                    "Index label position",
-                    options=choice("order_label_position").values,
-                    format_func=str.capitalize,
-                    key=GLOBAL_ORDER_LABEL_POSITION,
-                    disabled=_dis,
-                    help=_tip,
-                    label_visibility="collapsed",
-                )
-            with fix_duration:
-                _render_duration_scale_rows()
-            with fix_colors:
-                if numeric_color:
-                    values = trial_fixations[color_by]
-                    finite = values[np.isfinite(values)]
-                    if finite.empty:
-                        st.caption("No finite values for the fixation color range.")
                     else:
-                        cmin, cmax = float(finite.min()), float(finite.max())
-                        explicit = _explicit_pair(
-                            st.session_state.get("global_fixation_color_range")
+                        fixed_outline = bool(
+                            st.session_state.get("global_hollow_fixations")
                         )
-                        fractional = any(v % 1 for v in (cmin, cmax, *(explicit or ())))
-                        range_help = "The values at the two ends of the color scale."
-                        _render_color_range(
-                            form.sub("Range", range_help),
-                            "Fixation color range",
-                            "global_fixation_color_range",
-                            cmin,
-                            cmax if cmax > cmin else cmin + 1.0,
-                            step=0.01 if fractional else 1.0,
-                            slider_format="%.3g" if fractional else "%d",
-                            number_format="%.6g" if fractional else "%d",
-                            disabled=metric_disabled,
-                            reason=metric_reason,
-                            help=range_help,
+                    _render_marker_outline_row(
+                        mode.compares, identity_outline=fixed_outline
+                    )
+                    position_text = "Put each index number above its fixation, inside it, or below it."
+                    _dis, _tip = form.grey(not show_order, position_text)
+                    edit_model(
+                        form.row("Number position", position_text)[0].segmented_control,
+                        "Index label position",
+                        options=choice("order_label_position").values,
+                        format_func=str.capitalize,
+                        key=GLOBAL_ORDER_LABEL_POSITION,
+                        disabled=_dis,
+                        help=_tip,
+                        label_visibility="collapsed",
+                    )
+            if _details_drawn(fix_grp, fix_duration):
+                with fix_duration:
+                    _render_duration_scale_rows()
+            if _details_drawn(fix_grp, fix_colors):
+                with fix_colors:
+                    if numeric_color:
+                        values = trial_fixations[color_by]
+                        finite = values[np.isfinite(values)]
+                        if finite.empty:
+                            st.caption("No finite values for the fixation color range.")
+                        else:
+                            cmin, cmax = float(finite.min()), float(finite.max())
+                            explicit = _explicit_pair(
+                                st.session_state.get("global_fixation_color_range")
+                            )
+                            fractional = any(
+                                v % 1 for v in (cmin, cmax, *(explicit or ()))
+                            )
+                            range_help = (
+                                "The values at the two ends of the color scale."
+                            )
+                            _render_color_range(
+                                form.sub("Range", range_help),
+                                "Fixation color range",
+                                "global_fixation_color_range",
+                                cmin,
+                                cmax if cmax > cmin else cmin + 1.0,
+                                step=0.01 if fractional else 1.0,
+                                slider_format="%.3g" if fractional else "%d",
+                                number_format="%.6g" if fractional else "%d",
+                                disabled=metric_disabled,
+                                reason=metric_reason,
+                                help=range_help,
+                            )
+                    if color_by == UNIFORM_COLOR_FIELD:
+                        bar_idle = f"{ICONS['warning']} No color bar: the markers are one color."
+                    elif not numeric_color:
+                        bar_idle = (
+                            f"{ICONS['warning']} No color bar for **Text line** or a categorical "
+                            f"color. Its legend is in {ICONS['figure']} **Figure** "
+                            f"→ **Legends** → **{LEGEND_KIND_LABELS['colors']}**."
                         )
-                if color_by == UNIFORM_COLOR_FIELD:
-                    bar_idle = (
-                        f"{ICONS['warning']} No color bar: the markers are one color."
+                    else:
+                        bar_idle = ""
+                    _render_colorbar_rows(
+                        "fixation",
+                        disabled=metric_disabled or bool(bar_idle),
+                        reason=metric_reason or bar_idle,
                     )
-                elif not numeric_color:
-                    bar_idle = (
-                        f"{ICONS['warning']} No color bar for **Text line** or a categorical "
-                        f"color. Its legend is in {ICONS['figure']} **Figure** "
-                        f"→ **Legends** → **{LEGEND_KIND_LABELS['colors']}**."
-                    )
-                else:
-                    bar_idle = ""
-                _render_colorbar_rows(
-                    "fixation",
-                    disabled=metric_disabled or bool(bar_idle),
-                    reason=metric_reason or bar_idle,
-                )
-            with fix_position:
-                static_disabled, static_reason = _mode_gate(mode, **_static_only)
-                snap_disabled = static_disabled or chart_axes or not primary_words
-                snap_reason = screen_help if chart_axes else static_reason
-                snapped, _ = form.check(
-                    "Snap",
-                    _gated_help(
-                        "Move each fixation up or down onto its text line, keeping its "
-                        "x. It goes to its word's line, or else the nearest line.",
-                        snap_reason,
-                    ),
-                    label="To line",
-                    split=(0.4, 0.6),
-                    key="global_fixation_snap_to_line",
-                    editor=ModelMenu(),
-                    disabled=snap_disabled,
-                )
-                position_help = _gated_help(
-                    "Where on its line a snapped fixation sits, in line heights: 0 is "
-                    "the middle, −0.5 the top edge, 0.5 the bottom edge.",
-                    snap_reason,
-                )
-                _numeric_slider(
-                    form.sub("Position", position_help),
-                    "Snap position",
-                    key="global_fixation_snap_position",
-                    min_value=SNAP_POSITION_BOUNDS[0],
-                    max_value=SNAP_POSITION_BOUNDS[1],
-                    step=0.05,
-                    slider_format="%.2f",
-                    disabled=snap_disabled or not snapped,
-                    help=position_help,
-                )
-                # Not fully integrated, so hidden unless SCANPATH_EXPERIMENTAL
-                # is set. The keys keep their defaults ("Off"), so nothing downstream
-                # needs a second gate to render correctly.
-                if drift_correction_enabled():
-                    align_algo = form.field(
-                        "selectbox",
-                        "Drift correction",
-                        options=ALIGN_OPTIONS,
-                        format_func=align_method_label,
-                        key="global_drift_correction",
+            if _details_drawn(fix_grp, fix_position):
+                with fix_position:
+                    static_disabled, static_reason = _mode_gate(mode, **_static_only)
+                    snap_disabled = static_disabled or chart_axes or not primary_words
+                    snap_reason = screen_help if chart_axes else static_reason
+                    snapped, _ = form.check(
+                        "Snap",
+                        _gated_help(
+                            "Move each fixation up or down onto its text line, keeping its "
+                            "x. It goes to its word's line, or else the nearest line.",
+                            snap_reason,
+                        ),
+                        label="To line",
+                        split=(0.4, 0.6),
+                        key="global_fixation_snap_to_line",
                         editor=ModelMenu(),
-                        help="Move each fixation vertically onto the text line an "
-                        "algorithm assigns it to (Carr et al., 2021). Off keeps the "
-                        "recorded positions. Compare the algorithms in "
-                        f"{ICONS['line_assignment']} Line assignment.",
+                        disabled=snap_disabled,
                     )
-                    if align_algo != "Off":
-                        form.field(
-                            "checkbox",
-                            "Show drift connectors",
-                            key="global_drift_connectors",
+                    position_help = _gated_help(
+                        "Where on its line a snapped fixation sits, in line heights: 0 is "
+                        "the middle, −0.5 the top edge, 0.5 the bottom edge.",
+                        snap_reason,
+                    )
+                    _numeric_slider(
+                        form.sub("Position", position_help),
+                        "Snap position",
+                        key="global_fixation_snap_position",
+                        min_value=SNAP_POSITION_BOUNDS[0],
+                        max_value=SNAP_POSITION_BOUNDS[1],
+                        step=0.05,
+                        slider_format="%.2f",
+                        disabled=snap_disabled or not snapped,
+                        help=position_help,
+                    )
+                    # Not fully integrated, so hidden unless SCANPATH_EXPERIMENTAL
+                    # is set. The keys keep their defaults ("Off"), so nothing downstream
+                    # needs a second gate to render correctly.
+                    if drift_correction_enabled():
+                        align_algo = form.field(
+                            "selectbox",
+                            "Drift correction",
+                            options=ALIGN_OPTIONS,
+                            format_func=align_method_label,
+                            key="global_drift_correction",
                             editor=ModelMenu(),
-                            disabled=static_disabled
-                            or chart_axes
-                            or not primary_words
-                            or st.session_state.get("global_drift_correction", "Off")
-                            == "Off",
-                            help=_gated_help(
-                                "A faint line from each fixation's recorded position to "
-                                "its corrected one.",
-                                static_reason,
-                            ),
+                            help="Move each fixation vertically onto the text line an "
+                            "algorithm assigns it to (Carr et al., 2021). Off keeps the "
+                            "recorded positions. Compare the algorithms in "
+                            f"{ICONS['line_assignment']} Line assignment.",
                         )
+                        if align_algo != "Off":
+                            form.field(
+                                "checkbox",
+                                "Show drift connectors",
+                                key="global_drift_connectors",
+                                editor=ModelMenu(),
+                                disabled=static_disabled
+                                or chart_axes
+                                or not primary_words
+                                or st.session_state.get(
+                                    "global_drift_correction", "Off"
+                                )
+                                == "Off",
+                                help=_gated_help(
+                                    "A faint line from each fixation's recorded position to "
+                                    "its corrected one.",
+                                    static_reason,
+                                ),
+                            )
 
     with (
         _rail_subsection(
@@ -8103,9 +8145,9 @@ def render_plot_controls(
     ):
         primary = st.container()
         sac_line = detail_section(
-            "Line and arrow appearance", key="plot_detail_sac_line"
+            "Line and arrow appearance", key="plot_detail_sac_line", track=True
         )
-        if sac_grp.open:
+        if _menu_drawn(sac_grp):
             with primary:
                 # Uniform colour, the two-way forward-vs-regression
                 # split, or the full reading-class breakdown. Reading-class colouring
@@ -8248,82 +8290,86 @@ def render_plot_controls(
                     disabled=sequence,
                 )
 
-            with sac_line:
-                if not mode.compares:
-                    if (
-                        st.session_state.get("global_saccade_style")
-                        not in SACCADE_DASH_OPTIONS
-                    ):
-                        st.session_state["global_saccade_style"] = "Solid"
-                    style_text = _gated_help(
-                        "Stroke style for the line connecting fixations.", _reason
+            if _details_drawn(sac_grp, sac_line):
+                with sac_line:
+                    if not mode.compares:
+                        if (
+                            st.session_state.get("global_saccade_style")
+                            not in SACCADE_DASH_OPTIONS
+                        ):
+                            st.session_state["global_saccade_style"] = "Solid"
+                        style_text = _gated_help(
+                            "Stroke style for the line connecting fixations.", _reason
+                        )
+                        style_disabled, style_help = form.grey(_dis, style_text)
+                        edit_model(
+                            form.sub("Style", style_text).selectbox,
+                            "Saccade line style",
+                            options=list(SACCADE_DASH_OPTIONS.keys()),
+                            format_func=_SACCADE_DASH_LABELS.__getitem__,
+                            key="global_saccade_style",
+                            disabled=style_disabled,
+                            help=style_help,
+                            label_visibility="collapsed",
+                        )
+                    # One opacity for the lines and their arrows, on every figure —
+                    # in Compare and the co-animation both scanpaths share it, as they
+                    # share Shape below (their own colour, style and width tell them apart).
+                    opacity_text = (
+                        "Opacity of the saccade lines and direction arrows; lower it to bring "
+                        "the fixations forward."
+                        + (" Shared by both scanpaths." if mode.compares else "")
                     )
-                    style_disabled, style_help = form.grey(_dis, style_text)
+                    _numeric_slider(
+                        form.sub("Opacity", opacity_text),
+                        "Saccade opacity",
+                        key=GLOBAL_SACCADE_OPACITY,
+                        min_value=field_bounds("saccade_opacity")[0],
+                        max_value=field_bounds("saccade_opacity")[1],
+                        step=0.05,
+                        slider_format="%.2f",
+                        help=opacity_text,
+                    )
+                    # "Linear reading" schematic — arched saccades. Its paired
+                    # control, Snap to line, is under Fixations because it moves
+                    # fixations. Arcs are a `make_scanpath_figure` feature.
+                    shape_text = _gated_help(
+                        "Straight lines, or upward **arcs** over the text. Arcs pair "
+                        f"well with {ICONS['fixations']} Fixations → **Position on the text** → **Snap** → "
+                        "**To line**.",
+                        class_reason,
+                    )
+                    shape_disabled, shape_help = form.grey(class_disabled, shape_text)
                     edit_model(
-                        form.sub("Style", style_text).selectbox,
-                        "Saccade line style",
-                        options=list(SACCADE_DASH_OPTIONS.keys()),
-                        format_func=_SACCADE_DASH_LABELS.__getitem__,
-                        key="global_saccade_style",
-                        disabled=style_disabled,
-                        help=style_help,
+                        form.sub("Shape", shape_text).segmented_control,
+                        "Line shape",
+                        options=choice("saccade_render_mode").values,
+                        format_func={
+                            "Straight": "─ Straight",
+                            "Arc": "⌒ Arc",
+                        }.__getitem__,
+                        key="global_saccade_render_mode",
+                        disabled=shape_disabled,
+                        help=shape_help,
                         label_visibility="collapsed",
                     )
-                # One opacity for the lines and their arrows, on every figure —
-                # in Compare and the co-animation both scanpaths share it, as they
-                # share Shape below (their own colour, style and width tell them apart).
-                opacity_text = (
-                    "Opacity of the saccade lines and direction arrows; lower it to bring "
-                    "the fixations forward."
-                    + (" Shared by both scanpaths." if mode.compares else "")
-                )
-                _numeric_slider(
-                    form.sub("Opacity", opacity_text),
-                    "Saccade opacity",
-                    key=GLOBAL_SACCADE_OPACITY,
-                    min_value=field_bounds("saccade_opacity")[0],
-                    max_value=field_bounds("saccade_opacity")[1],
-                    step=0.05,
-                    slider_format="%.2f",
-                    help=opacity_text,
-                )
-                # "Linear reading" schematic — arched saccades. Its paired
-                # control, Snap to line, is under Fixations because it moves
-                # fixations. Arcs are a `make_scanpath_figure` feature.
-                shape_text = _gated_help(
-                    "Straight lines, or upward **arcs** over the text. Arcs pair "
-                    f"well with {ICONS['fixations']} Fixations → **Position on the text** → **Snap** → "
-                    "**To line**.",
-                    class_reason,
-                )
-                shape_disabled, shape_help = form.grey(class_disabled, shape_text)
-                edit_model(
-                    form.sub("Shape", shape_text).segmented_control,
-                    "Line shape",
-                    options=choice("saccade_render_mode").values,
-                    format_func={"Straight": "─ Straight", "Arc": "⌒ Arc"}.__getitem__,
-                    key="global_saccade_render_mode",
-                    disabled=shape_disabled,
-                    help=shape_help,
-                    label_visibility="collapsed",
-                )
-                # The arrowheads' size.
-                arrow_help = (
-                    "The arrowheads' size, in px. Default 12."
-                    if arrows_on
-                    else f"{ICONS['warning']} Used only with **Direction arrows** on."
-                )
-                _numeric_slider(
-                    form.sub("Arrow size", arrow_help),
-                    "Arrowhead size",
-                    key="global_saccade_arrow_size",
-                    min_value=SACCADE_ARROW_SIZE_BOUNDS[0],
-                    max_value=SACCADE_ARROW_SIZE_BOUNDS[1],
-                    step=1.0,
-                    slider_format="%.0f",
-                    disabled=sequence or not arrows_on,
-                    help=arrow_help,
-                )
+                    # The arrowheads' size.
+                    arrow_help = (
+                        "The arrowheads' size, in px. Default 12."
+                        if arrows_on
+                        else f"{ICONS['warning']} Used only with **Direction arrows** on."
+                    )
+                    _numeric_slider(
+                        form.sub("Arrow size", arrow_help),
+                        "Arrowhead size",
+                        key="global_saccade_arrow_size",
+                        min_value=SACCADE_ARROW_SIZE_BOUNDS[0],
+                        max_value=SACCADE_ARROW_SIZE_BOUNDS[1],
+                        step=1.0,
+                        slider_format="%.0f",
+                        disabled=sequence or not arrows_on,
+                        help=arrow_help,
+                    )
 
     # The saccade *filter* block, the counterpart to the fixation one above —
     # which reading classes are drawn at all, as opposed to what colour they are
@@ -8378,12 +8424,14 @@ def render_plot_controls(
         _popover_rows("stim") as form,
     ):
         primary = st.container()
-        stim_text = detail_section("Text appearance", key="plot_detail_stim_text")
+        stim_text = detail_section(
+            "Text appearance", key="plot_detail_stim_text", track=True
+        )
         stim_highlight = detail_section(
-            "Word highlights", key="plot_detail_stim_highlight"
+            "Word highlights", key="plot_detail_stim_highlight", track=True
         )
         stim_image = detail_section("Stimulus image", key="plot_detail_stim_image")
-        if stim_grp.open:
+        if _menu_drawn(stim_grp):
             with primary:
                 show_labels, text_rest = form.check(
                     "Text",
@@ -8404,124 +8452,128 @@ def render_plot_controls(
                     ),
                 )
 
-            with stim_text:
-                stim_text_slot = st.container(key="rail_rows_stim_text")
-            with stim_highlight:
-                # "Highlight a span": the canonical value lives in
-                # `global_critical_span_style` (the chosen style or "None"),
-                # which is what deep links / Share / restore carry. The on/off and
-                # the style are shadows of it (`shadow_widget_key`): Undo, a design
-                # or a settings file changes it without them, and under fixed keys
-                # a closed menu would send back the switch and style it last
-                # showed, and their callbacks would write that old style back.
-                canonical = st.session_state.get("global_critical_span_style", "None")
-                if canonical in _SPAN_STYLES:
-                    st.session_state[_SPAN_STYLE_SHOWN_KEY] = canonical
-                span_style = st.session_state.get(
-                    _SPAN_STYLE_SHOWN_KEY, _SPAN_STYLES[0]
-                )
-                on_key = shadow_widget_key(
-                    "highlight_span_on", canonical != "None", seed=False
-                )
-                mode_key = shadow_widget_key(
-                    "highlight_span_mode", span_style, seed=False
-                )
-
-                def _on_span_toggle():
-                    if on_key not in st.session_state:
-                        return  # the menu was not drawn: no change to apply
-                    st.session_state["global_critical_span_style"] = (
-                        span_style if st.session_state[on_key] else "None"
+            if _details_drawn(stim_grp, stim_text):
+                with stim_text:
+                    stim_text_slot = st.container(key="rail_rows_stim_text")
+            if _details_drawn(stim_grp, stim_highlight):
+                with stim_highlight:
+                    # "Highlight a span": the canonical value lives in
+                    # `global_critical_span_style` (the chosen style or "None"),
+                    # which is what deep links / Share / restore carry. The on/off and
+                    # the style are shadows of it (`shadow_widget_key`): Undo, a design
+                    # or a settings file changes it without them, and under fixed keys
+                    # a closed menu would send back the switch and style it last
+                    # showed, and their callbacks would write that old style back.
+                    canonical = st.session_state.get(
+                        "global_critical_span_style", "None"
+                    )
+                    if canonical in _SPAN_STYLES:
+                        st.session_state[_SPAN_STYLE_SHOWN_KEY] = canonical
+                    span_style = st.session_state.get(
+                        _SPAN_STYLE_SHOWN_KEY, _SPAN_STYLES[0]
+                    )
+                    on_key = shadow_widget_key(
+                        "highlight_span_on", canonical != "None", seed=False
+                    )
+                    mode_key = shadow_widget_key(
+                        "highlight_span_mode", span_style, seed=False
                     )
 
-                def _on_span_mode():
-                    if mode_key not in st.session_state:
-                        return
-                    chosen = st.session_state[mode_key]
-                    st.session_state[_SPAN_STYLE_SHOWN_KEY] = chosen
-                    st.session_state["global_critical_span_style"] = chosen
+                    def _on_span_toggle():
+                        if on_key not in st.session_state:
+                            return  # the menu was not drawn: no change to apply
+                        st.session_state["global_critical_span_style"] = (
+                            span_style if st.session_state[on_key] else "None"
+                        )
 
-                span_on, span_rest = form.check(
-                    "Highlight words",
-                    "Mark the words where the chosen true/false column is true "
-                    "(e.g. a target span).",
-                    key=on_key,
-                    value=canonical != "None",
-                    disabled=not has_words or not highlight_options,
-                    on_change=_on_span_toggle,
-                )
-                span_off_disabled, _ = form.grey(
-                    not span_on or not has_words or not highlight_options, None
-                )
-                if highlight_options:
-                    highlight_labels = cn.active(
-                        st.session_state, "words"
-                    ).option_labels(highlight_options)
-                    # Nothing is seeded outside the demo, and an unseeded
-                    # selectbox would otherwise pick its first option itself.
-                    unseeded: dict[str, Any] = (
-                        {}
-                        if "global_highlight_column" in st.session_state
-                        else {"index": None}
+                    def _on_span_mode():
+                        if mode_key not in st.session_state:
+                            return
+                        chosen = st.session_state[mode_key]
+                        st.session_state[_SPAN_STYLE_SHOWN_KEY] = chosen
+                        st.session_state["global_critical_span_style"] = chosen
+
+                    span_on, span_rest = form.check(
+                        "Highlight words",
+                        "Mark the words where the chosen true/false column is true "
+                        "(e.g. a target span).",
+                        key=on_key,
+                        value=canonical != "None",
+                        disabled=not has_words or not highlight_options,
+                        on_change=_on_span_toggle,
                     )
-                    edit_model(
-                        span_rest.selectbox,
-                        "Highlight words by",
-                        options=highlight_options,
-                        format_func=highlight_labels.__getitem__,
-                        key="global_highlight_column",
-                        vocabulary=tuple(highlight_labels.items()),
+                    span_off_disabled, _ = form.grey(
+                        not span_on or not has_words or not highlight_options, None
+                    )
+                    if highlight_options:
+                        highlight_labels = cn.active(
+                            st.session_state, "words"
+                        ).option_labels(highlight_options)
+                        # Nothing is seeded outside the demo, and an unseeded
+                        # selectbox would otherwise pick its first option itself.
+                        unseeded: dict[str, Any] = (
+                            {}
+                            if "global_highlight_column" in st.session_state
+                            else {"index": None}
+                        )
+                        edit_model(
+                            span_rest.selectbox,
+                            "Highlight words by",
+                            options=highlight_options,
+                            format_func=highlight_labels.__getitem__,
+                            key="global_highlight_column",
+                            vocabulary=tuple(highlight_labels.items()),
+                            disabled=span_off_disabled,
+                            label_visibility="collapsed",
+                            placeholder="Choose a column",
+                            **unseeded,
+                        )
+                    style_help = (
+                        "**Mark text** colors the span's words (needs **Text** on). "
+                        "**Mark border** outlines the span. **Underline** draws a line beneath each marked word in its text color (needs **Text** on)."
+                    )
+                    mode_col, span_color_col = _split(
+                        form.sub("Style", style_help), 0.75, 0.25
+                    )
+                    span_mode = mode_col.radio(
+                        "Style",
+                        options=list(_SPAN_STYLES),
+                        index=_SPAN_STYLES.index(span_style),
+                        horizontal=True,
+                        key=mode_key,
+                        on_change=_on_span_mode,
                         disabled=span_off_disabled,
                         label_visibility="collapsed",
-                        placeholder="Choose a column",
-                        **unseeded,
                     )
-                style_help = (
-                    "**Mark text** colors the span's words (needs **Text** on). "
-                    "**Mark border** outlines the span. **Underline** draws a line beneath each marked word in its text color (needs **Text** on)."
-                )
-                mode_col, span_color_col = _split(
-                    form.sub("Style", style_help), 0.75, 0.25
-                )
-                span_mode = mode_col.radio(
-                    "Style",
-                    options=list(_SPAN_STYLES),
-                    index=_SPAN_STYLES.index(span_style),
-                    horizontal=True,
-                    key=mode_key,
-                    on_change=_on_span_mode,
-                    disabled=span_off_disabled,
-                    label_visibility="collapsed",
-                )
-                critical_span_style = span_mode if span_on else "None"
-                st.session_state["global_critical_span_style"] = critical_span_style
-                if span_mode == "Mark border":
-                    edit_model(
-                        span_color_col.color_picker,
-                        "Border color",
-                        key="global_span_border_color",
-                        disabled=span_off_disabled,
-                        help=_gated_help(
-                            "Color of the span outline (used with **Mark border**).",
-                            "",
-                        ),
-                        label_visibility="collapsed",
-                    )
-                elif span_mode == "Mark text":
-                    edit_model(
-                        span_color_col.color_picker,
-                        "Highlighted text color",
-                        key="global_highlight_text_color",
-                        disabled=span_off_disabled or not show_labels,
-                        label_visibility="collapsed",
-                    )
+                    critical_span_style = span_mode if span_on else "None"
+                    st.session_state["global_critical_span_style"] = critical_span_style
+                    if span_mode == "Mark border":
+                        edit_model(
+                            span_color_col.color_picker,
+                            "Border color",
+                            key="global_span_border_color",
+                            disabled=span_off_disabled,
+                            help=_gated_help(
+                                "Color of the span outline (used with **Mark border**).",
+                                "",
+                            ),
+                            label_visibility="collapsed",
+                        )
+                    elif span_mode == "Mark text":
+                        edit_model(
+                            span_color_col.color_picker,
+                            "Highlighted text color",
+                            key="global_highlight_text_color",
+                            disabled=span_off_disabled or not show_labels,
+                            label_visibility="collapsed",
+                        )
         with stim_image:
             uploaded_img = st.session_state.get("global_stimulus_image_upload")
             upload_uri = _uploaded_image_data_uri(uploaded_img)
             st.session_state["_stimulus_image_upload_uri"] = upload_uri
             can_show_image = has_stimulus_image or upload_uri is not None
             toggle_slot = st.container()
-            if stim_grp.open:
+            if _menu_drawn(stim_grp):
                 with toggle_slot:
                     # `background_image*` are parameters of all three builders — the
                     # comparison figure places one `layout.image` per panel in the split
@@ -8541,7 +8593,7 @@ def render_plot_controls(
                     )
             # An uploader cannot restore its selected file after Streamlit
             # unmounts it. Keep a populated uploader mounted until removal.
-            if stim_grp.open or uploaded_img is not None:
+            if _menu_drawn(stim_grp) or uploaded_img is not None:
                 form.sub(
                     "File",
                     "Upload a screenshot of the reading screen. It replaces "
@@ -8558,7 +8610,7 @@ def render_plot_controls(
             # The placement rows need an image to place: with none loaded they
             # could never come alive, so they wait for one rather than sit greyed.
             # Loaded but switched off, they grey.
-            if stim_grp.open and can_show_image:
+            if _menu_drawn(stim_grp) and can_show_image:
                 image_idle = (
                     chart_axes
                     or not show_stimulus
@@ -8637,9 +8689,11 @@ def render_plot_controls(
         _popover_rows("heatmap") as form,
     ):
         primary = st.container()
-        heat_scale = detail_section("Smoothing and scale", key="plot_detail_heat_scale")
-        heat_bar = detail_section("Color bar", key="plot_detail_heat_bar")
-        if heatmap_grp.open:
+        heat_scale = detail_section(
+            "Smoothing and scale", key="plot_detail_heat_scale", track=True
+        )
+        heat_bar = detail_section("Color bar", key="plot_detail_heat_bar", track=True)
+        if _menu_drawn(heatmap_grp):
             with primary:
                 # Fixations without durations have no dwell to add: the
                 # figure counts them, and the menu says so instead of offering
@@ -8751,97 +8805,100 @@ def render_plot_controls(
                     label_visibility="collapsed",
                 )
 
-            with heat_scale:
-                _render_heatmap_blur_row(
-                    trial_fixations,
-                    words,
-                    disabled=heat_disabled
-                    or mode.compares
-                    or not has_positions
-                    or heat_style != "Smoothed",
-                    reason="Comparison heatmaps use split word boxes."
-                    if mode.compares
-                    else heat_reason,
-                )
-                norm_text = _gated_help(
-                    "Linear: color follows the value. Log: color follows log(1 + "
-                    "value), so a few high values don't wash out the rest.",
-                    heat_reason,
-                )
-                norm_disabled, norm_help = form.grey(heat_disabled, norm_text)
-                # `required`, so it can never be deselected: an empty segmented
-                # control would read "nothing" while the figure draws Linear (the
-                # collector's fallback).
-                edit_model(
-                    form.sub("Scale", norm_text).segmented_control,
-                    "Scaling",
-                    options=choice("heatmap_norm").values,
-                    required=True,
-                    key="global_heatmap_norm",
-                    disabled=norm_disabled,
-                    help=norm_help,
-                    label_visibility="collapsed",
-                )
-                # Bounded by what a word box maps — its summed dwell —
-                # not by the longest single fixation, which refixations exceed.
-                # The dwell groupby runs only while the heatmap is shown; switched off,
-                # the greyed range is drawn from the single-fixation span instead.
-                counts = heatmap_metric == "counts" or untimed
-                heat_bounds = (
-                    _heatmap_bounds_for_rail(trial_fixations, words, counts=counts)
-                    if show_heatmap
-                    else _cheap_heatmap_bounds(trial_fixations, counts=counts)
-                )
-                if heat_bounds is not None:
-                    # The scale starts at 0 (an empty word), as the figure's auto does.
-                    hmin = 0.0
-                    hmax = float(math.ceil(heat_bounds[1]))
-                    hmax_eff = hmax if hmax > hmin else hmin + 1.0
-                    range_text = (
-                        "Fixations per word" if counts else "Word dwell time (ms)"
-                    ) + (
-                        " at the two ends of the color scale. Auto runs from 0 to the "
-                        "trial's highest value. You can type values beyond the slider's "
-                        "range."
+            if _details_drawn(heatmap_grp, heat_scale):
+                with heat_scale:
+                    _render_heatmap_blur_row(
+                        trial_fixations,
+                        words,
+                        disabled=heat_disabled
+                        or mode.compares
+                        or not has_positions
+                        or heat_style != "Smoothed",
+                        reason="Comparison heatmaps use split word boxes."
+                        if mode.compares
+                        else heat_reason,
                     )
-                    # The smoothed styles scale their density to their own
-                    # peak, so a range does nothing there — greyed, and kept for Word
-                    # boxes. Compare always draws word boxes, so it applies again.
-                    self_scaled = (
-                        not mode.compares and heat_style in SELF_SCALED_HEATMAP_STYLES
+                    norm_text = _gated_help(
+                        "Linear: color follows the value. Log: color follows log(1 + "
+                        "value), so a few high values don't wash out the rest.",
+                        heat_reason,
                     )
-                    # Auto (per trial, like the API) until a range is chosen.
-                    _render_color_range(
-                        form.sub("Range", range_text),
-                        "Color range",
-                        "global_heatmap_range",
-                        hmin,
-                        hmax_eff,
-                        disabled=heat_disabled or self_scaled,
-                        reason=heat_reason
-                        or (
-                            f"{ICONS['warning']} **{heat_style}** is scaled to each "
-                            "figure's peak, so the range has no effect."
-                            if self_scaled
-                            else ""
-                        ),
-                        help=range_text,
-                        slider_format="%d" if counts else "%d ms",
+                    norm_disabled, norm_help = form.grey(heat_disabled, norm_text)
+                    # `required`, so it can never be deselected: an empty segmented
+                    # control would read "nothing" while the figure draws Linear (the
+                    # collector's fallback).
+                    edit_model(
+                        form.sub("Scale", norm_text).segmented_control,
+                        "Scaling",
+                        options=choice("heatmap_norm").values,
+                        required=True,
+                        key="global_heatmap_norm",
+                        disabled=norm_disabled,
+                        help=norm_help,
+                        label_visibility="collapsed",
                     )
+                    # Bounded by what a word box maps — its summed dwell —
+                    # not by the longest single fixation, which refixations exceed.
+                    # The dwell groupby runs only while the heatmap is shown; switched off,
+                    # the greyed range is drawn from the single-fixation span instead.
+                    counts = heatmap_metric == "counts" or untimed
+                    heat_bounds = (
+                        _heatmap_bounds_for_rail(trial_fixations, words, counts=counts)
+                        if show_heatmap
+                        else _cheap_heatmap_bounds(trial_fixations, counts=counts)
+                    )
+                    if heat_bounds is not None:
+                        # The scale starts at 0 (an empty word), as the figure's auto does.
+                        hmin = 0.0
+                        hmax = float(math.ceil(heat_bounds[1]))
+                        hmax_eff = hmax if hmax > hmin else hmin + 1.0
+                        range_text = (
+                            "Fixations per word" if counts else "Word dwell time (ms)"
+                        ) + (
+                            " at the two ends of the color scale. Auto runs from 0 to the "
+                            "trial's highest value. You can type values beyond the slider's "
+                            "range."
+                        )
+                        # The smoothed styles scale their density to their own
+                        # peak, so a range does nothing there — greyed, and kept for Word
+                        # boxes. Compare always draws word boxes, so it applies again.
+                        self_scaled = (
+                            not mode.compares
+                            and heat_style in SELF_SCALED_HEATMAP_STYLES
+                        )
+                        # Auto (per trial, like the API) until a range is chosen.
+                        _render_color_range(
+                            form.sub("Range", range_text),
+                            "Color range",
+                            "global_heatmap_range",
+                            hmin,
+                            hmax_eff,
+                            disabled=heat_disabled or self_scaled,
+                            reason=heat_reason
+                            or (
+                                f"{ICONS['warning']} **{heat_style}** is scaled to each "
+                                "figure's peak, so the range has no effect."
+                                if self_scaled
+                                else ""
+                            ),
+                            help=range_text,
+                            slider_format="%d" if counts else "%d ms",
+                        )
 
-                elif (
-                    show_heatmap
-                    and not counts
-                    and trial_fixations is not None
-                    and not trial_fixations.empty
-                ):
-                    st.caption(
-                        "No positive finite dwell times are available for the heatmap range."
+                    elif (
+                        show_heatmap
+                        and not counts
+                        and trial_fixations is not None
+                        and not trial_fixations.empty
+                    ):
+                        st.caption(
+                            "No positive finite dwell times are available for the heatmap range."
+                        )
+            if _details_drawn(heatmap_grp, heat_bar):
+                with heat_bar:
+                    _render_colorbar_rows(
+                        "heatmap", disabled=heat_disabled, reason=heat_reason
                     )
-            with heat_bar:
-                _render_colorbar_rows(
-                    "heatmap", disabled=heat_disabled, reason=heat_reason
-                )
 
     # --- Raw gaze ---------------------------------------------------------
     with (
@@ -8859,7 +8916,7 @@ def render_plot_controls(
             if not mode.compares
             else None
         )
-        if raw_gaze_grp.open:
+        if _menu_drawn(raw_gaze_grp):
             with primary:
                 size_help = "Diameter of each raw-gaze sample dot, in px."
                 _numeric_slider(
@@ -8953,7 +9010,7 @@ def render_plot_controls(
         ),
         _popover_rows("boxes") as form,
     ):
-        if boxes_grp.open:
+        if _menu_drawn(boxes_grp):
             color_heading, opacity_heading = form.sub(None).columns(
                 _COLOR_OPACITY_W, gap=LABEL_GAP
             )

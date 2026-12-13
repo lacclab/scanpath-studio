@@ -8394,6 +8394,116 @@ def _render_subtab_bar() -> tuple[bool, dict[str, TabContainer]]:
     return simple, by_label
 
 
+def _render_trial_filters(
+    host: DeltaGenerator,
+    words_all: pd.DataFrame,
+    fixations_all: pd.DataFrame,
+    raw_gaze_all: pd.DataFrame | None,
+    combos: pd.DataFrame,
+) -> None:
+    """Every way to narrow the pool, behind one funnel.
+
+    The funnel and the chips' menu are each their own Full-only
+    container, so each stays a direct child of the ``railbtn_*``
+    cluster and lays out as the cluster's other cells do. In Essentials
+    they stay in the page, hidden, with their values, and a ＋ More
+    list takes the cell."""
+    funnel = ui_mode.advanced_only(host, "trial_filters")
+    pop = funnel.popover(
+        "Filter the trial list",
+        icon=_FILTER_ICON,
+        width="content",
+        help="Select the whole readings available in the trial list.",
+        key=FILTER_POPOVER_KEY,
+    )
+    box = pop.container(key="tour_grp_narrow_by")
+    box.caption(
+        "Select whole readings. Each selected reading keeps all of its fixations."
+    )
+    _render_pool_filters(box, words_all, fixations_all, raw_gaze_all)
+    # After the filters, so the dot reflects this run's edits.
+    funnel.html(_funnel_state_css(has_active_trial_filters()))
+    data_panel.render_toggle(host)
+    # The chips' menu closes A's cluster (◀ ▶ ⇅ 🔎 ✏️), so the chip
+    # table below has the plot's whole width, and hiding it
+    # leaves no row behind. Drawn here, before the table reads
+    # `trial_chip_fields`, so an edit applies the same run.
+    _render_chip_menu(
+        ui_mode.advanced_only(host, "chip_fields"), words_all, fixations_all
+    )
+    ui_mode.render_more_popover(
+        ui_mode.simple_only(host, "picker_more"),
+        "picker",
+        multiple_trials=len(combos) > 1,
+    )
+
+
+class _PlotLayout(NamedTuple):
+    """The Scanpath view's slots below the trial row, in screen order."""
+
+    compare_slot: DeltaGenerator
+    chips_slot: DeltaGenerator
+    #: The data panel's column, while the panel is open.
+    data_panel_slot: DeltaGenerator | None
+    plot_notes_slot: DeltaGenerator
+    plot_slot: DeltaGenerator
+    plot_loading_slot: DeltaGenerator
+    subtabs_slot: DeltaGenerator
+
+
+def _reserve_plot_layout(host: DeltaGenerator) -> _PlotLayout:
+    """Reserve, in ``host``, the slots the Scanpath view fills once the reading
+    is resolved."""
+    # Slots filled once the selection is resolved (chips need the trial).
+    #
+    # Creation order *is* screen order, so these reservations are the whole
+    # layout: **both control lines first, then the chips** (control A ·
+    # control B · chips), so the A and B selectors sit together rather than
+    # a strip apart. The chips of both readings are one A/B table in
+    # `chips_slot`, its rows named in each scanpath's colour.
+    # Keyed containers double as welcome-tour spotlight targets.
+    compare_slot = host.container(key="tour_grp_compare_picker")
+    # Full-only: Essentials hides the trial summary table (the wrapper is
+    # drawn either way, so the figure keeps its position).
+    chips_slot = ui_mode.advanced_only(host, ui_mode.TRIAL_CHIPS).container(
+        key="tour_grp_chips"
+    )
+    # The data panel, when open, takes a column left of the figure; the
+    # subtabs below keep the plot column's whole width.
+    data_panel_slot = None
+    figure_area: Any = host.container(key="scanpath_figure_area")
+    if data_panel.panel_table() is not None:
+        panel_col, figure_col = figure_area.columns(
+            [1.35, 2.65], gap="small", vertical_alignment="top"
+        )
+        # Filled once the reading is resolved. A plain container, not an
+        # `st.empty`: a placeholder drawn first would replace the panel on
+        # every rerun, remounting the table (losing its scroll) and the link.
+        data_panel_slot = panel_col.container(key="data_panel")
+        figure_area = figure_col
+    with figure_area:
+        # Notes about the figure that come *before* it sit above the
+        # stage, so the figure is always the stage's second child and a
+        # figure already on screen stays put while the next one is built.
+        plot_notes_slot = st.container()
+        plot_slot = st.container(key="tour_grp_plot")
+        # The stage's first child: the size box + loading card (styles.py).
+        plot_loading_slot = plot_slot.empty()
+
+    # Keep the panels immediately below the plot even when the controls
+    # extend farther down the right side.
+    subtabs_slot = host.container(key="tour_grp_subtabs")
+    return _PlotLayout(
+        compare_slot,
+        chips_slot,
+        data_panel_slot,
+        plot_notes_slot,
+        plot_slot,
+        plot_loading_slot,
+        subtabs_slot,
+    )
+
+
 def render_single_trial_tab(
     words_filtered: pd.DataFrame,
     fixations_filtered: pd.DataFrame,
@@ -8478,43 +8588,6 @@ def render_single_trial_tab(
             if data_source_renderer is not None:
                 data_source_renderer(host)
 
-        def _render_filters(host) -> None:
-            """Every way to narrow the pool, behind one funnel.
-
-            The funnel and the chips' menu are each their own Full-only
-            container, so each stays a direct child of the ``railbtn_*``
-            cluster and lays out as the cluster's other cells do. In Essentials
-            they stay in the page, hidden, with their values, and a ＋ More
-            list takes the cell."""
-            funnel = ui_mode.advanced_only(host, "trial_filters")
-            pop = funnel.popover(
-                "Filter the trial list",
-                icon=_FILTER_ICON,
-                width="content",
-                help="Select the whole readings available in the trial list.",
-                key=FILTER_POPOVER_KEY,
-            )
-            box = pop.container(key="tour_grp_narrow_by")
-            box.caption(
-                "Select whole readings. Each selected reading keeps all of its fixations."
-            )
-            _render_pool_filters(box, words_all, fixations_all, raw_gaze_all)
-            # After the filters, so the dot reflects this run's edits.
-            funnel.html(_funnel_state_css(has_active_trial_filters()))
-            data_panel.render_toggle(host)
-            # The chips' menu closes A's cluster (◀ ▶ ⇅ 🔎 ✏️), so the chip
-            # table below has the plot's whole width, and hiding it
-            # leaves no row behind. Drawn here, before the table reads
-            # `trial_chip_fields`, so an edit applies the same run.
-            _render_chip_menu(
-                ui_mode.advanced_only(host, "chip_fields"), words_all, fixations_all
-            )
-            ui_mode.render_more_popover(
-                ui_mode.simple_only(host, "picker_more"),
-                "picker",
-                multiple_trials=len(combos) > 1,
-            )
-
         # A dataset with screens gets the screen navigator at the trial row's
         # right end; the cell is reserved now and filled once the trial (and so
         # its screens) is resolved below.
@@ -8533,7 +8606,9 @@ def render_single_trial_tab(
                 combos,
                 key_prefix="single",
                 leading_renderer=_render_dataset_cell,
-                filter_renderer=_render_filters,
+                filter_renderer=lambda host: _render_trial_filters(
+                    host, words_all, fixations_all, raw_gaze_all, combos
+                ),
                 trailing_renderer=_reserve_screen_cell if has_screens else None,
                 # The frames `combos` was built from, so the ⇅ sort
                 # popover can offer computed keys (fixation count, reading
@@ -8552,45 +8627,15 @@ def render_single_trial_tab(
             words_all,
             fixations_all,
         )
-        # Slots filled once the selection is resolved (chips need the trial).
-        #
-        # Creation order *is* screen order, so these reservations are the whole
-        # layout: **both control lines first, then the chips** (control A ·
-        # control B · chips), so the A and B selectors sit together rather than
-        # a strip apart. The chips of both readings are one A/B table in
-        # `chips_slot`, its rows named in each scanpath's colour.
-        # Keyed containers double as welcome-tour spotlight targets.
-        compare_slot = st.container(key="tour_grp_compare_picker")
-        # Full-only: Essentials hides the trial summary table (the wrapper is
-        # drawn either way, so the figure keeps its position).
-        chips_slot = ui_mode.advanced_only(st, ui_mode.TRIAL_CHIPS).container(
-            key="tour_grp_chips"
-        )
-        # The data panel, when open, takes a column left of the figure; the
-        # subtabs below keep the plot column's whole width.
-        data_panel_slot = None
-        figure_area: Any = st.container(key="scanpath_figure_area")
-        if data_panel.panel_table() is not None:
-            panel_col, figure_col = figure_area.columns(
-                [1.35, 2.65], gap="small", vertical_alignment="top"
-            )
-            # Filled once the reading is resolved. A plain container, not an
-            # `st.empty`: a placeholder drawn first would replace the panel on
-            # every rerun, remounting the table (losing its scroll) and the link.
-            data_panel_slot = panel_col.container(key="data_panel")
-            figure_area = figure_col
-        with figure_area:
-            # Notes about the figure that come *before* it sit above the
-            # stage, so the figure is always the stage's second child and a
-            # figure already on screen stays put while the next one is built.
-            plot_notes_slot = st.container()
-            plot_slot = st.container(key="tour_grp_plot")
-            # The stage's first child: the size box + loading card (styles.py).
-            plot_loading_slot = plot_slot.empty()
-
-        # Keep the panels immediately below the plot even when the controls
-        # extend farther down the right side.
-        subtabs_slot = st.container(key="tour_grp_subtabs")
+        (
+            compare_slot,
+            chips_slot,
+            data_panel_slot,
+            plot_notes_slot,
+            plot_slot,
+            plot_loading_slot,
+            subtabs_slot,
+        ) = _reserve_plot_layout(plot_col)
 
     # A dataset that fails its data checks badly (most fixations at 0 ms, most
     # positions missing) still draws a plausible figure; say so above it.

@@ -57,7 +57,7 @@ def test_only_the_linked_figure_offers_select_and_lasso():
     for zoomable in (True, False):
         markup = tabs._true_scale_plot_html(_fig(), key="t", zoomable=zoomable)
         assert select <= _removed_buttons(markup)
-    linked = tabs._true_scale_plot_html(_fig(), key="single", selectable=True)
+    linked = tabs._true_scale_plot_html(_fig(), key=tabs.DATA_PANEL_PLOT_KEY)
     assert not select & _removed_buttons(linked)
 
 

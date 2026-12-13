@@ -806,6 +806,8 @@ _NATIVE_ZOOM_BUTTONS = (
 # only to the Scanpath view's static figure. On any other figure they would
 # just dim the unselected points, so those drop them.
 _SELECT_BUTTONS = ("select2d", "lasso2d")
+#: The Scanpath view's static figure: the one the data panel links to.
+DATA_PANEL_PLOT_KEY = "single"
 
 _ZOOM_MAX = 8.0
 
@@ -1318,7 +1320,6 @@ def _render_true_scale_chart(
     download_name: str | None = None,
     alt: str | None = None,
     fit_window: bool = False,
-    selectable: bool = False,
 ) -> None:
     """Display a spatial figure true-to-scale, fitted to the column width.
 
@@ -1371,7 +1372,6 @@ def _render_true_scale_chart(
             key=key,
             download_name=download_name,
             zoomable=zoomable,
-            selectable=selectable,
         ),
         key=key,
         width=width,
@@ -1391,13 +1391,12 @@ def _true_scale_plot_html(
     download_name: str | None = None,
     zoomable: bool = True,
     figure_dict: dict[str, Any] | None = None,
-    selectable: bool = False,
 ) -> str:
     """The figure's own markup for `_render_true_scale_chart`: div, config, player.
 
-    ``selectable`` keeps the modebar's box and lasso select, for the figure
-    the data panel links to (`data_panel`), which turns a selection into
-    picked rows; every other figure drops them.
+    The figure the data panel links to (key `DATA_PANEL_PLOT_KEY`) keeps the
+    modebar's box and lasso select, which `data_panel` turns into picked rows;
+    every other figure drops them.
 
     Everything but plotly.js itself, which `_render_true_scale_plot` loads on
     every run — so this string is what a replay's cached view keeps.
@@ -1433,7 +1432,7 @@ def _true_scale_plot_html(
     if download_name:
         config["toImageButtonOptions"]["filename"] = download_name
     config["modeBarButtonsToRemove"] = [
-        *(() if selectable else _SELECT_BUTTONS),
+        *(() if key == DATA_PANEL_PLOT_KEY else _SELECT_BUTTONS),
         *(_NATIVE_ZOOM_BUTTONS if zoomable else ()),
     ]
     return pio.to_html(
@@ -7960,7 +7959,7 @@ def _render_static_scanpath(reading: _StaticReading, view: _StaticView) -> go.Fi
                 st.caption("Illustration · figure selected for export")
             _render_true_scale_chart(
                 displayed_fig,
-                key="single",
+                key=DATA_PANEL_PLOT_KEY,
                 download_name=f"scanpath_{_safe_filename(view.save_slug)}",
                 alt=_scanpath_alt(
                     reading.participant,
@@ -7970,7 +7969,6 @@ def _render_static_scanpath(reading: _StaticReading, view: _StaticView) -> go.Fi
                     displayed_fig,
                 ),
                 fit_window=True,
-                selectable=True,
             )
         if preview_positions:
             with right:
@@ -9970,7 +9968,8 @@ def render_single_trial_tab(
             trial_words,
             plot_fixations,
             data_panel.FigureLink(
-                plot_id=_true_scale_plot_id("single"), spatial=fields == ("x", "y")
+                plot_id=_true_scale_plot_id(DATA_PANEL_PLOT_KEY),
+                spatial=fields == ("x", "y"),
             ),
             (
                 st.session_state.get("data_source_choice"),
@@ -9987,7 +9986,7 @@ def render_single_trial_tab(
             trial_words,
             plot_fixations if linkable else fig_fixations,
             data_panel.FigureLink(
-                plot_id=_true_scale_plot_id("single") if linkable else None,
+                plot_id=_true_scale_plot_id(DATA_PANEL_PLOT_KEY) if linkable else None,
                 spatial=fields == ("x", "y"),
                 note="The table is linked to the figure in the static view, "
                 "without Animate or Compare.",

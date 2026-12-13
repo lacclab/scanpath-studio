@@ -295,7 +295,6 @@ class Form:
         section: str | None = None,
         section_help: str | None = None,
         section_share: float = 0.45,
-        section_above: bool = False,
     ) -> DeltaGenerator:
         """One row of a titled group of rows; return the column for its field.
 
@@ -304,26 +303,31 @@ class Form:
         related controls reads as one setting without a full title per row; the
         fields still line up with the plain rows around them. ``section_share``
         is the group title's part of the column. A ``None`` caption leaves its
-        cell empty.
-
-        ``section_above`` puts the group's title on a line of its own above its
-        first row instead, for a title too long to share the column ("Scanpath
-        B" beside "Color" would be cut to "Scanpat…"). Its first row is then
-        indented like the rest of the group.
+        cell empty. A title too long to share the column goes on its own line
+        instead (`heading`).
         """
-        if section_above and section is not None:
-            row_label(_HERE, section, self.grey(False, section_help)[1])
         section_w = self.label_w * section_share
         section_col, caption_col, field = _HERE.columns(
             [section_w, self.label_w - section_w, 1.0 - self.label_w],
             gap=LABEL_GAP,
             vertical_alignment="center",
         )
-        if section is not None and not section_above:
+        if section is not None:
             row_label(section_col, section, self.grey(False, section_help)[1])
         if caption:
             row_label(caption_col, caption, self.grey(False, help)[1], muted=True)
         return field
+
+    def heading(self, title: str, help: str | None = None) -> Form:
+        """A group's title on a line of its own, above rows drawn with `sub`.
+
+        For a title too long to share the label column with its first row's
+        caption ("Scanpath B" beside "Color" would be cut to "Scanpat…").
+        Returns the form, so ``form.heading(title).sub(caption)`` reads as the
+        group's first row.
+        """
+        row_label(_HERE, title, self.grey(False, help)[1])
+        return self
 
     def check(
         self,
@@ -4860,13 +4864,9 @@ def _render_compare_fix_group(idx: int, name: str, *, uniform: bool) -> None:
     """One scanpath's group of fixation rows: colour, size and opacity."""
     caption = "Color" if uniform else "Outline"
     _compare_fix_color_picker(
-        _form().sub(
-            caption,
-            None if uniform else _COMPARE_OUTLINE_HELP,
-            section=name,
-            section_help=_COMPARE_SCANPATH_HELP[idx],
-            section_above=True,
-        ),
+        _form()
+        .heading(name, _COMPARE_SCANPATH_HELP[idx])
+        .sub(caption, None if uniform else _COMPARE_OUTLINE_HELP),
         idx,
     )
     _compare_size_slider(
@@ -4983,12 +4983,7 @@ def _render_compare_saccade_styles() -> None:
     :func:`_render_compare_fix_styles`."""
     for idx, name in shown_compare_scanpaths()[1:]:
         _compare_saccade_color_picker(
-            _form().sub(
-                "Color",
-                section=name,
-                section_help=_COMPARE_SCANPATH_HELP[idx],
-                section_above=True,
-            ),
+            _form().heading(name, _COMPARE_SCANPATH_HELP[idx]).sub("Color"),
             idx,
         )
         _compare_saccade_line_rows(idx)
@@ -5358,18 +5353,15 @@ def _render_compare_box_groups(fill_help: str) -> None:
     for idx, name in shown_compare_scanpaths():
         line_help = f"{name}'s word-box outline color. Defaults to its fixation color."
         line_col, line_opacity_col = _split(
-            form.sub(
-                "Line",
-                line_help,
-                section=name,
-                section_help=_COMPARE_SCANPATH_HELP[idx]
+            form.heading(
+                name,
+                _COMPARE_SCANPATH_HELP[idx]
                 + (
                     " Line and fill colors and opacities are set per scanpath."
                     if idx == 0
                     else ""
                 ),
-                section_above=True,
-            ),
+            ).sub("Line", line_help),
             *_COLOR_OPACITY_W,
         )
         _compare_follow_color_picker(
@@ -5432,18 +5424,15 @@ def _compare_heatmap_colorscale_row(
         reason,
     )
     disabled, tip = form.grey(disabled, help_text)
-    field = form.sub(
-        "Colors",
-        help_text,
-        section=name,
-        section_help=_COMPARE_SCANPATH_HELP[idx]
+    field = form.heading(
+        name,
+        _COMPARE_SCANPATH_HELP[idx]
         + (
             " The color scale is set per scanpath; the rest is shared."
             if idx == 0
             else ""
         ),
-        section_above=True,
-    )
+    ).sub("Colors", help_text)
     _colorscale_picker(
         field,
         f"{name} — heatmap colors",
@@ -5462,18 +5451,17 @@ def _compare_raw_gaze_color_row(idx: int, *, disabled: bool) -> None:
     name = _COMPARE_SCANPATHS[idx][1]
     help_text = f"{name}'s raw-gaze sample color. Defaults to its fixation color."
     _compare_follow_color_picker(
-        _form().sub(
-            "Color",
-            help_text,
-            section=name,
-            section_help=_COMPARE_SCANPATH_HELP[idx]
+        _form()
+        .heading(
+            name,
+            _COMPARE_SCANPATH_HELP[idx]
             + (
                 " Color is set per scanpath; size and opacity are shared."
                 if idx == 0
                 else ""
             ),
-            section_above=True,
-        ),
+        )
+        .sub("Color", help_text),
         idx,
         "raw_gaze",
         follow=_compare_fix_color(idx),
@@ -7703,18 +7691,19 @@ def render_plot_controls(
                 # and scanpath B's group follows it. Shape and the duration scale stay
                 # shared by both.
                 by_col, style_col = _split(
-                    form.sub(
-                        "Color",
-                        by_text,
-                        section=_COMPARE_SCANPATHS[0][1] if mode.compares else "Marker",
-                        section_help=(
-                            _COMPARE_SCANPATH_HELP[0]
-                            + " Color, size and opacity are set "
-                            "per scanpath; shape and duration scale are shared."
-                            if mode.compares
-                            else "How fixation markers are drawn."
-                        ),
-                        section_above=mode.compares,
+                    (
+                        form.heading(
+                            _COMPARE_SCANPATHS[0][1],
+                            _COMPARE_SCANPATH_HELP[0] + " Color, size and opacity "
+                            "are set per scanpath; shape and duration scale are shared.",
+                        ).sub("Color", by_text)
+                        if mode.compares
+                        else form.sub(
+                            "Color",
+                            by_text,
+                            section="Marker",
+                            section_help="How fixation markers are drawn.",
+                        )
                     ),
                     0.6,
                     0.4,
@@ -8144,20 +8133,23 @@ def render_plot_controls(
                 # *Marker* group is: its colour, style and width rows write A's
                 # `cmp0_*` keys, and scanpath B's group follows the shared Shape row.
                 mode_col, swatch_col = _split(
-                    form.sub(
-                        "Color",
-                        mode_text,
-                        section=_COMPARE_SCANPATHS[0][1] if mode.compares else "Line",
-                        section_help=(
-                            _COMPARE_SCANPATH_HELP[0]
-                            + " Color, style and width are set "
-                            "per scanpath; opacity, shape and direction arrows are shared."
-                            if mode.compares
-                            else "The line connects visible fixations in reading order."
+                    (
+                        form.heading(
+                            _COMPARE_SCANPATHS[0][1],
+                            _COMPARE_SCANPATH_HELP[0] + " Color, style and width are "
+                            "set per scanpath; opacity, shape and direction arrows "
+                            "are shared.",
+                        ).sub("Color", mode_text)
+                        if mode.compares
+                        else form.sub(
+                            "Color",
+                            mode_text,
+                            section="Line",
+                            section_help="The line connects visible fixations in "
+                            "reading order."
                             if sequence
-                            else "How saccades are drawn."
-                        ),
-                        section_above=mode.compares,
+                            else "How saccades are drawn.",
+                        )
                     ),
                     0.6,
                     0.4,

@@ -27,7 +27,7 @@ import pandas as pd
 import streamlit as st
 
 from .constants import WORD_KEY
-from .icons import spoken
+from .icons import ICONS, spoken
 from .measures import fixation_clock, word_box_bounds
 from .session_keys import SINGLE_DATA_PANEL
 from .widget_model import edit_model
@@ -103,7 +103,7 @@ def render_toggle(host: DeltaGenerator) -> None:
     open_ = panel_table() is not None
     host.button(
         spoken("Hide the data panel" if open_ else "Show the data panel"),
-        icon=":material/left_panel_close:" if open_ else ":material/left_panel_open:",
+        icon=ICONS["data_panel_close" if open_ else "data_panel_open"],
         key="data_panel_toggle",
         help=(
             "Hide the data panel."

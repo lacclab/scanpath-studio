@@ -8807,7 +8807,7 @@ def _render_idle_trial_filters(host: DeltaGenerator) -> None:
     )
     host.button(
         spoken("Show the data panel"),
-        icon=":material/left_panel_open:",
+        icon=ICONS["data_panel_open"],
         key="no_dataset_data_panel_toggle",
         help="Open a dataset to see a trial’s fixations and areas of interest "
         "beside the plot.",

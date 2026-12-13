@@ -9189,6 +9189,109 @@ def _window_reading_b(
     )
 
 
+class _ReadingA(NamedTuple):
+    """Scanpath A's trial, cut to the screen its navigator picks."""
+
+    #: The whole trial's words, every screen's, for the Stimulus subtab.
+    parent_words: pd.DataFrame
+    words: pd.DataFrame
+    fixations: pd.DataFrame
+    raw_gaze: pd.DataFrame
+    screen: str | None
+    #: The screen's own canvas when it has one, else the dataset's.
+    canvas: tuple[int, int]
+    elapsed_axis: bool
+
+
+def _cut_to_screen(
+    parents: tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame],
+    screen: str,
+    notes_slot: DeltaGenerator,
+) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, tuple[int, int] | None]:
+    """A's rows on one screen, and that screen's canvas when it declares one."""
+    parent_words, parent_fixations, parent_raw_gaze = parents
+    words = screen_rows(parent_words, screen)
+    fixations = screen_rows(parent_fixations, screen)
+    raw_gaze = screen_rows(parent_raw_gaze, screen)
+    # Named like the reading's slice, so its samples are not hashed per rerun.
+    assign_derived(raw_gaze, "screen_rows", parent_raw_gaze, str(screen))
+    for label, parent in (
+        ("Words", parent_words),
+        ("Fixations", parent_fixations),
+        ("Raw gaze", parent_raw_gaze),
+    ):
+        if not parent.empty and SCREEN_ID not in parent:
+            notes_slot.warning(
+                f"{label} has no Screen ID. Its rows cannot be placed on this screen."
+            )
+    st.session_state["_share_selection"]["screen_id"] = screen
+    canvas = (
+        screen_canvas_size(words)
+        or screen_canvas_size(fixations)
+        or screen_canvas_size(raw_gaze)
+    )
+    return words, fixations, raw_gaze, canvas
+
+
+def _resolve_reading_a(
+    frames: _ViewFrames,
+    reading: tuple[str, str],
+    slots: tuple[Any, Any],
+    canvas: tuple[int, int],
+) -> _ReadingA | None:
+    """A's trial rows and screen, or None once a screen error is shown.
+
+    ``slots`` are the plot's notes slot and the trial row's screen cell.
+    """
+    participant, trial = reading
+    notes_slot, screen_slot = slots
+    parent_words = extract_trial(frames.words, participant, trial)
+    parent_fixations = with_onset_provenance(
+        extract_trial(frames.fixations, participant, trial)
+    )
+    elapsed_axis = chart_axes.ELAPSED in (
+        st.session_state.get("global_x_field"),
+        st.session_state.get("global_y_field"),
+    )
+    if elapsed_axis:
+        parent_fixations = chart_axes.with_origin(parent_fixations)
+    parent_raw_gaze = pd.DataFrame()
+    if frames.raw_gaze is not None and not frames.raw_gaze.empty:
+        parent_raw_gaze = extract_trial(frames.raw_gaze, participant, trial)
+    screens, screen_error = _screen_catalog_status(
+        parent_words, parent_fixations, parent_raw_gaze
+    )
+    if screen_error:
+        notes_slot.warning(screen_error)
+        return None
+    selected_screen = _render_screen_navigator(screens, host=screen_slot)
+    from .annotations_ui import render_disputed_note
+
+    render_disputed_note(notes_slot, participant, trial, selected_screen)
+    if selected_screen is None:
+        return _ReadingA(
+            parent_words,
+            parent_words,
+            parent_fixations,
+            parent_raw_gaze,
+            None,
+            canvas,
+            elapsed_axis,
+        )
+    words, fixations, raw_gaze, screen_canvas = _cut_to_screen(
+        (parent_words, parent_fixations, parent_raw_gaze), selected_screen, notes_slot
+    )
+    return _ReadingA(
+        parent_words,
+        words,
+        fixations,
+        raw_gaze,
+        selected_screen,
+        canvas if screen_canvas is None else screen_canvas,
+        elapsed_axis,
+    )
+
+
 def render_single_trial_tab(
     words_filtered: pd.DataFrame,
     fixations_filtered: pd.DataFrame,
@@ -9241,6 +9344,16 @@ def render_single_trial_tab(
         words_all = words_filtered
     if fixations_all is None:
         fixations_all = fixations_filtered
+    frames = _ViewFrames(
+        words_filtered,
+        fixations_filtered,
+        combos,
+        raw_gaze,
+        words_all,
+        fixations_all,
+        combos_all,
+        raw_gaze_all,
+    )
     # The dataset's canvas, before a multipart screen's own replaces it below —
     # a same-dataset B on a screen with no canvas of its own is drawn on this.
     dataset_canvas = (int(canvas_width), int(canvas_height))
@@ -9345,61 +9458,23 @@ def render_single_trial_tab(
         "trial_id": selected_trial,
     }
 
-    parent_words = extract_trial(words_filtered, selected_participant, selected_trial)
-    parent_fixations = extract_trial(
-        fixations_filtered, selected_participant, selected_trial
+    reading_a = _resolve_reading_a(
+        frames,
+        (selected_participant, selected_trial),
+        (plot_notes_slot, screen_slot),
+        (canvas_width, canvas_height),
     )
-    parent_fixations = with_onset_provenance(parent_fixations)
-    elapsed_axis = chart_axes.ELAPSED in (
-        st.session_state.get("global_x_field"),
-        st.session_state.get("global_y_field"),
-    )
-    if elapsed_axis:
-        parent_fixations = chart_axes.with_origin(parent_fixations)
-    parent_raw_gaze = pd.DataFrame()
-    if raw_gaze is not None and not raw_gaze.empty:
-        parent_raw_gaze = extract_trial(raw_gaze, selected_participant, selected_trial)
-    screens, screen_error = _screen_catalog_status(
-        parent_words, parent_fixations, parent_raw_gaze
-    )
-    if screen_error:
-        plot_notes_slot.warning(screen_error)
+    if reading_a is None:
         return
-    selected_screen = _render_screen_navigator(screens, host=screen_slot)
-    from .annotations_ui import render_disputed_note
-
-    render_disputed_note(
-        plot_notes_slot, selected_participant, selected_trial, selected_screen
-    )
-    if selected_screen is not None:
-        trial_words = screen_rows(parent_words, selected_screen)
-        trial_fixations = screen_rows(parent_fixations, selected_screen)
-        trial_raw_gaze = screen_rows(parent_raw_gaze, selected_screen)
-        # Named like the reading's slice, so its samples are not hashed per rerun.
-        assign_derived(
-            trial_raw_gaze, "screen_rows", parent_raw_gaze, str(selected_screen)
-        )
-        for label, parent in (
-            ("Words", parent_words),
-            ("Fixations", parent_fixations),
-            ("Raw gaze", parent_raw_gaze),
-        ):
-            if not parent.empty and SCREEN_ID not in parent:
-                plot_notes_slot.warning(
-                    f"{label} has no Screen ID. Its rows cannot be placed on this screen."
-                )
-        st.session_state["_share_selection"]["screen_id"] = selected_screen
-        per_screen_canvas = (
-            screen_canvas_size(trial_words)
-            or screen_canvas_size(trial_fixations)
-            or screen_canvas_size(trial_raw_gaze)
-        )
-        if per_screen_canvas is not None:
-            canvas_width, canvas_height = per_screen_canvas
-    else:
-        trial_words = parent_words
-        trial_fixations = parent_fixations
-        trial_raw_gaze = parent_raw_gaze
+    (
+        parent_words,
+        trial_words,
+        trial_fixations,
+        trial_raw_gaze,
+        selected_screen,
+        (canvas_width, canvas_height),
+        elapsed_axis,
+    ) = reading_a
     trial_has_raw_gaze = not trial_raw_gaze.empty
     trial_has_fixations = not trial_fixations.empty
     global_raw_toggle = bool(st.session_state.get("global_show_raw_gaze"))
@@ -9442,16 +9517,7 @@ def render_single_trial_tab(
         compare_screen_error,
         extra_metas,
     ) = _resolve_compare_selection(
-        _ViewFrames(
-            words_filtered,
-            fixations_filtered,
-            combos,
-            raw_gaze,
-            words_all,
-            fixations_all,
-            combos_all,
-            raw_gaze_all,
-        ),
+        frames,
         _CompareRow(
             plot_layout,
             screen_cells,

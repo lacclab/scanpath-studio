@@ -917,7 +917,7 @@ def test_every_view_installs_every_page_script_from_one_carrier(view):
     views = {
         "Scanpath": constants._VIEW_SCANPATH,
         "Corpus Analysis": constants._VIEW_CORPUS,
-        "Data": constants._VIEW_DATA,
+        "Data": constants.VIEW_DATA,
     }
     scripts = page_scripts.always_on()
     carrier = page_scripts.carrier_html(scripts)

@@ -32,11 +32,11 @@ from scanpath_studio import (
 )
 from scanpath_studio.constants import (
     _VIEW_CORPUS,
-    _VIEW_DATA,
     _VIEW_SCANPATH,
     DATA_EDITOR_KEY,
     DATA_OVERVIEW_KEY,
     DATASET_EDITOR_OPEN_KEY,
+    VIEW_DATA,
 )
 from scanpath_studio.session_keys import COMPARE_SOURCE_STATE_KEY
 from scanpath_studio.synthetic import load_synthetic_data, make_multipart_synthetic_data
@@ -114,7 +114,7 @@ def test_the_data_page_takes_its_card_down_before_drawing_its_table(at, monkeypa
     monkeypatch.setattr(loading, "DELAY_S", 0)
     monkeypatch.setattr(loading, "_KEEP_ON_STOP", True)
     monkeypatch.setattr(app, "render_dataset_table", _stop)
-    pin_view(at, _VIEW_DATA)
+    pin_view(at, VIEW_DATA)
     at.run()
     text = _markdown(at)
     assert "sps-card-head" not in text and "sps-page-skeleton" not in text
@@ -233,7 +233,7 @@ def test_the_same_slow_rerun_that_loads_a_dataset_shows_the_page_card(at, monkey
     assert not at.exception, at.exception
     text = _markdown(at)
     assert "sps-reveal-page" in text
-    assert f"Loading {app._dataset_display_name(app.DEMO_CHOICE)}" in text
+    assert f"Loading {app.dataset_display_name(app.DEMO_CHOICE)}" in text
 
 
 def _reports_on_a_miss(build: Callable[[], object]) -> bool:
@@ -299,14 +299,14 @@ def test_compares_second_dataset_reports_on_a_miss():
 def test_a_just_added_dataset_shows_its_card_at_once(at, monkeypatch):
     """✅ Add dataset closes the wizard on this run, so the card answers at once
     rather than after the delay — the only way it can show under a 30 s one."""
-    pin_view(at, _VIEW_DATA)
+    pin_view(at, VIEW_DATA)
     at.run()
     monkeypatch.setattr(loading, "DELAY_S", 30)
     monkeypatch.setattr(loading, "REFRESH_S", 30)
     monkeypatch.setattr(loading, "_KEEP_ON_STOP", True)
     monkeypatch.setattr(app, "prepare_data", _stop)
     at.session_state["_wizard_finalizing"] = True
-    pin_view(at, _VIEW_DATA)
+    pin_view(at, VIEW_DATA)
     at.run()
     text = _markdown(at)
     assert "Loading Synthetic test trial" in text and "sps-reveal-page" in text
@@ -507,7 +507,7 @@ def test_the_editors_card_sits_on_the_editor_screen(at, monkeypatch):
     monkeypatch.setattr(loading, "_KEEP_ON_STOP", True)
     monkeypatch.setattr(app, "prepare_data", _stop)
     at.session_state[DATASET_EDITOR_OPEN_KEY] = True
-    pin_view(at, _VIEW_DATA)
+    pin_view(at, VIEW_DATA)
     at.run()
     editor = at.main.get_by_key(DATA_EDITOR_KEY)
     overview = at.main.get_by_key(DATA_OVERVIEW_KEY)
@@ -522,7 +522,7 @@ def test_only_the_data_view_hides_what_the_view_area_holds(at, monkeypatch):
     any card exists, and never on a view the area actually holds."""
     at.run()  # Scanpath, so the Data run below starts over its leftovers
     monkeypatch.setattr(app, "resolve_data_source", _stop)  # before any card
-    pin_view(at, _VIEW_DATA)
+    pin_view(at, VIEW_DATA)
     at.run()
     assert "sps-view-hidden" in _markdown(at)
     pin_view(at, _VIEW_SCANPATH)
@@ -538,7 +538,7 @@ def test_the_data_views_marker_outlives_its_card(at, monkeypatch):
     at.run()
     monkeypatch.setattr(loading, "DELAY_S", 0)
     monkeypatch.setattr(loading, "_KEEP_ON_STOP", True)
-    pin_view(at, _VIEW_DATA)
+    pin_view(at, VIEW_DATA)
     at.run()
     assert not at.exception, at.exception
     text = _markdown(at)
@@ -882,7 +882,7 @@ def test_a_view_switch_onto_an_in_flight_load_opens_the_loads_own_card(at, monke
     pin_view(at, _VIEW_CORPUS)
     at.run()  # a view switch landing on that same in-flight load
     text = _markdown(at)
-    assert f"Loading {app._dataset_display_name(demo)}" in text
+    assert f"Loading {app.dataset_display_name(demo)}" in text
     assert "sps-reveal-page" in text
     assert "sps-step-done" in text  # Reading files ✓ — the in-flight task's own
     cancel = at.button(key="sps_cancel_page")
@@ -912,7 +912,7 @@ def test_cancel_goes_back_to_the_author_editor_you_had_open(at, monkeypatch):
     at.run()
     assert not at.exception, at.exception
     labels = _cancel_labels_of_a_slow_switch_to(at, monkeypatch, SYNTHETIC)
-    assert labels == [f"Back to {app._dataset_display_name(app.AUTHOR_CHOICE)}"]
+    assert labels == [f"Back to {app.dataset_display_name(app.AUTHOR_CHOICE)}"]
 
 
 def test_cancel_goes_back_to_a_hand_drawn_sample_the_picker_dropped(at, monkeypatch):
@@ -925,7 +925,7 @@ def test_cancel_goes_back_to_a_hand_drawn_sample_the_picker_dropped(at, monkeypa
     assert not at.exception, at.exception
     labels = _cancel_labels_of_a_slow_switch_to(at, monkeypatch, app.DEMO_CHOICE)
     assert sample not in at.session_state["_data_source_entries"]
-    assert labels == [f"Back to {app._dataset_display_name(sample)}"]
+    assert labels == [f"Back to {app.dataset_display_name(sample)}"]
 
 
 def test_cancel_never_goes_back_to_a_removed_hand_drawn_sample(at, monkeypatch):
@@ -935,7 +935,7 @@ def test_cancel_never_goes_back_to_a_removed_hand_drawn_sample(at, monkeypatch):
     assert not at.exception, at.exception
     at.session_state[app.HIDDEN_DATASETS_KEY] = [sample]
     labels = _cancel_labels_of_a_slow_switch_to(at, monkeypatch, SYNTHETIC)
-    assert labels == [f"Back to {app._dataset_display_name(app.DEMO_CHOICE)}"]
+    assert labels == [f"Back to {app.dataset_display_name(app.DEMO_CHOICE)}"]
 
 
 def test_cancel_goes_back_to_a_dataset_whose_mapping_needs_fixing(at, monkeypatch):
@@ -987,7 +987,7 @@ def test_a_view_switch_after_a_stopped_load_shows_the_view_not_a_load(at, monkey
     at.run()
     text = _markdown(at)
     assert "Opening Corpus Analysis" in text
-    assert f"Loading {app._dataset_display_name(demo)}" not in text
+    assert f"Loading {app.dataset_display_name(demo)}" not in text
     assert "sps_cancel_page" not in [button.key for button in at.button]
 
 

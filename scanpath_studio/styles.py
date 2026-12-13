@@ -688,6 +688,17 @@ def get_app_css() -> str:
     .st-key-tour_grp_plot { display: grid !important; grid-template-columns: minmax(0, 1fr); }
     .st-key-tour_grp_plot > :nth-child(-n + 2) { grid-area: 1 / 1; }
     .st-key-tour_grp_plot > :first-child { z-index: 3; }
+    /* With no dataset open (empty_start.py), the frame that holds Open your
+       recordings stands where the figure would: a 16:9 screen's shape across
+       the plot column, as the figure of a typical recording fills it. The
+       Corpus Analysis frame takes a chart's height. */
+    .st-key-no_dataset_figure { aspect-ratio: 16 / 9; min-height: 22rem; }
+    .st-key-no_dataset_charts { min-height: 28rem; }
+    /* Its idle transport bar keeps the replay's own compact buttons. */
+    .st-key-no_dataset_transport button {
+        min-height: 0; padding: 0.1rem 0.55rem; border-radius: 0.3rem;
+    }
+    .st-key-no_dataset_transport button p { font-size: 0.85rem; }
     /* A trial change's card (the page script trial_loading.js): drawn by
        the page at the click, fixed over the figure on screen, fading in only
        after loading.DELAY_S (its animation delay is set where it is drawn),

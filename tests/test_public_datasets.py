@@ -179,20 +179,20 @@ class TestOpenAPublicDataset:
         assert not at.exception, at.exception
         assert at.session_state[NAV_KEY] == VIEW_DATA
         assert at.session_state[DATA_WORKSPACE_KEY] == DATA_LIBRARY
-        assert at.session_state[app._DATASET_KIND_FILTER_KEY] == ["Public"]
+        assert at.session_state[app.DATASET_KIND_FILTER_KEY] == ["Public"]
         shown = {b.key for b in at.button if str(b.key).startswith("dataset_open_")}
         assert shown == {_open_key(POTEC_CHOICE), _open_key(ONESTOP_ROW)}
 
     def test_the_data_page_menu_has_it_too(self, nothing_downloaded):
         at = _boot(view_library=True)
-        at.session_state[app._DATASET_SEARCH_KEY] = "demo"
+        at.session_state[app.DATASET_SEARCH_KEY] = "demo"
         at.button(key="data_open_public_dataset_btn").click()
         pin_data_view(at)
         at.run()
         assert not at.exception, at.exception
         # A search left in the box would hide them.
-        assert at.session_state[app._DATASET_SEARCH_KEY] == ""
-        assert at.session_state[app._DATASET_KIND_FILTER_KEY] == ["Public"]
+        assert at.session_state[app.DATASET_SEARCH_KEY] == ""
+        assert at.session_state[app.DATASET_KIND_FILTER_KEY] == ["Public"]
 
     def test_more_are_on_the_way(self, nothing_downloaded):
         at = _boot(view_library=True)
@@ -241,7 +241,7 @@ class TestOneOneStopRow:
 
     @pytest.mark.parametrize("query", ["Ordinary", "information seeking"])
     def test_a_search_for_a_regime_finds_the_row(self, nothing_downloaded, query):
-        at = _boot(view_library=True, **{app._DATASET_SEARCH_KEY: query})
+        at = _boot(view_library=True, **{app.DATASET_SEARCH_KEY: query})
         shown = {b.key for b in at.button if str(b.key).startswith("dataset_open_")}
         assert shown == {_open_key(ONESTOP_ROW)}
 

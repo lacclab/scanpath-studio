@@ -55,7 +55,6 @@ from .column_names import (
     is_multipleye_entry,
 )
 from .constants import (
-    _VIEW_DATA,
     _VIEW_SCANPATH,
     AUTHOR_CHOICE,
     DATA_CURRENT,
@@ -71,6 +70,7 @@ from .constants import (
     PUBLIC_DATASETS_CHOICE,
     SETUP_OVERRIDE_SESSION_KEYS,
     SYNTHETIC_CHOICE,
+    VIEW_DATA,
     builtin_token,
     drift_correction_enabled,
     onestop_regime_for_choice,
@@ -2553,9 +2553,9 @@ def _build_share_query(
         # that name and say which is missing when it has none.
         stored = (st.session_state.get("_datasets") or {}).get(data_choice)
         if stored is not None:
-            from .app import _dataset_display_name
+            from .app import dataset_display_name
 
-            params[PARAM_DATASET] = _dataset_display_name(data_choice)
+            params[PARAM_DATASET] = dataset_display_name(data_choice)
             params[PARAM_DATASET_ID] = dataset_share_id(st.session_state, data_choice)
             if with_digest:
                 params[PARAM_DATASET_DIGEST] = share_dataset_fingerprint(stored)
@@ -2638,9 +2638,9 @@ def _build_share_query(
             if token:
                 params[COMPARE_SOURCE_PARAM] = token
             else:
-                from .app import _dataset_display_name
+                from .app import dataset_display_name
 
-                name_b = _dataset_display_name(source_b)
+                name_b = dataset_display_name(source_b)
                 if share_id := dataset_share_id(st.session_state, source_b):
                     params[COMPARE_DATASET_PARAM] = name_b
                     params[COMPARE_DATASET_ID_PARAM] = share_id
@@ -3122,8 +3122,8 @@ def _snippet_source(data_choice: str) -> SnippetSource:
     visitor the server's layout. There the snippet carries a placeholder.
     """
     from scanpath_studio.app import (
-        _dataset_display_name,
         _download_target,
+        dataset_display_name,
         local_filesystem_enabled,
     )
 
@@ -3136,7 +3136,7 @@ def _snippet_source(data_choice: str) -> SnippetSource:
         return str(st.session_state.get(key) or fallback)
 
     # The name the dataset picker shows, which the snippet's notes quote.
-    shown = _dataset_display_name(data_choice)
+    shown = dataset_display_name(data_choice)
     if data_choice == DEMO_CHOICE:
         return SnippetSource(kind=SOURCE_DEMO, label=shown)
     if data_choice == EXAMPLE_CHOICE:
@@ -3444,12 +3444,12 @@ def _render_share_body(
                 text, layout, events = draft
                 payload = authoring_json(text, events, layout=layout)
         if payload:
-            from .app import _dataset_display_name
+            from .app import dataset_display_name
 
             st.download_button(
                 "Download editable draft",
                 data=payload,
-                file_name=draft_filename(_dataset_display_name(data_choice))
+                file_name=draft_filename(dataset_display_name(data_choice))
                 if stored
                 else "scanpath.json",
                 mime="application/json",
@@ -3509,4 +3509,4 @@ def _go_scanpath() -> None:
 
 def _go_data() -> None:
     st.session_state[DATA_WORKSPACE_REQUEST] = DATA_CURRENT
-    st.session_state["main_nav"] = _VIEW_DATA
+    st.session_state["main_nav"] = VIEW_DATA

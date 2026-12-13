@@ -102,8 +102,16 @@ def free_port() -> int:
 
 
 def start_app(port: int, env: dict[str, str] | None = None) -> subprocess.Popen:
-    """The app on ``port``, with the recovery cache off unless ``env`` says otherwise."""
-    env = {**os.environ, "SCANPATH_STUDIO_PERSIST": "0", **(env or {})}
+    """The app on ``port``, with the recovery cache and the empty first visit off
+    unless ``env`` says otherwise."""
+    # A loopback server opens a first visit empty; the docs show the default
+    # dataset, so that is turned off unless ``env`` says otherwise.
+    env = {
+        **os.environ,
+        "SCANPATH_STUDIO_PERSIST": "0",
+        "SCANPATH_OPEN_EMPTY": "0",
+        **(env or {}),
+    }
     proc = subprocess.Popen(
         [
             sys.executable,

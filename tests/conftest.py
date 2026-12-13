@@ -14,7 +14,7 @@ from streamlit.testing.v1 import AppTest
 
 from scanpath_studio import metadata as md
 from scanpath_studio import tabs
-from scanpath_studio.constants import _VIEW_DATA
+from scanpath_studio.constants import VIEW_DATA
 from scanpath_studio.data import (
     propose_fix_schema,
     propose_raw_gaze_schema,
@@ -369,7 +369,6 @@ SUBTAB_SHARE = tabs.SUBTAB_SHARE
 #: not a tab click.
 NAV_KEY = "main_nav"
 NAV_MIRROR_KEY = "_nav_mirrored"
-VIEW_DATA = _VIEW_DATA
 
 
 def saved_keys() -> frozenset[str]:

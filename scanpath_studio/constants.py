@@ -354,6 +354,11 @@ DEMO_CHOICE = "Bundled demo"
 #: shows.
 EXAMPLE_CHOICE = "builtin:example_study"
 EXAMPLE_NAME = "Example study"
+#: The selection while no dataset is open: a fresh desktop session, and where
+#: leaving something with no dataset to go back to lands there
+#: (`empty_start.opens_empty`). Never a picker entry, a link value or a
+#: dataset's name.
+NO_DATASET_CHOICE = "builtin:none"
 #: The name the app, the CLI and the API show for `DEMO_CHOICE`. The token
 #: itself keys annotation stores, saved sessions and ``?source=demo`` links, so
 #: only the shown name is this one.
@@ -422,6 +427,7 @@ RESERVED_SOURCE_NAMES = frozenset(
         *BUILTIN_SHOWN_NAMES.values(),
         SYNTHETIC_CHOICE,
         PUBLIC_DATASETS_CHOICE,
+        NO_DATASET_CHOICE,
         POTEC_CHOICE,
         ONESTOP_CHOICE,
         *ONESTOP_REGIME_CHOICES.values(),
@@ -475,7 +481,7 @@ _VIEW_SCANPATH = "Scanpath Visualization"
 _VIEW_CORPUS = "Corpus Analysis"
 # The third top-level view — everything about the dataset *itself* (source,
 # location, column mapping, contents, recording setup, preprocessing).
-_VIEW_DATA = "Data"
+VIEW_DATA = "Data"
 
 #: The dataset table's remembered headline counts, `{token: {...}}`.
 #: A session-state key that also travels in the recovery cache's manifest, so it

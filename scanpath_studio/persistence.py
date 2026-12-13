@@ -76,6 +76,7 @@ from .constants import (
     GUIDE_RETURN_KEY,
     HEBREW_SAMPLE_CHOICE,
     MANUAL_SAMPLE_CHOICE,
+    NO_DATASET_CHOICE,
     ONESTOP_CHOICE,
     ONESTOP_REGIME_CHOICES,
     ONESTOP_REGIME_LABELS,
@@ -499,7 +500,12 @@ def _dataset_identity(session: MutableMapping[str, Any]) -> list[Any]:
 
 
 def _durable_settings(session: MutableMapping[str, Any]) -> dict[str, Any]:
-    """Recover the viewer's own settings when the app closes during a guide."""
+    """The viewer's own settings, as they were before a guide that is open.
+
+    No dataset open (`NO_DATASET_CHOICE`) is saved as no selection: the next
+    session decides afresh what to open (`app._healed_choice`), so the cache
+    never names a selection that is not a dataset.
+    """
     values = {
         key: _json_safe(value)
         for key, value in session.items()
@@ -508,6 +514,8 @@ def _durable_settings(session: MutableMapping[str, Any]) -> dict[str, Any]:
     for key, original in session.get(GUIDE_RETURN_KEY, {}).items():
         if key in _SESSION_KEYS:
             values[key] = _json_safe(original)
+    if values.get("data_source_choice") == NO_DATASET_CHOICE:
+        del values["data_source_choice"]
     return values
 
 

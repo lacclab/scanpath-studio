@@ -560,6 +560,25 @@ def test_the_sample_data_opened_from_the_library_offers_the_tour_once_here(onlin
     assert [b for b in at.button if b.key == "sample_invitation_replay"]
 
 
+def test_sample_data_from_open_your_recordings_downloads_it(online, monkeypatch):
+    """A desktop session opening empty: **Sample data** opens it and starts
+    its first download itself, then offers the tour the empty page held
+    back."""
+    from scanpath_studio.empty_start import OPEN_EMPTY_ENV
+
+    monkeypatch.setenv(OPEN_EMPTY_ENV, "1")
+    at = AppTest.from_file(APP_SCRIPT, default_timeout=120)
+    at.run()
+    assert not at.exception, at.exception
+    assert online == []
+    at.button(key="open_recordings_sample").click().run()
+    assert not at.exception, at.exception
+    assert len(online) == 1
+    assert at.session_state["data_source_choice"] == DEMO_CHOICE
+    assert "isn't here yet" not in _text(at)
+    assert [b for b in at.button if b.key == "sample_invitation_replay"]
+
+
 def test_without_the_sample_data_the_picker_drops_it_once_another_is_open(
     online,
 ):

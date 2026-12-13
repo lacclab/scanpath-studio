@@ -366,14 +366,14 @@ class TestADeadEndStillShowsTheWayOut:
     def test_a_broken_mapping_leaves_the_datasets_table_and_no_spinner(self):
         from streamlit.testing.v1 import AppTest
 
-        from scanpath_studio.constants import _VIEW_DATA
+        from scanpath_studio.constants import VIEW_DATA
         from tests.conftest import APP_SCRIPT, pin_view
 
         at = AppTest.from_file(APP_SCRIPT, default_timeout=120)
         at.run()
         at.session_state["col_map_fix_trial"] = []
         at.run()
-        pin_view(at, _VIEW_DATA)
+        pin_view(at, VIEW_DATA)
         at.run()
         assert not at.exception, at.exception
         assert not [i for i in at.info if i.value.startswith("Loading")]
@@ -391,7 +391,7 @@ def test_a_relative_data_directory_names_the_folder_it_downloads_to():
     from streamlit.testing.v1 import AppTest
 
     from scanpath_studio import app
-    from scanpath_studio.constants import _VIEW_DATA
+    from scanpath_studio.constants import VIEW_DATA
     from tests.conftest import APP_SCRIPT, pin_view
 
     relative = "no_such_dir_ux184/PoTeC"
@@ -400,7 +400,7 @@ def test_a_relative_data_directory_names_the_folder_it_downloads_to():
     at.session_state["data_source_choice"] = app.PUBLIC_DATASETS_CHOICE
     at.session_state["public_dataset_choice"] = "PoTeC — Potsdam Textbook Corpus"
     at.session_state["potec_dir"] = relative
-    pin_view(at, _VIEW_DATA)
+    pin_view(at, VIEW_DATA)
     at.run()
     assert not at.exception, at.exception
     assert any(f"Full path: `{full}`" in str(c.value) for c in at.caption)

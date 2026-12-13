@@ -210,6 +210,7 @@ from scanpath_studio.controls import (
     shadow_widget_key,
     shown_compare_scanpaths,
     static_plot_view,
+    viz_settings_from_state,
 )
 from scanpath_studio.corpus_figures import (
     break_at_gaps,
@@ -513,6 +514,7 @@ from scanpath_studio.trial_picker import (
     reading_key,
     reading_owner,
     remember_compare_identity,
+    render_empty_trial_row,
     row_tail,
     safe_summary,
     select_trial,
@@ -3089,9 +3091,9 @@ def _second_dataset_load(token: str) -> dict[str, Any]:
 
 def _dataset_label(token: str) -> str:
     """A dataset as its picker names it (Select Dataset's name)."""
-    from scanpath_studio.app import _dataset_display_name
+    from scanpath_studio.app import dataset_display_name
 
-    return _dataset_display_name(token)
+    return dataset_display_name(token)
 
 
 def _abandon_compare_task() -> None:
@@ -6097,9 +6099,9 @@ def _render_compare_reading_labels(
 def _shown_dataset_name(token: str | None = None) -> str:
     """``{dataset_name}`` in a figure: the name Select Dataset shows,
     not the stored token — a renamed or public dataset reads the same."""
-    from scanpath_studio.app import _dataset_display_name
+    from scanpath_studio.app import dataset_display_name
 
-    return _dataset_display_name(token) if token else current_dataset_name()
+    return dataset_display_name(token) if token else current_dataset_name()
 
 
 def _compare_dataset_name(compare_meta: dict[str, Any] | None) -> str:
@@ -8667,6 +8669,212 @@ def _render_modes_section(modes: DeltaGenerator, facts: _ModesFacts) -> _ModesRo
     return _ModesRow(playback_speed, anim_timing_slot, anim_frames_slot, compare_labels)
 
 
+def render_scanpath_view_without_data(
+    *,
+    data_source_renderer: Callable[[object], None],
+    figure_renderer: Callable[[DeltaGenerator], None],
+) -> None:
+    """The Scanpath view while no dataset is open: the page as it is with one
+    — the picker row, the Plot controls rail and, while Playback is on, the
+    transport bar — with ``figure_renderer`` drawn where the figure stands.
+
+    Nothing here reads a dataset. The rail is drawn from the canonical empty
+    tables, so its presets and palette work and carry over to the first
+    dataset opened; the trial picker, the screen navigator, their steps, the
+    sort and filters, and the transport bar are drawn disabled; the subtab bar
+    is the mode's own, each subtab saying what it needs. What shows a reading
+    is left out: the trial's chips. The figure's text defaults are the
+    caller's to seed (`app` pins them).
+    """
+    fixations, words = empty_fixations_frame(), empty_words_frame()
+    # Seeded before any control draws, as the run with a dataset seeds them
+    # before its view: a Playback slider drawn unseeded would write its
+    # minimum into the setting.
+    viz_settings_from_state(fixations, words=words)
+    with st.container(key="scanpath_workspace"):
+        plot_col, rail_col = st.columns([4, 1], gap="large")
+    with rail_col:
+        rail = st.container(key="scanpath_rail")
+    with plot_col:
+        with st.container(key="tour_grp_trial_picker"):
+            render_empty_trial_row(
+                "single",
+                leading_renderer=data_source_renderer,
+                filter_renderer=_render_idle_trial_filters,
+                screen_renderer=_render_idle_screen_navigator,
+            )
+        if st.session_state.setdefault(SINGLE_ANIMATE, False):
+            _render_idle_transport(st.container(key="no_dataset_transport"))
+        figure_renderer(
+            st.container(
+                key="no_dataset_figure",
+                border=True,
+                vertical_alignment="center",
+                horizontal_alignment="center",
+            )
+        )
+        _render_idle_subtabs(st.container(key="tour_grp_subtabs"))
+    rail_slots: dict[str, Any] = {}
+    with rail:
+        with st.container(key="plot_controls_header"):
+            st.markdown(f"## {ICONS['plot_controls']} Plot controls")
+        view_host = rail.container(key="rail_view_controls")
+        modes = rail_section(
+            rail.container(key="tour_grp_view_modes"),
+            "modes",
+            "Modes",
+            modes_summary(),
+        )
+        with modes:
+            _render_modes_section(
+                modes,
+                _ModesFacts(
+                    animate=False,
+                    animate_requested=bool(st.session_state.get(SINGLE_ANIMATE)),
+                    timed=(None, None),
+                    has_raw_gaze=False,
+                    b_has_clock=False,
+                    raw_gaze_shown=bool(st.session_state.get("global_show_raw_gaze")),
+                    has_fixations=False,
+                    samples_play=False,
+                    compare_meta=None,
+                    compare_requested=bool(
+                        st.session_state.setdefault(SINGLE_COMPARE_TOGGLE, False)
+                    ),
+                    comparing=False,
+                ),
+            )
+        render_plot_controls(
+            fixations,
+            host=rail,
+            view_host=view_host,
+            slots=rail_slots,
+            has_fixations=False,
+            has_words=False,
+            words=words,
+            mode=Mode.from_flags(animate=False, compare=False),
+        )
+    rail_slots["view_tiles"](comparing=False)
+
+
+def _render_idle_screen_navigator(host: DeltaGenerator) -> None:
+    """The trial row's screen cell with no dataset open: the Screen dropdown
+    and its ◀ ▶, disabled, in the cell and containers `_render_screen_navigator`
+    draws, so the row keeps the layout of a trial with screens. Its keys are
+    its own: nothing here writes the screen a link reads (``single_screen_id``)."""
+    cell = host.container(key="no_dataset_screen_picker").container(
+        key="single_no_dataset_screen_cell",
+        horizontal=True,
+        vertical_alignment="bottom",
+        gap="small",
+    )
+    cell.container(key="single_no_dataset_screen_id").selectbox(
+        f"**{_screen_label('single')}**",
+        [],
+        index=None,
+        placeholder="–",
+        key="single_no_dataset_screen",
+        disabled=True,
+        help="Open a dataset to pick a screen of a trial with several.",
+    )
+    trail = cell.container(
+        key="railbtn_single_no_dataset_screen_trail", width="content"
+    )
+    for glyph, name, step in (
+        ("◀", "Previous screen", "previous"),
+        ("▶", "Next screen", "next"),
+    ):
+        trail.button(
+            f"{glyph} {spoken(name)}",
+            wrap=True,
+            key=f"single_no_dataset_screen_{step}",
+            disabled=True,
+        )
+
+
+def _render_idle_trial_filters(host: DeltaGenerator) -> None:
+    """The trial row's filter cell with no dataset open: the 🔎 filters, the
+    data panel's button, the ✏️ trial summary menu and Essentials' ＋ More,
+    each where `_render_trial_filters` draws it, disabled and under a key of
+    its own."""
+    ui_mode.advanced_only(host, "trial_filters").popover(
+        "Filter the trial list",
+        icon=_FILTER_ICON,
+        width="content",
+        help="Open a dataset to filter its trials.",
+        disabled=True,
+        key="iconpop_no_dataset_filter_trials",
+    )
+    host.button(
+        spoken("Show the data panel"),
+        icon=ICONS["data_panel_open"],
+        key="no_dataset_data_panel_toggle",
+        help="Open a dataset to see a trial’s fixations and areas of interest "
+        "beside the plot.",
+        disabled=True,
+    )
+    ui_mode.advanced_only(host, "chip_fields").popover(
+        "Trial summary above the plot",
+        icon=ICONS["edit"],
+        width="content",
+        wrap=True,
+        help="Open a dataset to choose the trial summary’s fields.",
+        disabled=True,
+        key="iconpop_no_dataset_chip_fields",
+    )
+    ui_mode.simple_only(host, "picker_more").popover(
+        "More",
+        icon=ICONS["add"],
+        width="content",
+        help="Open a dataset to see what Full adds to the trial list.",
+        disabled=True,
+        key="iconpop_more_no_dataset_picker",
+    )
+
+
+#: What each subtab says while no dataset is open, by its label. Essentials'
+#: ＋ More needs no reading and draws its list.
+_IDLE_SUBTAB_NOTES = {
+    SUBTAB_ANNOTATIONS: "Open a dataset to annotate its trials.",
+    SUBTAB_STIMULUS: "Open a dataset to see a trial’s text and context.",
+    SUBTAB_COMPARISONS: "Open a dataset to compare a trial with others.",
+    SUBTAB_LINE_ASSIGNMENT: "Open a dataset to compare its line assignments.",
+    SUBTAB_EXPORT: "Open a dataset to export.",
+    SUBTAB_SHARE: "Open a dataset to share.",
+}
+
+
+def _render_idle_subtabs(host: DeltaGenerator) -> None:
+    """The subtab bar under the figure with no dataset open: the mode's
+    subtabs, each saying it needs a dataset. Its own key, so the subtab open
+    here is not the one the view with a dataset opens on (``single_subtab``)."""
+    labels = subtab_labels_for(
+        ui_mode.is_simple(), line_assignment=drift_correction_enabled()
+    )
+    tabs = host.tabs(labels, key="single_no_dataset_subtab", on_change="rerun")
+    for label, tab in zip(labels, tabs, strict=True):
+        if not tab.open:
+            continue
+        if label == SUBTAB_MORE:
+            ui_mode.render_more_list(tab, "subtabs")
+        else:
+            tab.caption(_IDLE_SUBTAB_NOTES[label])
+
+
+def _render_idle_transport(host: DeltaGenerator) -> None:
+    """The replay's transport bar with nothing to play: Play, Pause and
+    Restart disabled, and an empty time line."""
+    row = host.container(horizontal=True, vertical_alignment="center", gap="small")
+    for label, name in (
+        ("▶ Play", "play"),
+        ("⏸ Pause", "pause"),
+        ("⟲ Restart", "restart"),
+    ):
+        row.button(label, key=f"no_dataset_{name}", disabled=True, type="secondary")
+    row.progress(0)
+    row.caption("Trial time – s", width="content")
+
+
 def render_single_trial_tab(
     words_filtered: pd.DataFrame,
     fixations_filtered: pd.DataFrame,
@@ -10419,12 +10627,12 @@ def _render_bulk_export(
     )
     # The file names the dataset its annotations were made on, as the
     # one 🗂️ Data → Annotations exports does.
-    from scanpath_studio.app import _dataset_display_name, active_setup_snapshot
+    from scanpath_studio.app import active_setup_snapshot, dataset_display_name
 
     annotation_owner = _annotations_mod.current_dataset(st.session_state)
     annotation_dataset = None
     if annotation_owner is not None:
-        annotation_dataset = _dataset_display_name(annotation_owner)
+        annotation_dataset = dataset_display_name(annotation_owner)
     settings_key = json.dumps(figure_settings, sort_keys=True, default=str)
     # The figure on screen assigns category colours over the whole dataset's
     # labels, whichever trials the bundle exports.

@@ -8,7 +8,7 @@ from streamlit.navigation.page import calc_hash
 from streamlit.testing.v1 import AppTest
 
 from scanpath_studio import persistence
-from scanpath_studio.menu import _VIEW_CORPUS, _VIEW_DATA, _VIEW_SCANPATH
+from scanpath_studio.menu import _VIEW_CORPUS, _VIEW_SCANPATH, VIEW_DATA
 from scanpath_studio.persistence import restore_local_state, save_state
 from tests.conftest import APP_SCRIPT, NAV_KEY
 
@@ -29,9 +29,9 @@ def _first_run(page_url_path: str, restored_view: str) -> AppTest:
 @pytest.mark.parametrize(
     ("url_path", "restored", "expected"),
     [
-        ("data", _VIEW_CORPUS, _VIEW_DATA),
-        ("corpus-analysis", _VIEW_DATA, _VIEW_CORPUS),
-        ("scanpath", _VIEW_DATA, _VIEW_DATA),  # the default page: resumes
+        ("data", _VIEW_CORPUS, VIEW_DATA),
+        ("corpus-analysis", VIEW_DATA, _VIEW_CORPUS),
+        ("scanpath", VIEW_DATA, VIEW_DATA),  # the default page: resumes
     ],
 )
 def test_a_page_named_in_the_url_wins_over_the_restored_view(
@@ -42,8 +42,8 @@ def test_a_page_named_in_the_url_wins_over_the_restored_view(
 
 
 def test_a_bare_visit_resumes_the_restored_view():
-    at = _first_run("", _VIEW_DATA)
-    assert at.session_state[NAV_KEY] == _VIEW_DATA
+    at = _first_run("", VIEW_DATA)
+    assert at.session_state[NAV_KEY] == VIEW_DATA
 
 
 def test_later_requests_still_switch_the_view():
@@ -61,13 +61,13 @@ class TestALinkKeepsTheStoredViewOut:
     def cache(self, tmp_path, monkeypatch):
         monkeypatch.setenv("SCANPATH_STUDIO_PERSIST", "1")
         monkeypatch.setattr(persistence, "state_directory", lambda *a, **k: tmp_path)
-        assert save_state({NAV_KEY: _VIEW_DATA, "global_show_heatmap": True}, tmp_path)
+        assert save_state({NAV_KEY: VIEW_DATA, "global_show_heatmap": True}, tmp_path)
         return tmp_path
 
     def test_a_bare_visit_restores_it(self, cache):
         session = {}
         restore_local_state(session, URL)
-        assert session[NAV_KEY] == _VIEW_DATA
+        assert session[NAV_KEY] == VIEW_DATA
 
     def test_a_link_leaves_it_out_and_keeps_the_rest(self, cache):
         session = {}

@@ -4653,10 +4653,10 @@ def current_dataset_name() -> str:
     that would disagree with the app.
     """
     try:
-        from .app import _dataset_display_name
+        from .app import dataset_display_name
 
         token = st.session_state.get("data_source_choice")
-        return _dataset_display_name(token) if token else ""
+        return dataset_display_name(token) if token else ""
     except Exception:  # no ScriptRunContext — headless import, tests, docs
         return ""
 

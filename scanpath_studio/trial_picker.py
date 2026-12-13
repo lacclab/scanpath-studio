@@ -1822,6 +1822,75 @@ def _select_trial_none_mode(
     return chosen["participant_id"], chosen["trial_id"], selected_text
 
 
+def render_empty_trial_row(
+    key_prefix: str,
+    *,
+    leading_renderer: Callable[[Any], None],
+    filter_renderer: Callable[[Any], None],
+    screen_renderer: Callable[[Any], None],
+) -> None:
+    """The picker row while no dataset is open: the dataset cell, then the
+    trial picker, its ◀ ▶ steps and its ⇅ sort drawn disabled, with nothing to
+    pick. ``filter_renderer`` fills the cluster's filter cell, as the row with
+    a dataset hands it the 🔎 filters; ``screen_renderer`` fills the screen
+    cell (`row_tail`) before the menus, as on a trial with screens.
+
+    The same tracks and clusters as the row with a dataset
+    (`_select_trial_none_mode`), so the page keeps its layout. Its widgets have
+    keys of their own: they never write the trial, the sort or the filters a
+    link or the next dataset reads (``{key_prefix}_trial_id``,
+    ``{key_prefix}_trial_sort``)."""
+    lead_col, sel_col, slider_col, trail_col, screen_col = st.columns(
+        [*SELECTOR_ROW_GRID, SELECTOR_SCREEN_TRACK], vertical_alignment="bottom"
+    )
+    leading_renderer(lead_col)
+    menus = row_tail(screen_col, key_prefix, screen_renderer)
+    sel_col.selectbox(
+        "Select trial",
+        [],
+        index=None,
+        placeholder="No trials",
+        key=f"{key_prefix}_no_dataset_trial",
+        disabled=True,
+        help="Open a dataset to pick one of its trials.",
+    )
+    _advanced_part(slider_col, ui_mode.TRIAL_SLIDER, key_prefix).slider(
+        "Trial",
+        key=f"{key_prefix}_no_dataset_trial_pos",
+        # No position to show over the thumb.
+        format=" ",
+        disabled=True,
+        label_visibility="collapsed",
+    )
+    steps = trail_col.container(key=f"railbtn_{key_prefix}_trail_steps").container(
+        key=f"railbtn_{key_prefix}_step"
+    )
+    for glyph, name, step in (
+        ("◀", "Previous trial", "prev"),
+        ("▶", "Next trial", "next"),
+    ):
+        steps.button(
+            f"{glyph} {spoken(name)}",
+            key=f"{key_prefix}_no_dataset_{step}_trial",
+            wrap=True,
+            disabled=True,
+        )
+    # Named for screen readers; `styles.py` draws ⇅ alone, as on the live sort.
+    _advanced_part(
+        menus.container(key=f"railbtn_{key_prefix}_sort"),
+        ui_mode.TRIAL_SORT,
+        key_prefix,
+    ).popover(
+        "Sort the trial list",
+        width="content",
+        wrap=True,
+        help="Open a dataset to sort its trials.",
+        disabled=True,
+        key=f"iconpop_sort_trial_{key_prefix}_no_dataset",
+    )
+    filter_renderer(menus.container(key=f"railbtn_{key_prefix}_filter"))
+
+
 def select_trial(
     combos: pd.DataFrame,
     key_prefix: str = "",

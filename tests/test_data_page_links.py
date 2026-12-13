@@ -5,9 +5,9 @@ from __future__ import annotations
 import pytest
 
 from scanpath_studio.constants import (
-    _VIEW_DATA,
     DATA_INSPECTION_KEY,
     SUBTAB_ANNOTATIONS,
+    VIEW_DATA,
 )
 from tests.conftest import APP_SCRIPT, editor_key, pin_view
 
@@ -23,7 +23,7 @@ def _scanpath_app():
 
 def _assert_on_data_panel(at, panel: str) -> None:
     assert not at.exception, at.exception
-    assert at.session_state["main_nav"] == _VIEW_DATA
+    assert at.session_state["main_nav"] == VIEW_DATA
     assert at.session_state[DATA_INSPECTION_KEY] == panel
     assert at.segmented_control(key=editor_key(at, DATA_INSPECTION_KEY)).value == panel
 

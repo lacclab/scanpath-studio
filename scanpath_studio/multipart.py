@@ -13,7 +13,7 @@ import warnings
 from collections.abc import Mapping, Sequence
 from graphlib import CycleError, TopologicalSorter
 from itertools import pairwise
-from typing import Any, NamedTuple
+from typing import Any, NamedTuple, cast
 
 import numpy as np
 import pandas as pd
@@ -73,6 +73,90 @@ def _parent_columns(frame: pd.DataFrame) -> list[str]:
     return list(PARENT_KEY)
 
 
+def _set_screen_ids(out: pd.DataFrame, *, has_id: bool) -> None:
+    """Write canonical string ``screen_id`` values into ``out`` in place."""
+    if not has_id:
+        numeric_index = pd.to_numeric(out[SCREEN_INDEX], errors="coerce")
+        if numeric_index.isna().any():
+            raise ValueError(
+                "`screen_index` (screen order) has blank or non-numeric cells."
+            )
+        out[SCREEN_ID] = numeric_index.astype(int).astype(str)
+        return
+    # `stable_id`, not a plain `.astype(str)`: a whole-number screen_id
+    # reads as float64 the moment any OTHER row anywhere in that column is
+    # missing, so one report's `"1"` becomes another's `"1.0"` and
+    # `validate_matching_parts` below rejects every screen as an orphan
+    # even though both sides recorded the same one.
+    # Imported locally — `data.py` imports from this module, so a
+    # module-level import would cycle.
+    from .data import stable_id
+
+    ids = stable_id(out[SCREEN_ID])
+    out[SCREEN_ID] = ids.where(out[SCREEN_ID].notna() & ids.ne(""))
+
+
+def _set_screen_index(
+    out: pd.DataFrame, parents: list[str], *, has_index: bool
+) -> None:
+    """Write a validated 1-based ``screen_index`` into ``out`` in place.
+
+    Without a recorded index, screens are numbered by first appearance within
+    each parent."""
+    if not has_index:
+        distinct = (
+            out[parents + [SCREEN_ID]].dropna(subset=[SCREEN_ID]).drop_duplicates()
+        )
+        distinct[SCREEN_INDEX] = distinct.groupby(parents, sort=False).cumcount() + 1
+        keys = parents + [SCREEN_ID]
+        out[SCREEN_INDEX] = (
+            out[keys]
+            .merge(distinct, on=keys, how="left", sort=False)[SCREEN_INDEX]
+            .to_numpy()
+        )
+        return
+    numeric_index = pd.to_numeric(out[SCREEN_INDEX], errors="coerce")
+    assigned = out[SCREEN_ID].notna()
+    if numeric_index[assigned].isna().any() or (numeric_index[assigned] <= 0).any():
+        raise ValueError("`screen_index` (screen order) must count from 1.")
+    if (numeric_index[assigned] % 1 != 0).any():
+        raise ValueError("`screen_index` (screen order) must be whole numbers.")
+    out[SCREEN_INDEX] = (
+        numeric_index.astype(int)
+        if assigned.all()
+        else numeric_index.where(assigned).astype("Int64")
+    )
+
+
+def _check_screen_index_one_to_one(out: pd.DataFrame, parents: list[str]) -> None:
+    """Raise unless ``screen_id`` and ``screen_index`` pair one-to-one per parent."""
+    pairs = (
+        out[parents + [SCREEN_ID, SCREEN_INDEX]]
+        .dropna(subset=[SCREEN_ID])
+        .drop_duplicates()
+    )
+    if pairs.duplicated(parents + [SCREEN_ID], keep=False).any():
+        raise ValueError("Within a trial, one Screen ID has two `screen_index` values.")
+    if pairs.duplicated(parents + [SCREEN_INDEX], keep=False).any():
+        raise ValueError("Within a trial, two Screen IDs share one `screen_index`.")
+
+
+def _normalize_canvas_columns(out: pd.DataFrame) -> None:
+    """Coerce canvas sizes to numbers in place.
+
+    Raises unless each size is positive and constant within a screen."""
+    for column in (CANVAS_WIDTH, CANVAS_HEIGHT):
+        if column not in out.columns:
+            continue
+        values = pd.to_numeric(out[column], errors="coerce")
+        if values.notna().any() and (values.dropna() <= 0).any():
+            raise ValueError(f"{_FIELD_LABELS[column]} must be positive.")
+        out[column] = values
+        counts = out.groupby(list(PART_KEY), dropna=False)[column].nunique(dropna=True)
+        if (counts > 1).any():
+            raise ValueError(f"{_FIELD_LABELS[column]} changes within one screen.")
+
+
 def normalize_screen_identity(frame: pd.DataFrame) -> pd.DataFrame:
     """Normalize/validate screen columns, preserving single-screen frame shape.
 
@@ -89,70 +173,10 @@ def normalize_screen_identity(frame: pd.DataFrame) -> pd.DataFrame:
 
     parents = _parent_columns(frame)
     out = frame.copy()
-    if not has_id:
-        numeric_index = pd.to_numeric(out[SCREEN_INDEX], errors="coerce")
-        if numeric_index.isna().any():
-            raise ValueError(
-                "`screen_index` (screen order) has blank or non-numeric cells."
-            )
-        out[SCREEN_ID] = numeric_index.astype(int).astype(str)
-    else:
-        # `stable_id`, not a plain `.astype(str)`: a whole-number screen_id
-        # reads as float64 the moment any OTHER row anywhere in that column is
-        # missing, so one report's `"1"` becomes another's `"1.0"` and
-        # `validate_matching_parts` below rejects every screen as an orphan
-        # even though both sides recorded the same one.
-        # Imported locally — `data.py` imports from this module, so a
-        # module-level import would cycle.
-        from .data import stable_id
-
-        ids = stable_id(out[SCREEN_ID])
-        out[SCREEN_ID] = ids.where(out[SCREEN_ID].notna() & ids.ne(""))
-
-    if not has_index:
-        distinct = (
-            out[parents + [SCREEN_ID]].dropna(subset=[SCREEN_ID]).drop_duplicates()
-        )
-        distinct[SCREEN_INDEX] = distinct.groupby(parents, sort=False).cumcount() + 1
-        keys = parents + [SCREEN_ID]
-        out[SCREEN_INDEX] = (
-            out[keys]
-            .merge(distinct, on=keys, how="left", sort=False)[SCREEN_INDEX]
-            .to_numpy()
-        )
-    else:
-        numeric_index = pd.to_numeric(out[SCREEN_INDEX], errors="coerce")
-        assigned = out[SCREEN_ID].notna()
-        if numeric_index[assigned].isna().any() or (numeric_index[assigned] <= 0).any():
-            raise ValueError("`screen_index` (screen order) must count from 1.")
-        if (numeric_index[assigned] % 1 != 0).any():
-            raise ValueError("`screen_index` (screen order) must be whole numbers.")
-        out[SCREEN_INDEX] = (
-            numeric_index.astype(int)
-            if assigned.all()
-            else numeric_index.where(assigned).astype("Int64")
-        )
-
-    pairs = (
-        out[parents + [SCREEN_ID, SCREEN_INDEX]]
-        .dropna(subset=[SCREEN_ID])
-        .drop_duplicates()
-    )
-    if pairs.duplicated(parents + [SCREEN_ID], keep=False).any():
-        raise ValueError("Within a trial, one Screen ID has two `screen_index` values.")
-    if pairs.duplicated(parents + [SCREEN_INDEX], keep=False).any():
-        raise ValueError("Within a trial, two Screen IDs share one `screen_index`.")
-
-    for column in (CANVAS_WIDTH, CANVAS_HEIGHT):
-        if column not in out.columns:
-            continue
-        values = pd.to_numeric(out[column], errors="coerce")
-        if values.notna().any() and (values.dropna() <= 0).any():
-            raise ValueError(f"{_FIELD_LABELS[column]} must be positive.")
-        out[column] = values
-        counts = out.groupby(list(PART_KEY), dropna=False)[column].nunique(dropna=True)
-        if (counts > 1).any():
-            raise ValueError(f"{_FIELD_LABELS[column]} changes within one screen.")
+    _set_screen_ids(out, has_id=has_id)
+    _set_screen_index(out, parents, has_index=has_index)
+    _check_screen_index_one_to_one(out, parents)
+    _normalize_canvas_columns(out)
     return out
 
 
@@ -213,72 +237,70 @@ def _merge_screen_order(
     return numbers
 
 
-def part_catalog(*frames: pd.DataFrame | None) -> pd.DataFrame:
-    """One ordered row per screen across ``frames``.
+#: Per-screen fields that every table recording them must agree on.
+_CATALOG_METADATA = [SCREEN_INDEX, CANVAS_WIDTH, CANVAS_HEIGHT, "text_id"]
 
-    Recorded metadata must agree across tables. A derived screen order or
-    fallback text ID fills a gap when no table recorded that field.
-    """
+
+def _catalog_candidate(frame: pd.DataFrame | None, source: int) -> pd.DataFrame | None:
+    """One table's distinct screens with order and text hints, or ``None``.
+
+    Derived ordinals and unmapped text IDs are blanked so they only fill a
+    gap no table recorded; ``_order_hint``/``_text_hint`` keep their values."""
     from .data import SCREEN_ORDER_DERIVED, TEXT_ID_MAPPED
 
-    rows: list[pd.DataFrame] = []
-    metadata = [SCREEN_INDEX, CANVAS_WIDTH, CANVAS_HEIGHT, "text_id"]
-    for source, frame in enumerate(frames):
-        if frame is None or frame.empty or not has_screen_identity(frame):
-            continue
-        # Millions of samples can refer to a handful of screens. Validate
-        # just their distinct metadata, preserving first appearance.
-        columns = [
+    if frame is None or frame.empty or not has_screen_identity(frame):
+        return None
+    # Millions of samples can refer to a handful of screens. Validate
+    # just their distinct metadata, preserving first appearance.
+    columns = [
+        *PART_KEY,
+        *(
+            c
+            for c in (*_CATALOG_METADATA, SCREEN_ORDER_DERIVED, TEXT_ID_MAPPED)
+            if c in frame
+        ),
+    ]
+    candidate = normalize_screen_identity(frame[columns].drop_duplicates()).dropna(
+        subset=[SCREEN_ID]
+    )
+    if candidate.empty:
+        return None
+    derived = candidate.get(SCREEN_ORDER_DERIVED, SCREEN_INDEX not in frame)
+    candidate["_order_hint"] = candidate[SCREEN_INDEX]
+    candidate["_source"] = source
+    if isinstance(derived, pd.Series):
+        candidate.loc[derived.fillna(False), SCREEN_INDEX] = pd.NA
+    elif derived:
+        candidate[SCREEN_INDEX] = pd.NA
+    candidate["_coverage"] = candidate.groupby(list(PARENT_KEY))[SCREEN_ID].transform(
+        "nunique"
+    )
+    if "text_id" in candidate:
+        mapped = candidate.get(
+            TEXT_ID_MAPPED, candidate["text_id"].ne(candidate["trial_id"])
+        )
+        candidate["_text_hint"] = candidate["text_id"]
+        candidate["text_id"] = candidate["text_id"].where(mapped)
+    else:
+        candidate["_text_hint"] = pd.NA
+    for column in _CATALOG_METADATA:
+        if column not in candidate.columns:
+            candidate[column] = pd.NA
+    return candidate[
+        [
             *PART_KEY,
-            *(
-                c
-                for c in (*metadata, SCREEN_ORDER_DERIVED, TEXT_ID_MAPPED)
-                if c in frame
-            ),
+            *_CATALOG_METADATA,
+            "_order_hint",
+            "_text_hint",
+            "_coverage",
+            "_source",
         ]
-        candidate = normalize_screen_identity(frame[columns].drop_duplicates()).dropna(
-            subset=[SCREEN_ID]
-        )
-        if candidate.empty:
-            continue
-        derived = candidate.get(SCREEN_ORDER_DERIVED, SCREEN_INDEX not in frame)
-        candidate["_order_hint"] = candidate[SCREEN_INDEX]
-        candidate["_source"] = source
-        if isinstance(derived, pd.Series):
-            candidate.loc[derived.fillna(False), SCREEN_INDEX] = pd.NA
-        elif derived:
-            candidate[SCREEN_INDEX] = pd.NA
-        candidate["_coverage"] = candidate.groupby(list(PARENT_KEY))[
-            SCREEN_ID
-        ].transform("nunique")
-        if "text_id" in candidate:
-            mapped = candidate.get(
-                TEXT_ID_MAPPED, candidate["text_id"].ne(candidate["trial_id"])
-            )
-            candidate["_text_hint"] = candidate["text_id"]
-            candidate["text_id"] = candidate["text_id"].where(mapped)
-        else:
-            candidate["_text_hint"] = pd.NA
-        for column in metadata:
-            if column not in candidate.columns:
-                candidate[column] = pd.NA
-        rows.append(
-            candidate[
-                [
-                    *PART_KEY,
-                    *metadata,
-                    "_order_hint",
-                    "_text_hint",
-                    "_coverage",
-                    "_source",
-                ]
-            ]
-        )
-    if not rows:
-        return pd.DataFrame(columns=[*PART_KEY, *metadata])
+    ]
 
-    combined = pd.concat(rows, ignore_index=True)
-    for column in metadata:
+
+def _check_catalog_agrees(combined: pd.DataFrame) -> None:
+    """Raise when tables record different values for one screen's metadata."""
+    for column in _CATALOG_METADATA:
         conflicts = combined.groupby(list(PART_KEY), dropna=False)[column].nunique(
             dropna=True
         )
@@ -286,6 +308,49 @@ def part_catalog(*frames: pd.DataFrame | None) -> pd.DataFrame:
             # tabs.py matches this text exactly (the screen_index case), so
             # keep its wording.
             raise ValueError(f"Multipart metadata {column!r} conflicts across tables.")
+
+
+def _renumber_ambiguous_parents(
+    catalog: pd.DataFrame,
+    combined: pd.DataFrame,
+    ambiguous: pd.Series,
+    inferred: pd.Series,
+) -> None:
+    """Renumber, in place, each parent whose screen order the tables leave open."""
+    readings = combined.groupby(list(PARENT_KEY), sort=False)
+    parents = catalog.groupby(list(PARENT_KEY), sort=False)
+    for key in (
+        catalog.loc[ambiguous, list(PARENT_KEY)]
+        .drop_duplicates()
+        .itertuples(index=False, name=None)
+    ):
+        parent = parents.get_group(key)
+        known = parent.loc[~inferred.loc[parent.index]].set_index(SCREEN_ID)[
+            SCREEN_INDEX
+        ]
+        numbers = _merge_screen_order(
+            readings.get_group(key), cast("dict[str, int]", known.to_dict())
+        )
+        catalog.loc[parent.index, SCREEN_INDEX] = parent[SCREEN_ID].map(numbers)
+
+
+def part_catalog(*frames: pd.DataFrame | None) -> pd.DataFrame:
+    """One ordered row per screen across ``frames``.
+
+    Recorded metadata must agree across tables. A derived screen order or
+    fallback text ID fills a gap when no table recorded that field.
+    """
+    metadata = _CATALOG_METADATA
+    rows = [
+        candidate
+        for source, frame in enumerate(frames)
+        if (candidate := _catalog_candidate(frame, source)) is not None
+    ]
+    if not rows:
+        return pd.DataFrame(columns=[*PART_KEY, *metadata])
+
+    combined = pd.concat(rows, ignore_index=True)
+    _check_catalog_agrees(combined)
     # The most complete table gives the best first-appearance order when a
     # reading supplies no explicit ordinal for a screen.
     combined = combined.sort_values("_coverage", ascending=False, kind="stable")
@@ -304,19 +369,7 @@ def part_catalog(*frames: pd.DataFrame | None) -> pd.DataFrame:
     different_hints = grouped["_order_hint"].nunique()["_order_hint"].gt(1)
     ambiguous = catalog.duplicated(ordinal, keep=False) | different_hints
     if ambiguous.any():
-        readings = combined.groupby(list(PARENT_KEY), sort=False)
-        parents = catalog.groupby(list(PARENT_KEY), sort=False)
-        for key in (
-            catalog.loc[ambiguous, list(PARENT_KEY)]
-            .drop_duplicates()
-            .itertuples(index=False, name=None)
-        ):
-            parent = parents.get_group(key)
-            known = parent.loc[~inferred.loc[parent.index]].set_index(SCREEN_ID)[
-                SCREEN_INDEX
-            ]
-            numbers = _merge_screen_order(readings.get_group(key), known.to_dict())
-            catalog.loc[parent.index, SCREEN_INDEX] = parent[SCREEN_ID].map(numbers)
+        _renumber_ambiguous_parents(catalog, combined, ambiguous, inferred)
     return catalog[[*PART_KEY, *metadata]].sort_values(
         [*PARENT_KEY, SCREEN_INDEX, SCREEN_ID], kind="stable", ignore_index=True
     )
@@ -449,6 +502,62 @@ def _manifest_trials(
     return list(trials)
 
 
+def _manifest_parent(
+    out: pd.DataFrame, trial: object
+) -> tuple[pd.Series, Sequence[Any]]:
+    """The rows of one manifest trial's parent and the trial's declared parts."""
+    if not isinstance(trial, Mapping):
+        raise ValueError("Each manifest trial must be an object.")
+    pid, tid = trial.get("participant_id"), trial.get("trial_id")
+    parts = trial.get("parts", trial.get("screens", []))
+    if pid is None or tid is None or not isinstance(parts, Sequence):
+        raise ValueError(
+            "Each manifest trial needs participant_id, trial_id, and parts."
+        )
+    parent_mask = (out["participant_id"].astype(str) == str(pid)) & (
+        out["trial_id"].astype(str) == str(tid)
+    )
+    if not parent_mask.any():
+        raise ValueError(f"Manifest parent {(str(pid), str(tid))!r} matches no rows.")
+    return parent_mask, parts
+
+
+def _manifest_part_mask(
+    part: object, parent_mask: pd.Series, source: pd.DataFrame, kind: str
+) -> pd.Series:
+    """The parent rows one manifest part's ``kind`` selector picks out."""
+    if not isinstance(part, Mapping) or part.get(SCREEN_ID) in (None, ""):
+        raise ValueError("Each manifest part needs a non-empty screen_id.")
+    selector = part.get(kind)
+    if not isinstance(selector, Mapping) or not selector:
+        raise ValueError(
+            f"Manifest screen {part[SCREEN_ID]!r} needs a {kind} selector."
+        )
+    mask = parent_mask.copy()
+    for column, wanted in selector.items():
+        if column not in source.columns:
+            raise ValueError(
+                f"Manifest {kind} selector names unknown column {column!r}."
+            )
+        mask &= source[column].eq(wanted)
+    if not mask.any():
+        raise ValueError(
+            f"Manifest screen {part[SCREEN_ID]!r} {kind} selector matches no rows."
+        )
+    return mask
+
+
+def _assign_manifest_part(
+    out: pd.DataFrame, mask: pd.Series, part: Mapping[str, Any], position: int
+) -> None:
+    """Write one manifest part's screen identity and canvas size onto ``mask``."""
+    out.loc[mask, SCREEN_ID] = str(part[SCREEN_ID])
+    out.loc[mask, SCREEN_INDEX] = int(part.get(SCREEN_INDEX, position))
+    for column in (CANVAS_WIDTH, CANVAS_HEIGHT):
+        if part.get(column) is not None:
+            out.loc[mask, column] = part[column]
+
+
 def apply_trial_parts_manifest(
     normalized: pd.DataFrame,
     source: pd.DataFrame,
@@ -478,51 +587,16 @@ def apply_trial_parts_manifest(
     assigned = pd.Series(False, index=out.index)
     declared_parent = pd.Series(False, index=out.index)
     for trial in _manifest_trials(manifest):
-        if not isinstance(trial, Mapping):
-            raise ValueError("Each manifest trial must be an object.")
-        pid, tid = trial.get("participant_id"), trial.get("trial_id")
-        parts = trial.get("parts", trial.get("screens", []))
-        if pid is None or tid is None or not isinstance(parts, Sequence):
-            raise ValueError(
-                "Each manifest trial needs participant_id, trial_id, and parts."
-            )
-        parent_mask = (out["participant_id"].astype(str) == str(pid)) & (
-            out["trial_id"].astype(str) == str(tid)
-        )
-        if not parent_mask.any():
-            raise ValueError(
-                f"Manifest parent {(str(pid), str(tid))!r} matches no rows."
-            )
+        parent_mask, parts = _manifest_parent(out, trial)
         declared_parent |= parent_mask
         for position, part in enumerate(parts, start=1):
-            if not isinstance(part, Mapping) or part.get(SCREEN_ID) in (None, ""):
-                raise ValueError("Each manifest part needs a non-empty screen_id.")
-            selector = part.get(kind)
-            if not isinstance(selector, Mapping) or not selector:
-                raise ValueError(
-                    f"Manifest screen {part[SCREEN_ID]!r} needs a {kind} selector."
-                )
-            mask = parent_mask.copy()
-            for column, wanted in selector.items():
-                if column not in source.columns:
-                    raise ValueError(
-                        f"Manifest {kind} selector names unknown column {column!r}."
-                    )
-                mask &= source[column].eq(wanted)
-            if not mask.any():
-                raise ValueError(
-                    f"Manifest screen {part[SCREEN_ID]!r} {kind} selector matches no rows."
-                )
+            mask = _manifest_part_mask(part, parent_mask, source, kind)
             if (assigned & mask).any():
                 raise ValueError(
                     f"Manifest screen {part[SCREEN_ID]!r} overlaps another part."
                 )
             assigned |= mask
-            out.loc[mask, SCREEN_ID] = str(part[SCREEN_ID])
-            out.loc[mask, SCREEN_INDEX] = int(part.get(SCREEN_INDEX, position))
-            for column in (CANVAS_WIDTH, CANVAS_HEIGHT):
-                if part.get(column) is not None:
-                    out.loc[mask, column] = part[column]
+            _assign_manifest_part(out, mask, part, position)
     if (declared_parent & ~assigned).any():
         count = int((declared_parent & ~assigned).sum())
         raise ValueError(

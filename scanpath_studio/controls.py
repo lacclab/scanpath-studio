@@ -5860,6 +5860,9 @@ class _RailFacts:
     recorded_saccades: bool
     #: Why the fixation-built controls grey, on a trial with no fixations.
     no_fixations_note: str
+    #: What the reading on screen is called: ``"screen"`` when the view shows
+    #: one of the trial's screens (its tables carry screen IDs), else ``"trial"``.
+    where: str
     color_fields: list[str]
     numeric_fields: list[str]
     highlight_options: list[str]
@@ -5937,7 +5940,7 @@ def _heatmap_gate(facts: _RailFacts) -> _HeatmapGate:
     heat_disabled, heat_reason = _mode_gate(facts.mode, in_animation=False)
     heat_nothing = not facts.has_fixations and not facts.has_words
     heat_nothing_note = (
-        f"{ICONS['warning']} This trial has no fixations and no word boxes."
+        f"{ICONS['warning']} This {facts.where} has no fixations and no word boxes."
         + (
             f" Its gaze samples are under {ICONS['raw_gaze']} **Raw gaze**."
             if facts.has_raw_gaze
@@ -5996,7 +5999,7 @@ def _draw_layer_rows(
         on_change=clear_replay_layer_restore,
         disabled=not facts.has_fixations or not facts.has_markers or last_replay_fix,
         help=_greyed_help(
-            (not facts.has_fixations, "This trial has no fixations."),
+            (not facts.has_fixations, f"This {facts.where} has no fixations."),
             (not facts.has_markers, facts.fix_axis_help),
             (last_replay_fix, _REPLAY_LAYER_HELP),
         ),
@@ -6013,7 +6016,7 @@ def _draw_layer_rows(
         or (facts.chart_axes and not facts.has_markers)
         or last_replay_sac,
         help=_greyed_help(
-            (not facts.has_fixations, "This trial has no fixations."),
+            (not facts.has_fixations, f"This {facts.where} has no fixations."),
             (facts.chart_axes and not facts.has_markers, facts.fix_axis_help),
             (last_replay_sac, _REPLAY_LAYER_HELP),
             (facts.sequence, "Join each reading's fixations in reading order."),
@@ -6046,7 +6049,7 @@ def _draw_layer_rows(
         # No word boxes: the popover body's own `_layer_off` caption says it.
         disabled=not facts.has_words or facts.chart_axes,
         help=_greyed_help(
-            (not facts.has_words, "This trial has no word boxes."),
+            (not facts.has_words, f"This {facts.where} has no word boxes."),
             (facts.chart_axes, _SCREEN_HELP),
         ),
     )
@@ -6062,7 +6065,10 @@ def _draw_layer_rows(
         disabled=heat.disabled or heat.nothing or facts.chart_axes,
         help=_greyed_help(
             (facts.chart_axes, _SCREEN_HELP),
-            (heat.nothing, "This trial has no fixations and no word boxes."),
+            (
+                heat.nothing,
+                f"This {facts.where} has no fixations and no word boxes.",
+            ),
             (heat.disabled, _ANIMATE_GREYS["heatmap"]),
         ),
         # Nothing to draw: the popover body's own `_layer_off` caption says it.
@@ -7646,7 +7652,7 @@ def _draw_word_boxes_menu(facts: _RailFacts, layer: _Layer) -> None:
             if facts.chart_axes
             else None
             if facts.has_words
-            else f"{ICONS['warning']} This trial has no word boxes to draw.",
+            else f"{ICONS['warning']} This {facts.where} has no word boxes to draw.",
         ),
         popover_rows("boxes") as form,
     ):
@@ -7982,6 +7988,7 @@ def render_plot_controls(
     has_words: bool = True,
     title_fields=None,
     mode: Mode | None = None,
+    on_screen: bool = False,
 ) -> dict[str, Any]:
     """Render the visualization controls and return the resolved settings dict.
 
@@ -8015,6 +8022,9 @@ def render_plot_controls(
 
     ``view_host`` reserves space for the shared controls above comparison and
     animation settings. ``mode`` follows the figure drawn for this trial.
+    ``on_screen`` says the view shows one of the trial's screens (its tables
+    carry screen IDs), so a greyed control says what *this screen* lacks rather
+    than the trial.
     """
     # Seed every widget's default before any widget renders (see `_pin`).
     begin_widget_render(
@@ -8083,10 +8093,11 @@ def render_plot_controls(
     # highlights and its index window — and the samples are never turned into
     # fixations, so they grey with that reason, keeping their values for the
     # next trial that has fixations.
+    where = "screen" if on_screen else "trial"
     no_fixations_note = (
         ""
         if has_fixations
-        else f"{ICONS['warning']} This trial has no fixations."
+        else f"{ICONS['warning']} This {where} has no fixations."
         + (
             f" Its gaze samples are under {ICONS['raw_gaze']} **Raw gaze**."
             if has_raw_gaze
@@ -8137,6 +8148,7 @@ def render_plot_controls(
         recorded_saccades=carries_recorded_saccades(trial_fixations)
         or carries_recorded_saccades(b_fix),
         no_fixations_note=no_fixations_note,
+        where=where,
         color_fields=color_fields,
         numeric_fields=numeric_fields,
         highlight_options=highlight_options,

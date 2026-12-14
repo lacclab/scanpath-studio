@@ -13,7 +13,7 @@ import math
 import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from typing import Any
+from typing import Any, SupportsFloat, cast
 
 import pandas as pd
 import streamlit as st
@@ -232,7 +232,7 @@ _NOTICE_VALUE_CHARS = 80
 _COMPARE_ESCAPE = re.compile(r"\\([\\:])")
 
 
-def compare_value(participant, trial) -> str:
+def compare_value(participant: object, trial: object) -> str:
     """``?compare=``'s value for scanpath B: ``<participant>:<trial>``.
 
     A colon or backslash inside the participant is written ``\\:`` / ``\\\\``,
@@ -243,7 +243,7 @@ def compare_value(participant, trial) -> str:
     return f"{escaped}:{trial}"
 
 
-def parse_compare_value(raw) -> tuple[str, str] | None:
+def parse_compare_value(raw: object) -> tuple[str, str] | None:
     """:func:`compare_value` read back: ``(participant, trial)``, or ``None``
     when either is empty or there is no separator."""
     text = str(raw or "")
@@ -314,7 +314,7 @@ _SOURCE_SNAPPED_KEYS = frozenset(
 )
 
 
-def _shown_link_value(raw) -> str:
+def _shown_link_value(raw: object) -> str:
     """A link value as the reader's notice echoes it, cut to a readable length."""
     text = str(raw)
     if len(text) > _NOTICE_VALUE_CHARS:
@@ -336,13 +336,13 @@ def _incoming_param(param: str) -> str:
     return param
 
 
-def _warn_invalid_link_param(param: str, raw) -> None:
+def _warn_invalid_link_param(param: str, raw: object) -> None:
     st.warning(
         f"Ignored the link's invalid {_incoming_param(param)}={_shown_link_value(raw)}."
     )
 
 
-def _link_replay_draws_fixations(qp) -> bool:
+def _link_replay_draws_fixations(qp: Mapping[str, str]) -> bool:
     """Whether a link that opens a replay with ``show_fixations=0`` draws them.
 
     Released links without a replay switch always drew fixations. Version 2
@@ -483,7 +483,7 @@ def _seed_linked_extras(qp: Mapping[str, str]) -> None:
     state.setdefault(COMPARE_EXTRA_COUNT, count)
 
 
-def _source_choice_for_param(value) -> str | None:
+def _source_choice_for_param(value: object) -> str | None:
     """Invert `_SHAREABLE_SOURCES`: a ``?source=``-style token → the data choice.
 
     Used by `cmp_source`, which names scanpath **B's** corpus in the
@@ -517,7 +517,7 @@ def _slugify_corpus(value: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", str(value).strip().lower()).strip("-")
 
 
-def corpus_slug(label: str, spec) -> str:
+def corpus_slug(label: str, spec: Mapping[str, Any]) -> str:
     """The ``?corpus=`` slug for one `public_dataset_registry()` entry, or ``""``.
 
     Empty for an identifier with nothing sluggable in it (one written in a
@@ -549,7 +549,7 @@ def registry_corpus_slugs() -> dict[str, str]:
     return {labels[0]: slug for slug, labels in claimed.items() if len(labels) == 1}
 
 
-def corpus_choice_for_slug(value) -> str | None:
+def corpus_choice_for_slug(value: str | None) -> str | None:
     """A ``?corpus=`` slug → its registry label, or ``None``.
 
     ``None`` covers an unknown slug (a corpus this app does not offer) and a
@@ -598,7 +598,7 @@ def _legend_state(kind: str, spec: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _apply_url_legends(qp) -> None:
+def _apply_url_legends(qp: Mapping[str, str]) -> None:
     """Seed each ``legend_<kind>=SPEC`` param's three Legends keys.
 
     One param per legend rather than three generic ones, written only for a
@@ -642,7 +642,7 @@ def _legend_query(params: dict[str, Any], state: Mapping[str, Any]) -> None:
             params[param] = legend_spec_text(layout[kind])
 
 
-def _apply_url_palette(qp) -> None:
+def _apply_url_palette(qp: Mapping[str, str]) -> None:
     """Expand a ``?palette=<name>`` deep link into its colour session keys.
 
     A palette is a preset over the ordinary colour keys, so it must be applied
@@ -997,7 +997,7 @@ def link_dataset_notice(current: str | None) -> str | None:
     return str(held.get("message") or "") or None
 
 
-def _linked_compare_source_kind(params) -> str | None:
+def _linked_compare_source_kind(params: Mapping[str, str]) -> str | None:
     if COMPARE_DATASET_PARAM in params or COMPARE_DATASET_ID_PARAM in params:
         return "upload"
     source = str(params.get(COMPARE_SOURCE_PARAM) or "").lower()
@@ -1010,7 +1010,9 @@ def _linked_compare_source_kind(params) -> str | None:
     return None
 
 
-def _linked_public_comparison(source, slug) -> tuple[str | None, str | None]:
+def _linked_public_comparison(
+    source: str, slug: str | None
+) -> tuple[str | None, str | None]:
     """Check B against this installation's catalogue and files, without downloading."""
     from .data_source import public_dataset_readiness
     from .dataset_registry import public_dataset_registry, public_datasets_enabled
@@ -1459,7 +1461,7 @@ def _apply_pending_trial_selection(combos: pd.DataFrame) -> str | None:
 
 
 def _seed_column_mapping(
-    mapping, *, overwrite: bool = False, dataset: object = None
+    mapping: object, *, overwrite: bool = False, dataset: object = None
 ) -> None:
     """Seed the ``col_map_*`` session keys from a setup file's ``column_mapping``
     so a restored setup pre-fills the wizard mapping + kept-field choices (and
@@ -1632,14 +1634,15 @@ class _RestoreContext:
         return value if isinstance(value, dict) else {}
 
     @staticmethod
-    def number(value) -> float | None:
+    def number(value: object) -> float | None:
         try:
-            number = float(value)
+            # A value that is no number raises, and reads as None.
+            number = float(cast("SupportsFloat | str", value))
             return number if math.isfinite(number) else None
         except (TypeError, ValueError, OverflowError):
             return None
 
-    def put(self, key: str, value) -> None:
+    def put(self, key: str, value: object) -> None:
         # A number on a clamped key is held to its control's range whichever
         # section wrote it: past it, Streamlit resets the control to its
         # minimum without a word.
@@ -1658,7 +1661,7 @@ class _RestoreContext:
             st.session_state[key] = value
         self.applied += 1
 
-    def put_valid(self, valid: bool, key: str, value, skip_label: str) -> None:
+    def put_valid(self, valid: bool, key: str, value: object, skip_label: str) -> None:
         if valid:
             self.put(key, value)
         else:
@@ -1705,7 +1708,7 @@ class _RestoreContext:
             if name in values and (values[name] is not None or key not in _NULL_KEEPS):
                 self.put_setting(key, values[name], label)
 
-    def put_number(self, value, key: str, skip_label: str) -> None:
+    def put_number(self, value: object, key: str, skip_label: str) -> None:
         """A number for the bounded control ``key``, held to its range (a
         whole number for a whole-number control); one that is no number is
         skipped."""
@@ -2304,7 +2307,7 @@ def _restore_figure_mode(
     config: dict[str, Any],
     compared: Sequence[ComparedReading],
     combos: pd.DataFrame,
-    put,
+    put: Callable[[str, object], None],
     skipped: list[Any],
 ) -> None:
     """Put the figure back in the mode it was saved in.
@@ -2962,7 +2965,7 @@ def _link_defaults(data_choice: str) -> dict[str, Any]:
     return defaults
 
 
-def _same_setting(value, default) -> bool:
+def _same_setting(value: object, default: object) -> bool:
     """Whether a session value restates ``default`` (the link's elision test).
 
     Colours compare case-blind (the pickers hand back lowercase hex, the
@@ -2977,7 +2980,13 @@ def _same_setting(value, default) -> bool:
             _same_setting(a, b) for a, b in zip(value, default, strict=True)
         )
     try:
-        return math.isclose(float(value), float(default), rel_tol=0.0, abs_tol=1e-9)
+        # A pair that is not two numbers raises, and compares by equality.
+        return math.isclose(
+            float(cast("SupportsFloat | str", value)),
+            float(cast("SupportsFloat | str", default)),
+            rel_tol=0.0,
+            abs_tol=1e-9,
+        )
     except (TypeError, ValueError):
         return value == default
 
@@ -3277,14 +3286,14 @@ def second_dataset_load(
     return schemas, tuple(upload_caveats(recipe))
 
 
-def _has_rows(frame) -> bool:
+def _has_rows(frame: object) -> bool:
     return frame is not None and not getattr(frame, "empty", True)
 
 
 def _samples_only(stored: dict[str, Any]) -> bool:
     """A stored dataset whose only table is raw gaze."""
 
-    def empty(frame) -> bool:
+    def empty(frame: object) -> bool:
         return frame is None or getattr(frame, "empty", True)
 
     return (
@@ -3400,7 +3409,10 @@ SHARE_SECTION_KEY = "share_section"
 
 
 def _render_share_body(
-    data_choice: str, settings_file=None, *, visible: bool = True
+    data_choice: str,
+    settings_file: Callable[[], None] | None = None,
+    *,
+    visible: bool = True,
 ) -> None:
     """Render the **Share** subtab: **Link · Code · Settings file**, one at a time.
 

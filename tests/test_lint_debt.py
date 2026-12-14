@@ -518,8 +518,9 @@ def _fake_ruff(source: str, path: str) -> list[dict]:
     """The findings the debt check reads, from a few lines of AST: each
     unannotated argument (ANN001), unused argument (ARG001), missing return
     annotation (ANN201 or ANN202), function with more than two ``if``
-    (C901) and function with more than five positional parameters (PLR0917). The check's glue is under test here, not Ruff's rules, and the
-    test job installs no Ruff."""
+    (C901) and function with more than five positional parameters
+    (PLR0917). The check's glue is under test here, not Ruff's rules, and
+    the test job installs no Ruff."""
     import ast
 
     findings = []

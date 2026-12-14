@@ -682,8 +682,9 @@ class TestExplicitReaderIsBinding:
             "trial_id": "trial-1",
             "screen_id": None,
         }
-        message = _apply_pending_trial_selection(self._COMBOS)
-        assert message == (
+        miss = _apply_pending_trial_selection(self._COMBOS)
+        assert miss is not None
+        assert miss.message == (
             "Couldn't open that trial: participant requested-reader's trial "
             "trial-1 isn't in the filtered trials."
         )
@@ -758,8 +759,9 @@ class TestApplyUrlTrialSelection:
         # The pool answered "not here": say why, and never retry — a retry would
         # jump the picker when a filter change brings the reader back.
         fake_st.query_params = {"participant": "p9", "trial_id": "t1"}
-        message = _apply_url_trial_selection(self._combos())
-        assert message == (
+        miss = _apply_url_trial_selection(self._combos())
+        assert miss is not None
+        assert miss.message == (
             "The link's trial couldn't be opened: participant p9's trial t1 "
             "isn't in the filtered trials."
         )
@@ -767,11 +769,51 @@ class TestApplyUrlTrialSelection:
         assert fake_st.session_state["_url_trial_applied"] is True
         assert _apply_url_trial_selection(self._combos()) is None
 
+    @pytest.mark.parametrize(
+        ("participant", "trial", "reason", "hidden"),
+        [
+            (
+                "p9",
+                "t1",
+                "participant p9's trial t1 is hidden by the trial filters",
+                True,
+            ),
+            ("p1", "t9", "this dataset has no trial t9 for participant p1", False),
+            (None, "t9", "this dataset has no trial t9", False),
+            (None, "t4", "trial t4 is hidden by the trial filters", True),
+            (
+                None,
+                "t5",
+                "trial t5 belongs to 2 participants and no participant is given",
+                False,
+            ),
+        ],
+    )
+    def test_a_miss_says_whether_the_filters_hide_the_reading(
+        self, fake_st, participant, trial, reason, hidden
+    ):
+        fake_st.query_params = {"trial_id": trial}
+        if participant:
+            fake_st.query_params["participant"] = participant
+        everything = pd.DataFrame(
+            {
+                "participant_id": ["p1", "p9", "p3", "p1", "p9"],
+                "trial_id": ["t1", "t1", "t4", "t5", "t5"],
+            }
+        )
+        miss = _apply_url_trial_selection(self._combos(), lambda: everything)
+        assert miss is not None
+        assert miss.message == f"The link's trial couldn't be opened: {reason}."
+        assert (miss.hidden is not None) is hidden
+        if hidden:
+            assert miss.hidden["trial_id"] == trial
+
     def test_an_ambiguous_participant_free_trial_is_reported(self, fake_st):
         fake_st.query_params = {"trial_id": "t1"}
         combos = pd.DataFrame({"participant_id": ["p1", "p2"], "trial_id": ["t1"] * 2})
-        message = _apply_url_trial_selection(combos)
-        assert message is not None and "belongs to 2 participants" in message
+        miss = _apply_url_trial_selection(combos)
+        assert miss is not None and "belongs to 2 participants" in miss.message
+        assert miss.hidden is None
         assert "single_trial_id" not in fake_st.session_state
 
     def test_applies_only_once(self, fake_st):

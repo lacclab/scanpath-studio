@@ -76,3 +76,37 @@ def test_empty_annotations_open_the_scanpath_annotations_subtab():
     assert not at.exception, at.exception
     assert at.session_state["main_nav"] == _VIEW_SCANPATH
     assert at.session_state["single_subtab"] == SUBTAB_ANNOTATIONS
+
+
+@pytest.mark.timeout(240)
+def test_an_open_the_filters_hide_offers_to_clear_them_and_open():
+    from scanpath_studio import api
+    from scanpath_studio.url_state import PENDING_TRIAL_KEY
+
+    _, fixations = api.load_sample_data(names="canonical")
+    other = fixations[fixations["participant_id"] != "l7_183"].iloc[0]
+    at = streamlit_testing.AppTest.from_file(APP_SCRIPT)
+    pin_view(at, "Scanpath")
+    at.run(timeout=90)
+    at.multiselect(key=editor_key(at, "filter_participants")).set_value(["l7_183"]).run(
+        timeout=90
+    )
+    at.session_state[PENDING_TRIAL_KEY] = {
+        "participant_id": str(other["participant_id"]),
+        "trial_id": str(other["trial_id"]),
+        "screen_id": None,
+    }
+    at.run(timeout=90)
+    assert not at.exception, at.exception
+    assert any(
+        "is hidden by the trial filters" in warning.value for warning in at.warning
+    )
+    at.button(key="trial_miss_clear_open").click().run(timeout=90)
+    assert not at.exception, at.exception
+    assert not _scope(at)
+    opened = at.session_state["single_trial_id"]
+    assert str(other["participant_id"]) in opened
+    assert str(other["trial_id"]) in opened
+    assert not at.warning or all(
+        "hidden by the trial filters" not in warning.value for warning in at.warning
+    )

@@ -405,6 +405,7 @@ from scanpath_studio.url_state import (
     AUTHORING_LINK_SOURCES,
     BUILTIN_LINK_SOURCES,
     CORPUS_SOURCE_TOKEN,
+    TrialMiss,
     _apply_pending_trial_selection,
     _apply_uploaded_plot_config,
     _apply_url_preset,
@@ -413,6 +414,7 @@ from scanpath_studio.url_state import (
     _go_scanpath,
     _render_share_body,
     apply_pending_preprocessing,
+    clear_filters_and_open,
     corpus_choice_for_slug,
     link_dataset_notice,
     link_sets,
@@ -9941,15 +9943,20 @@ class _AppRun:
         # render so the seeded selection is picked up as their initial value.
         # A link the pool cannot answer — its reader filtered out, or a trial id
         # several readers share with none named — is reported, and not retried.
-        if missed_link := _apply_url_trial_selection(combos):
-            self.notices.warning(missed_link, icon=ICONS["warning"])
+        def everything() -> pd.DataFrame:
+            return build_combo_options(
+                combo_source(ds.fixations_all, ds.words_all, ds.raw_gaze_all)
+            )[0]
+
+        if missed_link := _apply_url_trial_selection(combos, everything):
+            self._report_trial_miss(missed_link, "link")
         # Same hop, from inside the app: a "go to this trial" button in a Corpus
         # Analysis table parks its request in a callback (before combos exist) and
         # it is applied here — see url_state.request_trial.
         # A reading the pool cannot answer — its reader filtered out, say — is
         # reported, never replaced by another reader's trial of the same name.
-        if missed := _apply_pending_trial_selection(combos):
-            self.notices.warning(missed, icon=ICONS["warning"])
+        if missed := _apply_pending_trial_selection(combos, everything):
+            self._report_trial_miss(missed, "open")
 
         # Restore settings from an uploaded settings file BEFORE the rail widgets
         # render, so they pick up the saved values (see _apply_url_preset for the
@@ -9957,6 +9964,20 @@ class _AppRun:
         # file persists across reruns.
         _apply_uploaded_plot_config(combos, pool.fixations, pool.raw_gaze)
         return combos
+
+    def _report_trial_miss(self, miss: TrialMiss, origin: str) -> None:
+        """Say why a reading couldn't open; when only the trial filters hide
+        it, offer to clear them and open it."""
+        self.notices.warning(miss.message, icon=ICONS["warning"])
+        if miss.hidden is not None:
+            self.notices.button(
+                "Clear filters and open",
+                icon=ICONS["close"],
+                key=f"trial_miss_clear_{origin}",
+                on_click=clear_filters_and_open,
+                args=(miss.hidden,),
+                help="Reset every trial filter and open this reading.",
+            )
 
     def _view_inputs(self, ds: _Dataset, pool: _Pool) -> _ViewInputs:
         """What the views draw from, resolved without drawing a widget."""

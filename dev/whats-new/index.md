@@ -6,6 +6,9 @@
 
 - Using the Python API (`import scanpath_studio.api`, or the first `sps.…` call) no longer loads Streamlit, so a script or notebook starts faster.
 - The README now leads with the released app and links to the Dev build from its pip install section.
+- Open word profile and Open participant profile show a forward arrow instead of the external-link icon, and the wizard's empty ID fields read Not mapped like the fields beside them.
+- A replay no longer starts playing by itself when the computer asks for reduced motion; press ▶ to play it.
+- The import wizard and the Sample data description describe their tables without naming an eye-tracker brand.
 
 ### Fixed
 
@@ -15,6 +18,8 @@
 - Compare's summary table above the plot has a row for scanpaths C and D, in their colours, as it has for A and B.
 - The data panel's Word column names the word box a fixation falls in when the data gives the fixation no Word ID, as the reading measures do, instead of leaving it blank.
 - A screen with no fixations, in a trial whose data has screens, now says "This screen has no fixations" in the note above the plot, on the greyed plot controls, in Scanpath B's note and in the replay error from the API and `render --screen`, instead of naming the whole trial.
+- The selected option of a segmented control (such as Essentials | Full) now has enough contrast to meet WCAG AA.
+- The dataset and Screen pickers show their whole value, such as Sample data or 3/6 · Paragraph, instead of cutting it off.
 
 ## Release v0.51.0
 

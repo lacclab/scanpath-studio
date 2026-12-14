@@ -2658,6 +2658,9 @@
 <ul>
 <li>Using the Python API (<code>import scanpath_studio.api</code>, or the first <code>sps.…</code> call) no longer loads Streamlit, so a script or notebook starts faster.</li>
 <li>The README now leads with the released app and links to the Dev build from its pip install section.</li>
+<li>Open word profile and Open participant profile show a forward arrow instead of the external-link icon, and the wizard's empty ID fields read Not mapped like the fields beside them.</li>
+<li>A replay no longer starts playing by itself when the computer asks for reduced motion; press ▶ to play it.</li>
+<li>The import wizard and the Sample data description describe their tables without naming an eye-tracker brand.</li>
 </ul>
 <h3 id="exec-19--fixed">Fixed<a class="headerlink" href="#exec-19--fixed" title="Permanent link">&para;</a></h3>
 <ul>
@@ -2667,6 +2670,8 @@
 <li>Compare's summary table above the plot has a row for scanpaths C and D, in their colours, as it has for A and B.</li>
 <li>The data panel's Word column names the word box a fixation falls in when the data gives the fixation no Word ID, as the reading measures do, instead of leaving it blank.</li>
 <li>A screen with no fixations, in a trial whose data has screens, now says "This screen has no fixations" in the note above the plot, on the greyed plot controls, in Scanpath B's note and in the replay error from the API and <code>render --screen</code>, instead of naming the whole trial.</li>
+<li>The selected option of a segmented control (such as Essentials | Full) now has enough contrast to meet WCAG AA.</li>
+<li>The dataset and Screen pickers show their whole value, such as Sample data or 3/6 · Paragraph, instead of cutting it off.</li>
 </ul>
 <h2 id="exec-19--release-v0510">Release v0.51.0<a class="headerlink" href="#exec-19--release-v0510" title="Permanent link">&para;</a></h2>
 <h3 id="exec-19--added">Added<a class="headerlink" href="#exec-19--added" title="Permanent link">&para;</a></h3>

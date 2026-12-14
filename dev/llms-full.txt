@@ -1103,7 +1103,7 @@ Turn on the **Animation** tile, or the **Playback** switch under **Modes**, to r
 | Control                                           | What it does                                                                                                                                                                                                                      |
 | ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Speed**                                         | How fast the video plays, from ×0.25 to ×8: ×1 is the participant's recorded pace, ×2 twice as fast, ×0.5 half as fast.                                                                                                           |
-| **Autoplay**                                      | Start playing the animation as soon as the plot is shown. Otherwise it starts when you click play.                                                                                                                                |
+| **Autoplay**                                      | Start playing the animation as soon as the plot is shown. Otherwise it starts when you click play. A computer set to reduce motion always waits for play.                                                                         |
 | **Gaze history**                                  | **Current point** shows the latest position. **Trail** shows the samples from the past 250 ms by default. **Full history** keeps every position reached so far.                                                                   |
 | **Hold last point**                               | For **Current point**, the marker normally disappears at an invalid position or after three median sampling intervals without a new sample. Turn this on to keep the last position until the next measurement.                    |
 | **Trail length (ms)**                             | Set the trail in recording time, from 1 to 60,000 ms. Its length is independent of speed and frame interval.                                                                                                                      |
@@ -5339,6 +5339,9 @@ Developed with AI assistance. Cross-check results before publishing.
 
 - Using the Python API (`import scanpath_studio.api`, or the first `sps.…` call) no longer loads Streamlit, so a script or notebook starts faster.
 - The README now leads with the released app and links to the Dev build from its pip install section.
+- Open word profile and Open participant profile show a forward arrow instead of the external-link icon, and the wizard's empty ID fields read Not mapped like the fields beside them.
+- A replay no longer starts playing by itself when the computer asks for reduced motion; press ▶ to play it.
+- The import wizard and the Sample data description describe their tables without naming an eye-tracker brand.
 
 ### Fixed
 
@@ -5348,6 +5351,8 @@ Developed with AI assistance. Cross-check results before publishing.
 - Compare's summary table above the plot has a row for scanpaths C and D, in their colours, as it has for A and B.
 - The data panel's Word column names the word box a fixation falls in when the data gives the fixation no Word ID, as the reading measures do, instead of leaving it blank.
 - A screen with no fixations, in a trial whose data has screens, now says "This screen has no fixations" in the note above the plot, on the greyed plot controls, in Scanpath B's note and in the replay error from the API and `render --screen`, instead of naming the whole trial.
+- The selected option of a segmented control (such as Essentials | Full) now has enough contrast to meet WCAG AA.
+- The dataset and Screen pickers show their whole value, such as Sample data or 3/6 · Paragraph, instead of cutting it off.
 
 ## Release v0.51.0
 

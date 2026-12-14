@@ -24,9 +24,11 @@ import html
 import re
 from collections.abc import Sequence
 from functools import partial
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Any, Literal, cast
 
 if TYPE_CHECKING:
+    from types import ModuleType
+
     from streamlit.delta_generator import DeltaGenerator
 
     from .widget_model import ModelMenu
@@ -85,7 +87,7 @@ def tooltip(*parts: str | None) -> str:
 
 
 def row_label(
-    host,
+    host: DeltaGenerator | ModuleType,
     label: str,
     help: str | None = None,
     *,
@@ -145,7 +147,7 @@ WRAPPING_KINDS = frozenset({"multiselect", "segmented_control", "pills"})
 
 
 def row(
-    host: DeltaGenerator,
+    host: DeltaGenerator | ModuleType,
     title: str,
     help: str | None = None,
     *,
@@ -172,11 +174,11 @@ def row(
         vertical_alignment=align,
     )
     row_label(title_col, title, help)
-    return fields
+    return cast("list[DeltaGenerator]", fields)
 
 
 def labeled(
-    host,
+    host: DeltaGenerator | ModuleType,
     kind: str,
     label: str,
     *,
@@ -186,8 +188,8 @@ def labeled(
     align: Align = "center",
     editor: ModelMenu | None = None,
     model_key: str | None = None,
-    **kwargs,
-):
+    **kwargs: Any,  # noqa: ANN401 — the widget's own arguments, passed through
+) -> Any:  # noqa: ANN401 — whatever the widget returns
     """Render one control as a ``label | field`` row; return the widget's value.
 
     ``kind`` names the Streamlit method to call (``"selectbox"``,
@@ -229,14 +231,14 @@ def labeled(
 
 
 def switch(
-    host,
+    host: DeltaGenerator | ModuleType,
     kind: str,
     label: str,
     *,
     help: str | None = None,
     editor: ModelMenu | None = None,
-    **kwargs,
-):
+    **kwargs: Any,  # noqa: ANN401 — the widget's own arguments, passed through
+) -> Any:  # noqa: ANN401 — whatever the widget returns
     """A toggle or checkbox titled like a field: its help on the title's hover.
 
     Streamlit draws a switch's ``help`` as a ``?`` icon after its label. Here
@@ -261,7 +263,12 @@ def accessible_name(label: str) -> str:
     return " ".join(re.sub(r":material/\w+:|\*\*", " ", label).split())
 
 
-def panel_field(host, kind: str, label: str, **kwargs):
+def panel_field(
+    host: DeltaGenerator | ModuleType,
+    kind: str,
+    label: str,
+    **kwargs: Any,  # noqa: ANN401 — the widget's own arguments, passed through
+) -> Any:  # noqa: ANN401 — whatever the widget returns
     """:func:`labeled` at :data:`PANEL_LABEL_W` — the full-width-panel default."""
     kwargs.setdefault("label_width", PANEL_LABEL_W)
     return labeled(host, kind, label, **kwargs)

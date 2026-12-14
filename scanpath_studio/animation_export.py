@@ -34,9 +34,9 @@ from __future__ import annotations
 import io
 import queue
 import threading
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
 from time import perf_counter
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import plotly.graph_objects as go
@@ -142,7 +142,7 @@ class RendererStoppedError(AnimationExportError):
     browser it started closed at once."""
 
 
-def warm_calc_fig(fig, opts: dict[str, Any]):
+def warm_calc_fig(fig: go.Figure, opts: dict[str, Any]) -> bytes:
     """``kaleido.calc_fig_sync`` that cannot wait forever.
 
     The warm server runs in a thread of its own. When its browser fails to
@@ -167,7 +167,7 @@ def warm_calc_fig(fig, opts: dict[str, Any]):
     except Exception:
         warm = None
     if warm is None:
-        return kaleido.calc_fig_sync(fig, opts=opts)
+        return cast("bytes", kaleido.calc_fig_sync(fig, opts=opts))
     thread, tasks, results, task_type = warm
     # A running server has its thread and both queues.
     assert thread is not None and tasks is not None and results is not None
@@ -184,7 +184,7 @@ def warm_calc_fig(fig, opts: dict[str, Any]):
                 ) from None
     if isinstance(result, BaseException):
         raise result
-    return result
+    return cast("bytes", result)
 
 
 def chromium_browser_path() -> str | None:
@@ -397,7 +397,9 @@ def _frame_count(fig: go.Figure) -> int:
     return len(fig.frames)
 
 
-def _frame_updates(fig, indices):
+def _frame_updates(
+    fig: go.Figure, indices: Iterable[int]
+) -> Iterator[tuple[int, Iterable[tuple[int, Any]]]]:
     """Yield only the selected frames, expanding a compact history one frame at a time."""
     frames = fig.frames
     meta = fig.layout.meta

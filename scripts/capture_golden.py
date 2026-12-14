@@ -62,7 +62,7 @@ def _stable(first: dict, second: dict) -> dict:
     return {k: v for k, v in first.items() if k in second and second[k] == v}
 
 
-def _write(path: Path, data) -> None:
+def _write(path: Path, data: object) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data, indent=1, sort_keys=True) + "\n", encoding="utf-8")
     print(f"wrote {path}")

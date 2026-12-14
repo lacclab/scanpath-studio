@@ -45,7 +45,7 @@ import zipfile
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, BinaryIO
 
 from packaging.version import InvalidVersion, Version
 
@@ -753,7 +753,7 @@ _HELD_GUARD = threading.Lock()
 class _Lock:
     """An attempt's hold on :data:`LOCK`; :meth:`release` is idempotent."""
 
-    def __init__(self, handle, key: str) -> None:
+    def __init__(self, handle: BinaryIO | None, key: str) -> None:
         self._handle = handle
         self._key = key
 

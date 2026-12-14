@@ -27,7 +27,7 @@ from .figure_style import (
 )
 
 
-def gap_runs(xs) -> list[slice]:
+def gap_runs(xs: Iterable[Any]) -> list[slice]:
     """Split ``xs`` (sorted) into runs with no gap: a new run starts where two
     whole-number ``xs`` are more than 1 apart — a trial the filters left out.
     Non-integer ``xs`` are one run."""
@@ -43,7 +43,7 @@ def gap_runs(xs) -> list[slice]:
     return [slice(a, b) for a, b in itertools.pairwise(bounds)]
 
 
-def break_at_gaps(xs, ys) -> tuple[list[Any], list[Any]]:
+def break_at_gaps(xs: Iterable[Any], ys: Iterable[Any]) -> tuple[list[Any], list[Any]]:
     """``xs``/``ys`` with a ``None`` at every gap (see :func:`gap_runs`), so a
     Plotly line stops there instead of joining across it."""
     xs, ys = list(xs), list(ys)

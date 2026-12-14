@@ -22,10 +22,10 @@ printing a number computed from a default.
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Any
+from typing import Any, TypeVar
 
 # Defaults duplicated from ``figure_style.py`` rather than imported: this module is
 # the pure bottom of the dependency graph and must stay importable on its own.
@@ -174,6 +174,11 @@ def pixels_per_degree(
     px_per_mm = float(width_px) / float(width_mm)
     mm_per_degree = 2.0 * float(viewing_distance_mm) * math.tan(math.radians(0.5))
     return px_per_mm * mm_per_degree
+
+
+#: What a field falls back to, and the number type it parses to.
+_Kept = TypeVar("_Kept")
+_Number = TypeVar("_Number", int, float)
 
 
 class Provenance(StrEnum):
@@ -349,7 +354,9 @@ class SetupSnapshot:
         if not isinstance(payload, Mapping):
             return base
 
-        def _num(key: str, current, cast):
+        def _num(
+            key: str, current: _Kept, cast: Callable[[Any], _Number]
+        ) -> _Number | _Kept:
             try:
                 value = payload[key]
             except (KeyError, TypeError):
@@ -402,7 +409,7 @@ class SetupSnapshot:
         )
 
 
-def _coerce_provenance(value: Any) -> Provenance | None:
+def _coerce_provenance(value: object) -> Provenance | None:
     """A ``Provenance`` from a wire string, or ``None`` when unrecognised."""
     if isinstance(value, Provenance):
         return value

@@ -1,6 +1,7 @@
 ---
 paths:
   - "scanpath_studio/app.py"
+  - "scanpath_studio/dataset_registry.py"
   - "scanpath_studio/controls.py"
   - "scanpath_studio/widget_model.py"
   - "scanpath_studio/url_state.py"

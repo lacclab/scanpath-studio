@@ -27,7 +27,15 @@ from typing import TYPE_CHECKING, Any, NamedTuple, assert_never
 import pandas as pd
 import streamlit as st
 
-from . import app, dataset_credit, dialogs, loading, progress, wizard_shell
+from . import (
+    app,
+    dataset_credit,
+    dataset_registry,
+    dialogs,
+    loading,
+    progress,
+    wizard_shell,
+)
 from .build_info import build_info
 from .column_names import (
     ColumnNames,
@@ -622,7 +630,7 @@ def _finalize_wizard_dataset() -> None:
         st.session_state[DATASET_DESCRIPTIONS_KEY] = descriptions
     # And the folder of stimulus images part 4 pointed it at, kept the same
     # way and for the same reason.
-    if app.local_filesystem_enabled():
+    if dataset_registry.local_filesystem_enabled():
         app.set_dataset_stimulus_images(
             ds_name,
             str(st.session_state.get(WIZARD_IMAGES_FOLDER_KEY) or ""),
@@ -771,7 +779,7 @@ def rename_dataset(token: str, requested: str) -> str | None:
     name, and a dataset saved as "Example study" keeps it through an edit."""
     if token not in (st.session_state.get("_datasets") or {}):
         return None
-    current = app.dataset_display_name(token)
+    current = dataset_registry.dataset_display_name(token)
     if requested.strip() == current:
         return None
     label = _safe_dataset_name(requested, exclude=token)
@@ -2143,7 +2151,7 @@ def _dataset_setup_config(name: str) -> dict[str, Any] | None:
     choices = choices if isinstance(choices, dict) else {}
     setup = entry.get("setup")
     return {
-        "data_source": app.dataset_display_name(name),
+        "data_source": dataset_registry.dataset_display_name(name),
         # An older stored upload with no `source_recipe` gets one rebuilt
         # from its stored mapping (`column_names.stored_source_recipe`).
         "column_mapping": _mapping_keys_from_schemas(
@@ -2375,7 +2383,7 @@ def _copy_dataset_setup() -> None:
     config = _dataset_setup_config(name) if name else None
     if name and config is not None:
         _apply_setup_config(
-            config, source=app.dataset_display_name(name), kind="dataset"
+            config, source=dataset_registry.dataset_display_name(name), kind="dataset"
         )
 
 
@@ -2472,7 +2480,7 @@ def _render_start_from(host) -> None:
         row.selectbox(
             "Dataset to copy from",
             uploads,
-            format_func=app.dataset_display_name,
+            format_func=dataset_registry.dataset_display_name,
             key=_COPY_FROM_KEY,
             label_visibility="collapsed",
             width=260,
@@ -3745,12 +3753,12 @@ def _multipleye_folder_field(host, active: bool) -> str:
         disabled=not active,
         width="content",
     ):
-        if chosen := app._pick_directory_dialog():
+        if chosen := dataset_registry.pick_directory_dialog():
             st.session_state[f"{MULTIPLEYE_DIR_KEY}_picked"] = chosen
             st.rerun()
         host.caption("Enter or paste the folder path.")
-    typed = app.local_folder_setting(MULTIPLEYE_DIR_KEY)
-    resolved = app._resolve_data_dir(typed)
+    typed = dataset_registry.local_folder_setting(MULTIPLEYE_DIR_KEY)
+    resolved = dataset_registry.resolve_data_dir(typed)
     if resolved and resolved != typed:
         host.caption(f"Full path: `{resolved}`")
     if active:
@@ -3964,7 +3972,7 @@ def _render_multipleye_setup(body, s1, active: bool, part) -> _UploadResult:
     what Share → Code reproduces (`code_snippet.multipleye_source`)."""
     from scanpath_studio.datasets import multipleye_fix_schema, multipleye_word_schema
 
-    local = app.local_filesystem_enabled()
+    local = dataset_registry.local_filesystem_enabled()
     if not local:
         # A folder path means nothing to a visitor of a shared server.
         st.session_state[MULTIPLEYE_FROM_KEY] = MULTIPLEYE_FROM_UPLOAD
@@ -5237,7 +5245,7 @@ def _render_data_setup(active: bool) -> _UploadResult:
     # same question with the same fields. How many rows it finds an image for
     # needs the normalized tables, so that line is filled further down.
     images_note = None
-    if active and app.local_filesystem_enabled():
+    if active and dataset_registry.local_filesystem_enabled():
         s_images = _part("images")
         images_typed = app.render_stimulus_images_fields(
             s_images, WIZARD_IMAGES_FOLDER_KEY, WIZARD_IMAGES_PATTERN_KEY

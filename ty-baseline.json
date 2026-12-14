@@ -247,24 +247,6 @@
       {
         "rule": "unsound-return",
         "startColumn": 11,
-        "endColumn": 85,
-        "lineCount": 1
-      },
-      {
-        "rule": "invalid-argument-type",
-        "startColumn": 8,
-        "endColumn": 40,
-        "lineCount": 1
-      },
-      {
-        "rule": "invalid-argument-type",
-        "startColumn": 8,
-        "endColumn": 83,
-        "lineCount": 1
-      },
-      {
-        "rule": "unsound-return",
-        "startColumn": 11,
         "endColumn": 40,
         "lineCount": 1
       },

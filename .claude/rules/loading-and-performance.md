@@ -4,6 +4,7 @@ paths:
   - "scanpath_studio/progress.py"
   - "scanpath_studio/tabs.py"
   - "scanpath_studio/app.py"
+  - "scanpath_studio/dataset_registry.py"
   - "scanpath_studio/datasets.py"
   - "scanpath_studio/eyelink.py"
   - "scanpath_studio/export.py"

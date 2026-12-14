@@ -416,13 +416,16 @@ class TestBuiltinDatasets:
 def test_every_built_in_dataset_is_found_by_the_name_the_list_shows():
     """The built-ins a script can annotate are every dataset the app lists
     that is not an upload, each under the name its picker renders."""
-    from scanpath_studio import app
+    from scanpath_studio import dataset_registry
 
-    listed = {*app.public_dataset_registry(), *app._BUILTIN_DATASET_ABOUT}
+    listed = {
+        *dataset_registry.public_dataset_registry(),
+        *dataset_registry._BUILTIN_DATASET_ABOUT,
+    }
     listed -= {AUTHOR_CHOICE}
     assert set(persistence.BUILTIN_ANNOTATION_DATASETS) == listed
     for token, shown in persistence.BUILTIN_ANNOTATION_DATASETS.items():
-        assert shown == app.picker_name_for(token), token
+        assert shown == dataset_registry.picker_name_for(token), token
 
 
 def test_saving_turned_off_is_an_error(pilot, monkeypatch):

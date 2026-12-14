@@ -524,7 +524,7 @@ def test_compare_upload_link_recovers_display_name_and_reading(
 
 @given(st.from_regex(r"[A-Za-z][A-Za-z0-9_-]{0,25}", fullmatch=True))
 def test_shared_public_b_survives_a_catalogue_label_change(short):
-    from scanpath_studio import app, data_source
+    from scanpath_studio import data_source, dataset_registry
     from scanpath_studio.constants import DEMO_CHOICE
 
     state = {
@@ -534,14 +534,18 @@ def test_shared_public_b_survives_a_catalogue_label_change(short):
     }
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(url_state.st, "session_state", state)
-        patch.setattr(app, "public_datasets_enabled", lambda: True)
+        patch.setattr(dataset_registry, "public_datasets_enabled", lambda: True)
         patch.setattr(
-            app, "public_dataset_registry", lambda: {"Old label": {"short": short}}
+            dataset_registry,
+            "public_dataset_registry",
+            lambda: {"Old label": {"short": short}},
         )
         query, _ = url_state._build_share_query(DEMO_CHOICE)
         patch.setattr(url_state.st, "query_params", dict(parse_qsl(query)))
         patch.setattr(
-            app, "public_dataset_registry", lambda: {"New label": {"short": short}}
+            dataset_registry,
+            "public_dataset_registry",
+            lambda: {"New label": {"short": short}},
         )
         patch.setattr(
             data_source,
@@ -2312,12 +2316,12 @@ def _sample_data_names() -> st.SearchStrategy[str]:
     """Every name a settings file can carry for the sample data: its token, as
     files saved under that shown name hold it, and the name the app shows now,
     in any case."""
-    from scanpath_studio import app
+    from scanpath_studio import dataset_registry
     from scanpath_studio.constants import DEMO_CHOICE
 
-    return st.sampled_from([DEMO_CHOICE, app.picker_name_for(DEMO_CHOICE)]).flatmap(
-        _any_case
-    )
+    return st.sampled_from(
+        [DEMO_CHOICE, dataset_registry.picker_name_for(DEMO_CHOICE)]
+    ).flatmap(_any_case)
 
 
 @settings(max_examples=40, suppress_health_check=[HealthCheck.too_slow])

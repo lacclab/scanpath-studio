@@ -436,7 +436,7 @@ SETUP_GUIDE = Guide(
 
 
 def _local_files_enabled() -> bool:
-    from .app import local_filesystem_enabled
+    from .dataset_registry import local_filesystem_enabled
 
     return local_filesystem_enabled()
 

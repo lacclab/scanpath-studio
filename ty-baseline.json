@@ -1967,12 +1967,6 @@
     ],
     "scanpath_studio/url_state.py": [
       {
-        "rule": "invalid-argument-type",
-        "startColumn": 58,
-        "endColumn": 75,
-        "lineCount": 1
-      },
-      {
         "rule": "unsound-return",
         "startColumn": 15,
         "endColumn": 33,

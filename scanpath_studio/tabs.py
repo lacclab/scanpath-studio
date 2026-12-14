@@ -6954,7 +6954,7 @@ def _render_export_panel(
     the HTML/GIF/MP4 animation when animating) so the on-screen view — including
     a comparison or animation — round-trips exactly; the bulk section rebuilds
     static figures across many trials."""
-    st.markdown("## Current figure")
+    st.markdown("#### Current figure")
     _render_redaction_notes(words_filtered, fixations_filtered, viz_settings)
     quick_export = st.container()
     from . import publication_ui

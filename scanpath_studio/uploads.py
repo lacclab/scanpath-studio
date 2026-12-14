@@ -212,7 +212,7 @@ def stash_active_mapping(
     table: str, schema: dict[str, Any] | None, names: ColumnNames | None = None
 ) -> None:
     """Record the schema (field → source column) actually used for ``table``, for
-    the Data page's mapping grid (``dataset_editor._render_column_mapping_section``) and the
+    the Data page's mapping grid (``dataset_editor.render_column_mapping_section``) and the
     Share → Code replay. ``table`` is one of ``"words" / "fixations" / "raw_gaze"``.
 
     Also records the table's column-name map: ``names``, what normalization

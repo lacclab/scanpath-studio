@@ -161,7 +161,7 @@ def test_literal_text_is_not_escaped_twice():
     words.loc[0, "text"] = "&lt;"
     trace = _word_traces(_static(words, fixations))[0]
     assert trace.text[0] == "&amp;lt;"
-    assert plots._plotly_literal("&lt;") == "&amp;lt;"
+    assert plots.plotly_literal("&lt;") == "&amp;lt;"
 
 
 def test_exported_words_keep_the_original_strings():

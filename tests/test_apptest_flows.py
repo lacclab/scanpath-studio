@@ -32,11 +32,11 @@ import pandas as pd
 import pytest
 
 from scanpath_studio.constants import (
-    _VIEW_SCANPATH,
     AUTHOR_CHOICE,
     HEBREW_SAMPLE_CHOICE,
     MANUAL_SAMPLE_CHOICES,
     SAMPLE_DATA_NAME,
+    VIEW_SCANPATH,
 )
 from scanpath_studio.data import load_sample_data
 from scanpath_studio.data_fields import TableKind
@@ -232,12 +232,20 @@ class TestColumnMappingOverrideFlow:
             at.selectbox(key=editor_key(at, "col_map_words_text")).value
             == "universal_pos"
         )
-        # The panel says the auto-detected pick was overridden — on the ✨
-        # flag's tooltip, so it is the `data-tip` that carries it, not a
-        # caption.
+        # Saved, it is the dataset's mapping now: drawn plain, with nothing
+        # to confirm and no mark of a change.
+        assert not any("· changed" in m.value for m in at.markdown)
+        assert "col_map_words_text_cell_confirm" not in {b.key for b in at.button}
+        # Moved off it, the ✨ flag's tooltip names the saved column.
+        at.selectbox(key=editor_key(at, "col_map_words_text")).set_value("IA_LABEL")
+        _rerun(at, view=VIEW_DATA)
         assert any(
-            "IA_LABEL" in m.value and "overridden" in m.value for m in at.markdown
-        ), "the ✨ flag should report the overridden auto-detection on hover"
+            "universal_pos" in m.value and "· changed" in m.value for m in at.markdown
+        ), "the ✨ flag should name the saved column on hover"
+        at.selectbox(key=editor_key(at, "col_map_words_text")).set_value(
+            "universal_pos"
+        )
+        _rerun(at, view=VIEW_DATA)
 
         at.button(key="dataset_editor_close").click()
         _rerun(at, view=VIEW_DATA)
@@ -318,7 +326,7 @@ class TestColumnMappingOverrideFlow:
 
         edit_builtin_mapping(at, {"col_map_words_word_id": "IA_ID"})
         _clean(at, "after restoring the mapping:")
-        pin_view(at, _VIEW_SCANPATH)
+        pin_view(at, VIEW_SCANPATH)
         at.run(timeout=60)
         assert [w.value for w in at.warning] == []
         assert len(_trial_ids(at)) == DEMO_TRIALS_IN_PICKER
@@ -361,7 +369,7 @@ class TestTrialFilterFlow:
         assert graded, "no rendered frame carries difficulty_level"
         for frame in graded:
             assert set(frame["difficulty_level"].dropna().unique()) == {"Adv"}
-        _rerun(at, view=_VIEW_SCANPATH)
+        _rerun(at, view=VIEW_SCANPATH)
         _clean(at, "back on Scanpath:")
         assert len(_trial_ids(at)) == DEMO_ADV_TRIALS_IN_PICKER
 
@@ -1201,13 +1209,18 @@ class TestAddDatasetMenu:
                 )
         _rerun(at, view=VIEW_DATA)
         assert "My example" in _dataset_names(at)
+        # Editing the saved drawing, the header button discards: ✕ Cancel.
+        at.session_state["_author_editing"] = "My example"
+        at.run(timeout=60)
+        _clean(at)
+        assert at.button(key="cancel_authoring").label == "✕ Cancel"
 
     def test_editable_sample_and_manual_draft_are_independent(self):
         from scanpath_studio.constants import MANUAL_SAMPLE_CHOICE
 
         at = _boot(synthetic=True)
         _open_hand_drawn_sample(at, MANUAL_SAMPLE_CHOICE)
-        pin_view(at, _VIEW_SCANPATH)
+        pin_view(at, VIEW_SCANPATH)
         at.run(timeout=60)
         _clean(at)
         # Opening the sample *shows* it; only its Edit button opens the editor.
@@ -1244,7 +1257,7 @@ class TestAddDatasetMenu:
         assert "Hand-drawn sample (Hebrew)" not in _dataset_names(at)
         at.button(key="create_manual_scanpath_btn").click().run(timeout=60)
         _clean(at)
-        assert at.session_state["main_nav"] == _VIEW_SCANPATH
+        assert at.session_state["main_nav"] == VIEW_SCANPATH
         _open_hand_drawn_sample(at, MANUAL_SAMPLE_CHOICE)
         pin_view(at, "Corpus Analysis")
         at.run(timeout=60)

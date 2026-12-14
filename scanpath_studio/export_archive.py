@@ -11,7 +11,16 @@ from contextlib import ExitStack, closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Lock, Timer
+from typing import TYPE_CHECKING, TypeVar
 from urllib.parse import urlencode
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from _typeshed import WriteableBuffer
+
+#: What a bundle builder reports alongside its ZIP, handed back unchanged.
+_Progress = TypeVar("_Progress")
 
 _PART_BYTES = 8 * 1024**2
 _SMALL_ZIP = 32 * 1024**2
@@ -19,19 +28,19 @@ _SMALL_ZIP = 32 * 1024**2
 #: pieces one after another, which can take minutes for a large bundle.
 RETIRED_BUNDLE_S = 30 * 60
 _ROOT_LOCK = Lock()
-_root: TemporaryDirectory[str] | None = None
+#: The process's one download folder, made on first use (at most one entry).
+_ROOTS: list[TemporaryDirectory[str]] = []
 
 
 def _download_root() -> TemporaryDirectory[str]:
-    global _root
     with _ROOT_LOCK:
-        if _root is None:
+        if not _ROOTS:
             root = TemporaryDirectory(prefix="scanpath-downloads-")
             assets = Path(__file__).parent / "assets" / "bundle_download"
             for name in ("index.html", "worker.js"):
                 shutil.copyfile(assets / name, Path(root.name) / name)
-            _root = root
-        return _root
+            _ROOTS.append(root)
+        return _ROOTS[0]
 
 
 class DiskBundle:
@@ -84,30 +93,30 @@ class DiskBundle:
 
 
 class _PartReader(io.RawIOBase):
-    def __init__(self, bundle: DiskBundle):
+    def __init__(self, bundle: DiskBundle) -> None:
         super().__init__()
         self.bundle = bundle
         self.pos = 0
-        self.index = None
-        self.file = None
+        self.index: int | None = None
+        self.file: io.BufferedReader | None = None
 
-    def readable(self):
+    def readable(self) -> bool:
         return True
 
-    def seekable(self):
+    def seekable(self) -> bool:
         return True
 
-    def tell(self):
+    def tell(self) -> int:
         return self.pos
 
-    def seek(self, offset, whence=0):
+    def seek(self, offset: int, whence: int = 0) -> int:
         origins = {os.SEEK_SET: 0, os.SEEK_CUR: self.pos, os.SEEK_END: self.bundle.size}
         if whence not in origins or origins[whence] + offset < 0:
             raise OSError("Invalid ZIP seek")
         self.pos = origins[whence] + offset
         return self.pos
 
-    def readinto(self, target):
+    def readinto(self, target: WriteableBuffer) -> int:
         if self.pos >= self.bundle.size:
             return 0
         index, offset = divmod(self.pos, self.bundle.part_size)
@@ -122,7 +131,7 @@ class _PartReader(io.RawIOBase):
         self.pos += count
         return count
 
-    def close(self):
+    def close(self) -> None:
         if self.file is not None:
             self.file.close()
         super().close()
@@ -131,11 +140,11 @@ class _PartReader(io.RawIOBase):
 class _PartWriter:
     """An append-only ZIP destination. zipfile writes its sizes in data descriptors."""
 
-    def __init__(self, bundle):
+    def __init__(self, bundle: DiskBundle) -> None:
         self.bundle = bundle
-        self.file = None
+        self.file: io.BufferedWriter | None = None
 
-    def write(self, data):
+    def write(self, data: bytes) -> int:
         view = memoryview(data)
         while view:
             offset = self.bundle.size % self.bundle.part_size
@@ -149,22 +158,26 @@ class _PartWriter:
             view = view[count:]
         return len(data)
 
-    def flush(self):
+    def flush(self) -> None:
         if self.file is not None:
             self.file.flush()
 
-    def close(self):
+    def close(self) -> None:
         if self.file is not None:
             file = self.file
             self.file = None
             file.close()
 
 
-def open_bundle(data):
+def open_bundle(data: bytes | DiskBundle) -> io.BufferedReader | io.BytesIO:
     return data.open() if isinstance(data, DiskBundle) else io.BytesIO(data)
 
 
-def build_download(build, *args, **kwargs):
+def build_download(
+    build: Callable[..., tuple[bytes | DiskBundle | None, _Progress]],
+    *args: object,
+    **kwargs: object,
+) -> tuple[bytes | DiskBundle, _Progress]:
     """Build into private temporary files and keep only small downloads as bytes."""
     bundle = DiskBundle()
     with ExitStack() as cleanup:

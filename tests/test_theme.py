@@ -9,6 +9,7 @@ CLI-flag values drifting from the bundled config file.
 
 from __future__ import annotations
 
+import re
 import tomllib
 from pathlib import Path
 
@@ -166,3 +167,67 @@ def test_cache_data_budget_is_a_value_streamlit_accepts():
     server = tomllib.loads(_CONFIG_TOML.read_text(encoding="utf-8"))["server"]
     budget = config_max_cache_data_size_to_bytes(server["maxCacheDataSize"])
     assert budget == 1024**3
+
+
+def _contrast(fg: str, bg: str) -> float:
+    """WCAG 2 contrast ratio of two ``#rrggbb`` colours."""
+
+    def luminance(hex_color: str) -> float:
+        channels = [int(hex_color[i : i + 2], 16) / 255 for i in (1, 3, 5)]
+        linear = [
+            c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
+            for c in channels
+        ]
+        return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+
+    high, low = sorted((luminance(fg), luminance(bg)), reverse=True)
+    return (high + 0.05) / (low + 0.05)
+
+
+def _light_dark(css: str, selector_end: str, prop: str) -> tuple[str, str]:
+    """The two colours of ``prop: light-dark(a, b)`` in the rule whose
+    selector ends with ``selector_end``."""
+    body = css.split(selector_end + " {", 1)[1].split("}", 1)[0]
+    match = re.search(prop + r": light-dark\((#[0-9a-f]{6}), (#[0-9a-f]{6})\)", body)
+    assert match, body
+    return match.group(1), match.group(2)
+
+
+def test_primary_button_labels_read_on_each_themes_primary():
+    """A primary button's label reaches WCAG AA (4.5:1) on that theme's
+    primary: white on the light theme's blue, the page's dark ink on the dark
+    theme's lighter one."""
+    css = get_app_css()
+    light, dark = _light_dark(
+        css,
+        '[kind^="primary"]:not(:disabled, [disabled])\n'
+        '        :is(p, span, [data-testid="stIconMaterial"])',
+        "color",
+    )
+    # A disabled button keeps Streamlit's faded label: a colour set on the
+    # label would match the page behind its transparent background.
+    assert '[kind^="primary"] :is(' not in css
+    assert _contrast(light, APP_THEME["primaryColor"]) >= 4.5
+    assert _contrast(dark, APP_THEME_DARK["primaryColor"]) >= 4.5
+
+
+def test_accent_text_reads_on_each_themes_page():
+    """The accent colours text (tabs, links, the Data page's tables), so it
+    reaches 4.5:1 on each theme's page: each theme's own primary."""
+    css = get_app_css()
+    match = re.search(
+        r"--sps-accent: light-dark\((#[0-9a-f]{6}), (#[0-9a-f]{6})\)", css
+    )
+    assert match
+    light, dark = match.groups()
+    assert (light, dark) == (APP_THEME["primaryColor"], APP_THEME_DARK["primaryColor"])
+    assert _contrast(light, APP_THEME["backgroundColor"]) >= 4.5
+    assert _contrast(dark, APP_THEME_DARK["backgroundColor"]) >= 4.5
+
+
+def test_keyboard_focus_in_the_header_has_a_ring():
+    """A focused nav link looks like the current page unless it gets a ring."""
+    css = get_app_css()
+    rule = css.split('[data-testid="stTopNavLink"]:focus-visible', 1)[1]
+    body = rule.split("{", 1)[1].split("}", 1)[0]
+    assert "outline: 2px solid" in body

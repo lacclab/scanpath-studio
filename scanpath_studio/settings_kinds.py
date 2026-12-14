@@ -247,7 +247,11 @@ def legend_size(value: object) -> int:
     passes before this is called)."""
     if isinstance(value, bool) or not isinstance(value, (int, float, str)):
         raise TypeError(f"not a text size: {value!r}")
-    return max(6, min(72, int(value)))
+    try:
+        size = int(value)
+    except OverflowError:  # an infinite float
+        raise ValueError(f"not a text size: {value!r}") from None
+    return max(6, min(72, size))
 
 
 def _legend_position(value: object) -> str:

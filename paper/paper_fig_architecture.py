@@ -11,9 +11,13 @@ from __future__ import annotations
 import itertools
 import os
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import matplotlib.pyplot as plt
 from matplotlib.patches import FancyArrowPatch, FancyBboxPatch
+
+if TYPE_CHECKING:
+    from matplotlib.axes import Axes
 
 
 def _figures_dir() -> Path:
@@ -36,7 +40,17 @@ ORANGE_EDGE, ORANGE_FILL = "#e08a2e", "#fdf3e3"
 GRAY = "#707070"
 
 
-def box(ax, cx, cy, w, h, text, edge, fill, fs=11):
+def box(
+    ax: Axes,
+    cx: float,
+    cy: float,
+    w: float,
+    h: float,
+    text: str,
+    edge: str,
+    fill: str,
+    fs: float = 11,
+) -> None:
     ax.add_patch(
         FancyBboxPatch(
             (cx - w / 2, cy - h / 2),
@@ -51,7 +65,7 @@ def box(ax, cx, cy, w, h, text, edge, fill, fs=11):
     ax.text(cx, cy, text, ha="center", va="center", fontsize=fs, color="#1a1a1a")
 
 
-def arrow(ax, xy_from, xy_to):
+def arrow(ax: Axes, xy_from: tuple[float, float], xy_to: tuple[float, float]) -> None:
     ax.add_patch(
         FancyArrowPatch(
             xy_from,

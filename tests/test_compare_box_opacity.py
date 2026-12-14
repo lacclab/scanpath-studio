@@ -22,7 +22,7 @@ def _rows_app():
 
     with st.popover("Word boxes"):
         controls._render_compare_box_groups("fill help")
-    st.session_state["_styles"] = controls._collect_compare_styles()
+    st.session_state["_styles"] = controls.collect_compare_styles()
 
 
 def _run(**state):

@@ -12,11 +12,17 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import scanpath_studio as sps
 from scanpath_studio import data as _data
 from scanpath_studio import figure_style, plots
 from scanpath_studio.api import save_figure
+
+if TYPE_CHECKING:
+    import pandas as pd
+
+    from scanpath_studio.api import ScanpathData
 
 
 def _figures_dir() -> Path:
@@ -38,11 +44,11 @@ SCAN_TRIAL = ("l7_183", "l7_183_2_2_4_Ele")
 CMP_TEXT = "2_1_1_Ele"  # read by two demo participants
 
 
-def _trial_fix(fixations, pid, tid):
+def _trial_fix(fixations: pd.DataFrame, pid: str, tid: str) -> pd.DataFrame:
     return fixations[(fixations.participant_id == pid) & (fixations.trial_id == tid)]
 
 
-def scanpath_fig(words, fixations):
+def scanpath_fig(words: pd.DataFrame, fixations: pd.DataFrame) -> None:
     pid, tid = SCAN_TRIAL
     fig = sps.plot_scanpath(
         words,
@@ -60,7 +66,7 @@ def scanpath_fig(words, fixations):
     print(f"fig_scanpath: {pid} / {tid} ({len(_trial_fix(fixations, pid, tid))} fix)")
 
 
-def comparison_fig(words, fixations):
+def comparison_fig(words: pd.DataFrame, fixations: pd.DataFrame) -> None:
     combos = sps.list_trials(words, fixations)
     tx = words[["participant_id", "trial_id", "text_id"]].drop_duplicates()
     combos = combos.merge(tx, on=["participant_id", "trial_id"])
@@ -90,7 +96,7 @@ def comparison_fig(words, fixations):
     print(f"fig_comparison: {pa}/{ta} vs {pb}/{tb} on text {CMP_TEXT}")
 
 
-def replay_fig(words, fixations):
+def replay_fig(words: pd.DataFrame, fixations: pd.DataFrame) -> None:
     """Three frames of the scanpath at increasing reading time, montaged."""
     from PIL import Image, ImageDraw
 
@@ -140,7 +146,7 @@ def replay_fig(words, fixations):
     print(f"fig_replay: 3 frames of {pid} / {tid}")
 
 
-def paragraph_demo():
+def paragraph_demo() -> ScanpathData:
     """The bundled demo's paragraph screens, canonical, as the manuscript shows them.
 
     The demo keeps every screen of a reading, and a multi-screen reading numbers
@@ -154,7 +160,7 @@ def paragraph_demo():
     return sps.load_scanpath_data(*tables, names="canonical")
 
 
-def main():
+def main() -> None:
     words, fixations = paragraph_demo()
     scanpath_fig(words, fixations)
     comparison_fig(words, fixations)

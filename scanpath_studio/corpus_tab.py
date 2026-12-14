@@ -121,6 +121,7 @@ from scanpath_studio.constants import (
 from scanpath_studio.controls import corpus_style_controls
 from scanpath_studio.corpus_figures import (
     break_at_gaps,
+    make_corpus_overview_figure,
     make_density_scatter_figure,
     make_difference_profile_figure,
     make_distribution_figure,
@@ -143,6 +144,7 @@ from scanpath_studio.data import (
     carries_mapped_text,
     derive_trial_index,
     distinct_key_codes,
+    forget_frame_cache,
     frame_cache,
     frame_fingerprint,
     has_explicit_trial_index,
@@ -158,7 +160,7 @@ from scanpath_studio.data_page import (
     column_label_config,
 )
 from scanpath_studio.dataset_editor import (
-    _active_stored_dataset,
+    active_stored_dataset,
 )
 from scanpath_studio.figure_fields import (
     COLORBAR_DEFAULTS,
@@ -187,7 +189,7 @@ from scanpath_studio.session_keys import (
     CorpusSection,
 )
 from scanpath_studio.tabs import (
-    _figure_alt,
+    figure_alt,
     panel_figure,
     render_true_scale_chart,
 )
@@ -679,7 +681,7 @@ def _measure_picker(
         about += " Words the reader never fixated have no value."
     chosen = corpus_navigation.edit_corpus_option(
         host.selectbox,
-        "Measure",
+        "Reading measure",
         options=options,
         index=index,
         key=key,
@@ -1728,7 +1730,7 @@ def _corpus_unavailable_notice(
     A dataset with **no Words table at all** — raw gaze only, or fixations
     only — has nowhere to map a measure, so it is told that instead, and a
     raw-gaze one is told that the samples carry no measures either."""
-    stored = _active_stored_dataset() is not None
+    stored = active_stored_dataset() is not None
     can_map_measures = has_aoi_table and (stored or can_remap_builtin)
     if not has_aoi_table:
         where = (
@@ -1774,11 +1776,11 @@ def _corpus_unavailable_notice(
 
 def _open_measure_mapping() -> None:
     """Take the user to ✏️ Edit dataset, where the measures are mapped."""
-    from scanpath_studio.app import _open_mapping_editor
-    from scanpath_studio.url_state import _go_data
+    from scanpath_studio.app import open_mapping_editor
+    from scanpath_studio.url_state import go_data
 
-    _open_mapping_editor()
-    _go_data()
+    open_mapping_editor()
+    go_data()
 
 
 #: What every Corpus Analysis table's recipe shares: the dataset, the
@@ -1809,7 +1811,8 @@ class CorpusContext:
     the figures are drawn at. The Overview also draws into the page's
     navigation row: its profile button beside the destinations
     (``profile_host``) and its measure picker beside the figure controls
-    (``measure_host``), for the summary unit ``group_by``.
+    (``measure_host``), for the summary unit ``group_by``. Groups puts its
+    measure picker in the same place.
     """
 
     words: pd.DataFrame
@@ -1915,7 +1918,13 @@ def _render_corpus_analysis_body(ctx: CorpusContext, page: CorpusPage) -> None:
         horizontal=True, vertical_alignment="bottom", width="content", gap="xsmall"
     )
     overview = section == CorpusSection.OVERVIEW
-    measure_host = figure_controls.container(width=245) if overview else None
+    # Texts, Participants and Groups are one row of destinations, so their
+    # measure picker sits in the same place, beside Figure style.
+    measure_host = (
+        figure_controls.container(width=245)
+        if overview or section == CorpusSection.GROUPS
+        else None
+    )
     viz_settings = corpus_style_controls(
         ctx.fixations,
         words=words,
@@ -2086,11 +2095,11 @@ def _chart(fig: go.Figure) -> None:
         fig,
         width="stretch",
         config={**PLOTLY_CONFIG},
-        alt=_figure_alt(fig, "Corpus analysis chart"),
+        alt=figure_alt(fig, "Corpus analysis chart"),
     )
     from . import publication_ui
 
-    title = _figure_alt(fig, "Corpus chart")
+    title = figure_alt(fig, "Corpus chart")
     publication_ui.render(
         fig, title=title, kind="chart", key=publication_ui.chart_key(fig)
     )
@@ -3324,6 +3333,8 @@ def render_groups_tab(ctx: CorpusContext) -> None:
     """Compare two groups or turn the comparison off to profile the first group."""
     toolbar = st.container(horizontal=True, vertical_alignment="bottom")
     if _groups_compare_toggle(toolbar):
+        # The one-group views' kept frames are a copy nothing reads now.
+        forget_frame_cache(_ONE_GROUP_SLOT)
         render_group_comparison_tab(ctx, toolbar)
     else:
         render_per_group_tab(ctx, toolbar)
@@ -3537,6 +3548,50 @@ _GROUP_VIEWS: tuple[CorpusView[_GroupScope], ...] = (
 )
 
 
+#: The `frame_cache` slot `_one_group_frames` keeps the group's frames in.
+_ONE_GROUP_SLOT = "one_group_frames"
+
+
+def _group_rows(frame: pd.DataFrame, spec: GroupSpec) -> pd.DataFrame:
+    """`apply_group`, except that a group of every row is ``frame`` itself, so
+    the kept group (`_one_group_frames`) holds no second copy of the pool and
+    its enrichment is the one the other corpus views already made."""
+    if frame is None or frame.empty:
+        return frame
+    mask = group_mask(frame, spec)
+    return frame if mask.all() else frame[mask]
+
+
+def _one_group_frames(
+    words: pd.DataFrame,
+    fixations: pd.DataFrame,
+    spec: GroupSpec,
+    cohort: GroupResolution,
+) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    """The group's words, its fixations, and its fixations enriched.
+
+    Kept across reruns while the pool and the group's definition hold (a
+    `frame_cache`, as `_resolve_cohort` keeps the readings): `apply_group`
+    returns a new full-size copy and `st.cache_data` a new copy of the
+    enrichment on every call, and a frame the views have not seen before is
+    grouped by reading again (`data.distinct_key_codes` remembers frames by
+    identity)."""
+    key = (frame_fingerprint(words), frame_fingerprint(fixations), hashable_key(spec))
+
+    def _build() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+        progress.report()  # a miss is work: the Corpus card may show
+        words_g = _group_rows(words, cohort.spec)
+        fix_in = _group_rows(fixations, cohort.spec)
+        # Each is named by what made it — both tables, since the group's
+        # readings are decided across the two.
+        pool = (words, fixations)
+        assign_derived(words_g, "apply_group", pool, (0, spec))
+        assign_derived(fix_in, "apply_group", pool, (1, spec))
+        return words_g, fix_in, _enriched_corpus_fixations(fix_in, words_g)
+
+    return frame_cache(_ONE_GROUP_SLOT, key, _build)
+
+
 def render_per_group_tab(
     ctx: CorpusContext, toolbar: DeltaGenerator | None = None
 ) -> None:
@@ -3546,9 +3601,10 @@ def render_per_group_tab(
     words_filtered, fixations_filtered = ctx.words, ctx.fixations
     if fixations_filtered.empty and words_filtered.empty:
         st.info("No data after filtering.")
+        forget_frame_cache(_ONE_GROUP_SLOT)
         return
     toolbar = toolbar or st.container(horizontal=True, vertical_alignment="bottom")
-    measure_host = toolbar.container()
+    measure_host = ctx.measure_host or toolbar.container()
     editor = toolbar.popover("Edit group", icon=ICONS["edit"], on_change="rerun")
     settings = _chart_settings(toolbar)
     view = _view_menu(settings, _GROUP_VIEWS, key="pgrp_view")
@@ -3556,23 +3612,17 @@ def render_per_group_tab(
         words_filtered, fixations_filtered, key="pgrp", two_groups=False, host=editor
     )
     if spec is None:
+        forget_frame_cache(_ONE_GROUP_SLOT)
         return
     # The group's fields resolved to readings, so its words and its
     # fixations are the same readings whichever table carries the field.
     cohort = _resolve_cohort(spec, words_filtered, fixations_filtered)
     if _cohort_unavailable(st, [(label, cohort)]):
+        forget_frame_cache(_ONE_GROUP_SLOT)
         return
-    words_g = apply_group(words_filtered, cohort.spec)
-    # One `apply_group` call, not two: it returns `frame[mask]`, a new full-size
-    # copy, so calling it again just to compute the cache key would build and
-    # hash a second corpus-sized frame that nothing else sees.
-    fix_in = apply_group(fixations_filtered, cohort.spec)
-    # All three are new every rerun; each is named by what made it — both
-    # tables, since the group's readings are decided across the two.
-    pool = (words_filtered, fixations_filtered)
-    assign_derived(words_g, "apply_group", pool, (0, spec or {}))
-    assign_derived(fix_in, "apply_group", pool, (1, spec or {}))
-    fix_g = _enriched_corpus_fixations(fix_in, words_g)
+    words_g, fix_in, fix_g = _one_group_frames(
+        words_filtered, fixations_filtered, spec, cohort
+    )
     n_readers = _cohort_readers(fix_g, words_g)
     n_fix = len(fix_g) if fix_g is not None else 0
     st.caption(
@@ -3599,10 +3649,11 @@ def render_per_group_tab(
 
 
 def _fmt_stat(value: float | None, digits: int = 2) -> str:
-    """A summary number, or an em dash when there is none (NaN / None)."""
+    """A summary number, with a true minus sign, or an em dash when there is
+    none (NaN / None)."""
     if value is None or (isinstance(value, float) and np.isnan(value)):
         return "—"
-    return f"{value:.{digits}f}"
+    return f"{value:.{digits}f}".replace("-", "\N{MINUS SIGN}")
 
 
 def _group_difference_metric(
@@ -3833,8 +3884,10 @@ def _render_summary_bars(g: _GroupsScope) -> None:
     all_measures = available_measures(words, fixations)
     labels = {m.label: m.key for m in all_measures}
     default = [m.label for m in all_measures if m.key in ("fix_dur", "sacc_amp", "tfd")]
+    # Several measures at once: in the chart settings, where the list can
+    # grow, not in the one-measure picker's narrow slot.
     chosen = corpus_navigation.edit_corpus_option(
-        g.measure_host.multiselect,
+        g.settings.multiselect,
         "Measures",
         options=list(labels),
         default=default or list(labels)[:3],
@@ -3983,6 +4036,7 @@ def _render_group_means(g: _GroupsScope) -> None:
             delta_arrow="off",
         )
     _group_difference_metric(cols[2], "Difference (A − B)", res["mean_diff"], measure)
+    _group_means_chart(g, measure, (a, b), by_reader=by_reader)
     # Cohen's d pools the two groups' spreads as if they were separate
     # samples, so it is shown only when no reader is in both groups.
     show_d = by_reader and not g.shared
@@ -4003,6 +4057,10 @@ def _render_group_means(g: _GroupsScope) -> None:
             {
                 "group": [g.label_a, g.label_b],
                 "mean": [res["mean_a"], res["mean_b"]],
+                # The chart's range, so the figure can be drawn again
+                # from the file.
+                "min": [_value_range(a)[0], _value_range(b)[0]],
+                "max": [_value_range(a)[1], _value_range(b)[1]],
                 "n": [res["n_a"], res["n_b"]],
                 "n_counts": [unit, unit],
             }
@@ -4015,6 +4073,46 @@ def _render_group_means(g: _GroupsScope) -> None:
             counts={**g.reader_counts, "readers_in_both": g.shared},
         ),
     )
+
+
+def _value_range(values: np.ndarray) -> tuple[float, float]:
+    """The smallest and largest finite value, or NaN for both when none is."""
+    finite = np.asarray(values, dtype="float64")
+    finite = finite[np.isfinite(finite)]
+    if not finite.size:
+        return float("nan"), float("nan")
+    return float(finite.min()), float(finite.max())
+
+
+def _group_means_chart(
+    g: _GroupsScope,
+    measure: Measure,
+    values: tuple[np.ndarray, np.ndarray],
+    *,
+    by_reader: bool,
+) -> None:
+    """The Texts and Participants dot-and-range chart, one row per group: its
+    mean and the range of the values behind it."""
+    rows = [
+        (label, float(np.mean(v[np.isfinite(v)])), *_value_range(v))
+        for label, v in zip((g.label_a, g.label_b), values, strict=True)
+        if np.isfinite(v).any()
+    ]
+    if not rows:
+        return
+    spread = "participants" if by_reader else "values"
+    st.caption(f"Dots show means. Lines show the range across {spread}.")
+    fig = make_corpus_overview_figure(
+        pd.DataFrame(rows, columns=["group", "value", "lo", "hi"]),
+        group_col="group",
+        measure_label=measure.axis_label,
+        as_percent=measure.is_rate,
+        colors=g.ctx.colors,
+        **g.ctx.fonts,
+    )
+    # On touchscreens Plotly keeps its toolbar visible above the first point.
+    fig.update_layout(margin_t=32)
+    _chart(fig)
 
 
 def _render_two_group_heatmap(g: _GroupsScope) -> None:
@@ -4082,7 +4180,7 @@ def render_group_comparison_tab(
         st.info("No data after filtering.")
         return
     toolbar = toolbar or st.container(horizontal=True, vertical_alignment="bottom")
-    measure_host = toolbar.container()
+    measure_host = ctx.measure_host or toolbar.container()
     editor = toolbar.popover("Edit groups", icon=ICONS["edit"], on_change="rerun")
     settings = _chart_settings(toolbar)
     view = _view_menu(settings, _GROUPS_VIEWS, key="cmp_view")

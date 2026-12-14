@@ -249,7 +249,7 @@ def test_first_visit_respects_the_requested_page(app_url, browser, path):
             assert page.url.split("?")[0] == f"{app_url}/{path}"
 
 
-def test_help_menu_opens_four_destinations_over_the_current_view(app_url, browser):
+def test_help_menu_opens_five_destinations_over_the_current_view(app_url, browser):
     with browser.new_context() as context:
         page = context.new_page()
         page.goto(f"{app_url}/corpus-analysis")
@@ -259,6 +259,7 @@ def test_help_menu_opens_four_destinations_over_the_current_view(app_url, browse
         expected = [
             "Task guides",
             "Troubleshooting & feedback",
+            "Keyboard shortcuts",
             "Documentation ↗",
             "About & citation",
         ]
@@ -276,6 +277,10 @@ def test_help_menu_opens_four_destinations_over_the_current_view(app_url, browse
         sync_api.expect(dialog).to_have_count(0)
         sync_api.expect(trigger).to_be_focused()
         assert page.url.split("?")[0] == f"{app_url}/corpus-analysis"
+        trigger.click()
+        items.filter(has_text="Keyboard shortcuts").click()
+        shortcuts = page.get_by_role("dialog", name="Keyboard shortcuts")
+        sync_api.expect(shortcuts.get_by_role("table")).to_contain_text("Cmd/Ctrl + Z")
 
 
 def test_import_walkthrough_returns_to_the_data_tab_that_opened_help(app_url, browser):
@@ -458,9 +463,7 @@ def test_shared_controls_keep_their_positions_and_selection(app_url, browser):
     page = _open(browser, f"{app_url}/?ui=full&source=demo&animate=0")
     try:
         grid = page.locator(".st-key-tour_grp_views")
-        replay_tile = grid.get_by_role(
-            "button", name=re.compile(r"^Animation (on|off)$")
-        )
+        replay_tile = grid.get_by_role("button", name="Animation", exact=True)
         tiles = [
             replay_tile,
             *(
@@ -524,13 +527,18 @@ def test_shared_controls_keep_their_positions_and_selection(app_url, browser):
         assert tiles_box["y"] + tiles_box["height"] <= modes_title["y"]
         assert modes_title["y"] + modes_title["height"] <= compare_row["y"]
         animation_switch = page.locator(".st-key-single_animate input")
+        # From Heatmap, Animation replays the Scanpath design, alone lit.
         replay_tile.click()
         _settle(page)
         assert animation_switch.is_checked()
+        assert [tile.get_attribute("kind") for tile in tiles] == [
+            "primary",
+            *["secondary"] * 5,
+        ]
         page.locator(".st-key-single_animate label").click()
         _settle(page)
         assert replay_tile.get_attribute("kind") == "secondary"
-        assert tiles[2].get_attribute("kind") == "primary"
+        assert tiles[1].get_attribute("kind") == "primary"
         compare = page.locator(".st-key-single_compare_toggle")
         compare.locator("label").click()
         _settle(page)
@@ -543,7 +551,7 @@ def test_shared_controls_keep_their_positions_and_selection(app_url, browser):
         compare.locator("label").click()
         _settle(page)
         assert not compare.is_visible()
-        assert tiles[2].get_attribute("kind") == "primary"
+        assert tiles[1].get_attribute("kind") == "primary"
         assert not page.locator('[data-testid="stException"]').count()
         assert page.errors == []
     finally:
@@ -806,6 +814,43 @@ def test_keyboard_steps_trials_from_the_page_and_plot(app_url, browser):
         next_trial.focus()
         page.keyboard.press("ArrowRight")
         sync_api.expect(previous).to_be_enabled(timeout=30_000)
+        assert page.errors == []
+    finally:
+        page.context.close()
+
+
+def test_keyboard_undoes_and_redoes_a_plot_change(app_url, browser):
+    page = _open(browser, f"{app_url}/?ui=essentials")
+    try:
+        heatmap = page.locator(".st-key-viz_view_heatmap button").first
+        heatmap.click()
+        _settle(page)
+        sync_api.expect(heatmap).to_have_attribute("kind", "primary")
+        page.evaluate("document.activeElement.blur()")
+        page.keyboard.press("ControlOrMeta+z")
+        sync_api.expect(heatmap).to_have_attribute("kind", "secondary", timeout=30_000)
+        _settle(page)
+        page.keyboard.press("ControlOrMeta+Shift+z")
+        sync_api.expect(heatmap).to_have_attribute("kind", "primary", timeout=30_000)
+        _settle(page)
+        # Right after a click on a control, as well as from the page.
+        heatmap.focus()
+        page.keyboard.press("ControlOrMeta+z")
+        sync_api.expect(heatmap).to_have_attribute("kind", "secondary", timeout=30_000)
+        _settle(page)
+        page.keyboard.press(
+            "ControlOrMeta+y" if sys.platform != "darwin" else "Meta+Shift+z"
+        )
+        sync_api.expect(heatmap).to_have_attribute("kind", "primary", timeout=30_000)
+        _settle(page)
+        # In a text field the browser's own undo keeps the key.
+        page.evaluate(
+            "document.querySelector('.st-key-viz_undo button').addEventListener("
+            "'click', () => { window.__undone = true; }, true)"
+        )
+        page.locator(".st-key-single_trial_id input").first.focus()
+        page.keyboard.press("ControlOrMeta+z")
+        assert not page.evaluate("!!window.__undone")
         assert page.errors == []
     finally:
         page.context.close()
@@ -1592,6 +1637,73 @@ def test_prepare_single_figure_keeps_draft_when_opening_a_saved_figure(
         assert (
             editor.get_by_label("Caption", exact=True).input_value() == "Close reading"
         )
+        assert not page.errors
+    finally:
+        page.context.close()
+
+
+def test_prepare_figure_picks_a_file_format_in_one_press(app_url, browser):
+    """The file formats are a row of buttons, all in view, not a browser
+    select; a press keeps focus on the button it pressed."""
+    page = _open(browser, f"{app_url}/?ui=full&prepare=1")
+    try:
+        editor = page.frame_locator('iframe[title="Publication figure workspace"]')
+        editor.locator("#sheet > svg").wait_for()
+        assert not editor.locator("select[aria-label='File format']").count()
+        svg = editor.get_by_role("button", name="File format: SVG", exact=True)
+        svg.click()
+        editor.get_by_role("button", name="Download SVG", exact=True).wait_for()
+        svg = editor.get_by_role("button", name="File format: SVG", exact=True)
+        assert svg.get_attribute("aria-pressed") == "true"
+        png = editor.get_by_role("button", name="File format: PNG", exact=True)
+        assert png.get_attribute("aria-pressed") == "false"
+        assert editor.locator(":focus").get_attribute("aria-label") == (
+            "File format: SVG"
+        )
+        assert not page.errors
+    finally:
+        page.context.close()
+
+
+def test_the_draw_canvas_says_what_comes_first(app_url, browser):
+    """Before there is a passage the canvas asks for one, and the clicking
+    hint waits for words to click on. Zoom is a row of buttons."""
+    page = _open(browser, f"{app_url}/?ui=full")
+    try:
+        page.locator(".st-key-add_dataset_menu button").first.click()
+        page.locator(".st-key-add_manual_dataset_btn").get_by_role(
+            "button", name="Draw a scanpath", exact=True
+        ).click()
+        _settle(page)
+        empty = page.get_by_text(
+            "Type or paste a passage above, or start from an example study reading."
+        )
+        empty.wait_for()
+        assert not page.get_by_text("Click each landing point", exact=False).count()
+        page.get_by_label("Stimulus text").fill("The quick brown fox.")
+        page.get_by_label("Stimulus text").press("Control+Enter")
+        _settle(page)
+        page.get_by_text("Click each landing point", exact=False).wait_for()
+        assert not empty.is_visible()
+        zoom = page.get_by_role("group", name="Zoom")
+        zoom.get_by_role("button", name="150%").click()
+        assert (
+            zoom.get_by_role("button", name="150%").get_attribute("aria-pressed")
+            == "true"
+        )
+        fit = zoom.get_by_role("button", name="Fit")
+        assert fit.get_attribute("aria-pressed") == "false"
+        assert page.get_by_role("button", name="✕ Close").count() == 1
+        # Fixations kept after the text is cleared are content: no message
+        # over them.
+        page.locator(".authoring-canvas .word-box").nth(2).click()
+        _settle(page)
+        page.locator(".authoring-canvas .fixation").first.wait_for()
+        page.get_by_label("Stimulus text").fill("")
+        page.get_by_label("Stimulus text").press("Control+Enter")
+        _settle(page)
+        assert page.locator(".authoring-canvas .fixation").count()
+        assert not empty.is_visible()
         assert not page.errors
     finally:
         page.context.close()

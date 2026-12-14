@@ -10,6 +10,7 @@ from scanpath_studio.constants import (
     SELECTOR_ROW_WRAP_REM,
     SELECTOR_SCREEN_FLOOR_REM,
     SELECTOR_SCREEN_PICKER_REM,
+    SELECTOR_SCREEN_PICKER_WRAPPED_REM,
     SELECTOR_STEPS_FLOOR_REM,
 )
 from scanpath_studio.figure_style import PALETTES, palette_tile_key
@@ -748,13 +749,16 @@ def get_app_css() -> str:
 
     /* === Visual polish ==========================================================
        Tasteful, theme-robust chrome styling (header, tabs, chips, cards, buttons).
-       Colors are either the brand blue (which reads on both the light and dark
-       themes) or translucent neutrals (gray/blue at low alpha) that tint whatever
+       Colors are either the brand blue (each theme's own primary) or
+       translucent neutrals (gray/blue at low alpha) that tint whatever
        background sits behind them, so a single rule set works in both themes
        without depending on a theme class Streamlit doesn't expose. The scientific
        scanpath plot itself is untouched — only the surrounding UI is styled. */
     .stApp {
-        --sps-accent: #1f77b4;
+        /* Text in it must read on both themes: the light theme's primary,
+           and the dark theme's lighter one (#1f77b4 on the dark page is
+           3.9:1, #5aa9e6 is 7:1). */
+        --sps-accent: light-dark(#1f77b4, #5aa9e6);
         --sps-accent-soft: rgba(31, 119, 180, 0.10);
         --sps-accent-border: rgba(31, 119, 180, 0.22);
         --sps-border: rgba(128, 128, 128, 0.22);
@@ -778,6 +782,15 @@ def get_app_css() -> str:
        preference and prefers-color-scheme agree here. */
     @media (prefers-color-scheme: dark) {
         .stApp { --sps-code-fg: #8fc7f5; }
+    }
+
+    /* Streamlit draws a selected segment's label in the theme's primary blue
+       on a 10% tint of that blue: 4.2:1 on the light theme, under WCAG AA's
+       4.5:1. A darker shade of the same blue reads 5.1:1; the dark theme
+       keeps its own primary, and a disabled segment keeps Streamlit's faded
+       look. */
+    [data-variant="segmented_control"][data-selected="true"]:not([data-disabled]) p {
+        color: light-dark(#1a6aa0, #5aa9e6);
     }
 
     /* The "Stopped loading X · Try again" notice (`app._render_cancelled_load_notice`):
@@ -947,6 +960,28 @@ def get_app_css() -> str:
     [data-testid="stBaseButton-primary"]:hover {
         transform: translateY(-1px);
         box-shadow: var(--sps-shadow-hover);
+    }
+    /* Keyboard focus in the header. Streamlit marks a focused nav link with
+       the same grey pill as the current page and draws no outline, so with
+       Tab one can't tell where focus is from where one is. A ring in the
+       accent says it; a click draws none (`:focus-visible`). */
+    [data-testid="stHeader"] :is(a, button):focus-visible,
+    [data-testid="stTopNavLink"]:focus-visible,
+    [data-testid="stTopNavSection"]:focus-visible {
+        outline: 2px solid var(--sps-accent);
+        outline-offset: 2px;
+    }
+    /* A primary button's label (the lit preset and palette, Take a quick
+       tour, Add dataset). The dark theme's primary is a light blue, where
+       Streamlit's white label reads 2.5:1; the page's own dark ink reads
+       7.4:1. The light theme keeps white on its darker blue. A disabled
+       one keeps Streamlit's faded label, which its own colour would hide.
+       A dialog or popover is drawn outside `.stApp`, where `light-dark()`
+       can't see the theme, so it keeps Streamlit's white. */
+    [kind^="primary"]:not(:disabled, [disabled]),
+    [kind^="primary"]:not(:disabled, [disabled])
+        :is(p, span, [data-testid="stIconMaterial"]) {
+        color: light-dark(#ffffff, #0e1117);
     }
 
     /* === Scanpath screen: condition chips + control rail ====================
@@ -1464,6 +1499,13 @@ def get_app_css() -> str:
                 flex-wrap: wrap !important;
                 row-gap: 0.5rem;
             }
+            /* Its own line leaves the screen picker room for its whole value
+               (`SELECTOR_SCREEN_PICKER_WRAPPED_REM`). Doubled class match, to
+               outrank the one-line width rule further down. */
+            [class*="_row_tail"][class*="_row_tail"]
+                > [data-testid="stLayoutWrapper"]:has([class*="screen_picker"]) {
+                flex-basis: __SELECTOR_SCREEN_PICKER_WRAPPED__ !important;
+            }
         }
         :where([data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]
             > [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"]
@@ -1827,7 +1869,7 @@ def get_app_css() -> str:
         font-size: 0.8rem;
         font-weight: 700;
     }
-    /* `_FOOTER_ROW_W`'s compact desktop ratio (1.4 : 1.4 : 8 rest,
+    /* `FOOTER_ROW_W`'s compact desktop ratio (1.4 : 1.4 : 8 rest,
        matching the ✕ Cancel width elsewhere) gives each button column too few
        pixels to keep "Download setup file" / "Add dataset" on one line, at any width
        (not only a mobile one — the ratio itself is the problem). Streamlit
@@ -1942,7 +1984,7 @@ def get_app_css() -> str:
         top: 0;
         bottom: 0;
         left: 0;
-        /* A little narrower than the row's first cell (`_MAP_ROW_W` in
+        /* A little narrower than the row's first cell (`MAP_ROW_W` in
            wizard.py), which leaves the divider room on the picker side, and wide
            enough for the Browse-files button. */
         width: 13.5%;
@@ -2825,7 +2867,7 @@ def get_app_css() -> str:
         }
         .st-key-scanpath_rail > * { order: 1; }
         .st-key-scanpath_workspace [data-testid="stLayoutWrapper"]:has(> .st-key-tour_grp_subtabs) { order: 2; }
-        .st-key-scanpath_rail > [data-testid="stLayoutWrapper"]:has(> :is(.st-key-tour_grp_view_modes, .st-key-tour_grp_viz_controls, .st-key-adv_only_rail_reset)) { order: 3; }
+        .st-key-scanpath_rail > [data-testid="stLayoutWrapper"]:has(> :is(.st-key-tour_grp_view_modes, .st-key-tour_grp_viz_controls, .st-key-plot_reset_footer)) { order: 3; }
         .st-key-plot_controls_header h2 { padding-bottom: 0.25rem !important; }
         .st-key-scanpath_rail :is(.st-key-tour_grp_views, .st-key-rail_palette_tiles) button {
             min-height: 44px;
@@ -2914,6 +2956,10 @@ def get_app_css() -> str:
     css = (
         css.replace("__SELECTOR_SCREEN_FLOOR__", f"{SELECTOR_SCREEN_FLOOR_REM}rem")
         .replace("__SELECTOR_STEPS_FLOOR__", f"{SELECTOR_STEPS_FLOOR_REM}rem")
+        .replace(
+            "__SELECTOR_SCREEN_PICKER_WRAPPED__",
+            f"{SELECTOR_SCREEN_PICKER_WRAPPED_REM}rem",
+        )
         .replace("__SELECTOR_SCREEN_PICKER__", f"{SELECTOR_SCREEN_PICKER_REM}rem")
         .replace("__SELECTOR_ROW_WRAP__", f"{SELECTOR_ROW_WRAP_REM:g}rem")
     )

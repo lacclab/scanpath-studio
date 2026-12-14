@@ -163,14 +163,14 @@ def test_the_panels_draw_in_the_editor():
 def test_a_saved_mapping_keeps_applying_outside_the_editor():
     """A pick saved in the editor still drives the Scanpath view, where its
     widget is not drawn."""
-    from scanpath_studio.constants import _VIEW_SCANPATH
+    from scanpath_studio.constants import VIEW_SCANPATH
     from tests.conftest import pin_view
 
     at = edit_builtin_mapping(
         _boot(), {"col_map_fix_duration": "CURRENT_FIX_END"}, timeout=180
     )
     assert not at.exception, at.exception
-    pin_view(at, _VIEW_SCANPATH)
+    pin_view(at, VIEW_SCANPATH)
     at.run()
     assert not at.exception, at.exception
     assert _mapping_widgets(at) == []

@@ -51,7 +51,7 @@ def _open_summary(group_by: str) -> None:
     st.session_state[CORPUS_GROUP_BY] = group_by
 
 
-def _choose_destination(has_text: bool) -> None:
+def _choose_destination(*, has_text: bool) -> None:
     state = st.session_state
     destination = state[DESTINATION_KEY]
     section = state.get(CORPUS_SUBTAB)
@@ -147,6 +147,19 @@ def request_route() -> None:
     st.session_state["_corpus_route_requested"] = True
 
 
+def _routed_group(section: CorpusSection, group: str | None, *, has_text: bool) -> str:
+    """The unit a section summarizes by: its own, else the one asked for."""
+    if section == CorpusSection.PER_TEXT:
+        return "Text"
+    if (
+        section == CorpusSection.PER_PARTICIPANT
+        or not has_text
+        or group == "Participant"
+    ):
+        return "Participant"
+    return "Text"
+
+
 def render_chooser(
     host: DeltaGenerator, *, has_text: bool, measures: list[Measure]
 ) -> tuple[CorpusSection, str]:
@@ -187,16 +200,7 @@ def render_chooser(
         if _DESTINATIONS.get(section) in options
         else CorpusSection.OVERVIEW
     )
-    if section == CorpusSection.PER_TEXT:
-        group = "Text"
-    elif (
-        section == CorpusSection.PER_PARTICIPANT
-        or not has_text
-        or group == "Participant"
-    ):
-        group = "Participant"
-    else:
-        group = "Text"
+    group = _routed_group(section, group, has_text=has_text)
 
     selected = _MEASURES_BY_LABEL.get(measure) or MEASURES.get(measure, measures[0])
     detail_key = _detail_measure_key(section)
@@ -224,7 +228,7 @@ def render_chooser(
         owner=section_owner,
         required=True,
         label_visibility="collapsed",
-        on_change=partial(_choose_destination, has_text),
+        on_change=partial(_choose_destination, has_text=has_text),
     )
     return section, group.lower()
 

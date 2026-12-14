@@ -2153,7 +2153,7 @@ def test_a_head_read_shows_its_card_as_it_starts(monkeypatch):
     table = kept_table("fixations", Kept._raw()[1])
     for _ in range(2):
         dataset_editor._kept_head(table, TableKind.FIXATIONS, Kept._FIXATIONS)
-    assert done == [dataset_editor._TABLE_LABELS["fixations"], "read"]
+    assert done == [dataset_editor.TABLE_LABELS["fixations"], "read"]
 
 
 def test_a_utf16_export_opens_the_editor_on_its_copy():
@@ -2441,11 +2441,11 @@ def _setup_file_restore_app():
         WORD_FIELD_SPECS,
         column_mapping_ui,
     )
-    from scanpath_studio.url_state import _seed_column_mapping
+    from scanpath_studio.url_state import seed_column_mapping
     from tests.test_remap import _setup_file_raw_tables
 
     if "restored" not in st.session_state:
-        _seed_column_mapping(st.session_state["file"], overwrite=True)
+        seed_column_mapping(st.session_state["file"], overwrite=True)
     raw_words, raw_fix = _setup_file_raw_tables()
     st.session_state["restored"] = {
         "words": column_mapping_ui(
@@ -2632,7 +2632,7 @@ class TestEditorSetupExport:
         rows line up; what a restore cannot reproduce is said beside it."""
         from streamlit.testing.v1 import AppTest
 
-        from scanpath_studio.wizard import _FOOTER_ROW_W
+        from scanpath_studio.wizard import FOOTER_ROW_W
         from tests.conftest import find_keyed, page_nodes
 
         at = AppTest.from_function(_setup_file_footer_app, default_timeout=30).run()
@@ -2640,7 +2640,7 @@ class TestEditorSetupExport:
         row, _ = find_keyed(at, "wizard_footer_row_edit")
         columns = [node for node, _ in page_nodes(row) if node.type == "column"]
         assert [c.weight for c in columns] == pytest.approx(
-            [w / sum(_FOOTER_ROW_W) for w in _FOOTER_ROW_W]
+            [w / sum(FOOTER_ROW_W) for w in FOOTER_ROW_W]
         )
         (download,) = [
             n for n, _ in page_nodes(columns[0]) if n.type == "download_button"

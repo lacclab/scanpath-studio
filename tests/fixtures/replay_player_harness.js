@@ -113,6 +113,12 @@ function emit(event, data) {
 }
 
 global.window = {};
+if (config.reduceMotion) {
+  // The page's `prefers-reduced-motion: reduce`, the one query the player asks.
+  global.window.matchMedia = (query) => ({
+    matches: query === "(prefers-reduced-motion: reduce)",
+  });
+}
 if (config.parent === "cross-origin") {
   Object.defineProperty(global.window, "parent", {
     get() {

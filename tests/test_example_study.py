@@ -677,7 +677,7 @@ class TestTheApp:
         from scanpath_studio import app, dataset_registry, url_state
 
         # Share writes the token a link reads back, for A and for B.
-        token = url_state._SHAREABLE_SOURCES[EXAMPLE_CHOICE]
+        token = url_state.SHAREABLE_SOURCES[EXAMPLE_CHOICE]
         assert token == "example"
         assert app._source_token_choice(token) == EXAMPLE_CHOICE
         assert url_state._source_choice_for_param(token) == EXAMPLE_CHOICE

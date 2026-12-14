@@ -171,7 +171,10 @@ def test_replacing_keeps_the_datasets_annotations(cache_dir, sample):
 
 @pytest.mark.parametrize("name", ["", "   ", "x" * 81, *sorted(RESERVED_SOURCE_NAMES)])
 def test_a_name_the_list_cannot_take_is_refused(cache_dir, sample, name):
-    with pytest.raises(ValueError):
+    with pytest.raises(
+        ValueError,
+        match="needs a name|at most 80 characters|is the name of a built-in data source",
+    ):
         sps.add_dataset(name, *sample)
     assert not (cache_dir / "manifest.json").exists()
 
@@ -212,7 +215,7 @@ def test_saved_work_scanpath_studio_did_not_write_can_be_cleared(cache_dir, samp
 
 
 def test_a_table_that_does_not_load_saves_nothing(cache_dir):
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="Fixations column mapping problems"):
         sps.add_dataset("Broken", fixations=pd.DataFrame({"a": [1]}))
     assert not (cache_dir / "manifest.json").exists()
 

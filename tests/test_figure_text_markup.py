@@ -114,5 +114,5 @@ def test_figure_alt_is_the_title_as_plain_words():
     from scanpath_studio import tabs
 
     fig = go.Figure(layout={"title": {"text": "P1 &amp; T2<br><sup>Adv</sup>"}})
-    assert tabs._figure_alt(fig, "fallback") == "P1 & T2 — Adv"
-    assert tabs._figure_alt(go.Figure(), "Scanpath figure") == "Scanpath figure"
+    assert tabs.figure_alt(fig, "fallback") == "P1 & T2 — Adv"
+    assert tabs.figure_alt(go.Figure(), "Scanpath figure") == "Scanpath figure"

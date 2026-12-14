@@ -19,9 +19,9 @@ from .export import (
     ExportProgress,
     ExportRequest,
     PreviousBundle,
-    _write_inventory,
     bundle_member_names,
     write_bundle,
+    write_inventory,
 )
 from .export_archive import open_bundle
 from .export_status import ExportStage, ExportStatus, StatusCallback, emit_status
@@ -238,7 +238,7 @@ def _merge(
             _copy_member(rebuilt, archive, rebuilt.getinfo(row["path"]))
     inventory.extend(new_rows)
     report()
-    _write_inventory(archive, inventory)
+    write_inventory(archive, inventory)
     return inventory, still_failed
 
 

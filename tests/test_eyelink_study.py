@@ -429,7 +429,7 @@ def test_another_recording_of_a_participant_is_refused(study):
     other.mkdir()
     shutil.copy(experiment / "results" / "p02" / "p02.asc", other / "p02.asc")
     stored = experiment / "results" / "p02" / "p02.asc"
-    with pytest.raises(ValueError) as refused:
+    with pytest.raises(ValueError, match="holds participant") as refused:
         eyelink.import_eyelink(other / "p02.asc", study_dir, workers=1)
     assert str(stored.resolve()) in str(refused.value)
     assert str((other / "p02.asc").resolve()) in str(refused.value)

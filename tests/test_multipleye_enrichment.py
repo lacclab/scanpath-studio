@@ -673,14 +673,14 @@ def test_stimulus_image_path_resolves_per_stimulus_and_page(full_tree):
 
 def test_app_resolves_the_trial_image_from_the_loaded_frames(full_tree):
     """The app's per-trial lookup finds a readable image for a trial."""
-    from scanpath_studio.plots import _png_pixel_size
+    from scanpath_studio.plots import png_pixel_size
     from scanpath_studio.tabs import _first_str
 
     words, _ = datasets.load_multipleye(full_tree, names="canonical")
     path = _first_str(_screen_rows(words, READER_A, LIT_P2), "image_path")
 
     assert path is not None and path.endswith("lit_demo_id1_page_2_zh.png")
-    assert _png_pixel_size(path) == (1, 1)
+    assert png_pixel_size(path) == (1, 1)
 
 
 def test_missing_image_folder_yields_no_image_columns(bare_tree):

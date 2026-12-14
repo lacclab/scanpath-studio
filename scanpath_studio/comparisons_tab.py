@@ -73,7 +73,7 @@ from scanpath_studio.similarity import (
 )
 from scanpath_studio.tabs import (
     ChipReading,
-    _figure_alt,
+    figure_alt,
     match_gaze_samples,
     panel_figure,
     render_matches_chip_table,
@@ -371,7 +371,7 @@ def render_alignment_comparison_tab(
 
     # The text lines we snap to (shared with the per-algorithm panels). Fewer than
     # two lines → nothing to correct, so just show the original.
-    line_centers = alignment._line_centers(trial_words)
+    line_centers = alignment.line_centers(trial_words)
     single_line = len(line_centers) < 2
     if single_line:
         st.info(
@@ -623,9 +623,9 @@ def _check_match_link(options: list[str], names: ColumnNames) -> None:
         else:
             st.session_state["multi_gen_col"] = choice
     if link.get("rejected"):
-        from scanpath_studio.url_state import _warn_invalid_link_param
+        from scanpath_studio.url_state import warn_invalid_link_param
 
-        _warn_invalid_link_param(PARAM_MATCH, link["value"])
+        warn_invalid_link_param(PARAM_MATCH, link["value"])
 
 
 def _resolve_match(choice: str, fixations: pd.DataFrame) -> tuple[str, str | None]:
@@ -804,7 +804,7 @@ def _overlay_refusal(
         remedy = (
             "match on the text"
             if text_col is not None
-            else "map a Text ID on the fixations to match on the text"
+            else "map a Text ID to match on the text"
         )
         return (
             "An overlay on the screen draws every reading over the selected "
@@ -1511,7 +1511,7 @@ def _render_convergence_chart(
         fig,
         width="stretch",
         config={**PLOTLY_CONFIG, "responsive": True},
-        alt=_figure_alt(fig, "NLD convergence chart"),
+        alt=figure_alt(fig, "NLD convergence chart"),
     )
 
 
@@ -1627,8 +1627,8 @@ def render_multiple_comparison_tab(
         st.info(
             "No field to match trials on."
             if _match_text_column(pool.fixations) is not None
-            else "No field to match trials on: map a Text ID on the fixations "
-            "to match readings of the same text."
+            else "No field to match trials on: map a Text ID to match readings "
+            "of the same text."
         )
         return
     row = _render_match_row(match_options, names)

@@ -122,10 +122,10 @@ def wizard_holds_work() -> bool:
         or str(ss.get("wizard_dataset_description") or "").strip()
     ):
         return True
-    from .wizard import _default_dataset_name
+    from .wizard import default_dataset_name
 
     name = str(ss.get("wizard_dataset_name") or "").strip()
-    return bool(name) and name != _default_dataset_name()
+    return bool(name) and name != default_dataset_name()
 
 
 def note_lost() -> None:

@@ -29,8 +29,8 @@ from scanpath_studio.plots import (
     _ARCH_FRAC,
     _COLORBAR_BOTTOM_PX,
     _COLORBAR_RESERVE_PX,
-    _CONTROLS_MARGIN_PX,
     COLORBAR_LEN_FRACTION,
+    CONTROLS_MARGIN_PX,
     _arch_apex_y,
     _arch_points,
     _saccade_arrow_markers,
@@ -245,7 +245,7 @@ class TestAnimationParity:
         assert fig.layout.updatemenus[0].yanchor == "bottom"
         assert fig.layout.sliders[0].y == 1
         assert fig.layout.sliders[0].yanchor == "bottom"
-        assert fig.layout.margin.t == _CONTROLS_MARGIN_PX
+        assert fig.layout.margin.t == CONTROLS_MARGIN_PX
 
     def test_plot_sits_on_the_papers_bottom_edge(self):
         """The keys anchored at paper y=0 (highlight note, size key) stay
@@ -267,7 +267,7 @@ class TestAnimationParity:
         assert (cb.y, cb.yanchor) == (0.5, "middle")
         assert cb.orientation in (None, "v")
         assert fig.layout.margin.r == _COLORBAR_RESERVE_PX
-        assert fig.layout.margin.t == _CONTROLS_MARGIN_PX
+        assert fig.layout.margin.t == CONTROLS_MARGIN_PX
         assert fig.layout.margin.b == 0
 
     def test_colorbar_is_now_the_static_figures_styled_one(self):
@@ -411,7 +411,7 @@ class TestAnimationColorbarStyle:
         # A horizontal bar takes bottom reserve while transport stays above.
         assert cb.y < 0
         assert fig.layout.margin.r == 0
-        assert fig.layout.margin.t == _CONTROLS_MARGIN_PX
+        assert fig.layout.margin.t == CONTROLS_MARGIN_PX
         assert fig.layout.margin.b == _COLORBAR_BOTTOM_PX
 
 

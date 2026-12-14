@@ -75,6 +75,7 @@ _NAV_HELP = {
 _HELP_PAGES = {
     "help_tutorials": ("Task guides", ICONS["tutorials"], "help-tutorials"),
     "help_faq": ("Troubleshooting & feedback", ICONS["faq"], "help-faq"),
+    "help_shortcuts": ("Keyboard shortcuts", ICONS["keyboard"], "help-shortcuts"),
     "help_about": ("About & citation", ICONS["about"], "help-about"),
     # A hidden page keeps existing feedback bookmarks working.
     "help_feedback": ("Send feedback", ICONS["feedback"], "help-feedback"),
@@ -83,6 +84,7 @@ _HELP_PAGES = {
 _HELP_DIALOGS: dict[str, dialogs.OpenDialog] = {
     "help_tutorials": dialogs.TaskGuides(),
     "help_faq": dialogs.Feedback(),
+    "help_shortcuts": dialogs.Shortcuts(),
     "help_about": dialogs.About(),
     "help_feedback": dialogs.Feedback(),
 }
@@ -211,6 +213,7 @@ def render_nav() -> str:
             HELP_SECTION: [
                 action_pages["help_tutorials"],
                 action_pages["help_faq"],
+                action_pages["help_shortcuts"],
                 st.Page(
                     build_info().docs_url, title="Documentation ↗", icon=ICONS["docs"]
                 ),

@@ -36,6 +36,7 @@ Essentials shows:
 - the dataset and trial pickers with **◀ ▶**;
 - the plot, which starts with a replay on a new visit;
 - the **Animation** tile, five static views and the **Palette** tiles;
+- **Undo**, **Redo** and **Reset** at the foot of the plot controls;
 - the **Export** tab, for the figure on screen, and **Share**.
 
 The :material/add: **More** buttons show which additional controls are available
@@ -71,11 +72,13 @@ each control.
 | The page, plot background or trial arrow buttons | ++left++ / ++right++ | Previous or next trial in the current list (A in Compare) |
 | The page, plot background or trial arrow buttons | ++shift+left++ / ++shift+right++ | Previous or next trial for B in Compare |
 | The page or plot background | ++space++ | Play or pause the replay |
+| Anything but a text field | ++ctrl+z++ / ++cmd+z++ | Undo the last plot change |
+| Anything but a text field | ++shift+ctrl+z++ / ++shift+cmd+z++, or ++ctrl+y++ | Redo it |
 | The **Replay time** slider | ++left++ / ++right++ | Pause and step one frame |
 | The **Replay time** slider | ++home++ / ++end++ | Jump to the first or last frame |
 | The **Replay time** slider | ++space++ | Play or pause from the current frame |
 
-With **A and B together** on, either pair of trial shortcuts steps both
+**Help → Keyboard shortcuts** lists them in the app. With **A and B together** on, either pair of trial shortcuts steps both
 readings. Use ++tab++ and ++shift+tab++ to reach the replay controls. The slider keys
 also work in downloaded HTML replays.
 

@@ -729,6 +729,7 @@ class TestDataInspectionTab:
         assert list(_HELP_PAGES) == [
             "help_tutorials",
             "help_faq",
+            "help_shortcuts",
             "help_about",
             "help_feedback",
         ]

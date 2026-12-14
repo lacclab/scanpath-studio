@@ -35,6 +35,7 @@ ICONS: dict[str, str] = {
     "tutorials": ":material/explore:",
     "faq": ":material/quiz:",
     "about": ":material/info:",
+    "keyboard": ":material/keyboard:",
     "course": ":material/school:",
     "question": ":material/forum:",
     "bug": ":material/bug_report:",

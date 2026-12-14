@@ -1493,6 +1493,8 @@ def _show_page_dialog(app_url: str) -> None:
         case dialogs.About():
             st.session_state.pop(_UPDATE_CHECK_KEY, None)
             _about_dialog()
+        case dialogs.Shortcuts():
+            _shortcuts_dialog()
         case dialogs.Feedback():
             _feedback_dialog()
         case dialogs.Debug():
@@ -1503,6 +1505,32 @@ def _show_page_dialog(app_url: str) -> None:
             _clear_saved_dialog(app_url)
         case _:
             assert_never(dialog)
+
+
+#: The Scanpath View's keyboard shortcuts: (keys, what they do). The page
+#: script ``assets/page_scripts/scanpath_shortcuts.js`` handles them; the docs'
+#: shortcut table lists the same actions.
+KEYBOARD_SHORTCUTS = (
+    ("← / →", "Previous or next trial in the current list (A in Compare)"),
+    ("Shift + ← / →", "Previous or next trial for B in Compare"),
+    ("Space", "Play or pause the replay"),
+    ("Cmd/Ctrl + Z", "Undo the last plot change"),
+    ("Shift + Cmd/Ctrl + Z, or Ctrl + Y", "Redo it"),
+)
+
+
+@st.dialog(f"{ICONS['keyboard']} Keyboard shortcuts", width="medium")
+@guarded()
+def _shortcuts_dialog() -> None:
+    """The Scanpath View's shortcuts, as one table."""
+    rows = "\n".join(f"| {keys} | {action} |" for keys, action in KEYBOARD_SHORTCUTS)
+    st.markdown(f"| Keys | Action |\n| --- | --- |\n{rows}")
+    st.caption(
+        "On the Scanpath View. The trial keys and Space work with focus on the "
+        "page or the plot, undo and redo anywhere but a text field. In the "
+        "replay's time slider, ← → step one frame and Home / End jump to either "
+        "end."
+    )
 
 
 def _about_privacy_line(

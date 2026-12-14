@@ -9554,12 +9554,10 @@ def render_single_trial_tab(
             # A trial without fixations draws its static view.
             mode=mode,
         )
-        # The scoped reset closes the rail, below every control it
-        # resets, rather than sharing the heading row. It is last in creation
-        # order, so it lands at the foot of the rail's own scroll area.
-        # Full-only: Essentials' View tiles are its way back to a preset.
-        with ui_mode.advanced_only(rail, "rail_reset"):
-            plot_footer = st.container(key="plot_reset_footer")
+        # Undo, Redo and Reset close the rail, below every control they
+        # reach, rather than sharing the heading row. Last in creation order,
+        # they land at the foot of the rail's own scroll area, in both modes.
+        plot_footer = rail.container(key="plot_reset_footer")
 
     # Essentials hides the controls that Full sets, but they keep shaping the
     # figure; say which are in play. The container is drawn on every run, in

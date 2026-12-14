@@ -304,7 +304,6 @@ ignore = [
 "scanpath_studio/api.py" = ["C901", "FBT001", "FBT002", "PLR0912", "PLR0915", "PLR0917"]
 "scanpath_studio/app.py" = ["ARG001", "C901", "FBT001", "FBT002", "PLR0912", "PLR0915"]
 "scanpath_studio/cli.py" = ["C901", "PLR0911", "PLR0912", "PLR0915", "PLR0917"]
-"scanpath_studio/code_snippet.py" = ["ARG001", "C901", "FBT001", "PLR0911", "PLR0912", "PLR0915"]
 "scanpath_studio/controls.py" = ["ARG001", "C901", "FBT001", "PLR0911", "PLR0912", "PLR0915"]
 "scanpath_studio/data.py" = ["ARG001", "C901", "FBT001", "PLR0911", "PLR0912", "PLR0915"]
 "scanpath_studio/export.py" = ["C901", "FBT001", "PLR0912", "PLR0915", "PLR0917"]

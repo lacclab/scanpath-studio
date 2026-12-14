@@ -10,6 +10,7 @@ render" checks there.
 
 from __future__ import annotations
 
+import json
 import re
 from unittest import mock
 
@@ -3799,6 +3800,24 @@ class TestCorpusAnalysisTab:
         assert "p =" not in text and "Mann" not in text and "Welch" not in text
         d = next(m for m in at.metric if m.label == "Standardized difference")
         assert d.value == "—"
+        # Laid out like Texts and Participants: the same "Reading measure"
+        # picker, a true minus sign, and their dot-and-range chart, one row
+        # per group.
+        picker = at.selectbox(key=editor_key(at, "cmp_measure"))
+        assert picker.label == "Reading measure"
+        diff = next(m for m in at.metric if m.label == "Difference (A − B)")
+        assert "-" not in diff.value, diff.value
+        from scanpath_studio.corpus_tab import _fmt_stat
+
+        assert _fmt_stat(-10.75) == "\N{MINUS SIGN}10.75"
+        charts = [json.loads(c.proto.spec) for c in at.get("plotly_chart")]
+        rows = [
+            trace["y"]
+            for chart in charts
+            for trace in chart["data"]
+            if trace.get("error_x")
+        ]
+        assert [len(r) for r in rows] == [2], rows
 
     def test_the_measure_and_error_bars_are_explained_in_place(self):
         """The Measure picker carries the register's definition, unit and

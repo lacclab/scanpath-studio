@@ -121,6 +121,7 @@ from scanpath_studio.constants import (
 from scanpath_studio.controls import corpus_style_controls
 from scanpath_studio.corpus_figures import (
     break_at_gaps,
+    make_corpus_overview_figure,
     make_density_scatter_figure,
     make_difference_profile_figure,
     make_distribution_figure,
@@ -680,7 +681,7 @@ def _measure_picker(
         about += " Words the reader never fixated have no value."
     chosen = corpus_navigation.edit_corpus_option(
         host.selectbox,
-        "Measure",
+        "Reading measure",
         options=options,
         index=index,
         key=key,
@@ -1810,7 +1811,8 @@ class CorpusContext:
     the figures are drawn at. The Overview also draws into the page's
     navigation row: its profile button beside the destinations
     (``profile_host``) and its measure picker beside the figure controls
-    (``measure_host``), for the summary unit ``group_by``.
+    (``measure_host``), for the summary unit ``group_by``. Groups puts its
+    measure picker in the same place.
     """
 
     words: pd.DataFrame
@@ -1916,7 +1918,13 @@ def _render_corpus_analysis_body(ctx: CorpusContext, page: CorpusPage) -> None:
         horizontal=True, vertical_alignment="bottom", width="content", gap="xsmall"
     )
     overview = section == CorpusSection.OVERVIEW
-    measure_host = figure_controls.container(width=245) if overview else None
+    # Texts, Participants and Groups are one row of destinations, so their
+    # measure picker sits in the same place, beside Figure style.
+    measure_host = (
+        figure_controls.container(width=245)
+        if overview or section == CorpusSection.GROUPS
+        else None
+    )
     viz_settings = corpus_style_controls(
         ctx.fixations,
         words=words,
@@ -3596,7 +3604,7 @@ def render_per_group_tab(
         forget_frame_cache(_ONE_GROUP_SLOT)
         return
     toolbar = toolbar or st.container(horizontal=True, vertical_alignment="bottom")
-    measure_host = toolbar.container()
+    measure_host = ctx.measure_host or toolbar.container()
     editor = toolbar.popover("Edit group", icon=ICONS["edit"], on_change="rerun")
     settings = _chart_settings(toolbar)
     view = _view_menu(settings, _GROUP_VIEWS, key="pgrp_view")
@@ -3641,10 +3649,11 @@ def render_per_group_tab(
 
 
 def _fmt_stat(value: float | None, digits: int = 2) -> str:
-    """A summary number, or an em dash when there is none (NaN / None)."""
+    """A summary number, with a true minus sign, or an em dash when there is
+    none (NaN / None)."""
     if value is None or (isinstance(value, float) and np.isnan(value)):
         return "—"
-    return f"{value:.{digits}f}"
+    return f"{value:.{digits}f}".replace("-", "\N{MINUS SIGN}")
 
 
 def _group_difference_metric(
@@ -3875,8 +3884,10 @@ def _render_summary_bars(g: _GroupsScope) -> None:
     all_measures = available_measures(words, fixations)
     labels = {m.label: m.key for m in all_measures}
     default = [m.label for m in all_measures if m.key in ("fix_dur", "sacc_amp", "tfd")]
+    # Several measures at once: in the chart settings, where the list can
+    # grow, not in the one-measure picker's narrow slot.
     chosen = corpus_navigation.edit_corpus_option(
-        g.measure_host.multiselect,
+        g.settings.multiselect,
         "Measures",
         options=list(labels),
         default=default or list(labels)[:3],
@@ -4025,6 +4036,7 @@ def _render_group_means(g: _GroupsScope) -> None:
             delta_arrow="off",
         )
     _group_difference_metric(cols[2], "Difference (A − B)", res["mean_diff"], measure)
+    _group_means_chart(g, measure, (a, b), by_reader=by_reader)
     # Cohen's d pools the two groups' spreads as if they were separate
     # samples, so it is shown only when no reader is in both groups.
     show_d = by_reader and not g.shared
@@ -4045,6 +4057,10 @@ def _render_group_means(g: _GroupsScope) -> None:
             {
                 "group": [g.label_a, g.label_b],
                 "mean": [res["mean_a"], res["mean_b"]],
+                # The chart's range, so the figure can be drawn again
+                # from the file.
+                "min": [_value_range(a)[0], _value_range(b)[0]],
+                "max": [_value_range(a)[1], _value_range(b)[1]],
                 "n": [res["n_a"], res["n_b"]],
                 "n_counts": [unit, unit],
             }
@@ -4057,6 +4073,46 @@ def _render_group_means(g: _GroupsScope) -> None:
             counts={**g.reader_counts, "readers_in_both": g.shared},
         ),
     )
+
+
+def _value_range(values: np.ndarray) -> tuple[float, float]:
+    """The smallest and largest finite value, or NaN for both when none is."""
+    finite = np.asarray(values, dtype="float64")
+    finite = finite[np.isfinite(finite)]
+    if not finite.size:
+        return float("nan"), float("nan")
+    return float(finite.min()), float(finite.max())
+
+
+def _group_means_chart(
+    g: _GroupsScope,
+    measure: Measure,
+    values: tuple[np.ndarray, np.ndarray],
+    *,
+    by_reader: bool,
+) -> None:
+    """The Texts and Participants dot-and-range chart, one row per group: its
+    mean and the range of the values behind it."""
+    rows = [
+        (label, float(np.mean(v[np.isfinite(v)])), *_value_range(v))
+        for label, v in zip((g.label_a, g.label_b), values, strict=True)
+        if np.isfinite(v).any()
+    ]
+    if not rows:
+        return
+    spread = "participants" if by_reader else "values"
+    st.caption(f"Dots show means. Lines show the range across {spread}.")
+    fig = make_corpus_overview_figure(
+        pd.DataFrame(rows, columns=["group", "value", "lo", "hi"]),
+        group_col="group",
+        measure_label=measure.axis_label,
+        as_percent=measure.is_rate,
+        colors=g.ctx.colors,
+        **g.ctx.fonts,
+    )
+    # On touchscreens Plotly keeps its toolbar visible above the first point.
+    fig.update_layout(margin_t=32)
+    _chart(fig)
 
 
 def _render_two_group_heatmap(g: _GroupsScope) -> None:
@@ -4124,7 +4180,7 @@ def render_group_comparison_tab(
         st.info("No data after filtering.")
         return
     toolbar = toolbar or st.container(horizontal=True, vertical_alignment="bottom")
-    measure_host = toolbar.container()
+    measure_host = ctx.measure_host or toolbar.container()
     editor = toolbar.popover("Edit groups", icon=ICONS["edit"], on_change="rerun")
     settings = _chart_settings(toolbar)
     view = _view_menu(settings, _GROUPS_VIEWS, key="cmp_view")

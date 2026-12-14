@@ -115,7 +115,7 @@ cheaper than a reviewer and never forgets.
 ## Compare
 
 19. **Trigger:** code that reads `participant_id` or `dataset` from a frame
-    `trial_picker.qualify_for_compare` returned (`compare_meta["words"]`,
+    `readings.qualify_for_compare` returned (`compare_meta["words"]`,
     `["fixations"]`, `["raw_gaze"]`, the merged `cmp_*` frames), or passes one
     to a writer or a table.
     **Check:** B's namespaced id (`"<dataset> · <participant>"`) is a label

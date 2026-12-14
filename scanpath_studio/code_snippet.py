@@ -38,10 +38,10 @@ from __future__ import annotations
 
 import json
 import shlex
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field, replace
 from types import CodeType
-from typing import Any, TypeVar, assert_never
+from typing import Any, assert_never
 
 from .column_names import encode_field_list
 from .figure_fields import (
@@ -1361,7 +1361,9 @@ def _extras_palette(
     palette alone, so a recipe drawing them names it; ``(None, {})`` when it
     draws neither or the palette is the default."""
     compare = state.compare
-    if not (state.mode.compares and compare and compare.extras and compare.palette):
+    if not (
+        state.mode.compares and compare and compare.recipe_extras and compare.palette
+    ):
         return None, {}
     from .figure_style import DEFAULT_PALETTE
 
@@ -1947,7 +1949,11 @@ def python_snippet(
             args.append(f"trial_b={_py(state.second_ids)}")
     if other is not None:
         args += _second_dataset_kwargs(other)
-    if state.mode.compares and state.compare is not None and state.compare.extras:
+    if (
+        state.mode.compares
+        and state.compare is not None
+        and state.compare.recipe_extras
+    ):
         args.append(f"extra_scanpaths={_extra_scanpaths_py(state)}")
     if _passes_raw_gaze(source, state):
         args.append("raw_gaze=raw_gaze")
@@ -2015,13 +2021,13 @@ def _extra_scanpaths_py(state: ViewRequest) -> str:
     naming what differs."""
     compare = state.compare or CompareTarget()
     items = []
-    for position, ((participant, trial, screen), recipe) in enumerate(
-        zip(compare.extras, _extra_recipes(state), strict=True)
+    for reading, recipe in zip(
+        compare.recipe_extras, _extra_recipes(state), strict=True
     ):
-        fields = [_py((participant, trial))]
+        fields = [_py(reading.ids)]
         for name, value in (
-            ("screen", screen),
-            ("label", _extra_label(compare, position)),
+            ("screen", reading.screen),
+            ("label", reading.label),
             ("style", recipe.style),
             ("fix_index_range", recipe.window),
             ("fixation_flags", recipe.fixation_flags),
@@ -2050,7 +2056,7 @@ class _ExtraRecipe:
 
 
 def _extra_recipes(state: ViewRequest) -> tuple[_ExtraRecipe, ...]:
-    """`_ExtraRecipe` for each of ``compare.extras``.
+    """`_ExtraRecipe` for each of ``compare.recipe_extras``.
 
     A style is measured, as `compare_style_delta` measures A's and B's,
     against what the recipe would draw without it: the reading's palette
@@ -2060,10 +2066,8 @@ def _extra_recipes(state: ViewRequest) -> tuple[_ExtraRecipe, ...]:
     only the fixation and saccade looks, and its flags apart."""
     compare = state.compare or CompareTarget()
     recipes = []
-    for position in range(len(compare.extras)):
-        style = _drop_inherited_filters(
-            dict(_aligned(compare.extra_styles, position) or {}), state.settings
-        )
+    for position, reading in enumerate(compare.recipe_extras):
+        style = _drop_inherited_filters(dict(reading.style or {}), state.settings)
         flags = None
         if state.mode.animates:
             flags = style.pop("fixation_flags", None)
@@ -2072,7 +2076,7 @@ def _extra_recipes(state: ViewRequest) -> tuple[_ExtraRecipe, ...]:
                 for k, v in style.items()
                 if k not in STATIC_COMPARISON_LAYER_STYLES and k != "saccade_classes"
             }
-        window = _aligned(compare.extra_windows, position)
+        window = reading.window
         recipes.append(
             _ExtraRecipe(
                 style=_extra_style_delta(state, style, position + 2),
@@ -2081,14 +2085,6 @@ def _extra_recipes(state: ViewRequest) -> tuple[_ExtraRecipe, ...]:
             )
         )
     return tuple(recipes)
-
-
-_T = TypeVar("_T")
-
-
-def _aligned(values: Sequence[_T], position: int) -> _T | None:
-    """``values[position]``, or ``None`` where the sequence stops short."""
-    return values[position] if position < len(values) else None
 
 
 def _extra_style_delta(
@@ -2120,12 +2116,6 @@ def _extra_style_delta(
     return delta or None
 
 
-def _extra_label(compare: CompareTarget, position: int) -> str | None:
-    """The legend name of the reading after B at ``position``, if it has one."""
-    labels = compare.extra_labels
-    return labels[position] if position < len(labels) else None
-
-
 def _extra_scanpaths_cli(state: ViewRequest) -> list[str]:
     """``--compare-extra`` for each of C and D, then ``--compare-extra-screen``
     and ``--compare-extra-label`` up to the last one given (an empty one keeps
@@ -2135,14 +2125,12 @@ def _extra_scanpaths_cli(state: ViewRequest) -> list[str]:
 
     compare = state.compare or CompareTarget()
     argv: list[str] = []
-    for participant, trial, _screen in compare.extras:
-        argv += _id_argument("--compare-extra", compare_value(participant, trial))
+    extras = compare.recipe_extras
+    for reading in extras:
+        argv += _id_argument("--compare-extra", compare_value(*reading.ids))
     for flag, values in (
-        ("--compare-extra-screen", [screen for *_ids, screen in compare.extras]),
-        (
-            "--compare-extra-label",
-            [_extra_label(compare, i) for i in range(len(compare.extras))],
-        ),
+        ("--compare-extra-screen", [reading.screen for reading in extras]),
+        ("--compare-extra-label", [reading.label for reading in extras]),
     ):
         given = [value or "" for value in values]
         while given and not given[-1]:
@@ -2540,8 +2528,8 @@ def _omitted_extras_note(state: ViewRequest) -> str:
     if not state.mode.compares or compare is None or not compare.omitted_extras:
         return ""
     named = " and ".join(
-        f"scanpath {letter} (from `{dataset}`)"
-        for letter, dataset in compare.omitted_extras
+        f"scanpath {reading.letter} (from `{reading.dataset}`)"
+        for reading in compare.omitted_extras
     )
     return f"The code adds scanpaths after B only from this dataset, so it leaves out {named}."
 

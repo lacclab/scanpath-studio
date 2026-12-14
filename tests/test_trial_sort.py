@@ -13,11 +13,11 @@ streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest
 
 from scanpath_studio import progress  # noqa: E402
+from scanpath_studio.readings import reading_key  # noqa: E402
 from scanpath_studio.trial_picker import (  # noqa: E402
     TRIAL_SORT_DEFAULT,
     _merge_trial_level_sources,
     format_sort_value,
-    reading_key,
     sort_trial_options,
     trial_sort_keys,
 )

@@ -15,7 +15,7 @@ import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from scanpath_studio import app, datasets, dialogs
+from scanpath_studio import app, dataset_registry, datasets, dialogs
 from scanpath_studio.constants import (
     DATA_LIBRARY,
     DATA_STORAGE,
@@ -49,13 +49,13 @@ def nothing_downloaded(monkeypatch, tmp_path):
     """No public corpus on this computer, whatever the machine has fetched."""
     monkeypatch.setenv("SCANPATH_PUBLIC_DATASETS", "1")
     for const in ("POTEC_DEFAULT_DIR", "ONESTOP_PUBLIC_DEFAULT_DIR"):
-        monkeypatch.setattr(app, const, str(tmp_path / const.lower()))
+        monkeypatch.setattr(dataset_registry, const, str(tmp_path / const.lower()))
     monkeypatch.setattr(datasets, "potec_present", lambda root: False)
     monkeypatch.setattr(datasets, "onestop_present", lambda *a, **k: False)
 
 
 def _hosted(monkeypatch) -> None:
-    monkeypatch.setenv(app.LOCAL_FS_ENV, "0")
+    monkeypatch.setenv(dataset_registry.LOCAL_FS_ENV, "0")
 
 
 def _boot(
@@ -104,12 +104,12 @@ class TestThePickerListsWhatIsHere:
     ):
         at = _boot()
         entries = at.session_state["_data_source_entries"]
-        for label in app.public_dataset_registry():
+        for label in dataset_registry.public_dataset_registry():
             assert label not in entries
         assert not any("🌐" in option for option in _picker(at))
         # The library still lists every one of them.
         library = at.session_state[app.DATASET_LIBRARY_ENTRIES_KEY]
-        assert set(app.public_dataset_registry()) <= set(library)
+        assert set(dataset_registry.public_dataset_registry()) <= set(library)
 
     def test_a_downloaded_corpus_is_offered_under_its_own_name(
         self, nothing_downloaded, monkeypatch
@@ -147,7 +147,7 @@ class TestThePickerListsWhatIsHere:
         _hosted(monkeypatch)
         at = _boot(view_library=True)
         entries = set(at.session_state["_data_source_entries"])
-        assert not entries & set(app.public_dataset_registry())
+        assert not entries & set(dataset_registry.public_dataset_registry())
         rows = _rows(at)
         assert rows.loc[POTEC_CHOICE, "Status"] == "Opens in the desktop app"
         assert rows.loc[ONESTOP_ROW, "Status"] == "Opens in the desktop app"
@@ -163,7 +163,7 @@ class TestThePickerListsWhatIsHere:
         monkeypatch.setattr(datasets, "potec_present", lambda root: True)
         at = _boot(view_library=True)
         entries = set(at.session_state["_data_source_entries"])
-        assert not entries & set(app.public_dataset_registry())
+        assert not entries & set(dataset_registry.public_dataset_registry())
         assert "Public" not in set(_rows(at)["Kind"])
         keys = {b.key for b in at.button}
         assert "data_open_public_dataset_btn" not in keys
@@ -217,7 +217,8 @@ class TestOneOneStopRow:
         # The release's readers; trials are the regimes' own, added up.
         assert row["Participants"] == 360
         assert row["Trials"] == sum(
-            counts["Trials"] for counts in app._ONESTOP_REGIME_COUNTS.values()
+            counts["Trials"]
+            for counts in dataset_registry._ONESTOP_REGIME_COUNTS.values()
         )
 
     def test_opening_it_asks_for_the_regime(self, nothing_downloaded):
@@ -227,7 +228,7 @@ class TestOneOneStopRow:
         labels = [b.label for b in at.button if str(b.key).startswith("variant_open_")]
         # Each regime's dataset, under the name the picker gives it.
         assert labels == [
-            md_literal(app.picker_name_for(token))
+            md_literal(dataset_registry.picker_name_for(token))
             for token in ONESTOP_REGIME_CHOICES.values()
         ]
         # Nothing opened yet.
@@ -294,9 +295,11 @@ class TestOneOneStopRow:
         """A corpus read from a folder, with nothing to download, is never
         promised a download."""
         _hosted(monkeypatch)
-        spec = app.PUBLIC_DATASET_REGISTRY[POTEC_CHOICE]
+        spec = dataset_registry.PUBLIC_DATASET_REGISTRY[POTEC_CHOICE]
         monkeypatch.setitem(
-            app.PUBLIC_DATASET_REGISTRY, POTEC_CHOICE, {**spec, "downloadable": False}
+            dataset_registry.PUBLIC_DATASET_REGISTRY,
+            POTEC_CHOICE,
+            {**spec, "downloadable": False},
         )
         at = _boot(view_library=True)
         assert _rows(at).loc[POTEC_CHOICE, "Status"] == "Opens in the desktop app"
@@ -378,12 +381,15 @@ class TestFilesAreAskedAfterOnce:
         at.run()
         assert not at.exception, at.exception
         assert POTEC_CHOICE in at.session_state["_data_source_entries"]
-        assert at.session_state[app.DATA_SOURCE_STATUS_KEY][POTEC_CHOICE] == ""
+        assert (
+            at.session_state[dataset_registry.DATA_SOURCE_STATUS_KEY][POTEC_CHOICE]
+            == ""
+        )
 
     def test_a_download_asks_again(self, nothing_downloaded, monkeypatch):
         """OneStop's regimes share the all-regimes reports, so downloading one
         can bring another's files: every corpus is asked again."""
-        monkeypatch.setenv(app.LOCAL_FS_ENV, "1")
+        monkeypatch.setenv(dataset_registry.LOCAL_FS_ENV, "1")
         fetched: list[str] = []
         monkeypatch.setattr(
             datasets, "download_onestop", lambda root, **k: fetched.append(root)
@@ -438,13 +444,15 @@ class TestFilesAreAskedAfterOnce:
 
     def test_switching_to_the_library_tab_asks_again(self, monkeypatch):
         state = app.st.session_state
-        monkeypatch.setitem(state, app.FILES_PRESENT_KEY, {(POTEC_CHOICE, ""): True})
+        monkeypatch.setitem(
+            state, dataset_registry.FILES_PRESENT_KEY, {(POTEC_CHOICE, ""): True}
+        )
         monkeypatch.setitem(state, DATA_WORKSPACE_KEY, DATA_STORAGE)
         app._on_data_workspace_change()
-        assert app.FILES_PRESENT_KEY in state
+        assert dataset_registry.FILES_PRESENT_KEY in state
         state[DATA_WORKSPACE_KEY] = DATA_LIBRARY
         app._on_data_workspace_change()
-        assert app.FILES_PRESENT_KEY not in state
+        assert dataset_registry.FILES_PRESENT_KEY not in state
 
 
 class TestCompareOffersWhatIsHere:
@@ -477,7 +485,7 @@ class TestCompareOffersWhatIsHere:
     ):
         """Compare asks again when **Select dataset** does: a download or
         Delete download shows in its options in the same session."""
-        monkeypatch.setenv(app.LOCAL_FS_ENV, "1")
+        monkeypatch.setenv(dataset_registry.LOCAL_FS_ENV, "1")
         fetched: list[str] = []
         monkeypatch.setattr(
             datasets, "download_onestop", lambda root, **k: fetched.append(root)
@@ -488,7 +496,7 @@ class TestCompareOffersWhatIsHere:
             "editable_public_frames",
             lambda source, root: app.load_sample_data(),
         )
-        seeking = app.picker_name_for(SEEKING)
+        seeking = dataset_registry.picker_name_for(SEEKING)
         at = _boot(choice=ORDINARY, single_compare_toggle=True)
         assert seeking not in self._options(at)
         at.button(key="onestop_ordinary_download").click()

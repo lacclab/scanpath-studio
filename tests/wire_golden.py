@@ -9,6 +9,7 @@ they are valid by construction) and turn a session into comparable JSON.
 from __future__ import annotations
 
 import contextlib
+import dataclasses
 import hashlib
 import json
 import math
@@ -25,6 +26,17 @@ GOLDEN = Path(__file__).resolve().parent / "fixtures" / "golden"
 #: A reading of the bundled demo, and a second one for comparisons.
 TRIAL = ("l37_273", "l37_273_2_2_2_Adv")
 OTHER = ("l7_183", "l7_183_2_2_2_Adv")
+
+#: A comparison of four demo readings, C with its own window and C and D
+#: with styles of their own: the settings file's ``selection.compared``.
+COMPARED_LINK = (
+    "source=demo&participant=l37_273&trial_id=l37_273_2_1_1_Ele&screen=Paragraph"
+    "&compare=l7_183:l7_183_2_1_1_Ele&cmp_screen=Paragraph"
+    "&compare2=l37_273:l37_273_2_1_2_Ele&cmp2_screen=Paragraph"
+    "&compare3=l7_183:l7_183_2_1_2_Ele&cmp3_screen=Paragraph"
+    "&fix_index_range_c=14,22&cmp_c_fix_color=%23aa3300&cmp_d_opacity=0.5"
+    "&cmp_c_label_pattern=Third+%7Btrial_id%7D"
+)
 #: What opening a link selects, besides the settings `read_link` covers.
 SELECTION_KEYS = ("data_source_choice", "single_participant", "single_trial_id")
 
@@ -64,6 +76,13 @@ def jsonable(value: Any) -> Any:
     """`value` as plain JSON, or `_SKIP` for what a snapshot leaves out."""
     if isinstance(value, (pd.DataFrame, pd.Series)) or callable(value):
         return _SKIP
+    if dataclasses.is_dataclass(value) and not isinstance(value, type):
+        return jsonable(
+            {
+                field.name: getattr(value, field.name)
+                for field in dataclasses.fields(value)
+            }
+        )
     if isinstance(value, np.generic):
         value = value.item()
     if isinstance(value, float) and not math.isfinite(value):

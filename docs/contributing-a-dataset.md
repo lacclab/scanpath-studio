@@ -112,7 +112,7 @@ height)`. It makes the plot true to scale.
 
 ## Wiring it into the app
 
-Two additions to `app.py`: a loader `_load_<corpus>_source(...)` that renders the
+Two additions to `dataset_registry.py`: a loader `_load_<corpus>_source(...)` that renders the
 corpus' controls and returns raw frames, and one entry in
 `PUBLIC_DATASET_REGISTRY`, the dict that holds the corpora fixed at import
 time:
@@ -263,7 +263,7 @@ PoTeC is the smallest complete adapter. In `datasets.py`, read it in this order:
 character boxes) → `_potec_fixations` (concatenates the per-trial files and
 places x/y at the character-box centers, which gives PoTeC its landing
 positions) → `potec_raw_frames` → `load_potec`. Then `_load_potec_source`
-in `app.py`, its registry entry, and the `potec_root` test tree in
+in `dataset_registry.py`, its registry entry, and the `potec_root` test tree in
 `tests/test_dataset_support.py`.
 
 Its schema dicts are the model. `participant=None` marks the Words table as one
@@ -295,7 +295,7 @@ that changes how its figures are read.
 OneStop is one dataset per reading regime, each holding every part (screen) of
 its trials. `onestop_regime_parts` lists the parts a regime's readers saw, and
 `download_onestop` fetches each part's interest-area and fixation reports,
-pinned by version and size, into one folder the regimes share. In `app.py`,
+pinned by version and size, into one folder the regimes share. In `dataset_registry.py`,
 `_onestop_regime_entry` builds the four registry entries, each with
 `family="onestop"` and its regime as `variant`, and
 `PUBLIC_DATASET_FAMILIES["onestop"]` describes the corpus as a whole, with the

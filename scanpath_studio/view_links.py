@@ -473,7 +473,7 @@ def builtin_source_params(
     short name (``PoTeC``) and a renamed one by its new name, from ``aliases``
     (``{source: name}``); its full registry label is accepted too.
     """
-    from .app import picker_name_for, public_dataset_registry
+    from .dataset_registry import picker_name_for, public_dataset_registry
     from .url_state import (
         _SHAREABLE_SOURCES,
         CORPUS_SOURCE_TOKEN,

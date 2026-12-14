@@ -43,9 +43,11 @@ own (a test enforces it).
 ```text
 scanpath_studio/
 ├─ App shell
-│  ├─ app.py             entry point: page config, the data-source registry and loaders (`prepare_data`,
-│  │                     `_normalize_pair`), trial filters, view dispatch, and the 🗂️ Data Management page
+│  ├─ app.py             entry point: page config, data preparation (`prepare_data`, `_normalize_pair`),
+│  │                     trial filters, view dispatch, and the 🗂️ Data Management page
 │  │                     (Current dataset and its editor, Dataset library, Saved work)
+│  ├─ dataset_registry.py the datasets on offer: the public-corpus registry and its loaders, each dataset's
+│  │                     picker name and *About* text, file status, and the local-folder switch
 │  ├─ menu.py            the header: Streamlit's `st.navigation(position="top")` with three views
 │  │                     (🗺️ Scanpath · 📊 Corpus Analysis · 🗂️ Data Management) and ❓ Help's action
 │  │                     entries, which arm a dialog and bounce back to the current view
@@ -53,6 +55,8 @@ scanpath_studio/
 │  │                     the header switch, the CSS that hides the other mode's containers, ＋ More lists
 │  ├─ tabs.py            the views' panels: Scanpath (plot + rail + subtabs), Corpus Analysis, the Data page
 │  ├─ comparisons_tab.py the Scanpath view's 🔬 Comparisons and 📐 Line assignment subtabs
+│  ├─ dataset_overview.py Streamlit-free: what the Data page summarises (Statistics counts and spreads,
+│  │                     the screen catalogue, the Participants / Trials / Texts tables from the recordings)
 │  ├─ corpus_overview.py the Texts and Participants summary charts, selection and profile drill-down
 │  ├─ corpus_navigation.py the Corpus Analysis destinations and published summary/profile bookmarks
 │  ├─ data_panel.py      the data panel left of the Scanpath plot: the trial's Fixations / AOIs tables,
@@ -88,9 +92,9 @@ scanpath_studio/
 │  ├─ html_embed.py      same-origin HTML iframes; plotly.js served from the app's own server
 │  ├─ debug_log.py       in-app log + state inspector (❓ Help → About & citation → App details → Debug)
 │  ├─ crash_report.py    the "report this bug" note around every run
-│  ├─ trial_picker.py    the trial picker: its options, selection, labels and sort keys, and
-│  │                     Compare's options; also `extract_trial`, the cross-dataset comparison
-│  │                     frames and per-trial statistics
+│  ├─ trial_picker.py    the trial picker: its options, selection and sort keys, and Compare's options
+│  ├─ readings.py        Streamlit-free: one reading sliced out of a frame (`extract_trial`), reading keys,
+│  │                     trial id display and labels, per-trial statistics, cross-dataset comparison frames
 │  ├─ plot_navigation.py the rail's *Find a setting…*: which plot editor owns a setting
 │  ├─ widget_model.py    binds temporary plot controls to settings shared with history, files and links
 │  ├─ viz_history.py     session-local undo and redo of plot edits
@@ -152,6 +156,7 @@ scanpath_studio/
 │  └─ illustration.py    which views must carry the automatic *Illustration* label
 ├─ Figures & export
 │  ├─ figure_mode.py     the four modes for drawing or replaying one or two readings
+│  ├─ compared_readings.py scanpaths B, C and D as one typed value, and the settings file's one reader of them
 │  ├─ saved_view.py      draw a saved view against the dataset supplied to the CLI or Python
 │  ├─ settings_document.py the saved view settings and their released file spellings
 │  ├─ view_request.py    the reading, mode and figure settings shared by the app, API and CLI

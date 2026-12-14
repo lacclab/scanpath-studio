@@ -2977,11 +2977,9 @@ def _compare_source_link_params(
         )
 
 
-def _same_window(window: Sequence[object], full: Sequence[object]) -> bool:
+def _same_window(window: Sequence[SupportsInt], full: Sequence[SupportsInt]) -> bool:
     """Whether a fixation window spans exactly a reading's full range."""
-    return tuple(int(cast("SupportsInt", v)) for v in window) == tuple(
-        int(cast("SupportsInt", v)) for v in full
-    )
+    return tuple(int(v) for v in window) == tuple(int(v) for v in full)
 
 
 def _prune_window(params: dict[str, str], *, include_trial: bool) -> None:

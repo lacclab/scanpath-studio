@@ -416,7 +416,9 @@ def server_bound_to_loopback() -> bool:
     return _is_loopback_host(address or "")
 
 
-def persistence_enabled(url: str = "", environ: dict[str, Any] | None = None) -> bool:
+def persistence_enabled(
+    url: str = "", environ: Mapping[str, Any] | None = None
+) -> bool:
     """Return whether disk persistence is safe for this process.
 
     ``SCANPATH_STUDIO_PERSIST=1`` explicitly enables it and ``=0`` disables it.
@@ -446,7 +448,7 @@ def persistence_enabled(url: str = "", environ: dict[str, Any] | None = None) ->
     return server_bound_to_loopback() if serving else is_loopback_url(url)
 
 
-def state_directory(environ: dict[str, Any] | None = None) -> Path:
+def state_directory(environ: Mapping[str, Any] | None = None) -> Path:
     env = os.environ if environ is None else environ
     configured = str(env.get(STATE_DIR_ENV_VAR, "")).strip()
     if configured:
@@ -1160,7 +1162,9 @@ _STORED = "stored"
 
 def _restored_name(name: object) -> bool:
     """Whether ``name`` is one :func:`_read_dataset` gave a table."""
-    return isinstance(name, tuple) and len(name) == 2 and name[0] == _STORED
+    return (
+        isinstance(name, tuple) and len(name) == 2 and cast("bool", name[0] == _STORED)
+    )
 
 
 def _counts_as_restored(
@@ -2988,7 +2992,7 @@ def stored_dataset_reference(
             return None
     session = manifest["session"]
     shown = str(_session_map(session, DATASET_ALIASES_KEY).get(token) or token)
-    share_id = _session_map(session, DATASET_IDS_KEY).get(token)
+    share_id = cast("str | None", _session_map(session, DATASET_IDS_KEY).get(token))
     return shown, share_id, share_dataset_fingerprint(payload)
 
 

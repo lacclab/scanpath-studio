@@ -793,9 +793,9 @@ def assign_lines(
             ]
         )
         assignment = np.apply_along_axis(
-            lambda column: np.bincount(
-                column.astype(int), minlength=len(line_Y)
-            ).argmax(),
+            lambda column: np.argmax(
+                np.bincount(column.astype(int), minlength=len(line_Y))
+            ),
             0,
             votes,
         )

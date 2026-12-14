@@ -809,7 +809,9 @@ def launch_app(extra_args: list[str]) -> None:
     )
     # The entry shim, not app.py itself: it runs the app inside crash_report's
     # guard, which an import-time error in app.py would otherwise escape.
-    app_resource = resources.files(__package__).joinpath("streamlit_entry.py")
+    app_resource = resources.files(cast("str", __package__)).joinpath(
+        "streamlit_entry.py"
+    )
     with resources.as_file(app_resource) as app_path:
         sys.argv = [
             "streamlit",
@@ -2180,7 +2182,7 @@ def _comparison_ids(args: argparse.Namespace) -> tuple[str, str] | None:
         return None
     if not args.compare_participant or not args.compare_trial:
         raise SystemExit("--compare-participant and --compare-trial require both IDs.")
-    return args.compare_participant, args.compare_trial
+    return cast("tuple[str, str]", (args.compare_participant, args.compare_trial))
 
 
 #: The options C and D each have a flag for, ``--style-c`` / ``--style-d``.
@@ -2881,7 +2883,7 @@ def _parse_saccade_classes_arg(value: str, flag: str) -> list[str]:
     return [cls for cls in SACCADE_CLASS_ORDER if cls in set(names)]
 
 
-def _parse_fix_index_range(value: str | None) -> tuple[Any, ...] | None:
+def _parse_fix_index_range(value: str | None) -> tuple[int, int] | None:
     """``"1:40"`` → ``(1, 40)`` — the fixation-index window (both inclusive)."""
     if not value:
         return None
@@ -5816,7 +5818,7 @@ def _app_running(port: int, timeout: float = 1.0) -> bool:
         with urlopen(
             f"http://{LOOPBACK_ADDRESS}:{port}/_stcore/health", timeout=timeout
         ) as reply:
-            return reply.status == 200
+            return cast("bool", reply.status == 200)
     except (URLError, OSError, ValueError):
         return False
 
@@ -6338,7 +6340,7 @@ def _field_list(value: str | None) -> tuple[str, ...] | None:
 
 def _use_sample_gaze(args: argparse.Namespace) -> bool:
     """The explicit demo table, or the demo samples requested by a visible raw-gaze layer."""
-    return args.sample_raw_gaze or bool(
+    return cast("bool", args.sample_raw_gaze) or bool(
         args.sample and args.show_raw_gaze and not args.raw_gaze
     )
 
@@ -6605,7 +6607,7 @@ def _annotations_action_parser(action: str) -> argparse.ArgumentParser:
         for a in _annotations_parser()._actions
         if isinstance(a, argparse._SubParsersAction)
     )
-    return commands.choices[action]
+    return cast("argparse.ArgumentParser", commands.choices[action])
 
 
 def annotations(argv: list[str]) -> None:
@@ -6632,7 +6634,9 @@ def annotations(argv: list[str]) -> None:
             else:
                 table = annotations_mod.store_to_frame(store, screens=multipart)
                 table["tags"] = table["tags"].map(
-                    lambda tags: f"{annotations_mod.TAG_SEPARATOR} ".join(tags)
+                    lambda tags: f"{annotations_mod.TAG_SEPARATOR} ".join(
+                        cast("list[str]", tags)
+                    )
                 )
                 text = table.to_csv(index=False, lineterminator="\n")
             args.output.write_text(text, encoding="utf-8")

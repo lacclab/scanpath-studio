@@ -425,7 +425,7 @@ def _measure_series(frame: pd.DataFrame, measure: Measure) -> pd.Series:
 
 
 def corpus_overview(
-    words: pd.DataFrame, measure: Measure, group_by: str
+    words: pd.DataFrame, measure: Measure, group_by: str | None
 ) -> pd.DataFrame:
     """Mean and observed range by text or participant, with the contributing counts.
 
@@ -485,10 +485,11 @@ def corpus_overview(
         units = units.groupby(level=[field, "participant_id"]).mean()
         counts["n_participants"] = units.groupby(level=field).count()
     summary = units.groupby(level=field).agg(value="mean", lo="min", hi="max")
-    return (
+    return cast(
+        "pd.DataFrame",
         summary.join(counts)
         .sort_values("value", ascending=False, kind="stable")
-        .reset_index()
+        .reset_index(),
     )
 
 
@@ -655,7 +656,7 @@ def stimulus_revisions(
         return {}
     coordinates = [c for c in ("x", "y", "width", "height") if c in sub]
     exemplars = {}
-    members = {}
+    members: dict[Hashable, list[Hashable]] = {}
     for key, reading in sub.groupby(["participant_id", "trial_id"], sort=True):
         reading = reading.dropna(subset=["word_id"]).sort_values(
             "word_id", kind="stable"
@@ -966,7 +967,9 @@ def _trial_reading_time_ms(fixations: pd.DataFrame) -> pd.DataFrame:
         return pd.DataFrame(columns=["participant_id", "trial_id", *columns])
     keys = grouping_columns(fixations)
     df = fixations[keys].copy()
-    dur = pd.to_numeric(fixations.get("duration_ms"), errors="coerce")
+    dur = pd.to_numeric(
+        cast("pd.Series", fixations.get("duration_ms")), errors="coerce"
+    )
     df["_d"] = dur
     df["_synth"] = synthesized_onset_mask(fixations)
     if "timestamp_ms" in fixations.columns:
@@ -1043,7 +1046,7 @@ def _run_summary(fixations: pd.DataFrame, n_words: int) -> dict[str, float]:
             "word_id": word.to_numpy(),
             "run_id": run_id.to_numpy(),
             "duration_ms": pd.to_numeric(
-                fx.get("duration_ms"), errors="coerce"
+                cast("pd.Series", fx.get("duration_ms")), errors="coerce"
             ).to_numpy(),
         },
         index=fx.index,
@@ -1269,7 +1272,7 @@ def _trial_word_rates(wd: pd.DataFrame) -> dict[str, float]:
 
 def reader_summary(
     words: pd.DataFrame, fixations: pd.DataFrame, participant_id: object
-) -> dict[str, float]:
+) -> dict[str, float | str]:
     """Compact reading-profile stats for one reader.
 
     WPM, mean fixation duration, fixation count, regression rate, skip rate,
@@ -1293,8 +1296,8 @@ def _summary_row(
     pid: object,
     *,
     trial_summary: pd.DataFrame | None = None,
-) -> dict[str, float]:
-    out: dict[str, float] = {"participant_id": str(pid)}
+) -> dict[str, float | str]:
+    out: dict[str, float | str] = {"participant_id": str(pid)}
     fx = (
         fixations[fixations["participant_id"].astype(str) == str(pid)]
         if not fixations.empty and "participant_id" in fixations.columns
@@ -1650,7 +1653,7 @@ def landing_positions(
         wd = words
         if participant_id is not None and "participant_id" in wd.columns:
             wd = wd[wd["participant_id"].astype(str) == str(participant_id)]
-        ffx = pd.to_numeric(wd.get("first_fix_x"), errors="coerce")
+        ffx = pd.to_numeric(wd["first_fix_x"], errors="coerce")
         starts, runs = word_glyph_span(wd, layout=words)
         left = pd.Series(starts, index=wd.index)
         run = pd.Series(runs, index=wd.index)

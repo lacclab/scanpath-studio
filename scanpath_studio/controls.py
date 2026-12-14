@@ -530,7 +530,7 @@ def _uploaded_image_data_uri(uploaded: UploadedFile | None) -> str | None:
 
     cache = st.session_state.get("_stimulus_image_upload_cache")
     if isinstance(cache, dict) and cache.get("id") == uploaded.file_id:
-        return cache.get("uri")
+        return cast("str | None", cache.get("uri"))
     ext = (uploaded.name.rsplit(".", 1)[-1] if "." in uploaded.name else "").lower()
     mime = _UPLOAD_IMAGE_MIME.get(ext, "image/png")
     uri = f"data:{mime};base64," + base64.b64encode(uploaded.getvalue()).decode("ascii")
@@ -1692,7 +1692,7 @@ def _capture_quick_view_state() -> dict[str, object]:
     whichever trial is open, clamped to its length.
     """
     ss = st.session_state
-    state = {
+    state: dict[str, object] = {
         str(key): deepcopy(value)
         for key, value in ss.items()
         if presets.is_design_key(key) and str(key) not in presets.FIX_WINDOW_KEYS
@@ -1829,7 +1829,7 @@ def _returned_to_design() -> str | None:
     ss[_QUICK_VIEW_SELECTION_KEY] = name
     ss[_QUICK_VIEW_APPLIED_STATE] = applied
     ss.pop(_QUICK_VIEW_DRIFTED_FROM, None)
-    return name
+    return cast("str | None", name)
 
 
 def forget_design_selection(state: MutableMapping[Any, Any]) -> None:
@@ -2347,7 +2347,7 @@ def apply_palette(name: str) -> None:
         return
     preset = presets.Preset.palette(name)
     ss = st.session_state
-    preset.apply(ss)
+    preset.apply(cast("MutableMapping[str, object]", ss))
     # Picking colours on a stock view preserves the previous Custom snapshot.
     baseline = ss.get(_QUICK_VIEW_APPLIED_STATE)
     if ss.get(_QUICK_VIEW_SELECTION_KEY) in presets.VIEW_SETTINGS and isinstance(
@@ -2407,7 +2407,7 @@ def _active_palette() -> str | None:
 def _on_palette_change(name: str | None = None) -> None:
     if name is not None:
         st.session_state["global_palette"] = name
-    name = st.session_state.get("global_palette") or DEFAULT_PALETTE
+    name = cast("str | None", st.session_state.get("global_palette")) or DEFAULT_PALETTE
     if name != CUSTOM_PALETTE:
         # What "Custom" is a departure *from*, for the caption below.
         st.session_state["_palette_picked"] = name
@@ -2568,7 +2568,7 @@ def numeric_field_options(
     trial_fixations: pd.DataFrame, raw_gaze: pd.DataFrame | None = None
 ) -> list[str]:
     """Chart axes available across the fixations and recorded samples."""
-    fields = [
+    fields: list[str] = [
         col
         for col in user_columns(trial_fixations)
         if col != charts.ELAPSED and pd.api.types.is_numeric_dtype(trial_fixations[col])
@@ -3206,7 +3206,7 @@ def _c_trial_rows(
     mask = pd.Series(True, index=_frame.index)
     for column, value in ids:
         mask &= _frame[column].astype(str) == value
-    return _frame[mask]
+    return cast("pd.DataFrame", _frame[mask])
 
 
 def _selected_metadata_rows(trial_fixations: pd.DataFrame | None) -> dict[str, Any]:
@@ -3305,7 +3305,7 @@ def render_pattern_input(
         host.error(error)
         return ""
     host.caption(f"{label} preview — **{render_pattern(value, fields)}**")
-    return value
+    return cast("str", value)
 
 
 def seed_default(key: str, default: object) -> None:
@@ -3808,7 +3808,7 @@ def _show_picked_fill(key: str = "global_word_box_fill_opacity") -> None:
     """Make the fill visible when its previous opacity would hide the chosen color."""
     try:
         opacity = float(
-            st.session_state.get(key)
+            cast("float | str", st.session_state.get(key))
             if st.session_state.get(key) is not None
             else st.session_state.get(
                 "global_word_box_fill_opacity", WORD_BOX_FILL_OPACITY
@@ -3864,7 +3864,10 @@ def _compare_follow_color_picker(
 
 def _compare_fix_color(idx: int) -> str:
     """The fixation colour one scanpath wears in Compare."""
-    return st.session_state.get(f"cmp{idx}_fix_color") or compare_palette_color(idx)
+    return cast(
+        "str",
+        st.session_state.get(f"cmp{idx}_fix_color") or compare_palette_color(idx),
+    )
 
 
 def _compare_follow_opacity(
@@ -4737,7 +4740,7 @@ def _hover_fields_picker(
     *,
     disabled: bool,
 ) -> None:
-    options = names.sort_options(options)
+    options = cast("list[str]", names.sort_options(options))
     labels = names.option_labels(options, roles=True)
     editor.draw(
         st.multiselect,
@@ -5415,7 +5418,7 @@ _PLOT_HISTORY = "_plot_edit_history"
 def _plot_history_owner(session: MutableMapping[Any, Any]) -> str:
     from .dataset_identity import dataset_share_id
 
-    token = session.get("data_source_choice", "")
+    token = cast("str", session.get("data_source_choice", ""))
     return dataset_share_id(session, token) or token
 
 
@@ -5468,7 +5471,7 @@ def _record_plot_edit() -> PlotHistory:
         ss[_QUICK_VIEW_CUSTOM_STATE] = history.design.custom
     if history.design.drifted_from != design.drifted_from:
         ss[_QUICK_VIEW_DRIFTED_FROM] = history.design.drifted_from
-    return history
+    return cast("PlotHistory", history)
 
 
 def _step_plot_history(*, redo: bool) -> None:
@@ -8273,7 +8276,7 @@ def render_plot_controls(
     rail = host if host is not None else st
 
     if mode is None:
-        mode = Mode.requested(st.session_state)
+        mode = Mode.requested(cast("Mapping[str, object]", st.session_state))
     secondary = compare_meta if mode.compares and compare_meta is not None else {}
     has_time = charts.ELAPSED in numeric_fields and (
         fix_range_fixations is None or charts.has_clock(fix_range_fixations)

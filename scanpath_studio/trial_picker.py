@@ -146,7 +146,9 @@ def combo_source(
     if not others:
         return primary
     if composite_cols is None:
-        composite_cols = tuple(st.session_state.get("_composite_trial_columns") or [])
+        composite_cols = tuple(
+            cast("list[str]", st.session_state.get("_composite_trial_columns") or [])
+        )
     cache_key = (frame_fingerprint(primary), *map(frame_fingerprint, others))
     combined = _combo_source_union(primary, others, composite_cols, cache_key=cache_key)
     if combined is None:
@@ -329,7 +331,12 @@ def _build_combo_options_cached(
     label_to_combo = dict(
         zip(
             combo_labels,
-            combos[["participant_id", "trial_id"]].itertuples(index=False, name=None),
+            cast(
+                "Iterable[tuple[str, str]]",
+                combos[["participant_id", "trial_id"]].itertuples(
+                    index=False, name=None
+                ),
+            ),
         )
     )
     return combos, combo_labels, label_to_combo
@@ -670,7 +677,7 @@ def _pool_readings(
 
 
 def _per_reading_stats(
-    frame: pd.DataFrame,
+    frame: pd.DataFrame | None,
     trial_field: str,
     hows: Iterable[str],
     by_trial: dict[str, list[str]] | None = None,
@@ -898,7 +905,7 @@ def trial_sort_is_set(key_prefix: str) -> bool:
     default = st.session_state.get(trial_sort_default_key(key_prefix))
     if default is None:
         return False
-    choice = st.session_state.get(f"{key_prefix}_trial_sort", default)
+    choice = cast("str", st.session_state.get(f"{key_prefix}_trial_sort", default))
     if choice != default:
         return True
     return choice != TRIAL_SORT_DEFAULT and bool(
@@ -1225,7 +1232,9 @@ def _base_option_labels(
     reading_of: dict[str, tuple[str, str]] = {}
     used_labels: set[str] = set()
     for key in trial_options:
-        participant, trial = reading_of[key] = split_reading_key(key)
+        participant, trial = reading_of[key] = cast(
+            "tuple[str, str]", split_reading_key(key)
+        )
         shown = id_display.get(trial) or trial_display_label(trial)
         if len(by_trial[trial]) > 1:
             shown = f"{shown} [{participant}]"
@@ -1695,7 +1704,10 @@ def _select_trial_none_mode(
 
     chosen = available_trials.iloc[position[selected_key]]
     selected_text = str(chosen[text_field]) if text_field in chosen.index else None
-    return chosen["participant_id"], chosen["trial_id"], selected_text
+    return cast(
+        "tuple[str | None, str | None, str | None]",
+        (chosen["participant_id"], chosen["trial_id"], selected_text),
+    )
 
 
 def render_empty_trial_row(

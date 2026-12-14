@@ -161,6 +161,7 @@ from scanpath_studio.crash_report import guarded
 from scanpath_studio.data import (
     PLACEHOLDER_PARTICIPANTS,
     TRIAL_IDENTITY_SAMPLE,
+    TrialIdentityReport,
     adopt_source,
     assign_derived,
     assign_new,
@@ -2095,7 +2096,7 @@ def _load_public_dataset(
         desc.caption(facts)
     if spec.get("link"):
         desc.markdown(f"[Home page ↗]({spec['link']})")
-    return spec["loader"](location_host)
+    return cast("tuple[pd.DataFrame, pd.DataFrame]", spec["loader"](location_host))
 
 
 #: The font controls a declared stimulus typeface overwrites, and where
@@ -2291,7 +2292,7 @@ def _stimulus_font_install_hint(
     match = re.search(r"'([^']+)'", css_family)
     if match is None:
         return None
-    name = match.group(1)
+    name = cast("str", match.group(1))
     if name.lower() in _UNLINKED_FONTS:
         return name, None
     # Best-effort source: the experiment fonts are from Google's Noto project.
@@ -2355,7 +2356,7 @@ def _cached_trial_identity_report(
     _fixations: pd.DataFrame,
     cache_key: tuple[FrameKey, FrameKey],  # noqa: ARG001 — the cache key
     sample_trials: int | None = None,
-) -> dict[str, Any]:
+) -> TrialIdentityReport:
     """The trial-identity diagnosis, memoized on the two frames' fingerprints.
 
     It groups the whole corpus by trial several times over, so it must not run
@@ -3448,7 +3449,7 @@ def resolve_data_source() -> str:
     if choice in registry:
         st.session_state["public_dataset_choice"] = choice
         return PUBLIC_DATASETS_CHOICE
-    return choice
+    return cast("str", choice)
 
 
 def _drop_unselected(entries: list[str], only_selected: set[str]) -> list[str]:
@@ -3612,8 +3613,11 @@ def _authoring_editor_open(data_choice: str) -> bool:
     )
 
 
-def _stored_authoring(name: str) -> str | None:
-    return st.session_state.get("_datasets", {}).get(name, {}).get("authoring")
+def _stored_authoring(name: str | None) -> str | None:
+    return cast(
+        "str | None",
+        st.session_state.get("_datasets", {}).get(name, {}).get("authoring"),
+    )
 
 
 def _edit_authored_scanpath(token: str) -> None:
@@ -3644,7 +3648,7 @@ _AUTHOR_STALE_TARGETS_KEY = "_author_stale_targets"
 AUTHORING_FILE_NAME = "scanpath.json"
 
 
-def _forget_author_draft(source: str) -> None:
+def _forget_author_draft(source: str | None) -> None:
     discard_editor_value(f"author_dataset_name_{source}")
     for key in (
         "_manual_scanpath_drafts",
@@ -3731,11 +3735,11 @@ def _save_authored_dataset(
         *MANUAL_SAMPLE_CHOICES.values(),
     ):
         requested += " (saved)"
-    source = st.session_state.get("data_source_choice")
+    source = cast("str | None", st.session_state.get("data_source_choice"))
     stored = st.session_state.setdefault("_datasets", {})
     assign_new(tuple(payload.get(k) for k in ("words", "fixations")), "drawing")
     if _stored_authoring(source) and not as_copy:
-        name = source
+        name = cast("str", source)
         previous = stored[name]
         changes = {k: payload[k] for k in ("words", "fixations", "authoring")}
         # Follow the new drawing's dimensions if the screen still matches the
@@ -4074,7 +4078,9 @@ def dataset_row_counts(
     nothing but ``None`` is *unknown*, not zero, and so does not count as a
     measurement.
     """
-    measured = {k: v for k, v in (measured or {}).items() if v is not None}
+    measured = {
+        k: v for k, v in (measured or dict[str, int | None]()).items() if v is not None
+    }
     published = dict(published or {})
     if not measured:
         return DatasetRowCounts(published, "published" if published else "", {})
@@ -4154,9 +4160,9 @@ def forget_dataset_counts(keep: set[Any] | None = None) -> None:
 
 @st.cache_data(show_spinner=False)
 def _dataset_counts(
-    _words: pd.DataFrame,
-    _fixations: pd.DataFrame,
-    _raw_gaze: pd.DataFrame,
+    _words: pd.DataFrame | None,
+    _fixations: pd.DataFrame | None,
+    _raw_gaze: pd.DataFrame | None,
     key: str,  # noqa: ARG001 — the cache key
 ) -> dict[str, Any]:
     """Cheap headline counts for every field in the dataset summary row.
@@ -4569,7 +4575,7 @@ def _attach_stimulus_images(
     if not found:
         return StimulusImages(words, fixations)
     out = tuple(
-        match.apply(frame) if match.found else frame
+        match.apply(cast("pd.DataFrame", frame)) if match.found else frame
         for frame, match in zip((words, fixations), matches, strict=True)
     )
     # Named by what was found, not by when the folder last changed: a stray
@@ -7582,7 +7588,7 @@ def _preprocessing_settings(host: DeltaGenerator | None = None) -> dict[str, Any
             max_value=10.0,
             step=0.25,
             key="global_preproc_merge_distance_chars",
-            disabled=not enabled or "Merge" not in policy,
+            disabled=not enabled or "Merge" not in cast("str", policy),
         )
         blink = edit_model(
             st.toggle,

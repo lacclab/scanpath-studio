@@ -589,7 +589,7 @@ def switch_css(*, visible: bool) -> str:
     )
 
 
-def render_export_pointer(host: DeltaGenerator) -> None:
+def render_export_pointer(host: DeltaGenerator | ModuleType) -> None:
     """Under Essentials' *Current figure*: where exporting many trials at once is."""
     row = host.container(
         horizontal=True,

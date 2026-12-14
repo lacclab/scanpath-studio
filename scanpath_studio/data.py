@@ -32,6 +32,7 @@ from typing import (
     TYPE_CHECKING,
     Any,
     NamedTuple,
+    TypedDict,
     TypeGuard,
     TypeVar,
     assert_never,
@@ -1408,7 +1409,7 @@ def compose_id(parts: Iterable[Any]) -> str:
     reads the parts back. :func:`trial_id_series` is the vectorised form.
     """
     escaped = _escape_parts(pd.Series([str(part) for part in parts], dtype=object))
-    return COMPOSITE_SEPARATOR.join(escaped)
+    return COMPOSITE_SEPARATOR.join(cast("Iterable[str]", escaped))
 
 
 def split_composite_id(value: str) -> list[str]:
@@ -1443,7 +1444,9 @@ def trial_id_series(source: pd.DataFrame, trial_mapping: object) -> pd.Series:
     if len(cols) == 1:
         return stable_id(source[cols[0]])
     escaped = [_escape_parts(stable_id(source[c])) for c in cols]
-    return escaped[0].str.cat(escaped[1:], sep=COMPOSITE_SEPARATOR)
+    return cast("Callable[..., pd.Series]", escaped[0].str.cat)(
+        escaped[1:], sep=COMPOSITE_SEPARATOR
+    )
 
 
 def _preserve_composite_columns(
@@ -1474,7 +1477,9 @@ _BOX_ORIGIN = _WORD_BOX.groups["origin"]
 _BOX_EDGES = _WORD_BOX.groups["edges"]
 
 
-def _pick_box_edge_set(words: pd.DataFrame) -> dict[str, str] | None:
+def _pick_box_edge_set(
+    words: pd.DataFrame,
+) -> tuple[dict[str, str], tuple[str, ...]] | None:
     """The four word-box edge columns, resolved as one set.
 
     ``pick_column`` looks at each edge on its own, and its second pass accepts a
@@ -1490,7 +1495,7 @@ def _pick_box_edge_set(words: pd.DataFrame) -> dict[str, str] | None:
     with, and the columns a lab adds later are the ones it means
     (``aoi_left`` … then ``LEFT_px`` … picks ``LEFT_px``).
 
-    Returns ``{edge: column}`` plus the shared affix under ``"affix"`` (for
+    Returns ``{edge: column}`` and the shared affix (for
     ``_affix_sibling``), or ``None`` when no complete set exists."""
     groups: dict[tuple[str, ...], dict[str, str]] = {}
     order: dict[tuple[str, ...], int] = {}
@@ -1508,7 +1513,7 @@ def _pick_box_edge_set(words: pd.DataFrame) -> dict[str, str] | None:
     if not complete:
         return None
     affix = max(complete, key=order.__getitem__)
-    return {**groups[affix], "affix": affix}
+    return groups[affix], affix
 
 
 def _affix_sibling(
@@ -1611,10 +1616,10 @@ def propose_word_schema(words: pd.DataFrame) -> dict[str, str | None]:
             schema[key] = None
     if all(schema[edge] for edge in _BOX_EDGES):
         return schema
-    edge_set = _pick_box_edge_set(words)
-    if edge_set is None:
+    picked = _pick_box_edge_set(words)
+    if picked is None:
         return schema
-    affix = edge_set.pop("affix")
+    edge_set, affix = picked
     schema.update(edge_set)
     # The origin + size fields follow the same set, so the two encodings the
     # mapping screen offers describe one box rather than two.
@@ -1638,7 +1643,7 @@ def _holds_no_number(values: pd.Series) -> bool:
     if pd.api.types.is_numeric_dtype(values) or pd.api.types.is_bool_dtype(values):
         return False
     filled = _filled_cells(values)
-    return not filled.empty and _to_number(filled).isna().all()
+    return not filled.empty and cast("bool", _to_number(filled).isna().all())
 
 
 def _pick(frame: pd.DataFrame, wanted: Field) -> str | None:
@@ -2011,7 +2016,7 @@ def aggregate_char_boxes(
             out,
             screen_cols=[c for c in group_cols if c not in (word_col, block_col)],
             block_col=block_col,
-            word_col=word_col,
+            word_col=cast("str", word_col),
         )
 
     # Write the aggregated box back into the SAME schema columns so the existing
@@ -2120,7 +2125,7 @@ def _parquet_head(buf: _TableSource, nrows: int) -> io.BytesIO:
     return head
 
 
-def _feather_head(buf: _TableSource, nrows: int) -> io.BytesIO:
+def _feather_head(buf: _TableSource, nrows: int) -> _TableSource:
     """A Feather file's first ``nrows`` rows, taken from the record batches
     that hold them, as a Feather file of their own (`_parquet_head`); a
     version-1 file, which has no batches, whole."""
@@ -2356,7 +2361,7 @@ def _read_delimited(
         kwargs["nrows"] = nrows
     if not checked:
         return _parse_delimited(buf, sep, bom, kwargs, filter_chunk)
-    header = list(file_columns)
+    header = list(cast("Sequence[str]", file_columns))
     kwargs["index_col"] = False
     probe = _unused_name(header)
     try:
@@ -2606,7 +2611,7 @@ class _Prefixed(io.RawIOBase):
             view[:n] = self._prefix[:n]
             self._prefix = self._prefix[n:]
             return n
-        return self._source.readinto(buffer)
+        return cast("int", self._source.readinto(buffer))
 
     def close(self) -> None:
         if self._owned and not self.closed:
@@ -2634,18 +2639,19 @@ def _with_extra_column(
         )
     unit = 1 if text else len("\n".encode(codec))
     line_end = -1
+    find = cast("Callable[[str | bytes, int], int]", head.find)
     for char in "\r\n":
         token = char if text else char.encode(codec)
-        at = head.find(token, len(mark))
+        at = find(token, len(mark))
         while at >= 0 and (at - len(mark)) % unit:
-            at = head.find(token, at + 1)
+            at = find(token, at + 1)
         if at >= 0 and (line_end < 0 or at < line_end):
             line_end = at
     quote = '"' if text else '"'.encode(codec)
-    quotes, at = 0, head.find(quote, len(mark))
+    quotes, at = 0, find(quote, len(mark))
     while 0 <= at < (line_end if line_end >= 0 else len(head)):
         quotes += (at - len(mark)) % unit == 0
-        at = head.find(quote, at + 1)
+        at = find(quote, at + 1)
     if (line_end < 0 and len(head) == _HEADER_MAX_BYTES) or quotes % 2:
         # No line end in reach, or the first one sits inside a quoted header
         # cell ("Notes\n(free text)"): the record scan, which follows
@@ -3195,7 +3201,8 @@ def _mapped_numeric_columns(
 ) -> list[tuple[str, str]]:
     """``(key, column)`` for each numeric field mapped to a column of ``raw``,
     the first field for a column mapped twice."""
-    pairs, seen = [], set()
+    pairs: list[tuple[str, str]] = []
+    seen: set[str] = set()
     for key, column in schema.items():
         if key not in NUMERIC_SCHEMA_FIELDS or not isinstance(column, str):
             continue
@@ -3934,7 +3941,7 @@ _ORDINALS = frozenset({"TRIAL_INDEX", "trial_index"})
 
 def _schema_identity_columns(schema: dict[str, Any]) -> list[str]:
     """The source columns a schema's identity fields name (lists expanded)."""
-    columns: list[Any] = []
+    columns: list[str] = []
     for key in IDENTITY_SCHEMA_FIELDS:
         value = schema.get(key)
         if value:
@@ -4567,7 +4574,7 @@ class _BudgetedZipMember(io.RawIOBase):
         return True
 
     def readinto(self, buffer: WriteableBuffer) -> int:
-        read = self._inner.readinto(buffer)
+        read = cast("int", self._inner.readinto(buffer))
         if not read:
             return 0
         self.consumed += read
@@ -4666,7 +4673,7 @@ def _zip_member_columns(zf: zipfile.ZipFile, info: zipfile.ZipInfo) -> list[str]
     the member read (under the per-file budget) and its schema taken."""
     name = info.filename.lower()
     if name.endswith((".tsv", ".tab", ".csv", ".txt")):
-        return _member_layout(zf, info)[0]
+        return cast("list[str]", _member_layout(zf, info)[0])
     with zf.open(info) as inner:
         stream = _BudgetedZipMember(
             inner, ZIP_MAX_MEMBER_UNCOMPRESSED_BYTES, info.filename
@@ -5193,10 +5200,11 @@ def match_stimulus_images(
     by_name: dict[str, object] = {str(column): column for column in frame.columns}
     used = [by_name[name] for name in _pattern_placeholders(pattern) if name in by_name]
 
+    names = [str(column) for column in used]
     if used:
         text, missing = _placeholder_text(frame, used)
         codes, uniques = pd.factorize(pd.MultiIndex.from_frame(text))
-        names = [str(column) for column in used]
+
         per_key = [_resolved(dict(zip(names, key))) for key in uniques]
         # By its text: a missing placeholder value is a float NaN beside the
         # strings, and the two do not order.
@@ -5215,7 +5223,7 @@ def match_stimulus_images(
         resolved = np.full(len(frame), only, dtype=object)
     found = int(pd.notna(resolved).sum())
     signature = hashlib.blake2b(
-        repr((names if used else [], found_keys)).encode(), digest_size=16
+        repr((names, found_keys)).encode(), digest_size=16
     ).hexdigest()
     return StimulusImageMatch(resolved, found, signature)
 
@@ -5665,7 +5673,7 @@ def synthesized_onset_mask(fixations: pd.DataFrame) -> pd.Series:
     if "timestamp_ms" not in fixations:
         return pd.Series(True, index=fixations.index)
     ts = pd.to_numeric(fixations["timestamp_ms"], errors="coerce")
-    missing = ~np.isfinite(ts)
+    missing = cast("pd.Series", ~np.isfinite(ts))
     if TIMESTAMP_SYNTHESIZED in fixations:
         return missing | fixations[TIMESTAMP_SYNTHESIZED].fillna(False).astype(bool)
     if fixations.empty or "duration_ms" not in fixations:
@@ -6745,9 +6753,6 @@ def _reconcile_participant_asymmetry(
     return words
 
 
-_WORD_ID_AGGS = ["min", "max", "nunique"]
-
-
 def _key_frame(frame: pd.DataFrame, ids: pd.Series) -> pd.DataFrame:
     """``(participant_id, trial_id, _id)`` view of ``frame``, aligned to ``ids``.
 
@@ -6790,7 +6795,9 @@ def detect_word_id_offset(words: pd.DataFrame, fixations: pd.DataFrame) -> int:
     # Project onto (keys + id) rather than .assign()-ing onto the source frames:
     # the OneStop words/fixations tables are wide, and this runs on every load.
     w_stats = (
-        _key_frame(words, w_ids).groupby(keys, sort=False)["_id"].agg(_WORD_ID_AGGS)
+        _key_frame(words, w_ids)
+        .groupby(keys, sort=False)["_id"]
+        .agg(["min", "max", "nunique"])
     )
     f_stats = (
         _key_frame(fixations, f_ids)
@@ -7732,8 +7739,8 @@ def coerce_bool_or_na(col: pd.Series) -> pd.Series:
     if pd.api.types.is_numeric_dtype(col):
         return (col != 0).astype("boolean").mask(col.isna())
     out = pd.Series(pd.NA, index=col.index, dtype="boolean")
-    is_str = col.map(type).eq(str).to_numpy()
-    is_bool = col.map(type).eq(bool).to_numpy()
+    is_str = cast("Callable[[type], pd.Series]", col.map(type).eq)(str).to_numpy()
+    is_bool = cast("Callable[[type], pd.Series]", col.map(type).eq)(bool).to_numpy()
     if is_bool.any():
         out[is_bool] = col[is_bool].astype(bool).to_numpy()
     numeric = pd.to_numeric(col.where(~is_str & ~is_bool), errors="coerce")
@@ -7754,7 +7761,7 @@ def coerce_measure_flag(col: pd.Series) -> pd.Series:
     ``.`` in ``IA_REGRESSION_IN`` for a word with no first pass, where the
     measure is undefined, not "no regression". As ``False`` those rows would
     lower every rate and count as readers behind it."""
-    flags = coerce_flag(col).astype("boolean")
+    flags: pd.Series = coerce_flag(col).astype("boolean")
     if pd.api.types.is_bool_dtype(col) and not col.isna().any():
         return flags
     missing = col.isna() | col.astype(str).str.strip().str.lower().isin(
@@ -8219,7 +8226,7 @@ def _number_word_keys(df: pd.DataFrame, keys: pd.Series) -> pd.Series:
     # starts a real id.
     frame = pd.DataFrame(
         {
-            "_text": text.where(named, "\x1e" + reading),
+            "_text": cast("pd.Series", text).where(named, "\x1e" + reading),
             "_reading": reading,
             WORD_KEY: keys.to_numpy()[known],
         }
@@ -8780,7 +8787,7 @@ def _synthesized_timestamps(
     missing = (
         synthesized_onset_mask(fixations)
         if renormalizing and onset == "timestamp_ms"
-        else ~np.isfinite(_to_number(fixations[onset]))
+        else cast("pd.Series", ~np.isfinite(_to_number(fixations[onset])))
     )
     return missing if missing.any() else None
 
@@ -9114,7 +9121,7 @@ def _group_key_codes(
         # Two spellings of one id (1 and "1" in an object column) are one key.
         remap, keys = keys.factorize()
         codes = remap[codes].astype(np.int32, copy=False)
-    return codes, keys
+    return codes, cast("pd.Index", keys)
 
 
 def carries_mapped_text(frame: pd.DataFrame) -> bool:
@@ -9471,7 +9478,7 @@ def filter_to_keys_cached(
     digest = digest or set_digest(keys)
     pool = (words, fixations)
 
-    def _build() -> tuple[Any, ...]:
+    def _build() -> tuple[pd.DataFrame, pd.DataFrame]:
         progress.report()  # a miss is work: a gated card over it may show
         return filter_to_keys(words, fixations, keys)
 
@@ -9602,7 +9609,7 @@ def text_ids(*frames: pd.DataFrame | None) -> set[str]:
     if present and all(names_readings(f) for f in present):
         from .metadata import recording_keys, text_keys
 
-        return text_keys(recording_keys(*present))
+        return cast("set[str]", text_keys(recording_keys(*present)))
     column = (
         "unique_text_id"
         if any("unique_text_id" in f.columns for f in present)
@@ -9846,13 +9853,26 @@ def _sample_trials(
 TRIAL_IDENTITY_SAMPLE = 2000
 
 
+class TrialIdentityReport(TypedDict):
+    """Counts and evidence returned by diagnose_trial_identity."""
+
+    trials: int
+    affected_trials: int
+    duplicate_word_rows: int
+    repeated_fixation_id_trials: int
+    backwards_clock_trials: int
+    multi_valued_columns: dict[str, int]
+    mixed_source_shapes: bool
+    sampled_from: int | None
+
+
 def diagnose_trial_identity(
     words: pd.DataFrame,
     fixations: pd.DataFrame,
     *,
     sample_trials: int | None = None,
     seed: int = 0,
-) -> dict[str, object]:
+) -> TrialIdentityReport:
     """Report evidence that one ``trial_id`` covers more than one reading.
 
     ``sample_trials`` caps how many trials are examined; ``None`` scans them all
@@ -9881,7 +9901,7 @@ def diagnose_trial_identity(
     Pure and read-only: this reports, it never repairs. Empty frames, or frames
     with no id columns, produce an all-clear rather than an error.
     """
-    report: dict[str, object] = {
+    report: TrialIdentityReport = {
         "trials": 0,
         "affected_trials": 0,
         "duplicate_word_rows": 0,
@@ -10041,7 +10061,7 @@ def _as_tuple(key: object) -> tuple[Any, ...]:
     return key if isinstance(key, tuple) else (key,)
 
 
-def trial_identity_warning(report: dict[str, object]) -> str | None:
+def trial_identity_warning(report: TrialIdentityReport | None) -> str | None:
     """One line naming the problem and the remedy, or ``None`` when all clear.
 
     The column name is the fix, so it leads whenever there is one — "add it to

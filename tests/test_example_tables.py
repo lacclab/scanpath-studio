@@ -9,7 +9,9 @@ import pytest
 
 from scanpath_studio import data, synthetic
 from scanpath_studio.data_fields import TableKind
-from scanpath_studio.tabs import _dataset_statistics
+from scanpath_studio.data_page import (
+    _dataset_statistics,
+)
 from tests.conftest import infer_fix_schema, infer_word_schema
 
 

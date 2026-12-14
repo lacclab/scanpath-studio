@@ -354,11 +354,13 @@ class TestPipelineFigures:
 
 class TestStimuliTable:
     """The Raw Data → Stimuli subtab reconstructs one passage per Text ID from
-    the word table (`tabs._build_stimuli_table_cached`)."""
+    the word table (`data_page._build_stimuli_table_cached`)."""
 
     def _build(self, words):
         from scanpath_studio.data import frame_fingerprint
-        from scanpath_studio.tabs import _build_stimuli_table_cached
+        from scanpath_studio.data_page import (
+            _build_stimuli_table_cached,
+        )
 
         # frame_fingerprint keys the cache; pass it explicitly like the app does.
         return _build_stimuli_table_cached(words, cache_key=frame_fingerprint(words))

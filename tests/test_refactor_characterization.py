@@ -6,7 +6,7 @@ be moved or merged returns today, so the move can show it changed nothing:
 - one reading's rows, as the app slices them (`trial_picker.extract_trial`)
   and as the API does (`api._select_trial`), across the data shapes of
   `test_shape_matrix`;
-- the Data page's dataset statistics (`tabs._dataset_statistics`).
+- the Data page's dataset statistics (`data_page._dataset_statistics`).
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from scanpath_studio import api, tabs
+from scanpath_studio import api, data_page
 from scanpath_studio.readings import extract_trial
 from tests.test_shape_matrix import SHAPES
 
@@ -85,7 +85,7 @@ def _stats_tables() -> tuple[pd.DataFrame, pd.DataFrame]:
 
 def test_the_data_page_statistics_count_readings_and_rows():
     words, fixations = _stats_tables()
-    stats = tabs._dataset_statistics(
+    stats = data_page._dataset_statistics(
         words, fixations, pd.DataFrame(), ("characterization",)
     )
     assert stats["n_participants"] == 2

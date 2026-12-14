@@ -15,6 +15,7 @@ import inspect
 
 import pytest
 
+from scanpath_studio import dataset_editor
 from tests.conftest import (
     APP_SCRIPT,
     find_keyed,
@@ -217,7 +218,7 @@ class TestTheRehostedRenderer:
     def test_the_setup_host_is_optional(self):
         """Every other call site wants it inline, heading and all — only the
         editor passes a host."""
-        from scanpath_studio.tabs import (
+        from scanpath_studio.dataset_editor import (
             _render_column_mapping_section,
             _render_remap_editor,
             _render_setup_provenance_note,
@@ -258,8 +259,10 @@ def _provenance_note_app():
     """The recording-setup note for a known setup, inline or in a host."""
     import streamlit as st
 
+    from scanpath_studio.dataset_editor import (
+        _render_setup_provenance_note,
+    )
     from scanpath_studio.experimental_setup import SetupSnapshot
-    from scanpath_studio.tabs import _render_setup_provenance_note
 
     st.session_state["_wizard_setup_snapshot"] = SetupSnapshot().to_dict()
     if st.session_state.get("hosted"):
@@ -272,7 +275,9 @@ def _no_mapping_app():
     """The editor's mapping section for a source with no mapping to show."""
     import streamlit as st
 
-    from scanpath_studio.tabs import _render_column_mapping_section
+    from scanpath_studio.dataset_editor import (
+        _render_column_mapping_section,
+    )
 
     _render_column_mapping_section(setup_host=st.container(key="setup_part"))
 
@@ -298,7 +303,7 @@ class TestNoNumberedPartIsLeftEmpty:
             def caption(self, body, **kwargs):
                 captions.append(str(body))
 
-        tabs._render_setup_provenance_note(host=_Host())
+        dataset_editor._render_setup_provenance_note(host=_Host())
         assert captions, "the part was left empty"
         assert "doesn't state the screen" in captions[0]
 
@@ -318,7 +323,7 @@ class TestNoNumberedPartIsLeftEmpty:
             tabs.st, "markdown", lambda body, **kw: written.append(str(body))
         )
 
-        tabs._render_setup_provenance_note()
+        dataset_editor._render_setup_provenance_note()
         assert written == []
 
     def test_no_mapping_available_does_not_skip_the_setup_part(self):

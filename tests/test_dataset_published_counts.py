@@ -20,7 +20,7 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from scanpath_studio import app, dataset_registry
+from scanpath_studio import app, data_page, dataset_registry
 from scanpath_studio.constants import (
     DEMO_CHOICE,
     EXAMPLE_CHOICE,
@@ -288,10 +288,11 @@ class TestTrialsAreTrialsNotTrialIds:
 
     def test_the_data_page_summary_agrees(self):
         """Two 'Trials' numbers on one page that disagree is a bug in itself."""
-        from scanpath_studio import tabs
 
         words, fixations = self._shared_ids()
-        stats = tabs._dataset_statistics(words, fixations, pd.DataFrame(), ("shared",))
+        stats = data_page._dataset_statistics(
+            words, fixations, pd.DataFrame(), ("shared",)
+        )
         assert stats["n_trials"] == 6
 
     def test_a_reader_who_skipped_a_text_is_not_counted(self):
@@ -346,10 +347,10 @@ class TestUnnamedParticipantsAreNotCounted:
         assert counts["Participants"] is None
 
     def test_the_stats_tab_says_unknown_too(self):
-        from scanpath_studio import api, tabs
+        from scanpath_studio import api
 
         loaded = api.load_scanpath_data(self.words, self.fixations, names="canonical")
-        stats = tabs._dataset_statistics(
+        stats = data_page._dataset_statistics(
             loaded.words, loaded.fixations, pd.DataFrame(), ("stats-no-participants",)
         )
         assert stats["n_participants"] is None
@@ -357,10 +358,9 @@ class TestUnnamedParticipantsAreNotCounted:
         assert "Trials per participant" not in set(stats["stats_df"]["Metric"])
 
     def test_no_trials_is_zero_participants_not_unknown(self):
-        from scanpath_studio import tabs
 
         empty = pd.DataFrame(columns=["participant_id", "trial_id"])
-        stats = tabs._dataset_statistics(
+        stats = data_page._dataset_statistics(
             empty, empty, pd.DataFrame(), ("stats-nothing-selected",)
         )
         assert stats["n_participants"] == 0
@@ -397,10 +397,9 @@ class TestTextsAreCountedFromEveryTable:
         assert counts["Texts"] == 3
 
     def test_the_stats_tab_counts_the_same_way(self):
-        from scanpath_studio import tabs
 
         empty_words = pd.DataFrame(columns=["participant_id", "trial_id"])
-        stats = tabs._dataset_statistics(
+        stats = data_page._dataset_statistics(
             empty_words, self.fixations, pd.DataFrame(), ("stats-fix-only",)
         )
         assert stats["n_texts"] == 2

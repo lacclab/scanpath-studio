@@ -802,9 +802,9 @@ def test_an_absolute_clock_keeps_each_panels_own_range(monkeypatch):
 def test_the_figure_draws_positions_on_the_screen_a_screen_axis_or_the_replay(
     state, drawn
 ):
-    from scanpath_studio.tabs import _figure_draws_positions
+    from scanpath_studio.data_page import figure_draws_positions
 
-    assert _figure_draws_positions(state) is drawn
+    assert figure_draws_positions(state) is drawn
 
 
 def _wordless_api_frames():

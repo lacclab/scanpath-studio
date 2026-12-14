@@ -23,6 +23,7 @@ from scanpath_studio import (
     controls,
     corpus_navigation,
     corpus_tab,
+    data_page,
     feedback,
     tabs,
 )
@@ -362,7 +363,7 @@ class TestDerivedAnalysisTablesGate:
             )
 
         with monkeypatch.context() as m:
-            m.setattr(tabs, "_c_derived_tables", _must_not_run)
+            m.setattr(data_page, "_c_derived_tables", _must_not_run)
             at.run(timeout=90)
         assert not at.exception, at.exception
         labels = [e.label for e in at.expander]
@@ -404,7 +405,7 @@ class TestDerivedAnalysisTablesGate:
         stimuli = [
             frame.value
             for frame in at.dataframe
-            if tabs.STIMULUS_VERSIONS_COLUMN in frame.value.columns
+            if data_page.STIMULUS_VERSIONS_COLUMN in frame.value.columns
             and "# Participants" not in frame.value.columns
         ]
         assert len(stimuli) == 1, [list(f.value.columns) for f in at.dataframe]
@@ -414,7 +415,7 @@ class TestDerivedAnalysisTablesGate:
         row = stimuli.set_index("Text ID").loc[DEMO_TEXT]
         assert "[Feedback · seen by l37_273] INCORRECT" in row["Text"]
         assert "[Feedback · seen by l7_183] CORRECT" in row["Text"]
-        assert tabs.STIMULUS_VERSIONS_NOTE in [c.value for c in at.caption]
+        assert data_page.STIMULUS_VERSIONS_NOTE in [c.value for c in at.caption]
 
 
 class TestPerSentenceGate:
@@ -662,11 +663,11 @@ class TestMultiplEYEFormatGate:
 def _zero_duration_notice_app() -> None:
     import streamlit as st
 
-    from scanpath_studio import tabs
+    from scanpath_studio import data_page
     from scanpath_studio.synthetic import load_synthetic_data
 
     words, fixations = load_synthetic_data()
-    tabs.render_data_health_notice(
+    data_page.render_data_health_notice(
         st.container(), words, fixations.assign(duration_ms=0.0), None
     )
 

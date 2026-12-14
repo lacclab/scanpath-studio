@@ -6,7 +6,7 @@ import pandas as pd
 import pytest
 
 from scanpath_studio import column_names as cn
-from scanpath_studio import data
+from scanpath_studio import data, data_page, dataset_editor
 from scanpath_studio.column_names import ColumnNames, SourceName
 from scanpath_studio.data_fields import TableKind
 from tests.conftest import editor_key
@@ -375,14 +375,12 @@ def test_an_edit_dataset_save_keeps_the_users_names():
     must not overwrite the dataset's record of its own names with that identity."""
     import streamlit as st
 
-    from scanpath_studio import tabs
-
     entry = _stored_upload()
     pending = {
-        "fixations": tabs._remap_proposed(
+        "fixations": dataset_editor._remap_proposed(
             entry["schemas"]["fixations"],
             entry["fixations"].columns,
-            tabs._FIX_REMAP_CANON,
+            dataset_editor._FIX_REMAP_CANON,
         )
     }
     st.session_state.clear()
@@ -390,7 +388,7 @@ def test_an_edit_dataset_save_keeps_the_users_names():
     st.session_state["_datasets"] = {"study": entry}
     st.session_state["_remap_pending_schemas"] = pending
     st.session_state["_remap_added_tables"] = []
-    tabs._apply_remap()
+    dataset_editor._apply_remap()
     assert not st.session_state.get("_remap_problems")
     saved = st.session_state["_datasets"]["study"]["column_names"]
     fixations = ColumnNames.from_payload(saved["fixations"])
@@ -405,15 +403,13 @@ def test_a_changed_field_is_named_by_its_new_source():
     the user's names — never the canonical column the editor offered."""
     import streamlit as st
 
-    from scanpath_studio import tabs
-
     entry = _stored_upload()
     pending = {
         "fixations": dict(
-            tabs._remap_proposed(
+            dataset_editor._remap_proposed(
                 entry["schemas"]["fixations"],
                 entry["fixations"].columns,
-                tabs._FIX_REMAP_CANON,
+                dataset_editor._FIX_REMAP_CANON,
             ),
             x="y",
             y="x",
@@ -424,7 +420,7 @@ def test_a_changed_field_is_named_by_its_new_source():
     st.session_state["_datasets"] = {"study": entry}
     st.session_state["_remap_pending_schemas"] = pending
     st.session_state["_remap_added_tables"] = []
-    tabs._apply_remap()
+    dataset_editor._apply_remap()
     assert not st.session_state.get("_remap_problems")
     saved = st.session_state["_datasets"]["study"]["column_names"]
     fixations = ColumnNames.from_payload(saved["fixations"])
@@ -508,15 +504,13 @@ def test_a_measure_cleared_on_edit_dataset_loses_its_name():
     later would otherwise read as the user's."""
     import streamlit as st
 
-    from scanpath_studio import tabs
-
     entry = _stored_upload()
     pending = {
         "words": dict(
-            tabs._remap_proposed(
+            dataset_editor._remap_proposed(
                 entry["schemas"]["words"],
                 entry["words"].columns,
-                tabs._WORD_REMAP_CANON,
+                dataset_editor._WORD_REMAP_CANON,
             ),
             measure_tfd=None,
         )
@@ -526,7 +520,7 @@ def test_a_measure_cleared_on_edit_dataset_loses_its_name():
     st.session_state["_datasets"] = {"study": entry}
     st.session_state["_remap_pending_schemas"] = pending
     st.session_state["_remap_added_tables"] = []
-    tabs._apply_remap()
+    dataset_editor._apply_remap()
     assert not st.session_state.get("_remap_problems")
     saved = st.session_state["_datasets"]["study"]
     assert "total_fixation_duration_ms" not in saved["words"].columns
@@ -635,10 +629,9 @@ def test_the_rail_shows_the_demos_own_column_names(demo_raw):
 
 
 def test_a_table_header_shows_the_users_name():
-    from scanpath_studio import tabs
 
     names = ColumnNames({"duration_ms": SourceName(("CURRENT_FIX_DURATION",))})
-    config = tabs.column_label_config(
+    config = data_page.column_label_config(
         ["duration_ms", "is_regression", "my_extra"], names
     )
     assert config["duration_ms"]["label"] == "CURRENT_FIX_DURATION"

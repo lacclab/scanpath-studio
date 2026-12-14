@@ -78,7 +78,10 @@ class TestTheMapping:
         assert {m.column for m in BROUGHT_MEASURES} == columns
 
     def test_the_editor_seeds_stored_measures(self):
-        from scanpath_studio.tabs import _WORD_REMAP_CANON, _remap_proposed
+        from scanpath_studio.dataset_editor import (
+            _WORD_REMAP_CANON,
+            _remap_proposed,
+        )
 
         frame = pd.DataFrame(
             columns=["participant_id", "trial_id", "total_fixation_duration_ms"]

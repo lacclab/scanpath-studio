@@ -53,10 +53,12 @@ scanpath_studio/
 │  │                     entries, which arm a dialog and bounce back to the current view
 │  ├─ ui_mode.py         the Scanpath view's Essentials | Full mode: how it is seeded (`?ui=`, cookie),
 │  │                     the header switch, the CSS that hides the other mode's containers, ＋ More lists
-│  ├─ tabs.py            the views' panels: Scanpath (plot + rail + subtabs), the Data page
+│  ├─ tabs.py            the Scanpath view's panels: the plot, the rail and the subtabs
 │  ├─ comparisons_tab.py the Scanpath view's 🔬 Comparisons and 📐 Line assignment subtabs
 │  ├─ corpus_tab.py      the 📊 Corpus Analysis page: its destinations, views, group definitions and table downloads
 │  ├─ analysis_pool.py   the trial filters beyond the Scanpath View: Corpus Analysis' pool bar, the funnel's look, the scope lines
+│  ├─ data_page.py       the Data page's panels on the current dataset: Overview, Tables, Data checks
+│  ├─ dataset_editor.py  ✏️ Edit dataset: the column mapping, tables added or re-read, census, setup, Save
 │  ├─ dataset_overview.py Streamlit-free: what the Data page summarises (Statistics counts and spreads,
 │  │                     the screen catalogue, the Participants / Trials / Texts tables from the recordings)
 │  ├─ corpus_overview.py the Texts and Participants summary charts, selection and profile drill-down

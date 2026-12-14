@@ -241,6 +241,27 @@ from scanpath_studio.data import (
     zip_member_split,
 )
 from scanpath_studio.data_fields import TableKind, TableName
+from scanpath_studio.data_page import (
+    render_data_health,
+    render_data_tables,
+    render_dataset_summary,
+)
+from scanpath_studio.dataset_editor import (
+    _EDITOR_KEY_NOISE,
+    _REMAP_DIRTY_KEY,
+    _TABLE_LABELS,
+    EDITOR_NAME_FIELD_KEY,
+    REMAP_SAVE_KEY,
+    STIMULUS_JOIN_NOTICE_KEY,
+    _render_column_mapping_section,
+    commit_builtin_setup,
+    dataset_editor_is_dirty,
+    discard_editor_widgets,
+    forget_kept_reads,
+    render_dataset_editor_footer,
+    render_trial_identity_section,
+    request_remap_save,
+)
 from scanpath_studio.dataset_registry import (
     BUILTIN_DATASET_FILES,
     DATA_SOURCE_STATUS_KEY,
@@ -373,28 +394,11 @@ from scanpath_studio.source_tables import (
 )
 from scanpath_studio.styles import compact_css, get_app_css, widen_menu
 from scanpath_studio.tabs import (
-    _EDITOR_KEY_NOISE,
-    _REMAP_DIRTY_KEY,
-    _TABLE_LABELS,
-    EDITOR_NAME_FIELD_KEY,
-    REMAP_SAVE_KEY,
-    STIMULUS_JOIN_NOTICE_KEY,
-    _render_column_mapping_section,
     build_figure_settings,
-    commit_builtin_setup,
-    dataset_editor_is_dirty,
-    discard_editor_widgets,
     forget_empty_view_defaults,
-    forget_kept_reads,
-    render_data_health,
-    render_data_tables,
-    render_dataset_editor_footer,
-    render_dataset_summary,
     render_scanpath_view_without_data,
     render_settings_file,
     render_single_trial_tab,
-    render_trial_identity_section,
-    request_remap_save,
 )
 from scanpath_studio.tour import (
     build_tutorial_context,
@@ -2618,7 +2622,7 @@ def _stash_active_mapping(
     table: str, schema: dict[str, Any] | None, names: ColumnNames | None = None
 ) -> None:
     """Record the schema (field → source column) actually used for ``table``, for
-    the Data page's mapping grid (``tabs._render_column_mapping_section``) and the
+    the Data page's mapping grid (``dataset_editor._render_column_mapping_section``) and the
     Share → Code replay. ``table`` is one of ``"words" / "fixations" / "raw_gaze"``.
 
     Also records the table's column-name map: ``names``, what normalization
@@ -2710,7 +2714,7 @@ BUILTIN_MAPPING_RESTORE_KEY = "_builtin_mapping_restore"
 #: The panels a built-in source draws (`prepare_data`). Only their field
 #: values are held: not the per-cell confirm buttons (`*_cell_confirm`, whose
 #: value Streamlit refuses to have set), the add wizard's `*_upload` files or
-#: its stashed `*_header` — the scaffolding `tabs._EDITOR_KEY_NOISE` names.
+#: its stashed `*_header` — the scaffolding `dataset_editor._EDITOR_KEY_NOISE` names.
 _BUILTIN_PANEL_PREFIXES = ("col_map_words_", "col_map_fix_")
 
 
@@ -2820,7 +2824,7 @@ def _render_builtin_editor_footer(host, *, mapping: bool = True) -> None:
     and the save itself once the button has asked for it (`request_remap_save`),
     after every field above has been read in this run.
 
-    `tabs.render_dataset_editor_footer`'s row, for a dataset with no stored
+    `dataset_editor.render_dataset_editor_footer`'s row, for a dataset with no stored
     entry: the same divider, the same blockers, the button in the same column.
     There is no ⬇️ Download setup file beside it — the corpus' own loader is the setup.
     ``mapping=False``: a source with no mapping panels, whose Save holds the
@@ -5861,7 +5865,7 @@ def hold_editor_staging(token: str) -> None:
 def editor_staging_dirty() -> bool:
     """Whether the open editor's name, description, stimulus images or
     metadata tables differ from what it opened on — the part of an edit
-    `tabs.dataset_editor_is_dirty` does not see."""
+    `dataset_editor.dataset_editor_is_dirty` does not see."""
     snapshot = st.session_state.get(_EDITOR_SNAPSHOT_KEY)
     if not isinstance(snapshot, dict):
         return False
@@ -5878,7 +5882,7 @@ def editor_staging_dirty() -> bool:
 
 def _editor_is_dirty() -> bool:
     """Whether ✕ Cancel would lose anything: the mapping, setup and
-    uploads (`tabs.dataset_editor_is_dirty`), or the name, description,
+    uploads (`dataset_editor.dataset_editor_is_dirty`), or the name, description,
     stimulus images and metadata tables."""
     return dataset_editor_is_dirty() or editor_staging_dirty()
 
@@ -5986,7 +5990,7 @@ def _ask_leave_dataset_editor() -> None:
 
     An editor nobody has typed into is a screen you are simply leaving, and a
     modal asking whether you are sure is friction for a decision with no
-    consequence. `tabs.dataset_editor_is_dirty` answers the question and errs
+    consequence. `dataset_editor.dataset_editor_is_dirty` answers the question and errs
     towards *dirty*, so the confirmation is skipped only when the mapping, the
     recording setup and the uploads are all exactly as the editor opened.
     """
@@ -9827,7 +9831,7 @@ def _run_app() -> None:
     setup_metadata_slot = editor_page.container(key="tutorial_participant_metadata")
     # Recording setup is the add screen's part 3, so it is the editor's
     # own numbered part too rather than a `##### ` heading buried at the end of
-    # the mapping form. Filled from `tabs._render_column_mapping_section`, which
+    # the mapping form. Filled from `dataset_editor._render_column_mapping_section`, which
     # is handed this slot: it is the same renderer either way, only re-hosted.
     setup_recording_slot = editor_page.container(key="tutorial_recording_setup")
     # Local stimulus-image paths: the add screen's part 4, so the editor's

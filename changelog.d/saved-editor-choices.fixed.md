@@ -1,1 +1,0 @@
-Trial sorting, corpus analysis choices, panel proof settings and Share code preferences survive closing their panels. Saved import setups reopen all filename derivation lines, and reselecting a metadata ID keeps the chosen columns.

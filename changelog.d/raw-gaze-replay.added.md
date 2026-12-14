@@ -1,1 +1,0 @@
-Replay timestamped raw gaze alone or alongside fixations. Choose the current point, a timed trail or full history, step through individual samples, and carry the display into shared replays and movie exports.

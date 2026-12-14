@@ -1,1 +1,0 @@
-Every on/off switch (the `SCANPATH_*` environment variables, a link's on/off params such as `?debug=`, and `hollow` in `--style-a` / `--style-b`) now reads `1`/`true`/`yes`/`on` as on and `0`/`false`/`no`/`off` as off, in any case; `SCANPATH_PUBLIC_DATASETS=off` now hides the public datasets.

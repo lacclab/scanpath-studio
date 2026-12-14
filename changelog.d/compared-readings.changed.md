@@ -1,1 +1,0 @@
-Settings files now list scanpaths B, C and D together under `selection.compared` (schema 12). Files saved by earlier versions still open; a file saved now opens in an earlier version without its comparison.

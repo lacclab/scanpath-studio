@@ -1,1 +1,0 @@
-Select dataset lists Example study first and Sample data second, Sample data only once it is downloaded and the two hand-drawn samples only while one is open; they stay in the Dataset library, links and saved sessions that name one still open it, and a fresh session without the sample data opens Example study.

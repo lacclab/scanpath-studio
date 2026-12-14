@@ -1,1 +1,0 @@
-Scanpath Studio now needs Streamlit 1.68 or later; the header wordmark is back to its intended size, and the spacing around dividers in the data editor stays even under Streamlit's new divider layout.

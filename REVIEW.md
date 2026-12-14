@@ -157,6 +157,14 @@ cheaper than a reviewer and never forgets.
 24. **Trigger:** a user-visible change.
     **Check:** a `changelog.d/` fragment; `CHANGELOG.md` untouched; a
     `feature-map.md` row in `.claude/skills/verify/` when a feature was added.
+25. **Trigger:** a function's named parameters folded into
+    `**kwargs: Unpack[...]` (or otherwise renamed or removed).
+    **Check:** nothing still reads them by name: grep `tests/`, `scripts/` and
+    `benchmarks/` for `signature(<function>)` and `.parameters[`; such a probe
+    reads the TypedDict's annotations, or calls the function and expects the
+    `TypeError` instead.
+    **Why:** #925 (`test_column_names` probed `column_mapping_ui`'s
+    signature), #929 (`test_apptest` probed `render_trial_filters`' `host`).
 
 ## Checked by tests, not here
 

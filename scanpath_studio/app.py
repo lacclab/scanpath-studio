@@ -1810,7 +1810,7 @@ def active_stimulus_folder() -> tuple[str, str] | None:
     are matched from, or ``None``. The Share subtab's code snippet
     hands it to `api.attach_stimulus_images`, so a snippet that writes
     ``show_stimulus_image=True`` finds the same pages. The dataset is
-    the one `_run_app` attaches images for — the demo while it stands in for a
+    the one `_AppRun._prepare` attaches images for — the demo while it stands in for a
     missing corpus. A machine-local path, so ``None`` wherever local folders
     are not the user's own."""
     if not local_filesystem_enabled():
@@ -9021,7 +9021,7 @@ def _open_private_link(private_choice: str, page_notices: DeltaGenerator) -> Non
         page_notices.info(f"{match} Check that you have the sender’s data.")
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, eq=False)
 class _ViewInputs:
     """What the Corpus and Scanpath views draw from: the dataset's frames,
     whole and filtered, the screen and text layout, and the callbacks the
@@ -9425,354 +9425,109 @@ def _render_editor_footers(
         _render_builtin_editor_footer(editor_footer_slot, mapping=False)
 
 
-def _run_app() -> None:
-    """One script run, top to bottom (``main`` wraps it in a loading scope).
+class _PrivateLink:
+    """A private dataset link (``?dataset=`` without ``?source=``), resolved
+    once: when the registry is available and before saved settings are
+    restored. Only a matching link takes precedence over the saved view."""
 
-    1. Page setup: config and CSS, the URL presets, and the recovery-cache
-       restore — under a card of its own until the session has restored.
-    2. Chrome: the top nav resolves the active view; then the menu bar, the
-       title and the tours and dialogs.
-    3. Reserved slots, in screen order: the view area the Scanpath and Corpus
-       views render into, then the 🗂️ Data page's overview and editor slots.
-    4. The dataset pipeline, under the dataset card: load → normalize →
-       filter → the trial list. It returns early, through ``_end_loading``, for
-       an open add-dataset wizard, a mapping that can't be satisfied, or a
-       filter that empties the pool.
-    5. The active view: 🗺️ Scanpath or 📊 Corpus Analysis inside the view
-       area, or the Data page's slots filled.
-    6. The epilogue: the recovery-cache save, then the Data page's *Saved on
-       this computer* section.
-    """
-    configure_page()
-    dialogs.start_run()
-    from .publication_ui import apply_pending
+    def __init__(self) -> None:
+        self.checked = False
+        self.choice: str | None = None
 
-    apply_pending()
-    st.session_state[PLACEHOLDER_SHOWN_KEY] = False
-    # The missing-corpus note describes the run that wrote it. It is consumed
-    # later in that run, but a run that leaves before then — a mapping the demo
-    # stand-in can't satisfy, a stopped or abandoned run — would otherwise hand
-    # it to the next run, which would show it over another dataset and hide the
-    # dataset card's row counts.
-    st.session_state.pop(UNAVAILABLE_KEY, None)
-    # Start capturing log records into the in-app debug buffer before any data
-    # or plot work runs, so the debug panel sees this run's logs.
-    install_log_capture()
-    restore_sample_on_rerun()
-    announce_start_over()
-    # Apply deep-link presets BEFORE any widget renders — see _apply_url_preset
-    # for the full URL schema. External tools can deep-link into this app with
-    # `?source=...&participant=...&trial_id=...&...` to land on a specific trial
-    # with the reviewer's preferred viz settings.
-    private_link = bool(
-        st.query_params.get(PARAM_DATASET) and not st.query_params.get("source")
-    )
-    url_source = None if private_link else _apply_url_preset()
-    private_choice = None
-    checked = False
-
-    def open_private_link() -> bool:
-        # Called once the registry is available and before saved settings are
-        # restored. Only a matching link takes precedence over the saved view.
-        nonlocal checked, private_choice
-        if not checked:
-            checked = True
-            private_choice = resolve_link_dataset(
+    def __call__(self) -> bool:
+        if not self.checked:
+            self.checked = True
+            self.choice = resolve_link_dataset(
                 (), st.session_state.get("data_source_choice")
             )
-            if private_choice is not None:
+            if self.choice is not None:
                 _apply_url_preset()
-        return private_choice is not None
+        return self.choice is not None
 
-    # Desktop/localhost installs remember uploaded datasets, annotations,
-    # mappings and view settings across browser refreshes and process restarts.
-    # Public deployments never opt in implicitly (there is no user identity with
-    # which to isolate the cache). URL presets are applied first and therefore
-    # win over restored settings; an explicit ?source= also wins over the stored
-    # data-source choice.
-    app_url = str(st.context.url or "")
-    # Restoring large uploads reads their Parquet files before even the
-    # title is drawn, so it gets a card of its own at the very top of the page —
-    # only while there is something to restore: once the session has had its
-    # one attempt the call returns at once, and a card around it would cost
-    # every run a timer thread and a task for nothing. Its slot is held on every
-    # run either way (one element fewer here would shift the view).
-    restore_slot = st.empty()
-    restoring = (
-        contextlib.nullcontext()
-        if local_state_restored(st.session_state)
-        else loading.card(
-            restore_slot,
-            key="restore",
-            title="Restoring your datasets from this computer",
-        )
-    )
-    with restoring:
-        restored = restore_local_state(
-            st.session_state,
-            app_url,
-            protect_data_source=url_source is not None,
-            # A link opens on the view it was made for; only a bare visit
-            # resumes the view this machine was on last. The app never writes
-            # query parameters itself, so any here came with the link — except
-            # `?ui=`, which names the interface mode and no view.
-            protect_view=open_private_link
-            if private_link
-            else ui_mode.has_link_params(st.query_params),
-        )
-    if private_link:
-        open_private_link()  # Also handles a session without a recovery cache.
-    # Before any view renders, so a fresh Essentials session opens on the replay:
-    # `tabs` seeds `single_animate` later with a `setdefault`, which this wins.
-    ui_mode.seed_simple_start(
-        st.session_state,
-        st.query_params,
-        restored=session_was_restored(st.session_state),
-    )
-    # Streamlit matches a rerun's elements to the last run's by position,
-    # so a notice that shows on one run only (the unavailable-link warning below)
-    # must not move the page under it — it writes into this container, drawn on
-    # every run. The toasts need no slot: `st.toast` draws in Streamlit's event
-    # container, outside the page.
-    page_notices = st.container()
-    # First in the notices, and on every run: the browser side of the
-    # add-dataset wizard's guards (`wizard_watch`) must hear each run's state.
-    wizard_watch.render(page_notices)
-    if restored:
-        # Say it once, where the user is looking. Silently repopulating a
-        # session reads as "the app kept my data somewhere" without saying where;
-        # the toast points at the Data page section that answers that.
-        #
-        # `restore_local_state` is true only when something the user would
-        # *recognise* came back — a dataset, an annotation, a saved design.
-        # Every rerun writes the cache, so a session that only ever changed view
-        # settings still leaves a manifest, and announcing that as "your last
-        # session" would be wrong in the one case where it is most alarming:
-        # right after the user cleared the cache by hand. Naming the counts is
-        # what makes the claim checkable against the section it points at.
-        st.toast(
-            f"Recovered {_restored_recap()} from this computer. See {ICONS['view_data']} Data Management → "
-            "Saved work → Your session.",
-            icon=ICONS["recovery"],
-        )
-    elif consume_restore_skipped(st.session_state):
-        # The last launch that restored the cache never finished, so this
-        # one opened without it rather than failing the same way again.
-        st.toast(
-            "Your last session didn't finish opening, so it wasn't restored this "
-            "time. It is still saved on this computer, and saving is paused so it "
-            "isn't overwritten. Reload to try again, or delete it with "
-            "`scanpath-studio cache --clear`.",
-            icon=ICONS["warning"],
-            duration="long",
-        )
-    # A cache that is there but did not all come back says so on every run
-    # until it is retried or removed — never silently, and never by replacing
-    # it (the held-back parts are kept by every save).
-    render_cache_recovery_notice(page_notices, app_url, key="cache_recovery")
-    linked_choice = _linked_source_choice(url_source, private_choice, page_notices)
-    if notice := link_dataset_notice(st.session_state.get("data_source_choice")):
-        page_notices.warning(notice, icon=ICONS["warning"])
-    if notice := resolve_link_compare_source(
-        linked_choice or st.session_state.get("data_source_choice")
-    ):
-        page_notices.warning(notice, icon=ICONS["warning"])
-    # The canvas / font a link seeded belong to the source it names.
-    # Scope their protection from the source snap to that source — or drop it
-    # when the link named none this app can open, so the fallback source still
-    # snaps to its own monitor rather than wearing another corpus' canvas.
-    scope_link_setup(linked_choice)
 
-    # Chrome first, page heading second: Streamlit's native top nav, then the
-    # settings menu bar, then the title.
-    #
-    # AFTER `restore_local_state`, deliberately: `render_nav` resolves the active
-    # view and writes `main_nav`, so running it earlier would pin the view to the
-    # router's default before the recovery cache could restore the one the user
-    # was last on. BEFORE any data loading, equally deliberately: the loaders'
-    # directory inputs, download buttons and column-mapping panels render into
-    # slots by `host=`, so those slots have to exist first — reserve, then fill.
-    seed_debug_mode()  # an old ?debug=1 link pre-arms the Debug toggle
-    # Before the nav — `st.logo` writes into the same header strip
-    # `st.navigation` draws into, and has to be there when it renders.
-    render_app_logo()
-    render_build_marker()
-    # Active top-level view, resolved BEFORE `render_top_menu` so the wizard
-    # hold-override below can land before that call rather than after it.
-    active_view = render_nav()
+@dataclass(frozen=True, eq=False)
+class _DataPageSlots:
+    """The 🗂️ Data page's reserved slots. Creation order is screen order, so
+    `_reserve_data_page` creates them in the order the fields list them."""
 
-    # Navigating away mid-wizard would land the user on the *half-built*
-    # dataset: `resolve_data_source` reports `UPLOAD_CHOICE` for the whole
-    # run while the wizard is open, whatever the view, so `main` would return
-    # early with "this dataset isn't set up yet" over a session that still
-    # holds every finished dataset — which reads as data loss.
-    #
-    # While the wizard is open the 🗂️ Data page is what renders, wherever the nav
-    # says the user is — and the wizard asks whether to discard. It has to keep
-    # rendering until the user answers, so the uploaders still hold their files.
-    #
-    # Deliberately **no navigation of our own** — not a `switch_to_view`, not a
-    # `main_nav` write. Both end in `st.switch_page`, which aborts the run where
-    # it is called, and an aborted run renders no wizard: the fix would destroy
-    # exactly what it exists to protect. So the nav highlight is simply allowed to
-    # sit on the view the user picked while the page under it asks the question,
-    # and *Discard* then needs no navigation at all — the router is already there.
-    #
-    # Resolved here, before `render_top_menu`, and handed in as
-    # `active_view=`, so everything drawn after it agrees on the view.
-    if st.session_state.get("_show_upload_wizard"):
-        if (
-            active_view != VIEW_DATA
-            and st.session_state.get(WIZARD_STAY_KEY) != active_view
-        ):
-            dialogs.arm(dialogs.LeaveSetup(active_view))
-        else:
-            dialogs.close(dialogs.LeaveSetup)
-        active_view = VIEW_DATA
-    # A reconnect that landed on a new session lost the wizard's uploads.
-    wizard_watch.render_lost_notice(page_notices, on_data_view=active_view == VIEW_DATA)
+    #: The page's three workspace tabs; each is the whole page while the
+    #: workspace is closed (another view, or the add-dataset wizard).
+    current_page: DeltaGenerator
+    library_page: DeltaGenerator
+    storage_page: DeltaGenerator
+    #: The Data page's ➕ Add dataset menu, beside its title.
+    add_dataset_slot: DeltaGenerator | None
+    data_page_slot: DeltaGenerator
+    data_notices_slot: DeltaGenerator
+    dataset_table_slot: DeltaGenerator
+    editor_head_slot: DeltaGenerator
+    editor_loading_slot: DeltaGenerator
+    editor_part_name_slot: DeltaGenerator
+    editor_part_data_slot: DeltaGenerator
+    description_slot: DeltaGenerator
+    data_location_slot: DeltaGenerator
+    editor_uploads_slot: DeltaGenerator
+    setup_wizard_slot: DeltaGenerator
+    setup_body_slot: DeltaGenerator
+    saved_here_slot: DeltaGenerator
+    page_scroll_slot: DeltaGenerator
+    mapping_body_slot: DeltaGenerator
+    unmapped_slot: DeltaGenerator
+    setup_metadata_slot: DeltaGenerator
+    setup_recording_slot: DeltaGenerator
+    setup_stimulus_slot: DeltaGenerator
+    setup_identity_slot: DeltaGenerator
+    setup_preproc_slot: DeltaGenerator
+    editor_footer_slot: DeltaGenerator
 
-    notices = render_top_menu(active_view=active_view)
-    _render_cancelled_load_notice(notices)
-    _render_backup_reminder(notices, active_view)
 
-    tutorial_context: dict[str, object] = {"n_trials": 0}
-    task_help_requested = isinstance(dialogs.armed(), dialogs.TaskGuides) or bool(
-        st.session_state.get("tutorial_active")
-    )
+class _Workspace(NamedTuple):
+    """The Data page's three workspace tabs, and the slot beside its title."""
 
-    def _render_guides(
-        context: dict[str, object], selected_has_fixations: bool = False
-    ) -> None:
-        # Serve task help from this run's selection, including on a direct
-        # Help link, an unfinished import or an empty filter result.
-        context["wizard_open"] = wizard_owns_page
-        context["selected_has_fixations"] = selected_has_fixations
-        stash_tutorial_context(context)
-        with task_help_slot:
-            # Nothing to tour while no dataset is open: the offer waits.
-            maybe_show_welcome_tour(active_view, offer=data_choice != NO_DATASET_CHOICE)
-            render_spotlight_tour()
-            render_use_case_tutorial()
-            maybe_show_tutorial_library()
+    current_page: DeltaGenerator
+    library_page: DeltaGenerator
+    storage_page: DeltaGenerator
+    add_dataset_slot: DeltaGenerator | None
 
-    def _finish_page(guide_context: dict[str, object] | None = None) -> None:
-        """The run's last UI, once, on whichever path ``main`` leaves by.
 
-        🗂️ Data → *Saved work* reports what **this run** just
-        persisted, so it has to come after `save_local_state` — which most
-        early returns never reach. Each of them calls this instead, and the epilogue
-        calls it for the ordinary path, so exactly one runs per script run.
-        That is what keeps its widgets single.
-
-        Only the Saved work tab renders these controls.
-        """
-        if guide_context is not None:
-            _render_guides(guide_context)
-        if conflict := st.session_state.get(SAVE_CONFLICT_KEY):
-            page_notices.warning(conflict, icon=ICONS["warning"])
-        if workspace_open and storage_page.open:
-            _render_saved_here_section(app_url, saved_here_slot)
-
-    # Reserve a single position for invitations, guides and dialogs before the
-    # figure loads. Opening or closing one must not shift the entire view.
-    with st.container():
-        task_help_slot = st.container()
-        _show_page_dialog(app_url)
-
-    # `active_view` was already resolved above (including the wizard
-    # hold-override — see the note there); the dispatch below reuses it.
-
-    # The Scanpath and Corpus views render inside one reserved area.
-    # Its first child is the page slot: `loading.Page` fills it with a skeleton
-    # of the view and the dataset card while a load is slow, and CSS hides the
-    # rest of the area meanwhile — the previous page, or the new one being laid
-    # out under it. A view switch shows that view's skeleton at once. The slot
-    # is recreated empty on every run, so nothing it held can outlive the run.
-    view_area = st.container(key=loading.VIEW_AREA_KEY)
-    view_first_slot = view_area.empty()
-    # Reserved right after the page slot — creation order is screen
-    # order, so this is always the view area's second child — and given to the
-    # conditional notices below (`view_notices`) so the view's own blocks after
-    # them keep their place whether or not a notice draws this run.
-    view_notices_slot = view_area.container()
-    if active_view == VIEW_DATA:
-        # The Data page draws outside the area, so on that view it only
-        # ever holds what the previous view left there — until this run ends,
-        # the old page, above the new one. This marker hides it (styles.py) for
-        # the whole run; it is not the page card's, which the Data page outlives.
-        view_first_slot.markdown(
-            '<span class="sps-view-hidden" aria-hidden="true"></span>',
-            unsafe_allow_html=True,
-        )
-    view_switched = st.session_state.get("_last_rendered_view") not in (
-        None,
-        active_view,
-    )
-    st.session_state["_last_rendered_view"] = active_view
-
-    # The **Data** page ("Data Management"): one place for everything about the
-    # dataset itself.
-    #
-    # The page is built on EVERY run and merely hidden when another view is
-    # active (`DATA_PAGE_OFFSCREEN_KEY` → `display: none` in styles.py). That is
-    # not laziness: the slots below are filled by the loaders' directory input
-    # and ⬇ Download button, both of which *drive* the load on
-    # every rerun — and Streamlit drops the key of a widget that did not
-    # render. Rendering-then-hiding keeps every loader's every-run semantics
-    # without splitting each into a render/resolve pair. The one exception is
-    # the built-in sources' column-mapping panels, sixty-odd selectboxes and a
-    # sixth of every rerun's bytes: they are split that way
-    # (`controls.column_mapping_from_state`) and drawn only while ✏️ Edit
-    # dataset shows them.
-    #
-    # The source controls feed the loader even off the Data page. Reserve
-    # their editor slots on every run. The workspace navigation itself is
-    # only mounted on the Data page, and the import wizard takes its place.
-    data_view = active_view == VIEW_DATA
-    setup_page = st.container(
-        key=DATA_PAGE_KEY if data_view else DATA_PAGE_OFFSCREEN_KEY
-    )
-    wizard_owns_page = bool(st.session_state.get("_show_upload_wizard"))
-    editing = (
-        bool(st.session_state.get(DATASET_EDITOR_OPEN_KEY)) and not wizard_owns_page
-    )
-    if not (data_view and editing):
-        # ✅ Save changes is carried out at the editor's foot; with the editor
-        # off screen, a request left by a late click is dropped, never kept
-        # for the next time it opens. What it read from a dataset's copy of
-        # its files goes too: it is read again when the editor is back.
-        st.session_state.pop(REMAP_SAVE_KEY, None)
-        forget_kept_reads()
-    workspace_open = data_view and not wizard_owns_page
+def _open_workspace(setup_page: DeltaGenerator, *, editing: bool) -> _Workspace:
+    """Data Management's title and its three tabs, on the tab a request or a
+    just-added dataset asks for."""
     add_dataset_slot = None
-    if workspace_open:
-        requested_section = st.session_state.pop(DATA_WORKSPACE_REQUEST, None)
-        if isinstance(added := dialogs.armed(), dialogs.DatasetAdded) and (
-            added.token
-            == (
-                st.session_state.get("_pending_source_choice")
-                or st.session_state.get("data_source_choice")
-            )
-        ):
-            requested_section = DATA_CURRENT
-            st.session_state[DATA_INSPECTION_KEY] = "Overview"
-        if requested_section is not None:
-            st.session_state[DATA_WORKSPACE_KEY] = requested_section
-        title = setup_page.container(horizontal=True, vertical_alignment="center")
-        title.header("Data Management", anchor=False, width="stretch")
-        if not editing:
-            add_dataset_slot = title.container(key="data_page_add", width="content")
-        if st.session_state.get(DATA_WORKSPACE_KEY) == "Storage":
-            st.session_state[DATA_WORKSPACE_KEY] = DATA_STORAGE
-        current_page, library_page, storage_page = setup_page.tabs(
-            [DATA_CURRENT, DATA_LIBRARY, DATA_STORAGE],
-            key=DATA_WORKSPACE_KEY,
-            on_change=_on_data_workspace_change,
+    requested_section = st.session_state.pop(DATA_WORKSPACE_REQUEST, None)
+    if isinstance(added := dialogs.armed(), dialogs.DatasetAdded) and (
+        added.token
+        == (
+            st.session_state.get("_pending_source_choice")
+            or st.session_state.get("data_source_choice")
         )
-        st.session_state[DATA_WORKSPACE_LAST] = st.session_state[DATA_WORKSPACE_KEY]
-    else:
-        current_page = library_page = storage_page = setup_page
+    ):
+        requested_section = DATA_CURRENT
+        st.session_state[DATA_INSPECTION_KEY] = "Overview"
+    if requested_section is not None:
+        st.session_state[DATA_WORKSPACE_KEY] = requested_section
+    title = setup_page.container(horizontal=True, vertical_alignment="center")
+    title.header("Data Management", anchor=False, width="stretch")
+    if not editing:
+        add_dataset_slot = title.container(key="data_page_add", width="content")
+    if st.session_state.get(DATA_WORKSPACE_KEY) == "Storage":
+        st.session_state[DATA_WORKSPACE_KEY] = DATA_STORAGE
+    current_page, library_page, storage_page = setup_page.tabs(
+        [DATA_CURRENT, DATA_LIBRARY, DATA_STORAGE],
+        key=DATA_WORKSPACE_KEY,
+        on_change=_on_data_workspace_change,
+    )
+    st.session_state[DATA_WORKSPACE_LAST] = st.session_state[DATA_WORKSPACE_KEY]
+    return _Workspace(current_page, library_page, storage_page, add_dataset_slot)
+
+
+def _reserve_data_page(
+    setup_page: DeltaGenerator, workspace: _Workspace, *, editing: bool
+) -> _DataPageSlots:
+    """Reserve the Data page's slots, in screen order, to be filled later in
+    the run."""
+    current_page = workspace.current_page
+    library_page, storage_page = workspace.library_page, workspace.storage_page
     data_page_slot = current_page.empty()
     data_notices_slot = current_page.container()
     overview_page = current_page.container(key=DATA_OVERVIEW_KEY)
@@ -9851,604 +9606,177 @@ def _run_app() -> None:
     # saves, the way ✅ Add dataset sits under the whole add screen. Reserved
     # last so it lands after preprocessing; filled at the end of the run.
     editor_footer_slot = editor_page.container(key="dataset_editor_footer")
+    return _DataPageSlots(
+        current_page=current_page,
+        library_page=library_page,
+        storage_page=storage_page,
+        add_dataset_slot=workspace.add_dataset_slot,
+        data_page_slot=data_page_slot,
+        data_notices_slot=data_notices_slot,
+        dataset_table_slot=dataset_table_slot,
+        editor_head_slot=editor_head_slot,
+        editor_loading_slot=editor_loading_slot,
+        editor_part_name_slot=editor_part_name_slot,
+        editor_part_data_slot=editor_part_data_slot,
+        description_slot=description_slot,
+        data_location_slot=data_location_slot,
+        editor_uploads_slot=editor_uploads_slot,
+        setup_wizard_slot=setup_wizard_slot,
+        setup_body_slot=setup_body_slot,
+        saved_here_slot=saved_here_slot,
+        page_scroll_slot=page_scroll_slot,
+        mapping_body_slot=mapping_body_slot,
+        unmapped_slot=unmapped_slot,
+        setup_metadata_slot=setup_metadata_slot,
+        setup_recording_slot=setup_recording_slot,
+        setup_stimulus_slot=setup_stimulus_slot,
+        setup_identity_slot=setup_identity_slot,
+        setup_preproc_slot=setup_preproc_slot,
+        editor_footer_slot=editor_footer_slot,
+    )
 
-    # Which of the editor's six parts are on screen this run, and so what each
-    # one is numbered. Two are conditional (stimulus images need a local
-    # filesystem; preprocessing is behind the experimental flag), and a screen
-    # reading 1 · 2 · 3 · 5 looks like a section that failed to render rather
-    # than one that does not apply here.
-    _editor_shown = {"edit_name", "edit_data", "edit_setup", "edit_identity"}
+
+def _numbered_editor_parts() -> dict[str, wizard_shell.WizardStep]:
+    """Which of the editor's six parts are on screen this run, and so what each
+    one is numbered. Two are conditional (stimulus images need a local
+    filesystem; preprocessing is behind the experimental flag), and a screen
+    reading 1 · 2 · 3 · 5 looks like a section that failed to render rather
+    than one that does not apply here."""
+    shown = {"edit_name", "edit_data", "edit_setup", "edit_identity"}
     if local_filesystem_enabled():
-        _editor_shown.add("edit_stimulus")
+        shown.add("edit_stimulus")
     if preprocessing_enabled():
-        _editor_shown.add("edit_preproc")
-    editor_parts = wizard_shell.numbered(wizard_shell.EDITOR_STEPS, _editor_shown)
+        shown.add("edit_preproc")
+    return wizard_shell.numbered(wizard_shell.EDITOR_STEPS, shown)
 
-    def _editor_part(host, step_id: str):
-        """One numbered editor part's headline; returns the body to fill.
 
-        The add screen's `wizard_shell.part`, verbatim — same chip, same rule
-        above it, same hover note — so the two screens read as one screen before
-        and after the dataset exists.
-        """
-        step = editor_parts[step_id]
-        return wizard_shell.part(host, step, note=step.caption)
-
-    # Data source selection. Only the *resolution* happens here (it must
-    # precede the load); the picker itself renders in the Scanpath and Corpus
-    # views.
+def _draw_add_dataset_menu(slot: DeltaGenerator) -> None:
+    """The Data page's way in to the add-dataset wizard and the manual
+    editor (the Scanpath picker's + menu is the other). `on_click`
+    callbacks, not inline handlers: they reassign `data_source_choice`,
+    which only lands before the widgets instantiate."""
     from scanpath_studio.wizard import enter_add_data_wizard
 
-    data_choice = resolve_data_source()
-    # The metadata tables belong to a dataset. Swap the selected one's
-    # onto the session keys every consumer reads (`metadata.active()` & co.),
-    # filing the previous dataset's away. Keyed by the concrete canonical choice
-    # the dataset table uses, not `data_choice` — every public corpus loads
-    # through one category token, and they must not share a table. The add
-    # wizard's dataset has no name yet, so it gets the pending slot.
-    # So do the annotations, swapped by the same key.
-    import scanpath_studio.annotations as _annotations
-    from scanpath_studio import metadata as _metadata
+    with slot.popover(
+        "Add dataset", icon=ICONS["add"], type="primary", key="data_add_menu"
+    ):
+        st.button(
+            "Draw a scanpath",
+            icon=ICONS["author"],
+            key="create_manual_scanpath_btn",
+            on_click=enter_manual_dataset,
+            help="Write a text and place its fixations by hand. Saved "
+            "scanpaths join the list of datasets.",
+            width="stretch",
+        )
+        st.button(
+            "Import files",
+            icon=ICONS["upload"],
+            key="add_data_btn",
+            on_click=enter_add_data_wizard,
+            help="Add your Fixations and Words (interest areas) tables.",
+            width="stretch",
+        )
+        _public_dataset_button("data_open_public_dataset_btn")
 
-    _dataset_owner = (
-        _metadata.PENDING_DATASET
-        if data_choice == UPLOAD_CHOICE
-        else str(st.session_state.get("data_source_choice") or data_choice)
-    )
-    # A cancelled edit's metadata tables go back first, to the dataset they
-    # were taken from, before the swap below files them away.
-    apply_editor_restore()
-    _metadata.activate_dataset(st.session_state, _dataset_owner)
-    # Adoption of an old cache's unassigned entries waits for the load, which
-    # says what is really shown (`_file_annotations_under_shown_dataset`).
-    _annotations.activate_dataset(
-        st.session_state, annotations_owner(_dataset_owner), adopt=False
-    )
-    # This run's page — the slot the skeleton and the dataset card draw
-    # into while a load is slow: the view area's first child on Scanpath and
-    # Corpus Analysis; on the Data page, the slot above the table, or the one
-    # under the ✏️ Edit dataset header while the editor is open.
-    if not data_view:
-        page_slot = view_first_slot
-    elif editing:
-        page_slot = editor_loading_slot
-    else:
-        page_slot = data_page_slot
-    page = loading.page(
-        page_slot,
-        view="data"
-        if data_view
-        else "corpus"
-        if active_view == _VIEW_CORPUS
-        else "scanpath",
-        plot_height=loading.recorded_plot_height("single", 480),
-    )
-    if data_view and add_dataset_slot is not None and data_choice != UPLOAD_CHOICE:
-        # The Data page's way in to the add-dataset wizard and the manual
-        # editor (the Scanpath picker's + menu is the other). `on_click`
-        # callbacks, not inline handlers: they reassign `data_source_choice`,
-        # which only lands before the widgets instantiate.
-        with add_dataset_slot.popover(
-            "Add dataset", icon=ICONS["add"], type="primary", key="data_add_menu"
-        ):
-            st.button(
-                "Draw a scanpath",
-                icon=ICONS["author"],
-                key="create_manual_scanpath_btn",
-                on_click=enter_manual_dataset,
-                help="Write a text and place its fixations by hand. Saved "
-                "scanpaths join the list of datasets.",
-                width="stretch",
-            )
-            st.button(
-                "Import files",
-                icon=ICONS["upload"],
-                key="add_data_btn",
-                on_click=enter_add_data_wizard,
-                help="Add your Fixations and Words (interest areas) tables.",
-                width="stretch",
-            )
-            _public_dataset_button("data_open_public_dataset_btn")
-    sample_missing = _sample_data_missing(data_choice) and not data_view
-    if data_choice == NO_DATASET_CHOICE or sample_missing:
-        # The view with no dataset in it; the run ends here. The sample data
-        # not downloaded yet is the same page, with its download panel where
-        # Open your recordings stands.
-        _render_without_dataset(
-            None if data_view else view_area,
-            corpus=active_view == _VIEW_CORPUS,
-            current=setup_body_slot
-            if workspace_open and _tab_open(current_page)
+
+class _LoadedTables(NamedTuple):
+    """The open dataset's tables as its source loaded them."""
+
+    words: pd.DataFrame
+    fixations: pd.DataFrame
+    #: ``None`` when the source did not read it: it is loaded after the
+    #: mapping is settled (`load_raw_gaze_data`).
+    raw_gaze: pd.DataFrame | None
+    #: The tables before normalization, shown while the mapping has problems.
+    raw_words: pd.DataFrame
+    raw_fixations: pd.DataFrame
+    problems: list[Any]
+    #: Whether the page's Column mapping section decides this source's mapping.
+    mapping_editor_rendered: bool = False
+
+
+def _drawn_tables(words: pd.DataFrame, fixations: pd.DataFrame) -> _LoadedTables:
+    """Tables drawn by hand: no raw gaze, nothing to map."""
+    return _LoadedTables(words, fixations, pd.DataFrame(), words, fixations, [])
+
+
+def _load_stored(source: data_source.Stored) -> _LoadedTables:
+    """A stored dataset's tables, with the session state it was saved with."""
+    stored = source.load()
+    words_df = cast("pd.DataFrame", stored["words"])
+    fixations_df = cast("pd.DataFrame", stored["fixations"])
+    # Re-publish this dataset's chosen filter fields so the trial-filter
+    # funnel offers the same dynamic conditions.
+    st.session_state["wizard_filter_fields"] = list(stored.get("filter_fields", []))
+    # Restore the composite trial-id components (session-only state) so the
+    # trial picker and chips show the joined id part by part — every other
+    # load path sets this, but the stored branch doesn't re-normalize.
+    # Without it the picker would inherit whatever source was loaded last.
+    composite = list(stored.get("composite_trial_columns") or [])
+    st.session_state["_composite_trial_columns"] = composite or None
+    # Re-publish the stored column mapping so the Data Inspection tab shows
+    # how this dataset's columns were mapped (the wizard isn't re-run here).
+    # And its column-name map, which only the stored entry holds —
+    # the raw tables it was built from are gone.
+    stored_names = stored.get("column_names") or {}
+    for table, schema in (stored.get("schemas") or {}).items():
+        _stash_active_mapping(
+            table,
+            schema,
+            names=ColumnNames.from_payload(stored_names[table])
+            if table in stored_names
             else None,
-            library=dataset_table_slot if workspace_open else None,
-            library_open=workspace_open and _tab_open(library_page),
         )
-        _open_dataset_card(
-            page, data_choice, view=active_view, view_switched=False, finalizing=False
-        )
-        page.release()
-        # What changes while no dataset is open (a dataset removed, a page
-        # switched) is saved as on any run; the selection itself is not.
-        save_local_state(st.session_state, app_url)
-        _finish_page(tutorial_context)
-        return
-    forget_empty_view_defaults()
-    if data_view and editing:
-        editor_name_body = _editor_part(editor_part_name_slot, "edit_name")
-        _render_dataset_editor_bar(editor_head_slot, data_choice)
-        # The description is edited here, with the rest of the
-        # dataset, at the top of part 1 (the add screen asks for it beside the
-        # name). The public loader's own caption lands under it, in this slot.
-        editing_token = str(st.session_state.get("data_source_choice") or data_choice)
-        hold_editor_staging(editing_token)
-        render_name_field(editor_name_body, editing_token)
-        render_description_field(editor_name_body, editing_token)
-        if editing_token in (st.session_state.get("_datasets") or {}):
-            dataset_credit.credit_fields(
-                editor_name_body,
-                st.session_state,
-                _credit_prefix(editing_token),
-                (st.session_state.get(dataset_credit.STORE_KEY) or {}).get(
-                    editing_token
-                ),
-            )
-    # The section is held back behind the experimental flag — heading, caption
-    # and controls all come from behind the same gate, so the page has no gap
-    # where a hidden stage would be.
-    if data_view and editing and preprocessing_enabled():
-        _editor_part(setup_preproc_slot, "edit_preproc")
+    raw_gaze = cast("pd.DataFrame", stored["raw_gaze"])
+    return _LoadedTables(words_df, fixations_df, raw_gaze, words_df, fixations_df, [])
 
-    preproc_settings = _activate_data_source(
-        data_choice, preproc_host=setup_preproc_slot
-    )
-    # One card over the dataset pipeline, drawn in the page slot. Right after
-    # ✅ Add dataset it is shown at once.
-    dataset_card = _open_dataset_card(
-        page,
-        data_choice,
-        view=active_view,
-        view_switched=view_switched,
-        finalizing=bool(st.session_state.pop("_wizard_finalizing", False)),
-    )
 
-    def _end_loading(*, showing_dataset: bool = True) -> None:
-        """Take the dataset card and the page skeleton down on an early return.
+@dataclass(frozen=True, eq=False)
+class _Dataset:
+    """The open dataset, loaded and normalized, before any trial filter.
 
-        Every early return (the wizard, a mapping that can't be satisfied, a
-        filter that empties the pool) has to, or the loading card stays above
-        the real content until the next click — on the very page the warning
-        has just sent the user to.
+    Whole-dataset frames, captured BEFORE the trial-filter funnel —
+    exporting the whole dataset from the Export subtab uses these,
+    ignoring the current filters.
+    """
 
-        ``showing_dataset``: the run leaves the dataset on screen — a mapping
-        still to fix, a filter that emptied the pool — so it is where Cancel
-        goes back to; the add-dataset wizard's return shows none.
-        """
-        if dataset_card is not None:
-            dataset_card.close()
-        st.session_state.pop(DATASET_TASK_KEY, None)
-        page.release()
-        if showing_dataset:
-            _remember_open_dataset(data_choice)
+    words_all: pd.DataFrame
+    fixations_all: pd.DataFrame
+    raw_gaze_all: pd.DataFrame
+    #: The participant/trial/text metadata tables' readings, when any is open.
+    metadata_keys: pd.DataFrame | None
+    #: The dataset whose stimulus images are drawn, and the tables before them.
+    images_owner: str
+    images_unresolved: tuple[pd.DataFrame, pd.DataFrame]
+    stimulus_images: StimulusImages
 
-    def _render_datasets_table(
-        words, fixations, raw_gaze, *, scope_note: str | None = None
-    ) -> None:
-        """Record dataset counts and render the library when selected.
 
-        Drawn on the early returns too, not only after a successful load: a
-        dataset whose mapping can't be satisfied — or a filter that empties the
-        pool — must still leave the table, which is the way to switch to
-        another dataset.
-        """
-        if not data_view or wizard_owns_page:
-            return
-        # ✅ Save changes closes the editor, so its success line
-        # belongs here, on the screen it returns to.
-        saved = st.session_state.pop("_remap_applied", None)
-        join_notices = st.session_state.pop(STIMULUS_JOIN_NOTICE_KEY, None)
-        builtin_saved = st.session_state.pop(BUILTIN_MAPPING_SAVED_KEY, None)
-        if builtin_saved is not None:
-            data_notices_slot.success(
-                f"**{md_literal(dataset_display_name(str(builtin_saved)))}** "
-                "updated. "
-                "Your changes are saved.",
-                icon=ICONS["success"],
-            )
-        if saved:
-            data_notices_slot.success(
-                f"**{md_literal(dataset_display_name(str(saved)))}** updated. "
-                "The mapping, "
-                "recording setup and any table you added are saved.",
-                icon=ICONS["success"],
-            )
-            # A save whose word boxes reached only some readings, or that left
-            # screens without fixations, says so here — its warning was raised
-            # in the run that saved, which reran before drawing anything.
-            for notice in join_notices or []:
-                data_notices_slot.warning(notice, icon=ICONS["warning"])
-        # Rendered *inside* the slot rather than handed it: the table is a
-        # fragment, and a fragment rerun may only draw widgets into its own
-        # containers.
-        with dataset_table_slot:
-            render_dataset_table(
-                # Public corpora load through the shared category token,
-                # while the table rows use concrete registry labels. Preserve
-                # that concrete canonical selection so the active row and its
-                # remembered counts are keyed to the row the user can revisit.
-                active=str(st.session_state.get("data_source_choice") or data_choice),
-                words=words,
-                fixations=fixations,
-                raw_gaze=raw_gaze,
-                scope_note=scope_note,
-                visible=library_page.open,
-            )
+@dataclass(frozen=True, eq=False)
+class _Pool:
+    """The readings left by the trial filters."""
 
-    # (The source-config group — description · options · data location ·
-    # column mapping — is the ✏️ Edit dataset screen reserved above. Monitor
-    # framing, fonts, text colour and plot background are figure settings, and
-    # render in the Scanpath rail beside the layers they restyle.)
+    words: pd.DataFrame
+    fixations: pd.DataFrame
+    raw_gaze: pd.DataFrame
+    trial_filters: tf.TrialFilters
+    #: The filters left no reading; the Data page still draws the dataset.
+    empty: bool
 
-    # What the pipeline draws on its way to the view belongs *above* it —
-    # the ✏️ Author editor (the view's input), the data-quality warning and
-    # the missing-corpus panel (notes on it). The Scanpath and Corpus
-    # views render inside `view_area`, created before all of this, so on those
-    # views these go into it too (after the page slot, so they wait under a
-    # skeleton with the rest of the new page); the Data page draws them in
-    # place. `view_notices_slot` is its own container, held
-    # on every run, so the view's blocks below it keep their place whether or
-    # not a notice draws this run.
-    view_notices = data_notices_slot if data_view else view_notices_slot
 
-    # Load + map core data. The **Upload** source renders each table as an
-    # [upload box → mapping] group on the 🗂️ Data page (words, fixations, raw gaze) and
-    # normalizes inline; every other source auto-detects (or, for public datasets,
-    # renders standalone mapping panels) via prepare_data. Keep the raw frames
-    # around so we can show them if the mapping isn't ready.
-    #
-    # Decide which participant (if any) the OneStop loader should fast-path to.
-    #   1. A URL deep link (?participant=) → load just that pid's shard (embedded
-    #      review use case); captured once so the live selector can't change it.
-    #   2. Otherwise, if the full CSV bundle exists → load the whole corpus once
-    #      (participant=None) and let in-app participant switching just *filter*
-    #      it — so changing participant is instant instead of re-invoking the
-    #      loader on every change.
-    #   3. Shards-only setup with no full bundle → fall back to lazy per-pid
-    #      loading driven by the selector (the ~60 GB corpus can't be held whole).
-    deeplink_pid = st.session_state.get("_deeplink_participant")
-    if deeplink_pid:
-        deep_link_pid = deeplink_pid
-    elif data_choice == ONESTOP_CHOICE and not onestop_full_bundle_exists():
-        deep_link_pid = st.session_state.get("single_participant")
-    else:
-        deep_link_pid = None
-    raw_gaze_df: pd.DataFrame | None = None
-    # Is the open source one whose mapping the editable pre-normalization
-    # panels decide, in the page's Column mapping section? (Mode A — see the
-    # dispatch below. They are drawn only while ✏️ Edit dataset is open.)
-    mapping_editor_rendered = False
-    # Start each load with a clean column-mapping stash; each branch below
-    # records the schema it used for the Data page's mapping section.
-    _reset_active_mapping()
-    source = (
-        data_source.source_for(
-            data_choice, authoring=_authoring_editor_open(data_choice)
-        )
-        or data_source.Demo()
-    )
-    if isinstance(source, data_source.Upload):
-        # The add-dataset wizard is the **Data page's add-a-dataset mode** —
-        # adding a dataset *is* setup. It owns the page while active: there is
-        # nothing for the other views to draw until it finishes, so `main`
-        # returns here. `enter_add_data_wizard` requests the Data view when
-        # the ➕ button is clicked, so the user is already here.
-        wizard_active = not st.session_state.get("setup_complete", False)
-        with setup_wizard_slot:
-            setup = source.load(active=wizard_active)
-        words_df, fixations_df = setup.words, setup.fixations
-        raw_gaze_df = setup.raw_gaze
-        raw_words_df, raw_fixations_df = setup.raw_words, setup.raw_fixations
-        mapping_problems = setup.problems
-        if wizard_active:
-            _render_offpage_setup_notice(data_view)
-            _finish_page(tutorial_context)
-            _end_loading(showing_dataset=False)
-            return
-    elif isinstance(source, data_source.ManualSample):
-        # The example is shown like any stored dataset; ✏️ Edit opens its editor.
-        words_df, fixations_df = source.load()
-        raw_words_df, raw_fixations_df = words_df, fixations_df
-        raw_gaze_df = pd.DataFrame()
-        mapping_problems = []
-    elif isinstance(source, data_source.Authored):
-        with view_notices:
-            words_df, fixations_df = source.load()
-        if active_view == _VIEW_SCANPATH:
-            # The authoring canvas is this screen's visualization.
-            _finish_page(tutorial_context)
-            _end_loading()
-            return
-        raw_words_df, raw_fixations_df = words_df, fixations_df
-        raw_gaze_df = pd.DataFrame()
-        mapping_problems = []
-    elif isinstance(source, data_source.Stored):
-        stored = source.load()
-        words_df, fixations_df = stored["words"], stored["fixations"]
-        raw_gaze_df = stored["raw_gaze"]
-        raw_words_df, raw_fixations_df = words_df, fixations_df
-        mapping_problems = []
-        # Re-publish this dataset's chosen filter fields so the trial-filter
-        # funnel offers the same dynamic conditions.
-        st.session_state["wizard_filter_fields"] = list(stored.get("filter_fields", []))
-        # Restore the composite trial-id components (session-only state) so the
-        # trial picker and chips show the joined id part by part — every other
-        # load path sets this, but the stored branch doesn't re-normalize.
-        # Without it the picker would inherit whatever source was loaded last.
-        composite = list(stored.get("composite_trial_columns") or [])
-        st.session_state["_composite_trial_columns"] = composite or None
-        # Re-publish the stored column mapping so the Data Inspection tab shows
-        # how this dataset's columns were mapped (the wizard isn't re-run here).
-        # And its column-name map, which only the stored entry holds —
-        # the raw tables it was built from are gone.
-        stored_names = stored.get("column_names") or {}
-        for table, schema in (stored.get("schemas") or {}).items():
-            _stash_active_mapping(
-                table,
-                schema,
-                names=ColumnNames.from_payload(stored_names[table])
-                if table in stored_names
-                else None,
-            )
-    else:
-        builtin = _load_builtin_source(
-            source,
-            _BuiltinLoad(
-                data_choice=data_choice,
-                dataset_owner=_dataset_owner,
-                participant=deep_link_pid,
-                description_slot=description_slot,
-                data_location_slot=data_location_slot,
-                mapping_body_slot=mapping_body_slot,
-                dataset_card=dataset_card,
-                data_view=data_view,
-                editing=editing,
-            ),
-        )
-        raw_words_df, raw_fixations_df = builtin.raw_words, builtin.raw_fixations
-        words_df, fixations_df = builtin.words, builtin.fixations
-        mapping_problems = builtin.problems
-        mapping_editor_rendered = builtin.mapping_editor_rendered
-    if not mapping_editor_rendered:
-        # Another kind of source is open: no built-in snapshot may be restored
-        # over the mapping keys it (or the add wizard) shares.
-        st.session_state.pop(BUILTIN_MAPPING_HELD_KEY, None)
-        st.session_state.pop(BUILTIN_MAPPING_RESTORE_KEY, None)
-    if mapping_problems:
-        # A required column is still unmapped. Rather than halt the whole app
-        # (which would hide the data the user needs to choose the mapping), show the
-        # raw tables on the Data page, right under the still-editable Column
-        # mapping section — and, from any other view, say where that page is.
-        with unmapped_slot:
-            _render_unmapped_view(raw_words_df, raw_fixations_df, mapping_problems)
-        # Give the reader a way into the editor from the current dataset.
-        if workspace_open and current_page.open and not editing:
-            with setup_body_slot:
-                _render_dataset_load_failure(
-                    dataset_display_name(_dataset_owner), mapping_problems
-                )
-        # The mapping panels on ✏️ Edit dataset are a draft until ✅ Save
-        # changes, and the dataset keeps the mapping that cannot load — so the
-        # editor needs its Save here too, or a field fixed there never applies.
-        if data_view and editing and mapping_editor_rendered:
-            _render_builtin_editor_footer(editor_footer_slot)
-        _render_offpage_setup_notice(data_view)
-        _finish_page(tutorial_context)
-        _render_datasets_table(None, None, None)
-        _end_loading()
-        return
+def _annotation_scoped(
+    words_df: pd.DataFrame,
+    fixations_df: pd.DataFrame,
+    raw_gaze_df: pd.DataFrame,
+    trial_filters: tf.TrialFilters,
+) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    """The three tables narrowed by the annotation filters (favorites, tags).
 
-    # Local/desktop users can attach stimulus screenshots without adding an
-    # image_path column to their data, from the folder saved with the open
-    # dataset (the add screen's and ✏️ Edit dataset's *Stimulus
-    # images*), resolved before filtering and plotting so every view draws it.
-    # It stays out of public deployments and share links because it is
-    # machine-local filesystem information; the same resolver is available
-    # through the API and CLI for reproducible headless renders.
-    # The demo standing in for a missing corpus draws the demo's own folder,
-    # not the corpus' (the annotations follow the same rule).
-    images_owner = (
-        DEMO_CHOICE if st.session_state.get(PLACEHOLDER_SHOWN_KEY) else _dataset_owner
-    )
-    images_unresolved = (words_df, fixations_df)
-    stimulus_images = StimulusImages(words_df, fixations_df)
-    if local_filesystem_enabled():
-        stimulus_images = with_dataset_stimulus_images(
-            images_owner, words_df, fixations_df
-        )
-        words_df, fixations_df = stimulus_images.words, stimulus_images.fixations
-    # Without a mapping problem, every source has loaded both tables.
-    assert words_df is not None and fixations_df is not None
-
-    # Optional raw gaze: the Upload source already mapped + normalized it above;
-    # every other source loads it here (bundled demo sample, OneStop uploader).
-    if raw_gaze_df is None:
-        raw_gaze_df = load_raw_gaze_data(
-            data_choice, host=data_location_slot, notices=notices
-        )
-
-    if preproc_settings["enabled"]:
-        fixations_df, preproc_report = preprocess_fixation_stage(
-            words_df, fixations_df, preproc_settings
-        )
-        st.session_state["_preprocessing_report"] = preproc_report
-        st.session_state["_preprocessing_settings"] = dict(preproc_settings)
-        suspicious = (
-            preproc_report[
-                preproc_report["suspicious_word_load"].fillna(False).astype(bool)
-            ]
-            if "suspicious_word_load" in preproc_report
-            else preproc_report.iloc[0:0]
-        )
-        if not suspicious.empty:
-            with view_notices:
-                st.warning(
-                    f"Data quality: {plural(len(suspicious), 'trial')} put at least 12 "
-                    "fixations on one word. Check stimulus alignment or line "
-                    "assignment."
-                )
-    else:
-        st.session_state["_preprocessing_report"] = pd.DataFrame()
-        st.session_state["_preprocessing_settings"] = dict(preproc_settings)
-
-    # If the selected corpus isn't on disk, say so here — in the main
-    # area, where the (demo) plot the user is actually looking at is — rather than
-    # leaving it to a line on the 🗂️ Data page they may never open.
-    with view_notices:
-        _render_dataset_unavailable()
-
-    # Whole-dataset frames, captured BEFORE the trial-filter funnel —
-    # exporting the whole dataset from the Export subtab uses these,
-    # ignoring the current filters.
-    words_all, fixations_all = words_df, fixations_df
-    raw_gaze_all = raw_gaze_df
-    metadata_keys = None
-    if (
-        data_view
-        or metadata_mod.active(metadata_mod.Grain.PARTICIPANT) is not None
-        or metadata_mod.active(metadata_mod.Grain.TEXT) is not None
-    ):
-        metadata_keys = metadata_readings(words_all, fixations_all, raw_gaze_all)
-        _refresh_participant_metadata(metadata_mod.participant_ids(metadata_keys))
-
-    # The dataset is loaded and normalized — one line saying *what*, and
-    # only when it changes. A rerun re-executes all of this, so an unconditional
-    # log here would print on every widget touch anywhere in the app.
-    log_state_change(
-        "dataset",
-        (str(data_choice), len(words_all), len(fixations_all)),
-        "Dataset ready",
-        source=data_choice,
-        words=len(words_all),
-        fixations=len(fixations_all),
-    )
-
-    # Does one `trial_id` actually cover several readings? A Trial ID mapping
-    # that under-specifies concatenates them, and the figure renders as an
-    # ordinary scanpath with a lot of regressions — nothing looks wrong. Run on
-    # the *unfiltered* frames: this is a property of the mapping, not of the
-    # current filter. The full evidence is under ✏️ Edit dataset → Trial
-    # identity; the verdict is raised once, below.
-    # Screen a sample by default; the Data page's "Check every trial"
-    # button sets this flag, which is what asks for the full census.
-    identity_sample = (
-        None if st.session_state.get(TRIAL_IDENTITY_FULL_KEY) else TRIAL_IDENTITY_SAMPLE
-    )
-    identity_report = _cached_trial_identity_report(
-        words_all,
-        fixations_all,
-        cache_key=(frame_fingerprint(words_all), frame_fingerprint(fixations_all)),
-        sample_trials=identity_sample,
-    )
-    st.session_state["_trial_identity_report"] = identity_report
-    identity_warning = trial_identity_warning(identity_report)
-    # An empty (or unjoinable) words frame beside healthy fixations is
-    # a legitimate *fixations-only* dataset only when no words table was loaded
-    # at all — otherwise it is a mapping that joins on nothing, and the figure
-    # just draws without text. A warning, not an error: the fixations are still
-    # worth drawing, but the silence has to go.
-    if (st.session_state.get("_active_column_mapping") or {}).get(
-        "words"
-    ) and _cached_words_join_nothing(
-        words_all,
-        fixations_all,
-        cache_key=(frame_fingerprint(words_all), frame_fingerprint(fixations_all)),
-    ):
-        notices.warning(WORDS_JOIN_NOTHING_WARNING)
-    # The verdict is raised **once, where the mapping was chosen** — right after
-    # ✅ Add dataset or ✅ Save changes — rather than as a page-wide banner
-    # standing above every view for as long as the dataset is loaded. Both flows
-    # arm a `dialogs.LoadedDialog`; the report they are asking about is the one
-    # just computed above, on the frames those buttons produced.
-    # A check whose dataset is no longer the open one says nothing: the frames
-    # and the verdict here are the open dataset's.
-    if isinstance(asked := dialogs.armed(), dialogs.LoadedDialog):
-        dialogs.close()
-        if asked.token == data_choice:
-            _show_loaded_dialog(asked, identity_warning, words_all, fixations_all)
-        # The wizard leaves the page scrolled to wherever its footer was —
-        # the bottom of the overview. Bring the list of datasets, the new one
-        # now Current in it, back to the top.
-        if asked == dialogs.DatasetAdded(data_choice) and data_view:
-            with page_scroll_slot:
-                embed_html_iframe(
-                    _scroll_to_section_script(DATA_OVERVIEW_KEY), height=0
-                )
-
-    # Trial-level filtering / grouping: narrow by participant, by condition
-    # (Hunting/Gathering, difficulty, first/repeated reading, correctness), and by
-    # annotation state (favorites / tags) before anything downstream sees the
-    # data. The controls live in the views' filter panel
-    # (`analysis_pool.render_pool_filters` → render_trial_filters); here we just read
-    # the last selection from session_state so filtering stays global across
-    # every view.
-    if dataset_card is not None and dataset_card.steps:
-        dataset_card.step(len(dataset_card.steps) - 1)  # Building the trial list
-    filter_frames = (
-        *pool_filter_frames(words_all, fixations_all, raw_gaze_all),
-        raw_gaze_all,
-    )
-    trial_filters = read_trial_filters(frames=filter_frames)
-    # Each narrowing below makes new frames every rerun while a filter
-    # is on. `assign_derived` names them by their inputs and settings, so the
-    # caches downstream are keyed without hashing the whole pool each time.
-    pool = (words_df, fixations_df)
-    selected = select_trials_cached(
-        words_df, fixations_df, trial_filters, slot="trial_filters"
-    )
-    words_df, fixations_df = selected.words, selected.fixations
-    assign_derived(
-        (words_df, fixations_df),
-        "filter_trials",
-        pool,
-        trial_filters.select_params(),
-    )
-    if selected.conflicts:
-        # A reading whose two tables disagree about a filtered field is
-        # left out of the pool, never decided for one table — and said so.
-        notices.warning(
-            trial_filter_conflict_note(
-                selected.conflicts, active_all(st.session_state).label
-            ),
-            icon=ICONS["warning"],
-        )
-    # A trial-grain metadata narrowing is already `(participant_id, trial_id)`
-    # keys, so it applies through `filter_to_keys` rather than `filter_trials`
-    # — the table is never broadcast onto the frames, the metadata tables' rule
-    # at every grain. `None` means no constraint; an empty set legitimately
-    # narrows to nothing.
-    # The samples table is narrowed by participant like the other two —
-    # narrowing it only through them (the participant and trial lists the
-    # filtered words/fixations still hold, below) would do nothing on a
-    # raw-gaze-only dataset. The condition filters reach it only when it is the
-    # dataset's only table — they are offered from its own columns then
-    # (`tabs.render_single_trial_tab` → `_render_filters`); beside fixations
-    # they name *their* columns, and a raw-gaze column of the same name (a
-    # `text_id` that merely mirrors the trial id) means something else.
-    raw_gaze_df = narrowed_raw_gaze(
-        raw_gaze_df,
-        trial_filters,
-        by_condition=words_all.empty and fixations_all.empty,
-    )
-    words_df, fixations_df = filter_to_keys_cached(
-        words_df,
-        fixations_df,
-        trial_filters.readings,
-        slot="trial_metadata_filter",
-        digest=trial_filters.readings_digest,
-    )
-    # The raw-gaze samples table has to travel through the same annotation
-    # filter as words + fixations, or a sample row for an unstarred trial
-    # survives "⭐ Favorites only" — which would also keep the all-three-empty
-    # guard below from ever firing, leaving the empty-pool panel unreachable.
+    The raw-gaze samples table has to travel through the same annotation
+    filter as words + fixations, or a sample row for an unstarred trial
+    survives "⭐ Favorites only" — which would also keep the all-three-empty
+    guard from ever firing, leaving the empty-pool panel unreachable.
+    """
     raw_gaze_scoped = raw_gaze_df
     if trial_filters.annotations and not (
         fixations_df.empty and words_df.empty and raw_gaze_scoped.empty
@@ -10484,168 +9812,182 @@ def _run_app() -> None:
         # The filtered copies of the pool are not kept once the filter is off.
         for slot in ANNOTATION_FILTER_SLOTS:
             forget_frame_cache(slot)
+    return words_df, fixations_df, raw_gaze_scoped
 
-    # Apply filters (participant/trial/text selection). For a raw-gaze-only
-    # dataset (no words/fixations) derive the participant/trial options from the
-    # raw gaze so it isn't filtered away (filter_raw_gaze drops on empty lists).
-    filters = default_filters(
-        words_df, fixations_df if not fixations_df.empty else raw_gaze_scoped
-    )
-    words_filtered, fixations_filtered = filter_data(words_df, fixations_df, filters)
-    assign_derived(
-        (words_filtered, fixations_filtered),
-        "filter_data",
-        (words_df, fixations_df),
-        filters,
-    )
 
-    # The samples of the trials in the pool — and of every trial only the raw
-    # gaze has, which no filter on the other two tables can speak for (keeping
-    # only the participants and trials those tables list would drop a
-    # samples-only trial from any dataset with fixations).
-    if not raw_gaze_scoped.empty:
-        raw_gaze_filtered = raw_gaze_in_pool(
-            raw_gaze_scoped,
-            words_all,
-            fixations_all,
-            words_filtered,
-            fixations_filtered,
-            # A trial only the samples have has no value for a condition
-            # the other two tables decided, so a category leaves it out.
-            keep_unknown=selected.selection is None or selected.selection.keeps_unknown,
+def _announce_restore(*, restored: bool) -> None:
+    """Say once that the recovery cache came back, or why it did not."""
+    if restored:
+        # Say it once, where the user is looking. Silently repopulating a
+        # session reads as "the app kept my data somewhere" without saying where;
+        # the toast points at the Data page section that answers that.
+        #
+        # `restore_local_state` is true only when something the user would
+        # *recognise* came back — a dataset, an annotation, a saved design.
+        # Every rerun writes the cache, so a session that only ever changed view
+        # settings still leaves a manifest, and announcing that as "your last
+        # session" would be wrong in the one case where it is most alarming:
+        # right after the user cleared the cache by hand. Naming the counts is
+        # what makes the claim checkable against the section it points at.
+        st.toast(
+            f"Recovered {_restored_recap()} from this computer. See {ICONS['view_data']} Data Management → "
+            "Saved work → Your session.",
+            icon=ICONS["recovery"],
         )
-        if raw_gaze_filtered.empty:
-            # Informational, not an error: the loaded raw-gaze samples just
-            # don't cover any trial in the current filter (raw gaze typically
-            # exists for only a subset of trials). The overlay is optional.
-            notices.caption(
-                f"{ICONS['info']} The loaded raw gaze ({len(raw_gaze_all):,} rows) doesn't "
-                "overlap the current trial filter, so the raw-gaze overlay is "
-                "unavailable."
-            )
+    elif consume_restore_skipped(st.session_state):
+        # The last launch that restored the cache never finished, so this
+        # one opened without it rather than failing the same way again.
+        st.toast(
+            "Your last session didn't finish opening, so it wasn't restored this "
+            "time. It is still saved on this computer, and saving is paused so it "
+            "isn't overwritten. Reload to try again, or delete it with "
+            "`scanpath-studio cache --clear`.",
+            icon=ICONS["warning"],
+            duration="long",
+        )
+
+
+def _held_by_the_wizard(active_view: str) -> str:
+    """The view this run draws: the nav's, or the 🗂️ Data page while the
+    add-dataset wizard is open.
+
+    Navigating away mid-wizard would land the user on the *half-built*
+    dataset: `resolve_data_source` reports `UPLOAD_CHOICE` for the whole
+    run while the wizard is open, whatever the view, so `main` would return
+    early with "this dataset isn't set up yet" over a session that still
+    holds every finished dataset — which reads as data loss.
+
+    While the wizard is open the 🗂️ Data page is what renders, wherever the nav
+    says the user is — and the wizard asks whether to discard. It has to keep
+    rendering until the user answers, so the uploaders still hold their files.
+
+    Deliberately **no navigation of our own** — not a `switch_to_view`, not a
+    `main_nav` write. Both end in `st.switch_page`, which aborts the run where
+    it is called, and an aborted run renders no wizard: the fix would destroy
+    exactly what it exists to protect. So the nav highlight is simply allowed to
+    sit on the view the user picked while the page under it asks the question,
+    and *Discard* then needs no navigation at all — the router is already there.
+
+    Resolved before `render_top_menu`, and handed in as `active_view=`, so
+    everything drawn after it agrees on the view.
+    """
+    if not st.session_state.get("_show_upload_wizard"):
+        return active_view
+    if (
+        active_view != VIEW_DATA
+        and st.session_state.get(WIZARD_STAY_KEY) != active_view
+    ):
+        dialogs.arm(dialogs.LeaveSetup(active_view))
     else:
-        raw_gaze_filtered = pd.DataFrame()
+        dialogs.close(dialogs.LeaveSetup)
+    return VIEW_DATA
 
-    # Check for empty data after filtering. A single empty frame is fine
-    # (words-only / fixations-only / raw-gaze-only datasets); all empty means the
-    # filters removed everything.
-    empty_pool = (
-        words_filtered.empty and fixations_filtered.empty and raw_gaze_filtered.empty
-    )
-    if empty_pool:
-        if (
-            data_choice == AUTHOR_CHOICE
-            and active_view == _VIEW_CORPUS
-            and words_all.empty
-            and fixations_all.empty
-        ):
-            render_data_source_picker(host=view_notices)
-            view_notices.info(
-                "The drawing is empty. Choose another dataset or add fixations on the Scanpath page."
-            )
-        elif not _nothing_to_stand_in():
-            with view_notices:
-                _render_empty_after_filtering(
-                    words_all, fixations_all, trial_filters, filter_frames
-                )
-                _render_inclusion_report(
-                    words_all, fixations_all, raw_gaze_all, None, trial_filters
-                )
-        dataset_has_rows = any(
-            not frame.empty for frame in (words_all, fixations_all, raw_gaze_all)
+
+def _render_saved_notices(slot: DeltaGenerator) -> None:
+    """The success line of a ✅ Save changes, on the screen it returns to:
+    it closes the editor."""
+    saved = st.session_state.pop("_remap_applied", None)
+    join_notices = st.session_state.pop(STIMULUS_JOIN_NOTICE_KEY, None)
+    builtin_saved = st.session_state.pop(BUILTIN_MAPPING_SAVED_KEY, None)
+    if builtin_saved is not None:
+        slot.success(
+            f"**{md_literal(dataset_display_name(str(builtin_saved)))}** "
+            "updated. "
+            "Your changes are saved.",
+            icon=ICONS["success"],
         )
-        if not data_view or not dataset_has_rows:
-            if task_help_requested and dataset_has_rows:
-                before_filters, _, _ = build_combo_options(
-                    combo_source(fixations_all, words_all, raw_gaze_all)
-                )
-                tutorial_context["unfiltered"] = build_tutorial_context(
-                    words_all, fixations_all, before_filters
-                )
-            _finish_page(tutorial_context)
-            _render_datasets_table(words_all, fixations_all, raw_gaze_all)
-            _end_loading()
-            return
-
-    # Build trial combinations for selection UI — from fixations normally, then
-    # words (words-only datasets), then raw gaze (raw-gaze-only datasets), plus
-    # any trial only the raw gaze has (`trial_picker.combo_source`).
-    if empty_pool:
-        # A dataset can still be inspected and edited when the plot has no trials.
-        combos = pd.DataFrame(columns=["participant_id", "trial_id", "text_id"])
-    else:
-        combos, _, _ = build_combo_options(
-            combo_source(fixations_filtered, words_filtered, raw_gaze_filtered)
+    if saved:
+        slot.success(
+            f"**{md_literal(dataset_display_name(str(saved)))}** updated. "
+            "The mapping, "
+            "recording setup and any table you added are saved.",
+            icon=ICONS["success"],
         )
-    # The *one* place the metadata tables are joined onto anything.
-    # `combos` is one row per trial (tens to thousands), so this is a cheap
-    # projection rather than a broadcast across every fixation
-    # — and it is enough: trial sorting, the trial labels and everything else
-    # downstream discovers its columns from this frame, with no allowlist to
-    # extend per surface.
-    combos = metadata_mod.joined_trials(
-        combos,
-        {grain: metadata_mod.active(grain) for grain in metadata_mod.Grain},
-        metadata_keys,
-    )
+        # A save whose word boxes reached only some readings, or that left
+        # screens without fixations, says so here — its warning was raised
+        # in the run that saved, which reran before drawing anything.
+        for notice in join_notices or []:
+            slot.warning(notice, icon=ICONS["warning"])
 
-    # Land a shared/deep link on its exact `?trial_id=` (once) now that combos
-    # exist — see _apply_url_trial_selection. Runs before the rail/tab widgets
-    # render so the seeded selection is picked up as their initial value.
-    # A link the pool cannot answer — its reader filtered out, or a trial id
-    # several readers share with none named — is reported, and not retried.
-    if missed_link := _apply_url_trial_selection(combos):
-        notices.warning(missed_link, icon=ICONS["warning"])
-    # Same hop, from inside the app: a "go to this trial" button in a Corpus
-    # Analysis table parks its request in a callback (before combos exist) and
-    # it is applied here — see url_state.request_trial.
-    # A reading the pool cannot answer — its reader filtered out, say — is
-    # reported, never replaced by another reader's trial of the same name.
-    if missed := _apply_pending_trial_selection(combos):
-        notices.warning(missed, icon=ICONS["warning"])
 
-    # Restore settings from an uploaded settings file BEFORE the rail widgets
-    # render, so they pick up the saved values (see _apply_url_preset for the
-    # same preset-then-render mechanism). The uploader is 🔗 Share → Settings file's; its
-    # file persists across reruns.
-    _apply_uploaded_plot_config(combos, fixations_filtered, raw_gaze_filtered)
+def _loader_participant(data_choice: str) -> str | None:
+    """The participant (if any) the OneStop loader should fast-path to.
 
-    # Canvas and visualization controls (the Scanpath rail). For a dataset whose
-    # only gaze is samples, size the canvas from the gaze extent and turn the
-    # raw-gaze layer on — it's the only gaze layer there, so the plot would
-    # otherwise show no gaze at all. Decided once per dataset, on the
-    # unfiltered frames; a link that names the layer decides it instead.
-    raw_gaze_source_key = (data_choice, st.session_state.get("public_dataset_choice"))
-    seed_raw_gaze_default(
-        st.session_state,
-        raw_gaze_source_key,
-        samples_only=fixations_all.empty and not raw_gaze_all.empty,
-        link_names_layer=lambda: link_sets(_RAW_GAZE_LAYER_KEY),
-    )
-    # The monitor/font/background panel lives in the Scanpath rail, so it is
-    # *resolved* here (no widgets) and *rendered* later,
-    # inside the rail, via the `canvas_renderer` below. Resolving first is what
-    # keeps the Corpus view — which has no rail — on the same canvas + typography.
-    canvas_geometry_frame = (
-        fixations_filtered if not fixations_filtered.empty else raw_gaze_filtered
-    )
-    # The demo standing in for a missing corpus is drawn on the demo's screen:
-    # its text runs past the corpus' (PoTeC's 1680×1050 would cut it off).
-    canvas_choice = (
-        DEMO_CHOICE if st.session_state.get(PLACEHOLDER_SHOWN_KEY) else data_choice
-    )
-    (
-        canvas_width,
-        canvas_height,
-        base_font_size,
-        font_family,
-        line_spacing,
-        scale_text_to_boxes,
-    ) = seed_canvas_state(words_filtered, canvas_geometry_frame, canvas_choice)
+    1. A URL deep link (?participant=) → load just that pid's shard (embedded
+       review use case); captured once so the live selector can't change it.
+    2. Otherwise, if the full CSV bundle exists → load the whole corpus once
+       (participant=None) and let in-app participant switching just *filter*
+       it — so changing participant is instant instead of re-invoking the
+       loader on every change.
+    3. Shards-only setup with no full bundle → fall back to lazy per-pid
+       loading driven by the selector (the ~60 GB corpus can't be held whole).
+    """
+    state = st.session_state
+    if deeplink_pid := state.get("_deeplink_participant"):
+        return cast("str", deeplink_pid)
+    if data_choice == ONESTOP_CHOICE and not onestop_full_bundle_exists():
+        return cast("str | None", state.get("single_participant"))
+    return None
 
-    def canvas_renderer(
-        slot,
-        text_host=None,
+
+@dataclass(frozen=True, eq=False)
+class _ViewCanvas:
+    """The screen and text layout the views draw on, resolved without a
+    widget; `render` draws its controls into the Scanpath rail.
+
+    Resolving first is what keeps the Corpus view — which has no rail — on
+    the same canvas + typography.
+    """
+
+    words: pd.DataFrame
+    #: The frame the canvas is sized from: the fixations, or the samples of
+    #: a dataset whose only gaze is samples.
+    geometry_frame: pd.DataFrame
+    choice: str
+    width: int
+    height: int
+    base_font_size: int
+    font_family: str
+    line_spacing: float
+    scale_text_to_boxes: bool
+
+    @classmethod
+    def resolve(cls, data_choice: str, ds: _Dataset, pool: _Pool) -> _ViewCanvas:
+        # Canvas and visualization controls (the Scanpath rail). For a dataset whose
+        # only gaze is samples, size the canvas from the gaze extent and turn the
+        # raw-gaze layer on — it's the only gaze layer there, so the plot would
+        # otherwise show no gaze at all. Decided once per dataset, on the
+        # unfiltered frames; a link that names the layer decides it instead.
+        raw_gaze_source_key = (
+            data_choice,
+            st.session_state.get("public_dataset_choice"),
+        )
+        seed_raw_gaze_default(
+            st.session_state,
+            raw_gaze_source_key,
+            samples_only=ds.fixations_all.empty and not ds.raw_gaze_all.empty,
+            link_names_layer=lambda: link_sets(_RAW_GAZE_LAYER_KEY),
+        )
+        # The monitor/font/background panel lives in the Scanpath rail, so it is
+        # *resolved* here (no widgets) and *rendered* later, inside the rail,
+        # via `render`.
+        geometry_frame = pool.fixations if not pool.fixations.empty else pool.raw_gaze
+        # The demo standing in for a missing corpus is drawn on the demo's screen:
+        # its text runs past the corpus' (PoTeC's 1680×1050 would cut it off).
+        choice = (
+            DEMO_CHOICE if st.session_state.get(PLACEHOLDER_SHOWN_KEY) else data_choice
+        )
+        return cls(
+            pool.words,
+            geometry_frame,
+            choice,
+            *seed_canvas_state(pool.words, geometry_frame, choice),
+        )
+
+    def render(
+        self,
+        slot: DeltaGenerator,
+        text_host: DeltaGenerator | None = None,
         *,
         render_text: bool = True,
         text_disabled: bool = False,
@@ -10659,9 +10001,9 @@ def _run_app() -> None:
         titled *Text* themselves, since no *Text* row precedes them there.
         """
         render_canvas_controls(
-            words_filtered,
-            canvas_geometry_frame,
-            canvas_choice,
+            self.words,
+            self.geometry_frame,
+            self.choice,
             slot=slot,
             text_host=text_host,
             render_text=render_text,
@@ -10669,103 +10011,1246 @@ def _run_app() -> None:
             text_section=None if text_host is not None else "Text",
         )
 
-    # The visualization controls live in the Scanpath screen's right-hand rail
-    # (tabs.render_single_trial_tab renders them via
-    # controls.render_plot_controls with host=rail). The other views — and
-    # 🔗 Share → Settings file — need the resolved settings, so read them from
-    # session_state without rendering any widgets; the rail's widgets are the
-    # source of truth and write the same keys.
-    viz_settings = viz_settings_from_state(
-        fixations_filtered,
-        words=words_filtered,
-        raw_gaze=raw_gaze_filtered,
-    )
 
-    # Whole-dataset combos (the Export subtab's *All*, and what the pool lines
-    # count against), mirroring how `combos` is built from the filtered frames.
-    combos_all, _, _ = build_combo_options(
-        combo_source(fixations_all, words_all, raw_gaze_all)
-    )
+class _AppRun:
+    """One script run's state, filled in stage by stage (see `_run_app`).
 
-    tutorial_context = {"n_trials": len(combos)}
-    if task_help_requested:
-        tutorial_context = build_tutorial_context(
-            words_filtered, fixations_filtered, combos
+    The stages share what earlier ones resolved — the view, the page's slots,
+    the open dataset and its card — through these attributes, and the
+    helpers every early return calls (`_finish_page`, `_end_loading`,
+    `_render_datasets_table`) read them from here.
+    """
+
+    app_url: str
+    page_notices: DeltaGenerator
+    notices: DeltaGenerator
+    active_view: str
+    task_help_requested: bool
+    tutorial_context: dict[str, object]
+    task_help_slot: DeltaGenerator
+    view_area: DeltaGenerator
+    view_first_slot: DeltaGenerator
+    view_notices_slot: DeltaGenerator
+    view_switched: bool
+    data_view: bool
+    wizard_owns_page: bool
+    editing: bool
+    workspace_open: bool
+    slots: _DataPageSlots
+    editor_parts: dict[str, wizard_shell.WizardStep]
+    data_choice: str
+    dataset_owner: str
+    page: loading.Page
+    preproc_settings: dict[str, Any]
+    dataset_card: loading.Card | None
+    view_notices: DeltaGenerator
+    #: Whether the page's Column mapping section decides the open source's
+    #: mapping (a built-in source's, drawn while ✏️ Edit dataset is open).
+    mapping_editor_rendered: bool
+
+    def run(self) -> None:
+        self._restore()
+        self._draw_chrome()
+        self._reserve_view_area()
+        self._reserve_slots()
+        if not self._open_dataset():
+            return
+        loaded = self._load_tables()
+        if loaded is None:
+            return
+        dataset = self._prepare(loaded)
+        pool = self._filter(dataset)
+        if pool is None:
+            return
+        view = self._view_inputs(dataset, pool)
+        if self.data_view:
+            self._draw_data_page(dataset, pool, view)
+        elif self.active_view == _VIEW_CORPUS:
+            with self.view_area:
+                _render_corpus_view(view)
+        else:
+            with self.view_area:
+                _render_scanpath_view(view)
+
+        # A view that never reached a slow region (no trial selected, an
+        # empty view) still takes the skeleton down.
+        loading.release_page()
+
+        # Persist after all view/menu widgets have written their current values.
+        # The helper fingerprints the session and is a no-op on unchanged reruns.
+        save_local_state(st.session_state, self.app_url)
+        # …then draw *Saved work*, so it reports the write that just
+        # happened rather than the previous run's.
+        self._finish_page()
+
+    # --- 1. Page setup -------------------------------------------------------
+
+    def _restore(self) -> None:
+        """Page config, the URL presets and the recovery-cache restore, under
+        a card of its own until the session has restored; then the notices
+        they leave."""
+        configure_page()
+        dialogs.start_run()
+        from .publication_ui import apply_pending
+
+        apply_pending()
+        st.session_state[PLACEHOLDER_SHOWN_KEY] = False
+        # The missing-corpus note describes the run that wrote it. It is consumed
+        # later in that run, but a run that leaves before then — a mapping the demo
+        # stand-in can't satisfy, a stopped or abandoned run — would otherwise hand
+        # it to the next run, which would show it over another dataset and hide the
+        # dataset card's row counts.
+        st.session_state.pop(UNAVAILABLE_KEY, None)
+        # Start capturing log records into the in-app debug buffer before any data
+        # or plot work runs, so the debug panel sees this run's logs.
+        install_log_capture()
+        restore_sample_on_rerun()
+        announce_start_over()
+        # Apply deep-link presets BEFORE any widget renders — see _apply_url_preset
+        # for the full URL schema. External tools can deep-link into this app with
+        # `?source=...&participant=...&trial_id=...&...` to land on a specific trial
+        # with the reviewer's preferred viz settings.
+        private_link = bool(
+            st.query_params.get(PARAM_DATASET) and not st.query_params.get("source")
         )
-        if len(combos) != len(combos_all):
-            tutorial_context["unfiltered"] = build_tutorial_context(
-                words_all, fixations_all, combos_all
+        url_source = None if private_link else _apply_url_preset()
+        open_private_link = _PrivateLink()
+
+        # Desktop/localhost installs remember uploaded datasets, annotations,
+        # mappings and view settings across browser refreshes and process restarts.
+        # Public deployments never opt in implicitly (there is no user identity with
+        # which to isolate the cache). URL presets are applied first and therefore
+        # win over restored settings; an explicit ?source= also wins over the stored
+        # data-source choice.
+        self.app_url = str(st.context.url or "")
+        # Restoring large uploads reads their Parquet files before even the
+        # title is drawn, so it gets a card of its own at the very top of the page —
+        # only while there is something to restore: once the session has had its
+        # one attempt the call returns at once, and a card around it would cost
+        # every run a timer thread and a task for nothing. Its slot is held on every
+        # run either way (one element fewer here would shift the view).
+        restore_slot = st.empty()
+        restoring = (
+            contextlib.nullcontext()
+            if local_state_restored(st.session_state)
+            else loading.card(
+                restore_slot,
+                key="restore",
+                title="Restoring your datasets from this computer",
             )
-    if active_view != _VIEW_SCANPATH:
-        sample_requested = (
-            isinstance(dialogs.armed(), dialogs.TaskGuides)
-            or st.session_state.get("tour_mode") == "spotlight"
         )
-        _render_guides(
-            tutorial_context,
-            sample_requested
-            and data_choice == DEMO_CHOICE
-            and sample_replay_outside_scanpath(
-                words_filtered, fixations_filtered, combos
+        with restoring:
+            restored = restore_local_state(
+                st.session_state,
+                self.app_url,
+                protect_data_source=url_source is not None,
+                # A link opens on the view it was made for; only a bare visit
+                # resumes the view this machine was on last. The app never writes
+                # query parameters itself, so any here came with the link — except
+                # `?ui=`, which names the interface mode and no view.
+                protect_view=open_private_link
+                if private_link
+                else ui_mode.has_link_params(st.query_params),
+            )
+        if private_link:
+            open_private_link()  # Also handles a session without a recovery cache.
+        # Before any view renders, so a fresh Essentials session opens on the replay:
+        # `tabs` seeds `single_animate` later with a `setdefault`, which this wins.
+        ui_mode.seed_simple_start(
+            st.session_state,
+            st.query_params,
+            restored=session_was_restored(st.session_state),
+        )
+        # Streamlit matches a rerun's elements to the last run's by position,
+        # so a notice that shows on one run only (the unavailable-link warning below)
+        # must not move the page under it — it writes into this container, drawn on
+        # every run. The toasts need no slot: `st.toast` draws in Streamlit's event
+        # container, outside the page.
+        self.page_notices = st.container()
+        # First in the notices, and on every run: the browser side of the
+        # add-dataset wizard's guards (`wizard_watch`) must hear each run's state.
+        wizard_watch.render(self.page_notices)
+        _announce_restore(restored=restored)
+        # A cache that is there but did not all come back says so on every run
+        # until it is retried or removed — never silently, and never by replacing
+        # it (the held-back parts are kept by every save).
+        render_cache_recovery_notice(
+            self.page_notices, self.app_url, key="cache_recovery"
+        )
+        self._resolve_link(url_source, open_private_link.choice)
+
+    def _resolve_link(self, url_source: str | None, private_choice: str | None) -> None:
+        """Warn about a link this app can't open, and scope what it seeded."""
+        linked_choice = _linked_source_choice(
+            url_source, private_choice, self.page_notices
+        )
+        if notice := link_dataset_notice(st.session_state.get("data_source_choice")):
+            self.page_notices.warning(notice, icon=ICONS["warning"])
+        if notice := resolve_link_compare_source(
+            linked_choice or st.session_state.get("data_source_choice")
+        ):
+            self.page_notices.warning(notice, icon=ICONS["warning"])
+        # The canvas / font a link seeded belong to the source it names.
+        # Scope their protection from the source snap to that source — or drop it
+        # when the link named none this app can open, so the fallback source still
+        # snaps to its own monitor rather than wearing another corpus' canvas.
+        scope_link_setup(linked_choice)
+
+    # --- 2. Chrome -----------------------------------------------------------
+
+    def _draw_chrome(self) -> None:
+        """The top nav resolves the active view; then the menu bar, the title
+        and the tours and dialogs.
+
+        Chrome first, page heading second: Streamlit's native top nav, then the
+        settings menu bar, then the title.
+
+        AFTER `restore_local_state`, deliberately: `render_nav` resolves the
+        active view and writes `main_nav`, so running it earlier would pin the
+        view to the router's default before the recovery cache could restore
+        the one the user was last on. BEFORE any data loading, equally
+        deliberately: the loaders' directory inputs, download buttons and
+        column-mapping panels render into slots by `host=`, so those slots have
+        to exist first — reserve, then fill.
+        """
+        seed_debug_mode()  # an old ?debug=1 link pre-arms the Debug toggle
+        # Before the nav — `st.logo` writes into the same header strip
+        # `st.navigation` draws into, and has to be there when it renders.
+        render_app_logo()
+        render_build_marker()
+        # Active top-level view, resolved BEFORE `render_top_menu` so the wizard
+        # hold-override below can land before that call rather than after it.
+        self.active_view = _held_by_the_wizard(render_nav())
+        # A reconnect that landed on a new session lost the wizard's uploads.
+        wizard_watch.render_lost_notice(
+            self.page_notices, on_data_view=self.active_view == VIEW_DATA
+        )
+
+        self.notices = render_top_menu(active_view=self.active_view)
+        _render_cancelled_load_notice(self.notices)
+        _render_backup_reminder(self.notices, self.active_view)
+
+        self.tutorial_context = {"n_trials": 0}
+        self.task_help_requested = isinstance(
+            dialogs.armed(), dialogs.TaskGuides
+        ) or bool(st.session_state.get("tutorial_active"))
+
+        # Reserve a single position for invitations, guides and dialogs before the
+        # figure loads. Opening or closing one must not shift the entire view.
+        with st.container():
+            self.task_help_slot = st.container()
+            _show_page_dialog(self.app_url)
+
+    def _render_guides(
+        self, context: dict[str, object], *, selected_has_fixations: bool = False
+    ) -> None:
+        # Serve task help from this run's selection, including on a direct
+        # Help link, an unfinished import or an empty filter result.
+        context["wizard_open"] = self.wizard_owns_page
+        context["selected_has_fixations"] = selected_has_fixations
+        stash_tutorial_context(context)
+        with self.task_help_slot:
+            # Nothing to tour while no dataset is open: the offer waits.
+            maybe_show_welcome_tour(
+                self.active_view, offer=self.data_choice != NO_DATASET_CHOICE
+            )
+            render_spotlight_tour()
+            render_use_case_tutorial()
+            maybe_show_tutorial_library()
+
+    def _finish_page(self, guide_context: dict[str, object] | None = None) -> None:
+        """The run's last UI, once, on whichever path ``main`` leaves by.
+
+        🗂️ Data → *Saved work* reports what **this run** just
+        persisted, so it has to come after `save_local_state` — which most
+        early returns never reach. Each of them calls this instead, and the epilogue
+        calls it for the ordinary path, so exactly one runs per script run.
+        That is what keeps its widgets single.
+
+        Only the Saved work tab renders these controls.
+        """
+        if guide_context is not None:
+            self._render_guides(guide_context)
+        if conflict := st.session_state.get(SAVE_CONFLICT_KEY):
+            self.page_notices.warning(conflict, icon=ICONS["warning"])
+        if self.workspace_open and _tab_open(self.slots.storage_page):
+            _render_saved_here_section(self.app_url, self.slots.saved_here_slot)
+
+    # --- 3. Reserved slots ---------------------------------------------------
+
+    def _reserve_view_area(self) -> None:
+        """The area the Scanpath and Corpus views render into.
+
+        Its first child is the page slot: `loading.Page` fills it with a skeleton
+        of the view and the dataset card while a load is slow, and CSS hides the
+        rest of the area meanwhile — the previous page, or the new one being laid
+        out under it. A view switch shows that view's skeleton at once. The slot
+        is recreated empty on every run, so nothing it held can outlive the run.
+        """
+        self.view_area = st.container(key=loading.VIEW_AREA_KEY)
+        self.view_first_slot = self.view_area.empty()
+        # Reserved right after the page slot — creation order is screen
+        # order, so this is always the view area's second child — and given to the
+        # conditional notices below (`view_notices`) so the view's own blocks after
+        # them keep their place whether or not a notice draws this run.
+        self.view_notices_slot = self.view_area.container()
+        if self.active_view == VIEW_DATA:
+            # The Data page draws outside the area, so on that view it only
+            # ever holds what the previous view left there — until this run ends,
+            # the old page, above the new one. This marker hides it (styles.py) for
+            # the whole run; it is not the page card's, which the Data page outlives.
+            self.view_first_slot.markdown(
+                '<span class="sps-view-hidden" aria-hidden="true"></span>',
+                unsafe_allow_html=True,
+            )
+        self.view_switched = st.session_state.get("_last_rendered_view") not in (
+            None,
+            self.active_view,
+        )
+        st.session_state["_last_rendered_view"] = self.active_view
+
+    def _reserve_slots(self) -> None:
+        """The **Data** page ("Data Management"): one place for everything
+        about the dataset itself.
+
+        The page is built on EVERY run and merely hidden when another view is
+        active (`DATA_PAGE_OFFSCREEN_KEY` → `display: none` in styles.py). That is
+        not laziness: the slots below are filled by the loaders' directory input
+        and ⬇ Download button, both of which *drive* the load on
+        every rerun — and Streamlit drops the key of a widget that did not
+        render. Rendering-then-hiding keeps every loader's every-run semantics
+        without splitting each into a render/resolve pair. The one exception is
+        the built-in sources' column-mapping panels, sixty-odd selectboxes and a
+        sixth of every rerun's bytes: they are split that way
+        (`controls.column_mapping_from_state`) and drawn only while ✏️ Edit
+        dataset shows them.
+
+        The source controls feed the loader even off the Data page. Reserve
+        their editor slots on every run. The workspace navigation itself is
+        only mounted on the Data page, and the import wizard takes its place.
+        """
+        self.data_view = self.active_view == VIEW_DATA
+        setup_page = st.container(
+            key=DATA_PAGE_KEY if self.data_view else DATA_PAGE_OFFSCREEN_KEY
+        )
+        self.wizard_owns_page = bool(st.session_state.get("_show_upload_wizard"))
+        self.editing = (
+            bool(st.session_state.get(DATASET_EDITOR_OPEN_KEY))
+            and not self.wizard_owns_page
+        )
+        if not (self.data_view and self.editing):
+            # ✅ Save changes is carried out at the editor's foot; with the editor
+            # off screen, a request left by a late click is dropped, never kept
+            # for the next time it opens. What it read from a dataset's copy of
+            # its files goes too: it is read again when the editor is back.
+            st.session_state.pop(REMAP_SAVE_KEY, None)
+            forget_kept_reads()
+        self.workspace_open = self.data_view and not self.wizard_owns_page
+        workspace = (
+            _open_workspace(setup_page, editing=self.editing)
+            if self.workspace_open
+            else _Workspace(setup_page, setup_page, setup_page, None)
+        )
+        self.slots = _reserve_data_page(setup_page, workspace, editing=self.editing)
+        self.editor_parts = _numbered_editor_parts()
+
+    def _editor_part(self, host: DeltaGenerator, step_id: str) -> DeltaGenerator:
+        """One numbered editor part's headline; returns the body to fill.
+
+        The add screen's `wizard_shell.part`, verbatim — same chip, same rule
+        above it, same hover note — so the two screens read as one screen before
+        and after the dataset exists.
+        """
+        step = self.editor_parts[step_id]
+        return cast("DeltaGenerator", wizard_shell.part(host, step, note=step.caption))
+
+    # --- 4. The dataset pipeline ---------------------------------------------
+
+    def _open_dataset(self) -> bool:
+        """Resolve the open dataset and put its card up; ``False`` once the run
+        has ended because no dataset is open."""
+        # Data source selection. Only the *resolution* happens here (it must
+        # precede the load); the picker itself renders in the Scanpath and Corpus
+        # views.
+        self.data_choice = resolve_data_source()
+        self._activate_dataset_owner()
+        # This run's page — the slot the skeleton and the dataset card draw
+        # into while a load is slow: the view area's first child on Scanpath and
+        # Corpus Analysis; on the Data page, the slot above the table, or the one
+        # under the ✏️ Edit dataset header while the editor is open.
+        if not self.data_view:
+            page_slot = self.view_first_slot
+        elif self.editing:
+            page_slot = self.slots.editor_loading_slot
+        else:
+            page_slot = self.slots.data_page_slot
+        self.page = loading.page(
+            page_slot,
+            view="data"
+            if self.data_view
+            else "corpus"
+            if self.active_view == _VIEW_CORPUS
+            else "scanpath",
+            plot_height=loading.recorded_plot_height("single", 480),
+        )
+        add_dataset_slot = self.slots.add_dataset_slot
+        if (
+            self.data_view
+            and add_dataset_slot is not None
+            and self.data_choice != UPLOAD_CHOICE
+        ):
+            _draw_add_dataset_menu(add_dataset_slot)
+        sample_missing = _sample_data_missing(self.data_choice) and not self.data_view
+        if self.data_choice == NO_DATASET_CHOICE or sample_missing:
+            self._draw_without_dataset()
+            return False
+        forget_empty_view_defaults()
+        if self.data_view and self.editing:
+            self._draw_editor_name()
+        # The section is held back behind the experimental flag — heading, caption
+        # and controls all come from behind the same gate, so the page has no gap
+        # where a hidden stage would be.
+        if self.data_view and self.editing and preprocessing_enabled():
+            self._editor_part(self.slots.setup_preproc_slot, "edit_preproc")
+
+        self.preproc_settings = _activate_data_source(
+            self.data_choice, preproc_host=self.slots.setup_preproc_slot
+        )
+        # One card over the dataset pipeline, drawn in the page slot. Right after
+        # ✅ Add dataset it is shown at once.
+        self.dataset_card = _open_dataset_card(
+            self.page,
+            self.data_choice,
+            view=self.active_view,
+            view_switched=self.view_switched,
+            finalizing=bool(st.session_state.pop("_wizard_finalizing", False)),
+        )
+        # (The source-config group — description · options · data location ·
+        # column mapping — is the ✏️ Edit dataset screen reserved above. Monitor
+        # framing, fonts, text colour and plot background are figure settings, and
+        # render in the Scanpath rail beside the layers they restyle.)
+
+        # What the pipeline draws on its way to the view belongs *above* it —
+        # the ✏️ Author editor (the view's input), the data-quality warning and
+        # the missing-corpus panel (notes on it). The Scanpath and Corpus
+        # views render inside `view_area`, created before all of this, so on those
+        # views these go into it too (after the page slot, so they wait under a
+        # skeleton with the rest of the new page); the Data page draws them in
+        # place. `view_notices_slot` is its own container, held
+        # on every run, so the view's blocks below it keep their place whether or
+        # not a notice draws this run.
+        self.view_notices = (
+            self.slots.data_notices_slot if self.data_view else self.view_notices_slot
+        )
+        return True
+
+    def _activate_dataset_owner(self) -> None:
+        """Swap the open dataset's metadata tables and annotations in.
+
+        The metadata tables belong to a dataset. Swap the selected one's
+        onto the session keys every consumer reads (`metadata.active()` & co.),
+        filing the previous dataset's away. Keyed by the concrete canonical choice
+        the dataset table uses, not `data_choice` — every public corpus loads
+        through one category token, and they must not share a table. The add
+        wizard's dataset has no name yet, so it gets the pending slot.
+        So do the annotations, swapped by the same key.
+        """
+        import scanpath_studio.annotations as _annotations
+        from scanpath_studio import metadata as _metadata
+
+        self.dataset_owner = (
+            _metadata.PENDING_DATASET
+            if self.data_choice == UPLOAD_CHOICE
+            else str(st.session_state.get("data_source_choice") or self.data_choice)
+        )
+        # A cancelled edit's metadata tables go back first, to the dataset they
+        # were taken from, before the swap below files them away.
+        apply_editor_restore()
+        _metadata.activate_dataset(st.session_state, self.dataset_owner)
+        # Adoption of an old cache's unassigned entries waits for the load, which
+        # says what is really shown (`_file_annotations_under_shown_dataset`).
+        _annotations.activate_dataset(
+            st.session_state, annotations_owner(self.dataset_owner), adopt=False
+        )
+
+    def _draw_without_dataset(self) -> None:
+        """The view with no dataset in it; the run ends here. The sample data
+        not downloaded yet is the same page, with its download panel where
+        Open your recordings stands."""
+        slots = self.slots
+        _render_without_dataset(
+            None if self.data_view else self.view_area,
+            corpus=self.active_view == _VIEW_CORPUS,
+            current=slots.setup_body_slot
+            if self.workspace_open and _tab_open(slots.current_page)
+            else None,
+            library=slots.dataset_table_slot if self.workspace_open else None,
+            library_open=self.workspace_open and _tab_open(slots.library_page),
+        )
+        _open_dataset_card(
+            self.page,
+            self.data_choice,
+            view=self.active_view,
+            view_switched=False,
+            finalizing=False,
+        )
+        self.page.release()
+        # What changes while no dataset is open (a dataset removed, a page
+        # switched) is saved as on any run; the selection itself is not.
+        save_local_state(st.session_state, self.app_url)
+        self._finish_page(self.tutorial_context)
+
+    def _draw_editor_name(self) -> None:
+        """✏️ Edit dataset's header bar and its part 1, Name & description."""
+        editor_name_body = self._editor_part(
+            self.slots.editor_part_name_slot, "edit_name"
+        )
+        _render_dataset_editor_bar(self.slots.editor_head_slot, self.data_choice)
+        # The description is edited here, with the rest of the
+        # dataset, at the top of part 1 (the add screen asks for it beside the
+        # name). The public loader's own caption lands under it, in this slot.
+        editing_token = str(
+            st.session_state.get("data_source_choice") or self.data_choice
+        )
+        hold_editor_staging(editing_token)
+        render_name_field(editor_name_body, editing_token)
+        render_description_field(editor_name_body, editing_token)
+        if editing_token in (st.session_state.get("_datasets") or {}):
+            dataset_credit.credit_fields(
+                editor_name_body,
+                st.session_state,
+                _credit_prefix(editing_token),
+                (st.session_state.get(dataset_credit.STORE_KEY) or {}).get(
+                    editing_token
+                ),
+            )
+
+    def _end_loading(self, *, showing_dataset: bool = True) -> None:
+        """Take the dataset card and the page skeleton down on an early return.
+
+        Every early return (the wizard, a mapping that can't be satisfied, a
+        filter that empties the pool) has to, or the loading card stays above
+        the real content until the next click — on the very page the warning
+        has just sent the user to.
+
+        ``showing_dataset``: the run leaves the dataset on screen — a mapping
+        still to fix, a filter that emptied the pool — so it is where Cancel
+        goes back to; the add-dataset wizard's return shows none.
+        """
+        if self.dataset_card is not None:
+            self.dataset_card.close()
+        st.session_state.pop(DATASET_TASK_KEY, None)
+        self.page.release()
+        if showing_dataset:
+            _remember_open_dataset(self.data_choice)
+
+    def _render_datasets_table(
+        self,
+        words: pd.DataFrame | None,
+        fixations: pd.DataFrame | None,
+        raw_gaze: pd.DataFrame | None,
+        *,
+        scope_note: str | None = None,
+    ) -> None:
+        """Record dataset counts and render the library when selected.
+
+        Drawn on the early returns too, not only after a successful load: a
+        dataset whose mapping can't be satisfied — or a filter that empties the
+        pool — must still leave the table, which is the way to switch to
+        another dataset.
+        """
+        if not self.data_view or self.wizard_owns_page:
+            return
+        _render_saved_notices(self.slots.data_notices_slot)
+        # Rendered *inside* the slot rather than handed it: the table is a
+        # fragment, and a fragment rerun may only draw widgets into its own
+        # containers.
+        with self.slots.dataset_table_slot:
+            render_dataset_table(
+                # Public corpora load through the shared category token,
+                # while the table rows use concrete registry labels. Preserve
+                # that concrete canonical selection so the active row and its
+                # remembered counts are keyed to the row the user can revisit.
+                active=str(
+                    st.session_state.get("data_source_choice") or self.data_choice
+                ),
+                words=words,
+                fixations=fixations,
+                raw_gaze=raw_gaze,
+                scope_note=scope_note,
+                visible=_tab_open(self.slots.library_page),
+            )
+
+    def _load_tables(self) -> _LoadedTables | None:
+        """Load + map core data; ``None`` once the run has ended early.
+
+        The **Upload** source renders each table as an [upload box → mapping]
+        group on the 🗂️ Data page (words, fixations, raw gaze) and normalizes
+        inline; every other source auto-detects (or, for public datasets,
+        renders standalone mapping panels) via prepare_data. Keep the raw frames
+        around so we can show them if the mapping isn't ready.
+        """
+        deep_link_pid = _loader_participant(self.data_choice)
+        # Start each load with a clean column-mapping stash; each branch below
+        # records the schema it used for the Data page's mapping section.
+        _reset_active_mapping()
+        source = (
+            data_source.source_for(
+                self.data_choice, authoring=_authoring_editor_open(self.data_choice)
+            )
+            or data_source.Demo()
+        )
+        if isinstance(source, data_source.Upload):
+            loaded = self._load_upload(source)
+        elif isinstance(source, data_source.ManualSample):
+            # The example is shown like any stored dataset; ✏️ Edit opens its editor.
+            loaded = _drawn_tables(*source.load())
+        elif isinstance(source, data_source.Authored):
+            loaded = self._load_authored(source)
+        elif isinstance(source, data_source.Stored):
+            loaded = _load_stored(source)
+        else:
+            loaded = self._load_builtin(source, deep_link_pid)
+        if loaded is None:
+            return None
+        self.mapping_editor_rendered = loaded.mapping_editor_rendered
+        if not loaded.mapping_editor_rendered:
+            # Another kind of source is open: no built-in snapshot may be restored
+            # over the mapping keys it (or the add wizard) shares.
+            st.session_state.pop(BUILTIN_MAPPING_HELD_KEY, None)
+            st.session_state.pop(BUILTIN_MAPPING_RESTORE_KEY, None)
+        if loaded.problems:
+            self._stop_at_mapping_problems(loaded)
+            return None
+        return loaded
+
+    def _load_upload(self, source: data_source.Upload) -> _LoadedTables | None:
+        """The add-dataset wizard is the **Data page's add-a-dataset mode** —
+        adding a dataset *is* setup. It owns the page while active: there is
+        nothing for the other views to draw until it finishes, so the run
+        ends here (``None``). `enter_add_data_wizard` requests the Data view
+        when the ➕ button is clicked, so the user is already here."""
+        wizard_active = not st.session_state.get("setup_complete", False)
+        with self.slots.setup_wizard_slot:
+            setup = source.load(active=wizard_active)
+        if wizard_active:
+            _render_offpage_setup_notice(self.data_view)
+            self._finish_page(self.tutorial_context)
+            self._end_loading(showing_dataset=False)
+            return None
+        return _LoadedTables(
+            setup.words,
+            setup.fixations,
+            setup.raw_gaze,
+            setup.raw_words,
+            setup.raw_fixations,
+            setup.problems,
+        )
+
+    def _load_authored(self, source: data_source.Authored) -> _LoadedTables | None:
+        """A scanpath being drawn by hand: on the Scanpath view the authoring
+        canvas is the screen's visualization, and the run ends there."""
+        with self.view_notices:
+            words_df, fixations_df = source.load()
+        if self.active_view == _VIEW_SCANPATH:
+            # The authoring canvas is this screen's visualization.
+            self._finish_page(self.tutorial_context)
+            self._end_loading()
+            return None
+        return _drawn_tables(words_df, fixations_df)
+
+    def _load_builtin(
+        self,
+        source: data_source.Demo
+        | data_source.Example
+        | data_source.Synthetic
+        | data_source.Public
+        | data_source.ServerBundle,
+        participant: str | None,
+    ) -> _LoadedTables:
+        """A built-in source's tables (demo, example, synthetic, OneStop, public)."""
+        slots = self.slots
+        builtin = _load_builtin_source(
+            source,
+            _BuiltinLoad(
+                data_choice=self.data_choice,
+                dataset_owner=self.dataset_owner,
+                participant=participant,
+                description_slot=slots.description_slot,
+                data_location_slot=slots.data_location_slot,
+                mapping_body_slot=slots.mapping_body_slot,
+                dataset_card=self.dataset_card,
+                data_view=self.data_view,
+                editing=self.editing,
+            ),
+        )
+        return _LoadedTables(
+            builtin.words,
+            builtin.fixations,
+            None,
+            builtin.raw_words,
+            builtin.raw_fixations,
+            builtin.problems,
+            mapping_editor_rendered=builtin.mapping_editor_rendered,
+        )
+
+    def _stop_at_mapping_problems(self, loaded: _LoadedTables) -> None:
+        """A required column is still unmapped. Rather than halt the whole app
+        (which would hide the data the user needs to choose the mapping), show the
+        raw tables on the Data page, right under the still-editable Column
+        mapping section — and, from any other view, say where that page is."""
+        slots = self.slots
+        with slots.unmapped_slot:
+            _render_unmapped_view(
+                loaded.raw_words, loaded.raw_fixations, loaded.problems
+            )
+        # Give the reader a way into the editor from the current dataset.
+        if self.workspace_open and _tab_open(slots.current_page) and not self.editing:
+            with slots.setup_body_slot:
+                _render_dataset_load_failure(
+                    dataset_display_name(self.dataset_owner), loaded.problems
+                )
+        # The mapping panels on ✏️ Edit dataset are a draft until ✅ Save
+        # changes, and the dataset keeps the mapping that cannot load — so the
+        # editor needs its Save here too, or a field fixed there never applies.
+        if self.data_view and self.editing and loaded.mapping_editor_rendered:
+            _render_builtin_editor_footer(slots.editor_footer_slot)
+        _render_offpage_setup_notice(self.data_view)
+        self._finish_page(self.tutorial_context)
+        self._render_datasets_table(None, None, None)
+        self._end_loading()
+
+    def _prepare(self, loaded: _LoadedTables) -> _Dataset:
+        """The loaded tables with their stimulus images, raw gaze and
+        preprocessing, checked for trial identity; before any trial filter."""
+        # Local/desktop users can attach stimulus screenshots without adding an
+        # image_path column to their data, from the folder saved with the open
+        # dataset (the add screen's and ✏️ Edit dataset's *Stimulus
+        # images*), resolved before filtering and plotting so every view draws it.
+        # It stays out of public deployments and share links because it is
+        # machine-local filesystem information; the same resolver is available
+        # through the API and CLI for reproducible headless renders.
+        # The demo standing in for a missing corpus draws the demo's own folder,
+        # not the corpus' (the annotations follow the same rule).
+        words_df, fixations_df = loaded.words, loaded.fixations
+        images_owner = (
+            DEMO_CHOICE
+            if st.session_state.get(PLACEHOLDER_SHOWN_KEY)
+            else self.dataset_owner
+        )
+        images_unresolved = (words_df, fixations_df)
+        stimulus_images = StimulusImages(words_df, fixations_df)
+        if local_filesystem_enabled():
+            stimulus_images = with_dataset_stimulus_images(
+                images_owner, words_df, fixations_df
+            )
+            words_df, fixations_df = stimulus_images.words, stimulus_images.fixations
+        # Without a mapping problem, every source has loaded both tables.
+        assert words_df is not None and fixations_df is not None
+
+        # Optional raw gaze: the Upload source already mapped + normalized it above;
+        # every other source loads it here (bundled demo sample, OneStop uploader).
+        raw_gaze_df = loaded.raw_gaze
+        if raw_gaze_df is None:
+            raw_gaze_df = load_raw_gaze_data(
+                self.data_choice,
+                host=self.slots.data_location_slot,
+                notices=self.notices,
+            )
+        fixations_df = self._preprocess(words_df, fixations_df)
+
+        # If the selected corpus isn't on disk, say so here — in the main
+        # area, where the (demo) plot the user is actually looking at is — rather than
+        # leaving it to a line on the 🗂️ Data page they may never open.
+        with self.view_notices:
+            _render_dataset_unavailable()
+
+        metadata_keys = None
+        if (
+            self.data_view
+            or metadata_mod.active(metadata_mod.Grain.PARTICIPANT) is not None
+            or metadata_mod.active(metadata_mod.Grain.TEXT) is not None
+        ):
+            metadata_keys = metadata_readings(words_df, fixations_df, raw_gaze_df)
+            _refresh_participant_metadata(metadata_mod.participant_ids(metadata_keys))
+
+        # The dataset is loaded and normalized — one line saying *what*, and
+        # only when it changes. A rerun re-executes all of this, so an unconditional
+        # log here would print on every widget touch anywhere in the app.
+        log_state_change(
+            "dataset",
+            (str(self.data_choice), len(words_df), len(fixations_df)),
+            "Dataset ready",
+            source=self.data_choice,
+            words=len(words_df),
+            fixations=len(fixations_df),
+        )
+        self._check_trial_identity(words_df, fixations_df)
+        return _Dataset(
+            words_all=words_df,
+            fixations_all=fixations_df,
+            raw_gaze_all=raw_gaze_df,
+            metadata_keys=metadata_keys,
+            images_owner=images_owner,
+            images_unresolved=images_unresolved,
+            stimulus_images=stimulus_images,
+        )
+
+    def _preprocess(
+        self, words_df: pd.DataFrame, fixations_df: pd.DataFrame
+    ) -> pd.DataFrame:
+        """The fixations after the experimental preprocessing stage, when on."""
+        preproc_settings = self.preproc_settings
+        if not preproc_settings["enabled"]:
+            st.session_state["_preprocessing_report"] = pd.DataFrame()
+            st.session_state["_preprocessing_settings"] = dict(preproc_settings)
+            return fixations_df
+        fixations_df, preproc_report = preprocess_fixation_stage(
+            words_df, fixations_df, preproc_settings
+        )
+        st.session_state["_preprocessing_report"] = preproc_report
+        st.session_state["_preprocessing_settings"] = dict(preproc_settings)
+        suspicious = (
+            preproc_report[
+                preproc_report["suspicious_word_load"].fillna(False).astype(bool)
+            ]
+            if "suspicious_word_load" in preproc_report
+            else preproc_report.iloc[0:0]
+        )
+        if not suspicious.empty:
+            with self.view_notices:
+                st.warning(
+                    f"Data quality: {plural(len(suspicious), 'trial')} put at least 12 "
+                    "fixations on one word. Check stimulus alignment or line "
+                    "assignment."
+                )
+        return fixations_df
+
+    def _check_trial_identity(
+        self, words_all: pd.DataFrame, fixations_all: pd.DataFrame
+    ) -> None:
+        """Does one `trial_id` actually cover several readings?
+
+        A Trial ID mapping that under-specifies concatenates them, and the
+        figure renders as an ordinary scanpath with a lot of regressions —
+        nothing looks wrong. Run on the *unfiltered* frames: this is a property
+        of the mapping, not of the current filter. The full evidence is under
+        ✏️ Edit dataset → Trial identity; the verdict is raised once, below.
+        """
+        # Screen a sample by default; the Data page's "Check every trial"
+        # button sets this flag, which is what asks for the full census.
+        identity_sample = (
+            None
+            if st.session_state.get(TRIAL_IDENTITY_FULL_KEY)
+            else TRIAL_IDENTITY_SAMPLE
+        )
+        identity_report = _cached_trial_identity_report(
+            words_all,
+            fixations_all,
+            cache_key=(frame_fingerprint(words_all), frame_fingerprint(fixations_all)),
+            sample_trials=identity_sample,
+        )
+        st.session_state["_trial_identity_report"] = identity_report
+        identity_warning = trial_identity_warning(identity_report)
+        # An empty (or unjoinable) words frame beside healthy fixations is
+        # a legitimate *fixations-only* dataset only when no words table was loaded
+        # at all — otherwise it is a mapping that joins on nothing, and the figure
+        # just draws without text. A warning, not an error: the fixations are still
+        # worth drawing, but the silence has to go.
+        if (st.session_state.get("_active_column_mapping") or {}).get(
+            "words"
+        ) and _cached_words_join_nothing(
+            words_all,
+            fixations_all,
+            cache_key=(frame_fingerprint(words_all), frame_fingerprint(fixations_all)),
+        ):
+            self.notices.warning(WORDS_JOIN_NOTHING_WARNING)
+        # The verdict is raised **once, where the mapping was chosen** — right after
+        # ✅ Add dataset or ✅ Save changes — rather than as a page-wide banner
+        # standing above every view for as long as the dataset is loaded. Both flows
+        # arm a `dialogs.LoadedDialog`; the report they are asking about is the one
+        # just computed above, on the frames those buttons produced.
+        # A check whose dataset is no longer the open one says nothing: the frames
+        # and the verdict here are the open dataset's.
+        if isinstance(asked := dialogs.armed(), dialogs.LoadedDialog):
+            dialogs.close()
+            if asked.token == self.data_choice:
+                _show_loaded_dialog(asked, identity_warning, words_all, fixations_all)
+            # The wizard leaves the page scrolled to wherever its footer was —
+            # the bottom of the overview. Bring the list of datasets, the new one
+            # now Current in it, back to the top.
+            if asked == dialogs.DatasetAdded(self.data_choice) and self.data_view:
+                with self.slots.page_scroll_slot:
+                    embed_html_iframe(
+                        _scroll_to_section_script(DATA_OVERVIEW_KEY), height=0
+                    )
+
+    def _filter(self, ds: _Dataset) -> _Pool | None:
+        """Trial-level filtering / grouping; ``None`` once the run has ended
+        because the filters left nothing to show.
+
+        Narrow by participant, by condition (Hunting/Gathering, difficulty,
+        first/repeated reading, correctness), and by annotation state
+        (favorites / tags) before anything downstream sees the data. The
+        controls live in the views' filter panel
+        (`analysis_pool.render_pool_filters` → render_trial_filters); here we
+        just read the last selection from session_state so filtering stays
+        global across every view.
+        """
+        words_all, fixations_all, raw_gaze_all = (
+            ds.words_all,
+            ds.fixations_all,
+            ds.raw_gaze_all,
+        )
+        if self.dataset_card is not None and self.dataset_card.steps:
+            self.dataset_card.step(
+                len(self.dataset_card.steps) - 1
+            )  # Building the trial list
+        filter_frames = (
+            *pool_filter_frames(words_all, fixations_all, raw_gaze_all),
+            raw_gaze_all,
+        )
+        trial_filters = read_trial_filters(frames=filter_frames)
+        # Each narrowing below makes new frames every rerun while a filter
+        # is on. `assign_derived` names them by their inputs and settings, so the
+        # caches downstream are keyed without hashing the whole pool each time.
+        pool = (words_all, fixations_all)
+        selected = select_trials_cached(
+            words_all, fixations_all, trial_filters, slot="trial_filters"
+        )
+        words_df, fixations_df = selected.words, selected.fixations
+        assign_derived(
+            (words_df, fixations_df),
+            "filter_trials",
+            pool,
+            trial_filters.select_params(),
+        )
+        if selected.conflicts:
+            # A reading whose two tables disagree about a filtered field is
+            # left out of the pool, never decided for one table — and said so.
+            self.notices.warning(
+                trial_filter_conflict_note(
+                    selected.conflicts, active_all(st.session_state).label
+                ),
+                icon=ICONS["warning"],
+            )
+        # A trial-grain metadata narrowing is already `(participant_id, trial_id)`
+        # keys, so it applies through `filter_to_keys` rather than `filter_trials`
+        # — the table is never broadcast onto the frames, the metadata tables' rule
+        # at every grain. `None` means no constraint; an empty set legitimately
+        # narrows to nothing.
+        # The samples table is narrowed by participant like the other two —
+        # narrowing it only through them (the participant and trial lists the
+        # filtered words/fixations still hold, below) would do nothing on a
+        # raw-gaze-only dataset. The condition filters reach it only when it is the
+        # dataset's only table — they are offered from its own columns then
+        # (`tabs.render_single_trial_tab` → `_render_filters`); beside fixations
+        # they name *their* columns, and a raw-gaze column of the same name (a
+        # `text_id` that merely mirrors the trial id) means something else.
+        raw_gaze_df = narrowed_raw_gaze(
+            raw_gaze_all,
+            trial_filters,
+            by_condition=words_all.empty and fixations_all.empty,
+        )
+        words_df, fixations_df = filter_to_keys_cached(
+            words_df,
+            fixations_df,
+            trial_filters.readings,
+            slot="trial_metadata_filter",
+            digest=trial_filters.readings_digest,
+        )
+        words_df, fixations_df, raw_gaze_scoped = _annotation_scoped(
+            words_df, fixations_df, raw_gaze_df, trial_filters
+        )
+
+        # Apply filters (participant/trial/text selection). For a raw-gaze-only
+        # dataset (no words/fixations) derive the participant/trial options from the
+        # raw gaze so it isn't filtered away (filter_raw_gaze drops on empty lists).
+        filters = default_filters(
+            words_df, fixations_df if not fixations_df.empty else raw_gaze_scoped
+        )
+        words_filtered, fixations_filtered = filter_data(
+            words_df, fixations_df, filters
+        )
+        assign_derived(
+            (words_filtered, fixations_filtered),
+            "filter_data",
+            (words_df, fixations_df),
+            filters,
+        )
+        raw_gaze_filtered = self._raw_gaze_in_pool(
+            ds,
+            raw_gaze_scoped,
+            (words_filtered, fixations_filtered),
+            keep_unknown=selected.selection is None or selected.selection.keeps_unknown,
+        )
+
+        # Check for empty data after filtering. A single empty frame is fine
+        # (words-only / fixations-only / raw-gaze-only datasets); all empty means the
+        # filters removed everything.
+        empty_pool = (
+            words_filtered.empty
+            and fixations_filtered.empty
+            and raw_gaze_filtered.empty
+        )
+        if empty_pool and self._stop_at_empty_pool(ds, trial_filters, filter_frames):
+            return None
+        return _Pool(
+            words=words_filtered,
+            fixations=fixations_filtered,
+            raw_gaze=raw_gaze_filtered,
+            trial_filters=trial_filters,
+            empty=empty_pool,
+        )
+
+    def _raw_gaze_in_pool(
+        self,
+        ds: _Dataset,
+        raw_gaze_scoped: pd.DataFrame,
+        filtered: tuple[pd.DataFrame, pd.DataFrame],
+        *,
+        keep_unknown: bool,
+    ) -> pd.DataFrame:
+        """The samples of the trials in the pool — and of every trial only the
+        raw gaze has, which no filter on the other two tables can speak for
+        (keeping only the participants and trials those tables list would drop
+        a samples-only trial from any dataset with fixations)."""
+        if raw_gaze_scoped.empty:
+            return pd.DataFrame()
+        words_filtered, fixations_filtered = filtered
+        raw_gaze_filtered = raw_gaze_in_pool(
+            raw_gaze_scoped,
+            ds.words_all,
+            ds.fixations_all,
+            words_filtered,
+            fixations_filtered,
+            # A trial only the samples have has no value for a condition
+            # the other two tables decided, so a category leaves it out.
+            keep_unknown=keep_unknown,
+        )
+        if raw_gaze_filtered.empty:
+            # Informational, not an error: the loaded raw-gaze samples just
+            # don't cover any trial in the current filter (raw gaze typically
+            # exists for only a subset of trials). The overlay is optional.
+            self.notices.caption(
+                f"{ICONS['info']} The loaded raw gaze ({len(ds.raw_gaze_all):,} rows) doesn't "
+                "overlap the current trial filter, so the raw-gaze overlay is "
+                "unavailable."
+            )
+        return raw_gaze_filtered
+
+    def _stop_at_empty_pool(
+        self,
+        ds: _Dataset,
+        trial_filters: tf.TrialFilters,
+        filter_frames: tuple[Any, ...],
+    ) -> bool:
+        """Say why no reading is left; ``True`` once the run has ended there.
+
+        The Data page goes on with an empty pool while the dataset has rows:
+        a dataset can still be inspected and edited when the plot has no
+        trials.
+        """
+        words_all, fixations_all, raw_gaze_all = (
+            ds.words_all,
+            ds.fixations_all,
+            ds.raw_gaze_all,
+        )
+        if (
+            self.data_choice == AUTHOR_CHOICE
+            and self.active_view == _VIEW_CORPUS
+            and words_all.empty
+            and fixations_all.empty
+        ):
+            render_data_source_picker(host=self.view_notices)
+            self.view_notices.info(
+                "The drawing is empty. Choose another dataset or add fixations on the Scanpath page."
+            )
+        elif not _nothing_to_stand_in():
+            with self.view_notices:
+                _render_empty_after_filtering(
+                    words_all, fixations_all, trial_filters, filter_frames
+                )
+                _render_inclusion_report(
+                    words_all, fixations_all, raw_gaze_all, None, trial_filters
+                )
+        dataset_has_rows = any(
+            not frame.empty for frame in (words_all, fixations_all, raw_gaze_all)
+        )
+        if self.data_view and dataset_has_rows:
+            return False
+        if self.task_help_requested and dataset_has_rows:
+            before_filters, _, _ = build_combo_options(
+                combo_source(fixations_all, words_all, raw_gaze_all)
+            )
+            self.tutorial_context["unfiltered"] = build_tutorial_context(
+                words_all, fixations_all, before_filters
+            )
+        self._finish_page(self.tutorial_context)
+        self._render_datasets_table(words_all, fixations_all, raw_gaze_all)
+        self._end_loading()
+        return True
+
+    # --- 5. The active view --------------------------------------------------
+
+    def _trial_combos(self, ds: _Dataset, pool: _Pool) -> pd.DataFrame:
+        """One row per trial in the pool, with the metadata tables joined on;
+        a link's or a button's trial and a settings file applied to it."""
+        # Build trial combinations for selection UI — from fixations normally, then
+        # words (words-only datasets), then raw gaze (raw-gaze-only datasets), plus
+        # any trial only the raw gaze has (`trial_picker.combo_source`).
+        if pool.empty:
+            # A dataset can still be inspected and edited when the plot has no trials.
+            combos = pd.DataFrame(columns=["participant_id", "trial_id", "text_id"])
+        else:
+            combos, _, _ = build_combo_options(
+                combo_source(pool.fixations, pool.words, pool.raw_gaze)
+            )
+        # The *one* place the metadata tables are joined onto anything.
+        # `combos` is one row per trial (tens to thousands), so this is a cheap
+        # projection rather than a broadcast across every fixation
+        # — and it is enough: trial sorting, the trial labels and everything else
+        # downstream discovers its columns from this frame, with no allowlist to
+        # extend per surface.
+        combos = metadata_mod.joined_trials(
+            combos,
+            {grain: metadata_mod.active(grain) for grain in metadata_mod.Grain},
+            ds.metadata_keys,
+        )
+
+        # Land a shared/deep link on its exact `?trial_id=` (once) now that combos
+        # exist — see _apply_url_trial_selection. Runs before the rail/tab widgets
+        # render so the seeded selection is picked up as their initial value.
+        # A link the pool cannot answer — its reader filtered out, or a trial id
+        # several readers share with none named — is reported, and not retried.
+        if missed_link := _apply_url_trial_selection(combos):
+            self.notices.warning(missed_link, icon=ICONS["warning"])
+        # Same hop, from inside the app: a "go to this trial" button in a Corpus
+        # Analysis table parks its request in a callback (before combos exist) and
+        # it is applied here — see url_state.request_trial.
+        # A reading the pool cannot answer — its reader filtered out, say — is
+        # reported, never replaced by another reader's trial of the same name.
+        if missed := _apply_pending_trial_selection(combos):
+            self.notices.warning(missed, icon=ICONS["warning"])
+
+        # Restore settings from an uploaded settings file BEFORE the rail widgets
+        # render, so they pick up the saved values (see _apply_url_preset for the
+        # same preset-then-render mechanism). The uploader is 🔗 Share → Settings file's; its
+        # file persists across reruns.
+        _apply_uploaded_plot_config(combos, pool.fixations, pool.raw_gaze)
+        return combos
+
+    def _view_inputs(self, ds: _Dataset, pool: _Pool) -> _ViewInputs:
+        """What the views draw from, resolved without drawing a widget."""
+        combos = self._trial_combos(ds, pool)
+        canvas = _ViewCanvas.resolve(self.data_choice, ds, pool)
+
+        # The visualization controls live in the Scanpath screen's right-hand rail
+        # (tabs.render_single_trial_tab renders them via
+        # controls.render_plot_controls with host=rail). The other views — and
+        # 🔗 Share → Settings file — need the resolved settings, so read them from
+        # session_state without rendering any widgets; the rail's widgets are the
+        # source of truth and write the same keys.
+        viz_settings = viz_settings_from_state(
+            pool.fixations,
+            words=pool.words,
+            raw_gaze=pool.raw_gaze,
+        )
+
+        # Whole-dataset combos (the Export subtab's *All*, and what the pool lines
+        # count against), mirroring how `combos` is built from the filtered frames.
+        combos_all, _, _ = build_combo_options(
+            combo_source(ds.fixations_all, ds.words_all, ds.raw_gaze_all)
+        )
+        self._offer_guides(ds, pool, combos, combos_all)
+
+        # The load is done; the skeleton stays until the view has drawn its
+        # controls and its first slow region opens (see `loading.card`).
+        _finish_dataset_card(self.dataset_card, self.data_choice)
+
+        # Dispatch the active view (top nav). Only one view body renders per run
+        # — the nav persists the selection across reruns. render_single_trial_tab
+        # writes _share_selection, which 🔗 Share → Settings file reads for the trial it
+        # records.
+        # The three things a log reader wants to correlate a slow rerun with
+        # — which view, which trial, how narrow the pool is. One line each, only on
+        # change (see `log_state_change`).
+        log_state_change("view", self.active_view, "View", view=self.active_view)
+        log_state_change(
+            "filters",
+            (len(pool.words), len(pool.fixations), len(combos)),
+            "Filters applied",
+            trials=len(combos),
+            words=len(pool.words),
+            fixations=len(pool.fixations),
+        )
+        return _ViewInputs(
+            data_choice=self.data_choice,
+            words_all=ds.words_all,
+            fixations_all=ds.fixations_all,
+            raw_gaze_all=ds.raw_gaze_all,
+            words_filtered=pool.words,
+            fixations_filtered=pool.fixations,
+            raw_gaze_filtered=pool.raw_gaze,
+            combos=combos,
+            combos_all=combos_all,
+            trial_filters=pool.trial_filters,
+            viz_settings=viz_settings,
+            canvas_width=canvas.width,
+            canvas_height=canvas.height,
+            base_font_size=canvas.base_font_size,
+            font_family=canvas.font_family,
+            line_spacing=canvas.line_spacing,
+            scale_text_to_boxes=canvas.scale_text_to_boxes,
+            canvas_renderer=canvas.render,
+            mapping_editor_rendered=self.mapping_editor_rendered,
+            on_reading_selected=lambda has_fixations: self._render_guides(
+                self.tutorial_context, selected_has_fixations=has_fixations
             ),
         )
 
-    # The load is done; the skeleton stays until the view has drawn its
-    # controls and its first slow region opens (see `loading.card`).
-    _finish_dataset_card(dataset_card, data_choice)
+    def _offer_guides(
+        self,
+        ds: _Dataset,
+        pool: _Pool,
+        combos: pd.DataFrame,
+        combos_all: pd.DataFrame,
+    ) -> None:
+        """The task guides' context from this run's pool; off the Scanpath
+        view, the guides themselves (the Scanpath view draws them once a
+        reading is chosen)."""
+        self.tutorial_context = {"n_trials": len(combos)}
+        if self.task_help_requested:
+            self.tutorial_context = build_tutorial_context(
+                pool.words, pool.fixations, combos
+            )
+            if len(combos) != len(combos_all):
+                self.tutorial_context["unfiltered"] = build_tutorial_context(
+                    ds.words_all, ds.fixations_all, combos_all
+                )
+        if self.active_view != _VIEW_SCANPATH:
+            sample_requested = (
+                isinstance(dialogs.armed(), dialogs.TaskGuides)
+                or st.session_state.get("tour_mode") == "spotlight"
+            )
+            self._render_guides(
+                self.tutorial_context,
+                selected_has_fixations=sample_requested
+                and self.data_choice == DEMO_CHOICE
+                and sample_replay_outside_scanpath(pool.words, pool.fixations, combos),
+            )
 
-    # Dispatch the active view (top nav). Only one view body renders per run
-    # — the nav persists the selection across reruns. render_single_trial_tab
-    # writes _share_selection, which 🔗 Share → Settings file reads for the trial it
-    # records.
-    # The three things a log reader wants to correlate a slow rerun with
-    # — which view, which trial, how narrow the pool is. One line each, only on
-    # change (see `log_state_change`).
-    log_state_change("view", active_view, "View", view=active_view)
-    log_state_change(
-        "filters",
-        (len(words_filtered), len(fixations_filtered), len(combos)),
-        "Filters applied",
-        trials=len(combos),
-        words=len(words_filtered),
-        fixations=len(fixations_filtered),
-    )
-
-    view = _ViewInputs(
-        data_choice=data_choice,
-        # Typed as possibly missing where they are loaded, but already read
-        # as frames above, where `combos_all` is built from them.
-        words_all=cast("pd.DataFrame", words_all),
-        fixations_all=cast("pd.DataFrame", fixations_all),
-        raw_gaze_all=raw_gaze_all,
-        words_filtered=words_filtered,
-        fixations_filtered=fixations_filtered,
-        raw_gaze_filtered=raw_gaze_filtered,
-        combos=combos,
-        combos_all=combos_all,
-        trial_filters=trial_filters,
-        viz_settings=viz_settings,
-        canvas_width=canvas_width,
-        canvas_height=canvas_height,
-        base_font_size=base_font_size,
-        font_family=font_family,
-        line_spacing=line_spacing,
-        scale_text_to_boxes=scale_text_to_boxes,
-        canvas_renderer=canvas_renderer,
-        mapping_editor_rendered=mapping_editor_rendered,
-        on_reading_selected=lambda has_fixations: _render_guides(
-            tutorial_context, has_fixations
-        ),
-    )
-    if data_view:
+    def _draw_data_page(self, ds: _Dataset, pool: _Pool, view: _ViewInputs) -> None:
+        """The Data page's slots, filled: the library, ✏️ Edit dataset when
+        open, and the current dataset's panels."""
         loading.release_page()
         # Library rows describe entire datasets. The current dataset's
         # overview describes the recordings left by the trial filters.
         trials_filtered = has_active_trial_filters()
-        _render_datasets_table(
-            words_all,
-            fixations_all,
-            raw_gaze_all,
+        self._render_datasets_table(
+            ds.words_all,
+            ds.fixations_all,
+            ds.raw_gaze_all,
             scope_note=dataset_table_scope_note(
                 filtered=trials_filtered,
                 stand_in_for=(
@@ -10773,7 +11258,7 @@ def _run_app() -> None:
                         dataset_display_name(
                             str(
                                 st.session_state.get("data_source_choice")
-                                or data_choice
+                                or self.data_choice
                             )
                         )
                     )
@@ -10782,68 +11267,84 @@ def _run_app() -> None:
                 ),
             ),
         )
-        if editing:
-            _editor_part(editor_part_data_slot, "edit_data")
-            # Recording setup renders into its own numbered part rather than
-            # trailing the mapping form. Same renderer, same state, different host.
-            recording_body = _editor_part(setup_recording_slot, "edit_setup")
-            with mapping_body_slot:
-                _render_column_mapping_section(
-                    editor_rendered=mapping_editor_rendered,
-                    uploads_host=editor_uploads_slot,
-                    setup_host=recording_body,
-                    words=words_all,
-                    fixations=fixations_all,
-                )
-            if local_filesystem_enabled():
-                _render_editor_stimulus_images(
-                    _editor_part(setup_stimulus_slot, "edit_stimulus"),
-                    str(st.session_state.get("data_source_choice") or data_choice),
-                    images_unresolved,
-                    stimulus_images=stimulus_images,
-                    images_owner=images_owner,
-                )
-            with _editor_part(setup_identity_slot, "edit_identity"):
-                render_trial_identity_section()
-            with setup_metadata_slot:
-                _render_editor_metadata(metadata_keys)
-            # And the screen's one commit at its foot, in the slot
-            # reserved after every section it saves.
-            _render_editor_footers(
-                editor_footer_slot,
-                data_choice,
-                mapping_editor_rendered=mapping_editor_rendered,
-            )
-        if workspace_open and current_page.open and not editing:
-            with setup_body_slot:
+        if self.editing:
+            self._draw_editor_sections(ds)
+        if (
+            self.workspace_open
+            and _tab_open(self.slots.current_page)
+            and not self.editing
+        ):
+            with self.slots.setup_body_slot:
                 _render_current_dataset(
-                    _dataset_owner,
-                    words=words_filtered,
-                    fixations=fixations_filtered,
-                    raw_gaze=raw_gaze_filtered,
-                    words_all=words_all,
-                    fixations_all=fixations_all,
-                    raw_gaze_all=raw_gaze_all,
-                    combos=combos,
-                    combos_all=combos_all,
+                    self.dataset_owner,
+                    words=pool.words,
+                    fixations=pool.fixations,
+                    raw_gaze=pool.raw_gaze,
+                    words_all=ds.words_all,
+                    fixations_all=ds.fixations_all,
+                    raw_gaze_all=ds.raw_gaze_all,
+                    combos=view.combos,
+                    combos_all=view.combos_all,
                 )
-    elif active_view == _VIEW_CORPUS:
-        with view_area:
-            _render_corpus_view(view)
-    else:
-        with view_area:
-            _render_scanpath_view(view)
 
-    # A view that never reached a slow region (no trial selected, an
-    # empty view) still takes the skeleton down.
-    loading.release_page()
+    def _draw_editor_sections(self, ds: _Dataset) -> None:
+        """✏️ Edit dataset's parts after the first, and its footer."""
+        slots = self.slots
+        self._editor_part(slots.editor_part_data_slot, "edit_data")
+        # Recording setup renders into its own numbered part rather than
+        # trailing the mapping form. Same renderer, same state, different host.
+        recording_body = self._editor_part(slots.setup_recording_slot, "edit_setup")
+        with slots.mapping_body_slot:
+            _render_column_mapping_section(
+                editor_rendered=self.mapping_editor_rendered,
+                uploads_host=slots.editor_uploads_slot,
+                setup_host=recording_body,
+                words=ds.words_all,
+                fixations=ds.fixations_all,
+            )
+        if local_filesystem_enabled():
+            _render_editor_stimulus_images(
+                self._editor_part(slots.setup_stimulus_slot, "edit_stimulus"),
+                str(st.session_state.get("data_source_choice") or self.data_choice),
+                ds.images_unresolved,
+                stimulus_images=ds.stimulus_images,
+                images_owner=ds.images_owner,
+            )
+        with self._editor_part(slots.setup_identity_slot, "edit_identity"):
+            render_trial_identity_section()
+        with slots.setup_metadata_slot:
+            _render_editor_metadata(ds.metadata_keys)
+        # And the screen's one commit at its foot, in the slot
+        # reserved after every section it saves.
+        _render_editor_footers(
+            slots.editor_footer_slot,
+            self.data_choice,
+            mapping_editor_rendered=self.mapping_editor_rendered,
+        )
 
-    # Persist after all view/menu widgets have written their current values.
-    # The helper fingerprints the session and is a no-op on unchanged reruns.
-    save_local_state(st.session_state, app_url)
-    # …then draw *Saved work*, so it reports the write that just
-    # happened rather than the previous run's.
-    _finish_page()
+
+def _run_app() -> None:
+    """One script run, top to bottom (``main`` wraps it in a loading scope).
+
+    1. Page setup: config and CSS, the URL presets, and the recovery-cache
+       restore — under a card of its own until the session has restored.
+    2. Chrome: the top nav resolves the active view; then the menu bar, the
+       title and the tours and dialogs.
+    3. Reserved slots, in screen order: the view area the Scanpath and Corpus
+       views render into, then the 🗂️ Data page's overview and editor slots.
+    4. The dataset pipeline, under the dataset card: load → normalize →
+       filter → the trial list. It returns early, through ``_end_loading``, for
+       an open add-dataset wizard, a mapping that can't be satisfied, or a
+       filter that empties the pool.
+    5. The active view: 🗺️ Scanpath or 📊 Corpus Analysis inside the view
+       area, or the Data page's slots filled.
+    6. The epilogue: the recovery-cache save, then the Data page's *Saved on
+       this computer* section.
+
+    Each stage is a method of `_AppRun`, which carries what the earlier ones
+    resolved.
+    """
+    _AppRun().run()
 
 
 if __name__ == "__main__":

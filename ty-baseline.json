@@ -411,36 +411,6 @@
         "startColumn": 36,
         "endColumn": 57,
         "lineCount": 1
-      },
-      {
-        "rule": "missing-attribute",
-        "startColumn": 30,
-        "endColumn": 47,
-        "lineCount": 1
-      },
-      {
-        "rule": "missing-attribute",
-        "startColumn": 24,
-        "endColumn": 41,
-        "lineCount": 1
-      },
-      {
-        "rule": "unsound-assignment",
-        "startColumn": 22,
-        "endColumn": 40,
-        "lineCount": 1
-      },
-      {
-        "rule": "missing-attribute",
-        "startColumn": 30,
-        "endColumn": 47,
-        "lineCount": 1
-      },
-      {
-        "rule": "missing-attribute",
-        "startColumn": 30,
-        "endColumn": 47,
-        "lineCount": 1
       }
     ],
     "scanpath_studio/authoring.py": [

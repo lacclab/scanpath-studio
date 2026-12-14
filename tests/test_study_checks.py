@@ -101,9 +101,9 @@ def test_containment_tiles_and_short_only_flags(monkeypatch):
     original = measures.word_box_contains
     cells = []
 
-    def measure_tiles(x, y, x0, y0, x1, y1):
-        cells.append(x.size * x0.size)
-        return original(x, y, x0, y0, x1, y1)
+    def measure_tiles(x, y, bounds):
+        cells.append(x.size * bounds[0].size)
+        return original(x, y, bounds)
 
     monkeypatch.setattr(measures, "word_box_contains", measure_tiles)
     masks = plots._fixation_flag_masks(fix, boxes, {"short": {"mode": "Hide"}})

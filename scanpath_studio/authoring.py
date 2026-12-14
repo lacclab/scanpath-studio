@@ -270,7 +270,7 @@ def example_reading_draft(
     fixations = passage(read_table("fixations")).sort_values("timestamp_ms")
     xs = fixations["x"].to_numpy(float)
     ys = fixations["y"].to_numpy(float)
-    inside = word_box_contains(xs[:, None], ys[:, None], x0, y0, x1, y1)
+    inside = word_box_contains(xs[:, None], ys[:, None], (x0, y0, x1, y1))
     events = []
     durations = fixations["duration_ms"].to_numpy(int)
     for order, (x, y, duration, hits) in enumerate(

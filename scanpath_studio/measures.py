@@ -55,15 +55,13 @@ def assign_word_ids_single(
 
     Returns a float array aligned to ``fix_chunk`` rows (NaN = out of text).
     """
-    wx0, wy0, wx1, wy1 = word_box_bounds(word_chunk)
+    bounds = word_box_bounds(word_chunk)
     wids = word_chunk["word_id"].to_numpy()
 
     fx = pd.to_numeric(fix_chunk["x"], errors="coerce").to_numpy(dtype=float)
     fy = pd.to_numeric(fix_chunk["y"], errors="coerce").to_numpy(dtype=float)
 
-    in_box = word_box_contains(
-        fx[:, None], fy[:, None], wx0[None, :], wy0[None, :], wx1[None, :], wy1[None, :]
-    )
+    in_box = word_box_contains(fx[:, None], fy[:, None], bounds)
     word_idx = np.where(in_box.any(axis=1), in_box.argmax(axis=1), -1)
     return np.where(word_idx >= 0, wids[np.clip(word_idx, 0, None)], np.nan)
 
@@ -195,10 +193,7 @@ def word_box_bounds(
 def word_box_contains(
     px: np.ndarray,
     py: np.ndarray,
-    x0: np.ndarray,
-    y0: np.ndarray,
-    x1: np.ndarray,
-    y1: np.ndarray,
+    bounds: tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray],
 ) -> np.ndarray:
     """Is each point inside each box? **The** containment rule, broadcasting.
 
@@ -209,6 +204,7 @@ def word_box_contains(
     Assignment, the out-of-text flag and the word heatmap all test with this,
     so a fixation is counted towards exactly one word.
     """
+    x0, y0, x1, y1 = bounds
     return (px >= x0) & (px < x1) & (py >= y0) & (py < y1)
 
 
@@ -651,10 +647,7 @@ def _in_any_box(fix_chunk: pd.DataFrame, word_chunk: pd.DataFrame) -> np.ndarray
             result[points] |= word_box_contains(
                 fx[points, None],
                 fy[points, None],
-                x0[boxes],
-                y0[boxes],
-                x1[boxes],
-                y1[boxes],
+                (x0[boxes], y0[boxes], x1[boxes], y1[boxes]),
             ).any(axis=1)
     return result
 

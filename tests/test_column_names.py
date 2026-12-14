@@ -748,7 +748,7 @@ def test_active_all_reads_every_table_of_the_session():
 
 
 def test_a_chip_names_a_role_by_its_role_and_its_source_in_the_tooltip():
-    from scanpath_studio import controls
+    from scanpath_studio import trial_filters_ui
 
     names = ColumnNames(
         {
@@ -756,16 +756,19 @@ def test_a_chip_names_a_role_by_its_role_and_its_source_in_the_tooltip():
             "cond": SourceName(("CONDITION",)),
         }
     )
-    assert controls.chip_field_label("participant_id", names) == "Participant"
-    assert controls.field_help("participant_id", names) == (
+    assert trial_filters_ui.chip_field_label("participant_id", names) == "Participant"
+    assert trial_filters_ui.field_help("participant_id", names) == (
         "From RECORDING_SESSION_LABEL."
     )
     # The dataset's own extra column keeps its own name.
-    assert controls.chip_field_label("cond", names) == "CONDITION"
-    assert controls.field_help("cond", names) == ""
+    assert trial_filters_ui.chip_field_label("cond", names) == "CONDITION"
+    assert trial_filters_ui.field_help("cond", names) == ""
     # A summary statistic is the app's and keeps its name.
-    stat = next(iter(controls.SUMMARY_CHIP_FIELDS))
-    assert controls.chip_field_label(stat, names) == controls.SUMMARY_CHIP_FIELDS[stat]
+    stat = next(iter(trial_filters_ui.SUMMARY_CHIP_FIELDS))
+    assert (
+        trial_filters_ui.chip_field_label(stat, names)
+        == trial_filters_ui.SUMMARY_CHIP_FIELDS[stat]
+    )
 
 
 def test_the_trial_sort_lists_the_datasets_columns_before_the_computed_stats():

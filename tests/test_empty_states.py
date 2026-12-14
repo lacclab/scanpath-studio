@@ -138,7 +138,7 @@ class TestClearOneTrialFilter:
     def test_drops_only_the_named_key(self):
         import streamlit as st
 
-        from scanpath_studio.controls import clear_trial_filter
+        from scanpath_studio.trial_filters_ui import clear_trial_filter
 
         st.session_state["filter_participants"] = ["p1"]
         st.session_state["filter_difficulty_level"] = ["Adv"]
@@ -152,7 +152,7 @@ class TestClearOneTrialFilter:
         assert "_trial_filters" not in st.session_state
 
     def test_an_absent_key_is_not_an_error(self):
-        from scanpath_studio.controls import clear_trial_filter
+        from scanpath_studio.trial_filters_ui import clear_trial_filter
 
         clear_trial_filter("filter_never_set")  # must not raise
 
@@ -164,7 +164,7 @@ class TestClearOneTrialFilter:
         the pool on the same run rather than one run late."""
         import streamlit as st
 
-        from scanpath_studio.controls import clear_trial_filter
+        from scanpath_studio.trial_filters_ui import clear_trial_filter
 
         for key in list(st.session_state):
             del st.session_state[key]
@@ -187,7 +187,7 @@ class TestClearOneTrialFilter:
         again from the widgets; without them it reads them as no filter."""
         import streamlit as st
 
-        from scanpath_studio.controls import read_trial_filters
+        from scanpath_studio.trial_filters_ui import read_trial_filters
 
         for key in list(st.session_state):
             del st.session_state[key]
@@ -207,7 +207,7 @@ class TestFilterResetKeys:
     def test_the_text_filter_carries_its_widget_key_not_its_column(self):
         import streamlit as st
 
-        from scanpath_studio.controls import _compute_trial_filters
+        from scanpath_studio.trial_filters_ui import _compute_trial_filters
 
         st.session_state.clear()
         fixations = pd.DataFrame(
@@ -265,7 +265,7 @@ class TestClearTrialFilters:
     def test_drops_every_filter_key_and_the_derived_results(self):
         import streamlit as st
 
-        from scanpath_studio.controls import clear_trial_filters
+        from scanpath_studio.trial_filters_ui import clear_trial_filters
 
         st.session_state["filter_participants"] = ["p1"]
         st.session_state["filter_difficulty_level"] = ["Adv"]

@@ -1389,7 +1389,7 @@ class TestTablesBelongToADataset:
         a field only B's dataset has survives a run without B's popover."""
         import streamlit as st
 
-        from scanpath_studio.controls import metadata_fields
+        from scanpath_studio.trial_filters_ui import metadata_fields
 
         session = {}
         md.activate_dataset(session, "B")

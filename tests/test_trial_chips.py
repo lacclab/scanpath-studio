@@ -18,7 +18,7 @@ AppTest = streamlit_testing.AppTest
 
 
 def test_two_summary_fields_are_chips_by_default():
-    from scanpath_studio.controls import (
+    from scanpath_studio.trial_filters_ui import (
         _CHIP_DEFAULT_SUMMARY,
         SUMMARY_CHIP_FIELDS,
         _default_chip_fields,
@@ -49,7 +49,7 @@ def test_trial_duration_is_onset_to_offset_and_named_apart_from_fixation_time():
     import pandas as pd
 
     from scanpath_studio import tabs
-    from scanpath_studio.controls import SUMMARY_CHIP_FIELDS
+    from scanpath_studio.trial_filters_ui import SUMMARY_CHIP_FIELDS
 
     fixations = pd.DataFrame(
         {"timestamp_ms": [1000.0, 1300.0, 2000.0], "duration_ms": [200.0, 250.0, 300.0]}
@@ -96,7 +96,7 @@ def test_numbered_fixations_have_no_trial_duration():
     import pandas as pd
 
     from scanpath_studio import tabs
-    from scanpath_studio.controls import SUMMARY_CHIP_FIELDS
+    from scanpath_studio.trial_filters_ui import SUMMARY_CHIP_FIELDS
 
     fixations = _unclocked_fixations()
     rows = {
@@ -182,7 +182,10 @@ def test_every_summary_field_is_still_pickable():
     """Dropping two from the default must not drop them from the picker."""
     import pandas as pd
 
-    from scanpath_studio.controls import SUMMARY_CHIP_FIELDS, _chip_field_options
+    from scanpath_studio.trial_filters_ui import (
+        SUMMARY_CHIP_FIELDS,
+        _chip_field_options,
+    )
 
     options = _chip_field_options(pd.DataFrame(), pd.DataFrame(), set())
     for key in SUMMARY_CHIP_FIELDS:
@@ -275,7 +278,7 @@ def test_the_chip_editor_offers_each_role_once():
     """No second "Trial (unique_trial_id)" beside "Trial"."""
     import pandas as pd
 
-    from scanpath_studio import controls
+    from scanpath_studio import trial_filters_ui
 
     fixations = pd.DataFrame(
         {
@@ -288,7 +291,7 @@ def test_the_chip_editor_offers_each_role_once():
         }
     )
     level = set(fixations.columns)
-    options = controls._chip_field_options(fixations, fixations, level)
+    options = trial_filters_ui._chip_field_options(fixations, fixations, level)
     assert options.count("trial_id") + options.count("unique_trial_id") == 1
     assert options.count("text_id") + options.count("unique_text_id") == 1
     assert "cond" in options

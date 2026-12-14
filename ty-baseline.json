@@ -629,12 +629,6 @@
         "startColumn": 30,
         "endColumn": 46,
         "lineCount": 1
-      },
-      {
-        "rule": "invalid-explicit-return",
-        "startColumn": 11,
-        "endColumn": 26,
-        "lineCount": 1
       }
     ],
     "scanpath_studio/corpus_navigation.py": [

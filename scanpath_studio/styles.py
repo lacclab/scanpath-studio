@@ -10,6 +10,7 @@ from scanpath_studio.constants import (
     SELECTOR_ROW_WRAP_REM,
     SELECTOR_SCREEN_FLOOR_REM,
     SELECTOR_SCREEN_PICKER_REM,
+    SELECTOR_SCREEN_PICKER_WRAPPED_REM,
     SELECTOR_STEPS_FLOOR_REM,
 )
 from scanpath_studio.figure_style import PALETTES, palette_tile_key
@@ -780,6 +781,15 @@ def get_app_css() -> str:
         .stApp { --sps-code-fg: #8fc7f5; }
     }
 
+    /* Streamlit draws a selected segment's label in the theme's primary blue
+       on a 10% tint of that blue: 4.2:1 on the light theme, under WCAG AA's
+       4.5:1. A darker shade of the same blue reads 5.1:1; the dark theme
+       keeps its own primary, and a disabled segment keeps Streamlit's faded
+       look. */
+    [data-variant="segmented_control"][data-selected="true"]:not([data-disabled]) p {
+        color: light-dark(#1a6aa0, #5aa9e6);
+    }
+
     /* The "Stopped loading X · Try again" notice (`app._render_cancelled_load_notice`):
        a light blue banner, since it reports what the user just did rather
        than something going wrong. Try again is a small bordered button; the
@@ -1463,6 +1473,13 @@ def get_app_css() -> str:
             [class*="_row_tail"][class*="_row_tail"] {
                 flex-wrap: wrap !important;
                 row-gap: 0.5rem;
+            }
+            /* Its own line leaves the screen picker room for its whole value
+               (`SELECTOR_SCREEN_PICKER_WRAPPED_REM`). Doubled class match, to
+               outrank the one-line width rule further down. */
+            [class*="_row_tail"][class*="_row_tail"]
+                > [data-testid="stLayoutWrapper"]:has([class*="screen_picker"]) {
+                flex-basis: __SELECTOR_SCREEN_PICKER_WRAPPED__ !important;
             }
         }
         :where([data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]
@@ -2914,6 +2931,10 @@ def get_app_css() -> str:
     css = (
         css.replace("__SELECTOR_SCREEN_FLOOR__", f"{SELECTOR_SCREEN_FLOOR_REM}rem")
         .replace("__SELECTOR_STEPS_FLOOR__", f"{SELECTOR_STEPS_FLOOR_REM}rem")
+        .replace(
+            "__SELECTOR_SCREEN_PICKER_WRAPPED__",
+            f"{SELECTOR_SCREEN_PICKER_WRAPPED_REM}rem",
+        )
         .replace("__SELECTOR_SCREEN_PICKER__", f"{SELECTOR_SCREEN_PICKER_REM}rem")
         .replace("__SELECTOR_ROW_WRAP__", f"{SELECTOR_ROW_WRAP_REM:g}rem")
     )

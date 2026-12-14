@@ -1024,7 +1024,7 @@ _BUILTIN_DATASET_ABOUT: dict[str, dict[str, Any]] = {
         ),
         reading_note="Each reading keeps every screen the reader saw, from the "
         "article's title to the answer feedback, each with the experiment's own "
-        "stimulus image. Raw gaze comes from the EyeLink recordings for every "
+        "stimulus image. Raw gaze comes from the original recordings for every "
         "screen. Gaps mark samples without a recorded position.",
     ),
     EXAMPLE_CHOICE: dict(

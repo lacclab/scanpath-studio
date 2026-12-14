@@ -105,7 +105,8 @@ ICONS: dict[str, str] = {
     "refresh": ":material/refresh:",
     "rename": ":material/drive_file_rename_outline:",
     "close": ":material/close:",
-    "open": ":material/open_in_new:",
+    # A jump to another view inside the app (an external link gets ↗).
+    "open": ":material/arrow_forward:",
     "mute": ":material/notifications_off:",
     # Data Management → Saved work, and the Debug drawer.
     "recovery": ":material/history:",

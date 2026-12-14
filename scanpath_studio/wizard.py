@@ -137,6 +137,7 @@ from .mapping_ui import (
     GRID_LABEL_W,
     RAW_GAZE_FIELD_SPECS,
     TOUCHED_FIELDS_KEY,
+    UNMAPPED_PLACEHOLDER,
     WORD_FIELD_SPECS,
     claim_mapping,
     column_mapping_ui,
@@ -262,12 +263,12 @@ _TABLES = {
         title="Words table",
         label=WORDS_TABLE_LABEL,
         upload_label=f"{WORDS_TABLE_LABEL} table(s)",
-        upload_help="One row per word box (EyeLink Interest Area Report). You can "
+        upload_help="One row per word box (an interest-area report). You can "
         "upload several files.",
         noun="word",
         multi=True,
         read_kind="words",
-        caption="One row per word with its box, e.g. EyeLink's Interest Area Report.",
+        caption="One row per word with its box, e.g. a tracker's interest-area report.",
         needs="Needs a Trial ID, a Word ID and each word's box.",
         field_specs=WORD_FIELD_SPECS,
         optional_fields=WORD_OPTIONAL_FIELDS,
@@ -278,12 +279,12 @@ _TABLES = {
         title="Fixations",
         label="Fixations",
         upload_label="Fixations table(s)",
-        upload_help="One row per fixation (EyeLink Fixation Report). You can "
+        upload_help="One row per fixation (a fixation report). You can "
         "upload several files.",
         noun="fixation",
         multi=True,
         read_kind="fixations",
-        caption="One row per fixation, e.g. EyeLink's Fixation Report.",
+        caption="One row per fixation, e.g. a tracker's fixation report.",
         needs="Needs a Trial ID, a Duration, and X and Y or a Word ID.",
         field_specs=FIX_FIELD_SPECS,
         optional_fields=FIX_OPTIONAL_FIELDS,
@@ -302,7 +303,7 @@ _TABLES = {
         noun="gaze point",
         multi=False,
         read_kind=None,
-        caption="One row per gaze sample, e.g. EyeLink's Sample Report.",
+        caption="One row per gaze sample, e.g. a tracker's sample report.",
         needs="Needs a Trial ID, X and Y.",
         field_specs=RAW_GAZE_FIELD_SPECS,
         optional_fields=[],
@@ -1321,6 +1322,8 @@ def _render_identity_field(
             key=key,
             help=help_text,
             label_visibility="collapsed",
+            # Empty, it reads like the single-column fields beside it.
+            placeholder=UNMAPPED_PLACEHOLDER,
             # An id is one column or a few, never every column.
             select_all=False,
             on_change=partial(mark_field_touched, key),
@@ -1369,8 +1372,8 @@ META_ROW_CAPTIONS = {
 
 
 def _row_note(block: DeltaGenerator, spec: _TableSpec) -> DeltaGenerator:
-    """A caption line across the top of an upload row's mapping side, in
-    EyeLink's terms, returned so later notes for the row — a mixed ZIP's, a
+    """A caption line across the top of an upload row's mapping side, naming
+    the export the row takes, returned so later notes for the row — a mixed ZIP's, a
     file the readers refuse — land under it.
 
     Until a file is in it also says what the table must map (``spec.needs``):
@@ -4550,7 +4553,7 @@ def _render_table_rows(
         block = host.container(key=f"wiz_map_block_{spec.prefix}")
         if kind is TableKind.RAW_GAZE:
             block.markdown(_BLOCK_GAP, unsafe_allow_html=True)
-        # Which export goes in this row, in EyeLink's own terms.
+        # Which export goes in this row.
         note = _row_note(block, spec)
         # Line 1: the identity line every table opens with (`MAP_LINES`).
         first_row = block.columns(MAP_ROW_W, gap="small", vertical_alignment="center")

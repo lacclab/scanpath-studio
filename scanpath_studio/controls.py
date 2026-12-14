@@ -1063,7 +1063,7 @@ def _fixation_filter_badge(prefix: str = "global") -> str:
 
 
 def _mark_active_plot_filters(
-    status: DeltaGenerator | None, windowed: bool, prefix: str = "global"
+    status: DeltaGenerator | None, *, windowed: bool, prefix: str = "global"
 ) -> None:
     """Either reading can mark the shared filter row after its window is resolved."""
     if status is not None and (
@@ -1881,6 +1881,51 @@ def retake_design_baseline() -> None:
     st.session_state[_QUICK_VIEW_DATASET] = None
 
 
+def _retake_baseline_on_dataset_switch() -> None:
+    """Retake the highlighted design's baseline when another dataset opened.
+
+    Another dataset re-seeds its own canvas size, highlight column and hover
+    fields. That is the design meeting new data, not a departure from it, so a
+    design that was in force stays highlighted: its baseline is retaken on the
+    new dataset (the seeds have run by now).
+    """
+    ss = st.session_state
+    dataset = (ss.get("data_source_choice"), ss.get("public_dataset_choice"))
+    if ss.get(_QUICK_VIEW_DATASET, dataset) != dataset and isinstance(
+        ss.get(_QUICK_VIEW_APPLIED_STATE), dict
+    ):
+        ss[_QUICK_VIEW_APPLIED_STATE] = _capture_quick_view_state()
+    ss[_QUICK_VIEW_DATASET] = dataset
+
+
+def _applied_design_highlight(selected: str) -> str:
+    """The highlight for the applied design ``selected``: itself, or 🛠️ Custom
+    once a plot setting drifted from its baseline (taken now when none is
+    recorded)."""
+    ss = st.session_state
+    applied = ss.get(_QUICK_VIEW_APPLIED_STATE)
+    if not isinstance(applied, dict):
+        ss[_QUICK_VIEW_APPLIED_STATE] = _capture_quick_view_state()
+        return selected
+    if _design_drifted(applied, _capture_quick_view_state()):
+        return _drift_to_custom(selected, applied)
+    return selected
+
+
+def _seed_quick_view_selection() -> str:
+    """Highlight the design the current settings match, or 🛠️ Custom, when no
+    valid selection is recorded; returns it."""
+    ss = st.session_state
+    current = _capture_quick_view_state()
+    selected = _initial_plot_design(current)
+    ss[_QUICK_VIEW_SELECTION_KEY] = selected
+    if selected == _CUSTOM_VIEW:
+        ss[_QUICK_VIEW_CUSTOM_STATE] = current
+    else:
+        ss[_QUICK_VIEW_APPLIED_STATE] = current
+    return selected
+
+
 def _active_quick_view() -> str:
     """Keep the design-preset highlight in step with manual plot-control edits.
 
@@ -1889,36 +1934,14 @@ def _active_quick_view() -> str:
     """
     ss = st.session_state
     selected = ss.get(_QUICK_VIEW_SELECTION_KEY)
-    # Another dataset re-seeds its own canvas size, highlight column
-    # and hover fields. That is the design meeting new data, not a departure
-    # from it, so a design that was in force stays highlighted: its baseline is
-    # retaken on the new dataset (the seeds have run by now).
-    dataset = (ss.get("data_source_choice"), ss.get("public_dataset_choice"))
-    if ss.get(_QUICK_VIEW_DATASET, dataset) != dataset and isinstance(
-        ss.get(_QUICK_VIEW_APPLIED_STATE), dict
-    ):
-        ss[_QUICK_VIEW_APPLIED_STATE] = _capture_quick_view_state()
-    ss[_QUICK_VIEW_DATASET] = dataset
+    _retake_baseline_on_dataset_switch()
     # A `design:<name>` selection is valid while that design still
     # exists, and from here on is treated exactly like a built-in — including
     # the drift check below, so editing any control drops the highlight.
     if selected_design_name() in design_presets():
-        applied = ss.get(_QUICK_VIEW_APPLIED_STATE)
-        if not isinstance(applied, dict):
-            ss[_QUICK_VIEW_APPLIED_STATE] = _capture_quick_view_state()
-            return str(selected)
-        if _design_drifted(applied, _capture_quick_view_state()):
-            return _drift_to_custom(str(selected), applied)
-        return str(selected)
+        return _applied_design_highlight(str(selected))
     if selected not in {*presets.VIEW_SETTINGS, _CUSTOM_VIEW}:
-        current = _capture_quick_view_state()
-        selected = _initial_plot_design(current)
-        ss[_QUICK_VIEW_SELECTION_KEY] = selected
-        if selected == _CUSTOM_VIEW:
-            ss[_QUICK_VIEW_CUSTOM_STATE] = current
-        else:
-            ss[_QUICK_VIEW_APPLIED_STATE] = current
-        return selected
+        return _seed_quick_view_selection()
 
     if selected == _CUSTOM_VIEW:
         returned = _returned_to_design()
@@ -1927,13 +1950,7 @@ def _active_quick_view() -> str:
         ss[_QUICK_VIEW_CUSTOM_STATE] = _capture_quick_view_state()
         return _CUSTOM_VIEW
 
-    applied = ss.get(_QUICK_VIEW_APPLIED_STATE)
-    if not isinstance(applied, dict):
-        ss[_QUICK_VIEW_APPLIED_STATE] = _capture_quick_view_state()
-        return str(selected)
-    if _design_drifted(applied, _capture_quick_view_state()):
-        return _drift_to_custom(str(selected), applied)
-    return str(selected)
+    return _applied_design_highlight(str(selected))
 
 
 #: The static presets, after the Animation tile.
@@ -2148,7 +2165,7 @@ def folded_sections() -> frozenset[str]:
     return frozenset(ss[_RAIL_FOLDED_KEY])
 
 
-def _set_rail_section(name: str, fold: bool) -> None:
+def _set_rail_section(name: str, *, fold: bool) -> None:
     folded = set(folded_sections())
     if fold:
         folded.add(name)
@@ -2220,7 +2237,8 @@ def rail_section(
         type="tertiary",
         help=f"{'Show' if folded else 'Hide'} {title}.",
         on_click=_set_rail_section,
-        args=(name, not folded),
+        args=(name,),
+        kwargs={"fold": not folded},
     )
     return section.container(key=f"rail_{name}_body")
 
@@ -2539,7 +2557,10 @@ def selected_hover_text(
 
 
 @st.cache_data(show_spinner=False, max_entries=32)
-def _axis_clock_available(_fixations: pd.DataFrame, cache_key: tuple[Any, ...]) -> bool:
+def _axis_clock_available(
+    _fixations: pd.DataFrame,
+    cache_key: tuple[Any, ...],  # noqa: ARG001 — the cache key
+) -> bool:
     return charts.has_clock(_fixations)
 
 
@@ -2758,55 +2779,70 @@ def heatmap_value_bounds(
     without a ``word_id``); the words-only fallback has no counts to give.
     """
     if counts:
-        if fixations is None or fixations.empty:
-            return None
-        keys = [k for k in _WORD_DWELL_KEYS if k in fixations.columns]
-        if "word_id" in keys and fixations["word_id"].notna().any():
-            per_word = (
-                fixations[fixations["word_id"].notna()]
-                .groupby(keys, dropna=False, sort=False)
-                .size()
-            )
-        else:
-            per_word = fixations.groupby(
-                [k for k in keys if k != "word_id"] or [np.zeros(len(fixations))],
-                dropna=False,
-                sort=False,
-            ).size()
-        return (1.0, float(per_word.max())) if len(per_word) else None
+        return _fixation_count_bounds(fixations)
     if (
         fixations is not None
         and not fixations.empty
         and "duration_ms" in fixations.columns
     ):
-        duration = pd.to_numeric(fixations["duration_ms"], errors="coerce")
-        duration = duration.where(np.isfinite(duration))
-        keys = [k for k in _WORD_DWELL_KEYS if k in fixations.columns]
-        if "word_id" in keys and fixations["word_id"].notna().any():
-            frame = fixations[keys].assign(_d=duration)
-            frame = frame[frame["word_id"].notna()]
-            dwell = frame.groupby(keys, dropna=False, sort=False)["_d"].sum()
-            values = dwell[(dwell > 0) & np.isfinite(dwell)]
-            if not values.empty:
-                return float(values.min()), float(values.max())
-        positive = duration[duration > 0]
-        if positive.empty:
-            return None
-        reading = [k for k in _WORD_DWELL_KEYS[:3] if k in fixations.columns]
-        if reading:
-            per_reading = positive.groupby(
-                [fixations.loc[positive.index, k] for k in reading], dropna=False
-            ).sum()
-            upper = float(per_reading.max())
-        else:
-            upper = float(positive.sum())
-        return float(positive.min()), upper
+        return _fixation_dwell_bounds(fixations)
     if words is not None and "total_fixation_duration_ms" in words.columns:
         values = pd.to_numeric(words["total_fixation_duration_ms"], errors="coerce")
         values = values[(values > 0) & np.isfinite(values)]
         if not values.empty:
             return float(values.min()), float(values.max())
     return None
+
+
+def _fixation_count_bounds(
+    fixations: pd.DataFrame | None,
+) -> tuple[float, float] | None:
+    """1 to the most fixations on one word (on one reading without a
+    ``word_id``); ``None`` without fixations."""
+    if fixations is None or fixations.empty:
+        return None
+    keys = [k for k in _WORD_DWELL_KEYS if k in fixations.columns]
+    if "word_id" in keys and fixations["word_id"].notna().any():
+        per_word = (
+            fixations[fixations["word_id"].notna()]
+            .groupby(keys, dropna=False, sort=False)
+            .size()
+        )
+    else:
+        per_word = fixations.groupby(
+            [k for k in keys if k != "word_id"] or [np.zeros(len(fixations))],
+            dropna=False,
+            sort=False,
+        ).size()
+    return (1.0, float(per_word.max())) if len(per_word) else None
+
+
+def _fixation_dwell_bounds(fixations: pd.DataFrame) -> tuple[float, float] | None:
+    """The span of per-word dwell in ms over fixations that carry durations;
+    when no word holds a positive dwell, the shortest fixation to a reading's
+    whole dwell. ``None`` when no duration is positive."""
+    duration = pd.to_numeric(fixations["duration_ms"], errors="coerce")
+    duration = duration.where(np.isfinite(duration))
+    keys = [k for k in _WORD_DWELL_KEYS if k in fixations.columns]
+    if "word_id" in keys and fixations["word_id"].notna().any():
+        frame = fixations[keys].assign(_d=duration)
+        frame = frame[frame["word_id"].notna()]
+        dwell = frame.groupby(keys, dropna=False, sort=False)["_d"].sum()
+        values = dwell[(dwell > 0) & np.isfinite(dwell)]
+        if not values.empty:
+            return float(values.min()), float(values.max())
+    positive = duration[duration > 0]
+    if positive.empty:
+        return None
+    reading = [k for k in _WORD_DWELL_KEYS[:3] if k in fixations.columns]
+    if reading:
+        per_reading = positive.groupby(
+            [fixations.loc[positive.index, k] for k in reading], dropna=False
+        ).sum()
+        upper = float(per_reading.max())
+    else:
+        upper = float(positive.sum())
+    return float(positive.min()), upper
 
 
 def _heatmap_bounds_for_rail(
@@ -2871,7 +2907,7 @@ def _heatmap_value_bounds_cached(
     _words: pd.DataFrame | None,
     *,
     counts: bool,
-    cache_key: tuple[Any, ...],
+    cache_key: tuple[Any, ...],  # noqa: ARG001 — the cache key
 ) -> tuple[float, float] | None:
     return heatmap_value_bounds(_fixations, _words, counts=counts)
 
@@ -3163,7 +3199,9 @@ def _trial_rows(
 
 @st.cache_data(show_spinner=False, max_entries=8)
 def _c_trial_rows(
-    _frame: pd.DataFrame, fingerprint: FrameKey, ids: tuple[Any, ...]
+    _frame: pd.DataFrame,
+    fingerprint: FrameKey,  # noqa: ARG001 — the cache key
+    ids: tuple[Any, ...],
 ) -> pd.DataFrame:
     mask = pd.Series(True, index=_frame.index)
     for column, value in ids:
@@ -3687,7 +3725,7 @@ def _render_colorbar_rows(bar: str, *, disabled: bool, reason: str | None) -> No
 
 
 def _render_marker_outline_row(
-    comparing: bool, *, identity_outline: bool = False
+    *, comparing: bool, identity_outline: bool = False
 ) -> None:
     """``Outline | width px | colour`` under 👁️ Fixations."""
     outline_help = (
@@ -4173,7 +4211,7 @@ def render_compare_filters(
                         ss.get(trial_state_key),
                     ),
                 )
-            _mark_active_plot_filters(status, windowed, prefix)
+            _mark_active_plot_filters(status, windowed=windowed, prefix=prefix)
             _render_fixation_cleaning(
                 prefix=prefix,
                 available=_available_fixation_rules(
@@ -5433,7 +5471,7 @@ def _record_plot_edit() -> PlotHistory:
     return history
 
 
-def _step_plot_history(redo: bool) -> None:
+def _step_plot_history(*, redo: bool) -> None:
     ss = st.session_state
     history = ss.get(_PLOT_HISTORY)
     if history is None or history.dataset != _plot_history_owner(ss):
@@ -5445,14 +5483,7 @@ def _step_plot_history(redo: bool) -> None:
     # stable after the first history click so reopening a panel stays open.
     ss["_plot_history_used"] = True
     keys, values, design = step
-    for key in tuple(keys):
-        if key.startswith("?"):
-            param = key[1:]
-            if key in values:
-                st.query_params[param] = values[key]
-            else:
-                st.query_params.pop(param, None)
-            keys.remove(key)
+    _restore_history_query_params(keys, values)
     for key in keys:
         if key in values:
             ss[key] = deepcopy(values[key])
@@ -5461,6 +5492,27 @@ def _step_plot_history(redo: bool) -> None:
     for window, user_set in presets.FIX_WINDOWS:
         if window in keys:
             ss[user_set] = window in values
+    _restore_history_design(design)
+    ss.pop(_QUICK_VIEW_APPLIED_STATE, None)
+
+
+def _restore_history_query_params(keys: set[Any], values: dict[str, Any]) -> None:
+    """Put the URL parameters a history step names (keys starting ``?``) back
+    as they were, and take them out of ``keys``."""
+    for key in tuple(keys):
+        if key.startswith("?"):
+            param = key[1:]
+            if key in values:
+                st.query_params[param] = values[key]
+            else:
+                st.query_params.pop(param, None)
+            keys.remove(key)
+
+
+def _restore_history_design(design: Design) -> None:
+    """Put the design highlight, its Custom slot and its drift source back as
+    a history step recorded them."""
+    ss = st.session_state
     for key, value in (
         (_QUICK_VIEW_SELECTION_KEY, design.selection),
         (_QUICK_VIEW_CUSTOM_STATE, design.custom),
@@ -5470,7 +5522,6 @@ def _step_plot_history(redo: bool) -> None:
             ss[key] = deepcopy(value)
         else:
             ss.pop(key, None)
-    ss.pop(_QUICK_VIEW_APPLIED_STATE, None)
 
 
 def render_viz_reset(host: DeltaGenerator) -> None:
@@ -5487,7 +5538,7 @@ def render_viz_reset(host: DeltaGenerator) -> None:
             disabled=not stack,
             width="stretch",
             on_click=_step_plot_history,
-            args=(action == "Redo",),
+            kwargs={"redo": action == "Redo"},
         )
     row.button(
         f"{ICONS['reset']} Reset",
@@ -6556,7 +6607,9 @@ def _draw_fixation_shape_rows(
         )
     else:
         fixed_outline = bool(st.session_state.get("global_hollow_fixations"))
-    _render_marker_outline_row(facts.mode.compares, identity_outline=fixed_outline)
+    _render_marker_outline_row(
+        comparing=facts.mode.compares, identity_outline=fixed_outline
+    )
     position_text = "Put each index number above its fixation, inside it, or below it."
     _dis, _tip = form.grey(not picks.show_order, position_text)
     edit_model(
@@ -6712,7 +6765,7 @@ def _draw_fixation_filters(
             reason="Show a layer that uses fixations to adjust the index range.",
         ):
             windowed = _render_fix_range_slider(facts.fix_range_fixations)
-        _mark_active_plot_filters(status, windowed)
+        _mark_active_plot_filters(status, windowed=windowed)
         _render_fixation_cleaning(
             disabled=not facts.has_fixations
             or not (
@@ -8033,6 +8086,119 @@ def _draw_axis_field_rows(
         )
 
 
+def _rail_facts(
+    *,
+    mode: Mode,
+    trial_fixations: pd.DataFrame,
+    fix_range_fixations: pd.DataFrame | None,
+    words: pd.DataFrame | None,
+    trial_samples: pd.DataFrame | None,
+    raw_gaze: pd.DataFrame | None,
+    compare_meta: dict[str, Any] | None,
+    secondary: dict[str, Any],
+    has_fixations: bool,
+    has_raw_gaze: bool,
+    has_stimulus_image: bool,
+    has_words: bool,
+    has_time: bool,
+    timed_gaze_available: bool | None,
+    on_screen: bool,
+    color_fields: list[str],
+    numeric_fields: list[str],
+    highlight_options: list[str],
+) -> _RailFacts:
+    """What the rail's sections read about the reading on screen and the figure
+    drawn for it. A replay with every layer off turns 👁️ Fixations back on."""
+    fields = (
+        st.session_state.get("global_x_field", "x"),
+        st.session_state.get("global_y_field", "y"),
+    )
+    chart_axes = not mode.animates and fields != ("x", "y")
+    primary_fix = (
+        fix_range_fixations if fix_range_fixations is not None else trial_fixations
+    )
+    b_fix = secondary.get("fixations")
+    b_words = secondary.get("words")
+    b_samples = secondary.get("raw_gaze")
+    primary_words = has_words
+    b_has_words = charts.has_word_boxes(b_words)
+    primary_markers = has_fixations and (
+        (not chart_axes and mode.animates)
+        or charts.drawable_fixations(fields, primary_fix)
+    )
+    secondary_markers = (
+        b_fix is not None
+        and not b_fix.empty
+        and (not chart_axes or charts.drawable_fixations(fields, b_fix))
+    )
+    has_fixations = has_fixations or (b_fix is not None and not b_fix.empty)
+    # A trial with no fixations (raw gaze only, or words only) has nothing for
+    # the fixation-built controls to act on — Fixations, Saccades, Filters &
+    # highlights and its index window — and the samples are never turned into
+    # fixations, so they grey with that reason, keeping their values for the
+    # next trial that has fixations.
+    where = "screen" if on_screen else "trial"
+    no_fixations_note = (
+        ""
+        if has_fixations
+        else f"{ICONS['warning']} This {where} has no fixations."
+        + (
+            f" Its gaze samples are under {ICONS['raw_gaze']} **Raw gaze**."
+            if has_raw_gaze
+            else ""
+        )
+    )
+    from .replay_frames import timed_samples
+
+    ss = st.session_state
+    if mode.animates and timed_gaze_available is None:
+        timed_gaze_available = any(
+            timed_samples(frame) is not None for frame in (trial_samples, b_samples)
+        )
+    timed_gaze = mode.animates and timed_gaze_available
+    gaze_on = timed_gaze and ss.get("global_show_raw_gaze")
+    if mode.animates and not (
+        ss.get("global_show_fixations", True)
+        or ss.get("global_show_saccades", True)
+        or gaze_on
+    ):
+        ss["global_show_fixations"] = True
+        ss[AUTO_REPLAY_FIXATIONS] = True
+    return _RailFacts(
+        mode=mode,
+        fields=fields,
+        chart_axes=chart_axes,
+        trial_fixations=trial_fixations,
+        fix_range_fixations=fix_range_fixations,
+        words=words,
+        trial_samples=trial_samples,
+        raw_gaze=raw_gaze,
+        compare_meta=compare_meta,
+        secondary=secondary,
+        b_fix=b_fix,
+        b_samples=b_samples,
+        has_fixations=has_fixations,
+        has_raw_gaze=has_raw_gaze,
+        has_stimulus_image=has_stimulus_image,
+        primary_words=primary_words,
+        b_has_words=b_has_words,
+        has_words=primary_words or b_has_words,
+        primary_markers=primary_markers,
+        secondary_markers=secondary_markers,
+        has_time=has_time,
+        timed_gaze=bool(timed_gaze),
+        gaze_on=bool(gaze_on),
+        # The Saccades menu offers recorded saccades only when the fixations carry them.
+        recorded_saccades=carries_recorded_saccades(trial_fixations)
+        or carries_recorded_saccades(b_fix),
+        no_fixations_note=no_fixations_note,
+        where=where,
+        color_fields=color_fields,
+        numeric_fields=numeric_fields,
+        highlight_options=highlight_options,
+    )
+
+
 def render_plot_controls(
     trial_fixations: pd.DataFrame,
     *,
@@ -8129,65 +8295,8 @@ def render_plot_controls(
         key="plot_editor_tabs",
         on_change="rerun" if st.session_state.get("_plot_finder_used") else "ignore",
     )
-    fields = (
-        st.session_state.get("global_x_field", "x"),
-        st.session_state.get("global_y_field", "y"),
-    )
-    chart_axes = not mode.animates and fields != ("x", "y")
-    primary_fix = (
-        fix_range_fixations if fix_range_fixations is not None else trial_fixations
-    )
-    b_fix = secondary.get("fixations")
-    b_words = secondary.get("words")
-    b_samples = secondary.get("raw_gaze")
-    primary_words = has_words
-    b_has_words = charts.has_word_boxes(b_words)
-    primary_markers = has_fixations and (
-        (not chart_axes and mode.animates)
-        or charts.drawable_fixations(fields, primary_fix)
-    )
-    secondary_markers = (
-        b_fix is not None
-        and not b_fix.empty
-        and (not chart_axes or charts.drawable_fixations(fields, b_fix))
-    )
-    has_fixations = has_fixations or (b_fix is not None and not b_fix.empty)
-    # A trial with no fixations (raw gaze only, or words only) has nothing for
-    # the fixation-built controls to act on — Fixations, Saccades, Filters &
-    # highlights and its index window — and the samples are never turned into
-    # fixations, so they grey with that reason, keeping their values for the
-    # next trial that has fixations.
-    where = "screen" if on_screen else "trial"
-    no_fixations_note = (
-        ""
-        if has_fixations
-        else f"{ICONS['warning']} This {where} has no fixations."
-        + (
-            f" Its gaze samples are under {ICONS['raw_gaze']} **Raw gaze**."
-            if has_raw_gaze
-            else ""
-        )
-    )
-    from .replay_frames import timed_samples
-
-    ss = st.session_state
-    if mode.animates and timed_gaze_available is None:
-        timed_gaze_available = any(
-            timed_samples(frame) is not None for frame in (trial_samples, b_samples)
-        )
-    timed_gaze = mode.animates and timed_gaze_available
-    gaze_on = timed_gaze and ss.get("global_show_raw_gaze")
-    if mode.animates and not (
-        ss.get("global_show_fixations", True)
-        or ss.get("global_show_saccades", True)
-        or gaze_on
-    ):
-        ss["global_show_fixations"] = True
-        ss[AUTO_REPLAY_FIXATIONS] = True
-    facts = _RailFacts(
+    facts = _rail_facts(
         mode=mode,
-        fields=fields,
-        chart_axes=chart_axes,
         trial_fixations=trial_fixations,
         fix_range_fixations=fix_range_fixations,
         words=words,
@@ -8195,28 +8304,18 @@ def render_plot_controls(
         raw_gaze=raw_gaze,
         compare_meta=compare_meta,
         secondary=secondary,
-        b_fix=b_fix,
-        b_samples=b_samples,
         has_fixations=has_fixations,
         has_raw_gaze=has_raw_gaze,
         has_stimulus_image=has_stimulus_image,
-        primary_words=primary_words,
-        b_has_words=b_has_words,
-        has_words=primary_words or b_has_words,
-        primary_markers=primary_markers,
-        secondary_markers=secondary_markers,
+        has_words=has_words,
         has_time=has_time,
-        timed_gaze=bool(timed_gaze),
-        gaze_on=bool(gaze_on),
-        # The Saccades menu offers recorded saccades only when the fixations carry them.
-        recorded_saccades=carries_recorded_saccades(trial_fixations)
-        or carries_recorded_saccades(b_fix),
-        no_fixations_note=no_fixations_note,
-        where=where,
+        timed_gaze_available=timed_gaze_available,
+        on_screen=on_screen,
         color_fields=color_fields,
         numeric_fields=numeric_fields,
         highlight_options=highlight_options,
     )
+    chart_axes = facts.chart_axes
     heat_gate = _heatmap_gate(facts)
     raw_gate = _raw_gaze_gate(facts)
     rows = _draw_layer_rows(layers, facts, heat_gate, raw_gate)

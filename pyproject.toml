@@ -294,18 +294,8 @@ ignore = [
 # the rules it still breaks. Delete a file's entry, or a rule from it, as soon
 # as the file passes without it; never add one: a new file meets the limits
 # from its first commit.
-"desktop/desktop_update.py" = ["C901", "PLR0911", "PLR0912", "PLR0915"]
-"scanpath_studio/aggregation.py" = ["C901", "PLR0912", "PLR0915"]
-"scanpath_studio/alignment.py" = ["ARG001", "C901", "PLR0912", "PLR0915"]
-"scanpath_studio/analysis_recipe.py" = ["C901", "PLR0911", "PLR0912", "PLR0915"]
-"scanpath_studio/app.py" = ["ARG001", "C901", "FBT001", "FBT002", "PLR0912", "PLR0915"]
-"scanpath_studio/controls.py" = ["ARG001", "C901", "FBT001", "PLR0911", "PLR0912", "PLR0915"]
-"scanpath_studio/data.py" = ["ARG001", "C901", "FBT001", "PLR0911", "PLR0912", "PLR0915"]
 "scanpath_studio/export.py" = ["C901", "FBT001", "PLR0912", "PLR0915", "PLR0917"]
-"scanpath_studio/eyelink.py" = ["ARG002", "C901", "FBT001", "PLR0912", "PLR0915"]
 "scanpath_studio/measures.py" = ["PLR0917"]
-"scanpath_studio/persistence.py" = ["C901", "PLR0912", "PLR0915"]
-"scanpath_studio/trial_picker.py" = ["C901", "PLR0912", "PLR0915"]
 
 # Debt: the findings ty reported in the code written before it checked this
 # strictly, one entry each, matched by file, rule and columns rather than line

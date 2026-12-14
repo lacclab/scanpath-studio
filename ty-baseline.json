@@ -209,18 +209,6 @@
         "lineCount": 1
       },
       {
-        "rule": "invalid-argument-type",
-        "startColumn": 45,
-        "endColumn": 56,
-        "lineCount": 1
-      },
-      {
-        "rule": "invalid-argument-type",
-        "startColumn": 43,
-        "endColumn": 53,
-        "lineCount": 1
-      },
-      {
         "rule": "unsound-return",
         "startColumn": 11,
         "endColumn": 17,
@@ -290,18 +278,6 @@
         "rule": "invalid-argument-type",
         "startColumn": 20,
         "endColumn": 25,
-        "lineCount": 1
-      },
-      {
-        "rule": "invalid-argument-type",
-        "startColumn": 30,
-        "endColumn": 38,
-        "lineCount": 1
-      },
-      {
-        "rule": "invalid-argument-type",
-        "startColumn": 60,
-        "endColumn": 68,
         "lineCount": 1
       },
       {
@@ -1029,12 +1005,6 @@
         "lineCount": 1
       },
       {
-        "rule": "invalid-argument-type",
-        "startColumn": 42,
-        "endColumn": 48,
-        "lineCount": 1
-      },
-      {
         "rule": "no-matching-overload",
         "startColumn": 8,
         "endColumn": 44,
@@ -1164,12 +1134,6 @@
         "rule": "unsound-return",
         "startColumn": 11,
         "endColumn": 74,
-        "lineCount": 1
-      },
-      {
-        "rule": "invalid-assignment",
-        "startColumn": 16,
-        "endColumn": 43,
         "lineCount": 1
       }
     ],
@@ -1836,48 +1800,6 @@
         "rule": "invalid-argument-type",
         "startColumn": 15,
         "endColumn": 23,
-        "lineCount": 1
-      },
-      {
-        "rule": "possibly-unresolved-reference",
-        "startColumn": 30,
-        "endColumn": 43,
-        "lineCount": 1
-      },
-      {
-        "rule": "possibly-unresolved-reference",
-        "startColumn": 28,
-        "endColumn": 38,
-        "lineCount": 1
-      },
-      {
-        "rule": "possibly-unresolved-reference",
-        "startColumn": 16,
-        "endColumn": 24,
-        "lineCount": 1
-      },
-      {
-        "rule": "possibly-unresolved-reference",
-        "startColumn": 21,
-        "endColumn": 32,
-        "lineCount": 1
-      },
-      {
-        "rule": "possibly-unresolved-reference",
-        "startColumn": 21,
-        "endColumn": 32,
-        "lineCount": 1
-      },
-      {
-        "rule": "possibly-unresolved-reference",
-        "startColumn": 21,
-        "endColumn": 32,
-        "lineCount": 1
-      },
-      {
-        "rule": "possibly-unresolved-reference",
-        "startColumn": 21,
-        "endColumn": 32,
         "lineCount": 1
       },
       {

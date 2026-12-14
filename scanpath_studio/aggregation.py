@@ -1083,146 +1083,188 @@ def trial_summary_table(words: pd.DataFrame, fixations: pd.DataFrame) -> pd.Data
     """
     source = fixations if fixations is not None and not fixations.empty else words
     key_columns = grouping_columns(source)
-    keys: list[tuple[Any, ...]] = []
+    rows = [
+        _trial_summary_row(
+            dict(zip(key_columns, identity)), words, fixations, key_columns
+        )
+        for identity in _trial_identities(key_columns, words, fixations)
+    ]
+    return pd.DataFrame(rows)
+
+
+def _trial_identities(
+    key_columns: list[str], words: pd.DataFrame, fixations: pd.DataFrame
+) -> list[tuple[str, ...]]:
+    """Each trial screen's ``key_columns`` values, as text, in the order the
+    fixations and then the words first show them."""
+    keys: list[tuple[str, ...]] = []
     for frame in (fixations, words):
         if frame is None or frame.empty or not set(key_columns) <= set(frame.columns):
             continue
         pairs = frame[key_columns].drop_duplicates()
         keys.extend(tuple(str(value) for value in row) for row in pairs.to_numpy())
-    keys = list(dict.fromkeys(keys))
-    rows: list[dict[str, Any]] = []
-    for identity in keys:
-        selected = dict(zip(key_columns, identity))
+    return list(dict.fromkeys(keys))
 
-        # `selected` bound as a default: the closure is called inside this
-        # same iteration, so late binding would be harmless, but binding it
-        # makes that a property of the code rather than of the call order.
-        def _slice(
-            frame: pd.DataFrame, selected: dict[str, str] = selected
-        ) -> pd.DataFrame:
-            if (
-                frame is None
-                or frame.empty
-                or not set(key_columns) <= set(frame.columns)
-            ):
-                return pd.DataFrame()
-            mask = pd.Series(True, index=frame.index)
-            for column, value in selected.items():
-                mask &= frame[column].astype(str) == value
-            return frame[mask]
 
-        fx, wd = _slice(fixations), _slice(words)
-        row: dict[str, Any] = dict(selected)
-        text_id = _first_present(
-            wd if not wd.empty else fx, ("text_id", "unique_text_id")
+def _trial_slice(
+    frame: pd.DataFrame | None, key_columns: list[str], selected: dict[str, str]
+) -> pd.DataFrame:
+    """``frame``'s rows whose ``key_columns`` read as ``selected``; an empty
+    frame when it has none of them or lacks a key column."""
+    if frame is None or frame.empty or not set(key_columns) <= set(frame.columns):
+        return pd.DataFrame()
+    mask = pd.Series(True, index=frame.index)
+    for column, value in selected.items():
+        mask &= frame[column].astype(str) == value
+    return frame[mask]
+
+
+def _trial_summary_row(
+    selected: dict[str, str],
+    words: pd.DataFrame,
+    fixations: pd.DataFrame,
+    key_columns: list[str],
+) -> dict[str, Any]:
+    """`trial_summary_table`'s row for the trial screen ``selected`` names."""
+    fx = _trial_slice(fixations, key_columns, selected)
+    wd = _trial_slice(words, key_columns, selected)
+    row: dict[str, Any] = dict(selected)
+    text_id = _first_present(wd if not wd.empty else fx, ("text_id", "unique_text_id"))
+    if text_id is not None:
+        row["text_id"] = text_id
+    n_words = (
+        int(wd["word_id"].nunique()) if not wd.empty and "word_id" in wd.columns else 0
+    )
+    row["n_words"] = n_words
+    if not fx.empty and "excluded" in fx.columns:
+        fx = fx.loc[~fx["excluded"].fillna(False).astype(bool)]
+    if not fx.empty:
+        row.update(_trial_fixation_summary(fx, wd, n_words))
+    if not wd.empty:
+        row.update(_trial_word_rates(wd))
+    if "regression_in_rate" not in row and "regression_rate" in row:
+        row["regression_in_rate"] = row["regression_rate"]
+    reading_ms = row.get("reading_time_ms")
+    if n_words and reading_ms and reading_ms > 0:
+        row["wpm"] = float(n_words / (reading_ms / 60000.0))
+    # From the words where they carry it; the per-word measures keep no
+    # trial columns, so a measured words table leaves it to the fixations.
+    accuracy = ("is_correct", "question_correct")
+    has_accuracy = not wd.empty and any(c in wd.columns for c in accuracy)
+    correct = _as_accuracy(_first_present(wd if has_accuracy else fx, accuracy))
+    if correct is not None:
+        row["question_correct"] = correct
+    return row
+
+
+def _trial_fixation_summary(
+    fx: pd.DataFrame, wd: pd.DataFrame, n_words: int
+) -> dict[str, Any]:
+    """One trial screen's fixation measures: counts, durations, saccades,
+    regressions, reading time, runs and blinks, for those its columns carry."""
+    out: dict[str, Any] = {}
+    duration = pd.to_numeric(
+        fx.get("duration_ms", pd.Series(np.nan, index=fx.index)),
+        errors="coerce",
+    )
+    out["n_fixations"] = len(fx)
+    if duration.notna().any():
+        out["mean_fixation_ms"] = float(duration.mean())
+        out["total_fixation_ms"] = float(duration.sum())
+    out.update(_trial_saccade_summary(fx, wd))
+    if "is_regression" in fx.columns:
+        out["regression_rate"] = float(
+            pd.to_numeric(fx["is_regression"], errors="coerce").astype("float64").mean()
         )
-        if text_id is not None:
-            row["text_id"] = text_id
-        n_words = (
-            int(wd["word_id"].nunique())
-            if not wd.empty and "word_id" in wd.columns
-            else 0
+    reading = _trial_reading_time_ms(fx)
+    if not reading.empty:
+        out["reading_time_ms"] = float(reading.iloc[0]["reading_time_ms"])
+        out["reading_time_source"] = reading.iloc[0]["reading_time_source"]
+    out.update(_run_summary(fx, n_words))
+    out.update(_trial_blink_count(fx))
+    return out
+
+
+def _trial_saccade_summary(fx: pd.DataFrame, wd: pd.DataFrame) -> dict[str, float]:
+    """One trial screen's mean saccade amplitude and mean forward saccade
+    amplitude; empty when its fixations carry no amplitude."""
+    out: dict[str, float] = {}
+    amplitude = pd.to_numeric(
+        fx.get("saccade_amplitude", pd.Series(np.nan, index=fx.index)),
+        errors="coerce",
+    )
+    if not amplitude.notna().any():
+        return out
+    out["mean_saccade_px"] = float(amplitude.mean())
+    regression = (
+        pd.to_numeric(
+            fx.get("is_regression", pd.Series(False, index=fx.index)),
+            errors="coerce",
         )
-        row["n_words"] = n_words
-        if not fx.empty and "excluded" in fx.columns:
-            fx = fx.loc[~fx["excluded"].fillna(False).astype(bool)]
-        if not fx.empty:
-            duration = pd.to_numeric(
-                fx.get("duration_ms", pd.Series(np.nan, index=fx.index)),
-                errors="coerce",
+        .fillna(0)
+        .astype(bool)
+    )
+    # "forward" is not simply "not a regression" — the sweep
+    # back to the start of the next line advances in reading order
+    # but is a line-length leftward jump, and counting it would put
+    # the demo's mean forward saccade at 270 px instead of 172.
+    # `saccade_amplitude` is the saccade *into* each fixation, while
+    # `classify_saccades` labels the one *out of* it, hence the shift.
+    progressive = ~regression
+    # A sweep is a line change, so it needs the boxes' geometry; a
+    # words table without it keeps the plain progressive split.
+    if not wd.empty and {"y", "height"} <= set(wd.columns):
+        order = (
+            fx.sort_values("timestamp_ms").index
+            if "timestamp_ms" in fx.columns
+            else fx.index
+        )
+        outgoing = classify_saccades(fx, wd).reindex(order)
+        incoming = pd.Series(outgoing.shift(1).to_numpy(), index=order).reindex(
+            fx.index
+        )
+        progressive &= incoming.ne("return_sweep")
+    forward = amplitude[progressive]
+    if forward.notna().any():
+        out["mean_forward_saccade_px"] = float(forward.mean())
+    return out
+
+
+def _trial_blink_count(fx: pd.DataFrame) -> dict[str, float | int]:
+    """One trial screen's ``blink_count``: the largest recorded count, else the
+    fixations flagged ``is_blink``; empty when it carries neither."""
+    if "blink_count" in fx.columns:
+        blink = pd.to_numeric(fx["blink_count"], errors="coerce").dropna()
+        return {} if blink.empty else {"blink_count": float(blink.max())}
+    if "is_blink" in fx.columns:
+        return {
+            "blink_count": int(
+                pd.to_numeric(fx["is_blink"], errors="coerce")
+                .fillna(0)
+                .astype(bool)
+                .sum()
             )
-            row["n_fixations"] = len(fx)
-            if duration.notna().any():
-                row["mean_fixation_ms"] = float(duration.mean())
-                row["total_fixation_ms"] = float(duration.sum())
-            amplitude = pd.to_numeric(
-                fx.get("saccade_amplitude", pd.Series(np.nan, index=fx.index)),
-                errors="coerce",
-            )
-            if amplitude.notna().any():
-                row["mean_saccade_px"] = float(amplitude.mean())
-                regression = (
-                    pd.to_numeric(
-                        fx.get("is_regression", pd.Series(False, index=fx.index)),
-                        errors="coerce",
-                    )
-                    .fillna(0)
-                    .astype(bool)
-                )
-                # "forward" is not simply "not a regression" — the sweep
-                # back to the start of the next line advances in reading order
-                # but is a line-length leftward jump, and counting it would put
-                # the demo's mean forward saccade at 270 px instead of 172.
-                # `saccade_amplitude` is the saccade *into* each fixation, while
-                # `classify_saccades` labels the one *out of* it, hence the shift.
-                progressive = ~regression
-                # A sweep is a line change, so it needs the boxes' geometry; a
-                # words table without it keeps the plain progressive split.
-                if not wd.empty and {"y", "height"} <= set(wd.columns):
-                    order = (
-                        fx.sort_values("timestamp_ms").index
-                        if "timestamp_ms" in fx.columns
-                        else fx.index
-                    )
-                    outgoing = classify_saccades(fx, wd).reindex(order)
-                    incoming = pd.Series(
-                        outgoing.shift(1).to_numpy(), index=order
-                    ).reindex(fx.index)
-                    progressive &= incoming.ne("return_sweep")
-                forward = amplitude[progressive]
-                if forward.notna().any():
-                    row["mean_forward_saccade_px"] = float(forward.mean())
-            if "is_regression" in fx.columns:
-                row["regression_rate"] = float(
-                    pd.to_numeric(fx["is_regression"], errors="coerce")
-                    .astype("float64")
-                    .mean()
-                )
-            reading = _trial_reading_time_ms(fx)
-            if not reading.empty:
-                row["reading_time_ms"] = float(reading.iloc[0]["reading_time_ms"])
-                row["reading_time_source"] = reading.iloc[0]["reading_time_source"]
-            row.update(_run_summary(fx, n_words))
-            if "blink_count" in fx.columns:
-                blink = pd.to_numeric(fx["blink_count"], errors="coerce").dropna()
-                if not blink.empty:
-                    row["blink_count"] = float(blink.max())
-            elif "is_blink" in fx.columns:
-                row["blink_count"] = int(
-                    pd.to_numeric(fx["is_blink"], errors="coerce")
-                    .fillna(0)
-                    .astype(bool)
-                    .sum()
-                )
-        if not wd.empty:
-            # As float64: a flag column of a nullable dtype whose values are all
-            # missing (a one-word screen) has a mean of NA, which float() refuses.
-            if "skip_flag" in wd.columns:
-                row["skip_rate"] = float(
-                    pd.to_numeric(wd["skip_flag"], errors="coerce")
-                    .astype("float64")
-                    .mean()
-                )
-            if "regression_in_flag" in wd.columns:
-                row["regression_in_rate"] = float(
-                    pd.to_numeric(wd["regression_in_flag"], errors="coerce")
-                    .astype("float64")
-                    .mean()
-                )
-        if "regression_in_rate" not in row and "regression_rate" in row:
-            row["regression_in_rate"] = row["regression_rate"]
-        reading_ms = row.get("reading_time_ms")
-        if n_words and reading_ms and reading_ms > 0:
-            row["wpm"] = float(n_words / (reading_ms / 60000.0))
-        # From the words where they carry it; the per-word measures keep no
-        # trial columns, so a measured words table leaves it to the fixations.
-        accuracy = ("is_correct", "question_correct")
-        has_accuracy = not wd.empty and any(c in wd.columns for c in accuracy)
-        correct = _as_accuracy(_first_present(wd if has_accuracy else fx, accuracy))
-        if correct is not None:
-            row["question_correct"] = correct
-        rows.append(row)
-    return pd.DataFrame(rows)
+        }
+    return {}
+
+
+def _trial_word_rates(wd: pd.DataFrame) -> dict[str, float]:
+    """One trial screen's skip and incoming-regression rates, for the flags its
+    words carry."""
+    out: dict[str, float] = {}
+    # As float64: a flag column of a nullable dtype whose values are all
+    # missing (a one-word screen) has a mean of NA, which float() refuses.
+    if "skip_flag" in wd.columns:
+        out["skip_rate"] = float(
+            pd.to_numeric(wd["skip_flag"], errors="coerce").astype("float64").mean()
+        )
+    if "regression_in_flag" in wd.columns:
+        out["regression_in_rate"] = float(
+            pd.to_numeric(wd["regression_in_flag"], errors="coerce")
+            .astype("float64")
+            .mean()
+        )
+    return out
 
 
 def reader_summary(
@@ -1305,36 +1347,40 @@ def _summary_row(
             else _reader_trials(trial_summary, str(pid))
         )
         if not trials.empty:
-            for column in (
-                "total_fixation_ms",
-                "blink_count",
-                "nrun",
-                "first_pass_ms",
-                "rereading_ms",
-                "n_question_correct",
-            ):
-                source = (
-                    "question_correct" if column == "n_question_correct" else column
-                )
-                if source in trials.columns:
-                    values = pd.to_numeric(trials[source], errors="coerce").dropna()
-                    if not values.empty:
-                        out[column] = float(values.sum())
-            for column in (
-                "mean_forward_saccade_px",
-                "refixation_rate",
-                "regression_in_rate",
-                "comprehension_accuracy",
-            ):
-                source = (
-                    "question_correct" if column == "comprehension_accuracy" else column
-                )
-                if source in trials.columns:
-                    values = pd.to_numeric(trials[source], errors="coerce").dropna()
-                    if not values.empty:
-                        out[column] = float(values.mean())
+            out.update(_reader_trial_totals(trials))
     if not wd.empty and "skip_flag" in wd.columns:
         out["skip_rate"] = float(pd.to_numeric(wd["skip_flag"], errors="coerce").mean())
+    return out
+
+
+def _reader_trial_totals(trials: pd.DataFrame) -> dict[str, float]:
+    """A reader's totals over the rows of `trial_summary_table`, then the means
+    of its per-trial rates, for the columns the rows carry values in."""
+    out: dict[str, float] = {}
+    for column in (
+        "total_fixation_ms",
+        "blink_count",
+        "nrun",
+        "first_pass_ms",
+        "rereading_ms",
+        "n_question_correct",
+    ):
+        source = "question_correct" if column == "n_question_correct" else column
+        if source in trials.columns:
+            values = pd.to_numeric(trials[source], errors="coerce").dropna()
+            if not values.empty:
+                out[column] = float(values.sum())
+    for column in (
+        "mean_forward_saccade_px",
+        "refixation_rate",
+        "regression_in_rate",
+        "comprehension_accuracy",
+    ):
+        source = "question_correct" if column == "comprehension_accuracy" else column
+        if source in trials.columns:
+            values = pd.to_numeric(trials[source], errors="coerce").dropna()
+            if not values.empty:
+                out[column] = float(values.mean())
     return out
 
 

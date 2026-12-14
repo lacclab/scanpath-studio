@@ -26,6 +26,7 @@
 - Compare's scanpaths C and D now have their own fixation and saccade styles, label pattern, fixation filters and index window, carried by the link, the settings file, the CLI and the copied code.
 - Box and lasso select in the Scanpath figure's toolbar pick every fixation or word box inside the shape in the data panel, opening it if it is closed. Other figures no longer show these two tools, which did nothing there.
 - A built-in Example study of generated readings by six fictional readers (two groups, two conditions, three English texts and one Hebrew one, with 500 Hz raw gaze), opened from the dataset list, a link with `?source=example`, `--example` in the CLI or `load_example_data()` in Python.
+- Scanpaths C and D from another dataset than A's: Share → Code now loads them from their own tables, as it loads B's, instead of leaving them out; `render` takes their tables with `--compare-words-c` / `--compare-fixations-c` (and `-d`) and `figure_from_settings` with `words_c` / `fixations_c`, also for a settings file that holds one, which now records their screen size.
 
 ### Changed
 
@@ -171,7 +172,6 @@
 - A table without a trial or text ID column no longer takes its stimulus_font_px or stimulus_font_family column as that ID.
 - Corpus Analysis's Per text skip and regression rates are computed from the fixations when the dataset brings no flags of its own, as its summaries are (with SCANPATH_EXPERIMENTAL=1).
 - Corpus Analysis shows a loading card while it summarizes a new selection's readings, and keeps far less of each selection in memory.
-- The copied code for a comparison now says when it leaves out scanpath C or D because that reading comes from another dataset.
 - Controls above the plot and in the plot-controls rail line up: + beside the dataset picker, the sort, filter, data-panel and edit buttons beside the ◀ ▶ arrows, the Screen picker beside the trial picker (its label no longer wraps), the Compare readings and Playback switches, and the palette tiles, whose Colorblind-safe label is no longer cut off.
 - Icons in icon-only buttons, such as Open the data tables and Save the plot settings as a preset, sit in the middle of the button.
 - A PDF export whose trailer lacks its /Size or /Root entry is now saved without the citation stamp, instead of failing.
@@ -182,7 +182,7 @@
 - Sample data that isn't downloaded yet now opens in the normal Scanpath View, with the dataset picker and its download where the figure goes, and the first dataset opened after an empty start gets the same hover fields and defaults as a fresh session.
 - A highlighted span's outline now follows the same visual lines as Color by line, so a taller word on a highlighted line no longer gets an outline of its own.
 - Second-pass time, run counts and rereading flags are now right for fixations whose Word IDs load as a nullable integer column, where a fixation outside every word used to merge two visits.
-- `render --settings` and `figure_from_settings` now draw a saved comparison's scanpaths C and D, each with its own fixation window, style and legend name, as the app does. A C or D from another dataset is left out with a warning.
+- `render --settings` and `figure_from_settings` now draw a saved comparison's scanpaths C and D, each with its own fixation window, style and legend name, as the app does. A C or D from another dataset is left out with a warning unless its tables are given.
 - A settings, designs, annotations or recovery-cache file nested more than 256 levels deep is refused the same way on every Python. Python 3.14 reads far deeper nesting than earlier versions, so such a file was opened there instead of being reported as unreadable.
 
 ## Release v0.50.0

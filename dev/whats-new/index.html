@@ -2700,6 +2700,7 @@
 <li>Compare's scanpaths C and D now have their own fixation and saccade styles, label pattern, fixation filters and index window, carried by the link, the settings file, the CLI and the copied code.</li>
 <li>Box and lasso select in the Scanpath figure's toolbar pick every fixation or word box inside the shape in the data panel, opening it if it is closed. Other figures no longer show these two tools, which did nothing there.</li>
 <li>A built-in Example study of generated readings by six fictional readers (two groups, two conditions, three English texts and one Hebrew one, with 500 Hz raw gaze), opened from the dataset list, a link with <code>?source=example</code>, <code>--example</code> in the CLI or <code>load_example_data()</code> in Python.</li>
+<li>Scanpaths C and D from another dataset than A's: Share → Code now loads them from their own tables, as it loads B's, instead of leaving them out; <code>render</code> takes their tables with <code>--compare-words-c</code> / <code>--compare-fixations-c</code> (and <code>-d</code>) and <code>figure_from_settings</code> with <code>words_c</code> / <code>fixations_c</code>, also for a settings file that holds one, which now records their screen size.</li>
 </ul>
 <h3 id="exec-19--changed">Changed<a class="headerlink" href="#exec-19--changed" title="Permanent link">&para;</a></h3>
 <ul>
@@ -2845,7 +2846,6 @@
 <li>A table without a trial or text ID column no longer takes its stimulus_font_px or stimulus_font_family column as that ID.</li>
 <li>Corpus Analysis's Per text skip and regression rates are computed from the fixations when the dataset brings no flags of its own, as its summaries are (with SCANPATH_EXPERIMENTAL=1).</li>
 <li>Corpus Analysis shows a loading card while it summarizes a new selection's readings, and keeps far less of each selection in memory.</li>
-<li>The copied code for a comparison now says when it leaves out scanpath C or D because that reading comes from another dataset.</li>
 <li>Controls above the plot and in the plot-controls rail line up: + beside the dataset picker, the sort, filter, data-panel and edit buttons beside the ◀ ▶ arrows, the Screen picker beside the trial picker (its label no longer wraps), the Compare readings and Playback switches, and the palette tiles, whose Colorblind-safe label is no longer cut off.</li>
 <li>Icons in icon-only buttons, such as Open the data tables and Save the plot settings as a preset, sit in the middle of the button.</li>
 <li>A PDF export whose trailer lacks its /Size or /Root entry is now saved without the citation stamp, instead of failing.</li>
@@ -2856,7 +2856,7 @@
 <li>Sample data that isn't downloaded yet now opens in the normal Scanpath View, with the dataset picker and its download where the figure goes, and the first dataset opened after an empty start gets the same hover fields and defaults as a fresh session.</li>
 <li>A highlighted span's outline now follows the same visual lines as Color by line, so a taller word on a highlighted line no longer gets an outline of its own.</li>
 <li>Second-pass time, run counts and rereading flags are now right for fixations whose Word IDs load as a nullable integer column, where a fixation outside every word used to merge two visits.</li>
-<li><code>render --settings</code> and <code>figure_from_settings</code> now draw a saved comparison's scanpaths C and D, each with its own fixation window, style and legend name, as the app does. A C or D from another dataset is left out with a warning.</li>
+<li><code>render --settings</code> and <code>figure_from_settings</code> now draw a saved comparison's scanpaths C and D, each with its own fixation window, style and legend name, as the app does. A C or D from another dataset is left out with a warning unless its tables are given.</li>
 <li>A settings, designs, annotations or recovery-cache file nested more than 256 levels deep is refused the same way on every Python. Python 3.14 reads far deeper nesting than earlier versions, so such a file was opened there instead of being reported as unreadable.</li>
 </ul>
 <h2 id="exec-19--release-v0500">Release v0.50.0<a class="headerlink" href="#exec-19--release-v0500" title="Permanent link">&para;</a></h2>

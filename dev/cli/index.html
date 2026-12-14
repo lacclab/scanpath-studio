@@ -3575,7 +3575,7 @@ has a flag.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--sample<span class="w"> </span>--settings<span class="w"> </span>scanpath_studio_settings.json<span class="w"> </span>-o<span class="w"> </span>reading.html
 <a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--words<span class="w"> </span>words.csv<span class="w"> </span>--fixations<span class="w"> </span>fixations.csv<span class="w"> </span>--settings<span class="w"> </span>plot_config.json<span class="w"> </span>-o<span class="w"> </span>reading.svg
 </code></pre></div>
-<p>A file saved from the sample data can also be rendered with just <code>--settings</code> and <code>-o</code>, unless one of your own datasets on this computer is also named Sample data: the file then means yours. The CLI loads the sample data’s raw gaze when the saved view shows it. A saved comparison draws its scanpaths C and D too, with their own windows and styles, when they come from A’s dataset; <code>--style-c</code>, <code>--fix-index-range-c</code> and their D counterparts change them. For a comparison across datasets, give B’s tables with <code>--compare-words</code> and <code>--compare-fixations</code>. Add <code>--raw-gaze samples.csv</code> for recorded samples or <code>--sample-raw-gaze</code> for the sample data.</p>
+<p>A file saved from the sample data can also be rendered with just <code>--settings</code> and <code>-o</code>, unless one of your own datasets on this computer is also named Sample data: the file then means yours. The CLI loads the sample data’s raw gaze when the saved view shows it. A saved comparison draws its scanpaths C and D too, with their own windows and styles; <code>--style-c</code>, <code>--fix-index-range-c</code> and their D counterparts change them. For a comparison across datasets, give B’s tables with <code>--compare-words</code> and <code>--compare-fixations</code>, and those of a C or D from another dataset with <code>--compare-words-c</code> and <code>--compare-fixations-c</code> (<code>-d</code> for D); without them, that reading is left out with a warning. Add <code>--raw-gaze samples.csv</code> for recorded samples or <code>--sample-raw-gaze</code> for the sample data.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="c1"># List the trials to pick from</span>
 <a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--sample<span class="w"> </span>--list-trials
 <a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>
@@ -3726,7 +3726,7 @@ Each ID is its own flag, so a colon in a trial ID needs no escaping:
 </tr>
 <tr>
 <td>add scanpaths C and D (up to four in all)</td>
-<td><code>--compare-extra PARTICIPANT:TRIAL</code>, once for C and again for D, from the loaded dataset; a colon inside the participant is written <code>\:</code>. C and D take their colours from <code>--palette</code> and keep every fixation unless given their own flags (next row)</td>
+<td><code>--compare-extra PARTICIPANT:TRIAL</code>, once for C and again for D, from the loaded dataset unless its own tables are given (see "take C or D from another dataset"); a colon inside the participant is written <code>\:</code>. C and D take their colours from <code>--palette</code> and keep every fixation unless given their own flags (next row)</td>
 </tr>
 <tr>
 <td>style, filter or window C and D</td>
@@ -3767,6 +3767,10 @@ Each ID is its own flag, so a colon in a trial ID needs no escaping:
 <tr>
 <td>take B from another dataset</td>
 <td><code>--compare-words PATH… --compare-fixations PATH…</code>, plus <code>--compare-raw-gaze PATH…</code> and <code>--compare-dataset-name NAME</code></td>
+</tr>
+<tr>
+<td>take C or D from another dataset</td>
+<td><code>--compare-words-c PATH… --compare-fixations-c PATH…</code>, plus <code>--compare-raw-gaze-c</code>, <code>--compare-word-schema-c</code> / <code>--compare-fix-schema-c</code> / <code>--compare-raw-gaze-schema-c</code>, <code>--compare-dataset-name-c</code> and <code>--compare-canvas-c</code>, read as B's are; the same with <code>-d</code> for D</td>
 </tr>
 <tr>
 <td>map B's columns yourself</td>
@@ -5540,6 +5544,102 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td><code>WxH</code></td>
 <td>—</td>
 <td>The second dataset's screen size in px, e.g. 1680x1050. Estimated from its data when left out. An overlay, or <code>--animate</code> with both scanpaths, checks it against <code>--canvas</code>.</td>
+</tr>
+<tr>
+<td><code>--compare-words-c</code></td>
+<td><code>PATH [PATH ...]</code></td>
+<td>—</td>
+<td>Like <code>--compare-words</code>, for scanpath C's dataset when it is not A's.</td>
+</tr>
+<tr>
+<td><code>--compare-fixations-c</code></td>
+<td><code>PATH [PATH ...]</code></td>
+<td>—</td>
+<td>Like <code>--compare-fixations</code>, for scanpath C's dataset when it is not A's.</td>
+</tr>
+<tr>
+<td><code>--compare-raw-gaze-c</code></td>
+<td><code>PATH [PATH ...]</code></td>
+<td>—</td>
+<td>Like <code>--compare-raw-gaze</code>, for scanpath C's dataset when it is not A's.</td>
+</tr>
+<tr>
+<td><code>--compare-word-schema-c</code></td>
+<td><code>JSON</code></td>
+<td>—</td>
+<td>Like <code>--compare-word-schema</code>, for scanpath C's tables.</td>
+</tr>
+<tr>
+<td><code>--compare-fix-schema-c</code></td>
+<td><code>JSON</code></td>
+<td>—</td>
+<td>Like <code>--compare-fix-schema</code>, for scanpath C's tables.</td>
+</tr>
+<tr>
+<td><code>--compare-raw-gaze-schema-c</code></td>
+<td><code>JSON</code></td>
+<td>—</td>
+<td>Like <code>--compare-raw-gaze-schema</code>, for scanpath C's tables.</td>
+</tr>
+<tr>
+<td><code>--compare-dataset-name-c</code></td>
+<td><code>NAME</code></td>
+<td>—</td>
+<td>Name of scanpath C's dataset, used in the trace names (default: 'Dataset C').</td>
+</tr>
+<tr>
+<td><code>--compare-canvas-c</code></td>
+<td><code>WxH</code></td>
+<td>—</td>
+<td>Scanpath C's screen size in px, like <code>--compare-canvas</code>.</td>
+</tr>
+<tr>
+<td><code>--compare-words-d</code></td>
+<td><code>PATH [PATH ...]</code></td>
+<td>—</td>
+<td>Like <code>--compare-words</code>, for scanpath D's dataset when it is not A's.</td>
+</tr>
+<tr>
+<td><code>--compare-fixations-d</code></td>
+<td><code>PATH [PATH ...]</code></td>
+<td>—</td>
+<td>Like <code>--compare-fixations</code>, for scanpath D's dataset when it is not A's.</td>
+</tr>
+<tr>
+<td><code>--compare-raw-gaze-d</code></td>
+<td><code>PATH [PATH ...]</code></td>
+<td>—</td>
+<td>Like <code>--compare-raw-gaze</code>, for scanpath D's dataset when it is not A's.</td>
+</tr>
+<tr>
+<td><code>--compare-word-schema-d</code></td>
+<td><code>JSON</code></td>
+<td>—</td>
+<td>Like <code>--compare-word-schema</code>, for scanpath D's tables.</td>
+</tr>
+<tr>
+<td><code>--compare-fix-schema-d</code></td>
+<td><code>JSON</code></td>
+<td>—</td>
+<td>Like <code>--compare-fix-schema</code>, for scanpath D's tables.</td>
+</tr>
+<tr>
+<td><code>--compare-raw-gaze-schema-d</code></td>
+<td><code>JSON</code></td>
+<td>—</td>
+<td>Like <code>--compare-raw-gaze-schema</code>, for scanpath D's tables.</td>
+</tr>
+<tr>
+<td><code>--compare-dataset-name-d</code></td>
+<td><code>NAME</code></td>
+<td>—</td>
+<td>Name of scanpath D's dataset, used in the trace names (default: 'Dataset D').</td>
+</tr>
+<tr>
+<td><code>--compare-canvas-d</code></td>
+<td><code>WxH</code></td>
+<td>—</td>
+<td>Scanpath D's screen size in px, like <code>--compare-canvas</code>.</td>
 </tr>
 </tbody>
 </table>

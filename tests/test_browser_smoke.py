@@ -183,10 +183,16 @@ def _open_select(page, name: str) -> None:
 
 
 def _plot_frame(page, key: str):
-    """The iframe holding the true-scale plot drawn under ``key``."""
+    """The iframe holding the true-scale plot drawn under ``key``.
+
+    Only child frames: while a new figure loads, the page holds a copy of the
+    old one (``figure_hold.js``) in an open shadow root, which locators pierce,
+    so the page itself would match until that copy is dropped."""
     deadline = time.time() + 60
     while time.time() < deadline:
         for frame in page.frames:
+            if frame is page.main_frame:
+                continue
             try:
                 if frame.locator(f"#truescale-{key}").count():
                     return frame

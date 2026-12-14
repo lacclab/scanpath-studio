@@ -2,7 +2,7 @@
 
 The demo's and the public corpora's column-mapping panels are drawn only while
 ✏️ Edit dataset is open. Every other run reads their picks from session state
-(`controls.column_mapping_from_state`), and that has to be the mapping the
+(`mapping_ui.column_mapping_from_state`), and that has to be the mapping the
 panels would have produced — the same answer and the same keys left behind —
 or a mapping changes the moment the user leaves the editor.
 """
@@ -26,18 +26,18 @@ def _mapping_app():
     """Map the bundled demo's two raw tables, drawn or from state."""
     import streamlit as st
 
-    from scanpath_studio.controls import (
+    from scanpath_studio.data import (
+        load_sample_data,
+        propose_fix_schema,
+        propose_word_schema,
+    )
+    from scanpath_studio.mapping_ui import (
         FIX_FIELD_SPECS,
         WORD_FIELD_SPECS,
         _mapped_columns_key,
         _mapping_state_keys,
         column_mapping_from_state,
         column_mapping_ui,
-    )
-    from scanpath_studio.data import (
-        load_sample_data,
-        propose_fix_schema,
-        propose_word_schema,
     )
 
     words, fixations = load_sample_data()

@@ -1,6 +1,6 @@
 """The column-mapping form draws the same way in every shape its callers use.
 
-Each case renders `controls.column_mapping_ui` the way one caller does: the
+Each case renders `mapping_ui.column_mapping_ui` the way one caller does: the
 🗂️ Data page's expander, the Edit-dataset grid of four, the wizard's one-field
 cells, a locked word box, a failed add, the advanced and measure groups. A
 case checks that the form draws and returns a mapping; with
@@ -40,7 +40,7 @@ def _mapping_app(case: str) -> None:
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio import controls
+    from scanpath_studio import mapping_ui
     from scanpath_studio.data import propose_fix_schema, propose_word_schema
 
     fixations = pd.DataFrame(
@@ -79,11 +79,11 @@ def _mapping_app(case: str) -> None:
             "gy": [3.0, 4.0],
         }
     )
-    fix_specs = controls.FIX_FIELD_SPECS
-    word_specs = controls.WORD_FIELD_SPECS
+    fix_specs = mapping_ui.FIX_FIELD_SPECS
+    word_specs = mapping_ui.WORD_FIELD_SPECS
     common = {"dataset": "pin"}
     if case in ("fixations_failed_add", "words_failed_add"):
-        st.session_state[controls.ADD_ATTEMPTED_KEY] = True
+        st.session_state[mapping_ui.ADD_ATTEMPTED_KEY] = True
     calls = {
         "fixations_expander": (
             fixations,
@@ -204,7 +204,7 @@ def _mapping_app(case: str) -> None:
             {
                 "table_label": "Raw gaze",
                 "state_key_prefix": "col_map_raw_gaze",
-                "field_specs": controls.RAW_GAZE_FIELD_SPECS,
+                "field_specs": mapping_ui.RAW_GAZE_FIELD_SPECS,
                 "proposed": {"participant": "participant", "x": "gx"},
             },
         ),
@@ -239,7 +239,9 @@ def _mapping_app(case: str) -> None:
         ),
     }
     frame, kwargs = calls[case]
-    st.session_state["_mapping"] = controls.column_mapping_ui(frame, **common, **kwargs)
+    st.session_state["_mapping"] = mapping_ui.column_mapping_ui(
+        frame, **common, **kwargs
+    )
 
 
 #: The red of a required field left empty after an add was attempted.

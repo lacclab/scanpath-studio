@@ -59,25 +59,6 @@ from .constants import (
     upload_limit_label,
     upload_limit_mb,
 )
-from .controls import (
-    _GRID_LABEL_W,
-    ADD_ATTEMPTED_KEY,
-    BOX_FORMAT_EDGES,
-    BOX_FORMAT_ORIGIN,
-    FIX_FIELD_SPECS,
-    RAW_GAZE_FIELD_SPECS,
-    TOUCHED_FIELDS_KEY,
-    WORD_FIELD_SPECS,
-    _mark_field_touched,
-    claim_mapping,
-    column_mapping_ui,
-    forget_mapping_for_other_table,
-    mapping_editor,
-    mark_cells,
-    multi_field_flag,
-    upload_file_ids,
-    value_preview_tip,
-)
 from .crash_report import guarded
 from .data import (
     FIX_OPTIONAL_FIELDS,
@@ -148,6 +129,25 @@ from .experimental_setup import (
 from .fields import row_label, switch, tooltip
 from .figure_style import DEFAULT_FIGURE_SIZE, DEFAULT_LINE_SPACING, FONT_FAMILY
 from .icons import ICONS, spoken
+from .mapping_ui import (
+    ADD_ATTEMPTED_KEY,
+    BOX_FORMAT_EDGES,
+    BOX_FORMAT_ORIGIN,
+    FIX_FIELD_SPECS,
+    GRID_LABEL_W,
+    RAW_GAZE_FIELD_SPECS,
+    TOUCHED_FIELDS_KEY,
+    WORD_FIELD_SPECS,
+    claim_mapping,
+    column_mapping_ui,
+    forget_mapping_for_other_table,
+    mapping_editor,
+    mark_cells,
+    mark_field_touched,
+    multi_field_flag,
+    upload_file_ids,
+    value_preview_tip,
+)
 from .menu import view_label
 from .metadata_editor import commit_deferred_metadata, render_metadata_section
 from .multipart import (
@@ -244,7 +244,7 @@ class _TableSpec:
     #: The line above the row, and what it must map until a file is in.
     caption: str
     needs: str
-    #: Its mapping form's rows, as `controls.column_mapping_ui` reads them.
+    #: Its mapping form's rows, as `mapping_ui.column_mapping_ui` reads them.
     field_specs: list[dict[str, str | bool]]
     #: The extra columns it recognizes: ``(source, dest, kind, category)``.
     optional_fields: list[tuple[str, str, str, str]]
@@ -1286,7 +1286,7 @@ def _render_identity_field(
         # whatever a `col_map_*` key already names decided to keep, and Trial
         # ID / Participant ID / Text ID are exactly the fields a composite
         # mapping is built from — the ones a narrow parse is most likely to
-        # have left out. Same fallback as `controls.column_mapping_ui`: empty
+        # have left out. Same fallback as `mapping_ui.column_mapping_ui`: empty
         # outside a real upload (this function also renders for a *stored*
         # dataset's already-normalized frames, which have no header to ask).
         full_header = st.session_state.get(f"{draft.spec.prefix}_header")
@@ -1305,7 +1305,7 @@ def _render_identity_field(
         # thing three times. The title shares its line with the ✨ flag, as a
         # select's does, so an auto-detected id can be seen and confirmed.
         label_col, flag_col = cell.container().columns(
-            _GRID_LABEL_W, gap=None, vertical_alignment="center"
+            GRID_LABEL_W, gap=None, vertical_alignment="center"
         )
         row_label(label_col, label, f"{help_text} ({table_label} table)")
         # A keyed wrapper so an empty *required* picker can be tinted the red
@@ -1323,7 +1323,7 @@ def _render_identity_field(
             label_visibility="collapsed",
             # An id is one column or a few, never every column.
             select_all=False,
-            on_change=partial(_mark_field_touched, key),
+            on_change=partial(mark_field_touched, key),
         )
         draft.schema[field_key] = _mapping(chosen)
         state = multi_field_flag(

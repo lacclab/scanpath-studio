@@ -37,6 +37,7 @@ paths:
   - "scanpath_studio/controls.py"
   - "scanpath_studio/wizard.py"
   - "scanpath_studio/uploads.py"
+  - "scanpath_studio/mapping_ui.py"
   - "scanpath_studio/data_source.py"
 ---
 

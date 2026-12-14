@@ -40,6 +40,7 @@ from scanpath_studio import (
     export,
     eyelink,
     figure_fields,
+    mapping_ui,
     measures,
     persistence,
     plots,
@@ -2734,11 +2735,11 @@ def test_the_mapping_form_asks_for_every_field_once():
     the same kind of value in every table, so one preview and one number check
     serve them all."""
     specs = {
-        TableKind.WORDS: controls.WORD_FIELD_SPECS,
-        TableKind.FIXATIONS: controls.FIX_FIELD_SPECS,
-        TableKind.RAW_GAZE: controls.RAW_GAZE_FIELD_SPECS,
+        TableKind.WORDS: mapping_ui.WORD_FIELD_SPECS,
+        TableKind.FIXATIONS: mapping_ui.FIX_FIELD_SPECS,
+        TableKind.RAW_GAZE: mapping_ui.RAW_GAZE_FIELD_SPECS,
     }
-    edges = [pair for pairs in controls._BOX_SUBFIELDS.values() for pair in pairs]
+    edges = [pair for pairs in mapping_ui._BOX_SUBFIELDS.values() for pair in pairs]
     for table, rows in specs.items():
         asked = [(s["key"], s["label"]) for s in rows if s["key"] != BOX_ROW]
         if table is TableKind.WORDS:

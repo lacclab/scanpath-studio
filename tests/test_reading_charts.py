@@ -12,13 +12,13 @@ from streamlit.testing.v1 import AppTest
 
 from scanpath_studio import api, chart_axes, data
 from scanpath_studio.constants import SUBTAB_EXPORT
-from scanpath_studio.controls import (
+from scanpath_studio.controls import numeric_field_options
+from scanpath_studio.export import ExportOptions, ExportRequest, bulk_export
+from scanpath_studio.mapping_ui import (
     BOX_FORMAT_EDGES,
     BOX_FORMAT_ORIGIN,
     _default_box_format,
-    numeric_field_options,
 )
-from scanpath_studio.export import ExportOptions, ExportRequest, bulk_export
 from scanpath_studio.plots import make_scanpath_figure, split_scanpath_layers
 from scanpath_studio.synthetic import (
     example_import_tables,

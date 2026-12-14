@@ -241,7 +241,7 @@ class TestApplyMapsDerivedIds:
     def test_a_field_marked_touched_by_the_browser_still_fills(self, monkeypatch):
         """In a browser, a change of columns re-checks the mapping and the empty
         Trial ID pickers echo back as touched, though nobody picked anything."""
-        from scanpath_studio.controls import TOUCHED_FIELDS_KEY
+        from scanpath_studio.mapping_ui import TOUCHED_FIELDS_KEY
 
         _named_tables(monkeypatch, stimulus="alpha")
         at = _run(_wizard())

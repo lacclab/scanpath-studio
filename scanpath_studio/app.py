@@ -146,17 +146,12 @@ from scanpath_studio.constants import (
 )
 from scanpath_studio.controls import (
     BG_CHOICES,
-    FIX_FIELD_SPECS,
-    RAW_GAZE_FIELD_SPECS,
-    WORD_FIELD_SPECS,
     _form,
     _pin,
     _shadow_key_missing,
     _split,
     clear_trial_filter,
     clear_trial_filters,
-    column_mapping_from_state,
-    column_mapping_ui,
     has_active_trial_filters,
     metadata_readings,
     read_trial_filters,
@@ -321,6 +316,13 @@ from scanpath_studio.figure_style import (
 )
 from scanpath_studio.html_embed import embed_html_iframe
 from scanpath_studio.icons import ICONS, icon_html, md_literal, spoken
+from scanpath_studio.mapping_ui import (
+    FIX_FIELD_SPECS,
+    RAW_GAZE_FIELD_SPECS,
+    WORD_FIELD_SPECS,
+    column_mapping_from_state,
+    column_mapping_ui,
+)
 from scanpath_studio.menu import (
     render_nav,
     render_top_menu,
@@ -2753,7 +2755,7 @@ def prepare_data(
 
     ``render_mapping`` says whether those panels are drawn this run. They are
     only on screen while ✏️ Edit dataset is open, so every other run reads the
-    same picks from session state (`controls.column_mapping_from_state`)
+    same picks from session state (`mapping_ui.column_mapping_from_state`)
     instead of building sixty-odd hidden selectboxes.
 
     Returns ``(words_norm, fixations_norm, problems)``. ``problems`` is a list
@@ -2772,7 +2774,7 @@ def prepare_data(
     ``mapping_dataset`` identifies the source these tables came from, so a
     column pick made for another dataset — the add-dataset wizard shares these
     ``col_map_*`` keys — is dropped rather than inherited because the headers
-    happen to match (``controls.forget_mapping_for_other_table``).
+    happen to match (``mapping_ui.forget_mapping_for_other_table``).
 
     ``held_schemas`` (``{"words": …, "fixations": …}``) is the mapping the
     dataset keeps while ✏️ Edit dataset is open: the panels' picks (drawn, or
@@ -9137,7 +9139,7 @@ class _AppRun:
         without splitting each into a render/resolve pair. The one exception is
         the built-in sources' column-mapping panels, sixty-odd selectboxes and a
         sixth of every rerun's bytes: they are split that way
-        (`controls.column_mapping_from_state`) and drawn only while ✏️ Edit
+        (`mapping_ui.column_mapping_from_state`) and drawn only while ✏️ Edit
         dataset shows them.
 
         The source controls feed the loader even off the Data page. Reserve

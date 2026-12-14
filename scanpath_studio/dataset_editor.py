@@ -55,14 +55,6 @@ from scanpath_studio.constants import (
     plural,
     upload_limit_mb,
 )
-from scanpath_studio.controls import (
-    FIX_FIELD_SPECS,
-    RAW_GAZE_FIELD_SPECS,
-    TOUCHED_FIELDS_KEY,
-    WORD_FIELD_SPECS,
-    column_mapping_in_state,
-    column_mapping_ui,
-)
 from scanpath_studio.data import (
     IDENTITY_SCHEMA_FIELDS,
     READING_MEASURE_KEYS,
@@ -114,6 +106,14 @@ from scanpath_studio.fields import (
     switch,
 )
 from scanpath_studio.icons import ICONS, md_literal
+from scanpath_studio.mapping_ui import (
+    FIX_FIELD_SPECS,
+    RAW_GAZE_FIELD_SPECS,
+    TOUCHED_FIELDS_KEY,
+    WORD_FIELD_SPECS,
+    column_mapping_in_state,
+    column_mapping_ui,
+)
 from scanpath_studio.multipart import (
     ScreensWithoutFixationsWarning,
     screens_without_fixations,
@@ -1495,7 +1495,7 @@ def _render_remap_fields(
     """The stored dataset's mapping, laid out the way add-dataset lays it out.
 
     The editor looks like the add-dataset page: the controls are the same ones —
-    ``controls.column_mapping_ui`` builds both screens — and so is the shape:
+    ``mapping_ui.column_mapping_ui`` builds both screens — and so is the shape:
     rows named down a narrow left column (Fixations · AOI · Raw gaze), one field
     per cell, each title stacked over its select.
 
@@ -1573,7 +1573,7 @@ def _stored_tables_into(
         if table_key in uploaded:
             frame, header = uploaded[table_key]
             grid.frames[table_key] = frame
-            # Every column of the files is offered (`controls._mapping_options`).
+            # Every column of the files is offered (`mapping_ui._mapping_options`).
             st.session_state[f"{grid.prefixes[table_key]}_header"] = header
             grid.proposals[table_key] = dict(schemas.get(table_key) or {})
         else:
@@ -3199,7 +3199,7 @@ def commit_builtin_setup() -> None:
 
 
 #: The editor's own widget namespace → the add screen's. The two screens run the
-#: same ``controls.column_mapping_ui`` over the same field specs, so a key is
+#: same ``mapping_ui.column_mapping_ui`` over the same field specs, so a key is
 #: ``<prefix>_<field>`` on both sides and the whole difference is the prefix —
 #: which is what lets ⬇️ Download setup file write the *add* screen's file from the *edit*
 #: screen's state. The namespaces are deliberately separate (see
@@ -3334,7 +3334,7 @@ def _restated_in_file_names(
 def _words_box_format(source: dict[str, Any], box_formats: dict[str, Any]) -> object:
     """The Words box's format the mapping states (edges or origin), else the
     one passed; drops the other format's fields from ``source``."""
-    from scanpath_studio.controls import BOX_FORMAT_EDGES, BOX_FORMAT_ORIGIN
+    from scanpath_studio.mapping_ui import BOX_FORMAT_EDGES, BOX_FORMAT_ORIGIN
 
     if any(source.get(k) for k in _BOX_EDGE_KEYS):
         box = BOX_FORMAT_EDGES
@@ -3357,7 +3357,7 @@ def _wizard_mapping_into(
     """Each field of ``source`` as the add screen's widget value, into
     ``mapping``; returns the mapped columns made from the files' text.
     ``columns``: the multi-column fields, and the columns made from text."""
-    from scanpath_studio.controls import _HIDDEN_MAPPING_KEYS
+    from scanpath_studio.mapping_ui import _HIDDEN_MAPPING_KEYS
 
     multi, derived = columns
     from_file_names: set[Any] = set()
@@ -3650,7 +3650,7 @@ def _render_column_mapping_section(
     frames to remap, and after it there is no raw table to map from.
 
     * ``editor_rendered`` — mode **A**: the pre-normalization
-      ``controls.column_mapping_ui`` panels belong to this section, drawn into
+      ``mapping_ui.column_mapping_ui`` panels belong to this section, drawn into
       it by ``app.prepare_data`` (a raw source with ``allow_override``) while
       ✏️ Edit dataset is open, so all that is left to add is the
       recording-setup note.

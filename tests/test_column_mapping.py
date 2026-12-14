@@ -1,4 +1,4 @@
-"""Tests for the column-mapping UI (controls.column_mapping_ui).
+"""Tests for the column-mapping UI (mapping_ui.column_mapping_ui).
 
 The Trial ID field is multi-capable: selecting several columns means "build a
 unique trial ID on the fly by joining their values" (see data.trial_id_series).
@@ -21,8 +21,8 @@ def _mapping_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.controls import FIX_FIELD_SPECS, column_mapping_ui
     from scanpath_studio.data import propose_fix_schema
+    from scanpath_studio.mapping_ui import FIX_FIELD_SPECS, column_mapping_ui
 
     df = pd.DataFrame(
         {
@@ -120,8 +120,8 @@ class TestFixationFieldSpecs:
     hard-required."""
 
     def test_required_flags_match_validator(self):
-        from scanpath_studio.controls import FIX_FIELD_SPECS
         from scanpath_studio.data import validate_fix_schema
+        from scanpath_studio.mapping_ui import FIX_FIELD_SPECS
 
         required = {s["key"] for s in FIX_FIELD_SPECS if s.get("required")}
         assert required == {"trial"}
@@ -131,12 +131,12 @@ class TestFixationFieldSpecs:
         """`*` means "validation blocks without it", and no validator needs a
         Participant ID — so the add screen and ✏️ Edit dataset (which draws
         these specs) both show it without a star."""
-        from scanpath_studio.controls import (
+        from scanpath_studio.data import validate_raw_gaze_schema
+        from scanpath_studio.mapping_ui import (
             FIX_FIELD_SPECS,
             RAW_GAZE_FIELD_SPECS,
             WORD_FIELD_SPECS,
         )
-        from scanpath_studio.data import validate_raw_gaze_schema
 
         for specs in (FIX_FIELD_SPECS, WORD_FIELD_SPECS, RAW_GAZE_FIELD_SPECS):
             participant = next(s for s in specs if s["key"] == "participant")
@@ -168,8 +168,8 @@ class TestFixationFieldSpecs:
         # pass_index / saccade_type / saccade_amplitude / eye are not explicit
         # mapping fields — they ride the optional-keep registry (auto-detected,
         # kept, colour-by-able). noise_flag is in neither.
-        from scanpath_studio.controls import FIX_FIELD_SPECS
         from scanpath_studio.data import FIX_OPTIONAL_FIELDS
+        from scanpath_studio.mapping_ui import FIX_FIELD_SPECS
 
         spec_keys = {s["key"] for s in FIX_FIELD_SPECS}
         optional_dests = {dest for _src, dest, _kind, _cat in FIX_OPTIONAL_FIELDS}
@@ -198,8 +198,8 @@ class TestSwitchingToAnotherTable:
         import pandas as pd
         import streamlit as st
 
-        from scanpath_studio.controls import FIX_FIELD_SPECS, column_mapping_ui
         from scanpath_studio.data import propose_fix_schema
+        from scanpath_studio.mapping_ui import FIX_FIELD_SPECS, column_mapping_ui
 
         columns = {
             "participant_id": ["p1"],
@@ -286,8 +286,8 @@ class TestSwitchingToAnotherTable:
             import pandas as pd
             import streamlit as st
 
-            from scanpath_studio.controls import FIX_FIELD_SPECS, column_mapping_ui
             from scanpath_studio.data import propose_fix_schema
+            from scanpath_studio.mapping_ui import FIX_FIELD_SPECS, column_mapping_ui
             from scanpath_studio.wizard import _collect_column_mapping
 
             df = pd.DataFrame(
@@ -337,8 +337,8 @@ class TestConfirmingAnAutoDetectedField:
         import pandas as pd
         import streamlit as st
 
-        from scanpath_studio.controls import WORD_FIELD_SPECS, column_mapping_ui
         from scanpath_studio.data import propose_word_schema
+        from scanpath_studio.mapping_ui import WORD_FIELD_SPECS, column_mapping_ui
 
         df = pd.DataFrame(
             {
@@ -443,7 +443,7 @@ class TestValuePreview:
         import pandas as pd
         import streamlit as st
 
-        from scanpath_studio.controls import FIX_FIELD_SPECS, column_mapping_ui
+        from scanpath_studio.mapping_ui import FIX_FIELD_SPECS, column_mapping_ui
 
         df = pd.DataFrame(
             {

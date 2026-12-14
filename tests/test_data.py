@@ -7,11 +7,6 @@ import pandas as pd
 import pytest
 
 from scanpath_studio import data as data_module
-from scanpath_studio.controls import (
-    BOX_FORMAT_EDGES,
-    BOX_FORMAT_ORIGIN,
-    _default_box_format,
-)
 from scanpath_studio.data import (
     compute_canvas_size,
     compute_word_metrics,
@@ -31,6 +26,11 @@ from scanpath_studio.data import (
     validate_word_schema,
 )
 from scanpath_studio.data_fields import TableKind
+from scanpath_studio.mapping_ui import (
+    BOX_FORMAT_EDGES,
+    BOX_FORMAT_ORIGIN,
+    _default_box_format,
+)
 
 
 class TestPickColumn:
@@ -869,12 +869,12 @@ class TestUnreadableNumbers:
         assert "1 of its 2 values isn't a number (e.g. 'Robert')" in line
 
     def test_the_field_names_match_the_mapping_form(self):
-        from scanpath_studio.controls import (
+        from scanpath_studio.data_fields import FIELDS, TableKind
+        from scanpath_studio.mapping_ui import (
             _BOX_SUBFIELDS,
             FIX_FIELD_SPECS,
             WORD_FIELD_SPECS,
         )
-        from scanpath_studio.data_fields import FIELDS, TableKind
 
         labels = {
             "fixations": {s["key"]: s["label"] for s in FIX_FIELD_SPECS},

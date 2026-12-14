@@ -7,8 +7,8 @@ from typing import Required, TypedDict
 import pandas as pd
 import pytest
 
-from scanpath_studio.controls import column_mapping_ui
 from scanpath_studio.keyword_check import check_keywords
+from scanpath_studio.mapping_ui import column_mapping_ui
 
 
 class _Options(TypedDict, total=False):

@@ -264,9 +264,9 @@ def test_bulk_manifest_records_grid_settings():
         "t1",
         1920,
         1080,
-        "x",
-        "y",
-        {"show_coordinate_grid": True, "coordinate_grid_spacing": 250.0},
+        x_field="x",
+        y_field="y",
+        settings={"show_coordinate_grid": True, "coordinate_grid_spacing": 250.0},
     )
     expected = {
         "x_field": "x",

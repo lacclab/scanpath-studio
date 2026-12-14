@@ -279,7 +279,7 @@ def test_batch_raster_records_measured_physical_size(fmt):
         fmt,
         600,
         300,
-        ExportOptions(print_width_mm=85, print_dpi=300),
+        options=ExportOptions(print_width_mm=85, print_dpi=300),
     )
     with Image.open(io.BytesIO(data)) as im:
         assert im.size == (1004, 502)

@@ -25,6 +25,7 @@ paths:
   - "scanpath_studio/constants.py"
   - "scanpath_studio/app.py"
   - "scanpath_studio/tabs.py"
+  - "scanpath_studio/dataset_overview.py"
   - "scanpath_studio/url_state.py"
   - "scanpath_studio/controls.py"
   - "scanpath_studio/wizard.py"

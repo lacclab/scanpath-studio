@@ -3,6 +3,7 @@ paths:
   - "scanpath_studio/loading.py"
   - "scanpath_studio/progress.py"
   - "scanpath_studio/tabs.py"
+  - "scanpath_studio/dataset_overview.py"
   - "scanpath_studio/app.py"
   - "scanpath_studio/dataset_registry.py"
   - "scanpath_studio/datasets.py"

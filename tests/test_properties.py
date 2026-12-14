@@ -1196,10 +1196,8 @@ def test_the_stimuli_table_shows_each_screen_as_each_reader_saw_it(seen, seed):
     nothing."""
     import uuid
 
-    from scanpath_studio.tabs import (
-        STIMULUS_VERSIONS_COLUMN,
-        _build_stimuli_table_cached,
-    )
+    from scanpath_studio.dataset_overview import STIMULUS_VERSIONS_COLUMN
+    from scanpath_studio.tabs import _build_stimuli_table_cached
 
     words = pd.DataFrame(
         [

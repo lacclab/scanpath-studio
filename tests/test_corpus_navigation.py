@@ -10,7 +10,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 from streamlit.util import calc_hash
 
-from scanpath_studio import api, dialogs, tabs
+from scanpath_studio import api, corpus_tab, dialogs
 from scanpath_studio.aggregation import MEASURES
 from scanpath_studio.constants import _VIEW_CORPUS
 from scanpath_studio.data import TEXT_ID_MAPPED
@@ -363,7 +363,7 @@ def test_late_measure_edit_cannot_change_the_next_charts_bookmark(monkeypatch):
     import streamlit as st
     from streamlit.proto.WidgetStates_pb2 import WidgetStates
 
-    from scanpath_studio import tabs
+    from scanpath_studio import corpus_tab
 
     at = _bookmarked(corpus_subtab="Per text").run()
     previous = at.selectbox(key=editor_key(at, "ptext_measure"))
@@ -374,7 +374,7 @@ def test_late_measure_edit_cannot_change_the_next_charts_bookmark(monkeypatch):
         ._widget_state
     )
     with monkeypatch.context() as patch:
-        patch.setattr(tabs, "_measure_picker", lambda *args, **kwargs: st.stop())
+        patch.setattr(corpus_tab, "_measure_picker", lambda *args, **kwargs: st.stop())
         at._run(WidgetStates(widgets=[next_chart]))
     at._run(WidgetStates(widgets=[old]))
     assert not at.exception
@@ -424,11 +424,11 @@ def test_per_text_rates_on_a_dataset_without_flags(tmp_path, monkeypatch, experi
     bound: list = []
 
     def recording_partial(func, *args, **kwargs):
-        if func is tabs._recipe_json:
+        if func is corpus_tab._recipe_json:
             bound.append(args)
         return functools.partial(func, *args, **kwargs)
 
-    monkeypatch.setattr(tabs, "partial", recording_partial)
+    monkeypatch.setattr(corpus_tab, "partial", recording_partial)
 
     at = AppTest.from_file(APP_SCRIPT, default_timeout=180)
     pin_view(at, _VIEW_CORPUS)
@@ -444,7 +444,7 @@ def test_per_text_rates_on_a_dataset_without_flags(tmp_path, monkeypatch, experi
     if experimental:
         assert not any("no skip or regression-in flag" in s for s in said)
         assert "Computed from the fixations" in captions
-        recipe = json.loads(tabs._recipe_json(*bound[-1]))
+        recipe = json.loads(corpus_tab._recipe_json(*bound[-1]))
         assert recipe["analysis"]["flags"] == "computed from fixations"
     else:
         assert any("no skip or regression-in flag" in s for s in said)

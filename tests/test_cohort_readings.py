@@ -15,7 +15,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 from streamlit.util import calc_hash
 
-from scanpath_studio import api, tabs
+from scanpath_studio import api, corpus_tab
 from scanpath_studio.aggregation import (
     MEASURES,
     READING_KEY,
@@ -82,8 +82,8 @@ class TestEitherTable:
 
     def test_the_counts_name_one_reader_each(self, owner):
         words, fixations = _frames(owner)
-        assert tabs._cohort_reader_ids(fixations, words, ADV) == {"p_adv"}
-        assert tabs._cohort_reader_ids(fixations, words, ELE) == {"p_ele"}
+        assert corpus_tab._cohort_reader_ids(fixations, words, ADV) == {"p_adv"}
+        assert corpus_tab._cohort_reader_ids(fixations, words, ELE) == {"p_ele"}
 
 
 class TestResolution:
@@ -133,7 +133,7 @@ class TestResolution:
         words, fixations = _frames("words")
         fixations["difficulty_level"] = ["Ele", "Ele"]
         host = _Host()
-        blocked = tabs._cohort_unavailable(
+        blocked = corpus_tab._cohort_unavailable(
             host,
             [
                 ("Group A", resolve_group_spec({"genre": ["x"]}, words, fixations)),
@@ -150,7 +150,7 @@ def _groups_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio import tabs
+    from scanpath_studio import corpus_tab
 
     owner = st.session_state.get("_owner", "words")
     words = pd.DataFrame(
@@ -168,19 +168,19 @@ def _groups_app():
         }
     )
     (words if owner == "words" else fixations)["difficulty_level"] = ["Adv", "Ele"]
-    real = tabs.make_paired_bars_figure
+    real = corpus_tab.make_paired_bars_figure
 
     def spy(df, **kwargs):
         st.session_state["_bars"] = df[["group", "value"]].to_dict("records")
         return real(df, **kwargs)
 
-    tabs.make_paired_bars_figure = spy
+    corpus_tab.make_paired_bars_figure = spy
     try:
-        tabs.render_group_comparison_tab(
-            tabs.CorpusContext(words, fixations, {}, 2560, 1440, 16, "Arial")
+        corpus_tab.render_group_comparison_tab(
+            corpus_tab.CorpusContext(words, fixations, {}, 2560, 1440, 16, "Arial")
         )
     finally:
-        tabs.make_paired_bars_figure = real
+        corpus_tab.make_paired_bars_figure = real
 
 
 @pytest.mark.parametrize("owner", ["words", "fixations"])
@@ -259,22 +259,22 @@ def test_a_field_on_one_table_can_split_both_groups(owner):
 
 def test_group_field_keeps_values_with_different_filter_spellings():
     words = pd.DataFrame({"difficulty_level": [1, True, None]})
-    assert tabs._both_frame_values(words, pd.DataFrame(), "difficulty_level") == [
+    assert corpus_tab._both_frame_values(words, pd.DataFrame(), "difficulty_level") == [
         "1",
         "True",
     ]
 
 
 def test_group_means_select_only_the_reader_and_measure(monkeypatch):
-    tabs._c_group_means.clear()
-    mean = tabs.reader_means
+    corpus_tab._c_group_means.clear()
+    mean = corpus_tab.reader_means
     selected = []
 
     def record(frame, measure):
         selected.append((set(frame), frame["participant_id"].unique().tolist()))
         return mean(frame, measure)
 
-    monkeypatch.setattr(tabs, "reader_means", record)
+    monkeypatch.setattr(corpus_tab, "reader_means", record)
     at = AppTest.from_function(_groups_app)
     at.session_state["cmp_mode"] = "Independent filter sets"
     at.session_state["cmp_setA_difficulty_level"] = ["Adv"]
@@ -306,15 +306,15 @@ def test_group_means_select_only_the_reader_and_measure(monkeypatch):
 def test_a_participants_cohort_distribution_is_reused_until_the_choice_changes(
     monkeypatch,
 ):
-    tabs._c_reader_vs_cohort.clear()
-    split = tabs.reader_vs_cohort_values
+    corpus_tab._c_reader_vs_cohort.clear()
+    split = corpus_tab.reader_vs_cohort_values
     calls = []
 
     def record(frame, participant_id, measure, *, normalize=False):
         calls.append((participant_id, normalize))
         return split(frame, participant_id, measure, normalize=normalize)
 
-    monkeypatch.setattr(tabs, "reader_vs_cohort_values", record)
+    monkeypatch.setattr(corpus_tab, "reader_vs_cohort_values", record)
     at = AppTest.from_file(APP_SCRIPT, default_timeout=60)
     at._page_hash = calc_hash("corpus-analysis")
     at.query_params["corpus_subtab"] = "Per participant"
@@ -338,9 +338,9 @@ def test_group_means_without_reader_ids_pool_recorded_values():
     at = AppTest.from_string(
         """
 import pandas as pd
-from scanpath_studio import tabs
+from scanpath_studio import corpus_tab, tabs
 
-tabs.render_group_comparison_tab(tabs.CorpusContext(
+corpus_tab.render_group_comparison_tab(corpus_tab.CorpusContext(
     pd.DataFrame({"first_fixation_ms": [100.0, None, 300.0]}),
     pd.DataFrame(), {}, 700, 460, 14, "Arial",
 ))

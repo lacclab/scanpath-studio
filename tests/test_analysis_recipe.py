@@ -167,18 +167,18 @@ streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 def test_corpus_tables_offer_a_recipe_that_records_the_filters(monkeypatch):
     import functools
 
-    from scanpath_studio import tabs
+    from scanpath_studio import corpus_tab
 
     # The recipe is built when its button is clicked, which AppTest cannot do.
     # Record what the button's callable is bound to, then build it from that.
     bound: list = []
 
     def recording_partial(func, *args, **kwargs):
-        if func is tabs._recipe_json:
+        if func is corpus_tab._recipe_json:
             bound.append(args)
         return functools.partial(func, *args, **kwargs)
 
-    monkeypatch.setattr(tabs, "partial", recording_partial)
+    monkeypatch.setattr(corpus_tab, "partial", recording_partial)
 
     at = streamlit_testing.AppTest.from_file(APP_SCRIPT)
     at.run(timeout=90)
@@ -196,7 +196,7 @@ def test_corpus_tables_offer_a_recipe_that_records_the_filters(monkeypatch):
     assert buttons["dl_ptext1_recipe"].proto.label == "Download recipe (JSON)"
     assert bound, "the recipe button was never handed its inputs"
 
-    recipe = json.loads(tabs._recipe_json(*bound[-1]))
+    recipe = json.loads(corpus_tab._recipe_json(*bound[-1]))
     assert recipe["dataset"]["source"] == "Bundled demo"
     assert recipe["trial_filters"] == [{"field": "Participant", "values": ["l7_183"]}]
     assert recipe["pool"] == {
@@ -216,21 +216,21 @@ def test_downloaded_filtered_profile_replays_through_cli_and_api(monkeypatch, tm
     """The app's two download payloads are the independent scientific oracle."""
     import functools
 
-    from scanpath_studio import api, cli, tabs
+    from scanpath_studio import api, cli, corpus_tab
 
     captured = {}
 
     def capture(func, *args, **kwargs):
         callback = functools.partial(func, *args, **kwargs)
-        if func is tabs._recipe_json and args[2].startswith("cohort_profile_"):
+        if func is corpus_tab._recipe_json and args[2].startswith("cohort_profile_"):
             captured["recipe"] = callback
-        elif func is tabs._tidy_csv and {"lo", "hi", "word_id", "enough"} <= set(
+        elif func is corpus_tab._tidy_csv and {"lo", "hi", "word_id", "enough"} <= set(
             args[0]
         ):
             captured["csv"] = callback
         return callback
 
-    monkeypatch.setattr(tabs, "partial", capture)
+    monkeypatch.setattr(corpus_tab, "partial", capture)
     at = streamlit_testing.AppTest.from_file(APP_SCRIPT).run(timeout=90)
     at.session_state["filter_participants"] = ["l7_183"]
     at.run(timeout=90)
@@ -591,14 +591,14 @@ def test_two_group_recipe_reproduces_signed_difference_and_one_sided_word():
 def _group_difference_app():
     import streamlit as st
 
-    from scanpath_studio import tabs
+    from scanpath_studio import corpus_tab
 
-    token = tabs._RECIPE_CONTEXT.set(
+    token = corpus_tab._RECIPE_CONTEXT.set(
         {"dataset": {"source": "Lab"}, "section": "Groups", "selection": {}}
     )
     try:
-        tabs.render_group_comparison_tab(
-            tabs.CorpusContext(
+        corpus_tab.render_group_comparison_tab(
+            corpus_tab.CorpusContext(
                 st.session_state["words"],
                 st.session_state["fix"],
                 {},
@@ -609,11 +609,11 @@ def _group_difference_app():
             )
         )
     finally:
-        tabs._RECIPE_CONTEXT.reset(token)
+        corpus_tab._RECIPE_CONTEXT.reset(token)
 
 
 def test_paired_contrast_counts_a_reader_who_has_only_fixations(monkeypatch):
-    from scanpath_studio import tabs
+    from scanpath_studio import corpus_tab
 
     words = (
         _profile_words()
@@ -628,7 +628,7 @@ def test_paired_contrast_counts_a_reader_who_has_only_fixations(monkeypatch):
         {"participant_id": ["r1", "r1", "r2", "r2"], "trial_id": ["a", "b", "a", "b"]}
     )
     monkeypatch.setattr(
-        tabs,
+        corpus_tab,
         "_render_group_definition",
         lambda *args, **kwargs: ({"trial_id": ["a"]}, {"trial_id": ["b"]}, "A", "B"),
     )
@@ -647,7 +647,7 @@ def test_downloaded_group_difference_replays_from_source_files(tmp_path, monkeyp
     import functools
     import hashlib
 
-    from scanpath_studio import api, cli, tabs
+    from scanpath_studio import api, cli, corpus_tab
 
     source = _profile_words().assign(
         text=["ink", "ink", "end"],
@@ -666,15 +666,15 @@ def test_downloaded_group_difference_replays_from_source_files(tmp_path, monkeyp
 
     def capture(func, *args, **kwargs):
         fn = functools.partial(func, *args, **kwargs)
-        if func is tabs._recipe_json and args[2].startswith("difference_"):
+        if func is corpus_tab._recipe_json and args[2].startswith("difference_"):
             captures["recipe"] = fn
-        if func is tabs._tidy_csv and "diff" in args[0]:
+        if func is corpus_tab._tidy_csv and "diff" in args[0]:
             captures["csv"] = fn
         return fn
 
-    monkeypatch.setattr(tabs, "partial", capture)
+    monkeypatch.setattr(corpus_tab, "partial", capture)
     monkeypatch.setattr(
-        tabs,
+        corpus_tab,
         "_render_group_definition",
         lambda *a, **k: (
             {"participant_id": ["01"]},

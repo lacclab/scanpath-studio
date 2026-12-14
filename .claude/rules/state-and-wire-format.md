@@ -14,6 +14,8 @@ paths:
   - "scanpath_studio/persistence.py"
   - "scanpath_studio/presets.py"
   - "scanpath_studio/comparisons_tab.py"
+  - "scanpath_studio/corpus_tab.py"
+  - "scanpath_studio/analysis_pool.py"
   - "scanpath_studio/tabs.py"
   - "scanpath_studio/ui_mode.py"
   - "scanpath_studio/menu.py"

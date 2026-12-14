@@ -75,6 +75,12 @@ from scanpath_studio import (
 from scanpath_studio import metadata as metadata_mod
 from scanpath_studio import trial_filters as tf
 from scanpath_studio import updates as update_check
+from scanpath_studio.analysis_pool import (
+    AnalysisPool,
+    data_scope_text,
+    pool_filter_frames,
+    render_analysis_pool_bar,
+)
 from scanpath_studio.annotations import ANNOTATIONS_STATE_KEY, filter_keys
 from scanpath_studio.annotations_ui import render_dataset_annotations
 from scanpath_studio.build_info import (
@@ -161,6 +167,11 @@ from scanpath_studio.controls import (
     shadow_widget_key,
     unique_field_labels,
     viz_settings_from_state,
+)
+from scanpath_studio.corpus_tab import (
+    CorpusContext,
+    CorpusPage,
+    render_corpus_analysis_tab,
 )
 from scanpath_studio.crash_report import guarded
 from scanpath_studio.data import (
@@ -371,14 +382,10 @@ from scanpath_studio.tabs import (
     _render_column_mapping_section,
     build_figure_settings,
     commit_builtin_setup,
-    data_scope_text,
     dataset_editor_is_dirty,
     discard_editor_widgets,
     forget_empty_view_defaults,
     forget_kept_reads,
-    pool_filter_frames,
-    render_analysis_pool_bar,
-    render_corpus_analysis_tab,
     render_data_health,
     render_data_tables,
     render_dataset_editor_footer,
@@ -9075,11 +9082,13 @@ def _render_corpus_view(view: _ViewInputs) -> None:
     # beside the dataset, where Scanpath keeps its own filter funnel.
     pool = render_analysis_pool_bar(
         dataset_row,
-        words_all=view.words_all,
-        fixations_all=view.fixations_all,
-        raw_gaze_all=view.raw_gaze_all,
-        combos=view.combos,
-        combos_all=view.combos_all,
+        AnalysisPool(
+            words_all=view.words_all,
+            fixations_all=view.fixations_all,
+            raw_gaze_all=view.raw_gaze_all,
+            combos=view.combos,
+            combos_all=view.combos_all,
+        ),
         show_inclusion=lambda: _render_inclusion_report(
             view.words_all,
             view.fixations_all,
@@ -9100,21 +9109,25 @@ def _render_corpus_view(view: _ViewInputs) -> None:
     }
     with st.container(key="tutorial_corpus_analysis"):
         render_corpus_analysis_tab(
-            view.words_filtered,
-            view.fixations_filtered,
-            canvas_width=view.canvas_width,
-            canvas_height=view.canvas_height,
-            base_font_size=view.base_font_size,
-            font_family=view.font_family,
-            viz_settings=view.viz_settings,
-            line_spacing=view.line_spacing,
-            scale_text_to_boxes=view.scale_text_to_boxes,
-            canvas_renderer=view.canvas_renderer,
-            has_raw_gaze=not view.raw_gaze_filtered.empty,
-            raw_gaze=view.raw_gaze_filtered,
-            recipe_context=recipe_context,
-            can_remap_builtin=view.mapping_editor_rendered,
-            dataset_words=view.words_all,
+            CorpusContext(
+                words=view.words_filtered,
+                fixations=view.fixations_filtered,
+                viz_settings=view.viz_settings,
+                canvas_width=view.canvas_width,
+                canvas_height=view.canvas_height,
+                base_font_size=view.base_font_size,
+                font_family=view.font_family,
+                line_spacing=view.line_spacing,
+                scale_text_to_boxes=view.scale_text_to_boxes,
+            ),
+            CorpusPage(
+                dataset_words=view.words_all,
+                raw_gaze=view.raw_gaze_filtered,
+                has_raw_gaze=not view.raw_gaze_filtered.empty,
+                canvas_renderer=view.canvas_renderer,
+                recipe_context=recipe_context,
+                can_remap_builtin=view.mapping_editor_rendered,
+            ),
         )
 
 
@@ -10370,7 +10383,7 @@ def _run_app() -> None:
     # (Hunting/Gathering, difficulty, first/repeated reading, correctness), and by
     # annotation state (favorites / tags) before anything downstream sees the
     # data. The controls live in the views' filter panel
-    # (`tabs._render_pool_filters` → render_trial_filters); here we just read
+    # (`analysis_pool.render_pool_filters` → render_trial_filters); here we just read
     # the last selection from session_state so filtering stays global across
     # every view.
     if dataset_card is not None and dataset_card.steps:

@@ -644,6 +644,18 @@ class TestUseCaseTutorials:
         assert state["ui_mode"] == "essentials"
 
 
+#: The modules whose keyed containers a tour step can aim at.
+TOUR_SOURCES = (
+    "tabs",
+    "corpus_tab",
+    "analysis_pool",
+    "app",
+    "controls",
+    "annotations",
+    "menu",
+)
+
+
 def _keys_built_inside_a_popover() -> set[str]:
     """Container keys created off a ``st.popover(...)`` handle.
 
@@ -657,7 +669,7 @@ def _keys_built_inside_a_popover() -> set[str]:
 
     root = Path(__file__).resolve().parents[1] / "scanpath_studio"
     keys: set[str] = set()
-    for module in ("tabs", "app", "controls", "annotations", "menu"):
+    for module in TOUR_SOURCES:
         tree = ast.parse((root / f"{module}.py").read_text(encoding="utf-8"))
         for scope in ast.walk(tree):
             handles = {
@@ -744,7 +756,7 @@ class TestSpotlightSelectorsResolve:
         root = Path(__file__).resolve().parents[1] / "scanpath_studio"
         source = "".join(
             (root / f"{module}.py").read_text(encoding="utf-8")
-            for module in ("tabs", "app", "controls", "annotations", "menu")
+            for module in TOUR_SOURCES
         )
         keys = set(re.findall(r'key="([\w]+)"', source))
         # The mode switch's box is keyed by its constant, in ui_mode.py.

@@ -3,6 +3,7 @@ paths:
   - "scanpath_studio/plots.py"
   - "scanpath_studio/corpus_figures.py"
   - "scanpath_studio/comparisons_tab.py"
+  - "scanpath_studio/corpus_tab.py"
   - "scanpath_studio/tabs.py"
   - "scanpath_studio/html_embed.py"
   - "scanpath_studio/export.py"

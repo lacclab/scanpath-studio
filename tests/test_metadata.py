@@ -618,12 +618,12 @@ class TestCorpusGroupingByAReaderAttribute:
         )
 
     def test_a_metadata_group_becomes_a_participant_spec(self, monkeypatch):
-        from scanpath_studio import aggregation, tabs
+        from scanpath_studio import aggregation, corpus_tab
 
         attached = self._attached()
         monkeypatch.setattr(md, "active", _participants_only(attached))
 
-        spec = tabs._group_spec("meta:native_language", ["Hebrew"])
+        spec = corpus_tab._group_spec("meta:native_language", ["Hebrew"])
         assert spec == {"participant_id": ["p1", "p3"]}, spec
 
         # And it selects exactly those readers' rows — no join, no new column.
@@ -638,49 +638,49 @@ class TestCorpusGroupingByAReaderAttribute:
         """`group_mask` reads an empty value list as *no constraint*, so an
         unmatched metadata group has to resolve to an impossible id instead —
         otherwise a group that should be empty would quietly select every row."""
-        from scanpath_studio import aggregation, tabs
+        from scanpath_studio import aggregation, corpus_tab
 
         attached = self._attached()
         monkeypatch.setattr(md, "active", _participants_only(attached))
 
-        spec = tabs._group_spec("meta:native_language", ["Klingon"])
+        spec = corpus_tab._group_spec("meta:native_language", ["Klingon"])
         frame = pd.DataFrame({"participant_id": ["p1", "p2"], "v": [1.0, 2.0]})
         assert aggregation.apply_group(frame, spec).empty
 
     def test_a_real_column_is_untouched_by_the_translation(self, monkeypatch):
-        from scanpath_studio import tabs
+        from scanpath_studio import corpus_tab
 
         monkeypatch.setattr(md, "active", _participants_only(self._attached()))
-        assert tabs._group_spec("difficulty_level", ["Adv"]) == {
+        assert corpus_tab._group_spec("difficulty_level", ["Adv"]) == {
             "difficulty_level": ["Adv"]
         }
-        assert tabs._group_spec("difficulty_level", []) == {}
+        assert corpus_tab._group_spec("difficulty_level", []) == {}
 
     def test_the_picker_marks_where_a_field_came_from(self, monkeypatch):
         """A trial condition and a reader attribute answer different questions;
         a picker that hid the difference would invite the wrong one."""
-        from scanpath_studio import tabs
+        from scanpath_studio import corpus_tab
 
         monkeypatch.setattr(md, "active", _participants_only(self._attached()))
-        assert tabs._metadata_group_fields() == ["meta:native_language"]
-        assert tabs._pretty_col("meta:native_language") == "👤 native_language"
+        assert corpus_tab._metadata_group_fields() == ["meta:native_language"]
+        assert corpus_tab._pretty_col("meta:native_language") == "👤 native_language"
 
     def test_a_single_valued_field_is_not_offered(self, monkeypatch):
         """Nothing to split — and a one-group comparison is not a comparison."""
-        from scanpath_studio import tabs
+        from scanpath_studio import corpus_tab
 
         monkeypatch.setattr(
             md,
             "active",
             _participants_only(self._attached(("Hebrew", "Hebrew", "Hebrew"))),
         )
-        assert tabs._metadata_group_fields() == []
+        assert corpus_tab._metadata_group_fields() == []
 
     def test_the_group_values_come_from_the_table_not_the_frames(self, monkeypatch):
         """Neither frame carries the column, so the value picker has to read the
         attached table — and only the *loaded* readers' values (`joined_frame`),
         or it would offer a group that can only ever be empty."""
-        from scanpath_studio import tabs
+        from scanpath_studio import corpus_tab
 
         ids = ["p1", "p2", "p3"]
         frame = pd.DataFrame(
@@ -694,7 +694,7 @@ class TestCorpusGroupingByAReaderAttribute:
         )
         monkeypatch.setattr(md, "active", _participants_only(attached))
         words = pd.DataFrame({"participant_id": ids})
-        assert tabs._both_frame_values(words, words, "meta:native_language") == [
+        assert corpus_tab._both_frame_values(words, words, "meta:native_language") == [
             "English",
             "Hebrew",
         ]
@@ -746,10 +746,12 @@ class TestCorpusGroupingByTrialAndTextAttributes:
         )
 
     def test_a_trial_field_becomes_every_reading_of_that_trial(self, monkeypatch):
-        from scanpath_studio import aggregation, tabs
+        from scanpath_studio import aggregation, corpus_tab
 
         self._attach(monkeypatch, trials=self._trials())
-        spec = tabs._group_spec("trialmeta:qa_condition", ["easy"], self.FIX, self.FIX)
+        spec = corpus_tab._group_spec(
+            "trialmeta:qa_condition", ["easy"], self.FIX, self.FIX
+        )
         assert spec == {("participant_id", "trial_id"): [("p1", "t1"), ("p2", "t1")]}
         selected = aggregation.apply_group(self.FIX, spec)
         assert selected["duration_ms"].tolist() == [1.0, 3.0]
@@ -757,7 +759,7 @@ class TestCorpusGroupingByTrialAndTextAttributes:
 
     def test_a_reader_paired_trial_table_keeps_to_its_reading(self, monkeypatch):
         """The headless-only kind: a row describes one reading."""
-        from scanpath_studio import aggregation, tabs
+        from scanpath_studio import aggregation, corpus_tab
 
         frame = pd.DataFrame(
             {
@@ -770,15 +772,17 @@ class TestCorpusGroupingByTrialAndTextAttributes:
             frame, "trial_id", participant_column="reader", source_name="trials.csv"
         )
         self._attach(monkeypatch, trials=paired)
-        spec = tabs._group_spec("trialmeta:qa_condition", ["easy"], self.FIX, self.FIX)
+        spec = corpus_tab._group_spec(
+            "trialmeta:qa_condition", ["easy"], self.FIX, self.FIX
+        )
         selected = aggregation.apply_group(self.FIX, spec)
         assert selected["duration_ms"].tolist() == [1.0, 4.0]
 
     def test_a_text_field_becomes_text_ids_on_the_by_text_column(self, monkeypatch):
-        from scanpath_studio import aggregation, tabs
+        from scanpath_studio import aggregation, corpus_tab
 
         self._attach(monkeypatch, texts=self._texts())
-        spec = tabs._group_spec("textmeta:genre", ["fiction"], self.FIX, self.FIX)
+        spec = corpus_tab._group_spec("textmeta:genre", ["fiction"], self.FIX, self.FIX)
         assert spec == {"text_id": ["B"]}
         assert aggregation.apply_group(self.FIX, spec)["duration_ms"].tolist() == [
             2.0,
@@ -786,23 +790,23 @@ class TestCorpusGroupingByTrialAndTextAttributes:
         ]
         # `unique_text_id` wins where the frames carry it, as in the filters.
         uniq = self.FIX.assign(unique_text_id=["uA", "uB", "uA", "uB"])
-        assert tabs._group_text_column(uniq, uniq) == "unique_text_id"
+        assert corpus_tab._group_text_column(uniq, uniq) == "unique_text_id"
 
     def test_an_unmatched_or_detached_field_selects_nothing(self, monkeypatch):
-        from scanpath_studio import aggregation, tabs
+        from scanpath_studio import aggregation, corpus_tab
 
         self._attach(monkeypatch, trials=self._trials(), texts=self._texts())
         for col in ("trialmeta:qa_condition", "textmeta:genre"):
-            spec = tabs._group_spec(col, ["Klingon"], self.FIX, self.FIX)
+            spec = corpus_tab._group_spec(col, ["Klingon"], self.FIX, self.FIX)
             assert aggregation.apply_group(self.FIX, spec).empty, col
         self._attach(monkeypatch)  # every table detached mid-run
         for col in ("trialmeta:qa_condition", "textmeta:genre"):
-            spec = tabs._group_spec(col, ["easy"], self.FIX, self.FIX)
+            spec = corpus_tab._group_spec(col, ["easy"], self.FIX, self.FIX)
             assert aggregation.apply_group(self.FIX, spec).empty, col
 
     def test_it_combines_with_a_reader_field_and_a_frame_column(self, monkeypatch):
         """A filter set ANDs its constraints, whichever table each came from."""
-        from scanpath_studio import aggregation, tabs
+        from scanpath_studio import aggregation, corpus_tab
 
         readers = md.Grain.PARTICIPANT.build(
             pd.DataFrame({"participant_id": ["p1", "p2"], "l1": ["Hebrew", "English"]}),
@@ -822,20 +826,20 @@ class TestCorpusGroupingByTrialAndTextAttributes:
             ("textmeta:genre", ["news"]),
             ("text_id", ["A", "B"]),  # an explicit *Texts* pick, intersected
         ):
-            for column, allowed in tabs._group_spec(
+            for column, allowed in corpus_tab._group_spec(
                 col, values, self.FIX, self.FIX
             ).items():
-                tabs._merge_spec(spec, column, allowed)
+                corpus_tab._merge_spec(spec, column, allowed)
         assert spec["text_id"] == ["A"]
         assert aggregation.apply_group(self.FIX, spec)["duration_ms"].tolist() == [3.0]
 
         # Two trial constraints that share no reading intersect to nothing,
         # never to `[]` (which `group_mask` would read as "everyone").
-        tabs._merge_spec(spec, ("participant_id", "trial_id"), [("p9", "t9")])
+        corpus_tab._merge_spec(spec, ("participant_id", "trial_id"), [("p9", "t9")])
         assert aggregation.apply_group(self.FIX, spec).empty
 
     def test_the_picker_offers_every_grain_and_marks_each(self, monkeypatch):
-        from scanpath_studio import tabs
+        from scanpath_studio import corpus_tab
 
         readers = md.Grain.PARTICIPANT.build(
             pd.DataFrame({"participant_id": ["p1", "p2"], "l1": ["Hebrew", "English"]}),
@@ -848,18 +852,18 @@ class TestCorpusGroupingByTrialAndTextAttributes:
             trials=self._trials(),
             texts=self._texts(),
         )
-        assert tabs._metadata_group_fields() == [
+        assert corpus_tab._metadata_group_fields() == [
             "meta:l1",
             "trialmeta:qa_condition",
             "textmeta:genre",
         ]
-        assert tabs._pretty_col("trialmeta:qa_condition") == "📋 qa_condition"
-        assert tabs._pretty_col("textmeta:genre") == "📄 genre"
-        assert tabs._both_frame_values(None, None, "textmeta:genre") == [
+        assert corpus_tab._pretty_col("trialmeta:qa_condition") == "📋 qa_condition"
+        assert corpus_tab._pretty_col("textmeta:genre") == "📄 genre"
+        assert corpus_tab._both_frame_values(None, None, "textmeta:genre") == [
             "fiction",
             "news",
         ]
-        assert tabs._both_frame_values(None, None, "trialmeta:qa_condition") == [
+        assert corpus_tab._both_frame_values(None, None, "trialmeta:qa_condition") == [
             "easy",
             "hard",
         ]

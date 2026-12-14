@@ -37,6 +37,7 @@ from scanpath_studio import (
     aggregation,
     api,
     comparisons_tab,
+    corpus_tab,
     data,
     datasets,
     measures,
@@ -202,7 +203,7 @@ VIEWS = {
             {"prdr_view": name},
         )
         # The first view is the default "corpus · Per participant" draws.
-        for name in (view.name for view in tabs._READER_VIEWS[1:])
+        for name in (view.name for view in corpus_tab._READER_VIEWS[1:])
     },
     **{
         f"corpus · Per text · {name}": (
@@ -211,16 +212,16 @@ VIEWS = {
             {"ptext_view": name},
         )
         # The first view is the default "corpus · Per text" draws.
-        for name in (view.name for view in tabs._TEXT_VIEWS[1:])
+        for name in (view.name for view in corpus_tab._TEXT_VIEWS[1:])
     },
     **{
-        f"corpus · Groups · {name}": (
+        f"corpus · Compare groups · {name}": (
             _VIEW_CORPUS,
             {CORPUS_SUBTAB: "Groups"},
-            {"pgrp_view": name},
+            {"cmp_view": name},
         )
         # The first view is the default "corpus · Groups" draws.
-        for name in (view.name for view in tabs._GROUP_VIEWS[1:])
+        for name in (view.name for view in corpus_tab._GROUPS_VIEWS[1:])
     },
     **{
         f"data · {name}": (VIEW_DATA, {DATA_INSPECTION_KEY: name})

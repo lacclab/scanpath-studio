@@ -770,7 +770,7 @@ class TestMissingIsNotFalse:
 
         # The page blanks the under-supported rate, keeps the word for the
         # other, and says which series lost what.
-        from scanpath_studio import tabs
+        from scanpath_studio import corpus_tab
 
         class Host:
             captions: list = []
@@ -779,7 +779,7 @@ class TestMissingIsNotFalse:
                 self.captions.append(text)
 
         host = Host()
-        shown = tabs._apply_rate_min_readers(host, out, 2)
+        shown = corpus_tab._apply_rate_min_readers(host, out, 2)
         assert shown["word_id"].tolist() == [1, 2]
         assert shown["skip_rate"].tolist() == [0.0, 0.5]
         assert shown["regression_in_rate"].isna().tolist() == [False, True]
@@ -1599,7 +1599,7 @@ def test_equal_group_labels_keep_both_groups():
 
 def _aoi_only_groups_app():
     from scanpath_studio import api
-    from scanpath_studio.tabs import CorpusContext, render_group_comparison_tab
+    from scanpath_studio.corpus_tab import CorpusContext, render_group_comparison_tab
 
     words, fixations = api.load_sample_data(names="canonical")
     render_group_comparison_tab(
@@ -1756,14 +1756,14 @@ class TestReaderPercentileAmongOthers:
     )
 
     def test_the_selected_reader_is_left_out(self):
-        from scanpath_studio.tabs import _percentile_among_others
+        from scanpath_studio.corpus_tab import _percentile_among_others
 
         # p2 against p1 alone: everyone else is lower → 100th, out of 1.
         assert _percentile_among_others(self.cohort, "p2", "wpm", 200.0) == (100.0, 1)
         assert _percentile_among_others(self.cohort, "p1", "wpm", 100.0) == (0.0, 1)
 
     def test_no_other_reader_with_a_value_means_no_percentile(self):
-        from scanpath_studio.tabs import _percentile_among_others
+        from scanpath_studio.corpus_tab import _percentile_among_others
 
         alone = self.cohort[self.cohort["participant_id"] == "p1"]
         assert _percentile_among_others(alone, "p1", "wpm", 100.0) == (None, 0)
@@ -1772,7 +1772,7 @@ class TestReaderPercentileAmongOthers:
         assert _percentile_among_others(no_value, "p1", "wpm", 100.0) == (None, 0)
 
     def test_ordinals(self):
-        from scanpath_studio.tabs import _ordinal
+        from scanpath_studio.corpus_tab import _ordinal
 
         numbers = (0, 1, 2, 3, 11, 12, 13, 21, 22, 100)
         assert [_ordinal(n) for n in numbers] == [
@@ -1959,19 +1959,23 @@ def test_corpus_analysis_summaries_are_the_data_pages(enriched):
     `derived_tables` builds for the Data page, Export and ``analyze``, on words
     that brought no skip measure too, and on the fixations as that page holds
     them (already assigned to words) or as loaded."""
-    from scanpath_studio import api, tabs
+    from scanpath_studio import api, corpus_tab
     from scanpath_studio.data import frame_fingerprint
 
     words, fixations = api.load_sample_data(names="canonical")
     words = words.drop(columns=[c for c in words.columns if "skip" in c.lower()])
     expected = agg.derived_tables(words, fixations)
-    shown = tabs._enriched_corpus_fixations(fixations, words) if enriched else fixations
+    shown = (
+        corpus_tab._enriched_corpus_fixations(fixations, words)
+        if enriched
+        else fixations
+    )
     keys = frame_fingerprint(words), frame_fingerprint(shown)
-    cohort, trials = tabs._c_summary_tables(words, shown, *keys)
+    cohort, trials = corpus_tab._c_summary_tables(words, shown, *keys)
     built = {
         "trial_summary": trials,
         "reader_summary": cohort,
-        "sentence_measures": tabs._c_sentence_measures(words, shown, *keys),
+        "sentence_measures": corpus_tab._c_sentence_measures(words, shown, *keys),
     }
     for name, table in built.items():
         pd.testing.assert_frame_equal(
@@ -1982,7 +1986,7 @@ def test_corpus_analysis_summaries_are_the_data_pages(enriched):
         )
     assert trials["skip_rate"].notna().any()
     # What the Per participant and Groups subtabs draw from, as loaded.
-    cohort, trials = tabs._corpus_summary_tables(words, fixations, key="test")
+    cohort, trials = corpus_tab._corpus_summary_tables(words, fixations, key="test")
     pd.testing.assert_frame_equal(cohort, expected["reader_summary"], check_like=True)
     pd.testing.assert_frame_equal(trials, expected["trial_summary"], check_like=True)
 
@@ -1991,7 +1995,7 @@ def test_a_corpus_summary_keeps_its_inputs_out_of_the_per_trial_cache(monkeypatc
     """A pool's summary reports its work, so its gated card shows, and leaves
     the measured words out of `compute_word_metrics`' per-trial cache, which is
     not sized for a corpus' worth of them per pool."""
-    from scanpath_studio import api, data, progress, tabs
+    from scanpath_studio import api, corpus_tab, data, progress
     from scanpath_studio.data import frame_fingerprint
 
     words, fixations = api.load_sample_data(names="canonical")
@@ -2002,7 +2006,7 @@ def test_a_corpus_summary_keeps_its_inputs_out_of_the_per_trial_cache(monkeypatc
         data, "_compute_word_metrics_cached", lambda *a, **k: cached.append(a)
     )
     keys = frame_fingerprint(words), frame_fingerprint(fixations)
-    cohort, trials = tabs._c_summary_tables(words, fixations, *keys)
+    cohort, trials = corpus_tab._c_summary_tables(words, fixations, *keys)
     assert not cohort.empty and not trials.empty
     assert reports
     assert not cached
@@ -2017,7 +2021,7 @@ def test_per_text_rates_computed_from_fixations_match_the_whole_corpus_measures(
     words, also when a reading holds several texts and the fixations carry no
     word id, so they are placed on words by position, and whatever the order
     of the rows."""
-    from scanpath_studio import api, tabs
+    from scanpath_studio import api, corpus_tab
     from scanpath_studio.data import frame_fingerprint, measured_words
 
     words, fixations = api.load_sample_data(names="canonical")
@@ -2040,7 +2044,7 @@ def test_per_text_rates_computed_from_fixations_match_the_whole_corpus_measures(
     )
     keys = frame_fingerprint(words), frame_fingerprint(fixations)
     for text_id in words[text_col].drop_duplicates()[:2]:
-        text_words = tabs._c_text_measured_words(
+        text_words = corpus_tab._c_text_measured_words(
             words, fixations, text_col, text_id, *keys
         )
         assert set(text_words[text_col].astype(str)) == {str(text_id)}

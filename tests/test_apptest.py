@@ -3661,12 +3661,12 @@ class TestCorpusAnalysisTab:
     def test_only_the_open_subtab_runs(self, monkeypatch):
         """Only the open subtab runs: the hidden Per sentence table must not
         run on every Corpus rerun."""
-        from scanpath_studio import tabs
+        from scanpath_studio import corpus_tab
 
         calls = []
-        real = tabs._render_per_sentence_tab
+        real = corpus_tab._render_per_sentence_tab
         monkeypatch.setitem(
-            tabs._SECTION_VIEWS,
+            corpus_tab._SECTION_VIEWS,
             CorpusSection.PER_SENTENCE,
             lambda *a, **k: calls.append(1) or real(*a, **k),
         )

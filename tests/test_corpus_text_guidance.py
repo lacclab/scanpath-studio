@@ -20,10 +20,10 @@ def _profile_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio import tabs
+    from scanpath_studio import corpus_tab
 
-    tabs.render_per_text_tab(
-        tabs.CorpusContext(
+    corpus_tab.render_per_text_tab(
+        corpus_tab.CorpusContext(
             st.session_state["words"], pd.DataFrame(), {}, 700, 460, 14, "Arial"
         )
     )
@@ -111,15 +111,15 @@ def _group_word_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio import tabs
+    from scanpath_studio import corpus_tab
 
     render = (
-        tabs.render_group_comparison_tab
+        corpus_tab.render_group_comparison_tab
         if st.session_state["comparison"]
-        else tabs.render_per_group_tab
+        else corpus_tab.render_per_group_tab
     )
     render(
-        tabs.CorpusContext(
+        corpus_tab.CorpusContext(
             st.session_state["words"], pd.DataFrame(), {}, 700, 460, 14, "Arial"
         )
     )

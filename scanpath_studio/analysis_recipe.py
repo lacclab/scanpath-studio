@@ -15,7 +15,7 @@ says so in ``excludes`` rather than leaving a reader to guess.
 
 Overview tables and word profiles can be rerun with the original data and filter inputs.
 
-Pure — no Streamlit; ``tabs._download_tidy`` assembles the inputs.
+Pure — no Streamlit; ``corpus_tab._render_tidy_downloads`` assembles the inputs.
 """
 
 from __future__ import annotations

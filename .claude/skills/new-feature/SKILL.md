@@ -31,8 +31,8 @@ just the UI. Follow the matching recipe, then close out with the checklist.
    `_compute_axis_ranges`, `_compute_marker_sizes`, `_saccade_segments`,
    `_add_word_labels` — or, for a Corpus Analysis chart over many
    readings, in `corpus_figures.py`.
-2. Wire it into a view via `tabs.py` (spatial figures through
-   `tabs.render_true_scale_chart`).
+2. Wire it into a view via `tabs.py`, or `corpus_tab.py` for Corpus
+   Analysis (spatial figures through `tabs.render_true_scale_chart`).
 3. Add a smoke test in `tests/test_smoke.py` building it against the bundled
    sample.
 

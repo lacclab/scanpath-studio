@@ -178,10 +178,10 @@ class TestTrendFigures:
     def test_the_corpus_trend_leaves_its_frame_and_adds_a_line_per_reader(
         self, demo, monkeypatch, ordered
     ):
-        from scanpath_studio import tabs
+        from scanpath_studio import corpus_tab
 
         captions = []
-        monkeypatch.setattr(tabs.st, "caption", captions.append)
+        monkeypatch.setattr(corpus_tab.st, "caption", captions.append)
         # The demo records its trial order; without those columns the order is
         # inferred, and the trend says so.
         fx = demo.fixations.drop(
@@ -190,8 +190,12 @@ class TestTrendFigures:
         if ordered:
             fx = fx.assign(trial_index=derive_trial_index(fx))
         columns = list(fx.columns)
-        df, fig = tabs._trial_order_trend(
-            fx, _FIX_DUR, "mean", of="All", fonts=_FW, readers=True
+        df, fig = corpus_tab._trial_order_trend(
+            fx,
+            corpus_tab._MeasureChoice(_FIX_DUR, "mean"),
+            of="All",
+            fonts=_FW,
+            readers=True,
         )
         assert list(fx.columns) == columns
         assert len(captions) == (0 if ordered else 1)

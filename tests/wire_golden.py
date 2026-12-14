@@ -805,19 +805,19 @@ def write_recipe() -> str:
     cohort profile of the demo."""
     import functools
 
-    from scanpath_studio import tabs
+    from scanpath_studio import corpus_tab
     from tests.conftest import editor_key, pin_view
 
     captured: list[functools.partial] = []
-    real = tabs.partial
+    real = corpus_tab.partial
 
     def recording(func, *args, **kwargs):
         callback = real(func, *args, **kwargs)
-        if func is tabs._recipe_json and args[2].startswith("cohort_profile_"):
+        if func is corpus_tab._recipe_json and args[2].startswith("cohort_profile_"):
             captured.append(callback)
         return callback
 
-    tabs.partial = recording
+    corpus_tab.partial = recording
     try:
         at = _app()
         at.session_state["filter_participants"] = [OTHER[0]]
@@ -829,7 +829,7 @@ def write_recipe() -> str:
         at.selectbox(key=editor_key(at, "ptext_agg")).select("median").run()
         assert not at.exception, at.exception
     finally:
-        tabs.partial = real
+        corpus_tab.partial = real
     assert captured, "Corpus Analysis offered no cohort profile recipe"
     return captured[-1]()
 

@@ -3,6 +3,8 @@ paths:
   - "scanpath_studio/loading.py"
   - "scanpath_studio/progress.py"
   - "scanpath_studio/comparisons_tab.py"
+  - "scanpath_studio/corpus_tab.py"
+  - "scanpath_studio/analysis_pool.py"
   - "scanpath_studio/tabs.py"
   - "scanpath_studio/dataset_overview.py"
   - "scanpath_studio/app.py"

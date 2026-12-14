@@ -23,6 +23,7 @@ Essentials shows:
 - the dataset and trial pickers with **◀ ▶**;
 - the plot, which starts with a replay on a new visit;
 - the **Animation** tile, five static views and the **Palette** tiles;
+- **Undo**, **Redo** and **Reset** at the foot of the plot controls;
 - the **Export** tab, for the figure on screen, and **Share**.
 
 The **More** buttons show which additional controls are available in Full and offer **Switch to Full**. Both modes keep the selected view and palette. An active comparison keeps its switch in Essentials. Settings you chose in Full, such as trial filters, remain active in Essentials; a short note tells you when they apply. Starting a tutorial from **Help** switches to Full for the current visit. **Corpus Analysis** and **Data Management** are the same in both modes.
@@ -39,16 +40,18 @@ Pick a trial in **Select trial** above the plot, or step through the list with *
 
 ### Keyboard shortcuts
 
-| With focus on                                    | Keys                             | Action                                                    |
-| ------------------------------------------------ | -------------------------------- | --------------------------------------------------------- |
-| The page, plot background or trial arrow buttons | `Left` / `Right`                 | Previous or next trial in the current list (A in Compare) |
-| The page, plot background or trial arrow buttons | `Shift`+`Left` / `Shift`+`Right` | Previous or next trial for B in Compare                   |
-| The page or plot background                      | `Space`                          | Play or pause the replay                                  |
-| The **Replay time** slider                       | `Left` / `Right`                 | Pause and step one frame                                  |
-| The **Replay time** slider                       | `Home` / `End`                   | Jump to the first or last frame                           |
-| The **Replay time** slider                       | `Space`                          | Play or pause from the current frame                      |
+| With focus on                                    | Keys                                                  | Action                                                    |
+| ------------------------------------------------ | ----------------------------------------------------- | --------------------------------------------------------- |
+| The page, plot background or trial arrow buttons | `Left` / `Right`                                      | Previous or next trial in the current list (A in Compare) |
+| The page, plot background or trial arrow buttons | `Shift`+`Left` / `Shift`+`Right`                      | Previous or next trial for B in Compare                   |
+| The page or plot background                      | `Space`                                               | Play or pause the replay                                  |
+| Anything but a text field                        | `Ctrl`+`Z` / `Cmd`+`Z`                                | Undo the last plot change                                 |
+| Anything but a text field                        | `Shift`+`Ctrl`+`Z` / `Shift`+`Cmd`+`Z`, or `Ctrl`+`Y` | Redo it                                                   |
+| The **Replay time** slider                       | `Left` / `Right`                                      | Pause and step one frame                                  |
+| The **Replay time** slider                       | `Home` / `End`                                        | Jump to the first or last frame                           |
+| The **Replay time** slider                       | `Space`                                               | Play or pause from the current frame                      |
 
-With **A and B together** on, either pair of trial shortcuts steps both readings. Use `Tab` and `Shift`+`Tab` to reach the replay controls. The slider keys also work in downloaded HTML replays.
+**Help → Keyboard shortcuts** lists them in the app. With **A and B together** on, either pair of trial shortcuts steps both readings. Use `Tab` and `Shift`+`Tab` to reach the replay controls. The slider keys also work in downloaded HTML replays.
 
 ## Control the layers
 

@@ -256,7 +256,7 @@ Open **Screen & framing**, **Title & labels**, **Hover fields**, or **Legends**.
 
 ### Reset
 
-At the foot of **Full** plot controls, use the arrows beside **Reset** to step through your last 30 plot changes. Presets and a confirmed reset each count as one change.
+At the foot of the plot controls, in **Essentials** and **Full**, use the arrows beside **Reset** (or `Ctrl`+`Z` / `Cmd`+`Z` and `Shift`+`Ctrl`+`Z` / `Shift`+`Cmd`+`Z`) to step through your last 30 plot changes. Presets and a confirmed reset each count as one change.
 
 | Control   | What it does                                                                                                                                                 |
 | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |

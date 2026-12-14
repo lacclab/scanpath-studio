@@ -879,7 +879,13 @@ def replay_export(d: Demo) -> None:
     d.click(page.locator(".st-key-viz_view_animation button"), "Animation", hold=1.0)
     d.click(_tab(page, "Export"), "Export")
     d.scroll_to(page.locator(".st-key-tutorial_export"), top=150)
-    d.click(page.locator("label").filter(has_text="GIF"), "GIF", hold=0.6)
+    d.click(
+        page.get_by_role("radiogroup", name="Download format").get_by_text(
+            "GIF", exact=True
+        ),
+        "GIF",
+        hold=0.6,
+    )
     generate = page.locator(".st-key-anim_export_generate button")
     d.point_at(generate)
     with d.fast(6):

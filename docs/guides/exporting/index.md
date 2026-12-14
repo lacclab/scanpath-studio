@@ -23,7 +23,7 @@ For step-by-step instructions, see the [export tutorials](../../tutorials/export
 
 ## Prepare a paper figure or slide
 
-Open **Scanpath → Export → Prepare figure for export**. The preview shows the current reading, comparison or replay still. For a corpus chart, open **Prepare figure for export** directly beneath the chart. Choose **Download PNG** for a slide or document, or switch the file format to SVG, PDF or TIFF.
+Open **Scanpath → Export → Prepare figure for export**. The preview shows the current reading, comparison or replay still. For a corpus chart, open **Prepare figure for export** directly beneath the chart. Choose **Download PNG** for a slide or document, or switch the file format to SVG, PDF, TIFF or HTML. Click **Download HTML**, then **Save offline editor** below the preview to save the edited figure and its plotted data in a page you can reopen offline.
 
 - **Crop** lets you draw a rectangle, select a word span when words are available, or use the scanpath’s current zoom. Under **Label events**, pin a fixation or saccade and drag its label into position.
 - **Caption and description** suggests a caption and alternative text. Edit them, download both as text, or include the caption below the artwork.

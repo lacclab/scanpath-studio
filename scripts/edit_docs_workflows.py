@@ -116,7 +116,9 @@ def capture_stills(browser: Browser) -> None:
 
         scroll_to_tabs()
         page.screenshot(path=STILLS / "pdf-format.png")
-        page.locator('[data-testid="stRadio"] label').filter(has_text="PDF").click()
+        page.get_by_role("radiogroup", name="Download format").get_by_text(
+            "PDF", exact=True
+        ).click()
         settle(page)
         scroll_to_tabs()
         page.screenshot(path=STILLS / "pdf-selected.png")

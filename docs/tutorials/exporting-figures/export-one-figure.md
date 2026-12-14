@@ -24,11 +24,11 @@ Choose the **Download format**:
 
 | Output | Format |
 | --- | --- |
-| Image | PNG |
+| Image | PNG or TIFF |
 | Vector figure | SVG or PDF |
 | Interactive figure | HTML |
 
-For a print PNG, set **Width** and **DPI**. For HTML that opens offline, tick
+For a print PNG or TIFF, set **Width** and **DPI**. PDF and TIFF need Chrome, Chromium or Edge. For HTML that opens offline, tick
 **Self-contained HTML**.
 
 ## 3. Download

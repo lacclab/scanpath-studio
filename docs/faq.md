@@ -77,7 +77,7 @@ they are.
 ### Image or video export fails { #export-fails }
 
 These exports need Chrome, Chromium or Edge on the computer that runs Scanpath
-Studio: PDF, GIF and MP4 files, static images from Python or the CLI, and
+Studio: PDF, GIF and MP4 files, TIFF from **Current figure**, static images from Python or the CLI, and
 export bundles with images. Installing one of these browsers is enough. With a
 pip install you can instead run `plotly_get_chrome -y` once. HTML files, and
 the current figure's PNG and SVG, work without a browser.

@@ -64,7 +64,7 @@ def test_a_further_screen_subtends_more_pixels_per_degree():
 )
 def test_nonsense_geometry_raises_instead_of_returning_infinity(func, args):
     """A zero here would otherwise divide to ``inf`` and poison every measure."""
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="must be positive"):
         func(*args)
 
 

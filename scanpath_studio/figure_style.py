@@ -422,6 +422,9 @@ DEFAULT_SACCADE_ARROW_SIZE = 12.0
 # faded one keeps this share of its opacity.
 DEFAULT_GROW_START = 0.15
 DEFAULT_FADE_OPACITY = 0.3
+#: The replay speeds the ⚙ Playback slider offers. A link's or settings file's
+#: ``playback_speed`` must be one of them: the slider raises on any other value.
+PLAYBACK_SPEED_OPTIONS = (0.25, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 6.0, 8.0)
 SACCADE_ARROW_SIZE_BOUNDS = (4.0, 40.0)
 #: The outline round a filled fixation marker; a width of 0 draws none. The
 #: colour is `FIX_MARKER_OUTLINE`, spelt out for a colour picker.

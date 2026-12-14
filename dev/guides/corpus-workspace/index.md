@@ -33,7 +33,7 @@ Word-level views use the [reading measures in your data](https://lacclab.github.
 
 ## Compare groups
 
-Choose **Groups** to see the two group means and their difference. Open **Edit groups** to change which readings belong to A and B. **Split a field** uses the values of a column. **Independent filter sets** lets you choose participants, texts or conditions separately for each group. To examine the first group on its own, turn off **Compare two groups**. For skip and regression rates, **Group means & difference** shows each mean as a percentage and their difference in percentage points. A word-by-word comparison across readings needs a shared Text ID in the Words table.
+Choose **Groups** to see the two group means and their difference, with the same dot-and-range chart as Texts and Participants, one row per group. Open **Edit groups** to change which readings belong to A and B. **Split a field** uses the values of a column. **Independent filter sets** lets you choose participants, texts or conditions separately for each group. To examine the first group on its own, turn off **Compare two groups**. For skip and regression rates, **Group means & difference** shows each mean as a percentage and their difference in percentage points. A word-by-word comparison across readings needs a shared Text ID in the Words table.
 
 For a repeated-measures design, **Within-participant contrast** shows each participant's mean in A and B and the difference A − B. The summary averages only complete pairs. The CSV keeps readers who are missing either condition.
 

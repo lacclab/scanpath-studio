@@ -76,6 +76,7 @@ from scanpath_studio.data import (
     hashable_key,
     identity_text_plan,
     normalize,
+    note_reading_texts,
     propose_fix_schema,
     propose_raw_gaze_schema,
     propose_word_schema,
@@ -757,6 +758,22 @@ def _saved_as_it_is(
     return all(_over_saved(start, pending[t]) == start for t, start in starts.items())
 
 
+def _saved_names(
+    names: dict[str, Any], rewrites: list[Any], entry: dict[str, Any]
+) -> dict[str, Any]:
+    """Each table's saved column names: ``names`` with this save's ``rewrites``
+    applied, and the fixations' Text ID noting whether ``entry``'s fixations
+    took their texts from the Words table."""
+    saved = {
+        table: ColumnNames.from_payload(payload).with_rewrites(table, rewrites)
+        for table, payload in names.items()
+    }
+    fixations = entry.get("fixations")
+    if "fixations" in saved and isinstance(fixations, pd.DataFrame):
+        saved["fixations"] = note_reading_texts(saved["fixations"], fixations)
+    return {table: table_names.to_payload() for table, table_names in saved.items()}
+
+
 def _remapped_entry(
     name: str, stored: dict[str, Any], pending: dict[str, Any], added: list[str]
 ) -> dict[str, Any] | None:
@@ -880,12 +897,7 @@ def _remapped_entry(
     if not harmonized and not _harmonize_remapped(new_entry, pending, rewrites):
         return None
     new_entry["schemas"] = new_schemas
-    new_entry["column_names"] = {
-        table: ColumnNames.from_payload(payload)
-        .with_rewrites(table, rewrites)
-        .to_payload()
-        for table, payload in new_names.items()
-    }
+    new_entry["column_names"] = _saved_names(new_names, rewrites, new_entry)
     new_entry["source_recipe"] = {
         **recipe,
         "schemas": recipe_schemas,

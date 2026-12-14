@@ -1031,7 +1031,8 @@ class TestTextIdMappedSignal:
     def test_zero_padding_keeps_a_fallback_text_id_a_fallback(self):
         """AOI trial "007" with text "T7"; fixations trial 7 (an int) and no
         Text ID. Padding the trial id pads its fallback text id too, so
-        nothing reads "7" as a real Text ID and no warning is raised."""
+        nothing reads "7" as a real Text ID and no warning is raised; the
+        reading then takes its text from the Words table."""
         import warnings
 
         words = _aoi(["007"], ["T7"], ["seven"])
@@ -1045,7 +1046,8 @@ class TestTextIdMappedSignal:
                 fix_schema=_FIX_SCHEMA,
                 names="canonical",
             )
-        assert set(f["trial_id"]) == set(f["text_id"]) == {"007"}
+        assert set(f["trial_id"]) == set(f[data_module.TEXT_ID_FALLBACK]) == {"007"}
+        assert set(f["text_id"]) == {"T7"}
         assert _boxes(w, "r1", "007") == ["seven"]
 
     def test_zero_padding_without_the_flag_pads_the_copied_text_id(self):
@@ -1058,8 +1060,130 @@ class TestTextIdMappedSignal:
             TableKind.FIXATIONS, _fix(["r1"], [7], ["u"]), _FIX_SCHEMA
         ).frame.drop(columns=[data_module.TEXT_ID_MAPPED])
         _w, f, join = data_module.harmonize_frames_with_join(words, fixations)
-        assert set(f["text_id"]) == {"007"}
+        assert set(f[data_module.TEXT_ID_FALLBACK]) == {"007"}
         assert not join.needs_warning
+
+
+class TestReadingTextsFromWords:
+    """A fixation report that maps no Text ID beside a Words table that does:
+    each reading takes its text from the Words table (`data.text_column`
+    then names it on the fixations and the trial picker's rows)."""
+
+    @staticmethod
+    def _load(texts=("A", "A")):
+        words = _aoi(["t1", "t2"], list(texts), ["one", "two"])
+        fixations = _fix(["r1", "r2"], ["t1", "t2"], ["unused", "unused"])
+        return sps.load_scanpath_data(
+            words=words,
+            fixations=fixations,
+            word_schema={**_EDGE_SCHEMA, "trial": "trial", "text_id": "text"},
+            fix_schema=_FIX_SCHEMA,
+            names="canonical",
+        )
+
+    def test_the_fixations_take_the_words_texts(self):
+        from scanpath_studio.trial_picker import build_combo_options_for
+
+        _w, f = self._load()
+        assert f["text_id"].tolist() == ["A", "A"]
+        assert f[data_module.TEXT_ID_MAPPED].all()
+        assert data_module.text_column(f) == "text_id"
+        combos, _, _ = build_combo_options_for(f)
+        assert data_module.text_column(combos) == "text_id"
+        assert set(combos["text_id"]) == {"A"}
+
+    def test_harmonizing_again_takes_the_texts_afresh(self):
+        """✏️ Edit dataset harmonizes the stored frames again: a Words table
+        whose Text ID changed gives its new texts, one that lost it gives
+        the fallback back."""
+        w, f = self._load()
+        _w, again = data_module.harmonize_frames(w, f)
+        assert again["text_id"].tolist() == ["A", "A"]
+        _w, renamed = data_module.harmonize_frames(w.assign(text_id="B"), f)
+        assert renamed["text_id"].tolist() == ["B", "B"]
+        unmapped = w.assign(**{data_module.TEXT_ID_MAPPED: False})
+        _w, back = data_module.harmonize_frames(unmapped, f)
+        assert back["text_id"].tolist() == ["t1", "t2"]
+        assert data_module.text_column(back) is None
+        assert data_module.TEXT_ID_FALLBACK not in back
+
+    def test_one_reading_without_a_single_text_keeps_every_fallback(self):
+        """All or nothing: a reading left on its trial id would pass for a
+        text of that name beside the others' real texts."""
+        w, f = self._load()
+        mixed = pd.concat(
+            [w, w[w["trial_id"] == "t1"].assign(text_id="other")], ignore_index=True
+        )
+        _w, fixed = data_module.harmonize_frames(mixed, f)
+        assert fixed["text_id"].tolist() == ["t1", "t2"]
+        assert data_module.text_column(fixed) is None
+
+    def test_an_edit_mapping_the_fixations_text_id_wins(self):
+        """✏️ Edit dataset maps the fixations' own Text ID onto a kept column:
+        the save gives what adding the files with that mapping gives."""
+        words = _aoi(["t1", "t2"], ["A", "A"], ["one", "two"])
+        fixations = _fix(["r1", "r2"], ["t1", "t2"], ["S1", "S2"])
+        word_schema = {**_EDGE_SCHEMA, "trial": "trial", "text_id": "text"}
+        w, f = sps.load_scanpath_data(
+            words=words,
+            fixations=fixations,
+            word_schema=word_schema,
+            fix_schema=_FIX_SCHEMA,
+            keep_columns=["text"],
+            names="canonical",
+        )
+        assert f["text_id"].tolist() == ["A", "A"]
+        remapped = data_module.remap_normalized_frame(
+            f,
+            {
+                "participant": "participant_id",
+                "trial": "trial_id",
+                "text_id": "text",
+                "x": "x",
+                "y": "y",
+                "duration": "duration_ms",
+            },
+            kind="fixations",
+        ).frame
+        _w, saved = data_module.harmonize_frames(w, remapped)
+        assert saved["text_id"].tolist() == ["S1", "S2"]
+        assert data_module.TEXT_ID_FALLBACK not in saved
+
+    def test_an_edit_keeping_the_proposal_takes_the_texts_afresh(self):
+        w, f = self._load()
+        proposal = {
+            "participant": "participant_id",
+            "trial": "trial_id",
+            "text_id": "text_id",
+            "x": "x",
+            "y": "y",
+            "duration": "duration_ms",
+        }
+        remapped = data_module.remap_normalized_frame(
+            f, proposal, kind="fixations"
+        ).frame
+        _w, saved = data_module.harmonize_frames(w.assign(text_id="B"), remapped)
+        assert saved["text_id"].tolist() == ["B", "B"]
+
+    def test_the_fixations_text_id_says_where_it_came_from(self):
+        words = data_module.normalize(
+            TableKind.WORDS,
+            _aoi(["t1"], ["A"], ["one"]),
+            {**_EDGE_SCHEMA, "trial": "trial", "text_id": "text"},
+        )
+        fixations = data_module.normalize(
+            TableKind.FIXATIONS, _fix(["r1"], ["t1"], ["u"]), _FIX_SCHEMA
+        )
+        pair = data_module.harmonize_pair(words, fixations)
+        names = pair.names["fixations"]
+        assert names.source("text_id").note == (
+            "the trial ID, replaced by each reading's text from the Words table"
+        )
+        # ✏️ Edit dataset notes it again: once, and only while it holds.
+        assert data_module.note_reading_texts(names, pair.fixations) == names
+        reverted = data_module._drop_adopted_texts(pair.fixations)
+        back = data_module.note_reading_texts(names, reverted)
+        assert back.source("text_id").note == "the trial ID"
 
 
 class TestRepeatBases:

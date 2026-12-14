@@ -1682,7 +1682,7 @@ def _pick_text(st, active: pd.DataFrame, key_prefix: str) -> OneText:
         return OneText(None)
     if text_col is None:
         st.info(
-            "These trials' fixations map no Text ID (their text IDs are only "
+            "These trials map no Text ID (their text IDs are only "
             "trial IDs), so they can't be exported by text."
         )
         return OneText(None)

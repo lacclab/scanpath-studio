@@ -256,6 +256,31 @@ REGISTER: tuple[Computation, ...] = (
         tests=("tests/test_stimulus_join.py", "tests/test_dataset_support.py"),
     ),
     Computation(
+        id="norm.reading_text_from_words",
+        name="Reading texts from the Words table",
+        category=CATEGORY_NORMALIZATION,
+        summary=(
+            "Give the fixations the Words table's Text ID when only the Words "
+            "table maps one."
+        ),
+        formula=(
+            "When the fixations map no Text ID (their text ID is the trial ID) "
+            "and the Words table maps one, each reading (participant × trial) "
+            "takes the one text its words name. All or nothing: if any reading's "
+            "words name no text or several, every reading keeps its trial ID."
+        ),
+        code="scanpath_studio/data.py:adopt_reading_texts",
+        missing=(
+            "A reading with no words, or with words naming several texts ⇒ no "
+            "reading takes a text, and the dataset names no texts on its "
+            "fixations."
+        ),
+        tiers="C",
+        status=STATUS_PARTIAL,
+        consumers=(_UI, _API, _CLI),
+        tests=("tests/test_stimulus_join.py", "tests/test_properties.py"),
+    ),
+    Computation(
         id="norm.aoi_center_placement",
         name="AoI-only fixation placement",
         category=CATEGORY_NORMALIZATION,

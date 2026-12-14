@@ -5275,7 +5275,7 @@ def export_bundle(
             and _data.text_column(request.combos) is None
         ):
             raise ValueError(
-                "These trials' fixations map no Text ID (their text ids are "
+                "These trials map no Text ID (their text ids are "
                 "only trial ids), so the bundle can't be scoped by text."
             )
         if _export.scoped_trials(request.combos, options.scope).empty:
@@ -6513,7 +6513,7 @@ def app_link(
             column as the dataset names it (one kept with ``add_dataset``'s
             ``keep_columns``, say), or ``"same_text"`` / ``"same_participant"``
             for the two choices before the columns, which a dataset offers
-            when its fixations map a Text ID. The link opens in Full,
+            when it maps a Text ID. The link opens in Full,
             the only mode with that subtab. A field the dataset doesn't offer
             is ignored with a notice.
         match_view: The Comparisons subtab's *View* for ``match``: ``"grid"``

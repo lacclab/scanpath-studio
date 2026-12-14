@@ -3355,3 +3355,26 @@ class TestASaveIsAllOrNothing:
         assert not (tmp_path / "datasets").exists()
         assert not list(tmp_path.glob("metadata*.json"))
         assert cache_status(tmp_path, environ={})["bytes"] == 0
+
+
+def test_an_older_dataset_takes_its_texts_from_the_words_on_restore(tmp_path):
+    """A dataset stored before the fixations took their texts from the Words
+    table: its fixations' trial-id texts are replaced as it is restored."""
+    from scanpath_studio import data
+
+    ids = {"participant_id": ["r1", "r2"], "trial_id": ["t1", "t2"]}
+    stored = {
+        **_dataset(),
+        "words": pd.DataFrame(
+            {**ids, "text_id": ["A", "A"], data.TEXT_ID_MAPPED: True}
+        ),
+        "fixations": pd.DataFrame(
+            {**ids, "text_id": ["t1", "t2"], data.TEXT_ID_MAPPED: False}
+        ),
+    }
+    assert save_state({"_datasets": {"Corpus": stored}}, tmp_path)
+    restored = {}
+    assert restore_state(restored, tmp_path)
+    fixations = restored["_datasets"]["Corpus"]["fixations"]
+    assert fixations["text_id"].tolist() == ["A", "A"]
+    assert data.text_column(fixations) == "text_id"

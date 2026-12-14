@@ -804,7 +804,7 @@ def _overlay_refusal(
         remedy = (
             "match on the text"
             if text_col is not None
-            else "map a Text ID on the fixations to match on the text"
+            else "map a Text ID to match on the text"
         )
         return (
             "An overlay on the screen draws every reading over the selected "
@@ -1627,8 +1627,8 @@ def render_multiple_comparison_tab(
         st.info(
             "No field to match trials on."
             if _match_text_column(pool.fixations) is not None
-            else "No field to match trials on: map a Text ID on the fixations "
-            "to match readings of the same text."
+            else "No field to match trials on: map a Text ID to match readings "
+            "of the same text."
         )
         return
     row = _render_match_row(match_options, names)

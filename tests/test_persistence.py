@@ -33,7 +33,7 @@ from scanpath_studio.persistence import (
     save_state,
 )
 from scanpath_studio.session_keys import DESIGN_PRESETS, SINGLE_COMPARE_TOGGLE
-from tests.conftest import is_restored, json_recursion_guarded
+from tests.conftest import is_restored
 
 
 def _dataset():
@@ -900,10 +900,6 @@ def test_a_refusal_reads_as_a_clause_after_couldnt_be_read(tmp_path):
     )
 
 
-@pytest.mark.skipif(
-    not json_recursion_guarded(100_000),
-    reason="this Python's json reader handles the nesting",
-)
 def test_an_index_nested_too_deep_to_read_is_damaged_not_a_crash(tmp_path):
     """`json.loads` recurses too: an index nested deeper than it reads is
     reported as damaged by every reader of it, never raised."""

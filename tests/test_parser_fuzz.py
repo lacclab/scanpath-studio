@@ -33,7 +33,6 @@ from scanpath_studio import (
     url_state,
 )
 from scanpath_studio import session_keys as sk
-from tests.conftest import json_recursion_guarded
 from tests.wire_golden import fake_streamlit, format_dir, format_versions
 
 pytestmark = pytest.mark.usefixtures("experimental_off")
@@ -419,10 +418,6 @@ def test_a_designs_file_reads_or_is_refused(document):
         presets.designs_from_json(json.dumps(document))
 
 
-@pytest.mark.skipif(
-    not json_recursion_guarded(_DEEP),
-    reason="this Python's json reader handles the nesting",
-)
 def test_a_designs_file_nested_too_deeply_is_refused():
     with pytest.raises(ValueError, match="nested too deeply"):
         presets.designs_from_json("[" * _DEEP + "]" * _DEEP)

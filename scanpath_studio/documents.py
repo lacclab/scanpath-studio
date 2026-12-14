@@ -11,6 +11,7 @@ older document forward one version at a time, and returns the current shape.
 from __future__ import annotations
 
 import copy
+import json
 import math
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -19,6 +20,35 @@ from dataclasses import dataclass
 Document = dict[str, object]
 #: Turns a version-``n`` document into version ``n + 1``.
 Migration = Callable[[Document], Document]
+
+
+MAX_JSON_DEPTH = 256
+"""Deepest nesting a file or link may hold; every real one stays far below."""
+
+
+def loads(text: str | bytes, *, max_depth: int = MAX_JSON_DEPTH) -> object:
+    """`json.loads`, refusing nesting deeper than *max_depth* on every Python.
+
+    Older Pythons' reader raises `RecursionError` on deep nesting by itself;
+    3.14 bounds recursion by stack size and reads far deeper. Either way this
+    raises `RecursionError`, which the readers of outside files already turn
+    into "nested too deeply" or "damaged", so a crafted file is refused the
+    same way wherever it is opened. The depth is counted without recursing.
+    """
+    value = json.loads(text)
+    stack: list[tuple[object, int]] = [(value, 1)]
+    while stack:
+        node, depth = stack.pop()
+        if isinstance(node, dict):
+            children = node.values()
+        elif isinstance(node, list):
+            children = node
+        else:
+            continue
+        if depth > max_depth:
+            raise RecursionError(f"JSON nested deeper than {max_depth} levels")
+        stack.extend((child, depth + 1) for child in children)
+    return value
 
 
 class DocumentError(ValueError):

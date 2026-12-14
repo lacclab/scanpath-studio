@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import contextlib
-import json
 import warnings
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -13,6 +12,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 import pandas as pd
 
+from . import documents
 from .compared_readings import COMPARED, ComparedReading, read_compared
 from .constants import (
     BUILTIN_SHOWN_NAMES,
@@ -654,7 +654,7 @@ def read_view(
     """Decode an app or bundle settings file without opening any referenced data."""
     try:
         payload = (
-            json.loads(Path(settings).read_bytes())
+            documents.loads(Path(settings).read_bytes())
             if isinstance(settings, (str, Path))
             else settings
         )

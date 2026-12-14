@@ -8,7 +8,7 @@ from copy import deepcopy
 from dataclasses import dataclass
 
 from . import chart_axes as charts
-from .documents import DocumentFormat, decode, envelope
+from .documents import DocumentFormat, decode, envelope, loads
 from .figure_style import (
     MAX_COMPARE_SCANPATHS,
     SACCADE_CLASS_EDITABLE,
@@ -297,7 +297,7 @@ def designs_from_json(
     from .settings_kinds import SETTINGS, Text, strip_markup
 
     try:
-        document = json.loads(text)
+        document = loads(text)
     except RecursionError:
         raise ValueError("the JSON is nested too deeply to read") from None
     return {

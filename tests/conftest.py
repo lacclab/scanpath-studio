@@ -649,17 +649,3 @@ def answer_setup_step(at, *, screen=None, geometry=None, text=None):
     at.session_state[_SETUP_MODE_KEYS["geometry"]] = geometry or _GEOM_DEFAULT
     at.session_state[_SETUP_MODE_KEYS["text"]] = text or _TEXT_DEFAULT
     return at
-
-
-def json_recursion_guarded(depth: int) -> bool:
-    """Whether this Python's `json.loads` gives up on *depth* nested lists.
-
-    Python 3.14 bounds recursion by stack size, and its reader handles depths
-    that raised `RecursionError` before, so a test of that guard has nothing
-    to check there.
-    """
-    try:
-        json.loads("[" * depth + "]" * depth)
-    except RecursionError:
-        return True
-    return False

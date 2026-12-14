@@ -2757,6 +2757,13 @@ def _wizard_footer(
     )
 
 
+def _still_needed(host: DeltaGenerator, needed: str | None) -> None:
+    """Name what still blocks ✅ Add dataset, in a quiet line under the footer,
+    so it is known before the click."""
+    if needed:
+        host.caption(f"{ICONS['warning']} Still needed: {needed}")
+
+
 # -----------------------------------------------------------------------------
 # Part 3 · Recording setup
 #
@@ -4182,6 +4189,8 @@ def _render_multipleye_setup(body, s1, active: bool, part) -> UploadResult:
             if setup_blockers
             else "Store this dataset and switch to it.",
         )
+        if setup_blockers:
+            _still_needed(s6, "Recording setup: " + ", ".join(setup_blockers))
     return UploadResult(
         words_norm, fixations_norm, pd.DataFrame(), words_raw, fix_raw, []
     )
@@ -5260,10 +5269,11 @@ def render_data_setup(active: bool) -> UploadResult:
         )
         images_note = s_images.container()
 
-    # The foot of the wizard: what is still missing, then the button. The
-    # alerts sit *directly above* **Add dataset** — a blocker listed a screen
+    # The foot of the wizard: warnings and, once the user has tried, the red
+    # blockers sit *directly above* **Add dataset** — a blocker listed a screen
     # away from the control it blocks is a blocker the user reads after
-    # clicking. It trails every part, not just the upload/mapping one.
+    # clicking. Before a click, one quiet "Still needed" line sits under it.
+    # The foot trails every part, not just the upload/mapping one.
     s6 = body.container()
 
     setup_blockers = [
@@ -5290,23 +5300,26 @@ def render_data_setup(active: bool) -> UploadResult:
     # setup value beside its provenance. Repeating them here would make a
     # second screen out of things the user has just read.
 
-    # No "Still to do" list, and no status badges on the part headlines above:
-    # they would say again what a field the user can see is empty already
-    # shows. What points at the problem is the click: ✅ Add dataset sets
+    # No status badges on the part headlines above. Before a click, one quiet
+    # "Still needed" line under ✅ Add dataset names what blocks it, since the
+    # empty fields may sit far up a long page. The click sets
     # `ADD_ATTEMPTED_KEY`, which turns every unmapped required row **red in
-    # place**. `blocked` gates finalizing without narrating.
+    # place** and lists them, linked, above the button. `blocked` gates
+    # finalizing.
 
     if problems:
         if active:
-            # Nothing prints here on arrival, but "I pressed Add and nothing
-            # happened" needs an answer — and for some blockers there is
+            # "I pressed Add and nothing happened" needs an answer before and
+            # after the click — and for some blockers there is
             # nothing else to see: a raw-gaze-only upload whose trial id cannot
             # be mapped has no required field on screen to turn red, so with no
             # message at all the button is a dead end.
             #
-            # So the problems are stated: red, and only once the user has
-            # actually tried. Before that the page stays quiet.
-            if st.session_state.get(ADD_ATTEMPTED_KEY):
+            # So the problems are stated: in a quiet line under the button
+            # from the start, and red, linked to their fields, once the user
+            # has tried.
+            attempted = bool(st.session_state.get(ADD_ATTEMPTED_KEY))
+            if attempted:
                 from .html_embed import embed_html_iframe
 
                 links, targets = _mapping_blocker_links(groups)
@@ -5325,6 +5338,14 @@ def render_data_setup(active: bool) -> UploadResult:
                 help_text="Some required fields are still empty. Click to mark "
                 "them in red.",
             )
+            if setup_blockers:
+                problems_line = [
+                    *problems,
+                    "Recording setup: " + ", ".join(setup_blockers),
+                ]
+            else:
+                problems_line = problems
+            _still_needed(s6, None if attempted else " · ".join(problems_line))
         st.session_state["_composite_trial_columns"] = None
         return UploadResult(
             empty_words_frame(),
@@ -5515,6 +5536,8 @@ def render_data_setup(active: bool) -> UploadResult:
                 else "Store this dataset and switch to it."
             ),
         )
+        if setup_blockers and not draft.nothing_uploaded:
+            _still_needed(s6, "Recording setup: " + ", ".join(setup_blockers))
 
     return UploadResult(
         words_norm,

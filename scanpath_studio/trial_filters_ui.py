@@ -196,7 +196,7 @@ def _bool_metadata_filter(
     options = [lbl for lbl, val in label_to_val.items() if val in present]
     if len(options) < 2:
         return
-    _seed_filter_widget(choice.key, options, options, prefix=panel.prefix)
+    _seed_filter_widget(choice.key, options, prefix=panel.prefix)
     current_form().field(
         "multiselect",
         label,
@@ -204,6 +204,7 @@ def _bool_metadata_filter(
         editor=_filter_editor(panel.prefix),
         vocabulary=tuple(options),
         options=options,
+        placeholder="All values",
         key=choice.key,
         on_change=panel.on_change,
         help=help or None,
@@ -351,8 +352,7 @@ def clear_trial_filter(
 
     Deleting the widget's key is the correct reset for every filter shape here,
     because each re-seeds to its own "no constraint" default on the next render:
-    an empty multiselect for Narrow-by, *all* values selected for a condition,
-    unchecked for Favorites. Safe as a button ``on_click`` for the same reason
+    an empty multiselect for a category, unchecked for Favorites. Safe as a button ``on_click`` for the same reason
     :func:`clear_trial_filters` is.
 
     Only ``keys`` leave the ``_trial_filters_raw`` mirror. The
@@ -889,18 +889,28 @@ def render_trial_chip_picker(
 
 
 def _seed_filter_widget(
-    key: str, options: list[Any], default: list[Any], *, prefix: str = ""
+    key: str, options: list[Any], *, prefix: str, all_means_any: bool = True
 ) -> None:
-    """Restore a filter selection, keeping values available in the current dataset."""
+    """Show an unrestricted category as empty, including a restored full list.
+
+    Tags are different. Selecting all tags under "With any of these tags" still
+    excludes untagged trials. Excluding all tags keeps only those trials.
+    """
     state = st.session_state
     if key in state:
         drop_stale_multi(key, options)
-        if key in state:
-            return
-    mirror = state.get(f"{prefix}_trial_filters_raw", {})
-    allowed = set(options)
-    kept = [v for v in mirror.get(key, ()) if v in allowed]
-    state[key] = kept or list(default)
+    if key not in state:
+        mirror = state.get(f"{prefix}_trial_filters_raw", {})
+        allowed = set(options)
+        state[key] = [v for v in mirror.get(key, ()) if v in allowed]
+    chosen = state[key]
+    if (
+        all_means_any
+        and chosen
+        and len(chosen) >= len(options)
+        and len(set(chosen)) == len(options)
+    ):
+        state[key] = []
 
 
 def _seed_range_widget(col: str, lo: float, hi: float, *, prefix: str = "") -> None:
@@ -1236,7 +1246,7 @@ def _render_metadata_filters(
         options = md.options_for(attached, field.name)
         if len(options) <= 1:
             continue
-        _seed_filter_widget(key, options, options, prefix=prefix)
+        _seed_filter_widget(key, options, prefix=prefix)
         current_form().field(
             "multiselect",
             field.label,
@@ -1244,6 +1254,7 @@ def _render_metadata_filters(
             editor=_filter_editor(prefix),
             vocabulary=tuple(options),
             options=options,
+            placeholder="All values",
             key=key,
             on_change=panel.on_change,
             help=f"From your {grain} table ({field.source}).",
@@ -1723,7 +1734,7 @@ def render_narrow_by(
             cache_key=(frame_fingerprint(text_frame), text_field),
         )
         if len(text_vals) > 1:
-            _seed_filter_widget(f"{prefix}filter_text_id", text_vals, [], prefix=prefix)
+            _seed_filter_widget(f"{prefix}filter_text_id", text_vals, prefix=prefix)
             _filter_editor(prefix).draw(
                 th.multiselect,
                 "Text",
@@ -1741,7 +1752,7 @@ def render_narrow_by(
         cache_key=(frame_fingerprint(words), frame_fingerprint(fixations)),
     )
     if len(parts) > 1:
-        _seed_filter_widget(f"{prefix}filter_participants", parts, [], prefix=prefix)
+        _seed_filter_widget(f"{prefix}filter_participants", parts, prefix=prefix)
         _filter_editor(prefix).draw(
             ph.multiselect,
             "Participant",
@@ -1917,7 +1928,7 @@ def _draw_column_filters(
             frame, col, cache_key=(frame_fingerprint(frame), col)
         )
         if len(values) > 1:
-            _seed_filter_widget(f"{prefix}filter_{col}", values, values, prefix=prefix)
+            _seed_filter_widget(f"{prefix}filter_{col}", values, prefix=prefix)
             current_form().field(
                 "multiselect",
                 label,
@@ -1925,6 +1936,7 @@ def _draw_column_filters(
                 editor=_filter_editor(prefix),
                 vocabulary=tuple(values),
                 options=values,
+                placeholder="All values",
                 key=f"{prefix}filter_{col}",
                 on_change=panel.on_change,
                 help=field_help(col, names) or None,
@@ -1958,7 +1970,9 @@ def _draw_annotation_filters(panel: _FilterPanel) -> None:
     # (the `cmp` prefix) may be another dataset, with tags of its own.
     tags = known_tags(prefix, trial_level=True)
     if tags:
-        _seed_filter_widget(f"{prefix}filter_req_tags", tags, [], prefix=prefix)
+        _seed_filter_widget(
+            f"{prefix}filter_req_tags", tags, prefix=prefix, all_means_any=False
+        )
         current_form().field(
             "multiselect",
             "With any of these tags",
@@ -1970,7 +1984,9 @@ def _draw_annotation_filters(panel: _FilterPanel) -> None:
             on_change=panel.on_change,
             help="Keep trials whose whole-trial tags include any of these.",
         )
-        _seed_filter_widget(f"{prefix}filter_exc_tags", tags, [], prefix=prefix)
+        _seed_filter_widget(
+            f"{prefix}filter_exc_tags", tags, prefix=prefix, all_means_any=False
+        )
         current_form().field(
             "multiselect",
             "Excluding tags",

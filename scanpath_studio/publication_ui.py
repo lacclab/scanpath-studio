@@ -7,13 +7,14 @@ import io
 import json
 import uuid
 import zipfile
+from typing import Any
 
 import streamlit as st
 
 from . import dataset_credit, loading, publication, ui_mode
+from .constants import parse_switch
 from .crash_report import guarded
 from .html_embed import plotlyjs_src
-from .reruns import rerun
 
 _BRIDGE = """
 export default function({data,parentElement,setTriggerValue}){
@@ -36,7 +37,9 @@ _MARKUP_PAGES = 4
 
 @st.fragment
 @guarded()
-def workspace(key: str, doc: dict, revision: str, *, plot_id: str = "") -> None:
+def workspace(
+    key: str, doc: dict[str, Any], revision: str, *, plot_id: str = ""
+) -> None:
     # The page keeps edits per figure. A different trial, source chart or file
     # starts with its own artwork, including when two figures have the same name.
     session = st.session_state.setdefault("_publication_session", uuid.uuid4().hex)
@@ -120,7 +123,7 @@ def workspace(key: str, doc: dict, revision: str, *, plot_id: str = "") -> None:
             st.error(str(exc))
     if action and action.get("type") == "batch":
         st.session_state["_publication_batch"] = action["value"]
-        rerun()
+        st.rerun()
 
 
 def chart_key(figure) -> str:
@@ -144,7 +147,9 @@ def chart_key(figure) -> str:
     return "chart_" + digest[:16]
 
 
-def _capture(figure, replay, *, title, kind, description, settings, references) -> dict:
+def _capture(
+    figure, replay, *, title, kind, description, settings, references
+) -> dict[str, Any]:
     kwargs = dict(
         kind=kind, description=description, settings=settings, references=references
     )
@@ -246,7 +251,7 @@ def apply_pending() -> None:
     from .tabs import SUBTAB_EXPORT
 
     ss = st.session_state
-    if st.query_params.get(PARAM_PREPARE) == "1" and not ss.get(
+    if parse_switch(st.query_params.get(PARAM_PREPARE)) and not ss.get(
         "_publication_link_read"
     ):
         ss["_publication_link_read"] = True
@@ -264,7 +269,7 @@ def apply_pending() -> None:
             ss["publication_bundle"] = True
 
 
-def restore(doc: dict) -> None:
+def restore(doc: dict[str, Any]) -> None:
     """Open an uploaded publication recipe in the Scanpath export tab."""
     from .tabs import SUBTAB_EXPORT
 

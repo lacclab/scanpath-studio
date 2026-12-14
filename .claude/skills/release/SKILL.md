@@ -29,7 +29,13 @@ like any other change, and the tag is cut on `main` *after* that PR merges.
 3. `python scripts/changelog_fragments.py check` passes and `changelog.d/`
    holds fragments — a release with none is almost always a mistake; confirm
    with the user if empty.
-4. **The app's media show this release.** List what changed in the UI since
+4. **The sample data archive this release pins is published.** An installed
+   copy downloads the demo's sample data on first use from
+   `sample_store.ARCHIVE_URL`, which is not part of the
+   release: `curl -fsIL "$(uv run python -c 'from scanpath_studio.sample_store import ARCHIVE_URL; print(ARCHIVE_URL)')"`
+   must answer 200. If it does not, stop: CONTRIBUTING.md → *The sample data
+   archive* has the one-time step, which needs the maintainer.
+5. **The app's media show this release.** List what changed in the UI since
    the media were last captured:
    `git log --oneline $(git log -1 --format=%H -- docs/assets/screenshots)..origin/main -- scanpath_studio/ ':!scanpath_studio/api.py' ':!scanpath_studio/cli.py'`.
    If any of it is visible in the app (a control, a label, a header element,
@@ -58,7 +64,9 @@ like any other change, and the tag is cut on `main` *after* that PR merges.
    version and release-year parity between the package and `CITATION.cff`).
 6. **Golden captures** — `uv run --extra test python scripts/capture_golden.py`
    writes `tests/fixtures/golden/v<version>/` (this release's share links,
-   settings files and recovery cache) and refreshes the figure digests.
+   settings files and recovery cache), captures any file format version not
+   captured yet under `formats/`, and refreshes the figure digests and the
+   CLI's output (`outputs.json`).
    `tests/test_wire_golden.py` then keeps every release's captures restoring,
    which is how a later refactor learns it broke a link users hold.
 7. **Commit + PR** — commit the changes (the three files, the golden captures and the deleted fragments) with message `Release v<version>`

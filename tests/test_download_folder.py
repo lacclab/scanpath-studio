@@ -6,26 +6,29 @@ import os
 
 import pytest
 
-from scanpath_studio import app, cli
+from scanpath_studio import app, cli, dataset_registry
 from scanpath_studio.constants import DOWNLOAD_DIR_ENV, DOWNLOAD_DIR_KEY
+from tests.conftest import editor_key
 
 
 def test_a_corpus_default_lands_in_the_download_folder(monkeypatch, tmp_path):
     monkeypatch.setenv(DOWNLOAD_DIR_ENV, str(tmp_path))
-    assert app._download_target("data/PoTeC") == str(tmp_path / "PoTeC")
-    assert app._download_target("data/OneStop") == str(tmp_path / "OneStop")
+    assert dataset_registry.download_target("data/PoTeC") == str(tmp_path / "PoTeC")
+    assert dataset_registry.download_target("data/OneStop") == str(tmp_path / "OneStop")
 
 
 def test_a_pinned_absolute_default_is_left_alone(monkeypatch, tmp_path):
     monkeypatch.setenv(DOWNLOAD_DIR_ENV, str(tmp_path / "elsewhere"))
     pinned = str(tmp_path / "potec")
-    assert app._download_target(pinned) == pinned
-    assert app._download_target("") == ""
+    assert dataset_registry.download_target(pinned) == pinned
+    assert dataset_registry.download_target("") == ""
 
 
 def test_unset_it_is_the_folder_downloads_always_used(monkeypatch):
     monkeypatch.delenv(DOWNLOAD_DIR_ENV, raising=False)
-    assert app._download_target("data/PoTeC") == app._resolve_data_dir("data/PoTeC")
+    assert dataset_registry.download_target(
+        "data/PoTeC"
+    ) == dataset_registry.resolve_data_dir("data/PoTeC")
 
 
 @pytest.mark.parametrize(
@@ -68,8 +71,10 @@ def test_the_data_page_box_follows_the_folder_until_edited(tmp_path):
     pin_data_view(at, section="Saved work")
     at.run()
     assert not at.exception, at.exception
-    assert at.text_input(key="potec_dir").value == str(tmp_path / "first" / "PoTeC")
-    folder = at.text_input(key=DOWNLOAD_DIR_KEY)
+    assert at.text_input(key=editor_key(at, "potec_dir")).value == str(
+        tmp_path / "first" / "PoTeC"
+    )
+    folder = at.text_input(key=editor_key(at, DOWNLOAD_DIR_KEY))
     assert folder.value == str(tmp_path / "first")
     assert any(
         f"saves it to `{tmp_path / 'first' / 'PoTeC'}`" in str(i.value) for i in at.info
@@ -78,15 +83,19 @@ def test_the_data_page_box_follows_the_folder_until_edited(tmp_path):
     pin_data_view(at, section="Saved work")  # AppTest forgets the page between runs
     folder.set_value(str(tmp_path / "second")).run()
     assert not at.exception, at.exception
-    assert at.text_input(key="potec_dir").value == str(tmp_path / "second" / "PoTeC")
+    assert at.text_input(key=editor_key(at, "potec_dir")).value == str(
+        tmp_path / "second" / "PoTeC"
+    )
 
     mine = str(tmp_path / "mine")
     pin_data_view(at, section="Saved work")
-    at.text_input(key="potec_dir").set_value(mine).run()
+    at.text_input(key=editor_key(at, "potec_dir")).set_value(mine).run()
     pin_data_view(at, section="Saved work")
-    at.text_input(key=DOWNLOAD_DIR_KEY).set_value(str(tmp_path / "third")).run()
+    at.text_input(key=editor_key(at, DOWNLOAD_DIR_KEY)).set_value(
+        str(tmp_path / "third")
+    ).run()
     assert not at.exception, at.exception
-    assert at.text_input(key="potec_dir").value == mine
+    assert at.text_input(key=editor_key(at, "potec_dir")).value == mine
 
 
 def test_compare_looks_in_the_download_folder_too(monkeypatch, tmp_path):
@@ -94,14 +103,16 @@ def test_compare_looks_in_the_download_folder_too(monkeypatch, tmp_path):
     after every restart), so it has to default to the same folder."""
     import streamlit as st
 
-    from scanpath_studio import compare_source
+    from scanpath_studio import data_source
 
     monkeypatch.setenv(DOWNLOAD_DIR_ENV, str(tmp_path))
     for key in ("potec_dir", "onestop_public_dir", "onestop_variant"):
         st.session_state.pop(key, None)
-    root, _ = compare_source._public_location("PoTeC — Potsdam Textbook Corpus")
+    root = data_source.Public("PoTeC — Potsdam Textbook Corpus").location()
     assert root == str(tmp_path / "PoTeC")
-    root, _ = compare_source._public_location(app.ONESTOP_REGIME_CHOICES["repeated"])
+    root = data_source.Public(
+        dataset_registry.ONESTOP_REGIME_CHOICES["repeated"]
+    ).location()
     assert root == str(tmp_path / "OneStop")
 
 
@@ -110,7 +121,7 @@ def _fresh_folder_state(monkeypatch, folder) -> None:
     import streamlit as st
 
     monkeypatch.setenv(DOWNLOAD_DIR_ENV, str(folder))
-    monkeypatch.setenv(app.LOCAL_FS_ENV, "1")
+    monkeypatch.setenv(dataset_registry.LOCAL_FS_ENV, "1")
     for key in ("potec_dir", "onestop_public_dir", DOWNLOAD_DIR_KEY):
         st.session_state.pop(key, None)
 
@@ -143,8 +154,12 @@ def test_each_download_is_its_own_files_and_the_ones_it_shares(monkeypatch, tmp_
     _write(onestop / "lacclab" / "ia_Paragraph.csv.zip", 99)
 
     rows = {row.name: row for row in app.downloaded_public_datasets()}
-    ordinary = app.picker_name_for(app.ONESTOP_REGIME_CHOICES["ordinary"])
-    repeated = app.picker_name_for(app.ONESTOP_REGIME_CHOICES["repeated"])
+    ordinary = dataset_registry.picker_name_for(
+        dataset_registry.ONESTOP_REGIME_CHOICES["ordinary"]
+    )
+    repeated = dataset_registry.picker_name_for(
+        dataset_registry.ONESTOP_REGIME_CHOICES["repeated"]
+    )
     assert set(rows) == {ordinary, repeated}
     assert {p.name for p in rows[ordinary].own} == {
         "ia_Paragraph_ordinary.csv.zip",
@@ -165,7 +180,7 @@ def test_a_server_lists_no_downloads(monkeypatch, tmp_path):
     from scanpath_studio import datasets
 
     _fresh_folder_state(monkeypatch, tmp_path)
-    monkeypatch.setenv(app.LOCAL_FS_ENV, "0")
+    monkeypatch.setenv(dataset_registry.LOCAL_FS_ENV, "0")
     monkeypatch.setattr(datasets, "potec_present", lambda root: True)
     assert app.downloaded_public_datasets() == []
 
@@ -177,12 +192,12 @@ def test_deleting_a_download_keeps_what_others_use(monkeypatch, tmp_path):
     onestop = tmp_path / "OneStop"
     _onestop_reports(onestop, "ordinary")
     _onestop_reports(onestop, "repeated")
-    ordinary = app.ONESTOP_REGIME_CHOICES["ordinary"]
-    repeated = app.ONESTOP_REGIME_CHOICES["repeated"]
+    ordinary = dataset_registry.ONESTOP_REGIME_CHOICES["ordinary"]
+    repeated = dataset_registry.ONESTOP_REGIME_CHOICES["repeated"]
 
     app._delete_download(ordinary)
     name, freed, error = app.st.session_state.pop(app.DOWNLOAD_DELETED_KEY)
-    assert (name, freed, error) == (app.picker_name_for(ordinary), 20, "")
+    assert (name, freed, error) == (dataset_registry.picker_name_for(ordinary), 20, "")
     assert [row.choice for row in app.downloaded_public_datasets()] == [repeated]
     assert (onestop / "ia_Title.csv.zip").is_file()
 

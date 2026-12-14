@@ -7,8 +7,8 @@ This directory contains the test suite for the scanpath visualization Streamlit 
 ### Install test dependencies
 
 ```bash
-# Using conda/mamba: environment.yml installs the app; add the test extras
-conda env create -f environment.yml   # or: mamba env create -f environment.yml
+# Using conda/mamba: create an environment with Python and pip, then install
+conda create -n scanpath-studio python=3.12 pip   # or: mamba create …
 conda activate scanpath-studio
 pip install -e ".[test]"
 

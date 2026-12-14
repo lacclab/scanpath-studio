@@ -26,16 +26,12 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from scanpath_studio.constants import SACCADE_CLASS_ORDER
-from scanpath_studio.data import (
-    infer_fix_schema,
-    infer_word_schema,
-    load_sample_data,
-    normalize_fixations,
-    normalize_words,
-)
+from scanpath_studio.data import load_sample_data, normalize
+from scanpath_studio.data_fields import TableKind
+from scanpath_studio.figure_style import SACCADE_CLASS_ORDER
 from scanpath_studio.measures import classify_saccades
 from scanpath_studio.plots import make_scanpath_figure
+from tests.conftest import infer_fix_schema, infer_word_schema
 
 _LINE_NAMES = {
     "saccades",
@@ -60,8 +56,8 @@ def trial():
     word_schema = infer_word_schema(words_raw)
     fix_schema = infer_fix_schema(fixations_raw)
     assert word_schema is not None and fix_schema is not None
-    words = normalize_words(words_raw, word_schema)
-    fix = normalize_fixations(fixations_raw, fix_schema)
+    words = normalize(TableKind.WORDS, words_raw, word_schema).frame
+    fix = normalize(TableKind.FIXATIONS, fixations_raw, fix_schema).frame
     pid = fix["participant_id"].iloc[0]
     tid = fix.loc[fix["participant_id"] == pid, "trial_id"].iloc[0]
     trial_words = words[(words["participant_id"] == pid) & (words["trial_id"] == tid)]
@@ -206,7 +202,7 @@ class TestComposesWithColourModes:
 class TestWireFormat:
     def test_share_link_round_trips_a_subset(self):
         """A "regressions only" figure has to survive being linked to."""
-        from scanpath_studio.url_state import _parse_saccade_classes
+        from scanpath_studio.settings_kinds import _parse_saccade_classes
 
         assert _parse_saccade_classes("regression") == ["regression"]
         # Ordered by SACCADE_CLASS_ORDER, not by how the link spelled it, so the
@@ -219,7 +215,7 @@ class TestWireFormat:
     def test_unknown_class_in_a_link_is_rejected(self):
         """The multiselect raises on a value outside its options, so the reader
         must reject the param (→ "Ignored bad URL param") rather than seed it."""
-        from scanpath_studio.url_state import _parse_saccade_classes
+        from scanpath_studio.settings_kinds import _parse_saccade_classes
 
         with pytest.raises(ValueError):
             _parse_saccade_classes("regression,microsaccade")

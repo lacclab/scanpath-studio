@@ -15,27 +15,38 @@ says so in ``excludes`` rather than leaving a reader to guess.
 
 Overview tables and word profiles can be rerun with the original data and filter inputs.
 
-Pure — no Streamlit; ``tabs._download_tidy`` assembles the inputs.
+Pure — no Streamlit; ``corpus_tab._render_tidy_downloads`` assembles the inputs.
 """
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping, Sequence
 from typing import Any
 
 import numpy as np
 import pandas as pd
 
+from .documents import DocumentFormat, decode, envelope
+from .session_keys import CorpusSection
+
 #: What a recipe is, so a script can tell it from the figure settings file.
 RECIPE_KIND = "scanpath-studio/analysis-recipe"
 #: Bumped when a field changes meaning; adding a field does not bump it.
 RECIPE_VERSION = 1
+ANALYSIS_RECIPE = DocumentFormat(
+    name="analysis recipe",
+    version=RECIPE_VERSION,
+    not_this="Unsupported analysis recipe kind or version.",
+    version_key="version",
+    kind=RECIPE_KIND,
+)
 
 OVERVIEW_VIEW = "Mean and range"
 REPLAYABLE_VIEWS = (
-    ("Overview", OVERVIEW_VIEW),
-    ("Per text", "Cohort profile"),
-    ("Groups", "Difference word profile"),
+    (CorpusSection.OVERVIEW, OVERVIEW_VIEW),
+    (CorpusSection.PER_TEXT, "Cohort profile"),
+    (CorpusSection.GROUPS, "Difference word profile"),
 )
 
 #: What the recipe deliberately leaves out, written into every one.
@@ -56,6 +67,10 @@ def jsonable(value: Any) -> Any:
 
     Sets are sorted (by their text) so the same analysis writes the same file.
     """
+    if value is None or type(value) in (str, int, bool):
+        return value
+    if type(value) is float:
+        return None if math.isnan(value) else value
     if isinstance(value, Mapping):
         return {str(k): jsonable(v) for k, v in value.items()}
     if isinstance(value, (set, frozenset)):
@@ -77,7 +92,7 @@ def jsonable(value: Any) -> Any:
     return str(value)
 
 
-def group_definition(label: str, spec: Mapping | None) -> dict:
+def group_definition(label: str, spec: Mapping[Any, Any] | None) -> dict[str, Any]:
     """One cohort as ``{"label", "constraints"}`` — the spec the views used.
 
     ``spec`` is ``aggregation.group_mask``'s ``{column: allowed values}``; a
@@ -102,6 +117,7 @@ def analysis_choices(
     group_by: str | None = None,
     text: tuple[str, Any] | None = None,
     screen: Any = None,
+    word_version: Sequence[Any] | None = None,
     reader: Any = None,
     measure: Any = None,
     measures: Sequence[Any] | None = None,
@@ -111,16 +127,20 @@ def analysis_choices(
     min_readers: int | None = None,
     feature: str | None = None,
     x_axis: str | None = None,
-    groups: Sequence[dict] | None = None,
-) -> dict:
+    groups: Sequence[dict[str, Any]] | None = None,
+    flags: str | None = None,
+) -> dict[str, Any]:
     """The choices that made one table, with what does not apply left out.
 
-    ``measure`` is an ``aggregation.Measure`` (anything with ``key`` / ``label``
+    ``flags`` says where the skip and regression flags came from when the
+    app computed them rather than reading the dataset's own.
+
+    ``measure`` is a ``data_fields.Measure`` (anything with ``key`` / ``label``
     / ``is_rate``). ``normalize`` is recorded as it was *applied*: the
     aggregation helpers never z-score a 0–1 rate, so a rate reads ``none``
     whatever the toggle says.
     """
-    out: dict = {}
+    out: dict[str, Any] = {}
     if section:
         out["section"] = section
     if view:
@@ -131,6 +151,14 @@ def analysis_choices(
         out["text"] = {"field": str(text[0]), "id": jsonable(text[1])}
     if screen is not None:
         out["screen"] = jsonable(screen)
+    if word_version is not None:
+        # By one ``(participant_id, trial_id)`` reading that saw it: an index
+        # would name another version once the readings change.
+        participant, trial = word_version
+        out["word_version"] = {
+            "participant_id": jsonable(participant),
+            "trial_id": jsonable(trial),
+        }
     if reader is not None:
         out["reader"] = jsonable(reader)
     if measure is not None:
@@ -158,14 +186,18 @@ def analysis_choices(
         out["x_axis"] = x_axis
     if groups:
         out["groups"] = list(groups)
+    if flags:
+        out["flags"] = flags
     return out
 
 
-def result_counts(table: pd.DataFrame | None, extra: Mapping | None = None) -> dict:
+def result_counts(
+    table: pd.DataFrame | None, extra: Mapping[str, Any] | None = None
+) -> dict[str, Any]:
     """What the table itself says about its size: rows, and readers when it
     names them. ``extra`` adds counts the view already computed (a cohort's
     readers and fixations), never recomputed here."""
-    out: dict = {"rows": 0 if table is None else len(table)}
+    out: dict[str, Any] = {"rows": 0 if table is None else len(table)}
     if table is not None and "participant_id" in table.columns:
         out["readers"] = int(table["participant_id"].astype(str).nunique())
     if extra:
@@ -176,16 +208,16 @@ def result_counts(table: pd.DataFrame | None, extra: Mapping | None = None) -> d
 def build_analysis_recipe(
     *,
     app_version: str,
-    dataset: Mapping,
-    trial_filters: Sequence[Mapping],
-    pool: Mapping,
-    analysis: Mapping,
+    dataset: Mapping[str, Any],
+    trial_filters: Sequence[Mapping[str, Any]],
+    pool: Mapping[str, Any],
+    analysis: Mapping[str, Any],
     table_file: str,
-    counts: Mapping,
+    counts: Mapping[str, Any],
     exported_at: str | None = None,
-    selection: Mapping | None = None,
-    inputs: Mapping | None = None,
-) -> dict:
+    selection: Mapping[str, Any] | None = None,
+    inputs: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
     """The recipe for one Corpus Analysis table.
 
     ``trial_filters`` is ``controls.active_filter_items`` — one
@@ -196,9 +228,7 @@ def build_analysis_recipe(
     counts against the dataset's.
     """
     recipe = {
-        "kind": RECIPE_KIND,
-        "version": RECIPE_VERSION,
-        "app": {"name": "Scanpath Studio", "version": str(app_version)},
+        **envelope(ANALYSIS_RECIPE, {}, app=str(app_version)),
         "exported_at": exported_at,
         "dataset": jsonable(dict(dataset)),
         "trial_filters": [
@@ -229,13 +259,13 @@ def recipe_file_name(table_file: str) -> str:
     return f"{stem}.recipe.json"
 
 
-def _object(value, what: str) -> Mapping:
+def _object(value, what: str) -> Mapping[str, Any]:
     if not isinstance(value, Mapping):
         raise ValueError(f"The recipe needs a JSON object for {what}.")
     return value
 
 
-def _list(value, what: str, *, strings: bool = True) -> list:
+def _list(value, what: str, *, strings: bool = True) -> list[Any]:
     if not isinstance(value, list) or any(
         not isinstance(item, str if strings else (str, int, float, bool))
         for item in value
@@ -244,7 +274,9 @@ def _list(value, what: str, *, strings: bool = True) -> list:
     return value
 
 
-def _predicates(spec: Mapping, field: str) -> tuple[dict, dict]:
+def _predicates(
+    spec: Mapping[str, Any], field: str
+) -> tuple[dict[str, Any], dict[str, Any]]:
     values = {}
     for name, allowed in _object(spec.get(field, {}), field).items():
         values[name] = _list(allowed, name, strings=False)
@@ -263,35 +295,6 @@ def _predicates(spec: Mapping, field: str) -> tuple[dict, dict]:
     return values, ranges
 
 
-def _legacy_selection(filters: list) -> dict:
-    """Only filter roles with an unambiguous interpretation in older recipes."""
-    selection = {}
-    annotation = {}
-    for rule in filters:
-        rule = _object(rule, "trial filter")
-        field = rule.get("field")
-        if field == "Participant" and set(rule) == {"field", "values"}:
-            selection["participants"] = rule["values"]
-        elif field == "Favorites only" and set(rule) == {"field"}:
-            annotation["favorites_only"] = True
-        elif field in ("With any of these tags", "Excluding tags") and set(rule) == {
-            "field",
-            "values",
-        }:
-            key = (
-                "required_tags"
-                if field == "With any of these tags"
-                else "excluded_tags"
-            )
-            annotation[key] = rule["values"]
-        else:
-            raise ValueError(
-                f"This older recipe lists {field!r} without its source field. Download the cohort profile recipe again from Corpus Analysis."
-            )
-    selection["annotations"] = annotation
-    return selection
-
-
 def _metadata_join_columns(grain, mapping, header):
     canonical = f"{grain}_id"
     if isinstance(mapping, list):
@@ -304,26 +307,6 @@ def _metadata_join_columns(grain, mapping, header):
             raise ValueError(f"Invalid ID columns for {grain} metadata.")
     elif isinstance(mapping, str) and mapping:
         columns = [mapping]
-        if grain != "participant" and " + " in mapping:
-            # Older attachments saved only a display label. A header can itself
-            # contain the separator, so splitting it can select a different key.
-            parts = mapping.split(" + ")
-            composite = all(c in header for c in parts)
-            wrapped = f" + {mapping} + "
-            nested = any(
-                isinstance(c, str)
-                and " + " in c
-                and c != mapping
-                and f" + {c} + " in wrapped
-                for c in header
-            )
-            if sum((mapping in header, composite, canonical in header)) > 1 or nested:
-                raise ValueError(
-                    f"The older {grain} metadata ID mapping {mapping!r} is ambiguous. "
-                    "Reattach the metadata with the original ID columns and download a fresh recipe."
-                )
-            if composite:
-                columns = parts
     else:
         raise ValueError(
             f"The recipe is missing the ID column of its {grain} metadata."
@@ -370,10 +353,10 @@ def _metadata_matches(grain, spec, supplied, words, fixations, raw_gaze):
         raise ValueError(f"The recipe has no predicate for {grain} metadata.")
     kwargs = dict(selections=values, ranges=ranges, keep_unknown=unknown)
     if grain == "participant":
-        table = md.build_participant_metadata(
-            frame, columns[0], participants=md.participant_ids(words, fixations)
+        table = md.Grain.PARTICIPANT.build(
+            frame, columns[0], keys=md.participant_ids(words, fixations)
         )
-        matches = md.participants_matching(table, **kwargs)
+        matches = md.matching(table, **kwargs)
     elif grain == "text":
         col = spec.get("column")
         if col not in ("text_id", "unique_text_id") or col not in {*words, *fixations}:
@@ -383,8 +366,8 @@ def _metadata_matches(grain, spec, supplied, words, fixations, raw_gaze):
                 "This recipe uses text IDs from the Raw gaze table. Supply --raw-gaze."
             )
         readings = md.recording_keys(fixations, words, raw_gaze)
-        table = md.build_text_metadata(frame, columns, keys=md.text_keys(readings))
-        texts = md.texts_matching(table, **kwargs)
+        table = md.Grain.TEXT.build(frame, columns, keys=md.text_keys(readings))
+        texts = md.matching(table, **kwargs)
         matches = None if texts is None else md.readings_for_texts(readings, texts)
     else:
         keys = data.trial_keys(words) | data.trial_keys(fixations)
@@ -394,8 +377,8 @@ def _metadata_matches(grain, spec, supplied, words, fixations, raw_gaze):
                     f"The trial metadata needs its participant column {reader!r}."
                 )
             reader = "participant_id"
-        table = md.build_trial_metadata(frame, columns, reader, keys=keys)
-        matches = md.trials_matching(table, keys=keys, **kwargs)
+        table = md.Grain.TRIAL.build(frame, columns, reader, keys=keys)
+        matches = md.matching(table, keys=keys, **kwargs)
     missing = (set(values) | set(ranges)) - set(table.names)
     if missing or matches is None:
         raise ValueError(
@@ -405,7 +388,12 @@ def _metadata_matches(grain, spec, supplied, words, fixations, raw_gaze):
 
 
 def _select_words(
-    words, fixations, selection: Mapping, metadata: Mapping, annotations, raw_gaze=None
+    words,
+    fixations,
+    selection: Mapping[str, Any],
+    metadata: Mapping[str, Any],
+    annotations,
+    raw_gaze=None,
 ):
     from pathlib import Path
 
@@ -525,13 +513,7 @@ def analysis_recipe_table(
     """Apply the saved selection and reproduce one published analysis table."""
     from .aggregation import MEASURES, corpus_overview
 
-    recipe = _object(recipe, "recipe")
-    if (
-        recipe.get("kind") != RECIPE_KIND
-        or type(recipe.get("version")) is not int
-        or recipe["version"] != RECIPE_VERSION
-    ):
-        raise ValueError("Unsupported analysis recipe kind or version.")
+    recipe = decode(ANALYSIS_RECIPE, recipe)
     a = _object(recipe.get("analysis"), "analysis")
     view = (a.get("section"), a.get("view"))
     if view not in REPLAYABLE_VIEWS:
@@ -544,16 +526,17 @@ def analysis_recipe_table(
         raise ValueError(
             f"The Words table needs the recipe's mapped reading measure {key!r}."
         )
-    filters = recipe.get("trial_filters")
-    if not isinstance(filters, list):
+    if not isinstance(recipe.get("trial_filters"), list):
         raise ValueError("The recipe needs a trial_filters list.")
-    selection = (
-        _object(recipe["selection"], "selection")
-        if "selection" in recipe
-        else _legacy_selection(filters)
-    )
+    if "selection" not in recipe:
+        raise ValueError(
+            "This recipe was saved by an older version of Scanpath Studio and "
+            "has no trial selection. Download the cohort profile recipe again "
+            "from Corpus Analysis."
+        )
+    selection = _object(recipe["selection"], "selection")
     words = _select_words(words, fixations, selection, metadata, annotations, raw_gaze)
-    if view == ("Overview", OVERVIEW_VIEW):
+    if view == (CorpusSection.OVERVIEW, OVERVIEW_VIEW):
         if a.get("aggregation") != "mean" or set(a) - {
             "section",
             "view",
@@ -575,8 +558,22 @@ def analysis_recipe_table(
     return table
 
 
-# Direct callers of the word-profile runner use this name.
-cohort_recipe_table = analysis_recipe_table
+def _recipe_word_version(spec, words, field, text_id, screen):
+    """The readings of the word version a recipe names by one reading that saw
+    it, or ``None`` (the most-read version) when it names none."""
+    from .aggregation import word_versions
+
+    if spec is None:
+        return None
+    spec = _object(spec, "word_version")
+    wanted = (str(spec.get("participant_id")), str(spec.get("trial_id")))
+    for version in word_versions(words, field, text_id, screen):
+        if any((str(p), str(t)) == wanted for p, t in version):
+            return version
+    raise ValueError(
+        f"No word version of text {text_id!r} was read by participant "
+        f"{wanted[0]!r} in trial {wanted[1]!r} after filtering."
+    )
 
 
 def _profile_table(a, words, fixations, measure):
@@ -584,6 +581,7 @@ def _profile_table(a, words, fixations, measure):
         cohort_word_profile,
         group_word_difference,
         text_screen_options,
+        two_group_rows,
     )
 
     difference = a["view"] == "Difference word profile"
@@ -639,6 +637,14 @@ def _profile_table(a, words, fixations, measure):
                 "A difference word profile needs exactly two group definitions."
             )
         spec_a, spec_b = (_recipe_group(group, words, fixations) for group in groups)
+        # Chosen over the two cohorts' readings, as the app chose it.
+        version = _recipe_word_version(
+            a.get("word_version"),
+            two_group_rows(words, spec_a, spec_b),
+            field,
+            text_id,
+            screen,
+        )
         table = group_word_difference(
             words,
             field,
@@ -649,8 +655,12 @@ def _profile_table(a, words, fixations, measure):
             agg=agg,
             min_readers=minimum,
             screen_id=screen,
+            version=version,
         )
     else:
+        version = _recipe_word_version(
+            a.get("word_version"), words, field, text_id, screen
+        )
         table = cohort_word_profile(
             words,
             field,
@@ -661,6 +671,7 @@ def _profile_table(a, words, fixations, measure):
             normalize=norm != "none",
             min_readers=minimum,
             screen_id=screen,
+            version=version,
         )
     if minimum > 1 or not difference:
         table = table.loc[table["enough"].eq(True)]

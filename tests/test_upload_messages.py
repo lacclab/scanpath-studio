@@ -670,9 +670,9 @@ class TestWizardWording:
             assert _SETUP_CHOICE_LABELS[answer] == "I know it"
 
     def test_the_guide_names_the_fields_as_the_screen_does(self):
-        from scanpath_studio.tour import _WIZARD_GUIDE_STEPS
+        from scanpath_studio.tour import SETUP_GUIDE
 
-        bodies = " ".join(step["body"] for step in _WIZARD_GUIDE_STEPS)
+        bodies = " ".join(step.body for step in SETUP_GUIDE.steps)
         assert "**Name**" in bodies
         assert "**Extra fields to keep**" in bodies
         assert "*I know it*" in bodies
@@ -683,28 +683,34 @@ class TestWizardWording:
         reminder's link text is checked where it is drawn, in
         test_backup_reminder.py."""
         from scanpath_studio import wizard
-        from scanpath_studio.tour import _WIZARD_GUIDE_STEPS
+        from scanpath_studio.tour import SETUP_GUIDE
 
-        bodies = " ".join(step["body"] for step in _WIZARD_GUIDE_STEPS)
+        bodies = " ".join(step.body for step in SETUP_GUIDE.steps)
         for idiom in ("dive in", "Follow along", "Say how you know", "drawn to"):
             assert idiom not in bodies
         assert wizard._START_SCRATCH == "An empty form"
 
     def test_the_guide_button_is_not_the_skip_field(self):
         """The Words mapping has a field called *Skip* (``IA_SKIP``)."""
-        from scanpath_studio import tour
-        from scanpath_studio.data import READING_MEASURE_FIELDS
+        from unittest.mock import patch
 
-        assert any(label == "Skip" for _k, _c, label, *_ in READING_MEASURE_FIELDS)
+        from scanpath_studio import tour
+        from scanpath_studio.data_fields import BROUGHT_MEASURES
+
+        assert any(m.short == "Skip" for m in BROUGHT_MEASURES)
         labels: list[str] = []
 
         class _Column:
             def button(self, label, **kwargs):
                 labels.append(label)
 
-        n = len(tour._WIZARD_GUIDE_STEPS)
-        for step_idx in range(n):
-            tour._wizard_guide_buttons(_Column(), _Column(), _Column(), step_idx, n)
+        def _columns(spec):
+            return [_Column() for _ in range(spec)]
+
+        n = len(tour.SETUP_GUIDE.steps)
+        with patch.object(tour.st, "columns", _columns):
+            for step_idx in range(n):
+                tour._render_footer(tour.SETUP_GUIDE, step_idx, n)
         assert "Close guide" in labels
         assert not [label for label in labels if "Skip" in label]
 
@@ -724,9 +730,19 @@ class TestWizardWording:
 
 
 class TestEditShowsWhereAnEdgesBoxCameFrom:
+    @staticmethod
+    def _names(schema):
+        """What normalizing one row under ``schema`` read each column from."""
+        from scanpath_studio import data
+        from scanpath_studio.data_fields import TableKind
+
+        raw = pd.DataFrame({column: [1] for column in schema.values()})
+        return data.normalize(TableKind.WORDS, raw, schema).names
+
     def test_a_box_added_from_edges(self):
-        from scanpath_studio.column_names import from_schema
-        from scanpath_studio.tabs import box_edges_note
+        from scanpath_studio.dataset_editor import (
+            box_edges_note,
+        )
 
         schema = {
             "trial": "TRIAL",
@@ -736,7 +752,7 @@ class TestEditShowsWhereAnEdgesBoxCameFrom:
             "top": "IA_TOP",
             "bottom": "IA_BOTTOM",
         }
-        names = from_schema("words", schema, list(schema.values()))
+        names = self._names(schema)
         note = box_edges_note({"column_names": {"words": names.to_payload()}})
         assert note == (
             "Added from each box's edges (IA_LEFT, IA_RIGHT, IA_TOP, IA_BOTTOM). "
@@ -745,8 +761,9 @@ class TestEditShowsWhereAnEdgesBoxCameFrom:
         )
 
     def test_a_box_added_as_origin_and_size_says_nothing(self):
-        from scanpath_studio.column_names import from_schema
-        from scanpath_studio.tabs import box_edges_note
+        from scanpath_studio.dataset_editor import (
+            box_edges_note,
+        )
 
         schema = {
             "trial": "TRIAL",
@@ -756,6 +773,6 @@ class TestEditShowsWhereAnEdgesBoxCameFrom:
             "width": "W",
             "height": "H",
         }
-        names = from_schema("words", schema, list(schema.values()))
+        names = self._names(schema)
         assert box_edges_note({"column_names": {"words": names.to_payload()}}) is None
         assert box_edges_note({}) is None

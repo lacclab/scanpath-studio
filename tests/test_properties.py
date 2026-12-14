@@ -10,9 +10,14 @@ blind spots; these do not.
 from __future__ import annotations
 
 import copy
+import functools
 import io
+import itertools
 import json
+import math
+import typing
 import zipfile
+from pathlib import Path
 from urllib.parse import parse_qsl
 
 import numpy as np
@@ -21,21 +26,61 @@ import pytest
 from hypothesis import HealthCheck, assume, example, given, settings
 from hypothesis import strategies as st
 
-from scanpath_studio import controls, data, measures, plots, url_state
-from scanpath_studio.column_names import encode_field_list
-from scanpath_studio.constants import (
-    GROW_START_BOUNDS,
+from scanpath_studio import (
+    aggregation,
+    analysis_recipe,
+    api,
+    authoring,
+    cohort_audit,
+    controls,
+    data,
+    dataset_table,
+    dialogs,
+    documents,
+    export,
+    eyelink,
+    figure_fields,
+    measures,
+    persistence,
+    plots,
+    presets,
+    settings_document,
+    settings_kinds,
+    url_state,
+)
+from scanpath_studio import annotations as annotations_file
+from scanpath_studio import metadata as md
+from scanpath_studio.column_names import (
+    COMPOSITE,
+    CONVERTED,
+    MAPPED,
+    ColumnNames,
+    encode_field_list,
+)
+from scanpath_studio.compared_readings import ComparedReading, ReadingFiles
+from scanpath_studio.constants import RESERVED_SOURCE_NAMES, SWITCH_OFF, SWITCH_ON
+from scanpath_studio.data_fields import (
+    BOX_ROW,
+    BROUGHT_MEASURES,
+    FIELDS,
+    Place,
+    TableKind,
+)
+from scanpath_studio.figure_mode import Mode
+from scanpath_studio.figure_style import (
     LEGEND_ARRANGEMENTS,
     LEGEND_POSITIONS,
-    RESERVED_SOURCE_NAMES,
+    PLAYBACK_SPEED_OPTIONS,
 )
-from scanpath_studio.utils import extract_trial
-
-# No per-example deadline: under ``pytest -n auto`` on a busy CI runner a
-# pandas call can take longer than Hypothesis' 200 ms default, and a test that
-# fails on timing alone would teach a rerun, not a fix.
-settings.register_profile("scanpath", deadline=None)
-settings.load_profile("scanpath")
+from scanpath_studio.readings import extract_trial
+from scanpath_studio.trial_filters import (
+    Filter,
+    Membership,
+    Participants,
+    Range,
+    Readings,
+    TrialFilters,
+)
 
 # Ids as they arrive from a user's file: any text, with the two characters the
 # composite-id escaping cares about made common rather than rare.
@@ -83,9 +128,9 @@ def test_smaller_pngs_preserve_every_channel_and_embedded_metadata(mode, pixels,
 def test_disk_bundle_reads_members_across_part_boundaries(members, part_size):
     from scanpath_studio import export_archive
 
-    def write(*, _archive):
+    def write(*, sink):
         for i, value in enumerate(members):
-            _archive.writestr(str(i), value)
+            sink.writestr(str(i), value)
         return None, None
 
     with pytest.MonkeyPatch.context() as patch:
@@ -109,7 +154,117 @@ def test_shared_hover_fields_preserve_exact_names_and_order(fields):
     value, as_json = encode_field_list(fields)
     for table in ("word", "fixation"):
         key = f"{table}_hover_fields" + ("_json" if as_json else "")
-        assert url_state._URL_PRESETS[key][1](value) == fields
+        assert settings_kinds.read_link_value(key, value)[1] == fields
+
+
+# The spellings a setting's own menu offers, and text that looks like each
+# kind a link carries: a switch, a number, a pair, a colour, a class list.
+_SETTING_OPTIONS = sorted(
+    {
+        str(option)
+        for setting in settings_kinds.SETTINGS.values()
+        if isinstance(setting, settings_kinds.Choice)
+        for option in setting.options
+    }
+)
+_LINK_TEXT = st.one_of(
+    st.text(max_size=20),
+    st.sampled_from(_SETTING_OPTIONS),
+    st.sampled_from(_SETTING_OPTIONS).map(lambda text: f" {text.upper()} "),
+    st.sampled_from(["1", "off", "#12abEF", "regression,forward", "Jet", "1.5"]),
+    st.integers(-(10**5), 10**5).map(str),
+    st.floats(allow_nan=False, allow_infinity=False).map(repr),
+    st.tuples(st.integers(-50, 5000), st.integers(-50, 5000)).map(
+        lambda pair: f"{pair[0]},{pair[1]}"
+    ),
+    st.tuples(st.floats(-50, 5000), st.floats(-50, 5000)).map(
+        lambda pair: f"{pair[0]},{pair[1]}"
+    ),
+)
+#: The colour ranges, which have no bounds: their ends stay fractional
+#: whichever way they arrive.
+_FREE_RANGES = frozenset(
+    key
+    for key, setting in settings_kinds.SETTINGS.items()
+    if setting == settings_kinds.Range()
+)
+
+
+@given(st.sampled_from(sorted(settings_kinds.LINK_PARAMS)), _LINK_TEXT)
+def test_a_link_value_is_one_a_stored_setting_keeps(param, raw):
+    """What a link seeds for a param is exactly what a settings file, a
+    design or the recovery cache would seed for its session key: the two
+    readers agree on every value either accepts from a link."""
+    try:
+        key, _value, clamped = settings_kinds.read_link_value(param, raw)
+    except (ValueError, TypeError, OverflowError):
+        return
+    assert settings_kinds.sanitize_session_value(key, clamped) == clamped
+
+
+_STORED_SCALAR = st.one_of(
+    st.none(),
+    st.booleans(),
+    st.integers(-(10**6), 10**6),
+    st.floats(allow_nan=False),
+    st.text(max_size=12),
+    st.sampled_from(_SETTING_OPTIONS),
+    st.sampled_from(["#12abEF", "", "regression", "top-left"]),
+)
+
+
+@given(
+    st.sampled_from(sorted(settings_kinds.SETTINGS)),
+    st.one_of(
+        _STORED_SCALAR,
+        st.lists(_STORED_SCALAR, max_size=3),
+        st.tuples(st.floats(allow_nan=False), st.floats(allow_nan=False)),
+    ),
+)
+def test_sanitizing_a_stored_setting_twice_changes_nothing(key, value):
+    """A value the stored-value check accepts comes back as one it accepts
+    unchanged, so a setting restored, saved and restored again holds."""
+    try:
+        once = settings_kinds.sanitize_session_value(key, value)
+    except (ValueError, TypeError, OverflowError):
+        return
+    assert settings_kinds.sanitize_session_value(key, once) == once
+
+
+@pytest.mark.parametrize("key", sorted(_FREE_RANGES))
+def test_a_restored_colour_range_keeps_its_fractional_ends(key):
+    assert settings_kinds.sanitize_session_value(key, [0.5, 2.5]) == (0.5, 2.5)
+
+
+@pytest.mark.parametrize(
+    ("key", "stored", "restored"),
+    [
+        # Bounded: each end clamped to the slider, ends in order, whole numbers.
+        ("global_marker_size_range", [50, -3], (4, 40)),
+        ("global_marker_size_range", [12.0, 8.0], (8, 12)),
+        # Unbounded: in order, the ends as they were.
+        ("global_heatmap_range", [3.5, -1.25], (-1.25, 3.5)),
+        # A fixation window: whole fixation numbers, in order.
+        ("single_fix_range", [7.0, 2], (2, 7)),
+    ],
+)
+def test_a_restored_range_is_ordered_clamped_and_of_its_slider_s_type(
+    key, stored, restored
+):
+    """A settings file can hold a range backwards, out of bounds or written
+    as floats; it restores as the sorted tuple its slider writes, with ints
+    where the slider takes whole numbers."""
+    value = settings_kinds.sanitize_session_value(key, stored)
+    assert value == restored
+    assert [type(end) for end in value] == [type(end) for end in restored]
+
+
+def test_a_link_value_at_the_length_limit_reads_and_one_past_it_is_refused():
+    limit = settings_kinds.MAX_LINK_VALUE_CHARS
+    key, value, _ = settings_kinds.read_link_value("font_family", "x" * limit)
+    assert (key, value) == ("global_font_family", "x" * limit)
+    with pytest.raises(ValueError, match="longer than"):
+        settings_kinds.read_link_value("font_family", "x" * (limit + 1))
 
 
 @given(st.lists(st.integers(), min_size=1, max_size=50, unique=True))
@@ -130,11 +285,15 @@ def test_plot_history_round_trips_the_last_thirty_edits(values):
 
 
 @given(st.lists(_ID_TEXT, min_size=1, max_size=5))
+@example(["a\\", "_b"])
+@example(["a\\_", ""])
+@example(["", "", "x"])
 def test_composite_id_round_trips(parts):
     """``split_composite_id`` reads back exactly the parts ``compose_id``
     joined — the property that makes two different readings never share an
     id."""
-    assert data.split_composite_id(data.compose_id(parts)) == parts
+    composed = data.compose_id(parts)
+    assert data.split_composite_id(composed) == parts
 
 
 @given(st.lists(_ID_TEXT, max_size=3), _ID_TEXT, _ID_TEXT)
@@ -190,11 +349,142 @@ def test_extract_trial_preserves_source_rows_and_slices_contiguous_readings(keys
     st.text(min_size=1, max_size=12),
     st.text(min_size=1, max_size=12),
 )
+@example(participant="a\\", trial="t")
+@example(participant=":", trial="t")
+@example(participant="\\:", trial="a:b")
 def test_compare_link_value_round_trips(participant, trial):
     """``?compare=`` reads back the reading it named, whatever the ids hold —
     colons and backslashes included."""
     value = url_state.compare_value(participant, trial)
     assert url_state.parse_compare_value(value) == (participant, trial)
+
+
+@given(st.sampled_from(sorted(url_state._SHAREABLE_SOURCES.items())))
+def test_a_shared_source_token_opens_the_dataset_it_was_written_for(item):
+    """Every ``?source=`` token Share writes reads back as its dataset, as B's
+    ``cmp_source`` and, for a dataset every build ships, as A's ``source``."""
+    from scanpath_studio import app
+
+    choice, token = item
+    assert url_state._source_choice_for_param(token) == choice
+    assert url_state._source_choice_for_param(token.upper()) == choice
+    if token in {**url_state.BUILTIN_LINK_SOURCES, **url_state.AUTHORING_LINK_SOURCES}:
+        assert app._source_token_choice(token) == choice
+
+
+def test_no_two_shared_datasets_share_a_token():
+    tokens = list(url_state._SHAREABLE_SOURCES.values())
+    assert len(tokens) == len(set(tokens))
+
+
+@pytest.mark.parametrize("raw", [":t", "p:", ":", "", None, "pt", "p\\:t"])
+def test_a_compare_value_without_both_ids_reads_as_none(raw):
+    """No separator, or nothing on one side of it, names no reading."""
+    assert url_state.parse_compare_value(raw) is None
+
+
+_READING = st.tuples(
+    st.text(min_size=1, max_size=12),
+    st.text(min_size=1, max_size=12),
+    st.one_of(st.none(), st.text(min_size=1, max_size=12)),
+)
+
+
+@given(st.lists(_READING, min_size=1, max_size=2))
+def test_compare_extras_link_round_trips(extras):
+    """C and D on a Share link read back as the readings and screens they
+    named, whatever their ids hold."""
+    from scanpath_studio.constants import DEMO_CHOICE
+    from scanpath_studio.session_keys import (
+        COMPARE_EXTRA_COUNT,
+        COMPARE_EXTRA_SLOTS,
+        compare_extra_key,
+    )
+
+    sender = {
+        "_share_selection": {
+            "compare": {"participant_id": "b", "trial_id": "t"},
+            "compare_extras": [
+                ComparedReading(pid, tid, screen, slot=slot)
+                for slot, (pid, tid, screen) in zip(
+                    COMPARE_EXTRA_SLOTS, extras, strict=False
+                )
+            ],
+        }
+    }
+    recipient: dict = {}
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(url_state.st, "session_state", sender)
+        query, _ = url_state._build_share_query(DEMO_CHOICE)
+        patch.setattr(url_state.st, "session_state", recipient)
+        url_state._seed_linked_extras(dict(parse_qsl(query)))
+    assert recipient[COMPARE_EXTRA_COUNT] == len(extras)
+    for slot, (pid, tid, screen) in zip(COMPARE_EXTRA_SLOTS, extras, strict=False):
+        value = recipient[compare_extra_key(slot, "trial")]
+        assert url_state.parse_compare_value(value) == (pid, tid)
+        assert recipient.get(compare_extra_key(slot, "screen_id")) == screen
+
+
+_ID = st.text(min_size=1, max_size=12)
+_WINDOW = st.tuples(st.integers(1, 500), st.integers(0, 50)).map(
+    lambda pair: (pair[0], pair[0] + pair[1])
+)
+_COMPARED = st.builds(
+    ComparedReading,
+    participant=_ID,
+    trial=_ID,
+    screen=st.one_of(st.none(), _ID),
+    dataset=st.one_of(st.none(), _ID),
+    dataset_id=st.one_of(st.none(), _ID),
+    canvas=st.one_of(st.none(), st.tuples(st.integers(1, 9999), st.integers(1, 9999))),
+    window=st.one_of(st.none(), _WINDOW),
+    slot=st.integers(1, 3),
+)
+
+
+@given(st.lists(_COMPARED, min_size=1, max_size=3))
+def test_compared_readings_round_trip_through_a_settings_file(readings):
+    """B, C and D written to a settings file read back as the readings,
+    screens, datasets, canvases and windows they were, numbered by position."""
+    from dataclasses import replace
+
+    from scanpath_studio.compared_readings import compared_entries, read_compared
+
+    document = json.loads(json.dumps({"compared": compared_entries(readings)}))
+    assert read_compared(document) == tuple(
+        replace(reading, slot=slot) for slot, reading in enumerate(readings, start=1)
+    )
+
+
+_V11_READING = st.fixed_dictionaries(
+    {"participant_id": _ID, "trial_id": _ID},
+    optional={
+        "screen_id": st.one_of(st.none(), _ID),
+        "source": st.one_of(st.none(), _ID),
+        "fixation_window": st.one_of(st.none(), _WINDOW.map(list)),
+    },
+)
+
+
+@given(_V11_READING, st.lists(_V11_READING, max_size=2))
+def test_a_schema_11_comparison_migrates_to_the_same_readings(second, extras):
+    """A schema 11 file's ``compare`` and ``compare_extras`` read as one
+    ``compared`` list, B first, and migrating twice changes nothing more."""
+    from scanpath_studio.compared_readings import join_compared, read_compared
+    from scanpath_studio.settings_document import read_document
+
+    selection = {"participant_id": "a", "trial_id": "t", "compare": second}
+    if extras:
+        selection["compare_extras"] = extras
+    migrated = read_document({"schema": 11, "selection": selection})
+    assert "compare" not in migrated["selection"]
+    assert "compare_extras" not in migrated["selection"]
+    assert read_compared(migrated["selection"]) == tuple(
+        ComparedReading.from_entry(entry, slot)
+        for slot, entry in enumerate([second, *extras], start=1)
+    )
+    once = join_compared({"selection": selection})
+    assert join_compared(once) == once
 
 
 @given(*(st.text(min_size=1, max_size=20) for _ in range(3)))
@@ -234,7 +524,7 @@ def test_compare_upload_link_recovers_display_name_and_reading(
 
 @given(st.from_regex(r"[A-Za-z][A-Za-z0-9_-]{0,25}", fullmatch=True))
 def test_shared_public_b_survives_a_catalogue_label_change(short):
-    from scanpath_studio import app, compare_source
+    from scanpath_studio import data_source, dataset_registry
     from scanpath_studio.constants import DEMO_CHOICE
 
     state = {
@@ -244,17 +534,21 @@ def test_shared_public_b_survives_a_catalogue_label_change(short):
     }
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(url_state.st, "session_state", state)
-        patch.setattr(app, "public_datasets_enabled", lambda: True)
+        patch.setattr(dataset_registry, "public_datasets_enabled", lambda: True)
         patch.setattr(
-            app, "public_dataset_registry", lambda: {"Old label": {"short": short}}
+            dataset_registry,
+            "public_dataset_registry",
+            lambda: {"Old label": {"short": short}},
         )
         query, _ = url_state._build_share_query(DEMO_CHOICE)
         patch.setattr(url_state.st, "query_params", dict(parse_qsl(query)))
         patch.setattr(
-            app, "public_dataset_registry", lambda: {"New label": {"short": short}}
+            dataset_registry,
+            "public_dataset_registry",
+            lambda: {"New label": {"short": short}},
         )
         patch.setattr(
-            compare_source,
+            data_source,
             "public_dataset_readiness",
             lambda label, *, refresh: (True, ""),
         )
@@ -271,7 +565,7 @@ def test_a_shared_replay_reopens_with_its_layers(animate, fixations, saccades, a
 
     # Only a replay turns its fixations on for itself, and it shows them.
     auto = auto and animate and fixations
-    keys = ("single_animate", "global_show_fix", "global_show_saccades")
+    keys = ("single_animate", "global_show_fixations", "global_show_saccades")
     sender = {
         "_share_selection": {"participant_id": "p", "trial_id": "t"},
         **dict(zip(keys, (animate, fixations, saccades), strict=True)),
@@ -350,7 +644,7 @@ def test_legend_spec_round_trips(position, arrangement, size):
 def test_float_range_param_is_ordered_and_exact(a, b):
     """A ``lo,hi`` link range reads back its two numbers, low first, in
     either written order."""
-    lo, hi = url_state._parse_float_range(f"{a!r},{b!r}")
+    lo, hi = settings_kinds._parse_float_range(f"{a!r},{b!r}")
     assert (lo, hi) == (min(a, b), max(a, b))
 
 
@@ -361,9 +655,9 @@ def test_float_range_param_is_ordered_and_exact(a, b):
 def test_strip_markup_leaves_no_tag_and_is_idempotent(text):
     """Figure text from a link can carry no markup tag, however the tags are
     nested or split around each other."""
-    stripped = url_state._strip_markup(text)
-    assert url_state._MARKUP_TAG.search(stripped) is None
-    assert url_state._strip_markup(stripped) == stripped
+    stripped = settings_kinds.strip_markup(text)
+    assert settings_kinds._MARKUP_TAG.search(stripped) is None
+    assert settings_kinds.strip_markup(stripped) == stripped
 
 
 _JSON_LEAF = st.one_of(
@@ -373,7 +667,8 @@ _JSON_LEAF = st.one_of(
     st.floats(allow_nan=False, allow_infinity=False),
     st.text(max_size=6),
 )
-# Keys the migrations translate, so generated configs actually exercise them.
+# Keys released settings files hold, current and since dropped, so generated
+# configs exercise the reader on both.
 _CONFIG_KEYS = st.sampled_from(
     [
         "show_colorbars",
@@ -393,11 +688,12 @@ _SECTION = st.dictionaries(_CONFIG_KEYS, _JSON_LEAF, max_size=4)
 _CONFIG = st.fixed_dictionaries(
     {},
     optional={
-        "schema": st.one_of(
-            st.integers(min_value=0, max_value=url_state.PLOT_CONFIG_SCHEMA + 2),
-            st.text(max_size=3),
-            st.none(),
-        ),
+        # A schema this version reads, written each way a version may be; one
+        # that is not a whole number is refused (`documents.version_of`), and
+        # so is one older than schema 10.
+        "schema": st.integers(
+            min_value=10, max_value=url_state.PLOT_CONFIG_SCHEMA + 2
+        ).flatmap(lambda n: st.sampled_from([n, str(n), float(n)])),
         "coloring": st.one_of(_SECTION, _JSON_LEAF),
         "labels": _SECTION,
         "sizing": st.one_of(_SECTION, _JSON_LEAF),
@@ -427,50 +723,146 @@ def test_settings_migration_is_pure_and_idempotent(config):
     json.dumps(migrated)
 
 
-@given(_CONFIG)
-@example({"layers": {"fixations": None}, "mode": {"animate": True}})
-@example({"layers": {"fixations": False}, "mode": {"animate": True, "x": 1}})
-def test_a_replay_saved_while_it_always_drew_fixations_draws_them(config):
-    """A schema-9 file that saved a replay opens it with fixations, as that
-    version drew it, and marks them on for the replay only (in the in-memory
-    ``mode``); nothing else in the file changes."""
-    config = {**config, "schema": 9}
-    migrated, note = url_state._migrate_plot_config(config)
-    assert note is None
-    mode, layers = config.get("mode"), config.get("layers")
-    replay = isinstance(mode, dict) and mode.get("animate") is True
-    turned_on = (
-        replay
-        and isinstance(layers, dict)
-        and "fixations" in layers
-        and not layers["fixations"]
-    )
-    if replay and isinstance(layers, dict) and "fixations" in layers:
-        assert migrated["layers"]["fixations"]
-    if isinstance(layers, dict):
-        if turned_on:
-            assert migrated["layers"] == {**layers, "fixations": True}
-        else:
-            assert migrated["layers"] == layers
-    if turned_on:
-        assert migrated["mode"] == {**mode, url_state._REPLAY_ONLY_FIXATIONS: True}
+# Every versioned JSON file a user holds, as `documents.decode` reads it.
+_DOCUMENT_FORMATS = st.sampled_from(
+    [
+        settings_document.SETTINGS_FILE,
+        presets.DESIGNS_FILE,
+        authoring.AUTHORING_FILE,
+        analysis_recipe.ANALYSIS_RECIPE,
+        cohort_audit.COHORT_SNAPSHOT,
+        persistence.RECOVERY_CACHE,
+        eyelink.STUDY_MANIFEST,
+        annotations_file._FORMAT,
+    ]
+)
+_JSON_VALUE = st.recursive(
+    _JSON_LEAF,
+    lambda inner: (
+        st.lists(inner, max_size=3)
+        | st.dictionaries(st.text(max_size=6), inner, max_size=3)
+    ),
+    max_leaves=8,
+)
+# A document's body: keys the migrations read, so they are exercised, and any
+# other — never the envelope's own.
+_DOCUMENT_BODY = st.dictionaries(
+    st.one_of(
+        st.sampled_from(["designs", "layout", "layers", "sizing", "axes", "mode"]),
+        st.text(max_size=8),
+    ).filter(lambda key: key not in {"kind", "schema", "version", "app"}),
+    _JSON_VALUE,
+    max_size=4,
+)
+
+
+@given(_DOCUMENT_FORMATS, _DOCUMENT_BODY, st.one_of(st.none(), st.text(max_size=6)))
+def test_a_written_document_reads_back_as_written(fmt, body, app):
+    """What a writer stamps with `envelope` reads back unchanged: a current
+    document goes through no migration."""
+    written = documents.envelope(fmt, body, app=app)
+    assert documents.decode(fmt, json.loads(json.dumps(written))) == written
+
+
+@given(
+    _DOCUMENT_FORMATS,
+    _DOCUMENT_BODY,
+    st.sets(st.sampled_from(["kind", "schema", "version", "app"]), min_size=1),
+    _JSON_VALUE,
+    st.one_of(st.none(), st.text(max_size=6)),
+)
+def test_a_body_never_overwrites_the_envelope(fmt, body, keys, value, app):
+    """A body that supplies a header key the envelope writes is refused,
+    and the caller's body is left as it was; one that supplies only keys the
+    header leaves out is written beneath it."""
+    body = {**body, **dict.fromkeys(keys, value)}
+    before = copy.deepcopy(body)
+    header = {fmt.version_key} | ({"kind"} if fmt.kind is not None else set())
+    header |= {"app"} if app is not None else set()
+    if header & keys:
+        with pytest.raises(ValueError, match="header"):
+            documents.envelope(fmt, body, app=app)
     else:
-        assert ("mode" in migrated) == ("mode" in config)
-        assert migrated.get("mode") == mode
-    untouched = ("layers", "schema", "mode")
-    assert {k: v for k, v in migrated.items() if k not in untouched} == {
-        k: v for k, v in config.items() if k not in untouched
+        written = documents.envelope(fmt, body, app=app)
+        assert {k: written[k] for k in body} == body
+    assert body == before
+
+
+@given(
+    _DOCUMENT_FORMATS,
+    _DOCUMENT_BODY,
+    st.one_of(
+        st.integers(min_value=-2, max_value=12),
+        _JSON_LEAF,
+        st.sampled_from([float("inf"), float("-inf"), float("nan"), "9" * 5000]),
+    ),
+)
+def test_reading_a_document_never_edits_it_and_a_second_read_changes_nothing(
+    fmt, body, version
+):
+    """Whatever version a document says, reading it leaves the caller's copy
+    as it was, and reading what came out again changes nothing — so a file
+    saved after it was opened restores what it held."""
+    payload = {**body, **documents.envelope(fmt, {}), fmt.version_key: version}
+    before = copy.deepcopy(payload)
+    try:
+        once = documents.decode(fmt, payload)
+    except documents.DocumentError:
+        return
+    assert payload == before
+    assert documents.decode(fmt, once) == once
+
+
+@given(_DOCUMENT_FORMATS, _DOCUMENT_BODY, st.integers(min_value=1, max_value=10**6))
+def test_a_document_from_a_newer_version_is_refused_or_flagged(fmt, body, ahead):
+    """A newer version's document is never read silently: it is refused, or
+    read for what this version knows of it with the format's note."""
+    payload = {
+        **body,
+        **documents.envelope(fmt, {}),
+        fmt.version_key: fmt.version + ahead,
     }
+    notes: list[str] = []
+    if fmt.newer_note is None:
+        with pytest.raises(documents.DocumentError, match="newer version"):
+            documents.decode(fmt, payload, notes)
+    else:
+        assert documents.decode(fmt, payload, notes) == payload
+        assert notes == [fmt.newer_note]
 
 
-@given(_CONFIG)
-def test_annotations_only_file_gains_no_plot_section(config):
-    """A file with no plot section is not turned into a plot config by the
-    migrations — restoring notes must not reset the figure to defaults."""
-    for name in url_state._PLOT_SECTIONS:
-        config.pop(name, None)
-    migrated, _ = url_state._migrate_plot_config(config)
-    assert not url_state._has_plot_section(migrated)
+@given(_DOCUMENT_FORMATS, _DOCUMENT_BODY, st.integers(min_value=1, max_value=10**6))
+def test_a_document_older_than_its_format_reads_is_refused_or_read_unversioned(
+    fmt, body, behind
+):
+    """A document from before the oldest version a format reads is refused as
+    older, with the format's advice, when the format has some; otherwise it is
+    read exactly like the same document without a version."""
+    oldest = fmt.version - len(fmt.migrations)
+    payload = {**body, **documents.envelope(fmt, {}), fmt.version_key: oldest - behind}
+    if fmt.older_note is not None:
+        with pytest.raises(documents.DocumentError, match="older version") as refused:
+            documents.decode(fmt, payload)
+        assert refused.value.older and fmt.older_note in str(refused.value)
+        return
+
+    def read(document):
+        try:
+            return documents.decode(fmt, document)
+        except documents.DocumentError as exc:
+            assert not exc.older
+            return str(exc)
+
+    unversioned = {k: v for k, v in payload.items() if k != fmt.version_key}
+    assert read(payload) == read(unversioned)
+
+
+@given(_DOCUMENT_FORMATS, st.integers(min_value=0, max_value=2**53))
+def test_a_version_reads_as_the_same_number_however_it_is_written(fmt, version):
+    """A version written as a number, a string of digits or a whole float is
+    the same version, so a file whose writer quoted it reads as it says."""
+    for written in (version, str(version), float(version)):
+        assert documents.version_of(fmt, {fmt.version_key: written}) == version
 
 
 # --- Invariants ------------------------------------------------------------
@@ -636,7 +1028,7 @@ def test_word_metrics_name_every_word_once(readings, screened, draw):
 @pytest.mark.parametrize("value", ["1e309", "nan", "-inf"])
 def test_non_finite_range_is_refused(value):
     with pytest.raises(ValueError):
-        url_state._parse_float_range(f"0,{value}")
+        settings_kinds._parse_float_range(f"0,{value}")
 
 
 @given(st.text(min_size=1), st.text(min_size=1))
@@ -715,7 +1107,7 @@ def test_a_category_keeps_its_colour_in_every_figure_of_its_dataset(vocabulary, 
     assert figure[stranger] not in colors
     if len(vocabulary) <= len(plots._CATEGORY_PALETTE):
         labs = [plots._color_lab(color) for color in colors]
-        assert all(plots._delta_e(a, b) >= 23 for a, b in combinations(labs, 2))
+        assert all(math.dist(a, b) >= 23 for a, b in combinations(labs, 2))
 
 
 @given(
@@ -758,16 +1150,20 @@ def test_a_mapping_written_into_a_command_reads_back(schema):
     from scanpath_studio import api, cli
     from scanpath_studio import code_snippet as cs
 
-    state = cs.FigureState(
-        kind="comparison",
+    state = cs.ViewRequest(
+        mode=Mode.COMPARISON,
         settings=api.figure_options("comparison"),
         participant="p1",
         trial="t1",
-        compare=cs.CompareTarget(
-            participant="p2",
-            trial="t2",
-            dataset="Pilot",
-            schemas={"word_schema": schema, "fix_schema": schema},
+        compare=cs.Comparison(
+            b=ComparedReading(
+                participant="p2",
+                trial="t2",
+                dataset="Pilot",
+                files=ReadingFiles(
+                    schemas={"word_schema": schema, "fix_schema": schema}
+                ),
+            )
         ),
     )
     source = cs.SnippetSource(
@@ -804,10 +1200,10 @@ def test_the_stimuli_table_shows_each_screen_as_each_reader_saw_it(seen, seed):
     nothing."""
     import uuid
 
-    from scanpath_studio.tabs import (
-        STIMULUS_VERSIONS_COLUMN,
+    from scanpath_studio.data_page import (
         _build_stimuli_table_cached,
     )
+    from scanpath_studio.dataset_overview import STIMULUS_VERSIONS_COLUMN
 
     words = pd.DataFrame(
         [
@@ -894,7 +1290,9 @@ def test_the_stimuli_table_never_folds_words_without_an_id(seen, seed):
     order of the word rows changes nothing."""
     import uuid
 
-    from scanpath_studio.tabs import _build_stimuli_table_cached
+    from scanpath_studio.data_page import (
+        _build_stimuli_table_cached,
+    )
 
     words = pd.DataFrame(
         [
@@ -937,6 +1335,170 @@ def test_the_stimuli_table_never_folds_words_without_an_id(seen, seed):
     for own in seen.values():
         assert " ".join(passage(own)) in row["Text"]
     assert row["Text"].count("seen by") == (len(versions) if len(versions) > 1 else 0)
+
+
+_DIALOG_KINDS = typing.get_args(dialogs.OpenDialog)
+_START_RUN = "start run"
+
+
+@given(
+    st.lists(
+        st.one_of(
+            st.one_of(*(st.builds(kind) for kind in _DIALOG_KINDS)),
+            st.lists(st.sampled_from(_DIALOG_KINDS), max_size=2).map(tuple),
+            st.just(_START_RUN),
+        ),
+        max_size=12,
+    )
+)
+def test_one_dialog_is_armed_and_no_click_drops_a_post_load_check(steps):
+    """Arming replaces whatever was armed, so a run never has two dialogs to
+    open, and ``close(kinds)`` closes the armed one only when it is of those
+    kinds — the editor's own close never shuts another view's dialog. A
+    post-load check is never lost to a click: displaced, it waits, and the
+    first run that starts with nothing armed arms it again; only its own close
+    or a newer check ends it."""
+    state: dict = {}
+    expected = None
+    check = None  # the latest post-load check, until it is closed
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(dialogs.st, "session_state", state)
+        for step in steps:
+            if step == _START_RUN:
+                dialogs.start_run()
+                if expected is None and check is not None:
+                    expected = check
+            elif isinstance(step, tuple):
+                dialogs.close(*step)
+                if not step or isinstance(expected, step):
+                    if expected == check:
+                        check = None
+                    expected = None
+            else:
+                dialogs.arm(step)
+                if isinstance(step, dialogs.LoadedDialog):
+                    check = step
+                expected = step
+            waiting = state.get(dialogs.WAITING_DIALOG_KEY)
+            assert dialogs.armed() == expected
+            assert waiting in (None, check)
+            assert check is None or check in (expected, waiting)
+            assert set(state) <= {dialogs.OPEN_DIALOG_KEY, dialogs.WAITING_DIALOG_KEY}
+
+
+class _RecordingHost:
+    """Stands in for a Streamlit container: keeps the weights a row asks for."""
+
+    def __init__(self) -> None:
+        self.weights: list[float] = []
+
+    def columns(self, weights, **_kwargs):
+        self.weights = list(weights)
+        return [self] * len(self.weights)
+
+    def markdown(self, *_args, **_kwargs) -> None:
+        pass
+
+
+@given(
+    st.floats(min_value=0.05, max_value=0.95),
+    st.lists(st.floats(min_value=0.01, max_value=100.0), min_size=1, max_size=6),
+)
+def test_a_rows_fields_share_what_its_title_leaves_in_its_split_s_proportions(
+    label_width, split
+):
+    """Every rail row's title column is the same width whatever its fields, so
+    a popover's fields line up under one another."""
+    from scanpath_studio.fields import row
+
+    host = _RecordingHost()
+    fields = row(host, "Title", label_width=label_width, split=split)
+    title, *weights = host.weights
+    assert len(fields) == len(split)
+    assert title == label_width
+    assert math.isclose(title + sum(weights), 1.0)
+    for weight, share in zip(weights, split, strict=True):
+        assert math.isclose(weight / (1.0 - label_width), share / sum(split))
+
+
+@given(
+    st.floats(min_value=0.05, max_value=0.95),
+    st.floats(min_value=0.05, max_value=0.95),
+)
+def test_a_grouped_rows_caption_and_group_title_share_the_title_column(
+    label_width, section_share
+):
+    """A titled group's row splits the title column between the group's title
+    and its caption, so its field lines up under the plain rows' fields."""
+    from scanpath_studio import controls
+
+    host = _RecordingHost()
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(controls, "_HERE", host)
+        controls.Form(label_w=label_width).sub(
+            "Caption", section="Group", section_share=section_share
+        )
+    section, caption, field = host.weights
+    assert math.isclose(section + caption, label_width)
+    assert math.isclose(field, 1.0 - label_width)
+
+
+@given(
+    st.data(),
+    st.integers(min_value=-3, max_value=12),
+    st.lists(st.sampled_from([-1, 1]), max_size=12),
+    st.booleans(),
+)
+def test_back_and_next_stay_within_a_guides_steps(data, stored, moves, local_files):
+    """Every guide — the sample replay, each task guide, the setup guide —
+    starts from any stored step (one left over from a build that drew more
+    cards, or fewer) on a card it shows, and Back and Next then move one card
+    at a time, stopping at the first and the last. The progress line counts
+    the add screen's parts in the setup guide, and cards everywhere else."""
+    from scanpath_studio import tour
+
+    guide = data.draw(
+        st.sampled_from([tour.SAMPLE_GUIDE, tour.SETUP_GUIDE, *tour.TUTORIALS])
+    )
+    # Named here, not read from the module: these keys are the guides' state.
+    key = {
+        tour.GuideKind.TOUR: "tour_step",
+        tour.GuideKind.WIZARD: "wizard_guide_step",
+    }.get(guide.kind)
+    state: dict[str, object] = (
+        {"tutorial_progress": {guide.id: stored}} if key is None else {key: stored}
+    )
+
+    def written() -> object:
+        if key is not None:
+            return state[key]
+        progress = state["tutorial_progress"]
+        assert isinstance(progress, dict)
+        return progress[guide.id]
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("SCANPATH_LOCAL_FS", "1" if local_files else "0")
+        patch.setattr(tour.st, "session_state", state)
+        # Opening a step's view is navigation, not counting.
+        patch.setattr(tour, "_open_surface", lambda surface: None)
+        steps = tour.steps_of(guide)
+        parts = [step for step in steps if step.part]
+        expected = max(0, min(stored, len(steps) - 1))
+        for delta in (0, *moves):
+            expected = max(0, min(expected + delta, len(steps) - 1))
+            if delta:
+                tour._move(guide, delta)
+                # Stored on a card it shows, not only read back clamped.
+                assert written() == expected
+            assert tour._position(guide) == expected
+            text = tour._progress_text(steps, expected)
+            if not parts:
+                assert text == f"Step {expected + 1} of {len(steps)}"
+            elif steps[expected].part:
+                number = parts.index(steps[expected]) + 1
+                assert text == f"Part {number} of {len(parts)}"
+            else:
+                assert "Part" not in text
 
 
 # --- ✏️ Edit dataset gives what ➕ Add dataset gives -----------------------------
@@ -994,7 +1556,10 @@ def _edited_and_added(raw, first, second, kept, kind):
     mapping used. The add keeps what the stored dataset already held: a part
     of the first mapping's composite Trial ID that no other field mapped is
     there under its own name, and the edit keeps it."""
-    normalize = data.normalize_words if kind == "words" else data.normalize_fixations
+
+    def normalize(frame, schema, **kwargs):
+        return data.normalize(TableKind(kind), frame, schema, **kwargs).frame
+
     used = {c for col in first.values() for c in data.trial_mapping_columns(col)}
     parts = data.trial_mapping_columns(first["trial"])
     copies = {
@@ -1030,7 +1595,9 @@ def _edited_and_added(raw, first, second, kept, kind):
     added = normalize(
         raw, second, keep_columns=data.compute_keep_columns(second, keep_columns=kept)
     )
-    edited = data.remap_normalized_frame(stored, remap, kind=kind, stored_schema=first)
+    edited = data.remap_normalized_frame(
+        stored, remap, kind=kind, stored_schema=first
+    ).frame
     return added.reset_index(drop=True), edited.reset_index(drop=True)
 
 
@@ -1121,6 +1688,64 @@ def test_an_edited_words_mapping_gives_what_adding_with_it_gives(
         "words",
     )
     _same_dataset(added, edited, trial)
+
+
+@given(
+    table=st.sampled_from([TableKind.WORDS, TableKind.FIXATIONS]),
+    trial=st.sampled_from(_FIX_TRIALS + _WORD_TRIALS[1:]),
+    swap=st.booleans(),
+    text_id=st.sampled_from([None, "item", "block"]),
+    paragraphs=st.booleans(),
+)
+def test_a_normalized_table_names_the_columns_it_read(
+    table, trial, swap, text_id, paragraphs
+):
+    """Normalizing a table names where each of its columns came from: a field
+    mapped to one column names that column, a composite Trial ID names each of
+    its parts, and no name points at a column the file lacks. Every name is of
+    a column the table holds, or of the unique ID that column also is, and the
+    names read back unchanged from the form a saved dataset keeps them in."""
+    if table is TableKind.WORDS:
+        raw = _EDIT_WORDS.assign(block=_EDIT_WORDS["item"])
+        schema = {
+            "participant": "subj",
+            "word_id": "ia",
+            "text": "label" if swap else "word",
+            "x": "x",
+            "y": "y",
+            "width": "w",
+            "height": "h",
+        }
+    else:
+        raw = _EDIT_FIXATIONS.assign(item=_EDIT_FIXATIONS["block"])
+        schema = {
+            "participant": "subj",
+            "x": "fx",
+            "y": "fy",
+            "duration": "dwell" if swap else "dur",
+        }
+    schema["trial"] = trial
+    if text_id:
+        schema["text_id"] = text_id
+    raw = _with_paragraphs(raw, paragraphs)
+    frame, names = data.normalize(table, raw, schema)
+
+    for field, column in schema.items():
+        parts = tuple(column) if isinstance(column, list) else (column,)
+        entry = names.source(_CANONICAL[field])
+        assert entry is not None, field
+        assert entry.sources == parts, field
+        assert entry.kind == (COMPOSITE if len(parts) > 1 else MAPPED), field
+    read = {e.kind for e in names.entries.values()} & {MAPPED, COMPOSITE, CONVERTED}
+    assert read
+    for column, entry in names.entries.items():
+        if entry.kind in (MAPPED, COMPOSITE, CONVERTED):
+            assert set(entry.sources) <= set(raw.columns), column
+    assert set(names.entries) - set(frame.columns) <= {
+        "unique_trial_id",
+        "unique_text_id",
+    }
+    assert ColumnNames.from_payload(names.to_payload()) == names
 
 
 _SETTING_SCALARS = st.one_of(
@@ -1249,22 +1874,25 @@ def test_the_filter_diagnosis_steps_together_keep_what_the_filters_keep(
     }
     ranges = {"score": (float(score[0]), float(score[1]))} if score else {}
     drop = ["score"] if score and drop_unknown else []
-    filters = {
-        "participants": participants,
-        "metadata": metadata,
-        "ranges": ranges,
-        "ranges_drop_unknown": drop,
-        "trial_keys": readings,
-        "trial_filter_keys": ("filter_trialmeta_block",)
-        if readings is not None
-        else (),
-        "favorites_only": False,
-        "required_tags": [],
-        "excluded_tags": [],
-    }
+    filters: list[Filter] = []
+    if participants is not None:
+        filters.append(Participants(tuple(participants), ("filter_participants",)))
+    if score:
+        low, high = ranges["score"]
+        filters.append(
+            Range("score", low, high, not drop_unknown, ("filter_score_range",))
+        )
+    filters.extend(
+        Membership(column, frozenset(values), (f"filter_{column}",))
+        for column, values in metadata.items()
+    )
+    if readings is not None:
+        filters.append(
+            Readings(frozenset(readings), ("trial",), ("filter_trialmeta_block",))
+        )
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(app.st, "session_state", {})
-        steps = app._filter_diagnosis_steps(filters)
+        steps = app._filter_diagnosis_steps(TrialFilters(tuple(filters)))
     # As the report applies them: each step on its own to the whole pool.
     pool = data.trial_keys(_POOL_WORDS) | data.trial_keys(_POOL_FIXATIONS)
     stepped = set(pool)
@@ -1280,6 +1908,114 @@ def test_the_filter_diagnosis_steps_together_keep_what_the_filters_keep(
             kept_words, kept_fixations, readings
         )
     assert stepped == data.trial_keys(kept_words) | data.trial_keys(kept_fixations)
+
+
+#: The filter pool's readings with their texts, and a participant, a trial and
+#: a text metadata table over them, each with one categorical field.
+_POOL_TEXTS = {"t1": "a", "t2": "a", "t3": "b"}
+_TEXT_POOL = tuple(
+    frame.assign(text_id=frame["trial_id"].map(_POOL_TEXTS))
+    for frame in (_POOL_WORDS, _POOL_FIXATIONS)
+)
+_POOL_METADATA = {
+    md.Grain.PARTICIPANT: pd.DataFrame(
+        {
+            "participant_id": ["p1", "p2", "p3", "p4"],
+            "language": ["en", "he", "en", "de"],
+        }
+    ),
+    md.Grain.TRIAL: pd.DataFrame(
+        {"trial_id": ["t1", "t2", "t3"], "block": ["A", "B", "A"]}
+    ),
+    md.Grain.TEXT: pd.DataFrame({"text_id": ["a", "b"], "topic": ["x", "y"]}),
+}
+#: Each multiselect filter of that pool, by its widget key after ``filter_``,
+#: with every value it offers.
+_POOL_PICKS = {
+    "participants": ["p1", "p2", "p3", "p4"],
+    "text_id": ["a", "b"],
+    "difficulty": ["Adv", "Ele"],
+    "genre": ["news", "story"],
+    "meta_language": ["de", "en", "he"],
+    "trialmeta_block": ["A", "B"],
+    "textmeta_topic": ["x", "y"],
+}
+
+
+@given(
+    prefix=st.sampled_from(controls.FILTER_PREFIXES),
+    widgets=st.fixed_dictionaries(
+        {},
+        optional={
+            **{
+                name: st.lists(st.sampled_from(values), unique=True)
+                for name, values in _POOL_PICKS.items()
+            },
+            "score_range": st.tuples(st.integers(0, 9), st.integers(0, 9)).map(
+                lambda pair: tuple(sorted(pair))
+            ),
+            "keepunknown_score_range": st.booleans(),
+            "favorites": st.booleans(),
+            "req_tags": st.lists(st.sampled_from(["good", "odd"]), unique=True),
+            "exc_tags": st.lists(st.sampled_from(["bad", "odd"]), unique=True),
+        },
+    ),
+)
+def test_clearing_one_trial_filter_leaves_the_others_as_they_were(prefix, widgets):
+    """Each filter carries the widget keys that set it, the metadata tables'
+    included: a participant table's with the participant picker's, the trial
+    and text tables' with the readings they keep. So clearing one filter (the
+    empty-pool report's per-filter button) takes it out of the pool's filters
+    and re-derives the others unchanged, in the same order."""
+    readings = md.recording_keys(*_TEXT_POOL)
+    session = {
+        "wizard_filter_fields": ["difficulty", "genre", "score"],
+        **{
+            grain.session_key: grain.build(
+                table, table.columns[0], keys=grain.loaded_keys(readings)
+            )
+            for grain, table in _POOL_METADATA.items()
+        },
+        **{f"{prefix}filter_{name}": value for name, value in widgets.items()},
+    }
+
+    def narrows(name):  # keeps some of the values it offers, not all
+        return 0 < len(widgets.get(name) or ()) < len(_POOL_PICKS[name])
+
+    # The score spans 1 to 9, and one reading has none.
+    low, high = widgets.get("score_range", (1, 9))
+    expected = {
+        name: kind
+        for kind, names in (
+            ("Participants", ["participants", "meta_language"]),
+            ("Membership", ["text_id", "difficulty", "genre"]),
+            ("Readings", ["trialmeta_block", "textmeta_topic"]),
+        )
+        for name in names
+        if narrows(name)
+    }
+    if narrows("meta_language"):
+        expected["participants"] = "Participants"
+    if low > 1 or high < 9 or widgets.get("keepunknown_score_range") is False:
+        expected["score_range"] = "Range"
+    for name in ("favorites", "req_tags", "exc_tags"):
+        if widgets.get(name):
+            expected[name] = "Annotation"
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(controls.st, "session_state", dict(session))
+        derived = controls._compute_trial_filters(*_TEXT_POOL, prefix=prefix)
+        assert {
+            key.removeprefix(f"{prefix}filter_"): type(f).__name__
+            for f in derived.filters
+            for key in f.widget_keys
+        } == expected
+        for cleared in derived.filters:
+            patch.setattr(controls.st, "session_state", dict(session))
+            controls.clear_trial_filter(
+                *cleared.widget_keys, prefix=prefix, frames=_TEXT_POOL
+            )
+            after = controls.read_trial_filters(prefix)
+            assert after.filters == tuple(f for f in derived.filters if f != cleared)
 
 
 @given(
@@ -1476,7 +2212,7 @@ def test_an_app_export_imported_by_a_script_restores_in_the_app(raw):
 
 def _linkable_values() -> dict[str, list]:
     """Each option a link carries, at its API default and at another value."""
-    from scanpath_studio import api, script_link
+    from scanpath_studio import api, view_links
     from tests.test_render_every_option import NON_DEFAULT
 
     # The player's and the window's, which are no figure options.
@@ -1501,11 +2237,13 @@ def _linkable_values() -> dict[str, list]:
     }
     return {
         name: [defaults.get(name, other[name]), other[name]]
-        for name in sorted(script_link.LINKED_OPTIONS)
+        for name in sorted(view_links.LINKED_OPTIONS)
     }
 
 
 _LINK_TEXT = st.text(min_size=1, max_size=20).filter(lambda s: s == s.strip())
+#: The local keys of the recipient's two datasets in the link round trip.
+_RECIPIENT_KEYS = ("their key", "another")
 
 
 @settings(max_examples=60, suppress_health_check=[HealthCheck.too_slow])
@@ -1524,10 +2262,16 @@ def test_a_script_link_opens_its_dataset_reading_and_settings(
     session keys the rail draws from."""
     from urllib.parse import urlsplit
 
-    from scanpath_studio import api, script_link
+    from scanpath_studio import api, view_links
     from scanpath_studio.code_snippet import _comparable
     from scanpath_studio.constants import DATASET_ALIASES_KEY
 
+    # A name the app ships or downloads itself (the bundled demo, a public
+    # corpus) links to that source instead, as Share writes it.
+    assume(view_links.builtin_source_params(name) is None)
+    # The recipient below keeps a dataset under each of these local keys, and
+    # a link's name is matched against local keys before shown names.
+    assume(name not in _RECIPIENT_KEYS)
     values = _linkable_values()
     chosen = data.draw(st.sets(st.sampled_from(sorted(values)), max_size=12))
     options = {key: data.draw(st.sampled_from(values[key])) for key in chosen}
@@ -1545,7 +2289,7 @@ def test_a_script_link_opens_its_dataset_reading_and_settings(
     query = dict(parse_qsl(parts.query, keep_blank_values=True))
 
     recipient = {
-        "_datasets": {"their key": {}, "another": {}},
+        "_datasets": {key: {} for key in _RECIPIENT_KEYS},
         DATASET_ALIASES_KEY: {"their key": name, "another": name + " (2)"},
     }
     with pytest.MonkeyPatch.context() as patch:
@@ -1558,7 +2302,7 @@ def test_a_script_link_opens_its_dataset_reading_and_settings(
     assert query.get("screen") == screen
     if participant is not None:
         assert recipient["single_participant"] == participant
-    expected = script_link.options_state(
+    expected = view_links.options_state(
         {**options, "palette": api.resolve_palette(options["palette"])}
         if "palette" in options
         else options
@@ -1566,6 +2310,108 @@ def test_a_script_link_opens_its_dataset_reading_and_settings(
     for key, value in expected.items():
         assert key in recipient, key
         assert _comparable(recipient[key]) == _comparable(value), key
+
+
+# ---------------------------------------------------------------------------
+# The sample data's name in a saved settings file
+# ---------------------------------------------------------------------------
+def _any_case(name: str) -> st.SearchStrategy[str]:
+    return st.lists(st.booleans(), min_size=len(name), max_size=len(name)).map(
+        lambda upper: "".join(
+            c.upper() if u else c.lower() for c, u in zip(name, upper, strict=True)
+        )
+    )
+
+
+def _sample_data_names() -> st.SearchStrategy[str]:
+    """Every name a settings file can carry for the sample data: its token, as
+    files saved under that shown name hold it, and the name the app shows now,
+    in any case."""
+    from scanpath_studio import dataset_registry
+    from scanpath_studio.constants import DEMO_CHOICE
+
+    return st.sampled_from(
+        [DEMO_CHOICE, dataset_registry.picker_name_for(DEMO_CHOICE)]
+    ).flatmap(_any_case)
+
+
+@settings(max_examples=40, suppress_health_check=[HealthCheck.too_slow])
+@given(
+    name=st.one_of(_sample_data_names(), st.text(max_size=20)),
+    padded=st.booleans(),
+    yours=st.booleans(),
+)
+@example(name="sample data", padded=False, yours=True)
+@example(name="Sample data", padded=False, yours=False)
+@example(name="Bundled demo", padded=True, yours=False)
+def test_a_settings_file_from_the_sample_data_reads_back_as_the_sample_data(
+    name, padded, yours
+):
+    """A settings file written on the sample data, under the name the app
+    showed then or shows now, is read back as the sample data: `read_view`
+    opens its reading's paragraph and names it as the app does now,
+    ``render --settings`` loads ``--sample`` without being told, and an export
+    of it cites OneStop. Any other name is left as the dataset it names, and
+    so is the sample data's name when a dataset saved on this computer is
+    listed under it (``yours``): one saved before the name was reserved."""
+    import os
+    import tempfile
+    from unittest import mock
+
+    from scanpath_studio import cli, plot_config
+    from scanpath_studio.constants import (
+        BUILTIN_SHOWN_NAMES,
+        DEMO_CHOICE,
+        SAMPLE_DATA_NAME,
+    )
+    from scanpath_studio.documents import envelope
+    from scanpath_studio.export import _bundle_corpus
+    from scanpath_studio.saved_view import read_view
+    from scanpath_studio.view_request import ViewRequest
+
+    saved = f"  {name} " if padded else name
+    sample = not yours and name.strip().casefold() in {
+        DEMO_CHOICE.casefold(),
+        BUILTIN_SHOWN_NAMES[DEMO_CHOICE].casefold(),
+    }
+    config = plot_config.build_plot_config(
+        ViewRequest(
+            mode=Mode.STATIC,
+            participant="l37_273",
+            trial="l37_273_2_2_2_Adv",
+            canvas=(2560, 1440),
+            base_font_size=16,
+            settings={},
+        ),
+        viz_settings={},
+        gaze_points=0,
+        data_source=saved,
+        app_version="test",
+        exported_at="now",
+        state={},
+    )
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder) / "cache"
+        if yours:
+            root.mkdir()
+            stored = {"datasets": {name.strip(): {}}, "session": {}}
+            (root / "manifest.json").write_text(
+                json.dumps(envelope(persistence.RECOVERY_CACHE, stored)),
+                encoding="utf-8",
+            )
+        path = Path(folder) / "settings.json"
+        path.write_text(json.dumps(config), encoding="utf-8")
+        with mock.patch.dict(os.environ, {persistence.STATE_DIR_ENV_VAR: str(root)}):
+            view = read_view(config)
+            args, _ = cli._saved_render_args(
+                cli._render_parser(), ["--settings", str(path), "-o", "x.html"]
+            )
+            # No other name this short is a corpus' label.
+            assert (_bundle_corpus({}, saved) == "onestop") is sample
+    assert view.sample is sample
+    assert view.dataset_name == (SAMPLE_DATA_NAME if sample else saved)
+    assert view.screen == ("Paragraph" if sample else None)
+    assert args.sample is sample
 
 
 # ---------------------------------------------------------------------------
@@ -1592,7 +2438,7 @@ def test_a_match_field_a_link_writes_reads_back_as_itself(
     Match option reads back as that option, and only a value that names an
     option is accepted."""
     from scanpath_studio.column_names import ColumnNames, SourceName
-    from scanpath_studio.tabs import match_from_link, match_link_value
+    from scanpath_studio.comparisons_tab import match_from_link, match_link_value
 
     options = (["@same_text", "@same_participant"] if sentinels else []) + [
         c for c in columns if c not in ("@same_text", "@same_participant")
@@ -1644,7 +2490,7 @@ def test_a_script_link_s_match_waits_for_the_comparisons_subtab(match):
     duration=st.floats(1e-3, 1e4, allow_nan=False),
     earlier=st.floats(0, 2e4, allow_nan=False),
     later=st.floats(0, 2e4, allow_nan=False),
-    start=st.floats(*GROW_START_BOUNDS),
+    start=st.floats(*figure_fields.bounds("grow_start")),
 )
 def test_a_growing_fixation_never_shrinks_and_stays_in_its_bounds(
     onset, duration, earlier, later, start
@@ -1659,3 +2505,1519 @@ def test_a_growing_fixation_never_shrinks_and_stays_in_its_bounds(
     b = replay_frames.growth(run, 0, onset + second)
     assert start <= a <= b <= 1.0
     assert replay_frames.growth(run, 0, onset + duration) == pytest.approx(1.0)
+
+
+_CHOICES = [f for f in figure_fields.FIELDS if isinstance(f, figure_fields.Choice)]
+_BOUNDED = [
+    f
+    for f in figure_fields.FIELDS
+    if isinstance(f, figure_fields.Number) and f.bounds is not None
+]
+
+
+@st.composite
+def _choice_spelling(draw):
+    """A choice option and any spelling of one of its values or aliases: the
+    case of each letter and the separators between words are the writer's."""
+    option = draw(st.sampled_from(_CHOICES))
+    value = draw(st.sampled_from([*option.values, *option.aliases]))
+    cased = "".join(ch.upper() if draw(st.booleans()) else ch.lower() for ch in value)
+    sep = draw(st.sampled_from([" ", "-", "_", ""]))
+    return option, value, cased.replace(" ", sep)
+
+
+@given(_choice_spelling())
+def test_a_choice_reads_in_any_spelling_and_reading_it_again_changes_nothing(case):
+    option, value, spelling = case
+    read = figure_fields.parse(option.name, spelling)
+    assert read in option.values
+    assert read == (value if value in option.values else option.aliases[value])
+    assert figure_fields.parse(option.name, read) == read
+
+
+@given(st.data())
+def test_a_bounded_number_is_kept_inside_its_range_and_refused_outside(data):
+    option = data.draw(st.sampled_from(_BOUNDED))
+    lo, hi = option.bounds
+    inside = data.draw(st.floats(lo, hi, allow_nan=False))
+    assert figure_fields.parse(option.name, inside) == inside
+    assert figure_fields.parse(option.name, str(inside)) == inside
+    outside = data.draw(
+        st.floats(allow_nan=False, allow_infinity=False).filter(
+            lambda x: not lo <= x <= hi
+        )
+    )
+    with pytest.raises(ValueError, match=option.name):
+        figure_fields.parse(option.name, outside)
+
+
+@given(st.data())
+def test_built_figure_settings_read_again_are_the_same_settings(data):
+    """Any spelling of choices and any in-range numbers, built into
+    `FigureSettings`, are read once: building again from its own values
+    gives the same settings."""
+    from dataclasses import asdict
+
+    from scanpath_studio.figure_fields import FigureSettings
+
+    drawn: dict[str, object] = {}
+    for option, _value, spelling in data.draw(st.lists(_choice_spelling(), max_size=6)):
+        drawn[option.name] = spelling
+    for option in data.draw(st.lists(st.sampled_from(_BOUNDED), max_size=6)):
+        lo, hi = option.bounds
+        drawn[option.name] = data.draw(
+            st.integers(math.ceil(lo), math.floor(hi))
+            if option.integer
+            else st.floats(lo, hi, allow_nan=False)
+        )
+    built = FigureSettings(
+        canvas_width=200, canvas_height=100, base_font_size=16, **drawn
+    )
+    assert built.with_overrides(**asdict(built)) == built
+
+
+@functools.cache
+def _render_parser():
+    from scanpath_studio import cli
+
+    return cli._render_parser()
+
+
+def _generated_flag_value(name: str) -> st.SearchStrategy:
+    """A value of the option ``name``, one of those whose flag is generated."""
+    option = figure_fields.BY_NAME[name]
+    if name.endswith("_colorscale"):
+        return st.sampled_from(["Viridis", "Greens", "Blues_r"])
+    if isinstance(option, figure_fields.Choice):
+        return st.sampled_from(option.values)
+    if isinstance(option, figure_fields.Number) and option.bounds is not None:
+        if option.integer:
+            lo, hi = option.bounds
+            return st.integers(int(lo), int(hi))
+        return st.floats(*option.bounds)
+    whole = getattr(option, "integer", False)
+    number = st.integers(-500, 500) if whole else st.floats(0, 1e4)
+    return {
+        figure_fields.Switch: st.booleans(),
+        figure_fields.Number: number,
+        figure_fields.Pair: st.tuples(number, number),
+        figure_fields.Color: st.from_regex(r"#[0-9a-f]{6}", fullmatch=True),
+    }.get(
+        type(option),
+        st.from_regex(r"[A-Za-z_][A-Za-z0-9_ ·]{0,15}", fullmatch=True),
+    )
+
+
+@given(st.data())
+def test_a_generated_flag_hands_the_builder_the_value_its_command_was_written_from(
+    data,
+):
+    """For each option whose `render` flag and 🔗 Share → Code emitter are
+    generated from `figure_fields`: the flags the emitter writes for a value,
+    parsed by `render` and handed on, are that value."""
+    from scanpath_studio import cli
+    from scanpath_studio import code_snippet as cs
+
+    name = data.draw(st.sampled_from(cs.FIELD_FLAGS))
+    value = data.draw(_generated_flag_value(name))
+    argv = cs._CLI_EMITTERS[name](value)
+    args = _render_parser().parse_args(argv)
+    replay_only = figure_fields.BY_NAME[name].views <= figure_fields.REPLAY
+    handed = cli._field_flag_values(args, replay_only=replay_only)
+    if argv:
+        assert handed == {name: value}
+        got = handed[name]
+        pairs = zip(got, value) if isinstance(value, tuple) else [(got, value)]
+        assert all(type(a) is type(b) for a, b in pairs), (got, value)
+    else:
+        assert handed == {}
+        assert value == figure_fields.default(name)
+
+
+@functools.cache
+def _demo_tables() -> tuple[pd.DataFrame, pd.DataFrame]:
+    from scanpath_studio import api
+
+    corpus = api.load_sample_data(names="canonical")
+    return corpus.words, corpus.fixations
+
+
+@st.composite
+def _demo_readings(draw):
+    """Some of the demo's readings, as a reader's files might hand them over:
+    fixations dropped, times rounded so two fixations share one, rows in any
+    order and indexed in any order."""
+    words, fixations = _demo_tables()
+    reading = pd.MultiIndex.from_frame(fixations[["participant_id", "trial_id"]])
+    chosen = draw(
+        st.lists(
+            st.sampled_from(sorted(reading.unique())),
+            min_size=1,
+            max_size=2,
+            unique=True,
+        )
+    )
+    fix = fixations.loc[reading.isin(chosen)].copy()
+    rng = np.random.default_rng(draw(st.integers(0, 2**32 - 1)))
+    fix = fix.loc[rng.random(len(fix)) >= draw(st.sampled_from([0.0, 0.2]))]
+    tick = draw(st.sampled_from([None, 50.0, 400.0]))
+    if tick is not None:
+        fix["timestamp_ms"] = (fix["timestamp_ms"] // tick) * tick
+    fix = fix.iloc[rng.permutation(len(fix))]
+    if draw(st.booleans()):
+        fix = fix.reset_index(drop=True)
+    word_reading = pd.MultiIndex.from_frame(words[["participant_id", "trial_id"]])
+    return words.loc[word_reading.isin(chosen)], fix
+
+
+@settings(max_examples=30, suppress_health_check=[HealthCheck.too_slow])
+@given(_demo_readings())
+def test_runs_said_to_renumber_alike_do(readings):
+    """A frame `_runs_renumber_alike` passes is numbered again exactly as it
+    was, so `sentence_measures` may read its runs as they stand; a frame never
+    numbered never passes."""
+    from scanpath_studio.preprocessing import _runs_renumber_alike
+
+    words, fixations = readings
+    assigned = measures.assign_fixations_to_words(fixations, words)
+    assert not _runs_renumber_alike(assigned)
+    numbered = measures.materialize_runs(assigned)
+    for column in measures.RUN_COLUMNS:
+        assert not _runs_renumber_alike(numbered.drop(columns=column))
+    assume(_runs_renumber_alike(numbered))
+    pd.testing.assert_frame_equal(measures.materialize_runs(numbered), numbered)
+
+
+@settings(max_examples=12, suppress_health_check=[HealthCheck.too_slow])
+@given(_demo_readings())
+def test_tables_built_from_shared_steps_match_tables_built_afresh(readings):
+    """The analysis tables `aggregation.derived_tables` builds from one trial
+    summary and from the runs `measures.enrich_fixations` numbered are the
+    tables each would compute for itself."""
+    from scanpath_studio.aggregation import (
+        reader_summary_table,
+        summary_inputs,
+        trial_summary_table,
+    )
+    from scanpath_studio.preprocessing import sentence_measures
+
+    words, enriched = summary_inputs(*readings)
+    pd.testing.assert_frame_equal(
+        sentence_measures(words, enriched, runs_numbered=True),
+        sentence_measures(words, enriched),
+    )
+    pd.testing.assert_frame_equal(
+        reader_summary_table(
+            words, enriched, trial_summary=trial_summary_table(words, enriched)
+        ),
+        reader_summary_table(words, enriched),
+    )
+
+
+# ---------------------------------------------------------------------------
+# The column-mapping fields and reading measures (`data_fields`)
+# ---------------------------------------------------------------------------
+
+
+def test_a_table_kind_is_written_as_its_name():
+    """Wherever a table's name is written — a saved schema, a link, a CLI
+    message, JSON — a `TableKind` reads as the string it always was."""
+    for kind in TableKind:
+        assert f"{kind}" == str(kind) == kind.value
+        assert json.dumps({kind: [kind]}) == json.dumps({kind.value: [kind.value]})
+        assert TableKind(kind.value) is kind
+
+
+def test_the_mapping_form_asks_for_every_field_once():
+    """Each table's form rows, with the word box's edges, are the fields not
+    left off the form, each once and under its own name; and a schema key holds
+    the same kind of value in every table, so one preview and one number check
+    serve them all."""
+    specs = {
+        TableKind.WORDS: controls.WORD_FIELD_SPECS,
+        TableKind.FIXATIONS: controls.FIX_FIELD_SPECS,
+        TableKind.RAW_GAZE: controls.RAW_GAZE_FIELD_SPECS,
+    }
+    edges = [pair for pairs in controls._BOX_SUBFIELDS.values() for pair in pairs]
+    for table, rows in specs.items():
+        asked = [(s["key"], s["label"]) for s in rows if s["key"] != BOX_ROW]
+        if table is TableKind.WORDS:
+            asked += edges
+        fields = [(f.key, f.label) for f in FIELDS[table] if f.place is not Place.OFF]
+        assert sorted(asked) == sorted(fields), table
+        assert len(set(asked)) == len(asked), table
+    for key in {f.key for fields in FIELDS.values() for f in fields}:
+        kinds = {f.value for fields in FIELDS.values() for f in fields if f.key == key}
+        assert len(kinds) == 1, key
+
+
+_MAPPED_TO = st.one_of(st.none(), st.just(""), st.text(min_size=1, max_size=5))
+
+
+@given(table=st.sampled_from(list(TableKind)), pick=st.data())
+def test_a_mapping_is_blocked_by_exactly_what_it_lacks(table, pick):
+    """Words need a trial, a word ID and one whole box; fixations a trial, and
+    X and Y or a word ID; raw gaze a trial, X and Y. Each blocker
+    names only controls still unmapped."""
+    keys = [f.key for f in FIELDS[table]]
+    schema = pick.draw(st.dictionaries(st.sampled_from(keys), _MAPPED_TO))
+    have = {key for key, column in schema.items() if column}
+    required = {
+        TableKind.WORDS: (("trial", "Trial ID"), ("word_id", "Word ID")),
+        TableKind.FIXATIONS: (("trial", "Trial ID"),),
+        TableKind.RAW_GAZE: (("trial", "Trial ID"), ("x", "X"), ("y", "Y")),
+    }[table]
+    expected = [f"missing {name}" for key, name in required if key not in have]
+    origin, edges = {"x", "y", "width", "height"}, {"left", "right", "top", "bottom"}
+    if table is TableKind.WORDS and not (origin <= have or edges <= have):
+        expected.append("missing Word box (its edges, or x/y with width and height)")
+    if table is TableKind.FIXATIONS and not ({"x", "y"} <= have or "word_id" in have):
+        expected.append(
+            "missing X and Y, or a Word ID to place each fixation at its word's center"
+        )
+    blockers = data.mapping_blockers(table.value, schema)
+    assert [b.message for b in blockers] == expected
+    for blocker in blockers:
+        assert blocker.fields
+        assert set(blocker.fields) <= set(keys) - have
+
+
+_SPELLINGS = (str, str.upper, str.lower, lambda name: name.replace("_", " "))
+
+
+@given(table=st.sampled_from(list(TableKind)), pick=st.data())
+def test_a_column_named_like_a_candidate_is_proposed_for_its_field(table, pick):
+    """A table whose one column carries any name a field's auto-detection tries,
+    in any case and with spaces for underscores, has that column proposed for
+    the field."""
+    field = pick.draw(st.sampled_from([f for f in FIELDS[table] if f.candidates]))
+    name = pick.draw(st.sampled_from(field.candidates))
+    spelled = pick.draw(st.sampled_from(_SPELLINGS))(name)
+    frame = pd.DataFrame(columns=[spelled])
+    assert data.propose_table_schema(frame, table)[field.key] == spelled
+
+
+@settings(max_examples=40)
+@given(pick=st.data())
+def test_a_brought_measure_keeps_its_values_under_its_own_column(pick):
+    """A reading measure in a words table, under EyeLink's name or the app's
+    own, is found and loaded under its canonical column with its values (a 0/1
+    flag as a flag), and no measure the table lacks appears."""
+    chosen = pick.draw(
+        st.lists(st.sampled_from(BROUGHT_MEASURES), unique_by=lambda m: m.key)
+    )
+    words = pd.DataFrame(
+        {
+            "participant_id": ["p1"] * 3,
+            "trial_id": ["t1"] * 3,
+            "IA_ID": [1, 2, 3],
+            "IA_LABEL": ["a", "b", "c"],
+            "IA_LEFT": [0, 10, 20],
+            "IA_RIGHT": [10, 20, 30],
+            "IA_TOP": [0, 0, 0],
+            "IA_BOTTOM": [10, 10, 10],
+        }
+    )
+    wrote = {}
+    for measure in chosen:
+        name = pick.draw(st.sampled_from((measure.candidates[0], measure.column)))
+        cells = st.sampled_from([0, 1]) if measure.is_rate else st.integers(1, 500)
+        wrote[measure.column] = pick.draw(st.lists(cells, min_size=3, max_size=3))
+        words[name] = wrote[measure.column]
+    out = data.normalize(TableKind.WORDS, words, data.propose_word_schema(words)).frame
+    for measure in BROUGHT_MEASURES:
+        if measure.column in wrote:
+            read = out[measure.column].astype(float).tolist()
+            assert read == [float(v) for v in wrote[measure.column]], measure.key
+            if measure.is_rate:
+                assert out[measure.column].dtype == "boolean", measure.key
+        else:
+            assert measure.column not in out.columns, measure.key
+
+
+# ---------------------------------------------------------------------------
+# An export bundle's scope only ever narrows its trials
+# ---------------------------------------------------------------------------
+_SCOPE_IDS = st.sampled_from(["p1", "p2", "1", "01", "t1", "t2", ""])
+
+
+@st.composite
+def _bundle_trials(draw):
+    """A bundle's trial list: one row per reading, some ids digits that
+    differ only by a leading zero, the text column sometimes missing a value."""
+    rows = draw(
+        st.lists(
+            st.tuples(_SCOPE_IDS, _SCOPE_IDS, st.one_of(st.none(), _SCOPE_IDS)),
+            max_size=8,
+            unique_by=lambda row: row[:2],
+        )
+    )
+    return pd.DataFrame(rows, columns=["participant_id", "trial_id", "text_id"])
+
+
+_SCOPES = st.one_of(
+    st.builds(export.AllTrials, st.booleans()),
+    st.builds(export.OneTrial, st.none() | _SCOPE_IDS, st.none() | _SCOPE_IDS),
+    st.builds(export.OneParticipant, st.none() | _SCOPE_IDS),
+    st.builds(export.OneText, st.none() | _SCOPE_IDS),
+)
+
+
+@given(combos=_bundle_trials(), scope=_SCOPES)
+def test_a_bundle_scope_keeps_only_trials_it_names(combos, scope):
+    """`export.scoped_trials` returns rows of the trials it is given, in their
+    order, each one the scope names; every trial for `AllTrials`."""
+    kept = export.scoped_trials(combos, scope)
+    assert list(kept.columns) == list(combos.columns)
+    assert kept.index.isin(combos.index).all()
+    assert list(kept.index) == [i for i in combos.index if i in set(kept.index)]
+    named = {
+        export.OneTrial: ("participant_id", "trial_id"),
+        export.OneParticipant: ("participant_id",),
+        export.OneText: ("text_id",),
+    }.get(type(scope), ())
+    wanted = [getattr(scope, name) for name in vars(scope)]
+    if isinstance(scope, export.AllTrials):
+        assert kept.equals(combos)
+    elif any(value in (None, "") for value in wanted):
+        assert kept.empty
+    else:
+        for column, value in zip(named, wanted, strict=True):
+            assert (kept[column].astype(str) == value).all()
+        assert len(kept) == sum(
+            all(str(row[c]) == v for c, v in zip(named, wanted, strict=True))
+            for _, row in combos.iterrows()
+        )
+
+
+# ✏️ Edit dataset on a dataset that kept a copy of its files.
+
+_KEPT_WORDS_SCHEMA = {
+    "trial": "tr",
+    "word_id": "wid",
+    "text": "txt",
+    "left": "L",
+    "right": "R",
+    "top": "T",
+    "bottom": "B",
+}
+_KEPT_FIXATIONS_SCHEMA = {
+    "participant": "subj",
+    "trial": "tr",
+    "x": "fx",
+    "y": "fy",
+    "duration": "dur",
+}
+# One text's word boxes per trial, copied onto every reader of it. The trial
+# has a zero-padded number too, and the words a second spelling whose cells
+# read as missing to a reader that does not keep them verbatim.
+_KEPT_WORDS = pd.DataFrame(
+    {
+        "tr": ["t1", "t1", "t2"],
+        "tr_pad": ["007", "007", "010"],
+        "wid": [0, 1, 0],
+        "txt": ["The", "cat", "Dogs"],
+        "txt_alt": ["NA", "None", "null"],
+        "L": [0.0, 50.0, 0.0],
+        "R": [40.0, 90.0, 60.0],
+        "T": [0.0, 0.0, 0.0],
+        "B": [20.0, 20.0, 20.0],
+    }
+)
+# A reader's fixations on a text; another ``TRIAL_INDEX`` for the same text
+# is a repeated reading. Positions are pixels, never all within 0–1 (which
+# reads as fractions of the screen).
+_KEPT_FIXATIONS = st.lists(
+    st.tuples(
+        st.sampled_from(["p1", "p2"]),
+        st.sampled_from(["t1", "t2"]),
+        st.integers(min_value=1, max_value=3),
+        st.floats(min_value=2, max_value=500, allow_nan=False),
+        st.floats(min_value=2, max_value=500, allow_nan=False),
+        st.floats(min_value=2, max_value=100, allow_nan=False),
+        st.integers(min_value=1, max_value=900),
+        st.integers(min_value=1, max_value=900),
+    ),
+    min_size=1,
+    max_size=10,
+).map(
+    lambda rows: pd.DataFrame(
+        rows,
+        columns=["subj", "tr", "TRIAL_INDEX", "fx", "fx2", "fy", "dur", "alt"],
+    ).assign(
+        subj_pad=lambda f: f["subj"].map({"p1": "01", "p2": "002"}),
+        tr_pad=lambda f: f["tr"].map({"t1": "007", "t2": "010"}),
+    )
+)
+
+
+def _save_edit(entry: dict, pending: dict) -> dict:
+    """✅ Save changes on ``entry`` with the ``pending`` mappings."""
+    from tests.test_remap import TestStimulusLevelWordsRemap
+
+    problems, saved = TestStimulusLevelWordsRemap._apply(entry, pending)
+    assert not problems
+    return saved
+
+
+@settings(max_examples=40, suppress_health_check=[HealthCheck.too_slow])
+@given(_KEPT_FIXATIONS, st.sampled_from([(), ("alt",), None]))
+def test_saving_an_unchanged_mapping_changes_no_frame(fixations, keep):
+    from tests.test_remap import kept_upload_entry
+
+    schemas = {"words": _KEPT_WORDS_SCHEMA, "fixations": _KEPT_FIXATIONS_SCHEMA}
+    entry = kept_upload_entry(
+        {"words": _KEPT_WORDS, "fixations": fixations}, schemas, keep=keep
+    )
+    saved = _save_edit(entry, schemas)
+    for table in ("words", "fixations", "raw_gaze"):
+        pd.testing.assert_frame_equal(saved[table], entry[table])
+    assert saved["column_names"] == entry["column_names"]
+    assert saved["dropped_columns"] == entry["dropped_columns"]
+
+
+# A fixation report whose zero-padded session label auto-detection proposes as
+# the participant, beside another column that could be.
+_RELABELED_FIXATIONS = st.lists(
+    st.tuples(
+        st.sampled_from(["007", "010", "0012"]),
+        st.sampled_from(["a", "b"]),
+        st.integers(min_value=1, max_value=3),
+        st.floats(min_value=2, max_value=500, allow_nan=False),
+        st.floats(min_value=2, max_value=500, allow_nan=False),
+        st.integers(min_value=1, max_value=900),
+        st.integers(min_value=1, max_value=900),
+    ),
+    min_size=1,
+    max_size=8,
+).map(
+    lambda rows: pd.DataFrame(
+        rows,
+        columns=[
+            "RECORDING_SESSION_LABEL",
+            "subject",
+            "TRIAL_INDEX",
+            "CURRENT_FIX_X",
+            "CURRENT_FIX_Y",
+            "CURRENT_FIX_DURATION",
+            "DUR_ALT",
+        ],
+    ).assign(X_ALT=lambda f: f["CURRENT_FIX_X"] + 1)
+)
+
+
+def _as_added(report: bytes, schema: dict, extra: set[str]) -> dict:
+    """The entry ➕ Add dataset stores for a fixation report uploaded as
+    ``report`` and mapped by ``schema``, keeping ``extra``: read by the add
+    screen's plan (`app.upload_read_plan`) with the mapped columns named and
+    the mapped ids picked, a copy recording what that read took as text."""
+    from scanpath_studio import app
+    from scanpath_studio.source_tables import (
+        KeptFile,
+        KeptTable,
+        KeptUpload,
+        SourceTable,
+        SourceTables,
+        convert,
+        new_token,
+        pack_files,
+        read_as_text,
+        stored_entry,
+    )
+    from tests.test_remap import Upload
+
+    named = set(data.schema_source_columns(schema))
+    picks = tuple(
+        sorted(
+            c
+            for field in data.IDENTITY_SCHEMA_FIELDS
+            if schema.get(field)
+            for c in data.trial_mapping_columns(schema[field])
+        )
+    )
+    plans = []
+
+    def plan_for(header):
+        plans.append(
+            app.upload_read_plan(
+                header,
+                "fixations",
+                chosen=tuple(sorted(named | extra)),
+                identity=picks,
+            )
+        )
+        return plans[-1]
+
+    frame = data.stamp_source(
+        data.read_tables(
+            [Upload("fixations.csv", report)], plan_for=plan_for, kind="fixations"
+        )
+    )
+    keep = frozenset(data.compute_keep_columns({}, keep_columns=extra))
+    sources = SourceTables({TableKind.FIXATIONS: SourceTable(frame, keep)})
+    schemas = {"words": None, "fixations": schema, "raw_gaze": None}
+    copy = KeptUpload(
+        {
+            TableKind.FIXATIONS: KeptTable(
+                token=new_token(),
+                columns=tuple(frame.columns.drop(data.SOURCE_FILE_COLUMN)),
+                multi=True,
+                read_kind="fixations",
+                keep=keep,
+                as_text=read_as_text(plans),
+                files=pack_files([KeptFile("fixations.csv", report)]),
+            )
+        }
+    )
+    return stored_entry(sources, schemas, convert(sources, schemas), copy)
+
+
+@settings(
+    max_examples=30,
+    deadline=None,
+    suppress_health_check=[HealthCheck.too_slow],
+)
+@given(
+    _RELABELED_FIXATIONS,
+    st.booleans(),
+    st.sampled_from(
+        [{}, {"duration": "DUR_ALT"}, {"x": "X_ALT"}, {"participant": "subject"}]
+    ),
+)
+def test_an_id_column_the_add_read_as_text_is_read_as_text_when_saved(
+    fixations, keep_label, change
+):
+    """A participant mapped away from the column auto-detection proposed, that
+    column kept: the add reads it as text, and ✅ Save changes under another
+    mapping reads it as adding the files with that mapping would — a
+    zero-padded label keeps its zeros."""
+    report = fixations.to_csv(index=False).encode()
+    proposed = data.propose_fix_schema(pd.DataFrame(columns=fixations.columns))
+    assert proposed["participant"] == "RECORDING_SESSION_LABEL"
+    schema = {**proposed, "participant": "subject"}
+    extra = {"RECORDING_SESSION_LABEL"} if keep_label else set()
+    entry = _as_added(report, schema, extra)
+    edited = {**schema, **change}
+    saved = _save_edit(entry, {"fixations": edited})
+    expected = _as_added(report, edited, extra)
+    pd.testing.assert_frame_equal(saved["fixations"], expected["fixations"])
+    assert saved["column_names"] == expected["column_names"]
+    if keep_label:
+        labels = set(saved["fixations"]["RECORDING_SESSION_LABEL"])
+        assert labels == set(fixations["RECORDING_SESSION_LABEL"])
+
+
+@settings(
+    max_examples=40,
+    deadline=None,
+    suppress_health_check=[HealthCheck.too_slow],
+)
+@given(
+    _KEPT_FIXATIONS,
+    st.sampled_from(["subj", "subj_pad"]),
+    st.sampled_from(["tr", "tr_pad"]),
+    st.sampled_from(["txt", "txt_alt"]),
+    st.sampled_from(["dur", "alt"]),
+    st.sampled_from(["fx", "fx2"]),
+)
+def test_saving_a_mapping_gives_what_loading_the_files_with_it_gives(
+    fixations, participant, trial, text, duration, x
+):
+    """A dataset ``api.add_dataset`` added from files under one mapping, saved
+    under another, is the dataset ``load_scanpath_data`` loads from the files
+    under that one — a zero-padded id keeps its zeros, a word spelled ``NA``
+    stays a word."""
+    import tempfile
+
+    from scanpath_studio import api
+    from scanpath_studio.source_tables import KEPT_UPLOAD_KEY
+
+    with tempfile.TemporaryDirectory() as folder:
+        words_path = Path(folder) / "words.csv"
+        fixations_path = Path(folder) / "fixations.csv"
+        _KEPT_WORDS.to_csv(words_path, index=False)
+        fixations.to_csv(fixations_path, index=False)
+        added = api.load_scanpath_data(
+            words_path,
+            fixations_path,
+            word_schema=_KEPT_WORDS_SCHEMA,
+            fix_schema=_KEPT_FIXATIONS_SCHEMA,
+            names="canonical",
+        )
+        copy = api._kept_files(
+            {
+                TableKind.WORDS: (words_path, _KEPT_WORDS_SCHEMA),
+                TableKind.FIXATIONS: (fixations_path, _KEPT_FIXATIONS_SCHEMA),
+                TableKind.RAW_GAZE: (None, None),
+            },
+            None,
+            None,
+        )
+        entry = {
+            "words": added.words,
+            "fixations": added.fixations,
+            "raw_gaze": pd.DataFrame(),
+            "schemas": {
+                "words": _KEPT_WORDS_SCHEMA,
+                "fixations": _KEPT_FIXATIONS_SCHEMA,
+                "raw_gaze": None,
+            },
+            "column_names": {
+                table: names.to_payload() for table, names in added.column_names.items()
+            },
+            **copy,
+        }
+        assert KEPT_UPLOAD_KEY in entry
+        word_schema = {**_KEPT_WORDS_SCHEMA, "trial": trial, "text": text}
+        fix_schema = {
+            **_KEPT_FIXATIONS_SCHEMA,
+            "participant": participant,
+            "trial": trial,
+            "duration": duration,
+            "x": x,
+        }
+        saved = _save_edit(entry, {"words": word_schema, "fixations": fix_schema})
+        loaded = api.load_scanpath_data(
+            words_path,
+            fixations_path,
+            word_schema=word_schema,
+            fix_schema=fix_schema,
+            names="canonical",
+        )
+    pd.testing.assert_frame_equal(saved["words"], loaded.words)
+    pd.testing.assert_frame_equal(saved["fixations"], loaded.fixations)
+    assert saved["column_names"] == {
+        table: names.to_payload() for table, names in loaded.column_names.items()
+    }
+
+
+#: The shapes `data.frame_fingerprint` returns, as nested tuples of plain
+#: values (a `data.FrameKey` is a named tuple, which JSON writes as it
+#: writes any tuple, a list):
+#: ``Hashed(rows, columns, digest)``, ``EMPTY_KEY`` among them, or
+#: ``Assigned(ident)`` whose ident nests further, up to
+#: ``("derived", op, digest, label)``.
+_FINGERPRINT = st.recursive(
+    st.none() | st.integers() | st.booleans() | st.text(max_size=8),
+    lambda inner: (
+        st.tuples()
+        | st.tuples(inner, inner)
+        | st.tuples(inner, inner, inner)
+        | st.tuples(inner, inner, inner, inner)
+    ),
+    max_leaves=12,
+)
+
+
+@settings(max_examples=40, suppress_health_check=[HealthCheck.too_slow])
+@given(st.tuples(_FINGERPRINT, _FINGERPRINT, _FINGERPRINT))
+def test_a_counts_key_comes_back_from_the_recovery_cache_unchanged(fingerprints):
+    """A dataset's remembered counts match the same rows after a restart: the
+    key the library stores is the key the recovery cache gives back."""
+    import tempfile
+    from pathlib import Path
+    from unittest import mock
+
+    from scanpath_studio import app, persistence
+    from scanpath_studio.constants import DATASET_COUNTS_STORE_KEY
+
+    with mock.patch.object(app, "frame_fingerprint", side_effect=fingerprints):
+        key = app._counts_key(None, None, None)
+    store = {"Data": {"key": key, "counts": {"Trials": 2}}}
+    with tempfile.TemporaryDirectory() as folder:
+        session = {"data_source_choice": "Data", DATASET_COUNTS_STORE_KEY: store}
+        persistence.save_state(session, Path(folder))
+        restored: dict = {}
+        assert persistence.restore_state(restored, Path(folder))
+    assert restored[DATASET_COUNTS_STORE_KEY]["Data"]["key"] == key
+
+
+# --- A head read gives the whole read's first rows ---------------------------
+
+#: The header of a generated table: an integer, a decimal and a word column,
+#: each holding one type in every row.
+_HEAD_HEADER = ("n", "x", "w")
+
+#: One file of a generated table: its number of records, and which of them
+#: are too long for the header.
+_HEAD_FILE = st.integers(0, 12).flatmap(
+    lambda rows: st.tuples(
+        st.just(rows), st.frozensets(st.integers(0, max(rows - 1, 0)), max_size=rows)
+    )
+)
+
+
+def _head_rows(rows: int, first: int) -> list[list[str]]:
+    """The fields of ``rows`` records numbered from ``first``."""
+    return [[str(i), f"{i}.5", f"w{i}"] for i in range(first, first + rows)]
+
+
+def _head_csv(rows: int, overlong: frozenset[int], labelled: bool, first: int) -> bytes:
+    """A CSV of ``rows`` records numbered from ``first``. Labelled, every
+    record starts with an R row label; otherwise the records at ``overlong``
+    carry two fields the header does not name, so none reads as a label."""
+    lines = [",".join(_HEAD_HEADER)]
+    for i, fields in enumerate(_head_rows(rows, first)):
+        if labelled:
+            fields.insert(0, f"r{first + i}")
+        elif i in overlong:
+            fields += ["extra", "extra"]
+        lines.append(",".join(fields))
+    return "\n".join([*lines, ""]).encode()
+
+
+def _head_source(
+    files: list[tuple[int, frozenset[int]]], layout: str, labelled: bool, batch: int
+) -> typing.Callable[[], io.BytesIO]:
+    """A fresh named buffer of ``files`` in ``layout``: the first alone as a
+    CSV, or as a Feather file of ``batch`` rows a record batch, or all of
+    them as CSVs in a zip."""
+    csvs = [
+        _head_csv(rows, overlong, labelled, first=100 * i)
+        for i, (rows, overlong) in enumerate(files)
+    ]
+    if layout == "zip":
+        archive = io.BytesIO()
+        with zipfile.ZipFile(archive, "w") as z:
+            for i, member in enumerate(csvs):
+                z.writestr(f"m{i}.csv", member)
+        content = archive.getvalue()
+    elif layout == "feather":
+        frame = pd.read_csv(io.BytesIO(_head_csv(files[0][0], frozenset(), False, 0)))
+        with io.BytesIO() as written:
+            frame.to_feather(written, chunksize=batch)
+            content = written.getvalue()
+    else:
+        content = csvs[0]
+
+    def source() -> io.BytesIO:
+        buf = io.BytesIO(content)
+        buf.name = f"table.{layout}"
+        return buf
+
+    return source
+
+
+@settings(max_examples=200, suppress_health_check=[HealthCheck.too_slow])
+@given(
+    st.lists(_HEAD_FILE, min_size=1, max_size=4),
+    st.sampled_from(["csv", "zip", "feather"]),
+    st.booleans(),
+    st.integers(1, 5),
+    st.integers(1, 8),
+)
+def test_a_head_read_gives_the_whole_reads_first_rows(
+    files, layout, labelled, batch, nrows
+):
+    """A read stopped at ``nrows`` (✏️ Edit dataset's head of a copy) gives
+    the first rows a whole read gives, and the whole read gives the records
+    written, less those too long for the header: past such records,
+    before the cut and after it, through R row labels on every record,
+    through a zip of files of any length, the first shorter than the cut or
+    holding no rows at all, and through a Feather file's record batches.
+
+    A head cannot decide what only later rows decide, so the layouts leave
+    those out: row labels on the first records but not later ones, a record
+    one field too long past the cut of a labelled file, and R's empty last
+    column read as no column at all."""
+    if layout != "zip":
+        files = files[:1]
+    labelled = labelled and layout != "feather"
+    source = _head_source(files, layout, labelled, batch)
+    plan = data.ReadPlan(columns=_HEAD_HEADER)
+    head = data.read_table(source(), plan=plan, nrows=nrows)
+    full = data.read_table(source(), plan=plan)
+    # A zip reads each of its files up to the cut, so its head can run past it.
+    pd.testing.assert_frame_equal(head.head(nrows), full.head(nrows))
+    written = [
+        (int(n), float(x), w)
+        for i, (rows, overlong) in enumerate(files)
+        for j, (n, x, w) in enumerate(_head_rows(rows, first=100 * i))
+        if labelled or layout == "feather" or j not in overlong
+    ]
+    pd.testing.assert_frame_equal(
+        full[list(_HEAD_HEADER)],
+        pd.DataFrame(written, columns=list(_HEAD_HEADER)).astype({"w": "str"}),
+        check_dtype=bool(written),
+        check_index_type=False,
+    )
+
+
+def test_a_head_of_no_rows_from_a_zip_of_several_files_gives_their_columns():
+    source = _head_source([(2, frozenset())] * 2, "zip", labelled=False, batch=1)
+    plan = data.ReadPlan(columns=_HEAD_HEADER)
+    head = data.read_table(source(), plan=plan, nrows=0)
+    assert head.empty and list(head.columns) == list(data.read_table(source()).columns)
+
+
+def test_a_feather_head_of_one_record_batch_holds_its_rows_alone():
+    source = _head_source([(12, frozenset())], "feather", labelled=False, batch=12)
+    assert len(data.read_table(source(), nrows=3)) == 3
+
+
+@given(
+    st.lists(
+        st.lists(st.sampled_from(["a", "b", ""]), min_size=3, max_size=3),
+        min_size=1,
+        max_size=6,
+    )
+)
+def test_word_versions_partition_readings_into_agreeing_groups(seen):
+    """Every reading is in exactly one word version, and within a version no
+    word id shows two different words."""
+    rows = [
+        {
+            "participant_id": f"p{r}",
+            "trial_id": "t",
+            "text_id": "x",
+            "word_id": w,
+            "text": word,
+        }
+        for r, words in enumerate(seen)
+        for w, word in enumerate(words)
+    ]
+    frame = pd.DataFrame(rows)
+    versions = aggregation.word_versions(frame, "text_id", "x")
+    readings = [(f"p{r}", "t") for r in range(len(seen))]
+    if not versions:
+        versions = [tuple(readings)]
+    assert sorted(k for v in versions for k in v) == sorted(readings)
+    for version in versions:
+        members = {int(p[1:]) for p, _ in version}
+        for w in range(3):
+            shown = {seen[r][w] for r in members} - {""}
+            assert len(shown) <= 1
+
+
+_PATH_PART = st.text(
+    alphabet=st.characters(categories=["L", "N"], include_characters="_-"),
+    min_size=1,
+    max_size=6,
+)
+
+
+@given(st.lists(st.lists(_PATH_PART, min_size=1, max_size=4), min_size=1, max_size=5))
+def test_a_path_and_its_str_get_the_same_source_label(paths):
+    """A file given as a `pathlib.Path` and the same file as a `str` are
+    labelled alike, so either spelling gives the same readers."""
+    as_str = ["/".join(parts) + ".csv" for parts in paths]
+    as_path = [Path(p) for p in as_str]
+    labels = [data.table_input_label(p) for p in as_path]
+    assert labels == [data.table_input_label(p) for p in as_str]
+    assert data.source_labels(labels) == data.source_labels(as_str)
+
+
+# --- Reading measures follow from the fixations ------------------------------
+
+#: One line of five words, 50 px apart; a fixation is a word index, or None
+#: for one off the text, and a duration.
+_LINE_WORDS = 5
+_FIXATION_WALK = st.lists(
+    st.tuples(
+        # Mostly on the text, so walks go forward, back and forward again.
+        st.sampled_from([None, *range(_LINE_WORDS)]),
+        st.integers(min_value=1, max_value=600),
+    ),
+    min_size=1,
+    max_size=25,
+)
+
+
+def _reading_oracle(walk):
+    """Each word's measures, worked out from the fixation sequence by the
+    definitions themselves rather than by the implementation's single walk.
+
+    A visit is an unbroken stretch of fixations on one word; a fixation off
+    the text ends it. Durations are whole milliseconds, so sums are exact."""
+    first = {}
+    visits: dict[int, list[list[int]]] = {}
+    previous = None
+    for i, (word, duration) in enumerate(walk):
+        if word is not None:
+            first.setdefault(word, i)
+            if previous != word:
+                visits.setdefault(word, []).append([])
+            visits[word][-1].append(duration)
+        previous = word
+    on_text = [(i, w, d) for i, (w, d) in enumerate(walk) if w is not None]
+    steps = list(itertools.pairwise(w for _, w, _ in on_text))
+    expected = {}
+    for w in range(_LINE_WORDS):
+        if w not in first:
+            expected[w] = dict(n=0, total=0, skip=True, reg_in=0, reg_out=False)
+            continue
+        start = first[w]
+        later = [i for i, v, _ in on_text if i > start and v > w]
+        end = later[0] if later else len(walk)
+        departures = [after for before, after in steps if before == w != after]
+        skip = any(first[v] < start for v in first if v > w)
+        expected[w] = dict(
+            n=sum(len(v) for v in visits[w]),
+            total=sum(map(sum, visits[w])),
+            ffd=visits[w][0][0],
+            fprt=sum(visits[w][0]),
+            second=sum(visits[w][1]) if len(visits[w]) > 1 else 0,
+            rpd=sum(d for i, _, d in on_text if start <= i < end),
+            skip=skip,
+            reg_in=sum(after == w < before for before, after in steps),
+            reg_out=not skip and bool(departures) and departures[0] < w,
+            single=visits[w][0][0] if len(visits[w][0]) == 1 else None,
+        )
+    return expected
+
+
+@given(_FIXATION_WALK)
+# A word left forwards and regressed from on a later visit: that regression
+# is not its first-pass regression out.
+@example([(0, 100), (1, 100), (2, 100), (1, 100), (0, 100)])
+@settings(max_examples=60)
+def test_word_measures_follow_from_the_fixations(walk):
+    """For any order of fixations, on the text or off it, each word's FFD,
+    first-pass and second-pass time, go-past time, total time, fixation
+    count, skip, regressions in and out and single-fixation duration are the
+    ones their definitions give — and so FFD ≤ FPRT ≤ RPD and first + second
+    pass ≤ total hold throughout."""
+    from scanpath_studio import api
+
+    words = pd.DataFrame(
+        dict(
+            participant_id="p",
+            trial_id="t",
+            word_id=range(_LINE_WORDS),
+            text=[f"w{i}" for i in range(_LINE_WORDS)],
+            x=[10.0 + 50 * i for i in range(_LINE_WORDS)],
+            y=100.0,
+            width=50.0,
+            height=20.0,
+            line_idx=1,
+        )
+    )
+    fixations = pd.DataFrame(
+        [
+            dict(
+                participant_id="p",
+                trial_id="t",
+                timestamp_ms=float(1000 * i),
+                duration_ms=float(duration),
+                x=35.0 + 50 * (word if word is not None else 20),
+                y=110.0 if word is not None else 400.0,
+            )
+            for i, (word, duration) in enumerate(walk)
+        ]
+    )
+    words, fixations = api.load_scanpath_data(words, fixations, names="canonical")
+    m = api.compute_word_metrics(words, fixations).set_index("word_id")
+
+    for w, want in _reading_oracle(walk).items():
+        row = m.loc[float(w)]
+        got = dict(
+            n=int(row["n_fixations"]),
+            total=float(row["total_fixation_duration_ms"]),
+            skip=bool(row["skip_flag"]),
+            reg_in=int(row["number_of_regressions_in"]),
+            reg_out=bool(row["regression_out_flag"]),
+        )
+        assert bool(row["regression_in_flag"]) == (want["reg_in"] > 0), w
+        single = row["single_fixation_duration_ms"]
+        if want["n"]:
+            got |= dict(
+                ffd=float(row["first_fixation_ms"]),
+                fprt=float(row["first_pass_gaze_duration_ms"]),
+                second=float(row["second_pass_duration_ms"]),
+                rpd=float(row["regression_path_duration_ms"]),
+                single=None if np.isnan(single) else float(single),
+            )
+            assert want["ffd"] <= want["fprt"] <= want["rpd"]
+            assert want["fprt"] + want["second"] <= want["total"]
+        else:
+            for column in (
+                "first_fixation_ms",
+                "first_pass_gaze_duration_ms",
+                "regression_path_duration_ms",
+                "single_fixation_duration_ms",
+            ):
+                assert np.isnan(row[column]), (w, column)
+        assert got == want, w
+
+
+# --- A frame's fingerprint is its exact content ------------------------------
+
+_CELL = {
+    "n": st.integers(min_value=-(2**40), max_value=2**40),
+    "x": st.floats(allow_nan=False, allow_infinity=False, width=64),
+    "w": st.text(max_size=6),
+}
+
+
+@st.composite
+def _content_frames(draw):
+    rows = draw(st.integers(min_value=1, max_value=12))
+    columns = draw(st.lists(st.sampled_from(sorted(_CELL)), min_size=1, unique=True))
+    return pd.DataFrame(
+        {c: draw(st.lists(_CELL[c], min_size=rows, max_size=rows)) for c in columns}
+    )
+
+
+@given(_content_frames(), st.data())
+@settings(max_examples=150)
+def test_a_fingerprint_names_exactly_one_content(frame, draw):
+    """Two frames holding the same cells share a content fingerprint, and a
+    frame with one cell changed, its rows in another order, other index
+    labels or a column renamed has another."""
+    from scanpath_studio.data import frame_fingerprint
+
+    key = frame_fingerprint(frame)
+    assert frame_fingerprint(frame.copy(deep=True)) == key
+
+    row = draw.draw(st.integers(min_value=0, max_value=len(frame) - 1))
+    column = draw.draw(st.sampled_from(list(frame.columns)))
+    value = draw.draw(_CELL[column])
+    if value != frame.at[row, column]:
+        changed = frame.copy()
+        changed.at[row, column] = value
+        assert frame_fingerprint(changed) != key
+
+    order = draw.draw(st.permutations(range(len(frame))))
+    shuffled = frame.iloc[list(order)]
+    if list(order) != sorted(order):
+        assert frame_fingerprint(shuffled) != key
+
+    renamed = frame.rename(columns={column: f"{column}_"})
+    assert frame_fingerprint(renamed) != key
+    relabelled = frame.set_axis(range(1, len(frame) + 1))
+    assert frame_fingerprint(relabelled) != key
+
+
+@given(st.sampled_from(["ms", "s", "us", "ns"]), st.text(max_size=12))
+def test_a_declared_time_unit_wins_over_any_header(unit, header):
+    """Whatever a time column's header says, a declared unit is the one read."""
+    from scanpath_studio.data import time_unit_ms
+
+    expected = {"ms": 1.0, "s": 1000.0, "us": 1e-3, "ns": 1e-6}[unit]
+    assert time_unit_ms(header, unit) == expected
+
+
+@given(
+    letters=st.integers(min_value=1, max_value=12),
+    advance=st.floats(min_value=4.0, max_value=30.0),
+    tiling=st.booleans(),
+    rtl=st.booleans(),
+    data=st.data(),
+)
+def test_a_landing_letter_is_read_back_by_the_landing_measure(
+    letters, advance, tiling, rtl, data
+):
+    """A fixation placed over letter n of its word, by Word ID alone, reads
+    landing position n + 0.5 (the letter's centre) — glyph-tight or tiling,
+    left to right or right to left."""
+    from scanpath_studio import api, measures
+
+    n = data.draw(st.integers(min_value=1, max_value=letters))
+    char = "ש" if rtl else "a"
+    text = [char * letters, char * 3]
+    width = [(letters + tiling) * advance, (3 + tiling) * advance]
+    words = pd.DataFrame(
+        {
+            "participant_id": "p",
+            "trial_id": "t",
+            "word_id": [1, 2],
+            "text": text,
+            "x": [0.0, width[0]],
+            "y": 0.0,
+            "width": width,
+            "height": 20.0,
+        }
+    )
+    fixations = pd.DataFrame(
+        {"participant_id": "p", "trial_id": "t", "word_id": [1], "landing_letter": [n]}
+    )
+    w, f = api.load_scanpath_data(words, fixations, names="canonical")
+    # The measure reads the direction the load gave the words.
+    base = w[[c for c in [*words.columns, "right_to_left"] if c in w.columns]]
+    out = measures.compute_per_word_measures(f, base).set_index("word_id")
+    assert out.loc[1, "initial_landing_position"] == pytest.approx(n + 0.5)
+
+
+@given(
+    st.lists(
+        st.one_of(
+            st.none(),
+            st.floats(allow_nan=True, allow_infinity=True),
+            st.integers(),
+            st.text(max_size=8),
+            st.sampled_from(["bold", "BOLD", " normal ", "700"]),
+        ),
+        min_size=1,
+        max_size=12,
+    )
+)
+def test_a_declared_font_weight_is_always_one_plotly_draws(values):
+    """Whatever a words table declares, the labels' weights are one per word
+    and accepted by Plotly's own validator."""
+    import plotly.graph_objects as go
+
+    words = pd.DataFrame({"stimulus_font_weight": pd.Series(values, dtype=object)})
+    weights = plots.word_font_weights(words)
+    if weights is None:
+        return
+    assert len(weights) == len(values)
+    trace = go.Scatter(
+        mode="text", text=[""] * len(values), textfont={"weight": weights}
+    )
+    assert list(trace.textfont.weight) == weights
+
+
+_POSITION = st.floats(min_value=0, max_value=1000, allow_nan=False, width=32)
+
+
+@settings(max_examples=25, suppress_health_check=[HealthCheck.too_slow], deadline=None)
+@given(
+    st.lists(st.tuples(_POSITION, _POSITION), min_size=2, max_size=8),
+    st.booleans(),
+    st.sampled_from(["Straight", "Arc"]),
+)
+def test_recorded_saccades_between_the_fixations_draw_the_derived_lines(
+    points, snap, shape
+):
+    """When each recorded saccade runs exactly from its fixation to the next,
+    "Recorded" draws the lines "Derived" does, under Snap to line and in
+    either shape: the two sources differ only in where the data says the
+    saccades went."""
+    xs, ys = (list(axis) for axis in zip(*points, strict=True))
+    n = len(points)
+    fixations = pd.DataFrame(
+        {
+            "participant_id": "p",
+            "trial_id": "t",
+            "fixation_id": range(1, n + 1),
+            "x": xs,
+            "y": ys,
+            "duration_ms": 200,
+            "timestamp_ms": [300 * i for i in range(n)],
+            "next_saccade_start_x": xs,
+            "next_saccade_start_y": ys,
+            "next_saccade_end_x": [*xs[1:], np.nan],
+            "next_saccade_end_y": [*ys[1:], np.nan],
+        }
+    )
+    words = pd.DataFrame(
+        {
+            "participant_id": "p",
+            "trial_id": "t",
+            "word_id": [1, 2],
+            "text": ["a", "b"],
+            "x": [0, 500],
+            "y": [0, 500],
+            "width": [500, 500],
+            "height": [500, 500],
+        }
+    )
+    words, fixations = api.load_scanpath_data(words, fixations)
+    options = dict(
+        fixation_snap_to_line=snap,
+        saccade_render_mode=shape,
+        saccade_color_mode="By type",
+        show_saccade_arrows=False,
+    )
+
+    def lines(source: str) -> dict:
+        fig = api.plot_scanpath(
+            words, fixations, "p", "t", saccade_source=source, **options
+        )
+        return {
+            trace.name: (list(trace.x), list(trace.y))
+            for trace in fig.data
+            if trace.mode == "lines"
+        }
+
+    derived, recorded = lines("Derived"), lines("Recorded")
+    assert derived.keys() == recorded.keys()
+    for name, (x, y) in derived.items():
+        np.testing.assert_allclose(
+            np.array(recorded[name], dtype=float),
+            np.array((x, y), dtype=float),
+            atol=1e-6,
+        )
+
+
+@given(
+    st.lists(
+        st.tuples(st.sampled_from(["", "a", "b"]), st.integers(1, 500)),
+        min_size=1,
+        max_size=8,
+    )
+)
+def test_every_public_dataset_is_on_exactly_one_catalogue_entry(specs):
+    """However a registry mixes corpora of one dataset and variants of several,
+    each dataset is a member of exactly one entry, the entries keep the
+    registry's order, and a corpus' trials are its variants' trials added up."""
+    registry = {
+        f"d{i}": ({"family": family, "variant": f"v{i}"} if family else {})
+        | {"published_counts": {"Trials": trials}}
+        for i, (family, trials) in enumerate(specs)
+    }
+    families = {key: {"name": key.upper()} for key in ("a", "b")}
+    entries = dataset_table.catalogue_entries(registry, families)
+    members = [m for entry in entries for m in entry.members]
+    assert sorted(members) == sorted(registry)
+    firsts = [entry.members[0] for entry in entries]
+    assert firsts == [t for t in registry if t in firsts]
+    for entry in entries:
+        assert entry.counts["Trials"] == sum(
+            registry[m]["published_counts"]["Trials"] for m in entry.members
+        )
+
+
+#: The ⚙ Playback slider's speeds, as a released link or settings file may
+#: name them.
+_RELEASED_PLAYBACK_SPEEDS = (0.25, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 6.0, 8.0)
+
+
+@given(
+    st.one_of(
+        st.sampled_from(_RELEASED_PLAYBACK_SPEEDS),
+        st.floats(min_value=0, max_value=16, allow_nan=False),
+    )
+)
+@example(3.3)
+@example(1.0000000001)
+def test_a_playback_speed_is_accepted_only_when_the_slider_offers_it(speed):
+    """A link's ``playback_speed=`` resolves to the slider option it is close
+    to, and anything else is rejected rather than wedging the slider."""
+    released = [s for s in _RELEASED_PLAYBACK_SPEEDS if math.isclose(speed, s)]
+    if released:
+        assert settings_kinds.parse_playback_speed(speed) == released[0]
+        assert settings_kinds.parse_playback_speed(str(speed)) == released[0]
+        return
+    assume(not any(math.isclose(speed, s) for s in PLAYBACK_SPEED_OPTIONS))
+    with pytest.raises(ValueError, match="slider offers"):
+        settings_kinds.parse_playback_speed(speed)
+
+
+def test_the_slider_still_offers_every_released_playback_speed():
+    assert set(_RELEASED_PLAYBACK_SPEEDS) <= set(PLAYBACK_SPEED_OPTIONS)
+
+
+# --- The highlight outline groups words into lines as colour-by-line does ----
+
+
+@st.composite
+def _word_lines(draw):
+    """Words laid out on a few lines, each word with its own height (mixed
+    scripts, a bold title), some of them highlighted."""
+    rows = []
+    for line in range(draw(st.integers(1, 4))):
+        baseline = 100.0 + 60.0 * line
+        x = 10.0
+        for _ in range(draw(st.integers(1, 6))):
+            height = draw(st.floats(14.0, 30.0))
+            width = draw(st.floats(10.0, 60.0))
+            rows.append(
+                {
+                    "x": x,
+                    "y": baseline - height,
+                    "width": width,
+                    "height": height,
+                    "flag": draw(st.booleans()),
+                }
+            )
+            x += width
+    words = pd.DataFrame(rows)
+    assume(words["flag"].any())
+    return words
+
+
+@given(_word_lines())
+def test_the_highlight_outline_draws_one_box_per_colour_by_line_line(words):
+    """Agreement, whatever the layout: one outline per line that
+    `measures.cluster_word_lines` (colour by line) finds among the highlighted
+    words, spanning exactly those words."""
+    lines = measures.cluster_word_lines(words)
+    flagged = lines[words["flag"]]
+    shapes = plots.build_critical_span_overlay(words, "flag")
+    assert len(shapes) == flagged.nunique()
+    for shape, (_, members) in zip(
+        sorted(shapes, key=lambda s: s["y0"]),
+        sorted(words[words["flag"]].groupby(flagged), key=lambda g: g[1]["y"].min()),
+        strict=True,
+    ):
+        assert shape["y0"] == pytest.approx(members["y"].min())
+        assert shape["x0"] == pytest.approx(members["x"].min())
+
+
+# --- The trial's first-pass time adds up its words' first runs ---------------
+
+
+@st.composite
+def _one_reading(draw):
+    """One reading of a six-word line: a fixation sequence that regresses,
+    refixates and leaves the text at random, its rows in any order."""
+    words = pd.DataFrame(
+        {
+            "participant_id": "p",
+            "trial_id": "t",
+            "word_id": [float(w) for w in range(1, 7)],
+            "text": [f"w{w}" for w in range(1, 7)],
+            "x": [100.0 * w for w in range(6)],
+            "y": 100.0,
+            "width": 100.0,
+            "height": 30.0,
+        }
+    )
+    targets = draw(
+        st.lists(st.one_of(st.none(), st.integers(1, 6)), min_size=1, max_size=25)
+    )
+    assume(any(t is not None for t in targets))
+    durations = draw(
+        st.lists(st.integers(50, 400), min_size=len(targets), max_size=len(targets))
+    )
+    fixations = pd.DataFrame(
+        {
+            "participant_id": "p",
+            "trial_id": "t",
+            "word_id": [np.nan if t is None else float(t) for t in targets],
+            "x": [900.0 if t is None else 100.0 * (t - 1) + 50 for t in targets],
+            "y": 115.0,
+            "duration_ms": [float(d) for d in durations],
+            "timestamp_ms": [500.0 * i for i in range(len(targets))],
+            "order_in_trial": list(range(1, len(targets) + 1)),
+        }
+    )
+    # A nullable column (an Int64 parquet, numeric-string Word IDs) as well
+    # as plain floats: a blank must end a visit in each.
+    dtype = draw(st.sampled_from(["float64", "Float64", "Int64"]))
+    fixations["word_id"] = fixations["word_id"].astype(dtype)
+    order = draw(st.permutations(range(len(fixations))))
+    return words, fixations.iloc[list(order)].reset_index(drop=True)
+
+
+@given(_one_reading())
+def test_the_trial_first_pass_time_is_the_sum_of_its_words_first_runs(reading):
+    words, fixations = reading
+    per_word = measures.compute_per_word_measures(fixations, words)
+    trial = aggregation.trial_summary_table(words, fixations).iloc[0]
+    first_runs = per_word["first_pass_gaze_duration_ms"].fillna(0).sum()
+    totals = per_word["total_fixation_duration_ms"].fillna(0).sum()
+    assert trial["first_pass_ms"] == pytest.approx(first_runs)
+    assert trial["first_pass_ms"] + trial["rereading_ms"] == pytest.approx(totals)
+
+
+def test_a_taller_word_on_a_highlighted_line_shares_its_outline():
+    """A title word taller than the words beside it, bottom-aligned on one
+    line: one outline, as colour by line sees one line."""
+    words = pd.DataFrame(
+        {
+            "x": [10.0, 130.0, 230.0],
+            "y": [60.0, 74.0, 74.0],
+            "width": [120.0, 100.0, 100.0],
+            "height": [36.0, 22.0, 22.0],
+            "flag": [True, True, False],
+        }
+    )
+    (shape,) = plots.build_critical_span_overlay(words, "flag")
+    assert (shape["x0"], shape["x1"]) == (10.0, 230.0)
+    assert (shape["y0"], shape["y1"]) == (60.0, 96.0)
+
+
+@given(
+    st.lists(st.one_of(st.none(), st.integers(1, 4)), min_size=1, max_size=30),
+    st.sampled_from(["float64", "Float64", "Int64"]),
+)
+def test_a_blank_ends_a_word_visit_in_every_dtype(targets, dtype):
+    """A visit is an unbroken stretch on one word; a fixation outside every
+    word is a visit of its own and ends the one before it."""
+    expected, previous, visit = [], object(), 0
+    for target in targets:
+        if target is None or target != previous:
+            visit += 1
+        expected.append(visit)
+        previous = target
+    word = pd.Series([np.nan if t is None else float(t) for t in targets]).astype(dtype)
+    assert measures.word_visits(word).tolist() == expected
+    runs = measures.materialize_runs(
+        pd.DataFrame(
+            {"word_id": word, "timestamp_ms": np.arange(len(targets), dtype=float)}
+        )
+    )
+    assert runs["word_runid"].astype(int).tolist() == expected
+
+
+@given(
+    present=st.sets(st.sampled_from(data.TEXT_ID_COLUMNS)),
+    mapped=st.sampled_from([True, False, None]),
+    trial_fallback=st.booleans(),
+)
+def test_a_trial_id_fallback_never_names_a_text(present, mapped, trial_fallback):
+    """`data.text_column` picks the most specific text column a frame
+    carries, and none at all when its ``text_id`` is only the trial-id
+    fallback, unless asked for that fallback."""
+    frame = pd.DataFrame({column: ["x"] for column in present})
+    if mapped is not None:
+        frame[data.TEXT_ID_MAPPED] = mapped
+    first = next((c for c in data.TEXT_ID_COLUMNS if c in present), None)
+    expected = None if mapped is False and not trial_fallback else first
+    assert data.text_column(frame, trial_fallback=trial_fallback) == expected
+
+
+_SWITCH_SPELLINGS = sorted(SWITCH_ON | SWITCH_OFF)
+
+
+@st.composite
+def _switch_text(draw):
+    """An on/off spelling in any case with stray blanks, or any other text."""
+    if draw(st.booleans()):
+        word = draw(st.sampled_from(_SWITCH_SPELLINGS))
+        cased = "".join(
+            ch.upper() if draw(st.booleans()) else ch.lower() for ch in word
+        )
+        pad = st.sampled_from(["", " ", "\t"])
+        return draw(pad) + cased + draw(pad)
+    return draw(st.text(alphabet="01abcdefnorstuy -", max_size=8))
+
+
+@settings(suppress_health_check=[HealthCheck.function_scoped_fixture])
+@given(_switch_text())
+def test_every_switch_reads_one_on_off_vocabulary(monkeypatch, tmp_path, raw):
+    """Every on/off switch a user types, an environment variable, a link
+    param or a CLI value, reads the same spellings the same way: what
+    `constants.parse_switch` says, or its own default (or a refusal) for
+    anything else."""
+    from scanpath_studio import constants, dataset_registry, empty_start, persistence
+    from scanpath_studio.cli import _parse_style_spec
+    from scanpath_studio.settings_kinds import coerce_bool
+
+    assert SWITCH_ON == {"1", "true", "yes", "on"}
+    assert SWITCH_OFF == {"0", "false", "no", "off"}
+    flag = constants.parse_switch(raw)
+    spelled = raw.strip().lower()
+    assert flag is (
+        True if spelled in SWITCH_ON else False if spelled in SWITCH_OFF else None
+    )
+
+    for name in (
+        constants.EXPERIMENTAL_ENV_VAR,
+        "SCANPATH_PUBLIC_DATASETS",
+        dataset_registry.LOCAL_FS_ENV,
+        empty_start.OPEN_EMPTY_ENV,
+    ):
+        monkeypatch.setenv(name, raw)
+    assert constants.experimental_features_enabled() is (flag is True)
+    assert dataset_registry.public_datasets_enabled() is (flag is not False)
+    # Outside a Streamlit server an unset folder switch is on.
+    assert dataset_registry.local_filesystem_enabled() is (flag is not False)
+    persist_env = {persistence.PERSIST_ENV_VAR: raw}
+    expected_override = "" if flag is None else "on" if flag else "off"
+    status = persistence.cache_status(tmp_path, environ=persist_env)
+    assert status["override"] == expected_override
+    if flag is not None:
+        assert empty_start.opens_empty() is flag
+        assert persistence.persistence_enabled("", persist_env) is flag
+
+    if flag is None:
+        with pytest.raises(ValueError):
+            coerce_bool(raw)
+        with pytest.raises(SystemExit):
+            _parse_style_spec([f"hollow={raw}"], "--style-a")
+    else:
+        assert coerce_bool(raw) is flag
+        assert _parse_style_spec([f"hollow={raw}"], "--style-a") == {"hollow": flag}

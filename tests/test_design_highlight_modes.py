@@ -15,7 +15,7 @@ from urllib.parse import parse_qsl
 import pytest
 
 from scanpath_studio import controls
-from tests.conftest import APP_SCRIPT
+from tests.conftest import APP_SCRIPT, editor_key
 
 pytestmark = pytest.mark.timeout(240)
 
@@ -51,14 +51,14 @@ def test_a_mode_does_not_move_the_highlight(mode):
     at = _app()
     assert _highlight(at) == "scanpath"
     for enabled in (True, False):
-        at.toggle(key=mode).set_value(enabled).run()
+        at.toggle(key=editor_key(at, mode)).set_value(enabled).run()
         assert _highlight(at) == "scanpath"
 
 
 def test_another_dataset_keeps_the_design():
     at = _app()
     picker = at.selectbox(key="data_source_picker")
-    other = next(i for i, o in enumerate(picker.options) if "Hand-drawn" in o)
+    other = next(i for i, o in enumerate(picker.options) if "Example study" in o)
     picker.select_index(other).run()
     assert not at.exception
     assert _highlight(at) == "scanpath"
@@ -107,10 +107,14 @@ def test_time_chart_with_a_palette_reopens_from_share_link_and_file(monkeypatch)
     assert _highlight(at) == "gaze_over_time"
     assert at.session_state["global_palette"] == "High contrast"
 
-    at.selectbox(key="global_color_by").set_value("duration_ms").run()
+    at.session_state["plot_menu_fix"] = True
+    at.run()
+    at.selectbox(key=editor_key(at, "global_color_by")).set_value("duration_ms").run()
     received = _app(_share_query(at))
     assert _highlight(received) == "custom"
+    received.session_state["plot_menu_fix"] = True
     received.button(key="viz_view_gaze_over_time").click().run()
     assert (
-        received.selectbox(key="global_color_by").value == controls.UNIFORM_COLOR_FIELD
+        received.selectbox(key=editor_key(received, "global_color_by")).value
+        == controls.UNIFORM_COLOR_FIELD
     )

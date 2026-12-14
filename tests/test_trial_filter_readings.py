@@ -19,11 +19,14 @@ from scanpath_studio.data import (
     TEXT_ID_MAPPED,
     distinct_key_codes,
     filter_trials,
+    frames_held,
     raw_gaze_in_pool,
     select_trials,
     trial_filter_conflict_note,
+    vouch_for_frames,
 )
-from tests.conftest import APP_SCRIPT
+from scanpath_studio.trial_filters import Membership, TrialFilters
+from tests.conftest import APP_SCRIPT, editor_key
 
 
 def _readings(frame: pd.DataFrame) -> list[tuple[str, str]]:
@@ -183,13 +186,37 @@ class TestReadingCodes:
         assert list(keys) == [("1", "a"), ("2", "a")]
         assert [keys[c] for c in codes] == [("1", "a"), ("1", "a"), ("2", "a")]
 
-    def test_a_frame_is_grouped_once(self):
+    def test_a_registered_frame_is_grouped_once(self):
         frame = _fixations()
+        vouch_for_frames(frame)
         first = distinct_key_codes(frame)
         assert distinct_key_codes(frame)[0] is first[0]
         # Another frame, even one made from it, is never served its codes.
         other = frame.iloc[:2]
         assert len(distinct_key_codes(other)[1]) == 1
+
+    def test_a_frame_edited_between_two_held_calls_gets_its_new_keys(self):
+        frame = pd.DataFrame({"participant_id": ["a", "b"], "trial_id": ["1", "1"]})
+        with frames_held(frame):
+            distinct_key_codes(frame)
+        frame["participant_id"] = ["x", "y"]
+        with frames_held(frame):
+            assert list(distinct_key_codes(frame)[1]) == [("x", "1"), ("y", "1")]
+
+    def test_a_hold_leaves_no_codes_behind(self):
+        from scanpath_studio import data
+
+        frame = pd.DataFrame({"participant_id": ["a", "b"], "trial_id": ["1", "1"]})
+        with frames_held(frame):
+            distinct_key_codes(frame)
+            assert any(key[0] == id(frame) for key in data._KEY_CODES_MEMO)
+        assert not any(key[0] == id(frame) for key in data._KEY_CODES_MEMO)
+
+    def test_any_other_frame_edited_in_place_gets_its_new_keys(self):
+        frame = pd.DataFrame({"participant_id": ["a", "b"], "trial_id": ["1", "1"]})
+        distinct_key_codes(frame)
+        frame["participant_id"] = ["x", "y"]
+        assert list(distinct_key_codes(frame)[1]) == [("x", "1"), ("y", "1")]
 
 
 class TestRawGaze:
@@ -289,20 +316,15 @@ class TestTheApp:
         at.run()
         assert not at.exception, at.exception
         at.session_state["filter_difficulty_level"] = selection
-        at.session_state["_trial_filters"] = {
-            "participants": None,
-            "metadata": {"difficulty_level": set(selection)},
-            "ranges": {},
-            "ranges_drop_unknown": (),
-            "metadata_keys": {"difficulty_level": "filter_difficulty_level"},
-            "participant_filter_keys": (),
-            "trial_keys": None,
-            "trial_filter_keys": (),
-            "text_filter_keys": (),
-            "favorites_only": False,
-            "required_tags": [],
-            "excluded_tags": [],
-        }
+        at.session_state["_trial_filters"] = TrialFilters(
+            (
+                Membership(
+                    "difficulty_level",
+                    frozenset(selection),
+                    ("filter_difficulty_level",),
+                ),
+            )
+        )
         at.run()
         assert not at.exception, at.exception
         return at
@@ -315,7 +337,9 @@ class TestTheApp:
             fixation_levels=levels if owner == "fixations" else None,
         )
         at = self._open(words, fixations, ["Adv"])
-        options = [str(o) for o in at.selectbox(key="single_trial_id").options]
+        options = [
+            str(o) for o in at.selectbox(key=editor_key(at, "single_trial_id")).options
+        ]
         assert any("adv" in o for o in options)
         assert not any("ele" in o for o in options), options
 
@@ -328,5 +352,7 @@ class TestTheApp:
         text = " ".join(w.value for w in at.warning)
         assert "in the Words table than in the Fixations table" in text
         assert "p_adv · adv" in text
-        options = [str(o) for o in at.selectbox(key="single_trial_id").options]
+        options = [
+            str(o) for o in at.selectbox(key=editor_key(at, "single_trial_id")).options
+        ]
         assert not any("adv" in o for o in options), options

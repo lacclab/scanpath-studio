@@ -26,8 +26,10 @@ import pytest
 
 from scanpath_studio import api, cli
 from scanpath_studio import code_snippet as cs
-from scanpath_studio.constants import SACCADE_CLASS_COLORS
-from scanpath_studio.figure_views import options_for_view
+from scanpath_studio.compared_readings import ComparedReading
+from scanpath_studio.figure_fields import drawn_in
+from scanpath_studio.figure_mode import Mode
+from scanpath_studio.figure_style import SACCADE_CLASS_COLORS
 
 #: A 1x1 PNG, for the stimulus-image flags.
 _PNG_1x1 = bytes.fromhex(
@@ -123,6 +125,7 @@ NON_DEFAULT = {
     "show_highlight_legend": False,
     "saccade_classes": ["forward", "regression"],
     "saccade_render_mode": "Arc",
+    "saccade_source": "Recorded",
     "critical_span_style": "Mark border",
     "highlight_column": "is_in_aspan",
     "text_color": "#333333",
@@ -155,8 +158,13 @@ NON_DEFAULT = {
     "word_box_fill_color": "#888888",
     "word_box_fill_opacity": 0.3,
     "word_box_line_opacity": 0.4,
+    "show_raw_gaze_legend": True,
     "illustration_text": "Schematic",
     # The replay's own.
+    "gaze_history": "trail",
+    "gaze_trail_ms": 450,
+    "gaze_hold": True,
+    "gaze_fade": True,
     "anim_grid_step_ms": 50.0,
     "anim_max_frames": 200,
     "grow_fixations": True,
@@ -188,10 +196,10 @@ _NOT_OPTIONS = (cs._DERIVED_SETTINGS - {"show_raw_gaze"}) | {"words_b", "fixatio
 DEMO = cs.SnippetSource(kind=cs.SOURCE_DEMO, label="Bundled demo")
 
 
-def _maximal_state(kind: str) -> cs.FigureState:
+def _maximal_state(kind: str) -> cs.ViewRequest:
     options = api.figure_options(kind)
-    return cs.FigureState(
-        kind=kind,
+    return cs.ViewRequest(
+        mode=Mode.from_builder(kind, second_reading=True),
         settings={
             **options,
             **{key: value for key, value in NON_DEFAULT.items() if key in options},
@@ -199,9 +207,9 @@ def _maximal_state(kind: str) -> cs.FigureState:
         participant=TRIAL[0],
         trial=TRIAL[1],
         # A comparison needs its B; so does the co-animation, whose B-side
-        # options `render` refuses without `--compare-with`.
+        # options `render` refuses without `--compare-participant`.
         compare=(
-            cs.CompareTarget(participant=OTHER[0], trial=OTHER[1])
+            cs.Comparison(b=ComparedReading(participant=OTHER[0], trial=OTHER[1]))
             if kind in ("comparison", "animation")
             else None
         ),
@@ -251,11 +259,13 @@ def test_a_palette_is_named_only_when_the_figure_wears_it():
     settings = {**api.figure_options("static"), "text_color": "#333333"}
     # *Print / grayscale*'s text colour, and nothing else of it: naming it would
     # turn the fixations, saccades and colour scales grey.
-    command, _ = cs.cli_snippet(DEMO, cs.FigureState(kind="static", settings=settings))
+    command, _ = cs.cli_snippet(
+        DEMO, cs.ViewRequest(mode=Mode.STATIC, settings=settings)
+    )
     assert "--palette" not in command
     assert "--text-color '#333333'" in command
 
-    from scanpath_studio.constants import palette_settings
+    from scanpath_studio.figure_style import palette_settings
 
     greyscale = palette_settings("Print / grayscale")
     settings = {
@@ -265,13 +275,17 @@ def test_a_palette_is_named_only_when_the_figure_wears_it():
         # One colour moved back to its default after the palette was applied.
         "fixation_color": api.figure_options("static")["fixation_color"],
     }
-    command, _ = cs.cli_snippet(DEMO, cs.FigureState(kind="static", settings=settings))
+    command, _ = cs.cli_snippet(
+        DEMO, cs.ViewRequest(mode=Mode.STATIC, settings=settings)
+    )
     # A palette one of whose colours the figure does not wear is not named —
     # its colours are spelt out instead.
     assert "--palette" not in command
     assert "--text-color" in command
     settings["fixation_color"] = greyscale["fixation_color"]
-    command, _ = cs.cli_snippet(DEMO, cs.FigureState(kind="static", settings=settings))
+    command, _ = cs.cli_snippet(
+        DEMO, cs.ViewRequest(mode=Mode.STATIC, settings=settings)
+    )
     assert "--palette print" in command
     assert "--fixation-color" not in command and "--text-color" not in command
 
@@ -293,7 +307,7 @@ def _spy(monkeypatch, name: str) -> dict:
 
 
 _BASE = ["render", "--sample", "-p", TRIAL[0], "-t", TRIAL[1], "-o", "unused.html"]
-_COMPARE = ["--compare-with", f"{OTHER[0]}:{OTHER[1]}"]
+_COMPARE = ["--compare-participant", OTHER[0], "--compare-trial", OTHER[1]]
 
 
 @pytest.mark.parametrize(
@@ -468,8 +482,9 @@ def test_every_option_the_command_writes_reaches_the_builder(
     option it writes arrives at the builder with its value.
 
     Parsing the command (above) proves each flag exists; a flag also has to be
-    handed on (`cli._DIRECT_OPTION_FLAGS`, `_SWITCH_OPTION_FLAGS` or its own
-    code), or `render` accepts it and draws the default. A layer that is off
+    handed on (`cli._field_flag_values`, `_DIRECT_OPTION_FLAGS`,
+    or its own code), or `render` accepts it and draws
+    the default. A layer that is off
     takes no styling, so the command runs twice: as the maximal table has it,
     and with those layers on. Between them every option with an emitter must be
     checked, or the coverage silently shrinks."""
@@ -484,11 +499,9 @@ def test_every_option_the_command_writes_reaches_the_builder(
     checked, wrong = _command_reaches_builder(kind, first, monkeypatch)
     more, more_wrong = _command_reaches_builder(kind, layered, monkeypatch)
     assert not wrong + more_wrong, wrong + more_wrong
-    # What this figure draws with (`figure_views`, the render-path owner).
-    comparing = kind != "static"
-    expected = options_for_view(
-        api.figure_options(kind), kind, comparing=comparing
-    ) & set(cs._CLI_EMITTERS)
+    # What this figure draws with: a replay command here carries two scanpaths.
+    view = {"static": "static", "comparison": "comparison"}.get(kind, "co_replay")
+    expected = drawn_in(api.figure_options(kind), view) & set(cs._CLI_EMITTERS)
     unchecked = expected - checked - more - set(_NOT_WRITTEN_ALONE)
     assert not unchecked, (
         f"never written by the command, so never checked: {sorted(unchecked)}"
@@ -500,7 +513,7 @@ def test_a_bare_render_passes_none_of_them(monkeypatch):
     in particular are passed only when flipped."""
     seen = _spy(monkeypatch, "plot_scanpath")
     cli.main(_BASE)
-    new = set(cli._DIRECT_OPTION_FLAGS) | set(cli._SWITCH_OPTION_FLAGS)
+    new = {"word_hover_measure", *cs.FIELD_FLAGS}
     assert not new & set(seen), sorted(new & set(seen))
     assert seen["raw_gaze"] is None
 
@@ -547,9 +560,9 @@ def test_a_raw_gaze_mapping_names_the_columns(monkeypatch, tmp_path):
     [
         (["--sample-raw-gaze", "--raw-gaze", "x.csv"], "not both"),
         (["--raw-gaze-schema", "{}"], "pass --raw-gaze too"),
-        (["--compare-legend"], "--compare-with"),
-        (["--style-a", "opacity=0.5"], "--compare-with"),
-        (["--stimulus-image-b", "b.png"], "--compare-with"),
+        (["--compare-legend"], "--compare-participant"),
+        (["--style-a", "opacity=0.5"], "--compare-participant"),
+        (["--stimulus-image-b", "b.png"], "--compare-participant"),
     ],
 )
 def test_a_flag_without_what_it_describes_is_refused(argv, expected):
@@ -650,7 +663,7 @@ def test_the_co_animation_flags_reach_animate_scanpath(monkeypatch):
     assert seen["show_legend"] is True
     assert seen["compare_stimulus"] == "b"
     assert seen["fixation_opacity"] == 0.5
-    assert seen["fixations_b"] is not None
+    assert seen["trial_b"] == OTHER
 
 
 # ---------------------------------------------------------------------------
@@ -760,9 +773,9 @@ def test_every_new_static_option_round_trips(monkeypatch, capsys):
     first, second, printed = _round_trip(monkeypatch, capsys, STATIC_FLAGS)
     for flag in (
         "--sample-raw-gaze",
-        "--no-full-monitor",
-        "--no-fixation-colorbar",
-        "--no-heatmap-colorbar",
+        "--no-fit-to-monitor",
+        "--no-show-fixation-colorbar",
+        "--no-show-heatmap-colorbar",
     ):
         assert flag in printed
     assert "Raw gaze" in {trace.name for trace in first.data}
@@ -810,12 +823,12 @@ def test_every_new_comparison_option_round_trips(monkeypatch, capsys, tmp_path):
             "#fafafa",
         ],
     )
-    assert "--style-a" in printed and "--stimulus-image-b" in printed
+    assert "--style-a" in printed and "--background-image-b" in printed
     assert first.to_json() == second.to_json()
 
 
 def test_the_co_animation_round_trips(monkeypatch, capsys):
-    """`--compare-with` is written for the two-reading replay too: the
+    """`--compare-participant` is written for the two-reading replay too: the
     labels, the stimulus and the legend are refused without it."""
     first, second, printed = _round_trip(
         monkeypatch,
@@ -836,7 +849,7 @@ def test_the_co_animation_round_trips(monkeypatch, capsys):
     assert f"--compare-participant {OTHER[0]}" in printed
     assert f"--compare-trial {OTHER[1]}" in printed
     assert "--label-a 'Reader A'" in printed
-    assert "--no-fixations" in printed
+    assert "--no-show-fixations" in printed
     assert [(t.name, t.mode) for t in first.data if t.showlegend] == [
         ("Reader A", "lines"),
         ("Reader B", "lines"),
@@ -851,7 +864,7 @@ def test_b_fixation_window_round_trips(monkeypatch, capsys, replay):
     mode = ["--animate", "--anim-max-frames", "8"] if replay else []
     flags = [*_COMPARE, *mode, "--compare-fix-index-range", "5:30"]
     original, from_cli, command = _round_trip(monkeypatch, capsys, flags)
-    assert "--compare-fix-index-range 5:30" in command
+    assert "--fix-index-range-b 5:30" in command
     assert original.to_json() == from_cli.to_json()
     (whole,) = _figures(monkeypatch, [[*_BASE[:-2], *_COMPARE, *mode, "-o", "a.html"]])
     assert whole.to_json() != original.to_json()
@@ -941,7 +954,9 @@ def test_a_words_only_first_screen_in_caller_frames_keeps_the_single_replay_styl
         "order_font_color": "#654321",
     }
     compact = cs.figure_kwargs(
-        options, "animation", compare=cs.CompareTarget(participant=b[0], trial=b[1])
+        options,
+        Mode.CO_REPLAY,
+        compare=cs.Comparison(b=ComparedReading(participant=b[0], trial=b[1])),
     )
     assert compact["order_font_color"] == "#654321"
 
@@ -958,7 +973,7 @@ def test_a_words_only_first_screen_in_caller_frames_keeps_the_single_replay_styl
 def test_a_palette_with_one_class_colour_changed_round_trips(monkeypatch):
     """A palette with one class colour changed: the command spells the
     colours out, and `render` draws the same figure from it."""
-    from scanpath_studio.constants import palette_settings
+    from scanpath_studio.figure_style import palette_settings
 
     palette = palette_settings("High contrast")
     classes = {**palette["saccade_class_colors"], "regression": "#abcdef"}
@@ -969,8 +984,8 @@ def test_a_palette_with_one_class_colour_changed_round_trips(monkeypatch):
         "saccade_color_mode": "By type",
         "saccade_class_colors": classes,
     }
-    state = cs.FigureState(
-        kind="static",
+    state = cs.ViewRequest(
+        mode=Mode.STATIC,
         settings=settings,
         participant=TRIAL[0],
         trial=TRIAL[1],
@@ -988,7 +1003,7 @@ def test_a_palette_with_one_class_colour_changed_round_trips(monkeypatch):
         fixations,
         *TRIAL,
         canvas_size=(2560, 1440),
-        **cs.figure_kwargs(settings, "static"),
+        **cs.figure_kwargs(settings, Mode.STATIC),
     )
     assert from_cli.to_json() == expected.to_json()
 

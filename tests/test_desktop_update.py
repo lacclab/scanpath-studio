@@ -20,9 +20,9 @@ import urllib.error
 import zipfile
 from pathlib import Path
 
+import desktop_update as du
 import pytest
 
-from scanpath_studio import desktop_update as du
 from scanpath_studio import progress, updates
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -1077,7 +1077,8 @@ def test_ci_runs_the_end_to_end_update_on_every_os():
 
 def test_the_e2e_driver_is_stdlib_plus_the_package():
     source = (ROOT / "desktop/update_e2e.py").read_text(encoding="utf-8")
-    assert "from scanpath_studio import desktop_update" in source
+    assert "\nimport desktop_update\n" in source
+    assert "\nfrom scanpath_studio import updates\n" in source
     assert "import streamlit" not in source
 
 

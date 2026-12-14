@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import pytest
 
-from scanpath_studio.utils import reading_key
+from scanpath_studio.readings import reading_key
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest
@@ -37,8 +37,8 @@ def _restore_app():
     import pandas as pd
     import streamlit as st
 
+    from scanpath_studio.trial_picker import build_combo_options
     from scanpath_studio.url_state import _restore_plot_config
-    from scanpath_studio.utils import build_combo_options
 
     fixations = pd.DataFrame(st.session_state["_fix"])
     combos, _, _ = build_combo_options(fixations)
@@ -54,8 +54,8 @@ def _apply_app():
     import pandas as pd
     import streamlit as st
 
+    from scanpath_studio.trial_picker import build_combo_options
     from scanpath_studio.url_state import _apply_uploaded_plot_config
-    from scanpath_studio.utils import build_combo_options
 
     class _FakeUpload:
         def __init__(self, data: bytes):
@@ -78,8 +78,8 @@ def _reupload_app():
     import pandas as pd
     import streamlit as st
 
+    from scanpath_studio.trial_picker import build_combo_options
     from scanpath_studio.url_state import _apply_uploaded_plot_config
-    from scanpath_studio.utils import build_combo_options
 
     class _FakeUpload:
         def __init__(self, data: bytes, file_id: str):
@@ -132,7 +132,7 @@ def _full_config() -> dict:
             "color_by": "pass_index",
             "heatmap_metric": "counts",
             "heatmap_style": "Smoothed",
-            "show_colorbars": True,
+            "show_fixation_colorbar": True,
             "fixation_range": [150.0, 250.0],
             "heatmap_range": [120.0, 280.0],
             "fixation_colorscale": "Viridis",
@@ -158,7 +158,7 @@ class TestPlotConfigRestore:
         assert ss["global_show_saccade_arrows"] is True
         assert ss["global_show_order"] is False
         assert ss["global_show_stimulus_image"] is True  # round-trips like raw_gaze
-        assert ss["global_anim_autoplay"] is False  # autoplay round-trips
+        assert ss["global_autoplay"] is False  # autoplay round-trips
         # coloring
         assert ss["global_heatmap_style"] == "Smoothed"
         assert ss["global_color_by"] == "pass_index"
@@ -167,7 +167,7 @@ class TestPlotConfigRestore:
         assert ss["global_fixation_colorscale"] == "Viridis"
         assert ss["global_heatmap_colorscale"] == "Plasma"
         assert ss["global_fixation_color_range"] == (150.0, 250.0)
-        assert ss["global_heatmap_color_range"] == (120.0, 280.0)
+        assert ss["global_heatmap_range"] == (120.0, 280.0)
         # sizing
         assert ss["global_marker_size_range"] == (10, 30)
         assert ss["global_order_font_size"] == 40
@@ -197,11 +197,11 @@ class TestPlotConfigRestore:
         assert "col_map_fix_x" not in ss
 
     def test_restores_text_highlighting_but_not_annotations(self):
-        # A schema-2 file also carries text sizing and highlighting, which
-        # re-apply — and annotations, which do not (they are 🗂️ Data →
-        # Annotations' own file).
+        # A settings file carries text sizing and highlighting, which re-apply —
+        # and annotations, which do not (they are 🗂️ Data → Annotations' own
+        # file).
         config = dict(_full_config())
-        config["schema"] = 2
+        config["schema"] = 10
         config["coloring"] = dict(
             config["coloring"],
             color_by="line",  # synthetic opt
@@ -211,8 +211,7 @@ class TestPlotConfigRestore:
             stimulus_image_offset_y=-40.0,
             stimulus_image_scale=1.5,
             saccade_render_mode="Arc",
-            # Snap to line's key before schema 8 — migrated on read.
-            fixation_snap_to_word=True,
+            fixation_snap_to_line=True,
             saccade_style="Dashed",
             saccade_width=4.0,
             saccade_color_mode="By type",
@@ -294,13 +293,13 @@ class TestPlotConfigRestore:
         assert ss["global_saccade_width"] == 4.0
         assert ss["global_saccade_render_mode"] == "Arc"
         assert ss["global_fixation_snap_to_line"] is True
-        assert ss["global_stimulus_image_opacity"] == 0.4
+        assert ss["global_background_image_opacity"] == 0.4
         assert ss["global_stimulus_image_offset_x"] == 25.0
         assert ss["global_stimulus_image_offset_y"] == -40.0
         assert ss["global_stimulus_image_scale"] == 1.5
         assert ss["global_saccade_color_mode"] == "By type"
         assert ss["global_saccade_type_legend"] is False
-        assert ss["global_saccade_class_color_regression"] == "#010203"
+        assert ss["global_saccade_color_regression"] == "#010203"
         assert ss["global_hollow_fixations"] is True
         assert ss["global_text_color"] == "#010203"
         assert ss["global_highlight_text_color"] == "#fedcba"
@@ -457,6 +456,22 @@ class TestApplyUploadedPlotConfig:
     def test_non_object_json_does_not_crash(self):
         ss = _run(_apply_app, _bytes=b"[1, 2, 3]").session_state
         assert "global_show_heatmap" not in ss
+
+    def test_a_schema_that_is_not_a_number_is_named_as_not_a_settings_file(self):
+        data = b'{"schema": "banana", "layers": {"heatmap": false}}'
+        at = _run(_apply_app, _bytes=data)
+        assert "global_show_heatmap" not in at.session_state
+        assert [t.value for t in at.toast] == ["That file isn't a settings file."]
+
+    def test_a_file_from_before_schema_10_is_refused_as_older(self):
+        data = b'{"schema": 9, "layers": {"heatmap": false}}'
+        at = _run(_apply_app, _bytes=data)
+        assert "global_show_heatmap" not in at.session_state
+        assert [t.value for t in at.toast] == [
+            "This settings file was saved by an older version of Scanpath "
+            "Studio, which this version can no longer read. Save it again from "
+            "v0.48 or later, or set the options by hand."
+        ]
 
     def test_a_same_size_replacement_and_a_reupload_both_apply(self):
         """Deduped by upload identity, not name + size: a revised file of the
@@ -618,34 +633,34 @@ def test_build_studio_config_includes_provenance_and_round_trips():
         "fixation_window": None,
         "window_all_trials": False,
     }
-    assert cfg["coloring"]["color_by"] == "line"
-    assert cfg["coloring"]["heatmap_norm"] == "Log"
-    assert cfg["coloring"]["saccade_style"] == "Dotted"
-    assert cfg["coloring"]["saccade_width"] == 6.0
-    assert cfg["coloring"]["saccade_color_mode"] == "By type"
-    assert cfg["coloring"]["saccade_class_colors"]["regression"] == "#010203"
-    assert cfg["coloring"]["saccade_render_mode"] == "Arc"
-    assert cfg["coloring"]["fixation_snap_to_line"] is True
-    assert cfg["coloring"]["fixation_snap_position"] == 0.25
-    assert cfg["coloring"]["hollow_fixations"] is True
-    assert cfg["text"]["font_family"] == "Courier New"
-    assert cfg["text"]["text_color"] == "#010203"
-    assert cfg["highlighting"]["highlight_text_color"] == "#fedcba"
-    assert cfg["highlighting"]["background_color"] == "#222222"
+    assert cfg["settings"]["color_by"] == "line"
+    assert cfg["settings"]["heatmap_norm"] == "Log"
+    assert cfg["settings"]["saccade_style"] == "Dotted"
+    assert cfg["settings"]["saccade_width"] == 6.0
+    assert cfg["settings"]["saccade_color_mode"] == "By type"
+    assert cfg["settings"]["saccade_class_colors"]["regression"] == "#010203"
+    assert cfg["settings"]["saccade_render_mode"] == "Arc"
+    assert cfg["settings"]["fixation_snap_to_line"] is True
+    assert cfg["settings"]["fixation_snap_position"] == 0.25
+    assert cfg["settings"]["hollow_fixations"] is True
+    assert cfg["settings"]["font_family"] == "Courier New"
+    assert cfg["settings"]["text_color"] == "#010203"
+    assert cfg["settings"]["highlight_text_color"] == "#fedcba"
+    assert cfg["settings"]["background_color"] == "#222222"
     # Colorbar / symbol / span-border settings + per-scanpath comparison
     # styling must be captured too.
-    assert cfg["coloring"]["fixation_colorbar_orientation"] == "Horizontal"
-    assert cfg["coloring"]["fixation_colorbar_tickangle"] == 30
-    assert cfg["coloring"]["fixation_colorbar_tickfont_size"] == 14
-    assert cfg["coloring"]["show_fixation_colorbar"] is False
-    assert cfg["coloring"]["show_heatmap_colorbar"] is True
-    assert cfg["coloring"]["heatmap_colorbar_tickangle"] == -45
-    assert cfg["highlighting"]["fixation_flags"]["oob"] == {
+    assert cfg["settings"]["fixation_colorbar_orientation"] == "Horizontal"
+    assert cfg["settings"]["fixation_colorbar_tickangle"] == 30
+    assert cfg["settings"]["fixation_colorbar_tickfont_size"] == 14
+    assert cfg["settings"]["show_fixation_colorbar"] is False
+    assert cfg["settings"]["show_heatmap_colorbar"] is True
+    assert cfg["settings"]["heatmap_colorbar_tickangle"] == -45
+    assert cfg["settings"]["fixation_flags"]["oob"] == {
         "mode": "Highlight",
         "symbol": "star",
         "color": "#d62728",
     }
-    assert cfg["highlighting"]["span_border_color"] == "#0a0b0c"
+    assert cfg["settings"]["span_border_color"] == "#0a0b0c"
     assert cfg["compare"][0]["fix_color"] == "#111111"
     assert cfg["compare"][0]["hollow"] is True
     assert cfg["compare"][1]["saccade_style"] == "Solid"
@@ -699,37 +714,125 @@ def test_collect_column_mapping_excludes_uploader_widgets():
     json.dumps(mapping)  # must be JSON-serializable
 
 
+def test_sparse_current_file_preserves_unmentioned_edits_and_uses_its_active_colorbar():
+    at = _run(
+        _restore_app,
+        _config={
+            "schema": 11,
+            "settings": {
+                "reverse_x_axis": True,
+                "fixation_colorbar_length_auto": False,
+                "fixation_colorbar_length": 0.4,
+                "fixation_colorbar_thickness": 24,
+                "saccade_style": [],
+                "raw_gaze_color": "#d01020",
+            },
+            "editor_values": {
+                "fixation_colorbar_length": 0.8,
+                "fixation_colorbar_thickness": 11,
+            },
+        },
+        global_illustration_label="Show",
+        global_title_pattern="Saved title",
+    )
+    state = at.session_state
+    assert state["global_reverse_x_axis"] is True
+    assert state["global_illustration_label"] == "Show"
+    assert state["global_title_pattern"] == "Saved title"
+    assert state["global_fixation_colorbar_length"] == 0.4
+    assert state["global_fixation_colorbar_thickness"] == 24
+    assert state["global_raw_gaze_color"] == "#d01020"
+    assert "saccade line style" in state["_skipped"]
+
+
+def test_serializing_a_migration_preserves_the_active_legacy_colorbar():
+    from scanpath_studio.settings_document import read_document
+
+    old = {
+        "schema": 10,
+        "coloring": {"fixation_colorbar_length": 0.4},
+        "design": {
+            "fixation_colorbar_length_auto": False,
+            "fixation_colorbar_length": 0.8,
+        },
+    }
+    restored = _run(_restore_app, _config=old)
+    migrated = _run(_restore_app, _config=read_document(old))
+    assert restored.session_state["global_fixation_colorbar_length"] == 0.8
+    assert migrated.session_state["global_fixation_colorbar_length"] == 0.8
+
+
+def test_current_canvas_only_changes_the_requested_dimension():
+    at = _run(
+        _restore_app,
+        _config={"schema": 11, "canvas_px": {"width": 600}},
+        global_illustration_label="Show",
+        global_monitor_width_mm=500.0,
+    )
+    assert at.session_state["global_canvas_width"] == 600
+    assert at.session_state["global_illustration_label"] == "Show"
+    assert at.session_state["global_monitor_width_mm"] == 500.0
+
+
+def test_a_released_file_cannot_opt_into_current_keys_by_accident():
+    at = _run(
+        _restore_app,
+        _config={"schema": 10, "mode": "replay", "settings": {"show_fixations": False}},
+        single_animate=False,
+        global_show_fixations=True,
+    )
+    assert at.session_state["single_animate"] is False
+    assert at.session_state["global_show_fixations"] is True
+
+
 class TestConfigMigration:
-    """The Save & restore JSON is versioned. An older upload is upgraded
-    to the current schema before its fields are read; a newer upload restores
-    best-effort with a warning. These exercise the pure migration core directly
-    (no Streamlit runtime) plus two end-to-end restores."""
+    """The Save & restore JSON is versioned. A schema-10 upload is upgraded
+    to the current schema before its fields are read, an older one is refused,
+    and a newer one restores best-effort with a warning. These exercise the
+    pure migration core directly (no Streamlit runtime) plus end-to-end
+    restores."""
 
-    def test_detect_schema_missing_key_is_v1(self):
-        from scanpath_studio.url_state import _detect_config_schema
+    def test_a_file_without_a_schema_reads_as_schema_10(self):
+        from scanpath_studio.url_state import PLOT_CONFIG_SCHEMA, _migrate_plot_config
 
-        assert _detect_config_schema({}) == 1  # schema 1 predates the `schema` key
+        plot = {"layers": {"words": False}}
+        migrated, note = _migrate_plot_config(plot)
+        assert note is None
+        assert migrated["schema"] == PLOT_CONFIG_SCHEMA
+        assert migrated["layers"] == {"words": False}
+        assert (migrated, note) == _migrate_plot_config({"schema": 10, **plot})
 
-    def test_detect_schema_explicit_value(self):
-        from scanpath_studio.url_state import _detect_config_schema
+    @pytest.mark.parametrize("schema", [9, 1, 0, -3])
+    def test_a_file_from_before_schema_10_is_refused(self, schema):
+        from scanpath_studio.documents import DocumentError
+        from scanpath_studio.url_state import _migrate_plot_config
 
-        assert _detect_config_schema({"schema": 2}) == 2
+        with pytest.raises(DocumentError, match="older version") as refused:
+            _migrate_plot_config({"schema": schema, "layers": {"words": False}})
+        assert refused.value.older and not refused.value.newer
 
-    def test_detect_schema_garbage_or_low_is_v1(self):
-        from scanpath_studio.url_state import _detect_config_schema
+    @pytest.mark.parametrize("write", [str, float])
+    def test_a_schema_written_as_digits_or_a_float_is_that_schema(self, write):
+        # A current file whose schema was written as digits or a float goes
+        # through no migration, so 5 -> 6 does not drop its mode section.
+        from scanpath_studio.url_state import PLOT_CONFIG_SCHEMA, _migrate_plot_config
 
-        assert _detect_config_schema({"schema": "banana"}) == 1
-        assert _detect_config_schema({"schema": None}) == 1
-        assert _detect_config_schema({"schema": 0}) == 1  # clamped to >= 1
+        config = {"schema": write(PLOT_CONFIG_SCHEMA), "mode": {"animate": True}}
+        migrated, note = _migrate_plot_config(config)
+        assert note is None
+        assert migrated == {"schema": PLOT_CONFIG_SCHEMA, "mode": {"animate": True}}
 
-    def test_detect_schema_infinity_is_v1(self):
-        # json.loads accepts the non-standard Infinity/NaN literals; int(inf)
-        # raises OverflowError, which must degrade to v1, not abort the restore.
-        from scanpath_studio.url_state import _detect_config_schema
+    @pytest.mark.parametrize(
+        "schema",
+        [None, "banana", True, 2.5, float("inf"), float("-inf"), float("nan")],
+    )
+    def test_a_schema_that_is_not_a_whole_number_is_refused(self, schema):
+        # json.loads accepts the Infinity / NaN literals too.
+        from scanpath_studio.documents import DocumentError
+        from scanpath_studio.url_state import _migrate_plot_config
 
-        assert _detect_config_schema({"schema": float("inf")}) == 1
-        assert _detect_config_schema({"schema": float("-inf")}) == 1
-        assert _detect_config_schema({"schema": float("nan")}) == 1
+        with pytest.raises(DocumentError, match="isn't a settings file"):
+            _migrate_plot_config({"schema": schema, "layers": {}})
 
     def test_migrate_deep_copies_nested_sections(self):
         # The migration contract is pure dict->dict: editing a nested section of
@@ -744,33 +847,6 @@ class TestConfigMigration:
         assert original["layers"]["words"] is False  # input untouched
         assert original["coloring"]["color_by"] == "line"
 
-    def test_migrate_v1_stamps_current_schema_no_note(self):
-        from scanpath_studio.url_state import PLOT_CONFIG_SCHEMA, _migrate_plot_config
-
-        migrated, note = _migrate_plot_config({"layers": {"words": False}})
-        assert note is None
-        assert migrated["schema"] == PLOT_CONFIG_SCHEMA
-        assert migrated["layers"] == {"words": False}  # content preserved
-        assert migrated["axes"] == {
-            "coordinate_grid": False,
-            "coordinate_grid_auto": True,
-            "coordinate_grid_spacing": 100.0,
-        }
-
-    def test_migrate_does_not_mutate_input(self):
-        from scanpath_studio.url_state import _migrate_plot_config
-
-        original = {"layers": {"words": False}}
-        _migrate_plot_config(original)
-        assert "schema" not in original  # a copy is stamped, not the caller's dict
-
-    def test_migrate_current_schema_is_noop(self):
-        from scanpath_studio.url_state import PLOT_CONFIG_SCHEMA, _migrate_plot_config
-
-        migrated, note = _migrate_plot_config({"schema": PLOT_CONFIG_SCHEMA})
-        assert note is None
-        assert migrated["schema"] == PLOT_CONFIG_SCHEMA
-
     def test_migrate_newer_schema_warns_and_preserves(self):
         from scanpath_studio.url_state import _migrate_plot_config
 
@@ -782,63 +858,8 @@ class TestConfigMigration:
         assert migrated["layers"] == {"words": True}
         assert migrated["future_only"] == 1
 
-    def test_a_schema_7_snap_above_words_still_snaps(self):
-        """Schema 7's "Snap above words" is read as Snap to line, so a file
-        that snapped restores snapped rather than silently unsnapped."""
-        from scanpath_studio.url_state import _migrate_plot_config
-
-        migrated, note = _migrate_plot_config(
-            {"schema": 7, "coloring": {"fixation_snap_to_word": True}}
-        )
-        assert note is None
-        assert migrated["coloring"] == {"fixation_snap_to_line": True}
-        # A file that never snapped gains nothing.
-        untouched, _ = _migrate_plot_config({"schema": 7, "coloring": {}})
-        assert untouched["coloring"] == {}
-
-    def test_migration_chain_walks_each_step(self, monkeypatch):
-        # Prove the loop applies migrations in sequence, not just the first step.
-        from scanpath_studio import url_state
-
-        calls = []
-
-        def fake_1_to_2(cfg):
-            calls.append(1)
-            return dict(cfg, _via_1=True)
-
-        def fake_2_to_3(cfg):
-            calls.append(2)
-            return dict(cfg, _via_2=True)
-
-        monkeypatch.setattr(url_state, "PLOT_CONFIG_SCHEMA", 3)
-        monkeypatch.setattr(
-            url_state, "_PLOT_CONFIG_MIGRATIONS", {1: fake_1_to_2, 2: fake_2_to_3}
-        )
-        migrated, note = url_state._migrate_plot_config({})  # detected as v1
-        assert calls == [1, 2]
-        assert migrated["_via_1"] and migrated["_via_2"]
-        assert migrated["schema"] == 3
-        assert note is None
-
-    def test_missing_migration_step_warns(self, monkeypatch):
-        from scanpath_studio import url_state
-
-        monkeypatch.setattr(url_state, "PLOT_CONFIG_SCHEMA", 5)
-        monkeypatch.setattr(url_state, "_PLOT_CONFIG_MIGRATIONS", {})  # no 1->2 step
-        migrated, note = url_state._migrate_plot_config({"schema": 1})
-        assert note is not None
-        assert migrated["schema"] == 1  # couldn't advance past the gap
-
-    def test_schema_constant_is_pinned(self):
-        # Pin the current version so a bump is a deliberate, reviewed change that
-        # forces a matching migration + this assertion to move together.
-        from scanpath_studio.url_state import PLOT_CONFIG_SCHEMA
-
-        assert PLOT_CONFIG_SCHEMA == 10
-
-    def test_schema1_config_still_restores_end_to_end(self):
-        # A schema-1 file (no `schema` key) applies its plot settings through the
-        # migration + reader unchanged — nothing regresses for old saved configs.
+    def test_a_config_without_a_schema_restores_end_to_end(self):
+        # A hand-written file (no `schema` key) applies its plot settings.
         config = _full_config()
         assert "schema" not in config
         ss = _run(_restore_app, _config=config).session_state
@@ -859,8 +880,8 @@ class TestConfigMigration:
         # the note -> st.toast wiring in _restore_plot_config, not just the return).
         assert any("newer version" in t.value for t in at.toast)
 
-    def test_schema1_config_fires_no_migration_warning(self):
-        # The common case (an old/current config) must NOT nag the user.
+    def test_a_current_config_fires_no_migration_warning(self):
+        # The common case must NOT nag the user.
         at = _run(_restore_app, _config=_full_config())
         assert not any("newer version" in t.value for t in at.toast)
 
@@ -950,7 +971,7 @@ class TestSavedStateCoverage:
                 DATASET_ALIASES_KEY: {"store-key": "Renamed study", "other": "Study"},
             },
         )
-        saved = at.session_state["_config"]["selection"]["compare"]
+        saved = at.session_state["_config"]["selection"]["compared"][0]
         assert saved["source"] == "Study"
         assert saved["source_id"] == identifier
         assert at.session_state["cmp_dataset"] == "store-key"
@@ -966,8 +987,28 @@ class TestSavedStateCoverage:
             _viz_settings={"heatmap_metric": "duration_ms", "show_raw_gaze": True},
             _clear=[SINGLE_PLAYBACK_SPEED],
         )
-        assert at.session_state["_config"]["layers"]["raw_gaze"] is True
+        assert at.session_state["_config"]["settings"]["show_raw_gaze"] is True
         assert at.session_state["global_show_raw_gaze"] is True
+
+    def test_gaze_replay_settings_round_trip_through_the_settings_file(self):
+        options = {
+            "gaze_history": "trail",
+            "gaze_trail_ms": 275,
+            "gaze_fade": True,
+            "gaze_hold": True,
+        }
+        at = _run(
+            _build_config_app,
+            _figure_settings=_minimal_figure_settings(**options),
+            _viz_settings={"show_raw_gaze": True},
+            _clear=[f"global_{key}" for key in options],
+            single_animate=True,
+        )
+        saved = at.session_state["_config"]
+        assert saved["mode"] == "replay"
+        for name, value in options.items():
+            assert saved["settings"][name] == value
+            assert at.session_state[f"global_{name}"] == value
 
     def test_the_file_holds_what_share_file_says_it_does(self):
         """Share → File says the file has the figure settings, recording
@@ -986,11 +1027,25 @@ class TestSavedStateCoverage:
             col_map_words_participant="participant_from_a_mapping",
         )
         config = at.session_state["_config"]
-        assert {"selection", "experimental_setup", "layers", "coloring"} <= set(config)
+        assert {"selection", "experimental_setup", "settings"} <= set(config)
+        assert {"show_words", "color_by"} <= config["settings"].keys()
         text = json.dumps(config, default=str)
         assert "reader_in_a_filter" not in text
         assert "participant_from_a_mapping" not in text
         assert not {"filters", "annotations", "column_mapping", "groups"} & set(config)
+
+    def test_current_file_keeps_replay_only_fixations_temporary(self):
+        at = _run(
+            _build_config_app,
+            _figure_settings=_minimal_figure_settings(show_fixations=True),
+            _viz_settings={"heatmap_metric": "duration_ms"},
+            _clear=["_auto_replay_fixations"],
+            single_animate=True,
+            _auto_replay_fixations=True,
+        )
+        assert at.session_state["_config"]["mode"] == "replay"
+        assert at.session_state["_config"]["replay_only_fixations"] is True
+        assert at.session_state["_auto_replay_fixations"] is True
 
     def test_speed_legend_and_blink_flags_round_trip(self):
         from scanpath_studio.session_keys import SINGLE_PLAYBACK_SPEED
@@ -1003,16 +1058,16 @@ class TestSavedStateCoverage:
                 "heatmap_metric": "duration_ms",
                 "show_compare_legend": True,
             },
-            _clear=[SINGLE_PLAYBACK_SPEED, "global_show_compare_legend"],
+            _clear=[SINGLE_PLAYBACK_SPEED, "global_show_legend"],
             **{SINGLE_PLAYBACK_SPEED: 4.0},
         )
         ss = at.session_state
         # Restored onto an empty frame, so only the data-dependent fields skip.
         assert "playback speed" not in ss["_skipped"]
-        assert ss["_config"]["animation"]["playback_speed"] == 4.0
-        assert ss["_config"]["compare_view"]["legend"] is True
+        assert ss["_config"]["settings"]["playback_speed"] == 4.0
+        assert ss["_config"]["settings"]["show_legend"] is True
         assert ss[SINGLE_PLAYBACK_SPEED] == 4.0
-        assert ss["global_show_compare_legend"] is True
+        assert ss["global_show_legend"] is True
         assert ss["global_fixclass_blink_mode"] == "Hide"
         assert ss["global_fixclass_blink_symbol"] == "star"
         assert ss["global_fixclass_blink_color"] == "#123456"
@@ -1048,20 +1103,10 @@ def test_the_recovery_cache_keeps_compare_mode_and_the_replay_speed(tmp_path):
 # --- An annotations-only backup changes no view settings ---------------------
 
 
-def test_migrating_an_annotations_only_file_adds_no_plot_section():
-    from scanpath_studio.url_state import _migrate_plot_config
-
-    migrated, note = _migrate_plot_config({"schema": 2, "annotations": []})
-    assert note is None
-    assert "axes" not in migrated
-
-
 @pytest.mark.timeout(60)
 def test_restoring_annotations_leaves_the_view_settings_alone():
-    """The 2→3 migration must not stamp `axes` onto every v2 file: the reader
-    would then treat notes-only JSON as a full plot config and reset the grid,
-    illustration label, preprocessing and title to their defaults. The notes
-    themselves are not applied either — the file is a no-op."""
+    """A file of notes alone changes no view setting, and the notes are not
+    applied either — the file is a no-op."""
     seeded = {
         "global_show_coordinate_grid": True,
         "global_coordinate_grid_auto": False,
@@ -1071,10 +1116,64 @@ def test_restoring_annotations_leaves_the_view_settings_alone():
         "global_title_pattern": "Mine",
     }
     config = {
-        "schema": 2,
+        "schema": 10,
         "annotations": [{"participant_id": "p1", "trial_id": "t1", "star": True}],
     }
     ss = _run(_restore_app, _config=config, **seeded).session_state
     assert {key: ss[key] for key in seeded} == seeded
     assert ss["_applied"] == 0
     assert "trial_annotations" not in ss
+
+
+@pytest.mark.parametrize("value", [None, "bad", []])
+def test_malformed_released_text_section_preserves_hover_choices(value):
+    at = _run(
+        _restore_app,
+        _config={"schema": 10, "layers": {"words": True}, "text": value},
+        global_word_hover_fields=["pupil"],
+        global_fixation_hover_fields=["eye"],
+    )
+    assert at.session_state["global_word_hover_fields"] == ["pupil"]
+    assert at.session_state["global_fixation_hover_fields"] == ["eye"]
+
+
+def test_sparse_file_can_reset_both_tooltip_field_lists():
+    at = _run(
+        _restore_app,
+        _config={
+            "schema": 11,
+            "settings": {"word_hover_fields": None, "fixation_hover_fields": None},
+        },
+        global_word_hover_fields=["pupil"],
+        global_fixation_hover_fields=["eye"],
+    )
+    assert at.session_state["global_word_hover_fields"] == [
+        "text",
+        "word_id",
+        "line_idx",
+        "total_fixation_duration_ms",
+    ]
+    assert at.session_state["global_fixation_hover_fields"] == [
+        "order_in_trial",
+        "duration_ms",
+        "word_id",
+    ]
+
+
+def test_restore_empty_class_filters_on_each_reading():
+    cfg = {
+        "schema": 11,
+        "settings": {"saccade_classes": []},
+        "compare": [{}, {"saccade_classes": ["regression"]}],
+    }
+    at = _run(_restore_app, _config=cfg)
+    assert at.session_state["global_saccade_classes"] == ["none"]
+    assert at.session_state["cmp1_saccade_classes"] == ["regression"]
+    cfg["settings"]["saccade_classes"], cfg["compare"][1]["saccade_classes"] = (
+        ["forward"],
+        [],
+    )
+    at.session_state["_config"] = cfg
+    at.run()
+    assert at.session_state["global_saccade_classes"] == ["forward"]
+    assert at.session_state["cmp1_saccade_classes"] == ["none"]

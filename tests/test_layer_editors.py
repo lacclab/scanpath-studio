@@ -7,13 +7,19 @@ from streamlit.testing.v1 import AppTest
 
 from scanpath_studio import tabs
 from scanpath_studio.code_snippet import SNIPPET_STATE_KEY
-from scanpath_studio.constants import CUSTOM_PALETTE, DEFAULT_PALETTE, palette_settings
-from tests.conftest import APP_SCRIPT
+from scanpath_studio.figure_style import (
+    CUSTOM_PALETTE,
+    DEFAULT_PALETTE,
+    palette_settings,
+)
+from tests.conftest import APP_SCRIPT, editor_key, editor_owners
 
 
-def _app(source: str = "synthetic"):
+def _app(source: str = "synthetic", *, menus=()):
     app = AppTest.from_file(APP_SCRIPT, default_timeout=60)
     app.query_params.update({"ui": "full", "source": source})
+    for menu in menus:
+        app.session_state[f"plot_menu_{menu}"] = True
     return app.run()
 
 
@@ -27,9 +33,121 @@ def _previews(app, layer):
     ]
 
 
-def test_each_layer_exposes_its_common_controls_before_the_details():
+def _drawn_settings(app, layer) -> set[str]:
+    """The settings whose controls one menu draws this run."""
+    owners = editor_owners(app)
+    menu = _menu(app, layer)
+    return {
+        owners.get(w.key, w.key)
+        for w in (*menu.slider, *menu.checkbox, *menu.selectbox, *menu.color_picker)
+    }
+
+
+def _editor_keys(app, model_key: str) -> set[str]:
+    return {key for key, owner in editor_owners(app).items() if owner == model_key}
+
+
+def test_full_mode_draws_a_closed_menus_first_rows_so_it_opens_complete():
+    """A menu opens with its first rows drawn, not filled in a rerun later.
+
+    Its collapsed detail sections fill with the rerun opening it starts, so a
+    closed menu leaves them out. Opening and closing must not re-key a
+    widget, or an edit made just after opening would land on one the next run
+    replaces.
+    """
     app = _app()
+    for layer in ("fix", "sac", "stim", "heatmap", "rawgaze", "boxes"):
+        menu = _menu(app, layer)
+        assert any((menu.slider, menu.checkbox, menu.selectbox, menu.color_picker))
+    closed = _drawn_settings(app, "fix")
+    assert "global_marker_size_range" in closed
+    assert "global_fixation_symbol" not in closed  # Marker appearance
+
+    app.session_state["plot_menu_fix"] = True
+    app.run()
+    assert {"global_fixation_symbol", "global_show_fixation_colorbar"} <= (
+        _drawn_settings(app, "fix")
+    )
+    size_keys = _editor_keys(app, "global_marker_size_range")
+    app.session_state["plot_menu_fix"] = False
+    app.run()
+    assert _editor_keys(app, "global_marker_size_range") == size_keys
+
+    def highlight_key():
+        return next(
+            w.key
+            for w in _menu(app, "stim").checkbox
+            if w.key.startswith("_highlight_span_on__w")
+        )
+
+    app.session_state["plot_menu_stim"] = True
+    app.run()
+    original = highlight_key()
+    app.session_state["plot_menu_stim"] = False
+    app.run()
+    assert not any(
+        w.key.startswith("_highlight_span_on__w") for w in _menu(app, "stim").checkbox
+    )
+    app.session_state["plot_menu_stim"] = True
+    app.run()
+    assert highlight_key() == original
     assert not app.exception
+
+
+def test_a_detail_section_left_expanded_is_drawn_while_its_menu_is_closed():
+    """Reopening the menu shows the section still expanded, rows in place."""
+    app = _app()
+    app.session_state["plot_detail_fix_marker"] = True
+    app.run()
+    assert "global_fixation_symbol" in _drawn_settings(app, "fix")
+    assert "global_show_fixation_colorbar" not in _drawn_settings(app, "fix")
+    assert not app.exception
+
+
+def test_essentials_builds_a_layer_menu_only_while_it_is_open():
+    """Essentials hides the editor, so its closed menus cost nothing to draw."""
+    app = AppTest.from_file(APP_SCRIPT, default_timeout=60)
+    app.query_params.update({"ui": "essentials", "source": "synthetic"})
+    app.run()
+    for layer in ("fix", "sac", "stim", "heatmap", "rawgaze", "boxes"):
+        menu = _menu(app, layer)
+        assert not any((menu.slider, menu.checkbox, menu.selectbox, menu.color_picker))
+    app.session_state["plot_menu_stim"] = True
+    app.run()
+    assert _menu(app, "stim").checkbox
+    assert not app.exception
+
+
+def test_uploaded_stimulus_survives_closing_the_menu_until_removed():
+    """Essentials draws a closed menu's rows only while it holds a file."""
+    from base64 import b64decode
+
+    app = AppTest.from_file(APP_SCRIPT, default_timeout=60)
+    app.query_params.update({"ui": "essentials", "source": "synthetic"})
+    app.session_state["plot_menu_stim"] = True
+    app.run()
+    key = "global_stimulus_image_upload"
+    image = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jFOQAAAAASUVORK5CYII="
+    app.file_uploader(key=key).upload("page.png", b64decode(image), "image/png").run()
+    app.checkbox(key=editor_key(app, "global_show_stimulus_image")).check().run()
+    for opened in (False, True):
+        app.session_state["plot_menu_stim"] = opened
+        app.run()
+        assert (
+            app.session_state["_stimulus_image_upload_uri"]
+            == f"data:image/png;base64,{image}"
+        )
+        assert app.file_uploader(key=key).value.name == "page.png"
+        assert app.session_state["global_show_stimulus_image"]
+    app.file_uploader(key=key).clear().run()
+    assert app.session_state["_stimulus_image_upload_uri"] is None
+    assert not app.exception
+
+
+def test_each_layer_exposes_its_common_controls_before_the_details():
+    app = _app(menus=("fix", "sac", "stim", "heatmap", "rawgaze", "boxes"))
+    assert not app.exception
+    owners = editor_owners(app)
     menus = {menu.key: menu for menu in app.get("popover")}
     for layer, common, details in (
         (
@@ -49,7 +167,7 @@ def test_each_layer_exposes_its_common_controls_before_the_details():
         ),
         (
             "stim",
-            ("global_show_labels", "global_redact_text"),
+            ("global_show_word_labels", "global_redact_text"),
             (
                 "plot_detail_stim_text",
                 "plot_detail_stim_highlight",
@@ -71,43 +189,50 @@ def test_each_layer_exposes_its_common_controls_before_the_details():
         menu = menus[f"plot_menu_{layer}"]
         sections = list(menu.expander)
         assert tuple(section.key for section in sections) == details
-        controls = {element.key for element in menu}
-        nested = {element.key for section in sections for element in section}
+        controls = {owners.get(element.key, element.key) for element in menu}
+        nested = {
+            owners.get(element.key, element.key)
+            for section in sections
+            for element in section
+        }
         assert set(common) <= controls - nested
 
 
 def test_undo_restores_marker_shape_inside_its_disclosure():
-    app = _app()
+    app = _app(menus=("fix",))
     shape = "global_fixation_symbol"
-    app.selectbox(key=shape).set_value("diamond").run()
+    app.selectbox(key=editor_key(app, shape)).set_value("diamond").run()
     assert app.session_state[shape] == "diamond"
     app.button(key="viz_undo").click().run()
-    assert app.selectbox(key=shape).value == "circle"
+    assert app.selectbox(key=editor_key(app, shape)).value == "circle"
     app.button(key="viz_redo").click().run()
-    assert app.selectbox(key=shape).value == "diamond"
+    assert app.selectbox(key=editor_key(app, shape)).value == "diamond"
     assert not app.exception
 
 
 def test_saccade_style_previews_keep_the_same_choices_for_both_readings():
-    app = _app("demo")
-    style = app.selectbox(key="global_saccade_style")
+    app = _app("demo", menus=("sac",))
+    style = app.selectbox(key=editor_key(app, "global_saccade_style"))
     previews = style.options
     assert previews == ["━━━━ Solid", "━ ━ ━ Dashed", "······ Dotted", "━·━·━ Dash-dot"]
     style.set_value("Dotted").run()
     assert app.session_state["global_saccade_style"] == "Dotted"
-    app.toggle(key="single_compare_toggle").set_value(True).run()
+    app.toggle(key=editor_key(app, "single_compare_toggle")).set_value(True).run()
     for idx in (0, 1):
-        assert app.selectbox(key=f"cmp{idx}_saccade_style").options == previews
-    app.selectbox(key="cmp1_saccade_style").set_value("Dash-dot").run()
+        assert (
+            app.selectbox(key=editor_key(app, f"cmp{idx}_saccade_style")).options
+            == previews
+        )
+    app.selectbox(key=editor_key(app, "cmp1_saccade_style")).set_value("Dash-dot").run()
     assert app.session_state["cmp1_saccade_style"] == "Dash-dot"
     assert not app.exception
 
 
 def test_only_active_color_scales_show_their_plotly_stops():
-    app = _app("demo")
+    app = _app("demo", menus=("fix", "heatmap"))
     assert _previews(app, "fix") == _previews(app, "heatmap") == []
-    app.selectbox(key="global_color_by").set_value("duration_ms").run()
-    app.toggle(key="global_show_heatmap").set_value(True).run()
+    app.selectbox(key=editor_key(app, "global_color_by")).set_value("duration_ms").run()
+    app.toggle(key=editor_key(app, "global_show_heatmap")).set_value(True).run()
     next(s for s in _menu(app, "fix").selectbox if s.label == "Colorscale").set_value(
         "Viridis"
     ).run()
@@ -122,15 +247,15 @@ def test_only_active_color_scales_show_their_plotly_stops():
         == "Viridis"
     )
 
-    app.selectbox(key="global_color_by").set_value("line").run()
+    app.selectbox(key=editor_key(app, "global_color_by")).set_value("line").run()
     assert _previews(app, "fix") == []
     assert not app.exception
 
 
 def test_compare_heatmap_scales_inherit_the_palette_until_a_reading_gets_its_own():
-    app = _app("demo")
+    app = _app("demo", menus=("heatmap",))
     app.button(key="viz_view_heatmap").click().run()
-    app.toggle(key="single_compare_toggle").set_value(True).run()
+    app.toggle(key=editor_key(app, "single_compare_toggle")).set_value(True).run()
     assert app.button(key="viz_view_heatmap").proto.type == "primary"
     assert "cmp0_heatmap_colorscale" not in app.session_state
     assert "cmp1_heatmap_colorscale" not in app.session_state
@@ -169,13 +294,13 @@ def test_compare_heatmap_scales_inherit_the_palette_until_a_reading_gets_its_own
 
 def test_heatmap_scale_updates_the_palette_view_and_figure_in_one_rerun(monkeypatch):
     figures = []
-    render_chart = tabs._render_true_scale_chart
+    render_chart = tabs.render_true_scale_chart
 
     def capture_chart(fig, **kwargs):
         figures.append(fig)
         return render_chart(fig, **kwargs)
 
-    monkeypatch.setattr(tabs, "_render_true_scale_chart", capture_chart)
+    monkeypatch.setattr(tabs, "render_true_scale_chart", capture_chart)
     app = _app("demo")
     app.button(key="viz_view_heatmap").click().run()
     app.selectbox(key="plot_setting_finder").set_value(

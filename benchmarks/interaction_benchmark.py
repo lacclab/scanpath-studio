@@ -87,11 +87,11 @@ def profile_interactions(
     from streamlit.testing.v1 import AppTest
 
     from scanpath_studio import app, data, tabs
-    from scanpath_studio.utils import split_reading_key
+    from scanpath_studio.readings import split_reading_key
 
     stages = {
         "read_demo": (data, "read_sample_tables"),
-        "normalize": (app, "_normalize_pair_uncached"),
+        "normalize": (app, "_convert_pair_logged"),
         "select_trial_rows": (tabs, "extract_trial"),
         "build_figure": (tabs, "make_scanpath_figure"),
     }
@@ -163,22 +163,29 @@ def profile_interactions(
         results = []
         kept_readers: list[str] = []
         for interaction in INTERACTIONS:
+            if interaction == "change_marker_color":
+                study.session_state["plot_menu_fix"] = True
+                run(study, "open_fixation_menu")
             counts.clear()
             hashed.clear()
             if interaction == "switch_trial":
                 study.button(key="single_next_trial").click()
             elif interaction == "change_marker_color":
-                study.selectbox(key="global_color_by").set_value("line")
+                next(
+                    box for box in study.selectbox if box.label == "Color fixations by"
+                ).set_value("line")
             elif interaction == "filter_participants":
                 # The current reader and a sixth of the others: the reading
                 # stays, the pool every picker and filter reads shrinks.
                 current, _ = split_reading_key(study.session_state["single_trial_id"])
                 others = [r for r in readers if r != current]
                 kept_readers = [current, *others[: len(readers) // 6]]
-                study.multiselect(key="filter_participants").set_value(kept_readers)
+                next(
+                    m for m in study.multiselect if m.label == "Participant"
+                ).set_value(kept_readers)
             elapsed = run(study, interaction)
             if interaction == "filter_participants" and sorted(
-                study.session_state["_trial_filters"]["participants"]
+                study.session_state["_trial_filters"].select_params()[0] or ()
             ) != sorted(kept_readers):
                 raise RuntimeError("The participant filter was not applied.")
             participant, trial = split_reading_key(
@@ -204,6 +211,9 @@ def profile_interactions(
                     },
                 }
             )
+            if interaction == "change_marker_color":
+                study.session_state["plot_menu_fix"] = False
+                run(study, "close_fixation_menu")
         # Each further session holds what the server keeps per visitor; the
         # earlier ones stay open, as they would on a shared server.
         new_sessions = []

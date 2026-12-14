@@ -1,9 +1,12 @@
 """Build a small, representative demo subset from the OneStop eye-tracking exports.
 
-The bundled sample data ships with the wheel and powers the "Bundled demo"
-mode. We aim for a corpus that lets users actually exercise every feature
-without uploading their own data: a handful of participants reading the same
-paragraphs at both Adv and Ele difficulty levels.
+The sample data powers the "Bundled demo" mode. The repository keeps it; an
+installed copy downloads it on first use, as an archive pinned in
+`sample_store` (rebuild it with ``scripts/build_sample_data_archive.py`` and
+publish it under a new tag after regenerating). We aim for a corpus that lets
+users actually exercise every feature without uploading their own data: a
+handful of participants reading the same paragraphs at both Adv and Ele
+difficulty levels.
 
 The default slice is two readers in the published L1 cohort who read twelve
 paragraphs. Each reading keeps every screen the reader saw — the article's
@@ -29,13 +32,14 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import BinaryIO
+from typing import Any, BinaryIO
 
 import pandas as pd
 from PIL import Image
 
 from .datasets import (
     _ONESTOP_PARTS,
+    ONESTOP_MONITOR,
     _onestop_parts_as_screens,
 )
 
@@ -54,7 +58,7 @@ DEMO_PARTS = tuple(part for part in _ONESTOP_PARTS if part != "QA")
 
 #: OneStop's display (``DISPLAY_COORDS 0 0 2559 1439``), the surface every draw
 #: list is drawn on.
-SCREEN_SIZE = (2560, 1440)
+SCREEN_SIZE = ONESTOP_MONITOR
 
 #: How far, in ms, a screen's onset in its draw list may sit from its part's
 #: interest-period start in the report. The two agree to a few ms; a trial's
@@ -155,7 +159,7 @@ FIXATION_KEEP_COLUMNS = [
     "NEXT_SAC_DIRECTION",
     "NEXT_SAC_AMPLITUDE",
     "EYE_TRACKED",
-    "question_preview",  # needed by normalize_fixations so trial-level Hunting flag survives
+    "question_preview",  # needed by normalization so trial-level Hunting flag survives
 ]
 
 
@@ -347,7 +351,7 @@ def pick_demo_slice(
     rng = pd.Series(candidates)
     best_score = -1
     best_participants: list[str] = []
-    best_articles: list = []
+    best_articles: list[Any] = []
     for trial in range(200):
         sample = rng.sample(n=n_participants, random_state=rng_seed + trial).tolist()
         sample_diffs = pa_diffs[pa_diffs["participant_id"].isin(sample)]
@@ -661,8 +665,8 @@ def with_stimulus_images(frame: pd.DataFrame, images: pd.DataFrame) -> pd.DataFr
     return placed
 
 
-#: Tables shipped as Parquet alone. The app reads the Parquet, and a CSV copy of
-#: every 1 kHz sample would triple the wheel's size.
+#: Tables kept as Parquet alone. The app reads the Parquet, and a CSV copy of
+#: every 1 kHz sample would triple the sample data's size.
 PARQUET_ONLY_TABLES = frozenset({"raw_gaze"})
 
 
@@ -977,15 +981,6 @@ def main() -> None:
         raw_gaze=raw_gaze,
     )
 
-    # Remove any *_full CSVs an older build left behind, so they don't bloat
-    # the wheel.
-    for legacy in [
-        args.output_dir / "ia_full.csv",
-        args.output_dir / "fixations_full.csv",
-    ]:
-        if legacy.exists():
-            legacy.unlink()
-
     print(
         "Demo slice written:\n"
         f"  participants: {participants}\n"
@@ -994,7 +989,9 @@ def main() -> None:
         f"  fixation rows: {len(fix_sample):,}\n"
         f"  screens: {len(images):,} ({len(image_files) - 1:,} images)\n"
         f"  gaze samples: {len(raw_gaze):,}\n"
-        f"  output: {args.output_dir}"
+        f"  output: {args.output_dir}\n"
+        "Installed copies download the sample data: publish the files with "
+        "scripts/build_sample_data_archive.py under a new sample_store.ARCHIVE_TAG."
     )
 
 

@@ -1,4 +1,4 @@
-"""The app's icon vocabulary lives in one registry, `constants.ICONS`.
+"""The app's icon vocabulary lives in one registry, `icons.ICONS`.
 
 Two guards. Every entry must name a real Material Symbols icon — Streamlit ships
 the list it validates against, so a typo fails here rather than as a blank box
@@ -17,7 +17,7 @@ import pytest
 from streamlit.material_icon_names import ALL_MATERIAL_ICONS
 
 from scanpath_studio import constants, controls, fields, styles
-from scanpath_studio.constants import ICONS, icon_html, icons_to_html
+from scanpath_studio.icons import ICONS, icon_html, icons_to_html
 
 PACKAGE = Path(__file__).resolve().parents[1] / "scanpath_studio"
 SHORTCODE = re.compile(r"^:material/([a-z0-9_]+):$")
@@ -87,11 +87,12 @@ def test_a_greyed_rows_caption_tooltip_never_spells_out_a_shortcode():
     # A switched-off layer's popover rows must not print
     # "Color — :material_warning: :material_arrow_outward: Saccades is off …".
     host = _Host()
-    controls._sub_caption(
+    fields.row_label(
         host,
         "Color",
         f"{ICONS['warning']} {ICONS['saccades']} **Saccades** is off — turn the "
         "layer on to change this.",
+        muted=True,
     )
     (body,) = host.written
     tip = re.search(r'data-tip="([^"]*)"', body).group(1)
@@ -110,9 +111,20 @@ def test_every_data_tip_goes_through_the_tooltip_helper():
                 )
 
 
-def test_subtab_labels_are_built_from_the_registry():
-    assert constants.SUBTAB_EXPORT == f"{ICONS['export']} Export"
-    assert constants.SUBTAB_ANNOTATIONS.startswith(ICONS["annotations"])
+def test_every_subtab_label_leads_with_a_registry_icon():
+    """The subtab bar is chrome, so each tab's icon is a registry entry, then
+    its name — never a literal emoji or a shortcode typed into the label."""
+    labels = {
+        name: value
+        for name, value in vars(constants).items()
+        if name.startswith("SUBTAB_") and isinstance(value, str)
+    }
+    assert labels
+    icons = set(ICONS.values())
+    for name, label in labels.items():
+        icon, _, text = label.partition(" ")
+        assert icon in icons, (name, label)
+        assert text.strip(), (name, label)
 
 
 def test_the_rail_heading_is_sized_by_its_key_not_its_text():
@@ -149,4 +161,4 @@ def test_no_icon_argument_is_a_literal():
         for path in sorted(PACKAGE.glob("*.py"))
         if (hits := _icon_literals(path))
     }
-    assert not offenders, f"use constants.ICONS for icon=: {offenders}"
+    assert not offenders, f"use icons.ICONS for icon=: {offenders}"

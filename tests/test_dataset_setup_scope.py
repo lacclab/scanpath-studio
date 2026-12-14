@@ -75,7 +75,7 @@ def _add(session, name, setup: SetupSnapshot):
     """➕ Add dataset → ✅ Add dataset, over whichever dataset is open."""
     from scanpath_studio import wizard
 
-    wizard._enter_add_data_wizard()
+    wizard.enter_add_data_wizard()
     session["_wizard_finalize_payload"] = {
         "words": _WORDS,
         "fixations": _FIXATIONS,
@@ -124,7 +124,7 @@ class TestAddingADataset:
         from scanpath_studio import wizard
 
         _open(DEMO_CHOICE)
-        wizard._enter_add_data_wizard()
+        wizard.enter_add_data_wizard()
         session["global_canvas_width"] = 1920
         session["global_canvas_height"] = 1080
         session["_wizard_finalize_payload"] = {
@@ -148,7 +148,7 @@ class TestAddingADataset:
         from scanpath_studio import app, wizard
 
         _open(DEMO_CHOICE)
-        wizard._enter_add_data_wizard()
+        wizard.enter_add_data_wizard()
         session["global_canvas_width"] = 1920
         session["global_scale_text_to_boxes"] = False
         app.leave_add_data_wizard()

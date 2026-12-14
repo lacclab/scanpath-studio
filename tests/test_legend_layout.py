@@ -10,11 +10,11 @@ from __future__ import annotations
 
 import plotly.graph_objects as go
 import pytest
-from hypothesis import given, settings
+from hypothesis import example, given, settings
 from hypothesis import strategies as st
 
 from scanpath_studio import plots
-from scanpath_studio.constants import LEGEND_POSITIONS
+from scanpath_studio.figure_style import LEGEND_POSITIONS
 from scanpath_studio.plots import (
     apply_legend_layout,
     legend_spec_text,
@@ -60,7 +60,7 @@ class TestTheLayoutValue:
     @pytest.mark.parametrize(
         "bad",
         [
-            {"sacades": {"position": "right"}},
+            {"sacades": {"position": "right-outside"}},
             {"saccades": {"position": "middle"}},
             {"saccades": {"arrangement": "diagonal"}},
             {"saccades": {"size": 0}},
@@ -95,23 +95,6 @@ class TestTheLayoutValue:
         assert set(plots.LEGEND_POSITIONS) == {"auto"} | {
             f"{spot}-{side}" for spot in spots for side in ("outside", "inside")
         }
-
-    @pytest.mark.parametrize(
-        ("old", "new"),
-        [
-            ("above", "top-right-outside"),
-            ("below", "bottom-left-outside"),
-            ("left", "left-outside"),
-            ("right", "right-outside"),
-            ("top-left", "top-left-inside"),
-            ("bottom-right", "bottom-right-inside"),
-        ],
-    )
-    def test_an_old_position_reads_as_its_spot(self, old, new):
-        """Links, settings files and scripts written before the eight spots."""
-        assert parse_legend_spec(old)["position"] == new
-        layout = normalize_legend_layout({"colors": {"position": old}})
-        assert layout["colors"]["position"] == new
 
 
 class TestMovingTraceLegends:
@@ -199,7 +182,7 @@ class TestMovingTraceLegends:
             fig,
             {
                 "saccades": {
-                    "position": "right",
+                    "position": "right-outside",
                     "arrangement": "side-by-side",
                     "size": 20,
                 }
@@ -401,7 +384,9 @@ def _cli_parse(argv):
 
 class TestTheCli:
     def test_a_spec_per_flag(self):
-        assert _cli_parse(["saccades=right-outside,stacked,14", "size-key=below"]) == {
+        assert _cli_parse(
+            ["saccades=right-outside,stacked,14", "size-key=bottom-left-outside"]
+        ) == {
             "saccades": {
                 "position": "right-outside",
                 "arrangement": "stacked",
@@ -469,7 +454,7 @@ class TestStoredValues:
 
     def test_the_two_lists_of_kinds_agree(self):
         from scanpath_studio import session_keys
-        from scanpath_studio.constants import LEGEND_KINDS
+        from scanpath_studio.figure_style import LEGEND_KINDS
 
         assert session_keys.LEGEND_KIND_NAMES == LEGEND_KINDS
 
@@ -480,7 +465,6 @@ class TestStoredValues:
             ("global_legend_saccades_size", 2, 6),
             ("global_legend_saccades_size", None, None),
             ("global_legend_compare_position", "left-inside", "left-inside"),
-            ("global_legend_compare_position", "left", "left-outside"),
             ("global_legend_size_key_arrangement", "stacked", "stacked"),
         ],
     )
@@ -493,6 +477,7 @@ class TestStoredValues:
         ("key", "value"),
         [
             ("global_legend_compare_position", "bogus"),
+            ("global_legend_compare_position", "left"),
             ("global_legend_colors_arrangement", "diagonal"),
             ("global_legend_colors_size", True),
         ],
@@ -513,31 +498,31 @@ class TestStoredValues:
             600,
             "x",
             "y",
-            {"legend_layout": {"saccades": {"position": "right"}}},
+            {"legend_layout": {"saccades": {"position": "right-outside"}}},
         )
-        assert set(record["legends"]) == set(plots.LEGEND_KINDS)
-        assert record["legends"]["saccades"]["position"] == "right-outside"
-        assert record["legends"]["compare"]["position"] == "auto"
+        legends = record["settings"]["legend_layout"]
+        assert set(legends) == set(plots.LEGEND_KINDS)
+        assert legends["saccades"]["position"] == "right-outside"
+        assert legends["compare"]["position"] == "auto"
 
 
-def _linked_keys_app():
-    import streamlit as st
+def test_a_linked_legend_counts_as_a_departure_from_the_design(monkeypatch):
+    """A link that moves a legend opens on Custom, not on the design whose
+    other settings it matches: the first run compares every plot setting with
+    each design's own."""
+    from copy import deepcopy
 
-    from scanpath_studio.url_state import linked_state_keys
+    from scanpath_studio import controls, presets
+    from scanpath_studio.url_state import _legend_state
 
-    st.query_params["legend_saccades"] = "right"
-    st.session_state["_linked"] = sorted(linked_state_keys())
-
-
-def test_a_linked_legend_counts_as_a_departure_from_the_design():
-    at = AppTest.from_function(_linked_keys_app)
-    at.run(timeout=30)
-    assert not at.exception, at.exception
-    assert {
-        "global_legend_saccades_position",
-        "global_legend_saccades_arrangement",
-        "global_legend_saccades_size",
-    } <= set(at.session_state["_linked"])
+    store = deepcopy(controls._VIZ_WIDGET_DEFAULTS)
+    store.update(presets.palette_state(controls.DEFAULT_PALETTE, include_compare=True))
+    monkeypatch.setattr(controls.st, "session_state", store)
+    stock = controls._capture_quick_view_state()
+    assert controls._initial_plot_design(stock) == "scanpath"
+    store.update(_legend_state("saccades", parse_legend_spec("right-outside")))
+    linked = controls._capture_quick_view_state()
+    assert controls._initial_plot_design(linked) == controls._CUSTOM_VIEW
 
 
 class TestTheColourLegendSwitch:
@@ -553,14 +538,17 @@ def _drawn_app():
     import streamlit as st
 
     from scanpath_studio.controls import _legends_drawn
+    from scanpath_studio.figure_mode import Mode
 
     for key, value in st.session_state["_given"].items():
         st.session_state[key] = value
     st.session_state["_drawn"] = _legends_drawn(
         show_fix=True,
         show_saccades=True,
-        animating=st.session_state.get("_animating", False),
-        comparing=st.session_state.get("_comparing", False),
+        mode=Mode.from_flags(
+            animate=st.session_state.get("_animating", False),
+            compare=st.session_state.get("_comparing", False),
+        ),
         numeric_fields=["duration_ms"],
     )
 
@@ -678,6 +666,64 @@ class TestTheSizeKeyAboveThePlot:
         assert fig.layout.margin.t > 0
         assert _plot_region(fig) == pytest.approx((800, 600))
 
+    @staticmethod
+    def _circles_box(fig) -> tuple:
+        """The key's circles, in px from the plot's bottom-left corner."""
+        width, height = _plot_region(fig)
+        circles = [s for s in fig.layout.shapes if s.type == "circle"]
+        xs = [
+            float(s.xanchor) * width + float(v) for s in circles for v in (s.x0, s.x1)
+        ]
+        ys = [
+            float(s.yanchor) * height + float(v) for s in circles for v in (s.y0, s.y1)
+        ]
+        return min(xs), min(ys), max(xs), max(ys)
+
+    @staticmethod
+    def _legend_box(fig, kind: str) -> tuple:
+        """Where `_LegendSlots` put the legend of ``kind``, from its layout."""
+        width, height = _plot_region(fig)
+        legend = fig.layout[plots._LEGEND_IDS[kind]]
+        box = fig._sps_legend_slots.boxes[0]
+        w, h = box[2] - box[0], box[3] - box[1]
+        x0 = legend.x * width - _ANCHOR[legend.xanchor] * w
+        y0 = legend.y * height - _ANCHOR[legend.yanchor] * h
+        return x0, y0, x0 + w, y0 + h
+
+    @pytest.mark.parametrize("key_spot", ["top-center-outside", "top-left-outside"])
+    def test_a_wide_legend_it_would_cover_lifts_it_clear(self, key_spot):
+        """A row legend as wide as most of the plot on the top edge, and the key
+        beside it: the key rises above the legend rather than over it."""
+        fig = self._key(40, layout={"size_key": {"position": key_spot}})
+        layout = {
+            "saccades": {
+                "position": "top-left-outside",
+                "arrangement": "side-by-side",
+                "size": 30,
+            },
+            "size_key": {"position": key_spot},
+        }
+        fig = go.Figure(fig.data)
+        for name in ("forward", "regression", "return sweep", "refixation"):
+            fig.add_trace(
+                go.Scatter(x=[None], y=[None], name=name, legendgroup="saccade_type")
+            )
+        fig.update_layout(
+            width=800,
+            height=600,
+            margin=dict(l=0, r=0, t=0, b=0),
+            xaxis={"range": [0, 800]},
+            yaxis={"range": [600, 0]},
+        )
+        apply_legend_layout(fig, layout)
+        plots._add_duration_size_key(
+            fig, (8, 24), "sqrt", (50.0, 600.0), legend_layout=layout
+        )
+        legend = self._legend_box(fig, "saccades")
+        assert legend[2] - legend[0] > 400
+        assert not _overlap(self._circles_box(fig), legend)
+        assert _plot_region(fig) == pytest.approx((800, 600))
+
 
 class TestTheHighlightNote:
     """The note naming the highlighted words is a Legends row of its own:
@@ -717,6 +763,18 @@ class TestTheHighlightNote:
         assert (note.x, note.xanchor, note.yanchor) == (0.5, "center", "bottom")
         assert note.font.size == 16
         assert _plot_region(fig) == pytest.approx((800, 600))
+
+    def test_a_legend_moved_to_its_corner_on_auto_stacks_above_it(self):
+        fig = self._fig()
+        apply_legend_layout(
+            fig, {"saccades": {"position": "bottom-left-inside", "size": 20}}
+        )
+        (note,) = self._notes(fig)
+        legend = fig.layout[plots._LEGEND_IDS["saccades"]]
+        assert (note.x, note.y, note.xshift, note.yshift) == (0, 0, 6, 6)
+        # Above the note's line of 12 px text, with the gap between.
+        assert legend.yanchor == "bottom"
+        assert legend.y * 600 >= 6 + 12 + plots._LEGEND_GAP_PX
 
     def test_every_builder_honours_the_switch(self):
         import scanpath_studio as sps
@@ -848,7 +906,45 @@ def test_an_inside_box_with_no_room_keeps_its_spot_in_the_plot(placements):
     assert all(_within(box, plot_box) for _position, box in boxes)
 
 
+def test_a_box_pushed_out_by_its_own_move_keeps_its_spots_carry():
+    """The last box at a spot whose stack another spot already carried up would
+    leave the figure only by clearing a box elsewhere. It undoes just that move,
+    keeping the carry, so it never lands on the earlier boxes at its own spot."""
+    placements = [
+        ("bottom-center-inside", 100.0, 30.0, 0.0),
+        ("bottom-left-inside", 200.0, 20.0, 0.0),
+        ("bottom-left-inside", 20.0, 20.0, 0.0),
+        ("top-center-inside", 100.0, 200.0, 0.0),
+        ("bottom-left-inside", 300.0, 70.0, 0.0),
+    ]
+    boxes, _plot_box = _placed_boxes(placements, 400, 300)
+    last = boxes[-1][1]
+    own_spot = [box for position, box in boxes[:-1] if position == "bottom-left-inside"]
+    assert not any(_overlap(last, box) for box in own_spot), (last, own_spot)
+
+
 @settings(max_examples=300)
+@example(
+    # The first box at one inside spot clears the box at another, carrying the
+    # spot's stack; the next box at that spot would then run off the figure.
+    placements=[
+        ("left-inside", 20.0, 106.0, 0.0),
+        ("bottom-left-inside", 20.0, 90.0, 0.0),
+        ("bottom-left-inside", 20.0, 52.0, 0.0),
+    ],
+    plot=(400, 300),
+)
+@example(
+    # The same at a side spot: the carry alone takes the third box past the
+    # figure's left edge, so it goes back to its place in the stack.
+    placements=[
+        ("top-right-inside", 254.0, 108.0, 0.0),
+        ("right-inside", 55.0, 70.0, 0.0),
+        ("right-inside", 55.0, 16.0, 0.0),
+        ("right-inside", 55.0, 16.0, 0.0),
+    ],
+    plot=(400, 300),
+)
 @given(
     placements=st.lists(
         st.tuples(
@@ -887,3 +983,122 @@ def test_no_two_legends_or_keys_overlap_wherever_they_are_placed(placements, plo
         fits = stacks[position] <= (plot[1] if vertical else plot[0])
         if fits and w <= plot[0] and h <= plot[1]:
             assert _within(box, figure), (position, box)
+
+
+@settings(max_examples=200)
+@given(
+    placements=st.lists(
+        st.tuples(st.sampled_from(_SPOTS), st.floats(20, 300), st.floats(16, 120)),
+        min_size=1,
+        max_size=3,
+    ),
+    key=st.tuples(
+        st.sampled_from(
+            ["top-left-outside", "top-center-outside", "top-right-outside"]
+        ),
+        st.floats(60, 300),
+        st.floats(16, 40),
+    ),
+    at=st.integers(0, 3),
+    plot=st.sampled_from([(800, 600), (400, 300)]),
+)
+def test_a_box_its_owner_pins_neither_covers_nor_is_covered(placements, key, at, plot):
+    """The size key above the plot is pinned to the screen's top line rather
+    than stacked at its spot. Placed before or after the legends, it still
+    ends up clear of every box outside the plot, and they of it."""
+    width, height = plot
+    fig = go.Figure(
+        layout={
+            "width": width + 100,
+            "height": height + 110,
+            "margin": {"l": 50, "r": 50, "t": 60, "b": 50},
+        }
+    )
+    slots = plots._LegendSlots(fig, top_start=0.0, inset=0.0)
+    gap = plots._LEGEND_GAP_PX
+    boxes = []
+    entries = [("place", *p) for p in placements]
+    entries.insert(min(at, len(entries)), ("claim", *key))
+    for how, position, w, h in entries:
+        if how == "claim":
+            along = position.split("-")[1]
+            out = {"x": _ANCHOR[along], "xanchor": along, "dx": 0.0}
+            out |= {"y": 1.0, "yanchor": "bottom", "dy": -5.0}
+            got = slots.claim(fig, position, out, (w, h), gap=gap)
+        else:
+            got = slots.place(fig, position, w, h, gap=gap)
+        plot_w, plot_h, _margin = plots._plot_px(fig)
+        x0 = got["x"] * plot_w + got["dx"] - _ANCHOR[got["xanchor"]] * w
+        y0 = got["y"] * plot_h + got["dy"] - _ANCHOR[got["yanchor"]] * h
+        boxes.append((how, position, (x0, y0, x0 + w, y0 + h)))
+    (key_box,) = [box for how, _p, box in boxes if how == "claim"]
+    for how, position, box in boxes:
+        if how == "place" and position.endswith("-outside"):
+            assert not _overlap(box, key_box), (position, box, key_box)
+
+
+# --- a row legend wider than its room wraps ------------------------------------
+
+
+@given(
+    names=st.lists(st.text(min_size=1, max_size=20), min_size=1, max_size=8),
+    font_px=st.floats(8, 72),
+    max_width=st.floats(50, 2000),
+)
+def test_a_row_legend_is_reserved_as_the_grid_plotly_wraps_it_into(
+    names, font_px, max_width
+):
+    """Within ``max_width`` the row keeps its own width and one row's height;
+    wider, it becomes a grid of equal cells, as many to a row as fit (at least
+    one), with a row's height for each row of the grid."""
+    row_w, row_h = plots._legend_extent(names, font_px, True)
+    w, h = plots._legend_extent(names, font_px, True, max_width)
+    if row_w <= max_width:
+        assert (w, h) == (row_w, row_h)
+        return
+    cell = max(40.0 + 0.6 * font_px * len(n) for n in names)
+    per_row = round((w - 10.0) / cell)
+    assert 1 <= per_row <= len(names)
+    assert w <= max_width or per_row == 1
+    # As many cells to a row as fit.
+    assert per_row == len(names) or (per_row + 1) * cell + 10.0 > max_width
+    rows = round((h - 10.0) / (row_h - 10.0))
+    assert per_row * rows >= len(names) > per_row * (rows - 1)
+
+
+def test_a_wrapped_row_legend_above_the_plot_grows_the_figure_by_its_rows():
+    """A side-by-side legend too wide for the plot wraps; the top margin holds
+    every row, so the rows past the first don't reach over the plot."""
+
+    def top(size: int) -> float:
+        fig = _figure()
+        apply_legend_layout(
+            fig,
+            {
+                "saccades": {
+                    "position": "top-left-outside",
+                    "arrangement": "side-by-side",
+                    "size": size,
+                }
+            },
+        )
+        assert _plot_region(fig) == pytest.approx((800, 540))
+        return fig.layout.margin.t
+
+    # "forward" and "regression" fit one 800 px row at 60 px, not at 80.
+    one_row, two_rows = top(60), top(80)
+    assert two_rows - one_row > 80 * 1.3
+
+
+def test_a_side_legend_keeps_room_for_its_row_as_the_figure_grows():
+    """Beside the plot a row legend wraps at half the figure's final width,
+    which later boxes can widen until the row fits unwrapped: its margin holds
+    the whole row."""
+    fig = _figure()
+    layout = {
+        "saccades": {"position": "left-outside", "arrangement": "side-by-side"},
+        "colors": {"position": "right-outside", "size": 60},
+    }
+    apply_legend_layout(fig, layout)
+    row_w, _h = plots._legend_extent(["forward", "regression"], 12.0, True)
+    assert fig.layout.margin.l >= row_w

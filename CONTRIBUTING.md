@@ -34,15 +34,44 @@ an old server holds the port (`lsof -nP -iTCP:8501 -sTCP:LISTEN`).
 uv run --extra test pytest -n auto tests/test_<module>.py   # the tests for what you changed
 uv run --extra lint ruff check .
 uv run --extra lint ruff format .
+uv run --extra lint ty check
+uv run --python 3.12 --extra lint python scripts/lint_debt.py check --base origin/main
 ```
 
 - **Run the tests for what you changed**, not the whole suite: CI runs the
-  whole suite on every PR, split over four jobs. Pick `tests/test_<module>.py`
-  for each module you touched and every test file that names a function you
-  changed. Run the full suite (`pytest -n auto`) yourself only when a change
-  reaches machinery most tests go through, such as `tests/conftest.py` or
-  normalization.
+  whole suite on every PR, split over four jobs. A PR that changes nothing
+  but Markdown outside the package and `.github/` runs only the tests that
+  read Markdown (`scripts/ci_scope.py`); main runs everything after the
+  merge. Pick `tests/test_<module>.py` for each module you touched and every
+  test file that names a function you changed. Run the full suite
+  (`pytest -n auto`) yourself only when a change reaches machinery most tests
+  go through, such as `tests/conftest.py` or normalization.
 
+- **New code meets the lint and type limits, even inside an old file.** Older
+  files are let off by Ruff's per-file debt entries and ty's baseline
+  (`ty-baseline.json`), which only shrink. `scripts/lint_debt.py` fails on:
+  - an allowance a branch adds, or a Ruff or ty setting it changes that the
+    script cannot tell only tightens;
+  - a stale baseline entry anywhere, or a stale Ruff entry in a file the
+    branch changes;
+  - a new finding in a debt-listed file that the debt entry alone hides.
+    Findings are matched by function, code and message, so code that only
+    moves, or a function only renamed, is not new; a copy is, and so is a
+    function renamed and edited at once — touch it, fix it;
+  - an added file-wide `# ruff: noqa`, a bare `# noqa`, or a `# noqa` for a
+    debt rule, `# ty: ignore` or `# type: ignore` with no reason beside it.
+
+  ty's baseline matches findings by rule and columns, not line number, so
+  re-indenting an old finding or renaming something to its left reports it
+  again; fix it then. Fixed an old finding? Remove the rule from the file's
+  Ruff entry in `pyproject.toml`, or regenerate the baseline with
+  `uv run --upgrade --python 3.12 --extra lint --extra edf ty check
+  --update-baseline`: CI installs the newest versions on Python 3.12 with the
+  `edf` extra, and another Python or an older local lock reports other
+  findings. Never edit the baseline by hand: its entries carry no line
+  numbers. The baseline grows only in a branch that changes no Python file,
+  one that regenerates it after a ty bump or a dependency release changed
+  what ty reports.
 - **Use the project's toolchain** (`uv run`), not a bare `python`/`ruff` on
   `PATH`: CI resolves the newest pandas the bounds allow and pins ruff exactly,
   so another interpreter can pass what CI rejects.
@@ -53,6 +82,49 @@ uv run --extra lint ruff format .
   Share, the CLI and the headless API (AGENTS.md → *Exposing a feature on every
   surface*).
 
+## Mutation testing
+
+Mutation testing changes the code one small edit at a time and reruns its
+tests. An edit no test notices shows a check the tests are missing. The
+`[tool.mutmut]` section of `pyproject.toml` limits it to these:
+
+- the versioned-file reader (`documents.py`);
+- the word and line assignment in `measures.py`;
+- `data.compose_id`;
+- the share-link and stored-setting readers in `settings_kinds.py` and
+  `url_state.py`.
+
+Run it by hand when you change one of them, not on every PR. Pass only the
+functions you changed: a run over one function takes about six minutes, most
+of it the first pass that maps each test to the functions it calls. The full
+set:
+
+```bash
+uv run --python 3.12 --extra test --with "mutmut>=3.10" mutmut run \
+  "scanpath_studio.documents.*" \
+  "scanpath_studio.measures.x_word_box_contains*" \
+  "scanpath_studio.measures.x_assign_fixations_to_words*" \
+  "scanpath_studio.measures.x__assign_word_ids_single*" \
+  "scanpath_studio.measures.x_assign_fixation_lines*" \
+  "scanpath_studio.data.x_compose_id*" \
+  "scanpath_studio.url_state.x_compare_value*" \
+  "scanpath_studio.url_state.x_parse_compare_value*" \
+  "scanpath_studio.settings_kinds.x_read_link_value*" \
+  "scanpath_studio.settings_kinds.x_clamp*" \
+  "scanpath_studio.settings_kinds.x__pair*" \
+  "scanpath_studio.settings_kinds.x__check_pair*" \
+  "scanpath_studio.settings_kinds.x__bounded_number*"
+uv run --python 3.12 --extra test --with "mutmut>=3.10" mutmut results
+uv run --python 3.12 --extra test --with "mutmut>=3.10" mutmut show <mutant>
+```
+
+mutmut mutates whole files, and the names you pass pick which functions'
+mutants it runs. It works in `mutants/`, which is ignored by git.
+
+For each mutant that survives, either write the smallest test that would have
+caught it, or decide it changes nothing a caller can see. Examples are a
+`dtype=` the value already has, or an error message no one is shown.
+
 ## Working together
 
 - Work is tracked in [GitHub Issues](https://github.com/lacclab/scanpath-studio/issues)
@@ -60,7 +132,7 @@ uv run --extra lint ruff format .
   before starting it; closing it is the maintainer's sign-off, not yours.
   Conventions: CLAUDE.md → *Tracking work*.
 - `main` is protected: land work as a branch + PR, one commit per feature or
-  fix, with the issue in the subject (`fix(viz): … (#341)`).
+  fix, with the issue in the subject (`Keep the legend inside the export (#341)`).
 - Comments and docs describe the code as it is now; the history of a change
   belongs in its commit message, PR and issue.
 
@@ -87,16 +159,58 @@ New pages need a `mkdocs.yml` nav entry. Generated parts (gallery, references)
 come from `scripts/docs_support.py` at build time; the API
 reference comes from the `api.py` docstrings, so keep those current.
 
+## The sample data archive
+
+The bundled demo's OneStop subset (`scanpath_studio/sample_data/`: the tables,
+the raw gaze and `images/`) is in the repository, where the tests, the docs
+build and the hosted app read it, but not in the wheel or the desktop bundles.
+An installed copy downloads it on first use from a GitHub release of its own,
+pinned in `scanpath_studio/sample_store.py` (`ARCHIVE_TAG`, `ARCHIVE_SHA256`,
+`ARCHIVE_SIZE`). That release is made once per version of the sample data, not
+with each app release, and its asset is never replaced: every installed
+version checks the download against its pin.
+
+A maintainer with write access to the repository publishes it from a
+checkout of the branch that sets the pin, **before that branch merges**: CI's
+*Render the bundled sample from the installed wheel* step downloads the asset,
+and fails with a 404 until it is there. From the repository root:
+
+```bash
+uv run python scripts/build_sample_data_archive.py --check
+# → dist/scanpath-studio-sample-data-v1.zip, its sha256 and size; exits 1
+#   unless it is the archive sample_store pins
+gh release create sample-data-v1 dist/scanpath-studio-sample-data-v1.zip \
+  --repo lacclab/scanpath-studio --target main --prerelease --latest=false \
+  --title "Sample data v1" \
+  --notes "The bundled demo's sample data, which Scanpath Studio downloads on first use. A subset of OneStop Eye Movements (Berzak et al. 2025, https://doi.org/10.1038/s41597-025-06272-2): the eye-tracking data under CC BY 4.0, the texts and screen images from OneStopQA under CC BY-SA 4.0. See NOTICE."
+curl -fsSL https://github.com/lacclab/scanpath-studio/releases/download/sample-data-v1/scanpath-studio-sample-data-v1.zip | sha256sum
+```
+
+The release is a pre-release so that GitHub's *latest release*, which the
+update check and the desktop download links read, never points at it, and its
+tag does not start with `v`, so no release workflow runs for it. The archive is
+the same byte for byte wherever it is built, so the last line prints the pinned
+`ARCHIVE_SHA256`. Then re-run the branch's CI.
+
+Regenerating the sample data (`python -m scanpath_studio.update_sample_data`)
+changes the files, and `tests/test_sample_data_download.py` fails until they
+are published: move `ARCHIVE_TAG` to the next `sample-data-v<N>`, run the
+script, pin the SHA-256 and size it prints, and publish that release as above.
+
 ## More
 
 - **Adding a public dataset:** [docs/contributing-a-dataset.md](docs/contributing-a-dataset.md).
-- **Dependencies** are declared only in `pyproject.toml`. Don't commit a
-  `uv.lock`: the hosted demo would silently switch onto it.
+- **Dependencies** are declared only in `pyproject.toml`. The hosted apps
+  install from `requirements.txt`, which holds only `-e .`. Don't commit a
+  `uv.lock`, `Pipfile` or `environment.yml` at the root: Streamlit Community
+  Cloud would silently switch onto it.
 - **Releasing:** AGENTS.md → *Releasing* (or the `/release` skill).
 - **Reviewing a change:** [REVIEW.md](REVIEW.md) — what to check, by what the
   diff touches.
 - **Which figure settings reach which view** (static, Animate, Compare):
-  [RENDER_PATHS.md](RENDER_PATHS.md).
+  each field's `views` in `scanpath_studio/figure_fields.py`, published as the
+  docs' figure options reference; the builders and how each setting reaches
+  them are in [RENDER_PATHS.md](RENDER_PATHS.md).
 
 By contributing, you agree your contributions are licensed under the
 [MIT License](LICENSE).

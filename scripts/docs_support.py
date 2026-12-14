@@ -22,13 +22,14 @@ from packaging.version import Version
 
 from scanpath_studio import __release__
 from scanpath_studio.build_info import Channel
-from scanpath_studio.constants import FIXATION_LABEL_OPTIONS
-from scanpath_studio.figure_views import (
-    HEATMAP_OPTIONS,
-    RAW_GAZE_OPTIONS,
+from scanpath_studio.code_snippet import option_flags
+from scanpath_studio.dataset_table import CatalogueEntry
+from scanpath_studio.figure_fields import (
+    INDEX_LABEL_OPTIONS,
     STYLE_KEYS_FOR_TWO_SCANPATHS,
-    options_for_view,
+    drawn_in,
 )
+from scanpath_studio.figure_mode import Mode
 
 ROOT = Path(__file__).resolve().parent.parent
 REPO_URL = "https://github.com/lacclab/scanpath-studio"
@@ -63,6 +64,62 @@ def software_citation() -> str:
             "",
         ]
     )
+
+
+# ---------------------------------------------------------------------------
+# Public datasets
+# ---------------------------------------------------------------------------
+
+#: The *Public datasets* table's columns, filled by `_public_dataset_row`.
+_PUBLIC_DATASET_COLUMNS = (
+    "Dataset",
+    "Language",
+    "Readers",
+    "Texts",
+    "Size",
+    "Screen",
+    "What it provides",
+    "License",
+    "Home page",
+)
+
+
+def _public_dataset_row(entry: CatalogueEntry) -> list[str]:
+    def count(field: str) -> str:
+        value = entry.counts.get(field)
+        return f"{value:,}" if value is not None else "Not reported"
+
+    host = re.sub(r"^https?://(www\.)?", "", entry.link).rstrip("/")
+    return [
+        f"**{_cell(entry.name)}**",
+        _cell(entry.language),
+        count("Participants"),
+        count("Texts"),
+        _cell(entry.download_size),
+        "{} × {} px".format(*entry.screen) if entry.screen else "Not reported",
+        _cell(entry.provides),
+        _cell(entry.license or "Not stated; see its home page"),
+        f"[{html.escape(host)}]({entry.link})" if entry.link else "",
+    ]
+
+
+def public_datasets_table() -> str:
+    """Every public corpus the app opens, one row each and the same columns.
+
+    Read from the app's own catalogue (`dataset_registry.public_catalogue`), the list the
+    Dataset library draws its rows from, so a corpus added there is listed here.
+    """
+    from scanpath_studio.dataset_registry import public_catalogue
+
+    lines = [
+        "| " + " | ".join(_PUBLIC_DATASET_COLUMNS) + " |",
+        "|" + " --- |" * len(_PUBLIC_DATASET_COLUMNS),
+    ]
+    lines += [
+        "| " + " | ".join(_public_dataset_row(entry)) + " |"
+        for entry in public_catalogue()
+    ]
+    return "\n".join(lines)
 
 
 # ---------------------------------------------------------------------------
@@ -129,9 +186,11 @@ def _parsers() -> dict:
 
     return {
         "render": cli._render_parser,
+        "export": cli._export_parser,
         "analyze": cli._analyze_parser,
         "corpus": cli._corpus_parser,
         "recipe": cli._recipe_parser,
+        "draft": cli._draft_parser,
         "check": cli._check_parser,
         "add": cli._add_parser,
         "remove": cli._remove_parser,
@@ -269,11 +328,13 @@ def cli_reference(command: str, *, heading: str = "") -> str:
             out += ["", "</div>", ""]
         return "\n".join(out)
     groups = [(g.title, _visible_actions(g)) for g in parser._action_groups]
-    # `open`'s figure flags are `render`'s own, listed under render flags.
+    # `open`'s and `export`'s figure flags are `render`'s own, listed under
+    # render flags.
     groups = [
         (title, actions)
         for title, actions in groups
-        if actions and not (command == "open" and title.startswith("figure"))
+        if actions
+        and not (command in ("open", "export") and title.startswith("figure ("))
     ]
     out = []
     for title, actions in groups:
@@ -315,7 +376,7 @@ OPTION_TOPICS: dict[str, tuple[str, ...]] = {
         "fixation_colorbar_tickangle",
         "fixation_colorbar_tickfont_size",
         "show_order",
-        *FIXATION_LABEL_OPTIONS,
+        *INDEX_LABEL_OPTIONS,
         "fixation_snap_to_line",
         "fixation_snap_position",
     ),
@@ -328,6 +389,7 @@ OPTION_TOPICS: dict[str, tuple[str, ...]] = {
         "show_saccade_arrows",
         "saccade_arrow_size",
         "saccade_render_mode",
+        "saccade_source",
         "saccade_color_mode",
         "saccade_class_colors",
     ),
@@ -354,8 +416,31 @@ OPTION_TOPICS: dict[str, tuple[str, ...]] = {
         "word_box_fill_color",
         "word_box_fill_opacity",
     ),
-    "Heatmap": HEATMAP_OPTIONS,
-    "Raw gaze": RAW_GAZE_OPTIONS,
+    "Heatmap": (
+        "show_heatmap",
+        "heatmap_style",
+        "heatmap_metric",
+        "heatmap_colorscale",
+        "heatmap_norm",
+        "heatmap_range",
+        "heatmap_opacity",
+        "heatmap_sigma_px",
+        "word_heatmap_col",
+        "word_heatmap_title",
+        "show_heatmap_colorbar",
+        "heatmap_colorbar_orientation",
+        "heatmap_colorbar_length",
+        "heatmap_colorbar_thickness",
+        "heatmap_colorbar_tickangle",
+        "heatmap_colorbar_tickfont_size",
+    ),
+    "Raw gaze": (
+        "show_raw_gaze",
+        "raw_gaze_color",
+        "raw_gaze_marker_size",
+        "raw_gaze_opacity",
+        "show_raw_gaze_legend",
+    ),
     "Filters & highlights": ("fixation_flags", "saccade_classes"),
     "Screen & framing": (
         "background_color",
@@ -396,6 +481,10 @@ OPTION_TOPICS: dict[str, tuple[str, ...]] = {
     "Animate": (
         "anim_grid_step_ms",
         "anim_max_frames",
+        "gaze_history",
+        "gaze_trail_ms",
+        "gaze_hold",
+        "gaze_fade",
         "grow_fixations",
         "fade_fixations",
         "grow_start",
@@ -418,23 +507,6 @@ OPTION_TOPICS: dict[str, tuple[str, ...]] = {
     "Drift correction": ("show_connectors", "connector_y"),
 }
 
-#: The options no ``render`` flag sets, so no flag help can describe them.
-_OPTION_NOTES = {
-    "illustration_reasons": (
-        "Why the figure is labeled an illustration. The builder works it out "
-        "from `illustration_label`. Pass it only to word the label yourself."
-    ),
-    "words_b": "Scanpath B's Words table when it comes from a second dataset.",
-    "fixations_b": "Scanpath B's Fixations table when it comes from a second dataset.",
-    "show_connectors": (
-        "Draw a line from each fixation's recorded height to its corrected "
-        "one. Set by `plot_scanpath(drift_connectors=True)`."
-    ),
-    "connector_y": (
-        "The recorded heights those lines start from. Set by `plot_scanpath`."
-    ),
-}
-
 #: The ``render`` flags that set no single figure option, by the topic they
 #: are listed under. The rest are placed through the option they set.
 _FLAG_TOPICS = {
@@ -449,12 +521,8 @@ _FLAG_TOPICS = {
     "--font-size": "Stimulus",
     "--font-family": "Stimulus",
     "--sample-raw-gaze": "Raw gaze",
+    "--example-raw-gaze": "Raw gaze",
     "--raw-gaze-schema": "Raw gaze",
-    # Hidden from --help: each sets both color bars.
-    "--colorbars": "Fixations",
-    "--colorbar-orientation": "Fixations",
-    "--colorbar-tickangle": "Fixations",
-    "--colorbar-tickfont-size": "Fixations",
     "--title": "Title & labels",
     "--caption": "Title & labels",
     "--playback-speed": "Animate",
@@ -468,6 +536,7 @@ _FLAG_TOPICS = {
     "--dpi": "Size and export",
     "--separable-layers": "Size and export",
     "--compact-png": "Size and export",
+    "--frame-cap": "Size and export",
     "--print-code": "Size and export",
     "--print-code-explicit": "Size and export",
     # Only with SCANPATH_EXPERIMENTAL=1, which the published site is built
@@ -486,12 +555,13 @@ _RENDER_GROUP_TOPICS = {
 
 
 def _figure_kinds() -> dict:
+    """Each builder's options, by name: default, choices, flags, description."""
     from scanpath_studio import api
 
     return {
-        "plot": api.figure_options("static"),
-        "animate": api.figure_options("animation"),
-        "compare": api.figure_options("comparison"),
+        "plot": api.figure_options("static", choices=True),
+        "animate": api.figure_options("animation", choices=True),
+        "compare": api.figure_options("comparison", choices=True),
     }
 
 
@@ -503,13 +573,14 @@ def _figure_views(kinds) -> dict[str, set[str]]:
     compare = set(kinds["compare"]) | (
         set(inspect.signature(api.compare_scanpaths).parameters) & animation.keys()
     )
-    # The CLI sends both labels through labels= and B's filters through style_b.
-    compare.update(("label_a", "label_b", "fixation_flags_b"))
+    # The CLI sends both labels through labels= and B's filters through style_b,
+    # so a still comparison draws them though its builder takes neither.
+    routed = {"label_a", "label_b", "fixation_flags_b"}
     return {
-        "Single plot": options_for_view(kinds["plot"], "static"),
-        "Single replay": options_for_view(animation, "animation"),
-        "Compare": options_for_view(compare, "comparison"),
-        "Compare + Animate": options_for_view(animation, "animation", comparing=True),
+        "Single plot": drawn_in(kinds["plot"], Mode.STATIC),
+        "Single replay": drawn_in(animation, Mode.REPLAY),
+        "Compare": drawn_in(compare, Mode.COMPARISON) | routed,
+        "Compare + Animate": drawn_in(animation, Mode.CO_REPLAY),
     }
 
 
@@ -530,19 +601,13 @@ def _option_topics(names) -> dict[str, str]:
     return topic_of
 
 
-def _option_flags(name: str) -> list[str]:
-    from scanpath_studio.code_snippet import _CLI_EMITTERS
-
-    return _emitter_flags(_CLI_EMITTERS.get(name)) or _UNEMITTED_FLAGS.get(name, [])
-
-
 def _render_flag_topics(parser) -> dict[str, list]:
     """``render``'s flags by topic: trial and input first, then the figure
     sections in `OPTION_TOPICS` order, then size and export, then comparison."""
     kinds = _figure_kinds()
     topic_of = _option_topics(set().union(*kinds.values()))
     flag_topic = {
-        flag: topic_of[name] for name in topic_of for flag in _option_flags(name)
+        flag: topic_of[name] for name in topic_of for flag in option_flags(name)
     } | _FLAG_TOPICS
     order = [
         "Trial and output",
@@ -562,7 +627,7 @@ def _render_flag_topics(parser) -> dict[str, list]:
             else:
                 topic = next(
                     (flag_topic[f] for f in action.option_strings if f in flag_topic),
-                    group_topic,
+                    topic_of.get(action.dest, group_topic),
                 )
             if topic is None:
                 raise RuntimeError(
@@ -572,22 +637,6 @@ def _render_flag_topics(parser) -> dict[str, list]:
     return {topic: actions for topic, actions in topics.items() if actions}
 
 
-def _emitter_flags(emitter) -> list[str]:
-    """The ``render`` flag(s) a `code_snippet._CLI_EMITTERS` entry writes.
-
-    Most entries are closures over their flag (``_valued("--x")``); the rest are
-    plain functions that spell theirs in the source. Either way the flag is read,
-    never listed a second time here.
-    """
-    if emitter is None:
-        return []
-    cells = [cell.cell_contents for cell in emitter.__closure__ or ()]
-    flags = [c for c in cells if isinstance(c, str) and c.startswith("--")]
-    if not flags:
-        flags = re.findall(r"\"(--[a-z0-9-]+)\"", inspect.getsource(emitter))
-    return list(dict.fromkeys(flags))
-
-
 def _default_cell(value) -> str:
     text = repr(value)
     if len(text) > 40:
@@ -595,46 +644,24 @@ def _default_cell(value) -> str:
     return f"`{text}`"
 
 
-#: Options a snippet never writes as a flag but `render` still sets:
-#: the raw-gaze layer follows the table `--raw-gaze` loads.
-_UNEMITTED_FLAGS = {"show_raw_gaze": ["--raw-gaze", "--no-raw-gaze"]}
-
-
-#: A help string's "(default: …)", which the options table has a column for.
-_DEFAULT_NOTE = re.compile(r"\s*\(default: [^()]*\)")
-
-
-def _describing_flag(flags: list[str], default):
-    """The flag whose help describes the option: the one that changes its
-    default (``--no-heatmap`` for an option that is off, ``--heatmap``)."""
-    if len(flags) > 1 and isinstance(default, bool):
-        negative = [flag for flag in flags if flag.startswith("--no-")]
-        positive = [flag for flag in flags if not flag.startswith("--no-")]
-        preferred = negative if default else positive
-        if preferred:
-            return preferred[0]
-    return flags[0] if flags else None
-
-
 def figure_options_reference(*, heading: str = "##") -> str:
     """Every figure keyword, by section: its default, its ``render`` flag, what
     it does, the values it takes, and the views where it affects the figure.
 
-    Built from `api.figure_options` (the defaults the builders render with), the
-    CLI emitter table the Share tab's Code uses, and
-    the ``render`` parser, whose help strings describe each option. A flag that
-    parser does not have fails the docs build rather than being printed.
+    Built from ``api.figure_options(choices=True)``: the defaults the builders
+    render with, the flags the Share tab's Code writes, and the description of
+    the flag that changes each default. A flag the ``render`` parser does not
+    have fails the docs build rather than being printed.
     """
     from scanpath_studio import cli
     from scanpath_studio.constants import drift_correction_enabled
-    from scanpath_studio.plots import FIGURE_OPTION_CHOICES
 
     kinds = _figure_kinds()
     views = _figure_views(kinds)
-    parser = cli._render_parser()
-    formatter = parser._get_formatter()
-    action_of = {
-        flag: action for action in parser._actions for flag in action.option_strings
+    render_flags = {
+        flag
+        for action in cli._render_parser()._actions
+        for flag in action.option_strings
     }
     topic_of = _option_topics(set().union(*kinds.values()))
     out = []
@@ -652,23 +679,15 @@ def figure_options_reference(*, heading: str = "##") -> str:
         ]
         for name in names:
             assert topic_of[name] == topic
-            default = next(k[name] for k in kinds.values() if name in k)
-            flags = _option_flags(name)
-            unknown = [flag for flag in flags if flag not in action_of]
+            option = next(k[name] for k in kinds.values() if name in k)
+            default, flags = option["default"], option["flags"]
+            unknown = [flag for flag in flags if flag not in render_flags]
             if unknown:
                 raise RuntimeError(f"{name}: {unknown} is not a `render` flag")
-            flag = _describing_flag(flags, default)
-            if flag is not None:
-                # The Default column already says it.
-                help_text = _DEFAULT_NOTE.sub(
-                    "", formatter._expand_help(action_of[flag])
-                )
-                description = _cell(help_text)
-            else:
-                description = _OPTION_NOTES[name]
-            choices = FIGURE_OPTION_CHOICES.get(name)
-            if choices:
-                values = ", ".join(f"`{c!r}`" for c in choices)
+            description = _cell(option["description"])
+            values_of = option["choices"]
+            if values_of:
+                values = ", ".join(f"`{c!r}`" for c in values_of)
                 description += f" One of {values}."
             if name in STYLE_KEYS_FOR_TWO_SCANPATHS:
                 key = STYLE_KEYS_FOR_TWO_SCANPATHS[name]
@@ -701,14 +720,50 @@ def figure_options_reference(*, heading: str = "##") -> str:
     return "\n".join(out)
 
 
+def option_views_reference(*, heading: str = "##") -> str:
+    """The options that change fewer than all four views, grouped by the views
+    they change: each field's views in `figure_fields.FIELDS`, as the option
+    tables name them row by row."""
+    from scanpath_studio.constants import drift_correction_enabled
+
+    views = _figure_views(_figure_kinds())
+    view_order = list(views)
+    unpublished = (
+        set() if drift_correction_enabled() else set(OPTION_TOPICS["Drift correction"])
+    )
+    groups: dict[tuple[str, ...], list[str]] = {}
+    for names in OPTION_TOPICS.values():
+        for name in names:
+            active = tuple(view for view, options in views.items() if name in options)
+            if name not in unpublished and len(active) < len(views):
+                groups.setdefault(active, []).append(name)
+    out = [
+        _reference_heading(heading, "Options for fewer than four views"),
+        "",
+        "Every option not listed here changes all four views.",
+        "",
+        '<div class="sps-reference-table" markdown>',
+        "",
+        "| Views | Options |",
+        "| --- | --- |",
+    ]
+    for active in sorted(
+        groups, key=lambda a: (-len(a), [view_order.index(v) for v in a])
+    ):
+        options = ", ".join(f"`{name}`" for name in groups[active])
+        out.append(f"| {', '.join(active)} | {options} |")
+    out += ["", "</div>", ""]
+    return "\n".join(out)
+
+
 # ---------------------------------------------------------------------------
 # Figures
 # ---------------------------------------------------------------------------
 
-#: The app's own figure config (`tabs._render_true_scale_chart`): Plotly's zoom
+#: The app's own figure config (`tabs.render_true_scale_chart`): Plotly's zoom
 #: re-lays-out the axes and leaves markers and text at their pixel sizes, which
 #: is exactly what the true-scale embed exists to avoid. No "Share chart…"
-#: upload to Plotly Cloud, as in the app (`constants.PLOTLY_CONFIG`).
+#: upload to Plotly Cloud, as in the app (`figure_style.PLOTLY_CONFIG`).
 _PLOT_CONFIG = {
     "showSendToCloud": False,
     "displaylogo": False,
@@ -728,7 +783,7 @@ _PLOT_CONFIG = {
 
 def saccade_class_legend() -> list[tuple[str, str]]:
     """The reading classes' labels and colours, as the app draws them."""
-    from scanpath_studio.constants import (
+    from scanpath_studio.figure_style import (
         SACCADE_CLASS_COLORS,
         SACCADE_CLASS_LABELS,
         SACCADE_CLASS_ORDER,

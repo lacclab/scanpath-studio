@@ -7,12 +7,11 @@ import json
 import zipfile
 
 import pandas as pd
-import pytest
 from streamlit.testing.v1 import AppTest
 
-from scanpath_studio.export import ExportOptions, bulk_export
+from scanpath_studio.export import ExportOptions, ExportRequest, bulk_export
+from scanpath_studio.readings import reading_key
 from scanpath_studio.tabs import _raw_gaze_missing_note
-from scanpath_studio.utils import reading_key
 from tests.conftest import APP_SCRIPT
 
 
@@ -25,8 +24,7 @@ class TestTheMissingSamplesNote:
         assert _raw_gaze_missing_note(True, trial_has_raw_gaze=True) == ""
 
 
-@pytest.mark.parametrize("synthesized", [False, True])
-def test_the_bundle_plot_config_records_the_sample_provenance(synthesized):
+def test_the_bundle_plot_config_records_the_samples():
     words = pd.DataFrame(
         {
             "participant_id": ["p1"],
@@ -52,21 +50,20 @@ def test_the_bundle_plot_config_records_the_sample_provenance(synthesized):
     )
     combos = pd.DataFrame({"participant_id": ["p1"], "trial_id": ["t1"]})
     zip_bytes, progress = bulk_export(
-        combos,
-        words,
-        pd.DataFrame(),
-        canvas_width=800,
-        canvas_height=400,
-        base_font_size=14,
-        font_family="monospace",
-        x_field="x",
-        y_field="y",
-        settings={
-            "show_raw_gaze": True,
-            **({"raw_gaze_synthesized": True} if synthesized else {}),
-        },
-        options=ExportOptions(include_png=False, include_svg=False, include_pdf=False),
-        raw_gaze=raw,
+        ExportRequest(
+            combos,
+            words,
+            pd.DataFrame(),
+            canvas_width=800,
+            canvas_height=400,
+            base_font_size=14,
+            font_family="monospace",
+            x_field="x",
+            y_field="y",
+            settings={"show_raw_gaze": True},
+            raw_gaze=raw,
+        ),
+        ExportOptions(include_png=False, include_svg=False, include_pdf=False),
     )
     assert progress.errors == []
     with zipfile.ZipFile(io.BytesIO(zip_bytes)) as zf:
@@ -75,11 +72,11 @@ def test_the_bundle_plot_config_records_the_sample_provenance(synthesized):
     assert config["raw_gaze"] == {
         "available": True,
         "points": 2,
-        "synthesized": synthesized,
-        "color": "#888888",
-        "marker_size": 4.0,
-        "opacity": 0.6,
     }
+    settings = config["settings"]
+    assert settings["raw_gaze_color"] == "#888888"
+    assert settings["raw_gaze_marker_size"] == 4.0
+    assert settings["raw_gaze_opacity"] == 0.6
 
 
 def _demo(trial: str) -> AppTest:

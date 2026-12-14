@@ -47,7 +47,8 @@ the cohort profile.
 
 The settings, setup, annotations, recipe and reference CSV checksum were
 produced with Scanpath Studio v0.37.0 at commit
-`ab61b3d2f0315e041ab36446abcb0d82ed409076`. The release's
+`ab61b3d2f0315e041ab36446abcb0d82ed409076`; the settings file, the setup
+file and the recipe's trial selection are stored in the current formats. The release's
 `tabs._build_studio_config`, `wizard._wizard_setup_config`,
 `annotations.serialize` and `tabs._recipe_json` wrote the JSON payloads.
 Its `aggregation.cohort_word_profile` calculated the two-reader reference

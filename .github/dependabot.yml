@@ -1,0 +1,12 @@
+# Keeps the actions the workflows use current. Python dependencies are left
+# alone: the app follows the latest releases on purpose, and the CI tools are
+# pinned and bumped by hand in their own commit.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]

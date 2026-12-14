@@ -1,0 +1,133 @@
+"""The Comparisons and Line assignment subtabs in each mode, as the app draws them.
+
+Each case boots the app, opens one subtab, sets the case's session values and
+runs it again, and then once more with ``then`` when a case needs a value the
+first run resets (the match pager starts each new match set on page 1). None
+may raise. With ``SCANPATH_SNAPSHOT`` set, each case writes its rendered tree
+(`tests/element_tree.py`), so a change that only moves code can be checked
+against main's.
+"""
+
+from __future__ import annotations
+
+from typing import Any, NamedTuple
+
+import pytest
+
+from scanpath_studio.constants import (
+    EXPERIMENTAL_ENV_VAR,
+    SUBTAB_COMPARISONS,
+    SUBTAB_LINE_ASSIGNMENT,
+)
+from scanpath_studio.session_keys import MULTI_VIEW, MULTI_VIEW_OVERLAY
+from tests.conftest import APP_SCRIPT, SUBTAB_KEY
+from tests.element_tree import snapshot, write_snapshot
+
+AppTest = pytest.importorskip("streamlit.testing.v1").AppTest
+
+#: The tiny two-line trial the app offers as a data source in tests.
+SYNTHETIC_SOURCE = "Synthetic test trial"
+CHART_AXES = {"global_x_field": "order_in_trial", "global_y_field": "duration_ms"}
+#: A condition many demo readings share, so the matches fill several pages.
+MANY_MATCHES = {"multi_gen_col": "is_correct"}
+
+
+class Case(NamedTuple):
+    subtab: str
+    state: dict[str, Any]
+    then: dict[str, Any] | None = None
+    synthetic: bool = False
+    experimental: bool = False
+
+
+CASES: dict[str, Case] = {
+    "grid": Case(SUBTAB_COMPARISONS, {}),
+    "grid_three_columns": Case(SUBTAB_COMPARISONS, {"multi_n_cols": 3}),
+    "overlay": Case(SUBTAB_COMPARISONS, {MULTI_VIEW: MULTI_VIEW_OVERLAY}),
+    "chart_grid": Case(SUBTAB_COMPARISONS, CHART_AXES),
+    "chart_overlay": Case(
+        SUBTAB_COMPARISONS, {**CHART_AXES, MULTI_VIEW: MULTI_VIEW_OVERLAY}
+    ),
+    "same_participant": Case(
+        SUBTAB_COMPARISONS, {"multi_gen_col": "@same_participant"}
+    ),
+    "many_matches": Case(SUBTAB_COMPARISONS, MANY_MATCHES),
+    "many_matches_page_two": Case(
+        SUBTAB_COMPARISONS, MANY_MATCHES, then={"multi_gen_page": 2}
+    ),
+    "many_matches_overlay": Case(
+        SUBTAB_COMPARISONS, {**MANY_MATCHES, MULTI_VIEW: MULTI_VIEW_OVERLAY}
+    ),
+    "chips": Case(
+        SUBTAB_COMPARISONS,
+        {"trial_chip_fields": ["participant_id", "@gaze_sample_count"]},
+    ),
+    "chips_overlay": Case(
+        SUBTAB_COMPARISONS,
+        {
+            "trial_chip_fields": ["participant_id"],
+            MULTI_VIEW: MULTI_VIEW_OVERLAY,
+        },
+    ),
+    "scored": Case(SUBTAB_COMPARISONS, {}, experimental=True),
+    "scored_many": Case(SUBTAB_COMPARISONS, MANY_MATCHES, experimental=True),
+    "scored_overlay": Case(
+        SUBTAB_COMPARISONS, {MULTI_VIEW: MULTI_VIEW_OVERLAY}, experimental=True
+    ),
+    "synthetic": Case(SUBTAB_COMPARISONS, {}, synthetic=True),
+    # Line assignment is offered only with the experimental features on.
+    "line_assignment_closed": Case(
+        SUBTAB_LINE_ASSIGNMENT, {}, synthetic=True, experimental=True
+    ),
+    "line_assignment": Case(
+        SUBTAB_LINE_ASSIGNMENT,
+        {"align_grid_show": True},
+        synthetic=True,
+        experimental=True,
+    ),
+    "line_assignment_options": Case(
+        SUBTAB_LINE_ASSIGNMENT,
+        {
+            "align_grid_show": True,
+            "align_grid_ncols": 2,
+            "align_grid_connectors": True,
+        },
+        synthetic=True,
+        experimental=True,
+    ),
+    "line_assignment_demo": Case(
+        SUBTAB_LINE_ASSIGNMENT, {"align_grid_show": True}, experimental=True
+    ),
+}
+
+
+def _subtab(name: str) -> AppTest:
+    case = CASES[name]
+    at = AppTest.from_file(APP_SCRIPT, default_timeout=180)
+    if case.synthetic:
+        at.session_state["data_source_choice"] = SYNTHETIC_SOURCE
+    at.run()
+    assert not at.exception, at.exception
+    at.session_state["ui_mode"] = "full"
+    at.session_state[SUBTAB_KEY] = case.subtab
+    for key, value in case.state.items():
+        at.session_state[key] = value
+    at.run()
+    assert not at.exception, at.exception
+    if case.then:
+        for key, value in case.then.items():
+            at.session_state[key] = value
+        at.run()
+        assert not at.exception, at.exception
+    return at
+
+
+@pytest.mark.parametrize("name", list(CASES))
+def test_the_subtab_draws_in_every_mode(name, monkeypatch):
+    if CASES[name].experimental:
+        monkeypatch.setenv(EXPERIMENTAL_ENV_VAR, "1")
+    at = _subtab(name)
+    # The subtab the case opened is the one drawn: a subtab the app does not
+    # offer falls back to the first.
+    assert at.session_state[SUBTAB_KEY] == CASES[name].subtab
+    write_snapshot(f"subtab-{name}", snapshot(at))

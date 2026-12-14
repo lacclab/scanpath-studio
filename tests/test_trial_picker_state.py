@@ -10,8 +10,8 @@ from __future__ import annotations
 
 import pytest
 
-from scanpath_studio.utils import reading_key
-from tests.conftest import APP_SCRIPT
+from scanpath_studio.readings import reading_key
+from tests.conftest import APP_SCRIPT, editor_key
 
 pytestmark = pytest.mark.timeout(180)
 
@@ -27,7 +27,7 @@ def _boot():
 
 
 def _picker(at):
-    return at.selectbox(key=TRIAL_KEY)
+    return at.selectbox(key=editor_key(at, TRIAL_KEY))
 
 
 def test_the_browser_is_told_the_current_label_every_run():
@@ -36,20 +36,22 @@ def test_the_browser_is_told_the_current_label_every_run():
     at = _boot()
     for _ in range(3):
         at.button(key="single_next_trial").click().run()
-    trial = _picker(at).value
+    original = _picker(at)
+    trial = original.value
     star = next(c for c in at.checkbox if c.key and c.key.startswith("annotrial_star_"))
     star.check().run()
     at.run()  # a rerun that touches nothing
     picker = _picker(at)
     assert picker.value == trial
-    assert picker.proto.set_value
-    assert "★" in picker.proto.raw_value
-    assert picker.proto.raw_value == picker.format_func(trial)
+    assert picker.proto.id != original.proto.id
+    shown = picker.proto.options[picker.proto.default]
+    assert "★" in shown
+    assert shown == picker.format_func(trial)
 
 
 def test_switching_datasets_away_and_back_restores_the_trial():
     """Dataset → another → back lands on the trial you left, not trial 1."""
-    from scanpath_studio.constants import DEMO_CHOICE
+    from scanpath_studio.constants import DEMO_CHOICE, EXAMPLE_CHOICE
 
     at = _boot()
     for _ in range(3):
@@ -57,11 +59,10 @@ def test_switching_datasets_away_and_back_restores_the_trial():
     trial = _picker(at).value
     picker = at.selectbox(key="data_source_picker")
     assert picker.value == DEMO_CHOICE
-    other = next(i for i, o in enumerate(picker.options) if "Hand-drawn" in o)
-    picker.select_index(other).run()
+    picker.select(EXAMPLE_CHOICE).run()
     assert not at.exception
-    assert at.selectbox(key="data_source_picker").value != DEMO_CHOICE
-    at.selectbox(key="data_source_picker").select_index(0).run()
+    assert at.selectbox(key="data_source_picker").value == EXAMPLE_CHOICE
+    at.selectbox(key="data_source_picker").select(DEMO_CHOICE).run()
     assert not at.exception
     assert _picker(at).value == trial
 
@@ -72,7 +73,7 @@ def _two_dataset_picker_app():
     import streamlit as st
 
     from scanpath_studio.annotations import OWNER_KEY
-    from scanpath_studio.utils import select_trial
+    from scanpath_studio.trial_picker import select_trial
 
     st.session_state[OWNER_KEY] = st.session_state.get("_test_dataset", "A")
     combos = pd.DataFrame(

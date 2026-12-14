@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import pytest
 
+from tests.conftest import editor_key, rendered_keys
+
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest
 
@@ -22,7 +24,7 @@ def _picker_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.utils import build_combo_options, select_trial
+    from scanpath_studio.trial_picker import build_combo_options, select_trial
 
     # Two texts, two participants, one repeated reading — trial id composed of
     # unique_paragraph_id + participant_id + repeated_reading_trial.
@@ -47,8 +49,7 @@ def _picker_app():
         "repeated_reading_trial",
     ]
     combos, _, _ = build_combo_options(fixations)
-    participant, trial, mode, text = select_trial(combos, key_prefix="single")
-    st.session_state["_picked"] = (participant, trial, mode, text)
+    st.session_state["_picked"] = select_trial(combos, key_prefix="single")
 
 
 @pytest.mark.timeout(60)
@@ -73,7 +74,7 @@ class TestCompositeTrialPicker:
         at = AppTest.from_function(_picker_app)
         at.run(timeout=15)
         assert not at.exception
-        assert "single_trial_pos" in [s.key for s in at.select_slider]
+        assert "single_trial_id" in rendered_keys(at, at.select_slider)
         btn_keys = {b.key for b in at.button if b.key}
         assert {"single_prev_trial", "single_next_trial"} <= btn_keys, btn_keys
 
@@ -111,7 +112,7 @@ class TestCompositeTrialPicker:
             import pandas as pd
             import streamlit as st
 
-            from scanpath_studio.utils import build_combo_options, select_trial
+            from scanpath_studio.trial_picker import build_combo_options, select_trial
 
             fixations = pd.DataFrame(
                 {
@@ -131,7 +132,7 @@ class TestCompositeTrialPicker:
         at = AppTest.from_function(_one_trial_app)
         at.run(timeout=15)
         assert not at.exception
-        assert "single_trial_pos" not in [s.key for s in at.select_slider]
+        assert "single_trial_id" not in rendered_keys(at, at.select_slider)
         assert at.session_state["_picked"][1] == "A_p1"
 
     def test_select_trial_takes_no_prune_list(self):
@@ -142,7 +143,7 @@ class TestCompositeTrialPicker:
         # such input.
         import inspect
 
-        from scanpath_studio.utils import select_trial
+        from scanpath_studio.trial_picker import select_trial
 
         params = set(inspect.signature(select_trial).parameters)
         assert "filter_cols" not in params, params
@@ -157,7 +158,7 @@ class TestCompositeTrialPicker:
             import pandas as pd
             import streamlit as st
 
-            from scanpath_studio.utils import build_combo_options, select_trial
+            from scanpath_studio.trial_picker import build_combo_options, select_trial
 
             text_cols = ["paragraph_id", "article_id", "article_batch", "difficulty"]
             comp = ["participant_id", *text_cols]
@@ -172,7 +173,7 @@ class TestCompositeTrialPicker:
                     "difficulty": ["Adv", "Ele", "Adv", "Ele"],
                 }
             )
-            # What `data.normalize_fixations` writes for a multi-column Text ID
+            # What `data.normalize` writes for a multi-column Text ID
             # mapping (`trial_id_series` joins it the same way as the trial id).
             fixations["text_id"] = (
                 fixations[text_cols].astype(str).agg("_".join, axis=1)
@@ -198,17 +199,18 @@ class TestCompositeTrialPicker:
             "l10_338 · 1 · 11 · 3 · Adv",
             "l10_338 · 1 · 11 · 3 · Ele",
         ]
-        _, trial, _, text = at.session_state["_picked"]
+        _, trial, text = at.session_state["_picked"]
         assert trial == "l10_338_1_10_3_Adv"
         assert text == "1_10_3_Adv"
 
     def test_selecting_a_composite_trial_id_resolves_it(self):
         at = AppTest.from_function(_picker_app)
         at.run(timeout=15)
-        at.selectbox(key="single_trial_id").set_value("B_p1_False").run(timeout=15)
+        at.selectbox(key=editor_key(at, "single_trial_id")).set_value("B_p1_False").run(
+            timeout=15
+        )
         assert not at.exception
-        participant, trial, mode, text = at.session_state["_picked"]
-        assert mode == "Trial"
+        participant, trial, text = at.session_state["_picked"]
         assert trial == "B_p1_False"
         assert participant == "p1"
         assert text == "B"
@@ -220,7 +222,7 @@ class TestCompositeTrialPicker:
             import pandas as pd
             import streamlit as st
 
-            from scanpath_studio.utils import build_combo_options, select_trial
+            from scanpath_studio.trial_picker import build_combo_options, select_trial
 
             fixations = pd.DataFrame(
                 {
@@ -249,7 +251,7 @@ def test_annotation_markers_compose():
         import streamlit as st
 
         from scanpath_studio.annotations import set_entry
-        from scanpath_studio.utils import annotation_markers
+        from scanpath_studio.trial_picker import annotation_markers
 
         set_entry("p1", "t_star", star=True, tags=[], note="")
         set_entry("p1", "t_tag", star=False, tags=["Review"], note="")
@@ -282,7 +284,7 @@ def test_restore_selection_seeds_the_trial_id_for_a_composite_mapping(monkeypatc
     import pandas as pd
 
     from scanpath_studio import url_state as url_state_module
-    from scanpath_studio.utils import reading_key
+    from scanpath_studio.readings import reading_key
 
     class _FakeSt:
         def __init__(self):
@@ -317,14 +319,12 @@ def test_restore_selection_seeds_the_trial_id_for_a_composite_mapping(monkeypatc
 def test_trial_display_label_prettifies_multipleye_pages():
     """MultiplEYE per-page ids read as 'stimulus · page N' (zero-pad dropped for
     display); other ids pass through unchanged."""
-    from scanpath_studio.utils import _trial_display_label
+    from scanpath_studio.readings import trial_display_label
 
+    assert trial_display_label("Lit_Alchemist_4__page_01") == "Lit_Alchemist_4 · page 1"
     assert (
-        _trial_display_label("Lit_Alchemist_4__page_01") == "Lit_Alchemist_4 · page 1"
-    )
-    assert (
-        _trial_display_label("Lit_Alchemist_4__page_13") == "Lit_Alchemist_4 · page 13"
+        trial_display_label("Lit_Alchemist_4__page_13") == "Lit_Alchemist_4 · page 13"
     )
     # Non-page ids untouched (no-op for every other corpus).
-    assert _trial_display_label("reader0_b0") == "reader0_b0"
-    assert _trial_display_label("p1_3_Adv") == "p1_3_Adv"
+    assert trial_display_label("reader0_b0") == "reader0_b0"
+    assert trial_display_label("p1_3_Adv") == "p1_3_Adv"

@@ -109,8 +109,12 @@ class _RecordingSt:
 
 @pytest.fixture
 def fake_st(monkeypatch):
+    import streamlit
+
+    # The loader imports Streamlit when it runs (`data` imports none).
     recorder = _RecordingSt()
-    monkeypatch.setattr(data_module, "st", recorder)
+    monkeypatch.setattr(streamlit, "error", recorder.error)
+    monkeypatch.setattr(streamlit, "stop", recorder.stop)
     return recorder
 
 

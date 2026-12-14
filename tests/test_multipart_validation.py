@@ -14,12 +14,15 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
+from scanpath_studio import data_page
 from scanpath_studio.multipart import (
+    ScreensWithoutFixationsWarning,
     apply_trial_parts_manifest,
     extract_part,
     normalize_screen_identity,
     part_catalog,
     screen_canvas_size,
+    screens_without_fixations,
     validate_matching_parts,
 )
 
@@ -121,12 +124,11 @@ class TestTheCatalogue:
         assert ordered.nunique() == 4
 
     def test_conflicting_sample_ordinals_leave_the_screen_count_unavailable(self):
-        from scanpath_studio import tabs
 
         events = _frame(screen_index=[1, 1, 2, 2])
         samples = _frame(screen_index=[2, 2, 1, 1])
         empty_words = events.iloc[0:0]
-        stats = tabs._dataset_statistics(
+        stats = data_page._dataset_statistics(
             empty_words, events, samples, ("conflicting screens",)
         )
         assert stats["parts"].empty
@@ -149,6 +151,58 @@ class TestTheCatalogue:
         assert list(catalog["screen_id"]) == ["b", "a"]
 
 
+class TestTheTrialCatalogueCache:
+    """`data.trial_part_catalog` lists a trial's screens once per content."""
+
+    @pytest.fixture
+    def computed(self, monkeypatch):
+        from scanpath_studio import data
+
+        calls = []
+
+        def counting(*frames):
+            calls.append(len(frames))
+            return part_catalog(*frames)
+
+        monkeypatch.setattr(data, "part_catalog", counting)
+        data._trial_part_catalog_cached.clear()
+        yield calls
+        data._trial_part_catalog_cached.clear()
+
+    def test_the_same_tables_are_catalogued_once(self, computed):
+        from scanpath_studio.data import trial_part_catalog
+
+        words, fixations = _frame(), _frame()
+        first = trial_part_catalog(words, fixations, None)
+        again = trial_part_catalog(words.copy(), fixations.copy(), None)
+
+        assert computed == [3]
+        pd.testing.assert_frame_equal(again, first)
+        pd.testing.assert_frame_equal(first, part_catalog(words, fixations, None))
+
+    def test_other_content_is_catalogued_afresh(self, computed):
+        from scanpath_studio.data import trial_part_catalog
+
+        trial_part_catalog(_frame(), _frame())
+        reordered = trial_part_catalog(
+            _frame(screen_id=["b", "b", "a", "a"]),
+            _frame(screen_id=["b", "b", "a", "a"]),
+        )
+
+        assert computed == [2, 2]
+        assert list(reordered["screen_id"]) == ["b", "a"]
+
+    def test_a_conflict_raises_on_every_call(self, computed):
+        from scanpath_studio.data import trial_part_catalog
+
+        words = _frame(canvas_width=[100, 100, 100, 100])
+        fixations = _frame(canvas_width=[999, 999, 100, 100])
+        for _ in range(2):
+            with pytest.raises(ValueError, match="conflicts across tables"):
+                trial_part_catalog(words, fixations)
+        assert computed == [2, 2]
+
+
 class TestMatchingParts:
     def test_identity_in_only_one_report_is_refused(self):
         with pytest.raises(ValueError, match="only one table"):
@@ -162,6 +216,23 @@ class TestMatchingParts:
         fixations = normalize_screen_identity(_frame(screen_id=["a", "a", "c", "c"]))
         with pytest.raises(ValueError, match="one table only"):
             validate_matching_parts(words, fixations)
+
+    def test_fixations_on_a_screen_with_no_words_are_refused(self):
+        """Fixations need a stimulus to land on: a screen only the fixations
+        have means the two tables' Screen IDs don't line up."""
+        words = normalize_screen_identity(_frame(screen_id=["a", "a", "a", "a"]))
+        fixations = normalize_screen_identity(_frame())
+        with pytest.raises(ValueError, match="no words for p1/t1/b"):
+            validate_matching_parts(words, fixations)
+
+    def test_a_screen_with_no_fixations_loads_with_a_warning(self):
+        """A screen the recording missed is a gap in the data, not a mapping
+        mistake: it passes, and the warning names it."""
+        words = normalize_screen_identity(_frame())
+        fixations = normalize_screen_identity(_frame(screen_id=["a"] * 4))
+        with pytest.warns(ScreensWithoutFixationsWarning, match="p1/t1/b"):
+            validate_matching_parts(words, fixations)
+        assert screens_without_fixations(words, fixations) == [("p1", "t1", "b")]
 
     def test_matching_reports_pass(self):
         frame = normalize_screen_identity(_frame())

@@ -20,17 +20,19 @@ present/missing:
 1. **UI** — a `controls.py` (or `tabs.py` rail/popover) widget with a
    `global_*` / `single_*` / `filter_*` session key, read by
    `_collect_viz_settings`.
-2. **Deep link / Share** — `url_state.py`: seeded in `_URL_PRESETS` /
-   `_apply_url_preset`, emitted by `_build_share_query`, clamped via
-   `_URL_BOUNDED` if numeric; plus the settings file (🔗 Share → File) if it's
+2. **Deep link / Share** — a `Setting` in `settings_kinds.SETTINGS`
+   (clamped if it is a `Bounded` or `Range`), seeded by
+   `url_state._apply_url_preset`, emitted by `_build_share_query`; plus the settings file (🔗 Share → Settings file) if it's
    a plot setting.
 3. **CLI** — a `render` flag in `cli.py`.
-4. **Headless API** — a parameter on the `api.py` builder plus a default in
-   `CANONICAL_FIGURE_DEFAULTS`.
+4. **Headless API** — a parameter on the `api.py` builder, plus an entry in
+   `CANONICAL_FIGURE_DEFAULTS` when the app's default differs from the
+   builder's (every other option takes the builder's default from it).
 
 A missing surface is a finding unless the diff/commit message explicitly
-scopes it out. Also check: new viz settings appear in the table in
-`RENDER_PATHS.md`, mode gating
+scopes it out. Also check: a new figure option's `views` in
+`figure_fields.FIELDS` name exactly the builders that draw it (with a note in
+`RENDER_PATHS.md` when a builder treats it specially), mode gating
 (`controls._mode_gate`) covers builders that ignore the setting, and a new
 figure option has a `code_snippet` emitter (`tests/test_render_every_option.py`).
 
@@ -40,13 +42,16 @@ figure option has a `code_snippet` emitter (`tests/test_render_every_option.py`)
   params, or saved-config keys (they are a wire format — old share links and
   configs must keep working). Cross-check `session_keys.py` and
   `tests/test_session_key_contract.py` if keys changed.
-- `PLOT_CONFIG_SCHEMA` bumped + a `_PLOT_CONFIG_MIGRATIONS` entry registered
-  if the saved-config layout changed shape (absent-tolerated additions are
-  fine without a bump).
+- `session_keys.PLOT_CONFIG_SCHEMA_VERSION` bumped + a `settings_document.MIGRATIONS`
+  entry registered if the saved-config layout changed shape (absent-tolerated
+  additions are fine without a bump). `tests/test_wire_golden.py` and
+  `tests/test_saved_state_contract.py` decide whether released files still
+  restore; your part is whether the change *should* break one, and whether
+  the changelog says so.
 
 ## 3. Render-path invariants
 
-- Spatial plots stay on `tabs._render_true_scale_chart` (the cached replay on
+- Spatial plots stay on `tabs.render_true_scale_chart` (the cached replay on
   its two halves, `_true_scale_plot_html` + `_render_true_scale_plot`) — flag
   any new `st.plotly_chart` call on a spatial/scanpath figure.
 - New top-level traces in `make_scanpath_figure` with a non-fixation name are

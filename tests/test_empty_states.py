@@ -10,6 +10,15 @@ import pandas as pd
 import pytest
 
 from scanpath_studio.data import count_trials, diagnose_filters, filter_trials
+from scanpath_studio.trial_filters import (
+    Annotation,
+    Membership,
+    Participants,
+    TrialFilters,
+)
+
+#: The participant picker keeping p1 alone.
+_ONLY_P1 = TrialFilters((Participants(("p1",), ("filter_participants",), ("p1",)),))
 
 
 @pytest.fixture
@@ -133,7 +142,7 @@ class TestClearOneTrialFilter:
 
         st.session_state["filter_participants"] = ["p1"]
         st.session_state["filter_difficulty_level"] = ["Adv"]
-        st.session_state["_trial_filters"] = {"participants": ["p1"]}
+        st.session_state["_trial_filters"] = _ONLY_P1
 
         clear_trial_filter("filter_participants")
 
@@ -163,42 +172,89 @@ class TestClearOneTrialFilter:
             "filter_participants": ["p1"],
             "filter_favorites": True,
         }
-        st.session_state["_trial_filters"] = {"participants": ["p1"]}
+        st.session_state["_trial_filters"] = _ONLY_P1
 
         clear_trial_filter("filter_favorites", frames=pool)
 
         assert st.session_state["_trial_filters_raw"] == {"filter_participants": ["p1"]}
         assert st.session_state["filter_participants"] == ["p1"]
         assert "filter_favorites" not in st.session_state
-        assert st.session_state["_trial_filters"]["participants"] == ["p1"]
-        assert not st.session_state["_trial_filters"]["favorites_only"]
+        assert st.session_state["_trial_filters"] == _ONLY_P1
+
+    def test_filters_a_reloaded_module_left_are_derived_again(self, pool):
+        """A code reload leaves the stored filters an instance of a class that
+        is gone. Given the frames the panel filters, the same run derives them
+        again from the widgets; without them it reads them as no filter."""
+        import streamlit as st
+
+        from scanpath_studio.controls import read_trial_filters
+
+        for key in list(st.session_state):
+            del st.session_state[key]
+        st.session_state["filter_participants"] = ["p1"]
+        st.session_state["_trial_filters"] = type("TrialFilters", (), {})()
+
+        assert read_trial_filters() == TrialFilters()
+        assert read_trial_filters(frames=(*pool, None)) == _ONLY_P1
+        assert st.session_state["_trial_filters"] == _ONLY_P1
 
 
 class TestFilterResetKeys:
-    """The Narrow-by *Text* multiselect lands in `metadata` under the text
-    column but lives under `filter_text_id` — so the reset key can't be derived
-    from the column name, and the filter result has to carry it."""
+    """The Narrow-by *Text* multiselect narrows the text column but lives under
+    `filter_text_id`, so the reset key can't be derived from the column name and
+    each filter has to carry the keys that set it."""
 
-    def test_metadata_keys_maps_each_column_to_its_widget_key(self):
+    def test_the_text_filter_carries_its_widget_key_not_its_column(self):
+        import streamlit as st
+
+        from scanpath_studio.controls import _compute_trial_filters
+
+        st.session_state.clear()
+        fixations = pd.DataFrame(
+            {
+                "participant_id": ["p1", "p2"],
+                "trial_id": ["a", "b"],
+                "unique_text_id": ["t1", "t2"],
+                "x": [1.0, 2.0],
+                "y": [1.0, 2.0],
+                "duration_ms": [100, 100],
+            }
+        )
+        words = fixations[["participant_id", "trial_id", "unique_text_id"]].assign(
+            word_id=0
+        )
+        st.session_state["filter_text_id"] = ["t1"]
+        result = _compute_trial_filters(words, fixations)
+        assert result.filters == (
+            Membership("unique_text_id", frozenset({"t1"}), ("filter_text_id",)),
+        )
+
+    def test_each_diagnosis_step_clears_the_keys_its_filter_carries(self):
         import streamlit as st
 
         from scanpath_studio.app import _filter_diagnosis_steps
 
         st.session_state.clear()
         steps = _filter_diagnosis_steps(
-            {
-                "participants": ["p1"],
-                "metadata": {"paragraph_id": {"1"}, "difficulty_level": {"Adv"}},
-                "metadata_keys": {"paragraph_id": "filter_text_id"},
-                "favorites_only": True,
-                "required_tags": ["good"],
-                "excluded_tags": ["bad"],
-            }
+            TrialFilters(
+                (
+                    Participants(("p1",), ("filter_participants",)),
+                    Membership("paragraph_id", frozenset({"1"}), ("filter_text_id",)),
+                    Membership(
+                        "difficulty_level",
+                        frozenset({"Adv"}),
+                        ("filter_difficulty_level",),
+                    ),
+                    Annotation("favorites_only", (), ("filter_favorites",)),
+                    Annotation("required_tags", ("good",), ("filter_req_tags",)),
+                    Annotation("excluded_tags", ("bad",), ("filter_exc_tags",)),
+                )
+            )
         )
         assert [s[2] for s in steps] == [
             ("filter_participants",),
             ("filter_text_id",),  # NOT filter_paragraph_id
-            ("filter_difficulty_level",),  # falls back to the column name
+            ("filter_difficulty_level",),
             ("filter_favorites",),
             ("filter_req_tags",),
             ("filter_exc_tags",),
@@ -214,16 +270,16 @@ class TestClearTrialFilters:
         st.session_state["filter_participants"] = ["p1"]
         st.session_state["filter_difficulty_level"] = ["Adv"]
         st.session_state["filter_favorites"] = True
-        st.session_state["_trial_filters"] = {"participants": ["p1"]}
+        st.session_state["_trial_filters"] = _ONLY_P1
         st.session_state["_trial_filters_raw"] = {"filter_participants": ["p1"]}
-        st.session_state["global_show_fix"] = True  # unrelated — must survive
+        st.session_state["global_show_fixations"] = True  # unrelated — must survive
 
         clear_trial_filters()
 
         assert not [k for k in st.session_state if str(k).startswith("filter_")]
         assert "_trial_filters" not in st.session_state
         assert "_trial_filters_raw" not in st.session_state
-        assert st.session_state["global_show_fix"] is True
+        assert st.session_state["global_show_fixations"] is True
 
 
 class TestDatasetUnavailableState:
@@ -232,10 +288,10 @@ class TestDatasetUnavailableState:
     def test_missing_download_corpus_offers_the_download_inline(self):
         import streamlit as st
 
-        from scanpath_studio import app
+        from scanpath_studio import dataset_registry
 
-        st.session_state.pop(app._UNAVAILABLE_KEY, None)
-        ready = app._dataset_access_status(
+        st.session_state.pop(dataset_registry.UNAVAILABLE_KEY, None)
+        ready = dataset_registry._dataset_access_status(
             st,
             root="/nowhere",
             present=False,
@@ -244,7 +300,7 @@ class TestDatasetUnavailableState:
             key_prefix="potec",
             label="PoTeC",
         )
-        note = st.session_state[app._UNAVAILABLE_KEY]
+        note = st.session_state[dataset_registry.UNAVAILABLE_KEY]
         assert ready is False
         assert note["label"] == "PoTeC"
         assert note["size_hint"] == "~45 MB"
@@ -253,16 +309,16 @@ class TestDatasetUnavailableState:
     def test_a_present_corpus_records_nothing(self):
         import streamlit as st
 
-        from scanpath_studio import app
+        from scanpath_studio import dataset_registry
 
-        st.session_state.pop(app._UNAVAILABLE_KEY, None)
+        st.session_state.pop(dataset_registry.UNAVAILABLE_KEY, None)
         assert (
-            app._dataset_access_status(
+            dataset_registry._dataset_access_status(
                 st, root="/here", present=True, download=lambda root: None
             )
             is True
         )
-        assert app._UNAVAILABLE_KEY not in st.session_state
+        assert dataset_registry.UNAVAILABLE_KEY not in st.session_state
 
     @pytest.mark.timeout(240)
     def test_the_note_does_not_outlive_a_run_that_stops_at_a_mapping(self, tmp_path):
@@ -272,7 +328,7 @@ class TestDatasetUnavailableState:
         demo."""
         from streamlit.testing.v1 import AppTest
 
-        from scanpath_studio import app
+        from scanpath_studio import app, dataset_registry
         from tests.conftest import APP_SCRIPT
 
         def missing_note(at) -> bool:
@@ -288,7 +344,7 @@ class TestDatasetUnavailableState:
         # The demo stands in for PoTeC; unmap a field it needs (as a restored
         # settings file can), and the run leaves at the mapping-problems
         # return, before the note is shown.
-        at.session_state["col_map_fix_duration"] = None
+        at.session_state["col_map_fix_trial"] = []
         at.run()
         assert not at.exception, at.exception
         assert not missing_note(at)
@@ -296,7 +352,7 @@ class TestDatasetUnavailableState:
         at.run()
         assert not at.exception, at.exception
         assert not missing_note(at)
-        assert app._UNAVAILABLE_KEY not in at.session_state
+        assert dataset_registry.UNAVAILABLE_KEY not in at.session_state
 
 
 @pytest.mark.timeout(180)
@@ -310,14 +366,14 @@ class TestADeadEndStillShowsTheWayOut:
     def test_a_broken_mapping_leaves_the_datasets_table_and_no_spinner(self):
         from streamlit.testing.v1 import AppTest
 
-        from scanpath_studio.constants import _VIEW_DATA
+        from scanpath_studio.constants import VIEW_DATA
         from tests.conftest import APP_SCRIPT, pin_view
 
         at = AppTest.from_file(APP_SCRIPT, default_timeout=120)
         at.run()
-        at.session_state["col_map_fix_duration"] = None
+        at.session_state["col_map_fix_trial"] = []
         at.run()
-        pin_view(at, _VIEW_DATA)
+        pin_view(at, VIEW_DATA)
         at.run()
         assert not at.exception, at.exception
         assert not [i for i in at.info if i.value.startswith("Loading")]
@@ -334,17 +390,17 @@ def test_a_relative_data_directory_names_the_folder_it_downloads_to():
     `%LOCALAPPDATA%`), and unnamed, the finished download would look lost."""
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio import app
-    from scanpath_studio.constants import _VIEW_DATA
+    from scanpath_studio import app, dataset_registry
+    from scanpath_studio.constants import VIEW_DATA
     from tests.conftest import APP_SCRIPT, pin_view
 
     relative = "no_such_dir_ux184/PoTeC"
-    full = app._resolve_data_dir(relative)
+    full = dataset_registry.resolve_data_dir(relative)
     at = AppTest.from_file(APP_SCRIPT, default_timeout=120)
     at.session_state["data_source_choice"] = app.PUBLIC_DATASETS_CHOICE
     at.session_state["public_dataset_choice"] = "PoTeC — Potsdam Textbook Corpus"
     at.session_state["potec_dir"] = relative
-    pin_view(at, _VIEW_DATA)
+    pin_view(at, VIEW_DATA)
     at.run()
     assert not at.exception, at.exception
     assert any(f"Full path: `{full}`" in str(c.value) for c in at.caption)
@@ -366,12 +422,12 @@ class TestAMissingCorpusShownAsTheDemo:
     def _open_missing_potec(self, monkeypatch, tmp_path, *, local_fs: bool):
         from streamlit.testing.v1 import AppTest
 
-        from scanpath_studio import app
+        from scanpath_studio import app, dataset_registry
         from tests.conftest import APP_SCRIPT
 
-        monkeypatch.setenv(app.LOCAL_FS_ENV, "1" if local_fs else "0")
+        monkeypatch.setenv(dataset_registry.LOCAL_FS_ENV, "1" if local_fs else "0")
         # A server reads the corpus from its configured root, not the box.
-        monkeypatch.setenv(app.DATA_ROOT_ENV, str(tmp_path))
+        monkeypatch.setenv(dataset_registry.DATA_ROOT_ENV, str(tmp_path))
         at = AppTest.from_file(APP_SCRIPT, default_timeout=120)
         at.session_state["data_source_choice"] = app.PUBLIC_DATASETS_CHOICE
         at.session_state["public_dataset_choice"] = POTEC_LABEL
@@ -383,7 +439,12 @@ class TestAMissingCorpusShownAsTheDemo:
     @staticmethod
     def _notice(at) -> str:
         return next(
-            (str(m.value) for m in at.markdown if "isn't here yet" in str(m.value)),
+            (
+                str(m.value)
+                for m in at.markdown
+                if "isn't here yet" in str(m.value)
+                or "opens in the desktop app" in str(m.value)
+            ),
             "",
         )
 
@@ -397,7 +458,14 @@ class TestAMissingCorpusShownAsTheDemo:
         picker = next(s for s in at.selectbox if s.key == "data_source_picker")
         assert picker.value == app.DEMO_CHOICE
         notice = self._notice(at)
-        assert "PoTeC" in notice and "switched to the bundled demo" in notice
+        # Said as where the corpus opens, not as something that went wrong.
+        assert "PoTeC" in notice and "opens in the desktop app" in notice
+        assert "sample data is open in its place" in notice
+        assert "isn't here yet" not in notice
+        assert any(
+            "/install/" in str(m.value) and "Install Scanpath Studio" in str(m.value)
+            for m in at.markdown
+        )
         assert at.session_state["global_canvas_width"] == 2560
         # The notice stays while the demo is open, until it is dismissed…
         at.run()
@@ -408,11 +476,11 @@ class TestAMissingCorpusShownAsTheDemo:
         assert not self._notice(at)
 
     def test_the_notice_goes_with_the_demo(self, monkeypatch, tmp_path):
-        from scanpath_studio import app
+        from scanpath_studio import dataset_registry
 
         at = self._open_missing_potec(monkeypatch, tmp_path, local_fs=False)
         assert self._notice(at)
-        at.session_state["data_source_choice"] = app.MANUAL_SAMPLE_CHOICE
+        at.session_state["data_source_choice"] = dataset_registry.MANUAL_SAMPLE_CHOICE
         at.run()
         assert not at.exception, at.exception
         assert not self._notice(at)
@@ -422,7 +490,7 @@ class TestAMissingCorpusShownAsTheDemo:
         at = self._open_missing_potec(monkeypatch, tmp_path, local_fs=True)
         # Here it can be downloaded, so PoTeC stays selected with ⬇ Download now.
         assert at.session_state["data_source_choice"] == POTEC_LABEL
-        assert "showing the bundled demo" in self._notice(at)
+        assert "showing the sample data" in self._notice(at)
         assert (
             at.session_state["global_canvas_width"],
             at.session_state["global_canvas_height"],

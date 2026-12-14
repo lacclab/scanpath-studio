@@ -3,7 +3,13 @@
 from __future__ import annotations
 
 __all__ = [
+    "AllTrials",
     "AnnotationsWriteResult",
+    "CompareScanpath",
+    "ExportOptions",
+    "OneParticipant",
+    "OneText",
+    "OneTrial",
     "ScanpathData",
     "__version__",
     "add_dataset",
@@ -12,16 +18,21 @@ __all__ = [
     "attach_stimulus_images",
     "build_authored_scanpath",
     "cache_status",
-    "check_data_health",
     "check_for_updates",
     "cite",
     "clear_cache",
     "compare_scanpaths",
+    "download_sample_data",
+    "example_reading_draft",
+    "export_bundle",
     "figure_code",
+    "figure_from_settings",
     "figure_options",
     "list_parts",
     "list_trials",
     "load_authored_scanpath",
+    "load_example_data",
+    "load_example_raw_gaze",
     "load_onestop",
     "load_participant_metadata",
     "load_potec",
@@ -52,7 +63,7 @@ __all__ = [
 # against. `__version__` is the exact build, worked out from it lazily
 # (build_info.py) — "0.35.0" at the release itself,
 # "0.35.0.post3+g8f18219" three commits after it.
-__release__ = "0.50.0"
+__release__ = "0.51.0"
 
 # Public headless API (see api.py / datasets.py). Resolved lazily so
 # `import scanpath_studio` stays cheap and doesn't pull in pandas/plotly/
@@ -74,13 +85,24 @@ _HELD_BACK_EXPORTS = frozenset(
 # its entries resolve, and raise without SCANPATH_EXPERIMENTAL=1, but are not
 # listed.
 _HELD_BACK_EXPORTS |= {"add_eyelink_dataset", "import_eyelink", "load_eyelink"}
+# The data checks are experimental too (`constants.data_checks_enabled`):
+# `check_data_health` resolves, and raises without SCANPATH_EXPERIMENTAL=1, but
+# is not listed.
+_HELD_BACK_EXPORTS |= {"check_data_health"}
 # `load_multipleye` is experimental too (`constants.multipleye_format_enabled`):
 # it resolves, and raises without SCANPATH_EXPERIMENTAL=1, but is not listed.
-_DATASET_EXPORTS = frozenset({"load_potec", "load_multipleye", "load_onestop"})
+_DATASET_EXPORTS = frozenset(
+    {"download_sample_data", "load_potec", "load_multipleye", "load_onestop"}
+)
+# What an export bundle takes: its options, and the trials their scope names.
+_BUNDLE_EXPORTS = frozenset(
+    {"AllTrials", "ExportOptions", "OneParticipant", "OneText", "OneTrial"}
+)
 _API_EXPORTS = (
     (frozenset(__all__) | _HELD_BACK_EXPORTS)
     - {"__version__", "main"}
     - _DATASET_EXPORTS
+    - _BUNDLE_EXPORTS
 )
 
 
@@ -99,10 +121,15 @@ def __getattr__(name: str):
         from . import datasets
 
         return getattr(datasets, name)
+    if name in _BUNDLE_EXPORTS:
+        # `api` first: it quiets Streamlit's warnings for a script with no app.
+        from . import api, export
+
+        return getattr(export, name)
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
-def __dir__() -> list:
+def __dir__() -> list[str]:
     return sorted(set(globals()) | set(__all__))
 
 

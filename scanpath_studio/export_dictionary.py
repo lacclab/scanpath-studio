@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
+from typing import Any
 
 import pandas as pd
 
@@ -31,13 +32,27 @@ _UNITS = {
             "canvas_width",
             "canvas_height",
             "saccade_amplitude",
+            *(
+                f"{side}_{axis}"
+                for side in ("next_saccade_start", "next_saccade_end")
+                for axis in "xy"
+            ),
         ),
         "px",
     ),
-    **dict.fromkeys(("duration_ms", "timestamp_ms", "screen_timestamp_ms"), "ms"),
+    **dict.fromkeys(
+        (
+            "duration_ms",
+            "timestamp_ms",
+            "screen_timestamp_ms",
+            "next_saccade_duration_ms",
+        ),
+        "ms",
+    ),
     **dict.fromkeys(
         ("next_saccade_amplitude_deg", "prev_saccade_amplitude_deg"), "degrees"
     ),
+    "next_saccade_peak_velocity_deg_s": "degrees/s",
 }
 
 
@@ -47,10 +62,12 @@ class CsvDictionary:
     def __init__(self, folder: str = ""):
         self._prefix = folder + "/" if folder else ""
         self.files: dict[str, str] = {}
-        self.schemas: dict[str, list[dict]] = {}
-        self._ids: dict[tuple, str] = {}
+        self.schemas: dict[str, list[dict[str, Any]]] = {}
+        self._ids: dict[tuple[Any, ...], str] = {}
 
-    def record(self, path: str, canonical: Iterable, written: pd.DataFrame) -> None:
+    def record(
+        self, path: str, canonical: Iterable[Any], written: pd.DataFrame
+    ) -> None:
         signature = tuple(zip(canonical, written.columns, written.dtypes, strict=True))
         schema = self._ids.get(signature)
         if schema is None:
@@ -78,7 +95,7 @@ class CsvDictionary:
             self.schemas[schema] = columns
         self.files[path.removeprefix(self._prefix)] = schema
 
-    def manifest(self) -> dict:
+    def manifest(self) -> dict[str, Any]:
         if not self.files:
             return {}
         return {

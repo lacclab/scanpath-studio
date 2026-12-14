@@ -5,24 +5,26 @@ words / fixations frames into the small summary tables the plot builders draw:
 the per-trial-index trend and per-text read counts first. The heavy work is
 plain pandas groupby; the tabs cache the results with ``@st.cache_data``.
 
-The lower block (from :data:`MEASURES` onward) backs the question-oriented
-analysis sections — *per text* (one text, many readers), *per reader* (one
-reader, many trials), *per group* (a cohort), and *group comparison* (two
-cohorts). Every section reads a single :class:`Measure` (the shared measure
-picker), an aggregation (mean/median/sum) and a spread (SD/IQR/SEM/bootstrap
-CI), and may z-score within reader — see :data:`MEASURES`,
-:func:`aggregate_value`, :func:`spread_bounds`, :func:`add_normalized_column`.
+The lower block backs the question-oriented analysis sections — *per text*
+(one text, many readers), *per reader* (one reader, many trials), *per group*
+(a cohort), and *group comparison* (two cohorts). Every section reads a single
+`data_fields.Measure` (the shared measure picker, :data:`MEASURES`), an
+aggregation (mean/median/sum) and a spread (SD/IQR/SEM/bootstrap CI), and may
+z-score within reader — see :func:`aggregate_value`, :func:`spread_bounds`,
+:func:`add_normalized_column`.
 """
 
 from __future__ import annotations
 
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Collection, Hashable, Mapping, Sequence
 from dataclasses import dataclass, field
+from typing import Any
 
 import numpy as np
 import pandas as pd
 
-from .measures import classify_saccades
+from .data_fields import MEASURES, Measure, TableKind
+from .measures import classify_saccades, word_visits
 from .multipart import SCREEN_ID, SCREEN_INDEX, grouping_columns, has_screen_identity
 
 
@@ -82,148 +84,6 @@ def text_read_counts(words: pd.DataFrame, text_col: str) -> pd.DataFrame:
 # same numbers.
 
 
-@dataclass(frozen=True)
-class Measure:
-    """One selectable eye-movement measure (the shared measure picker).
-
-    ``frame`` is ``"words"`` (a per-word reading measure, keyed by ``word_id``)
-    or ``"fixations"`` (a per-fixation measure). ``per_word`` marks the
-    word-level measures that support the per-word *profile* views;
-    ``is_rate`` marks boolean flags aggregated as a 0–1 rate (skip / regression).
-    """
-
-    key: str
-    label: str
-    frame: str  # "words" | "fixations"
-    column: str
-    unit: str  # axis-label unit, e.g. "ms", "px", "" (rates)
-    per_word: bool
-    is_rate: bool = False
-
-    def value_label(self, normalize: bool) -> str:
-        if normalize and not self.is_rate:
-            return f"{self.label} (within-reader z-score, SD units)"
-        return self.axis_label
-
-    @property
-    def axis_label(self) -> str:
-        return f"{self.label} ({self.unit})" if self.unit else self.label
-
-
-# Registry — insertion order is the picker order. TFD is the default.
-MEASURES: dict[str, Measure] = {
-    m.key: m
-    for m in (
-        Measure(
-            "tfd",
-            "Total fixation duration — TFD",
-            "words",
-            "total_fixation_duration_ms",
-            "ms",
-            True,
-        ),
-        Measure(
-            "ffd",
-            "First fixation duration — FFD",
-            "words",
-            "first_fixation_ms",
-            "ms",
-            True,
-        ),
-        Measure(
-            "fprt",
-            "First-pass reading time — FPRT",
-            "words",
-            "first_pass_gaze_duration_ms",
-            "ms",
-            True,
-        ),
-        Measure(
-            "rpd",
-            "Regression-path duration — RPD",
-            "words",
-            "regression_path_duration_ms",
-            "ms",
-            True,
-        ),
-        Measure("nfix", "Fixations per word", "words", "n_fixations", "", True),
-        Measure("skip", "Skip rate", "words", "skip_flag", "", True, is_rate=True),
-        Measure(
-            "reg_in",
-            "Regression-in rate",
-            "words",
-            "regression_in_flag",
-            "",
-            True,
-            is_rate=True,
-        ),
-        Measure(
-            "reg_out",
-            "Regression-out rate",
-            "words",
-            "regression_out_flag",
-            "",
-            True,
-            is_rate=True,
-        ),
-        Measure(
-            "landing_position",
-            "Initial landing position",
-            "words",
-            "initial_landing_position",
-            "letters",
-            True,
-        ),
-        Measure(
-            "landing_distance",
-            "Centered landing distance",
-            "words",
-            "initial_landing_distance",
-            "letters",
-            True,
-        ),
-        Measure(
-            "reg_in_count",
-            "Regressions into word",
-            "words",
-            "number_of_regressions_in",
-            "",
-            True,
-        ),
-        Measure(
-            "second_pass",
-            "Second-pass duration",
-            "words",
-            "second_pass_duration_ms",
-            "ms",
-            True,
-        ),
-        Measure(
-            "single_fix",
-            "Single-fixation duration",
-            "words",
-            "single_fixation_duration_ms",
-            "ms",
-            True,
-        ),
-        Measure(
-            "fix_dur", "Fixation duration", "fixations", "duration_ms", "ms", False
-        ),
-        # "px" is right: `saccade_amplitude` is always the pixel
-        # distance between consecutive fixations. EyeLink's degree-valued
-        # amplitudes normalize to `next_/prev_saccade_amplitude_deg` and never
-        # reach this measure, so the axis label can't disagree with the data.
-        Measure(
-            "sacc_amp",
-            "Saccade amplitude",
-            "fixations",
-            "saccade_amplitude",
-            "px",
-            False,
-        ),
-    )
-}
-
 # Bundled per-word linguistic features. label → (column, is_categorical).
 LINGUISTIC_FEATURES: dict[str, tuple[str, bool]] = {
     "GPT-2 surprisal": ("gpt2_surprisal", False),
@@ -234,14 +94,14 @@ LINGUISTIC_FEATURES: dict[str, tuple[str, bool]] = {
 
 
 def available_measures(
-    words: pd.DataFrame, fixations: pd.DataFrame, *, per_word_only: bool = False
+    words: pd.DataFrame, fixations: pd.DataFrame | None, *, per_word_only: bool = False
 ) -> list[Measure]:
     """The measures whose backing column is actually present in the data."""
     out: list[Measure] = []
     for m in MEASURES.values():
         if per_word_only and not m.per_word:
             continue
-        frame = words if m.frame == "words" else fixations
+        frame = words if m.frame == TableKind.WORDS else fixations
         if frame is not None and m.column in getattr(frame, "columns", []):
             out.append(m)
     return out
@@ -403,10 +263,26 @@ def text_screen_options(frame: pd.DataFrame, text_col: str, text_id) -> list[str
     return [str(value) for value in sub[SCREEN_ID].astype(str).unique()]
 
 
+#: ``version=`` for every reading of the text, whatever words each saw.
+ALL_READINGS = object()
+_READING = ["participant_id", "trial_id"]
+
+
+#: A group spec: each column, or tuple of columns (`READING_KEY`), mapped to
+#: the values a reading must have there. Its keys are `Any`: callers key specs
+#: by column names, by tuples, or both, and a `Mapping`'s key type is
+#: invariant, so a `dict[str, ...]` is not a `Mapping[str | tuple, ...]`.
+GroupSpec = Mapping[Any, Any]
+
+#: One reading: its ``(participant_id, trial_id)``.
+_Reading = tuple[Hashable, ...]
+
+
 def _text_subset(
-    frame: pd.DataFrame, text_col: str, text_id, screen_id=None
+    frame: pd.DataFrame, text_col: str, text_id, screen_id=None, version=None
 ) -> pd.DataFrame:
-    """One text's rows, scoped to **one screen** when the frame has screens.
+    """One text's rows, scoped to **one screen** when the frame has screens,
+    and to **one word version** when its readers saw different words.
 
     ``word_id`` is unique only *within* a screen (which is why
     :func:`multipart.grouping_columns` appends ``screen_id``), so a per-text
@@ -419,7 +295,30 @@ def _text_subset(
     that names no screen gets a coherent single-screen answer rather than a
     silently pooled one. Frames without screen identity ignore the argument
     entirely, which is every dataset that is not multipart.
+
+    A word id is one word only among readers who saw the same words: an answer
+    order drawn per reader, or feedback on the reader's own answer, puts
+    another word under it. ``version`` names the readings of one
+    :func:`word_versions` entry; ``None`` scopes to the version most readings
+    saw, and :data:`ALL_READINGS` keeps every reading.
     """
+    sub = _text_screen_rows(frame, text_col, text_id, screen_id)
+    if version is ALL_READINGS or screen_id is _ALL_SCREENS:
+        return sub
+    if version is None:
+        versions = _word_versions(sub)
+        if not versions:
+            return sub
+        version = versions[0]
+    if not set(_READING) <= set(sub.columns):
+        return sub
+    return sub[pd.MultiIndex.from_frame(sub[_READING]).isin(list(version))]
+
+
+def _text_screen_rows(
+    frame: pd.DataFrame, text_col: str, text_id, screen_id=None
+) -> pd.DataFrame:
+    """One text's rows on one screen (see :func:`_text_subset`)."""
     if frame is None or frame.empty:
         return pd.DataFrame()
     sub = frame
@@ -435,6 +334,65 @@ def _text_subset(
     else:
         wanted = str(screen_id)
     return sub[screens == wanted]
+
+
+def word_versions(
+    words: pd.DataFrame, text_col: str, text_id, screen_id=None
+) -> list[tuple[_Reading, ...]]:
+    """The readings of one text's screen, grouped by the words they saw.
+
+    Readings split only where they disagree: a word id that shows one word to
+    some readers and another word to others. Each entry is the
+    ``(participant_id, trial_id)`` readings of one version, the one most
+    readings saw first (ties by the first reading). Empty when every reading
+    saw the same word under each id, which is every text whose stimulus does
+    not vary by reader.
+    """
+    return _word_versions(_text_screen_rows(words, text_col, text_id, screen_id))
+
+
+def _word_versions(sub: pd.DataFrame) -> list[tuple[_Reading, ...]]:
+    if sub.empty or not {*_READING, "word_id", "text"} <= set(sub.columns):
+        return []
+    shown = sub[[*_READING, "word_id"]].assign(
+        _word=sub["text"].astype("string").str.strip()
+    )
+    # A blank cell shows no word, so it disagrees with none.
+    shown = shown[shown["_word"].fillna("").ne("") & shown["word_id"].notna()]
+    shown = shown.drop_duplicates([*_READING, "word_id"])
+    words_per_id = shown.groupby("word_id")["_word"].nunique()
+    disputed = words_per_id.index[words_per_id > 1]
+    if disputed.empty:
+        return []
+    seen: dict[_Reading, dict[Hashable, object]] = {}
+    for *key, word_id, word in shown[shown["word_id"].isin(disputed)].itertuples(
+        index=False, name=None
+    ):
+        seen.setdefault(tuple(key), {})[word_id] = word
+    order = list(sub[_READING].drop_duplicates().itertuples(index=False, name=None))
+    # Readings showing the most disputed words found the versions; one
+    # missing a word there joins the largest version it contradicts nowhere.
+    position = {key: i for i, key in enumerate(order)}
+    founders = sorted(order, key=lambda key: (-len(seen.get(key, {})), position[key]))
+    versions: list[tuple[dict[Hashable, object], list[_Reading]]] = []
+    for key in founders:
+        shows = seen.get(key, {})
+        fits = [
+            (words, members)
+            for words, members in versions
+            if all(words.get(w, word) == word for w, word in shows.items())
+        ]
+        if fits:
+            words, members = max(fits, key=lambda fit: len(fit[1]))
+            words.update(shows)
+            members.append(key)
+        else:
+            versions.append((dict(shows), [key]))
+    ranked = sorted(
+        (sorted(members, key=position.__getitem__) for _words, members in versions),
+        key=lambda members: (-len(members), position[members[0]]),
+    )
+    return [tuple(readings) for readings in ranked]
 
 
 def _first_screen(sub: pd.DataFrame, screens: pd.Series) -> str | None:
@@ -454,23 +412,6 @@ def _measure_series(frame: pd.DataFrame, measure: Measure) -> pd.Series:
     return values.where(np.isfinite(values))
 
 
-def corpus_text_column(frame: pd.DataFrame) -> str | None:
-    """The text identifier shared by the corpus overview and the word profiles."""
-    return next(
-        (
-            c
-            for c in (
-                "unique_text_id",
-                "text_id",
-                "unique_paragraph_id",
-                "paragraph_id",
-            )
-            if c in frame
-        ),
-        None,
-    )
-
-
 def corpus_overview(
     words: pd.DataFrame, measure: Measure, group_by: str
 ) -> pd.DataFrame:
@@ -483,11 +424,17 @@ def corpus_overview(
     Text comparisons require recorded text IDs. Groups with only missing
     values keep their row and counts.
     """
-    from .data import AOI_TRIAL_ID, TEXT_ID_MAPPED
+    from .data import AOI_TRIAL_ID, TEXT_ID_MAPPED, text_column
 
     if group_by not in ("text", "participant"):
         raise ValueError("Choose text or participant for the corpus overview.")
-    field = corpus_text_column(words) if group_by == "text" else "participant_id"
+    # Rows without a mapped Text ID are left out below, with their own
+    # message when none is mapped.
+    field = (
+        text_column(words, trial_fallback=True)
+        if group_by == "text"
+        else "participant_id"
+    )
     keys = list(dict.fromkeys([field, "participant_id", "trial_id"]))
     if not measure.per_word or measure.column not in words:
         raise ValueError("The overview needs a mapped word-level measure.")
@@ -544,9 +491,10 @@ def reading_word_contributions(
     *,
     normalize: bool = False,
     screen_id=None,
+    version=None,
 ) -> pd.DataFrame:
     """Each recorded word observation, including readings with a missing measure."""
-    sub = _text_subset(words, text_col, text_id, screen_id)
+    sub = _text_subset(words, text_col, text_id, screen_id, version)
     return _word_observations(sub, measure, normalize, include_source=True)
 
 
@@ -581,15 +529,16 @@ def per_reader_word_measure(
     agg: str = "mean",
     normalize: bool = False,
     screen_id=None,
+    version=None,
 ) -> pd.DataFrame:
     """Tidy ``[participant_id, word_id, value, word_text]`` for one text.
 
     One row per (reader, word). ``agg`` collapses any repeated readings; values
     are optionally z-scored within reader first. ``screen_id`` picks the
-    screen on a multipart text — see :func:`_text_subset` for why there is no
-    "all screens".
+    screen on a multipart text and ``version`` the word version — see
+    :func:`_text_subset` for why there is no "all screens".
     """
-    sub = _text_subset(words, text_col, text_id, screen_id)
+    sub = _text_subset(words, text_col, text_id, screen_id, version)
     return _reader_word_aggregate(sub, measure, agg, normalize)
 
 
@@ -616,15 +565,18 @@ def cohort_word_profile(
     normalize: bool = False,
     min_readers: int = 1,
     screen_id=None,
+    version=None,
 ) -> pd.DataFrame:
     """Per-word cohort centre + spread band across readers.
 
     Returns ``[word_id, value, lo, hi, n, enough, word_text]`` where ``value`` is
     the ``agg`` across readers of each reader's per-word value, ``lo``/``hi`` the
     ``spread`` band, ``n`` the contributing reader count and ``enough`` the
-    min-readers guard.
+    min-readers guard. Readers are pooled within one word version
+    (``version``, see :func:`_text_subset`), so a word's value and text are
+    one word's.
     """
-    sub = _text_subset(words, text_col, text_id, screen_id)
+    sub = _text_subset(words, text_col, text_id, screen_id, version)
     per = _reader_word_aggregate(sub, measure, agg, normalize)
     cols = ["word_id", "value", "lo", "hi", "n", "enough", "word_text"]
     if "word_id" not in sub or measure.column not in sub:
@@ -668,10 +620,13 @@ def cohort_word_profile(
 
 
 def stimulus_revisions(
-    words: pd.DataFrame, text_col: str, text_id, screen_id=None
-) -> dict:
-    """Readings sharing word IDs, text and placement to within one screen pixel."""
-    sub = _text_subset(words, text_col, text_id, screen_id)
+    words: pd.DataFrame, text_col: str, text_id, screen_id=None, version=None
+) -> dict[Hashable, list[Hashable]]:
+    """Readings sharing word IDs, text and placement to within one screen pixel,
+    among every reading, or among those of one word ``version``
+    (see :func:`_text_subset`)."""
+    version = ALL_READINGS if version is None else version
+    sub = _text_subset(words, text_col, text_id, screen_id, version)
     if not {"participant_id", "trial_id", "word_id"} <= set(sub) or sub.empty:
         return {}
     coordinates = [c for c in ("x", "y", "width", "height") if c in sub]
@@ -708,6 +663,7 @@ def word_box_aggregate(
     agg: str = "mean",
     screen_id=None,
     readings=None,
+    version=None,
 ) -> pd.DataFrame:
     """One-row-per-word frame: word-box geometry + a ``value`` column = the
     ``measure`` aggregated across readers (the stimulus tint).
@@ -716,9 +672,13 @@ def word_box_aggregate(
     participant/trial so it feeds straight into ``plots.make_scanpath_figure``'s
     words-only path. One screen only: the boxes are measured against
     their own screen's origin, so two screens' geometry would draw on top of each
-    other however the values were keyed.
+    other however the values were keyed. ``readings`` picks the readings of
+    one stimulus revision (:func:`stimulus_revisions`), which saw one word
+    version; without them ``version`` picks it (see :func:`_text_subset`).
     """
-    sub = _text_subset(words, text_col, text_id, screen_id)
+    if readings is not None and version is None:
+        version = ALL_READINGS
+    sub = _text_subset(words, text_col, text_id, screen_id, version)
     if readings is not None:
         sub = sub[
             pd.MultiIndex.from_frame(sub[["participant_id", "trial_id"]]).isin(readings)
@@ -751,6 +711,7 @@ def word_measure_vs_feature(
     agg: str = "mean",
     normalize: bool = False,
     screen_id=None,
+    version=None,
 ) -> pd.DataFrame:
     """Per-word ``[word_id, value, feature, word_text]`` for a measure vs a
     bundled linguistic feature. ``value`` is the cross-reader aggregate;
@@ -763,8 +724,9 @@ def word_measure_vs_feature(
         agg=agg,
         normalize=normalize,
         screen_id=screen_id,
+        version=version,
     )
-    sub = _text_subset(words, text_col, text_id, screen_id)
+    sub = _text_subset(words, text_col, text_id, screen_id, version)
     if per.empty or feature_col not in sub.columns:
         return pd.DataFrame(columns=["word_id", "value", "feature", "word_text"])
     center_agg = {"value": ("value", lambda s: aggregate_value(s.to_numpy(), agg))}
@@ -800,8 +762,10 @@ def word_rate_profile(
     *,
     min_readers: int = 1,
     screen_id=None,
+    version=None,
 ) -> pd.DataFrame:
-    """Per-word skip / regression-in rates across readers.
+    """Per-word skip / regression-in rates across readers, within one word
+    version (see :func:`_text_subset`).
 
     Returns ``[word_id, skip_rate, regression_in_rate, n_skip, n_regression_in,
     enough_skip, enough_regression_in, word_text]``. Each rate has its own
@@ -810,7 +774,7 @@ def word_rate_profile(
     applies ``min_readers`` to that count alone, since a dataset can record
     skips for every word and regressions only for the ones read in first pass.
     """
-    sub = _text_subset(words, text_col, text_id, screen_id)
+    sub = _text_subset(words, text_col, text_id, screen_id, version)
     cols = ["word_id", *RATE_SERIES_COLUMNS, "word_text"]
     if sub.empty or "word_id" not in sub.columns:
         return pd.DataFrame(columns=cols)
@@ -900,7 +864,7 @@ def measure_values(
 def _group_values(
     frame: pd.DataFrame | None,
     measure: Measure,
-    specs: Sequence[Mapping],
+    specs: Sequence[GroupSpec],
     *,
     normalize: bool,
 ) -> list[np.ndarray]:
@@ -988,7 +952,8 @@ def _trial_reading_time_ms(fixations: pd.DataFrame) -> pd.DataFrame:
     grp = df.groupby(keys)
     estimated = grp["_synth"].any()
     span = grp["_end"].max() - grp["_start"].min()
-    summed = grp["_d"].sum()
+    # No duration at all sums to unknown, not to 0 ms.
+    summed = grp["_d"].sum(min_count=1)
     out = pd.DataFrame(
         {
             "reading_time_ms": summed.where(estimated, span),
@@ -1042,12 +1007,11 @@ def _run_summary(fixations: pd.DataFrame, n_words: int) -> dict[str, float]:
         c for c in ("timestamp_ms", "order_in_trial", "fixation_id") if c in fixations
     ]
     fx = fixations.sort_values(order, kind="stable") if order else fixations.copy()
-    word = fx["word_id"]
+    word = pd.to_numeric(fx["word_id"], errors="coerce").astype("float64")
     valid = word.notna()
     if not bool(valid.any()):
         return {}
-    run_start = word.ne(word.shift()) | ~valid | ~valid.shift(fill_value=False)
-    run_id = run_start.cumsum()
+    run_id = word_visits(word)
     visits = pd.DataFrame(
         {
             "word_id": word.to_numpy(),
@@ -1066,10 +1030,16 @@ def _run_summary(fixations: pd.DataFrame, n_words: int) -> dict[str, float]:
     runs["visit_index"] = runs.groupby("word_id", sort=False).cumcount()
     first = runs["visit_index"] == 0
     denominator = n_words or int(runs["word_id"].nunique())
+    # A reading without durations has run counts, but no times to add up.
+    timed = bool(visits["duration_ms"].notna().any())
     return {
         "nrun": len(runs),
-        "first_pass_ms": float(runs.loc[first, "duration_ms"].sum()),
-        "rereading_ms": float(runs.loc[~first, "duration_ms"].sum()),
+        "first_pass_ms": float(runs.loc[first, "duration_ms"].sum())
+        if timed
+        else np.nan,
+        "rereading_ms": float(runs.loc[~first, "duration_ms"].sum())
+        if timed
+        else np.nan,
         "refixation_rate": float(
             (runs.loc[first, "n_fixations"] > 1).sum() / denominator
         )
@@ -1087,14 +1057,14 @@ def trial_summary_table(words: pd.DataFrame, fixations: pd.DataFrame) -> pd.Data
     """
     source = fixations if fixations is not None and not fixations.empty else words
     key_columns = grouping_columns(source)
-    keys: list[tuple] = []
+    keys: list[tuple[Any, ...]] = []
     for frame in (fixations, words):
         if frame is None or frame.empty or not set(key_columns) <= set(frame.columns):
             continue
         pairs = frame[key_columns].drop_duplicates()
         keys.extend(tuple(str(value) for value in row) for row in pairs.to_numpy())
     keys = list(dict.fromkeys(keys))
-    rows: list[dict] = []
+    rows: list[dict[str, Any]] = []
     for identity in keys:
         selected = dict(zip(key_columns, identity))
 
@@ -1114,7 +1084,7 @@ def trial_summary_table(words: pd.DataFrame, fixations: pd.DataFrame) -> pd.Data
             return frame[mask]
 
         fx, wd = _slice(fixations), _slice(words)
-        row: dict = dict(selected)
+        row: dict[str, Any] = dict(selected)
         text_id = _first_present(
             wd if not wd.empty else fx, ("text_id", "unique_text_id")
         )
@@ -1216,11 +1186,11 @@ def trial_summary_table(words: pd.DataFrame, fixations: pd.DataFrame) -> pd.Data
         reading_ms = row.get("reading_time_ms")
         if n_words and reading_ms and reading_ms > 0:
             row["wpm"] = float(n_words / (reading_ms / 60000.0))
-        correct = _as_accuracy(
-            _first_present(
-                wd if not wd.empty else fx, ("is_correct", "question_correct")
-            )
-        )
+        # From the words where they carry it; the per-word measures keep no
+        # trial columns, so a measured words table leaves it to the fixations.
+        accuracy = ("is_correct", "question_correct")
+        has_accuracy = not wd.empty and any(c in wd.columns for c in accuracy)
+        correct = _as_accuracy(_first_present(wd if has_accuracy else fx, accuracy))
         if correct is not None:
             row["question_correct"] = correct
         rows.append(row)
@@ -1238,7 +1208,18 @@ def reader_summary(
     return _summary_row(words, fixations, participant_id)
 
 
-def _summary_row(words, fixations, pid) -> dict[str, float]:
+def _reader_trials(trial_summary: pd.DataFrame, pid: str) -> pd.DataFrame:
+    """``pid``'s rows of a `trial_summary_table`: the same rows, in the same
+    order, as that table built from ``pid``'s rows of its tables alone, since
+    each row is computed from its own trial only."""
+    if trial_summary.empty or "participant_id" not in trial_summary.columns:
+        return pd.DataFrame()
+    return trial_summary.loc[trial_summary["participant_id"].astype(str) == str(pid)]
+
+
+def _summary_row(
+    words, fixations, pid, *, trial_summary: pd.DataFrame | None = None
+) -> dict[str, float]:
     out: dict[str, float] = {"participant_id": str(pid)}
     fx = (
         fixations[fixations["participant_id"].astype(str) == str(pid)]
@@ -1286,7 +1267,11 @@ def _summary_row(words, fixations, pid) -> dict[str, float]:
                 if (rt["reading_time_source"] == READING_TIME_ESTIMATED).any()
                 else READING_TIME_RECORDED
             )
-        trials = trial_summary_table(wd, fx)
+        trials = (
+            trial_summary_table(wd, fx)
+            if trial_summary is None
+            else _reader_trials(trial_summary, str(pid))
+        )
         if not trials.empty:
             for column in (
                 "total_fixation_ms",
@@ -1325,10 +1310,16 @@ def cohort_summary_table(
     words: pd.DataFrame,
     fixations: pd.DataFrame,
     *,
-    participants: Sequence | None = None,
+    participants: Sequence[Any] | None = None,
+    trial_summary: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
-    """One summary row per reader."""
-    pids: list = []
+    """One summary row per reader.
+
+    ``trial_summary`` is `trial_summary_table` of these same ``words`` and
+    ``fixations``, when the caller has built it already: each reader's trial
+    totals are read from it instead of summarized again.
+    """
+    pids: list[Any] = []
     for frame in (fixations, words):
         if frame is not None and not frame.empty and "participant_id" in frame.columns:
             pids = list(pd.unique(frame["participant_id"].astype(str)))
@@ -1338,7 +1329,9 @@ def cohort_summary_table(
         pids = [p for p in pids if p in keep]
     if not pids:
         return pd.DataFrame()
-    rows = [_summary_row(words, fixations, p) for p in pids]
+    rows = [
+        _summary_row(words, fixations, p, trial_summary=trial_summary) for p in pids
+    ]
     return pd.DataFrame(rows)
 
 
@@ -1346,13 +1339,95 @@ def reader_summary_table(
     words: pd.DataFrame,
     fixations: pd.DataFrame,
     *,
-    participants: Sequence | None = None,
+    participants: Sequence[Any] | None = None,
+    trial_summary: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
     """First-class per-reader summary table.
 
     The public name for :func:`cohort_summary_table`.
     """
-    return cohort_summary_table(words, fixations, participants=participants)
+    return cohort_summary_table(
+        words, fixations, participants=participants, trial_summary=trial_summary
+    )
+
+
+def summary_inputs(
+    words: pd.DataFrame,
+    fixations: pd.DataFrame,
+    *,
+    cache_measures: bool = True,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """``(measured words, analysis fixations)`` the derived tables are built
+    from: the per-word measures (`data.compute_word_metrics`: the ones the
+    words brought, the rest computed) and the fixations assigned to words,
+    with runs and saccades. Either is passed through as given when the other
+    table is empty. ``cache_measures=False`` leaves the measures out of
+    `compute_word_metrics`' per-trial cache, for a caller that caches a whole
+    corpus' result itself."""
+    from .data import compute_word_metrics, measured_words
+    from .measures import assign_fixations_to_words, enrich_fixations
+
+    if fixations.empty or words.empty:
+        return words, fixations
+    measure = compute_word_metrics if cache_measures else measured_words
+    return (
+        measure(words, fixations),
+        enrich_fixations(assign_fixations_to_words(fixations, words)),
+    )
+
+
+def derived_tables(
+    words: pd.DataFrame,
+    fixations: pd.DataFrame,
+    *,
+    raw_gaze: pd.DataFrame | None = None,
+    pixels_per_degree: float | None = None,
+    short_policy: str = "Off",
+    reader_summary: bool = True,
+) -> dict[str, pd.DataFrame]:
+    """The derived analysis tables, one builder for every surface: the 🗂️ Data
+    page, ``api.analysis_tables`` / ``scanpath-studio analyze`` and the Export
+    bundle's analysis family.
+
+    Returns ``fixations`` (assigned to words, with runs and saccades),
+    ``saccades``, ``sentence_measures``, ``trial_summary``, ``reader_summary``
+    (left out with ``reader_summary=False``, for a caller that totals it over
+    more trials than these), ``characters`` and ``cleaning_qa``. The sentence
+    and summary tables are built from :func:`summary_inputs`, so a summary has
+    its skip and regression rates whether or not the dataset brought them.
+    """
+    from .preprocessing import (
+        character_grid,
+        cleaning_report,
+        saccade_table,
+        sentence_measures,
+    )
+
+    measured, analysis_fixations = summary_inputs(words, fixations)
+    enriched = analysis_fixations is not fixations
+    # Built once: the reader summary totals the same per-trial rows.
+    trial_summary = trial_summary_table(measured, analysis_fixations)
+    tables = {
+        "fixations": analysis_fixations,
+        "saccades": saccade_table(
+            analysis_fixations,
+            pixels_per_degree=pixels_per_degree,
+            raw_gaze=raw_gaze,
+            words=words,
+        ),
+        "sentence_measures": sentence_measures(
+            measured, analysis_fixations, runs_numbered=enriched
+        ),
+        "trial_summary": trial_summary,
+        "reader_summary": reader_summary_table(
+            measured, analysis_fixations, trial_summary=trial_summary
+        )
+        if reader_summary
+        else None,
+        "characters": character_grid(words),
+        "cleaning_qa": cleaning_report(analysis_fixations, short_policy=short_policy),
+    }
+    return {name: table for name, table in tables.items() if table is not None}
 
 
 def metric_over_time(
@@ -1439,9 +1514,7 @@ def progressive_regressive_counts(
     return out[cols].sort_values("trial_id").reset_index(drop=True)
 
 
-def ensure_fixation_enrichment(
-    fixations: pd.DataFrame, words: pd.DataFrame
-) -> pd.DataFrame:
+def ensure_fixation_enrichment(fixations: pd.DataFrame) -> pd.DataFrame:
     """Add ``is_regression`` / ``saccade_amplitude`` to ``fixations`` if missing.
 
     The pre-aggregated OneStop path keeps the EyeLink IA measures on *words* and
@@ -1457,7 +1530,7 @@ def ensure_fixation_enrichment(
     try:
         from .measures import enrich_fixations
 
-        return enrich_fixations(fixations, words)
+        return enrich_fixations(fixations)
     except Exception:  # pragma: no cover - defensive
         return fixations
 
@@ -1598,7 +1671,7 @@ def per_participant_trend(
 # --- Groups + group comparison ----------------------------------------------
 
 
-def group_mask(frame: pd.DataFrame, spec: Mapping[str, Sequence]) -> pd.Series:
+def group_mask(frame: pd.DataFrame, spec: GroupSpec) -> pd.Series:
     """Boolean row mask for a group ``spec`` = ``{column: [allowed values]}``.
 
     Columns are AND-ed; within a column the row matches any listed value
@@ -1634,7 +1707,7 @@ def group_mask(frame: pd.DataFrame, spec: Mapping[str, Sequence]) -> pd.Series:
     return mask
 
 
-def _spec_columns(column) -> tuple:
+def _spec_columns(column) -> tuple[Any, ...]:
     """A spec key's columns — one, or a composite key's several."""
     return column if isinstance(column, tuple) else (column,)
 
@@ -1658,9 +1731,9 @@ class GroupResolution:
     which the group leaves out.
     """
 
-    spec: dict
-    missing: tuple = ()
-    conflicts: Mapping = field(default_factory=dict)
+    spec: dict[Any, Any]
+    missing: tuple[Any, ...] = ()
+    conflicts: Mapping[str, Any] = field(default_factory=dict)
 
     @property
     def available(self) -> bool:
@@ -1668,7 +1741,7 @@ class GroupResolution:
 
 
 def resolve_group_spec(
-    spec: Mapping | None,
+    spec: GroupSpec | None,
     words: pd.DataFrame | None,
     fixations: pd.DataFrame | None,
 ) -> GroupResolution:
@@ -1714,12 +1787,14 @@ def on_reading_key(column) -> bool:
     return set(_spec_columns(column)) <= set(READING_KEY)
 
 
-def _composite_mask(frame: pd.DataFrame, columns: tuple, values) -> np.ndarray:
+def _composite_mask(
+    frame: pd.DataFrame, columns: tuple[Any, ...], values
+) -> np.ndarray:
     """Rows whose ``columns`` match one of ``values`` (tuples) as a whole.
 
     Matched per distinct key rather than per row: the frame's rows are codes
-    into its distinct keys (`data.distinct_key_codes`, remembered per frame
-    across reruns), so a mask is one lookup per key — a cohort of resolved
+    into its distinct keys (`data.distinct_key_codes`, remembered across
+    reruns for the app's frames), so a mask is one lookup per key — a cohort of resolved
     readings is matched several times a rerun, and a row-level
     ``MultiIndex.isin`` against thousands of readings costs ~140 ms per million
     rows each time.
@@ -1735,7 +1810,7 @@ def _composite_mask(frame: pd.DataFrame, columns: tuple, values) -> np.ndarray:
     return keys.isin(allowed)[codes]
 
 
-def apply_group(frame: pd.DataFrame, spec: Mapping[str, Sequence]) -> pd.DataFrame:
+def apply_group(frame: pd.DataFrame, spec: GroupSpec) -> pd.DataFrame:
     """``frame`` rows selected by ``spec`` (see :func:`group_mask`)."""
     if frame is None or frame.empty:
         return frame
@@ -1756,6 +1831,33 @@ def _shared_screen(words: pd.DataFrame, text_col: str, text_id, screen_id):
     return options[0] if options else None
 
 
+def two_group_rows(
+    words: pd.DataFrame,
+    spec_a: Mapping[str, Sequence[object]],
+    spec_b: Mapping[str, Sequence[object]],
+) -> pd.DataFrame:
+    """The rows of either cohort of a two-group comparison: what its text,
+    screen and word version are chosen from, in the app and on replay."""
+    rows = pd.concat([apply_group(words, spec_a), apply_group(words, spec_b)])
+    return rows[~rows.index.duplicated()]
+
+
+def _shared_version(
+    words: pd.DataFrame, text_col: str, text_id, screen_id, version, specs
+):
+    """The one word version both cohorts of a word comparison describe,
+    resolved over both cohorts' rows before the split, as
+    :func:`_shared_screen` resolves the screen: each cohort's own most-read
+    version could be another, and a version only readers outside both
+    cohorts saw would leave them nothing."""
+    if version is not None:
+        return version
+    versions = word_versions(
+        two_group_rows(words, *specs), text_col, text_id, screen_id
+    )
+    return versions[0] if versions else ALL_READINGS
+
+
 def distinct_group_labels(label_a: str, label_b: str) -> tuple[str, str]:
     """The two cohorts' labels, told apart when they read the same.
 
@@ -1771,8 +1873,8 @@ def distinct_group_labels(label_a: str, label_b: str) -> tuple[str, str]:
 def two_group_values(
     frame: pd.DataFrame,
     measure: Measure,
-    spec_a: Mapping,
-    spec_b: Mapping,
+    spec_a: GroupSpec,
+    spec_b: GroupSpec,
     *,
     label_a: str = "Group A",
     label_b: str = "Group B",
@@ -1798,21 +1900,25 @@ def group_word_difference(
     text_col: str,
     text_id,
     measure: Measure,
-    spec_a: Mapping,
-    spec_b: Mapping,
+    spec_a: GroupSpec,
+    spec_b: GroupSpec,
     *,
     agg: str = "mean",
     min_readers: int = 1,
     screen_id=None,
+    version=None,
 ) -> pd.DataFrame:
     """Per-word A−B difference profile for one text.
 
     On multipart data both cohorts describe ``screen_id`` — the text's first
-    screen when it is ``None``. Returns
+    screen when it is ``None`` — and both one word ``version``. Returns
     ``[word_id, a, b, diff, n_a, n_b, enough, word_text]``.
     """
     cols = ["word_id", "a", "b", "diff", "n_a", "n_b", "enough", "word_text"]
     screen_id = _shared_screen(words, text_col, text_id, screen_id)
+    version = _shared_version(
+        words, text_col, text_id, screen_id, version, (spec_a, spec_b)
+    )
     pa = cohort_word_profile(
         apply_group(words, spec_a),
         text_col,
@@ -1821,6 +1927,7 @@ def group_word_difference(
         agg=agg,
         min_readers=min_readers,
         screen_id=screen_id,
+        version=version,
     )
     pb = cohort_word_profile(
         apply_group(words, spec_b),
@@ -1830,6 +1937,7 @@ def group_word_difference(
         agg=agg,
         min_readers=min_readers,
         screen_id=screen_id,
+        version=version,
     )
     if pa.empty and pb.empty:
         return pd.DataFrame(columns=cols)
@@ -1860,19 +1968,24 @@ def two_group_word_profiles(
     text_col: str,
     text_id,
     measure: Measure,
-    spec_a: Mapping,
-    spec_b: Mapping,
+    spec_a: GroupSpec,
+    spec_b: GroupSpec,
     *,
     agg: str = "mean",
     label_a: str = "Group A",
     label_b: str = "Group B",
     screen_id=None,
+    version=None,
 ) -> pd.DataFrame:
     """Long ``[group, word_id, value]`` for the stacked two-group heatmap.
 
-    Both cohorts describe one screen, as in :func:`group_word_difference`."""
+    Both cohorts describe one screen and one word version, as in
+    :func:`group_word_difference`."""
     label_a, label_b = distinct_group_labels(label_a, label_b)
     screen_id = _shared_screen(words, text_col, text_id, screen_id)
+    version = _shared_version(
+        words, text_col, text_id, screen_id, version, (spec_a, spec_b)
+    )
     frames = []
     for spec, label in ((spec_a, label_a), (spec_b, label_b)):
         prof = cohort_word_profile(
@@ -1882,6 +1995,7 @@ def two_group_word_profiles(
             measure,
             agg=agg,
             screen_id=screen_id,
+            version=version,
         )
         if not prof.empty:
             frames.append(
@@ -1895,8 +2009,8 @@ def two_group_word_profiles(
 def paired_group_summary(
     frame: pd.DataFrame,
     measures: Sequence[Measure],
-    spec_a: Mapping,
-    spec_b: Mapping,
+    spec_a: GroupSpec,
+    spec_b: GroupSpec,
     *,
     agg: str = "mean",
     label_a: str = "Group A",
@@ -1924,7 +2038,7 @@ def paired_group_summary(
     rows = []
     for m in measures:
         src = (
-            (words if m.frame == "words" else fixations)
+            (words if m.frame == TableKind.WORDS else fixations)
             if (words is not None or fixations is not None)
             else frame
         )

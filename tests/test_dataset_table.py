@@ -85,26 +85,111 @@ class TestStatus:
         assert row.status_label == dt.NEEDS_SETUP
 
     def test_a_missing_state_takes_its_place(self):
-        row = _row("PoTeC", 0, source="loaded", status=dt.NEEDS_DOWNLOAD)
-        assert row.status_label == dt.NEEDS_DOWNLOAD
+        row = _row("PoTeC", 0, source="loaded", status=dt.NOT_DOWNLOADED)
+        assert row.status_label == dt.NOT_DOWNLOADED
 
     def test_opening_a_row_does_not_change_what_it_says(self):
         from dataclasses import replace
 
-        row = _row("OneStop", 0, source="loaded", status=dt.NEEDS_DOWNLOAD)
+        row = _row("OneStop", 0, source="loaded", status=dt.NOT_DOWNLOADED)
         assert replace(row, active=True).status_label == row.status_label
 
     def test_every_status_is_explained(self):
-        for label in (dt.LOADED, dt.AVAILABLE, dt.NEEDS_DOWNLOAD, dt.NEEDS_SETUP):
+        for label in (
+            dt.LOADED,
+            dt.AVAILABLE,
+            dt.NOT_DOWNLOADED,
+            dt.OPENS_IN_DESKTOP,
+            dt.NEEDS_SETUP,
+        ):
             assert dt.STATUS_EXPLANATIONS[label]
         assert dt.COUNTS_EXPLANATION
+
+    def test_a_dataset_not_fetched_yet_is_a_state_not_a_warning(self):
+        """Not downloaded and Opens in the desktop app are said neutrally;
+        only files expected and not found keep the warning."""
+        assert {dt.NOT_DOWNLOADED, dt.OPENS_IN_DESKTOP} == dt.NEUTRAL_STATUSES
+        assert dt.NEEDS_SETUP not in dt.NEUTRAL_STATUSES
+
+
+class TestCatalogue:
+    """A corpus published as several datasets is one entry; every other public
+    dataset is one of its own."""
+
+    REGISTRY = {
+        "Solo — A corpus": dict(
+            short="Solo",
+            language="German",
+            published_counts={"Participants": 10, "Trials": 40},
+            license="CC BY 4.0",
+            monitor=(1680, 1050),
+        ),
+        "Multi — First": dict(
+            family="multi",
+            variant="First",
+            monitor=(2560, 1440),
+            published_counts={"Participants": 5, "Trials": 30, "Fixations": 900},
+        ),
+        "Multi — Second": dict(
+            family="multi",
+            variant="Second",
+            monitor=(2560, 1440),
+            published_counts={"Participants": 5, "Trials": 12, "Fixations": 100},
+        ),
+    }
+    FAMILIES = {
+        "multi": dict(
+            name="Multi corpus",
+            short="Multi",
+            variant_kind="condition",
+            published_counts={"Participants": 10},
+        )
+    }
+
+    def test_each_corpus_is_one_entry_in_registry_order(self):
+        entries = dt.catalogue_entries(self.REGISTRY, self.FAMILIES)
+        assert [e.short for e in entries] == ["Solo", "Multi"]
+        solo, multi = entries
+        assert solo.token == "Solo — A corpus"
+        assert solo.members == ("Solo — A corpus",)
+        assert multi.token == dt.corpus_row_token("multi")
+        assert multi.members == ("Multi — First", "Multi — Second")
+        assert multi.variants == ("First", "Second")
+        assert multi.variant_labels == {
+            "Multi — First": "First",
+            "Multi — Second": "Second",
+        }
+        assert solo.variant_labels == {}
+
+    def test_a_corpus_adds_up_its_variants_readings_but_not_its_readers(self):
+        multi = dt.catalogue_entries(self.REGISTRY, self.FAMILIES)[1]
+        # 30 + 12 trials and 900 + 100 fixations; readers as the corpus says.
+        assert dict(multi.counts) == {
+            "Participants": 10,
+            "Trials": 42,
+            "Fixations": 1000,
+        }
+
+    def test_a_corpus_screen_is_its_variants_shared_one(self):
+        solo, multi = dt.catalogue_entries(self.REGISTRY, self.FAMILIES)
+        assert solo.screen == (1680, 1050)
+        assert multi.screen == (2560, 1440)
+        registry = {
+            **self.REGISTRY,
+            "Multi — Second": {**self.REGISTRY["Multi — Second"], "monitor": None},
+        }
+        assert dt.catalogue_entries(registry, self.FAMILIES)[1].screen is None
+
+    def test_a_corpus_row_token_is_never_a_dataset_name(self):
+        """A dataset name is typed text; the row's NUL prefix is not."""
+        assert dt.corpus_row_token("multi").startswith("\x00")
 
 
 class TestSorting:
     @pytest.fixture
     def rows(self):
         return [
-            _row("Demo", 0, kind="Demo", source="loaded", counts={"Trials": 36}),
+            _row("Demo", 0, kind="Sample", source="loaded", counts={"Trials": 36}),
             _row("Sample", 1, kind="Hand-drawn"),
             _row("PoTeC", 2, kind="Public", source="published", counts={"Trials": 900}),
             _row(
@@ -152,7 +237,7 @@ class TestSorting:
 
     def test_kind_sorts_by_what_a_row_is(self, rows):
         kinds = [r.kind for r in dt.sort_rows(rows, "Kind")]
-        assert kinds == ["Demo", "Hand-drawn", "Private", "Public", "Public"]
+        assert kinds == ["Sample", "Hand-drawn", "Private", "Public", "Public"]
 
     def test_the_open_dataset_does_not_move_the_list(self, rows):
         from dataclasses import replace
@@ -194,6 +279,14 @@ class TestFiltering:
         picked = dt.filter_rows(rows, kinds=["Public"])
         assert picked and {r.kind for r in picked} == {"Public"}
 
+    def test_a_corpus_row_is_found_by_its_variants(self):
+        corpus = _row(
+            "OneStop", 0, search_names=("Ordinary reading", "Information seeking")
+        )
+        other = _row("PoTeC", 1)
+        for query in ("ordinary", "Information seeking", "onestop"):
+            assert dt.filter_rows([corpus, other], query=query) == [corpus]
+
 
 def test_the_record_keeps_values_and_cells_apart():
     record = dt.row_record(
@@ -205,3 +298,34 @@ def test_the_record_keeps_values_and_cells_apart():
     assert record["_cells"]["Screens"] == dt.NOT_REPORTED
     assert record["Counts"] == "Published"
     assert record["Status"] == dt.AVAILABLE
+
+
+@pytest.mark.parametrize(
+    ("row", "field"),
+    [
+        (_row("Demo", 0, source="loaded", counts={"Participants": 3}), "Fixations"),
+        (_row("PoTeC", 0, source="published", counts={"Participants": 75}), "Screens"),
+    ],
+)
+def test_a_blank_count_cell_says_why_on_hover(row, field):
+    """The table's cell for a count it has no number for carries the reason
+    for that field as its hover title, quoted for the attribute."""
+    import html
+
+    from scanpath_studio.app import _dataset_count_cell_html
+
+    cell = _dataset_count_cell_html(row, field)
+    assert f'title="{html.escape(row.gap_explanation(field), quote=True)}"' in cell
+    assert html.escape(row.gap(field)) in cell
+    assert "title=" not in _dataset_count_cell_html(row, "Participants")
+
+
+def test_only_the_blank_count_s_word_takes_the_pointer():
+    """The row opens on a click through its cells; the reason's word alone
+    takes the pointer for its title, and on a touch screen not even that."""
+    from scanpath_studio.styles import get_app_css
+
+    css = " ".join(get_app_css().split())
+    assert ".sps-ds-why { pointer-events: auto; cursor: help; }" in css
+    assert "@media (hover: none) { .sps-ds-why { pointer-events: none;" in css
+    assert ".sps-ds-gap { opacity: 0.6; font-size: 0.85rem; }" in css

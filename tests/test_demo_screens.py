@@ -15,7 +15,7 @@ from scanpath_studio.update_sample_data import (
     match_screens,
     read_draw_list,
 )
-from tests.conftest import APP_SCRIPT
+from tests.conftest import APP_SCRIPT, editor_key
 
 # l37_273's reading of 2_2_2_Adv: 7 fixations on its question preview, then
 # the paragraph's 92, numbered 8-99 over the whole trial.
@@ -45,7 +45,7 @@ def test_the_demo_opens_on_the_paragraph_and_keeps_a_screen_the_reader_picks():
 
 def test_a_demo_comparison_opens_b_on_its_paragraph():
     at = _open()
-    at.toggle(key="single_compare_toggle").set_value(True).run()
+    at.toggle(key=editor_key(at, "single_compare_toggle")).set_value(True).run()
     assert not at.exception, at.exception
     assert at.session_state["single_compare_screen_id"] == "Paragraph"
 
@@ -63,18 +63,47 @@ def test_a_demo_link_naming_no_screen_opens_the_paragraph_on_the_same_fixations(
 READER_B, TRIAL_B = "l7_183", "l7_183_2_2_2_Adv"
 
 
-def test_a_demo_compare_link_naming_no_screens_opens_both_paragraphs():
+@pytest.mark.parametrize(
+    "windows",
+    [
+        {"fix_range": "3,10", "cmp_b_fix_range": "3,10"},
+        {"v": "2", "fix_index_range": "3,10", "fix_index_range_b": "3,10"},
+    ],
+)
+def test_a_demo_compare_link_naming_no_screens_opens_both_paragraphs(windows):
     at = _open(
         source="demo",
         participant=READER,
         trial_id=TRIAL,
-        fix_range="3,10",
         compare=f"{READER_B}:{TRIAL_B}",
-        cmp_b_fix_range="3,10",
+        **windows,
     )
     assert at.session_state["single_screen_id"] == "Paragraph"
     assert tuple(at.session_state["single_fix_range"]) == (10, 17)
     assert at.session_state["single_compare_screen_id"] == "Paragraph"
+    assert tuple(at.session_state["single_compare_fix_range"]) == (14, 21)
+
+
+def test_an_invalid_legacy_window_keeps_each_existing_window():
+    at = AppTest.from_file(APP_SCRIPT, default_timeout=180)
+    at.query_params.update(
+        ui="full",
+        source="demo",
+        participant=READER,
+        trial_id=TRIAL,
+        fix_range="0,3",
+        compare=f"{READER_B}:{TRIAL_B}",
+        cmp_b_fix_range="1.5,2",
+    )
+    for key, window in (
+        ("single_fix_range", (10, 17)),
+        ("single_compare_fix_range", (14, 21)),
+    ):
+        at.session_state[key] = window
+        at.session_state[f"{key}_user_set"] = True
+    at.run().run()
+    assert not at.exception, at.exception
+    assert tuple(at.session_state["single_fix_range"]) == (10, 17)
     assert tuple(at.session_state["single_compare_fix_range"]) == (14, 21)
 
 
@@ -104,7 +133,7 @@ def test_a_demo_settings_file_naming_no_screens_opens_both_paragraphs():
         f"&compare={READER_B}:{TRIAL_B}&cmp_screen=Paragraph"
     )
     selection = config["selection"]
-    compare = selection["compare"]
+    compare = selection["compared"][0]
     assert compare["screen_id"] == selection["screen_id"] == "Paragraph"
     # The file as a release whose demo held only paragraphs wrote it.
     for saved in (selection, compare):
@@ -227,6 +256,53 @@ def test_the_demo_declares_onestops_font_on_every_screen():
     assert ONESTOP_FONT_PX * 1234 / 2048 == pytest.approx(19.0)
 
 
+def test_the_demos_title_screen_is_labelled_in_bold_as_its_image_is():
+    """OneStop drew the article title in bold and every other screen in
+    regular weight; the labels follow, on every surface that draws them."""
+    from scanpath_studio import api
+
+    data = api.load_sample_data(names="canonical")
+    by_screen = data.words.groupby("screen_id")["stimulus_font_weight"].unique()
+    assert by_screen.map(list).to_dict() == {
+        "Answers": [400],
+        "Feedback": [400],
+        "Paragraph": [400],
+        "Question_Preview": [400],
+        "Questions": [400],
+        "Title": [700],
+    }
+
+    def label_weights(screen):
+        fig = api.plot_scanpath(
+            data.words, data.fixations, "l37_273", "l37_273_2_2_1_Adv", screen=screen
+        )
+        return set(next(t for t in fig.data if t.name == "words").textfont.weight)
+
+    assert label_weights("Title") == {700}
+    assert label_weights("Paragraph") == {400}
+
+
+def test_the_render_command_labels_the_title_in_bold(tmp_path):
+    from scanpath_studio import cli
+
+    out = tmp_path / "title.html"
+    cli.main(
+        [
+            "render",
+            "--sample",
+            "--participant",
+            "l37_273",
+            "--trial",
+            "l37_273_2_2_1_Adv",
+            "--screen",
+            "Title",
+            "-o",
+            str(out),
+        ]
+    )
+    assert '"weight":[700' in out.read_text(encoding="utf-8").replace(" ", "")
+
+
 def test_plot_scanpath_draws_the_declared_font_unless_told_otherwise():
     from scanpath_studio import api
 
@@ -266,8 +342,8 @@ def test_share_code_names_a_font_that_differs_from_the_declared_one():
     from scanpath_studio.constants import ONESTOP_FONT_FAMILY
 
     def names_font(font, declared):
-        state = cs.FigureState(font_family=font, declared_font_family=declared)
-        return "font_family" in dict(cs._call_kwargs(state, explicit=False))
+        state = cs.ViewRequest(font_family=font, declared_font_family=declared)
+        return "font_family" in dict(state.call_arguments(explicit=False))
 
     assert names_font("monospace", ONESTOP_FONT_FAMILY)
     assert not names_font(ONESTOP_FONT_FAMILY, ONESTOP_FONT_FAMILY)
@@ -279,5 +355,5 @@ def test_a_font_named_by_the_caller_is_always_written():
     name a choice, which the recipe must keep on a font-declaring dataset."""
     from scanpath_studio import code_snippet as cs
 
-    state = cs.FigureState(font_family="monospace", font_named=True)
-    assert "font_family" in dict(cs._call_kwargs(state, explicit=False))
+    state = cs.ViewRequest(font_family="monospace", font_named=True)
+    assert "font_family" in dict(state.call_arguments(explicit=False))

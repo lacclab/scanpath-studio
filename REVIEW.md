@@ -27,15 +27,15 @@ cheaper than a reviewer and never forgets.
    **Why:** released share links and settings files are in users' hands.
 2. **Trigger:** the settings file's shape changes (`plot_config.py`, a section
    or key in `url_state._restore_plot_config`).
-   **Check:** `PLOT_CONFIG_SCHEMA` bumped, a migration registered, and the
+   **Check:** `PLOT_CONFIG_SCHEMA_VERSION` bumped, a migration registered, and the
    migration leaves an annotations-only file without plot sections.
    **Why:** BUG-73 (an annotations backup reset the figure); v6→v7, v7→v8.
 3. **Trigger:** code writes a widget key that lives inside a popover, or a
    popover widget gains an `on_change` while its key is also written
    elsewhere.
-   **Check:** the write goes through `controls.write_through`, and the
-   callback cannot act on a closed popover's stale echo
-   (`controls.shadow_widget_key`). `tests/test_popover_writes.py` catches
+   **Check:** the widget edits a plain session value (`widget_model.edit_model`)
+   or derives its display with `controls.shadow_widget_key`. Check that delayed
+   input from its previous widget cannot change the restored value. `tests/test_popover_writes.py` catches
    plain assignments whose key the source names. Writes through a helper
    (`url_state._RestoreContext.put`), loops over keys, and callbacks are
    still this item's.
@@ -83,7 +83,8 @@ cheaper than a reviewer and never forgets.
     (`data.frame_fingerprint`, `data.stamp_source`), never sampled.
     **Why:** BUG-103 / #314 (sampled keys served stale results); #342.
 13. **Trigger:** a step that narrows a pool every rerun: a filter on the
-    app's trial pool (`app._run_app`) or B's (`tabs._narrow_secondary`).
+    app's trial pool (`app._AppRun._filter`, `app._annotation_scoped`) or
+    B's (`tabs._narrow_secondary`).
     **Check:** its result is kept in a `frame_cache` slot (as
     `data.select_trials_cached` and `data.filter_to_keys_cached` keep theirs),
     the slot is emptied once the filter is off, and a
@@ -98,12 +99,14 @@ cheaper than a reviewer and never forgets.
 15. **Trigger:** a new figure option (a parameter on a `make_*` builder or
     `FigureSettings`).
     **Check:** all four surfaces — UI, link / settings file, `render` flag,
-    `api.py` keyword with a `CANONICAL_FIGURE_DEFAULTS` entry — plus a
-    `code_snippet` emitter and a row in `RENDER_PATHS.md`.
+    `api.py` keyword, with a `CANONICAL_FIGURE_DEFAULTS` entry when the
+    app's default differs from the builder's — plus a `code_snippet` emitter,
+    the right `views` on its `figure_fields.FIELDS` entry, and a note in
+    `RENDER_PATHS.md` when a builder treats it specially.
     **Why:** `tests/test_render_every_option.py`; the `surface-parity-reviewer`.
 16. **Trigger:** a spatial figure rendered outside the Scanpath view's plot
     (Corpus Analysis, a dialog).
-    **Check:** through `tabs._render_true_scale_chart`, never `st.plotly_chart`.
+    **Check:** through `tabs.render_true_scale_chart`, never `st.plotly_chart`.
 17. **Trigger:** a new code path that writes a file for the user.
     **Check:** the citation is stamped into it (`file_citation`).
 18. **Trigger:** a use of Kaleido.
@@ -112,9 +115,16 @@ cheaper than a reviewer and never forgets.
 
 ## Compare
 
-19. **Trigger:** code that shows or exports a scanpath B id.
-    **Check:** it goes through `utils.unqualify_for_export` — the namespaced id
-    exists only in the throwaway compare frames.
+19. **Trigger:** code that reads `participant_id` or `dataset` from a frame
+    `readings.qualify_for_compare` returned (`compare_meta["words"]`,
+    `["fixations"]`, `["raw_gaze"]`, the merged `cmp_*` frames), or passes one
+    to a writer or a table.
+    **Check:** B's namespaced id (`"<dataset> · <participant>"`) is a label
+    inside a figure only — legend and panel names, hover values. Anything that
+    names B as an identifier (share link, settings file, snippet, filename,
+    chip, title placeholder) takes the raw id: `compare_meta["raw_participant"]`
+    in the app, the API's `trial_b`. No table or file is written from those
+    frames.
 20. **Trigger:** a scanpath-B counterpart of something A has: a `cmp*` key, a
     `--compare-*` flag, a `CompareTarget` field, a `*_b` keyword.
     **Check:** B's side carries everything A's does for it — saving and
@@ -149,8 +159,8 @@ cheaper than a reviewer and never forgets.
 Rules that used to be items, now enforced by a test; no need to check them by
 hand.
 
-- A widget on a saved key passes `persist_state="session"` and no `value=` /
-  `index=`: `tests/test_widget_value_sync.py`.
+- A saved setting has its own model key independent of the visible control:
+  `tests/test_widget_value_sync.py`.
 - A cached function takes its DataFrames `_`-prefixed and draws nothing:
   `tests/test_cache_conventions.py`.
 - The Scanpath view draws its figures at true scale: `tests/test_true_scale_path.py`.

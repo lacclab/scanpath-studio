@@ -18,6 +18,7 @@ from scanpath_studio.data import (
     trial_identity_key,
     trial_identity_warning,
 )
+from scanpath_studio.data_fields import TableKind
 
 
 def _clean_words(n_trials=2):
@@ -182,8 +183,7 @@ class TestOnTheBundledDemo:
         from scanpath_studio.data import (
             harmonize_frames,
             load_sample_data,
-            normalize_fixations,
-            normalize_words,
+            normalize,
             propose_fix_schema,
             propose_word_schema,
         )
@@ -200,8 +200,8 @@ class TestOnTheBundledDemo:
         if trial_columns is not None:
             word_schema["trial"] = list(trial_columns)
             fix_schema["trial"] = list(trial_columns)
-        words = normalize_words(raw_words, word_schema)
-        fixations = normalize_fixations(raw_fixations, fix_schema)
+        words = normalize(TableKind.WORDS, raw_words, word_schema).frame
+        fixations = normalize(TableKind.FIXATIONS, raw_fixations, fix_schema).frame
         return harmonize_frames(words, fixations)
 
     def test_the_correct_mapping_is_clean(self):
@@ -273,8 +273,7 @@ class TestTheVerdictIsRaisedWhereTheMappingIsChosen:
     def test_adding_a_dataset_asks_for_the_check(self):
         import streamlit as st
 
-        from scanpath_studio import wizard
-        from scanpath_studio.constants import TRIAL_IDENTITY_CHECK_KEY
+        from scanpath_studio import dialogs, wizard
 
         st.session_state.clear()
         st.session_state["_wizard_finalize_payload"] = {
@@ -285,17 +284,17 @@ class TestTheVerdictIsRaisedWhereTheMappingIsChosen:
         st.session_state["wizard_dataset_name"] = "My corpus"
         wizard._finalize_wizard_dataset()
 
-        assert st.session_state[TRIAL_IDENTITY_CHECK_KEY] == "add"
+        assert dialogs.armed() == dialogs.DatasetAdded("My corpus")
         st.session_state.clear()
 
     @pytest.mark.timeout(240)
     def test_main_raises_the_modal_and_no_longer_writes_a_banner(self):
         """Asked for, the verdict is drawn in the modal and nowhere else; on
         the next run, with nothing asked, it is not drawn at all."""
-        from scanpath_studio.constants import TRIAL_IDENTITY_CHECK_KEY
+        from scanpath_studio import dialogs
 
         at = demo_dataset_app(["article_id", "article_batch"])
-        at.session_state[TRIAL_IDENTITY_CHECK_KEY] = "edit"
+        at.session_state[dialogs.OPEN_DIALOG_KEY] = dialogs.MappingSaved("Lab")
         at.run()
         assert not at.exception, at.exception
         assert _verdicts(at) == ["dialog"]
@@ -363,8 +362,7 @@ def demo_dataset_app(trial_columns=None, *, words_trials_shifted: bool = False):
     from scanpath_studio.data import (
         harmonize_frames,
         load_sample_data,
-        normalize_fixations,
-        normalize_words,
+        normalize,
         propose_fix_schema,
         propose_word_schema,
     )
@@ -386,8 +384,8 @@ def demo_dataset_app(trial_columns=None, *, words_trials_shifted: bool = False):
         word_schema["trial"] = list(trial_columns)
         fix_schema["trial"] = list(trial_columns)
     words, fixations = harmonize_frames(
-        normalize_words(raw_words, word_schema),
-        normalize_fixations(raw_fixations, fix_schema),
+        normalize(TableKind.WORDS, raw_words, word_schema).frame,
+        normalize(TableKind.FIXATIONS, raw_fixations, fix_schema).frame,
     )
     if words_trials_shifted:
         words = words.assign(trial_id=words["trial_id"].astype(str) + "_elsewhere")

@@ -20,6 +20,9 @@ bounding box from the per-text ``.ias`` AOI files, giving within-word landing
 positions. (For AOI-sequence datasets *without* character AOIs, the generic
 fallback places fixations at word-box centers instead.)
 
+The sample data, a subset of OneStop the package does not ship, downloads
+through the same helpers (:func:`download_sample_data`).
+
 Typical use::
 
     from scanpath_studio.datasets import load_potec
@@ -38,16 +41,25 @@ import logging
 import re
 import shutil
 import ssl
+import sys
+import tempfile
+import time
+import urllib.error
 import urllib.request
 import zipfile
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 import pandas as pd
 import truststore
 
-from . import progress
+if TYPE_CHECKING:
+    from .api import ScanpathData
+
+
+from . import atomic_write, progress
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -145,7 +157,17 @@ def _content_length(response) -> int | None:
     return int(value) if value and str(value).isdigit() else None
 
 
-def _read_body(response, write: Callable[[bytes], object], *, detail: str) -> None:
+class _WrongSizeError(OSError):
+    """A download that is not the size its caller pinned (`_read_body`)."""
+
+
+def _read_body(
+    response,
+    write: Callable[[bytes], object],
+    *,
+    detail: str,
+    size: int | None = None,
+) -> None:
     """Hand ``response``'s body to ``write`` as it arrives, with progress.
 
     Only a body that arrives whole returns. `read1` returns ``b""`` on
@@ -155,14 +177,25 @@ def _read_body(response, write: Callable[[bytes], object], *, detail: str) -> No
     which `http.client` raises as an `IncompleteRead` (an `HTTPException`, not
     an `OSError`). Both ⬇ Download buttons report an `OSError`, and a caller
     must never commit what was read.
+
+    ``size`` is the body's exact size in bytes, for a pinned file: a body
+    announced or arriving at any other size is a `_WrongSizeError`, raised
+    before the first byte past ``size`` is written, so a server sending more
+    can never fill the disk.
     """
     total = _content_length(response)
+    if size is not None and total is not None and total != size:
+        raise _WrongSizeError(f"{total:,} bytes, expected {size:,}")
     done = 0
     try:
         while chunk := response.read1(_DOWNLOAD_CHUNK):
-            write(chunk)
             done += len(chunk)
-            progress.report(done, total, unit="bytes", detail=detail)
+            if size is not None and done > size:
+                raise _WrongSizeError(f"more than {size:,} bytes")
+            write(chunk)
+            progress.report(
+                done, total if size is None else size, unit="bytes", detail=detail
+            )
     except http.client.HTTPException as exc:
         raise ConnectionError(
             f"the download stopped after {done:,} bytes; try again"
@@ -171,6 +204,8 @@ def _read_body(response, write: Callable[[bytes], object], *, detail: str) -> No
         raise ConnectionError(
             f"the download stopped at {done:,} of {total:,} bytes; try again"
         )
+    if size is not None and done != size:
+        raise _WrongSizeError(f"{done:,} bytes, expected {size:,}")
 
 
 def _open_url(url: str):
@@ -197,26 +232,174 @@ def _fetch_bytes(url: str, *, detail: str) -> bytes:
         return buffer.getvalue()
 
 
-def _fetch_to_file(url: str, dest: Path, *, detail: str) -> None:
-    """Stream ``url`` into ``dest`` through a ``.part`` file.
+def _fetch_to_file(
+    url: str, dest: Path, *, detail: str, size: int | None = None
+) -> None:
+    """Stream ``url`` into ``dest`` through a temporary file of this fetch's
+    own (`atomic_write.replace_file`).
 
-    The ``.part`` → final rename keeps an interrupted fetch from passing for a
-    complete file, and it happens only once the whole body has arrived
-    (`_read_body`); a cancel (or any failure) deletes the partial file — and a
-    cleanup that fails in turn never masks the error that caused it.
+    The rename keeps an interrupted fetch from passing for a complete file,
+    and it happens only once the whole body has arrived (`_read_body`, which
+    also holds it to ``size`` when given); a cancel (or any failure) deletes
+    the partial file. Two processes fetching the same file never write into
+    one temporary; the ones a killed fetch left are swept first.
     """
-    tmp = dest.with_name(dest.name + ".part")
+    atomic_write.remove_stale_temporaries(dest, _STALE_DOWNLOAD_S)
+
+    def fetch(temporary: Path) -> None:
+        with _open_url(url) as response, temporary.open("wb") as out:
+            _read_body(response, out.write, detail=detail, size=size)
+
+    atomic_write.replace_file(dest, fetch)
+
+
+_ISSUES_URL = "https://github.com/lacclab/scanpath-studio/issues"
+
+
+def download_sample_data() -> Path:
+    """Download the sample data unless it is already here; the folder holding it.
+
+    The sample data, the subset of OneStop Eye Movements that
+    [`load_sample_data`][scanpath_studio.api.load_sample_data] and
+    [`load_sample_raw_gaze`][scanpath_studio.api.load_sample_raw_gaze] read,
+    is not shipped in the package. Both download it on first use; call this to
+    fetch it ahead of time, before working offline, say. It downloads one
+    archive (about 7 MB) from Scanpath Studio's GitHub releases, checks it
+    against the size and SHA-256 this version pins, and unpacks it into a
+    folder of its own under the download folder the public datasets use:
+    ``SCANPATH_STUDIO_DOWNLOAD_DIR`` when set, else ``data`` under the per-user
+    data folder (``SCANPATH_STUDIO_DATA_HOME``, else ``~/.local/share/scanpath-studio``,
+    or ``%LOCALAPPDATA%\\scanpath-studio`` on Windows). Nothing is downloaded
+    when the files are already there, or when the package holds them, as a
+    source checkout does.
+
+    Returns:
+        The folder holding the sample data.
+
+    Raises:
+        OSError: The download failed (no internet connection, say), or it is
+            not the pinned archive.
+    """
+    from . import sample_store
+
+    found = sample_store.sample_folder()
+    if found is not None:
+        return found
+    folder = sample_store.download_folder()
+    folder.parent.mkdir(parents=True, exist_ok=True)
+    url = sample_store.ARCHIVE_URL
+    prefix = f".{folder.name}-"
+    _remove_stale_downloads(folder.parent, prefix)
+    # Everything is fetched and unpacked in a folder of this download's own,
+    # so two processes downloading at once never write the same file, and the
+    # files appear under their name only once complete.
+    work = Path(tempfile.mkdtemp(prefix=prefix, dir=folder.parent))
     try:
-        with (
-            _open_url(url) as response,
-            tmp.open("wb") as out,
-        ):
-            _read_body(response, out.write, detail=detail)
-        tmp.replace(dest)
-    except BaseException:
-        with contextlib.suppress(OSError):
-            tmp.unlink(missing_ok=True)
-        raise
+        archive = work / sample_store.ARCHIVE_NAME
+        size = sample_store.ARCHIVE_SIZE / 1e6
+        print(
+            f"Downloading the sample data ({size:.1f} MB) from {url} …", file=sys.stderr
+        )
+        try:
+            _fetch_to_file(
+                url, archive, detail="Sample data", size=sample_store.ARCHIVE_SIZE
+            )
+        except _WrongSizeError as exc:
+            raise _not_the_sample_archive(url, str(exc)) from exc
+        except urllib.error.HTTPError as exc:
+            # The server answered, so the connection is not what failed.
+            raise OSError(
+                f"Couldn't download the sample data from {url} ({exc}). Try "
+                f"again later, or report it at {_ISSUES_URL} if it keeps failing."
+            ) from exc
+        except OSError as exc:
+            reason = getattr(exc, "reason", None) or exc
+            raise OSError(
+                f"Couldn't download the sample data from {url} ({reason}). It is "
+                "downloaded once, the first time it is used: check the internet "
+                "connection and try again."
+            ) from exc
+        digest = sample_store.file_sha256(archive)
+        if digest != sample_store.ARCHIVE_SHA256:
+            raise _not_the_sample_archive(
+                url, f"SHA-256 {digest}, expected {sample_store.ARCHIVE_SHA256}"
+            )
+        staging = work / "files"
+        with zipfile.ZipFile(archive) as unpack:
+            members = unpack.infolist()
+            for index, member in enumerate(members, start=1):
+                unpack.extract(member, staging)
+                progress.report(
+                    index,
+                    len(members),
+                    unit="files",
+                    detail="Unpacking the sample data",
+                )
+        _move_into_place(staging, folder)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    print(f"Saved the sample data to {folder}", file=sys.stderr)
+    return folder
+
+
+def _not_the_sample_archive(url: str, difference: str) -> OSError:
+    return OSError(
+        f"The sample data from {url} is not the archive this version of "
+        f"Scanpath Studio expects ({difference}), so it was not used. Try again "
+        "later."
+    )
+
+
+#: Seconds after which a sample-data download's own folder that nothing has
+#: written to belongs to a download that was killed. A live one writes at least
+#: every `_DOWNLOAD_TIMEOUT_S`, or gives up and removes its folder.
+_STALE_DOWNLOAD_S = 10 * _DOWNLOAD_TIMEOUT_S
+
+
+def _remove_stale_downloads(parent: Path, prefix: str) -> None:
+    """Remove the folders under ``parent`` named ``prefix…`` that killed
+    downloads left: a download removes its own when it ends, but a process
+    killed outright cannot. One another process is still writing to is
+    kept."""
+    cutoff = time.time() - _STALE_DOWNLOAD_S
+    for work in parent.glob(f"{prefix}*"):
+        try:
+            if not work.is_dir() or work.is_symlink():
+                continue
+            newest = max(
+                [work.lstat().st_mtime, *(p.lstat().st_mtime for p in work.rglob("*"))]
+            )
+        except OSError:
+            continue  # removed meanwhile by the download that owns it
+        if newest < cutoff:
+            shutil.rmtree(work, ignore_errors=True)
+
+
+def _move_into_place(staging: Path, folder: Path) -> None:
+    """Rename a complete download to ``folder``, or keep the copy another
+    process put there first.
+
+    The rename comes first, and fails on a folder that is there and not empty,
+    so a complete copy another process has just renamed into place is never
+    removed. Only a folder that is there and does not hold the sample (a copy
+    cut short by hand, say) is replaced: moved aside into the download's own
+    folder, which the download removes, then the rename tried again.
+    """
+    from .sample_store import holds_sample
+
+    try:
+        staging.replace(folder)
+        return
+    except OSError:
+        if holds_sample(folder):
+            return
+    with contextlib.suppress(FileNotFoundError):
+        folder.replace(staging.with_name(f"{staging.name}-replaced"))
+    try:
+        staging.replace(folder)
+    except OSError:
+        if not holds_sample(folder):
+            raise
 
 
 def download_potec(root, *, fixation_source: str = "scanpaths") -> Path:
@@ -393,7 +576,7 @@ def _read_potec_ias(root: Path, text_id: str) -> pd.DataFrame:
 def _potec_fixations(
     root: Path,
     texts: Iterable[str],
-    readers: Iterable | None = None,
+    readers: Iterable[Any] | None = None,
 ) -> pd.DataFrame:
     """Concatenated per-trial fixation files with reconstructed coordinates.
 
@@ -483,11 +666,17 @@ POTEC_FIX_SCHEMA = dict(
 # plot_scanpath for true-to-scale rendering.
 POTEC_MONITOR = (1680, 1050)
 
+#: OneStop's presentation monitor, which the sample data (a OneStop subset)
+#: shares: Berzak et al. 2025, Sci Data 12:1995, Methods → Apparatus, a Dell
+#: U2715H at 2560 px × 1440 px over a 597 mm × 336 mm display area. Every
+#: lookup of a OneStop-derived source's screen reads it from here.
+ONESTOP_MONITOR = (2560, 1440)
+
 
 def potec_raw_frames(
     root,
     *,
-    readers: Iterable | None = None,
+    readers: Iterable[Any] | None = None,
     texts: Iterable[str] | None = None,
     download: bool = False,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -514,11 +703,11 @@ def potec_raw_frames(
 def load_potec(
     root: str | Path,
     *,
-    readers: Iterable | None = None,
+    readers: Iterable[Any] | None = None,
     texts: Iterable[str] | None = None,
     download: bool = False,
     names: str = "source",
-) -> tuple[pd.DataFrame, pd.DataFrame]:
+) -> ScanpathData:
     """Load PoTeC as normalized ``(words, fixations)`` frames, ready to plot.
 
     A participant is a PoTeC reader id, as a string. A trial is one reader's reading of
@@ -540,7 +729,9 @@ def load_potec(
             internal ones (see `api.load_scanpath_data`).
 
     Returns:
-        The normalized ``(words, fixations)`` frames.
+        A :class:`~scanpath_studio.api.ScanpathData`: the normalized
+        ``(words, fixations)`` frames, with ``.column_names`` mapping the
+        dataset's own column names.
 
     Examples:
         ```python
@@ -554,6 +745,12 @@ def load_potec(
         root, readers=readers, texts=texts, download=download
     )
 
+    return _normalize_potec(words_raw, fixations_raw, names=names)
+
+
+def _normalize_potec(
+    words_raw: pd.DataFrame, fixations_raw: pd.DataFrame, *, names: str
+) -> ScanpathData:
     from . import api
 
     return api.load_scanpath_data(
@@ -786,7 +983,7 @@ def _onestop_part_paths(
 _ONESTOP_REPORT_NAMES = {"ia": "interest-area", "fixations": "fixation"}
 
 
-def _normalize_onestop_parts(parts: Iterable[str] | None) -> list:
+def _normalize_onestop_parts(parts: Iterable[str] | None) -> list[str]:
     """Validate + order a requested parts selection (defaults to Paragraph)."""
     if not parts:
         return list(ONESTOP_DEFAULT_PARTS)
@@ -836,6 +1033,19 @@ def onestop_files(
         for kind in ("ia", "fixations")
         if (path := _onestop_report_path(root, kind, regime, part)).is_file()
     ]
+
+
+def onestop_download_bytes(regimes: Iterable[str]) -> int:
+    """What :func:`download_onestop` fetches for every part of ``regimes``, in
+    bytes, by the pinned sizes. A report two regimes share counts once."""
+    resources = {
+        resource
+        for regime in regimes
+        for part in onestop_regime_parts(regime)
+        for kind in ("ia", "fixations")
+        if (resource := _onestop_osf_resource(kind, part, regime)) is not None
+    }
+    return sum(_ONESTOP_OSF_SIZES[resource] for resource in resources)
 
 
 def remove_downloaded_files(root, files: Iterable[Path]) -> int:
@@ -1050,7 +1260,7 @@ def _onestop_parts_as_screens(
     Every part of a reading shares its ``unique_trial_id`` — the title, the
     passage and the question screens are one trial, shown one after another —
     so the trial is left whole and the part is its screen: the ``part`` column
-    is auto-detected as ``screen_id`` (`data.SCREEN_ID_CANDIDATES`), and
+    is auto-detected as ``screen_id`` (`data_fields.SCREEN_ID_CANDIDATES`), and
     ``screen_index`` numbers the screens a trial *has* 1..N in `_ONESTOP_PARTS`
     order. Per trial, because the Screen picker reads it as "n of N": not every
     reading has every part (only an article's first paragraph has a title
@@ -1137,9 +1347,10 @@ def onestop_raw_frames(
     if len(part_list) > 1:
         words, fixations = _onestop_drop_unmatched_screens(words, fixations)
     from .constants import ONESTOP_FONT_FAMILY, ONESTOP_FONT_PX
-    from .data import with_stimulus_font
+    from .data import with_onestop_title_weight, with_stimulus_font
 
     words = with_stimulus_font(words, ONESTOP_FONT_PX, ONESTOP_FONT_FAMILY)
+    words = with_onestop_title_weight(words)
     return _onestop_parts_as_screens(words, fixations)
 
 
@@ -1149,8 +1360,8 @@ def _onestop_drop_unmatched_screens(
     """Keep only the screens both reports have, loudly.
 
     Several parts make each part a screen, and ``multipart.validate_matching_parts``
-    rejects a screen present in one report and absent from the other — which
-    the OSF release has: its *Answers* fixation report holds 31 fixations of
+    rejects fixations on a screen the interest-area report has no boxes for —
+    which the OSF release has: its *Answers* fixation report holds 31 fixations of
     ``l55_519``'s first reading of ``2_9_2_Ele`` that its interest-area report
     has no row for. One such gap would otherwise abort the whole load, as
     ``_multipleye_drop_screens_without_boxes`` already guards against for
@@ -1196,11 +1407,11 @@ def load_onestop(
     variant: str = "public",
     download: bool = False,
     names: str = "source",
-) -> tuple[pd.DataFrame, pd.DataFrame]:
+) -> ScanpathData:
     """Load OneStop as normalized ``(words, fixations)`` frames, ready to plot.
 
-    OneStop's presentation monitor was 2560×1440 px (Dell U2715H; Berzak et al. 2025,
-    Methods → Apparatus). Pass that as ``canvas_size`` to
+    OneStop's presentation monitor was 2560×1440 px (``ONESTOP_MONITOR`` in this
+    module, where the source is cited). Pass that as ``canvas_size`` to
     [`plot_scanpath`][scanpath_studio.api.plot_scanpath] for true-to-scale rendering.
     The reports already match the bundled demo's schema, so they load through the same
     auto-detection as any other data.
@@ -1221,7 +1432,9 @@ def load_onestop(
             internal ones (see `api.load_scanpath_data`).
 
     Returns:
-        The normalized ``(words, fixations)`` frames.
+        A :class:`~scanpath_studio.api.ScanpathData`: the normalized
+        ``(words, fixations)`` frames, with ``.column_names`` mapping the
+        dataset's own column names.
 
     Examples:
         ```python
@@ -1362,7 +1575,7 @@ def _config_assignment(text: str, name: str) -> str | None:
     return match.group(1) if match else None
 
 
-def _config_pair(value, cast=float) -> tuple | None:
+def _config_pair(value, cast=float) -> tuple[Any, ...] | None:
     numbers = _config_numbers(value)
     return (cast(numbers[0]), cast(numbers[1])) if len(numbers) >= 2 else None
 
@@ -1382,7 +1595,7 @@ def multipleye_screen_from_texts(
     Either may be ``None``. A lab configuration that is not valid JSON counts as
     absent."""
     py = config_text or ""
-    lab: dict = {}
+    lab: dict[str, Any] = {}
     if lab_configuration_text:
         try:
             parsed = json.loads(lab_configuration_text)
@@ -1485,7 +1698,7 @@ def _multipleye_place_on_screen(
         for col, shift in (("location_x", dx), ("location_y", dy)):
             if col in fixations.columns:
                 fixations[col] = pd.to_numeric(fixations[col], errors="coerce") + shift
-        if origin is not None:
+        if origin is not None and screen.monitor_px is not None:
             fixations["canvas_width"] = screen.monitor_px[0]
             fixations["canvas_height"] = screen.monitor_px[1]
     out = []
@@ -1557,7 +1770,7 @@ _MULTIPLEYE_TRIAL_RE = re.compile(
 )
 
 
-def _multipleye_parse_filename(stem: str) -> dict | None:
+def _multipleye_parse_filename(stem: str) -> dict[str, Any] | None:
     """Parse a per-trial file stem into its identity parts, or ``None``."""
     match = _MULTIPLEYE_TRIAL_RE.match(stem)
     return match.groupdict() if match else None
@@ -1606,7 +1819,7 @@ def _multipleye_font_css(font_file: str) -> str:
     return f"'{human}', {tail}" if human else tail
 
 
-def _multipleye_char_boxes(chars: pd.DataFrame, group: list) -> pd.DataFrame:
+def _multipleye_char_boxes(chars: pd.DataFrame, group: list[Any]) -> pd.DataFrame:
     """Aggregate character AOI rows to one bounding box per ``group``.
 
     Emits *edge* columns (``left/right/top/bottom``) in the stimulus image's
@@ -1692,7 +1905,7 @@ def _multipleye_versions_path(root: Path) -> Path | None:
     )
 
 
-def _multipleye_layout_versions(frame: pd.DataFrame | None) -> dict:
+def _multipleye_layout_versions(frame: pd.DataFrame | None) -> dict[int, int]:
     """``{bare pid -> question-image layout version}`` from a versions table.
 
     ``stimulus_order_versions_*.csv`` has one row per ``version_number`` with an
@@ -1708,7 +1921,7 @@ def _multipleye_layout_versions(frame: pd.DataFrame | None) -> dict:
     return {int(p): int(v) for p, v in zip(pid[keep], version[keep])}
 
 
-def _multipleye_read_layout_versions(root: Path) -> dict:
+def _multipleye_read_layout_versions(root: Path) -> dict[int, int]:
     """Read the versions table under ``root`` (empty map when absent/unreadable)."""
     path = _multipleye_versions_path(root)
     if path is None:
@@ -1805,7 +2018,7 @@ def _multipleye_question_boxes_from_frame(
 
 
 def _stamp_multipleye_fixations(
-    df: pd.DataFrame, info: dict, *, kinds: tuple[str, ...] = ("reading",)
+    df: pd.DataFrame, info: dict[str, Any], *, kinds: tuple[str, ...] = ("reading",)
 ) -> pd.DataFrame:
     """Filter to the wanted screen kinds and stamp identity parsed from a filename.
 
@@ -1877,7 +2090,7 @@ def _multipleye_fixations(
         else ("reading",)
     )
 
-    def _wanted(path: Path) -> dict | None:
+    def _wanted(path: Path) -> dict[str, Any] | None:
         info = _multipleye_parse_filename(path.stem)
         if info is None:
             return None
@@ -1999,7 +2212,7 @@ MULTIPLEYE_FIX_SCHEMA = dict(
 )
 
 
-def multipleye_fix_schema(fixations: pd.DataFrame) -> dict:
+def multipleye_fix_schema(fixations: pd.DataFrame) -> dict[str, Any]:
     """The fixation schema matching a raw MultiplEYE fixation frame.
 
     The word index comes only with the ``scanpaths`` export, and the screen only
@@ -2020,14 +2233,14 @@ def multipleye_fix_schema(fixations: pd.DataFrame) -> dict:
 
 # When per-reader reading measures or question screens are present, the word
 # boxes carry a real ``participant_id`` (per reader) and the per-reader IA_*
-# measures, so they take the participant branch in ``normalize_words`` (no
+# measures, so they take the participant branch in ``data.normalize`` (no
 # stimulus-level broadcast).
 MULTIPLEYE_WORD_SCHEMA_PER_READER = dict(
     MULTIPLEYE_WORD_SCHEMA, participant="participant_id"
 )
 
 
-def multipleye_word_schema(words: pd.DataFrame) -> dict:
+def multipleye_word_schema(words: pd.DataFrame) -> dict[str, Any]:
     """The word schema matching a raw MultiplEYE word frame's shape.
 
     Per-reader boxes (reading measures and/or question screens attached) carry a
@@ -2068,7 +2281,8 @@ MULTIPLEYE_RM_MAP = {
 # Reading-measures file name: the stimulus part has NO trailing ``_<id>``.
 _MULTIPLEYE_RM_RE = re.compile(
     r"^(?P<session>\d+_[A-Za-z]{2}_[A-Za-z]{2}_\d+_ET\d+)_"
-    r"(?:PRACTICE_)?trial_\d+_(?P<stim_name>.+)_reading_measures$"
+    r"(?:(?P<practice>PRACTICE)_)?trial_(?P<trial_num>\d+)_"
+    r"(?P<stim_name>.+)_reading_measures$"
 )
 
 
@@ -2104,7 +2318,7 @@ def _multipleye_question_image_dir(root: Path) -> tuple[Path, str] | None:
     return None
 
 
-def _multipleye_questions_from_frame(qs: pd.DataFrame) -> dict:
+def _multipleye_questions_from_frame(qs: pd.DataFrame) -> dict[str, Any]:
     """``{stimulus -> JSON list of comprehension questions}`` from a questions
     frame (workbook sheet 0), joined by ``stimulus_name + "_" + stimulus_id``."""
     if (
@@ -2114,12 +2328,12 @@ def _multipleye_questions_from_frame(qs: pd.DataFrame) -> dict:
     ):
         return {}
     sort_cols = [c for c in ("condition_no", "question_no") if c in qs.columns]
-    out: dict = {}
+    out: dict[str, Any] = {}
     for (name, sid), group in qs.groupby(["stimulus_name", "stimulus_id"]):
         if sort_cols:
             group = group.sort_values(sort_cols)
         items = []
-        for _, r in group.iterrows():
+        for r in group.to_dict("records"):
             distractors = [
                 str(r[c]).strip()
                 for c in ("distractor_a", "distractor_b", "distractor_c")
@@ -2144,18 +2358,25 @@ def _multipleye_questions_from_frame(qs: pd.DataFrame) -> dict:
     return out
 
 
-def _multipleye_questions_by_stimulus(xlsx_path: Path) -> dict:
+def _multipleye_questions_by_stimulus(xlsx_path: Path) -> dict[str, Any]:
     """Read the comprehension workbook and return ``{stimulus -> questions JSON}``.
 
-    Comprehension questions are optional enrichment (a per-stimulus JSON column);
-    reading the ``.xlsx`` needs the workbook engine (``python-calamine``). If it
-    isn't installed, skip the enrichment (empty map) rather than failing the whole
-    load — the scanpaths/word-boxes don't depend on it."""
+    Comprehension questions are optional enrichment, a per-stimulus JSON
+    column; the scanpaths and word boxes don't depend on them, so a workbook
+    that cannot be read is skipped with a warning and yields an empty map."""
+    from python_calamine import CalamineError
+
     from .data import EXCEL_ENGINE
 
     try:
         frame = pd.read_excel(xlsx_path, sheet_name=0, engine=EXCEL_ENGINE)
-    except ImportError:
+    except (CalamineError, OSError, ValueError) as exc:
+        _LOGGER.warning(
+            "MultiplEYE: could not read the comprehension questions in %s (%s); "
+            "loading without them.",
+            xlsx_path,
+            exc,
+        )
         return {}
     return _multipleye_questions_from_frame(frame)
 
@@ -2183,13 +2404,28 @@ def _normalize_multipleye_participant_meta(
 
 
 def _multipleye_participant_meta(root: Path) -> pd.DataFrame | None:
-    """Reader metadata from ``participant_data.csv`` (namespaced ``pp_*``), or None."""
+    """Reader metadata from ``participant_data.csv`` (namespaced ``pp_*``), or None.
+
+    The metadata is optional enrichment, so a file that cannot be parsed (empty,
+    truncated, not text) is skipped with a warning rather than failing the load."""
     path = root / "participant_data.csv"
-    return (
-        _normalize_multipleye_participant_meta(pd.read_csv(path))
-        if path.is_file()
-        else None
-    )
+    if not path.is_file():
+        return None
+    try:
+        frame = pd.read_csv(path)
+    except (
+        OSError,
+        UnicodeDecodeError,
+        pd.errors.ParserError,
+        pd.errors.EmptyDataError,
+    ) as exc:
+        _LOGGER.warning(
+            "MultiplEYE: could not read %s (%s); loading without reader metadata.",
+            path,
+            exc,
+        )
+        return None
+    return _normalize_multipleye_participant_meta(frame)
 
 
 def _merge_multipleye_participant_meta(
@@ -2213,16 +2449,112 @@ def _merge_multipleye_participant_meta(
 def _multipleye_read_reading_measures(
     root: Path,
     sessions: Iterable[str] | None,
-    stim_namemap: dict,
+    stim_namemap: dict[str, Any],
 ) -> pd.DataFrame:
     """Per-(reader, page, word) reading measures, columns renamed to IA_*.
 
     ``stim_namemap`` resolves the id-stripped file-name stimulus (``Lit_Alchemist``)
-    to the full stimulus (``Lit_Alchemist_4``). Empty frame if none found."""
-    base = root / "reading_measures"
-    session_filter = None if sessions is None else {str(s) for s in sessions}
-    keep_src = list(MULTIPLEYE_RM_MAP)
+    to the full stimulus (``Lit_Alchemist_4``). One row per ``(participant_id,
+    stimulus, page, word_idx)``, the key the word boxes merge on, so the merge
+    never multiplies a box. Empty frame if none found.
+
+    A reader can have several files for one stimulus (a practice run of a
+    stimulus also read for real, a restarted trial), while the fixations of all
+    of them form the one reading ``<session>_<stimulus>``. Merging every file
+    would repeat each of that reader's word boxes once per file, so one is kept,
+    as `_rm_rank` orders them; the others are named in a warning. Files of
+    stimuli outside this load are left out."""
     frames = []
+    for (session, stimulus), files in _multipleye_rm_files(
+        root / "reading_measures", sessions, stim_namemap
+    ).items():
+        read = [
+            (_rm_rank(df, practice=practice, trial=trial, name=path.name), path, df)
+            for practice, trial, path in files
+            if (df := _multipleye_rm_frame(path)) is not None
+        ]
+        if not read:
+            _LOGGER.warning(
+                "MultiplEYE: no reading measures in %s for reader %s, stimulus %s.",
+                ", ".join(sorted(path.name for _p, _t, path in files)),
+                session,
+                stimulus,
+            )
+            continue
+        _rank, kept, df = min(read, key=lambda candidate: candidate[0])
+        used = kept.name
+        if len(files) > 1:
+            skipped = sorted(path.name for _p, _t, path in files if path.name != used)
+            _LOGGER.warning(
+                "MultiplEYE: reader %s has %d reading-measures files for %s; "
+                "using %s and skipping %s.",
+                session,
+                len(files),
+                stimulus,
+                used,
+                ", ".join(skipped),
+            )
+        frames.append(df.assign(participant_id=session, stimulus=stimulus))
+    if not frames:
+        return pd.DataFrame()
+    rm = pd.concat(frames, ignore_index=True, sort=False)
+    return rm.drop_duplicates(["participant_id", "stimulus", "page", "word_idx"])
+
+
+#: The measures that are positive exactly where a word was fixated.
+_FIXATION_MEASURES = (
+    "IA_FIXATION_COUNT",
+    "IA_DWELL_TIME",
+    "IA_FIRST_FIXATION_DURATION",
+)
+
+
+def _rm_rank(
+    rm: pd.DataFrame, *, practice: bool, trial: int, name: str
+) -> tuple[bool, bool, int, int, int, str]:
+    """Sorts first the reading-measures file to keep of a reader's several for
+    one stimulus: one that records a fixated word, then not a practice run, then
+    the most fixated words (an export lists every word, read or not, so an
+    aborted attempt has as many rows as the full run), then the most rows, then
+    the lowest trial number."""
+    cols = [c for c in _FIXATION_MEASURES if c in rm.columns]
+    fixated = int((rm[cols].fillna(0) > 0).any(axis=1).sum()) if cols else 0
+    return (fixated == 0, practice, -fixated, -len(rm), trial, name)
+
+
+def _multipleye_rm_frame(path: Path) -> pd.DataFrame | None:
+    """One reading-measures file's rows with their columns renamed to IA_*, or
+    ``None`` when it holds none: empty, unreadable, or without ``page`` and
+    ``word_idx``."""
+    try:
+        df = pd.read_csv(path)
+    except pd.errors.EmptyDataError:
+        return None
+    except (pd.errors.ParserError, UnicodeDecodeError, OSError) as exc:
+        _LOGGER.warning("MultiplEYE: could not read %s (%s).", path.name, exc)
+        return None
+    if df.empty or "page" not in df.columns or "word_idx" not in df.columns:
+        return None
+    measures = [c for c in MULTIPLEYE_RM_MAP if c in df.columns]
+    df = df[["page", "word_idx", *measures]].rename(columns=MULTIPLEYE_RM_MAP)
+    # A measure is a number: a missing-value marker such as EyeLink's "." reads
+    # as missing rather than failing the comparisons below.
+    renamed = [MULTIPLEYE_RM_MAP[c] for c in measures]
+    df[renamed] = df[renamed].apply(pd.to_numeric, errors="coerce")
+    if "IA_REGRESSION_IN_COUNT" in df.columns:
+        df["IA_REGRESSION_IN"] = (df["IA_REGRESSION_IN_COUNT"] > 0).astype(int)
+    if "IA_REGRESSION_OUT_COUNT" in df.columns:
+        df["IA_REGRESSION_OUT"] = (df["IA_REGRESSION_OUT_COUNT"] > 0).astype(int)
+    return df
+
+
+def _multipleye_rm_files(
+    base: Path, sessions: Iterable[str] | None, stim_namemap: dict[str, Any]
+) -> dict[tuple[str, str], list[tuple[bool, int, Path]]]:
+    """``{(session, stimulus): [(practice, trial number, path), …]}``: every
+    reading-measures file of each reader and stimulus in this load."""
+    session_filter = None if sessions is None else {str(s) for s in sessions}
+    candidates: dict[tuple[str, str], list[tuple[bool, int, Path]]] = {}
     for session_dir in sorted(p for p in base.iterdir() if p.is_dir()):
         if session_filter is not None and session_dir.name not in session_filter:
             continue
@@ -2233,23 +2565,10 @@ def _multipleye_read_reading_measures(
             stimulus = stim_namemap.get(m.group("stim_name"))
             if stimulus is None:  # a stimulus not in this load (stimuli filter)
                 continue
-            df = pd.read_csv(path)
-            if "page" not in df.columns or "word_idx" not in df.columns:
-                continue
-            cols = ["page", "word_idx"] + [c for c in keep_src if c in df.columns]
-            df = df[cols].rename(columns=MULTIPLEYE_RM_MAP)
-            if "IA_REGRESSION_IN_COUNT" in df.columns:
-                df["IA_REGRESSION_IN"] = (df["IA_REGRESSION_IN_COUNT"] > 0).astype(int)
-            if "IA_REGRESSION_OUT_COUNT" in df.columns:
-                df["IA_REGRESSION_OUT"] = (df["IA_REGRESSION_OUT_COUNT"] > 0).astype(
-                    int
-                )
-            df["participant_id"] = m.group("session")
-            df["stimulus"] = stimulus
-            frames.append(df)
-    return (
-        pd.concat(frames, ignore_index=True, sort=False) if frames else pd.DataFrame()
-    )
+            candidates.setdefault((m.group("session"), stimulus), []).append(
+                (m.group("practice") is not None, int(m.group("trial_num")), path)
+            )
+    return candidates
 
 
 def _multipleye_words_per_reader(
@@ -2262,11 +2581,11 @@ def _multipleye_words_per_reader(
 
     The stimulus-level boxes are replicated onto the ``(reader, stimulus, page)``
     triples present in that reader's fixations — an **inner** join, so a page the
-    reader skipped never becomes an orphan screen for
-    ``multipart.validate_matching_parts`` to reject. That reader's pre-aggregated
-    reading measures merge on ``(participant, stimulus, page, word_idx)``
-    (``word_idx`` restarts per page, so page MUST be in the key). Question-screen
-    boxes are already per reader and are appended as they are."""
+    reader skipped never becomes a screen with boxes and no fixations. That
+    reader's pre-aggregated reading measures merge on
+    ``(participant, stimulus, page, word_idx)`` (``word_idx`` restarts per page,
+    so page MUST be in the key). Question-screen boxes are already per reader
+    and are appended as they are."""
     if stim_boxes.empty:
         words = stim_boxes
     else:
@@ -2282,7 +2601,7 @@ def _multipleye_words_per_reader(
 
 
 def _multipleye_question_word_boxes(
-    aoi_source, fixations: pd.DataFrame, versions: dict
+    aoi_source, fixations: pd.DataFrame, versions: dict[int, int]
 ) -> pd.DataFrame:
     """Per-(reader, stimulus) question-screen word boxes.
 
@@ -2309,8 +2628,8 @@ def _multipleye_question_word_boxes(
     # DISTINCT layout version to every participant, so a per-(stimulus, version)
     # box cache almost never hits — but the file it parses is per stimulus and is
     # the expensive part (~15 MB each), so that read is memoized separately.
-    files: dict = {}
-    cache: dict = {}
+    files: dict[str, Any] = {}
+    cache: dict[tuple[str, Any], pd.DataFrame] = {}
     frames = []
     for (reader, stimulus), group in wanted.groupby(
         ["participant_id", "stimulus"], sort=False
@@ -2362,8 +2681,8 @@ def _multipleye_drop_screens_without_boxes(
 ) -> pd.DataFrame:
     """Drop fixations on screens that have no word boxes, loudly.
 
-    ``multipart.validate_matching_parts`` rejects a screen present in one report
-    and absent from the other, so a screen we could not build boxes for (a
+    ``multipart.validate_matching_parts`` rejects fixations on a screen with no
+    word boxes, so a screen we could not build boxes for (a
     question screen whose layout version is unknown, a stimulus whose AOI file
     was not uploaded) must be dropped here rather than crashing the whole load
     inside ``data.harmonize_frames``."""
@@ -2418,7 +2737,9 @@ def _multipleye_apply_screen_order(
     return words, fixations
 
 
-def _multipleye_stamp_questions(df: pd.DataFrame, questions: dict) -> pd.DataFrame:
+def _multipleye_stamp_questions(
+    df: pd.DataFrame, questions: dict[str, Any]
+) -> pd.DataFrame:
     """Stamp the per-stimulus comprehension-questions JSON onto a frame."""
     if df.empty or not questions or "stimulus" not in df.columns:
         return df
@@ -2450,7 +2771,7 @@ def _multipleye_stamp_image_path(
 
 
 def _multipleye_stamp_question_image_path(
-    df: pd.DataFrame, image_dir: Path, lang: str, versions: dict
+    df: pd.DataFrame, image_dir: Path, lang: str, versions: dict[int, int]
 ) -> pd.DataFrame:
     """Fill ``image_path`` for question screens from the reader's layout version.
 
@@ -2523,8 +2844,8 @@ def multipleye_inventory(
         base = root / next(
             (s for s in MULTIPLEYE_FIXATION_SOURCES if (root / s).is_dir()), ""
         )
-    sessions: set = set()
-    stimuli: set = set()
+    sessions: set[str] = set()
+    stimuli: set[str] = set()
     if base.is_dir():
         for session_dir in (p for p in base.iterdir() if p.is_dir()):
             for path in session_dir.glob("*.csv"):
@@ -2777,7 +3098,7 @@ def _multipleye_fixations_from_frame(
 
     if SOURCE_FILE_COLUMN not in fixations_df.columns:
         return pd.DataFrame()
-    groups: dict = {}
+    groups: dict[Any, Any] = {}
     for stem, group in fixations_df.groupby(SOURCE_FILE_COLUMN, sort=False):
         # A shared file name is qualified in its label (`data.source_labels`).
         info = _multipleye_parse_filename(source_file_name(stem))
@@ -2864,12 +3185,12 @@ def multipleye_frames_from_uploads(
         )
 
     # CamelCase canonical per lowercased stimulus, taken from the fixations.
-    casemap: dict = {}
+    casemap: dict[str, Any] = {}
     for stim in fixations["stimulus"].unique():
         casemap.setdefault(str(stim).lower(), str(stim))
 
     frames = []
-    question_aoi: dict = {}
+    question_aoi: dict[str, Any] = {}
     versions = _multipleye_layout_versions(versions_df)
     for stem, group in aoi_df.groupby(SOURCE_FILE_COLUMN, sort=False):
         stem = source_file_name(stem)

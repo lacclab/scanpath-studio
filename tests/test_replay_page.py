@@ -169,8 +169,9 @@ class TestTheBrowserGetsTheSameFrames:
     @pytest.mark.parametrize("dual", [False, True])
     @pytest.mark.parametrize("show_fixations", [True, False])
     @pytest.mark.parametrize("grow_and_fade", [False, True])
+    @pytest.mark.parametrize("history", ["current", "trail", "all"])
     def test_compact_streamlit_frames_match_every_full_trace(
-        self, dual, show_fixations, grow_and_fade, tmp_path
+        self, dual, show_fixations, grow_and_fade, history, tmp_path
     ):
         from scanpath_studio import plots, replay_frames
         from scanpath_studio.synthetic import load_synthetic_data
@@ -186,6 +187,13 @@ class TestTheBrowserGetsTheSameFrames:
             autoplay=False,
             fixations_b=other if dual else None,
             words_b=words if dual else None,
+            show_raw_gaze=True,
+            raw_gaze=fixations.iloc[:3].assign(timestamp_ms=[-40, 25, 100]),
+            raw_gaze_b=other if dual else None,
+            gaze_history=history,
+            gaze_fade=grow_and_fade,
+            gaze_hold=grow_and_fade,
+            gaze_trail_ms=100,
             show_fixations=show_fixations,
             show_order=True,
             show_saccade_arrows=True,
@@ -212,6 +220,43 @@ class TestTheBrowserGetsTheSameFrames:
             _as_written(replay_frames.expand_figure(compact.to_dict())["frames"]),
             expected,
         )
+
+    @needs_node
+    def test_native_frame_template_keeps_full_fixation_opacity_on_a_sample_step(self):
+        from scanpath_studio import replay_frames
+        from scanpath_studio.synthetic import load_synthetic_data
+
+        words, fixes = load_synthetic_data()
+        fig = api.animate_scanpath(
+            words,
+            fixes,
+            raw_gaze=fixes.assign(timestamp_ms=range(len(fixes))),
+            compact=False,
+            fade_fixations=True,
+        )
+        template = fig.frames[-1].to_plotly_json()
+        runs = fig.layout.meta[replay_frames.READINGS]
+        first = runs[0]["times"][0]
+        js = (
+            replay_frames.FRAME_AT_JS
+            + """
+            const [terminal, readings, t] = JSON.parse(require('fs').readFileSync(0));
+            console.log(JSON.stringify(frameAtTime(terminal, readings, t, 'step')));
+        """
+        )
+        result = subprocess.run(
+            [NODE, "-e", js],
+            text=True,
+            input=to_json_plotly([template, runs, first]),
+            capture_output=True,
+            check=True,
+        )
+        opacities = json.loads(result.stdout)["data"][runs[0]["trails"][0]]["marker"][
+            "opacity"
+        ]
+        assert opacities == [
+            template["data"][runs[0]["trails"][0]]["marker"]["opacity"][-1]
+        ] * len(fixes)
 
     @needs_node
     @pytest.mark.parametrize("kind", ["single", "dual"])

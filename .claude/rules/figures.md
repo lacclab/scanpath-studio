@@ -1,6 +1,9 @@
 ---
 paths:
   - "scanpath_studio/plots.py"
+  - "scanpath_studio/corpus_figures.py"
+  - "scanpath_studio/comparisons_tab.py"
+  - "scanpath_studio/corpus_tab.py"
   - "scanpath_studio/tabs.py"
   - "scanpath_studio/html_embed.py"
   - "scanpath_studio/export.py"
@@ -9,8 +12,10 @@ paths:
   - "scanpath_studio/animation_export.py"
   - "scanpath_studio/file_citation.py"
   - "scanpath_studio/replay_frames.py"
+  - "scanpath_studio/assets/replay/*.js"
   - "scanpath_studio/chart_axes.py"
-  - "scanpath_studio/figure_views.py"
+  - "scanpath_studio/figure_fields.py"
+  - "scanpath_studio/figure_style.py"
   - "scanpath_studio/publication.py"
   - "scanpath_studio/panel_proof.py"
   - "scanpath_studio/code_snippet.py"
@@ -21,12 +26,12 @@ paths:
   - "scanpath_studio/publication_ui.py"
   - "scanpath_studio/panel_proof_ui.py"
   - "scanpath_studio/cite_button.py"
-  - "scanpath_studio/save_dialog.py"
+  - "scanpath_studio/assets/page_scripts/save_dialog.js"
 ---
 
 # Figures
 
-- **Spatial plots go through `tabs._render_true_scale_chart`, never
+- **Spatial plots go through `tabs.render_true_scale_chart`, never
   `st.plotly_chart`**, which pins the width to the column but keeps the layout
   height and so mis-scales the px-sized word labels. The embed draws the
   figure's HTML at its exact pixel size and CSS-scales it. plotly.js comes from

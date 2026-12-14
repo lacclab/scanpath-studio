@@ -42,7 +42,10 @@ def _free_port() -> int:
 
 @pytest.fixture(scope="module")
 def app_url():
-    """The app on a free loopback port, saving nothing to the recovery cache."""
+    """The app on a free loopback port, saving nothing to the recovery cache.
+
+    A loopback server is a desktop copy, which opens a first visit with no
+    dataset; these tests drive the default dataset, so it is turned off."""
     port = _free_port()
     proc = subprocess.Popen(
         [
@@ -61,7 +64,7 @@ def app_url():
             "false",
         ],
         cwd=ROOT,
-        env={**os.environ, "SCANPATH_STUDIO_PERSIST": "0"},
+        env={**os.environ, "SCANPATH_STUDIO_PERSIST": "0", "SCANPATH_OPEN_EMPTY": "0"},
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )
@@ -84,14 +87,25 @@ def app_url():
 
 
 @pytest.fixture(scope="module")
-def browser():
-    with sync_api.sync_playwright() as pw:
-        try:
-            browser = pw.chromium.launch()
-        except sync_api.Error as exc:
-            pytest.skip(f"no Chromium for Playwright ({exc.message.splitlines()[0]})")
-        yield browser
-        browser.close()
+def pw():
+    """The module's one Playwright driver: a thread runs only one at a time."""
+    with sync_api.sync_playwright() as driver:
+        yield driver
+
+
+def _launch(pw, **options):
+    """Chromium with ``options``, or skip the test when Playwright has none."""
+    try:
+        return pw.chromium.launch(**options)
+    except sync_api.Error as exc:
+        pytest.skip(f"no Chromium for Playwright ({exc.message.splitlines()[0]})")
+
+
+@pytest.fixture(scope="module")
+def browser(pw):
+    browser = _launch(pw)
+    yield browser
+    browser.close()
 
 
 def _open(browser, url: str):
@@ -308,9 +322,17 @@ def test_overview_opens_the_right_table_and_all_six_stay_on_the_page(app_url, br
         page = context.new_page()
         page.goto(f"{app_url}/data?source=demo")
         page.get_by_role("button", name=re.compile(r"^Words 4,004")).click()
-        sync_api.expect(
-            page.get_by_role("heading", name="Words", exact=True)
-        ).to_be_in_viewport()
+        # The Words heading can already sit inside this viewport before the
+        # page scrolls to it, and that scroll runs from an iframe that loads
+        # later. Wait for the scroll itself: one that starts after the click
+        # on Texts below would carry Texts back out of view.
+        # The script sets the section 56 px below the scroller's top.
+        page.wait_for_function(
+            """() => {
+                const el = document.querySelector(".st-key-data_table_words");
+                return !!el && el.getBoundingClientRect().top < 120;
+            }"""
+        )
         links = page.locator(".st-key-data_table_links")
         for label in (
             "Fixations",
@@ -330,6 +352,49 @@ def test_overview_opens_the_right_table_and_all_six_stay_on_the_page(app_url, br
         sync_api.expect(
             page.get_by_role("heading", name="Texts", exact=True)
         ).to_be_in_viewport()
+
+
+def test_a_second_table_link_keeps_its_scroll_position(browser):
+    from scanpath_studio.app import _scroll_to_section_script
+
+    with browser.new_context(viewport={"width": 390, "height": 844}) as context:
+        page = context.new_page()
+        page.clock.install()
+        page.set_content(
+            '<main style="height:600px;overflow:auto">'
+            '<a href="#texts">Texts</a><div style="height:900px"></div>'
+            '<h3 class="st-key-data_table_words">Words</h3><div style="height:900px"></div>'
+            '<h3 id="texts">Texts</h3><div style="height:900px"></div></main>'
+            "<iframe hidden></iframe>"
+        )
+        frame = page.frames[1]
+        frame.set_content(_scroll_to_section_script("data_table_words"))
+        sync_api.expect(page.get_by_role("heading", name="Words")).to_be_in_viewport()
+        page.get_by_role("link", name="Texts").click()
+        page.clock.run_for(1500)
+        sync_api.expect(page.get_by_role("heading", name="Texts")).to_be_in_viewport()
+
+
+def test_dataset_editor_saves_or_discards_the_text_typed_with_the_click(
+    app_url, browser
+):
+    with browser.new_context() as context:
+        page = context.new_page()
+        page.goto(f"{app_url}/data?source=demo")
+        edit = page.get_by_role("button", name="Edit dataset", exact=True)
+        description = page.get_by_role("textbox", name="Description", exact=True)
+        edit.click()
+        _settle(page)
+        description.fill("Two readers in the pilot.")
+        page.get_by_role("button", name="Save changes", exact=True).click()
+        edit.click()
+        sync_api.expect(description).to_have_value("Two readers in the pilot.")
+        _settle(page)
+        description.fill("Discard this description.")
+        page.get_by_role("button", name="✕ Cancel", exact=True).click()
+        page.get_by_role("button", name="✕ Leave", exact=True).click()
+        edit.click()
+        sync_api.expect(description).to_have_value("Two readers in the pilot.")
 
 
 def test_dataset_editor_can_remove_an_uploaded_metadata_file_by_name(app_url, browser):
@@ -485,6 +550,51 @@ def test_shared_controls_keep_their_positions_and_selection(app_url, browser):
         page.context.close()
 
 
+def test_grid_box_layout_and_undo(app_url, browser):
+    page = _open(browser, f"{app_url}/?source=synthetic&ui=full")
+    try:
+        editor = page.locator(".st-key-plot_editor_tabs")
+        editor.get_by_role("tab", name="Axes", exact=True).click()
+        grid = editor.get_by_role("button", name="Coordinate grid")
+        grid.click()
+        menu = page.get_by_role("dialog", name="Coordinate grid")
+        enabled = menu.get_by_role("checkbox", name="Show coordinate grid")
+        if not enabled.is_checked():
+            menu.get_by_text("Show coordinate grid", exact=True).click()
+            _settle(page)
+        menu.get_by_text("Grid spacing and labels", exact=True).click()
+        number = menu.get_by_role("spinbutton", name="Grid label size (px)", exact=True)
+        sync_api.expect(number).to_be_visible()
+        box = menu.get_by_test_id("stNumberInput").filter(has=number)
+        assert number.evaluate("el => getComputedStyle(el).textAlign") == "right"
+        for name in ("stNumberInputStepUp", "stNumberInputStepDown"):
+            sync_api.expect(box.get_by_test_id(name)).to_be_hidden()
+        old = number.input_value()
+        number.fill("22")
+        number.press("Enter")
+        _settle(page)
+        sync_api.expect(number).to_have_value("22")
+        page.keyboard.press("Escape")
+        _settle(page)
+        page.locator(".st-key-viz_undo button:visible").first.click()
+        _settle(page)
+        grid.click()
+        _settle(page)
+        sync_api.expect(number).to_be_visible()
+        sync_api.expect(number).to_have_value(old)
+        detail = menu.get_by_text("Grid spacing and labels", exact=True)
+        detail.click()
+        _settle(page)
+        page.keyboard.press("Escape")
+        _settle(page)
+        grid.click()
+        sync_api.expect(detail).to_be_visible()
+        sync_api.expect(number).to_be_hidden()
+        assert page.errors == []
+    finally:
+        page.context.close()
+
+
 def test_finding_a_setting_opens_its_editor_and_keeps_the_chart(app_url, browser):
     page = _open(browser, f"{app_url}/?ui=full&source=demo")
     try:
@@ -587,9 +697,14 @@ def test_fixation_settings_and_visibility_are_independent(page):
     row.get_by_role("button", name="Fixations", exact=True).click()
     body = page.locator('[data-testid="stPopoverBody"]')
     body.first.wait_for(state="visible", timeout=15_000)
+    # The layer menus draw their fields in the run that opening them starts;
+    # Escape pressed during it can leave the menu open over the page.
+    _settle(page)
     assert "Size" in body.first.inner_text()
     sync_api.expect(switch).to_be_checked()
     page.keyboard.press("Escape")
+    _settle(page)
+    sync_api.expect(body).to_have_count(0)
     for shown in (False, True):
         switch.press("Space")
         _settle(page)
@@ -610,7 +725,11 @@ def test_figure_and_filter_menus_stay_editable_after_undo(app_url, browser):
         editor.get_by_role("tab", name="Figure", exact=True).click()
         labels = editor.get_by_role("button", name="Title & labels")
         labels.click()
-        title = page.locator(".st-key-global_show_title")
+        title = (
+            page.get_by_role("dialog", name="Title & labels")
+            .get_by_test_id("stCheckbox")
+            .filter(has_text="Show title")
+        )
         title.locator("label").click()
         _settle(page)
         page.keyboard.press("Escape")
@@ -628,9 +747,11 @@ def test_figure_and_filter_menus_stay_editable_after_undo(app_url, browser):
         filters = row.get_by_role("button", name="Filters & highlights")
         button_height = filters.bounding_box()["height"]
         filters.click()
-        short = page.locator(".st-key-global_fixclass_short_mode").get_by_role(
-            "combobox"
+        maximum = page.get_by_role(
+            "spinbutton", name="Fixation index range (max)", exact=True
         )
+        sync_api.expect(maximum).to_have_value("9")
+        short = page.get_by_role("combobox", name="Short fixations", exact=True)
         for mode in ("Hide", "Show"):
             short.click()
             page.get_by_role("option", name=mode, exact=True).click()
@@ -639,6 +760,7 @@ def test_figure_and_filter_menus_stay_editable_after_undo(app_url, browser):
             assert row.get_by_text("Active", exact=True).is_visible() == (
                 mode == "Hide"
             )
+            sync_api.expect(maximum).to_have_value("9")
             assert filters.bounding_box()["height"] == button_height
         assert page.errors == []
     finally:
@@ -889,18 +1011,22 @@ def test_chart_controls_survive_navigation_presets_and_reset(app_url, browser):
         _settle(page)
         editor.get_by_role("tab", name="Layers", exact=True).click()
         click("plot_menu_fix")
-        page.locator(".st-key-global_show_order label").click()
+        page.locator('[class*="st-key-_global_show_order_"] label').click()
         _settle(page)
+        # Closing a layer menu reruns the app, which can redraw the figure's
+        # frame under a read of it.
         page.keyboard.press("Escape")
+        _settle(page)
         first = chart()
         assert first["axes"] == ["Fixation order", "Seconds since first fixation onset"]
         assert first["mode"] == "markers+text"
         click("viz_undo")
         assert chart()["mode"] == "markers"
         click("plot_menu_fix")
-        page.locator(".st-key-global_show_order label").click()
+        page.locator('[class*="st-key-_global_show_order_"] label').click()
         _settle(page)
         page.keyboard.press("Escape")
+        _settle(page)
         assert chart() == first
         assert page.locator(".st-key-viz_redo button").first.is_disabled()
 
@@ -1005,6 +1131,53 @@ def test_the_rail_fits_between_the_header_and_the_window_edge(app_url, browser):
         page.get_by_role("option", name="Elapsed time by fixation index").wait_for()
     finally:
         page.context.close()
+
+
+def test_the_page_keeps_its_width_whether_or_not_it_scrolls(app_url, pw):
+    """The Scanpath view fits its figure to the column's width and the window's
+    height, so the page can end within a few pixels of the window's bottom
+    edge. Where a scrollbar takes room, a column that narrowed as the page
+    started to scroll would shrink the figure until the page fit, which takes
+    the scrollbar away, widens the column and grows the figure back, so the
+    whole page would shake every frame. The page keeps its scrollbar's room
+    whether it scrolls or not, so the column never changes width with it."""
+    # Playwright launches with `--hide-scrollbars`; without it, headless
+    # Chromium draws Streamlit's thin scrollbar in its own room, as Windows,
+    # Linux and a Mac set to always show scroll bars do. The `room` check
+    # below fails rather than passes should a browser give it none.
+    browser = _launch(pw, ignore_default_args=["--hide-scrollbars"])
+    try:
+        context = browser.new_context(viewport={"width": 1440, "height": 900})
+        page = context.new_page()
+        page.goto(app_url)
+        _settle(page)
+        frame = _plot_frame(page, "single_anim")
+        frame.locator("#truescale-single_anim .main-svg").first.wait_for()
+        measure = """() => {
+            const main = document.querySelector('[data-testid="stMain"]');
+            const plot = [...document.querySelectorAll('iframe')]
+                .find(f => f.title === 'Animated scanpath replay');
+            return {
+                scrolls: main.scrollHeight > main.clientHeight,
+                room: main.offsetWidth - main.clientWidth,
+                column: main.clientWidth,
+                plot: plot.getBoundingClientRect().width,
+            };
+        }"""
+        scrolling = page.evaluate(measure)
+        assert scrolling["scrolls"], "the page no longer scrolls; the check is moot"
+        assert scrolling["room"] > 0, "the scrollbar takes no room"
+        page.locator('[data-testid="stMainBlockContainer"]').evaluate(
+            "block => { block.style.height = '200px'; block.style.overflow = 'hidden'; }"
+        )
+        _next_frame(page)
+        _next_frame(page)
+        fitting = page.evaluate(measure)
+        assert not fitting["scrolls"], "the page still scrolls; the check is moot"
+        assert fitting["column"] == scrolling["column"], (scrolling, fitting)
+        assert fitting["plot"] == scrolling["plot"], (scrolling, fitting)
+    finally:
+        browser.close()
 
 
 def test_simple_opens_on_the_replay_with_its_own_controls(simple_page):
@@ -1288,8 +1461,8 @@ def test_live_comparison_exports_a_physical_svg_and_reopenable_panel_settings(
             page.get_by_role("button", name="Save panel settings", exact=True).click()
         config = json.loads(download.value.path().read_text())
         assert config["selection"]["participant_id"] == "synthetic"
-        assert config["selection"]["compare"]["participant_id"] == "synthetic"
-        assert config["mode"] == {"animate": False, "compare": True}
+        assert config["selection"]["compared"][0]["participant_id"] == "synthetic"
+        assert config["mode"] == "comparison"
         page.get_by_role("button", name="Prepare manuscript SVG", exact=True).click()
         with page.expect_download(timeout=60000) as download:
             page.get_by_role(
@@ -1300,7 +1473,9 @@ def test_live_comparison_exports_a_physical_svg_and_reopenable_panel_settings(
         assert "A · " in "".join(root.itertext()) and "B · " in "".join(root.itertext())
 
 
-def test_upload_blocker_focuses_duration_then_shows_two_conversions(app_url, browser):
+def test_upload_blocker_focuses_its_field_and_a_time_shows_its_conversions(
+    app_url, browser
+):
     page = _open(browser, f"{app_url}/?ui=full")
     try:
         upload = page.locator(".st-key-col_map_fix_upload input[type=file]")
@@ -1311,21 +1486,36 @@ def test_upload_blocker_focuses_duration_then_shows_two_conversions(app_url, bro
             {
                 "name": "pilot.csv",
                 "mimeType": "text/csv",
-                "buffer": b"participant_id,trial_id,x,y,looking [s]\np1,t1,20,30,0.12\np1,t1,23,35,0.245\n",
+                "buffer": b"participant_id,reading,x,y,looking [s]\np1,t1,20,30,0.12\np1,t1,23,35,0.245\n",
             }
         )
-        field = page.locator(".st-key-col_map_fix_duration input:not([type=hidden])")
+        field = page.locator(".st-key-col_map_fix_trial_cell input:not([type=hidden])")
         field.wait_for()
         _settle(page)
         page.get_by_role("button", name="Add dataset", exact=True).click()
-        blocker = page.get_by_role("link", name="missing Duration")
+        # The blocker can show before the rerun that drew it ends; a later
+        # delta of that rerun redraws the combobox and closes a menu the
+        # keyboard opened, so follow the link only once the app is idle.
+        _settle(page)
+        blocker = page.get_by_role("link", name="missing Trial ID")
         blocker.focus()
         blocker.press("Enter")
         sync_api.expect(field).to_be_focused()
-        field.fill("looking")
+        # The blocker moves focus to the combobox. Open its menu with the
+        # keyboard before filtering, just as a reader following the link can.
+        field.press("ArrowDown")
+        sync_api.expect(field).to_have_attribute("aria-expanded", "true")
+        field.fill("reading")
+        page.get_by_role("option", name="reading", exact=True).click()
+        blocker.wait_for(state="detached")
+        # A time column in seconds reads in milliseconds, shown as it maps.
+        duration = page.locator(
+            ".st-key-col_map_fix_duration_cell input:not([type=hidden])"
+        )
+        duration.click()
+        duration.fill("looking")
         page.get_by_role("option", name="looking [s]", exact=True).click()
         page.get_by_text("0.12 → 120 ms, 0.245 → 245 ms", exact=False).wait_for()
-        blocker.wait_for(state="detached")
     finally:
         page.context.close()
 
@@ -1336,13 +1526,18 @@ def test_reduced_motion_keeps_a_steady_tour_target_as_the_keyboard_advances(
     with browser.new_context(reduced_motion="reduce") as context:
         page = context.new_page()
         page.goto(f"{app_url}/?ui=full")
+        # The tour's first card is a welcome with nothing to point at.
         for key, target in (
-            ("sample_invitation_replay", "plot"),
+            ("sample_invitation_replay", None),
+            ("tour_sp_next", "plot"),
             ("tour_sp_next", "trial_picker"),
         ):
             action = page.locator(f".st-key-{key} button")
             action.focus()
             action.press("Enter")
+            if target is None:
+                page.get_by_text("Step 1 of", exact=False).wait_for(timeout=60000)
+                continue
             page.wait_for_function(
                 """selector => {
                     const el = document.querySelector(selector);

@@ -19,7 +19,7 @@ from scanpath_studio.session_keys import (
     PARAM_MATCH,
     PARAM_MATCH_VIEW,
 )
-from tests.conftest import APP_SCRIPT, SUBTAB_KEY
+from tests.conftest import APP_SCRIPT, SUBTAB_KEY, editor_key
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest
@@ -38,7 +38,7 @@ def _boot(match: str, **query: str) -> AppTest:
 
 
 def _picker(at: AppTest):
-    return next(s for s in at.selectbox if s.key == "multi_gen_col")
+    return next(s for s in at.selectbox if s.key == editor_key(at, "multi_gen_col"))
 
 
 def _link_warnings(at: AppTest) -> list[str]:
@@ -112,7 +112,7 @@ def test_essentials_says_where_comparisons_is_then_full_opens_it():
         "Switch to Full to see it."
     ]
     assert at.session_state[MATCH_LINK_STATE_KEY] == {"value": "same_participant"}
-    at.segmented_control(key="ui_mode_switch").set_value("full").run()
+    at.segmented_control(key=editor_key(at, "ui_mode_switch")).set_value("full").run()
     assert not at.exception, [e.value for e in at.exception]
     assert at.session_state[SUBTAB_KEY] == tabs.SUBTAB_COMPARISONS
     assert _picker(at).value == "@same_participant"

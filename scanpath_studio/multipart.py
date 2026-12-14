@@ -9,10 +9,11 @@ and export can share the exact same boundary rules without importing Streamlit.
 
 from __future__ import annotations
 
+import warnings
 from collections.abc import Mapping, Sequence
 from graphlib import CycleError, TopologicalSorter
 from itertools import pairwise
-from typing import Any
+from typing import Any, NamedTuple
 
 import numpy as np
 import pandas as pd
@@ -25,6 +26,22 @@ SCREEN_TIMESTAMP = "screen_timestamp_ms"
 SCREEN_FIXATION_ID = "screen_fixation_id"
 CANVAS_WIDTH = "canvas_width"
 CANVAS_HEIGHT = "canvas_height"
+
+
+class DatasetCanvas(NamedTuple):
+    """A dataset-wide size used when the chosen screen has no dimensions."""
+
+    width: int
+    height: int
+
+    def for_screen(
+        self, screen: str | None, *tables: pd.DataFrame | None
+    ) -> tuple[int, int]:
+        if screen is not None:
+            for table in tables:
+                if table is not None and (size := screen_canvas_size(table)):
+                    return size
+        return self.width, self.height
 
 
 def has_screen_identity(frame: pd.DataFrame | None) -> bool:
@@ -147,7 +164,7 @@ _FIELD_LABELS = {
 }
 
 
-def _screens(parts: list) -> str:
+def _screens(parts: list[Any]) -> str:
     """Up to three ``(participant, trial, screen)`` keys, as ``p01/3/page_2``."""
     return ", ".join("/".join(str(v) for v in part) for part in parts[:3])
 
@@ -305,29 +322,91 @@ def part_catalog(*frames: pd.DataFrame | None) -> pd.DataFrame:
     )
 
 
-def validate_matching_parts(words: pd.DataFrame, fixations: pd.DataFrame) -> None:
-    """Reject orphan screens when both normalized reports carry part identity."""
+class ScreensWithoutFixationsWarning(UserWarning):
+    """Some screens have word boxes but no fixations.
+
+    A screen the eye tracker did not record — or one the reader never looked
+    at — is a gap in the data, not a mapping mistake: the screen loads with its
+    word boxes and an empty fixation layer, as a trial only the Words table has
+    does. A ``UserWarning``, so the API and the CLI see it; its own class so
+    the add-dataset wizard and ✏️ Edit dataset can show it on the page."""
+
+
+#: A screen's ``(participant, trial, screen)`` key.
+Part = tuple[Any, ...]
+
+
+def _parts(frame: pd.DataFrame) -> set[Part]:
+    return set(map(tuple, frame[list(PART_KEY)].drop_duplicates().to_numpy()))
+
+
+def _matching_parts(
+    words: pd.DataFrame, fixations: pd.DataFrame
+) -> tuple[list[Part], list[Part]] | None:
+    """``(screens with no words, screens with no fixations)``, or ``None`` when
+    the pair carries no screen identity to compare."""
     if words.empty or fixations.empty:
-        return
+        return None
     if not has_screen_identity(words) and not has_screen_identity(fixations):
-        return
+        return None
     if has_screen_identity(words) != has_screen_identity(fixations):
         raise ValueError(
             "Screen ID is set in only one table; set it in both or neither."
         )
-    word_parts = set(map(tuple, words[list(PART_KEY)].drop_duplicates().to_numpy()))
-    fixation_parts = set(
-        map(tuple, fixations[list(PART_KEY)].drop_duplicates().to_numpy())
+    word_parts = _parts(words)
+    fixation_parts = _parts(fixations)
+    return sorted(fixation_parts - word_parts), sorted(word_parts - fixation_parts)
+
+
+def screens_without_fixations(
+    words: pd.DataFrame, fixations: pd.DataFrame
+) -> list[Part]:
+    """The ``(participant, trial, screen)`` keys only the Words table has."""
+    found = _matching_parts(words, fixations)
+    return found[1] if found else []
+
+
+def screens_without_fixations_notice(parts: list[Part]) -> str:
+    """What the load says about screens with word boxes but no fixations."""
+    more = f" and {len(parts) - 3} more" if len(parts) > 3 else ""
+    if len(parts) == 1:
+        noun, loads, recorded = "screen has", "It loads with its", "that screen was"
+    else:
+        noun, loads, recorded = (
+            "screens have",
+            "They load with their",
+            "those screens were",
+        )
+    return (
+        f"{len(parts)} {noun} word boxes but no fixations "
+        f"({_screens(parts)}{more}). {loads} word boxes and no fixations. If "
+        f"{recorded} recorded, check that **Screen ID** names the same screens "
+        "in both tables."
     )
-    if word_parts != fixation_parts:
-        missing_words = sorted(fixation_parts - word_parts)
-        missing_fix = sorted(word_parts - fixation_parts)
-        details = []
-        if missing_words:
-            details.append(f"no words for {_screens(missing_words)}")
+
+
+def validate_matching_parts(words: pd.DataFrame, fixations: pd.DataFrame) -> None:
+    """Reject fixations on a screen the Words table has no boxes for.
+
+    Such fixations have no stimulus to land on, so they mean the two tables'
+    Screen IDs do not line up. A screen with boxes but no fixations is a gap in
+    the recording instead: it loads, with a
+    :class:`ScreensWithoutFixationsWarning`."""
+    found = _matching_parts(words, fixations)
+    if found is None:
+        return
+    missing_words, missing_fix = found
+    if missing_words:
+        details = [f"no words for {_screens(missing_words)}"]
         if missing_fix:
             details.append(f"no fixations for {_screens(missing_fix)}")
         raise ValueError("Some screens are in one table only: " + "; ".join(details))
+    if missing_fix:
+        warnings.warn(
+            screens_without_fixations_notice(missing_fix),
+            ScreensWithoutFixationsWarning,
+            stacklevel=3,
+        )
 
 
 def extract_part(
@@ -358,7 +437,9 @@ def screen_rows(trial: pd.DataFrame, screen: str | None) -> pd.DataFrame:
     return trial.loc[trial[SCREEN_ID].astype(str).eq(str(screen))]
 
 
-def _manifest_trials(manifest: Mapping[str, Any] | Sequence[Mapping[str, Any]]) -> list:
+def _manifest_trials(
+    manifest: Mapping[str, Any] | Sequence[Mapping[str, Any]],
+) -> list[Any]:
     if isinstance(manifest, Mapping):
         trials = manifest.get("trials", manifest.get("multipart_trials", []))
     else:
@@ -450,7 +531,7 @@ def apply_trial_parts_manifest(
     return normalize_screen_identity(out)
 
 
-def screen_canvas_size(frame: pd.DataFrame) -> tuple[int, int] | None:
+def screen_canvas_size(frame: pd.DataFrame | None) -> tuple[int, int] | None:
     """Per-screen canvas metadata when both dimensions are present.
 
     ``None`` — the caller's own screen size — unless each dimension holds one

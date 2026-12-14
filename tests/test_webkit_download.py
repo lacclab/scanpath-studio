@@ -21,8 +21,7 @@ pytestmark = pytest.mark.skipif(
 def test_webkit_saves_and_reopens_the_standalone_figure(tmp_path):
     from playwright.sync_api import sync_playwright
 
-    from scanpath_studio import api
-    from scanpath_studio.save_dialog import _PARENT_JS
+    from scanpath_studio import api, page_scripts
     from scanpath_studio.tabs import _figure_download_data
 
     words, fix = api.build_authored_scanpath("Read this")
@@ -42,7 +41,7 @@ def test_webkit_saves_and_reopens_the_standalone_figure(tmp_path):
         context.route(re.compile(r"^https?://"), lambda route: route.abort())
         page = context.new_page()
         page.set_content("<button>Download HTML</button>")
-        page.evaluate(_PARENT_JS)
+        page.evaluate(page_scripts.load("save_dialog").source)
         page.evaluate(
             """([html, filename]) => {
             document.querySelector("button").onclick = () => {
@@ -87,12 +86,15 @@ def test_keyboard_picker_opens_and_focuses_the_selected_full_tool(
     from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
     from playwright.sync_api import sync_playwright
 
+    from scanpath_studio import ui_mode
+
     with sync_playwright() as playwright, playwright.webkit.launch() as browser:
         page = smoke._open(browser, f"{local_app_url}/?ui=essentials")
         more = page.locator(".st-key-iconpop_more_picker button:visible").first
         more.focus()
         page.keyboard.press("Enter")
-        page.get_by_role("button", name="Filter trials", exact=True).wait_for()
+        filter_title = ui_mode.MORE_IN_ADVANCED["picker"][0][1]
+        page.get_by_role("button", name=filter_title, exact=True).wait_for()
         page.keyboard.press("Escape")
         page.wait_for_function(
             "document.activeElement.closest('.st-key-iconpop_more_picker')"

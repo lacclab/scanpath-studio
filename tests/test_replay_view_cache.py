@@ -88,7 +88,7 @@ def _render(speed: float = 1.0, *, autoplay: bool = True, figure=None, **viz):
         playback_speed=speed,
     )
     view, _slug, _stem = tabs._build_and_render_animation(
-        *frames, viz_settings=viz_settings, plan=plan
+        *frames[:2], *frames[3:], viz_settings=viz_settings, plan=plan
     )
     return view
 
@@ -123,7 +123,7 @@ class TestARerunShowsTheCachedView:
         _render()
         _render()
         # What the figure path embeds for that same finished figure.
-        tabs._render_true_scale_chart(
+        tabs.render_true_scale_chart(
             finished[0],
             key="single_anim",
             download_name="animation_p1__t1_frame",

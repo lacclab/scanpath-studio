@@ -21,13 +21,14 @@ import pytest
 
 import scanpath_studio as sps
 from scanpath_studio import plots, tabs
+from tests.conftest import editor_key
 
 AppTest = pytest.importorskip("streamlit.testing.v1").AppTest
 
 FIX_KEY = "global_fixation_color_range"
-HEAT_KEY = "global_heatmap_color_range"
+HEAT_KEY = "global_heatmap_range"
 FIX_VIEW = "fixation_color_range_view"
-HEAT_VIEW = "heatmap_color_range_view"
+HEAT_VIEW = "heatmap_range_view"
 
 
 def _w(widgets, stem: str):
@@ -37,7 +38,7 @@ def _w(widgets, stem: str):
 
 
 FIX_AUTO = "fixation_color_range_auto"
-HEAT_AUTO = "heatmap_color_range_auto"
+HEAT_AUTO = "heatmap_range_auto"
 CANVAS = (2560, 1440)
 
 #: Every layer whose colour range is in play: a duration-weighted word-box
@@ -110,7 +111,7 @@ def _rail_app():
         (fixations["participant_id"] == pid) & (fixations["trial_id"] == tid)
     ]
     st.session_state["_viz"] = controls.render_plot_controls(
-        fixations, 16, words=words, fix_range_fixations=trial_fix
+        fixations, words=words, fix_range_fixations=trial_fix
     )
     st.session_state["_share_selection"] = {"participant_id": pid, "trial_id": tid}
     query, _caveats = _build_share_query(DEMO_CHOICE)
@@ -119,6 +120,8 @@ def _rail_app():
 
 def _rail(trial, **state) -> AppTest:
     at = AppTest.from_function(_rail_app)
+    at.session_state["plot_menu_fix"] = True
+    at.session_state["plot_menu_heatmap"] = True
     at.session_state["_trial"] = trial
     for key, value in {**COLOURED, **state}.items():
         at.session_state[key] = value
@@ -135,7 +138,7 @@ def _rerun(at: AppTest) -> AppTest:
 
 def _app_settings(viz: dict) -> plots.FigureSettings:
     """The render contract the Scanpath view builds from the rail's dict."""
-    values = tabs._build_figure_settings(viz, False)
+    values = tabs.build_figure_settings(viz, False)
     values.update(x_field=viz["x_field"], y_field=viz["y_field"])
     return plots.FigureSettings.from_mapping(
         values,
@@ -277,12 +280,12 @@ class TestAnExplicitRange:
         at = _rail(two_trials[0], **{FIX_KEY: (100.0, 400.0)})
         other = next(
             column
-            for column in at.selectbox(key="global_color_by").options
+            for column in at.selectbox(key=editor_key(at, "global_color_by")).options
             if column in fixations.columns
             and column != "duration_ms"
             and pd.api.types.is_numeric_dtype(fixations[column])
         )
-        at.selectbox(key="global_color_by").set_value(other)
+        at.selectbox(key=editor_key(at, "global_color_by")).set_value(other)
         _rerun(at)
         assert FIX_KEY not in at.session_state
         assert at.session_state["_viz"]["fixation_color_range"] is None
@@ -292,7 +295,7 @@ class TestTheLink:
     def test_a_default_figure_puts_no_range_on_the_link(self, two_trials):
         params = _rail(two_trials[0]).session_state["_params"]
         assert "fixation_color_range" not in params
-        assert "heatmap_color_range" not in params
+        assert "heatmap_range" not in params
 
     def test_an_explicit_range_travels_and_reopens_as_explicit(self, two_trials):
         at = _rail(two_trials[0])
@@ -300,19 +303,21 @@ class TestTheLink:
         chosen = (lo + 10.0, hi - 10.0)
         _w(at.slider, HEAT_VIEW).set_value(chosen)
         _rerun(at)
-        param = at.session_state["_params"]["heatmap_color_range"]
+        param = at.session_state["_params"]["heatmap_range"]
         assert param == [f"{chosen[0]},{chosen[1]}"]
 
         # The recipient: a fresh session opened from that link.
         opened = AppTest.from_function(_rail_app)
+        opened.session_state["plot_menu_fix"] = True
+        opened.session_state["plot_menu_heatmap"] = True
         opened.session_state["_trial"] = two_trials[1]
         for key, value in COLOURED.items():
             opened.session_state[key] = value
-        opened.query_params["heatmap_color_range"] = param[0]
+        opened.query_params.update(v="2", heatmap_range=param[0])
         _rerun(opened)
         assert _w(opened.checkbox, HEAT_AUTO).value is False
         assert opened.session_state["_viz"]["heatmap_range"] == chosen
-        assert opened.session_state["_params"]["heatmap_color_range"] == param
+        assert opened.session_state["_params"]["heatmap_range"] == param
 
     def test_an_old_link_carrying_the_dataset_span_keeps_it(self, two_trials):
         """Links from older versions carry the dataset-wide span as a range;
@@ -320,6 +325,8 @@ class TestTheLink:
         probe = _rail(two_trials[0])
         bounds = _w(probe.slider, FIX_VIEW).value
         opened = AppTest.from_function(_rail_app)
+        opened.session_state["plot_menu_fix"] = True
+        opened.session_state["plot_menu_heatmap"] = True
         opened.session_state["_trial"] = two_trials[0]
         for key, value in COLOURED.items():
             opened.session_state[key] = value
@@ -328,14 +335,23 @@ class TestTheLink:
         assert _w(opened.checkbox, FIX_AUTO).value is False
         assert opened.session_state["_viz"]["fixation_color_range"] == bounds
 
-    def test_auto_on_a_linked_page_is_not_undone_by_the_link(self, two_trials):
+    @pytest.mark.parametrize(
+        "params",
+        [
+            {"heatmap_color_range": "100.0,400.0"},
+            {"v": "2", "heatmap_range": "100.0,400.0", "heatmap_color_range": "1,5"},
+        ],
+    )
+    def test_auto_on_a_linked_page_is_not_undone_by_the_link(self, two_trials, params):
         """`_apply_url_preset` re-seeds from the query string every rerun, so
         going back to auto has to take the param with it."""
         opened = AppTest.from_function(_rail_app)
+        opened.session_state["plot_menu_fix"] = True
+        opened.session_state["plot_menu_heatmap"] = True
         opened.session_state["_trial"] = two_trials[0]
         for key, value in COLOURED.items():
             opened.session_state[key] = value
-        opened.query_params["heatmap_color_range"] = "100.0,400.0"
+        opened.query_params.update(params)
         _rerun(opened)
         assert _w(opened.checkbox, HEAT_AUTO).value is False
         _w(opened.checkbox, HEAT_AUTO).check()
@@ -445,7 +461,7 @@ class TestTheSavedConfig:
             canvas_height=CANVAS[1],
             x_field="x",
             y_field="y",
-            figure_settings=tabs._build_figure_settings(viz, False),
+            figure_settings=tabs.build_figure_settings(viz, False),
             viz_settings=viz,
             base_font_size=16,
             trial_raw_gaze=pd.DataFrame(),
@@ -454,5 +470,5 @@ class TestTheSavedConfig:
             app_version="test",
             exported_at="2026-09-23",
         )
-        assert config["coloring"]["fixation_range"] is None
-        assert config["coloring"]["heatmap_range"] is None
+        assert config["settings"]["fixation_color_range"] is None
+        assert config["settings"]["heatmap_range"] is None

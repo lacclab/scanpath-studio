@@ -11,8 +11,8 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from scanpath_studio import aggregation as agg
-from scanpath_studio import api, cli, data, tabs
-from tests.conftest import APP_SCRIPT, pin_view
+from scanpath_studio import api, cli, corpus_tab, data
+from tests.conftest import APP_SCRIPT, editor_key, pin_view
 
 
 def test_overview_weights_readings_then_participants_and_retains_empty_groups():
@@ -89,9 +89,9 @@ def test_unmapped_trial_numbers_and_nullable_empty_readings():
     at.session_state["words"] = words
     at.run()
     assert not at.exception
-    assert at.selectbox(key="corpus_inspect_participant").value is None
+    assert at.selectbox(key=editor_key(at, "corpus_inspect_participant")).value is None
     assert at.button(key="corpus_open_profile").label == "Open participant profile"
-    at.selectbox(key="corpus_inspect_participant").select("b").run()
+    at.selectbox(key=editor_key(at, "corpus_inspect_participant")).select("b").run()
     assert not at.exception
     assert any("no recorded values for this measure" in c.value for c in at.caption)
     # A mapped Text ID can legitimately equal a trial ID. Only that reader
@@ -142,27 +142,29 @@ def test_filtered_overview_replays_and_opens_selected_profile(
 
     def capture(func, *args, **kwargs):
         callback = functools.partial(func, *args, **kwargs)
-        if func is tabs._recipe_json and args[2].startswith("overview_"):
+        if func is corpus_tab._recipe_json and args[2].startswith("overview_"):
             captured["recipe"] = callback
-        if func is tabs._tidy_csv and "n_word_rows" in args[0]:
+        if func is corpus_tab._tidy_csv and "n_word_rows" in args[0]:
             captured["csv"] = callback
         return callback
 
-    monkeypatch.setattr(tabs, "partial", capture)
+    monkeypatch.setattr(corpus_tab, "partial", capture)
     at = AppTest.from_file(APP_SCRIPT, default_timeout=90).run()
     at.session_state["filter_participants"] = ["l7_183"]
     at.run()
     pin_view(at, "Corpus Analysis")
     at.run()
-    at.selectbox(key="corpus_measure").select("ffd")
-    at.segmented_control(key="corpus_destination").set_value(group + "s").run()
+    at.selectbox(key=editor_key(at, "corpus_measure")).select("ffd")
+    at.segmented_control(key=editor_key(at, "corpus_destination")).set_value(
+        group + "s"
+    ).run()
     assert not at.exception
     assert "csv" not in captured and not at.dataframe
     at.session_state["corpus_summary_table"] = True
     at.run()
     assert not at.exception
     assert at.session_state["corpus_subtab"] == "Overview"
-    assert at.selectbox(key="corpus_measure").value == "ffd"
+    assert at.selectbox(key=editor_key(at, "corpus_measure")).value == "ffd"
     saved = tmp_path / "overview.recipe.json"
     saved.write_text(captured["recipe"]())
     recipe = json.loads(saved.read_bytes())
@@ -181,7 +183,7 @@ def test_filtered_overview_replays_and_opens_selected_profile(
     recipe["analysis"]["aggregation"] = "median"
     with pytest.raises(ValueError, match="supports the mean"):
         api.run_analysis_recipe(recipe, *api.load_sample_data())
-    selector = at.selectbox(key=f"corpus_inspect_{group.lower()}")
+    selector = at.selectbox(key=editor_key(at, f"corpus_inspect_{group.lower()}"))
     selected = selector.options[-1]
     selector.select(selected).run()
     with monkeypatch.context() as profile:
@@ -192,21 +194,29 @@ def test_filtered_overview_replays_and_opens_selected_profile(
                     "Word distributions should read only the supplied word values."
                 )
 
-            profile.setattr(tabs, "_c_enrich_fix", unused_enrichment)
+            profile.setattr(corpus_tab, "_c_enrich_fix", unused_enrichment)
         at.button(key="corpus_open_profile").click().run()
     assert not at.exception
     if group == "Text":
-        assert at.selectbox(key="ptext_text").value.startswith(f"{selected}  (")
-        assert at.selectbox(key="ptext_view").value == "Cohort profile"
-        assert at.selectbox(key="ptext_measure").value == agg.MEASURES["ffd"].label
+        assert at.selectbox(key=editor_key(at, "ptext_text")).value.startswith(
+            f"{selected}  ("
+        )
+        assert at.selectbox(key=editor_key(at, "ptext_view")).value == "Cohort profile"
+        assert (
+            at.selectbox(key=editor_key(at, "ptext_measure")).value
+            == agg.MEASURES["ffd"].label
+        )
         view_key, alternate = "ptext_view", "Measure on the stimulus"
     else:
-        assert at.selectbox(key="prdr_pid").value == selected
-        assert at.selectbox(key="prdr_measure").value == agg.MEASURES["ffd"].label
+        assert at.selectbox(key=editor_key(at, "prdr_pid")).value == selected
+        assert (
+            at.selectbox(key=editor_key(at, "prdr_measure")).value
+            == agg.MEASURES["ffd"].label
+        )
         view_key, alternate = "prdr_view", "Per-trial trend"
     # The first edit inside Chart settings must replace the drill-down default.
-    at.selectbox(key=view_key).select(alternate).run()
-    assert at.selectbox(key=view_key).value == alternate
+    at.selectbox(key=editor_key(at, view_key)).select(alternate).run()
+    assert at.selectbox(key=editor_key(at, view_key)).value == alternate
 
 
 def test_bookmarked_overview_opens_group_comparison_with_the_same_measure():
@@ -218,13 +228,23 @@ def test_bookmarked_overview_opens_group_comparison_with_the_same_measure():
         {"corpus_group_by": "Participant", "corpus_measure": agg.MEASURES["ffd"].label}
     )
     at.run()
-    assert at.selectbox(key="corpus_measure").value == "ffd"
-    assert at.segmented_control(key="corpus_destination").value == "Participants"
-    at.segmented_control(key="corpus_destination").set_value("Groups").run()
+    assert at.selectbox(key=editor_key(at, "corpus_measure")).value == "ffd"
+    assert (
+        at.segmented_control(key=editor_key(at, "corpus_destination")).value
+        == "Participants"
+    )
+    at.segmented_control(key=editor_key(at, "corpus_destination")).set_value(
+        "Groups"
+    ).run()
     assert not at.exception
-    assert at.toggle(key="groups_compare").value
-    assert at.selectbox(key="cmp_view").value == "Group means & difference"
-    assert at.selectbox(key="cmp_measure").value == agg.MEASURES["ffd"].label
+    assert at.toggle(key=editor_key(at, "groups_compare")).value
+    assert (
+        at.selectbox(key=editor_key(at, "cmp_view")).value == "Group means & difference"
+    )
+    assert (
+        at.selectbox(key=editor_key(at, "cmp_measure")).value
+        == agg.MEASURES["ffd"].label
+    )
 
 
 def test_overview_figure_limits_only_the_chart_and_keeps_csv_identifiers(
@@ -284,7 +304,7 @@ def test_inspecting_a_lower_rank_moves_the_chart_to_that_participant():
         }
     )
     at.run()
-    at.selectbox(key="corpus_inspect_participant").select(ids[-2]).run()
+    at.selectbox(key=editor_key(at, "corpus_inspect_participant")).select(ids[-2]).run()
     assert not at.exception
     fig = json.loads(at.get("plotly_chart")[0].proto.spec)
     assert fig["layout"]["yaxis"]["ticktext"] == ids[12:]
@@ -312,8 +332,8 @@ def test_rate_chart_and_table_display_the_underlying_proportions_as_percentages(
     at.session_state["corpus_summary_table"] = True
     at.run()
     assert not at.exception
-    assert at.selectbox(key="corpus_inspect_participant").value is None
-    at.selectbox(key="corpus_inspect_participant").select("a").run()
+    assert at.selectbox(key=editor_key(at, "corpus_inspect_participant")).value is None
+    at.selectbox(key=editor_key(at, "corpus_inspect_participant")).select("a").run()
     assert any("**50.0%** mean" in m.value for m in at.markdown)
     assert at.dataframe[0].value["value"].tolist() == [0.5, 0.0]
     assert (
@@ -350,16 +370,12 @@ def _participant_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.tabs import render_per_reader_tab
+    from scanpath_studio.corpus_tab import CorpusContext, render_per_reader_tab
 
     render_per_reader_tab(
-        st.session_state["words"],
-        pd.DataFrame(),
-        viz_settings={},
-        canvas_width=700,
-        canvas_height=500,
-        base_font_size=14,
-        font_family="Arial",
+        CorpusContext(
+            st.session_state["words"], pd.DataFrame(), {}, 700, 460, 14, "Arial"
+        )
     )
 
 
@@ -379,7 +395,9 @@ def test_participant_profile_explains_missing_comparisons_and_counts_binary_word
     fig = json.loads(at.get("plotly_chart")[0].proto.spec)
     assert [trace["name"] for trace in fig["data"]] == ["Other participants"]
     assert fig["data"][0]["spanmode"] == "hard"
-    at.selectbox(key="prdr_measure").select(agg.MEASURES["skip"].label).run()
+    at.selectbox(key=editor_key(at, "prdr_measure")).select(
+        agg.MEASURES["skip"].label
+    ).run()
     assert not at.exception
     assert any("No other participant has a value" in s.value for s in at.info)
     assert [(m.label, m.value) for m in at.metric] == [("Participant a", "50.0%")]
@@ -425,7 +443,9 @@ def test_compare_groups_shows_rate_changes_in_percentage_points():
     pin_view(at, "Corpus Analysis")
     at.session_state["corpus_measure"] = "skip"
     at.run()
-    at.segmented_control(key="corpus_destination").set_value("Groups").run()
+    at.segmented_control(key=editor_key(at, "corpus_destination")).set_value(
+        "Groups"
+    ).run()
     assert not at.exception
     means = [m.value for m in at.metric if m.label.endswith(" mean")]
     assert len(means) == 2 and all(v.endswith("%") for v in means)
@@ -439,5 +459,5 @@ def test_deselection_after_leaving_the_chart_keeps_the_inspected_text(monkeypatc
 
     state = {"corpus_inspect_text": "passage"}
     monkeypatch.setattr(corpus_overview.st, "session_state", state)
-    corpus_overview._inspect_point("unmounted_chart", "text", ["another-passage"])
+    corpus_overview._inspect_point("unmounted_chart", "text", ["another-passage"], ())
     assert state["corpus_inspect_text"] == "passage"

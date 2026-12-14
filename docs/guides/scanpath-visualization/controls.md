@@ -18,7 +18,7 @@ The view has two sets of controls:
   each layer of the figure, its colors and sizes, and the figure as a whole.
 
 Use the tabs under the plot to annotate the current trial, read its context,
-compare readings, export a figure or share the view. For how the parts fit
+compare trials, export a figure or share the view. For how the parts fit
 together, see the [Scanpath visualization](index.md) guide.
 
 For the corresponding Python keywords and CLI flags, use the
@@ -58,6 +58,7 @@ pencil (:material/edit:), which are in Full.
 | :material/edit: → **Field colors** | Give a field a highlight color. Its **✕** puts it back to the default gray. |
 | :material/edit: → :material/refresh: **Refresh fields** | Check again which fields have one value per trial. |
 | **Screen** and its **◀ ▶** | On a trial recorded over several screens: the screen to show. |
+| :material/left_panel_open: **Data panel** | Open a panel left of the plot with the trial's **Fixations** (onset, duration, position, word) or **AOIs** (each word box: ID, word, line, rectangle). Click a row to ring its fixation or word box in the figure; click a fixation or word box in the figure to select its row and scroll to it. The figure toolbar's **Box select** and **Lasso select** pick every fixation or word box inside the shape you draw (opening the panel if it is closed), and the line above the table sums them up: how many, total and mean duration, and the words they cover. The link works in the static figure, without Animate or Compare, and the ring never appears in exports. A link carries it as `data_panel=Fixations` or `data_panel=AOIs`. |
 
 ## Plot controls
 
@@ -82,28 +83,34 @@ Turn on the **Animation** tile, or the **Playback** switch under **Modes**, to r
 the time slider above the plot. Switch **Animation** off to return to your figure.
 For a saccades-only replay, open **Full**, leave **Saccades** on, and turn
 **Fixations** off. Each line appears when the reading reaches its next fixation.
-**Heatmap** and **Raw gaze** are available in static views. For playback and frame stepping from the
+Turn on **Raw gaze** to replay timestamped samples, either alongside fixations or on their own. The default shows the latest measured point. Use the arrows above the figure to inspect individual samples at their recorded times, including samples between frames. A timestamped row without a usable position is labelled **Tracking lost**, even when the whole selected window falls inside a blink. If the reading also has fixations, choose **Gaze samples** or **Fixations** beside the arrows. In a comparison, choose the reading whose samples you want to step through. When fixation onsets are missing, fixations play back to back from the first sample. Their alignment with the samples is approximate. A shortened fixation window shows only samples between the selected fixations’ first recorded onset and last recorded end. If those times are missing, the window shows fixations alone. **Heatmap** is available in static views. For playback and frame stepping from the
 keyboard, see [Keyboard shortcuts](index.md#keyboard-shortcuts). Open **Playback settings** in Full for these controls:
 
 | Control | What it does |
 | --- | --- |
 | **Speed** | How fast the video plays, from ×0.25 to ×8: ×1 is the participant's recorded pace, ×2 twice as fast, ×0.5 half as fast. |
 | **Autoplay** | Start playing the animation as soon as the plot is shown. Otherwise it starts when you click play. |
-| **Current fixation** → **Grow over its duration** | The current fixation starts small and reaches its full size when its duration has passed, so a long fixation visibly takes longer. Link: `anim_grow_fixations=1`; command line: `--grow-fixations`; Python: `grow_fixations=True`. |
-| **Start size** | How small a growing fixation starts, as a share of its full size: 0.15 (the default) starts at 15 %. Link: `anim_grow_start=0.3`; command line: `--grow-start 0.3`; Python: `grow_start=0.3`. |
-| **Earlier fixations** → **Fade** | Draw the fixations before the current one, their numbers and the saccades faded, so the current fixation stands out. Link: `anim_fade_fixations=1`; command line: `--fade-fixations`; Python: `fade_fixations=True`. |
-| **Faded opacity** | How much of its opacity what has faded keeps: 0.3 by default, 0 hides it, 1 leaves it as it is. Link: `anim_fade_opacity=0.5`; command line: `--fade-opacity 0.5`; Python: `fade_opacity=0.5`. |
+| **Gaze history** | **Current point** shows the latest position. **Trail** shows the samples from the past 250 ms by default. **Full history** keeps every position reached so far. |
+| **Hold last point** | For **Current point**, the marker normally disappears at an invalid position or after three median sampling intervals without a new sample. Turn this on to keep the last position until the next measurement. |
+| **Trail length (ms)** | Set the trail in recording time, from 1 to 60,000 ms. Its length is independent of speed and frame interval. |
+| **Fade by age** | Trail and Full history initially keep the layer opacity. Turn on fading to draw older points more faintly. |
+| **Current fixation** → **Grow over its duration** | The current fixation starts small and reaches its full size when its duration has passed, so a long fixation visibly takes longer. Link: `v=2&grow_fixations=1`; command line: `--grow-fixations`; Python: `grow_fixations=True`. |
+| **Start size** | How small a growing fixation starts, as a share of its full size: 0.15 (the default) starts at 15 %. Link: `v=2&grow_start=0.3`; command line: `--grow-start 0.3`; Python: `grow_start=0.3`. |
+| **Earlier fixations** → **Fade** | Draw the fixations before the current one, their numbers and the saccades faded, so the current fixation stands out. Link: `v=2&fade_fixations=1`; command line: `--fade-fixations`; Python: `fade_fixations=True`. |
+| **Faded opacity** | How much of its opacity what has faded keeps: 0.3 by default, 0 hides it, 1 leaves it as it is. Link: `v=2&fade_opacity=0.5`; command line: `--fade-opacity 0.5`; Python: `fade_opacity=0.5`. |
 | **Duration** | For information only: the trial's reading time, and how long the video runs at this speed. |
 | **Smoothness** | How smooth the video is: **Coarse**, **Standard** or **Fine**. More frames play more smoothly but take longer to build. Moving either slider below makes it **Custom**. |
 | **Frame timing** → **Frame interval** | Reading time between frames, in ms. |
 | **Frame timing** → **Frame limit** | The maximum number of frames in the replay. For long trials, frames are spaced farther apart to stay within this limit. |
 | Frame count | Shows the number of frames in this replay and the reading time between them. |
 
+For a trail or full history with more than 2,000 usable samples in one reading, **Sampled preview** appears above the plot. It draws up to 2,000 points from each reading’s visible history, spaced by sample order, including the first and last. Turn it off to see every point. HTML opens in exact mode, movie frames use every visible sample, and raw-data downloads include the original rows.
+
 ### :material/compare: Compare { #compare }
 
 <a class="sps-ctl sps-ctl--menu" href="../../../assets/screenshots/controls/compare-menu.webp" title="Open full size"><img src="../../../assets/screenshots/controls/compare-menu.webp" alt="The Compare menu" loading="lazy"></a>
 
-**Compare readings** shows a second scanpath, B, beside or over this one.
+**Compare trials** shows a second scanpath, B, beside or over this one.
 To find everyone who read the same text, open the **Comparisons** tab and match on text.
 Pick B in the [trial control bar](#trial-control-bar), above the plot. Its
 **▾** holds:
@@ -174,6 +181,7 @@ Click **Saccades** to edit the lines between fixations. The switch shows or hide
 | **Line and arrow appearance** → **Style** | Choose the saccade line style: solid, dashed, dotted or dash-dot. |
 | **Width** | Set the saccade line width (thickness), in px. |
 | **Line and arrow appearance** → **Opacity** | Set the saccade line and arrow opacity. Lower it to bring the fixations forward. |
+| **Source** | Shown when the fixations carry the tracker's recorded saccades (EyeLink Data Viewer's `NEXT_SAC_START_X` / `_Y`, `NEXT_SAC_END_X` / `_Y` columns). **Derived**, the default, draws each saccade from one fixation to the next. **Recorded** draws the tracker's own saccades, from their recorded start to their recorded end point, in the type of the fixation they leave; a reading without recorded saccades keeps the derived ones. Link: `saccade_source=Recorded`; command line: `--saccade-source recorded`; Python: `saccade_source="Recorded"`. |
 | **Line and arrow appearance** → **Shape** | Choose the saccade shape. **Straight** draws lines. **Arc** draws arcs over the text, a schematic labeled *Illustration*. |
 | **Direction arrows** → **Show** | Show saccade direction arrows: an arrowhead on each saccade, pointing where the eye went. |
 | **Line and arrow appearance** → **Arrow size** | Set the saccade arrowhead size. |
@@ -248,10 +256,11 @@ The **Raw gaze** switch draws the recorded gaze samples. Click **Raw gaze** to s
 | **Sample color** | A single reading uses sample time, or sample order when timestamps are missing. Choose the fallback color here. In Compare, each reading has its own color. |
 | **Dot size** | Set the raw gaze sample marker size. |
 | **Opacity** | Set the raw gaze sample opacity. |
+| **Legend** → **Show** | Name the samples in the plot's legend. Off by default. In playback the entry stays through blinks and tracking loss. |
 
 To inspect samples from one reading, open **Axes → Axis layout**. Choose **Horizontal gaze position over recorded time**, **Vertical gaze position over recorded time**, or a recorded pupil measurement. These presets turn on **Raw gaze**. A recording without timestamps offers sample number on the horizontal axis.
 
-In the OneStop demo, the clock starts at trial onset and each screen's samples start when the reader sees that screen. A sample with missing gaze coordinates has no pupil area either, so the pupil chart shows a gap there. The raw table and its exports keep those samples.
+In the sample data, the clock starts at trial onset and each screen's samples start when the reader sees that screen. A sample with missing gaze coordinates has no pupil area either, so the pupil chart shows a gap there. The raw table and its exports keep those samples.
 
 ### :material/filter_list: Filters & highlights
 
@@ -284,7 +293,7 @@ Choose a chart preset, or set the X and Y fields individually. Open **Coordinate
 | **Grid spacing and labels** → interval | Set the grid spacing (interval), in px, or let **Auto** choose it. |
 | **Grid spacing and labels** → label size | Set the grid label (tick label) font size. |
 
-![Vertical screen position by elapsed time for a bundled demo reading](../../assets/screenshots/elapsed-reading-chart.jpg)
+![Vertical screen position by elapsed time for a sample-data reading](../../assets/screenshots/elapsed-reading-chart.jpg)
 
 Each dot is a fixation. The clusters step down as the reader looks lower on the screen. Around 39 seconds, the reader looks back near the top.
 
@@ -334,9 +343,10 @@ several menus split into a **Scanpath A** and a **Scanpath B** group.
 
 | Control | What it does |
 | --- | --- |
-| **Dataset B** | Choose the dataset scanpath B comes from. To reopen a shared comparison with PoTeC or OneStop, the recipient needs the corpus on their computer. If the link opens only A, open the named corpus as the main dataset to locate or download its files, then reopen the link. |
+| **Dataset B** | Choose the dataset scanpath B comes from. A public dataset is listed once its files are on this computer, as in **Select dataset**. To reopen a shared comparison with PoTeC or OneStop, the recipient needs the corpus on their computer. If the link opens only A, open the named corpus as the main dataset to locate or download its files, then reopen the link. |
 | **Trial B**, slider, **◀ ▶** | Choose scanpath B's trial: 📄 marks the same text, 👤 the same participant. |
 | **Screen B** | On a trial recorded over several screens: B's screen to show. |
+| **Add scanpath C**, then **D** | Compare up to four scanpaths. Each added row picks its own dataset, trial and screen; **✕** removes it. C and D take the palette's third and fourth colors and keep every fixation, with no filters or styles of their own. A Share link and a settings file keep them. |
 | **⇅** on B's row | Sort scanpath B's trial list, apart from A's. The default, **Same text, then same participant**, lists trials of A's text first, then A's participant, then the rest. You can also sort by any field, as on A's row. |
 | :material/filter_alt: on B's row | Filter scanpath B's trials, apart from A's. |
 | **Layers** → **Fixations** → **Scanpath A / B** → **Color**, **Size**, **Opacity** | Choose each scanpath's fixation marker color, size range and opacity. When the markers are colored by a column, **Color** becomes **Outline**. |
@@ -360,7 +370,7 @@ The tabs under the figure. Essentials has **Export**, for the current figure, an
 | | **Notes** | Write a free-text note on the trial. |
 | :material/article: **Stimulus & context** | :material/settings: **Fields** → **Context fields** | Choose the trial context to show, such as the text's title, a question or an answer. |
 | | :material/settings: **Fields** → **Highlighted spans** | Choose true/false word columns to highlight in the text, each with a summary line. |
-| :material/difference: **Comparisons** | **Match field** | Compare with other trials: show the trials that share this trial's value of a field, such as the same text. A Share link copied after opening this tab reopens it on the same field (`match=same_text`, `match=same_participant` or a column name). The panels use the plot's axes; on a reading chart they share one horizontal range. |
+| :material/difference: **Comparisons** | **Match field** | Compare with other trials: show the trials that share this trial's value of a field, such as the same text (offered when the dataset maps a Text ID). A Share link copied after opening this tab reopens it on the same field (`match=same_text`, `match=same_participant` or a column name). The panels use the plot's axes; on a reading chart they share one horizontal range. |
 | | **View** | **Grid** draws each match in its own panel. **Overlay** draws the selected trial and the page's matches on one figure, each in its own colour, named in the legend and in the chip table. A Share link copied from Comparisons keeps it (`match_view=overlay`). On screen axes an overlay needs readings of the same text; on a reading chart it warns when a word axis lines up different texts. |
 | | **Columns** | Set how many comparison panels per row, from 1 to 4. |
 | :material/file_export: **Export** | **Download format** | Export (download) the figure on screen as PNG, SVG, PDF or HTML, or the animation as an HTML, GIF or MP4 video. |
@@ -371,6 +381,6 @@ The tabs under the figure. Essentials has **Export**, for the current figure, an
 | | **Annotations (JSON)** / **Settings file (JSON)** | **Settings file**: beside each trial's figure, a `plot_config.json` recording how it was drawn (layers, colors, sizes, screen, title and caption), so the figures are documented. **Annotations**: one `annotations.json` with the exported trials' favorites, tags and notes, which :material/database: **Data Management** → **Current dataset → Annotations** can import again. |
 | | **File path pattern** | Set the file names inside the export bundle. |
 | | **Build export** | Build the export bundle (a zip) to download. |
-| :material/share: **Share** | **Link** | Copy a link that reopens this trial and its settings. The bundled demo works anywhere. A public dataset has to be downloaded on the recipient's side. For each dataset you imported, send its data files and setup file (**Current dataset** → :material/edit: **Edit dataset** → **Download setup file**) so they can add it under the same name. If they have A but still need B for a comparison, the link opens A and names the dataset to add. On your own computer the link still works after either dataset is renamed. A `localhost` link opens where the app runs at the same address. |
+| :material/share: **Share** | **Link** | Copy a link that reopens this trial and its settings. The sample data works anywhere. A public dataset has to be downloaded on the recipient's side. For each dataset you imported, send its data files and setup file (**Current dataset** → :material/edit: **Edit dataset** → **Download setup file**) so they can add it under the same name. If they have A but still need B for a comparison, the link opens A and names the dataset to add. On your own computer the link still works after either dataset is renamed. A `localhost` link opens where the app runs at the same address. |
 | | **Code** → **Python** / **CLI**, **Show every option** | Get the Python or command-line code that redraws this figure, for scripts and reproduction. |
 | | **Settings file** → **Download settings** / **Restore settings** | Save the plot settings to a file, or load (restore) a saved settings file. |

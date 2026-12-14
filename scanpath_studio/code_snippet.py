@@ -6,12 +6,12 @@ trials without reverse-engineering which of the ~dozens of options they actually
 changed.
 
 This is the **third** rendering of one state, after the deep link
-(``url_state._build_share_query``) and the settings file (🔗 Share → File) —
+(``url_state._build_share_query``) and the settings file (🔗 Share → Settings file) —
 so it is deliberately *not* a fourth reading of ``session_state``. All three
 take the same input: the settings dict the figure was built from
-(``controls._collect_viz_settings`` → ``tabs._build_figure_settings``). The app
+(``controls._collect_viz_settings`` → ``tabs.build_figure_settings``). The app
 publishes that dict, plus the trial identity and the render context, as a
-:class:`FigureState` at the point the figure is built (``_snippet_state``), and
+:class:`ViewRequest` at the point the figure is built (``_snippet_state``), and
 this module is a pure serializer over it with two back ends. Nothing here knows
 about Streamlit, and nothing here decides plot semantics.
 
@@ -21,10 +21,15 @@ diffs the live settings against it; ``explicit=True`` emits the full form
 instead.
 
 The two back ends are not symmetric: the Python API takes every figure keyword
-as itself, while the CLI spells each one as a flag in its own vocabulary.
-:data:`_CLI_EMITTERS` is that mapping spelled out, and anything a snippet needs
-but the CLI cannot say comes back in :attr:`ReproductionCode.cli_unsupported` —
-a live audit of the four-surface rule rather than a silent drop. Every figure
+as itself, while the CLI spells each one as a flag. :data:`_CLI_EMITTERS` is
+that mapping: generated from `figure_fields` for the options in
+:data:`FIELD_FLAGS` (which `cli` builds the same flags from), written by hand
+for the rest — the flags not spelled after their option, the composites, the
+few whose value needs its own spelling, and the comparison's own call
+arguments. The replay's speed and autoplay and the comparison's layout have no
+emitter: `cli_snippet` writes them itself. Anything a snippet needs but the CLI
+cannot say comes back in :attr:`ReproductionCode.cli_unsupported` — a live
+audit of the four-surface rule rather than a silent drop. Every figure
 option has a flag, so the list is empty unless an option is added without one,
 which `tests/test_render_every_option.py` refuses.
 """
@@ -33,20 +38,40 @@ from __future__ import annotations
 
 import json
 import shlex
-from collections.abc import Mapping
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field, replace
-from typing import Any
+from types import CodeType
+from typing import Any, assert_never
 
 from .column_names import encode_field_list
-from .constants import FIXATION_DURATION_FLAGS, FIXATION_LABEL_OPTIONS, OPACITY_OPTIONS
-from .figure_views import (
-    SECOND_SCANPATH_OPTIONS,
+from .compared_readings import ComparedReading
+from .figure_fields import (
+    BY_NAME,
+    FIELDS,
+    INDEX_LABEL_OPTIONS,
     STATIC_COMPARISON_LAYER_STYLES,
     STYLE_KEYS_FOR_TWO_SCANPATHS,
-    options_for_view,
+    Choice,
+    Color,
+    Column,
+    Composite,
+    Context,
+    Field,
+    Many,
+    Number,
+    Pair,
+    Switch,
+    Text,
+    cli_choice,
+    drawn_in,
+    parse,
+    second_scanpath_only,
 )
+from .figure_mode import Mode
+from .figure_style import FIXATION_DURATION_FLAGS
+from .view_request import Comparison, ViewRequest
 
-#: Where ``tabs._publish_snippet_state`` parks the :class:`FigureState` the
+#: Where ``tabs._publish_snippet_state`` parks the :class:`ViewRequest` the
 #: Share subtab writes its snippet from. Session-local and never serialized —
 #: it is derived from state that *is* on the wire, so it carries no contract of
 #: its own and is deliberately absent from ``session_keys``.
@@ -91,6 +116,7 @@ _API_FUNCTION = {
 #: Python call and the CLI flags — so a new data source is one entry in
 #: `_SOURCE_WRITERS` rather than a branch in each emitter.
 SOURCE_DEMO = "demo"
+SOURCE_EXAMPLE = "example"
 SOURCE_SYNTHETIC = "synthetic"
 SOURCE_FILES = "files"
 SOURCE_AUTHOR = "author"
@@ -127,18 +153,14 @@ class SnippetSource:
 
     kind: str = SOURCE_UNKNOWN
     label: str = ""
-    options: dict = field(default_factory=dict)
+    options: dict[str, Any] = field(default_factory=dict)
     note: str = ""
     #: Loader options this source needs that ``render`` has no flag for, folded
     #: into :attr:`ReproductionCode.cli_unsupported` beside the figure ones.
     cli_unsupported: tuple[str, ...] = ()
 
 
-#: The file a snippet saves to when the caller names none, per figure kind. An
-#: animation is interactive HTML — `render --animate` refuses anything else —
-#: while the static and comparison figures raster, so one default for every
-#: kind would give the animation a command that exits on its first line. The
-#: Share subtab keeps its own copy (`url_state._SNIPPET_OUTPUT`).
+#: The default files for a script or an app session with no export choice yet.
 DEFAULT_OUTPUT = {
     "static": "scanpath.png",
     "comparison": "comparison.png",
@@ -155,13 +177,18 @@ def source_canvas(kind: str) -> tuple[int, int] | None:
     too, rather than estimate a screen from the data extents. ``None`` means
     the screen is read off the data."""
     if kind in (SOURCE_DEMO, SOURCE_ONESTOP):
-        # OneStop's Dell U2715H (Berzak et al. 2025); the demo is a subset of
-        # OneStop.
-        from .constants import DEFAULT_FIGURE_SIZE
+        # The demo is a subset of OneStop, so it shares OneStop's monitor.
+        from .datasets import ONESTOP_MONITOR
 
-        return tuple(DEFAULT_FIGURE_SIZE)
+        return ONESTOP_MONITOR
+    if kind == SOURCE_EXAMPLE:
+        from .example_study import SCREEN_SIZE
+
+        return SCREEN_SIZE
     if kind == SOURCE_POTEC:
-        return (1680, 1050)  # PoTeC monitor (DELL P2210)
+        from .datasets import POTEC_MONITOR
+
+        return POTEC_MONITOR
     # MultiplEYE stamps each session set's own monitor on its fixations, so it
     # is read off the data like any other dataset's.
     return None
@@ -188,18 +215,18 @@ _FIGURE_COLUMN_OPTIONS = (
 )
 
 
-def _loader_columns() -> frozenset:
+def _loader_columns() -> frozenset[Any]:
     """Every column ``load_scanpath_data`` hands back without being asked — the
     canonical ones, the recognized optional ones, and the per-fixation fields
     the builders compute — plus the two non-column ``color_by`` values."""
     from .chart_axes import ELAPSED
-    from .constants import UNIFORM_COLOR_FIELD
     from .data import (
         FIX_OPTIONAL_FIELDS,
         WORD_OPTIONAL_FIELDS,
         empty_fixations_frame,
         empty_words_frame,
     )
+    from .figure_style import UNIFORM_COLOR_FIELD
 
     return frozenset(
         {
@@ -218,7 +245,7 @@ def _loader_columns() -> frozenset:
     )
 
 
-def _kept_columns(settings: dict) -> list[str]:
+def kept_columns(settings: dict[str, Any]) -> list[str]:
     """The dataset's own columns a figure names (a retained pupil size as
     ``color_by``, say), which the loader has to be told to keep."""
     named: list[str] = []
@@ -230,12 +257,12 @@ def _kept_columns(settings: dict) -> list[str]:
     return list(dict.fromkeys(c for c in named if c not in known))
 
 
-def _with_kept_columns(source: SnippetSource, state: FigureState) -> SnippetSource:
+def _with_kept_columns(source: SnippetSource, state: ViewRequest) -> SnippetSource:
     """``source`` told to keep the columns ``state``'s figure names, when its
     loader would otherwise drop them."""
     if source.kind not in _KEEPING_SOURCES:
         return source
-    keep = _kept_columns(state.settings)
+    keep = kept_columns(state.settings)
     if not keep:
         return source
     return replace(source, options={**source.options, "keep_columns": keep})
@@ -255,6 +282,10 @@ def _demo_python(source: SnippetSource) -> list[str]:
     return ["words, fixations = sps.load_sample_data()"]
 
 
+def _example_python(_source: SnippetSource) -> list[str]:
+    return ["words, fixations = sps.load_example_data()"]
+
+
 def _synthetic_python(source: SnippetSource) -> list[str]:
     return [
         "from scanpath_studio.synthetic import load_synthetic_data",
@@ -263,7 +294,7 @@ def _synthetic_python(source: SnippetSource) -> list[str]:
     ]
 
 
-def _file_tables(source: SnippetSource) -> tuple[list, list]:
+def _file_tables(source: SnippetSource) -> tuple[list[Any], list[Any]]:
     if "words" not in source.options and "fixations" not in source.options:
         return ["words.csv"], ["fixations.csv"]
     return source.options.get("words") or [], source.options.get("fixations") or []
@@ -281,7 +312,7 @@ def _files_python(source: SnippetSource) -> list[str]:
     ]
 
 
-def _schema_python(options: Mapping) -> list[str]:
+def _schema_python(options: Mapping[str, Any]) -> list[str]:
     """The ``word_schema=`` / ``fix_schema=`` arguments a file or upload source
     (or a second dataset, B) was loaded with, one field per line."""
     lines: list[str] = []
@@ -361,6 +392,10 @@ def _demo_cli(source: SnippetSource) -> list[str]:
     return ["--sample"]
 
 
+def _example_cli(_source: SnippetSource) -> list[str]:
+    return ["--example"]
+
+
 def _files_cli(source: SnippetSource) -> list[str]:
     words, fixations = _file_tables(source)
     argv = ["--words", *map(str, words)] if words else []
@@ -420,7 +455,7 @@ UPLOAD_STEP_NOTES = {
 
 def upload_source(
     label: str,
-    recipe: dict | None,
+    recipe: dict[str, Any] | None,
     *,
     words: bool,
     fixations: bool,
@@ -438,8 +473,9 @@ def upload_source(
     recipe = recipe if isinstance(recipe, dict) else {}
     if isinstance(multipleye := recipe.get("multipleye"), dict):
         return multipleye_source(label, multipleye, edited=bool(recipe.get("schemas")))
-    schemas = recipe.get("schemas") if isinstance(recipe.get("schemas"), dict) else {}
-    notes = [
+    given_schemas = recipe.get("schemas")
+    schemas = given_schemas if isinstance(given_schemas, dict) else {}
+    notes: list[str] = [
         "This dataset was added in the app, so the snippet can't name its files. "
         "Replace "
         + " and ".join(
@@ -454,7 +490,7 @@ def upload_source(
         "The snippet includes the dataset's column mapping."
     ]
     notes += upload_caveats(recipe)
-    options: dict = {
+    options: dict[str, Any] = {
         "words": UPLOAD_WORDS_PLACEHOLDER if words else None,
         "fixations": UPLOAD_FIXATIONS_PLACEHOLDER if fixations else None,
     }
@@ -474,7 +510,7 @@ def upload_source(
     )
 
 
-def upload_caveats(recipe: dict | None) -> list[str]:
+def upload_caveats(recipe: dict[str, Any] | None) -> list[str]:
     """What adding a dataset did that loading its files with its mapping does
     not repeat: the add's own ``steps``, columns ``derived`` from the file
     names, and fields an edit left ``unresolved``. Said of "this dataset", for
@@ -509,7 +545,7 @@ def upload_caveats(recipe: dict | None) -> list[str]:
 
 
 def multipleye_source(
-    label: str, recipe: dict, *, edited: bool = False
+    label: str, recipe: dict[str, Any], *, edited: bool = False
 ) -> SnippetSource:
     """The data half for a MultiplEYE session set added through the app.
 
@@ -544,7 +580,7 @@ def multipleye_source(
     )
 
 
-def _compact_schema(schema: dict) -> dict:
+def _compact_schema(schema: dict[str, Any]) -> dict[str, Any]:
     """A mapping without its unmapped fields, so the snippet stays readable.
 
     An absent field and an unmapped one load the same — except a reading
@@ -638,6 +674,7 @@ def _image_folder_cli(source: SnippetSource) -> list[str]:
 #: than inventing one.
 _SOURCE_WRITERS: dict[str, tuple[Any, Any]] = {
     SOURCE_DEMO: (_demo_python, _demo_cli),
+    SOURCE_EXAMPLE: (_example_python, _example_cli),
     SOURCE_SYNTHETIC: (_synthetic_python, None),
     SOURCE_FILES: (_files_python, _files_cli),
     SOURCE_AUTHOR: (_author_python, _author_cli),
@@ -653,104 +690,11 @@ _SOURCE_WRITERS: dict[str, tuple[Any, Any]] = {
 # ---------------------------------------------------------------------------
 # The figure half
 # ---------------------------------------------------------------------------
-@dataclass(frozen=True)
-class CompareTarget:
-    """Scanpath B, when the figure on screen is a comparison."""
-
-    participant: str = ""
-    trial: str = ""
-    layout: str = "overlay"
-    compare_stimulus: str = "both"
-    dataset: str = ""
-    #: The two trace labels the figure was actually built with —
-    #: `friendly_trial_label`'s output, or the `cmp{idx}_label_pattern`
-    #: override. They ride here rather than in ``FigureState.settings`` because
-    #: `compare_scanpaths` takes them as a named `labels=` parameter, so
-    #: `api._COMPARISON_FIGURE_PARAMS` subtracts them and the
-    #: `_amend_snippet_settings` merge structurally cannot see them — the same
-    #: reason `layout` and `compare_stimulus` are fields here.
-    labels: tuple[str, str] | None = None
-    #: Only beside a ``dataset``: B's own screen, when it is known
-    #: (``setup_b=`` / ``--compare-canvas``), and the table paths B was read
-    #: from, when there are any to name (``render --print-code`` has them; the
-    #: app's uploads and corpora do not, so the snippet writes placeholders).
-    canvas: tuple[int, int] | None = None
-    words: tuple[str, ...] = ()
-    fixations: tuple[str, ...] = ()
-    #: B's own screen of a multipart trial (``screen_b=`` / ``--compare-screen``),
-    #: picked in B's trial independently of A's. ``None``: B is single-screen.
-    screen: str | None = None
-    #: Only beside a ``dataset``: B's own raw gaze. ``None`` when B has
-    #: none; the paths it was read from (``render --print-code``), or ``()``
-    #: when it has samples but no path to name (an upload — a placeholder).
-    raw_gaze: tuple[str, ...] | None = None
-    #: Whether A's own dataset has raw gaze to load. ``False`` only
-    #: when B's dataset alone brings samples, so the recipe loads B's and not a
-    #: placeholder for A's.
-    primary_raw_gaze: bool = True
-    #: Only beside a ``dataset``: the column mapping each of B's tables was
-    #: loaded with, under ``word_schema`` / ``fix_schema`` / ``raw_gaze_schema``
-    #: (in its own files' column names), so the recipe reads B's files as the app
-    #: did. Empty when B's columns were auto-detected.
-    schemas: Mapping[str, dict] = field(default_factory=dict)
-    #: Only beside a ``dataset``: what adding B's dataset did that loading its
-    #: files with ``schemas`` does not repeat (`upload_caveats`), said of "this
-    #: dataset"; the snippet's notes name it as B's.
-    caveats: tuple[str, ...] = ()
-
-
-@dataclass(frozen=True)
-class FigureState:
-    """Everything a snippet needs about the figure that is on screen.
-
-    ``settings`` is the ``tabs._build_figure_settings`` dict — the same mapping
-    the builders consume — so the snippet is a serializer over the figure's own
-    input rather than a second reading of the widgets.
-    """
-
-    kind: str = "static"
-    settings: dict = field(default_factory=dict)
-    participant: str = ""
-    trial: str = ""
-    screen: str | None = None
-    canvas: tuple[int, int] | None = None
-    base_font_size: int = 16
-    font_family: str = ""
-    #: The stimulus font the reading's data declares, which the builders draw
-    #: when no ``font_family`` is named.
-    declared_font_family: str | None = None
-    #: The font was named by the caller (``figure_code``, ``render
-    #: --font-family``), so it is written even where it is the default.
-    font_named: bool = False
-    title: str = ""
-    caption: str = ""
-    fix_index_range: tuple[int, int] | None = None
-    #: Scanpath B's own window (``compare_scanpaths`` /
-    #: ``animate_scanpath``'s ``fix_index_range_b``); only beside a ``compare``.
-    fix_index_range_b: tuple[int, int] | None = None
-    illustration_label: str = "auto"
-    drift_correction: str | None = None
-    drift_connectors: bool = False
-    playback_speed: float = 1.0
-    autoplay: bool = True
-    compare: CompareTarget | None = None
-    #: Each reading's own stimulus page as the app resolved it,
-    #: ``(path, (width, height), (x0, y0))`` under the image slot it would fill:
-    #: ``""`` (``background_image``) and ``"_b"`` (a split comparison's B). A
-    #: page drawn exactly there is written as ``show_stimulus_image=True``
-    #: rather than as a path, which the reader's own data finds again.
-    own_pages: dict = field(default_factory=dict)
-
-    def __post_init__(self) -> None:
-        if self.kind not in KINDS:
-            raise ValueError(f"kind must be one of {KINDS}, got {self.kind!r}.")
-
-
 #: The three settings that place one stimulus image slot.
 _IMAGE_SLOT = ("background_image", "background_image_size", "background_image_origin")
 
 
-def _same_page(settings: dict, suffix: str, page) -> bool:
+def _same_page(settings: dict[str, Any], suffix: str, page) -> bool:
     """Whether ``settings`` draws ``page`` — ``(path, size, origin)`` — in the
     image slot ``suffix``, unmoved and unscaled."""
     path, size, origin = (settings.get(f"{key}{suffix}") for key in _IMAGE_SLOT)
@@ -769,8 +713,10 @@ def _floats(pair) -> tuple[float, ...]:
 
 
 def name_own_pages(
-    settings: dict, own_pages: Mapping, slots: tuple[str, ...] = ("",)
-) -> dict:
+    settings: dict[str, Any],
+    own_pages: Mapping[str, Any],
+    slots: tuple[str, ...] = ("",),
+) -> dict[str, Any]:
     """``settings`` with every image slot that draws its reading's own page
     written as ``show_stimulus_image=True`` instead of a path.
 
@@ -800,22 +746,21 @@ def name_own_pages(
     return out
 
 
-def _image_slots(state: FigureState) -> tuple[str, ...]:
+def _image_slots(state: ViewRequest) -> tuple[str, ...]:
     """The image slots ``state``'s builder fills: B's own only in a split
     comparison (an overlay and a co-animation draw one page)."""
-    split = state.compare is not None and state.compare.layout in (
-        "side_by_side",
-        "stacked",
+    split = (
+        state.compare is not None and parse("layout", state.compare.layout) != "overlay"
     )
-    return ("", "_b") if state.kind == "comparison" and split else ("",)
+    return ("", "_b") if state.mode is Mode.COMPARISON and split else ("",)
 
 
-def _with_own_pages(state: FigureState) -> FigureState:
+def _with_own_pages(state: ViewRequest) -> ViewRequest:
     settings = name_own_pages(state.settings, state.own_pages, _image_slots(state))
     return state if settings is state.settings else replace(state, settings=settings)
 
 
-def _writes_image_folder(source: SnippetSource, state: FigureState) -> bool:
+def _writes_image_folder(source: SnippetSource, state: ViewRequest) -> bool:
     """Whether the snippet loads the source's image folder: only when a
     page it names by ``show_stimulus_image`` lies in that folder. A folder the
     app matched nothing from — missing, empty, or a pattern it refused — is
@@ -860,6 +805,9 @@ def _comparable(value):
 #: ``drift_connectors=True`` recomputes anyway.
 _DERIVED_SETTINGS = frozenset(
     {
+        # Named by the data-loading part of a two-reading recipe.
+        "words_b",
+        "fixations_b",
         "connector_y",
         "show_connectors",
         "illustration_reasons",
@@ -873,7 +821,7 @@ _DERIVED_SETTINGS = frozenset(
 #: Of the derived settings above, the ones whose *value* scales with
 #: the trial rather than being a scalar choice. ``_DERIVED_SETTINGS`` keeps them
 #: out of the snippet's text; this keeps them out of the published
-#: :class:`FigureState` as well, because `tabs._amend_snippet_settings` merges
+#: :class:`ViewRequest` as well, because `tabs._amend_snippet_settings` merges
 #: every builder keyword it recognizes and would otherwise park one float per
 #: fixation in session state on every rerun — for a key that is guaranteed
 #: never to be emitted. The rest of ``_DERIVED_SETTINGS`` stays in the state:
@@ -890,16 +838,15 @@ def _is_data_uri(value) -> bool:
     return isinstance(value, str) and value.startswith("data:")
 
 
-def _snippet_options(settings, kind, compare, *, explicit):
+def _snippet_options(settings, mode: Mode, compare, *, explicit):
     """Current values and defaults for the same view, for either emitter."""
     from . import api
 
-    defaults = api.figure_options(kind)
-    if explicit or kind == "static":
+    defaults = api.figure_options(mode.builder)
+    if explicit or mode is Mode.STATIC:
         return settings, defaults
-    dual = compare is not None and bool(compare.trial)
-    names = options_for_view(defaults, kind, comparing=dual)
-    if kind == "animation" and dual:
+    names = drawn_in(defaults, mode)
+    if mode is Mode.CO_REPLAY and compare is not None:
         # If a Hide filter removes one reading, the remaining trail uses the
         # single-replay style. B's selected screen can also hold only words.
         flags_b = settings.get("fixation_flags_b")
@@ -911,7 +858,7 @@ def _snippet_options(settings, kind, compare, *, explicit):
             settings.get(key) is not None for key in ("words_b", "fixations_b")
         )
         if (
-            compare.screen is not None
+            compare.b.screen is not None
             or supplied_frames
             or any(
                 isinstance(rule, dict) and rule.get("mode") == "Hide"
@@ -926,13 +873,22 @@ def _snippet_options(settings, kind, compare, *, explicit):
     )
 
 
+def _file_label_overrides(source: SnippetSource, state: ViewRequest) -> dict[str, Any]:
+    """An explicit label overrides a file even if it spells the builder's default."""
+    if source.options.get("settings_file") and state.mode is Mode.CO_REPLAY:
+        return {
+            k: state.settings[k] for k in ("label_a", "label_b") if k in state.settings
+        }
+    return {}
+
+
 def figure_kwargs(
-    settings: dict,
-    kind: str = "static",
+    settings: dict[str, Any],
+    mode: Mode = Mode.STATIC,
     *,
     explicit: bool = False,
-    compare: CompareTarget | None = None,
-) -> dict:
+    compare: Comparison | None = None,
+) -> dict[str, Any]:
     """The figure keywords a snippet has to pass, in ``api`` vocabulary.
 
     Keys the chosen builder doesn't accept are dropped (the rail's dict carries
@@ -940,11 +896,11 @@ def figure_kwargs(
     are keys already at their effective default — unless ``explicit``, which
     emits the full form. Ordered as ``figure_options`` lists them, so two
     snippets from neighbouring states read as neighbours."""
-    settings, defaults = _snippet_options(settings, kind, compare, explicit=explicit)
-    return _figure_kwargs(settings, kind, defaults, explicit=explicit)
+    settings, defaults = _snippet_options(settings, mode, compare, explicit=explicit)
+    return _figure_kwargs(settings, mode, defaults, explicit=explicit)
 
 
-def _figure_kwargs(settings, kind, defaults, *, explicit):
+def _figure_kwargs(settings, mode: Mode, defaults, *, explicit):
     out = {}
     for key, default in defaults.items():
         if key not in settings:
@@ -953,7 +909,7 @@ def _figure_kwargs(settings, kind, defaults, *, explicit):
             continue
         if not explicit and _inert(key, settings):
             continue  # styles nothing that is drawn
-        if key == "heatmap_range" and _heatmap_self_scaled(settings, kind):
+        if key == "heatmap_range" and _heatmap_self_scaled(settings, mode):
             continue  # kept for Word boxes, but it pins nothing here
         value = settings[key]
         if key == "fixation_flags_b" and _same_flags(
@@ -961,7 +917,7 @@ def _figure_kwargs(settings, kind, defaults, *, explicit):
         ):
             continue  # B inheriting A's flags is the builder's default
         if key in _COMPARE_STYLE_SIDES:
-            if not explicit and kind == "animation" and isinstance(value, dict):
+            if not explicit and mode.animates and isinstance(value, dict):
                 value = {
                     k: v
                     for k, v in value.items()
@@ -997,7 +953,7 @@ _LAYER_OPTIONS = {
         "word_box_fill_color",
         "word_box_fill_opacity",
     ),
-    "show_order": tuple(FIXATION_LABEL_OPTIONS),
+    "show_order": INDEX_LABEL_OPTIONS,
     "show_heatmap": (
         "heatmap_metric",
         "heatmap_style",
@@ -1024,6 +980,7 @@ _LAYER_OPTIONS = {
         "show_saccade_arrows",
         # The arcs bend the saccade lines, and nothing else.
         "saccade_render_mode",
+        "saccade_source",
         "saccade_arrow_size",
     ),
     # The snap moves the fixations, and only while they are drawn; the
@@ -1059,11 +1016,11 @@ _DRAWN_WITH = {
 }
 
 
-def _inert(key: str, settings: dict) -> bool:
+def _inert(key: str, settings: dict[str, Any]) -> bool:
     """Whether ``key`` changes nothing on this figure: it styles a layer that
     is off, a highlight with no highlight column, class colors in *One color*,
     or a color scale on uniformly colored fixations."""
-    from .constants import UNIFORM_COLOR_FIELD
+    from .figure_style import UNIFORM_COLOR_FIELD
 
     layer = _STYLED_BY.get(key)
     if layer is not None and settings.get(layer, True) is False:
@@ -1094,13 +1051,13 @@ def _inert(key: str, settings: dict) -> bool:
     return False
 
 
-def _heatmap_self_scaled(settings: dict, kind: str) -> bool:
+def _heatmap_self_scaled(settings: dict[str, Any], mode: Mode) -> bool:
     """Whether the figure's heatmap ignores ``heatmap_range``: a smoothed style,
     which scales to its own peak, outside a comparison (always word boxes)."""
-    from .constants import SELF_SCALED_HEATMAP_STYLES
+    from .figure_style import SELF_SCALED_HEATMAP_STYLES
 
     return (
-        kind != "comparison"
+        mode is not Mode.COMPARISON
         and settings.get("heatmap_style") in SELF_SCALED_HEATMAP_STYLES
     )
 
@@ -1109,7 +1066,7 @@ def _heatmap_self_scaled(settings: dict, kind: str) -> bool:
 _COMPARE_STYLE_SIDES = {"style_a": 0, "style_b": 1}
 
 
-def _active_flags(flags) -> dict:
+def _active_flags(flags) -> dict[str, Any]:
     """The part of a fixation-flags dict that draws anything: each category not
     *Off*, with the threshold short/long use. Two dicts with the same active
     part filter identically."""
@@ -1128,15 +1085,15 @@ def _same_flags(a, b) -> bool:
     return _active_flags(a) == _active_flags(b)
 
 
-def _visible_classes(classes) -> frozenset | None:
-    from .constants import SACCADE_CLASS_ORDER
+def _visible_classes(classes) -> frozenset[Any] | None:
+    from .figure_style import SACCADE_CLASS_ORDER
 
-    if not classes or set(classes) >= set(SACCADE_CLASS_ORDER):
+    if classes is None or set(classes) >= set(SACCADE_CLASS_ORDER):
         return None
     return frozenset(classes)
 
 
-def _drop_inherited_filters(style, settings: dict):
+def _drop_inherited_filters(style, settings: dict[str, Any]):
     """A per-scanpath style without the filters it merely repeats.
 
     The rail hands B its whole filter set every run; where it equals the
@@ -1145,18 +1102,19 @@ def _drop_inherited_filters(style, settings: dict):
     if not isinstance(style, dict):
         return style
     style = dict(style)
-    if "fixation_flags" in style and _same_flags(
-        style["fixation_flags"], settings.get("fixation_flags")
+    for name, normalized in (
+        ("fixation_flags", _active_flags),
+        ("saccade_classes", _visible_classes),
     ):
-        style.pop("fixation_flags")
-    if "saccade_classes" in style and _visible_classes(
-        style["saccade_classes"]
-    ) == _visible_classes(settings.get("saccade_classes")):
-        style.pop("saccade_classes")
+        if name in style and (
+            style[name] is None
+            or normalized(style[name]) == normalized(settings.get(name))
+        ):
+            del style[name]
     return style
 
 
-def compare_style_delta(style, idx: int, marker_size_range) -> dict | None:
+def compare_style_delta(style, idx: int, marker_size_range) -> dict[str, Any] | None:
     """What a per-scanpath style changes, or ``None`` when it changes nothing.
 
     Measured against the style the comparison builder would draw *without* it
@@ -1184,20 +1142,11 @@ def compare_style_delta(style, idx: int, marker_size_range) -> dict | None:
 # ---------------------------------------------------------------------------
 # CLI flag emitters — the `render` subset of the figure keywords
 # ---------------------------------------------------------------------------
-def _flag_when(flag: str, wanted) -> Any:
-    """A bare flag emitted only when the setting equals ``wanted``."""
-
-    def emit(value):
-        return [flag] if _comparable(value) == _comparable(wanted) else []
-
-    return emit
-
-
 def _switch(on: str, off: str) -> Any:
     """A layer with a flag each way: ``on`` when drawn, ``off`` when not."""
 
     def emit(value):
-        return [on] if value else [off]
+        return [] if value is None else [on if value else off]
 
     return emit
 
@@ -1210,7 +1159,8 @@ def _valued(flag: str) -> Any:
 
 
 def _int_valued(flag: str) -> Any:
-    """A ``type=int`` flag: ``12.0`` from a settings dict would be refused."""
+    """A whole-number flag, written as one (``12``, not the settings dict's
+    ``12.0``)."""
 
     def emit(value):
         return [] if value is None else [flag, str(int(value))]
@@ -1228,21 +1178,24 @@ def _optional_valued(flag: str) -> Any:
     return emit
 
 
-def _mapped(flag: str, table: dict) -> Any:
-    """A flag whose CLI vocabulary differs from the settings vocabulary."""
+#: An emitter: a setting's value → the argv that sets it.
+_Emit = Callable[[Any], list[str]]
 
-    def emit(value):
-        token = table.get(value)
-        return [] if token is None else [flag, token]
+
+def _choice(flag: str) -> _Emit:
+    """A choice in its command-line spelling (``Word boxes`` → ``word-boxes``)."""
+
+    def emit(value: object) -> list[str]:
+        return [] if value is None else [flag, cli_choice(value)]
 
     return emit
 
 
-def _comma_list(flag: str) -> Any:
+def _saccade_class_list(flag: str) -> Any:
+    from .figure_style import NO_SACCADE_TYPES
+
     def emit(value):
-        if not value:
-            return []
-        return [flag, ",".join(str(item) for item in value)]
+        return [] if value is None else [flag, ",".join(value) or NO_SACCADE_TYPES]
 
     return emit
 
@@ -1264,12 +1217,12 @@ def _highlight_column(value):
     return ["--highlight-column", "" if value is None else str(value)]
 
 
-def _fixation_flags(value, flag: str = "--fixation-flag"):
-    """The fixation-classification dict → one ``--fixation-flag`` per category.
+def _fixation_flags(value, flag: str = "--fixation-flags"):
+    """The fixation-classification dict → one ``--fixation-flags`` per category.
 
     Only categories that are actually doing something are written: an *Off*
     category is the default, and the builder reads a missing one the same way.
-    ``flag`` is ``--compare-fixation-flag`` for scanpath B's own.
+    ``flag`` is ``--fixation-flags-b`` for scanpath B's own.
     """
     argv: list[str] = []
     for category, spec in (value or {}).items():
@@ -1292,7 +1245,7 @@ def _fixation_flags(value, flag: str = "--fixation-flag"):
 
 
 def _legend_layout(value):
-    """The legend placements → one ``--legend`` per legend that was moved.
+    """The legend placements → one ``--legend-layout`` per legend that was moved.
 
     A legend left on *auto* throughout is the default and is not written.
     """
@@ -1301,45 +1254,40 @@ def _legend_layout(value):
     argv: list[str] = []
     for kind, spec in normalize_legend_layout(value).items():
         if _legend_is_moved(spec):
-            argv += ["--legend", f"{kind.replace('_', '-')}={legend_spec_text(spec)}"]
+            argv += [
+                "--legend-layout",
+                f"{kind.replace('_', '-')}={legend_spec_text(spec)}",
+            ]
     return argv
 
 
 def _compare_fixation_flags(value):
     """B's flags. An all-*Off* set still has to be said when A's are
     on, or B would inherit them — so it is spelled as one explicit *off*."""
-    argv = _fixation_flags(value, "--compare-fixation-flag")
-    return argv or ["--compare-fixation-flag", "short=off"]
+    argv = _fixation_flags(value, "--fixation-flags-b")
+    return argv or ["--fixation-flags-b", "short=off"]
 
 
 def _heatmap_metric(value):
-    # The figure level spells "counts" as None (`_build_figure_settings` and
+    # The figure level spells "counts" as None (`build_figure_settings` and
     # `api._figure_kwargs` both translate), so the CLI word has to be put back.
     return ["--heatmap-metric", "counts" if value is None else str(value)]
 
 
-def _saccade_color_mode(value):
-    if value == "By type":
-        return ["--saccade-color-by-type"]
-    if value == "Forward / regression":
-        return ["--saccade-color-by-direction"]
-    return []
-
-
-def _saccade_class_colors(value, baseline: dict | None = None):
-    """One ``--saccade-type-color`` per class color that differs from
+def _saccade_class_colors(value, baseline: dict[str, Any] | None = None):
+    """One ``--saccade-class-colors`` per class color that differs from
     ``baseline`` — the stock classes, or the colors a named ``--palette`` has
     just written (so a stock color it moved is moved back)."""
     if not isinstance(value, dict):
         return []
-    from .constants import SACCADE_CLASS_COLORS, SACCADE_CLASS_EDITABLE
+    from .figure_style import SACCADE_CLASS_COLORS, SACCADE_CLASS_EDITABLE
 
     reference = baseline if isinstance(baseline, dict) else SACCADE_CLASS_COLORS
     argv = []
     for name in SACCADE_CLASS_EDITABLE:
         color = value.get(name)
         if color and str(color).lower() != str(reference.get(name, "")).lower():
-            argv += ["--saccade-type-color", f"{name}={color}"]
+            argv += ["--saccade-class-colors", f"{name}={color}"]
     return argv
 
 
@@ -1347,26 +1295,28 @@ def _effective_color(key: str, value):
     """``saccade_class_colors=None`` means the stock class colors, so compare
     it as those — otherwise the default palette would read as a change."""
     if key == "saccade_class_colors" and value is None:
-        from .constants import SACCADE_CLASS_COLORS
+        from .figure_style import SACCADE_CLASS_COLORS
 
         return dict(SACCADE_CLASS_COLORS)
     return value
 
 
-def _palette_colors(name: str) -> dict:
+def _palette_colors(name: str) -> dict[str, Any]:
     """The figure keywords palette ``name`` writes, as `api` expands them."""
     from . import api
 
     return api._expand_palette({"palette": name})
 
 
-def _classes_coloured(settings: dict) -> bool:
+def _classes_coloured(settings: dict[str, Any]) -> bool:
     """Whether the reading-class colors are drawn at all. In *One color* they are
     not, so they can be neither a reason to name a palette nor a flag to emit."""
     return settings.get("saccade_color_mode") in ("By type", "Forward / regression")
 
 
-def _matching_palette(settings: dict, defaults: dict) -> tuple[str | None, dict]:
+def _matching_palette(
+    settings: dict[str, Any], defaults: dict[str, Any]
+) -> tuple[str | None, dict[str, Any]]:
     """The ``--palette`` a CLI snippet can name instead of spelling it out.
 
     A palette writes eight colors at once, so naming it saves flags. A
@@ -1378,9 +1328,9 @@ def _matching_palette(settings: dict, defaults: dict) -> tuple[str | None, dict]
 
     Returns ``(name, colors)`` — the colors the named palette supplies — or
     ``(None, {})``."""
-    from .constants import PALETTES
+    from .figure_style import PALETTES
 
-    best: tuple[str | None, dict] = (None, {})
+    best: tuple[str | None, dict[str, Any]] = (None, {})
     best_score = 0
     for name in PALETTES:
         colors = {k: v for k, v in _palette_colors(name).items() if k in defaults}
@@ -1402,9 +1352,33 @@ def _matching_palette(settings: dict, defaults: dict) -> tuple[str | None, dict]
     return best
 
 
+def _extras_palette(
+    state: ViewRequest, defaults: dict[str, Any]
+) -> tuple[str | None, dict[str, Any]]:
+    """The palette a comparison with C or D names, and the colors it supplies.
+
+    A comparison spells A's and B's styles out, but C's and D's come from the
+    palette alone, so a recipe drawing them names it; ``(None, {})`` when it
+    draws neither or the palette is the default."""
+    compare = state.compare
+    if not (state.mode.compares and compare and compare.extras and compare.palette):
+        return None, {}
+    from .figure_style import DEFAULT_PALETTE
+
+    if compare.palette == DEFAULT_PALETTE:
+        return None, {}
+    colors = {
+        k: v for k, v in _palette_colors(compare.palette).items() if k in defaults
+    }
+    return compare.palette, colors
+
+
 def _restate_against_palette(
-    kwargs: dict, settings: dict, defaults: dict, palette_colors: dict
-) -> dict:
+    kwargs: dict[str, Any],
+    settings: dict[str, Any],
+    defaults: dict[str, Any],
+    palette_colors: dict[str, Any],
+) -> dict[str, Any]:
     """The figure keywords to write after ``--palette``: the colors it got right
     dropped, and every one it got wrong restated — a color still at its default
     included, which `figure_kwargs` would not otherwise write."""
@@ -1420,13 +1394,6 @@ def _restate_against_palette(
     return out
 
 
-def _marker_size_range(value):
-    if not value:
-        return []
-    lo, hi = value
-    return ["--marker-size-range", str(int(lo)), str(int(hi))]
-
-
 def _pair(flag: str, sep: str) -> Any:
     def emit(value):
         if not value:
@@ -1440,14 +1407,16 @@ def _pair(flag: str, sep: str) -> Any:
     return emit
 
 
-def _two_numbers(flag: str) -> Any:
-    """A ``nargs=2`` flag (`--fixation-color-range LO HI`)."""
+def _two_numbers(flag: str, *, whole: bool = False) -> Any:
+    """A ``nargs=2`` flag (`--fixation-color-range LO HI`); ``whole`` writes
+    each as a whole number, for a flag that takes only those."""
+    number = (lambda x: str(int(x))) if whole else _num
 
     def emit(value):
         if not value:
             return []
         lo, hi = value
-        return [flag, _num(lo), _num(hi)]
+        return [flag, number(lo), number(hi)]
 
     return emit
 
@@ -1492,7 +1461,7 @@ def _style_spec(flag: str) -> Any:
             if "fixation_flags" in value:
                 filters += _compare_fixation_flags(value["fixation_flags"])
             if "saccade_classes" in value:
-                filters += _comma_list("--compare-saccade-classes")(
+                filters += _saccade_class_list("--compare-saccade-classes")(
                     value["saccade_classes"]
                 )
         parts = []
@@ -1521,172 +1490,139 @@ def _num(value) -> str:
     return str(int(number)) if number.is_integer() else str(number)
 
 
-#: figure-setting key → the ``render`` argv it becomes. A key **absent** from
-#: this table has no CLI flag; :func:`cli_snippet` reports those rather than
-#: dropping them, which is what keeps the four-surface rule honest here.
-_CLI_EMITTERS: dict[str, Any] = {
+#: figure-setting key → the ``render`` argv it becomes, for the options whose
+#: flag is written by hand: the flags not spelled after their option, the
+#: composites, the few whose value needs its own spelling on a command line,
+#: and the comparison's own call arguments. Every other option's emitter is
+#: generated from its `figure_fields` entry (:data:`FIELD_FLAGS`), except the
+#: few in :data:`_FLAGLESS` that `cli_snippet` writes itself.
+_EMITTERS_BY_HAND: dict[str, Any] = {
     # The co-animation names its two trace labels as loose keywords, so
     # the animation half rides the table; the comparison half is
     # written by hand in `cli_snippet`, because `compare_scanpaths` takes them
     # as one `labels=` pair rather than as figure options. Same two flags.
     "label_a": _valued("--label-a"),
     "label_b": _valued("--label-b"),
-    "show_words": _switch("--word-boxes", "--no-word-boxes"),
-    "show_word_labels": _flag_when("--no-text", False),
-    "show_fixations": _flag_when("--no-fixations", False),
-    "show_order": _switch("--fixation-index", "--no-fixation-index"),
-    "show_saccades": _flag_when("--no-saccades", False),
-    "show_heatmap": _switch("--heatmap", "--no-heatmap"),
-    "show_saccade_arrows": _flag_when("--saccade-arrows", True),
-    "show_coordinate_grid": _flag_when("--coordinate-grid", True),
-    "coordinate_grid_spacing": _valued("--coordinate-grid-spacing"),
     "word_hover_fields": _hover_fields("--word-hover-fields"),
     "fixation_hover_fields": _hover_fields("--fixation-hover-fields"),
-    "color_by": _valued("--color-by"),
-    "fixation_color": _valued("--fixation-color"),
-    "fixation_symbol": _valued("--fixation-symbol"),
-    "fixation_colorscale": _valued("--fixation-colorscale"),
     "heatmap_metric": _heatmap_metric,
-    "heatmap_colorscale": _valued("--heatmap-colorscale"),
-    "heatmap_style": _mapped(
-        "--heatmap-style",
-        {
-            "Word boxes": "word-boxes",
-            "Smoothed": "smoothed",
-        },
-    ),
-    "heatmap_norm": _mapped("--heatmap-norm", {"Linear": "linear", "Log": "log"}),
     "highlight_column": _highlight_column,
-    "critical_span_style": _mapped(
-        "--critical-span-style",
-        {
-            "Mark text": "mark-text",
-            "Mark border": "mark-border",
-            "Underline": "underline",
-            "None": "none",
-        },
-    ),
     "fixation_flags": _fixation_flags,
     "legend_layout": _legend_layout,
-    "heatmap_sigma_px": _valued("--heatmap-sigma"),
-    "marker_size_range": _marker_size_range,
-    "marker_size_scale": _valued("--marker-size-scale"),
-    "marker_duration_range": _two_numbers("--marker-duration-range"),
-    "duration_size_legend": _switch(
-        "--duration-size-legend", "--no-duration-size-legend"
-    ),
-    "saccade_color": _valued("--saccade-color"),
-    "saccade_style": _valued("--saccade-style"),
-    "saccade_width": _valued("--saccade-width"),
-    **{name: _valued(option.flag) for name, option in OPACITY_OPTIONS.items()},
-    # The rail's finer design choices.
-    "saccade_arrow_size": _valued("--saccade-arrow-size"),
-    "heatmap_opacity": _valued("--heatmap-opacity"),
-    "fixation_outline_width": _valued("--fixation-outline-width"),
-    "fixation_outline_color": _valued("--fixation-outline-color"),
-    "show_plot_frame": _flag_when("--no-plot-frame", False),
-    "show_credit": _flag_when("--credit", True),
-    "plot_frame_color": _valued("--plot-frame-color"),
-    "coordinate_grid_font_size": _int_valued("--coordinate-grid-font-size"),
-    "title_font_size": _int_valued("--title-size"),
-    "caption_font_size": _int_valued("--caption-size"),
-    "caption_color": _valued("--caption-color"),
-    "saccade_color_mode": _saccade_color_mode,
     "saccade_class_colors": _saccade_class_colors,
-    "saccade_type_legend": _flag_when("--no-saccade-type-legend", False),
-    "show_color_legend": _flag_when("--no-color-legend", False),
-    "show_highlight_legend": _flag_when("--no-highlight-legend", False),
-    "saccade_classes": _comma_list("--saccade-classes"),
-    "saccade_render_mode": _flag_when("--saccade-arcs", "Arc"),
-    "fixation_snap_to_line": _flag_when("--snap-fixations", True),
-    "fixation_snap_position": _valued("--snap-position"),
-    "background_image": _valued("--stimulus-image"),
-    "background_image_size": _pair("--stimulus-image-size", "x"),
-    "background_image_origin": _pair("--stimulus-image-origin", ","),
-    "background_image_opacity": _valued("--stimulus-image-opacity"),
-    "show_stimulus_image": _flag_when("--show-stimulus-image", True),
-    "anim_grid_step_ms": _valued("--anim-grid-step-ms"),
-    "anim_max_frames": _int_valued("--anim-max-frames"),
-    "grow_fixations": _flag_when("--grow-fixations", True),
-    "fade_fixations": _flag_when("--fade-fixations", True),
-    "grow_start": _valued("--grow-start"),
-    "fade_opacity": _valued("--fade-opacity"),
-    # Each flag below is spelled after its option; `tests/test_code_snippet.py`
-    # fails on an option with no row here, so a new one cannot quietly fall
-    # back to being "named".
-    "hollow_fixations": _flag_when("--hollow-fixations", True),
-    "color_by_line": _flag_when("--color-by-line", True),
-    "fixation_color_range": _two_numbers("--fixation-color-range"),
-    "heatmap_range": _two_numbers("--heatmap-range"),
-    **{
-        name: _int_valued(option.flag) if option.kind == "int" else _valued(option.flag)
-        for name, option in FIXATION_LABEL_OPTIONS.items()
-    },
-    "text_color": _valued("--text-color"),
-    "redact_text": _flag_when("--redact-text", True),
-    "highlight_text_color": _valued("--highlight-text-color"),
-    "span_border_color": _valued("--span-border-color"),
-    "background_color": _valued("--background-color"),
-    "line_spacing": _valued("--line-spacing"),
-    "scale_text_to_boxes": _flag_when("--no-scale-text-to-boxes", False),
+    "saccade_classes": _saccade_class_list("--saccade-classes"),
+    "background_image": _valued("--background-image"),
+    "background_image_size": _pair("--background-image-size", "x"),
+    "background_image_origin": _pair("--background-image-origin", ","),
     "word_hover_measure": _optional_valued("--word-hover-measure"),
-    "x_field": _valued("--x-field"),
-    "y_field": _valued("--y-field"),
-    "reverse_x_axis": _flag_when("--reverse-x", True),
-    "reverse_y_axis": _flag_when("--reverse-y", True),
     # A flag of its own, not implied by `--canvas`: a figure cropped to its
     # data rather than framed on the full monitor has to say so, or it
     # reproduces framed on the monitor.
-    "fit_to_monitor": _flag_when("--no-full-monitor", False),
-    "crop_margin": _valued("--crop-margin"),
-    **{
-        key: emitter
-        for bar in ("fixation", "heatmap")
-        for key, emitter in (
-            (f"show_{bar}_colorbar", _flag_when(f"--no-{bar}-colorbar", False)),
-            (
-                f"{bar}_colorbar_orientation",
-                _mapped(
-                    f"--{bar}-colorbar-orientation",
-                    {"Vertical": "vertical", "Horizontal": "horizontal"},
-                ),
-            ),
-            (
-                f"{bar}_colorbar_tickangle",
-                _int_valued(f"--{bar}-colorbar-tickangle"),
-            ),
-            (
-                f"{bar}_colorbar_tickfont_size",
-                _int_valued(f"--{bar}-colorbar-tickfont-size"),
-            ),
-            (
-                f"{bar}_colorbar_thickness",
-                _int_valued(f"--{bar}-colorbar-thickness"),
-            ),
-            (f"{bar}_colorbar_length", _valued(f"--{bar}-colorbar-length")),
-        )
-    },
-    "illustration_text": _valued("--illustration-text"),
-    "word_box_color": _valued("--word-box-color"),
-    "word_box_line_opacity": _valued("--word-box-line-opacity"),
-    "word_box_fill_color": _valued("--word-box-fill-color"),
-    "word_box_fill_opacity": _valued("--word-box-fill-opacity"),
-    "raw_gaze_color": _valued("--raw-gaze-color"),
-    "raw_gaze_marker_size": _valued("--raw-gaze-marker-size"),
-    "raw_gaze_opacity": _valued("--raw-gaze-opacity"),
-    "word_heatmap_col": _valued("--word-heatmap-col"),
-    "word_heatmap_title": _valued("--word-heatmap-title"),
     # The comparison's (and the co-animation's) own options.
-    "show_legend": _flag_when("--no-compare-legend", False),
+    "show_legend": _switch("--show-legend", "--no-show-legend"),
     "compare_stimulus": _lowercase("--compare-stimulus"),
     "style_a": _style_spec("--style-a"),
     "style_b": _style_spec("--style-b"),
     # The co-animation's B flags.
     "fixation_flags_b": _compare_fixation_flags,
-    "background_image_b": _valued("--stimulus-image-b"),
-    "background_image_size_b": _pair("--stimulus-image-size-b", "x"),
-    "background_image_origin_b": _pair("--stimulus-image-origin-b", ","),
+    "background_image_b": _valued("--background-image-b"),
+    "background_image_size_b": _pair("--background-image-size-b", "x"),
+    "background_image_origin_b": _pair("--background-image-origin-b", ","),
 }
+
+#: Options a snippet never writes as a flag but `render` still sets: the
+#: raw-gaze layer follows the table `--raw-gaze` loads.
+_UNEMITTED_FLAGS: Mapping[str, tuple[str, ...]] = {
+    "autoplay": ("--autoplay", "--no-autoplay"),
+    "playback_speed": ("--playback-speed",),
+    "layout": ("--layout",),
+    "show_raw_gaze": ("--show-raw-gaze", "--no-show-raw-gaze", "--raw-gaze"),
+}
+
+#: Options of a kind a flag could be generated for that the table leaves
+#: alone: the replay's speed and autoplay and the comparison's layout are
+#: call arguments, the drift connectors ride ``--drift-connectors``.
+_FLAGLESS = frozenset({"show_connectors", *_UNEMITTED_FLAGS})
+
+#: The kinds of option whose flag and emitter are generated: one value, or two
+#: numbers, each spelled as itself.
+_GENERATED_KINDS = (Switch, Number, Color, Choice, Column, Text, Pair)
+
+#: The options whose ``render`` flag (`cli._add_field_flag`) and snippet
+#: emitter are both generated from their `figure_fields` entry, in its order.
+FIELD_FLAGS: tuple[str, ...] = tuple(
+    option.name
+    for option in FIELDS
+    if isinstance(option, _GENERATED_KINDS)
+    and option.name not in _EMITTERS_BY_HAND
+    and option.name not in _FLAGLESS
+)
+
+
+def field_flag(name: str) -> str:
+    """The canonical command-line spelling of a figure field."""
+    return "--" + name.replace("_", "-")
+
+
+def _field_emitter(option: Field) -> _Emit:
+    """The argv a generated flag writes for its option's value."""
+    flag = field_flag(option.name)
+    match option:
+        case Switch():
+            return _switch(flag, "--no-" + flag[2:])
+        case Number(integer=True):
+            return _int_valued(flag)
+        case Choice():
+            return _choice(flag)
+        case Pair(integer=whole):
+            return _two_numbers(flag, whole=whole)
+        case Number() | Color() | Column() | Text():
+            return _valued(flag)
+        case Many() | Composite() | Context():
+            raise TypeError(
+                f"No flag is generated for {option.name}, a {type(option).__name__}."
+            )
+        case _:
+            assert_never(option)
+
+
+#: figure-setting key → the ``render`` argv it becomes. A key **absent** from
+#: this table has no CLI flag; :func:`cli_snippet` reports those rather than
+#: dropping them, which is what keeps the four-surface rule honest here.
+_CLI_EMITTERS: dict[str, Any] = {
+    **_EMITTERS_BY_HAND,
+    **{name: _field_emitter(BY_NAME[name]) for name in FIELD_FLAGS},
+}
+
+
+def _flag_constants(code: CodeType) -> Iterator[str]:
+    """The ``--flag`` strings a function's code (and the code nested in it)
+    spells."""
+    for constant in code.co_consts:
+        if isinstance(constant, str) and constant.startswith("--"):
+            yield constant
+        elif isinstance(constant, CodeType):
+            yield from _flag_constants(constant)
+
+
+def option_flags(name: str) -> tuple[str, ...]:
+    """The ``render`` flags that set the figure option ``name``, in the order
+    the snippet's emitter names them; empty for an option no flag sets.
+
+    Most emitters are closures over their flags (``_valued("--x")``); the
+    rest spell theirs in their code or as a default argument. Read from the
+    compiled function, so it needs no source file."""
+    emitter = _CLI_EMITTERS.get(name)
+    if emitter is None:
+        return _UNEMITTED_FLAGS.get(name, ())
+    held = [
+        *(cell.cell_contents for cell in emitter.__closure__ or ()),
+        *(emitter.__defaults__ or ()),
+    ]
+    flags = [v for v in held if isinstance(v, str) and v.startswith("--")]
+    if not flags:
+        flags = list(_flag_constants(emitter.__code__))
+    return tuple(dict.fromkeys(flags))
 
 
 # ---------------------------------------------------------------------------
@@ -1714,107 +1650,21 @@ def _one_or_list(paths) -> Any:
     return items[0] if len(items) == 1 else items
 
 
-def _names_screen_b(state: FigureState) -> bool:
-    """Whether the recipe names B's screen: only beside a B it draws."""
-    return (
-        state.kind in ("comparison", "animation")
-        and state.compare is not None
-        and bool(state.compare.screen)
-        and bool(state.compare.trial)
-    )
-
-
-def _call_kwargs(state: FigureState, *, explicit: bool) -> list[tuple[str, Any]]:
-    """The named (non-figure-keyword) arguments the API call carries.
-
-    These are parameters of ``plot_scanpath`` / ``animate_scanpath`` /
-    ``compare_scanpaths`` rather than loose figure keywords, so they are written
-    by hand rather than diffed — each one is emitted only when it is doing
-    something, which is the same "only the non-defaults" rule by another route.
-    """
-    out: list[tuple[str, Any]] = []
-    # Each scanpath of a comparison or co-animation names its own screen, as the
-    # app's two screen navigators pick them.
-    if state.screen:
-        out.append(("screen", str(state.screen)))
-    if _names_screen_b(state):
-        out.append(("screen_b", str(state.compare.screen)))
-    if state.canvas:
-        out.append(("canvas_size", (int(state.canvas[0]), int(state.canvas[1]))))
-    if explicit or state.base_font_size != 16:
-        out.append(("base_font_size", int(state.base_font_size)))
-    if state.font_family and (explicit or _non_default_font(state)):
-        out.append(("font_family", str(state.font_family)))
-    if state.kind == "animation":
-        if explicit or state.playback_speed != 1.0:
-            out.append(("playback_speed", float(state.playback_speed)))
-        if explicit or not state.autoplay:
-            out.append(("autoplay", bool(state.autoplay)))
-    else:
-        if state.fix_index_range:
-            lo, hi = state.fix_index_range
-            out.append(("fix_index_range", (int(lo), int(hi))))
-        if state.drift_correction:
-            # The rail's own spelling is Title-case ("Warp"). `plot_scanpath`
-            # lowercases internally but `compare_scanpaths` hands the string
-            # straight to `alignment.correct`, so an un-lowered snippet *raises*
-            # there. The CLI validator lowercases too — match it.
-            out.append(("drift_correction", str(state.drift_correction).lower()))
-            # Connectors are the static builder's alone (the original→corrected
-            # layer has no comparison equivalent), so `compare_scanpaths` takes
-            # no such keyword — see RENDER_PATHS.md.
-            if state.drift_connectors and state.kind == "static":
-                out.append(("drift_connectors", True))
-    # B's own window, on both builders that draw a B.
-    if state.fix_index_range_b and state.compare is not None:
-        lo, hi = state.fix_index_range_b
-        out.append(("fix_index_range_b", (int(lo), int(hi))))
-    # The disclosure is a rail choice, not a derived value: `illustration_reasons`
-    # (what the app resolved it to) is in `_DERIVED_SETTINGS`, so without the
-    # *label mode* the snippet would silently re-derive at "auto" and disagree
-    # with the figure on screen.
-    if explicit or str(state.illustration_label).lower() != "auto":
-        out.append(("illustration_label", str(state.illustration_label).lower()))
-    if state.title:
-        out.append(("title", str(state.title)))
-    if state.caption:
-        out.append(("caption", str(state.caption)))
-    return out
-
-
-def _non_default_font(state: FigureState) -> bool:
-    """Whether the figure's font differs from what the builders draw unnamed:
-    the data's declared stimulus font, else the generic monospace."""
-    from .constants import FONT_FAMILY
-
-    if state.font_named:
-        return True
-    return str(state.font_family) != (state.declared_font_family or FONT_FAMILY)
-
-
 #: What a snippet names for a raw-gaze table it can't name — one that was
 #: uploaded into the app, like `_IMAGE_PLACEHOLDER` for an uploaded image.
 _RAW_GAZE_PLACEHOLDER = "raw_gaze.csv"
 
 
-def draws_raw_gaze(state: FigureState) -> bool:
-    """Whether the figure on screen draws a raw-gaze layer.
-
-    The single-trial and comparison builders have one (`raw_gaze=` is a frame
-    of `plot_scanpath` and `compare_scanpaths`), so a replay that
-    carries the switch draws none, and its snippet has nothing to load."""
-    return state.kind in {"static", "comparison"} and bool(
-        state.settings.get("show_raw_gaze")
-    )
+def draws_raw_gaze(state: ViewRequest) -> bool:
+    """Whether the figure on screen draws a raw-gaze layer."""
+    return bool(state.settings.get("show_raw_gaze"))
 
 
-def _draws_primary_raw_gaze(state: FigureState) -> bool:
+def _draws_primary_raw_gaze(state: ViewRequest) -> bool:
     """Whether A's dataset's samples are loaded — every drawn layer except a
     comparison whose samples all come from B's dataset."""
     return draws_raw_gaze(state) and (
-        state.kind != "comparison"
-        or state.compare is None
-        or state.compare.primary_raw_gaze
+        state.compare is None or state.compare.primary_raw_gaze
     )
 
 
@@ -1822,35 +1672,62 @@ def _draws_primary_raw_gaze(state: FigureState) -> bool:
 B_RAW_GAZE_PLACEHOLDER = "B_RAW_GAZE"
 
 
-def _second_raw_gaze(state: FigureState) -> list[str] | None:
+def _second_raw_gaze(state: ViewRequest) -> list[str] | None:
     """B's raw-gaze paths when the comparison draws a second dataset's samples
     its placeholder when they can't be named, else ``None``."""
     other = second_dataset(state)
-    if other is None or other.raw_gaze is None or not draws_raw_gaze(state):
+    if other is None or other.files.raw_gaze is None or not draws_raw_gaze(state):
         return None
-    return list(other.raw_gaze) or [B_RAW_GAZE_PLACEHOLDER]
+    return list(other.files.raw_gaze) or [B_RAW_GAZE_PLACEHOLDER]
 
 
-def _passes_raw_gaze(source: SnippetSource, state: FigureState) -> bool:
-    """Whether the builder call names ``raw_gaze=raw_gaze``.
-
-    Wherever the layer is drawn — and always for a raw-gaze-only source,
-    whose samples are the data the trial is looked up in."""
-    return _draws_primary_raw_gaze(state) or (
-        source.kind == SOURCE_RAW_GAZE and state.kind == "static"
+def _finds_b_in_samples(state: ViewRequest, source: SnippetSource) -> bool:
+    """A comparison whose B may be one only A's dataset's samples have: they
+    are what B is looked up in, so they are loaded whether or not the layer
+    is drawn. Known when the app says so; a source that names its samples'
+    files (`render --print-code`, `figure_code`) loads them for any B of
+    its own dataset, since it does not know which tables B is in."""
+    return (
+        state.mode.compares
+        and state.compare is not None
+        and not second_dataset(state)
+        and (state.compare.b.found_in_samples or _raw_gaze_paths(source) is not None)
     )
 
 
-def _raw_gaze_layer_off(source: SnippetSource, state: FigureState) -> bool:
+def _loads_primary_raw_gaze(state: ViewRequest, source: SnippetSource) -> bool:
+    """Whether the recipe loads A's dataset's samples: to draw them, or to
+    find a B only they have."""
+    return _draws_primary_raw_gaze(state) or _finds_b_in_samples(state, source)
+
+
+def _passes_raw_gaze(source: SnippetSource, state: ViewRequest) -> bool:
+    """Whether the builder call names ``raw_gaze=raw_gaze``.
+
+    Wherever the layer is drawn — and always for a raw-gaze-only source,
+    whose samples are the data the trial is looked up in, or a B only the
+    samples have."""
+    return _loads_primary_raw_gaze(state, source) or (
+        source.kind == SOURCE_RAW_GAZE and state.mode is Mode.STATIC
+    )
+
+
+def _raw_gaze_layer_off(source: SnippetSource, state: ViewRequest) -> bool:
     """A raw-gaze-only figure with the layer switched off.
 
     `plot_scanpath` turns the layer on for the frame it is handed, and on a
     samples-only source the frame is always handed (it is the data), so *off*
-    has to be written out — ``show_raw_gaze=False`` / ``--no-raw-gaze`` — or
-    the recipe would draw the samples the figure on screen does not."""
+    has to be written out — ``show_raw_gaze=False`` / ``--no-show-raw-gaze`` — or
+    the recipe would draw the samples the figure on screen does not. So for
+    a B only A's samples have, and a C or D of a dataset of samples alone."""
+    if not draws_raw_gaze(state) and (
+        _finds_b_in_samples(state, source)
+        or any(loaded and loaded.raw_gaze for loaded in _extra_sources(state))
+    ):
+        return True
     return (
         source.kind == SOURCE_RAW_GAZE
-        and state.kind == "static"
+        and state.mode is Mode.STATIC
         and not state.settings.get("show_raw_gaze", True)
     )
 
@@ -1862,15 +1739,23 @@ def _raw_gaze_paths(source: SnippetSource) -> list[str] | None:
     return [str(paths)] if isinstance(paths, str) else [str(p) for p in paths]
 
 
+#: The built-in sources that ship their own raw gaze: how a snippet loads it
+#: in Python and on the command line.
+_BUNDLED_RAW_GAZE = {
+    SOURCE_DEMO: ("sps.load_sample_raw_gaze()", "--sample-raw-gaze"),
+    SOURCE_EXAMPLE: ("sps.load_example_raw_gaze()", "--example-raw-gaze"),
+}
+
+
 def _raw_gaze_named(source: SnippetSource) -> bool:
-    """A table the snippet can name: given as a path, or the demo's own."""
-    return _raw_gaze_paths(source) is not None or source.kind == SOURCE_DEMO
+    """A table the snippet can name: given as a path, or a built-in's own."""
+    return _raw_gaze_paths(source) is not None or source.kind in _BUNDLED_RAW_GAZE
 
 
 def _raw_gaze_python(source: SnippetSource) -> str:
     paths = _raw_gaze_paths(source)
-    if paths is None and source.kind == SOURCE_DEMO:
-        return "raw_gaze = sps.load_sample_raw_gaze()"
+    if paths is None and source.kind in _BUNDLED_RAW_GAZE:
+        return f"raw_gaze = {_BUNDLED_RAW_GAZE[source.kind][0]}"
     target = _py(_one_or_list(paths or [_RAW_GAZE_PLACEHOLDER]))
     schema = source.options.get("raw_gaze_schema")
     extra = f", raw_gaze_schema={_py(schema)}" if schema else ""
@@ -1879,8 +1764,8 @@ def _raw_gaze_python(source: SnippetSource) -> str:
 
 def _raw_gaze_cli(source: SnippetSource) -> list[str]:
     paths = _raw_gaze_paths(source)
-    if paths is None and source.kind == SOURCE_DEMO:
-        return ["--sample-raw-gaze"]
+    if paths is None and source.kind in _BUNDLED_RAW_GAZE:
+        return [_BUNDLED_RAW_GAZE[source.kind][1]]
     argv = ["--raw-gaze", *(paths or [_RAW_GAZE_PLACEHOLDER])]
     schema = source.options.get("raw_gaze_schema")
     if schema:
@@ -1897,47 +1782,176 @@ B_FIXATIONS_PLACEHOLDER = "B_FIXATIONS"
 DEFAULT_DATASET_B = "Dataset B"
 
 
-def second_dataset(state: FigureState) -> CompareTarget | None:
-    """Scanpath B's target when it comes from a second dataset, else ``None``.
+def second_dataset(state: ViewRequest) -> ComparedReading | None:
+    """Scanpath B when it comes from a second dataset, else ``None``.
 
     B's ids then belong to *that* corpus, so both halves load its
     tables and name B in them — ``words_b=`` / ``fixations_b=`` in Python,
-    ``--compare-words`` / ``--compare-fixations`` beside ``--compare-with`` on
+    ``--compare-words`` / ``--compare-fixations`` beside ``--compare-participant`` on
     the CLI — rather than looking B's reader up in A's corpus.
     """
     compare = state.compare
-    if state.kind == "static" or compare is None:
+    if not state.mode.compares or compare is None or not compare.b.dataset:
         return None
-    if not (compare.dataset and compare.trial):
-        return None
-    return compare
+    return compare.b
 
 
-def _second_dataset_tables(compare: CompareTarget) -> tuple[list, list]:
-    """B's words / fixations paths: the ones it was read from, when there are
-    any (either may be absent, as `render` allows), else both placeholders."""
-    if compare.words or compare.fixations:
-        return list(compare.words), list(compare.fixations)
-    return [B_WORDS_PLACEHOLDER], [B_FIXATIONS_PLACEHOLDER]
+def _other_datasets(state: ViewRequest) -> tuple[ComparedReading, ...]:
+    """B, C and D, those of them from another dataset than A's."""
+    if not state.mode.compares or state.compare is None:
+        return ()
+    readings = (state.compare.b, *state.compare.extras)
+    return tuple(reading for reading in readings if reading.dataset)
 
 
-def _second_dataset_python(compare: CompareTarget, keep: list[str]) -> list[str]:
-    words, fixations = _second_dataset_tables(compare)
-    lines = [
-        f"# Scanpath B is from a second dataset, {compare.dataset}.",
-        "words_b, fixations_b = sps.load_scanpath_data(",
-        f"    {_py(_one_or_list(words) if words else None)},",
-        f"    {_py(_one_or_list(fixations) if fixations else None)},",
-        *_schema_python(compare.schemas),
-        *([f"    keep_columns={_py(keep)},"] if keep else []),
-        ")",
-    ]
-    if compare.canvas:
-        # `--compare-canvas`'s own snapshot (`cli._compare_setup_snapshot`): a
-        # stated screen is a measured one, which is what the overlay gate reads.
-        width, height = (int(v) for v in compare.canvas)
+@dataclass(frozen=True)
+class _ExtraSource:
+    """Where a recipe takes scanpath C or D of another dataset from."""
+
+    #: The letter of the ``words_<letter>`` / ``fixations_<letter>`` it is
+    #: looked up in: its own, or that of an earlier reading of the same
+    #: tables, which the recipe does not load twice.
+    tables: str
+    #: The variable holding its samples, when the recipe passes them.
+    raw_gaze: str | None
+    #: The samples' paths, or the placeholder of the reading they are loaded
+    #: for, when the recipe passes them.
+    raw_gaze_paths: list[str]
+    #: The letter of its ``render`` flags (``--compare-words-c``): by
+    #: position, as ``--compare-extra`` adds C, then D.
+    flag_letter: str
+
+    def owns(self, letter: str) -> bool:
+        """Whether this reading's own variables hold its tables."""
+        return self.tables == letter.lower()
+
+    def owns_raw_gaze(self, letter: str) -> bool:
+        """Whether this reading's own variable holds its samples."""
+        return self.raw_gaze == f"raw_gaze_{letter.lower()}"
+
+
+def _tables_key(reading: ComparedReading) -> tuple[object, ...]:
+    """What makes two readings' tables the same load."""
+    files = reading.files
+    return (
+        reading.dataset,
+        files.words,
+        files.fixations,
+        files.samples_only,
+        json.dumps(dict(files.schemas), sort_keys=True, default=str),
+    )
+
+
+def _extra_sources(state: ViewRequest) -> tuple[_ExtraSource | None, ...]:
+    """`_ExtraSource` for each of C and D from another dataset, ``None`` for
+    one of A's dataset. A co-animation does not replay C's or D's samples,
+    so the recipe passes them only to a comparison that draws raw gaze, or
+    for a reading that has nothing else."""
+    compare = state.compare if state.mode.compares else None
+    if compare is None:
+        return ()
+    loaded: dict[tuple[object, ...], str] = {}
+    loaded_gaze: dict[tuple[object, ...], str] = {}
+    if (other := second_dataset(state)) is not None:
+        loaded[_tables_key(other)] = "b"
+        if _second_raw_gaze(state) is not None:
+            loaded_gaze[(*_tables_key(other), other.files.raw_gaze)] = "raw_gaze_b"
+    sources: list[_ExtraSource | None] = []
+    for position, reading in enumerate(compare.extras):
+        if not reading.dataset:
+            sources.append(None)
+            continue
+        letter = reading.letter.lower()
+        files = reading.files
+        tables = loaded.setdefault(_tables_key(reading), letter)
+        gaze, paths = None, []
+        if files.raw_gaze is not None and (
+            files.samples_only or (draws_raw_gaze(state) and not state.mode.animates)
+        ):
+            gaze = loaded_gaze.setdefault(
+                (*_tables_key(reading), files.raw_gaze), f"raw_gaze_{letter}"
+            )
+            owner = gaze.removeprefix("raw_gaze_").upper()
+            paths = list(files.raw_gaze) or [f"{owner}_RAW_GAZE"]
+        sources.append(_ExtraSource(tables, gaze, paths, "cd"[position]))
+    return tuple(sources)
+
+
+def _extra_datasets_python(state: ViewRequest) -> list[str]:
+    """The lines loading C's and D's own datasets, each set of tables once."""
+    compare = state.compare if state.mode.compares else None
+    if compare is None:
+        return []
+    keep = kept_columns(state.settings)
+    lines: list[str] = []
+    for reading, loaded in zip(compare.extras, _extra_sources(state), strict=True):
+        if loaded is None:
+            continue
+        if loaded.owns(reading.letter):
+            lines += _dataset_python(reading, keep)
+        else:
+            lines += _setup_python(reading)
+        if loaded.raw_gaze is not None and loaded.owns_raw_gaze(reading.letter):
+            lines.append(
+                _raw_gaze_load_python(loaded.raw_gaze, loaded.raw_gaze_paths, reading)
+            )
+    return lines
+
+
+def _raw_gaze_load_python(name: str, paths: list[str], reading: ComparedReading) -> str:
+    """``name = sps.load_raw_gaze(…)`` for a reading of another dataset."""
+    schema = reading.files.schemas.get("raw_gaze_schema")
+    extra = f", raw_gaze_schema={_py(schema)}" if schema else ""
+    return f"{name} = sps.load_raw_gaze({_py(_one_or_list(paths))}{extra})"
+
+
+def _dataset_tables(
+    reading: ComparedReading, owner: str | None = None
+) -> tuple[list[Any], list[Any]]:
+    """The words / fixations paths of a reading of another dataset than A's:
+    the ones it was read from, when there are any (either may be absent, as
+    `render` allows), else both placeholders (``B_WORDS`` / ``B_FIXATIONS``
+    for B, ``C_WORDS`` / … for C). ``owner`` is the letter of the reading
+    whose placeholders name the same tables, when an earlier one does."""
+    files = reading.files
+    if files.samples_only or files.words or files.fixations:
+        return list(files.words), list(files.fixations)
+    letter = (owner or reading.letter).upper()
+    return [f"{letter}_WORDS"], [f"{letter}_FIXATIONS"]
+
+
+def _dataset_python(reading: ComparedReading, keep: list[str]) -> list[str]:
+    """The lines loading a reading of another dataset than A's into
+    ``words_b`` / ``fixations_b`` (``_c`` for C, …), and its screen into
+    ``setup_b``."""
+    suffix = reading.letter.lower()
+    which = "a second" if reading.letter == "B" else "another"
+    lines = [f"# Scanpath {reading.letter} is from {which} dataset, {reading.dataset}."]
+    if reading.files.samples_only:
+        lines.append(f"words_{suffix}, fixations_{suffix} = None, None")
+    else:
+        words, fixations = _dataset_tables(reading)
         lines += [
-            "setup_b = SetupSnapshot(",
+            f"words_{suffix}, fixations_{suffix} = sps.load_scanpath_data(",
+            f"    {_py(_one_or_list(words) if words else None)},",
+            f"    {_py(_one_or_list(fixations) if fixations else None)},",
+            *_schema_python(reading.files.schemas),
+            *([f"    keep_columns={_py(keep)},"] if keep else []),
+            ")",
+        ]
+    return lines + _setup_python(reading)
+
+
+def _setup_python(reading: ComparedReading) -> list[str]:
+    """``setup_b = SetupSnapshot(…)`` (``setup_c`` for C, …) for a reading
+    whose screen is stated, else nothing."""
+    lines: list[str] = []
+    if reading.canvas:
+        # `--canvas-b`'s own snapshot (`cli._compare_setup_snapshot`): a
+        # stated screen is a measured one, which is what the overlay gate reads.
+        width, height = (int(v) for v in reading.canvas)
+        lines += [
+            f"setup_{reading.letter.lower()} = SetupSnapshot(",
             f"    canvas_width={width},",
             f"    canvas_height={height},",
             "    screen_provenance=Provenance.MEASURED,",
@@ -1946,19 +1960,19 @@ def _second_dataset_python(compare: CompareTarget, keep: list[str]) -> list[str]
     return lines
 
 
-def _second_dataset_kwargs(compare: CompareTarget) -> list[str]:
+def _second_dataset_kwargs(reading: ComparedReading) -> list[str]:
     kwargs = [
         "words_b=words_b",
         "fixations_b=fixations_b",
-        f"dataset_b={_py(compare.dataset)}",
+        f"dataset_b={_py(reading.dataset)}",
     ]
-    if compare.canvas:
+    if reading.canvas:
         kwargs.append("setup_b=setup_b")
     return kwargs
 
 
-def _second_dataset_cli(compare: CompareTarget, *, explicit: bool) -> list[str]:
-    words, fixations = _second_dataset_tables(compare)
+def _second_dataset_cli(reading: ComparedReading, *, explicit: bool) -> list[str]:
+    words, fixations = _dataset_tables(reading)
     argv = []
     for flag, paths, schema_flag, option in (
         ("--compare-words", words, "--compare-word-schema", "word_schema"),
@@ -1967,23 +1981,23 @@ def _second_dataset_cli(compare: CompareTarget, *, explicit: bool) -> list[str]:
         if not paths:
             continue
         argv += [flag, *paths]
-        if schema := compare.schemas.get(option):
+        if schema := reading.files.schemas.get(option):
             argv += [schema_flag, json.dumps(schema, separators=(",", ":"))]
-    if explicit or compare.dataset != DEFAULT_DATASET_B:
-        argv += ["--compare-dataset-name", str(compare.dataset)]
-    if compare.canvas:
-        width, height = (int(v) for v in compare.canvas)
-        argv += ["--compare-canvas", f"{width}x{height}"]
+    if explicit or reading.dataset != DEFAULT_DATASET_B:
+        argv += ["--compare-dataset-name", str(reading.dataset)]
+    if reading.canvas:
+        width, height = (int(v) for v in reading.canvas)
+        argv += ["--canvas-b", f"{width}x{height}"]
     return argv
 
 
 def python_snippet(
     source: SnippetSource,
-    state: FigureState,
+    state: ViewRequest,
     *,
     explicit: bool = False,
     output: str = "",
-    save_kwargs: dict | None = None,
+    save_kwargs: dict[str, Any] | None = None,
 ) -> str:
     """The ``scanpath_studio.api`` code that rebuilds ``state``'s figure.
 
@@ -1997,7 +2011,7 @@ def python_snippet(
     source = _with_kept_columns(source, state)
     other = second_dataset(state)
     lines = ["import scanpath_studio as sps"]
-    if other is not None and other.canvas:
+    if any(reading.canvas for reading in _other_datasets(state)):
         lines.append(
             "from scanpath_studio.experimental_setup import Provenance, SetupSnapshot"
         )
@@ -2006,21 +2020,19 @@ def python_snippet(
     if _writes_image_folder(source, state):
         lines += _image_folder_python(source)
     # A raw-gaze-only source loaded its samples as its data half already.
-    if _draws_primary_raw_gaze(state) and source.kind != SOURCE_RAW_GAZE:
+    if _loads_primary_raw_gaze(state, source) and source.kind != SOURCE_RAW_GAZE:
         lines.append(_raw_gaze_python(source))
     if other is not None:
-        lines += _second_dataset_python(other, _kept_columns(state.settings))
+        lines += _dataset_python(other, kept_columns(state.settings))
     raw_gaze_b = _second_raw_gaze(state)
     if raw_gaze_b is not None:
         # Only a second dataset brings B's own samples, so `other` is set.
-        schema = other.schemas.get("raw_gaze_schema")
-        extra = f", raw_gaze_schema={_py(schema)}" if schema else ""
-        lines.append(
-            f"raw_gaze_b = sps.load_raw_gaze({_py(_one_or_list(raw_gaze_b))}{extra})"
-        )
+        assert other is not None
+        lines.append(_raw_gaze_load_python("raw_gaze_b", raw_gaze_b, other))
+    lines += _extra_datasets_python(state)
     lines.append("")
 
-    func = _API_FUNCTION[state.kind]
+    func = _API_FUNCTION[state.mode.builder]
     participant, trial = _py(state.participant), _py(state.trial)
     if not (state.participant and state.trial):
         # An unnamed trial is `render`'s "first available", so the Python
@@ -2041,21 +2053,31 @@ def python_snippet(
         lines += ["participant, trial = trials.iloc[0]", ""]
         participant, trial = "participant", "trial"
     args = ["words", "fixations"]
-    if state.kind == "comparison":
-        compare = state.compare or CompareTarget()
+    if settings_file := source.options.get("settings_file"):
+        func = "figure_from_settings"
+        args += [
+            _py(settings_file),
+            f"participant={participant}",
+            f"trial={trial}",
+            f"mode={_py(state.mode.value)}",
+        ]
+        if state.mode.compares:
+            args.append(f"trial_b={_py(state.second_ids)}")
+    elif state.mode is Mode.COMPARISON:
         args.append(f"({participant}, {trial})")
-        args.append(f"({_py(compare.participant)}, {_py(compare.trial)})")
+        args.append(_py(state.second_ids))
     else:
         args.append(f"participant={participant}")
         args.append(f"trial={trial}")
         # A co-animation names B the way `compare_scanpaths` does — in B's
         # own frames when it comes from a second dataset, which `trial_b=`
         # alone would look up in this corpus.
-        compare = state.compare
-        if state.kind == "animation" and compare is not None and compare.trial:
-            args.append(f"trial_b=({_py(compare.participant)}, {_py(compare.trial)})")
+        if state.mode is Mode.CO_REPLAY:
+            args.append(f"trial_b={_py(state.second_ids)}")
     if other is not None:
         args += _second_dataset_kwargs(other)
+    if state.mode.compares and state.compare is not None and state.compare.extras:
+        args.append(f"extra_scanpaths={_extra_scanpaths_py(state)}")
     if _passes_raw_gaze(source, state):
         args.append("raw_gaze=raw_gaze")
     if raw_gaze_b is not None:
@@ -2065,11 +2087,11 @@ def python_snippet(
 
     call = [f"fig = sps.{func}("]
     call += [f"    {arg}," for arg in args]
-    if state.kind == "comparison":
-        compare = state.compare or CompareTarget()
-        if explicit or compare.layout != "overlay":
+    if state.mode is Mode.COMPARISON:
+        compare = state.compare or Comparison()
+        if settings_file or explicit or compare.layout != "overlay":
             call.append(f"    layout={_py(compare.layout)},")
-        if explicit or compare.compare_stimulus != "both":
+        if settings_file or explicit or compare.compare_stimulus != "both":
             call.append(f"    compare_stimulus={_py(compare.compare_stimulus)},")
         # Emitted only when set, `explicit` included: the default is `None`,
         # and the labels it stands for are composed by the builder from the
@@ -2077,11 +2099,20 @@ def python_snippet(
         # writing the auto pair would freeze a derived value into the recipe.
         if compare.labels:
             call.append(f"    labels={_py(tuple(compare.labels))},")
-    for name, value in _call_kwargs(state, explicit=explicit):
+    for name, value in state.call_arguments(explicit=explicit):
         call.append(f"    {name}={_py(value)},")
-    for name, value in figure_kwargs(
-        state.settings, state.kind, explicit=explicit, compare=state.compare
-    ).items():
+    settings, defaults = _snippet_options(
+        state.settings, state.mode, state.compare, explicit=explicit
+    )
+    kwargs = _figure_kwargs(settings, state.mode, defaults, explicit=explicit)
+    palette, palette_colors = _extras_palette(state, defaults)
+    if palette:
+        kwargs = {
+            "palette": palette,
+            **_restate_against_palette(kwargs, settings, defaults, palette_colors),
+        }
+    kwargs.update(_file_label_overrides(source, state))
+    for name, value in kwargs.items():
         if name == "critical_span_style" and value == "None":
             value = None  # no marking is Python's None, not 'None'
         call.append(f"    {name}={_py(value)},")
@@ -2107,19 +2138,232 @@ def _comment_lines(note: str, width: int = 79) -> list[str]:
     return [f"# {line}" for line in textwrap.wrap(plain, width - 2)]
 
 
+def _extra_scanpaths_py(state: ViewRequest) -> str:
+    """``extra_scanpaths=``'s value: a bare pair for a single-screen reading
+    of A's dataset under its default name, look, filters and window, else a
+    `CompareScanpath` naming its own dataset's tables and what differs."""
+    compare = state.compare or Comparison()
+    items = []
+    for reading, recipe, loaded in zip(
+        compare.extras, _extra_recipes(state), _extra_sources(state), strict=True
+    ):
+        fields = [_py(reading.ids)]
+        if loaded is not None:
+            fields += [
+                f"words=words_{loaded.tables}",
+                f"fixations=fixations_{loaded.tables}",
+                f"dataset={_py(reading.dataset)}",
+            ]
+            if loaded.raw_gaze is not None:
+                fields.append(f"raw_gaze={loaded.raw_gaze}")
+            if reading.canvas:
+                fields.append(f"setup=setup_{reading.letter.lower()}")
+        for name, value in (
+            ("screen", reading.screen),
+            ("label", reading.label),
+            ("style", recipe.style),
+            ("fix_index_range", recipe.window),
+            ("fixation_flags", recipe.fixation_flags),
+        ):
+            if value is not None:
+                fields.append(f"{name}={_py(value)}")
+        items.append(
+            fields[0]
+            if len(fields) == 1
+            else f"sps.CompareScanpath({', '.join(fields)})"
+        )
+    return f"[{', '.join(items)}]"
+
+
+@dataclass(frozen=True)
+class _ExtraRecipe:
+    """What a recipe says of scanpath C or D beyond its reading."""
+
+    #: What its style changes, its filters among them in a comparison.
+    style: dict[str, Any] | None
+    #: Its own fixation window.
+    window: tuple[int, int] | None
+    #: Its own fixation flags in a replay, which takes them apart from its
+    #: look (``CompareScanpath.fixation_flags``).
+    fixation_flags: dict[str, Any] | None
+
+
+def _extra_recipes(state: ViewRequest) -> tuple[_ExtraRecipe, ...]:
+    """`_ExtraRecipe` for each of ``compare.extras``.
+
+    A style is measured, as `compare_style_delta` measures A's and B's,
+    against what the recipe would draw without it: the reading's palette
+    colours for the letter it takes in the recipe. Filters equal to the
+    figure's are left out, as the reading draws under the figure's without
+    its own. A replay takes only the fixation and saccade looks, and its
+    flags apart."""
+    compare = state.compare or Comparison()
+    recipes = []
+    for position, reading in enumerate(compare.extras):
+        style = _drop_inherited_filters(dict(reading.style or {}), state.settings)
+        flags = None
+        if state.mode.animates:
+            flags = style.pop("fixation_flags", None)
+            style = {
+                k: v
+                for k, v in style.items()
+                if k not in STATIC_COMPARISON_LAYER_STYLES and k != "saccade_classes"
+            }
+        window = reading.window
+        recipes.append(
+            _ExtraRecipe(
+                style=_extra_style_delta(state, style, position + 2),
+                window=(int(window[0]), int(window[1])) if window else None,
+                fixation_flags=flags,
+            )
+        )
+    return tuple(recipes)
+
+
+def _extra_style_delta(
+    state: ViewRequest, style: dict[str, Any], idx: int
+) -> dict[str, Any] | None:
+    """What ``style`` changes for the reading the recipe draws as scanpath
+    ``idx``, against its palette colours there."""
+    if not style:
+        return None
+    from .figure_style import DEFAULT_PALETTE, comparison_palette_style
+    from .plots import _comparison_scanpath_style, normalize_palette
+
+    compare = state.compare or Comparison()
+    palette = (
+        normalize_palette(compare.palette)
+        if compare.palette and compare.palette != DEFAULT_PALETTE
+        else None
+    )
+    msr = state.settings.get("marker_size_range")
+    kwargs = {"default_marker_size_range": tuple(msr)} if msr else {}
+    baseline = comparison_palette_style(palette, idx) if palette else None
+    base = _comparison_scanpath_style(idx, baseline, **kwargs)
+    drawn = _comparison_scanpath_style(idx, style, **kwargs)
+    delta = {
+        key: drawn[key]
+        for key in drawn
+        if _comparable(drawn[key]) != _comparable(base.get(key))
+    }
+    return delta or None
+
+
+def _extra_scanpaths_cli(state: ViewRequest) -> list[str]:
+    """``--compare-extra`` for each of C and D, then ``--compare-extra-screen``
+    and ``--compare-extra-label`` up to the last one given (an empty one keeps
+    a reading's first screen, or its default name), then ``--style-c`` /
+    ``--style-d`` for each whose style changes anything."""
+    from .url_state import compare_value
+
+    compare = state.compare or Comparison()
+    argv: list[str] = []
+    extras = compare.extras
+    for reading in extras:
+        argv += _id_argument("--compare-extra", compare_value(*reading.ids))
+    for flag, values in (
+        ("--compare-extra-screen", [reading.screen for reading in extras]),
+        ("--compare-extra-label", [reading.label for reading in extras]),
+    ):
+        given = [value or "" for value in values]
+        while given and not given[-1]:
+            given.pop()
+        for value in given:
+            argv += _id_argument(flag, value)
+    for letter, recipe in zip("cd", _extra_recipes(state), strict=False):
+        argv += _extra_recipe_cli(letter, recipe)
+    for reading, loaded in zip(extras, _extra_sources(state), strict=True):
+        if loaded is not None:
+            argv += _extra_dataset_cli(reading, loaded)
+    return argv
+
+
+def _extra_dataset_cli(reading: ComparedReading, loaded: _ExtraSource) -> list[str]:
+    """``--compare-words-c`` and the rest of C's own dataset (``-d`` for D):
+    its tables, their mappings, its samples, its name and its screen."""
+    letter = loaded.flag_letter
+    words, fixations = _dataset_tables(reading, loaded.tables)
+    schemas = reading.files.schemas
+    argv: list[str] = []
+    for flag, paths, option in (
+        ("words", words, "word_schema"),
+        ("fixations", fixations, "fix_schema"),
+        ("raw-gaze", loaded.raw_gaze_paths, "raw_gaze_schema"),
+    ):
+        if not paths:
+            continue
+        argv += [f"--compare-{flag}-{letter}", *paths]
+        if schema := schemas.get(option):
+            argv += [
+                f"--compare-{option.replace('_', '-')}-{letter}",
+                json.dumps(schema, separators=(",", ":")),
+            ]
+    if reading.dataset != f"Dataset {letter.upper()}":
+        argv += [f"--compare-dataset-name-{letter}", str(reading.dataset)]
+    if reading.canvas:
+        width, height = (int(v) for v in reading.canvas)
+        argv += [f"--compare-canvas-{letter}", f"{width}x{height}"]
+    return argv
+
+
+def _extra_recipe_cli(letter: str, recipe: _ExtraRecipe) -> list[str]:
+    """``--style-c`` and C's own filter and window flags (``-d`` for D)."""
+    style = recipe.style or {}
+    argv: list[str] = list(_style_spec(f"--style-{letter}")(style))
+    flags = style.get("fixation_flags", recipe.fixation_flags)
+    if flags is not None:
+        # An all-*Off* set is still said, or the reading would take A's.
+        flag = f"--fixation-flags-{letter}"
+        argv += _fixation_flags(flags, flag) or [flag, "short=off"]
+    argv += _saccade_class_list(f"--saccade-classes-{letter}")(
+        style.get("saccade_classes")
+    )
+    if recipe.window is not None:
+        lo, hi = recipe.window
+        argv += [f"--fix-index-range-{letter}", f"{lo}:{hi}"]
+    return argv
+
+
 def _id_argument(flag: str, value: str) -> list[str]:
     """Keep an ID beginning with a hyphen attached to its argparse option."""
     value = str(value)
     return [f"{flag}={value}"] if value.startswith("-") else [flag, value]
 
 
+def _cli_comparison_filters(settings: dict[str, Any]) -> dict[str, Any]:
+    """The CLI sets A's filters on the figure and overrides them for B."""
+    from .figure_style import SACCADE_CLASS_ORDER
+
+    style_a = settings.get("style_a")
+    if not isinstance(style_a, dict) or not {
+        "saccade_classes",
+        "fixation_flags",
+    }.intersection(style_a):
+        return settings
+    a = style_a.copy()
+    b = dict(settings.get("style_b") or {})
+    result = {**settings, "style_a": a, "style_b": b}
+    for name, unfiltered in (
+        ("saccade_classes", SACCADE_CLASS_ORDER),
+        ("fixation_flags", {}),
+    ):
+        if (value := a.pop(name, None)) is not None:
+            # Resolve B's old inheritance before promoting A's own filter.
+            previous = b.get(name)
+            if previous is None:
+                previous = settings.get(name)
+            b[name] = unfiltered if previous is None else previous
+            result[name] = value
+    return result
+
+
 def cli_snippet(
     source: SnippetSource,
-    state: FigureState,
+    state: ViewRequest,
     *,
     explicit: bool = False,
     output: str = "scanpath.png",
-    save_kwargs: dict | None = None,
+    save_kwargs: dict[str, Any] | None = None,
 ) -> tuple[str, list[str]]:
     """The ``scanpath-studio render`` invocation that rebuilds ``state``'s figure.
 
@@ -2132,12 +2376,14 @@ def cli_snippet(
     source = _with_kept_columns(source, state)
     other = second_dataset(state)
     argv: list[str] = ["scanpath-studio", "render"]
+    if settings_file := source.options.get("settings_file"):
+        argv += ["--settings", str(settings_file)]
     if source_cli is None:
         argv += _unknown_cli(source)
     else:
         argv += source_cli(source)
-    if other is not None and "--keep-columns" not in argv:
-        keep = _kept_columns(state.settings)
+    if _other_datasets(state) and "--keep-columns" not in argv:
+        keep = kept_columns(state.settings)
         if keep:
             argv += ["--keep-columns", *keep]
     if _writes_image_folder(source, state):
@@ -2147,21 +2393,21 @@ def cli_snippet(
         argv += _id_argument("-p", state.participant)
     if state.trial:
         argv += _id_argument("-t", state.trial)
-    if state.kind == "comparison" or (
-        state.kind == "animation" and state.compare is not None and state.compare.trial
-    ):
-        compare = state.compare or CompareTarget()
-        argv += _id_argument("--compare-participant", compare.participant)
-        argv += _id_argument("--compare-trial", compare.trial)
+    if state.mode.compares:
+        participant_b, trial_b = state.second_ids
+        argv += _id_argument("--compare-participant", participant_b)
+        argv += _id_argument("--compare-trial", trial_b)
     if state.screen:
         argv += _id_argument("--screen", state.screen)
-    if _names_screen_b(state):
-        argv += _id_argument("--compare-screen", state.compare.screen)
+    if state.names_screen_b and state.compare is not None and state.compare.b.screen:
+        argv += _id_argument("--compare-screen", state.compare.b.screen)
+    if state.mode.compares and state.compare is not None:
+        argv += _extra_scanpaths_cli(state)
     if state.canvas:
         argv += ["--canvas", f"{int(state.canvas[0])}x{int(state.canvas[1])}"]
     if explicit or state.base_font_size != 16:
-        argv += ["--font-size", str(int(state.base_font_size))]
-    if state.font_family and (explicit or _non_default_font(state)):
+        argv += ["--base-font-size", str(int(state.base_font_size))]
+    if state.font_family and (explicit or state.non_default_font):
         argv += ["--font-family", str(state.font_family)]
     if explicit or str(state.illustration_label).lower() != "auto":
         argv += ["--illustration-label", str(state.illustration_label).lower()]
@@ -2172,35 +2418,34 @@ def cli_snippet(
 
     unsupported: list[str] = []
     env_prefix = ""
-    if state.kind == "animation":
+    if state.mode.animates:
         argv.append("--animate")
         if explicit or state.playback_speed != 1.0:
             argv += ["--playback-speed", _num(state.playback_speed)]
         if not state.autoplay:
             argv.append("--no-autoplay")
-        # The two-reading replay. `render --animate --compare-with` draws
+        # The two-reading replay. `render --animate --compare-participant …` draws
         # it, and the replay's B-side options (`--compare-stimulus`, the
         # labels, the legend) are refused without it. A second dataset's B is
         # named in that dataset's own tables, as in Python.
         if other is not None:
             argv += _second_dataset_cli(other, explicit=explicit)
-    else:
-        if state.drift_correction:
-            # Both flags exist only behind SCANPATH_EXPERIMENTAL=1, so
-            # `_render_parser` only grows them when it is set. Checking the gate
-            # *here* would be no check at all — `_collect_viz_settings` already
-            # forces `align_algorithm` to "Off" unless it is open, so a state
-            # that carries a correction can only have come from a process where
-            # it was. The command is copied into *another* terminal, though, so
-            # it has to carry the variable with it or die on `unrecognized
-            # arguments` there.
-            env_prefix = "SCANPATH_EXPERIMENTAL=1"
-            argv += ["--drift-correction", str(state.drift_correction).lower()]
-            # Static-only, exactly as `_call_kwargs` has it: `render`'s compare
-            # branch never forwards it, so emitting it here would be the two
-            # flavours of one recipe disagreeing.
-            if state.drift_connectors and state.kind == "static":
-                argv.append("--drift-connectors")
+    elif state.drift_correction:
+        # Both flags exist only behind SCANPATH_EXPERIMENTAL=1, so
+        # `_render_parser` only grows them when it is set. Checking the gate
+        # *here* would be no check at all — `_collect_viz_settings` already
+        # forces `align_algorithm` to "Off" unless it is open, so a state
+        # that carries a correction can only have come from a process where
+        # it was. The command is copied into *another* terminal, though, so
+        # it has to carry the variable with it or die on `unrecognized
+        # arguments` there.
+        env_prefix = "SCANPATH_EXPERIMENTAL=1"
+        argv += ["--drift-correction", str(state.drift_correction).lower()]
+        # Static-only, exactly as `ViewRequest.call_arguments` has it: `render`'s compare
+        # branch never forwards it, so emitting it here would be the two
+        # flavours of one recipe disagreeing.
+        if state.drift_connectors and state.mode is Mode.STATIC:
+            argv.append("--drift-connectors")
     # The fixation-index window is a `plot_scanpath` / `animate_scanpath`
     # parameter rather than a figure keyword, so it is written by hand like the
     # drift pair above rather than through `_CLI_EMITTERS`. Both builders take
@@ -2208,28 +2453,30 @@ def cli_snippet(
     if state.fix_index_range:
         lo, hi = state.fix_index_range
         argv += ["--fix-index-range", f"{int(lo)}:{int(hi)}"]
-    if state.fix_index_range_b and state.compare is not None:
-        lo, hi = state.fix_index_range_b
-        argv += ["--compare-fix-index-range", f"{int(lo)}:{int(hi)}"]
+    if state.fix_index_range_b and state.mode.compares and state.compare is not None:
+        window = state.fix_index_range_b
+        value = "all" if window == "all" else f"{window[0]}:{window[1]}"
+        argv += ["--fix-index-range-b", value]
     # A raw-gaze-only source's input flags *are* its --raw-gaze.
-    if _draws_primary_raw_gaze(state) and source.kind != SOURCE_RAW_GAZE:
+    if _loads_primary_raw_gaze(state, source) and source.kind != SOURCE_RAW_GAZE:
         argv += _raw_gaze_cli(source)
     if _raw_gaze_layer_off(source, state):
-        argv.append("--no-raw-gaze")
-    if state.kind == "comparison":
-        compare = state.compare or CompareTarget()
+        argv.append("--no-show-raw-gaze")
+    raw_gaze_b = _second_raw_gaze(state)
+    if raw_gaze_b is not None:
+        argv += ["--compare-raw-gaze", *raw_gaze_b]
+        assert other is not None  # only a second dataset brings B's own samples
+        if schema := other.files.schemas.get("raw_gaze_schema"):
+            argv += [
+                "--compare-raw-gaze-schema",
+                json.dumps(schema, separators=(",", ":")),
+            ]
+    if state.mode is Mode.COMPARISON:
+        compare = state.compare or Comparison()
         if other is not None:
             argv += _second_dataset_cli(other, explicit=explicit)
-        raw_gaze_b = _second_raw_gaze(state)
-        if raw_gaze_b is not None:
-            argv += ["--compare-raw-gaze", *raw_gaze_b]
-            if schema := other.schemas.get("raw_gaze_schema"):
-                argv += [
-                    "--compare-raw-gaze-schema",
-                    json.dumps(schema, separators=(",", ":")),
-                ]
-        argv += ["--compare-layout", _CLI_COMPARE_LAYOUT.get(compare.layout, "overlay")]
-        if explicit or compare.compare_stimulus != "both":
+        argv += ["--layout", cli_choice(parse("layout", compare.layout))]
+        if settings_file or explicit or compare.compare_stimulus != "both":
             argv += ["--compare-stimulus", str(compare.compare_stimulus).lower()]
         # Both or neither, matching `render`'s own rule: a lone label would
         # leave the other side to the builder's auto composition, which is not
@@ -2239,16 +2486,22 @@ def cli_snippet(
             argv += ["--label-a", str(label_a), "--label-b", str(label_b)]
 
     settings, defaults = _snippet_options(
-        state.settings, state.kind, state.compare, explicit=explicit
+        _cli_comparison_filters(state.settings)
+        if state.mode is Mode.COMPARISON
+        else state.settings,
+        state.mode,
+        state.compare,
+        explicit=explicit,
     )
     # A two-reading palette changes the individual markers and lines too.
     # Spell those styles out so an explicit override survives copying the command.
     palette, palette_colors = (
-        (None, {})
-        if state.kind == "comparison" or state.compare
+        _extras_palette(state, defaults)
+        if state.mode is Mode.COMPARISON or state.compare
         else _matching_palette(settings, defaults)
     )
-    kwargs = _figure_kwargs(settings, state.kind, defaults, explicit=explicit)
+    kwargs = _figure_kwargs(settings, state.mode, defaults, explicit=explicit)
+    kwargs.update(_file_label_overrides(source, state))
     if palette:
         from .plots import palette_slug
 
@@ -2256,7 +2509,7 @@ def cli_snippet(
         kwargs = _restate_against_palette(kwargs, settings, defaults, palette_colors)
     for key, value in kwargs.items():
         # Never emit class colours the figure isn't drawing —
-        # `--saccade-type-color` implies By type, so emitting them into a
+        # `--saccade-class-colors` implies By type, so emitting them into a
         # One-color figure would switch its saccades to the five-way split.
         if key == "saccade_class_colors":
             if _classes_coloured(state.settings):
@@ -2264,9 +2517,7 @@ def cli_snippet(
                     value, palette_colors.get("saccade_class_colors")
                 )
             continue
-        if key in SECOND_SCANPATH_OPTIONS and (
-            state.kind == "animation" and state.compare is None
-        ):
+        if second_scanpath_only(key) and (state.mode is Mode.REPLAY):
             continue  # a single replay takes these and draws nothing with them
         emit = _CLI_EMITTERS.get(key)
         if emit is None:
@@ -2286,6 +2537,7 @@ def cli_snippet(
         "width_in",
         "dpi",
         "proof_width_mm",
+        "frame_cap",
     ):
         value = (save_kwargs or {}).get(name)
         if value is not None:
@@ -2300,15 +2552,6 @@ def cli_snippet(
     return _wrap_command(argv, env_prefix=env_prefix), sorted(
         dict.fromkeys(unsupported)
     )
-
-
-#: Settings-vocabulary layout → the `--compare-layout` choice.
-_CLI_COMPARE_LAYOUT = {
-    "overlay": "overlay",
-    "side_by_side": "side-by-side",
-    "side-by-side": "side-by-side",
-    "stacked": "stacked",
-}
 
 
 def _wrap_command(argv: list[str], width: int = 76, *, env_prefix: str = "") -> str:
@@ -2367,12 +2610,12 @@ class ReproductionCode:
     caveats: tuple[str, ...] = ()
 
 
-def state_caveats(source: SnippetSource, state: FigureState) -> list[str]:
+def state_caveats(source: SnippetSource, state: ViewRequest) -> list[str]:
     """What the snippets can't promise about ``state``, in the user's terms."""
     notes = []
     if source.note:
         notes.append(source.note)
-    if _draws_primary_raw_gaze(state) and not _raw_gaze_named(source):
+    if _loads_primary_raw_gaze(state, source) and not _raw_gaze_named(source):
         notes.append(
             "The raw gaze was loaded in the app, so the snippet can't name its "
             f"file and loads `{_RAW_GAZE_PLACEHOLDER}` instead. Point it at your "
@@ -2396,41 +2639,103 @@ def state_caveats(source: SnippetSource, state: FigureState) -> list[str]:
     # is that corpus's own. Both halves load B's tables and name
     # B in them (`words_b=` / `--compare-words`); when the snippet can't name
     # those tables it writes placeholders, and this says whose they are.
-    other = second_dataset(state)
-    if other is not None:
-        note = (
-            f"Scanpath B comes from a second dataset (`{other.dataset}`), so "
-            f"`{other.participant}` is a participant in that dataset, not this one."
+    if state.mode.compares and (
+        state.compare is None
+        or not state.compare.b.participant
+        or not state.compare.b.trial
+    ):
+        notes.append(
+            "Fill in the missing participant or trial ID for scanpath B before running the code."
         )
-        if not (other.words or other.fixations):
+    if note := _second_dataset_note(state):
+        notes.append(note)
+    notes += _extra_dataset_notes(state)
+    return notes
+
+
+def _second_dataset_note(state: ViewRequest) -> str:
+    """Whose participant scanpath B is when it comes from a second dataset,
+    and what the snippets need from that dataset; empty otherwise."""
+    other = second_dataset(state)
+    if other is None:
+        return ""
+    note = (
+        f"Scanpath B comes from a second dataset (`{other.dataset}`), so "
+        f"`{other.participant}` is a participant in that dataset, not this one."
+    )
+    if not (other.files.samples_only or other.files.words or other.files.fixations):
+        note += (
+            f" The snippet loads it from `{B_WORDS_PLACEHOLDER}` / "
+            f"`{B_FIXATIONS_PLACEHOLDER}` (`--compare-words` / "
+            "`--compare-fixations` on the CLI). Point those at its tables."
+        )
+    if state.mode.animates and other.canvas is None:
+        # With `dataset_b=`, `animate_scanpath` checks the two screens as
+        # the app did before drawing this — and a screen nobody states is
+        # read off that trial's data, which rarely matches, so the note asks
+        # for B's.
+        note += (
+            " A co-animation needs both scanpaths on the same screen, so also "
+            "give B's screen, as `setup_b=` (`--canvas-b` on the CLI). "
+            "Without it, B's screen is read from its data and may not match."
+        )
+    if other.files.caveats:
+        note += f" About `{other.dataset}`: " + " ".join(other.files.caveats)
+    return note
+
+
+def _extra_dataset_notes(state: ViewRequest) -> list[str]:
+    """For each of C and D from another dataset: whose participant it is,
+    and what the snippets need from that dataset."""
+    compare = state.compare if state.mode.compares else None
+    if compare is None:
+        return []
+    notes = []
+    for reading, loaded in zip(compare.extras, _extra_sources(state), strict=True):
+        if loaded is None:
+            continue
+        letter = reading.letter
+        note = (
+            f"Scanpath {letter} comes from another dataset (`{reading.dataset}`), "
+            f"so `{reading.participant}` is a participant in that dataset, not "
+            "this one."
+        )
+        files = reading.files
+        loads = loaded.owns(letter)
+        if loads and not (files.samples_only or files.words or files.fixations):
             note += (
-                f" The snippet loads it from `{B_WORDS_PLACEHOLDER}` / "
-                f"`{B_FIXATIONS_PLACEHOLDER}` (`--compare-words` / "
-                "`--compare-fixations` on the CLI). Point those at its tables."
+                f" The snippet loads it from `{letter}_WORDS` / "
+                f"`{letter}_FIXATIONS` (`--compare-words-{loaded.flag_letter}` / "
+                f"`--compare-fixations-{loaded.flag_letter}` on the CLI). Point "
+                "those at its tables."
             )
-        if state.kind == "animation" and other.canvas is None:
-            # With `dataset_b=`, `animate_scanpath` checks the two screens as
-            # the app did before drawing this — and a screen nobody states is
-            # read off that trial's data, which rarely matches, so the note asks
-            # for B's.
+        if loaded.owns_raw_gaze(letter) and loaded.raw_gaze_paths == [
+            f"{letter}_RAW_GAZE"
+        ]:
             note += (
-                " A co-animation needs both scanpaths on the same screen, so also "
-                "give B's screen, as `setup_b=` (`--compare-canvas` on the CLI). "
-                "Without it, B's screen is read from its data and may not match."
+                f" Its raw gaze was loaded in the app, so the snippet loads "
+                f"`{letter}_RAW_GAZE` instead. Point it at your own table."
             )
-        if other.caveats:
-            note += f" About `{other.dataset}`: " + " ".join(other.caveats)
+        if state.mode.animates and reading.canvas is None and not files.samples_only:
+            note += (
+                " A co-animation needs every scanpath on the same screen, so "
+                f"also give {letter}'s screen, as its `setup=` "
+                f"(`--compare-canvas-{loaded.flag_letter}` on the CLI). Without it, "
+                f"{letter}'s screen is read from its data and may not match."
+            )
+        if loads and files.caveats:
+            note += f" About `{reading.dataset}`: " + " ".join(files.caveats)
         notes.append(note)
     return notes
 
 
 def reproduction_code(
     source: SnippetSource,
-    state: FigureState,
+    state: ViewRequest,
     *,
     explicit: bool = False,
     output: str = "scanpath.png",
-    save_kwargs: dict | None = None,
+    save_kwargs: dict[str, Any] | None = None,
     extra_caveats: tuple[str, ...] = (),
 ) -> ReproductionCode:
     """Both snippets for one figure — the pair the Share subtab shows."""

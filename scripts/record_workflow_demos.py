@@ -443,10 +443,10 @@ class Demo:
         self.click(target, wait=False, hold=0.35, park=False, blur=False)
 
     def choose(
-        self, key: str, option: str, step: str | None = None, *, hold: float = 0.6
+        self, label: str, option: str, step: str | None = None, *, hold: float = 0.6
     ) -> None:
-        """Pick ``option`` in the selectbox keyed ``key``: two clicks."""
-        self.open(self.page.locator(f".st-key-{key} [role=group]"))
+        """Choose an option in the labeled selectbox."""
+        self.open(self.page.get_by_role("combobox", name=label, exact=True))
         self.click(_option(self.page, option), step or option, hold=hold)
 
     def pad_page(self) -> None:
@@ -484,8 +484,8 @@ class Demo:
         self.settle(quiet=1.0)
 
     def drag_slider(self, key: str, fraction: float, step: str) -> None:
-        """Drag the slider keyed ``key`` to ``fraction`` of its track (one click)."""
-        slider = self.page.locator(f".st-key-{key} [data-testid=stSlider]")
+        """Drag the slider editing a setting to a fraction of its track."""
+        slider = self.page.locator(f'[class*="st-key-_{key}_"] [data-testid=stSlider]')
         # The thumb is a div around the slider's (visually hidden) range input.
         thumb = slider.locator("div:has(> input[type=range])")
         track = self._box(slider.locator("[data-orientation=horizontal]").last)
@@ -570,7 +570,9 @@ def export_figure(d: Demo) -> None:
         "Print size",
     )
     d.type_into(
-        page.locator(".st-key-export_figure_width input"), "180", "180 mm at 300 dpi"
+        page.get_by_role("spinbutton", name="Width", exact=True),
+        "180",
+        "180 mm at 300 dpi",
     )
     d.pause(0.6)
     d.download(_button(page, "Download PNG"), "Download")
@@ -588,10 +590,12 @@ def export_bundle(d: Demo) -> None:
     d.click(bundle, "Export bundle")
     d.pause(0.6)
     d.click(
-        page.locator(".st-key-bulk_export_figfmts button").filter(has_text="PNG"),
+        page.locator('[class*="st-key-_bulk_export_figfmts_"] button').filter(
+            has_text="PNG"
+        ),
         "PNG too",
     )
-    tabular = page.locator(".st-key-bulk_export_tabular button")
+    tabular = page.locator('[class*="st-key-_bulk_export_tabular_"] button')
     d.click(tabular.filter(has_text="Fixations"), "fixations table")
     d.click(tabular.filter(has_text="Word measures"), "word measures")
     build = _button(page, "Build export")
@@ -656,19 +660,22 @@ def plot_controls(d: Demo) -> None:
         wait=False,
         hold=0.5,
     )
-    d.choose(
-        "global_saccade_color_mode", "Forward / regression", "forward / regression"
-    )
+    d.open(page.get_by_role("combobox", name="Saccade color", exact=True))
+    d.click(_option(page, "Forward / regression"), "forward / regression", hold=0.6)
     d.close_popover()
     d.pause(0.8)
-    d.click(_toggle(page, "global_show_words"), "word boxes", hold=1.0)
+    d.click(_toggle(page, "plot_layer_boxes"), "word boxes", hold=1.0)
     d.click(
         page.locator(".st-key-plot_menu_fix button"),
         "Fixations",
         wait=False,
         hold=0.5,
     )
-    d.click(page.locator(".st-key-global_show_order label"), "fixation order", hold=0.4)
+    d.click(
+        page.locator('[class*="st-key-_global_show_order_"] label'),
+        "fixation order",
+        hold=0.4,
+    )
     d.close_popover()
     d.pause(1.4)
     d.click(
@@ -719,7 +726,7 @@ def design_presets(d: Demo) -> None:
         ("viz_view_scanpath", "Scanpath", 1.2),
     ):
         d.click(page.locator(f".st-key-{key} button"), label, hold=hold)
-    d.click(_toggle(page, "global_show_heatmap"), "heatmap on top", hold=1.8)
+    d.click(_toggle(page, "plot_layer_heatmap"), "heatmap on top", hold=1.8)
     d.finish("One click per design")
 
 
@@ -752,15 +759,17 @@ def corpus_analysis(d: Demo) -> None:
     )
     d.click(_button(page, "Open word profile"), "word profile", hold=1.0)
     d.open(_button(page, "Chart settings"))
-    d.choose("ptext_view", "Measure on the stimulus", "on the stimulus", hold=0.8)
+    d.choose("View", "Measure on the stimulus", "on the stimulus", hold=0.8)
     page.locator(".st-key-dl_ptext4_downloads").wait_for()
     d.close_popover()
     d.scroll(330)
     d.pause(2.0)
     d.scroll(-330)
     d.open(_button(page, "Chart settings"))
-    d.choose("ptext_view", "Measure vs feature", "vs surprisal", hold=0.8)
-    page.locator(".st-key-ptext5_feat").wait_for()
+    d.choose("View", "Measure vs feature", "vs surprisal", hold=0.8)
+    # The Feature menu is a model-backed widget, so its st-key carries a
+    # generated suffix; find it by its label instead.
+    page.get_by_role("combobox", name="Feature", exact=True).wait_for()
     d.close_popover()
     d.scroll(330)
     d.pause(2.0)
@@ -786,15 +795,23 @@ def trial_filtering(d: Demo) -> None:
         wait=False,
         hold=0.5,
     )
-    d.open(page.locator(".st-key-filter_difficulty_level [role=group]"))
-    d.click(_option(page, "Ele"), "Ele texts only", hold=0.6)
-    d.open(page.locator(".st-key-filter_participants [role=group]"))
+    d.click(
+        page.get_by_role("button", name="Remove Adv", exact=True),
+        "Ele texts only",
+        hold=0.6,
+    )
+    d.open(page.get_by_role("combobox", name="Participant", exact=True))
     d.click(_option(page, "l7_183"), "one participant", hold=0.6)
     d.close_popover()
     d.close_popover()
     d.pause(0.8)
     d.click(page.locator(".st-key-single_next_trial button"), "next trial", hold=1.4)
-    d.finish(f"24 trials narrowed to the {_trial_count(page)} you need")
+    remaining = _trial_count(page)
+    if remaining != 6:
+        raise RuntimeError(
+            f"Expected six elementary readings for this participant, found {remaining}"
+        )
+    d.finish(f"24 trials narrowed to the {remaining} you need")
 
 
 @workflow("favorites", "Star and tag trials, then come back to them")
@@ -822,7 +839,11 @@ def favorites(d: Demo) -> None:
         wait=False,
         hold=0.5,
     )
-    d.click(page.locator(".st-key-filter_favorites label"), "favorites only", hold=0.6)
+    d.click(
+        page.locator('[class*="st-key-_filter_favorites_"] label'),
+        "favorites only",
+        hold=0.6,
+    )
     d.close_popover()
     d.pause(0.8)
     d.click(
@@ -842,7 +863,7 @@ def replay(d: Demo) -> None:
         wait=False,
         hold=0.4,
     )
-    # ×4 is the 8th of the ten speeds (tabs._ANIM_SPEED_OPTIONS), 7/9 along.
+    # ×4 is the 8th of the ten speeds (figure_style.PLAYBACK_SPEED_OPTIONS), 7/9 along.
     d.drag_slider("single_playback_speed", 7 / 9, "×4 speed")
     d.close_popover()
     d.settle()
@@ -882,14 +903,14 @@ def compare(d: Demo) -> None:
         hold=0.4,
     )
     d.click(
-        page.locator(".st-key-single_compare_layout button").filter(
+        page.locator("[class*='st-key-_single_compare_layout_'] button").filter(
             has_text="Side by side"
         ),
         "side by side",
         hold=0.6,
     )
     d.click(
-        page.locator(".st-key-single_compare_step_linked label"),
+        page.locator("[class*='st-key-_single_compare_step_linked_'] label"),
         "A and B together",
         hold=0.4,
     )

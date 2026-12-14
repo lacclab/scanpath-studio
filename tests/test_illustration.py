@@ -1,5 +1,13 @@
 import plotly.graph_objects as go
+import pytest
 
+from scanpath_studio.constants import (
+    AUTHOR_CHOICE,
+    EXAMPLE_CHOICE,
+    GENERATED_SOURCES,
+    MANUAL_SAMPLE_CHOICES,
+    SYNTHETIC_CHOICE,
+)
 from scanpath_studio.illustration import illustration_reasons, resolve_label_reasons
 from scanpath_studio.plots import add_illustration_label
 
@@ -64,6 +72,24 @@ def test_the_api_does_not_label_a_snap_with_the_fixations_off():
     assert list(saccades[0].y) == list(saccades[1].y)
 
 
+def test_the_apps_generated_datasets_are_its_own_made_up_ones():
+    assert {
+        SYNTHETIC_CHOICE,
+        EXAMPLE_CHOICE,
+        AUTHOR_CHOICE,
+        *MANUAL_SAMPLE_CHOICES,
+    } == GENERATED_SOURCES
+
+
+@pytest.mark.parametrize("source", sorted(GENERATED_SOURCES))
+def test_a_generated_dataset_is_labelled_synthetic(source):
+    assert illustration_reasons({}, data_source=source) == ["synthetic data"]
+
+
+def test_a_users_dataset_named_synthetic_is_not():
+    assert illustration_reasons({}, data_source="My synthetic study") == []
+
+
 def test_manual_label_override():
     assert resolve_label_reasons("Hide", ["fixation subset"]) == []
     assert resolve_label_reasons("Show", []) == ["manual label"]
@@ -101,3 +127,22 @@ def test_the_api_draws_the_custom_text():
         illustration_text="Schematic",
     )
     assert "Schematic" in [a.text for a in fig.layout.annotations]
+
+
+def test_the_api_illustration_preset_is_the_apps_illustration_view():
+    """``illustration=True`` (the API, `render --illustration`, `app_link`)
+    sets what picking *Illustration* in the app sets, over the same defaults."""
+    from scanpath_studio.api import ILLUSTRATION_PRESET
+    from scanpath_studio.controls import _VIZ_WIDGET_DEFAULTS
+    from scanpath_studio.presets import VIEW_SETTINGS
+    from scanpath_studio.view_links import options_state
+
+    raw_gaze_layer = "global_show_raw_gaze"
+    api_state = options_state(ILLUSTRATION_PRESET)
+    app_view = VIEW_SETTINGS["illustration"]
+    app_state = {**_VIZ_WIDGET_DEFAULTS, **app_view}
+    # The raw-gaze layer follows the data, in the app (`seed_raw_gaze_default`)
+    # as in the API (`illustration_shows_raw_gaze`), so a link leaves it out.
+    assert raw_gaze_layer not in api_state
+    assert set(app_view) - {raw_gaze_layer} <= set(api_state)
+    assert {key: app_state[key] for key in api_state} == api_state

@@ -264,8 +264,8 @@ def _title_caption_legend() -> dict:
 
 def _across_experiment() -> dict:
     from scanpath_studio.aggregation import metric_by_trial_index
+    from scanpath_studio.corpus_figures import make_trend_figure
     from scanpath_studio.data import derive_trial_index
-    from scanpath_studio.plots import make_trend_figure
 
     words, fixations = sps.load_sample_data(names="canonical")
     reader = words[
@@ -368,7 +368,7 @@ BY_SLUG = {example.slug: example for example in EXAMPLES}
 
 
 @cache
-def _build(slug: str, preview: bool = False) -> dict:
+def _build(slug: str) -> dict:
     return BY_SLUG[slug].build()
 
 
@@ -376,7 +376,7 @@ def gallery_cards() -> str:
     """Compact links with previews of the same example figures, including replay."""
     cards = []
     for example in EXAMPLES:
-        figure = embed(_build(example.slug, preview=True)["fig"], preview=True)
+        figure = embed(_build(example.slug)["fig"], preview=True)
         cards.append(
             f'<a class="sps-gallery-card" href="{example.slug}/">'
             f'<div aria-hidden="true">{figure}</div>'

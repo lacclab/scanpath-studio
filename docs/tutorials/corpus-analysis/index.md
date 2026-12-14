@@ -24,7 +24,7 @@ description: "Analyze an eye-tracking reading corpus: compare participants on on
 
 Open a dataset and set the trial filters for your question. Word-level views
 need [reading measures in the Words table](../../guides/loading-data/index.md#reading-measures);
-the bundled demo includes them. To compare participants on one text, their
+the sample data includes them. To compare participants on one text, their
 trials of that text must share one text ID.
 
 Choose **Texts** to compare passages or **Participants** to compare readers. Select a dot to see its mean, range and how many readings

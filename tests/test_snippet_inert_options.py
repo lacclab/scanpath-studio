@@ -6,14 +6,15 @@ from __future__ import annotations
 
 from scanpath_studio import api
 from scanpath_studio import code_snippet as cs
-from scanpath_studio.constants import palette_settings
+from scanpath_studio.figure_mode import Mode
+from scanpath_studio.figure_style import palette_settings
 
 DEMO = cs.SnippetSource(kind=cs.SOURCE_DEMO, label="Bundled demo")
 
 
 def _code(**figure) -> cs.ReproductionCode:
-    state = cs.FigureState(
-        kind="static",
+    state = cs.ViewRequest(
+        mode=Mode.STATIC,
         settings={**api.figure_options("static"), **figure},
         participant="p1",
         trial="t1",
@@ -71,7 +72,7 @@ def test_styling_of_a_layer_that_is_off_is_left_out_and_kept_when_on():
 def test_explicit_still_writes_everything():
     kwargs = cs.figure_kwargs(
         {**api.figure_options("static"), "heatmap_colorscale": "Greens"},
-        "static",
+        Mode.STATIC,
         explicit=True,
     )
     assert kwargs["heatmap_colorscale"] == "Greens"
@@ -79,9 +80,9 @@ def test_explicit_still_writes_everything():
 
 def test_show_every_option_keeps_accepted_comparison_settings():
     for kind in ("comparison", "animation"):
-        state = cs.FigureState(
-            kind=kind,
-            compare=cs.CompareTarget(participant="b", trial="t"),
+        state = cs.ViewRequest(
+            mode=Mode.from_builder(kind, second_reading=True),
+            compare=cs.Comparison(b=cs.ComparedReading(participant="b", trial="t")),
             settings={
                 **api.figure_options(kind),
                 "show_order": True,

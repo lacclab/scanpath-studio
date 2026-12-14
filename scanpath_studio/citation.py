@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import unicodedata
 from dataclasses import dataclass
+from typing import Any
 
 from scanpath_studio.constants import CITATION, CITATION_AUTHORS
 
@@ -227,7 +228,7 @@ class CorpusCitation:
         ]
         return "\n".join(lines)
 
-    def csl(self) -> dict:
+    def csl(self) -> dict[str, Any]:
         return {
             "id": self.key,
             "type": "article-journal",
@@ -295,9 +296,11 @@ CORPORA = {
 def corpus_for(source: str | None) -> str | None:
     """The `CORPORA` key of the public corpus a data source is, else ``None``.
 
-    ``source`` is the dataset picker's label (``data_source_choice``): the
-    bundled demo and every OneStop dataset are OneStop's, PoTeC is PoTeC's. A
-    dataset the user added is their own, so it has none.
+    ``source`` is the dataset picker's token (``data_source_choice``), matched
+    exactly: the sample data and every OneStop dataset are OneStop's, PoTeC is
+    PoTeC's. A dataset the user added is their own, so it has none, even one
+    named as a built-in source is shown. A name read from a file goes through
+    `constants.builtin_token` first.
     """
     from .constants import (
         DEMO_CHOICE,

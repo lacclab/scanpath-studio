@@ -12,7 +12,7 @@ import plotly.graph_objects as go
 import pytest
 
 from scanpath_studio import animation_export, export
-from scanpath_studio.export import HTML_SELF_CONTAINED_KEY, ExportOptions
+from scanpath_studio.export import ExportOptions
 from scanpath_studio.export_status import (
     ExportStage,
     ExportStatus,
@@ -311,17 +311,19 @@ def test_bulk_status_includes_invisible_zip_finalization():
     )
     seen: list[ExportStatus] = []
     data, progress = export.bulk_export(
-        combos,
-        words,
-        fixations,
-        canvas_width=800,
-        canvas_height=600,
-        base_font_size=14,
-        font_family="Arial",
-        x_field="x",
-        y_field="y",
-        settings={},
-        options=options,
+        export.ExportRequest(
+            combos,
+            words,
+            fixations,
+            canvas_width=800,
+            canvas_height=600,
+            base_font_size=14,
+            font_family="Arial",
+            x_field="x",
+            y_field="y",
+            settings={},
+        ),
+        options,
         status_callback=seen.append,
     )
     assert data.startswith(b"PK")
@@ -421,8 +423,12 @@ def test_self_contained_html_is_asked_only_for_html(monkeypatch, fmt, shown):
     at = _static_export_run(fmt)
 
     assert not at.exception, at.exception
-    keys = [checkbox.key for checkbox in at.checkbox]
-    assert (HTML_SELF_CONTAINED_KEY in keys) is shown
+    choices = [
+        widget
+        for widget in at.checkbox
+        if widget.label.startswith("Self-contained HTML")
+    ]
+    assert bool(choices) is shown
 
 
 def test_the_browser_image_button_mounts():
@@ -461,7 +467,7 @@ def _true_scale_chart_app():
 
     fig = go.Figure(go.Scatter(x=[0, 1], y=[0, 1]))
     fig.update_layout(width=640, height=480)
-    tabs._render_true_scale_chart(fig, key="single", download_name="scanpath_p1__t1")
+    tabs.render_true_scale_chart(fig, key="single", download_name="scanpath_p1__t1")
 
 
 def test_the_plot_camera_saves_the_export_png(monkeypatch):
@@ -499,7 +505,7 @@ def _unnamed_true_scale_chart_app():
 
     fig = go.Figure(go.Scatter(x=[0, 1], y=[0, 1]))
     fig.update_layout(width=640, height=480)
-    tabs._render_true_scale_chart(fig, key="ptext_stimulus")
+    tabs.render_true_scale_chart(fig, key="ptext_stimulus")
 
 
 def test_an_unnamed_chart_keeps_plotlys_file_name(monkeypatch):

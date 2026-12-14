@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import re
 import shlex
+import shutil
 import textwrap
 from pathlib import Path
 
@@ -58,6 +59,12 @@ def test_a_documented_sample_command_runs(tmp_path, monkeypatch, page, command):
     if "-o" in argv:
         index = argv.index("-o") + 1
         argv[index] = str(tmp_path / (Path(argv[index]).stem + ".html"))
+    if "--settings" in argv:
+        # Supply the file downloaded from Share in the preceding instruction.
+        saved = (
+            ROOT / "tests/fixtures/golden/v0.50.0/settings/palette-print-grayscale.json"
+        )
+        shutil.copyfile(saved, tmp_path / "scanpath_studio_settings.json")
     monkeypatch.chdir(tmp_path)
     cli.main(argv)
 
@@ -114,4 +121,4 @@ def test_the_documented_smoothed_heatmap_flags_parse():
     fragment = re.search(r"`(--heatmap-style [^`]+)`", text).group(1)
     args = cli._render_parser().parse_args(["--sample", *shlex.split(fragment)])
     assert args.heatmap_style == "smoothed"
-    assert args.heatmap_sigma == 20
+    assert args.heatmap_sigma_px == 20

@@ -88,8 +88,11 @@ def validate(
     eyelink: pd.DataFrame,
     raw: pd.DataFrame,
     label: str,
-) -> None:
-    """Recompute every measure from geometry alone and score it against EyeLink."""
+) -> dict[str, object]:
+    """Recompute every measure from geometry alone, score it against EyeLink,
+    print the scores, and return them: each duration measure's and each
+    flag's ``(share that agree exactly, n)``, plus the ``KEY`` of every word
+    whose regression-out flag disagrees."""
     stripped = words.drop(columns=[c for c in PRECOMPUTED if c in words.columns])
     fx_geo = _measures.assign_fixations_to_words(fixations, stripped, overwrite=True)
     computed = sps.compute_word_metrics(stripped, fx_geo)
@@ -115,6 +118,7 @@ def validate(
             "No word was fixated under both assignments. Check the geometry and trial IDs."
         )
     print(f"\n-- {label} --")
+    scores: dict[str, object] = {}
     for meas, name in DURATION_MEASURES:
         sub = read[[f"{meas}_sps", f"{meas}_el"]].dropna().astype(float)
         a, b = sub[f"{meas}_sps"], sub[f"{meas}_el"]
@@ -125,8 +129,10 @@ def validate(
             f"{name:15s} r={r:.4f}  exact match={exact:.4f}  "
             f"median |diff|={mad:.1f}  n={len(sub)}"
         )
+        scores[name] = (float(exact), len(sub))
     skip_sps = both["skip_flag_sps"].astype(float)
     skip_el = both["skip_flag_el"].astype(float)
+    scores["skip"] = (float((skip_sps == skip_el).mean()), len(both))
     print(f"{'skip':15s} agreement={(skip_sps == skip_el).mean():.4f}  n={len(both)}")
     print(
         f"{'':15s} confusion: both read={int(((skip_sps == 0) & (skip_el == 0)).sum())}, "
@@ -140,7 +146,13 @@ def validate(
     ]:
         agree = (both[sps_col].astype(float) == both[el_col].astype(float)).mean()
         print(f"{name:15s} agreement={agree:.4f}  n={len(both)}")
+        scores[name] = (float(agree), len(both))
     print(f"{'':15s} (durations compared over n={len(read)} words fixated per both)")
+    differ = both["regression_out_flag_sps"].astype(float) != both["reg_out_el"]
+    scores["regression out differs"] = sorted(
+        tuple(row) for row in both.loc[differ, KEY].itertuples(index=False)
+    )
+    return scores
 
 
 def paragraph_demo():
@@ -157,13 +169,22 @@ def paragraph_demo():
     return sps.load_scanpath_data(*tables, names="canonical")
 
 
-def main() -> None:
+def eyelink_reference() -> tuple[
+    pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataFrame
+]:
+    """The demo's paragraph screens and EyeLink's own values for them: the
+    words and fixations as loaded, the word measures as the IA report gives
+    them (its values win over recomputed ones), and the report's raw rows."""
     words, fixations = paragraph_demo()
     eyelink = sps.compute_word_metrics(words, fixations)  # IA values win
     raw = pd.read_csv(
         Path(_data.__file__).parent / "sample_data" / "ia.csv", low_memory=False
     )
-    raw = raw[raw["part"].eq("Paragraph")]
+    return words, fixations, eyelink, raw.loc[raw["part"].eq("Paragraph")]
+
+
+def main() -> None:
+    words, fixations, eyelink, raw = eyelink_reference()
 
     print("== Dataset counts ==")
     print(f"participants: {words['participant_id'].nunique()}")

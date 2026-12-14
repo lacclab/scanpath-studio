@@ -24,16 +24,12 @@ PER_TRIAL_CACHES = [
 
 
 @pytest.mark.parametrize("name", PER_TRIAL_CACHES)
-def test_the_cache_is_bounded(name):
-    cached = getattr(data_module, name)
-    assert cached._info.max_entries is not None, (
+def test_the_cache_is_bounded_and_still_covers_ordinary_browsing(name):
+    """Small enough to bound an export, big enough that stepping back and forth
+    through a few dozen trials still hits."""
+    max_entries = getattr(data_module, name)._info.max_entries
+    assert max_entries is not None, (
         f"{name} is keyed per trial, so an unbounded cache grows with the "
         "export instead of with the app"
     )
-
-
-@pytest.mark.parametrize("name", PER_TRIAL_CACHES)
-def test_the_bound_still_covers_ordinary_browsing(name):
-    """Small enough to bound an export, big enough that stepping back and forth
-    through a few dozen trials still hits."""
-    assert 32 <= getattr(data_module, name)._info.max_entries <= 512
+    assert 32 <= max_entries <= 512

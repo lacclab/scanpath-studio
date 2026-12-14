@@ -25,7 +25,7 @@ from scanpath_studio.session_keys import (
 )
 from scanpath_studio.synthetic import make_multipart_synthetic_data
 from scanpath_studio.url_state import PLOT_CONFIG_SCHEMA, SHARE_SECTION_KEY
-from tests.conftest import APP_SCRIPT, SUBTAB_KEY, SUBTAB_SHARE
+from tests.conftest import APP_SCRIPT, SUBTAB_KEY, SUBTAB_SHARE, editor_key
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest
@@ -68,7 +68,9 @@ def _app() -> AppTest:
     return at
 
 
-def _save(monkeypatch, *, animate: bool, compare: bool) -> dict:
+def _save(
+    monkeypatch, *, animate: bool, compare: bool, screen_b: str = "question"
+) -> dict:
     """Set the mode (and B = the other reader, on its second screen) and save.
 
     A opens on `reader2` (the picker's first reading), so B is `synthetic`."""
@@ -91,7 +93,7 @@ def _save(monkeypatch, *, animate: bool, compare: bool) -> dict:
             "participant_id": "synthetic",
             "trial_id": TRIAL,
         }
-        at.session_state[SINGLE_COMPARE_SCREEN_ID] = "question"
+        at.session_state[SINGLE_COMPARE_SCREEN_ID] = screen_b
     at.run()
     assert not at.exception, at.exception
     at.session_state[SUBTAB_KEY] = SUBTAB_SHARE
@@ -142,17 +144,27 @@ class TestSettingsFileMode:
     ):
         config = _save(monkeypatch, animate=animate, compare=compare)
         assert config["schema"] == PLOT_CONFIG_SCHEMA
-        assert config["mode"] == {"animate": animate, "compare": compare}
+        assert (
+            config["mode"]
+            == {
+                (False, False): "static",
+                (True, False): "replay",
+                (False, True): "comparison",
+                (True, True): "co_replay",
+            }[animate, compare]
+        )
         if compare:
-            assert config["selection"]["compare"] == {
-                "participant_id": "synthetic",
-                "trial_id": TRIAL,
-                "source": None,
-                "screen_id": "question",
-                "fixation_window": None,
-            }
+            assert config["selection"]["compared"] == [
+                {
+                    "participant_id": "synthetic",
+                    "trial_id": TRIAL,
+                    "source": None,
+                    "screen_id": "question",
+                    "fixation_window": None,
+                }
+            ]
         else:
-            assert "compare" not in config["selection"]
+            assert "compared" not in config["selection"]
 
         at = _restore(config)
         assert at.session_state[SINGLE_ANIMATE] is animate
@@ -161,7 +173,166 @@ class TestSettingsFileMode:
         if compare:
             assert _b(at) == ("synthetic", TRIAL)
             # B's second page survives, in B's own navigator.
-            assert at.selectbox(key=SINGLE_COMPARE_SCREEN_ID).value == "question"
+            assert (
+                at.selectbox(key=editor_key(at, SINGLE_COMPARE_SCREEN_ID)).value
+                == "question"
+            )
+
+    def test_replay_reuses_the_selected_screens_canvas(self, monkeypatch, tmp_path):
+        from scanpath_studio import api, cli
+        from scanpath_studio.code_snippet import SNIPPET_STATE_KEY
+
+        config = _save(monkeypatch, animate=True, compare=True, screen_b="intro")
+        assert config["canvas_px"] == {"width": 300, "height": 200}
+        assert config["rendered_view"]["canvas_px"] == {"width": 640, "height": 480}
+        at = _restore(config)
+        assert at.session_state[SNIPPET_STATE_KEY].canvas == (640, 480)
+        assert at.session_state["global_canvas_width"] == 300
+        tables = _two_readers()
+        words, fixations = tables["words"], tables["fixations"]
+        paths = [tmp_path / "words.csv", tmp_path / "fix.csv"]
+        for table, path in zip((words, fixations), paths, strict=True):
+            table.to_csv(path, index=False)
+        figures = []
+        monkeypatch.setattr(
+            api, "save_figure", lambda fig, *a, **kw: figures.append(fig)
+        )
+        for legacy in (False, True):
+            if legacy:
+                config["rendered_view"].pop("canvas_px")
+            file = tmp_path / "view.json"
+            file.write_text(json.dumps(config))
+            replay = api.figure_from_settings(words, fixations, file)
+            cli.render(
+                [
+                    "--settings",
+                    str(file),
+                    "--words",
+                    str(paths[0]),
+                    "--fixations",
+                    str(paths[1]),
+                    "-o",
+                    str(tmp_path / "replay.html"),
+                ]
+            )
+            for fig in (replay, figures[-1]):
+                assert tuple(fig.layout.xaxis.range) == (0, 640)
+                assert tuple(fig.layout.yaxis.range) == (480, 0)
+
+        # Legacy multipart files could also leave the first screen implicit.
+        config["selection"].pop("screen_id")
+        implicit = api.figure_from_settings(words, fixations, config)
+        assert tuple(implicit.layout.xaxis.range) == (0, 640)
+
+    def test_unmeasured_b_screen_uses_the_dataset_canvas(self, monkeypatch):
+        from scanpath_studio import api
+        from scanpath_studio.experimental_setup import IncomparableScreensError
+
+        tables = _two_readers()
+        for frame in (tables["words"], tables["fixations"]):
+            frame.loc[
+                frame["screen_id"] == "question", ["canvas_width", "canvas_height"]
+            ] = float("nan")
+        monkeypatch.setattr(__name__ + "._two_readers", lambda: tables)
+        config = _save(monkeypatch, animate=False, compare=True)
+        inputs = tables["words"], tables["fixations"], config
+        for legacy in (False, True):
+            if legacy:
+                config["rendered_view"].pop("canvas_px")
+            fig = api.figure_from_settings(*inputs)
+            assert tuple(fig.layout.xaxis.range) == (0, 640)
+            assert tuple(fig.layout.xaxis2.range) == (0, 300)
+            with pytest.raises(IncomparableScreensError, match="screen"):
+                api.figure_from_settings(*inputs, mode="co_replay")
+
+    def test_changed_b_screen_uses_its_own_canvas(self, monkeypatch, tmp_path):
+        from scanpath_studio import api, cli
+
+        config = _save(monkeypatch, animate=False, compare=True)
+        config["selection"]["compared"][0].update(
+            source="Other dataset", canvas_px={"width": 800, "height": 600}
+        )
+        tables = _two_readers()
+        words, fixations = tables["words"], tables["fixations"]
+        for name in ("words", "fixations"):
+            tables[name].to_csv(tmp_path / f"{name}.csv", index=False)
+        file = tmp_path / "view.json"
+        file.write_text(json.dumps(config))
+        args = [
+            "--settings",
+            str(file),
+            "--words",
+            str(tmp_path / "words.csv"),
+            "--fixations",
+            str(tmp_path / "fixations.csv"),
+            "--compare-words",
+            str(tmp_path / "words.csv"),
+            "--compare-fixations",
+            str(tmp_path / "fixations.csv"),
+            "--compare-screen",
+            "intro",
+            "-o",
+            str(tmp_path / "out.html"),
+        ]
+        drawn = []
+        monkeypatch.setattr(api, "save_figure", lambda fig, *a, **kw: drawn.append(fig))
+        fig = api.figure_from_settings(
+            words,
+            fixations,
+            config,
+            words_b=words,
+            fixations_b=fixations,
+            screen_b="intro",
+            layout="side_by_side",
+        )
+        cli.render([*args, "--compare-layout", "side-by-side"])
+        for rendered in (fig, drawn[-1]):
+            assert tuple(rendered.layout.xaxis2.range) == (0, 640)
+        cli.render([*args, "--animate"])
+        assert drawn[-1].frames
+
+    def test_changing_screens_reads_each_screens_canvas(self, monkeypatch, tmp_path):
+        from scanpath_studio import api, cli
+
+        config = _save(monkeypatch, animate=False, compare=False)
+        tables = _two_readers()
+        words, fixations = tables["words"], tables["fixations"]
+        for name in ("words", "fixations"):
+            tables[name].to_csv(tmp_path / f"{name}.csv", index=False)
+        args = [
+            "--settings",
+            str(tmp_path / "view.json"),
+            "--words",
+            str(tmp_path / "words.csv"),
+            "--fixations",
+            str(tmp_path / "fixations.csv"),
+        ]
+        (tmp_path / "view.json").write_text(json.dumps(config))
+        drawn = []
+        monkeypatch.setattr(api, "save_figure", lambda fig, *a, **kw: drawn.append(fig))
+        for explicit in (False, True):
+            options = {"canvas_size": (900, 700)} if explicit else {}
+            fig = api.figure_from_settings(
+                words, fixations, config, screen="question", **options
+            )
+            cli.render(
+                [
+                    *args,
+                    "--screen",
+                    "question",
+                    *(["--canvas", "900x700"] if explicit else []),
+                    "-o",
+                    str(tmp_path / "out.html"),
+                ]
+            )
+            for rendered in (fig, drawn[-1]):
+                assert tuple(rendered.layout.xaxis.range) == (
+                    0,
+                    900 if explicit else 800,
+                )
+        drawn.clear()
+        cli.render([*args, "--all-screens", "-o", str(tmp_path / "{screen}.html")])
+        assert [tuple(fig.layout.xaxis.range) for fig in drawn] == [(0, 640), (0, 800)]
 
     def test_a_static_file_turns_off_a_running_comparison(self, monkeypatch):
         config = _save(monkeypatch, animate=False, compare=False)
@@ -192,7 +363,7 @@ class TestSettingsFileMode:
 
     def test_an_unavailable_b_is_a_partial_restore_with_a_notice(self, monkeypatch):
         config = _save(monkeypatch, animate=True, compare=True)
-        config["selection"]["compare"]["source"] = "A dataset nobody added"
+        config["selection"]["compared"][0]["source"] = "A dataset nobody added"
         at = _restore(config)
         # The rest of the file still applies …
         assert at.session_state[SINGLE_ANIMATE] is True
@@ -209,7 +380,7 @@ class TestSettingsFileMode:
 
     def test_a_b_missing_from_the_pool_is_a_partial_restore(self, monkeypatch):
         config = _save(monkeypatch, animate=False, compare=True)
-        config["selection"]["compare"]["participant_id"] = "reader-not-here"
+        config["selection"]["compared"][0]["participant_id"] = "reader-not-here"
         at = _restore(config)
         assert at.session_state[SINGLE_COMPARE_TOGGLE] is False
         assert any(
@@ -223,7 +394,7 @@ class TestSettingsFileMode:
         from scanpath_studio.constants import SYNTHETIC_CHOICE
 
         config = _save(monkeypatch, animate=False, compare=True)
-        config["selection"]["compare"].update(
+        config["selection"]["compared"][0].update(
             source=SYNTHETIC_CHOICE, participant_id="reader-not-there"
         )
         # The run the file is applied on is the one that resolves B.
@@ -255,3 +426,32 @@ def test_a_settings_file_restores_with_the_preprocessing_panel_shown(monkeypatch
     assert at.session_state["global_preproc_enabled"] is True
     assert at.session_state["global_preproc_short_policy"] == "Merge"
     assert not any("Couldn't apply" in t.value for t in at.toast)
+
+
+def test_share_file_keeps_the_labels_displayed_in_a_co_replay(monkeypatch):
+    from scanpath_studio import url_state
+    from tests import wire_golden
+
+    at = wire_golden._app(
+        "v=2&source=demo&participant=l37_273&trial_id=l37_273_2_2_2_Adv&screen=Paragraph"
+    )
+    at.toggle(key=editor_key(at, SINGLE_COMPARE_TOGGLE)).set_value(True).run()
+    at.toggle(key=editor_key(at, SINGLE_ANIMATE)).set_value(True).run()
+    at.session_state["cmp0_label_pattern"] = "Reader {participant_id}"
+    written = []
+    real = tabs._current_figure_config
+
+    def capture(*args, **kwargs):
+        config = real(*args, **kwargs)
+        written.append(config)
+        return config
+
+    monkeypatch.setattr(tabs, "_current_figure_config", capture)
+    at.session_state[SUBTAB_KEY] = SUBTAB_SHARE
+    at.session_state[SHARE_SECTION_KEY] = url_state.SHARE_FILE
+    at.run()
+    assert not at.exception, at.exception
+    assert written[-1]["figure_text"]["labels"] == [
+        "Reader l37_273",
+        "l7_183 · l7_183_2_2_2_Adv",
+    ]

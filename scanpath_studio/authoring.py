@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 import json
 import math
 import re
@@ -9,7 +10,11 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
+import numpy as np
 import pandas as pd
+
+from .constants import HEBREW_SAMPLE_CHOICE, MANUAL_SAMPLE_CHOICE
+from .documents import DocumentFormat, decode, envelope
 
 AUTHORING_SCHEMA = 2
 AUTHORED_ATTR = "scanpath_studio.authored"
@@ -156,8 +161,136 @@ def default_events(words: pd.DataFrame) -> pd.DataFrame:
     )
 
 
-def sample_draft() -> tuple[str, dict[str, int], pd.DataFrame]:
+def sample_draft(
+    source: str = MANUAL_SAMPLE_CHOICE,
+) -> tuple[str, dict[str, int], pd.DataFrame]:
+    """A fresh editable draft for the selected bundled drawing."""
+    if source == HEBREW_SAMPLE_CHOICE:
+        text = "החתול ישב\nעל השטיח."
+        layout = {**DEFAULT_LAYOUT, "right_to_left": 1, "canvas_width": 600}
+        # Two lines, with a second landing near the end of the last word.
+        landings = [
+            (1, 500, 82),
+            (2, 431, 89),
+            (3, 518, 141),
+            (4, 458, 147),
+            (4, 428, 142),
+        ]
+        events = pd.DataFrame(
+            [(i, i, word, x, y, 220) for i, (word, x, y) in enumerate(landings, 1)],
+            columns=EVENT_COLUMNS,
+        )
+        return text, layout, events
+    if source != MANUAL_SAMPLE_CHOICE:
+        raise ValueError(f"Unknown hand-drawn sample: {source}")
     return SAMPLE_TEXT, dict(DEFAULT_LAYOUT), default_events(layout_text(SAMPLE_TEXT))
+
+
+@functools.cache
+def example_readings() -> tuple[tuple[str, str], ...]:
+    """The Example study's readings, as ``(participant_id, trial_id)`` in the
+    study's order: the ones `example_reading_draft` draws. The package ships
+    the study, so it is read once."""
+    from .example_study import read_table
+
+    words = read_table("words")
+    pairs = words[["participant_id", "trial_id"]].drop_duplicates()
+    return tuple((str(p), str(t)) for p, t in pairs.itertuples(index=False))
+
+
+def example_reading_draft(
+    participant_id: str, trial_id: str
+) -> tuple[str, dict[str, int], pd.DataFrame]:
+    """One Example study reading's passage as an editable drawing.
+
+    The text keeps the study's own lines, on its screen's width, in its letter
+    width and line pitch. The drawing lays words out its own way — a box starts
+    at a word's first letter, and a one-letter word is two letters wide, so a
+    line can wrap where the study's did not — so each fixation moves with its
+    word: by the distance between the word's first letter in the study and in
+    the drawing, across and down. A fixation off every word moves with the
+    nearest word, on its line if there is one, and keeps no target. Order and
+    durations are the reader's.
+    """
+    from .example_study import (
+        CHAR_ADVANCE,
+        LINE_PITCH,
+        MARGIN,
+        SCREEN_SIZE,
+        read_table,
+    )
+    from .measures import word_box_bounds, word_box_contains
+
+    def passage(frame: pd.DataFrame) -> pd.DataFrame:
+        return frame[
+            (frame["participant_id"].astype(str) == participant_id)
+            & (frame["trial_id"].astype(str) == trial_id)
+            & (frame["screen_id"] == "passage")
+        ]
+
+    words = passage(read_table("words")).sort_values("word_id")
+    if words.empty:
+        raise ValueError(
+            f"The Example study has no reading {trial_id!r} by {participant_id!r}."
+        )
+    right_to_left = bool(words["right_to_left"].iloc[0])
+    text = "\n".join(
+        " ".join(line["text"].astype(str))
+        for _, line in words.groupby("line_idx", sort=True)
+    )
+    # The drawing's one margin is both its left and its top: the study's
+    # passage starts that far from both.
+    layout = {
+        "canvas_width": int(SCREEN_SIZE[0]),
+        "margin": int(MARGIN),
+        "character_width": int(CHAR_ADVANCE),
+        "word_height": int(LINE_PITCH),
+        "line_height": int(LINE_PITCH),
+        "right_to_left": int(right_to_left),
+    }
+    drawn = layout_text(
+        text,
+        canvas_width=layout["canvas_width"],
+        margin=layout["margin"],
+        character_width=layout["character_width"],
+        word_height=layout["word_height"],
+        line_height=layout["line_height"],
+        right_to_left=right_to_left,
+    )
+    # A word's first letter: in the study, half a space inside its box (a
+    # centred tiling box, `measures.word_glyph_span`); in the drawing, at its
+    # box's edge.
+    x0, y0, x1, y1 = word_box_bounds(words)
+    dx0, dy0, dx1, _dy1 = word_box_bounds(drawn)
+    half = CHAR_ADVANCE / 2
+    across = dx1 - (x1 - half) if right_to_left else dx0 - (x0 + half)
+    down = dy0 - y0
+    word_ids = words["word_id"].to_numpy(int)
+    centres = (x0 + x1) / 2
+    fixations = passage(read_table("fixations")).sort_values("timestamp_ms")
+    xs = fixations["x"].to_numpy(float)
+    ys = fixations["y"].to_numpy(float)
+    inside = word_box_contains(xs[:, None], ys[:, None], x0, y0, x1, y1)
+    events = []
+    durations = fixations["duration_ms"].to_numpy(int)
+    for order, (x, y, duration, hits) in enumerate(
+        zip(xs, ys, durations, inside, strict=True), 1
+    ):
+        hit = int(hits.argmax()) if hits.any() else None
+        on_line = (y0 <= y) & (y < y1)
+        distance = np.abs(centres - x) + np.where(on_line, 0.0, np.abs(y0 - y) * 1e3)
+        nearest = hit if hit is not None else int(distance.argmin())
+        events.append(
+            (
+                order,
+                order,
+                int(word_ids[hit]) if hit is not None else None,
+                round(float(x + across[nearest]), 1),
+                round(float(y + down[nearest]), 1),
+                int(duration),
+            )
+        )
+    return text, layout, pd.DataFrame(events, columns=EVENT_COLUMNS)
 
 
 def _number(value: Any) -> float | None:
@@ -491,6 +624,8 @@ def authored_fixations(words: pd.DataFrame, events: pd.DataFrame) -> pd.DataFram
         duration = duration if duration is not None and duration > 0 else 220.0
         order = _positive_int(event.get("order_in_trial"))
         fixation_id = _positive_int(event.get("fixation_id"))
+        # reconcile_event_table numbered every event that lacked either.
+        assert order is not None and fixation_id is not None
         rows.append(
             {
                 "participant_id": "author",
@@ -501,7 +636,9 @@ def authored_fixations(words: pd.DataFrame, events: pd.DataFrame) -> pd.DataFram
                 "duration_ms": duration,
                 "timestamp_ms": timestamp,
                 "fixation_id": float(fixation_id),
-                "word_id": float(word_id) if word_id in centers.index else float("nan"),
+                "word_id": float(word_id)
+                if word_id is not None and word_id in centers.index
+                else float("nan"),
                 "order_in_trial": int(order),
             }
         )
@@ -516,7 +653,7 @@ def _json_records(events: pd.DataFrame) -> list[dict[str, Any]]:
     for row in normalize_event_table(events).to_dict("records"):
         records.append(
             {
-                key: None
+                str(key): None
                 if value is None or (isinstance(value, float) and math.isnan(value))
                 else value
                 for key, value in row.items()
@@ -535,37 +672,37 @@ def authoring_json(
     layout_value = {**DEFAULT_LAYOUT, **dict(layout or {})}
     if not layout_value.get("right_to_left"):
         layout_value.pop("right_to_left", None)
-    return json.dumps(
-        {
-            "schema": AUTHORING_SCHEMA,
-            "text": text,
-            "layout": layout_value,
-            "fixations": _json_records(events),
-        },
-        indent=2,
-    )
+    body = {"text": text, "layout": layout_value, "fixations": _json_records(events)}
+    return json.dumps(envelope(AUTHORING_FILE, body), indent=2)
 
 
-#: Schema 1 or 2 is accepted; the user is told only what the file is not.
+#: What the user is told about a file that is not a draft. A draft from a newer
+#: version is refused with `decode`'s own message, which says so.
 _NOT_AUTHORING = "That file isn't a draft file saved from this screen."
+#: Schema 2 added the layout; a schema-1 draft is laid out by default.
+AUTHORING_FILE = DocumentFormat(
+    name="draft file",
+    version=AUTHORING_SCHEMA,
+    not_this=_NOT_AUTHORING,
+    migrations=(lambda draft: {**draft, "layout": {}},),
+)
 
 
 def parse_authoring_document(payload: str) -> AuthoringDocument:
-    """Restore schema 2 or migrate a schema-1 authoring document."""
+    """Restore a draft file, of any schema this version reads."""
     try:
         value = json.loads(payload)
     except ValueError:
-        value = None
-    if not isinstance(value, dict):
-        raise ValueError(_NOT_AUTHORING)
-    schema = value.get("schema")
-    if schema not in (1, AUTHORING_SCHEMA) or not isinstance(value.get("text"), str):
+        raise ValueError(_NOT_AUTHORING) from None
+    value = decode(AUTHORING_FILE, value)
+    text = value.get("text")
+    if not isinstance(text, str):
         raise ValueError(_NOT_AUTHORING)
     events = value.get("fixations", [])
     if not isinstance(events, list):
         raise ValueError("The draft file's fixations must be a list.")
     frame = event_records_frame(events)
-    layout = value.get("layout", {}) if schema == AUTHORING_SCHEMA else {}
+    layout = value.get("layout", {})
     if not isinstance(layout, dict):
         raise ValueError("The draft file's layout must be an object.")
     unknown = sorted(set(layout) - set(DEFAULT_LAYOUT))
@@ -577,4 +714,4 @@ def parse_authoring_document(payload: str) -> AuthoringDocument:
         }
     except (TypeError, ValueError) as exc:
         raise ValueError("Authoring layout values must be whole numbers.") from exc
-    return AuthoringDocument(value["text"], frame, normalized_layout)
+    return AuthoringDocument(text, frame, normalized_layout)

@@ -7,7 +7,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import pytest
 
-from scanpath_studio.constants import (
+from scanpath_studio.figure_style import (
     DRAWABLE_PX_LIMIT,
     SACCADE_CLASS_COLORS,
     SACCADE_CLASS_LABELS,
@@ -23,14 +23,15 @@ from scanpath_studio.plots import (
     _saccade_arrow_markers,
     _width_fit_font,
     _word_label_font_px,
-    animation_playback_ms,
     animation_player_post_script,
+    animation_timeline_summary,
     build_critical_span_overlay,
     build_word_boxes,
     make_comparison_figure,
     make_scanpath_animation,
     make_scanpath_figure,
     split_scanpath_layers,
+    word_font_weights,
 )
 
 # A valid 1x1 RGBA PNG — header lets _png_pixel_size + base64 encoding work.
@@ -252,7 +253,7 @@ class TestSaccadeColorByType:
         # The UI supplies a 5-key palette (no "other"). An off-text fixation
         # produces an "other" saccade; it must still render its fixed grey, not
         # fall back to the uniform line colour (parity with CLI/API).
-        from scanpath_studio.constants import SACCADE_CLASS_EDITABLE
+        from scanpath_studio.figure_style import SACCADE_CLASS_EDITABLE
 
         words = pd.DataFrame(
             {
@@ -914,7 +915,23 @@ class TestMakeScanpathFigure:
             fixation_color_range=None,
             heatmap_range=None,
         )
-        assert isinstance(fig, go.Figure)
+        # The word-box heatmap tints each fixated word's box, beneath the data.
+        heat = [s for s in fig.layout.shapes if s.name == "__sps_layer:heatmap"]
+        assert sorted((s.x0, s.x1) for s in heat) == [
+            (100, 150),
+            (200, 250),
+            (300, 350),
+        ]
+        assert all(s.layer == "below" for s in heat)
+        # Dwell times 200 / 250 / 180 ms are three different tints.
+        assert len({s.fillcolor for s in heat}) == 3
+        # Both requested colorbars draw: the heatmap's own scale, spanning the
+        # longest dwell, and the fixation markers' duration scale.
+        (bar,) = [t for t in fig.data if t.name == "heatmap colorbar"]
+        assert bar.marker.cmin == 0 and bar.marker.cmax == 250
+        fixations = next(t for t in fig.data if t.name == "Fixations")
+        assert fixations.marker.showscale is True
+        assert list(fixations.marker.color) == [200, 250, 180]
 
     def test_make_scanpath_figure_smoothed_heatmap(
         self, normalized_words_df, normalized_fixations_df
@@ -989,6 +1006,7 @@ class TestMakeScanpathFigure:
         assert len(arrow_traces[0].x) == 2
 
     def test_make_scanpath_figure_empty_fixations(self, normalized_words_df):
+        """No fixations still draws the text: its boxes and labels, nothing else."""
         empty_fixations = pd.DataFrame()
         fig = make_scanpath_figure(
             normalized_words_df,
@@ -1015,7 +1033,14 @@ class TestMakeScanpathFigure:
             fixation_color_range=None,
             heatmap_range=None,
         )
-        assert isinstance(fig, go.Figure)
+        boxes = [s for s in fig.layout.shapes if s.name == "__sps_layer:word_boxes"]
+        assert sorted((s.x0, s.x1) for s in boxes) == [
+            (100, 150),
+            (200, 250),
+            (300, 350),
+        ]
+        assert [t.name for t in fig.data] == ["words"]
+        assert list(fig.data[0].text) == ["word1", "word2", "word3"]
 
     def test_make_scanpath_figure_with_raw_gaze(
         self, normalized_words_df, normalized_fixations_df
@@ -1056,10 +1081,14 @@ class TestMakeScanpathFigure:
             raw_gaze=raw_gaze,
             show_raw_gaze=True,
         )
-        assert isinstance(fig, go.Figure)
+        names = [t.name for t in fig.data]
+        (raw,) = [t for t in fig.data if t.name == "Raw gaze"]
+        assert (list(raw.x), list(raw.y)) == ([120, 125], [70, 75])
+        # The samples sit beneath the fixations they were classified into.
+        assert names.index("Raw gaze") < names.index("Fixations")
 
     def test_make_scanpath_figure_non_spatial_axes(self, normalized_fixations_df):
-        # Test with non-spatial axes (e.g., timestamp vs duration)
+        """Time x duration is a chart, not a screen: titled axes, no flip."""
         empty_words = pd.DataFrame()
         fig = make_scanpath_figure(
             empty_words,
@@ -1086,7 +1115,15 @@ class TestMakeScanpathFigure:
             fixation_color_range=None,
             heatmap_range=None,
         )
-        assert isinstance(fig, go.Figure)
+        (fixations,) = fig.data
+        assert list(fixations.x) == [0, 200, 450]
+        assert list(fixations.y) == [200, 250, 180]
+        assert fig.layout.xaxis.title.text == "Recorded time (ms)"
+        assert fig.layout.yaxis.title.text == "Duration (ms)"
+        # Only screen y is inverted; a duration axis grows upwards.
+        low, high = fig.layout.yaxis.range
+        assert low < 180 and high > 250
+        assert not fig.layout.shapes
 
 
 class TestMakeScanpathAnimation:
@@ -1114,6 +1151,121 @@ class TestMakeScanpathAnimation:
         assert isinstance(fig, go.Figure)
         assert hasattr(fig, "frames")
         assert 1 <= len(fig.frames) <= _ANIM_MAX_FRAMES
+
+    @pytest.mark.parametrize(
+        "style",
+        [
+            {},
+            dict(color_by="duration_ms", show_fixation_colorbar=True),
+            dict(color_by_line=True, show_legend=True),
+            dict(fixation_symbol="heart", fade_fixations=True, grow_fixations=True),
+            dict(hollow_fixations=True, show_saccade_arrows=True),
+            dict(show_fixations=False),
+        ],
+    )
+    @pytest.mark.parametrize("shape", ["single", "dual", "compact"])
+    def test_the_replay_is_what_validating_every_frame_built(
+        self, monkeypatch, normalized_words_df, normalized_fixations_df, style, shape
+    ):
+        """The replay validates its terminal frame once and sets the frames
+        derived from it unvalidated (`_set_replay_frames`). It is byte for byte
+        the replay built by deriving the frames from the raw terminal and
+        assigning every one through Plotly's own validating setter, and every
+        frame's traces read back the same."""
+        from plotly.io.json import to_json_plotly
+
+        from scanpath_studio import plots
+
+        def frame_traces(figure):
+            return to_json_plotly(
+                [[t.to_plotly_json() for t in f.data] for f in figure.frames]
+            )
+
+        def build():
+            fig, _step = plots.build_scanpath_replay(
+                normalized_words_df,
+                normalized_fixations_df,
+                compact=shape == "compact",
+                fixations_b=(
+                    normalized_fixations_df.assign(x=normalized_fixations_df["x"] + 7)
+                    if shape == "dual"
+                    else None
+                ),
+                canvas_width=800,
+                canvas_height=600,
+                base_font_size=12,
+                **style,
+            )
+            return fig
+
+        built = build()
+        assert built.frames and all(f.data for f in built.frames)
+        monkeypatch.setattr(
+            plots,
+            "_replay_terminal",
+            lambda traces, indices: dict(data=traces, traces=indices, name="terminal"),
+        )
+        monkeypatch.setattr(
+            plots,
+            "_set_replay_frames",
+            lambda fig, frames: setattr(fig, "frames", frames),
+        )
+        validated = build()
+
+        assert built.to_json() == validated.to_json()
+        assert frame_traces(built) == frame_traces(validated)
+
+    def test_the_replay_s_frames_are_set_without_validating_them(
+        self, monkeypatch, normalized_words_df, normalized_fixations_df
+    ):
+        """The frames go onto the figure past Plotly's frames validator: were
+        Plotly to keep them elsewhere, `_set_replay_frames` would fall back to
+        it, and the replay would build as slowly as validating every frame."""
+        validator = go.Figure()._frames_validator
+        validated = []
+        real = validator.validate_coerce
+
+        def counted(frames, *args, **kwargs):
+            validated.extend(frames or ())
+            return real(frames, *args, **kwargs)
+
+        monkeypatch.setattr(validator, "validate_coerce", counted)
+        fig = make_scanpath_animation(
+            normalized_words_df,
+            normalized_fixations_df,
+            canvas_width=800,
+            canvas_height=600,
+            base_font_size=12,
+        )
+
+        assert len(fig.frames) > 1
+        assert validated == []
+
+    def test_the_replay_s_frames_take_edits_as_plotly_s_own_do(
+        self, normalized_words_df, normalized_fixations_df
+    ):
+        """A replay handed to a script is edited frame by frame: an edit to one
+        frame stays in it, and a frame's traces can be replaced."""
+        fig = make_scanpath_animation(
+            normalized_words_df,
+            normalized_fixations_df,
+            canvas_width=800,
+            canvas_height=600,
+            base_font_size=12,
+        )
+        from plotly.io.json import to_json_plotly
+
+        first, second = fig.frames[1], fig.frames[2]
+        before = to_json_plotly(second.to_plotly_json())
+        trace = next(i for i, t in enumerate(first.data) if "marker" in t)
+
+        first.data[trace].marker.color = "red"
+        assert to_json_plotly(second.to_plotly_json()) == before
+
+        second.data = [go.Scatter(x=[1, 2], y=[3, 4])]
+        assert list(second.data[0].x) == [1, 2]
+        with pytest.raises(ValueError, match="Invalid value"):
+            first.data[trace].marker.size = "large"
 
     @pytest.mark.parametrize(
         "style",
@@ -1232,6 +1384,7 @@ class TestMakeScanpathAnimation:
         assert im.layer == "below"
 
     def test_make_scanpath_animation_empty_fixations(self, normalized_words_df):
+        """Nothing to replay: the text is drawn, with no frames and no player."""
         empty_fixations = pd.DataFrame()
         fig = make_scanpath_animation(
             normalized_words_df,
@@ -1241,21 +1394,37 @@ class TestMakeScanpathAnimation:
             base_font_size=12,
             font_family="Arial",
         )
-        assert isinstance(fig, go.Figure)
+        assert not fig.frames
+        assert not fig.layout.updatemenus and not fig.layout.sliders
+        assert [t.name for t in fig.data] == ["words"]
+        boxes = [s for s in fig.layout.shapes if s.name == "__sps_layer:word_boxes"]
+        assert len(boxes) == 3
 
     def test_make_scanpath_animation_playback_speed(
         self, normalized_words_df, normalized_fixations_df
     ):
-        fig = make_scanpath_animation(
-            normalized_words_df,
-            normalized_fixations_df,
-            canvas_width=800,
-            canvas_height=600,
-            base_font_size=12,
-            font_family="Arial",
-            playback_speed=2.0,
-        )
-        assert isinstance(fig, go.Figure)
+        """Double speed plays the same frames in half the time."""
+
+        def replay(speed):
+            return make_scanpath_animation(
+                normalized_words_df,
+                normalized_fixations_df,
+                canvas_width=800,
+                canvas_height=600,
+                base_font_size=12,
+                font_family="Arial",
+                playback_speed=speed,
+            )
+
+        def play_frame_ms(fig):
+            (menu,) = fig.layout.updatemenus
+            play = next(b for b in menu.buttons if "Play" in b.label)
+            return play.args[1]["frame"]["duration"]
+
+        normal, double = replay(1.0), replay(2.0)
+        assert len(double.frames) == len(normal.frames) > 1
+        assert play_frame_ms(double) == play_frame_ms(normal) / 2
+        assert double.layout.meta["scanpath_playback_speed"] == 2.0
 
     def test_animation_colors_by_numeric_metric(
         self, normalized_words_df, normalized_fixations_df
@@ -1328,7 +1497,7 @@ class TestMakeScanpathAnimation:
     def test_animation_default_keeps_flat_color(
         self, normalized_words_df, normalized_fixations_df
     ):
-        from scanpath_studio.constants import COMPARISON_PALETTE
+        from scanpath_studio.figure_style import DEFAULT_FIXATION_COLOR
 
         fig = make_scanpath_animation(
             normalized_words_df,
@@ -1338,7 +1507,7 @@ class TestMakeScanpathAnimation:
             base_font_size=12,
             font_family="Arial",
         )
-        assert fig.data[1].marker.color == COMPARISON_PALETTE[0]
+        assert fig.data[1].marker.color == DEFAULT_FIXATION_COLOR
 
     def test_order_numbers_never_glide_in_from_corner(
         self, normalized_words_df, normalized_fixations_df
@@ -1437,7 +1606,10 @@ class TestMakeScanpathAnimation:
         assert "0)" in slider.font.color or "rgba" in str(slider.font.color)
 
         # A very long reading coarsens the grid rather than exceeding the cap.
-        long_n = 800
+        # The grid counts time, not fixations: 80 s at the default 100 ms step
+        # would be about 800 frames, and one frame per fixation would be 5.
+        # Few fixations keep each frame small.
+        long_n = 5
         long_fix = pd.DataFrame(
             {
                 "participant_id": ["p1"] * long_n,
@@ -1445,7 +1617,7 @@ class TestMakeScanpathAnimation:
                 "x": [100 + (i % 3) * 50 for i in range(long_n)],
                 "y": [50] * long_n,
                 "duration_ms": [100] * long_n,
-                "timestamp_ms": list(range(0, long_n * 100, 100)),
+                "timestamp_ms": [i * 20_000 for i in range(long_n)],
                 "word_id": [1] * long_n,
                 "order_in_trial": list(range(1, long_n + 1)),
                 "pass_index": [1] * long_n,
@@ -1459,7 +1631,8 @@ class TestMakeScanpathAnimation:
             base_font_size=12,
             font_family="Arial",
         )
-        assert len(long_fig.frames) == _ANIM_MAX_FRAMES < long_n
+        assert len(long_fig.frames) == _ANIM_MAX_FRAMES
+        assert long_fig.layout.meta["scanpath_frame_times_ms"][-1] > 80_000
 
 
 class TestAnimationPlayer:
@@ -1492,8 +1665,8 @@ class TestAnimationPlayer:
         assert len(times) == len(fig.frames)
         assert times[0] == 0
         assert times == sorted(times)
-        span, _playback = animation_playback_ms([normalized_fixations_df], 4.0)
-        assert times[-1] == pytest.approx(span)
+        summary = animation_timeline_summary([normalized_fixations_df], 4.0)
+        assert times[-1] == pytest.approx(summary["reading_span_ms"])
 
     def test_autoplay_off_still_gets_the_player(
         self, normalized_words_df, normalized_fixations_df
@@ -1792,7 +1965,7 @@ class TestDualScanpathAnimation:
         # The metric fills both trails on one shared scale, as in the comparison
         # figure; the flat A/B colours — the scanpath identity — move to the
         # marker outline, so the two readings stay distinguishable.
-        from scanpath_studio.constants import COMPARISON_PALETTE
+        from scanpath_studio.figure_style import COMPARISON_PALETTE
 
         fig = make_scanpath_animation(
             normalized_words_df,
@@ -1805,7 +1978,7 @@ class TestDualScanpathAnimation:
             fixations_b=self._second_fixations(),
         )
         trails = [t for t in fig.data if t.name in ("Scanpath A", "Scanpath B")]
-        assert [t.marker.line.color for t in trails] == list(COMPARISON_PALETTE)
+        assert [t.marker.line.color for t in trails] == list(COMPARISON_PALETTE[:2])
         assert all(t.marker.colorscale for t in trails)
         assert len({(t.marker.cmin, t.marker.cmax) for t in trails}) == 1
 
@@ -2005,12 +2178,14 @@ class TestAnimationPlaybackTiming:
         # what it takes — and what the side panel quotes — is the reading span
         # divided by the speed, not n_frames × Play's frame duration (a floored,
         # truncated duration that Play would overrun).
-        span, playback_ms = animation_playback_ms([normalized_fixations_df], speed)
+        summary = animation_timeline_summary([normalized_fixations_df], speed)
+        span, playback_ms = summary["reading_span_ms"], summary["playback_ms"]
         assert span > 0
         assert playback_ms == pytest.approx(span / speed)
 
     def test_playback_ms_empty(self):
-        assert animation_playback_ms([], 1.0) == (0.0, 0.0)
+        summary = animation_timeline_summary([], 1.0)
+        assert (summary["reading_span_ms"], summary["playback_ms"]) == (0.0, 0.0)
 
     def test_frame_floor_clamps_fast_playback(self, normalized_words_df):
         # Plotly's own Play — what a figure plays with where the player script
@@ -2044,7 +2219,7 @@ class TestAnimationPlaybackTiming:
         assert play_ms == _ANIM_MIN_FRAME_MS
 
     def test_fake_index_timestamps_fall_back_to_durations(self, normalized_words_df):
-        # data.normalize_fixations synthesizes timestamp_ms = 0,1,2,... when the
+        # data.normalize synthesizes timestamp_ms = 0,1,2,... when the
         # source has no timestamp column. Those row indices must NOT be read as
         # milliseconds; the clock falls back to fixation durations laid out
         # back-to-back, so reading time ~ sum(durations), not a couple of ms.
@@ -2059,16 +2234,19 @@ class TestAnimationPlaybackTiming:
                 "order_in_trial": [1, 2, 3],
             }
         )
-        span_ms, _playback = animation_playback_ms([fix], 1.0)
+        span_ms = animation_timeline_summary([fix], 1.0)["reading_span_ms"]
         assert span_ms == 630  # 200+250+180, NOT ~2 ms
 
     def test_single_mode_color_is_canonical_from_b_slot(
         self, normalized_words_df, normalized_fixations_df
     ):
         # Degenerate direct call: only the second slot is populated. The lone
-        # trail must still be the canonical single-replay blue, never the red
+        # trail must still be the single-replay fixation colour, never the red
         # "B" colour.
-        from scanpath_studio.constants import COMPARISON_PALETTE
+        from scanpath_studio.figure_style import (
+            COMPARISON_PALETTE,
+            DEFAULT_FIXATION_COLOR,
+        )
 
         fig = make_scanpath_animation(
             normalized_words_df,
@@ -2084,7 +2262,7 @@ class TestAnimationPlaybackTiming:
             for t in fig.data
             if t.marker is not None and isinstance(t.marker.color, str)
         ]
-        assert COMPARISON_PALETTE[0] in marker_colors
+        assert DEFAULT_FIXATION_COLOR in marker_colors
         assert COMPARISON_PALETTE[1] not in marker_colors
 
     def test_animation_transitions_are_zero(
@@ -2139,7 +2317,7 @@ class TestMakeComparisonFigure:
         marker_traces = [t for t in fig.data if t.mode and "markers" in t.mode]
         assert len(marker_traces) == 2
         # Default per-scanpath colours come from the comparison palette.
-        from scanpath_studio.constants import COMPARISON_PALETTE
+        from scanpath_studio.figure_style import COMPARISON_PALETTE
 
         assert marker_traces[0].marker.color == COMPARISON_PALETTE[0]
         assert marker_traces[1].marker.color == COMPARISON_PALETTE[1]
@@ -2216,6 +2394,40 @@ class TestMakeComparisonFigure:
         assert marker_traces[1].marker.opacity == 1.0
 
     @pytest.mark.parametrize("layout", ["overlay", "side_by_side", "stacked"])
+    def test_a_style_opacity_that_is_not_a_number_fails_every_comparison(
+        self, normalized_words_df, normalized_fixations_df, layout
+    ):
+        """The settings are read when they are built, so a bad style value
+        fails the figure whether or not it draws that scanpath's markers."""
+        pair = {
+            frame_name: pd.concat(
+                frame.assign(participant_id=p, trial_id="t1") for p in ("p1", "p2")
+            )
+            for frame_name, frame in (
+                ("words", normalized_words_df),
+                ("fixations", normalized_fixations_df),
+            )
+        }
+
+        def build(*, show_fixations: bool) -> go.Figure:
+            return make_comparison_figure(
+                pair["words"],
+                pair["fixations"],
+                trial_a=("p1", "t1"),
+                trial_b=("p2", "t1"),
+                canvas_width=800,
+                canvas_height=600,
+                base_font_size=12,
+                layout=layout,
+                style_a={"opacity": "abc"},
+                show_fixations=show_fixations,
+            )
+
+        for show_fixations in (False, True):
+            with pytest.raises(ValueError, match="style_a opacity.*abc"):
+                build(show_fixations=show_fixations)
+
+    @pytest.mark.parametrize("layout", ["overlay", "side_by_side", "stacked"])
     def test_comparison_word_heatmap_uses_shared_scale(
         self, normalized_words_df, normalized_fixations_df, layout
     ):
@@ -2269,6 +2481,62 @@ class TestMakeComparisonFigure:
             assert midpoint > 0
             assert float(heat_shapes[0].x1) == pytest.approx(
                 float(heat_shapes[midpoint].x0)
+            )
+
+    @staticmethod
+    def _pair(words, fixations):
+        return (
+            pd.concat(
+                [words.assign(participant_id=p, trial_id="t1") for p in ("p1", "p2")]
+            ),
+            pd.concat(
+                [
+                    fixations.assign(participant_id=p, trial_id="t1")
+                    for p in ("p1", "p2")
+                ]
+            ),
+        )
+
+    @pytest.mark.parametrize("axes", [("x", "y"), ("timestamp_ms", "duration_ms")])
+    @pytest.mark.parametrize(
+        ("spelling", "layout"),
+        [("Side by side", "side_by_side"), (" STACKED ", "stacked")],
+    )
+    def test_a_layout_in_any_spelling_draws_that_layout(
+        self, normalized_words_df, normalized_fixations_df, axes, spelling, layout
+    ):
+        words, fixations = self._pair(normalized_words_df, normalized_fixations_df)
+
+        def build(value):
+            return make_comparison_figure(
+                words,
+                fixations,
+                trial_a=("p1", "t1"),
+                trial_b=("p2", "t1"),
+                canvas_width=800,
+                canvas_height=600,
+                base_font_size=12,
+                x_field=axes[0],
+                y_field=axes[1],
+                layout=value,
+            ).to_json()
+
+        assert build(spelling) == build(layout)
+
+    def test_an_unknown_layout_is_refused(
+        self, normalized_words_df, normalized_fixations_df
+    ):
+        words, fixations = self._pair(normalized_words_df, normalized_fixations_df)
+        with pytest.raises(ValueError, match="layout"):
+            make_comparison_figure(
+                words,
+                fixations,
+                trial_a=("p1", "t1"),
+                trial_b=("p2", "t1"),
+                canvas_width=800,
+                canvas_height=600,
+                base_font_size=12,
+                layout="diagonal",
             )
 
 
@@ -2377,7 +2645,7 @@ class TestPlotEnhancements:
         # Plotly's own default for variable-size markers: "opacity at 1" really
         # renders fully opaque, and the builder's default is the rail's and the
         # API's.
-        from scanpath_studio.constants import FIXATION_OPACITY
+        from scanpath_studio.figure_style import DEFAULT_FIXATION_OPACITY
 
         fig = self._figure(
             synthetic_words_df, synthetic_fixations_df, fixation_opacity=0.4
@@ -2390,7 +2658,7 @@ class TestPlotEnhancements:
         assert next(t for t in opaque.data if t.name == "Fixations").marker.opacity == 1
         default = self._figure(synthetic_words_df, synthetic_fixations_df)
         fix_default = next(t for t in default.data if t.name == "Fixations")
-        assert fix_default.marker.opacity == FIXATION_OPACITY.default == 0.7
+        assert fix_default.marker.opacity == DEFAULT_FIXATION_OPACITY == 0.7
 
     def test_saccade_style_dash(self, synthetic_words_df, synthetic_fixations_df):
         fig = self._figure(
@@ -2471,7 +2739,10 @@ class TestPlotEnhancements:
             & (words["screen_id"] == "Paragraph")
         ]
         fig = go.Figure()
-        plots._add_word_label_trace(fig, trial, base_font_size=12, font_family="mono")
+        settings = plots.FigureSettings(
+            canvas_width=1920, canvas_height=1080, base_font_size=12, font_family="mono"
+        )
+        fig.add_traces(plots._word_label_traces(fig, trial, settings, 12))
         trace = next(t for t in fig.data if t.name == "words")
         first = trial.iloc[0]
         assert (first["text"], first["x"], first["width"]) == ("Robert", 358, 133)
@@ -2955,9 +3226,14 @@ class TestNonFiniteValues:
         raw = fixations[["participant_id", "trial_id", "x", "y"]].assign(
             timestamp_ms=[0, 1, 2]
         )
-        for style in ("Word boxes", "Smoothed", "Density"):
+        # Without words, the word-box style draws its density grid.
+        for style, page in (
+            ("Word boxes", words),
+            ("Smoothed", words),
+            ("Word boxes", words.iloc[:0]),
+        ):
             make_scanpath_figure(
-                words,
+                page,
                 fixations,
                 raw_gaze=raw,
                 show_raw_gaze=True,
@@ -2992,11 +3268,11 @@ class TestNonFiniteValues:
 
 
 def test_humanized_column_writes_id_in_capitals():
-    from scanpath_studio.plots import _humanize_column
+    from scanpath_studio.column_names import humanize_column
 
-    assert _humanize_column("participant_id") == "Participant"
-    assert _humanize_column("unique_text_id") == "Unique text ID"
-    assert _humanize_column("idle_time_ms") == "Idle time (ms)"
+    assert humanize_column("participant_id") == "Participant"
+    assert humanize_column("unique_text_id") == "Unique text ID"
+    assert humanize_column("idle_time_ms") == "Idle time (ms)"
 
 
 class TestCategoryColors:
@@ -3015,12 +3291,14 @@ class TestCategoryColors:
 
     @staticmethod
     def _closest(colors) -> float:
+        import math
         from itertools import combinations
 
-        from scanpath_studio.plots import _color_lab, _delta_e
+        from scanpath_studio.plots import _color_lab
 
         labs = [_color_lab(c) for c in colors]
-        return min(_delta_e(a, b) for a, b in combinations(labs, 2))
+        # CIE76 ΔE*ab: the Euclidean distance between two CIELAB colours.
+        return min(math.dist(a, b) for a, b in combinations(labs, 2))
 
     def test_the_palette_is_well_separated_and_apart_from_the_missing_grey(self):
         from scanpath_studio.plots import _CATEGORY_MISSING, _CATEGORY_PALETTE
@@ -3070,12 +3348,13 @@ class TestCategoryColors:
         assert _category_color_map(others) == _category_color_map(others[::-1])
 
     def test_a_scanpaths_own_colour_is_never_a_fill(self):
+        import math
+
         from scanpath_studio.plots import (
             _CATEGORY_AVOID_DELTA_E,
             _CATEGORY_PALETTE,
             _category_color_map,
             _color_lab,
-            _delta_e,
         )
 
         outlines = ["#1f77b4", "#e45756", _CATEGORY_PALETTE[0]]
@@ -3083,7 +3362,7 @@ class TestCategoryColors:
         mapping = _category_color_map([*labels, None], outlines)
         for label in labels:
             for outline in outlines:
-                gap = _delta_e(_color_lab(mapping[label]), _color_lab(outline))
+                gap = math.dist(_color_lab(mapping[label]), _color_lab(outline))
                 assert gap >= _CATEGORY_AVOID_DELTA_E
         assert _category_color_map([None], ["#777777"])[None] == "#aaaaaa"
 
@@ -3109,6 +3388,69 @@ class TestCategoryColors:
         legend = [t.marker.color for t in fig.data if t.showlegend]
         assert len(legend) >= 3
         assert self._closest(legend) >= 23
+
+
+def sps_text_id(words):
+    from scanpath_studio import api
+
+    return api.propose_schema(words, "words").get("text_id")
+
+
+class TestDeclaredFontWeight:
+    """The weight each word declares (`stimulus_font_weight`) is its label's."""
+
+    @staticmethod
+    def _words(weights):
+        return pd.DataFrame(
+            {
+                "participant_id": ["p"] * len(weights),
+                "trial_id": ["t"] * len(weights),
+                "word_id": list(range(len(weights))),
+                "text": [f"w{i}" for i in range(len(weights))],
+                "x": [100.0 * i for i in range(len(weights))],
+                "y": [10.0] * len(weights),
+                "width": [90.0] * len(weights),
+                "height": [30.0] * len(weights),
+                "stimulus_font_weight": weights,
+            }
+        )
+
+    def test_numbers_and_css_names_are_read_and_a_blank_is_regular(self):
+        words = self._words([700, "bold", "Normal", None, "heavy", 1200, 0])
+        assert word_font_weights(words) == [700, 700, 400, 400, 400, 1000, 1]
+        # Plotly takes the list as the labels' weights.
+        go.Scatter(mode="text", textfont=dict(weight=word_font_weights(words)))
+
+    def test_no_declaration_draws_the_default_weight(self):
+        assert word_font_weights(self._words([None, ""])) is None
+        assert (
+            word_font_weights(self._words([1]).drop(columns="stimulus_font_weight"))
+            is None
+        )
+
+    def test_an_uploaded_column_reaches_the_labels(self):
+        """It is kept as its own column, not read as a decorated ``stimulus``
+        (a text id)."""
+        from scanpath_studio import api
+
+        words = self._words(["bold", None])
+        fixations = pd.DataFrame(
+            {
+                "participant_id": ["p"],
+                "trial_id": ["t"],
+                "x": [10.0],
+                "y": [20.0],
+                "duration": [200.0],
+            }
+        )
+        data = api.load_scanpath_data(words, fixations, names="canonical")
+        assert data.words["stimulus_font_weight"].tolist()[0] == "bold"
+        assert sps_text_id(words) is None
+        fig = api.plot_scanpath(*data)
+        assert next(t for t in fig.data if t.name == "words").textfont.weight == (
+            700,
+            400,
+        )
 
 
 class TestDeclaredStimulusFont:

@@ -7,8 +7,8 @@ from copy import deepcopy
 import pandas as pd
 import pytest
 
-from scanpath_studio import controls, tabs
-from tests.conftest import APP_SCRIPT
+from scanpath_studio import controls, presets, tabs
+from tests.conftest import APP_SCRIPT, editor_key
 
 AppTest = pytest.importorskip("streamlit.testing.v1").AppTest
 
@@ -87,14 +87,20 @@ def test_leaving_illustration_does_not_leak_an_intervening_edit(monkeypatch):
 
 def test_restored_illustration_without_snapshot_can_exit_to_scanpath(monkeypatch):
     store = _viz_store()
-    store.update(controls._VIEW_PRESETS["illustration"])
+    store.update(presets.VIEW_SETTINGS["illustration"])
     monkeypatch.setattr(controls.st, "session_state", store)
     assert controls._PRE_ILLUSTRATION_STATE not in store
 
     controls._apply_view_preset("scanpath")
 
     assert controls._active_quick_view() == "scanpath"
-    for key in controls._ILLUSTRATION_OVERRIDE_KEYS:
+    # The styling Illustration alone changes goes back to the defaults.
+    for key in (
+        "global_saccade_render_mode",
+        "global_fixation_snap_to_line",
+        "global_saccade_color_mode",
+        "global_fixation_opacity",
+    ):
         assert store[key] == controls._VIZ_WIDGET_DEFAULTS[key]
 
 
@@ -145,7 +151,11 @@ def test_the_custom_tile_keeps_compare_and_the_replay_settings(monkeypatch):
     viewing = {
         "single_compare_toggle": True,
         "single_playback_speed": 2.0,
-        "global_anim_autoplay": False,
+        "global_autoplay": False,
+        "global_grow_fixations": True,
+        "global_fade_fixations": True,
+        "global_grow_start": 0.4,
+        "global_fade_opacity": 0.6,
         "global_anim_grid_step_ms": 40,
         "global_anim_max_frames": 900,
     }
@@ -169,7 +179,11 @@ def test_view_mode_settings_neither_drift_nor_change_with_a_tile(monkeypatch):
     viewing = {
         "single_compare_toggle": True,
         "single_playback_speed": 2.0,
-        "global_anim_autoplay": False,
+        "global_autoplay": False,
+        "global_grow_fixations": True,
+        "global_fade_fixations": True,
+        "global_grow_start": 0.4,
+        "global_fade_opacity": 0.6,
         "global_anim_quality": "Custom",
         "global_anim_grid_step_ms": 40,
         "global_anim_max_frames": 900,
@@ -257,14 +271,14 @@ def test_full_monitor_changes_only_framing_state_and_cache_input(monkeypatch):
         }
     )
 
-    on = controls.viz_settings_from_state(fixations, 18, words=words)
+    on = controls.viz_settings_from_state(fixations, words=words)
     wire_before = {
         key: deepcopy(value)
         for key, value in store.items()
         if key.startswith(("global_", "single_", "cmp"))
     }
     store["global_fit_to_monitor"] = False
-    off = controls.viz_settings_from_state(fixations, 18, words=words)
+    off = controls.viz_settings_from_state(fixations, words=words)
     wire_after = {
         key: deepcopy(value)
         for key, value in store.items()
@@ -354,7 +368,7 @@ def test_mirror_keys_and_late_defaults_are_not_drift():
     # A key with no default (an explicit colour range) appearing is a choice
     # the user made.
     assert controls._design_drifted(
-        applied, {**applied, "global_heatmap_color_range": (0.0, 10.0)}
+        applied, {**applied, "global_heatmap_range": (0.0, 10.0)}
     )
 
 
@@ -391,7 +405,11 @@ class TestTrialFiltersKeepTheDesign:
         # unit test above covers that, since the demo has no such reader, so
         # this narrows by the demo's two readers.
         for participant in (["l37_273"], ["l7_183"], []):
-            box = next(m for m in at.multiselect if m.key == "filter_participants")
+            box = next(
+                m
+                for m in at.multiselect
+                if m.key == editor_key(at, "filter_participants")
+            )
             box.set_value(participant)
             self._run(at)
             assert at.session_state["_quick_view_selection"] == "scanpath", participant
@@ -400,7 +418,9 @@ class TestTrialFiltersKeepTheDesign:
         # filter does not draw; a condition filter with two values stands in.
         for pick_first in (True, False):
             level = next(
-                m for m in at.multiselect if m.key == "filter_difficulty_level"
+                m
+                for m in at.multiselect
+                if m.key == editor_key(at, "filter_difficulty_level")
             )
             picked = [level.options[0]] if pick_first else []
             level.set_value(picked)
@@ -434,20 +454,11 @@ def test_animate_says_why_layers_are_greyed():
     """During Animation each disabled layer explains why in its hover text."""
     at = AppTest.from_file(APP_SCRIPT, default_timeout=90)
     at.run()
-    greyed = ("global_show_heatmap", "global_show_raw_gaze")
-    assert not any(at.toggle(key=key).help for key in greyed)
-    at.toggle(key="single_animate").set_value(True).run()
+    assert not at.toggle(key=editor_key(at, "global_show_heatmap")).help
+    at.toggle(key=editor_key(at, "single_animate")).set_value(True).run()
     assert not at.exception
-    assert not at.toggle(key="global_show_fix").disabled
-    for key in greyed:
-        toggle = at.toggle(key=key)
-        assert toggle.disabled, key
-        assert (
-            toggle.help
-            == controls._ANIMATE_GREYS[
-                {
-                    "global_show_heatmap": "heatmap",
-                    "global_show_raw_gaze": "rawgaze",
-                }[key]
-            ]
-        )
+    assert not at.toggle(key=editor_key(at, "global_show_fixations")).disabled
+    assert not at.toggle(key=editor_key(at, "global_show_raw_gaze")).disabled
+    heatmap = at.toggle(key=editor_key(at, "global_show_heatmap"))
+    assert heatmap.disabled
+    assert heatmap.help == controls._ANIMATE_GREYS["heatmap"]

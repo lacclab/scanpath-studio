@@ -7,9 +7,9 @@ three modules that render these subtabs — `annotations`, `export`, `url_state`
 can use it, and `controls` (which imports two of them, and so cannot be imported
 back) delegates to the same code.
 
-So these cover two things a rendered page would not show: that the delegation
-keeps `controls`' own row intact, and that each subtab field still carries its
-real label and key while hiding them.
+So these cover what a rendered page would not show: that each subtab field
+still carries its real label and key while hiding them. `controls`' own rows,
+drawn through the shared code, are rendered by the sibling file.
 """
 
 from __future__ import annotations
@@ -17,8 +17,9 @@ from __future__ import annotations
 import pytest
 from streamlit.proto.LabelVisibility_pb2 import LabelVisibility
 
-from scanpath_studio.annotations import widget_slug
-from scanpath_studio.constants import ICONS
+from scanpath_studio.annotations_ui import widget_slug
+from scanpath_studio.icons import ICONS
+from tests.conftest import editor_key
 
 _SLUG = widget_slug("p1", "t1")
 
@@ -34,14 +35,7 @@ def _labels(at) -> list[str]:
 
 
 class TestSharedPrimitive:
-    """`controls` and the subtabs must be the same row, not two copies of one."""
-
-    def test_controls_delegates_to_fields(self):
-        from scanpath_studio import controls, fields
-
-        assert controls._row_label is fields.row_label
-        assert controls._plain is fields.plain
-        assert controls._LABEL_W == fields.NARROW_LABEL_W
+    """`controls` and the subtabs draw the same row, at two widths."""
 
     def test_a_panel_row_is_wider_than_a_rail_row(self):
         """The two widths are the point of having two entry points.
@@ -83,7 +77,7 @@ class TestConvertedFields:
         """The keys are the annotation store's own; the labels are AppTest's."""
 
         def app():
-            from scanpath_studio.annotations import render_trial_annotations
+            from scanpath_studio.annotations_ui import render_trial_annotations
 
             render_trial_annotations("p1", "t1", bare=True)
 
@@ -116,7 +110,7 @@ class TestConvertedFields:
         """
 
         def app():
-            from scanpath_studio.annotations import render_trial_annotations
+            from scanpath_studio.annotations_ui import render_trial_annotations
 
             render_trial_annotations("p1", "t1", bare=True)
 
@@ -135,8 +129,8 @@ class TestConvertedFields:
         def app():
             import streamlit as st
 
-            from scanpath_studio.annotations import render_trial_annotations
-            from scanpath_studio.utils import annotation_markers
+            from scanpath_studio.annotations_ui import render_trial_annotations
+            from scanpath_studio.trial_picker import annotation_markers
 
             st.selectbox(
                 "Trial",
@@ -170,7 +164,7 @@ class TestConvertedFields:
         at = AppTest.from_function(app).run(timeout=30)
         assert not at.exception, at.exception
 
-        scope = at.radio(key="bulk_scope")
+        scope = at.radio(key=editor_key(at, "bulk_scope"))
         assert scope.label == "Trials to include"
         assert scope.proto.label_visibility.value == COLLAPSED
 

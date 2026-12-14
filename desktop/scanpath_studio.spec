@@ -31,15 +31,28 @@ from PyInstaller.utils.hooks import (
 
 from scanpath_studio import __release__
 from scanpath_studio.build_info import STAMP_NAME, read_checkout, write_stamp
+from scanpath_studio.sample_store import REPOSITORY_ONLY
 
 datas = []
 hiddenimports = []
 
 # The whole scanpath_studio package must ship as on-disk *source*, not only as
 # compiled modules in the archive: Streamlit re-execs app.py from its file
-# path, and sample_data/ rides along as package data.
-datas += collect_data_files("scanpath_studio", include_py_files=True)
+# path, and sample_data/'s small examples ride along as package data. Its
+# OneStop subset is left out, as from the wheel, even when the package is
+# installed from a checkout that has it: the app downloads it on first use.
+datas += collect_data_files(
+    "scanpath_studio",
+    include_py_files=True,
+    excludes=[f"sample_data/{pattern}" for pattern in REPOSITORY_ONLY],
+)
 hiddenimports += collect_submodules("scanpath_studio")
+
+# The desktop app's own updater is not in the PyPI package: it is the
+# top-level module desktop_update.py beside this spec. It is named here, and
+# its folder put on `pathex` below, so the bundle keeps it whatever the
+# launcher's and the app's imports look like; `launcher.selfcheck` imports it.
+hiddenimports += ["desktop_update"]
 
 # Streamlit serves its frontend from package data, resolves its own version
 # via importlib.metadata, and imports many of its modules dynamically.
@@ -96,7 +109,7 @@ entitlements_file = (
 
 a = Analysis(
     [os.path.join(SPECPATH, "launcher.py")],  # noqa: F821
-    pathex=[],
+    pathex=[SPECPATH],  # noqa: F821
     binaries=[],
     datas=datas,
     hiddenimports=hiddenimports,

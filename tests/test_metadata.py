@@ -12,6 +12,7 @@ import pandas as pd
 import pytest
 
 from scanpath_studio import metadata as md
+from tests.conftest import editor_key, is_restored
 
 
 @pytest.fixture
@@ -28,39 +29,39 @@ def raw_table() -> pd.DataFrame:
 
 @pytest.fixture
 def meta(raw_table) -> md.ParticipantMetadata:
-    return md.build_participant_metadata(
-        raw_table, "subject", source_name="readers.csv", participants=["p1", "p2", "p4"]
+    return md.Grain.PARTICIPANT.build(
+        raw_table, "subject", source_name="readers.csv", keys=["p1", "p2", "p4"]
     )
 
 
 class TestIngestion:
     def test_id_column_is_inferred_from_common_spellings(self, raw_table):
-        assert md.infer_participant_id_column(raw_table) == "subject"
+        assert md.Grain.PARTICIPANT.infer_id_column(raw_table) == "subject"
         assert (
-            md.infer_participant_id_column(
+            md.Grain.PARTICIPANT.infer_id_column(
                 pd.DataFrame({"RECORDING_SESSION_LABEL": []})
             )
             is None  # empty frame: nothing to infer from
         )
         assert (
-            md.infer_participant_id_column(
+            md.Grain.PARTICIPANT.infer_id_column(
                 pd.DataFrame({"RECORDING_SESSION_LABEL": ["a"], "x": [1]})
             )
             == "RECORDING_SESSION_LABEL"
         )
-        assert md.infer_participant_id_column(pd.DataFrame({"x": [1]})) is None
+        assert md.Grain.PARTICIPANT.infer_id_column(pd.DataFrame({"x": [1]})) is None
 
     def test_fields_are_registered_with_grain_and_dtype(self, meta):
         assert meta.names == ("native_language", "age")
         assert meta.field("native_language").dtype == "categorical"
         assert meta.field("native_language").label == "native_language"
         assert meta.field("age").is_numeric
-        assert all(field.grain == md.GRAIN_PARTICIPANT for field in meta.fields)
+        assert all(field.grain == md.Grain.PARTICIPANT for field in meta.fields)
         assert all(field.source == "readers.csv" for field in meta.fields)
 
     def test_numeric_strings_count_as_numeric(self):
         frame = pd.DataFrame({"participant_id": ["p1", "p2"], "score": ["0.8", "0.6"]})
-        built = md.build_participant_metadata(frame, "participant_id")
+        built = md.Grain.PARTICIPANT.build(frame, "participant_id")
         assert built.field("score").is_numeric
         assert built.frame["score"].tolist() == [0.8, 0.6]
 
@@ -74,15 +75,13 @@ class TestZeroPaddedReaderIds:
 
     def test_the_table_joins_to_the_zero_padded_readers(self):
         table = pd.DataFrame({"participant_id": [7, 12], "age": [24, 31]})
-        built = md.build_participant_metadata(
-            table, "participant_id", participants=["007", "012"]
-        )
+        built = md.Grain.PARTICIPANT.build(table, "participant_id", keys=["007", "012"])
         assert built.report.matched == ("007", "012")
         assert built.values_for("007") == {"age": 24}
 
     def test_a_rejoin_after_the_data_changed_matches_them_too(self):
         table = pd.DataFrame({"participant_id": [7, 12], "age": [24, 31]})
-        built = md.build_participant_metadata(table, "participant_id")
+        built = md.Grain.PARTICIPANT.build(table, "participant_id")
         assert md.rejoin(built, ["007", "012"]).report.matched == ("007", "012")
 
 
@@ -94,8 +93,8 @@ class TestABlankRowIsNoOne:
     def test_participant_table(self, tmp_path):
         path = tmp_path / "readers.csv"
         path.write_text("participant_id,age\np01,24\np02,31\n,\n")
-        built = md.build_participant_metadata(
-            pd.read_csv(path), "participant_id", participants=["p01", "p02"]
+        built = md.Grain.PARTICIPANT.build(
+            pd.read_csv(path), "participant_id", keys=["p01", "p02"]
         )
         assert built.frame["participant_id"].tolist() == ["p01", "p02"]
         assert built.report.only_in_table == ()
@@ -108,7 +107,7 @@ class TestABlankRowIsNoOne:
                 "list": list("ABC"),
             }
         )
-        built = md.build_trial_metadata(table, "trial", participant_column="pid")
+        built = md.Grain.TRIAL.build(table, "trial", participant_column="pid")
         assert built.frame["trial_id"].tolist() == ["t1"]
 
     def test_text_table_with_a_composite_id(self):
@@ -120,7 +119,7 @@ class TestABlankRowIsNoOne:
                 "n": [1, 2, 3],
             }
         )
-        built = md.build_text_metadata(table, ["article", "level"])
+        built = md.Grain.TEXT.build(table, ["article", "level"])
         assert built.frame["text_id"].tolist() == ["a1_Adv"]
 
 
@@ -134,14 +133,12 @@ class TestAnInfiniteValueIsUnknown:
     def _built(self, grain):
         if grain == "participant":
             table = pd.DataFrame({"pid": list("abcd"), "score": self.SCORES})
-            return md.build_participant_metadata(
-                table, "pid", participants=list("abcd")
-            )
+            return md.Grain.PARTICIPANT.build(table, "pid", keys=list("abcd"))
         if grain == "trial":
             table = pd.DataFrame({"trial": list("abcd"), "score": self.SCORES})
-            return md.build_trial_metadata(table, "trial")
+            return md.Grain.TRIAL.build(table, "trial")
         table = pd.DataFrame({"text": list("abcd"), "score": self.SCORES})
-        return md.build_text_metadata(table, "text")
+        return md.Grain.TEXT.build(table, "text")
 
     @pytest.mark.parametrize("grain", ["participant", "trial", "text"])
     def test_the_extent_is_finite_and_the_rest_unknown(self, grain):
@@ -166,7 +163,7 @@ class TestValidationNeverGuesses:
         frame = pd.DataFrame(
             {"participant_id": ["p1", "p1"], "native_language": ["Hebrew", "Hebrew"]}
         )
-        built = md.build_participant_metadata(frame, "participant_id")
+        built = md.Grain.PARTICIPANT.build(frame, "participant_id")
         assert built.report.duplicated == ("p1",)
         assert built.report.conflicting == ()
         assert built.values_for("p1") == {"native_language": "Hebrew"}
@@ -175,28 +172,26 @@ class TestValidationNeverGuesses:
         frame = pd.DataFrame(
             {"participant_id": ["p1", "p1"], "native_language": ["Hebrew", "English"]}
         )
-        built = md.build_participant_metadata(frame, "participant_id")
+        built = md.Grain.PARTICIPANT.build(frame, "participant_id")
         assert built.report.conflicting == ("p1",)
         # No groupby.first()-style winner: the reader has no value at all.
         assert built.values_for("p1") == {}
 
     def test_a_clean_join_says_so(self):
         frame = pd.DataFrame({"participant_id": ["p1"], "age": [30]})
-        built = md.build_participant_metadata(
-            frame, "participant_id", participants=["p1"]
-        )
+        built = md.Grain.PARTICIPANT.build(frame, "participant_id", keys=["p1"])
         assert built.report.is_clean
 
     def test_an_empty_or_unmapped_table_is_inert(self):
-        empty = md.build_participant_metadata(pd.DataFrame(), "participant_id")
+        empty = md.Grain.PARTICIPANT.build(pd.DataFrame(), "participant_id")
         assert empty.fields == ()
-        assert md.participants_matching(empty, {"x": ["y"]}) is None
+        assert md.matching(empty, {"x": ["y"]}) is None
         assert md.options_for(empty, "x") == []
 
 
 class TestFilteringIsParticipantFiltering:
     def test_a_categorical_selection_resolves_to_reader_ids(self, meta):
-        assert md.participants_matching(meta, {"native_language": ["Hebrew"]}) == {
+        assert md.matching(meta, {"native_language": ["Hebrew"]}) == {
             "p1",
             "p3",
         }
@@ -204,23 +199,23 @@ class TestFilteringIsParticipantFiltering:
     def test_no_constraint_means_no_narrowing_not_the_listed_readers(self, meta):
         """``None``, not the table's own ids — else readers the table forgot
         would silently vanish the moment a metadata table was attached."""
-        assert md.participants_matching(meta, {}) is None
-        assert md.participants_matching(meta, {"native_language": []}) is None
-        assert md.participants_matching(meta, None, None) is None
+        assert md.matching(meta, {}) is None
+        assert md.matching(meta, {"native_language": []}) is None
+        assert md.matching(meta, None, None) is None
 
     def test_a_numeric_range_keeps_readers_with_no_value(self):
         frame = pd.DataFrame(
             {"participant_id": ["p1", "p2", "p3"], "age": [20, 40, None]}
         )
-        built = md.build_participant_metadata(frame, "participant_id")
+        built = md.Grain.PARTICIPANT.build(frame, "participant_id")
         # p3 is unmeasured; a narrowing control must not exclude it.
-        assert md.participants_matching(built, ranges={"age": (18.0, 25.0)}) == {
+        assert md.matching(built, ranges={"age": (18.0, 25.0)}) == {
             "p1",
             "p3",
         }
 
     def test_constraints_combine(self, meta):
-        assert md.participants_matching(
+        assert md.matching(
             meta, {"native_language": ["Hebrew"]}, {"age": (20.0, 30.0)}
         ) == {"p1"}
 
@@ -228,13 +223,13 @@ class TestFilteringIsParticipantFiltering:
         # Loaded readers only — see TestControlsOnlyOfferLoadedReaders. p3 is in
         # the table but not in the data, so its age (19) is not a bound.
         assert md.options_for(meta, "native_language") == ["English", "Hebrew"]
-        assert md.bounds_for(meta, "age") == (24.0, 31.0)
-        # A constant column offers no useful range.
-        constant = md.build_participant_metadata(
+        assert md.numeric_extent(meta, "age") == (24.0, 31.0)
+        # A constant column has its one value, shown in place of a slider.
+        constant = md.Grain.PARTICIPANT.build(
             pd.DataFrame({"participant_id": ["p1", "p2"], "age": [30, 30]}),
             "participant_id",
         )
-        assert md.bounds_for(constant, "age") is None
+        assert md.numeric_extent(constant, "age") == (30.0, 30.0)
 
 
 class TestProjectionOntoTheTrialPath:
@@ -267,8 +262,8 @@ class TestProjectionOntoTheTrialPath:
 class TestRoundTrip:
     def test_payload_survives_json_shaped_serialization(self, meta):
         payload = md.to_payload(meta)
-        assert payload["grain"] == md.GRAIN_PARTICIPANT
-        restored = md.from_payload(payload)
+        assert payload["grain"] == md.Grain.PARTICIPANT
+        restored = md.from_payload(md.Grain.PARTICIPANT, payload)
         assert restored is not None
         assert restored.names == meta.names
         assert restored.values_for("p1") == meta.values_for("p1")
@@ -276,8 +271,8 @@ class TestRoundTrip:
 
     def test_nothing_serializes_to_nothing(self):
         assert md.to_payload(None) is None
-        assert md.from_payload(None) is None
-        assert md.from_payload({"records": []}) is None
+        assert md.from_payload(md.Grain.PARTICIPANT, None) is None
+        assert md.from_payload(md.Grain.PARTICIPANT, {"records": []}) is None
 
     def test_rejoin_refreshes_the_report_against_new_participants(self, meta):
         again = md.rejoin(meta, ["p1", "p2", "p3"])
@@ -303,8 +298,8 @@ def _attach(at, ids, languages):
             "age": [20 + 5 * i for i in range(len(ids))],
         }
     )
-    built = md.build_participant_metadata(
-        frame, "participant_id", source_name="readers.csv", participants=ids
+    built = md.Grain.PARTICIPANT.build(
+        frame, "participant_id", source_name="readers.csv", keys=ids
     )
     at.session_state[md.SESSION_KEY] = built
     at.session_state[md.RAW_SESSION_KEY] = frame
@@ -322,13 +317,15 @@ class TestTheAppSurfaces:
         at = AppTest.from_file(APP_SCRIPT)
         at.run(timeout=90)
         assert not at.exception, at.exception
-        readers = list(at.multiselect(key="filter_participants").options)
+        readers = list(
+            at.multiselect(key=editor_key(at, "filter_participants")).options
+        )
         assert len(readers) >= 2, f"demo should have several readers: {readers}"
         return at, readers
 
     def test_a_metadata_field_narrows_the_trial_pool(self):
         at, readers = self._booted()
-        before = len(at.session_state["_trial_filters"].get("participants") or readers)
+        before = len(at.session_state["_trial_filters"].select_params()[0] or readers)
 
         # First reader speaks Hebrew, everyone else English.
         languages = ["Hebrew"] + ["English"] * (len(readers) - 1)
@@ -339,7 +336,7 @@ class TestTheAppSurfaces:
         at.session_state["filter_meta_native_language"] = ["Hebrew"]
         at.run(timeout=90)
         assert not at.exception, at.exception
-        narrowed = at.session_state["_trial_filters"]["participants"]
+        narrowed = at.session_state["_trial_filters"].select_params()[0]
         assert narrowed == [readers[0]], narrowed
         assert len(narrowed) < before
 
@@ -351,7 +348,7 @@ class TestTheAppSurfaces:
         _attach(at, kept, ["Hebrew"] * len(kept))
         at.run(timeout=90)
         assert not at.exception, at.exception
-        chosen = at.session_state["_trial_filters"].get("participants")
+        chosen = at.session_state["_trial_filters"].select_params()[0]
         assert chosen is None or set(chosen) == set(readers), chosen
 
     def test_the_field_is_offered_as_a_chip_and_drawn_with_its_value(self):
@@ -390,7 +387,9 @@ class TestTheAppSurfaces:
 
         payload = md.to_payload(at.session_state[md.SESSION_KEY])
         # Must survive a real JSON round trip, not just a dict copy.
-        revived = md.from_payload(json.loads(json.dumps(payload, default=str)))
+        revived = md.from_payload(
+            md.Grain.PARTICIPANT, json.loads(json.dumps(payload, default=str))
+        )
         assert revived is not None
         assert revived.names == ("native_language", "age")
         assert url_state is not None
@@ -406,7 +405,7 @@ class TestARestoredTableSurvivesTheDataPage:
         from tests.conftest import pin_data_view
 
         at, readers = TestTheAppSurfaces()._booted()
-        built = md.build_participant_metadata(
+        built = md.Grain.PARTICIPANT.build(
             pd.DataFrame(
                 {
                     "participant_id": readers,
@@ -417,7 +416,7 @@ class TestARestoredTableSurvivesTheDataPage:
             source_name="readers.csv",
         )
         if restored:
-            md.mark_restored(at.session_state, "participant", built)
+            md.mark_restored(at.session_state, built)
         else:
             # A table attached from a file that has since left the uploader.
             at.session_state[md.SESSION_KEY] = built
@@ -440,7 +439,9 @@ class TestARestoredTableSurvivesTheDataPage:
         at.session_state["filter_meta_native_language"] = ["Hebrew"]
         at.run(timeout=90)
         assert not at.exception, at.exception
-        assert at.session_state["_trial_filters"]["participants"] == [self.readers[0]]
+        assert at.session_state["_trial_filters"].select_params()[0] == [
+            self.readers[0]
+        ]
 
     def test_a_restored_table_can_still_be_detached(self):
         """No file chip to dismiss, so the ✕ Detach comes back for this case."""
@@ -457,7 +458,7 @@ class TestARestoredTableSurvivesTheDataPage:
         at.run(timeout=90)
         assert not at.exception, at.exception
         assert md.SESSION_KEY not in at.session_state
-        assert not md.is_restored(at.session_state, "participant")
+        assert not is_restored(at.session_state, "participant")
 
     def test_removing_an_uploaded_file_still_detaches_it(self):
         """A table that *did* come from the uploader still goes when its file
@@ -490,7 +491,7 @@ def test_loader_bookkeeping_is_not_registered_as_a_field():
             "source_file": ["readers", "readers"],
         }
     )
-    built = md.build_participant_metadata(frame, "participant_id")
+    built = md.Grain.PARTICIPANT.build(frame, "participant_id")
     assert built.names == ("native_language",)
     assert "source_file" not in built.frame.columns
 
@@ -504,12 +505,12 @@ class TestControlsOnlyOfferLoadedReaders:
         assert meta.report.only_in_table == ("p3",)
         # p3 is the only Hebrew speaker besides p1, and holds the min age (19).
         assert md.options_for(meta, "native_language") == ["English", "Hebrew"]
-        assert md.bounds_for(meta, "age") == (24.0, 31.0)
+        assert md.numeric_extent(meta, "age") == (24.0, 31.0)
 
     def test_an_unjoined_table_still_offers_everything(self, raw_table):
         """With no participant list there is nothing to hide behind."""
-        built = md.build_participant_metadata(raw_table, "subject")
-        assert md.bounds_for(built, "age") == (19.0, 31.0)
+        built = md.Grain.PARTICIPANT.build(raw_table, "subject")
+        assert md.numeric_extent(built, "age") == (19.0, 31.0)
 
 
 class TestAnImpossibleNarrowingEmptiesThePool:
@@ -554,22 +555,18 @@ class TestAnImpossibleNarrowingEmptiesThePool:
     def test_an_impossible_metadata_combination_narrows_to_nothing(self, meta):
         # Hebrew speakers aged 40-50: p1 is Hebrew but 24, p3 is Hebrew but 19.
         assert (
-            md.participants_matching(
-                meta, {"native_language": ["Hebrew"]}, {"age": (40.0, 50.0)}
-            )
+            md.matching(meta, {"native_language": ["Hebrew"]}, {"age": (40.0, 50.0)})
             == set()
         )
 
     def test_a_range_only_filter_still_keeps_readers_with_no_row(self, meta):
         """p4 is loaded but has no row — as unmeasured as a NaN value."""
         assert "p4" in meta.report.only_in_data
-        matched = md.participants_matching(meta, ranges={"age": (24.0, 26.0)})
+        matched = md.matching(meta, ranges={"age": (24.0, 26.0)})
         assert matched == {"p1", "p4"}
         # A *categorical* selection still excludes the unknown, like every
         # other membership filter in the app.
-        assert "p4" not in md.participants_matching(
-            meta, {"native_language": ["Hebrew"]}
-        )
+        assert "p4" not in md.matching(meta, {"native_language": ["Hebrew"]})
 
     def test_the_join_count_does_not_drift_on_a_rerun(self):
         """`rejoin` and `build` must agree on `matched`.
@@ -584,9 +581,7 @@ class TestAnImpossibleNarrowingEmptiesThePool:
                 "native_language": ["Hebrew", "English", "Arabic"],
             }
         )
-        built = md.build_participant_metadata(
-            frame, "participant_id", participants=["p1", "p2"]
-        )
+        built = md.Grain.PARTICIPANT.build(frame, "participant_id", keys=["p1", "p2"])
         again = md.rejoin(built, ["p1", "p2"])
         assert built.report.conflicting == ("p2",)
         assert built.report.matched == again.report.matched == ("p1",)
@@ -596,6 +591,11 @@ class TestAnImpossibleNarrowingEmptiesThePool:
 # -----------------------------------------------------------------------------
 # Corpus grouping, the export bundle and the upload wizard.
 # -----------------------------------------------------------------------------
+
+
+def _participants_only(table):
+    """A stand-in for `metadata.active` with only a participant table attached."""
+    return lambda grain, prefix="": table if grain is md.Grain.PARTICIPANT else None
 
 
 class TestCorpusGroupingByAReaderAttribute:
@@ -613,17 +613,17 @@ class TestCorpusGroupingByAReaderAttribute:
         frame = pd.DataFrame(
             {"participant_id": ids, "native_language": list(languages)}
         )
-        return md.build_participant_metadata(
-            frame, "participant_id", source_name="readers.csv", participants=ids
+        return md.Grain.PARTICIPANT.build(
+            frame, "participant_id", source_name="readers.csv", keys=ids
         )
 
     def test_a_metadata_group_becomes_a_participant_spec(self, monkeypatch):
-        from scanpath_studio import aggregation, tabs
+        from scanpath_studio import aggregation, corpus_tab
 
         attached = self._attached()
-        monkeypatch.setattr(md, "active", lambda: attached)
+        monkeypatch.setattr(md, "active", _participants_only(attached))
 
-        spec = tabs._group_spec("meta:native_language", ["Hebrew"])
+        spec = corpus_tab._group_spec("meta:native_language", ["Hebrew"])
         assert spec == {"participant_id": ["p1", "p3"]}, spec
 
         # And it selects exactly those readers' rows — no join, no new column.
@@ -638,47 +638,49 @@ class TestCorpusGroupingByAReaderAttribute:
         """`group_mask` reads an empty value list as *no constraint*, so an
         unmatched metadata group has to resolve to an impossible id instead —
         otherwise a group that should be empty would quietly select every row."""
-        from scanpath_studio import aggregation, tabs
+        from scanpath_studio import aggregation, corpus_tab
 
         attached = self._attached()
-        monkeypatch.setattr(md, "active", lambda: attached)
+        monkeypatch.setattr(md, "active", _participants_only(attached))
 
-        spec = tabs._group_spec("meta:native_language", ["Klingon"])
+        spec = corpus_tab._group_spec("meta:native_language", ["Klingon"])
         frame = pd.DataFrame({"participant_id": ["p1", "p2"], "v": [1.0, 2.0]})
         assert aggregation.apply_group(frame, spec).empty
 
     def test_a_real_column_is_untouched_by_the_translation(self, monkeypatch):
-        from scanpath_studio import tabs
+        from scanpath_studio import corpus_tab
 
-        monkeypatch.setattr(md, "active", lambda: self._attached())
-        assert tabs._group_spec("difficulty_level", ["Adv"]) == {
+        monkeypatch.setattr(md, "active", _participants_only(self._attached()))
+        assert corpus_tab._group_spec("difficulty_level", ["Adv"]) == {
             "difficulty_level": ["Adv"]
         }
-        assert tabs._group_spec("difficulty_level", []) == {}
+        assert corpus_tab._group_spec("difficulty_level", []) == {}
 
     def test_the_picker_marks_where_a_field_came_from(self, monkeypatch):
         """A trial condition and a reader attribute answer different questions;
         a picker that hid the difference would invite the wrong one."""
-        from scanpath_studio import tabs
+        from scanpath_studio import corpus_tab
 
-        monkeypatch.setattr(md, "active", lambda: self._attached())
-        assert tabs._metadata_group_fields() == ["meta:native_language"]
-        assert tabs._pretty_col("meta:native_language") == "👤 native_language"
+        monkeypatch.setattr(md, "active", _participants_only(self._attached()))
+        assert corpus_tab._metadata_group_fields() == ["meta:native_language"]
+        assert corpus_tab._pretty_col("meta:native_language") == "👤 native_language"
 
     def test_a_single_valued_field_is_not_offered(self, monkeypatch):
         """Nothing to split — and a one-group comparison is not a comparison."""
-        from scanpath_studio import tabs
+        from scanpath_studio import corpus_tab
 
         monkeypatch.setattr(
-            md, "active", lambda: self._attached(("Hebrew", "Hebrew", "Hebrew"))
+            md,
+            "active",
+            _participants_only(self._attached(("Hebrew", "Hebrew", "Hebrew"))),
         )
-        assert tabs._metadata_group_fields() == []
+        assert corpus_tab._metadata_group_fields() == []
 
     def test_the_group_values_come_from_the_table_not_the_frames(self, monkeypatch):
         """Neither frame carries the column, so the value picker has to read the
         attached table — and only the *loaded* readers' values (`joined_frame`),
         or it would offer a group that can only ever be empty."""
-        from scanpath_studio import tabs
+        from scanpath_studio import corpus_tab
 
         ids = ["p1", "p2", "p3"]
         frame = pd.DataFrame(
@@ -687,12 +689,12 @@ class TestCorpusGroupingByAReaderAttribute:
                 "native_language": ["Hebrew", "English", "Hebrew", "Klingon"],
             }
         )
-        attached = md.build_participant_metadata(
-            frame, "participant_id", source_name="readers.csv", participants=ids
+        attached = md.Grain.PARTICIPANT.build(
+            frame, "participant_id", source_name="readers.csv", keys=ids
         )
-        monkeypatch.setattr(md, "active", lambda: attached)
+        monkeypatch.setattr(md, "active", _participants_only(attached))
         words = pd.DataFrame({"participant_id": ids})
-        assert tabs._both_frame_values(words, words, "meta:native_language") == [
+        assert corpus_tab._both_frame_values(words, words, "meta:native_language") == [
             "English",
             "Hebrew",
         ]
@@ -720,31 +722,36 @@ class TestCorpusGroupingByTrialAndTextAttributes:
 
     @staticmethod
     def _attach(monkeypatch, *, participants=None, trials=None, texts=None):
-        monkeypatch.setattr(md, "active", lambda: participants)
-        monkeypatch.setattr(md, "active_trials", lambda: trials)
-        monkeypatch.setattr(md, "active_texts", lambda: texts)
+        tables = {
+            md.Grain.PARTICIPANT: participants,
+            md.Grain.TRIAL: trials,
+            md.Grain.TEXT: texts,
+        }
+        monkeypatch.setattr(md, "active", lambda grain, prefix="": tables[grain])
 
     @staticmethod
     def _trials(**kwargs):
         frame = pd.DataFrame(
             {"trial_id": ["t1", "t2"], "qa_condition": ["easy", "hard"]}
         )
-        return md.build_trial_metadata(
+        return md.Grain.TRIAL.build(
             frame, "trial_id", source_name="trials.csv", **kwargs
         )
 
     @staticmethod
     def _texts():
         frame = pd.DataFrame({"text_id": ["A", "B"], "genre": ["news", "fiction"]})
-        return md.build_text_metadata(
+        return md.Grain.TEXT.build(
             frame, "text_id", source_name="texts.csv", keys={"A", "B"}
         )
 
     def test_a_trial_field_becomes_every_reading_of_that_trial(self, monkeypatch):
-        from scanpath_studio import aggregation, tabs
+        from scanpath_studio import aggregation, corpus_tab
 
         self._attach(monkeypatch, trials=self._trials())
-        spec = tabs._group_spec("trialmeta:qa_condition", ["easy"], self.FIX, self.FIX)
+        spec = corpus_tab._group_spec(
+            "trialmeta:qa_condition", ["easy"], self.FIX, self.FIX
+        )
         assert spec == {("participant_id", "trial_id"): [("p1", "t1"), ("p2", "t1")]}
         selected = aggregation.apply_group(self.FIX, spec)
         assert selected["duration_ms"].tolist() == [1.0, 3.0]
@@ -752,7 +759,7 @@ class TestCorpusGroupingByTrialAndTextAttributes:
 
     def test_a_reader_paired_trial_table_keeps_to_its_reading(self, monkeypatch):
         """The headless-only kind: a row describes one reading."""
-        from scanpath_studio import aggregation, tabs
+        from scanpath_studio import aggregation, corpus_tab
 
         frame = pd.DataFrame(
             {
@@ -761,19 +768,21 @@ class TestCorpusGroupingByTrialAndTextAttributes:
                 "qa_condition": ["easy", "easy"],
             }
         )
-        paired = md.build_trial_metadata(
+        paired = md.Grain.TRIAL.build(
             frame, "trial_id", participant_column="reader", source_name="trials.csv"
         )
         self._attach(monkeypatch, trials=paired)
-        spec = tabs._group_spec("trialmeta:qa_condition", ["easy"], self.FIX, self.FIX)
+        spec = corpus_tab._group_spec(
+            "trialmeta:qa_condition", ["easy"], self.FIX, self.FIX
+        )
         selected = aggregation.apply_group(self.FIX, spec)
         assert selected["duration_ms"].tolist() == [1.0, 4.0]
 
     def test_a_text_field_becomes_text_ids_on_the_by_text_column(self, monkeypatch):
-        from scanpath_studio import aggregation, tabs
+        from scanpath_studio import aggregation, corpus_tab
 
         self._attach(monkeypatch, texts=self._texts())
-        spec = tabs._group_spec("textmeta:genre", ["fiction"], self.FIX, self.FIX)
+        spec = corpus_tab._group_spec("textmeta:genre", ["fiction"], self.FIX, self.FIX)
         assert spec == {"text_id": ["B"]}
         assert aggregation.apply_group(self.FIX, spec)["duration_ms"].tolist() == [
             2.0,
@@ -781,28 +790,28 @@ class TestCorpusGroupingByTrialAndTextAttributes:
         ]
         # `unique_text_id` wins where the frames carry it, as in the filters.
         uniq = self.FIX.assign(unique_text_id=["uA", "uB", "uA", "uB"])
-        assert tabs._group_text_column(uniq, uniq) == "unique_text_id"
+        assert corpus_tab._group_text_column(uniq, uniq) == "unique_text_id"
 
     def test_an_unmatched_or_detached_field_selects_nothing(self, monkeypatch):
-        from scanpath_studio import aggregation, tabs
+        from scanpath_studio import aggregation, corpus_tab
 
         self._attach(monkeypatch, trials=self._trials(), texts=self._texts())
         for col in ("trialmeta:qa_condition", "textmeta:genre"):
-            spec = tabs._group_spec(col, ["Klingon"], self.FIX, self.FIX)
+            spec = corpus_tab._group_spec(col, ["Klingon"], self.FIX, self.FIX)
             assert aggregation.apply_group(self.FIX, spec).empty, col
         self._attach(monkeypatch)  # every table detached mid-run
         for col in ("trialmeta:qa_condition", "textmeta:genre"):
-            spec = tabs._group_spec(col, ["easy"], self.FIX, self.FIX)
+            spec = corpus_tab._group_spec(col, ["easy"], self.FIX, self.FIX)
             assert aggregation.apply_group(self.FIX, spec).empty, col
 
     def test_it_combines_with_a_reader_field_and_a_frame_column(self, monkeypatch):
         """A filter set ANDs its constraints, whichever table each came from."""
-        from scanpath_studio import aggregation, tabs
+        from scanpath_studio import aggregation, corpus_tab
 
-        readers = md.build_participant_metadata(
+        readers = md.Grain.PARTICIPANT.build(
             pd.DataFrame({"participant_id": ["p1", "p2"], "l1": ["Hebrew", "English"]}),
             "participant_id",
-            participants=["p1", "p2"],
+            keys=["p1", "p2"],
         )
         self._attach(
             monkeypatch,
@@ -817,25 +826,25 @@ class TestCorpusGroupingByTrialAndTextAttributes:
             ("textmeta:genre", ["news"]),
             ("text_id", ["A", "B"]),  # an explicit *Texts* pick, intersected
         ):
-            for column, allowed in tabs._group_spec(
+            for column, allowed in corpus_tab._group_spec(
                 col, values, self.FIX, self.FIX
             ).items():
-                tabs._merge_spec(spec, column, allowed)
+                corpus_tab._merge_spec(spec, column, allowed)
         assert spec["text_id"] == ["A"]
         assert aggregation.apply_group(self.FIX, spec)["duration_ms"].tolist() == [3.0]
 
         # Two trial constraints that share no reading intersect to nothing,
         # never to `[]` (which `group_mask` would read as "everyone").
-        tabs._merge_spec(spec, ("participant_id", "trial_id"), [("p9", "t9")])
+        corpus_tab._merge_spec(spec, ("participant_id", "trial_id"), [("p9", "t9")])
         assert aggregation.apply_group(self.FIX, spec).empty
 
     def test_the_picker_offers_every_grain_and_marks_each(self, monkeypatch):
-        from scanpath_studio import tabs
+        from scanpath_studio import corpus_tab
 
-        readers = md.build_participant_metadata(
+        readers = md.Grain.PARTICIPANT.build(
             pd.DataFrame({"participant_id": ["p1", "p2"], "l1": ["Hebrew", "English"]}),
             "participant_id",
-            participants=["p1", "p2"],
+            keys=["p1", "p2"],
         )
         self._attach(
             monkeypatch,
@@ -843,18 +852,18 @@ class TestCorpusGroupingByTrialAndTextAttributes:
             trials=self._trials(),
             texts=self._texts(),
         )
-        assert tabs._metadata_group_fields() == [
+        assert corpus_tab._metadata_group_fields() == [
             "meta:l1",
             "trialmeta:qa_condition",
             "textmeta:genre",
         ]
-        assert tabs._pretty_col("trialmeta:qa_condition") == "📋 qa_condition"
-        assert tabs._pretty_col("textmeta:genre") == "📄 genre"
-        assert tabs._both_frame_values(None, None, "textmeta:genre") == [
+        assert corpus_tab._pretty_col("trialmeta:qa_condition") == "📋 qa_condition"
+        assert corpus_tab._pretty_col("textmeta:genre") == "📄 genre"
+        assert corpus_tab._both_frame_values(None, None, "textmeta:genre") == [
             "fiction",
             "news",
         ]
-        assert tabs._both_frame_values(None, None, "trialmeta:qa_condition") == [
+        assert corpus_tab._both_frame_values(None, None, "trialmeta:qa_condition") == [
             "easy",
             "hard",
         ]
@@ -885,29 +894,33 @@ class TestTheExportOptOut:
         )
 
     def test_none_ships_every_field(self):
-        from scanpath_studio.export import _selected_metadata_columns
+        from scanpath_studio.export import _selected_metadata
 
         frame = self._frame()
-        assert _selected_metadata_columns(frame, None) is frame
+        assert _selected_metadata(frame, None, md.Grain.PARTICIPANT) is frame
 
     def test_a_selection_keeps_the_id_and_those_fields_only(self):
-        from scanpath_studio.export import _selected_metadata_columns
+        from scanpath_studio.export import _selected_metadata
 
-        out = _selected_metadata_columns(self._frame(), ("native_language",))
+        out = _selected_metadata(
+            self._frame(), ("native_language",), md.Grain.PARTICIPANT
+        )
         assert list(out.columns) == ["participant_id", "native_language"]
 
     def test_clearing_every_field_leaves_the_table_out(self):
         """Not "ship a bare list of reader ids" — that is the one thing an
         opt-out must not do."""
-        from scanpath_studio.export import _selected_metadata_columns
+        from scanpath_studio.export import _selected_metadata
 
-        assert _selected_metadata_columns(self._frame(), ()) is None
+        assert _selected_metadata(self._frame(), (), md.Grain.PARTICIPANT) is None
 
     def test_an_unknown_field_name_is_ignored_not_an_error(self):
         """A saved selection can outlive the table it named."""
-        from scanpath_studio.export import _selected_metadata_columns
+        from scanpath_studio.export import _selected_metadata
 
-        out = _selected_metadata_columns(self._frame(), ("age", "shoe_size"))
+        out = _selected_metadata(
+            self._frame(), ("age", "shoe_size"), md.Grain.PARTICIPANT
+        )
         assert list(out.columns) == ["participant_id", "age"]
 
     def test_the_choice_reaches_the_zip(self, tmp_path):
@@ -915,7 +928,7 @@ class TestTheExportOptOut:
         import zipfile
 
         from scanpath_studio import api
-        from scanpath_studio.export import ExportOptions, bulk_export
+        from scanpath_studio.export import ExportOptions, ExportRequest, bulk_export
 
         words, fixations = api.load_sample_data(names="canonical")[:2]
         combos = (
@@ -933,29 +946,30 @@ class TestTheExportOptOut:
 
         def _names(fields):
             data, _progress = bulk_export(
-                combos,
-                words,
-                fixations,
-                canvas_width=1200,
-                canvas_height=800,
-                base_font_size=12,
-                font_family="monospace",
-                x_field="x",
-                y_field="y",
-                options=ExportOptions(
+                ExportRequest(
+                    combos,
+                    words,
+                    fixations,
+                    canvas_width=1200,
+                    canvas_height=800,
+                    base_font_size=12,
+                    font_family="monospace",
+                    x_field="x",
+                    y_field="y",
+                    settings={},
+                    metadata={
+                        md.Grain.PARTICIPANT: self._frame().assign(
+                            participant_id=[str(keep.participant_id), "elsewhere"]
+                        )
+                    },
+                ),
+                ExportOptions(
                     include_png=False,
                     include_svg=False,
                     include_plot_config=False,
                     include_fixations=True,
                     metadata_fields=fields,
                 ),
-                # The exported reader's row, beside one the bundle must not
-                # carry: metadata is scoped to the readers exported.
-                settings={
-                    "participant_metadata": self._frame().assign(
-                        participant_id=[str(keep.participant_id), "elsewhere"]
-                    )
-                },
             )
             with zipfile.ZipFile(io.BytesIO(data)) as zf:
                 members = zf.namelist()
@@ -990,7 +1004,9 @@ class TestGroupingEndToEnd:
         at = AppTest.from_file(APP_SCRIPT)
         at.run(timeout=90)
         assert not at.exception, at.exception
-        readers = list(at.multiselect(key="filter_participants").options)
+        readers = list(
+            at.multiselect(key=editor_key(at, "filter_participants")).options
+        )
         assert len(readers) >= 2, readers
 
         # Half the cohort in each language, so the split has two real groups.
@@ -1002,7 +1018,7 @@ class TestGroupingEndToEnd:
         at.run(timeout=120)
         assert not at.exception, at.exception
 
-        fields = [s for s in at.selectbox if s.key and s.key.endswith("_field")]
+        fields = [s for s in at.selectbox if s.label == "Field"]
         assert fields, "no group field picker on the Corpus view"
         # `options` are the *rendered* labels (AppTest applies `format_func`),
         # which is the half that matters here: the picker has to say the field
@@ -1048,12 +1064,12 @@ class TestGroupingEndToEnd:
         at.run(timeout=90)
         assert not at.exception, at.exception
         if grain == "trial":
-            at.session_state[md.TRIAL_SESSION_KEY] = md.build_trial_metadata(
+            at.session_state[md.TRIAL_SESSION_KEY] = md.Grain.TRIAL.build(
                 frame, column, source_name="trials.csv"
             )
             at.session_state[md.TRIAL_RAW_SESSION_KEY] = frame
         else:
-            at.session_state[md.TEXT_SESSION_KEY] = md.build_text_metadata(
+            at.session_state[md.TEXT_SESSION_KEY] = md.Grain.TEXT.build(
                 frame, column, source_name="texts.csv", keys=set(ids)
             )
             at.session_state[md.TEXT_RAW_SESSION_KEY] = frame
@@ -1068,7 +1084,7 @@ class TestGroupingEndToEnd:
         offered = {
             label
             for picker in at.selectbox
-            if picker.key == "pgrp_field"
+            if picker.key == editor_key(at, "pgrp_field")
             for label in picker.options
         }
         mark = "📋" if grain == "trial" else "📄"
@@ -1214,7 +1230,7 @@ class TestTablesBelongToADataset:
 
     @staticmethod
     def _readers(source: str, field: str = "age"):
-        return md.build_participant_metadata(
+        return md.Grain.PARTICIPANT.build(
             pd.DataFrame({"participant_id": ["p1", "p2"], field: [1, 2]}),
             "participant_id",
             source_name=source,
@@ -1229,7 +1245,7 @@ class TestTablesBelongToADataset:
         session[md.SESSION_KEY] = self._readers("b.csv", "site")
         md.activate_dataset(session, "A")
         assert session[md.SESSION_KEY].source_name == "a.csv"
-        assert md.is_restored(session, "participant")
+        assert is_restored(session, "participant")
         md.activate_dataset(session, "B")
         assert session[md.SESSION_KEY].source_name == "b.csv"
         assert list(session[md.SESSION_KEY].names) == ["site"]
@@ -1357,13 +1373,63 @@ class TestTablesBelongToADataset:
         session[md.SESSION_KEY] = self._readers("a.csv")
         monkeypatch.setattr(st, "session_state", session)
 
-        assert md.attached_for("participant").source_name == "a.csv"
-        assert md.attached_for("participant", "cmp").source_name == "a.csv"
+        assert md.active(md.Grain.PARTICIPANT).source_name == "a.csv"
+        assert md.active(md.Grain.PARTICIPANT, "cmp").source_name == "a.csv"
         session["cmp_dataset"] = "B"
-        assert md.attached_for("participant").source_name == "a.csv"
-        assert md.attached_for("participant", "cmp").source_name == "b.csv"
-        assert md.attached_for("trial", "cmp") is None
+        assert md.active(md.Grain.PARTICIPANT).source_name == "a.csv"
+        assert md.active(md.Grain.PARTICIPANT, "cmp").source_name == "b.csv"
+        assert md.active(md.Grain.TRIAL, "cmp") is None
         from scanpath_studio.session_keys import SAME_DATASET
 
         session["cmp_dataset"] = SAME_DATASET
-        assert md.attached_for("participant", "cmp").source_name == "a.csv"
+        assert md.active(md.Grain.PARTICIPANT, "cmp").source_name == "a.csv"
+
+    def test_compare_b_offers_the_filters_of_its_own_datasets_fields(self, monkeypatch):
+        """B's filter mirror keeps the keys of B's own fields, so a narrowing on
+        a field only B's dataset has survives a run without B's popover."""
+        import streamlit as st
+
+        from scanpath_studio.controls import metadata_fields
+
+        session = {}
+        md.activate_dataset(session, "B")
+        session[md.SESSION_KEY] = self._readers("b.csv", "site")
+        md.activate_dataset(session, "A")
+        session[md.SESSION_KEY] = self._readers("a.csv")
+        session["cmp_dataset"] = "B"
+        monkeypatch.setattr(st, "session_state", session)
+
+        def names(prefix: str) -> list[str]:
+            return [field.name for field in metadata_fields("participant", prefix)]
+
+        assert names("") == ["age"]
+        assert names("cmp") == ["site"]
+
+
+class TestScriptAccess:
+    """What scripts read from the tables `api.load_*_metadata` return."""
+
+    READERS = pd.DataFrame({"participant_id": ["p1", "p2"], "age": [20, 30]})
+    TEXTS = pd.DataFrame({"text_id": ["t1", "t2"], "genre": ["news", "fiction"]})
+    READINGS = pd.DataFrame(
+        {"participant_id": ["p1", "p2"], "trial_id": ["a", "a"], "rt": [1.5, 2.5]}
+    )
+
+    def test_series_is_indexed_by_the_key(self):
+        readers = md.Grain.PARTICIPANT.build(self.READERS, "participant_id")
+        assert readers.series("age").to_dict() == {"p1": 20, "p2": 30}
+        texts = md.Grain.TEXT.build(self.TEXTS, "text_id")
+        assert texts.series("genre").index.name == "text_id"
+        assert texts.series("missing").empty
+        readings = md.Grain.TRIAL.build(self.READINGS, "trial_id", "participant_id")
+        assert readings.series("rt").to_dict() == {("p1", "a"): 1.5, ("p2", "a"): 2.5}
+
+    def test_ids_can_be_passed_by_name(self):
+        readers = md.Grain.PARTICIPANT.build(self.READERS, "participant_id")
+        assert readers.values_for(participant_id="p2") == readers.values_for("p2")
+        texts = md.Grain.TEXT.build(self.TEXTS, "text_id")
+        assert texts.values_for(text_id="t1") == {"genre": "news"}
+        readings = md.Grain.TRIAL.build(self.READINGS, "trial_id", "participant_id")
+        assert readings.values_for(participant_id="p2", trial_id="a") == {"rt": 2.5}
+        by_trial = md.Grain.TRIAL.build(self.READINGS.iloc[:1], "trial_id")
+        assert by_trial.values_for(participant_id="p9", trial_id="a") == {"rt": 1.5}

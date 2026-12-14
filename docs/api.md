@@ -37,7 +37,7 @@ fixation duration. Use those names when selecting columns in functions and
 figure options. Columns created by Scanpath Studio use its internal names.
 
 Pass `names="canonical"` to `load_scanpath_data` to use the same internal names
-across datasets. The example below shows the names returned for the bundled demo:
+across datasets. The example below shows the names returned for the sample data:
 
 ```python exec="true" source="above" result="text" session="api"
 import scanpath_studio as sps
@@ -67,11 +67,17 @@ print(words[columns].head(3))
 
 ::: scanpath_studio.api.load_text_metadata
 
-## Load the bundled demo and public datasets
+## Load the sample data, the example study and public datasets { #load-the-sample-data-and-public-datasets }
 
 ::: scanpath_studio.api.load_sample_data
 
 ::: scanpath_studio.api.load_sample_raw_gaze
+
+::: scanpath_studio.api.load_example_data
+
+::: scanpath_studio.api.load_example_raw_gaze
+
+::: scanpath_studio.datasets.download_sample_data
 
 ::: scanpath_studio.datasets.load_potec
 
@@ -83,23 +89,27 @@ print(words[columns].head(3))
 
 ::: scanpath_studio.api.load_authored_scanpath
 
+::: scanpath_studio.api.example_reading_draft
+
 ## Inspect
 
 ::: scanpath_studio.api.list_trials
 
 ::: scanpath_studio.api.list_parts
 
-::: scanpath_studio.api.check_data_health
-
 ::: scanpath_studio.api.run_analysis_recipe
 
 ## Plot
+
+::: scanpath_studio.api.figure_from_settings
 
 ::: scanpath_studio.api.plot_scanpath
 
 ::: scanpath_studio.api.animate_scanpath
 
 ::: scanpath_studio.api.compare_scanpaths
+
+::: scanpath_studio.api.CompareScanpath
 
 ::: scanpath_studio.api.render_parent_trial
 
@@ -111,22 +121,25 @@ Set layers, colors, sizes and legends with keyword arguments to `plot_scanpath`,
 `animate_scanpath` or `compare_scanpaths`. The tables below list each option's
 default and matching CLI `render` flag, under the section names of the app's
 :material/tune: **Plot controls**. If an option applies to fewer than four views,
-its row names them. **Single plot** and **Single replay** show one scanpath.
+its row names them, and the first table gathers those options by view.
+**Single plot** and **Single replay** show one scanpath.
 **Compare** shows two scanpaths together or in separate panels, and
-**Compare readings** with **Animation** replays two scanpaths.
+**Compare + Animate** replays two scanpaths.
 
 For options with a fixed set of values, case, spaces, `-` and `_` are ignored;
 other values raise a `ValueError`. A `--no-…` flag turns off an option that is
 on by default.
 
 `figure_options()` returns the keywords a builder accepts and their defaults.
-`figure_options(choices=True)` also lists the accepted values.
+`figure_options(choices=True)` also gives each option's accepted values, kind of
+value, bounds, `render` flags and description.
 
 ::: scanpath_studio.api.figure_options
 
 ```python exec="true" idprefix=""
-from docs_support import figure_options_reference
+from docs_support import figure_options_reference, option_views_reference
 
+print(option_views_reference(heading="###"))
 print(figure_options_reference(heading="###"))
 ```
 
@@ -175,6 +188,45 @@ sps.save_publication(recipe, "figure-2.svg")
 
 ::: scanpath_studio.api.save_figure_layers
 
+### Export bundles
+
+`export_bundle` writes many trials' figures and tables into one ZIP: the
+bundle the app's :material/file_export: **Export** → **Export bundle** builds.
+An `ExportOptions` holds the panel's choices, and its `scope` the trials, as
+`AllTrials`, `OneTrial`, `OneParticipant` or `OneText`. Its `dataset_name`,
+spelled as the app's dataset list spells a public corpus, puts that corpus'
+citation in the bundle's `README.md` and `CITATION.bib`.
+
+```python
+words, fixations = sps.load_sample_data()
+sps.export_bundle(
+    words,
+    fixations,
+    "bundle.zip",
+    options=sps.ExportOptions(
+        include_png=False,
+        include_html=True,
+        include_fixations=True,
+        scope=sps.OneParticipant("l7_183"),
+        dataset_name="Sample data",
+    ),
+)
+```
+
+::: scanpath_studio.api.export_bundle
+
+::: scanpath_studio.export.ExportOptions
+    options:
+      members: false
+
+::: scanpath_studio.export.AllTrials
+
+::: scanpath_studio.export.OneTrial
+
+::: scanpath_studio.export.OneParticipant
+
+::: scanpath_studio.export.OneText
+
 ## Recovery cache
 
 A local app keeps the datasets you add, so they are there the next time it
@@ -200,7 +252,8 @@ url = sps.app_link("Pilot 3", "p07", "t12", show_heatmap=True)
 
 ::: scanpath_studio.api.remove_dataset
 
-A saved dataset's favorites, tags and notes can be read and written too:
+A dataset's favorites, tags and notes can be read and written too, on a
+dataset you added and on a built-in or public one such as `"Sample data"`:
 `write_annotations` tags the readings a script flags, so reviewers find them in
 the app, and `read_annotations` gives back what they marked.
 

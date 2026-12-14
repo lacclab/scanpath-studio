@@ -7,7 +7,9 @@ import pytest
 
 import scanpath_studio.api as sps
 from scanpath_studio import cli
-from scanpath_studio.constants import compare_palette_color
+from scanpath_studio.compared_readings import ComparedReading, ReadingFiles
+from scanpath_studio.figure_mode import Mode
+from scanpath_studio.figure_style import compare_palette_color
 from scanpath_studio.tabs import _raw_gaze_missing_note
 
 PID = "l37_273"
@@ -132,8 +134,10 @@ def test_the_cli_draws_raw_gaze_in_a_comparison(tmp_path, capsys):
             A[0],
             "-t",
             A[1],
-            "--compare-with",
-            f"{B[0]}:{B[1]}",
+            "--compare-participant",
+            B[0],
+            "--compare-trial",
+            B[1],
             "-o",
             str(out),
         ]
@@ -142,24 +146,43 @@ def test_the_cli_draws_raw_gaze_in_a_comparison(tmp_path, capsys):
     assert "no raw-gaze layer" not in capsys.readouterr().err
 
 
-def test_compare_raw_gaze_needs_a_second_dataset(tmp_path):
-    with pytest.raises(SystemExit, match="second dataset's raw gaze"):
-        cli.main(
-            [
-                "render",
-                "--sample",
-                "-p",
-                A[0],
-                "-t",
-                A[1],
-                "--compare-with",
-                f"{B[0]}:{B[1]}",
-                "--compare-raw-gaze",
-                str(tmp_path / "gaze.csv"),
-                "-o",
-                str(tmp_path / "out.html"),
-            ]
-        )
+def test_compare_raw_gaze_alone_is_a_samples_only_b(tmp_path, demo, monkeypatch):
+    """B from a samples-only recording: its samples drawn, and no scanpath."""
+    _, _, raw = demo
+    gaze = tmp_path / "gaze.csv"
+    raw.loc[raw["trial_id"] == B[1]].to_csv(gaze, index=False)
+    out = tmp_path / "out.html"
+    built = []
+    real = sps.compare_scanpaths
+    monkeypatch.setattr(
+        sps,
+        "compare_scanpaths",
+        lambda *a, **k: built.append(real(*a, **k)) or built[-1],
+    )
+    cli.main(
+        [
+            "render",
+            "--sample",
+            "-p",
+            A[0],
+            "-t",
+            A[1],
+            "--compare-participant",
+            B[0],
+            "--compare-trial",
+            B[1],
+            "--compare-raw-gaze",
+            str(gaze),
+            "--compare-layout",
+            "side-by-side",
+            "-o",
+            str(out),
+        ]
+    )
+    (fig,) = built
+    in_b = [t.name or "" for t in fig.data if t.xaxis == "x2"]
+    assert any(name.endswith("raw gaze") for name in in_b)
+    assert not any("saccade" in name for name in in_b)
 
 
 @pytest.mark.parametrize(
@@ -187,7 +210,7 @@ def test_the_note_outside_compare_names_this_trial():
 
 
 def test_compare_raw_gaze_needs_compare_with(tmp_path):
-    with pytest.raises(SystemExit, match="pass --compare-with"):
+    with pytest.raises(SystemExit, match="pass --compare-participant"):
         cli.main(
             [
                 "render",
@@ -200,42 +223,21 @@ def test_compare_raw_gaze_needs_compare_with(tmp_path):
         )
 
 
-def test_the_rail_peeks_at_bs_dataset_for_samples():
-    """The rail is drawn before B loads, so whether B's dataset has
-    raw gaze is read without loading it."""
-    import pandas as pd
-    import streamlit as st
-
-    from scanpath_studio.compare_source import THIS_DATASET, source_has_raw_gaze
-    from scanpath_studio.constants import DEMO_CHOICE
-
-    st.session_state["_datasets"] = {
-        "with": {"raw_gaze": pd.DataFrame({"x": [1.0]})},
-        "without": {"raw_gaze": pd.DataFrame()},
-    }
-    try:
-        assert source_has_raw_gaze(DEMO_CHOICE)
-        assert source_has_raw_gaze("with")
-        assert not source_has_raw_gaze("without")
-        assert not source_has_raw_gaze(THIS_DATASET)
-        assert not source_has_raw_gaze("PoTeC — Potsdam Textbook Corpus")
-    finally:
-        del st.session_state["_datasets"]
-
-
 def test_a_snippet_whose_samples_are_all_bs_loads_none_for_a():
     from scanpath_studio import code_snippet as cs
 
-    state = cs.FigureState(
-        kind="comparison",
+    state = cs.ViewRequest(
+        mode=Mode.COMPARISON,
         settings={**sps.figure_options("comparison"), "show_raw_gaze": True},
         participant="p1",
         trial="t1",
-        compare=cs.CompareTarget(
-            participant="p2",
-            trial="t2",
-            dataset="Lab B",
-            raw_gaze=("b.csv",),
+        compare=cs.Comparison(
+            b=ComparedReading(
+                participant="p2",
+                trial="t2",
+                dataset="Lab B",
+                files=ReadingFiles(raw_gaze=("b.csv",)),
+            ),
             primary_raw_gaze=False,
         ),
     )

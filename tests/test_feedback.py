@@ -16,9 +16,9 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def _pending_dialog() -> None:
-    from scanpath_studio import feedback
+    from scanpath_studio import app
 
-    feedback.maybe_show_feedback()
+    app._show_page_dialog("")
 
 
 def _dialog_script() -> None:

@@ -1,0 +1,563 @@
+"""The datasets a scanpath can open, their loaders, and comparison readiness.
+
+The main view can configure locations, download a corpus or edit a mapping.
+Compare reads the same dataset without drawing controls or starting a download.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Any
+
+import pandas as pd
+import streamlit as st
+
+from . import progress, sample_store
+from .column_names import ColumnNames
+from .constants import (
+    AUTHOR_CHOICE,
+    DEMO_CHOICE,
+    EXAMPLE_CHOICE,
+    MANUAL_SAMPLE_CHOICES,
+    ONESTOP_CHOICE,
+    PUBLIC_DATASETS_CHOICE,
+    SYNTHETIC_CHOICE,
+    UPLOAD_CHOICE,
+    onestop_regime_for_choice,
+)
+from .data import (
+    adopt_source,
+    empty_fixations_frame,
+    empty_words_frame,
+    load_example_data,
+    load_onestop_server_bundle,
+    load_sample_data,
+    normalized_example_raw_gaze,
+    normalized_sample_raw_gaze,
+    stamp_source,
+)
+from .experimental_setup import Provenance, SetupSnapshot
+from .session_keys import (
+    COMPARE_IDENTITY_STATE_KEY,
+    COMPARE_SOURCE_STATE_KEY,
+    SAME_DATASET,
+)
+
+if TYPE_CHECKING:
+    from .wizard import _UploadResult
+
+Frames = tuple[pd.DataFrame, pd.DataFrame]
+
+
+@dataclass(frozen=True)
+class Demo:
+    def load(self) -> Frames:
+        return load_sample_data()
+
+
+@dataclass(frozen=True)
+class Example:
+    """The generated example study (`example_study`)."""
+
+    def load(self) -> Frames:
+        """Its tables, or empty ones and the missing-installation message in
+        the page."""
+        try:
+            return load_example_data()
+        except FileNotFoundError as exc:
+            st.error(str(exc))
+            return pd.DataFrame(), pd.DataFrame()
+
+
+@dataclass(frozen=True)
+class Synthetic:
+    def load(self) -> Frames:
+        from .synthetic import load_synthetic_data
+
+        return load_synthetic_data()
+
+
+@dataclass(frozen=True)
+class Public:
+    label: str
+
+    def location(self) -> str:
+        from .dataset_registry import public_dataset_registry
+
+        folder = (public_dataset_registry().get(self.label) or {}).get("folder")
+        return folder() if folder else ""
+
+    def load(self, root: str) -> Frames:
+        """Read the corpus without rendering or downloading."""
+        from . import datasets
+
+        if regime := onestop_regime_for_choice(self.label):
+            return datasets.onestop_raw_frames(
+                root,
+                regime=regime,
+                parts=datasets.onestop_regime_parts(regime),
+                variant="public",
+            )
+        return datasets.potec_raw_frames(root)
+
+
+@st.cache_data(show_spinner=False)
+def editable_public_frames(source: Public, root: str) -> Frames:
+    """Raw tables for the main view's mapping editor. Compare caches its normalized tables."""
+    return stamp_source(source.load(root))
+
+
+@dataclass(frozen=True)
+class ServerBundle:
+    def load(self, participant: str | None) -> Frames:
+        return load_onestop_server_bundle(participant=participant)
+
+
+@dataclass(frozen=True)
+class ManualSample:
+    name: str
+
+    def load(self) -> Frames:
+        from .app import _manual_sample_frames
+
+        return _manual_sample_frames(self.name)
+
+
+@dataclass(frozen=True)
+class Authored:
+    def load(self) -> Frames:
+        from .app import _render_authoring_source
+
+        return _render_authoring_source()
+
+
+@dataclass(frozen=True)
+class Upload:
+    def load(self, *, active: bool) -> _UploadResult:
+        from .wizard import _render_data_setup
+
+        return _render_data_setup(active=active)
+
+
+@dataclass(frozen=True)
+class Stored:
+    name: str
+
+    def load(self) -> dict[str, Any]:
+        """The saved tables of this dataset."""
+        return st.session_state["_datasets"][self.name]
+
+
+DataSource = (
+    Demo
+    | Example
+    | Synthetic
+    | Public
+    | Stored
+    | Authored
+    | ManualSample
+    | ServerBundle
+    | Upload
+)
+
+
+_BUILTINS: dict[str, DataSource] = {
+    DEMO_CHOICE: Demo(),
+    EXAMPLE_CHOICE: Example(),
+    SYNTHETIC_CHOICE: Synthetic(),
+    ONESTOP_CHOICE: ServerBundle(),
+}
+
+
+def source_for(token: str, *, authoring: bool = False) -> DataSource | None:
+    """Resolve a picker's wire token, including the legacy public-corpus category."""
+    if authoring or token == AUTHOR_CHOICE:
+        return Authored()
+    if token == UPLOAD_CHOICE:
+        return Upload()
+    if token in MANUAL_SAMPLE_CHOICES:
+        return ManualSample(token)
+    if token in (st.session_state.get("_datasets") or {}):
+        return Stored(token)
+    if token in _BUILTINS:
+        return _BUILTINS[token]
+    from .dataset_registry import public_dataset_registry
+
+    registry = public_dataset_registry()
+    if token == PUBLIC_DATASETS_CHOICE:
+        choice = st.session_state.get("public_dataset_choice")
+        token = (
+            choice
+            if isinstance(choice, str) and choice in registry
+            else next(iter(registry), "")
+        )
+    return Public(token) if token in registry else None
+
+
+def current_dataset_name() -> str:
+    """The name the dataset picker shows for the source now loaded.
+
+    Returns ``""`` rather than a placeholder when there is no session (headless
+    render, import time): ``{dataset_name}`` then renders empty, which is the
+    same thing an unnamed CLI render produces, instead of inventing a label
+    that would disagree with the app.
+    """
+    try:
+        from .dataset_registry import dataset_display_name
+
+        token = st.session_state.get("data_source_choice")
+        return dataset_display_name(token) if token else ""
+    except Exception:  # no ScriptRunContext — headless import, tests, docs
+        return ""
+
+
+#: The picker's "stay in this dataset" entry — B out of A's own pool, the
+#: default.
+THIS_DATASET = SAME_DATASET
+
+#: Session key holding the picked secondary source name. Re-exported from
+#: `session_keys` rather than spelled again: it is a deep-link-seeded key, and
+#: two literals for one wire-format name is exactly the drift `session_keys.py`
+#: exists to prevent.
+COMPARE_SOURCE_KEY = COMPARE_SOURCE_STATE_KEY
+
+#: The comparison dataset the last run resolved, so a switch can be told from a
+#: re-render. Not a widget key — the picker's own key is the user's *pick*, and
+#: this is what was actually loaded and filtered against.
+COMPARE_SOURCE_RESOLVED_KEY = "_compare_source_resolved"
+
+
+def forget_compare_dataset(session, token: str) -> None:
+    """Let go of ``token`` as scanpath B's dataset once it is removed: the pick,
+    what the last run resolved, B's remembered reading, and B's entry in the
+    share selection. Until the Compare row draws again they would name a
+    dataset that is gone, and a dataset that later takes the name would open
+    as B on the old reading."""
+    if session.get(COMPARE_SOURCE_KEY) == token:
+        session.pop(COMPARE_SOURCE_KEY, None)
+        session.pop(COMPARE_IDENTITY_STATE_KEY, None)
+    if session.get(COMPARE_SOURCE_RESOLVED_KEY) == token:
+        session.pop(COMPARE_SOURCE_RESOLVED_KEY, None)
+    selection = session.get("_share_selection") or {}
+    if (selection.get("compare") or {}).get("source") == token:
+        session["_share_selection"] = {
+            k: v for k, v in selection.items() if k != "compare"
+        }
+
+
+#: Label substrings that route a registry entry to its loader. The locations
+#: come from the `<key_prefix>_dir` session keys `dataset_registry._dataset_dir_input` writes,
+#: plus the default each loader passes it. Read-only here: this module never
+#: writes a location, it only reports whether one is usable.
+_POTEC_LABEL_HINT = "PoTeC"
+
+
+@dataclass(frozen=True, eq=False)
+class SecondaryDataset:
+    """One loaded comparison source: normalized frames plus what they were shown on.
+
+    ``eq=False`` because the frames make dataclass equality ambiguous (pandas
+    raises on a truth-valued comparison), and nothing compares these.
+    """
+
+    name: str
+    words: pd.DataFrame
+    fixations: pd.DataFrame
+    combos: pd.DataFrame
+    setup: SetupSnapshot
+    composite_trial_columns: tuple[str, ...] = field(default=())
+    #: The source's normalized raw gaze, when it carries any — an upload's, the
+    #: bundled demo's or the example study's. The public corpora ship none.
+    raw_gaze: pd.DataFrame | None = None
+    #: B's column-name map per table — a stored upload's own, or the one its
+    #: corpus' loader (or the demo's auto-detected schema) gives; empty when the
+    #: source has none.
+    column_names: Mapping[str, ColumnNames] = field(default_factory=dict)
+
+
+def public_dataset_readiness(label: str, *, refresh: bool = False) -> tuple[bool, str]:
+    """Whether a public corpus can be loaded *silently*, and why not if it can't.
+
+    Uses the existing readiness helpers — `datasets.potec_present` /
+    `onestop_present` — so a corpus is never offered as B unless the very same
+    check the main source picker runs says its files are there. A download is
+    deliberately never triggered from here.
+
+    Cached on the resolved location + source options: this runs for *every*
+    registry entry on every rerun that Compare is on. Location changes bust the
+    key. Opening a new link rechecks the files, which may have been added or
+    removed since the picker last listed them, and so does a download, a
+    deleted download or a visit to the Dataset library
+    (`forget_public_readiness`).
+    """
+    args = (label, Public(label).location(), _short_name(label))
+    if refresh:
+        _public_ready_cached.clear(*args)
+    return _public_ready_cached(*args)
+
+
+def forget_public_readiness() -> None:
+    """Check every corpus' files again the next time its readiness is asked.
+
+    The answers are process-wide, so this asks again for every session: files
+    one session downloaded or deleted are other sessions' files too.
+    """
+    _public_ready_cached.clear()
+
+
+def _short_name(label: str) -> str:
+    """What to call this corpus in a disabled entry's hint.
+
+    The registry's own ``short`` name, not the label's prefix: two entries can
+    share one prefix — the four OneStop datasets all split to ``"OneStop"`` —
+    so a prefix-derived hint would tell the user to go and open one of several
+    entries it couldn't tell apart.
+    """
+    from scanpath_studio import dataset_registry
+
+    spec = dataset_registry.public_dataset_registry().get(label) or {}
+    return str(spec.get("short") or "").strip() or label.split(" — ")[0]
+
+
+@st.cache_data(show_spinner=False)
+def _public_ready_cached(label: str, root: str, short: str) -> tuple[bool, str]:
+    from scanpath_studio import datasets
+
+    if not root:
+        return False, (
+            f"{short} has no data folder yet. Open it as the main dataset once first."
+        )
+    hint = f"Open {short} as the main dataset once to download or locate it."
+    try:
+        if regime := onestop_regime_for_choice(label):
+            present = datasets.onestop_present(
+                root,
+                regime=regime,
+                parts=datasets.onestop_regime_parts(regime),
+                variant="public",
+            )
+        elif _POTEC_LABEL_HINT in label:
+            present = datasets.potec_present(root)
+        else:
+            return False, f"{short} can't be used as a comparison dataset."
+    except (OSError, ValueError, KeyError):
+        # `KeyError` too: no one probe may take the whole app down through the
+        # compare-B enumeration, which runs over *every* registry entry on every
+        # rerun Compare is on.
+        present = False
+    return (True, "") if present else (False, hint)
+
+
+def secondary_dataset_options(
+    *, exclude: str | None = None
+) -> list[tuple[str, bool, str]]:
+    """Every source compare mode could draw B from: ``(name, ready, why_not)``.
+
+    Stored uploads, the example study and the synthetic trial are always
+    ready — they are in memory or in the package. The sample data is ready once
+    it is on this computer (`sample_store.sample_folder`); until then the
+    picker offers its download beside ``why_not``. Public corpora are always
+    listed but ready only when their files are already where the main picker
+    last looked, with ``why_not`` for one that isn't: a settings file naming it
+    says why its B can't be drawn, and Compare's menu offers it only while it
+    is picked (`tabs._compare_source_choices`), labelled as needing setup.
+
+    The ``$ONESTOP_DATA_DIR`` **server bundle is deliberately not offered.**
+    `data.load_onestop_server_bundle` is sub-second only when it is given a
+    participant to load a per-pid shard for; without one it falls back to the
+    full CSV exports — its own docstring says ~3 min and ~60 GB for the L2
+    cohort. The picker has no participant to give at the moment it builds its
+    options, so offering the bundle would mean blocking the whole app for
+    minutes, and possibly OOM-ing the server, to draw one comparison trial. The
+    same corpus is reachable as the public *OneStop* entries below.
+
+    ``exclude`` drops one name (the active source — comparing a dataset with
+    itself is what `THIS_DATASET` already means).
+    """
+    from scanpath_studio import dataset_registry
+
+    options: list[tuple[str, bool, str]] = [
+        (name, True, "") for name in sorted(st.session_state.get("_datasets") or {})
+    ]
+    # The built-ins in Select dataset's order.
+    options.append((EXAMPLE_CHOICE, True, ""))
+    options.append(_demo_readiness())
+    options.append((SYNTHETIC_CHOICE, True, ""))
+    if dataset_registry.public_datasets_enabled():
+        options.extend(
+            (label, *public_dataset_readiness(label))
+            for label in dataset_registry.public_dataset_registry()
+        )
+    return [option for option in options if option[0] != exclude]
+
+
+def _demo_readiness() -> tuple[str, bool, str]:
+    """The sample data as a comparison source: ready once it is here. Until
+    then the picker offers its download beside this reason
+    (`app.sample_data_download_button`)."""
+    if sample_store.sample_folder() is not None:
+        return DEMO_CHOICE, True, ""
+    return DEMO_CHOICE, False, "The sample data isn't downloaded yet."
+
+
+@st.cache_data(show_spinner=False)
+def _comparison_frames(
+    source: Demo | Example | Synthetic | Public, root: str = ""
+) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, Any]]:
+    """Normalize a comparison's tables once per source and location."""
+    from . import api, datasets
+
+    progress.report()
+    if isinstance(source, Public):
+        words, fixations = source.load(root)
+        if not onestop_regime_for_choice(source.label):
+            loaded = datasets._normalize_potec(words, fixations, names="canonical")
+        else:
+            loaded = api.load_scanpath_data(words, fixations, names="canonical")
+    else:
+        # The example study's own loader raises, where `Example.load` would
+        # draw its message here, in a cached function.
+        tables = load_example_data() if isinstance(source, Example) else source.load()
+        loaded = api.load_scanpath_data(*tables, names="canonical")
+    words, fixations = stamp_source((loaded.words, loaded.fixations))
+    return (
+        words,
+        fixations,
+        {table: names.to_payload() for table, names in loaded.column_names.items()},
+    )
+
+
+def snapshot_for(
+    name: str, words: pd.DataFrame, fixations: pd.DataFrame
+) -> SetupSnapshot:
+    """One named source's own screen — never the live ``global_*`` keys.
+
+    A stored upload carries the snapshot its wizard captured. Anything else goes
+    through the one source→monitor table (`app.resolve_source_monitor`): a corpus
+    that declares a presentation monitor reports ``MEASURED``, and a corpus whose
+    canvas is inferred from data extents reports ``ESTIMATED``. Monitor width,
+    viewing distance and typography stay at their defaults, marked ``ASSUMED`` —
+    no registry entry records them, and B's panel does not use them.
+
+    **Name-driven, not B-specific.** The `global_*` keys describe
+    whichever dataset is *active*, so resolving B through here and A through
+    `app.active_setup_snapshot` would report different provenance for the same
+    corpus depending on which side of a comparison it landed on — and
+    `experimental_setup.setups_comparable` gates on provenance, so that
+    asymmetry would make the overlay legal one way round and illegal the other.
+    Both sides go through this function.
+    """
+    from scanpath_studio import app
+
+    stored = (st.session_state.get("_datasets") or {}).get(name)
+    if isinstance(stored, dict) and isinstance(stored.get("setup"), dict):
+        return SetupSnapshot.from_dict(stored["setup"], fallback=SetupSnapshot())
+    # A built-in or public dataset whose setup the user saved is that setup.
+    if (override := app.dataset_setup_override(name)) is not None:
+        return override
+    width, height, authoritative = app.resolve_source_monitor(name, words, fixations)
+    return SetupSnapshot(
+        canvas_width=int(width),
+        canvas_height=int(height),
+        screen_provenance=(
+            Provenance.MEASURED if authoritative else Provenance.ESTIMATED
+        ),
+        geometry_provenance=Provenance.ASSUMED,
+        text_provenance=Provenance.ASSUMED,
+    )
+
+
+def _builtin_comparison_frames(
+    source: Demo | Example | Synthetic | Public,
+) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, Any]] | None:
+    """A built-in's or a public corpus' tables as Compare reads them, or
+    ``None`` when they cannot be read here: a corpus or the sample data not
+    downloaded yet, or a built-in missing from this installation, which says
+    so in the page."""
+    root = ""
+    if isinstance(source, Public):
+        if not public_dataset_readiness(source.label)[0]:
+            return None
+        root = source.location()
+    elif isinstance(source, Demo) and sample_store.sample_folder() is None:
+        return None
+    try:
+        words, fixations, payloads = _comparison_frames(source, root)
+    except FileNotFoundError as exc:
+        # `_comparison_frames` is cached, so its readers raise and this draws.
+        st.error(str(exc))
+        return None
+    adopt_source(words, fixations)
+    return words, fixations, payloads
+
+
+def load_secondary_dataset(name: str | None) -> SecondaryDataset | None:
+    """Load one comparison source by name, or ``None`` when there is nothing to load.
+
+    ``None`` / `THIS_DATASET` / an unready name all return ``None`` — the caller
+    then draws B out of A's own pool.
+    """
+    from scanpath_studio.trial_picker import build_combo_options_for, combo_source
+
+    if not name or name == THIS_DATASET:
+        return None
+    source = source_for(name)
+    raw_gaze = None
+    composite = ()
+    if isinstance(source, Stored):
+        entry = source.load()
+        words, fixations = entry["words"], entry["fixations"]
+        composite = tuple(entry.get("composite_trial_columns") or ())
+        raw_gaze = entry.get("raw_gaze")
+        payloads = entry.get("column_names") or {}
+    elif isinstance(source, (Demo, Example, Synthetic, Public)):
+        if (frames := _builtin_comparison_frames(source)) is None:
+            return None
+        words, fixations, payloads = frames
+    else:
+        return None
+    column_names = {
+        table: ColumnNames.from_payload(payload) for table, payload in payloads.items()
+    }
+    if isinstance(source, (Demo, Example)):
+        raw_gaze, schema, names = (
+            normalized_sample_raw_gaze()
+            if isinstance(source, Demo)
+            else normalized_example_raw_gaze()
+        )
+        if schema and names is not None:
+            column_names["raw_gaze"] = names
+    has_fixations = fixations is not None and not fixations.empty
+    raw_gaze = raw_gaze if raw_gaze is not None and not raw_gaze.empty else None
+    # Any one table is a source: a reading B has no fixations for is listed
+    # and drawn without that layer, as A's are.
+    if not has_fixations and (words is None or words.empty) and raw_gaze is None:
+        return None
+    from scanpath_studio import app, dataset_registry
+
+    if dataset_registry.local_filesystem_enabled():
+        # B draws its own dataset's stimulus images, kept in a slot of
+        # their own so they and A's do not evict each other on every run.
+        images = app.with_dataset_stimulus_images(
+            name, words, fixations, slot="cmp_stimulus_images"
+        )
+        words, fixations = images.words, images.fixations
+    words = empty_words_frame() if words is None else words
+    fixations = empty_fixations_frame() if fixations is None else fixations
+    # Every reading any of B's tables has (`data.trial_pool`'s rule).
+    combos, _, _ = build_combo_options_for(
+        combo_source(fixations, words, raw_gaze, composite_cols=composite), composite
+    )
+    return SecondaryDataset(
+        name=name,
+        words=words,
+        fixations=fixations,
+        combos=combos,
+        setup=snapshot_for(
+            name, words, fixations if has_fixations or raw_gaze is None else raw_gaze
+        ),
+        composite_trial_columns=composite,
+        raw_gaze=raw_gaze,
+        column_names=column_names,
+    )

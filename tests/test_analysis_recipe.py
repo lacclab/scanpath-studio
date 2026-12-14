@@ -23,7 +23,7 @@ from scanpath_studio.analysis_recipe import (
     recipe_file_name,
     result_counts,
 )
-from tests.conftest import APP_SCRIPT, pin_view
+from tests.conftest import APP_SCRIPT, editor_key, pin_view
 
 
 class TestAnalysisChoices:
@@ -167,18 +167,18 @@ streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 def test_corpus_tables_offer_a_recipe_that_records_the_filters(monkeypatch):
     import functools
 
-    from scanpath_studio import tabs
+    from scanpath_studio import corpus_tab
 
     # The recipe is built when its button is clicked, which AppTest cannot do.
     # Record what the button's callable is bound to, then build it from that.
     bound: list = []
 
     def recording_partial(func, *args, **kwargs):
-        if func is tabs._recipe_json:
+        if func is corpus_tab._recipe_json:
             bound.append(args)
         return functools.partial(func, *args, **kwargs)
 
-    monkeypatch.setattr(tabs, "partial", recording_partial)
+    monkeypatch.setattr(corpus_tab, "partial", recording_partial)
 
     at = streamlit_testing.AppTest.from_file(APP_SCRIPT)
     at.run(timeout=90)
@@ -196,7 +196,7 @@ def test_corpus_tables_offer_a_recipe_that_records_the_filters(monkeypatch):
     assert buttons["dl_ptext1_recipe"].proto.label == "Download recipe (JSON)"
     assert bound, "the recipe button was never handed its inputs"
 
-    recipe = json.loads(tabs._recipe_json(*bound[-1]))
+    recipe = json.loads(corpus_tab._recipe_json(*bound[-1]))
     assert recipe["dataset"]["source"] == "Bundled demo"
     assert recipe["trial_filters"] == [{"field": "Participant", "values": ["l7_183"]}]
     assert recipe["pool"] == {
@@ -216,29 +216,31 @@ def test_downloaded_filtered_profile_replays_through_cli_and_api(monkeypatch, tm
     """The app's two download payloads are the independent scientific oracle."""
     import functools
 
-    from scanpath_studio import api, cli, tabs
+    from scanpath_studio import api, cli, corpus_tab
 
     captured = {}
 
     def capture(func, *args, **kwargs):
         callback = functools.partial(func, *args, **kwargs)
-        if func is tabs._recipe_json and args[2].startswith("cohort_profile_"):
+        if func is corpus_tab._recipe_json and args[2].startswith("cohort_profile_"):
             captured["recipe"] = callback
-        elif func is tabs._tidy_csv and {"lo", "hi", "word_id", "enough"} <= set(
+        elif func is corpus_tab._tidy_csv and {"lo", "hi", "word_id", "enough"} <= set(
             args[0]
         ):
             captured["csv"] = callback
         return callback
 
-    monkeypatch.setattr(tabs, "partial", capture)
+    monkeypatch.setattr(corpus_tab, "partial", capture)
     at = streamlit_testing.AppTest.from_file(APP_SCRIPT).run(timeout=90)
     at.session_state["filter_participants"] = ["l7_183"]
     at.run(timeout=90)
     pin_view(at, "Corpus Analysis")
     at.session_state["corpus_subtab"] = "Per text"
     at.run(timeout=90)
-    at.selectbox(key="ptext_view").select("Cohort profile").run(timeout=90)
-    at.selectbox(key="ptext_agg").select("median").run(timeout=90)
+    at.selectbox(key=editor_key(at, "ptext_view")).select("Cohort profile").run(
+        timeout=90
+    )
+    at.selectbox(key=editor_key(at, "ptext_agg")).select("median").run(timeout=90)
     assert not at.exception, at.exception
     expected = captured["csv"]()
     saved = tmp_path / "profile.recipe.json"
@@ -274,6 +276,7 @@ def _cohort_recipe(**overrides):
         ),
         table_file="profile.csv",
         counts={"rows": 1},
+        selection={},
     )
     return dict(recipe, **overrides)
 
@@ -360,17 +363,17 @@ def test_trial_metadata_recipe_keeps_exact_id_columns_after_restore(
     csv = tmp_path / "trial.csv"
     source.to_csv(csv, index=False)
     keys = metadata.trial_keys(words)
-    attached = metadata.build_trial_metadata(source, mapping, keys=keys)
-    saved = metadata.trial_to_payload(attached)
-    restored = metadata.trial_from_payload(saved)
-    monkeypatch.setattr(metadata, "attached_for", lambda grain, prefix: restored)
+    attached = metadata.Grain.TRIAL.build(source, mapping, keys=keys)
+    saved = metadata.to_payload(attached)
+    restored = metadata.from_payload(metadata.Grain.TRIAL, saved)
+    monkeypatch.setattr(metadata, "active", lambda grain, prefix="": restored)
     monkeypatch.setattr(
         controls.st,
         "session_state",
-        {controls.trial_metadata_filter_key("group"): ["keep"]},
+        {controls.metadata_filter_key("group", grain="trial"): ["keep"]},
     )
     rules = {}
-    controls._trial_metadata_narrowing("", lambda: keys, rules)
+    controls._metadata_narrowing("trial", "", rules, lambda: keys)
     assert rules["trial"]["id_column"] == mapping
     recipe = _cohort_recipe(selection={"metadata": rules})
     for table in (csv, restored.frame):
@@ -379,22 +382,13 @@ def test_trial_metadata_recipe_keeps_exact_id_columns_after_restore(
             == expected
         )
 
-    del saved["id_columns"]  # Older attachments recorded only the displayed label.
-    restored = metadata.trial_from_payload(saved)
-    controls._trial_metadata_narrowing("", lambda: keys, rules)
-    assert rules["trial"]["id_column"] == "A + B"
-    for table in (csv, restored.frame):
-        with pytest.raises(ValueError, match="ambiguous.*Reattach"):
-            run_analysis_recipe(recipe, words, trial_metadata=table)
 
-
-def test_old_cohort_recipe_supports_participants_and_refuses_ambiguous_fields():
+def test_a_recipe_without_a_selection_is_refused():
     from scanpath_studio import run_analysis_recipe
 
     recipe = _cohort_recipe(trial_filters=[{"field": "Participant", "values": ["02"]}])
-    assert run_analysis_recipe(recipe, _profile_words()).iloc[0]["value"] == 50
-    recipe["trial_filters"] = [{"field": "Score", "range": [0, 2]}]
-    with pytest.raises(ValueError, match="without its source field"):
+    del recipe["selection"]
+    with pytest.raises(ValueError, match="older version.*Download the cohort"):
         run_analysis_recipe(recipe, _profile_words())
 
 
@@ -524,19 +518,19 @@ def test_recipe_replays_text_ids_supplied_by_raw_gaze(tmp_path, monkeypatch):
     samples = api.load_raw_gaze(gaze, raw_gaze_schema=schema, names="canonical")
     words, fixations = api.load_scanpath_data(source, names="canonical")
     texts = pd.DataFrame({"text_id": ["a", "b"], "genre": ["poem", "story"]})
-    attached = metadata.build_text_metadata(texts, "text_id", keys={"a", "b"})
+    attached = metadata.Grain.TEXT.build(texts, "text_id", keys={"a", "b"})
     monkeypatch.setattr(
         controls.st,
         "session_state",
         {
             metadata.TEXT_SESSION_KEY: attached,
-            controls.text_metadata_filter_key("genre"): ["poem"],
+            controls.metadata_filter_key("genre", grain="text"): ["poem"],
         },
     )
     selection = controls._compute_trial_filters(words, fixations, samples)
-    assert selection["trial_keys"] == {("p1", "story")}
+    assert selection.readings == {("p1", "story")}
     recipe = _cohort_recipe(
-        selection=jsonable(selection["recipe_selection"]),
+        selection=jsonable(selection.recipe),
         inputs={"schemas": {"raw_gaze": schema}},
     )
     with pytest.raises(ValueError, match="Supply --raw-gaze"):
@@ -597,27 +591,29 @@ def test_two_group_recipe_reproduces_signed_difference_and_one_sided_word():
 def _group_difference_app():
     import streamlit as st
 
-    from scanpath_studio import tabs
+    from scanpath_studio import corpus_tab
 
-    token = tabs._RECIPE_CONTEXT.set(
-        {"dataset": {"source": "Lab"}, "section": "Groups"}
+    token = corpus_tab._RECIPE_CONTEXT.set(
+        {"dataset": {"source": "Lab"}, "section": "Groups", "selection": {}}
     )
     try:
-        tabs.render_group_comparison_tab(
-            st.session_state["words"],
-            st.session_state["fix"],
-            viz_settings={},
-            canvas_width=700,
-            canvas_height=400,
-            base_font_size=14,
-            font_family="Arial",
+        corpus_tab.render_group_comparison_tab(
+            corpus_tab.CorpusContext(
+                st.session_state["words"],
+                st.session_state["fix"],
+                {},
+                700,
+                460,
+                14,
+                "Arial",
+            )
         )
     finally:
-        tabs._RECIPE_CONTEXT.reset(token)
+        corpus_tab._RECIPE_CONTEXT.reset(token)
 
 
 def test_paired_contrast_counts_a_reader_who_has_only_fixations(monkeypatch):
-    from scanpath_studio import tabs
+    from scanpath_studio import corpus_tab
 
     words = (
         _profile_words()
@@ -632,7 +628,7 @@ def test_paired_contrast_counts_a_reader_who_has_only_fixations(monkeypatch):
         {"participant_id": ["r1", "r1", "r2", "r2"], "trial_id": ["a", "b", "a", "b"]}
     )
     monkeypatch.setattr(
-        tabs,
+        corpus_tab,
         "_render_group_definition",
         lambda *args, **kwargs: ({"trial_id": ["a"]}, {"trial_id": ["b"]}, "A", "B"),
     )
@@ -651,7 +647,7 @@ def test_downloaded_group_difference_replays_from_source_files(tmp_path, monkeyp
     import functools
     import hashlib
 
-    from scanpath_studio import api, cli, tabs
+    from scanpath_studio import api, cli, corpus_tab
 
     source = _profile_words().assign(
         text=["ink", "ink", "end"],
@@ -670,15 +666,15 @@ def test_downloaded_group_difference_replays_from_source_files(tmp_path, monkeyp
 
     def capture(func, *args, **kwargs):
         fn = functools.partial(func, *args, **kwargs)
-        if func is tabs._recipe_json and args[2].startswith("difference_"):
+        if func is corpus_tab._recipe_json and args[2].startswith("difference_"):
             captures["recipe"] = fn
-        if func is tabs._tidy_csv and "diff" in args[0]:
+        if func is corpus_tab._tidy_csv and "diff" in args[0]:
             captures["csv"] = fn
         return fn
 
-    monkeypatch.setattr(tabs, "partial", capture)
+    monkeypatch.setattr(corpus_tab, "partial", capture)
     monkeypatch.setattr(
-        tabs,
+        corpus_tab,
         "_render_group_definition",
         lambda *a, **k: (
             {"participant_id": ["01"]},
@@ -699,3 +695,60 @@ def test_downloaded_group_difference_replays_from_source_files(tmp_path, monkeyp
     saved.write_text(payload, encoding="utf-8")
     cli.main(["recipe", str(saved), "--words", str(path), "-o", str(out)])
     assert out.read_bytes() == expected
+
+
+def test_cohort_recipe_replays_the_word_version_it_names():
+    from scanpath_studio import run_analysis_recipe
+
+    words = pd.DataFrame(
+        {
+            "participant_id": ["01", "02", "03"],
+            "trial_id": ["t1", "t1", "t2"],
+            "text_id": ["story"] * 3,
+            "word_id": [1, 1, 1],
+            "text": ["yes", "yes", "no"],
+            "total_fixation_duration_ms": [100.0, 50.0, 15.0],
+        }
+    )
+    recipe = _cohort_recipe()
+    assert run_analysis_recipe(recipe, words).iloc[0]["value"] == 75
+    recipe["analysis"] = dict(
+        recipe["analysis"], word_version={"participant_id": "03", "trial_id": "t2"}
+    )
+    replayed = run_analysis_recipe(recipe, words).iloc[0]
+    assert (replayed["value"], replayed["word_text"]) == (15, "no")
+    recipe["analysis"]["word_version"] = {"participant_id": "09", "trial_id": "t9"}
+    with pytest.raises(ValueError, match="No word version"):
+        run_analysis_recipe(recipe, words)
+
+
+def test_a_difference_recipe_takes_the_version_its_two_groups_saw():
+    """A reader outside both groups who saw another word does not make the
+    groups' own words a version they are left out of."""
+    from scanpath_studio import run_analysis_recipe
+
+    words = pd.DataFrame(
+        {
+            "participant_id": ["p1", "p2", "p3", "p4", "p5"],
+            "trial_id": ["t"] * 5,
+            "text_id": ["story"] * 5,
+            "word_id": [1] * 5,
+            "text": ["yes", "yes", "no", "no", "no"],
+            "total_fixation_duration_ms": [100.0, 101.0, 500.0, 500.0, 500.0],
+        }
+    )
+    recipe = _cohort_recipe()
+    recipe["analysis"] = analysis_choices(
+        section="Groups",
+        view="Difference word profile",
+        text=("text_id", "story"),
+        measure=MEASURES["tfd"],
+        aggregation="mean",
+        groups=[
+            group_definition("A", {"participant_id": ["p1"]}),
+            group_definition("B", {"participant_id": ["p2"]}),
+        ],
+        min_readers=1,
+    )
+    row = run_analysis_recipe(recipe, words).iloc[0]
+    assert (row["a"], row["b"], row["word_text"]) == (100, 101, "yes")

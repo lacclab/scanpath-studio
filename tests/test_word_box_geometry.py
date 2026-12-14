@@ -17,6 +17,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from scanpath_studio.data_fields import TableKind
 from scanpath_studio.measures import (
     assign_fixations_to_words,
     fixation_in_text_mask,
@@ -235,12 +236,13 @@ class TestDependentConsumers:
             plots.go.Figure(),
             words,
             fixations,
-            x_field="x",
-            y_field="y",
-            weights=None,
-            heatmap_colorscale="Viridis",
-            heatmap_range=None,
-            show_colorbars=False,
+            plots.FigureSettings(
+                canvas_width=1920,
+                canvas_height=1080,
+                base_font_size=12,
+                heatmap_colorscale="Viridis",
+                show_heatmap_colorbar=False,
+            ),
         )
         outlines = {(s["x0"], s["x1"]) for s in plots.build_word_boxes(words)}
         rects = {(s["x0"], s["x1"]) for s in shapes if "heatmap" in s["name"]}
@@ -258,12 +260,13 @@ class TestDependentConsumers:
             plots.go.Figure(),
             words,
             _fixation(491.0, timestamp_ms=0.0),
-            x_field="x",
-            y_field="y",
-            weights=None,
-            heatmap_colorscale="Viridis",
-            heatmap_range=None,
-            show_colorbars=False,
+            plots.FigureSettings(
+                canvas_width=1920,
+                canvas_height=1080,
+                base_font_size=12,
+                heatmap_colorscale="Viridis",
+                show_heatmap_colorbar=False,
+            ),
         )
         rects = [(s["x0"], s["x1"]) for s in shapes if "heatmap" in s["name"]]
         assert rects == [(491.0, 662.0)]
@@ -313,7 +316,10 @@ class TestTheGlyphsStayWhereTheStimulusHadThem:
 
         words = _tiling_words()
         fig = plots.go.Figure()
-        plots._add_word_label_trace(fig, words, base_font_size=12, font_family="mono")
+        settings = plots.FigureSettings(
+            canvas_width=1920, canvas_height=1080, base_font_size=12, font_family="mono"
+        )
+        fig.add_traces(plots._word_label_traces(fig, words, settings, 12))
         (trace,) = [t for t in fig.data if t.name == "words"]
         assert trace.x[0] == pytest.approx(424.5)
 
@@ -355,14 +361,11 @@ class TestTheGlyphsStayWhereTheStimulusHadThem:
 
 def test_the_bundled_demo_is_recognised_as_a_tiling_layout():
     """The bundled demo is detected as tiling, with a 19 px space."""
-    from scanpath_studio.data import (
-        infer_word_schema,
-        load_sample_data,
-        normalize_words,
-    )
+    from scanpath_studio.data import load_sample_data, normalize
+    from tests.conftest import infer_word_schema
 
     words_raw, _ = load_sample_data()
-    words = normalize_words(words_raw, infer_word_schema(words_raw))
+    words = normalize(TableKind.WORDS, words_raw, infer_word_schema(words_raw)).frame
     assert word_box_space_px(words) == pytest.approx(19.0)
 
 
@@ -408,3 +411,41 @@ class TestTheBundledDemoAgreesWithEyeLink:
         assert fractions.size > 1000
         assert (fractions == 1.0).mean() < 0.01
         assert ((fractions >= 0.0) & (fractions <= 1.0)).mean() > 0.99
+
+
+def test_repeated_row_labels_preserve_reading_geometry():
+    from scanpath_studio.measures import assign_fixation_lines
+    from scanpath_studio.plots import _fixation_hover_head
+
+    words = pd.DataFrame(
+        {
+            "participant_id": ["p", "p", "q"],
+            "trial_id": ["t"] * 3,
+            "word_id": [2, 1, 1],
+            "x": [0, 0, 100],
+            "y": [60, 0, 0],
+            "width": [10] * 3,
+            "height": [10] * 3,
+        },
+        index=[5, 5, 5],
+    )
+    fixations = pd.DataFrame(
+        {
+            "participant_id": ["p", "q", "p"],
+            "trial_id": ["t"] * 3,
+            "word_id": [None] * 3,
+            "x": [4, 4, 5],
+            "y": [3, 3, 65],
+        },
+        index=[2, 2, 2],
+    )
+    inside = fixation_in_text_mask(fixations, words)
+    assert inside.index.equals(fixations.index)
+    assert inside.tolist() == [True, False, True]
+    assert assign_fixation_lines(fixations, words).tolist() == [0, 0, 1]
+    hover = _fixation_hover_head(fixations, ["word_id"], words)
+    assert ["outside the text" in line.lower() for line in hover] == [
+        False,
+        True,
+        False,
+    ]

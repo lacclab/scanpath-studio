@@ -6,7 +6,7 @@ description: "Compare how participants read the words of one text using the read
 
 1. [Select the trials](index.md#before-you-start), then open
    :material/bar_chart: **Corpus Analysis** and choose a **Reading measure**.
-   In the bundled demo, try **Total fixation duration — TFD**.
+   In the sample data, try **Total fixation duration — TFD**.
 2. In **Texts**, select a dot or use **Find a text**, then choose **Open
    word profile**. The **Cohort profile** shows a point for each word with
    enough observations. Hover over a point to read the word and its value.
@@ -19,6 +19,12 @@ description: "Compare how participants read the words of one text using the read
    the words in their original positions. **Measure vs feature** compares the
    reading measure with a feature in the Words table, such as surprisal.
 5. [Download the table and recipe](index.md#keep-the-result).
+
+When participants saw different words under the same word IDs, for example
+answers shown in a different order for each participant, a **Word version**
+menu appears. The views combine only participants who saw the same words.
+They start with the version that most readings saw. Choose another version
+to view the other participants.
 
 If your data has no mapped **Text ID**, open **Texts** to inspect a
 single reading by its trial ID. To compare several readings, map the Words

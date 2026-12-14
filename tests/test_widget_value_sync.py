@@ -11,15 +11,8 @@ off at load, or its whole panel lives on a view the user isn't on:
    ``st.segmented_control``, black on a colour picker — while the figure keeps
    drawing the value the state actually holds.
 
-Streamlit handles both itself: ``persist_state="session"`` preserves the value
-while the widget is unmounted *and* marks it changed on remount so the frontend
-adopts it. ``controls._pin`` is a plain default-if-absent; nothing re-asserts
-every stored value on every run.
-
-So these tests pin the outcome (a value survives a run without its widget) and
-the contract that produces it (every wire-format widget declares
-``persist_state``), plus the invariant that keeps it safe (no such widget passes
-its own default) — none of which is visible in the rendered output.
+Each editor mounts with the value held in its plain session key. The saved
+key stays available when the editor closes.
 """
 
 from __future__ import annotations
@@ -27,7 +20,7 @@ from __future__ import annotations
 import pytest
 
 from scanpath_studio import controls
-from tests.conftest import APP_SCRIPT
+from tests.conftest import APP_SCRIPT, editor_key, saved_keys
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest
@@ -42,13 +35,6 @@ _FIX = {
     "order_in_trial": [1, 2],
 }
 
-#: Persisted keys whose widget genuinely cannot take ``persist_state``.
-_NO_PERSIST_STATE = {
-    # st.file_uploader takes no persist_state; the decoded image is stashed
-    # separately by controls._uploaded_image_data_uri anyway.
-    "global_stimulus_image_upload",
-}
-
 
 def _late_mount_app():
     """Render the saccade-style picker on every run *except* the second.
@@ -60,6 +46,7 @@ def _late_mount_app():
     import streamlit as st
 
     from scanpath_studio.controls import _seed_viz_state
+    from scanpath_studio.widget_model import edit_model
 
     run = st.session_state.get("_run", 0) + 1
     st.session_state["_run"] = run
@@ -67,14 +54,14 @@ def _late_mount_app():
         # A stored non-default value, as a deep link or restored config leaves it.
         st.session_state.setdefault("global_saccade_style", "Dotted")
 
-    _seed_viz_state(pd.DataFrame(st.session_state["_fix"]), 14, None)
+    _seed_viz_state(pd.DataFrame(st.session_state["_fix"]), None)
 
     if run != 2:
-        st.segmented_control(
+        edit_model(
+            st.segmented_control,
             "Line style",
             options=["Solid", "Dashed", "Dotted"],
             key="global_saccade_style",
-            persist_state="session",
         )
     st.session_state["_style"] = st.session_state.get("global_saccade_style", "<GONE>")
 
@@ -92,41 +79,25 @@ def test_a_value_survives_a_run_whose_widget_did_not_render():
         at.run(timeout=30)
         assert not at.exception, at.exception
         assert at.session_state["_run"] == expected_run
-        assert at.session_state["_style"] == "Dotted", (
-            f"run {expected_run}: the stored value did not survive a run without "
-            "its widget — check persist_state='session' on the widget"
-        )
+        assert at.session_state["_style"] == "Dotted"
+        if expected_run != 2:
+            assert at.segmented_control[0].value == "Dotted"
 
 
-#: Calls that take a ``key=`` but hold no value of their own, each with why.
-#: Every other call with a saved key is a widget or a wrapper that forwards
-#: ``persist_state`` to one (``_numeric_slider``, ``_check_row``, ``panel_field``…).
+#: Helpers that draw model editors, and containers without a value.
 _NOT_VALUE_HOLDERS = {
+    "container": "A stable DOM anchor for a transient editor.",
+    "edit_corpus_option": "Its widget edits a plain dataset setting.",
+    "edit_model": "The native control edits a plain setting through its own widget key.",
+    "_numeric_slider": "The slider and number box edit a plain model value.",
+    "_range_slider": "The slider and both endpoint boxes edit one model range.",
+    "_box_opacity": "Draws a numeric model slider.",
     "card": "loading.card's key names the card's container, not a value.",
-    "_render_fix_range_slider": (
-        "draws its own slider and Apply-to-all checkbox, each with "
-        'persist_state="session", from the key it is given.'
-    ),
 }
 
 
-def _saved_keys() -> frozenset[str]:
-    """Every key a user gets back: a share link, a settings file, the recovery
-    cache, a link's seeded selection, or a pinned viz default."""
-    from scanpath_studio import persistence, session_keys
-
-    return (
-        session_keys.LINK_STATE_KEYS
-        | session_keys.SETTINGS_FILE_STATE_KEYS
-        | persistence._SESSION_KEYS
-        | session_keys.URL_SEEDED_STATE_KEYS
-        | set(controls._VIZ_WIDGET_DEFAULTS)
-        | {"global_marker_size_range"}
-    ) - _NO_PERSIST_STATE
-
-
 def _saved_widgets():
-    """``(where, keys, kwargs)`` for each call, in every module, whose ``key=``
+    """``(where, keys)`` for each call, in every module, whose ``key=``
     can name a saved key: a Streamlit widget or a helper that draws one.
 
     A literal or a module constant (``key=SINGLE_SHOW_CHIPS``, ``key=sk.X``)
@@ -142,7 +113,7 @@ def _saved_widgets():
 
     import scanpath_studio
 
-    saved = _saved_keys()
+    saved = saved_keys()
     package = Path(scanpath_studio.__file__).parent
     for info in pkgutil.iter_modules([str(package)]):
         tree = ast.parse((package / f"{info.name}.py").read_text(encoding="utf-8"))
@@ -157,8 +128,21 @@ def _saved_widgets():
                 else getattr(func, "id", None)
             )
             kwargs = {kw.arg: kw.value for kw in node.keywords if kw.arg}
+            # Model editors receive a setting name and allocate their own
+            # temporary widget keys.
             key = kwargs.get("key")
-            if key is None or name in _NOT_VALUE_HOLDERS:
+            if (
+                key is None
+                or name in _NOT_VALUE_HOLDERS
+                or "editor" in kwargs
+                or ast.unparse(func) == "editor.draw"
+                or (
+                    isinstance(func, ast.Attribute)
+                    and func.attr == "draw"
+                    and isinstance(func.value, ast.Call)
+                    and ast.unparse(func.value.func) == "ModelMenu"
+                )
+            ):
                 continue
             if isinstance(key, ast.Constant):
                 keys = {key.value} & saved
@@ -182,58 +166,13 @@ def _saved_widgets():
             else:
                 keys = set()
             if keys:
-                yield f"{info.name}:{node.lineno} {name}", keys, kwargs
+                yield f"{info.name}:{node.lineno} {name}", keys
 
 
-def test_every_saved_widget_declares_persist_state():
-    """The contract that keeps a conditionally rendered widget's value.
-
-    A widget on a key a link, a settings file or the cache restores can render
-    conditionally, and one without ``persist_state="session"`` silently loses
-    the user's value the first time its panel doesn't render. That is
-    invisible until someone reports a setting resetting itself, so it is
-    pinned here, for every module and however the key is written."""
-    offenders = sorted(
-        f"{where} {sorted(keys)}"
-        for where, keys, kwargs in _saved_widgets()
-        if getattr(kwargs.get("persist_state"), "value", None) != "session"
-    )
+def test_saved_keys_are_independent_of_native_widget_lifetimes():
+    offenders = sorted(f"{where} {sorted(keys)}" for where, keys in _saved_widgets())
     assert not offenders, (
-        "these widgets sit on a saved key but do not declare "
-        'persist_state="session", so their value is lost the first time their '
-        f"panel does not render: {offenders}"
-    )
-
-
-def test_no_saved_widget_passes_a_default():
-    """A saved key is written into session state *before* its widget exists
-    (by a link, a settings file or the cache), so the widget must take its
-    value from state alone and seed a missing default with ``setdefault``
-    (``controls._pin``). A ``value=`` / ``index=`` / ``default=`` beside it
-    fights the restored value and makes Streamlit log "default value but also
-    had its value set via the Session State API" on every run. A literal
-    ``None`` is not a default: it lets the widget be empty, and Streamlit does
-    not warn about it."""
-    import ast
-
-    def defaults(kwargs) -> list[str]:
-        return sorted(
-            name
-            for name in ("value", "index", "default")
-            if name in kwargs
-            and not (
-                isinstance(kwargs[name], ast.Constant) and kwargs[name].value is None
-            )
-        )
-
-    offenders = sorted(
-        f"{where} {sorted(keys)}: {defaults(kwargs)}"
-        for where, keys, kwargs in _saved_widgets()
-        if defaults(kwargs)
-    )
-    assert not offenders, (
-        "a widget on a saved key passes an explicit default; seed it with "
-        f"st.session_state.setdefault instead so a restored value wins: {offenders}"
+        f"Native widgets bound directly to saved settings: {offenders}"
     )
 
 
@@ -267,9 +206,8 @@ def test_canvas_settings_survive_a_corpus_analysis_round_trip():
     keys — and since `app.seed_canvas_state` seeds them with ``setdefault``, the
     *next* Corpus run would write the factory default over the user's settings
     and keep it (canvas 1234 → 700, font 33 → 16, text colour → #343a40),
-    including six keys that are share-link / saved-config wire format. Each of
-    those widgets takes ``persist_state="session"``, which is what keeps the
-    keys alive across a view that never renders them.
+    including the figure settings in links and saved files. The typography
+    model keeps the values when the text controls are unmounted.
 
     Two Corpus runs matter: the first is the one that prunes, the second is the
     one that would re-seed a default over the gap.
@@ -301,11 +239,7 @@ def test_canvas_settings_survive_a_corpus_analysis_round_trip():
     assert not at.exception
 
     survived = {key: at.session_state[key] for key in edits}
-    assert survived == edits, (
-        "a canvas / typography setting was reset by a trip through Corpus "
-        "Analysis — their widgets must take persist_state='session', because "
-        f"only the Scanpath rail renders them: {survived}"
-    )
+    assert survived == edits
 
 
 def test_the_selected_trial_survives_a_trip_to_another_view():
@@ -317,7 +251,7 @@ def test_the_selected_trial_survives_a_trip_to_another_view():
 
     at = AppTest.from_file(APP_SCRIPT, default_timeout=120)
     at.run()
-    picker = next(s for s in at.selectbox if s.key == "single_trial_id")
+    picker = next(s for s in at.selectbox if s.key == editor_key(at, "single_trial_id"))
     # The options are the ids as shown.
     from tests.conftest import picked_trial_id, picker_trial_id
 
@@ -356,7 +290,7 @@ def test_a_rerun_with_animate_on_does_not_rebuild_the_replay(monkeypatch):
     at.run()
     at.session_state["single_playback_speed"] = 2.0
     at.run()
-    at.session_state["global_anim_autoplay"] = False
+    at.session_state["global_autoplay"] = False
     at.run()
     assert not at.exception, at.exception
     assert len(calls) == 1, f"the replay was built {len(calls)} times"
@@ -372,7 +306,6 @@ def test_seeded_highlight_column_follows_the_dataset(monkeypatch):
     import pandas as pd
     import streamlit
 
-    from scanpath_studio import controls
     from scanpath_studio.constants import DEMO_CHOICE
 
     fixations = pd.DataFrame({"x": [1.0], "y": [2.0], "duration_ms": [200.0]})
@@ -384,22 +317,22 @@ def test_seeded_highlight_column_follows_the_dataset(monkeypatch):
     monkeypatch.setattr(streamlit, "session_state", {})
     ss = streamlit.session_state
     ss["data_source_choice"] = DEMO_CHOICE
-    controls._seed_viz_state(fixations, 16, demo)
+    controls._seed_viz_state(fixations, demo)
     assert ss["global_highlight_column"] == "is_in_aspan"
     ss["data_source_choice"] = "Dataset 1"
-    controls._seed_viz_state(fixations, 16, onestop)
+    controls._seed_viz_state(fixations, onestop)
     assert ss.get("global_highlight_column") is None
-    controls._seed_viz_state(fixations, 16, demo)  # its own is_in_aspan
+    controls._seed_viz_state(fixations, demo)  # its own is_in_aspan
     assert ss.get("global_highlight_column") is None
     ss["data_source_choice"] = DEMO_CHOICE
-    controls._seed_viz_state(fixations, 16, demo)
+    controls._seed_viz_state(fixations, demo)
     assert ss["global_highlight_column"] == "is_in_aspan"
 
     ss["global_highlight_column"] = "IA_REGRESSION_IN"
     ss["data_source_choice"] = "Dataset 1"
-    controls._seed_viz_state(fixations, 16, onestop)
+    controls._seed_viz_state(fixations, onestop)
     ss["data_source_choice"] = DEMO_CHOICE
-    controls._seed_viz_state(fixations, 16, demo)
+    controls._seed_viz_state(fixations, demo)
     assert ss["global_highlight_column"] == "IA_REGRESSION_IN"
 
 

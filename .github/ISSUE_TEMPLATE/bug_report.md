@@ -14,7 +14,7 @@ Maintainers: add it to the "Scanpath Studio" project board and set its Status
 ## Request
 
 What you did, what you expected, and what happened instead. If it involves a
-dataset, say which one (a bundled demo, a public corpus, or your own upload) and
+dataset, say which one (the sample data, a public corpus, or your own upload) and
 which surface — 🗂️ Data, the Scanpath view, Corpus Analysis, the CLI, the API.
 
 ## Background

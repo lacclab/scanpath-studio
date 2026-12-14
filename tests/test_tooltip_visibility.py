@@ -7,10 +7,11 @@ tooltips floating over the page, and hovering any other tooltip button would
 bring all of them back. Two layers prevent it, both keyed on the browser's own `:hover` /
 `:focus-visible` rather than on React's open state:
 
-* `app._TOOLTIP_OWNER_SCRIPT` marks a panel *owned* while its own trigger (the
-  element whose `aria-describedby` names the panel) is hovered or keyboard-
-  focused, and once it is running `styles.get_app_css` hides every panel that
-  is not — including one that has just appeared, before it is ever painted;
+* the page script `tooltip_owner.js` marks a panel *owned* while its own
+  trigger (the element whose `aria-describedby` names the panel) is hovered or
+  keyboard-focused, and once it is running `styles.get_app_css` hides every
+  panel that is not — including one that has just appeared, before it is ever
+  painted;
 * the same CSS rule hides every panel while *no* trigger is hovered or
   keyboard-focused — the floor if the script cannot run.
 
@@ -30,7 +31,7 @@ from pathlib import Path
 
 import streamlit
 
-from scanpath_studio import app
+from scanpath_studio import app, page_scripts
 from scanpath_studio.styles import get_app_css
 
 TRIGGERS = ("stTooltipHoverTarget", "stTooltipErrorHoverTarget")
@@ -71,7 +72,9 @@ def test_the_hide_is_immediate() -> None:
 
 
 def test_owner_script_judges_each_panel_by_its_own_trigger() -> None:
-    script = app._TOOLTIP_OWNER_SCRIPT
+    owner = page_scripts.load("tooltip_owner")
+    assert owner in page_scripts.always_on()
+    script = owner.body
     assert OWNED_MARK in script and INSTALLED_MARK in script
     assert '[aria-describedby~="' in script  # the panel's own trigger, by id
     assert '[role="tooltip"]' in script

@@ -43,7 +43,7 @@ def test_comparison_contains_every_fixation_for_both_readers():
 
 
 def test_replay_thumbnail_has_frames_and_uses_the_real_player():
-    figure = gallery._build("replay", preview=True)["fig"]
+    figure = gallery._build("replay")["fig"]
     assert len(figure.frames) > 1
     markup = gallery.gallery_cards()
     payloads = re.findall(r'data-figure="([^"]+)"', markup)

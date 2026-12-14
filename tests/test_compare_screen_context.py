@@ -52,8 +52,8 @@ def _comparison_app(width_a: int, width_b: int, layout: str) -> None:
             list(fig.layout["xaxis2"].range) if "xaxis2" in fig.layout else None,
         ]
 
-    original = tabs._render_true_scale_chart
-    tabs._render_true_scale_chart = capture
+    original = tabs.render_true_scale_chart
+    tabs.render_true_scale_chart = capture
     try:
         tabs._render_comparison_figure(
             combos,
@@ -75,7 +75,7 @@ def _comparison_app(width_a: int, width_b: int, layout: str) -> None:
             compare_meta=meta,
         )
     finally:
-        tabs._render_true_scale_chart = original
+        tabs.render_true_scale_chart = original
 
 
 def _run(width_a: int, width_b: int, layout: str = "side_by_side") -> AppTest:
@@ -136,7 +136,7 @@ def _image_app(folder: str, scenario: str) -> None:
 
     from scanpath_studio import api, tabs
     from scanpath_studio.plots import FigureSettings, _background_image_spec
-    from scanpath_studio.utils import separate_self_compare
+    from scanpath_studio.readings import separate_self_compare
 
     def png(name, color):
         path = f"{folder}/{name}.png"
@@ -203,8 +203,8 @@ def _image_app(folder: str, scenario: str) -> None:
     def capture(fig, **kwargs):
         st.session_state["drawn"] = fig
 
-    original = tabs._render_true_scale_chart
-    tabs._render_true_scale_chart = capture
+    original = tabs.render_true_scale_chart
+    tabs.render_true_scale_chart = capture
     try:
         fig = tabs._render_comparison_figure(
             combos,
@@ -229,7 +229,7 @@ def _image_app(folder: str, scenario: str) -> None:
             figure_participant_b=figure_b,
         )
     finally:
-        tabs._render_true_scale_chart = original
+        tabs.render_true_scale_chart = original
     sources = {"red": source(red), "blue": source(blue)}
     st.session_state["same_figure"] = fig is st.session_state["drawn"]
     st.session_state["panels"] = {

@@ -50,7 +50,7 @@ class TestDefaultTrialColumns:
         ]
 
     def test_uses_canonical_participant_candidates(self):
-        # A non-standard participant name (reader_id) is in PARTICIPANT_CANDIDATES,
+        # A non-standard participant name (reader_id) is a Participant ID candidate,
         # so it still composes the default trial id (not paragraph-only).
         proposed = {"trial": "unique_paragraph_id"}
         present = ["reader_id", "unique_paragraph_id"]
@@ -111,6 +111,12 @@ class TestSafeDatasetName:
             wizard._safe_dataset_name(app.DEMO_CHOICE)
             == f"{app.DEMO_CHOICE} (uploaded)"
         )
+
+    @pytest.mark.parametrize("name", ["sample data", "SAMPLE DATA", "bundled demo"])
+    def test_reserved_label_in_another_case_is_suffixed(self, name):
+        """Ignoring case, as `persistence.store_dataset` does: a file names a
+        built-in source in any case, so an upload under one would be read as it."""
+        assert wizard._safe_dataset_name(name) == f"{name} (uploaded)"
 
     def test_plain_name_passes_through_trimmed(self):
         assert wizard._safe_dataset_name("  My data  ") == "My data"
@@ -406,6 +412,18 @@ def _restore_then_words_app():
 
 
 class TestASetupAppliedBeforeTheWords:
+    def test_measured_resolution_replaces_a_hidden_manual_entry(self):
+        at = AppTest.from_function(_restore_then_words_app)
+        at.session_state["wizard_setup_screen_w"] = 1777
+        at.session_state["wizard_setup_screen_h"] = 1440
+        at.session_state["_has_words"] = True
+        at.run()
+        assert not at.exception
+        assert (
+            at.session_state["global_canvas_width"],
+            at.session_state["global_canvas_height"],
+        ) == (1920, 1080)
+
     def test_fit_to_the_boxes_comes_back_when_they_arrive(self):
         from scanpath_studio.wizard import _SETUP_MODE_KEYS, _TEXT_BOXES, _TEXT_DEFAULT
 
@@ -446,7 +464,8 @@ def test_mapping_blocker_links_follow_the_fields_and_duration_units():
     links, targets = wizard._mapping_blocker_links(
         [("Fixations", "col_map_fix", errors)]
     )
-    assert targets["sps-map-col_map_fix-duration"] == ["col_map_fix_duration"]
+    # Duration is optional: a predicted scanpath has none.
+    assert "sps-map-col_map_fix-duration" not in targets
     assert targets["sps-map-col_map_fix-y"] == ["col_map_fix_y", "col_map_fix_word_id"]
     assert targets["sps-map-col_map_fix-word-id"] == ["col_map_fix_word_id"]
     assert all(f"#{anchor}" in links[0] for anchor in targets)

@@ -28,7 +28,7 @@ from scanpath_studio.animation_export import (
     mime_for,
 )
 from scanpath_studio.file_citation import stamp
-from scanpath_studio.plots import animation_playback_ms, make_scanpath_animation
+from scanpath_studio.plots import animation_timeline_summary, make_scanpath_animation
 
 _MP4_DT_MS = 1000.0 / 60.0  # the module's fixed MP4 timebase
 
@@ -117,6 +117,15 @@ class TestStaticBase:
         assert int(base.layout.height) < int(anim_fig.layout.height)
         # The replay's clock is for the live player, not every raster.
         assert base.layout.meta is None
+
+    def test_export_skips_copying_the_raw_sample_history(self):
+        class Samples(list[int]):
+            def __deepcopy__(self, memo):
+                raise AssertionError("Copying the replay's sample history")
+
+        fig = go.Figure(layout={"meta": {"sample_times": []}})
+        fig.layout.meta["sample_times"] = Samples([0, 1, 2])
+        assert ae._static_base(fig).layout.meta is None
 
     def test_does_not_mutate_original(self, anim_fig):
         n_frames = len(anim_fig.frames)
@@ -483,7 +492,8 @@ class TestRealTimeClip:
     ):
         captured = self._capture(monkeypatch, fmt)
         export_animation(anim_fig, fmt=fmt)
-        _span, playback_ms = animation_playback_ms([normalized_fixations_df], 1.0)
+        summary = animation_timeline_summary([normalized_fixations_df], 1.0)
+        playback_ms = summary["playback_ms"]
         assert captured["n"] == len(anim_fig.frames)
         assert captured["n"] * captured["dur"] == pytest.approx(playback_ms)
 
@@ -531,10 +541,15 @@ class TestRealTimeClip:
         assert captured["indices"][0] == 0
         assert captured["indices"][-1] == len(anim_fig.frames) - 1
 
-    def test_every_demo_reading_ends_with_its_last_fixation(self, monkeypatch):
+    def test_every_screen_of_a_demo_text_ends_with_its_last_fixation(self, monkeypatch):
         from scanpath_studio import api
+        from tests.conftest import demo_text_slice
 
-        words, fixations = api.load_sample_data(names="canonical")
+        # Both readers' readings of one text: recorded clocks, five screens
+        # each, from 3 fixations to 117. The rule for the last image is
+        # checked above on a synthetic replay at several frame caps; this
+        # checks it on real replays, as the API builds them per screen.
+        words, fixations = demo_text_slice(*api.load_sample_data(names="canonical"))
         captured = self._capture(monkeypatch, "mp4")
         # Each screen of a multi-screen reading is its own replay, timed from
         # that screen's first fixation.
@@ -594,7 +609,8 @@ class TestEndToEnd:
             playback_speed=speed,
         )
         n = len(fig.frames)
-        _span, playback_ms = animation_playback_ms([normalized_fixations_df], speed)
+        summary = animation_timeline_summary([normalized_fixations_df], speed)
+        playback_ms = summary["playback_ms"]
         frame_ms = playback_ms / n
         try:
             data = export_animation(
@@ -627,3 +643,53 @@ def test_a_browser_that_closes_at_once_fails_the_render_instead_of_hanging():
                 ae.warm_calc_fig(fig, {"format": "png"})
         finally:
             kaleido.stop_sync_server(silence_warnings=True)
+
+
+def test_dense_history_draws_only_requested_movie_frames(monkeypatch):
+    """The rasterizer draws every reached sample at each selected time."""
+    import kaleido
+    import pandas as pd
+
+    from scanpath_studio import api, replay_frames
+
+    count = 20001
+    gaze = pd.DataFrame(
+        dict(
+            participant_id="reader",
+            trial_id="one",
+            x=12,
+            y=10,
+            timestamp_ms=range(count),
+        )
+    )
+    fig = api.animate_scanpath(raw_gaze=gaze, gaze_history="all", anim_grid_step_ms=100)
+    assert fig.layout.meta[replay_frames.COMPACT] and len(fig.frames) == 1
+    n_frames = len(fig.layout.meta["scanpath_frame_times_ms"])
+    calls = []
+    rasterized = []
+    at_time = replay_frames.at_time
+
+    def draw(terminal, readings, ms, name):
+        calls.append(ms)
+        return at_time(terminal, readings, ms, name)
+
+    def raster(frame, options):
+        rasterized.append(len(frame.data[0].x))
+        return _png("white")
+
+    monkeypatch.setattr(replay_frames, "at_time", draw)
+    monkeypatch.setattr(ae, "chromium_browser_path", lambda: "unused-browser")
+    monkeypatch.setattr(kaleido, "start_sync_server", lambda **kw: None)
+    monkeypatch.setattr(kaleido, "stop_sync_server", lambda **kw: None)
+    monkeypatch.setattr(ae, "warm_calc_fig", raster)
+    ae.render_png_frames(fig, frame_indices=[0, n_frames - 1])
+    assert calls == [0, count - 1]
+    assert rasterized == [1, count]
+
+
+def test_native_movie_frames_accept_arbitrary_plotly_metadata():
+    fig = go.Figure(layout={"meta": ["experiment"]}, frames=[go.Frame(name="0")])
+    assert ae._frame_count(fig) == 1
+    assert [(i, list(updates)) for i, updates in ae._frame_updates(fig, [0])] == [
+        (0, [])
+    ]

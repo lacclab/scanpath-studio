@@ -15,6 +15,7 @@ from scanpath_studio import column_names as cn
 from scanpath_studio.column_names import ColumnNames, SourceName
 from scanpath_studio.export import (
     ExportOptions,
+    ExportRequest,
     bulk_export,
     pattern_fields,
     render_pattern,
@@ -84,24 +85,26 @@ def frames():
 def _export(frames, **kwargs):
     combos, words, fixations = frames
     zip_bytes, _ = bulk_export(
-        combos,
-        words,
-        fixations,
-        canvas_width=800,
-        canvas_height=400,
-        base_font_size=14,
-        font_family="monospace",
-        x_field="x",
-        y_field="y",
-        settings={},
-        options=ExportOptions(
+        ExportRequest(
+            combos,
+            words,
+            fixations,
+            canvas_width=800,
+            canvas_height=400,
+            base_font_size=14,
+            font_family="monospace",
+            x_field="x",
+            y_field="y",
+            settings={},
+            **kwargs,
+        ),
+        ExportOptions(
             include_png=False,
             include_svg=False,
             include_fixations=True,
             include_measures=True,
             table_format="csv",
         ),
-        **kwargs,
     )
     return zipfile.ZipFile(io.BytesIO(zip_bytes))
 
@@ -254,9 +257,21 @@ def test_an_alias_whose_values_differ_is_kept():
 
 
 def test_a_kept_unique_text_id_is_the_users_own_column():
-    raw = pd.DataFrame(columns=["T", "PARAGRAPH", "unique_text_id", "D", "X", "Y"])
+    from scanpath_studio import data
+    from scanpath_studio.data_fields import TableKind
+
+    raw = pd.DataFrame(
+        {
+            "T": ["t1"],
+            "PARAGRAPH": ["P1"],
+            "unique_text_id": ["U-A"],
+            "D": [100.0],
+            "X": [1.0],
+            "Y": [2.0],
+        }
+    )
     schema = {"trial": "T", "text_id": "PARAGRAPH", "duration": "D", "x": "X", "y": "Y"}
-    names = cn.from_schema("fixations", schema, raw.columns)
+    names = data.normalize(TableKind.FIXATIONS, raw, schema).names
     assert names.source("unique_text_id") is None
     assert names.source("text_id") == SourceName(("PARAGRAPH",))
 
@@ -315,10 +330,10 @@ class TestRewrites:
         }
 
     def test_the_demo_preserves_the_recorded_word_id_header(self):
-        from scanpath_studio.compare_source import _builtin_column_names
-        from scanpath_studio.constants import DEMO_CHOICE
+        from scanpath_studio.data_source import Demo, _comparison_frames
 
-        payload = _builtin_column_names(DEMO_CHOICE)["fixations"]
+        *_frames, payloads = _comparison_frames(Demo())
+        payload = payloads["fixations"]
         names = ColumnNames.from_payload(payload)
         assert names.kind_of("word_id") == cn.MAPPED
         assert names.label("word_id") == "CURRENT_FIX_INTEREST_AREA_ID"
@@ -336,24 +351,26 @@ def test_csv_dictionary_uses_the_written_types_units_and_missing_convention(tmp_
         }
     )
     payload, _ = bulk_export(
-        fixations[["participant_id", "trial_id"]],
-        pd.DataFrame(),
-        fixations,
-        options=ExportOptions(
+        ExportRequest(
+            fixations[["participant_id", "trial_id"]],
+            pd.DataFrame(),
+            fixations,
+            settings={},
+            canvas_width=100,
+            canvas_height=100,
+            x_field="x",
+            y_field="y",
+            base_font_size=12,
+            font_family="Arial",
+            column_names=MAPS,
+        ),
+        ExportOptions(
             include_png=False,
             include_svg=False,
             include_plot_config=False,
             include_fixations=True,
             combine_trials=True,
         ),
-        settings={},
-        canvas_width=100,
-        canvas_height=100,
-        x_field="x",
-        y_field="y",
-        base_font_size=12,
-        font_family="Arial",
-        column_names=MAPS,
     )
     with zipfile.ZipFile(io.BytesIO(payload)) as archive:
         archive.extractall(tmp_path)

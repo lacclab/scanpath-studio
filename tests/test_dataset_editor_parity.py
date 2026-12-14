@@ -15,6 +15,7 @@ import inspect
 
 import pytest
 
+from scanpath_studio import dataset_editor
 from tests.conftest import (
     APP_SCRIPT,
     find_keyed,
@@ -22,6 +23,7 @@ from tests.conftest import (
     keys_in_screen_order,
     open_dataset_editor,
     page_nodes,
+    rendered_keys,
 )
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
@@ -77,10 +79,10 @@ class TestThePartHeadline:
         hover-only, not a caption line under every part."""
         import streamlit as st
 
-        from scanpath_studio.wizard_shell import EDITOR_STEPS_BY_ID, part
+        from scanpath_studio.wizard_shell import EDITOR_STEPS, part
 
         st.session_state.clear()
-        step = EDITOR_STEPS_BY_ID["edit_identity"]
+        step = next(s for s in EDITOR_STEPS if s.id == "edit_identity")
         rendered: list[str] = []
 
         class _Host:
@@ -175,7 +177,10 @@ class TestThePageItDraws:
     def test_the_recording_setup_body_still_renders(self):
         """The demo editor offers the recording setup controls under its heading."""
         at = self._data_page()
-        assert any(w.key.endswith("_setup_screen_mode") for w in at.segmented_control)
+        assert any(
+            key.endswith("_setup_screen_mode")
+            for key in rendered_keys(at, at.segmented_control)
+        )
 
 
 class TestTheSlotOrder:
@@ -213,7 +218,7 @@ class TestTheRehostedRenderer:
     def test_the_setup_host_is_optional(self):
         """Every other call site wants it inline, heading and all — only the
         editor passes a host."""
-        from scanpath_studio.tabs import (
+        from scanpath_studio.dataset_editor import (
             _render_column_mapping_section,
             _render_remap_editor,
             _render_setup_provenance_note,
@@ -254,8 +259,10 @@ def _provenance_note_app():
     """The recording-setup note for a known setup, inline or in a host."""
     import streamlit as st
 
+    from scanpath_studio.dataset_editor import (
+        _render_setup_provenance_note,
+    )
     from scanpath_studio.experimental_setup import SetupSnapshot
-    from scanpath_studio.tabs import _render_setup_provenance_note
 
     st.session_state["_wizard_setup_snapshot"] = SetupSnapshot().to_dict()
     if st.session_state.get("hosted"):
@@ -268,7 +275,9 @@ def _no_mapping_app():
     """The editor's mapping section for a source with no mapping to show."""
     import streamlit as st
 
-    from scanpath_studio.tabs import _render_column_mapping_section
+    from scanpath_studio.dataset_editor import (
+        _render_column_mapping_section,
+    )
 
     _render_column_mapping_section(setup_host=st.container(key="setup_part"))
 
@@ -282,9 +291,6 @@ class TestNoNumberedPartIsLeftEmpty:
     def test_a_source_with_no_recorded_setup_says_so(self, monkeypatch):
         """`active_setup_snapshot()` is None for a source that claims no screen
         (the synthetic trial)."""
-        from scanpath_studio import tabs
-
-        monkeypatch.setattr(tabs, "active_setup_snapshot", lambda: None, raising=False)
         monkeypatch.setattr(
             "scanpath_studio.app.active_setup_snapshot", lambda *a, **k: None
         )
@@ -294,7 +300,7 @@ class TestNoNumberedPartIsLeftEmpty:
             def caption(self, body, **kwargs):
                 captions.append(str(body))
 
-        tabs._render_setup_provenance_note(host=_Host())
+        dataset_editor._render_setup_provenance_note(host=_Host())
         assert captions, "the part was left empty"
         assert "doesn't state the screen" in captions[0]
 
@@ -314,7 +320,7 @@ class TestNoNumberedPartIsLeftEmpty:
             tabs.st, "markdown", lambda body, **kw: written.append(str(body))
         )
 
-        tabs._render_setup_provenance_note()
+        dataset_editor._render_setup_provenance_note()
         assert written == []
 
     def test_no_mapping_available_does_not_skip_the_setup_part(self):

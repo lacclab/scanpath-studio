@@ -16,6 +16,7 @@ from scanpath_studio.session_keys import (
     SINGLE_COMPARE_TOGGLE,
 )
 from scanpath_studio.tabs import _different_texts_note
+from tests.conftest import editor_key
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 
@@ -82,12 +83,12 @@ class TestAnimateKeepsTheCompareSettingsOnScreen:
 
     def test_the_layout_control_renders_and_is_greyed_under_animate(self):
         at = _compare_app(animate=True, layout="Side by side")
-        view = next(w for w in at.segmented_control if w.key == SINGLE_COMPARE_LAYOUT)
+        view = at.segmented_control(key=editor_key(at, SINGLE_COMPARE_LAYOUT))
         assert view.disabled, "View must render, greyed, while Animate is on"
 
     def test_the_layout_control_is_live_without_animate(self):
         at = _compare_app(animate=False)
-        view = next(w for w in at.segmented_control if w.key == SINGLE_COMPARE_LAYOUT)
+        view = at.segmented_control(key=editor_key(at, SINGLE_COMPARE_LAYOUT))
         assert not view.disabled
 
     def test_stimulus_from_stays_usable_under_animate(self):
@@ -95,7 +96,7 @@ class TestAnimateKeepsTheCompareSettingsOnScreen:
         a cross-dataset co-replay running B's trace over A's text — so it stays
         live; hiding it would be a bug, not a gate."""
         at = _compare_app(animate=True, layout="Side by side")
-        pick = next(w for w in at.segmented_control if w.key == SINGLE_COMPARE_STIMULUS)
+        pick = at.segmented_control(key=editor_key(at, SINGLE_COMPARE_STIMULUS))
         assert not pick.disabled
 
     def test_the_stored_layout_survives_a_trip_through_animate(self):

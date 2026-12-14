@@ -3,7 +3,7 @@
 `url_state._SHAREABLE_SOURCES` gives a `?source=` token to the sources whose
 *identity is the token* — demo, synthetic, authored, the local env bundle.
 Every public corpus shares one generic token covering the whole of
-`app.public_dataset_registry()`: `?source=corpus&corpus=<slug>`.
+`dataset_registry.public_dataset_registry()`: `?source=corpus&corpus=<slug>`.
 Without it they would fall through to "this data source can't be rebuilt from a
 link".
 
@@ -37,13 +37,13 @@ def _hide_builtin_corpus_data(monkeypatch, tmp_path) -> None:
     untracked directory. The picker entry (which is what these tests are about)
     exists either way; the loader just falls back to the demo frames.
     """
-    from scanpath_studio import app
+    from scanpath_studio import dataset_registry
 
     for const in (
         "POTEC_DEFAULT_DIR",
         "ONESTOP_PUBLIC_DEFAULT_DIR",
     ):
-        monkeypatch.setattr(app, const, str(tmp_path / const.lower()))
+        monkeypatch.setattr(dataset_registry, const, str(tmp_path / const.lower()))
 
 
 @pytest.fixture
@@ -55,9 +55,11 @@ def public_corpora(tmp_path, monkeypatch):
 
 def _native_potec_label() -> str:
     """The built-in PoTeC entry."""
-    from scanpath_studio import app
+    from scanpath_studio import dataset_registry
 
-    return next(k for k in app.PUBLIC_DATASET_REGISTRY if k.startswith("PoTeC"))
+    return next(
+        k for k in dataset_registry.PUBLIC_DATASET_REGISTRY if k.startswith("PoTeC")
+    )
 
 
 def _add_builtin(monkeypatch, short: str) -> str:
@@ -66,11 +68,11 @@ def _add_builtin(monkeypatch, short: str) -> str:
     `public_dataset_registry()` copies the static dict at call time, so adding
     an entry to it is enough.
     """
-    from scanpath_studio import app
+    from scanpath_studio import dataset_registry
 
     label = f"{short} — a corpus that happens to be named this way"
     monkeypatch.setitem(
-        app.PUBLIC_DATASET_REGISTRY,
+        dataset_registry.PUBLIC_DATASET_REGISTRY,
         label,
         dict(loader=lambda *a, **k: None, short=short),
     )
@@ -96,10 +98,10 @@ class TestSlugs:
         "each corpus still has a slug" **is** the uniqueness assertion, and it
         keeps meaning that as the catalogue grows.
         """
-        from scanpath_studio import app
+        from scanpath_studio import dataset_registry
         from scanpath_studio.url_state import registry_corpus_slugs
 
-        nameable = set(app.public_dataset_registry())
+        nameable = set(dataset_registry.public_dataset_registry())
         assert set(registry_corpus_slugs()) == nameable, (
             "a corpus lost its slug — `registry_corpus_slugs` drops any slug two "
             "entries would answer to, so these are the colliding ones: "
@@ -131,12 +133,12 @@ class TestAmbiguousSlugsResolveToNeither:
         self, public_corpora, monkeypatch
     ):
         """`_slugify_corpus` is not injective."""
-        from scanpath_studio import app
+        from scanpath_studio import dataset_registry
         from scanpath_studio.url_state import corpus_choice_for_slug, corpus_slug
 
         both = {_add_builtin(monkeypatch, short) for short in ("ZuCo-1", "ZuCo 1")}
 
-        registry = app.public_dataset_registry()
+        registry = dataset_registry.public_dataset_registry()
         assert both <= set(registry), "premise: both corpora are registry entries"
         assert {corpus_slug(label, registry[label]) for label in both} == {"zuco-1"}, (
             "premise: the two names slug alike"
@@ -153,14 +155,14 @@ class TestAmbiguousSlugsResolveToNeither:
         Not shareable is the honest answer — the entry still works everywhere
         else, and the link falls back to the "can't be rebuilt" caveat.
         """
-        from scanpath_studio import app
+        from scanpath_studio import dataset_registry
         from scanpath_studio.url_state import corpus_slug
 
         labels = [
             _add_builtin(monkeypatch, short) for short in ("日本語コーパス", "Корпус")
         ]
 
-        registry = app.public_dataset_registry()
+        registry = dataset_registry.public_dataset_registry()
         assert set(labels) <= set(registry), "premise: both are registry entries"
         for label in labels:
             assert corpus_slug(label, registry[label]) == ""
@@ -462,7 +464,7 @@ class TestRoundTripThroughTheApp:
     def test_existing_onestop_b_token_still_names_its_regime(
         self, public_corpora, monkeypatch
     ):
-        from scanpath_studio import compare_source
+        from scanpath_studio import data_source
         from scanpath_studio.constants import ONESTOP_REGIME_CHOICES
 
         checked = []
@@ -471,7 +473,7 @@ class TestRoundTripThroughTheApp:
             checked.append((label, refresh))
             return False, "Open OneStop as the main dataset to locate its files."
 
-        monkeypatch.setattr(compare_source, "public_dataset_readiness", missing)
+        monkeypatch.setattr(data_source, "public_dataset_readiness", missing)
         at = AppTest.from_file(APP_SCRIPT)
         at.query_params.update(
             {"source": "synthetic", "compare": "p:t", "cmp_source": "onestop_repeated"}
@@ -538,20 +540,6 @@ class TestRoundTripThroughTheApp:
         assert any("potec" in w.value for w in at.warning), (
             f"silent no-op: {[w.value for w in at.warning]}"
         )
-
-    def test_an_old_public_onestop_link_opens_the_regime_it_names(self, public_corpora):
-        """`onestop_public` + `onestop_regime` lands on that regime's dataset."""
-        from scanpath_studio.constants import ONESTOP_REGIME_CHOICES
-
-        at = AppTest.from_file(APP_SCRIPT)
-        at.query_params["source"] = "onestop_public"
-        at.query_params["onestop_variant"] = "public"
-        at.query_params["onestop_regime"] = "repeated"
-        at.run(timeout=60)
-        assert not at.exception, at.exception
-        repeated = ONESTOP_REGIME_CHOICES["repeated"]
-        assert at.session_state["data_source_choice"] == repeated
-        assert at.session_state["public_dataset_choice"] == repeated
 
     def test_a_regime_link_opens_that_regime(self, public_corpora):
         from scanpath_studio.constants import ONESTOP_REGIME_CHOICES

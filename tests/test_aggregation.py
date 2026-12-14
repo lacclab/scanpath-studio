@@ -58,6 +58,7 @@ from scanpath_studio.aggregation import (
     word_rate_profile,
 )
 from scanpath_studio.data import derive_trial_index, has_explicit_trial_index
+from scanpath_studio.data_fields import TableKind
 from scanpath_studio.measures import word_box_space_px
 
 # -----------------------------------------------------------------------------
@@ -726,7 +727,9 @@ class TestMissingIsNotFalse:
         from scanpath_studio import data
 
         raw = self._words().assign(x=100, y=100, width=50, height=20)
-        words = data.normalize_words(raw, data.propose_word_schema(raw))
+        words = data.normalize(
+            TableKind.WORDS, raw, data.propose_word_schema(raw)
+        ).frame
         assert words["skip_flag"].isna().tolist() == [False, True]
         assert words["regression_in_flag"].isna().tolist() == [False, True]
         out = word_rate_profile(words, "text_id", "text", min_readers=2)
@@ -767,7 +770,7 @@ class TestMissingIsNotFalse:
 
         # The page blanks the under-supported rate, keeps the word for the
         # other, and says which series lost what.
-        from scanpath_studio import tabs
+        from scanpath_studio import corpus_tab
 
         class Host:
             captions: list = []
@@ -776,7 +779,7 @@ class TestMissingIsNotFalse:
                 self.captions.append(text)
 
         host = Host()
-        shown = tabs._apply_rate_min_readers(host, out, 2, key="k")
+        shown = corpus_tab._apply_rate_min_readers(host, out, 2)
         assert shown["word_id"].tolist() == [1, 2]
         assert shown["skip_rate"].tolist() == [0.0, 0.5]
         assert shown["regression_in_rate"].isna().tolist() == [False, True]
@@ -1071,7 +1074,7 @@ class TestReaderViews:
 class TestEnsureFixationEnrichment:
     def test_derives_regression_and_amplitude(self):
         fx = _tidy_fixations().drop(columns=["is_regression", "saccade_amplitude"])
-        out = ensure_fixation_enrichment(fx, _tidy_words())
+        out = ensure_fixation_enrichment(fx)
         # p1 goes word 0 → 1 → 0: the third fixation is behind the running max.
         assert list(out["is_regression"]) == [False, False, True, False, False]
         # Amplitude = |Δx| along a flat line; the first fixation of a trial has none.
@@ -1081,11 +1084,11 @@ class TestEnsureFixationEnrichment:
 
     def test_passthrough_when_already_enriched_or_unassignable(self):
         already = _tidy_fixations()
-        assert ensure_fixation_enrichment(already, _tidy_words()) is already
+        assert ensure_fixation_enrichment(already) is already
         no_words = _tidy_fixations().drop(columns=["is_regression", "word_id"])
-        assert ensure_fixation_enrichment(no_words, _tidy_words()) is no_words
+        assert ensure_fixation_enrichment(no_words) is no_words
         empty = pd.DataFrame()
-        assert ensure_fixation_enrichment(empty, _tidy_words()) is empty
+        assert ensure_fixation_enrichment(empty) is empty
 
 
 class TestLandingPositions:
@@ -1596,17 +1599,11 @@ def test_equal_group_labels_keep_both_groups():
 
 def _aoi_only_groups_app():
     from scanpath_studio import api
-    from scanpath_studio.tabs import render_group_comparison_tab
+    from scanpath_studio.corpus_tab import CorpusContext, render_group_comparison_tab
 
     words, fixations = api.load_sample_data(names="canonical")
     render_group_comparison_tab(
-        words,
-        fixations.iloc[:0],
-        viz_settings={},
-        canvas_width=2560,
-        canvas_height=1440,
-        base_font_size=16,
-        font_family="Arial",
+        CorpusContext(words, fixations.iloc[:0], {}, 2560, 1440, 16, "Arial")
     )
 
 
@@ -1615,7 +1612,7 @@ def test_aoi_only_cohorts_count_their_readers():
     measures does not read "0 reader(s)" beside charts drawn from its readers."""
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio.constants import md_literal
+    from scanpath_studio.icons import md_literal
 
     at = AppTest.from_function(_aoi_only_groups_app).run(timeout=60)
     assert not at.exception, at.exception
@@ -1744,7 +1741,9 @@ class TestTimestampFreeReadingTime:
         _, fixations = self._load()
         schema = data.propose_fix_schema(fixations)
         assert schema["timestamp"] == "timestamp_ms"
-        remapped = data.remap_normalized_frame(fixations, schema, kind="fixations")
+        remapped = data.remap_normalized_frame(
+            fixations, schema, kind="fixations"
+        ).frame
         assert data.timestamps_synthesized(remapped)
 
 
@@ -1757,14 +1756,14 @@ class TestReaderPercentileAmongOthers:
     )
 
     def test_the_selected_reader_is_left_out(self):
-        from scanpath_studio.tabs import _percentile_among_others
+        from scanpath_studio.corpus_tab import _percentile_among_others
 
         # p2 against p1 alone: everyone else is lower → 100th, out of 1.
         assert _percentile_among_others(self.cohort, "p2", "wpm", 200.0) == (100.0, 1)
         assert _percentile_among_others(self.cohort, "p1", "wpm", 100.0) == (0.0, 1)
 
     def test_no_other_reader_with_a_value_means_no_percentile(self):
-        from scanpath_studio.tabs import _percentile_among_others
+        from scanpath_studio.corpus_tab import _percentile_among_others
 
         alone = self.cohort[self.cohort["participant_id"] == "p1"]
         assert _percentile_among_others(alone, "p1", "wpm", 100.0) == (None, 0)
@@ -1773,7 +1772,7 @@ class TestReaderPercentileAmongOthers:
         assert _percentile_among_others(no_value, "p1", "wpm", 100.0) == (None, 0)
 
     def test_ordinals(self):
-        from scanpath_studio.tabs import _ordinal
+        from scanpath_studio.corpus_tab import _ordinal
 
         numbers = (0, 1, 2, 3, 11, 12, 13, 21, 22, 100)
         assert [_ordinal(n) for n in numbers] == [
@@ -1879,3 +1878,184 @@ def test_difference_preserves_one_sided_and_conflicting_word_labels():
             "old",
             "revised",
         }
+
+
+def _answer_words():
+    """Three readers of one screen: word 1 is "yes" for two of them and "no"
+    for the third (answers drawn per reader); word 2 is "the" for all."""
+    return pd.DataFrame(
+        {
+            "participant_id": ["p1", "p1", "p2", "p2", "p3", "p3"],
+            "trial_id": ["t", "t", "t", "t", "t", "t"],
+            "text_id": ["story"] * 6,
+            "word_id": [1, 2, 1, 2, 1, 2],
+            "text": ["yes", "the", "yes", "the", "no", "the"],
+            "total_fixation_duration_ms": [100.0, 10.0, 200.0, 20.0, 900.0, 30.0],
+        }
+    )
+
+
+def test_word_versions_split_only_readers_who_saw_different_words():
+    words = _answer_words()
+    assert agg.word_versions(words, "text_id", "story") == [
+        (("p1", "t"), ("p2", "t")),
+        (("p3", "t"),),
+    ]
+    same = words.assign(text=words["text"].replace("no", "yes"))
+    assert agg.word_versions(same, "text_id", "story") == []
+    # A reading missing a word, or with a blank cell, disagrees with no one.
+    fewer = same.drop(index=5).assign(text=lambda f: f["text"].mask(f.index == 4))
+    assert agg.word_versions(fewer, "text_id", "story") == []
+
+
+def test_cohort_word_profile_pools_one_word_version():
+    words, tfd = _answer_words(), MEASURES["tfd"]
+    profile = agg.cohort_word_profile(words, "text_id", "story", tfd)
+    first = profile.set_index("word_id")
+    assert first.loc[1, ["value", "n", "word_text"]].tolist() == [150.0, 2, "yes"]
+    other = agg.word_versions(words, "text_id", "story")[1]
+    second = agg.cohort_word_profile(
+        words, "text_id", "story", tfd, version=other
+    ).set_index("word_id")
+    assert second.loc[1, ["value", "n", "word_text"]].tolist() == [900.0, 1, "no"]
+    pooled = agg.cohort_word_profile(
+        words, "text_id", "story", tfd, version=agg.ALL_READINGS
+    )
+    assert pooled.set_index("word_id").loc[1, "n"] == 3
+
+
+def test_group_word_difference_compares_one_shared_word_version():
+    words = _answer_words().assign(group=["a", "a", "b", "b", "b", "b"])
+    diff = agg.group_word_difference(
+        words,
+        "text_id",
+        "story",
+        MEASURES["tfd"],
+        {"group": ["a"]},
+        {"group": ["b"]},
+    ).set_index("word_id")
+    # Group b's "no" reader saw the other version, so b is p2 alone.
+    assert diff.loc[1, ["a", "b", "n_b", "word_text"]].tolist() == [100, 200, 1, "yes"]
+
+
+def test_a_reading_missing_a_disputed_word_joins_the_version_it_agrees_with():
+    words = pd.DataFrame(
+        {
+            "participant_id": ["p1", "p1", "p2", "p2", "p3", "p3", "p4", "p4"],
+            "trial_id": ["t"] * 8,
+            "text_id": ["story"] * 8,
+            "word_id": [1, 2] * 4,
+            "text": ["yes", "a", "yes", "a", "no", "b", "yes", ""],
+        }
+    )
+    expected = [(("p1", "t"), ("p2", "t"), ("p4", "t")), (("p3", "t"),)]
+    assert agg.word_versions(words, "text_id", "story") == expected
+    assert agg.word_versions(words.drop(index=7), "text_id", "story") == expected
+
+
+@pytest.mark.parametrize("enriched", [False, True], ids=["raw", "enriched"])
+def test_corpus_analysis_summaries_are_the_data_pages(enriched):
+    """Corpus Analysis's trial, participant and sentence tables are the ones
+    `derived_tables` builds for the Data page, Export and ``analyze``, on words
+    that brought no skip measure too, and on the fixations as that page holds
+    them (already assigned to words) or as loaded."""
+    from scanpath_studio import api, corpus_tab
+    from scanpath_studio.data import frame_fingerprint
+
+    words, fixations = api.load_sample_data(names="canonical")
+    words = words.drop(columns=[c for c in words.columns if "skip" in c.lower()])
+    expected = agg.derived_tables(words, fixations)
+    shown = (
+        corpus_tab._enriched_corpus_fixations(fixations, words)
+        if enriched
+        else fixations
+    )
+    keys = frame_fingerprint(words), frame_fingerprint(shown)
+    cohort, trials = corpus_tab._c_summary_tables(words, shown, *keys)
+    built = {
+        "trial_summary": trials,
+        "reader_summary": cohort,
+        "sentence_measures": corpus_tab._c_sentence_measures(words, shown, *keys),
+    }
+    for name, table in built.items():
+        pd.testing.assert_frame_equal(
+            table.reset_index(drop=True),
+            expected[name].reset_index(drop=True),
+            check_like=True,
+            obj=name,
+        )
+    assert trials["skip_rate"].notna().any()
+    # What the Per participant and Groups subtabs draw from, as loaded.
+    cohort, trials = corpus_tab._corpus_summary_tables(words, fixations, key="test")
+    pd.testing.assert_frame_equal(cohort, expected["reader_summary"], check_like=True)
+    pd.testing.assert_frame_equal(trials, expected["trial_summary"], check_like=True)
+
+
+def test_a_corpus_summary_keeps_its_inputs_out_of_the_per_trial_cache(monkeypatch):
+    """A pool's summary reports its work, so its gated card shows, and leaves
+    the measured words out of `compute_word_metrics`' per-trial cache, which is
+    not sized for a corpus' worth of them per pool."""
+    from scanpath_studio import api, corpus_tab, data, progress
+    from scanpath_studio.data import frame_fingerprint
+
+    words, fixations = api.load_sample_data(names="canonical")
+    words = words.iloc[:-1]  # a pool no other test has cached
+    reports, cached = [], []
+    monkeypatch.setattr(progress, "report", lambda *a, **k: reports.append(a))
+    monkeypatch.setattr(
+        data, "_compute_word_metrics_cached", lambda *a, **k: cached.append(a)
+    )
+    keys = frame_fingerprint(words), frame_fingerprint(fixations)
+    cohort, trials = corpus_tab._c_summary_tables(words, fixations, *keys)
+    assert not cohort.empty and not trials.empty
+    assert reports
+    assert not cached
+
+
+@pytest.mark.parametrize("shape", ["one text a reading", "two texts a reading"])
+def test_per_text_rates_computed_from_fixations_match_the_whole_corpus_measures(
+    shape,
+):
+    """With nothing supplied, Per text's skip and regression rates come from
+    the fixations: the same flags the whole corpus' measures give the text's
+    words, also when a reading holds several texts and the fixations carry no
+    word id, so they are placed on words by position, and whatever the order
+    of the rows."""
+    from scanpath_studio import api, corpus_tab
+    from scanpath_studio.data import frame_fingerprint, measured_words
+
+    words, fixations = api.load_sample_data(names="canonical")
+    flags = [
+        c for c in words.columns if "skip" in c.lower() or "regression" in c.lower()
+    ]
+    words = words.drop(columns=flags).sample(frac=1, random_state=0)
+    text_col = "text_id"
+    if shape == "two texts a reading":
+        # The first half of each reading's words is one text, the rest another.
+        order = words.groupby(["participant_id", "trial_id"])["word_id"].rank()
+        size = words.groupby(["participant_id", "trial_id"])["word_id"].transform(
+            "size"
+        )
+        words = words.assign(half=np.where(order <= size / 2, "a", "b"))
+        fixations = fixations.drop(columns=["word_id"])
+        text_col = "half"
+    whole = measured_words(words, fixations).assign(
+        **{text_col: words[text_col].to_numpy()}
+    )
+    keys = frame_fingerprint(words), frame_fingerprint(fixations)
+    for text_id in words[text_col].drop_duplicates()[:2]:
+        text_words = corpus_tab._c_text_measured_words(
+            words, fixations, text_col, text_id, *keys
+        )
+        assert set(text_words[text_col].astype(str)) == {str(text_id)}
+        flags = ["skip_flag", "regression_in_flag"]
+        mine = whole[whole[text_col] == text_id]
+        assert text_words[flags].notna().any().all()
+        pd.testing.assert_frame_equal(
+            text_words[flags].reset_index(drop=True),
+            mine[flags].reset_index(drop=True),
+        )
+        pd.testing.assert_frame_equal(
+            agg.word_rate_profile(text_words, text_col, text_id),
+            agg.word_rate_profile(mine, text_col, text_id),
+        )

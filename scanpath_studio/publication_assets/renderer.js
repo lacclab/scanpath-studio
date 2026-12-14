@@ -195,7 +195,9 @@ function clock(source) {
 }
 function printable(source, p) {
   const f = source.figure,
-    lo = clone(f.layout || {}),
+    sourceMeta = f.layout?.meta || {},
+    {scanpath_fixation_steps, ...printMeta} = sourceMeta,
+    lo = clone({...f.layout, meta: printMeta}),
     times = clock(source);
   const data = clone(f.data);
   if (f.frames?.length) {
@@ -203,7 +205,7 @@ function printable(source, p) {
     const frame = lo.meta?._scanpath_terminal_frame
       ? frameAtTime(
           f.frames[0],
-          lo.meta.scanpath_fixation_steps,
+          scanpath_fixation_steps,
           times[clip(p.frame || 0, 0, times.length - 1)] || 0,
           "poster"
         )

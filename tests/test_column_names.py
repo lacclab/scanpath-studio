@@ -6,8 +6,10 @@ import pandas as pd
 import pytest
 
 from scanpath_studio import column_names as cn
-from scanpath_studio import data
-from scanpath_studio.column_names import ColumnNames, SourceName, from_schema
+from scanpath_studio import data, data_page, dataset_editor
+from scanpath_studio.column_names import ColumnNames, SourceName
+from scanpath_studio.data_fields import TableKind
+from tests.conftest import editor_key
 
 
 class TestColumnNames:
@@ -80,10 +82,22 @@ def demo_raw():
     return data.load_sample_data()
 
 
-class TestFromSchema:
+def _names(table, schema, columns, keep_columns=None):
+    """What normalizing one row of ``columns`` under ``schema`` read each
+    canonical column from."""
+    raw = pd.DataFrame({column: [1] for column in columns})
+    normalized = data.normalize(
+        TableKind(table), raw, schema, keep_columns=keep_columns
+    )
+    return normalized.names
+
+
+class TestNormalizedNames:
     def test_the_demo_words_keep_their_eyelink_names(self, demo_raw):
         words, _ = demo_raw
-        names = from_schema("words", data.propose_word_schema(words), words.columns)
+        names = data.normalize(
+            TableKind.WORDS, words, data.propose_word_schema(words)
+        ).names
         assert names.display("word_id") == "IA_ID"
         assert names.display("text") == "IA_LABEL"
         assert names.display("total_fixation_duration_ms") == "IA_DWELL_TIME"
@@ -93,7 +107,7 @@ class TestFromSchema:
     def test_the_demo_fixations_keep_their_eyelink_names(self, demo_raw):
         _, fixations = demo_raw
         schema = data.propose_fix_schema(fixations)
-        names = from_schema("fixations", schema, fixations.columns)
+        names = data.normalize(TableKind.FIXATIONS, fixations, schema).names
         assert names.display("duration_ms") == schema["duration"]
         assert names.display("x") == schema["x"]
         assert names.kind_of("order_in_trial") == cn.COMPUTED
@@ -109,7 +123,7 @@ class TestFromSchema:
                 if table == "words"
                 else data.propose_fix_schema(raw)
             )
-            names = from_schema(table, schema, raw.columns)
+            names = data.normalize(TableKind(table), raw, schema).names
             for column in canonical:
                 assert names.source(column) is not None or (
                     names.kind_of(column) == cn.COMPUTED
@@ -118,7 +132,7 @@ class TestFromSchema:
     def test_missing_fields_are_generated_not_named(self):
         raw = pd.DataFrame(columns=["trial", "dur", "px", "py"])
         schema = {"trial": "trial", "duration": "dur", "x": "px", "y": "py"}
-        names = from_schema("fixations", schema, raw.columns)
+        names = _names("fixations", schema, raw.columns)
         for column in ("participant_id", "fixation_id", "timestamp_ms", "text_id"):
             assert names.kind_of(column) == cn.GENERATED, column
             assert names.display(column) == column
@@ -126,7 +140,7 @@ class TestFromSchema:
     def test_a_unit_conversion_is_said(self):
         raw = pd.DataFrame(columns=["trial", "FPOGD", "FPOGX", "FPOGY"])
         schema = {"trial": "trial", "duration": "FPOGD", "x": "FPOGX", "y": "FPOGY"}
-        names = from_schema("fixations", schema, raw.columns)
+        names = _names("fixations", schema, raw.columns)
         assert names.kind_of("duration_ms") == cn.CONVERTED
         assert names.display("duration_ms") == "FPOGD"
 
@@ -139,7 +153,7 @@ class TestFromSchema:
             "x": "x",
             "y": "y",
         }
-        names = from_schema("fixations", schema, raw.columns)
+        names = _names("fixations", schema, raw.columns)
         assert names.kind_of("trial_id") == cn.COMPOSITE
         assert names.display("trial_id") == "reader + item"
 
@@ -168,26 +182,26 @@ class TestFromSchema:
             "width": "width",
             "height": "height",
         }
-        assert from_schema("words", schema, raw.columns).display("reduced_pos") == (
+        assert _names("words", schema, raw.columns).display("reduced_pos") == (
             "Reduced_POS"
         )
-        kept_none = from_schema("words", schema, raw.columns, keep_columns=set())
+        kept_none = _names("words", schema, raw.columns, keep_columns=set())
         assert kept_none.source("reduced_pos") is None
 
     def test_a_cleared_reading_measure_has_no_name(self, demo_raw):
         words, _ = demo_raw
         schema = dict(data.propose_word_schema(words), measure_tfd=None)
-        names = from_schema("words", schema, words.columns)
+        names = data.normalize(TableKind.WORDS, words, schema).names
         assert names.source("total_fixation_duration_ms") is None
 
-    def test_for_tables_skips_absent_tables(self, demo_raw):
-        words, fixations = demo_raw
-        payloads = cn.for_tables(
-            {"words": data.propose_word_schema(words), "fixations": None},
-            {"words": words, "fixations": fixations},
+    def test_an_absent_table_has_no_names(self, demo_raw):
+        words, _ = demo_raw
+        normalized = data.normalize(
+            TableKind.WORDS, words, data.propose_word_schema(words)
         )
-        assert set(payloads) == {"words"}
-        assert ColumnNames.from_payload(payloads["words"]).display("text") == "IA_LABEL"
+        pair = data.harmonize_pair(normalized, None)
+        assert set(pair.names) == {"words"}
+        assert pair.names["words"].display("text") == "IA_LABEL"
 
 
 def test_every_column_the_measures_add_is_known_as_computed(
@@ -198,10 +212,7 @@ def test_every_column_the_measures_add_is_known_as_computed(
     from scanpath_studio import measures
 
     fixations = measures.enrich_fixations(
-        measures.assign_fixations_to_words(
-            normalized_fixations_df, normalized_words_df
-        ),
-        normalized_words_df,
+        measures.assign_fixations_to_words(normalized_fixations_df, normalized_words_df)
     )
     added = set(fixations.columns) - set(normalized_fixations_df.columns)
     words = measures.compute_per_word_measures(
@@ -209,6 +220,22 @@ def test_every_column_the_measures_add_is_known_as_computed(
     )
     added |= set(words.columns) - set(normalized_words_df.columns)
     assert added - cn.COMPUTED_COLUMNS - {"word_id"} == set()
+
+
+def test_the_measures_compute_every_measure_a_dataset_can_bring(
+    normalized_words_df, normalized_fixations_df
+):
+    """`COMPUTED_COLUMNS` counts a brought measure's column as one the app
+    makes, which holds only while `measures.compute_per_word_measures` makes
+    each of them on a table that brought none."""
+    from scanpath_studio import measures
+    from scanpath_studio.data_fields import READING_MEASURE_COLUMNS
+
+    words = normalized_words_df.drop(
+        columns=list(READING_MEASURE_COLUMNS), errors="ignore"
+    )
+    out = measures.compute_per_word_measures(normalized_fixations_df, words)
+    assert set(READING_MEASURE_COLUMNS) - set(out.columns) == set()
 
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
@@ -323,7 +350,7 @@ def _stored_upload() -> dict:
 
     word_schema = data.propose_word_schema(_UPLOAD_WORDS)
     fix_schema = data.propose_fix_schema(_UPLOAD_FIXATIONS)
-    words, fixations = api.load_scanpath_data(
+    loaded = api.load_scanpath_data(
         _UPLOAD_WORDS,
         _UPLOAD_FIXATIONS,
         word_schema=word_schema,
@@ -331,16 +358,15 @@ def _stored_upload() -> dict:
         names="canonical",
     )
     return {
-        "words": words,
-        "fixations": fixations,
+        "words": loaded.words,
+        "fixations": loaded.fixations,
         "raw_gaze": pd.DataFrame(),
         "filter_fields": [],
         "composite_trial_columns": [],
         "schemas": {"words": word_schema, "fixations": fix_schema},
-        "column_names": cn.for_tables(
-            {"words": word_schema, "fixations": fix_schema},
-            {"words": _UPLOAD_WORDS, "fixations": _UPLOAD_FIXATIONS},
-        ),
+        "column_names": {
+            table: names.to_payload() for table, names in loaded.column_names.items()
+        },
     }
 
 
@@ -349,14 +375,12 @@ def test_an_edit_dataset_save_keeps_the_users_names():
     must not overwrite the dataset's record of its own names with that identity."""
     import streamlit as st
 
-    from scanpath_studio import tabs
-
     entry = _stored_upload()
     pending = {
-        "fixations": tabs._remap_proposed(
+        "fixations": dataset_editor._remap_proposed(
             entry["schemas"]["fixations"],
             entry["fixations"].columns,
-            tabs._FIX_REMAP_CANON,
+            dataset_editor._FIX_REMAP_CANON,
         )
     }
     st.session_state.clear()
@@ -364,7 +388,7 @@ def test_an_edit_dataset_save_keeps_the_users_names():
     st.session_state["_datasets"] = {"study": entry}
     st.session_state["_remap_pending_schemas"] = pending
     st.session_state["_remap_added_tables"] = []
-    tabs._apply_remap()
+    dataset_editor._apply_remap()
     assert not st.session_state.get("_remap_problems")
     saved = st.session_state["_datasets"]["study"]["column_names"]
     fixations = ColumnNames.from_payload(saved["fixations"])
@@ -379,15 +403,13 @@ def test_a_changed_field_is_named_by_its_new_source():
     the user's names — never the canonical column the editor offered."""
     import streamlit as st
 
-    from scanpath_studio import tabs
-
     entry = _stored_upload()
     pending = {
         "fixations": dict(
-            tabs._remap_proposed(
+            dataset_editor._remap_proposed(
                 entry["schemas"]["fixations"],
                 entry["fixations"].columns,
-                tabs._FIX_REMAP_CANON,
+                dataset_editor._FIX_REMAP_CANON,
             ),
             x="y",
             y="x",
@@ -398,7 +420,7 @@ def test_a_changed_field_is_named_by_its_new_source():
     st.session_state["_datasets"] = {"study": entry}
     st.session_state["_remap_pending_schemas"] = pending
     st.session_state["_remap_added_tables"] = []
-    tabs._apply_remap()
+    dataset_editor._apply_remap()
     assert not st.session_state.get("_remap_problems")
     saved = st.session_state["_datasets"]["study"]["column_names"]
     fixations = ColumnNames.from_payload(saved["fixations"])
@@ -409,11 +431,11 @@ def test_a_changed_field_is_named_by_its_new_source():
 def test_compare_b_carries_a_stored_uploads_names():
     import streamlit as st
 
-    from scanpath_studio import compare_source
+    from scanpath_studio import data_source
 
     st.session_state.clear()
     st.session_state["_datasets"] = {"study": _stored_upload()}
-    b = compare_source.load_secondary_dataset("study")
+    b = data_source.load_secondary_dataset("study")
     assert b is not None
     assert b.column_names["fixations"].display("duration_ms") == (
         "CURRENT_FIX_DURATION"
@@ -433,8 +455,42 @@ def test_a_mapped_text_id_names_unique_text_id_too():
         "width": "width",
         "height": "height",
     }
-    names = from_schema("words", schema, raw.columns)
+    names = _names("words", schema, raw.columns)
     assert names.display("unique_text_id") == "art"
+
+
+@pytest.mark.parametrize("text", ["new", None])
+def test_remapping_a_stored_text_alias_records_the_column_it_copies(text):
+    raw = pd.DataFrame(
+        {
+            "t": ["trial-A", "trial-B"],
+            "old": ["story1", "story2"],
+            "new": ["item1", "item2"],
+            "unique_text_id": ["legacyA", "legacyB"],
+            "px": [2, 4],
+            "py": [8, 10],
+        }
+    )
+    schema = {"trial": "t", "text_id": "old", "x": "px", "y": "py"}
+    stored, original_names = data.normalize(
+        TableKind.RAW_GAZE, raw, schema, keep_columns=set(raw)
+    )
+    mapping = {
+        "trial": "unique_text_id" if text else "trial_id",
+        "text_id": text,
+        "x": "x",
+        "y": "y",
+    }
+    frame, names = data.remap_normalized_frame(
+        stored, mapping, kind="raw_gaze", stored_schema=schema
+    )
+    resolved = names.through(original_names)
+    assert frame["unique_text_id"].tolist() == frame["text_id"].tolist()
+    assert resolved.source("unique_text_id") == resolved.source("text_id")
+    assert resolved.source("text_id") == (
+        SourceName(("new",)) if text else SourceName((), cn.GENERATED, "the trial ID")
+    )
+    assert ("unique_text_id" in resolved.redundant_aliases(frame)) == (text is not None)
 
 
 def test_restricted_to_drops_columns_a_frame_does_not_have():
@@ -448,15 +504,13 @@ def test_a_measure_cleared_on_edit_dataset_loses_its_name():
     later would otherwise read as the user's."""
     import streamlit as st
 
-    from scanpath_studio import tabs
-
     entry = _stored_upload()
     pending = {
         "words": dict(
-            tabs._remap_proposed(
+            dataset_editor._remap_proposed(
                 entry["schemas"]["words"],
                 entry["words"].columns,
-                tabs._WORD_REMAP_CANON,
+                dataset_editor._WORD_REMAP_CANON,
             ),
             measure_tfd=None,
         )
@@ -466,7 +520,7 @@ def test_a_measure_cleared_on_edit_dataset_loses_its_name():
     st.session_state["_datasets"] = {"study": entry}
     st.session_state["_remap_pending_schemas"] = pending
     st.session_state["_remap_added_tables"] = []
-    tabs._apply_remap()
+    dataset_editor._apply_remap()
     assert not st.session_state.get("_remap_problems")
     saved = st.session_state["_datasets"]["study"]
     assert "total_fixation_duration_ms" not in saved["words"].columns
@@ -510,7 +564,7 @@ class TestLabels:
             "top": "TOP",
             "bottom": "BOT",
         }
-        names = from_schema("words", schema, raw.columns)
+        names = _names("words", schema, raw.columns)
         assert names.label("width") == "R − L"
         assert names.label("x") == "L"
         # The identity stays the source columns, whatever the label says.
@@ -551,31 +605,33 @@ def test_the_rail_shows_the_demos_own_column_names(demo_raw):
     _, fixations = demo_raw
     duration = data.propose_fix_schema(fixations)["duration"]
     at = streamlit_testing.AppTest.from_file(APP_SCRIPT, default_timeout=120)
+    at.session_state["plot_menu_fix"] = True
+    at.session_state["plot_menu_heatmap"] = True
+    at.session_state["plot_menu_hover"] = True
     at.run()
     assert not at.exception, at.exception
-    color = at.selectbox(key="global_color_by")
+    color = at.selectbox(key=editor_key(at, "global_color_by"))
     # A mapped role is named by its role, the dataset's own extra
     # columns by their own names.
     assert "Duration (ms)" in color.options, color.options
     assert duration not in color.options
     assert "duration_ms" not in color.options
     assert "NEXT_SAC_AMPLITUDE" in color.options
-    hover = at.multiselect(key="global_fixation_hover_fields")
+    hover = next(w for w in at.multiselect if w.label == "Fields on a fixation")
     assert "Duration (ms)" in hover.options, hover.options
     assert any(o.endswith(cn.COMPUTED_SUFFIX) for o in hover.options)
     # "Text line" is the app's, so it sorts after the dataset's own fields.
     assert color.options[-1] == "Text line" + cn.COMPUTED_SUFFIX
-    metric = at.selectbox(key="global_heatmap_metric")
+    metric = at.selectbox(key=editor_key(at, "global_heatmap_metric"))
     assert metric.options == ["Duration (ms)", "Fixation count"]
     # The values are still canonical: links and saved configs are unchanged.
     assert at.session_state["global_heatmap_metric"] == "duration_ms"
 
 
 def test_a_table_header_shows_the_users_name():
-    from scanpath_studio import tabs
 
     names = ColumnNames({"duration_ms": SourceName(("CURRENT_FIX_DURATION",))})
-    config = tabs.column_label_config(
+    config = data_page.column_label_config(
         ["duration_ms", "is_regression", "my_extra"], names
     )
     assert config["duration_ms"]["label"] == "CURRENT_FIX_DURATION"
@@ -603,9 +659,7 @@ def test_the_keep_picker_lists_the_files_own_names(monkeypatch):
     at.session_state["data_source_choice"] = app.UPLOAD_CHOICE
     at.run(timeout=180)
     assert not at.exception, at.exception
-    keep = next(
-        m for m in at.multiselect if str(m.key).startswith("wizard_keep_col_map_w")
-    )
+    keep = at.multiselect(key=editor_key(at, "wizard_keep_col_map_words"))
     assert "Reduced_POS" in keep.options, keep.options
     assert "reduced_pos" not in keep.options
 
@@ -625,7 +679,7 @@ def test_the_edit_screen_offers_columns_by_their_users_names():
     """✏️ Edit dataset offers the stored frame's canonical columns; a person sees
     the names they uploaded (`CURRENT_FIX_DURATION`, not `duration_ms`)."""
     from scanpath_studio.constants import DATASET_EDITOR_OPEN_KEY
-    from tests.conftest import APP_SCRIPT, pin_data_view
+    from tests.conftest import APP_SCRIPT, editor_key, pin_data_view
 
     at = streamlit_testing.AppTest.from_file(APP_SCRIPT, default_timeout=180)
     at.session_state["_datasets"] = {"study": _stored_upload()}
@@ -634,7 +688,7 @@ def test_the_edit_screen_offers_columns_by_their_users_names():
     pin_data_view(at)
     at.run(timeout=180)
     assert not at.exception, at.exception
-    duration = at.selectbox(key="remap_study_fixations_duration")
+    duration = at.selectbox(key=editor_key(at, "remap_study_fixations_duration"))
     assert "CURRENT_FIX_DURATION" in duration.options, duration.options
     assert "duration_ms" not in duration.options
     assert duration.value == "duration_ms"  # the value is still canonical
@@ -717,7 +771,7 @@ def test_a_chip_names_a_role_by_its_role_and_its_source_in_the_tooltip():
 
 
 def test_the_trial_sort_lists_the_datasets_columns_before_the_computed_stats():
-    from scanpath_studio.utils import trial_sort_keys
+    from scanpath_studio.trial_picker import trial_sort_keys
 
     fixations = pd.DataFrame(
         {
@@ -878,7 +932,7 @@ class TestFigureText:
 
 def test_the_trial_sort_offers_an_alias_of_the_same_column_once():
     """`text_id` and `unique_text_id` read from one column sort alike."""
-    from scanpath_studio.utils import trial_sort_keys
+    from scanpath_studio.trial_picker import trial_sort_keys
 
     combos = pd.DataFrame(
         {
@@ -918,7 +972,7 @@ def test_a_converted_duration_is_named_by_its_source_in_a_figure():
 
 
 def test_a_column_called_like_a_fixed_sort_option_names_its_column():
-    from scanpath_studio.utils import TRIAL_SORT_DEFAULT, trial_sort_keys
+    from scanpath_studio.trial_picker import TRIAL_SORT_DEFAULT, trial_sort_keys
 
     combos = pd.DataFrame(
         {
@@ -934,12 +988,12 @@ def test_a_column_called_like_a_fixed_sort_option_names_its_column():
 
 
 def test_the_word_matrix_names_its_rows_as_the_dataset_does():
-    from scanpath_studio import plots
+    from scanpath_studio import corpus_figures
 
     df = pd.DataFrame(
         {"participant_id": ["p1", "p2"], "word_id": [0, 0], "value": [1.0, 2.0]}
     )
-    fig = plots.make_word_matrix_heatmap(
+    fig = corpus_figures.make_word_matrix_heatmap(
         df,
         row_col="participant_id",
         row_label="RECORDING_SESSION_LABEL",
@@ -949,7 +1003,7 @@ def test_the_word_matrix_names_its_rows_as_the_dataset_does():
         font_family="sans-serif",
     )
     assert fig.layout.yaxis.title.text == "RECORDING_SESSION_LABEL"
-    default = plots.make_word_matrix_heatmap(
+    default = corpus_figures.make_word_matrix_heatmap(
         df,
         row_col="participant_id",
         measure_label="TFD",

@@ -84,15 +84,15 @@ class TestPatternRows:
     def test_a_trial_the_table_does_not_mention_still_names_its_fields(
         self, monkeypatch
     ):
-        trials = md.build_trial_metadata(
+        trials = md.Grain.TRIAL.build(
             pd.DataFrame({"trial_id": ["t1"], "font_size": [24]}),
-            trial_column="trial_id",
+            "trial_id",
             source_name="trials.csv",
         )
         monkeypatch.setattr(
             md,
-            "attached_for",
-            lambda grain, prefix="": trials if grain == md.GRAIN_TRIAL else None,
+            "active",
+            lambda grain, prefix="": trials if grain == md.Grain.TRIAL else None,
         )
         assert md.pattern_rows("p1", "t1") == {"trials": {"font_size": 24}}
         assert md.pattern_rows("p1", "t9") == {"trials": {"font_size": None}}

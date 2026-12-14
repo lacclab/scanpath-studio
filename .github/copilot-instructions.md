@@ -18,15 +18,17 @@ Read them before changing code. The rules most worth repeating:
   runs pandas 3 and ruff pinned in the `lint` extra.
 - **Run the app on loopback**: `scanpath-studio`, or
   `streamlit run streamlit_app.py --server.address 127.0.0.1`.
-- **Before every commit**: `ruff check .` and `ruff format .` (CI gates on both),
-  and the tests for what you changed (`pytest -n auto tests/test_<module>.py …`).
-  CI runs the whole suite on every PR.
+- **Before every commit**: `ruff check .`, `ruff format .` and `ty check` (CI
+  gates on all three), and the tests for what you changed
+  (`pytest -n auto tests/test_<module>.py …`).
+  CI runs the whole suite on every PR (one that changes only Markdown outside
+  the package and `.github/` runs the tests that read Markdown).
 - **A user-facing feature reaches every surface** — the UI, the deep link /
   Share, the CLI and the headless API (`AGENTS.md` → *Exposing a feature on
   every surface*).
 - **Never rename the `global_*` / `single_*` / `filter_*` widget keys** — deep
   links and saved configs depend on them — and keep the spatial plot on
-  `tabs._render_true_scale_chart`, never `st.plotly_chart`.
+  `tabs.render_true_scale_chart`, never `st.plotly_chart`.
 - **Cite the issue's `#N`** in the commit subject, and add a changelog
   fragment, `changelog.d/<issue>.<group>.md` — or `<slug>.<group>.md` with no
   issue, which the release resolves to the PR (never an edit to

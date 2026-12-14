@@ -22,15 +22,15 @@ import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from scanpath_studio import api, app
+from scanpath_studio import api, app, dialogs
 from scanpath_studio.constants import (
     _VIEW_SCANPATH,
     DATA_LIBRARY,
     DATASET_EDITOR_OPEN_KEY,
     DEMO_CHOICE,
 )
-from scanpath_studio.utils import reading_key
-from tests.conftest import APP_SCRIPT, pin_data_view, pin_view
+from scanpath_studio.readings import reading_key
+from tests.conftest import APP_SCRIPT, editor_key, pin_data_view, pin_view
 
 #: Distinctive, so no default name or label in the app matches it by chance.
 TOKEN = "Pilot study 7"
@@ -102,7 +102,7 @@ def _remove(at: AppTest, token: str) -> None:
     assert len(_left_behind(at, token)) > 3, "the dataset never took hold"
     pin_data_view(at, section=DATA_LIBRARY)
     at.run()
-    at.session_state[app.PENDING_DELETE_KEY] = token
+    at.session_state[dialogs.OPEN_DIALOG_KEY] = dialogs.RemoveDataset(token)
     at.run()
     at.button(key="dataset_delete_confirm").click().run()
     assert not at.exception, at.exception
@@ -211,7 +211,7 @@ def test_saving_a_drawing_takes_its_annotations_and_metadata_along(monkeypatch):
     from scanpath_studio.authoring import authoring_json, layout_text, sample_draft
     from scanpath_studio.constants import AUTHOR_CHOICE
 
-    session: dict = {"data_source_choice": AUTHOR_CHOICE, "draft_name": "Pilot"}
+    session: dict = {"data_source_choice": AUTHOR_CHOICE}
     fake = _FakeSt(session)
     monkeypatch.setattr(app, "st", fake)
     monkeypatch.setattr(wizard, "st", fake)
@@ -220,20 +220,20 @@ def test_saving_a_drawing_takes_its_annotations_and_metadata_along(monkeypatch):
         ("p1", "t1"): {"star": True, "tags": [], "note": ""}
     }
     metadata.activate_dataset(session, AUTHOR_CHOICE)
-    session[metadata.SESSION_KEY] = metadata.build_participant_metadata(
+    session[metadata.SESSION_KEY] = metadata.Grain.PARTICIPANT.build(
         pd.DataFrame({"participant_id": ["p1"], "age": [31]}),
         "participant_id",
         source_name="readers.csv",
     )
     text, layout, events = sample_draft()
-    session["_author_save_payload"] = {
+    payload = {
         "words": layout_text(text, **layout),
         "fixations": pd.DataFrame({"duration_ms": [200]}),
         "authoring": authoring_json(text, events, layout=layout),
         "setup": {"canvas_width": 800, "canvas_height": 400},
     }
 
-    app._save_authored_dataset("draft_name")
+    app._save_authored_dataset("Pilot", payload)
     saved = session["_pending_source_choice"]
     assert saved != AUTHOR_CHOICE
 
@@ -277,6 +277,7 @@ def test_a_trip_to_another_dataset_keeps_choices_it_cannot_show():
     control falls back there, and the choice is back on returning."""
     at = AppTest.from_file(APP_SCRIPT, default_timeout=120)
     at.session_state["_datasets"] = {"Other": _other_study()}
+    at.session_state["plot_menu_fix"] = True
     for key, value in _DEMO_ONLY_CHOICES.items():
         at.session_state[key] = value
     pin_view(at, _VIEW_SCANPATH)
@@ -285,7 +286,13 @@ def test_a_trip_to_another_dataset_keeps_choices_it_cannot_show():
     assert not at.exception, at.exception
     _switch(at, "Other")
     assert at.session_state["global_color_by"] != "next_saccade_amplitude_deg"
+    old_picker = at.selectbox(key=editor_key(at, "global_color_by"))._widget_state
     _switch(at, "Bundled demo")
+    assert at.selectbox(key=editor_key(at, "global_color_by")).id != old_picker.id
+    states = at._tree.get_widget_states()
+    states.widgets.extend([old_picker])
+    at._run(states)
+    assert not at.exception, at.exception
     for key, value in _DEMO_ONLY_CHOICES.items():
         assert at.session_state[key] == value, key
 
@@ -331,7 +338,7 @@ def rail(monkeypatch):
                 "Bundled demo" if dataset == "demo" else "Other"
             )
             words, fixations = frames[dataset]
-            controls._seed_viz_state(fixations, 16, words)
+            controls._seed_viz_state(fixations, words)
 
     return Rail
 
@@ -355,20 +362,6 @@ def test_a_choice_made_away_wins_over_a_fallback_of_nothing(rail):
     rail.seed("other")
     rail.seed("demo")
     assert rail.state.get("global_highlight_column") != held
-
-
-def test_a_held_choice_comes_back_written_through(rail):
-    """The controls sit in popovers, so the restore is held against a browser
-    still echoing the fallback (`write_through`)."""
-    from scanpath_studio import controls
-
-    rail.seed("demo")
-    rail.state["global_color_by"] = "next_saccade_amplitude_deg"
-    rail.seed("other")
-    rail.seed("demo")
-    assert rail.state["global_color_by"] == "next_saccade_amplitude_deg"
-    assert "global_color_by" in rail.state.get(controls._PENDING_WRITES_KEY, {})
-    assert not rail.state.get(controls._SET_ASIDE_KEY)
 
 
 @pytest.mark.parametrize("applied", ["reset", "design"])
@@ -404,3 +397,33 @@ def test_other_pickers_drop_what_their_options_lack(rail):
     assert "pgrp_view" not in rail.state
     assert rail.state["corpus_fields"] == ["kept"]
     assert controls._SET_ASIDE_KEY not in rail.state
+
+
+@pytest.mark.timeout(180)
+def test_previous_dataset_hover_events_do_not_replace_the_current_selection():
+    from streamlit.proto.WidgetStates_pb2 import WidgetStates
+
+    from scanpath_studio.code_snippet import SNIPPET_STATE_KEY
+
+    at = AppTest.from_file(APP_SCRIPT, default_timeout=90)
+    at.session_state["_datasets"] = {"Other": _other_study()}
+    at.session_state["plot_menu_hover"] = True
+    at.run()
+
+    def picker(kind):
+        return next(w for w in at.multiselect if w.label == f"Fields on a {kind}")
+
+    picker("word").set_value(["line_idx"])
+    picker("fixation").set_value(["trial_id"]).run()
+    old = [picker(kind)._widget_state for kind in ("word", "fixation")]
+    _switch(at, "Other")
+    words, fixations = ["word_id", "text"], ["duration_ms", "word_id"]
+    picker("word").set_value(words)
+    picker("fixation").set_value(fixations).run()
+    _switch(at, "Bundled demo")
+    ids = {event.id for event in old}
+    others = [w for w in at._tree.get_widget_states().widgets if w.id not in ids]
+    at._run(WidgetStates(widgets=[*others, *old]))
+    settings = at.session_state[SNIPPET_STATE_KEY].settings
+    assert picker("word").value == settings["word_hover_fields"] == words
+    assert picker("fixation").value == settings["fixation_hover_fields"] == fixations

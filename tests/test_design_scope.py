@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import pytest
 
-from scanpath_studio import controls
+from scanpath_studio import controls, presets
 from scanpath_studio import session_keys as sk
 
 AppTest = pytest.importorskip("streamlit.testing.v1").AppTest
@@ -25,7 +25,7 @@ AppTest = pytest.importorskip("streamlit.testing.v1").AppTest
 #: What a design does not record, and why.
 NOT_A_DESIGN_SETTING = {
     # An uploaded file is not a setting, and Streamlit refuses to assign a value
-    # to an uploader's key (see `controls._is_restorable_global`).
+    # to an uploader's key (see `presets.is_global_setting`).
     "global_stimulus_image_upload",
     # The replay can be switched on and off with any saved design.
     sk.SINGLE_ANIMATE,
@@ -73,7 +73,7 @@ def _app():
         & (fixations["trial_id"] == first["trial_id"])
     ]
     st.session_state["_viz"] = controls.render_plot_controls(
-        fixations, 16, words=words, fix_range_fixations=trial
+        fixations, words=words, fix_range_fixations=trial
     )
     st.session_state["_keys"] = sorted(str(k) for k in st.session_state)
 
@@ -235,23 +235,28 @@ class TestTheFixationWindows:
 class TestEveryPlotControlIsAccountedFor:
     def test_no_rail_key_is_forgotten(self, at):
         at.session_state["single_compare_toggle"] = True
-        at.session_state["_resolved_comparing"] = True
         _run(at)
+        # Opening a menu changes which editors are visible. Saved designs
+        # carry the choices inside each menu.
+        menu_keys = {menu.key for menu in at.get("popover") if menu.key}
+        assert not any(presets.is_design_key(key) for key in menu_keys)
         forgotten = [
             key
             for key in at.session_state["_keys"]
             if not key.startswith("_")
             and not key.endswith("__num")
             and not key.endswith(("__num_lo", "__num_hi"))
-            and not controls._is_design_key(key)
+            and not presets.is_design_key(key)
             and key not in NOT_A_DESIGN_SETTING
+            and key not in menu_keys
             # Buttons, not settings: the view tiles and the
-            # rail's ＋ More list's switch to Full.
+            # rail's ＋ More list's rows and switch to Full.
             and not key.startswith(
                 (
                     "viz_view_",
                     "viz_palette_",
                     "more_to_advanced_",
+                    "more_rail_tool_",
                     "design_",
                     "quick_view",
                     "plot_detail_",
@@ -261,7 +266,7 @@ class TestEveryPlotControlIsAccountedFor:
         assert forgotten == [], (
             "These session keys are set by the rail but a saved design would "
             "neither record nor restore them. Add them to "
-            "`controls._DESIGN_EXTRA_KEYS`, or to NOT_A_DESIGN_SETTING here with "
+            "`presets.DESIGN_EXTRA_KEYS`, or to NOT_A_DESIGN_SETTING here with "
             f"the reason: {forgotten}"
         )
 
@@ -282,6 +287,6 @@ class TestEveryPlotControlIsAccountedFor:
         missing = {
             key
             for key in source
-            if not controls._is_design_key(key) and key not in NOT_A_DESIGN_SETTING
+            if not presets.is_design_key(key) and key not in NOT_A_DESIGN_SETTING
         }
         assert missing == set()

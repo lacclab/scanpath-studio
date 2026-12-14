@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -55,7 +56,7 @@ def record_rows(target, source, keep, *, remap):
 
 def record_cells(target, source, schema, *, remap):
     """Retain only cells that normalization might change or replace."""
-    from .data import time_unit_ms
+    from .data import declared_unit, time_unit_ms
 
     for column, role in ROLES.items():
         original = INPUT_CELLS[column]
@@ -74,7 +75,10 @@ def record_cells(target, source, schema, *, remap):
         elif (
             not pd.api.types.is_numeric_dtype(values)
             or values.hasnans
-            or (role in ("duration", "timestamp") and time_unit_ms(mapped) != 1)
+            or (
+                role in ("duration", "timestamp")
+                and time_unit_ms(mapped, declared_unit(schema, role)) != 1
+            )
         ):
             target[original] = values.astype("string")
 
@@ -83,7 +87,7 @@ def _value(value) -> str:
     return "Blank" if pd.isna(value) else str(value)
 
 
-def source_location(row) -> dict:
+def source_location(row) -> dict[str, Any]:
     """The source record, with a file only when the reader recorded its name."""
     where = row.get(SOURCE_ROW)
     file = row.get(SOURCE_FILE)
@@ -114,10 +118,10 @@ def explain(
     words: pd.DataFrame,
     names: ColumnNames,
     *,
-    displayed: Mapping | None = None,
-) -> dict:
+    displayed: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
     """The parsed source of one point, its normalized values and its word assignment."""
-    from .data import FIX_WORD_ID_MAPPED, time_unit_ms
+    from .data import FIX_WORD_ID_MAPPED, source_time_unit
     from .measures import assign_fixations_to_words
 
     where = source_location(row)
@@ -131,7 +135,7 @@ def explain(
         normalized = row.get(column)
         if cell in row:
             raw = _value(row[cell])
-        elif name and where["Row"] is not None and entry.kind == MAPPED:
+        elif entry and name and where["Row"] is not None and entry.kind == MAPPED:
             previous = {"duration_ms": "original_duration_ms", "y": "y_original"}.get(
                 column, column
             )
@@ -140,7 +144,9 @@ def explain(
             raw = "Unavailable" if name else "—"
         unit = ""
         if role in ("duration", "timestamp") and name:
-            unit = {1000: "s", 1: "ms", 0.001: "µs", 0.000001: "ns"}[time_unit_ms(name)]
+            unit = {1000: "s", 1: "ms", 0.001: "µs", 0.000001: "ns"}[
+                source_time_unit(entry)
+            ]
         elif role in ("x", "y") and name:
             unit = "px"
         fields.append(

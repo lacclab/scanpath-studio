@@ -17,15 +17,16 @@ from urllib.parse import parse_qs
 import pandas as pd
 import pytest
 
+from scanpath_studio import data_page
 from scanpath_studio import debug_log as debug_log_module
 from scanpath_studio import tabs as tabs_module
 from scanpath_studio import url_state as url_state_module
 from scanpath_studio.constants import DEMO_CHOICE
+from scanpath_studio.readings import reading_key
 from scanpath_studio.url_state import (
     _build_share_query,
     _restore_selection,
 )
-from scanpath_studio.utils import reading_key
 
 
 class _FakeSt:
@@ -167,7 +168,7 @@ class TestDataInspectionDownloadHelperIsGone:
     def test_the_raw_table_renderer_has_no_download_name_param(self):
         import inspect
 
-        params = inspect.signature(tabs_module._render_raw_table).parameters
+        params = inspect.signature(data_page._render_raw_table).parameters
         assert "download_name" not in params
 
 

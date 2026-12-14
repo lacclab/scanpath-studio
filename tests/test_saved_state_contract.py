@@ -1,12 +1,9 @@
 """What a share link carries, a settings file keeps; what either restores, the
 recovery cache keeps — unless a named exclusion says why not.
 
-The three are hand-kept lists in three modules (`url_state`'s link tables,
-`session_keys.PLOT_CONFIG_*`, `persistence._SESSION_KEYS`). A setting added to
-the link but not the file, or to either but not the cache, passes every
-round-trip test and is lost only when a user saves a file or restarts the app.
-These tests make that omission fail, and make each deliberate exclusion carry
-its reason where the next author will read it.
+The field registry maps link and file settings to the model. Files also restore
+the selected readings, and the cache keeps local workspace settings. Check the
+coverage of each surface, including every documented exception.
 """
 
 from __future__ import annotations
@@ -24,9 +21,8 @@ def test_every_link_setting_is_in_the_settings_file():
     assert not missing, (
         f"A share link carries {sorted(missing)}, but 🔗 Share → File does not, "
         "so saving a settings file loses them. Write and read them in "
-        "plot_config.build_plot_config / url_state._restore_plot_config and add "
-        "them to session_keys.PLOT_CONFIG_*; or, if the file must not carry "
-        "them, add them to session_keys.NOT_IN_SETTINGS_FILE with the reason."
+        "plot_config.build_plot_config / url_state._restore_plot_config, or "
+        "document their exclusion in session_keys.NOT_IN_SETTINGS_FILE."
     )
 
 

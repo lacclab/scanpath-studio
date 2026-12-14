@@ -1,11 +1,13 @@
 """The Participants/Trials/Texts tabs without an attached table: the ids the
-fixation and AOI rows carry, with counts (`tabs._ids_from_data`)."""
+fixation and AOI rows carry, with counts (`data_page._ids_from_data`)."""
 
 from __future__ import annotations
 
 import pandas as pd
 
-from scanpath_studio.tabs import _ids_from_data
+from scanpath_studio.data_page import (
+    _ids_from_data,
+)
 
 
 def _frames() -> tuple[pd.DataFrame, pd.DataFrame]:

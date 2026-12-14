@@ -30,9 +30,13 @@ The fixations dataframe is also enriched with:
 
 from __future__ import annotations
 
+from collections.abc import Iterable
+from typing import Any
+
 import numpy as np
 import pandas as pd
 
+from .data_fields import UNFIXATED_BLANK_MEASURES
 from .multipart import grouping_columns
 
 
@@ -295,10 +299,12 @@ def assign_fixations_to_words(
 
     When the fixations carry a ``word_id`` (the user mapped one, e.g. EyeLink's
     ``CURRENT_FIX_INTEREST_AREA_ID``), it is used exactly as given — a blank
-    stays blank, since the data's own "no word" is an answer, not a gap — and
-    nothing is computed. Only a frame with no word ids at all (or
-    ``overwrite=True``) is assigned from geometry: the word box the fixation
-    falls in, else NaN.
+    stays blank, since the data's own "no word" is an answer, not a gap. With
+    the ``FIX_WORD_ID_MAPPED`` column, only the blanks it marks True are such
+    answers; a blank marked False or left blank there (an id normalization set
+    aside) is placed from geometry. Without that column, only a frame with no
+    word ids at all (or ``overwrite=True``) is assigned from geometry: the word
+    box the fixation falls in, else NaN.
 
     Box edges come from :func:`word_box_bounds` — the experiment's own
     rectangles — so on a tiling corpus a fixation on the space after a
@@ -347,19 +353,35 @@ def assign_fixations_to_words(
     return out
 
 
+#: The columns `materialize_runs` numbers.
+RUN_COLUMNS = (
+    "run",
+    "linerun",
+    "word_runid",
+    "word_run",
+    "word_run_fix",
+    "nrun",
+    "reread",
+)
+
+
+def word_visits(word: pd.Series) -> pd.Series:
+    """Number each fixation's visit to its word, in the order given: a visit
+    is an unbroken stretch of fixations on one word, and a fixation outside
+    every word (a blank ``word``) ends the visit and is one of its own.
+
+    The per-word runs (`materialize_runs`), the first-run times
+    (`compute_per_word_measures`) and the trial summary's first-pass and
+    rereading times all split a reading at these boundaries."""
+    word = pd.to_numeric(word, errors="coerce").astype("float64")
+    return (word.ne(word.shift()) | word.isna()).cumsum()
+
+
 def materialize_runs(fixations: pd.DataFrame) -> pd.DataFrame:
     """Add trial run, line run, and per-word visit/pass columns."""
     if fixations.empty:
         return fixations.copy()
-    derived = (
-        "run",
-        "linerun",
-        "word_runid",
-        "word_run",
-        "word_run_fix",
-        "nrun",
-        "reread",
-    )
+    derived = RUN_COLUMNS
     out = fixations.drop(columns=[c for c in derived if c in fixations]).copy()
     if "word_id" not in out:
         out["word_id"] = pd.Series(pd.NA, index=out.index, dtype="Float64")
@@ -390,8 +412,7 @@ def materialize_runs(fixations: pd.DataFrame) -> pd.DataFrame:
         chunk["linerun"] = (
             (line.ne(line.shift()) & line.notna()).cumsum().astype("Int64")
         )
-        visit_start = word.ne(word.shift()) | word.isna()
-        chunk["word_runid"] = visit_start.cumsum().astype("Int64")
+        chunk["word_runid"] = word_visits(word).astype("Int64")
         valid = chunk[word.notna()].copy()
         if not valid.empty:
             visits = valid[["word_id", "word_runid"]].drop_duplicates()
@@ -416,7 +437,7 @@ def materialize_runs(fixations: pd.DataFrame) -> pd.DataFrame:
     return out.sort_index()
 
 
-def enrich_fixations(fixations: pd.DataFrame, words: pd.DataFrame) -> pd.DataFrame:
+def enrich_fixations(fixations: pd.DataFrame) -> pd.DataFrame:
     """Add saccade_amplitude, progression, and is_regression to fixations."""
     if fixations.empty:
         return fixations
@@ -532,6 +553,38 @@ def classify_saccades(fixations: pd.DataFrame, words: pd.DataFrame) -> pd.Series
     return pd.Series(classed, index=order, dtype=object).reindex(fixations.index)
 
 
+#: How long the replay shows a fixation whose reading has no durations at
+#: all (a model's predicted scanpath): a typical reading fixation, so the
+#: scanpath plays at a reading pace instead of in an instant.
+NOMINAL_FIXATION_MS = 250.0
+
+
+def has_durations(fixations: pd.DataFrame | None) -> bool:
+    """Whether any fixation has a duration. A scanpath without any (a model's
+    prediction, hand-placed fixations) draws every marker one size, counts
+    fixations on its heatmap and paces its replay :data:`NOMINAL_FIXATION_MS`."""
+    return (
+        fixations is not None
+        and "duration_ms" in fixations.columns
+        and bool(pd.to_numeric(fixations["duration_ms"], errors="coerce").notna().any())
+    )
+
+
+def paced_durations(ordered_fixations: pd.DataFrame) -> pd.Series:
+    """Each fixation's duration on the replay's clock, aligned to its rows.
+
+    A recorded duration as it is; a blank one as 0 ms, as it loaded. A table
+    with no duration at all paces every fixation :data:`NOMINAL_FIXATION_MS`
+    — a stand-in for timing only, never shown or measured as data."""
+    index = ordered_fixations.index
+    if "duration_ms" not in ordered_fixations.columns:
+        return pd.Series(0.0, index=index)
+    dur = pd.to_numeric(ordered_fixations["duration_ms"], errors="coerce")
+    if len(dur) and dur.isna().all():
+        return pd.Series(NOMINAL_FIXATION_MS, index=index)
+    return pd.Series(dur.fillna(0).to_numpy(dtype=float), index=index)
+
+
 def fixation_clock(ordered_fixations: pd.DataFrame) -> tuple[np.ndarray, bool]:
     """Fixation onset times (ms) rebased so the first fixation is t=0, and
     whether they are the recorded ones.
@@ -547,14 +600,7 @@ def fixation_clock(ordered_fixations: pd.DataFrame) -> tuple[np.ndarray, bool]:
     """
     if ordered_fixations.empty:
         return np.array([], dtype=float), False
-    if "duration_ms" in ordered_fixations.columns:
-        dur = (
-            pd.to_numeric(ordered_fixations["duration_ms"], errors="coerce")
-            .fillna(0)
-            .to_numpy(dtype=float)
-        )
-    else:
-        dur = np.zeros(len(ordered_fixations))
+    dur = paced_durations(ordered_fixations).to_numpy(dtype=float)
     contiguous = np.concatenate(([0.0], np.cumsum(dur)[:-1])) if len(dur) else dur
     from .data import timestamps_synthesized
 
@@ -619,7 +665,8 @@ def cluster_word_lines(words: pd.DataFrame, tol_frac: float = 0.5) -> pd.Series:
     word height. Lines are numbered top-to-bottom starting at 0.
 
     Returns an int Series aligned to ``words.index`` (empty when ``words`` is
-    empty). Mirrors the line clustering used by ``plots.build_critical_span_overlay``.
+    empty). The figures' line guides, colour-by-line and highlight outlines all
+    group words with it.
     """
     if words.empty:
         return pd.Series([], dtype="int64", index=words.index)
@@ -627,11 +674,11 @@ def cluster_word_lines(words: pd.DataFrame, tol_frac: float = 0.5) -> pd.Series:
     typical_h = float(heights.median()) if heights.notna().any() else 1.0
     typical_h = typical_h if typical_h > 0 else 1.0
     y_center = pd.to_numeric(words["y"], errors="coerce") + heights.fillna(0) / 2.0
-    order = y_center.sort_values(kind="stable")
+    order = y_center.reset_index(drop=True).sort_values(kind="stable")
     line_of_sorted = (
         (order.diff().fillna(0) > typical_h * tol_frac).cumsum().astype(int)
     )
-    return line_of_sorted.reindex(words.index)
+    return line_of_sorted.sort_index().set_axis(words.index)
 
 
 def _groupwise(fixations: pd.DataFrame, words: pd.DataFrame, fn) -> pd.Series:
@@ -641,23 +688,20 @@ def _groupwise(fixations: pd.DataFrame, words: pd.DataFrame, fn) -> pd.Series:
     Falls back to a single group when the id columns are absent (e.g. the
     figure builders pass already-sliced single-trial frames)."""
     keys = grouping_columns(fixations)
-    # object dtype so a chunk fn may return bools (in-text) or floats (line ids)
-    # without triggering a dtype-incompatibility cast; callers coerce the result.
-    out = pd.Series(np.nan, index=fixations.index, dtype=object)
-    has_groups = bool(keys) and keys == grouping_columns(words)
-    if not has_groups:
-        out.loc[:] = fn(fixations, words)
-        return out
+    if not keys or keys != grouping_columns(words):
+        return pd.Series(fn(fixations, words), index=fixations.index)
+    # The result can be boolean or numeric. Fill by row position so repeated
+    # labels in the same reading or on other screens never expand a selection.
+    result = np.full(len(fixations), np.nan, dtype=object)
     word_groups = words.groupby(keys, sort=False)
-    for key, fix_chunk in fixations.groupby(keys, sort=False):
+    positional = fixations.set_axis(pd.RangeIndex(len(fixations)))
+    for key, chunk in positional.groupby(keys, sort=False):
         try:
             word_chunk = word_groups.get_group(key)
         except KeyError:
             continue
-        if word_chunk.empty:
-            continue
-        out.loc[fix_chunk.index] = fn(fix_chunk, word_chunk)
-    return out
+        result[chunk.index] = fn(chunk, word_chunk)
+    return pd.Series(result, index=fixations.index)
 
 
 def fixation_in_text_mask(fixations: pd.DataFrame, words: pd.DataFrame) -> pd.Series:
@@ -705,6 +749,50 @@ def assign_fixation_lines(fixations: pd.DataFrame, words: pd.DataFrame) -> pd.Se
     return pd.to_numeric(_groupwise(fixations, words, _nearest_line), errors="coerce")
 
 
+#: The computed per-word measures that are times: missing, not 0, on a
+#: reading whose fixations have no durations.
+_TIME_MEASURES = (
+    "_first_fixation_ms",
+    "_first_pass_gaze_ms",
+    "_regression_path_ms",
+    "_total_fixation_ms",
+    "_second_pass_duration",
+    "_single_fixation_duration",
+)
+
+
+def untimed_readings(fixations: pd.DataFrame) -> pd.DataFrame:
+    """The readings whose fixations have no duration at all, as their
+    grouping keys — a model's predicted scanpath, or hand-placed fixations."""
+    if fixations.empty or "duration_ms" not in fixations.columns:
+        return pd.DataFrame()
+    keys = grouping_columns(fixations)
+    known = pd.to_numeric(fixations["duration_ms"], errors="coerce").notna()
+    if known.all():
+        # Recorded data, the usual case: no reading can be untimed.
+        return pd.DataFrame(columns=keys)
+    timed = known.groupby([fixations[k] for k in keys], sort=False).any()
+    return pd.DataFrame(timed[~timed].reset_index(), columns=keys)
+
+
+def blank_untimed(
+    table: pd.DataFrame, fixations: pd.DataFrame, columns: Iterable[str]
+) -> pd.DataFrame:
+    """``table`` with ``columns`` missing on the rows of the readings
+    :func:`untimed_readings` names: a sum of no durations is unknown, not 0."""
+    untimed = untimed_readings(fixations)
+    keys = [k for k in untimed.columns if k in table.columns]
+    if untimed.empty or not keys:
+        return table
+    flags = untimed[keys].drop_duplicates().assign(_untimed=True)
+    hit = table[keys].merge(flags, how="left")["_untimed"].notna().to_numpy()
+    table = table.copy()
+    for col in columns:
+        if col in table.columns:
+            table.loc[hit, col] = np.nan
+    return table
+
+
 def compute_per_word_measures(
     fixations: pd.DataFrame, words: pd.DataFrame
 ) -> pd.DataFrame:
@@ -717,7 +805,7 @@ def compute_per_word_measures(
         return words.copy()
 
     enriched = (
-        enrich_fixations(assign_fixations_to_words(fixations, words), words)
+        enrich_fixations(assign_fixations_to_words(fixations, words))
         if not fixations.empty
         else fixations
     )
@@ -758,7 +846,7 @@ def compute_per_word_measures(
     # (1.7 s on the demo, 22 s at 8×).
     word_num = pd.to_numeric(words["word_id"], errors="coerce").to_numpy(dtype=float)
     identity_cols = grouping_columns(enriched) if not enriched.empty else []
-    word_rows: dict[tuple, np.ndarray] = {}
+    word_rows: dict[tuple[Any, ...], np.ndarray] = {}
     if identity_cols and set(identity_cols) <= set(words.columns):
         grouped = words.groupby(identity_cols, sort=False).indices
         word_rows = {
@@ -815,18 +903,18 @@ def compute_per_word_measures(
             # about what a column is): validated against the bundled OneStop IA
             # report, which EyeLink Data Viewer produced from these fixations.
             first_run: dict[float, float] = {}  # IA_FIRST_RUN_DWELL_TIME
-            first_pass: set = set()  # not IA_SKIP
+            first_pass: set[Any] = set()  # not IA_SKIP
             regression_path: dict[float, float] = {}
-            regression_in: set = set()
-            regression_out: set = set()
+            regression_in: set[Any] = set()
+            regression_out: set[Any] = set()
             regression_in_count: dict[float, int] = {}
 
             running_max = -np.inf
             run_word: float | None = None
             run_duration = 0.0
-            seen: set = set()
+            seen: set[Any] = set()
             go_past_open: dict[float, float] = {}
-            left_forward: set = set()
+            left_forward: set[Any] = set()
 
             prev_word: float | None = None
             for row in trial_chunk.itertuples():
@@ -973,6 +1061,7 @@ def compute_per_word_measures(
                     )
                     updated = updated.drop(columns=default_col)
             computed = updated
+        computed = blank_untimed(computed, analysis_fixations, _TIME_MEASURES)
 
     out = out.merge(computed, on=key_cols, how="left")
 
@@ -1011,12 +1100,7 @@ def compute_per_word_measures(
     # Total time stays 0 on purpose: the word was read past and got no time.
     if "n_fixations" in out.columns:
         unfixated = pd.to_numeric(out["n_fixations"], errors="coerce").eq(0)
-        for col in (
-            "first_fixation_ms",
-            "first_pass_gaze_duration_ms",
-            "regression_path_duration_ms",
-            "single_fixation_duration_ms",
-        ):
+        for col in UNFIXATED_BLANK_MEASURES:
             if col in out.columns and unfixated.any():
                 out[col] = pd.to_numeric(out[col], errors="coerce").mask(unfixated)
         # The mirror image for second pass, whose rule is "fewer than two runs
@@ -1025,6 +1109,12 @@ def compute_per_word_measures(
         # covers every word — one measure, two meanings, depending on the upload.
         if "second_pass_duration_ms" in out.columns:
             known = pd.to_numeric(out["n_fixations"], errors="coerce").notna()
+            if "total_fixation_duration_ms" in out.columns:
+                # Every word has a total, 0 when unfixated, unless its reading
+                # was never timed (`blank_untimed`).
+                known &= pd.to_numeric(
+                    out["total_fixation_duration_ms"], errors="coerce"
+                ).notna()
             second = pd.to_numeric(out["second_pass_duration_ms"], errors="coerce")
             out["second_pass_duration_ms"] = second.mask(known & second.isna(), 0.0)
 

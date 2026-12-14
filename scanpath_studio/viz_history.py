@@ -3,26 +3,36 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import Any
 
 from .session_keys import (
+    COMPARE_EXTRA_FIX_RANGE_PARAMS,
+    COMPARE_EXTRA_FIX_RANGES,
     COMPARE_FIX_RANGE_PARAM,
     FIX_RANGE_PARAM,
     SINGLE_COMPARE_FIX_RANGE,
     SINGLE_FIX_RANGE,
 )
+from .view_request import LINK_ALIASES
 
 _LIMIT = 30
+#: Each reading's window and its link param, A to D, in the order the
+#: history's readings are recorded.
 _WINDOW_QUERY = {
-    SINGLE_FIX_RANGE: f"?{FIX_RANGE_PARAM}",
-    SINGLE_COMPARE_FIX_RANGE: f"?{COMPARE_FIX_RANGE_PARAM}",
+    SINGLE_FIX_RANGE: FIX_RANGE_PARAM,
+    SINGLE_COMPARE_FIX_RANGE: COMPARE_FIX_RANGE_PARAM,
+    **{
+        window: COMPARE_EXTRA_FIX_RANGE_PARAMS[slot]
+        for slot, window in COMPARE_EXTRA_FIX_RANGES.items()
+    },
 }
 
 
 @dataclass(frozen=True)
 class Design:
     selection: str | None = None
-    custom: dict | None = None
-    drifted_from: tuple | None = None
+    custom: dict[str, Any] | None = None
+    drifted_from: tuple[Any, ...] | None = None
 
     def without_window(self, window: str) -> Design:
         def prune(settings):
@@ -45,8 +55,8 @@ class Design:
 class Edit:
     """Only changed settings. A missing key on one side means automatic."""
 
-    before: dict
-    after: dict
+    before: dict[str, Any]
+    after: dict[str, Any]
     designs: tuple[Design, Design]
     all_trials: tuple[bool, bool]
 
@@ -61,9 +71,14 @@ class Edit:
         name = {
             "global_show_order": "fixation index labels",
             "global_fixation_opacity": "marker opacity",
-            "global_show_fix": "fixation visibility",
+            "global_show_fixations": "fixation visibility",
             "global_show_saccades": "saccade visibility",
             "global_show_heatmap": "heatmap visibility",
+            "global_show_legend": "compare legend visibility",
+            "global_heatmap_range": "heatmap color range",
+            "global_background_image_opacity": "stimulus image opacity",
+            "global_grow_start": "replay start size",
+            "global_fade_opacity": "replay faded opacity",
             "global_x_field": "horizontal axis",
             "global_y_field": "vertical axis",
         }.get(key) or (
@@ -101,12 +116,14 @@ class PlotHistory:
     dataset: str
     past: list[Edit] = field(default_factory=list)
     future: list[Edit] = field(default_factory=list)
-    settings: dict | None = None
+    settings: dict[str, Any] | None = None
     design: Design = field(default_factory=Design)
-    readings: tuple = ()
+    readings: tuple[Any, ...] = ()
     restoring: bool = False
 
-    def observe(self, settings: dict, design: Design, readings: tuple) -> None:
+    def observe(
+        self, settings: dict[str, Any], design: Design, readings: tuple[Any, ...]
+    ) -> None:
         """Record one rendered edit. Moving to another reading only changes the baseline."""
         comparison_changed = self.settings is not None and (
             self.settings.get("single_compare_toggle")
@@ -130,7 +147,9 @@ class PlotHistory:
                             ):
                                 if window != SINGLE_FIX_RANGE or not all_trials:
                                     side.pop(window, None)
-                                    side.pop(_WINDOW_QUERY[window], None)
+                                    param = _WINDOW_QUERY[window]
+                                    side.pop(f"?{param}", None)
+                                    side.pop(f"?{LINK_ALIASES.get(param, param)}", None)
                             edit.designs = tuple(
                                 d.without_window(window) for d in edit.designs
                             )
@@ -160,7 +179,7 @@ class PlotHistory:
         self.settings, self.design, self.readings = settings, design, readings
         self.restoring = False
 
-    def step(self, *, redo: bool) -> tuple[set, dict, Design] | None:
+    def step(self, *, redo: bool) -> tuple[set[Any], dict[str, Any], Design] | None:
         source, destination = (
             (self.future, self.past) if redo else (self.past, self.future)
         )

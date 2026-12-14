@@ -10,6 +10,9 @@ from __future__ import annotations
 
 import pytest
 
+from scanpath_studio.data_fields import TableKind
+from tests.conftest import editor_key
+
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest
 
@@ -22,7 +25,7 @@ def test_two_summary_fields_are_chips_by_default():
     )
 
     available = list(SUMMARY_CHIP_FIELDS) + ["participant_id"]
-    shown = _default_chip_fields(available)
+    shown = _default_chip_fields(available, None)
 
     assert "@reading_time_s" in shown
     assert "@fixation_count" in shown
@@ -81,7 +84,7 @@ def _unclocked_fixations(n: int = 300):
     )
     schema = data.propose_fix_schema(raw)
     assert not schema.get("timestamp")
-    fixations = data.normalize_fixations(raw, schema)
+    fixations = data.normalize(TableKind.FIXATIONS, raw, schema).frame
     assert data.timestamps_synthesized(fixations)
     return fixations
 
@@ -307,8 +310,8 @@ def test_hiding_the_chips_keeps_their_fields():
 
     assert table_drawn()
     fields = list(at.session_state["trial_chip_fields"])
-    at.toggle(key="single_show_chips").set_value(False).run()
+    at.toggle(key=editor_key(at, "single_show_chips")).set_value(False).run()
     assert not table_drawn()
     assert list(at.session_state["trial_chip_fields"]) == fields
-    at.toggle(key="single_show_chips").set_value(True).run()
+    at.toggle(key=editor_key(at, "single_show_chips")).set_value(True).run()
     assert table_drawn()

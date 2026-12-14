@@ -11,7 +11,7 @@ Before you start, switch to **Full** at the top of the :material/route:
 
 1. Pick a trial in the :material/route: **Scanpath View** and choose
    :material/movie: **Animation**.
-2. In **Animation settings** → **Replay**, set the **Speed**. Turn on the layers you
+2. In **Playback settings**, set the **Speed**. Turn on the layers you
    want to show.
 3. Open the :material/file_export: **Export** tab. Under **Current figure**, set
    **Download format** to **GIF**, **MP4** or **HTML**.

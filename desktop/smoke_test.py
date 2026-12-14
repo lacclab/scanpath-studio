@@ -11,8 +11,9 @@ repo root: ``dist/ScanpathStudio.app`` on macOS, else
 path-based default that ignores the ``.app`` would verify and boot the copy that
 is never released, and pass. Two phases:
 
-1. ``--selfcheck``: the frozen process loads the bundled sample and builds a
-   figure headless — catches missing hidden imports / data files.
+1. ``--selfcheck``: the frozen process reads a Parquet table and builds a
+   figure headless — catches missing hidden imports / data files. It needs
+   no network: the sample data, which the bundle does not ship, is not used.
 2. Boot: launch the server with the browser suppressed, poll the Streamlit
    health endpoint until it answers ``ok``, require HTTP 200 on ``/``.
 

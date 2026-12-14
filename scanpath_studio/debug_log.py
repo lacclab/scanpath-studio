@@ -20,14 +20,15 @@ from collections import deque
 from contextlib import contextmanager
 from datetime import datetime
 from time import perf_counter
-from typing import Any
+from typing import Any, TextIO
 
 import streamlit as st
 from streamlit.runtime.scriptrunner import StopException
 
-from .constants import ICONS
+from . import dialogs
+from .constants import DATASET_ALIASES_KEY, parse_switch
 from .crash_report import guarded
-from .reruns import rerun
+from .icons import ICONS
 
 # Keep the buffer small: it lives in session_state and is re-rendered every run.
 _MAX_RECORDS = 500
@@ -213,7 +214,7 @@ class _SessionStateHandler(logging.Handler):
             pass
 
 
-class _TerminalHandler(logging.StreamHandler):
+class _TerminalHandler(logging.StreamHandler[TextIO]):
     """The app logger's own stderr handler, marked so it is added once."""
 
 
@@ -269,7 +270,7 @@ def seed_debug_mode() -> None:
     the session instead of having the param switch it back on every rerun. Call
     from ``main`` before :func:`debug_enabled` is read.
     """
-    if (st.query_params.get(DEBUG_URL_PARAM) or "").lower() in {"1", "true", "yes"}:
+    if parse_switch(st.query_params.get(DEBUG_URL_PARAM)):
         st.session_state.setdefault(DEBUG_STATE_KEY, True)
 
 
@@ -286,17 +287,23 @@ def debug_enabled() -> bool:
 #: the source of truth and the widget a view of it.
 _DEBUG_TOGGLE_KEY = "_debug_mode_toggle"
 
+#: Set by the toggle's ``on_change`` and popped by :func:`_debug_dialog`, which
+#: then reruns the whole page: the gate also decides the dataset list outside
+#: the drawer, and a widget inside a dialog reruns only the dialog.
+_DEBUG_FLIPPED_KEY = "_debug_mode_flipped"
+
 
 def _mirror_debug_toggle() -> None:
     """``on_change``: write the widget's value into the durable gate."""
     st.session_state[DEBUG_STATE_KEY] = bool(st.session_state.get(_DEBUG_TOGGLE_KEY))
+    st.session_state[_DEBUG_FLIPPED_KEY] = True
 
 
 def render_debug_toggle(host=None) -> None:
     """Render the "🐛 Debug mode" toggle into the Debug drawer.
 
-    The single gate. Flipping it on shows the log panel under it
-    in the same dialog run (:func:`_debug_dialog`).
+    The single gate. Flipping it reruns the page with the drawer kept open,
+    and the log panel under it shows in that run (:func:`_debug_dialog`).
 
     Seeded rather than passed a ``value=``: the widget key is a mirror of
     :data:`DEBUG_STATE_KEY` (see :data:`_DEBUG_TOGGLE_KEY`), and a widget
@@ -332,14 +339,70 @@ def _state_snapshot() -> list[dict[str, str]]:
     add("Dataset / source", ss.get("data_source") or ss.get("_active_source_name"))
     add("Participant", ss.get("_deeplink_participant"))
 
-    # Frame shapes for any cached DataFrame-like objects in session_state.
+    # Frame shapes for any cached DataFrame-like objects in session_state,
+    # and for each loaded dataset's tables.
     for key, val in list(ss.items()):
-        shape = getattr(val, "shape", None)
-        if shape is not None and isinstance(shape, tuple) and len(shape) == 2:
-            add(f"{key} (rows×cols)", f"{shape[0]} × {shape[1]}")
+        if shape := _frame_shape(val):
+            add(f"{key} (rows×cols)", shape)
+    # Added datasets are keyed by an internal name; label each by the name
+    # the user sees.
+    datasets = ss.get("_datasets")
+    aliases = ss.get(DATASET_ALIASES_KEY) or {}
+    if isinstance(datasets, dict):
+        for name, tables in datasets.items():
+            if not isinstance(tables, dict):
+                continue
+            label = aliases.get(name, name) if isinstance(aliases, dict) else name
+            for table, frame in tables.items():
+                if shape := _frame_shape(frame):
+                    add(f"{label} · {table} (rows×cols)", shape)
 
     rows.append({"key": "session_state keys", "value": str(len(ss))})
     return rows
+
+
+def _frame_shape(value: object) -> str | None:
+    """``rows × cols`` of a frame-like ``value``, else ``None``."""
+    shape = getattr(value, "shape", None)
+    if isinstance(shape, tuple) and len(shape) == 2:
+        return f"{shape[0]} × {shape[1]}"
+    return None
+
+
+def environment() -> dict[str, str]:
+    """What a bug report needs to place the app: its version and commit, and
+    the Python, platform and main libraries it runs on."""
+    import platform
+    from importlib.metadata import PackageNotFoundError, version
+
+    from .build_info import build_info, install_kind
+
+    build = build_info()
+    facts = {
+        "version": build.version,
+        "commit": build.commit + (" (modified)" if build.dirty else ""),
+        "install": install_kind(build),
+        "python": platform.python_version(),
+        "platform": platform.platform(terse=True),
+    }
+    for package in ("streamlit", "pandas", "numpy", "plotly", "pyarrow"):
+        try:
+            facts[package] = version(package)
+        except PackageNotFoundError:
+            facts[package] = "not installed"
+    return facts
+
+
+def export_json(records: list[dict[str, Any]], snapshot: list[dict[str, str]]) -> str:
+    """The Debug panel's download: the log ``records``, the state
+    ``snapshot`` and the `environment`, as indented JSON."""
+    export = {
+        "exported_at": datetime.now().isoformat(timespec="seconds"),
+        "environment": environment(),
+        "records": records,
+        "state": snapshot,
+    }
+    return json.dumps(export, indent=2, default=str)
 
 
 def render_debug_panel(host=None) -> None:
@@ -367,7 +430,7 @@ def render_debug_panel(host=None) -> None:
                 _buffer().clear()
                 # The dialog body is a fragment: an app-scoped rerun would close
                 # the modal on the empty log it just asked for.
-                rerun(scope="fragment")
+                st.rerun(scope="fragment")
 
         threshold = _LEVELS.index(min_level)
         shown = [
@@ -420,41 +483,21 @@ def render_debug_panel(host=None) -> None:
         st.caption(
             "App / session state",
             help="The size of each table this browser session holds (rows × "
-            "columns) and the number of session-state keys. Include it in a "
-            "bug report.",
+            "columns), named by its dataset, and the number of session-state "
+            "keys. The download also names the app's version and the Python "
+            "and libraries it runs on. Include it in a bug report.",
         )
         snapshot = _state_snapshot()
         st.dataframe(snapshot, hide_index=True, width="stretch")
 
-        export = {
-            "exported_at": datetime.now().isoformat(timespec="seconds"),
-            "records": records,
-            "state": snapshot,
-        }
         st.download_button(
             f"{ICONS['download']} Download logs (JSON)",
-            data=json.dumps(export, indent=2, default=str),
+            data=export_json(records, snapshot),
             file_name="scanpath_studio_debug.json",
             mime="application/json",
             width="stretch",
             key="_debug_download",
         )
-
-
-#: About → App details sets this flag and reruns so the Debug drawer
-#: can open after About closes.
-_DEBUG_DIALOG_KEY = "_debug_dialog_requested"
-
-
-def _arm_debug() -> None:
-    """Request the Debug dialog. Called by About's Debug button."""
-    st.session_state[_DEBUG_DIALOG_KEY] = True
-
-
-def maybe_show_debug() -> None:
-    """Open the Debug dialog if About's Debug button armed it."""
-    if st.session_state.pop(_DEBUG_DIALOG_KEY, False):
-        _debug_dialog()
 
 
 @st.dialog(f"{ICONS['debug']} Debug", width="large", position="right")
@@ -465,12 +508,16 @@ def _debug_dialog() -> None:
     A right-side drawer (Streamlit 1.65) rather than a centred modal, so the
     view the log describes stays in sight beside it; the user can widen it.
 
-    The toggle is the whole of the feature's switch, so it sits here
-    even while it is off; the panel under it appears in the same fragment run
-    that turns it on, because the toggle's ``on_change`` mirrors the gate before
-    this body re-runs.
+    The toggle is the whole of the feature's switch, so it sits here even
+    while it is off. Flipping it reruns the whole page with the drawer armed
+    again, so the dataset list beside it gains or loses the *Synthetic test
+    trial* while the drawer stays open; the panel under the toggle then shows
+    in that run.
     """
     render_debug_toggle()
+    if st.session_state.pop(_DEBUG_FLIPPED_KEY, False):
+        dialogs.arm(dialogs.Debug())
+        st.rerun()
     if debug_enabled():
         render_debug_panel()
 

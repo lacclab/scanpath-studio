@@ -15,6 +15,7 @@ import scanpath_studio as sps
 from scanpath_studio import data as data_module
 from scanpath_studio import datasets as datasets_module
 from scanpath_studio import progress
+from scanpath_studio.data_fields import TableKind
 from scanpath_studio.plots import make_scanpath_figure
 from tests.multipleye_fixtures import IMAGE, MONITOR, OFF_X, OFF_Y, write_screen_config
 
@@ -144,7 +145,7 @@ def test_read_table_zip_same_stem_in_different_folders_stays_distinct():
     ]
     schema = data_module.propose_fix_schema(raw)
     schema["participant"] = data_module.SOURCE_FILE_COLUMN
-    normalized = data_module.normalize_fixations(raw, schema)
+    normalized = data_module.normalize(TableKind.FIXATIONS, raw, schema).frame
     readings = normalized[["participant_id", "trial_id"]].drop_duplicates()
     assert len(readings) == 3
 
@@ -188,6 +189,24 @@ def test_read_tables_same_name_in_different_folders(tmp_path):
         _write_fix_csv(tmp_path / reader / "fix.csv", "p", "t")
     df = data_module.read_tables(str(tmp_path / "*" / "fix.csv"))
     assert sorted(df["source_file"].unique()) == ["r1/fix", "r2/fix"]
+
+
+def test_read_tables_labels_a_path_as_its_str(tmp_path):
+    files = []
+    for reader in ("r1", "r2"):
+        (tmp_path / reader).mkdir()
+        _write_fix_csv(tmp_path / reader / "fix.csv", "p", "t")
+        files.append(tmp_path / reader / "fix.csv")
+    as_str = data_module.read_tables([str(f) for f in files])
+    as_path = data_module.read_tables(files)
+    assert sorted(as_path["source_file"].unique()) == ["r1/fix", "r2/fix"]
+    assert as_path["source_file"].tolist() == as_str["source_file"].tolist()
+
+
+def test_table_input_label_keeps_an_upload_name():
+    upload = _NamedBytesIO(b"x\n1\n", "fix.csv")
+    assert data_module.table_input_label(upload) == "fix.csv"
+    assert data_module.table_input_label(Path("r1/fix.csv")) == "r1/fix.csv"
 
 
 def test_read_table_zip_mixed_formats_concatenates():
@@ -622,13 +641,15 @@ def test_the_app_maps_potec_trials_as_reader_and_text(potec_root, monkeypatch):
     Trial ID is the reader + text the headless loader uses, not the text alone."""
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio import app
+    from scanpath_studio import app, dataset_registry
     from tests.conftest import APP_SCRIPT, pin_data_view
 
-    label = next(k for k in app.PUBLIC_DATASET_REGISTRY if "PoTeC" in k)
+    label = next(k for k in dataset_registry.PUBLIC_DATASET_REGISTRY if "PoTeC" in k)
     frames = datasets_module.potec_raw_frames(potec_root, texts=["b0"])
     monkeypatch.setitem(
-        app.PUBLIC_DATASET_REGISTRY[label], "loader", lambda *_slots: frames
+        dataset_registry.PUBLIC_DATASET_REGISTRY[label],
+        "loader",
+        lambda *_slots: frames,
     )
     at = AppTest.from_file(APP_SCRIPT, default_timeout=90)
     at.session_state["data_source_choice"] = app.PUBLIC_DATASETS_CHOICE
@@ -871,8 +892,8 @@ def test_onestop_raw_frames_auto_detect_and_plot(onestop_offline, tmp_path):
     fs = data_module.propose_fix_schema(fixations)
     assert data_module.validate_word_schema(ws) == []
     assert data_module.validate_fix_schema(fs) == []
-    nw = data_module.normalize_words(words, ws)
-    nf = data_module.normalize_fixations(fixations, fs)
+    nw = data_module.normalize(TableKind.WORDS, words, ws).frame
+    nf = data_module.normalize(TableKind.FIXATIONS, fixations, fs).frame
     nw, nf = data_module.harmonize_frames(nw, nf)
     fig = sps.plot_scanpath(nw, nf)
     assert len(fig.data) > 0
@@ -1678,8 +1699,8 @@ def test_multipleye_raw_frames_auto_detect_path(multipleye_root):
     assert word_schema["screen_id"] == "page"
     assert fix_schema["screen_id"] == "page"
 
-    words = data_module.normalize_words(words_raw, word_schema)
-    fixations = data_module.normalize_fixations(fix_raw, fix_schema)
+    words = data_module.normalize(TableKind.WORDS, words_raw, word_schema).frame
+    fixations = data_module.normalize(TableKind.FIXATIONS, fix_raw, fix_schema).frame
     words, fixations = data_module.harmonize_frames(words, fixations)
     assert set(words["text_id"]) == {"Lit_Demo_1"}
     assert set(words["participant_id"]) == {"001_ZH_CH_1_ET1"}  # broadcast worked
@@ -1947,19 +1968,11 @@ def test_split_and_extract_from_a_column_other_than_source_file():
     assert out["question_id"].tolist() == ["04111", "04111"]
     assert out["aoi_block"].tolist() == ["target", "distractor1"]
 
-    # `column=` is accepted for signature symmetry with the other two, but a
-    # collision is against df's real columns regardless of which one the
-    # regex reads from — a group named after an existing column collides...
-    assert data_module.source_file_regex_collisions(
-        df, r"(?P<page>.)", column="page"
-    ) == ["page"]
+    # A collision is against df's real columns, whichever one the regex reads
+    # from — a group named after an existing column collides...
+    assert data_module.source_file_regex_collisions(df, r"(?P<page>.)") == ["page"]
     # ...one that isn't an existing column name does not.
-    assert (
-        data_module.source_file_regex_collisions(
-            df, r"(?P<question_id>\d+)", column="page"
-        )
-        == []
-    )
+    assert data_module.source_file_regex_collisions(df, r"(?P<question_id>\d+)") == []
 
 
 def test_aggregate_char_boxes_origin_size():
@@ -2047,6 +2060,108 @@ def test_aggregate_char_boxes_with_block_keeps_blocks_apart_and_renumbers():
     schema_noblock = {k: v for k, v in schema.items() if k != "block"}
     legacy = data_module.aggregate_char_boxes(chars, schema_noblock)
     assert len(legacy) == 2
+
+
+def test_character_boxes_keep_blank_screens_and_blocks_separate():
+    chars = pd.DataFrame(
+        {
+            "trial": ["t"] * 7,
+            "screen": [None, " ", None, None, "page", "page", "page"],
+            "block": [None, " ", "q", "q", None, " ", None],
+            "word": [3] * 6 + [" "],
+            "left": [10, 20, 40, 50, 70, 80, 200],
+            "top": [10] * 7,
+            "width": [10] * 7,
+            "height": [20] * 7,
+        }
+    )
+    schema = {
+        "trial": "trial",
+        "word_id": "word",
+        "screen_id": "screen",
+        "block": "block",
+        "x": "left",
+        "y": "top",
+        "width": "width",
+        "height": "height",
+    }
+    assert data_module.words_with_several_boxes(chars, schema) == 3
+    merged = data_module.aggregate_char_boxes(chars, schema).sort_values("left")
+    assert merged["left"].tolist() == [10, 40, 70]
+    assert merged["width"].tolist() == [20, 20, 20]
+    assert merged["word"].tolist() == [0, 1, 3]
+    assert merged["screen"].isna().tolist() == [True, True, False]
+    assert merged["block"].isna().tolist() == [True, False, True]
+
+
+def test_character_blocks_keep_text_keys_and_exclude_missing_word_ids():
+    chars = pd.DataFrame(
+        {
+            "trial": ["t"] * 9,
+            "screen": ["main"] * 3 + ["question"] * 6,
+            "block": [None] * 3 + ["stem"] * 3 + ["answer"] * 3,
+            "word": [
+                "hello",
+                "hello",
+                ".",
+                "why",
+                "why",
+                "shared",
+                "yes",
+                "yes",
+                "shared",
+            ],
+            "left": [0, 10, 25, 0, 10, 25, 0, 10, 25],
+            "top": [0] * 6 + [40] * 3,
+            "width": [10] * 9,
+            "height": [20] * 9,
+        }
+    )
+    schema = dict(
+        trial="trial",
+        screen_id="screen",
+        block="block",
+        word_id="word",
+        x="left",
+        y="top",
+        width="width",
+        height="height",
+    )
+    result = data_module.aggregate_char_boxes(chars, schema)
+    keys = set(result["word"])
+    assert len(keys) == len(result) == 5
+    assert {"hello", "why", "yes"} <= keys
+    assert keys.isdisjoint({".", "shared"})
+    numbers, text = data_module.read_word_ids(result["word"])
+    assert numbers.isna().all() and text.tolist() == result["word"].tolist()
+
+
+def test_character_text_keys_stay_in_source_order_across_blocks():
+    chars = pd.DataFrame(
+        {
+            "trial": ["t"] * 4,
+            "screen": ["main", "main", "question", "question"],
+            "block": [None, None, 1, "1"],
+            "word": ["w2", "w10", "a", "a"],
+            "left": [0, 10, 0, 0],
+            "top": [0, 0, 0, 20],
+            "width": [10] * 4,
+            "height": [10] * 4,
+        }
+    )
+    schema = dict(
+        trial="trial",
+        screen_id="screen",
+        block="block",
+        word_id="word",
+        x="left",
+        y="top",
+        width="width",
+        height="height",
+    )
+    words = data_module.aggregate_char_boxes(chars, schema)
+    assert words.loc[words["screen"] == "main", "word"].tolist() == ["w2", "w10"]
+    assert words.loc[words["screen"] == "question", "word"].nunique() == 2
 
 
 def test_aggregate_char_boxes_edges_and_noop():
@@ -2301,9 +2416,9 @@ def test_multipleye_uploads_stimulus_without_aoi():
     )
     assert "Lit_Demo_1" in set(words["text_id"])  # has boxes
     assert "Arg_Other_2" not in set(words["text_id"])  # no AOI → no boxes, no raise
-    # Screens are part of the identity, and multipart forbids a
-    # screen present in one report and absent from the other — so a stimulus with
-    # no uploaded AOI loses its fixations (loudly) instead of crashing the load.
+    # Screens are part of the identity, and multipart refuses fixations on a
+    # screen with no word boxes — so a stimulus with no uploaded AOI loses its
+    # fixations (loudly) instead of crashing the load.
     assert set(fixations["text_id"]) == {"Lit_Demo_1"}
 
 
@@ -2431,7 +2546,7 @@ def test_extract_columns_skips_existing_columns():
 
 
 def test_aggregate_char_boxes_feeds_normalize_words():
-    # The aggregation output must be consumable by normalize_words (same schema).
+    # The aggregation output must be consumable by `data.normalize` (same schema).
     chars = pd.DataFrame(
         {
             "trial_id": ["t"] * 4,
@@ -2452,9 +2567,9 @@ def test_aggregate_char_boxes_feeds_normalize_words():
         width="width",
         height="height",
     )
-    words = data_module.normalize_words(
-        data_module.aggregate_char_boxes(chars, schema), schema
-    )
+    words = data_module.normalize(
+        TableKind.WORDS, data_module.aggregate_char_boxes(chars, schema), schema
+    ).frame
     assert len(words) == 2
     w0 = words[words["word_id"] == 0].iloc[0]
     assert (w0["x"], w0["width"], w0["y"], w0["height"]) == (80, 40, 50, 30)
@@ -2473,10 +2588,11 @@ def test_extract_columns_feeds_trial_mapping():
     out = data_module.extract_columns_from_source_file(
         fix, r"(?P<pid>p\d+)_(?P<trial>t\d+)_scan"
     )
-    norm = data_module.normalize_fixations(
+    norm = data_module.normalize(
+        TableKind.FIXATIONS,
         out,
         dict(participant="pid", trial="trial", x="x", y="y", duration="duration_ms"),
-    )
+    ).frame
     assert set(norm["trial_id"]) == {"t1", "t2"}
     assert set(norm["participant_id"]) == {"p1"}
 
@@ -2651,7 +2767,7 @@ def test_keep_columns_prunes_normalized_frame():
     schema = data_module.propose_word_schema(words)
 
     # Default (keep_columns=None): all detected optional fields kept, junk dropped.
-    full = data_module.normalize_words(words, schema)
+    full = data_module.normalize(TableKind.WORDS, words, schema).frame
     assert "gpt2_surprisal" in full.columns
     assert "difficulty_level" in full.columns
     assert "junk" not in full.columns
@@ -2660,7 +2776,9 @@ def test_keep_columns_prunes_normalized_frame():
     keep = data_module.compute_keep_columns(
         schema, optional_sources=["gpt2_surprisal"], keep_columns=["junk"]
     )
-    thin = data_module.normalize_words(words, schema, keep_columns=keep)
+    thin = data_module.normalize(
+        TableKind.WORDS, words, schema, keep_columns=keep
+    ).frame
     assert "gpt2_surprisal" in thin.columns
     assert "junk" in thin.columns  # carried verbatim
     assert "difficulty_level" not in thin.columns  # detected but not chosen
@@ -2701,7 +2819,7 @@ def test_categorize_columns_splits_mapped_detected_unclaimed():
 def _secondary_options_app():
     import streamlit as st
 
-    from scanpath_studio.compare_source import (
+    from scanpath_studio.data_source import (
         load_secondary_dataset,
         secondary_dataset_options,
     )
@@ -2736,7 +2854,7 @@ def test_a_missing_public_corpus_is_offered_but_disabled_never_loaded():
 
 
 def test_this_dataset_and_unknown_names_load_to_none():
-    from scanpath_studio.compare_source import THIS_DATASET, load_secondary_dataset
+    from scanpath_studio.data_source import THIS_DATASET, load_secondary_dataset
 
     assert load_secondary_dataset(None) is None
     assert load_secondary_dataset(THIS_DATASET) is None
@@ -2746,7 +2864,7 @@ def _secondary_load_app():
     """Load the bundled demo as a comparison source and inspect what came back."""
     import streamlit as st
 
-    from scanpath_studio.compare_source import load_secondary_dataset
+    from scanpath_studio.data_source import load_secondary_dataset
 
     source = load_secondary_dataset("Bundled demo")
     st.session_state["_name"] = source.name
@@ -2777,8 +2895,8 @@ def _secondary_stored_upload_app():
     import streamlit as st
 
     from scanpath_studio import api
-    from scanpath_studio.compare_source import load_secondary_dataset
     from scanpath_studio.data import load_sample_data
+    from scanpath_studio.data_source import load_secondary_dataset
     from scanpath_studio.experimental_setup import Provenance, SetupSnapshot
 
     words, fixations = api.load_scanpath_data(*load_sample_data(), names="canonical")

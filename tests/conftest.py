@@ -1,15 +1,35 @@
 """Pytest configuration and fixtures for scanpath visualization tests."""
 
+import json
 import os
+import shutil
+import subprocess
 import zlib
 from pathlib import Path
 
 import pandas as pd
 import pytest
+from hypothesis import settings
 from streamlit.testing.v1 import AppTest
 
+from scanpath_studio import metadata as md
 from scanpath_studio import tabs
-from scanpath_studio.constants import _VIEW_DATA
+from scanpath_studio.constants import VIEW_DATA
+from scanpath_studio.data import (
+    propose_fix_schema,
+    propose_raw_gaze_schema,
+    propose_word_schema,
+    validate_fix_schema,
+    validate_raw_gaze_schema,
+    validate_word_schema,
+)
+from scanpath_studio.export import (
+    ExportOptions,
+    ExportPlan,
+    count_export,
+    plan_from_counts,
+    scoped_trials,
+)
 from tests.synthetic_data import make_synthetic_fixations, make_synthetic_words
 
 #: Absolute path to the app entry point driven by ``AppTest.from_file``.
@@ -28,6 +48,24 @@ SHARD_ENV = "SCANPATH_TEST_SHARD"
 def shard_of(nodeid: str, total: int) -> int:
     """The 1-based share of ``total`` that the test ``nodeid`` belongs to."""
     return zlib.crc32(nodeid.encode("utf-8")) % total + 1
+
+
+# Every property test runs without a per-example deadline: under
+# `pytest -n logical` on a busy machine a pandas call can take longer than
+# Hypothesis' 200 ms default, and a test that fails on timing alone would teach
+# a rerun, not a fix. A failure prints the blob that replays its example
+# (`@reproduce_failure`). On CI the profile builds on Hypothesis' own `ci`
+# one, which draws the same examples on every run; the weekly run
+# (`HYPOTHESIS_PROFILE=thorough`) draws fresh ones instead, five times as many
+# for every test that does not set its own count.
+settings.register_profile("scanpath", deadline=None, print_blob=True)
+settings.register_profile(
+    "thorough",
+    parent=settings.get_profile("scanpath"),
+    max_examples=500,
+    derandomize=False,
+)
+settings.load_profile(os.environ.get("HYPOTHESIS_PROFILE", "scanpath"))
 
 
 def pytest_collection_modifyitems(config, items):
@@ -95,6 +133,43 @@ def _advanced_ui_mode(monkeypatch):
         return at
 
     monkeypatch.setattr(AppTest, "from_file", classmethod(pinned))
+
+
+@pytest.fixture(autouse=True)
+def _empty_saved_work(monkeypatch, tmp_path_factory):
+    """Point the saved-work folder (`persistence.state_directory`) at an empty
+    one of each test's own.
+
+    Unset, it is the developer's real cache, and code that reads it without a
+    session to restore reads that: a settings file or a bundle naming a
+    built-in source checks whether one of the user's own datasets has that
+    name (`constants.builtin_token`). A dataset the developer saved as
+    "Sample data" would then change what the test sees. A test that sets the
+    variable itself overrides this one; a folder apart from ``tmp_path``
+    leaves that one as empty as the test expects it.
+    """
+    from scanpath_studio.persistence import STATE_DIR_ENV_VAR
+
+    monkeypatch.setenv(STATE_DIR_ENV_VAR, str(tmp_path_factory.mktemp("saved-work")))
+
+
+@pytest.fixture(autouse=True)
+def _bare_session_state_cleared():
+    """Clear the session state a test leaves when it calls the app's code
+    with no app running.
+
+    Streamlit keeps that state for the whole process, and an ``AppTest`` runs
+    some of its app's code on the test's own thread, where it reads that
+    state: a selectbox's ``format_func`` as it reads back the chosen option.
+    A dataset name one test typed would rename the dataset in another's
+    picker.
+    """
+    from streamlit.runtime.state import SessionStateProxy
+
+    yield
+    # Through a proxy of its own: a test that replaced ``st.session_state``
+    # with a dict has it replaced still, until its monkeypatch is undone.
+    SessionStateProxy().clear()
 
 
 @pytest.fixture
@@ -210,6 +285,72 @@ def normalized_fixations_df():
     )
 
 
+#: A text of the bundled demo whose Feedback screen, not only its Answers,
+#: differs by reader: l37_273 saw INCORRECT, l7_183 CORRECT.
+DEMO_TEXT = "2_1_3_Adv"
+
+
+def demo_text_slice(
+    words: pd.DataFrame, fixations: pd.DataFrame, text: str = DEMO_TEXT
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Both readers' readings of one demo text, every screen of each.
+
+    For a check that runs a whole-dataset step (``analyze``, the derived
+    tables) and needs two readers and several screens, not all 24 readings:
+    every table those steps write still has rows. Takes the frames
+    ``load_sample_data`` returns, in either naming.
+    """
+    key = "unique_trial_id" if "unique_trial_id" in fixations else "trial_id"
+    trials = fixations.loc[
+        fixations[key].astype(str).str.endswith(f"_{text}"), key
+    ].unique()
+    assert len(trials) == 2, trials
+    return words[words[key].isin(trials)], fixations[fixations[key].isin(trials)]
+
+
+def infer_word_schema(words: pd.DataFrame) -> dict | None:
+    """The Words mapping the app auto-detects from ``words``, or ``None`` when
+    that mapping fails validation."""
+    schema = propose_word_schema(words)
+    return None if validate_word_schema(schema) else schema
+
+
+def infer_fix_schema(fixations: pd.DataFrame) -> dict | None:
+    """The fixations mapping the app auto-detects from ``fixations``, or
+    ``None`` when that mapping fails validation."""
+    schema = propose_fix_schema(fixations)
+    return None if validate_fix_schema(schema) else schema
+
+
+def infer_raw_gaze_schema(raw_gaze: pd.DataFrame) -> dict | None:
+    """The raw gaze mapping the app auto-detects from ``raw_gaze``, or ``None``
+    when that mapping fails validation."""
+    schema = propose_raw_gaze_schema(raw_gaze)
+    return None if validate_raw_gaze_schema(schema) else schema
+
+
+def is_restored(session, grain: str) -> bool:
+    """Whether ``grain``'s attached metadata table came back with no uploaded
+    file behind it (`metadata.mark_restored`). The membership form works on
+    ``AppTest.session_state`` as well as on a dict."""
+    file_key = md.Grain(grain).file_key
+    return file_key in session and session[file_key] == md.RESTORED_FILE_SIGNATURE
+
+
+def plan_export(
+    combos: pd.DataFrame,
+    words: pd.DataFrame,
+    fixations: pd.DataFrame,
+    options: ExportOptions,
+    raw_gaze: pd.DataFrame | None = None,
+) -> ExportPlan:
+    """The trials, screens and files the line above Build export promises for
+    ``options``, from the steps the export panel takes: scope, count, plan."""
+    scoped = scoped_trials(combos, options.scope)
+    trials, units = count_export(scoped, words, fixations, raw_gaze, options.screens)
+    return plan_from_counts(trials, units, options)
+
+
 #: Labels of the Scanpath view's per-trial subtabs, and the session key that
 #: selects one. The expensive panels render only when their tab is open
 #: (`st.tabs(key=…)` + `tab.open`), so a test that wants Export must open it
@@ -228,7 +369,56 @@ SUBTAB_SHARE = tabs.SUBTAB_SHARE
 #: not a tab click.
 NAV_KEY = "main_nav"
 NAV_MIRROR_KEY = "_nav_mirrored"
-VIEW_DATA = _VIEW_DATA
+
+
+def saved_keys() -> frozenset[str]:
+    """Every key a user gets back: a share link, a settings file, the recovery
+    cache, a link's seeded selection, or a pinned viz default."""
+    from scanpath_studio import controls, persistence, session_keys
+
+    return (
+        session_keys.LINK_STATE_KEYS
+        | session_keys.SETTINGS_FILE_STATE_KEYS
+        | persistence._SESSION_KEYS
+        | session_keys.URL_SEEDED_STATE_KEYS
+        | set(controls._VIZ_WIDGET_DEFAULTS)
+        | {"global_marker_size_range"}
+    ) - {
+        "global_stimulus_image_upload"
+    }  # The file picker supplies a separately stored image.
+
+
+def editor_owners(at) -> dict[str, str]:
+    """Map live editor widget keys to the settings changed by those widgets."""
+    if "_active_model_widgets" not in at.session_state:
+        return {}
+    return {
+        slot.key: model_key
+        for menu in at.session_state["_active_model_widgets"].values()
+        for (model_key, _view), slot in menu.items()
+    }
+
+
+def rendered_keys(at, widgets) -> set[str]:
+    """Model and native control names present in one group of rendered widgets."""
+    owners = editor_owners(at)
+    return {owners.get(widget.key, widget.key) for widget in widgets if widget.key}
+
+
+def editor_key(at, model_key: str, view: str = "") -> str:
+    """Find the physical control currently editing this setting or range endpoint."""
+    (slot,) = [
+        menu[(model_key, view)]
+        for menu in at.session_state["_active_model_widgets"].values()
+        if (model_key, view) in menu
+    ]
+    return slot.key
+
+
+def widget_named(widgets, label: str):
+    """Find one rendered control by its accessible label, including its current editor slot."""
+    (widget,) = [widget for widget in widgets if widget.label == label]
+    return widget
 
 
 def pin_view(at, view: str) -> None:
@@ -287,11 +477,15 @@ def page_nodes(node, around: tuple = ()):
 
 def find_keyed(at, key: str):
     """The one node keyed ``key`` on the page, with the blocks around it."""
-    found = [
-        (node, around)
-        for node, around in page_nodes(at._tree)
-        if getattr(node, "key", None) == key
-    ]
+
+    def matches(physical):
+        return [
+            (node, around)
+            for node, around in page_nodes(at._tree)
+            if getattr(node, "key", None) == physical
+        ]
+
+    found = matches(key) or matches(editor_key(at, key))
     assert len(found) == 1, f"{key!r} is drawn {len(found)} times"
     return found[0]
 
@@ -317,10 +511,33 @@ def iframe_sources(node) -> list[str]:
     ]
 
 
+NODE = shutil.which("node")
+#: For a test that runs a browser script under node (`run_node`).
+needs_node = pytest.mark.skipif(NODE is None, reason="needs node to run the script")
+
+
+def run_node(tmp_path: Path, source: str):
+    """Run the JavaScript ``source`` under node; what it printed, read as JSON.
+
+    A page script runs against stand-in ``document`` / ``window`` globals the
+    test defines ahead of it in ``source``.
+    """
+    path = tmp_path / "harness.js"
+    path.write_text(source, encoding="utf-8")
+    out = subprocess.run(
+        [str(NODE), str(path)],
+        capture_output=True,
+        encoding="utf-8",
+        timeout=60,
+        check=True,
+    )
+    return json.loads(out.stdout)
+
+
 def picked_trial_id(value) -> str | None:
     """The trial id in the trial picker's value (``single_trial_id``), which
     names a reading — participant and trial."""
-    from scanpath_studio.utils import split_reading_key
+    from scanpath_studio.readings import split_reading_key
 
     return split_reading_key(value)[1]
 
@@ -338,18 +555,27 @@ def picker_trial_id(option: str) -> str:
     return "_".join(shown.split(" · "))
 
 
+def armed_dialog(at):
+    """The dialog ``at``'s session has armed (``dialogs.OPEN_DIALOG_KEY``), or
+    ``None``. A membership test first: AppTest's state proxy has no ``.get``."""
+    from scanpath_studio import dialogs
+
+    key = dialogs.OPEN_DIALOG_KEY
+    return at.session_state[key] if key in at.session_state else None
+
+
 def arm_debug_dialog(at) -> None:
-    """Ask for the Debug drawer on the *next* run.
+    """Ask for the Debug drawer on the *next* full run.
 
-    Call it before **every** ``at.run()`` in a flow that drives the dialog, not
-    just the first. In a browser an interaction inside a dialog reruns only the
-    dialog — a fragment — so the modal stays open on its own; ``AppTest`` has no
-    fragment reruns and replays the whole script, which pops the request flag.
-    Re-arming is how a test says "the user has not dismissed it yet".
+    A full ``at.run()`` replays the whole script, which pops the request flag,
+    so call it before each one that should find the drawer open. Not before an
+    interaction with a widget inside the drawer: that reruns only the drawer, as
+    in a browser, and re-arming it there would hide an app that lets the drawer
+    close.
     """
-    from scanpath_studio import debug_log
+    from scanpath_studio import dialogs
 
-    at.session_state[debug_log._DEBUG_DIALOG_KEY] = True
+    at.session_state[dialogs.OPEN_DIALOG_KEY] = dialogs.Debug()
 
 
 def open_data_view(at, timeout: int = 60):
@@ -381,12 +607,13 @@ def edit_builtin_mapping(at, picks: dict, timeout: int = 60):
     dataset keeps its mapping."""
     open_dataset_editor(at, timeout=timeout)
     for key, value in picks.items():
+        physical = editor_key(at, key)
         widget = next(
             (
                 w
                 for group in (at.selectbox, at.multiselect, at.radio)
                 for w in group
-                if w.key == key
+                if w.key == physical
             ),
             None,
         )

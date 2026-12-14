@@ -20,7 +20,13 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from tests.conftest import APP_SCRIPT, answer_setup_step, open_data_view, pin_view
+from tests.conftest import (
+    APP_SCRIPT,
+    answer_setup_step,
+    editor_key,
+    open_data_view,
+    pin_view,
+)
 
 AppTest = pytest.importorskip("streamlit.testing.v1").AppTest
 
@@ -56,7 +62,9 @@ def test_a_pick_made_while_adding_a_dataset_does_not_carry_into_the_demo(
     next(b for b in at.button if b.key == "add_data_btn").click()
     at.run(timeout=120)
     # A deliberate, different choice for the new dataset.
-    at.selectbox(key="col_map_fix_duration").set_value("CURRENT_FIX_END")
+    at.selectbox(key=editor_key(at, "col_map_fix_duration")).set_value(
+        "CURRENT_FIX_END"
+    )
     at.run(timeout=120)
     answer_setup_step(at)
     at.run(timeout=120)
@@ -128,7 +136,9 @@ def _mapped(dataset: str) -> AppTest:
     at.run(timeout=30)
     assert not at.exception, at.exception
     assert at.session_state["_mapping"]["duration"] == "CURRENT_FIX_DURATION"
-    at.selectbox(key="col_map_fix_duration").set_value("CURRENT_FIX_END")
+    at.selectbox(key=editor_key(at, "col_map_fix_duration")).set_value(
+        "CURRENT_FIX_END"
+    )
     at.run(timeout=30)
     assert at.session_state["_mapping"]["duration"] == "CURRENT_FIX_END"
     return at

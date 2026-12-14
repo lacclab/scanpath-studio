@@ -20,19 +20,20 @@ from pathlib import Path
 import pytest
 
 from scanpath_studio import app as app_module
-from scanpath_studio.app import (
-    DATA_ROOT_ENV,
-    LOCAL_FS_ENV,
-    _pick_directory_dialog,
-    _resolve_data_dir,
-    data_root,
-    local_filesystem_enabled,
-)
+from scanpath_studio import dataset_registry
 from scanpath_studio.constants import (
     UPLOAD_LIMIT_ENV,
     UPLOAD_MAX_SIZE_MB,
     upload_limit_label,
     upload_limit_mb,
+)
+from scanpath_studio.dataset_registry import (
+    DATA_ROOT_ENV,
+    LOCAL_FS_ENV,
+    data_root,
+    local_filesystem_enabled,
+    pick_directory_dialog,
+    resolve_data_dir,
 )
 
 
@@ -45,15 +46,15 @@ def _clean_env(monkeypatch):
 def _gate_app():
     import streamlit as st
 
-    from scanpath_studio.app import local_filesystem_enabled
+    from scanpath_studio.dataset_registry import local_filesystem_enabled
 
     st.session_state["answer"] = local_filesystem_enabled()
 
 
 def _serving(monkeypatch, *, loopback: bool) -> None:
     """Pretend to run inside a Streamlit server bound to loopback, or not."""
-    monkeypatch.setattr(app_module.runtime, "exists", lambda: True)
-    monkeypatch.setattr(app_module, "server_bound_to_loopback", lambda: loopback)
+    monkeypatch.setattr(dataset_registry.runtime, "exists", lambda: True)
+    monkeypatch.setattr(dataset_registry, "server_bound_to_loopback", lambda: loopback)
 
 
 class TestTheGate:
@@ -69,7 +70,7 @@ class TestTheGate:
 
     def test_on_outside_a_server(self, monkeypatch):
         """The API and the CLI read the user's own paths."""
-        monkeypatch.setattr(app_module.runtime, "exists", lambda: False)
+        monkeypatch.setattr(dataset_registry.runtime, "exists", lambda: False)
         assert local_filesystem_enabled() is True
 
     @pytest.mark.parametrize("value", ["0", "false", "FALSE", "no", " No ", "off"])
@@ -105,30 +106,30 @@ class TestTheGate:
         host that has a display, a remote click pops a modal dialog on the
         server's own desktop and blocks the thread until someone dismisses it."""
         monkeypatch.setenv(LOCAL_FS_ENV, "0")
-        assert _pick_directory_dialog() is None
+        assert pick_directory_dialog() is None
 
 
 class TestTheAllowRoot:
     def test_unset_means_no_confinement(self, tmp_path):
         assert data_root() is None
-        assert _resolve_data_dir(str(tmp_path / "anywhere")) == str(
+        assert resolve_data_dir(str(tmp_path / "anywhere")) == str(
             tmp_path / "anywhere"
         )
 
     def test_an_absolute_path_is_not_rewritten_when_unconfined(self):
         """`/tmp` is a symlink on macOS; resolving it would show the user
         `/private/tmp/...` in the "Found in `…`" line instead of what they typed."""
-        assert _resolve_data_dir("/tmp/OneStop") == "/tmp/OneStop"
+        assert resolve_data_dir("/tmp/OneStop") == "/tmp/OneStop"
 
     def test_a_path_inside_the_root_passes_through(self, monkeypatch, tmp_path):
         monkeypatch.setenv(DATA_ROOT_ENV, str(tmp_path))
         inside = tmp_path / "OneStop"
-        assert _resolve_data_dir(str(inside)) == str(inside)
+        assert resolve_data_dir(str(inside)) == str(inside)
 
     def test_a_path_outside_the_root_collapses_to_it(self, monkeypatch, tmp_path):
         monkeypatch.setenv(DATA_ROOT_ENV, str(tmp_path / "corpora"))
         (tmp_path / "corpora").mkdir()
-        assert _resolve_data_dir("/etc") == str(tmp_path / "corpora")
+        assert resolve_data_dir("/etc") == str(tmp_path / "corpora")
 
     def test_dot_dot_cannot_escape(self, monkeypatch, tmp_path):
         """The comparison is on the *resolved* path, so traversal is caught
@@ -136,7 +137,7 @@ class TestTheAllowRoot:
         root = tmp_path / "corpora"
         root.mkdir()
         monkeypatch.setenv(DATA_ROOT_ENV, str(root))
-        assert _resolve_data_dir(f"{root}/../../etc") == str(root)
+        assert resolve_data_dir(f"{root}/../../etc") == str(root)
 
     def test_a_symlink_out_of_the_root_cannot_escape(self, monkeypatch, tmp_path):
         root = tmp_path / "corpora"
@@ -145,22 +146,22 @@ class TestTheAllowRoot:
         outside.mkdir()
         (root / "link").symlink_to(outside)
         monkeypatch.setenv(DATA_ROOT_ENV, str(root))
-        assert _resolve_data_dir(str(root / "link")) == str(root)
+        assert resolve_data_dir(str(root / "link")) == str(root)
 
     def test_the_root_itself_is_allowed(self, monkeypatch, tmp_path):
         monkeypatch.setenv(DATA_ROOT_ENV, str(tmp_path))
-        assert _resolve_data_dir(str(tmp_path)) == str(tmp_path)
+        assert resolve_data_dir(str(tmp_path)) == str(tmp_path)
 
     def test_a_blank_path_stays_blank(self, monkeypatch, tmp_path):
         """The loader's own missing-data note handles it; don't invent a root."""
         monkeypatch.setenv(DATA_ROOT_ENV, str(tmp_path))
-        assert _resolve_data_dir("") == ""
-        assert _resolve_data_dir("   ") == ""
+        assert resolve_data_dir("") == ""
+        assert resolve_data_dir("   ") == ""
 
     def test_a_relative_path_still_anchors_to_the_project_root(self):
         """Without an allow-root too, the server may run from anywhere, so
         `data/OneStop` must not depend on cwd."""
-        resolved = _resolve_data_dir("data/OneStop")
+        resolved = resolve_data_dir("data/OneStop")
         assert resolved.endswith("/data/OneStop")
         assert resolved.startswith("/")
 
@@ -172,6 +173,47 @@ def _servable_app():
 
     st.session_state["_datasets"] = {"my upload": {}}
     st.session_state["answer"] = _servable_image_path(st.session_state["probe_path"])
+
+
+def _folder_sources_app():
+    import pandas as pd
+    import streamlit as st
+
+    from scanpath_studio import app, dataset_registry
+
+    st.session_state["corpus_folder"] = dataset_registry._dataset_dir_input(
+        st, default_dir="data/PoTeC", dir_help="", structure_md="", key_prefix="potec"
+    )
+    words = pd.DataFrame({"text_id": ["page"]})
+    folder = st.session_state["image_folder"]
+    pattern = "{text_id}.png"
+    app.set_dataset_stimulus_images("Mine", folder, pattern)
+    st.session_state["images_found"] = app.with_dataset_stimulus_images(
+        "Mine", words, None
+    ).found
+    app.render_stimulus_images_preview(st, folder, pattern, (words, None))
+
+
+@pytest.mark.parametrize("local", [True, False])
+def test_only_a_local_editor_controls_corpus_and_image_paths(
+    monkeypatch, tmp_path, local
+):
+    from streamlit.testing.v1 import AppTest
+
+    monkeypatch.setenv(LOCAL_FS_ENV, "1" if local else "0")
+    monkeypatch.setenv(DATA_ROOT_ENV, str(tmp_path))
+    selected = tmp_path / "study"
+    selected.mkdir()
+    (selected / "page.png").touch()
+    at = AppTest.from_function(_folder_sources_app)
+    at.session_state["potec_dir"] = str(selected)
+    at.session_state["image_folder"] = str(selected)
+    at.run()
+    assert not at.exception
+    assert at.session_state["corpus_folder"] == str(selected if local else tmp_path)
+    assert any(w.label == "Data directory" for w in at.text_input) == local
+    assert at.session_state["images_found"] == int(local)
+    assert any("Found an image" in c.value for c in at.caption) == local
 
 
 class TestUploadedImagePaths:

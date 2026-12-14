@@ -21,7 +21,13 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 from PIL.PngImagePlugin import PngInfo
 
-from scanpath_studio import aggregation, citation, constants, datasets, plots
+from scanpath_studio import (
+    aggregation,
+    citation,
+    corpus_figures,
+    datasets,
+    figure_style,
+)
 from scanpath_studio.api import save_figure
 
 
@@ -42,7 +48,7 @@ FIGS = _figures_dir()
 ONESTOP_ROOT = "data/OneStop"
 
 WIDTH = 1180  # panel canvas width, px
-FONT = constants.FONT_FAMILY
+FONT = figure_style.FONT_FAMILY
 BASE_FONT = 15
 # A paragraph with many readers; picked as the most-read text in the loaded slice.
 MEASURE = aggregation.MEASURES["tfd"]
@@ -109,7 +115,7 @@ def main():
     panels = [
         (
             "A",
-            plots.make_word_matrix_heatmap(
+            corpus_figures.make_word_matrix_heatmap(
                 per_reader_capped,
                 row_col="participant_id",
                 measure_label=MEASURE_LABEL,
@@ -121,7 +127,7 @@ def main():
         ),
         (
             "B",
-            plots.make_word_profile_figure(
+            corpus_figures.make_word_profile_figure(
                 {"Cohort mean": cohort},
                 measure_label=MEASURE_LABEL,
                 canvas_width=WIDTH,
@@ -133,7 +139,7 @@ def main():
         ),
         (
             "C",
-            plots.make_word_rate_figure(
+            corpus_figures.make_word_rate_figure(
                 rates,
                 canvas_width=WIDTH,
                 base_font_size=BASE_FONT,

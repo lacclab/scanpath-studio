@@ -12,6 +12,8 @@ from scanpath_studio.authoring import (
     authoring_json,
     default_events,
     event_problems,
+    example_reading_draft,
+    example_readings,
     layout_text,
     parse_authoring_document,
     reconcile_event_table,
@@ -229,3 +231,64 @@ def test_integer_coordinates_accept_a_fractional_drag_from_the_canvas():
         document.events, {"type": "move", "fixation_id": 1, "x": 20.2, "y": 30.7}
     )
     assert updated.loc[0, ["x", "y"]].tolist() == [20.2, 30.7]
+
+
+class TestExampleReadingDraft:
+    """An Example study reading's passage, opened as a drawing."""
+
+    @pytest.mark.parametrize("reading", example_readings())
+    def test_the_words_are_the_studys_and_each_fixation_sits_in_its_word(self, reading):
+        from scanpath_studio.example_study import CHAR_ADVANCE, read_table
+
+        text, layout, events = example_reading_draft(*reading)
+        drawn = layout_text(text, **layout)
+        study = read_table("words")
+        study = study[
+            (study["participant_id"] == reading[0])
+            & (study["trial_id"] == reading[1])
+            & (study["screen_id"] == "passage")
+        ].sort_values("word_id")
+        assert drawn["text"].tolist() == study["text"].tolist()
+        assert bool(layout["right_to_left"]) == bool(study["right_to_left"].iloc[0])
+        assert events["order_in_trial"].tolist() == list(range(1, len(events) + 1))
+        boxes = drawn.set_index("word_id")
+        targeted = events.dropna(subset=["word_id"])
+        assert len(targeted) > len(events) / 2
+        half = CHAR_ADVANCE / 2
+        for row in targeted.itertuples():
+            box = boxes.loc[float(row.word_id)]
+            # In its word, or in the half space either side the study's box
+            # held, on its word's line.
+            assert box.x - half - 1e-6 <= row.x <= box.x + box.width + half + 1e-6
+            assert box.y <= row.y < box.y + box.height
+
+    def test_the_passage_starts_one_margin_from_the_top_and_side(self):
+        # The drawing has one margin for both; the study's passage uses it.
+        from scanpath_studio import example_study
+
+        assert example_study.PASSAGE_TOP == example_study.MARGIN
+
+    def test_an_unknown_reading_is_refused(self):
+        with pytest.raises(ValueError, match="no reading"):
+            example_reading_draft("p99", "ferry")
+
+    def test_the_api_draft_plots(self):
+        draft = sps.example_reading_draft("p05", "maps")
+        assert parse_authoring_document(draft).text
+        words, fixations = sps.load_authored_scanpath(draft)
+        assert len(words) > 30
+        assert len(fixations) > 20
+
+
+def test_the_cli_writes_the_draft_render_reads(tmp_path, capsys):
+    from scanpath_studio import cli
+
+    out = tmp_path / "bees.json"
+    cli.main(["draft", "--example", "p02", "bees", "-o", str(out)])
+    words, fixations = sps.load_authored_scanpath(out)
+    assert words["text"].iloc[0] == "A"
+    assert len(fixations) > 10
+    cli.main(["draft", "--example", "p02", "bees"])
+    assert json.loads(capsys.readouterr().out) == json.loads(out.read_text())
+    with pytest.raises(SystemExit, match="no reading"):
+        cli.main(["draft", "--example", "p99", "bees"])

@@ -10,7 +10,7 @@ even when no arithmetic happens.
 This module is data, not behaviour. It exists so that
 
 * ``tests/test_computations.py`` can assert the catalogue has not drifted from
-  the code — every ``aggregation.MEASURES`` entry, every drift-correction
+  the code — every ``data_fields.MEASURES`` entry, every drift-correction
   algorithm and every similarity metric must map to an entry here, and every
   entry must point at a function that exists;
 * the methodology page can be generated from one source rather than
@@ -66,13 +66,6 @@ STATUS_VERIFIED = "Verified"
 STATUS_PARTIAL = "Partially verified"
 STATUS_UNVERIFIED = "Unverified"
 STATUS_CONVENTION = "Intentional convention"
-
-STATUSES: tuple[str, ...] = (
-    STATUS_VERIFIED,
-    STATUS_PARTIAL,
-    STATUS_UNVERIFIED,
-    STATUS_CONVENTION,
-)
 
 
 @dataclass(frozen=True)
@@ -141,7 +134,7 @@ REGISTER: tuple[Computation, ...] = (
             "Unmapped optional fields are dropped unless listed in "
             "`WORD_OPTIONAL_FIELDS`."
         ),
-        code="scanpath_studio/data.py:normalize_words",
+        code="scanpath_studio/data.py:normalize",
         output="participant_id, trial_id, text_id, word_id, text, x, y, width, height",
         precedence="An explicit user mapping always beats auto-detection.",
         missing="A missing *required* field raises with the columns it looked for.",
@@ -160,10 +153,15 @@ REGISTER: tuple[Computation, ...] = (
             "is assigned by sorting each trial on `timestamp_ms`; `fixation_id` is "
             "synthesized per trial when the export carries none."
         ),
-        code="scanpath_studio/data.py:normalize_fixations",
+        code="scanpath_studio/data.py:normalize",
         output="participant_id, trial_id, x, y, duration_ms, timestamp_ms, …",
         grouping="(participant_id, trial_id[, screen_id])",
-        missing="Rows with no coordinates survive when a word/AoI id is mapped.",
+        missing=(
+            "Rows with no coordinates survive when a word/AoI id is mapped. With "
+            "no Duration mapped every `duration_ms` is missing (not 0), and every "
+            "time measure of that reading with it; a blank cell in a mapped "
+            "Duration reads as 0 ms and is flagged."
+        ),
         tiers="C, D",
         status=STATUS_PARTIAL,
         consumers=(_UI, _API, _CLI, _EXPORT),
@@ -178,7 +176,7 @@ REGISTER: tuple[Computation, ...] = (
             "x = IA_LEFT · y = IA_TOP · width = IA_RIGHT − IA_LEFT · "
             "height = IA_BOTTOM − IA_TOP."
         ),
-        code="scanpath_studio/data.py:normalize_words",
+        code="scanpath_studio/data.py:_read_word_boxes",
         output="x, y, width, height",
         unit="px (screen coordinates, y increasing downwards)",
         tiers="A, C",
@@ -261,12 +259,22 @@ REGISTER: tuple[Computation, ...] = (
         id="norm.aoi_center_placement",
         name="AoI-only fixation placement",
         category=CATEGORY_NORMALIZATION,
-        summary="Place a fixation with no x/y at its word box's center.",
-        formula="x = word.x + width/2 · y = word.y + height/2.",
+        summary=(
+            "Place a fixation with no x/y in its word box: at a mapped landing "
+            "letter or offset, else at the center."
+        ),
+        formula=(
+            "y = word.y + height/2. x = word.x + width/2; with a landing letter n "
+            "(1 = first letter), the centre of letter n on the word's glyph run "
+            "(`word_glyph_span`), counted from the right on an RTL word: "
+            "start + (n − ½)·advance; with a landing offset d px, word.x + d."
+        ),
         code="scanpath_studio/data.py:harmonize_frames",
         unit="px",
         precedence="Only when x/y are absent; recorded coordinates always win.",
         missing=(
+            "A landing letter outside 1..len(text), an offset outside the box, or a "
+            "blank one ⇒ the center, counted in a load warning. "
             "No matching word box, or no word id (blank, or a text id that names "
             "no word) ⇒ the fixation keeps no coordinates — a missing id never "
             "matches a box with none. No x/y, text Word IDs involved "
@@ -276,7 +284,11 @@ REGISTER: tuple[Computation, ...] = (
         tiers="A, C",
         status=STATUS_VERIFIED,
         consumers=(_UI, _API, _CLI),
-        tests=("tests/test_data.py", "tests/test_text_word_ids.py"),
+        tests=(
+            "tests/test_data.py",
+            "tests/test_text_word_ids.py",
+            "tests/test_within_word_placement.py",
+        ),
     ),
     Computation(
         id="norm.text_word_ids",
@@ -325,7 +337,7 @@ REGISTER: tuple[Computation, ...] = (
             "so no `groupby.first()` winner is ever invented. A field is "
             "projected onto the per-trial frame, never onto word/fixation rows."
         ),
-        code="scanpath_studio/metadata.py:build_participant_metadata",
+        code="scanpath_studio/metadata.py:Grain",
         output="One column per registered field, at participant grain",
         missing="A participant with no row reads as missing everywhere, never as a default.",
         precedence="A real recorded column of the same name always wins.",
@@ -360,10 +372,10 @@ REGISTER: tuple[Computation, ...] = (
         missing="Unassignable fixations keep NaN and are excluded from word measures.",
         precedence=(
             "Runs only when the fixations carry no word id. A mapped `word_id` "
-            "(on the bundled demo, EyeLink's `CURRENT_FIX_INTEREST_AREA_ID`) is "
+            "(on the sample data, EyeLink's `CURRENT_FIX_INTEREST_AREA_ID`) is "
             "used exactly as given, blanks included — nothing is computed and "
             "no blank is filled — unless `overwrite=True`. Geometry "
-            "agrees with that column on all 3,208 of the demo's EyeLink-assigned "
+            "agrees with that column on all 3,208 of the sample data's EyeLink-assigned "
             "fixations."
         ),
         tiers="A, C",
@@ -537,7 +549,7 @@ REGISTER: tuple[Computation, ...] = (
             "on a **later** word — every fixation in between, including a first "
             "visit to an earlier, skipped word during the regression. "
             "Matches EyeLink's `IA_REGRESSION_PATH_DURATION` on 1779 of the "
-            "bundled demo's 1780 fixated words. Fixations outside every word "
+            "sample data's 1780 fixated words. Fixations outside every word "
             "neither extend nor close the window."
         ),
         code="scanpath_studio/measures.py:compute_per_word_measures",
@@ -888,7 +900,10 @@ REGISTER: tuple[Computation, ...] = (
         summary="One row per saccade, with amplitude, angle and class.",
         formula=(
             "Consecutive fixation pairs within a trial; amplitude in px, and in "
-            "degrees only when `pixels_per_degree` is supplied."
+            "degrees only when `pixels_per_degree` is supplied. When the fixations "
+            "carry the tracker's recorded saccades (`next_saccade_*`), each row "
+            "also holds the one leaving its first fixation as `recorded_*`, "
+            "copied as recorded."
         ),
         code="scanpath_studio/preprocessing.py:saccade_table",
         output="Saccades table",
@@ -1006,7 +1021,7 @@ REGISTER: tuple[Computation, ...] = (
         category=CATEGORY_AGGREGATION,
         summary="Pull one registered measure's values out of a frame.",
         formula=(
-            "The `aggregation.MEASURES` entry names the frame (words or "
+            "The `data_fields.MEASURES` entry names the frame (words or "
             "fixations), the column and the unit; values are coerced numeric and "
             "NaNs dropped."
         ),
@@ -1163,7 +1178,11 @@ REGISTER: tuple[Computation, ...] = (
         missing=(
             "A missing flag is no observation: it is left out of that rate and "
             "its participant count, never read as 0. A rate below the minimum "
-            "participants is hidden; the word stays while its other rate stands."
+            "participants is hidden; the word stays while its other rate stands. "
+            "With the computed reading measures turned on and no flags in the "
+            "dataset, the flags come from `measure.skip` and "
+            "`measure.regressions`, measured over every word of the text's "
+            "readings."
         ),
         tiers="A, C",
         status=STATUS_PARTIAL,
@@ -1198,7 +1217,13 @@ REGISTER: tuple[Computation, ...] = (
             "`reading_time_ms` is last fixation end − first fixation start; "
             "without recorded fixation onsets it is the summed fixation "
             "durations, and `reading_time_source` says it is an estimate. "
-            "`wpm` = words ÷ reading time."
+            "`wpm` = words ÷ reading time. A visit is an unbroken stretch of "
+            "fixations on one word, ended by a fixation on another word or "
+            "outside every word (`measures.word_visits`): `nrun` counts the "
+            "visits, `first_pass_ms` adds up each word's first visit (the sum "
+            "of the words' FPRT), `rereading_ms` every later one, and "
+            "`refixation_rate` is the share of words whose first visit has "
+            "more than one fixation."
         ),
         missing=(
             "No onset column ⇒ reading time and wpm are duration-based "
@@ -1210,7 +1235,7 @@ REGISTER: tuple[Computation, ...] = (
         tiers="C, D",
         status=STATUS_PARTIAL,
         consumers=(_CORPUS, _EXPORT, _INSPECT, _API),
-        tests=("tests/test_aggregation.py",),
+        tests=("tests/test_aggregation.py", "tests/test_properties.py"),
     ),
     Computation(
         id="agg.normalize",
@@ -1481,8 +1506,8 @@ REGISTER: tuple[Computation, ...] = (
             "(f(hi) − f(lo))`, with `d` clamped to the duration bounds "
             "`[lo, hi]` (`marker_duration_range`, default 50–600 ms) and `f` "
             "= √, identity or ln. `relative`: linear between the drawn set's "
-            "own shortest and longest duration (the scale before the fixed one; "
-            "older saved configs and Share links keep it). **Display only** — "
+            "own shortest and longest duration, so sizes compare only within "
+            "one figure. **Display only** — "
             "never a recorded value."
         ),
         code="scanpath_studio/plots.py:_compute_marker_sizes",
@@ -1535,7 +1560,7 @@ REGISTER: tuple[Computation, ...] = (
             "(`plots._padded_monospace_font`), over the font's advance. The "
             "figure is drawn at its exact pixel size and scaled as one block."
         ),
-        code="scanpath_studio/tabs.py:_render_true_scale_chart",
+        code="scanpath_studio/tabs.py:render_true_scale_chart",
         # The spatial plot must stay on this path: `st.plotly_chart` loses the
         # scale guarantee (a developer rule, so not published).
         tiers="D",
@@ -1586,8 +1611,6 @@ REGISTER: tuple[Computation, ...] = (
         tests=("tests/test_illustration.py", "tests/test_disclosure.py"),
     ),
 )
-
-BY_ID = {entry.id: entry for entry in REGISTER}
 
 #: Entries the default build does not compute: they need
 #: ``SCANPATH_EXPERIMENTAL=1`` (`constants.computed_measures_enabled`,

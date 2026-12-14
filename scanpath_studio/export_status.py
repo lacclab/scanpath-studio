@@ -7,12 +7,12 @@ import math
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
-from enum import Enum
+from enum import StrEnum
 
 EXPORTER_VERSION = "exp6-v4"
 
 
-class ExportStage(str, Enum):
+class ExportStage(StrEnum):
     PREPARING = "preparing"
     STARTING_RENDERER = "starting_renderer"
     RASTERIZING = "rasterizing"
@@ -57,7 +57,7 @@ class ExportStatus:
         estimate that lurches with each slow trial reads as broken.
         """
         rate = self.rate_per_s
-        if rate is None or self.total is None:
+        if rate is None or self.total is None or self.completed is None:
             return None
         return max(0.0, (self.total - self.completed) / rate)
 

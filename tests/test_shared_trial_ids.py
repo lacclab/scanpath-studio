@@ -4,7 +4,7 @@ Many datasets give every reader the same Trial IDs (`1`, `2`, … per session).
 A picker with one row per Trial ID would offer only the first reader's reading
 of each — and a link that named the second reader would match, then open the
 first reader's scanpath under it. So its options and its state are readings
-(``utils.reading_key``); a Trial ID several readers share is
+(``readings.reading_key``); a Trial ID several readers share is
 labelled with the reader, and a link or saved selection that names the id
 alone says it is ambiguous instead of picking one.
 """
@@ -14,9 +14,9 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
+from scanpath_studio.readings import reading_key
 from scanpath_studio.synthetic import make_synthetic_fixations, make_synthetic_words
-from scanpath_studio.utils import reading_key, split_reading_key
-from tests.conftest import APP_SCRIPT
+from tests.conftest import APP_SCRIPT, editor_key
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest
@@ -29,8 +29,8 @@ def _picker_app() -> None:
     import pandas as pd
     import streamlit as st
 
+    from scanpath_studio.trial_picker import build_combo_options, select_trial
     from scanpath_studio.url_state import _match_selection, _restore_selection
-    from scanpath_studio.utils import build_combo_options, select_trial
 
     fixations = pd.DataFrame(
         {
@@ -52,7 +52,7 @@ class TestThePicker:
     def test_both_readers_are_offered_and_the_link_opens_the_second(self):
         at = AppTest.from_function(_picker_app).run(timeout=30)
         assert not at.exception, at.exception
-        picker = at.selectbox(key="single_trial_id")
+        picker = at.selectbox(key=editor_key(at, "single_trial_id"))
         assert picker.options == ["shared [p1]", "shared [p2]"]
         assert at.session_state["picked"] == ("p2", "shared")
         # And after a rerun that touches nothing.
@@ -66,7 +66,9 @@ class TestThePicker:
         assert at.session_state["picked"] == ("p1", "shared")
         at.button(key="single_next_trial").click().run(timeout=30)
         assert at.session_state["picked"] == ("p2", "shared")
-        at.selectbox(key="single_trial_id").select_index(0).run(timeout=30)
+        at.selectbox(key=editor_key(at, "single_trial_id")).select_index(0).run(
+            timeout=30
+        )
         assert at.session_state["picked"] == ("p1", "shared")
 
 
@@ -143,23 +145,6 @@ class TestTheApp:
         # The link chose no reader: the picker is where it opens anyway.
         assert "_single_trial_chosen" not in at.session_state
 
-    def test_a_shared_id_saved_alone_is_reported_not_guessed(self):
-        """An older recovery cache holds a trial id alone."""
-        at = _app()
-        at.session_state["single_trial_id"] = "t2"
-        at.run()
-        assert not at.exception, at.exception
-        assert "Couldn't reopen the last trial: trial t2" in _notices(at)
-        # A trial id the pool lacks is not ambiguous: the picker opens as usual.
-        at = _app()
-        at.session_state["single_trial_id"] = "nowhere"
-        at.run()
-        assert "Couldn't reopen" not in _notices(at)
-        assert split_reading_key(at.session_state["single_trial_id"])[0] in {
-            "p1",
-            "p2",
-        }
-
 
 class TestHeadless:
     """`render -t` and the API name a reading, never guess one."""
@@ -183,3 +168,41 @@ class TestHeadless:
             words, fixations, "other", trial, default_first=True
         ) == ("other", trial)
         assert api._resolve_trial(words, fixations, None, None, default_first=True)
+
+
+def test_switching_a_keeps_bs_participant_when_the_displayed_labels_swap():
+    from streamlit.proto.WidgetStates_pb2 import WidgetStates
+
+    from scanpath_studio.session_keys import COMPARE_IDENTITY_STATE_KEY
+    from scanpath_studio.trial_picker import COMPARE_OPTIONS_SNAPSHOT_KEY
+
+    at = _app()
+    at.session_state["single_compare_toggle"] = True
+    at.run()
+    assert _shown(at) == ("p1", "t1")
+    assert at.session_state[COMPARE_IDENTITY_STATE_KEY] == ("p2", "t1")
+    old_label = next(
+        label
+        for label, p, t in at.session_state[COMPARE_OPTIONS_SNAPSHOT_KEY]
+        if (p, t) == ("p1", "t2")
+    )
+    stale = (
+        at.selectbox(key=editor_key(at, "single_compare_trial"))
+        .set_value(old_label)
+        ._widget_state
+    )
+    at._run(
+        WidgetStates(
+            widgets=[
+                at.selectbox(key=editor_key(at, "single_trial_id"))
+                .set_value(reading_key("p2", "t1"))
+                ._widget_state
+            ]
+        )
+    )
+    assert not at.exception
+    assert _shown(at) == ("p2", "t1")
+    assert at.session_state[COMPARE_IDENTITY_STATE_KEY] == ("p2", "t1")
+    at._run(WidgetStates(widgets=[stale]))
+    assert not at.exception
+    assert at.session_state[COMPARE_IDENTITY_STATE_KEY] == ("p2", "t1")

@@ -250,18 +250,29 @@ class TestSameDataset:
         names = {t.name for t in fig.data if t.name}
         assert names and not any("· B" in name for name in names), names
 
-    def test_hyphenated_layout_is_accepted(self):
-        """`--compare-layout side-by-side` and the API must agree on one name."""
+    @pytest.mark.parametrize(
+        ("spelling", "layout"),
+        [
+            ("side-by-side", "side_by_side"),
+            ("Side by side", "side_by_side"),
+            (" STACKED ", "stacked"),
+        ],
+    )
+    def test_a_layout_in_any_spelling_draws_that_layout(self, spelling, layout):
+        """The API takes every spelling the app, a link and `--compare-layout` do."""
         words, fixations = _pair()
-        fig = api.compare_scanpaths(
-            words,
-            fixations,
-            ("p1", "t1"),
-            ("p2", "t2"),
-            layout="side-by-side",
-            canvas_size=(1920, 1080),
-        )
-        assert fig.data
+
+        def draw(name):
+            return api.compare_scanpaths(
+                words,
+                fixations,
+                ("p1", "t1"),
+                ("p2", "t2"),
+                layout=name,
+                canvas_size=(1920, 1080),
+            ).to_json()
+
+        assert draw(spelling) == draw(layout)
 
     def test_an_unknown_layout_names_the_valid_ones(self):
         words, fixations = _pair()
@@ -437,13 +448,6 @@ class TestCompareStimulus:
         assert 400 in lefts(only_b)
 
 
-class TestExportedFromThePackageRoot:
-    def test_lazy_re_export(self):
-        import scanpath_studio as sps
-
-        assert callable(sps.compare_scanpaths)
-
-
 class TestFigureOptions:
     def test_comparison_kind_is_answerable(self):
         """`_reject_unknown_options` points callers at `figure_options()`.
@@ -504,7 +508,7 @@ class TestCoAnimationDrawsOneSecondReading:
         return trace
 
     def test_trial_b_picks_one_reading_out_of_the_corpus(self):
-        from scanpath_studio.utils import extract_trial
+        from scanpath_studio.readings import extract_trial
 
         words, fixations = api.load_sample_data(names="canonical")
         reading_b = extract_trial(fixations, *self._B)
@@ -544,7 +548,7 @@ class TestCoAnimationDrawsOneSecondReading:
         assert {round(float(y)) for y in trace.y if y is not None} == {300}
 
     def test_an_in_place_edit_between_calls_still_finds_bs_reading(self):
-        """B must be sliced fresh, as A is. Through `utils.extract_trial`'s
+        """B must be sliced fresh, as A is. Through `readings.extract_trial`'s
         position cache — keyed by the frame's identity, which an in-place edit
         keeps — a second call after the rows are reordered in place would
         return the same *positions*: as many rows, from somebody else's
@@ -558,7 +562,7 @@ class TestCoAnimationDrawsOneSecondReading:
         # Column by column, so `fixations` stays the same object.
         for column in fixations.columns:
             fixations[column] = reordered[column].to_numpy()
-        _, fix_b = api._second_reading(words, fixations, None, None, self._B)
+        _, fix_b, _ = api._second_reading(words, fixations, None, None, self._B)
         assert set(zip(fix_b["participant_id"], fix_b["trial_id"])) == {self._B}
 
     def test_b_frames_holding_several_trials_ask_for_trial_b(self):
@@ -568,9 +572,9 @@ class TestCoAnimationDrawsOneSecondReading:
                 words, fixations, *self._A, words_b=words, fixations_b=fixations
             )
 
-    def test_a_trial_b_with_no_fixations_raises(self):
+    def test_a_trial_b_that_is_not_there_is_refused_by_name(self):
         words, fixations = api.load_sample_data(names="canonical")
-        with pytest.raises(ValueError, match="No fixations for the second scanpath"):
+        with pytest.raises(ValueError, match="nobody"):
             api.animate_scanpath(
                 words, fixations, *self._A, trial_b=("nobody", "nothing")
             )
@@ -674,7 +678,7 @@ class TestCoAnimationAcrossTwoDatasets:
         assert any("animate_scanpath" in r.getMessage() for r in caplog.records)
 
     def test_b_frames_without_either_are_not_checked(self):
-        """How `render --compare-with` alone passes a reading of A's own
+        """How `render --compare-participant … --compare-trial …` alone passes a reading of A's own
         dataset: two readings of one corpus can span different extents, so
         inferring a canvas from each would refuse pairs that shared a screen."""
         fig = self._animate(canvas_size=(1920, 1080))

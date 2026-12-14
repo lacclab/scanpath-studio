@@ -1,5 +1,5 @@
 ---
-description: "About Scanpath Studio: developers, citation, bundled demo, privacy and feedback."
+description: "About Scanpath Studio: developers, citation, sample data, privacy and feedback."
 hide:
   - navigation
 ---
@@ -37,12 +37,22 @@ in Python to get the citation. Both also offer RIS and CSL-JSON formats.
     print(software_citation())
     ```
 
-## Bundled demo
+## Sample data
 
-The bundled demo is a subset of **OneStop Eye Movements**. If you use it, also cite
+The sample data is a subset of **OneStop Eye Movements**. If you use it, also cite
 Berzak et al. (2025), *OneStop: A 360-Participant English Eye Tracking Dataset
 with Different Reading Regimes*, Scientific Data.
 [DOI: 10.1038/s41597-025-06272-2](https://doi.org/10.1038/s41597-025-06272-2).
+
+The desktop app and a pip install download the sample data (about 7 MB) the
+first time it is opened, from Scanpath Studio's GitHub releases, so the first
+use needs an internet connection. It is kept in the download folder
+(`SCANPATH_STUDIO_DOWNLOAD_DIR`, by default `data` in the per-user data folder:
+`~/.local/share/scanpath-studio` on Linux and macOS,
+`%LOCALAPPDATA%\scanpath-studio` on Windows), and later uses read it from
+there. To fetch it ahead of time with a pip install, run
+`python -c "import scanpath_studio; scanpath_studio.download_sample_data()"`.
+The online demo has it already.
 
 ## Privacy
 
@@ -57,9 +67,12 @@ copy is saved.
 A local install (`scanpath-studio`) and the desktop app save your work on your
 computer, so a refresh or a restart picks up where you left off.
 
-- **What is saved:** the datasets you added, with their column mappings,
-  your annotations, your saved designs, attached metadata tables, and your
-  view, trial and plot settings. The bundled demo and public datasets are not
+- **What is saved:** the datasets you added, with their column mappings
+  and, for a dataset that keeps one, a compressed copy of the files it was
+  added from, whole, columns it did not keep included
+  ([which keep one](guides/loading-data/index.md#manage-datasets)); your
+  annotations, your saved designs, attached metadata tables, and your view,
+  trial and plot settings. The sample data and public datasets are not
   copied, since they reload from their source.
 - **Where:** `~/.cache/scanpath-studio/session-v1` in your home folder
   (`C:\Users\<you>\.cache\scanpath-studio\session-v1` on Windows), or the

@@ -7,6 +7,7 @@ import json
 import pytest
 
 import scanpath_studio.annotations as annotations_mod
+from scanpath_studio import annotations_ui
 from scanpath_studio.annotations import (
     deserialize,
     is_empty_entry,
@@ -39,18 +40,6 @@ def test_records_store_roundtrip():
     # Re-flattening yields the same logical content.
     again = records_to_store(store_to_records(store))
     assert again == store
-
-
-def test_conflicting_old_and_current_composite_spellings_are_atomic():
-    current, legacy = r"a\_b_c", "a_b_c"
-    records = [
-        {"participant_id": "p", "trial_id": tid, "note": note}
-        for tid, note in [(current, "First"), (legacy, "Second")]
-    ]
-    store = {("p", "unrelated"): {"star": True, "tags": [], "note": "Existing"}}
-    with pytest.raises(annotations_mod.AnnotationsFileError, match="same reading"):
-        annotations_mod.merge_records(store, records, {("p", current)})
-    assert list(store) == [("p", "unrelated")]
 
 
 def test_empty_entries_are_pruned():
@@ -247,8 +236,8 @@ class TestPerDatasetStore:
         from A's values and write them into B's store."""
         session: dict = {}
         annotations_mod.activate_dataset(session, "A")
-        session["annotrial_star_" + annotations_mod.widget_slug("p1", "t1")] = True
-        session["annotrial_note_" + annotations_mod.widget_slug("p1", "t1")] = (
+        session["annotrial_star_" + annotations_ui.widget_slug("p1", "t1")] = True
+        session["annotrial_note_" + annotations_ui.widget_slug("p1", "t1")] = (
             "A's note."
         )
         annotations_mod.activate_dataset(session, "B")
@@ -357,11 +346,11 @@ class TestPerDatasetStore:
         assert "A tag" in annotations_mod.known_tags("cmp")
 
     def test_compare_constants_match_their_owners(self):
-        """Not imported (both owners import this module), so pinned here."""
-        from scanpath_studio import compare_source, tabs
+        """Not imported (both owners import the store), so pinned here."""
+        from scanpath_studio import data_source, dataset_store, tabs
 
-        assert annotations_mod._COMPARE_SAME_DATASET == compare_source.THIS_DATASET
-        assert annotations_mod._COMPARE_PREFIX == tabs._COMPARE_FILTER_PREFIX
+        assert dataset_store.COMPARE_SAME_DATASET == data_source.THIS_DATASET
+        assert dataset_store.COMPARE_PREFIX == tabs._COMPARE_FILTER_PREFIX
 
     def test_rename_refuses_to_overwrite_another_datasets_store(self):
         session: dict = {}
@@ -395,16 +384,16 @@ class TestPerDatasetStore:
         from types import SimpleNamespace
 
         session: dict = {}
-        monkeypatch.setattr(
-            annotations_mod, "st", SimpleNamespace(session_state=session)
-        )
+        fake_st = SimpleNamespace(session_state=session)
+        monkeypatch.setattr(annotations_mod, "st", fake_st)
+        monkeypatch.setattr(annotations_ui, "st", fake_st)
         annotations_mod.activate_dataset(session, "A")
         keys = ("annotrial_star_s", "annotrial_tags_s", "annotrial_note_s")
         session.update({keys[0]: False, keys[1]: ["Review"], keys[2]: "Typed."})
-        annotations_mod._save_entry_callback("p1", "t1", None, *keys)
+        annotations_ui._save_entry_callback(("p1", "t1", None), keys)
         session["annotrial_newtag_s"] = "Mine"
-        annotations_mod._add_tag_callback(
-            keys[1], "annotrial_newtag_s", ("p1", "t1", None, *keys)
+        annotations_ui._add_tag_callback(
+            keys[1], "annotrial_newtag_s", (("p1", "t1", None), keys)
         )
         annotations_mod.activate_dataset(session, "B")
         assert annotations_mod.store_for(session, "A") == {
@@ -442,15 +431,18 @@ class TestCachePayload:
         session[KEY][("p1", "t1")] = dict(STAR)
         assert set(annotations_mod.dataset_records(session)) == {"A", "B"}
 
-    def test_a_flat_list_is_adopted_by_the_dataset_opened_first(self):
-        """The one-time migration: an old manifest's records name no dataset."""
-        legacy = [
-            {"participant_id": "p1", "trial_id": "t1", "star": True},
-            "not a record",
-        ]
-        assert annotations_mod.payload_count(legacy) == 2
+    def test_unassigned_entries_are_adopted_by_the_dataset_opened_first(self):
+        """Entries saved while no dataset owned the store name no dataset."""
+        orphans = {
+            "datasets": {},
+            "unassigned": [
+                {"participant_id": "p1", "trial_id": "t1", "star": True},
+                "not a record",
+            ],
+        }
+        assert annotations_mod.payload_count(orphans) == 2
         session: dict = {}
-        assert annotations_mod.restore_payload(session, legacy) == 1
+        assert annotations_mod.restore_payload(session, orphans) == 1
         # Before any dataset opens, a save keeps them unassigned — not lost.
         assert annotations_mod.cache_payload(session)["unassigned"]
         annotations_mod.activate_dataset(session, "The one it had selected")
@@ -471,11 +463,11 @@ class TestCachePayload:
 
     def test_the_add_wizard_never_adopts_unassigned_entries(self):
         """A session that opens on the add wizard (a `?source=upload` link)
-        must not take an old cache's entries into its uncached store — the
-        first save would then write none of them."""
-        legacy = [{"participant_id": "p1", "trial_id": "t1", "star": True}]
+        must not take a cache's unassigned entries into its uncached store —
+        the first save would then write none of them."""
+        orphans = [{"participant_id": "p1", "trial_id": "t1", "star": True}]
         session: dict = {}
-        annotations_mod.restore_payload(session, legacy)
+        annotations_mod.restore_payload(session, {"unassigned": orphans})
         annotations_mod.activate_dataset(session, annotations_mod.PENDING_DATASET)
         assert _live(session) == {}
         assert annotations_mod.cache_payload(session)["unassigned"] == [
@@ -493,8 +485,8 @@ class TestCachePayload:
 
     @staticmethod
     def _restored_with_upload() -> dict:
-        """An old, flat cache restored beside upload ``U``, whose trials do
-        not include the old star — so it is the demo's (or a corpus')."""
+        """A cache with an unassigned star restored beside upload ``U``, whose
+        trials do not include it — so it is the demo's (or a corpus')."""
         import pandas as pd
 
         session: dict = {
@@ -507,8 +499,8 @@ class TestCachePayload:
                 }
             }
         }
-        legacy = [{"participant_id": "p1", "trial_id": "t1", "star": True}]
-        annotations_mod.restore_payload(session, legacy)
+        orphans = [{"participant_id": "p1", "trial_id": "t1", "star": True}]
+        annotations_mod.restore_payload(session, {"unassigned": orphans})
         return session
 
     def test_an_upload_opened_first_does_not_swallow_unassigned_entries(self):
@@ -544,9 +536,9 @@ class TestCachePayload:
         assert set(_live(session)) == {("p1", "t1")}
         assert annotations_mod.adopt_unassigned(session) == 0
 
-    def test_the_migration_gives_an_entry_to_the_uploads_whose_trials_have_it(self):
-        """Old entries go by trial membership: to every upload that has the
-        trial, and only the unclaimed rest to the first dataset opened."""
+    def test_an_unassigned_entry_goes_to_the_uploads_whose_trials_have_it(self):
+        """Unassigned entries go by trial membership: to every upload that has
+        the trial, and only the unclaimed rest to the first dataset opened."""
         import pandas as pd
 
         def upload(*pairs, trial_column="trial_id"):
@@ -561,7 +553,7 @@ class TestCachePayload:
             }
 
         note = {"star": False, "tags": [], "note": "n"}
-        legacy = [
+        orphans = [
             {"participant_id": "p1", "trial_id": "t1", **note},
             {"participant_id": "p1", "trial_id": "t1", "screen_id": "s2", **note},
             {"participant_id": "p2", "trial_id": "t2", **note},
@@ -576,7 +568,7 @@ class TestCachePayload:
                 ),
             }
         }
-        assert annotations_mod.restore_payload(session, legacy) == 5
+        assert annotations_mod.restore_payload(session, {"unassigned": orphans}) == 5
         assert set(annotations_mod.store_for(session, "U1")) == {
             ("p1", "t1"),
             ("p1", "t1", "s2"),
@@ -623,7 +615,15 @@ class TestCachePayload:
         assert annotations_mod.store_for(session, "A") == {("p1", "t1"): STAR}
 
     def test_malformed_payloads_restore_nothing(self):
-        for payload in (None, 5, "x", {"datasets": [1]}, {"datasets": {"A": "x"}}):
+        flat = [{"participant_id": "p1", "trial_id": "t1", "star": True}]
+        for payload in (
+            None,
+            5,
+            "x",
+            flat,
+            {"datasets": [1]},
+            {"datasets": {"A": "x"}},
+        ):
             session: dict = {}
             assert annotations_mod.restore_payload(session, payload) == 0
             assert session[KEY] == {}
@@ -684,6 +684,7 @@ def _bad_import_app():
     import streamlit as st
 
     import scanpath_studio.annotations as ann
+    import scanpath_studio.annotations_ui as ann_ui
 
     class _Upload:
         def getvalue(self) -> bytes:
@@ -694,7 +695,7 @@ def _bad_import_app():
         {("p", "t"): {"star": True, "tags": ["keep"], "note": ""}},
     )
     st.session_state["_upload"] = _Upload()
-    ann._import_dataset_annotations("_upload", frozenset({("p", "t")}), "test")
+    ann_ui._import_dataset_annotations("_upload", frozenset({("p", "t")}), "test")
 
 
 def _review_import_app():
@@ -703,6 +704,7 @@ def _review_import_app():
     import streamlit as st
 
     import scanpath_studio.annotations as ann
+    import scanpath_studio.annotations_ui as ann_ui
 
     trials = frozenset({("01", "trial"), ("01", "new")})
     ann.activate_dataset(st.session_state, "uploaded-id")
@@ -711,13 +713,33 @@ def _review_import_app():
             "01", "trial", screen_id="page1", star=False, tags=[], note="Original"
         )
         st.session_state["uploaded"] = io.BytesIO(st.session_state["_incoming"])
-        ann._import_dataset_annotations("uploaded", trials, "Pilot")
+        ann_ui._import_dataset_annotations("uploaded", trials, "Pilot")
         st.session_state["_initialized"] = True
     if st.button("Choose another file"):
         st.session_state["uploaded"] = io.BytesIO(st.session_state["_incoming"])
-        ann._import_dataset_annotations("uploaded", trials, "Pilot")
-    ann._review_import("Pilot", trials)
-    ann.render_disputed_note(st, "01", "trial", "page1")
+        ann_ui._import_dataset_annotations("uploaded", trials, "Pilot")
+    ann_ui._review_import("Pilot", trials)
+    ann_ui.render_disputed_note(st, "01", "trial", "page1")
+
+
+def test_newer_file_shows_a_notice_before_applying_known_fields():
+    from streamlit.testing.v1 import AppTest
+
+    entry = {"participant_id": "01", "trial_id": "new", "note": "Check", "future": 7}
+    at = AppTest.from_function(_review_import_app)
+    at.session_state["_incoming"] = json.dumps(
+        {"schema": annotations_mod.SCHEMA_VERSION + 1, "annotations": [entry]}
+    ).encode()
+    at.run()
+    assert not at.exception
+    assert any("newer format" in warning.value for warning in at.warning)
+    assert ("01", "new") not in at.session_state[annotations_mod.ANNOTATIONS_STATE_KEY]
+    next(b for b in at.button if b.label == "Apply import").click().run()
+    assert (
+        at.session_state[annotations_mod.ANNOTATIONS_STATE_KEY][("01", "new")]["note"]
+        == "Check"
+    )
+    assert not at.warning
 
 
 def test_review_conflicting_import_preserves_local_note_until_explicit_acceptance():
@@ -780,18 +802,20 @@ def test_importing_a_malformed_file_reports_it_and_keeps_the_store(payload):
 
 
 def _parent_screen_app():
-    import scanpath_studio.annotations as ann
+    import scanpath_studio.annotations_ui as ann_ui
 
-    ann.render_trial_annotations("p", "t", screen_id="parent", bare=True)
+    ann_ui.render_trial_annotations("p", "t", screen_id="parent", bare=True)
 
 
 def _colliding_ids_app():
     import streamlit as st
 
-    import scanpath_studio.annotations as ann
+    import scanpath_studio.annotations_ui as ann_ui
 
     pick = st.selectbox("Reading", ["one", "two"])
-    ann.render_trial_annotations(*(("a__b", "c") if pick == "one" else ("a", "b__c")))
+    ann_ui.render_trial_annotations(
+        *(("a__b", "c") if pick == "one" else ("a", "b__c"))
+    )
 
 
 class TestEditorKeysAreTheStoreKeys:
@@ -827,7 +851,7 @@ class TestEditorKeysAreTheStoreKeys:
         ]
 
     def test_the_slug_keeps_every_id_whole(self):
-        slug = annotations_mod.widget_slug
+        slug = annotations_ui.widget_slug
         assert slug("a__b", "c") != slug("a", "b__c")
         assert slug("p", "t") != slug("p", "t", "parent")
 
@@ -836,10 +860,11 @@ def _two_readings_app():
     import streamlit as st
 
     import scanpath_studio.annotations as ann
+    import scanpath_studio.annotations_ui as ann_ui
 
     ann.activate_dataset(st.session_state, "Pilot")
     pick = st.selectbox("Reading", ["one", "two"])
-    ann.render_trial_annotations("P1", "T1" if pick == "one" else "T2", bare=True)
+    ann_ui.render_trial_annotations("P1", "T1" if pick == "one" else "T2", bare=True)
 
 
 class TestTheEditReceipt:
@@ -872,9 +897,9 @@ class TestTheEditReceipt:
     def test_a_dataset_switch_drops_it(self):
         session: dict = {}
         annotations_mod.activate_dataset(session, "A")
-        session[annotations_mod._RECEIPT_KEY] = ("A", ("P1", "T1", None), "done")
+        session[annotations_mod.RECEIPT_KEY] = ("A", ("P1", "T1", None), "done")
         annotations_mod.activate_dataset(session, "B")
-        assert annotations_mod._RECEIPT_KEY not in session
+        assert annotations_mod.RECEIPT_KEY not in session
 
 
 class TestTrialFiltersAreTrialLevel:
@@ -923,7 +948,7 @@ def _open_row_app():
     """Click row ``_row`` of the Annotations table's **Open** column."""
     import streamlit as st
 
-    import scanpath_studio.annotations as ann
+    import scanpath_studio.annotations_ui as ann_ui
 
     records = [
         {"participant_id": "p", "trial_id": "t", "screen_id": "s2"},
@@ -931,7 +956,7 @@ def _open_row_app():
         {"participant_id": "p", "trial_id": "gone"},
     ]
     st.session_state["_click"] = {"row": st.session_state["_row"]}
-    ann._open_annotation(
+    ann_ui._open_annotation(
         "_click",
         records,
         frozenset({("p", "t"), ("p", "hidden")}),

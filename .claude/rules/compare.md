@@ -1,13 +1,15 @@
 ---
 paths:
-  - "scanpath_studio/compare_source.py"
-  - "scanpath_studio/utils.py"
+  - "scanpath_studio/data_source.py"
+  - "scanpath_studio/trial_picker.py"
+  - "scanpath_studio/readings.py"
   - "scanpath_studio/similarity.py"
   - "scanpath_studio/controls.py"
   - "scanpath_studio/experimental_setup.py"
   - "scanpath_studio/plots.py"
   - "scanpath_studio/api.py"
   - "scanpath_studio/cli.py"
+  - "scanpath_studio/comparisons_tab.py"
   - "scanpath_studio/tabs.py"
   - "scanpath_studio/app.py"
   - "scanpath_studio/url_state.py"
@@ -16,10 +18,15 @@ paths:
 
 # Compare
 
-- **Scanpath B's id is namespaced only in the throwaway compare frames**
-  (`utils.qualify_for_compare`), since two corpora can share a
-  `(participant_id, trial_id)`; everything user-facing goes through
-  `utils.unqualify_for_export`.
+- **Scanpath B's id is namespaced only in the frames handed to the figure
+  builders** (`readings.qualify_for_compare`), since two corpora can share
+  a `(participant_id, trial_id)`. Inside a figure it is a label — the API's
+  default trace and panel names, a `participant_id` hover value; the app
+  composes B's legend name from the raw id. Anything that names B as an
+  identifier (share link, settings file, snippet, filename, chip, title
+  placeholder) takes the raw id (`compare_meta["raw_participant"]`, the API's
+  `trial_b`, the CLI's `--compare-participant`), and no table or file is
+  written from the namespaced frames.
 - **Overlay and co-animation across datasets need equal canvases**
   (`experimental_setup.setups_comparable`): the app falls back to side by side,
   the API raises `IncomparableScreensError`, the CLI exits.

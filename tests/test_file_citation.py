@@ -150,6 +150,12 @@ def test_pdf_gains_an_info_update_that_keeps_the_producer():
     assert b"/Prev %d" % (original.rfind(b"\nxref\n") + 1) in update
 
 
+@pytest.mark.parametrize("entry", [b"/Size 4 ", b"/Root 2 0 R "])
+def test_a_pdf_trailer_without_size_or_root_is_returned_unchanged(entry):
+    original = _pdf().replace(entry, b"")
+    assert stamp(original, "pdf") == original
+
+
 @pytest.mark.parametrize("fmt", ["png", "pdf", "gif", "svg"])
 def test_a_file_it_cannot_parse_is_returned_unchanged(fmt):
     junk = b"not really a file"
@@ -301,6 +307,10 @@ def test_save_figure_stamps_every_format(tmp_path, figure):
         ("OneStop — Repeated reading", "onestop"),
         ("PoTeC — Potsdam Textbook Corpus", "potec"),
         ("Upload tables", None),
+        # The picker's token is the sample data; a dataset of the user's
+        # under its shown name, saved before the name was reserved, is theirs.
+        ("Sample data", None),
+        ("sample data", None),
         (None, None),
     ],
 )
@@ -308,6 +318,20 @@ def test_corpus_for_names_the_public_corpus(source, corpus):
     from scanpath_studio.citation import corpus_for
 
     assert corpus_for(source) == corpus
+
+
+@pytest.mark.parametrize("name", ["Sample data", "sample data"])
+def test_an_upload_named_as_the_sample_data_is_not_cited_as_onestop(name):
+    """The Cite button cites the sample data's corpus by the picker's token,
+    so a dataset of the user's that holds the sample data's shown name is
+    their own, with nothing to cite until they give it a reference."""
+    from scanpath_studio import dataset_credit
+    from scanpath_studio.constants import DEMO_CHOICE
+
+    state = {"data_source_choice": name, "_datasets": {name: {}}}
+    assert dataset_credit.references(state) == []
+    state["data_source_choice"] = DEMO_CHOICE
+    assert [ref["corpus"] for ref in dataset_credit.references(state)] == ["onestop"]
 
 
 # --- The Cite button -----------------------------------------------------------

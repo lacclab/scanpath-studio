@@ -25,12 +25,12 @@ def data_page() -> AppTest:
 
 
 def test_the_data_page_offers_open_in_scanpath(data_page):
-    from scanpath_studio.menu import _VIEW_DATA, _VIEW_SCANPATH
+    from scanpath_studio.menu import _VIEW_SCANPATH, VIEW_DATA
 
-    assert data_page.session_state[NAV_KEY] == _VIEW_DATA
+    assert data_page.session_state[NAV_KEY] == VIEW_DATA
     button = data_page.button(key="data_open_in_scanpath")
     assert button.label == "Open in Scanpath View"
-    assert "Bundled demo" in button.help
+    assert "Sample data" in button.help
 
     button.click().run(timeout=90)
     assert not data_page.exception, data_page.exception
@@ -114,12 +114,11 @@ def test_the_next_step_dialogs_act_on_return_values():
 def _added_app(trial_columns=None):
     """The 🗂️ Data page on the run after ✅ Add dataset added "Lab", with the
     Trial ID check asked for, as the add screen asks for it."""
-    from scanpath_studio.constants import DATASET_ADDED_KEY, TRIAL_IDENTITY_CHECK_KEY
+    from scanpath_studio import dialogs
     from tests.test_trial_identity import demo_dataset_app
 
     at = demo_dataset_app(trial_columns)
-    at.session_state[DATASET_ADDED_KEY] = "Lab"
-    at.session_state[TRIAL_IDENTITY_CHECK_KEY] = "add"
+    at.session_state[dialogs.OPEN_DIALOG_KEY] = dialogs.DatasetAdded("Lab")
     at.run()
     assert not at.exception, at.exception
     return at
@@ -150,6 +149,33 @@ def test_the_trial_id_verdict_keeps_the_dialog_and_the_counts_become_a_toast():
     assert [t.value for t in at.toast if t.value.startswith("**Lab** added: ")]
 
 
+@pytest.mark.timeout(240)
+def test_a_help_click_during_the_load_opens_first_and_the_added_dialog_follows():
+    """❓ Help → About, picked while the new dataset loads, takes that run's one
+    dialog; what ✅ Add dataset asked for opens on the run after, not never."""
+    from unittest.mock import patch
+
+    import streamlit as st
+
+    from scanpath_studio import dialogs, menu
+    from tests.test_apptest import _open_dialog_titles
+    from tests.test_trial_identity import demo_dataset_app
+
+    at = demo_dataset_app()
+    at.session_state[dialogs.OPEN_DIALOG_KEY] = dialogs.DatasetAdded("Lab")
+    with patch.object(st, "session_state", at.session_state):
+        menu._arm_help_action("help_about")
+    at.run()
+    assert not at.exception, at.exception
+    (title,) = _open_dialog_titles(at)
+    assert "About Scanpath Studio" in title
+    at.run()
+    assert not at.exception, at.exception
+    (title,) = _open_dialog_titles(at)
+    assert "Dataset added" in title
+    assert "dataset_added_open" in {b.key for b in at.button}
+
+
 def test_the_section_scroll_targets_the_key_it_is_given():
     from scanpath_studio import app
 
@@ -162,6 +188,6 @@ def test_the_section_scroll_targets_the_key_it_is_given():
 def test_the_setup_guide_no_longer_promises_to_open_the_dataset():
     from scanpath_studio import tour
 
-    text = " ".join(str(step.get("body", "")) for step in tour._WIZARD_GUIDE_STEPS)
+    text = " ".join(step.body for step in tour.SETUP_GUIDE.steps)
     assert "saves the dataset and opens it" not in text
     assert "Open in Scanpath View" in text

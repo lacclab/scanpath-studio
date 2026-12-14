@@ -22,6 +22,7 @@ import pandas as pd
 import pytest
 
 from scanpath_studio import controls
+from tests.conftest import editor_key
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest
@@ -244,7 +245,7 @@ class TestATrialChangeSurvivesAClosedPopover:
 
     @staticmethod
     def _widget_key(at) -> str:
-        return f"_single_fix_range__w{at.session_state['_single_fix_range_widget_gen']}"
+        return editor_key(at, "single_fix_range")
 
     def test_a_new_trial_gets_a_fresh_widget_at_its_full_range(self):
         at = AppTest.from_function(_slider_app)
@@ -254,6 +255,32 @@ class TestATrialChangeSurvivesAClosedPopover:
         after = self._widget_key(at)
         assert after != before
         assert tuple(at.session_state[after]) == (1, 3)
+
+    def test_a_kept_window_matches_the_slider_on_the_first_run_of_a_shorter_trial(self):
+        at = AppTest.from_function(_slider_app)
+        _run_on_trial(at, "p1", "long", 40)
+        at.checkbox[0].check().run()
+        at.slider[0].set_range(5, 20).run()
+        for tid, length in (("short", 30), ("long", 40), ("short", 30)):
+            assert _run_on_trial(at, "p1", tid, length) == (5, 20)
+            assert at.slider[0].value == (5, 20)
+            assert [box.value for box in at.number_input] == [5, 20]
+
+    def test_a_delayed_box_edit_cannot_change_another_reading_or_a_later_visit(self):
+        at = AppTest.from_function(_slider_app)
+        _run_on_trial(at, "p", "A", 40)
+        late = at.number_input[1]._widget_state
+        late.double_value = 10.0
+        for tid, length in (("single", 1), ("A", 40), ("B", 30), ("C", 40), ("A", 40)):
+            _run_on_trial(at, "p", tid, length)
+            if length == 1:
+                assert not at.slider
+                continue
+            packet = at._tree.get_widget_states()
+            packet.widgets.append(late)
+            at._run(packet)
+            assert at.session_state["single_fix_range"] == (1, length)
+            assert not at.session_state["single_fix_range_user_set"]
 
     def test_the_old_widget_value_does_not_come_back(self):
         at = AppTest.from_function(_slider_app)

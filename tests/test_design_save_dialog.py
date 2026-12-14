@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from scanpath_studio import controls
+from scanpath_studio import controls, dialogs
+from tests.conftest import armed_dialog
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest
@@ -22,7 +23,7 @@ def _open_dialog(designs: dict | None = None):
     at = AppTest.from_function(_designs_app, default_timeout=30)
     if designs is not None:
         at.session_state[controls.DESIGN_PRESETS_KEY] = designs
-    at.session_state[controls._DESIGN_SAVE_PENDING_KEY] = True
+    at.session_state[dialogs.OPEN_DIALOG_KEY] = dialogs.SavePreset()
     at.run()
     assert not at.exception, at.exception
     return at
@@ -35,10 +36,7 @@ def _library(at) -> dict:
 
 
 def _pending(at) -> bool:
-    return bool(
-        controls._DESIGN_SAVE_PENDING_KEY in at.session_state
-        and at.session_state[controls._DESIGN_SAVE_PENDING_KEY]
-    )
+    return armed_dialog(at) == dialogs.SavePreset()
 
 
 def test_the_name_field_is_not_required():
@@ -106,7 +104,7 @@ def test_saving_without_typing_keeps_the_offered_name():
     assert not _pending(at)
     assert list(_library(at)) == ["My preset 1"]
     # The next save offers the next number, not the draft just used.
-    at.session_state[controls._DESIGN_SAVE_PENDING_KEY] = True
+    at.session_state[dialogs.OPEN_DIALOG_KEY] = dialogs.SavePreset()
     at.run()
     assert at.text_input(key=controls._DESIGN_NEW_NAME_KEY).value == "My preset 2"
 

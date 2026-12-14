@@ -1,6 +1,6 @@
 """Raw gaze's colour, marker size and opacity reach the figure — and last.
 
-The 🔵 Raw gaze layer's style controls go through `tabs._build_figure_settings`,
+The 🔵 Raw gaze layer's style controls go through `tabs.build_figure_settings`,
 as the headless API's three settings do, so an app figure draws what the rail
 says rather than the builder's ``#888888`` / 4 / 0.6. They are also in the
 saved config, and so in the recovery cache, which saves exactly the keys the
@@ -14,7 +14,7 @@ import pytest
 
 from scanpath_studio import persistence, session_keys
 from scanpath_studio.plots import FigureSettings, make_scanpath_figure
-from scanpath_studio.tabs import _build_figure_settings
+from scanpath_studio.tabs import build_figure_settings
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest
@@ -27,7 +27,7 @@ _STYLE = {
 
 
 def _viz_settings(**extra) -> dict:
-    """The keys `_build_figure_settings` indexes without a default."""
+    """A rail settings dict with the keys these tests read."""
     return {
         "show_words": True,
         "show_labels": True,
@@ -51,7 +51,7 @@ def _viz_settings(**extra) -> dict:
 
 
 def test_the_figure_settings_carry_the_rails_raw_gaze_style():
-    settings = _build_figure_settings(_viz_settings(**_STYLE), True)
+    settings = build_figure_settings(_viz_settings(**_STYLE), True)
     for key, value in _STYLE.items():
         assert settings[key] == value, key
 
@@ -69,7 +69,7 @@ def test_the_raw_gaze_trace_is_drawn_in_that_style(
     )
     settings = FigureSettings.from_mapping(
         {
-            **_build_figure_settings(_viz_settings(**_STYLE), True),
+            **build_figure_settings(_viz_settings(**_STYLE), True),
             "canvas_width": 800,
             "canvas_height": 600,
             "base_font_size": 12,
@@ -84,6 +84,34 @@ def test_the_raw_gaze_trace_is_drawn_in_that_style(
     assert trace.marker.opacity == 0.25
 
 
+@pytest.mark.parametrize("shown", [False, True])
+def test_the_raw_gaze_legend_entry_follows_its_switch(
+    normalized_words_df, normalized_fixations_df, shown
+):
+    raw = pd.DataFrame(
+        {
+            "participant_id": ["p1"] * 2,
+            "trial_id": ["t1"] * 2,
+            "x": [110.0, 120.0],
+            "y": [72.0, 74.0],
+        }
+    )
+    extra = {} if not shown else {"show_raw_gaze_legend": True}
+    settings = FigureSettings.from_mapping(
+        {
+            **build_figure_settings(_viz_settings(**extra), True),
+            "canvas_width": 800,
+            "canvas_height": 600,
+            "base_font_size": 12,
+        }
+    )
+    fig = make_scanpath_figure(
+        normalized_words_df, normalized_fixations_df, settings=settings, raw_gaze=raw
+    )
+    trace = next(t for t in fig.data if t.name == "Raw gaze")
+    assert trace.showlegend is shown
+
+
 def test_the_recovery_cache_carries_them():
     # The cache writes `PLOT_CONFIG_STATE_KEYS`, so pinning them there is what
     # makes a restart keep the style.
@@ -91,6 +119,7 @@ def test_the_recovery_cache_carries_them():
         session_keys.GLOBAL_RAW_GAZE_COLOR,
         session_keys.GLOBAL_RAW_GAZE_MARKER_SIZE,
         session_keys.GLOBAL_RAW_GAZE_OPACITY,
+        session_keys.GLOBAL_SHOW_RAW_GAZE_LEGEND,
     }
     assert style_keys <= session_keys.PLOT_CONFIG_STATE_KEYS
     assert style_keys <= persistence._SESSION_KEYS
@@ -154,7 +183,7 @@ def _config_roundtrip_app():
         app_version="0.0.0",
         exported_at="2026-09-23T00:00:00",
     )
-    st.session_state["_saved"] = dict(config["raw_gaze"])
+    st.session_state["_saved"] = config["settings"]
     _restore_plot_config(config, pd.DataFrame(), pd.DataFrame())
     st.session_state["_restored"] = {
         key: st.session_state.get(f"global_{key}")
@@ -167,7 +196,11 @@ def test_the_saved_config_round_trips_them():
     at.run(timeout=30)
     assert not at.exception, at.exception
     saved = at.session_state["_saved"]
-    assert (saved["color"], saved["marker_size"], saved["opacity"]) == (
+    assert (
+        saved["raw_gaze_color"],
+        saved["raw_gaze_marker_size"],
+        saved["raw_gaze_opacity"],
+    ) == (
         "#FF00FF",
         7.5,
         0.25,

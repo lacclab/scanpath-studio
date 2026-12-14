@@ -22,16 +22,21 @@ rejects.
 uv run --extra test pytest -n auto tests/test_measures.py  # the tests for what you changed
 uv run --extra test python scripts/verify_change.py         # see a change work (/verify)
 uv run --extra lint ruff check . && uv run --extra lint ruff format .
+uv run --extra lint ty check                               # the type checker
 uv run --extra docs mkdocs build --strict                   # docs gate
 uv run scanpath-studio                                      # the app, on 127.0.0.1
 ```
 
 ## Before every commit / push
 
-- **Run ruff first — always.** `uv run --extra lint ruff check .` and
-  `uv run --extra lint ruff format .` — the pinned ruff; the one on PATH may be
-  older. CI's Lint job gates on **both**, so a missed format fails the build,
-  even for a docs-only change.
+- **Run ruff and ty first — always.** `uv run --extra lint ruff check .`,
+  `uv run --extra lint ruff format .` and `uv run --extra lint ty check` — the
+  pinned versions; the ones on PATH may be older. CI's Lint job gates on all
+  three, so a missed format fails the build, even for a docs-only change. New
+  code meets the complexity and typing limits in `pyproject.toml`, even inside
+  an old file; Ruff's debt entries and `ty-baseline.json` only shrink, which
+  `uv run --python 3.12 --extra lint python scripts/lint_debt.py check --base origin/main`
+  (also in the Lint job) checks.
 - **Add a changelog fragment, never edit `CHANGELOG.md`.** Each item is one
   file, `changelog.d/<issue>.<group>.md` (`341.fixed.md`; several issues join
   with `+`), or `changelog.d/<slug>.<group>.md` when there is no issue — the
@@ -67,7 +72,7 @@ uv run scanpath-studio                                      # the app, on 127.0.
   `annotations.json`, CLI flags and scripts calling `api.py`, export formats.
   Before changing one, work out what breaks for an existing user and say so in
   the PR. Keep it working when that is cheap — a settings-file migration
-  (`PLOT_CONFIG_SCHEMA_VERSION` + `url_state._PLOT_CONFIG_MIGRATIONS`), an old
+  (`PLOT_CONFIG_SCHEMA_VERSION` + `settings_document.MIGRATIONS`), an old
   URL value read as its new one, a deprecated alias for a CLI flag or API
   parameter. When it isn't worth the cost, break it on purpose and say so in the
   changelog fragment (`changed` / `removed`). Old code nothing a user saved or
@@ -87,6 +92,9 @@ uv run scanpath-studio                                      # the app, on 127.0.
   test files for the modules you touched and the files that name the functions
   you changed (`/preflight` check 3). CI runs the whole suite on every PR in
   about five minutes, and every supported Python weekly and before a release.
+  A PR that changes nothing but Markdown outside the package and `.github/`
+  runs only the tests that read Markdown (`scripts/ci_scope.py`); main runs
+  everything after the merge.
   Running the whole suite locally too doubles the wait for nothing, except when
   a change reaches machinery most tests go through.
 - **Three rounds, then ask.** If a check still fails after three attempts at

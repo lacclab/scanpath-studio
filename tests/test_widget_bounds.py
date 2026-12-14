@@ -1,6 +1,6 @@
 """The rail's number controls hold the range a link or settings file is held to.
 
-`url_state._URL_BOUNDED` clamps each number a link or a settings file carries.
+`settings_kinds.BOUNDS` clamps each number a link or a settings file carries.
 A slider or number box that lets the user go further makes a figure the link
 cannot carry: Share would hand on the clamped value, and the recipient would
 see a different figure. Here the rail is drawn with every layer on, alone and
@@ -13,10 +13,12 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from scanpath_studio import url_state
-from tests.conftest import APP_SCRIPT
+from scanpath_studio.session_keys import COMPARE_EXTRA_COUNT
+from scanpath_studio.settings_kinds import BOUNDS
+from tests.conftest import APP_SCRIPT, editor_owners
 
 _EVERY_LAYER = (
-    "global_show_fix",
+    "global_show_fixations",
     "global_show_saccades",
     "global_show_heatmap",
     "global_show_raw_gaze",
@@ -29,20 +31,35 @@ _EVERY_LAYER = (
 def _ranges(**state) -> dict[str, tuple[float, float]]:
     """Each drawn slider and number box on a clamped key, by key: its range."""
     at = AppTest.from_file(APP_SCRIPT, default_timeout=180)
+    for menu in (
+        "labels",
+        "legends",
+        "grid",
+        "fix",
+        "sac",
+        "stim",
+        "heatmap",
+        "rawgaze",
+        "boxes",
+    ):
+        at.session_state[f"plot_menu_{menu}"] = True
     for key in _EVERY_LAYER:
         at.session_state[key] = True
     for key, value in state.items():
         at.session_state[key] = value
     at.run()
     assert not at.exception, at.exception
+    owners = editor_owners(at)
     ranges = {}
     for kind in ("slider", "number_input"):
         for element in at.get(kind):
             # A typed box beside a slider is a stand-in (`<key>__num`) that
             # writes the key itself, so it holds the key's range too.
             key = str(getattr(element, "key", None) or "").removesuffix("__num")
-            if key in url_state._URL_BOUNDED:
-                ranges[key] = (float(element.proto.min), float(element.proto.max))
+            key = owners.get(key, key)
+            if key in BOUNDS:
+                bounds = (float(element.proto.min), float(element.proto.max))
+                assert ranges.setdefault(key, bounds) == bounds
     return ranges
 
 
@@ -56,6 +73,10 @@ _NOT_DRAWN_HERE: dict[str, str] = {
     "cmp0_box_line_opacity": _SHADOW,
     "cmp1_box_fill_opacity": _SHADOW,
     "cmp1_box_line_opacity": _SHADOW,
+    "cmp2_box_fill_opacity": _SHADOW,
+    "cmp2_box_line_opacity": _SHADOW,
+    "cmp3_box_fill_opacity": _SHADOW,
+    "cmp3_box_line_opacity": _SHADOW,
     "global_heatmap_sigma_px": _SHADOW,
     "export_figure_dpi": _PRINT,
     "export_figure_width": _PRINT,
@@ -71,18 +92,29 @@ _NOT_DRAWN_HERE: dict[str, str] = {
 @pytest.mark.timeout(300)
 def test_each_number_control_holds_the_links_range():
     ranges: dict[str, tuple[float, float]] = {}
-    for state in ({}, {"single_compare_toggle": True}, {"single_animate": True}):
+    for state in (
+        {},
+        {"single_compare_toggle": True},
+        # Scanpaths C and D, whose rows and filter tabs only a comparison
+        # with them draws.
+        {"single_compare_toggle": True, COMPARE_EXTRA_COUNT: 2},
+        {
+            "single_animate": True,
+            "global_gaze_history": "trail",
+            "global_show_raw_gaze": True,
+        },
+    ):
         ranges.update(_ranges(**state))
     wrong = {
-        key: (drawn, url_state._URL_BOUNDED[key])
+        key: (drawn, BOUNDS[key])
         for key, drawn in ranges.items()
-        if drawn != tuple(map(float, url_state._URL_BOUNDED[key]))
+        if drawn != tuple(map(float, BOUNDS[key]))
     }
     assert not wrong, (
         "these controls' ranges differ from what a link or settings file is "
         f"held to, (control, link): {wrong}"
     )
-    unseen = set(url_state._URL_BOUNDED) - set(ranges)
+    unseen = set(BOUNDS) - set(ranges)
     assert unseen == set(_NOT_DRAWN_HERE), (
         "every clamped key is drawn here or listed in _NOT_DRAWN_HERE with why: "
         f"newly unseen {sorted(unseen - set(_NOT_DRAWN_HERE))}, "
@@ -108,7 +140,7 @@ def test_a_settings_file_past_a_controls_range_is_held_to_it(monkeypatch):
     combos = pd.DataFrame({"participant_id": ["p1"], "trial_id": ["t1"]})
     fixations = combos.assign(x=1.0, y=2.0, duration_ms=100.0)
     url_state._restore_plot_config(config, combos, fixations)
-    top = url_state._URL_BOUNDED["global_fixclass_long_threshold_ms"][1]
+    top = BOUNDS["global_fixclass_long_threshold_ms"][1]
     assert st.session_state["global_fixclass_long_threshold_ms"] == top
     assert st.session_state["cmp1_fixclass_long_threshold_ms"] == top
     assert st.session_state["global_stimulus_image_offset_x"] == 5000.0

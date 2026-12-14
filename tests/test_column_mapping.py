@@ -8,6 +8,9 @@ from __future__ import annotations
 
 import pytest
 
+from scanpath_studio.data_fields import TableKind
+from tests.conftest import editor_key
+
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest
 
@@ -48,19 +51,21 @@ class TestTrialMappingMultiselect:
         at.run(timeout=15)
         assert not at.exception
         keys = [m.key for m in at.multiselect]
-        assert "col_map_fix_trial" in keys
+        assert editor_key(at, "col_map_fix_trial") in keys
 
     def test_single_selection_returns_plain_string(self):
         at = AppTest.from_function(_mapping_app)
         at.run(timeout=15)
-        at.multiselect(key="col_map_fix_trial").set_value(["paragraph"]).run(timeout=15)
+        at.multiselect(key=editor_key(at, "col_map_fix_trial")).set_value(
+            ["paragraph"]
+        ).run(timeout=15)
         mapping = at.session_state["_result_mapping"]
         assert mapping["trial"] == "paragraph"
 
     def test_multi_selection_returns_column_list(self):
         at = AppTest.from_function(_mapping_app)
         at.run(timeout=15)
-        at.multiselect(key="col_map_fix_trial").set_value(
+        at.multiselect(key=editor_key(at, "col_map_fix_trial")).set_value(
             ["participant_id", "paragraph", "repeated"]
         ).run(timeout=15)
         mapping = at.session_state["_result_mapping"]
@@ -71,21 +76,23 @@ class TestTrialMappingMultiselect:
 
         at = AppTest.from_function(_mapping_app)
         at.run(timeout=15)
-        at.multiselect(key="col_map_fix_trial").set_value([]).run(timeout=15)
+        at.multiselect(key=editor_key(at, "col_map_fix_trial")).set_value([]).run(
+            timeout=15
+        )
         mapping = at.session_state["_result_mapping"]
         assert mapping["trial"] is None
         assert any("Trial" in p for p in validate_fix_schema(mapping))
 
     def test_composite_mapping_normalizes_end_to_end(self):
-        """The list mapping returned by the UI feeds normalize_fixations and
+        """The list mapping returned by the UI feeds `data.normalize` and
         yields the joined on-the-fly unique trial id."""
         import pandas as pd
 
-        from scanpath_studio.data import normalize_fixations
+        from scanpath_studio.data import normalize
 
         at = AppTest.from_function(_mapping_app)
         at.run(timeout=15)
-        at.multiselect(key="col_map_fix_trial").set_value(
+        at.multiselect(key=editor_key(at, "col_map_fix_trial")).set_value(
             ["participant_id", "paragraph", "repeated"]
         ).run(timeout=15)
         mapping = at.session_state["_result_mapping"]
@@ -100,26 +107,25 @@ class TestTrialMappingMultiselect:
                 "CURRENT_FIX_DURATION": [100, 90],
             }
         )
-        result = normalize_fixations(df, mapping)
+        result = normalize(TableKind.FIXATIONS, df, mapping).frame
         assert result["trial_id"].tolist() == ["p1_A_False", "p1_A_True"]
         assert (result["unique_trial_id"] == result["trial_id"]).all()
 
 
 class TestFixationFieldSpecs:
     """The Fixations panel's required markers must match validate_fix_schema:
-    Trial/Duration are required; Participant ID is optional (one anonymous
-    reader without it), and X/Y are conditional on a Word ID (AOI-sequence
-    data), so none of those may be hard-required."""
+    Trial is required; Participant ID is optional (one anonymous reader
+    without it), Duration is optional (a predicted scanpath has none), and X/Y
+    are conditional on a Word ID (AOI-sequence data), so none of those may be
+    hard-required."""
 
     def test_required_flags_match_validator(self):
         from scanpath_studio.controls import FIX_FIELD_SPECS
         from scanpath_studio.data import validate_fix_schema
 
         required = {s["key"] for s in FIX_FIELD_SPECS if s.get("required")}
-        assert required == {"trial", "duration"}
-        assert (
-            validate_fix_schema({"trial": "t", "duration": "d", "word_id": "w"}) == []
-        )
+        assert required == {"trial"}
+        assert validate_fix_schema({"trial": "t", "word_id": "w"}) == []
 
     def test_participant_id_is_optional_on_every_table(self):
         """`*` means "validation blocks without it", and no validator needs a
@@ -236,7 +242,9 @@ class TestSwitchingToAnotherTable:
         and must not reset the steps already filled in."""
         at = AppTest.from_function(self._switch_app)
         at.run(timeout=30)
-        at.selectbox(key="col_map_fix_participant").select("trial").run(timeout=30)
+        at.selectbox(key=editor_key(at, "col_map_fix_participant")).select("trial").run(
+            timeout=30
+        )
         assert at.session_state["_mapping"]["participant"] == "trial"
 
         at.session_state["_multipart"] = True
@@ -256,7 +264,9 @@ class TestSwitchingToAnotherTable:
         at.run(timeout=30)
         assert at.session_state["_mapping"]["screen_id"] == "page"
 
-        at.selectbox(key="col_map_fix_screen_id").set_value(None).run(timeout=30)
+        at.selectbox(key=editor_key(at, "col_map_fix_screen_id")).set_value(None).run(
+            timeout=30
+        )
         assert at.session_state["_mapping"]["screen_id"] is None
         at.run(timeout=30)
         assert at.session_state["_mapping"]["screen_id"] is None

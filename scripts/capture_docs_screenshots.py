@@ -102,8 +102,16 @@ def free_port() -> int:
 
 
 def start_app(port: int, env: dict[str, str] | None = None) -> subprocess.Popen:
-    """The app on ``port``, with the recovery cache off unless ``env`` says otherwise."""
-    env = {**os.environ, "SCANPATH_STUDIO_PERSIST": "0", **(env or {})}
+    """The app on ``port``, with the recovery cache and the empty first visit off
+    unless ``env`` says otherwise."""
+    # A loopback server opens a first visit empty; the docs show the default
+    # dataset, so that is turned off unless ``env`` says otherwise.
+    env = {
+        **os.environ,
+        "SCANPATH_STUDIO_PERSIST": "0",
+        "SCANPATH_OPEN_EMPTY": "0",
+        **(env or {}),
+    }
     proc = subprocess.Popen(
         [
             sys.executable,
@@ -179,12 +187,12 @@ def capture(page: Page) -> None:
 #: menu captured open with its own layer on, so nothing in it is greyed out.
 #: ``(file, layer switch to turn on or None, menu container key)``.
 CONTROL_MENUS = (
-    ("fixations", "global_show_fix", "plot_menu_fix"),
-    ("saccades", "global_show_saccades", "plot_menu_sac"),
-    ("stimulus", "global_show_stimulus", "plot_menu_stim"),
-    ("word-boxes", "global_show_words", "plot_menu_boxes"),
-    ("heatmap", "global_show_heatmap", "plot_menu_heatmap"),
-    ("raw-gaze", "global_show_raw_gaze", "plot_menu_rawgaze"),
+    ("fixations", "plot_layer_fix", "plot_menu_fix"),
+    ("saccades", "plot_layer_sac", "plot_menu_sac"),
+    ("stimulus", "plot_layer_stim", "plot_menu_stim"),
+    ("word-boxes", "plot_layer_boxes", "plot_menu_boxes"),
+    ("heatmap", "plot_layer_heatmap", "plot_menu_heatmap"),
+    ("raw-gaze", "plot_layer_rawgaze", "plot_menu_rawgaze"),
     ("filters", None, "plot_menu_filter"),
 )
 CONTROLS_OUT = OUT / "controls"

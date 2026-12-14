@@ -23,8 +23,10 @@ set the screen resolution of the monitor used in the experiment. Open
 ### The text is too big or too small
 
 The text is drawn to scale from the word boxes and the recording screen size.
-Set the real resolution first (see above). For OneStop it is 2560×1440, and in
-Python you pass `canvas_size=(2560, 1440)`. If the text is still off, set the
+Set the real resolution first (see above). A public dataset opens on the
+screen it was recorded on, listed under
+[Public datasets](guides/loading-data/public-datasets.md). In Python you pass
+the screen as `canvas_size=(width, height)`. If the text is still off, set the
 line spacing under **Recording setup** → **Text size** → **Fit to word boxes**,
 or `line_spacing=` in Python. Line spacing is the distance between lines, in
 font sizes.
@@ -44,11 +46,12 @@ can also be the only table. Most features need both words and fixations. When
 your tables cover different trials, the app lists every trial found in any
 table and draws the layers available for it.
 
-### Can I open PoTeC or OneStop in the online demo?
+### Can I open public datasets online?
 
-No. The online demo has only the bundled demo, and it doesn't download public
-datasets. In the desktop app or a pip install, each public dataset downloads
-once, with one click, and stays on your computer.
+No. The online demo doesn't download datasets; its **Dataset library** lists
+them as *Opens in the desktop app*. In the desktop app or a pip install, each
+[public dataset](guides/loading-data/public-datasets.md) downloads once, with
+one click, and stays on your computer.
 
 ### My zip file is refused as too large
 
@@ -82,8 +85,9 @@ the current figure's PNG and SVG, work without a browser.
 ### Can someone else open my share link?
 
 Yes, but the link does not contain your data, so they need to load the same
-dataset first. The bundled demo opens directly. A public dataset opens if they
-have it set up.
+dataset first. The sample data opens directly; an installed copy offers to
+download it (about 7 MB) the first time. A public dataset opens if they have
+it set up.
 
 ## Privacy and storage
 
@@ -171,7 +175,7 @@ used and install that one: `pip install scanpath-studio==<version>`.
 ### How do I cite Scanpath Studio?
 
 See [Cite Scanpath Studio](about.md#cite-scanpath-studio) for BibTeX and APA
-entries, and [Bundled demo](about.md#bundled-demo) for the bundled demo's
+entries, and [Sample data](about.md#sample-data) for the sample data's
 source. In the app, :material/format_quote: **Cite** under each download gives
 the same entries, and every exported file carries the citation in its metadata
 ([Cite what you export](guides/exporting/index.md#cite)).

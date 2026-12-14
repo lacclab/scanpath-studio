@@ -14,13 +14,14 @@ import pandas as pd
 import pytest
 
 from scanpath_studio import plots, tabs
+from scanpath_studio.figure_mode import Mode
 
 AppTest = pytest.importorskip("streamlit.testing.v1").AppTest
 
 FIX_KEY = "global_fixation_color_range"
-HEAT_KEY = "global_heatmap_color_range"
+HEAT_KEY = "global_heatmap_range"
 FIX_VIEW = "fixation_color_range_view"
-HEAT_VIEW = "heatmap_color_range_view"
+HEAT_VIEW = "heatmap_range_view"
 
 
 def _w(widgets, stem: str):
@@ -95,7 +96,7 @@ def _rail_app():
         other["duration_ms"] = 1000
         pool = pd.concat([fixations, other], ignore_index=True)
     st.session_state["_viz"] = controls.render_plot_controls(
-        pool, 16, words=words, fix_range_fixations=fixations
+        pool, words=words, fix_range_fixations=fixations
     )
     st.session_state["_share_selection"] = {"participant_id": "p", "trial_id": "t"}
     query, _caveats = _build_share_query(DEMO_CHOICE)
@@ -104,6 +105,8 @@ def _rail_app():
 
 def _rail(**state) -> AppTest:
     at = AppTest.from_function(_rail_app)
+    at.session_state["plot_menu_fix"] = True
+    at.session_state["plot_menu_heatmap"] = True
     for key, value in state.items():
         at.session_state[key] = value
     return _rerun(at)
@@ -117,7 +120,7 @@ def _rerun(at: AppTest) -> AppTest:
 
 def _settings(viz: dict) -> plots.FigureSettings:
     return plots.FigureSettings.from_mapping(
-        tabs._build_figure_settings(viz, False),
+        tabs.build_figure_settings(viz, False),
         canvas_width=CANVAS[0],
         canvas_height=CANVAS[1],
         base_font_size=16,
@@ -167,7 +170,7 @@ def _config(viz: dict) -> dict:
         canvas_height=CANVAS[1],
         x_field="x",
         y_field="y",
-        figure_settings=tabs._build_figure_settings(viz, False),
+        figure_settings=tabs.build_figure_settings(viz, False),
         viz_settings=viz,
         base_font_size=16,
         trial_raw_gaze=pd.DataFrame(),
@@ -203,7 +206,7 @@ class TestAPinnedRangeSurvivesANarrowerPool:
         scales = _marker_scales(_comparison(viz))
         assert scales and {(lo, hi) for _, lo, hi in scales} == {(50.0, 1000.0)}
         assert at.session_state["_params"]["fixation_color_range"] == ["50,1000"]
-        assert _config(viz)["coloring"]["fixation_range"] == [50.0, 1000.0]
+        assert _config(viz)["settings"]["fixation_color_range"] == [50.0, 1000.0]
 
     def test_the_heatmap_range(self):
         at = _rail(
@@ -240,7 +243,7 @@ class TestTheWordHeatmapRangeIsInDwell:
     def test_unticking_auto_pins_the_dwell_span_and_keeps_the_words_apart(self):
         at = _rail(**WORD_HEAT)
         auto_fills = _heat_fills(_static(at.session_state["_viz"]))
-        _w(at.checkbox, "heatmap_color_range_auto").uncheck()
+        _w(at.checkbox, "heatmap_range_auto").uncheck()
         _rerun(at)
         viz = at.session_state["_viz"]
         # The scale starts at 0, as the figure's auto range does.
@@ -332,7 +335,7 @@ class TestASmoothedHeatmapOffersNoRange:
     def test_the_range_is_greyed_and_kept(self, style):
         at = _rail(**{**WORD_HEAT, "global_heatmap_style": style, HEAT_KEY: (0, 600)})
         assert _w(at.slider, HEAT_VIEW).proto.disabled
-        assert _w(at.checkbox, "heatmap_color_range_auto").proto.disabled
+        assert _w(at.checkbox, "heatmap_range_auto").proto.disabled
         assert "figure's peak" in _w(at.slider, HEAT_VIEW).proto.help
         assert at.session_state[HEAT_KEY] == (0, 600)
         # Back on Word boxes the same range is live again.
@@ -357,7 +360,7 @@ class TestASmoothedHeatmapOffersNoRange:
         )
         smoothed = {**settings, "heatmap_style": "Smoothed"}
         assert "heatmap_range" not in figure_kwargs(smoothed)
-        assert "heatmap_range" in figure_kwargs(smoothed, "comparison")
+        assert "heatmap_range" in figure_kwargs(smoothed, Mode.COMPARISON)
 
 
 class TestHeatmapBoundsOnlyWhenShown:

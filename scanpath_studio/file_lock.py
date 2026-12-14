@@ -5,7 +5,7 @@ from __future__ import annotations
 import errno
 import os
 import time
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -29,7 +29,7 @@ _sleep = time.sleep
 
 
 @contextmanager
-def file_lock(path: Path, *, reading: bool = False) -> Iterator[None]:
+def file_lock(path: Path, *, reading: bool = False) -> Generator[None]:
     """Hold a stable sidecar open through one read or publish transaction.
 
     Readers can open an existing lock without write access. A read-only

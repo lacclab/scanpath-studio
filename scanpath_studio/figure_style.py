@@ -98,6 +98,22 @@ DEFAULT_ORDER_LABEL_POSITION = "above"
 DEFAULT_FIXATION_OPACITY = 0.7
 DEFAULT_SACCADE_OPACITY = 1.0
 
+#: The fixation hover's fields when none are chosen, in the order its lead line
+#: is written: "Fixation 41 · 336 ms · on “Droppings!” (word 27)".
+DEFAULT_FIXATION_HOVER_FIELDS = ("order_in_trial", "duration_ms", "word_id")
+#: The word hover's fields before its reading measure.
+WORD_HOVER_BASE_FIELDS = ("text", "word_id", "line_idx")
+#: The reading measure the word hover shows when none is chosen.
+DEFAULT_WORD_HOVER_MEASURE = "total_fixation_duration_ms"
+
+
+def default_word_hover_fields(
+    measure: str | None = DEFAULT_WORD_HOVER_MEASURE,
+) -> list[str]:
+    """The word hover's fields when none are chosen: the word, its id and
+    line, then ``measure`` when there is one."""
+    return [*WORD_HOVER_BASE_FIELDS, *([measure] if measure else [])]
+
 
 @dataclass(frozen=True)
 class FixationFlagCategory:

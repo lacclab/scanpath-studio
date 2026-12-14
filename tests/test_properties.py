@@ -3682,3 +3682,147 @@ def test_every_public_dataset_is_on_exactly_one_catalogue_entry(specs):
         assert entry.counts["Trials"] == sum(
             registry[m]["published_counts"]["Trials"] for m in entry.members
         )
+
+
+# --- The highlight outline groups words into lines as colour-by-line does ----
+
+
+@st.composite
+def _word_lines(draw):
+    """Words laid out on a few lines, each word with its own height (mixed
+    scripts, a bold title), some of them highlighted."""
+    rows = []
+    for line in range(draw(st.integers(1, 4))):
+        baseline = 100.0 + 60.0 * line
+        x = 10.0
+        for _ in range(draw(st.integers(1, 6))):
+            height = draw(st.floats(14.0, 30.0))
+            width = draw(st.floats(10.0, 60.0))
+            rows.append(
+                {
+                    "x": x,
+                    "y": baseline - height,
+                    "width": width,
+                    "height": height,
+                    "flag": draw(st.booleans()),
+                }
+            )
+            x += width
+    words = pd.DataFrame(rows)
+    assume(words["flag"].any())
+    return words
+
+
+@given(_word_lines())
+def test_the_highlight_outline_draws_one_box_per_colour_by_line_line(words):
+    """Agreement, whatever the layout: one outline per line that
+    `measures.cluster_word_lines` (colour by line) finds among the highlighted
+    words, spanning exactly those words."""
+    lines = measures.cluster_word_lines(words)
+    flagged = lines[words["flag"]]
+    shapes = plots.build_critical_span_overlay(words, "flag")
+    assert len(shapes) == flagged.nunique()
+    for shape, (_, members) in zip(
+        sorted(shapes, key=lambda s: s["y0"]),
+        sorted(words[words["flag"]].groupby(flagged), key=lambda g: g[1]["y"].min()),
+        strict=True,
+    ):
+        assert shape["y0"] == pytest.approx(members["y"].min())
+        assert shape["x0"] == pytest.approx(members["x"].min())
+
+
+# --- The trial's first-pass time adds up its words' first runs ---------------
+
+
+@st.composite
+def _one_reading(draw):
+    """One reading of a six-word line: a fixation sequence that regresses,
+    refixates and leaves the text at random, its rows in any order."""
+    words = pd.DataFrame(
+        {
+            "participant_id": "p",
+            "trial_id": "t",
+            "word_id": [float(w) for w in range(1, 7)],
+            "text": [f"w{w}" for w in range(1, 7)],
+            "x": [100.0 * w for w in range(6)],
+            "y": 100.0,
+            "width": 100.0,
+            "height": 30.0,
+        }
+    )
+    targets = draw(
+        st.lists(st.one_of(st.none(), st.integers(1, 6)), min_size=1, max_size=25)
+    )
+    assume(any(t is not None for t in targets))
+    durations = draw(
+        st.lists(st.integers(50, 400), min_size=len(targets), max_size=len(targets))
+    )
+    fixations = pd.DataFrame(
+        {
+            "participant_id": "p",
+            "trial_id": "t",
+            "word_id": [np.nan if t is None else float(t) for t in targets],
+            "x": [900.0 if t is None else 100.0 * (t - 1) + 50 for t in targets],
+            "y": 115.0,
+            "duration_ms": [float(d) for d in durations],
+            "timestamp_ms": [500.0 * i for i in range(len(targets))],
+            "order_in_trial": list(range(1, len(targets) + 1)),
+        }
+    )
+    # A nullable column (an Int64 parquet, numeric-string Word IDs) as well
+    # as plain floats: a blank must end a visit in each.
+    dtype = draw(st.sampled_from(["float64", "Float64", "Int64"]))
+    fixations["word_id"] = fixations["word_id"].astype(dtype)
+    order = draw(st.permutations(range(len(fixations))))
+    return words, fixations.iloc[list(order)].reset_index(drop=True)
+
+
+@given(_one_reading())
+def test_the_trial_first_pass_time_is_the_sum_of_its_words_first_runs(reading):
+    words, fixations = reading
+    per_word = measures.compute_per_word_measures(fixations, words)
+    trial = aggregation.trial_summary_table(words, fixations).iloc[0]
+    first_runs = per_word["first_pass_gaze_duration_ms"].fillna(0).sum()
+    totals = per_word["total_fixation_duration_ms"].fillna(0).sum()
+    assert trial["first_pass_ms"] == pytest.approx(first_runs)
+    assert trial["first_pass_ms"] + trial["rereading_ms"] == pytest.approx(totals)
+
+
+def test_a_taller_word_on_a_highlighted_line_shares_its_outline():
+    """A title word taller than the words beside it, bottom-aligned on one
+    line: one outline, as colour by line sees one line."""
+    words = pd.DataFrame(
+        {
+            "x": [10.0, 130.0, 230.0],
+            "y": [60.0, 74.0, 74.0],
+            "width": [120.0, 100.0, 100.0],
+            "height": [36.0, 22.0, 22.0],
+            "flag": [True, True, False],
+        }
+    )
+    (shape,) = plots.build_critical_span_overlay(words, "flag")
+    assert (shape["x0"], shape["x1"]) == (10.0, 230.0)
+    assert (shape["y0"], shape["y1"]) == (60.0, 96.0)
+
+
+@given(
+    st.lists(st.one_of(st.none(), st.integers(1, 4)), min_size=1, max_size=30),
+    st.sampled_from(["float64", "Float64", "Int64"]),
+)
+def test_a_blank_ends_a_word_visit_in_every_dtype(targets, dtype):
+    """A visit is an unbroken stretch on one word; a fixation outside every
+    word is a visit of its own and ends the one before it."""
+    expected, previous, visit = [], object(), 0
+    for target in targets:
+        if target is None or target != previous:
+            visit += 1
+        expected.append(visit)
+        previous = target
+    word = pd.Series([np.nan if t is None else float(t) for t in targets]).astype(dtype)
+    assert measures.word_visits(word).tolist() == expected
+    runs = measures.materialize_runs(
+        pd.DataFrame(
+            {"word_id": word, "timestamp_ms": np.arange(len(targets), dtype=float)}
+        )
+    )
+    assert runs["word_runid"].astype(int).tolist() == expected

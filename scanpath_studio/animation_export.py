@@ -36,7 +36,7 @@ import queue
 import threading
 from collections.abc import Callable, Iterable, Iterator
 from time import perf_counter
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 import numpy as np
 import plotly.graph_objects as go
@@ -44,6 +44,9 @@ import plotly.graph_objects as go
 from . import replay_frames
 from .export_status import ExportStage, StatusCallback, emit_status
 from .file_citation import mp4_metadata_args, stamp
+
+if TYPE_CHECKING:
+    from types import ModuleType
 
 # The interactive formats live elsewhere; these are the rasterized clip formats.
 VIDEO_FORMATS: tuple[str, ...] = ("gif", "mp4")
@@ -420,6 +423,51 @@ def _frame_updates(
             yield k, zip(slots, frame.data)
 
 
+def _import_kaleido() -> ModuleType:
+    """The ``kaleido`` module; its absence raises an export error that names
+    the HTML export as the way out."""
+    try:
+        import kaleido
+    except Exception as exc:  # pragma: no cover - import guard
+        raise AnimationExportError(
+            "Kaleido is not installed, so GIF and MP4 export is unavailable. Use "
+            "the HTML export, or run `pip install kaleido`."
+        ) from exc
+    return kaleido
+
+
+def _render_frame(
+    base: go.Figure, options: dict[str, Any], *, cold_fallback: bool
+) -> bytes:
+    """One frame's PNG bytes: through the warm Kaleido browser, or a cold
+    per-frame ``to_image`` when that browser would not start. Each frame gets
+    its own copy of ``options``."""
+    if cold_fallback:
+        png = base.to_image(**options)
+    else:
+        png = warm_calc_fig(base, dict(options))
+    return bytes(png)
+
+
+def _frame_error(k: int, n_frames: int, exc: Exception) -> AnimationExportError:
+    """The error for frame ``k`` failing to render: the Chrome install hint
+    when Chrome is missing, otherwise which frame failed and why."""
+    return AnimationExportError(
+        CHROME_INSTALL_HINT
+        if not chrome_available()
+        else f"Frame {k + 1} of {n_frames} couldn't be drawn "
+        f"({exc}). Try again, or export the HTML replay."
+    )
+
+
+def _stop_sync_server(kaleido: ModuleType) -> None:
+    """Stop the warm Kaleido browser; a failed teardown is ignored."""
+    try:
+        kaleido.stop_sync_server(silence_warnings=True)
+    except Exception:  # pragma: no cover - best-effort teardown
+        pass
+
+
 def render_png_frames(
     fig: go.Figure,
     *,
@@ -437,13 +485,7 @@ def render_png_frames(
     Raises :class:`AnimationExportError` if the figure has no frames, Kaleido is
     missing, the browser won't start, or a frame fails to render (e.g. no Chrome).
     """
-    try:
-        import kaleido
-    except Exception as exc:  # pragma: no cover - import guard
-        raise AnimationExportError(
-            "Kaleido is not installed, so GIF and MP4 export is unavailable. Use "
-            "the HTML export, or run `pip install kaleido`."
-        ) from exc
+    kaleido = _import_kaleido()
 
     n_frames = _frame_count(fig)
     if not n_frames:
@@ -464,6 +506,7 @@ def render_png_frames(
     browser_path = chromium_browser_path()
     if browser_path is None:
         raise AnimationExportError(CHROME_INSTALL_HINT)
+    options = {"format": "png", "width": width, "height": height, "scale": scale}
     with KALEIDO_LOCK:
         try:
             kaleido.start_sync_server(path=browser_path, silence_warnings=True)
@@ -480,36 +523,15 @@ def render_png_frames(
                         elapsed_index
                     ].text = f"Elapsed: {elapsed[k]}"
                 try:
-                    if cold_fallback:
-                        png = base.to_image(
-                            format="png", width=width, height=height, scale=scale
-                        )
-                    else:
-                        png = warm_calc_fig(
-                            base,
-                            {
-                                "format": "png",
-                                "width": width,
-                                "height": height,
-                                "scale": scale,
-                            },
-                        )
+                    png = _render_frame(base, options, cold_fallback=cold_fallback)
                 except Exception as exc:
-                    raise AnimationExportError(
-                        CHROME_INSTALL_HINT
-                        if not chrome_available()
-                        else f"Frame {k + 1} of {n_frames} couldn't be drawn "
-                        f"({exc}). Try again, or export the HTML replay."
-                    ) from exc
-                pngs.append(bytes(png))
+                    raise _frame_error(k, n_frames, exc) from exc
+                pngs.append(png)
                 if progress_callback is not None:
                     progress_callback(done, len(indices))
         finally:
             if not cold_fallback:
-                try:
-                    kaleido.stop_sync_server(silence_warnings=True)
-                except Exception:  # pragma: no cover - best-effort teardown
-                    pass
+                _stop_sync_server(kaleido)
 
     return pngs, (width, height)
 

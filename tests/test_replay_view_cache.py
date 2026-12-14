@@ -82,13 +82,22 @@ def _render(speed: float = 1.0, *, autoplay: bool = True, figure=None, **viz):
     frames = (_words(), _fixations(), None, None, "p1", "t1", None, None)
     viz_settings = {"anim_autoplay": autoplay, "critical_span_style": "None", **viz}
     plan = tabs._plan_replay(
-        *frames,
+        *frames[:4],
+        selected_participant=frames[4],
+        selected_trial=frames[5],
+        compare_participant=frames[6],
+        compare_trial=frames[7],
         settings=plots.FigureSettings.from_mapping(figure or {}, **_CANVAS),
         viz_settings=viz_settings,
         playback_speed=speed,
     )
     view, _slug, _stem = tabs._build_and_render_animation(
-        *frames[:2], *frames[3:], viz_settings=viz_settings, plan=plan
+        *frames[:2],
+        *frames[4:6],
+        compare_participant=frames[6],
+        compare_trial=frames[7],
+        viz_settings=viz_settings,
+        plan=plan,
     )
     return view
 
@@ -194,7 +203,11 @@ class TestTheSaccadeOpacityRebuildsNoFrame:
 
         def key(**figure):
             return tabs._plan_replay(
-                *frames,
+                *frames[:4],
+                selected_participant=frames[4],
+                selected_trial=frames[5],
+                compare_participant=frames[6],
+                compare_trial=frames[7],
                 settings=plots.FigureSettings.from_mapping(figure, **_CANVAS),
                 viz_settings={"critical_span_style": "None"},
                 playback_speed=1.0,

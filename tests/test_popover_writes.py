@@ -51,7 +51,7 @@ def _states() -> list[tuple[str, dict, str]]:
     ]
     states += [
         (VIEW_SCANPATH, {"single_subtab": label}, "full")
-        for label in subtab_labels_for(False, line_assignment=True)
+        for label in subtab_labels_for(simple=False, line_assignment=True)
     ]
     states += [
         (VIEW_CORPUS, {CORPUS_SUBTAB: name}, "full")

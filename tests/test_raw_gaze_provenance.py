@@ -17,11 +17,13 @@ from tests.conftest import APP_SCRIPT
 
 class TestTheMissingSamplesNote:
     def test_it_says_the_samples_are_missing_here(self):
-        trial = _raw_gaze_missing_note(True, trial_has_raw_gaze=False)
+        trial = _raw_gaze_missing_note(shown=True, trial_has_raw_gaze=False)
         assert trial.startswith("No raw-gaze samples on this trial.")
-        screen = _raw_gaze_missing_note(True, trial_has_raw_gaze=False, screen=True)
+        screen = _raw_gaze_missing_note(
+            shown=True, trial_has_raw_gaze=False, screen=True
+        )
         assert screen.startswith("No raw-gaze samples on this screen.")
-        assert _raw_gaze_missing_note(True, trial_has_raw_gaze=True) == ""
+        assert _raw_gaze_missing_note(shown=True, trial_has_raw_gaze=True) == ""
 
 
 def test_the_bundle_plot_config_records_the_samples():

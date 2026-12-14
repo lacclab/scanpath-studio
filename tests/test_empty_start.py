@@ -159,7 +159,9 @@ def _shows_the_scanpath_page_without_a_scanpath(at: AppTest) -> None:
     assert "railbtn_single_filter" in keys_around(at, "no_dataset_data_panel_toggle")
     # The mode's subtabs under the frame, the open one saying what it needs.
     simple = at.session_state[ui_mode.UI_MODE] == ui_mode.SIMPLE
-    labels = subtab_labels_for(simple, line_assignment=drift_correction_enabled())
+    labels = subtab_labels_for(
+        simple=simple, line_assignment=drift_correction_enabled()
+    )
     assert [t.label for t in at.tabs][: len(labels)] == labels
     note = "Open a dataset to export." if simple else "Open a dataset to annotate"
     assert any(c.value.startswith(note) for c in at.caption)

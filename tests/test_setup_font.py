@@ -50,7 +50,7 @@ def _setup_app():
     from scanpath_studio.wizard import wizard_setup_step
 
     snapshot = wizard_setup_step(
-        st.container(), None, None, True, estimate=lambda: (1920, 1080)
+        st.container(), None, None, has_boxes=True, estimate=lambda: (1920, 1080)
     )
     st.session_state["_font"] = snapshot.font_family
 

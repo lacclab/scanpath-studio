@@ -4,9 +4,7 @@
 
 A free, open-source app for exploring eye movements in reading. Check data quality, compare participants, and make figures and replay videos. No coding required.
 
-**[Try Stable online](https://scanpath-studio.streamlit.app)** · [Try Dev online](https://scanpath-studio-dev.streamlit.app) · **[Download the app](https://lacclab.github.io/scanpath-studio/install/)** · **[Browse the gallery](https://lacclab.github.io/scanpath-studio/gallery/)**
-
-[Stable documentation](https://lacclab.github.io/scanpath-studio/) · [Dev documentation](https://lacclab.github.io/scanpath-studio/dev/) · [What’s new in Dev](https://lacclab.github.io/scanpath-studio/dev/whats-new/)
+**[Try it online](https://scanpath-studio.streamlit.app)** · **[Download the app](https://lacclab.github.io/scanpath-studio/install/)** · **[Browse the gallery](https://lacclab.github.io/scanpath-studio/gallery/)** · **[Read the documentation](https://lacclab.github.io/scanpath-studio/)**
 
 
 ![Scanpath Studio on the Scanpath page: a replay, the Heatmap preset, a figure built layer by layer, saccade filters, redacted text, two participants side by side, Export and Share](https://raw.githubusercontent.com/lacclab/scanpath-studio/main/docs/assets/app_demo.gif)
@@ -44,6 +42,8 @@ scanpath-studio
 [Setup and update instructions](https://lacclab.github.io/scanpath-studio/install/)
 
 </details>
+
+Want changes before they are released? Try the [Dev build](https://lacclab.github.io/scanpath-studio/install/#try-the-dev-build).
 
 ## Python & command line
 

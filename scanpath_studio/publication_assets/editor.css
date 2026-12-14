@@ -132,10 +132,33 @@ aside > section {
 .tool-body h2 {
   font-size: 14px;
 }
-label {
+label,
+.field {
   display: grid;
   gap: 3px;
   font-size: 13px;
+}
+.segmented {
+  display: flex;
+  flex-wrap: wrap;
+}
+.segmented button {
+  border-radius: 0;
+  margin-left: -1px;
+}
+.segmented button:first-child {
+  border-radius: 6px 0 0 6px;
+  margin-left: 0;
+}
+.segmented button:last-child {
+  border-radius: 0 6px 6px 0;
+}
+.segmented button[aria-pressed="true"] {
+  position: relative;
+  background: #e3eff6;
+  border-color: #17668d;
+  color: #124f6e;
+  font-weight: 600;
 }
 input,
 select,

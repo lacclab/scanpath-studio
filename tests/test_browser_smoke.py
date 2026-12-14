@@ -1597,6 +1597,73 @@ def test_prepare_single_figure_keeps_draft_when_opening_a_saved_figure(
         page.context.close()
 
 
+def test_prepare_figure_picks_a_file_format_in_one_press(app_url, browser):
+    """The file formats are a row of buttons, all in view, not a browser
+    select; a press keeps focus on the button it pressed."""
+    page = _open(browser, f"{app_url}/?ui=full&prepare=1")
+    try:
+        editor = page.frame_locator('iframe[title="Publication figure workspace"]')
+        editor.locator("#sheet > svg").wait_for()
+        assert not editor.locator("select[aria-label='File format']").count()
+        svg = editor.get_by_role("button", name="File format: SVG", exact=True)
+        svg.click()
+        editor.get_by_role("button", name="Download SVG", exact=True).wait_for()
+        svg = editor.get_by_role("button", name="File format: SVG", exact=True)
+        assert svg.get_attribute("aria-pressed") == "true"
+        png = editor.get_by_role("button", name="File format: PNG", exact=True)
+        assert png.get_attribute("aria-pressed") == "false"
+        assert editor.locator(":focus").get_attribute("aria-label") == (
+            "File format: SVG"
+        )
+        assert not page.errors
+    finally:
+        page.context.close()
+
+
+def test_the_draw_canvas_says_what_comes_first(app_url, browser):
+    """Before there is a passage the canvas asks for one, and the clicking
+    hint waits for words to click on. Zoom is a row of buttons."""
+    page = _open(browser, f"{app_url}/?ui=full")
+    try:
+        page.locator(".st-key-add_dataset_menu button").first.click()
+        page.locator(".st-key-add_manual_dataset_btn").get_by_role(
+            "button", name="Draw a scanpath", exact=True
+        ).click()
+        _settle(page)
+        empty = page.get_by_text(
+            "Type or paste a passage above, or start from an example study reading."
+        )
+        empty.wait_for()
+        assert not page.get_by_text("Click each landing point", exact=False).count()
+        page.get_by_label("Stimulus text").fill("The quick brown fox.")
+        page.get_by_label("Stimulus text").press("Control+Enter")
+        _settle(page)
+        page.get_by_text("Click each landing point", exact=False).wait_for()
+        assert not empty.is_visible()
+        zoom = page.get_by_role("group", name="Zoom")
+        zoom.get_by_role("button", name="150%").click()
+        assert (
+            zoom.get_by_role("button", name="150%").get_attribute("aria-pressed")
+            == "true"
+        )
+        fit = zoom.get_by_role("button", name="Fit")
+        assert fit.get_attribute("aria-pressed") == "false"
+        assert page.get_by_role("button", name="✕ Close").count() == 1
+        # Fixations kept after the text is cleared are content: no message
+        # over them.
+        page.locator(".authoring-canvas .word-box").nth(2).click()
+        _settle(page)
+        page.locator(".authoring-canvas .fixation").first.wait_for()
+        page.get_by_label("Stimulus text").fill("")
+        page.get_by_label("Stimulus text").press("Control+Enter")
+        _settle(page)
+        assert page.locator(".authoring-canvas .fixation").count()
+        assert not empty.is_visible()
+        assert not page.errors
+    finally:
+        page.context.close()
+
+
 def test_a_subtab_switch_keeps_the_tab_bar_in_place(app_url, browser):
     """Scrolled to the bottom of a tall subtab, a switch to a shorter one
     leaves the tab bar where it was on screen. Only the selected subtab is

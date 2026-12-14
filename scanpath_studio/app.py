@@ -6842,7 +6842,9 @@ def _render_authoring_source() -> tuple[pd.DataFrame, pd.DataFrame]:
         title = f"Edit {display_name}"
     header.subheader(f"{ICONS['author']} {title}")
     header.button(
-        "Cancel" if named else "Back",
+        # ✕ Cancel discards, as on the add and edit screens; ✕ Close leaves
+        # the draft in the session.
+        "✕ Cancel" if named else "✕ Close",
         key="cancel_authoring",
         on_click=_cancel_authoring,
         help="Return to the scanpath. This draft stays in the session."

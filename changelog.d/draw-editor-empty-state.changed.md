@@ -1,0 +1,1 @@
+Draw a scanpath asks for a passage on its empty canvas and shows the clicking hint once there are words; its Zoom and Prepare figure's File format are rows of buttons instead of browser selects, and Draw's Back button is now ✕ Close (✕ Cancel when it discards edits to a saved drawing).

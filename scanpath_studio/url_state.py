@@ -13,7 +13,7 @@ import math
 import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from typing import Any, SupportsFloat, TypeGuard, cast
+from typing import Any, SupportsFloat, SupportsInt, TypeGuard, cast
 
 import pandas as pd
 import streamlit as st
@@ -2712,12 +2712,66 @@ def _build_share_query(
     when the link can't fully reproduce the view (e.g. an uploaded data source
     a URL can't rebuild). The query string is URL-encoded and has no leading
     ``?``; the copy widget composes it onto the live origin client-side.
+
+    The link is written in steps, each its own function below: the source,
+    an authored draft, the readings, the settings, then what is pruned from
+    them and what the link adds about itself.
     """
 
     params: dict[str, str] = {}
     caveats: list[Any] = []
+    _source_link_params(data_choice, params, caveats, with_digest=with_digest)
+    _authored_link_params(data_choice, params)
+    selection = st.session_state.get("_share_selection") or {}
+    _reading_link_params(
+        selection,
+        params,
+        include_participant=include_participant,
+        include_trial=include_trial,
+    )
+    # The second scanpath. Gated on `include_trial` for the same reason A's
+    # trial is — lower-level callers may omit identity from a URL even though
+    # the app's Share panel always includes it.
+    compare = selection.get("compare") if include_trial else None
     extra_slots: dict[int, int] = {}
+    if isinstance(compare, dict) and compare.get("trial_id") not in (None, ""):
+        extra_slots = _compare_link_params(
+            compare,
+            params,
+            caveats,
+            include_participant=include_participant,
+            with_digest=with_digest,
+        )
 
+    params.update(settings_params(st.session_state))
+    # The two compare-view params describe a comparison, so they only travel
+    # when one does. Their settings survive closing Compare, so the
+    # generic value sweep above would otherwise stamp `cmp_layout`/`cmp_stimulus`
+    # onto every later link — including ones where `compare=` was withheld
+    # (`include_trial=False` / `include_participant=False`) or dropped because
+    # B's corpus can't be rebuilt. They restore nothing on their own.
+    if COMPARE_PARAM not in params:
+        params.pop(COMPARE_LAYOUT_PARAM, None)
+        params.pop(COMPARE_STIMULUS_PARAM, None)
+    _prune_window(params, include_trial=include_trial)
+    _prune_compare_window(params)
+    _prune_extra_windows(params, extra_slots)
+    _prune_restated(data_choice, params, extra_slots)
+    _renumber_extra_params(params, extra_slots)
+    _export_and_replay_params(params)
+    _link_notes(data_choice, params, caveats)
+    return encode_link(params), caveats
+
+
+def _source_link_params(
+    data_choice: str,
+    params: dict[str, str],
+    caveats: list[Any],
+    *,
+    with_digest: bool,
+) -> None:
+    """The ``source`` a link opens: a built-in token, a public corpus, or the
+    name of a dataset the user added."""
     source = SHAREABLE_SOURCES.get(data_choice)
     # Which public corpus this is, if any. Resolved only when
     # the choice isn't already a token of its own, so the ordinary sources never
@@ -2742,68 +2796,98 @@ def _build_share_query(
         params["source"] = CORPUS_SOURCE_TOKEN
         params[PARAM_CORPUS] = corpus_slug_out
     else:
-        # A link carries settings, never files — so for a dataset the user added
-        # there is nothing a URL could do that would save the recipient the
-        # upload. What it *can* do is name the route that saves them the
-        # re-mapping, which is a real second half of "load the same data": the
-        # column mapping and recording setup are exportable as JSON from the
-        # add-dataset screen's ⬇️ Download setup file, and re-applied from that screen's
-        # *Start from → A setup file*, so the caveat points there.
-        #
-        # The link names the dataset, so the recipient's app can open one of
-        # that name and say which is missing when it has none.
-        stored = (st.session_state.get("_datasets") or {}).get(data_choice)
-        if stored is not None:
-            from .dataset_registry import dataset_display_name
+        _added_dataset_link_params(
+            data_choice, params, caveats, with_digest=with_digest
+        )
 
-            params[PARAM_DATASET] = dataset_display_name(data_choice)
-            params[PARAM_DATASET_ID] = dataset_share_id(st.session_state, data_choice)
-            if with_digest:
-                params[PARAM_DATASET_DIGEST] = share_dataset_fingerprint(stored)
-        if stored and stored.get("authoring"):
-            gaze = stored.get("raw_gaze")
-            restore_gaze = (
-                " Attach the same raw gaze table before opening the link."
-                if gaze is not None and not gaze.empty
-                else ""
-            )
-            caveats.append(
-                "Send the editable draft with this link. Before opening the link, load the draft in "
-                f"**Draw a scanpath** and save it as **{md_literal(params[PARAM_DATASET])}**."
-                + restore_gaze
-            )
-        elif is_multipleye_entry(stored):
-            # A session set is read as it is laid out, with no mapping to
-            # send: the recipient adds the same session set.
-            caveats.append(
-                "A link can't carry this dataset's files, so the recipient needs "
-                "the MultiplEYE session set too. They add it with "
-                f"{ICONS['add']} **Add dataset → Import files → MultiplEYE "
-                "session set**. The link names the dataset and carries the view "
-                "settings."
-            )
-        else:
-            caveats.append(
-                "A link can't carry this dataset's files, so the recipient needs "
-                "them too. Send the files with the setup file "
-                f"({ICONS['edit']} **Edit dataset → Download setup file**). The "
-                f"recipient adds the dataset with {ICONS['add']} **Add dataset → "
-                "Import files** and restores the setup there. The link names the "
-                "dataset and carries the view settings."
-            )
 
-    if data_choice in (AUTHOR_CHOICE, *MANUAL_SAMPLE_CHOICES):
-        draft = st.session_state.get("_manual_scanpath_drafts", {}).get(data_choice)
-        if draft is not None:
-            text, layout, events = draft
-            params["author_text"] = text
-            params["author_events"] = events.to_json(
-                orient="records", double_precision=15
-            )
-            if layout != DEFAULT_LAYOUT:
-                params["author_layout"] = json.dumps(layout, separators=(",", ":"))
+def _added_dataset_link_params(
+    data_choice: str,
+    params: dict[str, str],
+    caveats: list[Any],
+    *,
+    with_digest: bool,
+) -> None:
+    """A dataset the user added: the link names it, and says what else the
+    recipient needs.
 
-    selection = st.session_state.get("_share_selection") or {}
+    A link carries settings, never files — so for a dataset the user added
+    there is nothing a URL could do that would save the recipient the
+    upload. What it *can* do is name the route that saves them the
+    re-mapping, which is a real second half of "load the same data": the
+    column mapping and recording setup are exportable as JSON from the
+    add-dataset screen's ⬇️ Download setup file, and re-applied from that screen's
+    *Start from → A setup file*, so the caveat points there.
+
+    The link names the dataset, so the recipient's app can open one of
+    that name and say which is missing when it has none."""
+    stored = (st.session_state.get("_datasets") or {}).get(data_choice)
+    if stored is not None:
+        from .dataset_registry import dataset_display_name
+
+        params[PARAM_DATASET] = dataset_display_name(data_choice)
+        # A stored dataset always has a share id.
+        params[PARAM_DATASET_ID] = cast(
+            "str", dataset_share_id(st.session_state, data_choice)
+        )
+        if with_digest:
+            params[PARAM_DATASET_DIGEST] = share_dataset_fingerprint(stored)
+    if stored and stored.get("authoring"):
+        gaze = stored.get("raw_gaze")
+        restore_gaze = (
+            " Attach the same raw gaze table before opening the link."
+            if gaze is not None and not gaze.empty
+            else ""
+        )
+        caveats.append(
+            "Send the editable draft with this link. Before opening the link, load the draft in "
+            f"**Draw a scanpath** and save it as **{md_literal(params[PARAM_DATASET])}**."
+            + restore_gaze
+        )
+    elif is_multipleye_entry(stored):
+        # A session set is read as it is laid out, with no mapping to
+        # send: the recipient adds the same session set.
+        caveats.append(
+            "A link can't carry this dataset's files, so the recipient needs "
+            "the MultiplEYE session set too. They add it with "
+            f"{ICONS['add']} **Add dataset → Import files → MultiplEYE "
+            "session set**. The link names the dataset and carries the view "
+            "settings."
+        )
+    else:
+        caveats.append(
+            "A link can't carry this dataset's files, so the recipient needs "
+            "them too. Send the files with the setup file "
+            f"({ICONS['edit']} **Edit dataset → Download setup file**). The "
+            f"recipient adds the dataset with {ICONS['add']} **Add dataset → "
+            "Import files** and restores the setup there. The link names the "
+            "dataset and carries the view settings."
+        )
+
+
+def _authored_link_params(data_choice: str, params: dict[str, str]) -> None:
+    """A drawn scanpath's text, fixations and layout, which the link carries
+    in full."""
+    if data_choice not in (AUTHOR_CHOICE, *MANUAL_SAMPLE_CHOICES):
+        return
+    draft = st.session_state.get("_manual_scanpath_drafts", {}).get(data_choice)
+    if draft is not None:
+        text, layout, events = draft
+        params["author_text"] = text
+        params["author_events"] = events.to_json(orient="records", double_precision=15)
+        if layout != DEFAULT_LAYOUT:
+            params["author_layout"] = json.dumps(layout, separators=(",", ":"))
+
+
+def _reading_link_params(
+    selection: Mapping[str, Any],
+    params: dict[str, str],
+    *,
+    include_participant: bool,
+    include_trial: bool,
+) -> None:
+    """Scanpath A's participant, trial and screen, as far as the caller lets
+    the link name them."""
     participant = selection.get("participant_id")
     trial_id = selection.get("trial_id")
     screen_id = selection.get("screen_id")
@@ -2814,107 +2898,122 @@ def _build_share_query(
     if include_trial and screen_id not in (None, ""):
         params["screen"] = str(screen_id)
 
-    # The second scanpath. Gated on `include_trial` for the same reason A's
-    # trial is — lower-level callers may omit identity from a URL even though
-    # the app's Share panel always includes it. A built-in B has a source
-    # token; an uploaded B uses the same local ID and portable name as A.
-    compare = selection.get("compare") if include_trial else None
-    if isinstance(compare, dict) and compare.get("trial_id") not in (None, ""):
-        participant_b = compare.get("participant_id")
-        if include_participant and participant_b not in (None, ""):
-            params[COMPARE_PARAM] = compare_value(participant_b, compare["trial_id"])
-        else:
-            # `compare=` has no trial-only spelling — it is `<pid>:<trial>`, and
-            # a trial id alone is ambiguous across readers in B's corpus. Under
-            # a programmatic link that drops participants, the comparison therefore
-            # cannot travel, and the link must say so rather than arrive as a
-            # single scanpath the recipient has no way to know was a pair.
-            caveats.append(
-                "The compared scanpath needs its participant id, which this link "
-                "leaves out, so the link opens the first scanpath only."
-            )
-        source_b = compare.get("source")
-        if source_b and COMPARE_PARAM in params:
-            token = SHAREABLE_SOURCES.get(source_b)
-            if token:
-                params[COMPARE_SOURCE_PARAM] = token
-            else:
-                from .dataset_registry import dataset_display_name
 
-                name_b = dataset_display_name(source_b)
-                if share_id := dataset_share_id(st.session_state, source_b):
-                    params[COMPARE_DATASET_PARAM] = name_b
-                    params[COMPARE_DATASET_ID_PARAM] = share_id
-                    if with_digest:
-                        params[COMPARE_DATASET_DIGEST_PARAM] = (
-                            share_dataset_fingerprint(
-                                st.session_state["_datasets"][source_b]
-                            )
-                        )
-                    files = (
-                        "MultiplEYE session set"
-                        if is_multipleye_entry(st.session_state["_datasets"][source_b])
-                        else "data files and setup file"
-                    )
-                    caveats.append(
-                        f"Scanpath B uses **{md_literal(name_b)}**. Send its "
-                        f"{files} so the recipient can import it under "
-                        "that name before opening the link."
-                    )
-                elif slug := registry_corpus_slugs().get(source_b):
-                    params[COMPARE_SOURCE_PARAM] = CORPUS_SOURCE_TOKEN
-                    params[COMPARE_CORPUS_PARAM] = slug
-                else:
-                    params.pop(COMPARE_PARAM)
-                    caveats.append(
-                        f"The compared scanpath comes from **{md_literal(name_b)}**, "
-                        "which a link can't rebuild, so the link leaves it out."
-                    )
-        if COMPARE_PARAM in params and compare.get("screen_id") not in (None, ""):
-            params[COMPARE_SCREEN_PARAM] = str(compare["screen_id"])
-        if COMPARE_PARAM in params:
-            extra_slots = _extra_link_params(
-                shared_extras(st.session_state), params, caveats
-            )
-
-    params.update(settings_params(st.session_state))
-    # The two compare-view params describe a comparison, so they only travel
-    # when one does. Their settings survive closing Compare, so the
-    # generic value sweep above would otherwise stamp `cmp_layout`/`cmp_stimulus`
-    # onto every later link — including ones where `compare=` was withheld
-    # (`include_trial=False` / `include_participant=False`) or dropped because
-    # B's corpus can't be rebuilt. They restore nothing on their own.
+def _compare_link_params(
+    compare: dict[str, Any],
+    params: dict[str, str],
+    caveats: list[Any],
+    *,
+    include_participant: bool,
+    with_digest: bool,
+) -> dict[int, int]:
+    """Scanpath B, and C and D beside it; returns the extra readings the link
+    keeps (`_extra_link_params`). A built-in B has a source token; an uploaded
+    B uses the same local ID and portable name as A."""
+    participant_b = compare.get("participant_id")
+    if include_participant and participant_b not in (None, ""):
+        params[COMPARE_PARAM] = compare_value(participant_b, compare["trial_id"])
+    else:
+        # `compare=` has no trial-only spelling — it is `<pid>:<trial>`, and
+        # a trial id alone is ambiguous across readers in B's corpus. Under
+        # a programmatic link that drops participants, the comparison therefore
+        # cannot travel, and the link must say so rather than arrive as a
+        # single scanpath the recipient has no way to know was a pair.
+        caveats.append(
+            "The compared scanpath needs its participant id, which this link "
+            "leaves out, so the link opens the first scanpath only."
+        )
+    source_b = compare.get("source")
+    if source_b and COMPARE_PARAM in params:
+        _compare_source_link_params(source_b, params, caveats, with_digest=with_digest)
     if COMPARE_PARAM not in params:
-        params.pop(COMPARE_LAYOUT_PARAM, None)
-        params.pop(COMPARE_STIMULUS_PARAM, None)
-    # The fixation window travels only when it *is* a window, for
-    # the same shape of reason as the two compare params above: `single_fix_range`
-    # is set to the trial's own full range the moment the slider renders (and
-    # re-expanded on every trial change), so the generic range sweep would stamp
-    # `fix_range` on every link ever copied. Two things have to hold.
-    #
-    # `single_fix_range_user_set` is the slider's own record of a deliberate
-    # drag — the same flag that stops an untouched window following the user from
-    # trial to trial — so an auto-default never ships.
-    #
-    # And the window must differ from the trial's full range, which
-    # `tabs.render_single_trial_tab` publishes as `full_fix_range`: dragging the
-    # handles back out to both ends restores nothing, and a recipient whose copy
-    # of the trial is longer would have it silently truncated to the sender's
-    # length. When the trial has no `order_in_trial` there is no full range to
-    # compare against, and the `user_set` flag alone decides.
-    #
-    # It is also gated on `include_trial`, exactly as `trial_id`, `screen` and
-    # `compare` above are: an index window means nothing without the trial it
-    # indexes into. On a link that withholds trial identity the recipient lands
-    # on an arbitrary trial, and the slider clamps the window to *that* trial's
-    # length — so a 509–540 window arriving at a 30-fixation trial silently
-    # collapses to a single fixation. Only headless callers can reach this (the
-    # UI has no identity-mode picker), which is what makes it worth stating.
-    #
-    # A window kept across trials travels even when it spans this trial, as
-    # the settings file keeps it: on a longer trial it still cuts. Its scope
-    # travels as `fix_range_all_trials=1`, only while on.
+        return {}
+    if compare.get("screen_id") not in (None, ""):
+        params[COMPARE_SCREEN_PARAM] = str(compare["screen_id"])
+    return _extra_link_params(shared_extras(st.session_state), params, caveats)
+
+
+def _compare_source_link_params(
+    source_b: str,
+    params: dict[str, str],
+    caveats: list[Any],
+    *,
+    with_digest: bool,
+) -> None:
+    """Where scanpath B comes from, when not from A's dataset: a built-in
+    token, a dataset the user added, or a public corpus. A source the link
+    can't name drops B from it."""
+    token = SHAREABLE_SOURCES.get(source_b)
+    if token:
+        params[COMPARE_SOURCE_PARAM] = token
+        return
+    from .dataset_registry import dataset_display_name
+
+    name_b = dataset_display_name(source_b)
+    if share_id := dataset_share_id(st.session_state, source_b):
+        params[COMPARE_DATASET_PARAM] = name_b
+        params[COMPARE_DATASET_ID_PARAM] = share_id
+        stored = st.session_state["_datasets"][source_b]
+        if with_digest:
+            params[COMPARE_DATASET_DIGEST_PARAM] = share_dataset_fingerprint(stored)
+        files = (
+            "MultiplEYE session set"
+            if is_multipleye_entry(stored)
+            else "data files and setup file"
+        )
+        caveats.append(
+            f"Scanpath B uses **{md_literal(name_b)}**. Send its "
+            f"{files} so the recipient can import it under "
+            "that name before opening the link."
+        )
+    elif slug := registry_corpus_slugs().get(source_b):
+        params[COMPARE_SOURCE_PARAM] = CORPUS_SOURCE_TOKEN
+        params[COMPARE_CORPUS_PARAM] = slug
+    else:
+        params.pop(COMPARE_PARAM)
+        caveats.append(
+            f"The compared scanpath comes from **{md_literal(name_b)}**, "
+            "which a link can't rebuild, so the link leaves it out."
+        )
+
+
+def _same_window(window: Sequence[object], full: Sequence[object]) -> bool:
+    """Whether a fixation window spans exactly a reading's full range."""
+    return tuple(int(cast("SupportsInt", v)) for v in window) == tuple(
+        int(cast("SupportsInt", v)) for v in full
+    )
+
+
+def _prune_window(params: dict[str, str], *, include_trial: bool) -> None:
+    """The fixation window travels only when it *is* a window.
+
+    `single_fix_range` is set to the trial's own full range the moment the
+    slider renders (and re-expanded on every trial change), so the generic
+    range sweep would stamp `fix_range` on every link ever copied. Two things
+    have to hold.
+
+    `single_fix_range_user_set` is the slider's own record of a deliberate
+    drag — the same flag that stops an untouched window following the user from
+    trial to trial — so an auto-default never ships.
+
+    And the window must differ from the trial's full range, which
+    `tabs.render_single_trial_tab` publishes as `full_fix_range`: dragging the
+    handles back out to both ends restores nothing, and a recipient whose copy
+    of the trial is longer would have it silently truncated to the sender's
+    length. When the trial has no `order_in_trial` there is no full range to
+    compare against, and the `user_set` flag alone decides.
+
+    It is also gated on `include_trial`, exactly as `trial_id`, `screen` and
+    `compare` are: an index window means nothing without the trial it
+    indexes into. On a link that withholds trial identity the recipient lands
+    on an arbitrary trial, and the slider clamps the window to *that* trial's
+    length — so a 509–540 window arriving at a 30-fixation trial silently
+    collapses to a single fixation. Only headless callers can reach this (the
+    UI has no identity-mode picker), which is what makes it worth stating.
+
+    A window kept across trials travels even when it spans this trial, as
+    the settings file keeps it: on a longer trial it still cuts. Its scope
+    travels as `fix_range_all_trials=1`, only while on."""
     window = st.session_state.get("single_fix_range")
     all_trials = bool(st.session_state.get(SINGLE_FIX_RANGE_ALL_TRIALS))
     if not all_trials:
@@ -2923,15 +3022,14 @@ def _build_share_query(
         params.pop(FIX_RANGE_PARAM, None)
     elif isinstance(window, (list, tuple)) and len(window) == 2:
         full = (st.session_state.get("_share_selection") or {}).get("full_fix_range")
-        if (
-            not all_trials
-            and full is not None
-            and tuple(int(v) for v in window) == tuple(int(v) for v in full)
-        ):
+        if not all_trials and full is not None and _same_window(window, full):
             params.pop(FIX_RANGE_PARAM, None)
-    # B's window on exactly the terms of A's, against B's own flag and
-    # B's own full range (`compare_full_fix_range`), and only beside the
-    # `compare=` that names the trial it indexes into.
+
+
+def _prune_compare_window(params: dict[str, str]) -> None:
+    """B's window on exactly the terms of A's, against B's own flag and
+    B's own full range (`compare_full_fix_range`), and only beside the
+    `compare=` that names the trial it indexes into."""
     window_b = st.session_state.get("single_compare_fix_range")
     if COMPARE_PARAM not in params or not st.session_state.get(
         "single_compare_fix_range_user_set"
@@ -2941,17 +3039,19 @@ def _build_share_query(
         full_b = (st.session_state.get("_share_selection") or {}).get(
             "compare_full_fix_range"
         )
-        if full_b is not None and tuple(int(v) for v in window_b) == tuple(
-            int(v) for v in full_b
-        ):
+        if full_b is not None and _same_window(window_b, full_b):
             params.pop(COMPARE_FIX_RANGE_PARAM, None)
-    _prune_extra_windows(params, extra_slots)
-    # The recording setup and Compare's per-scanpath styles travel only
-    # when they say something the recipient's own session would not: the
-    # generic sweeps above stamp every seeded key, and a demo link that restated
-    # the demo's 2560x1440 would pin that canvas even where the source is later
-    # re-declared. The styles additionally need a comparison to describe — the
-    # same rule as `cmp_layout` / `cmp_stimulus`.
+
+
+def _prune_restated(
+    data_choice: str, params: dict[str, str], extra_slots: Mapping[int, int]
+) -> None:
+    """The recording setup and Compare's per-scanpath styles travel only
+    when they say something the recipient's own session would not: the
+    generic sweeps stamp every seeded key, and a demo link that restated
+    the demo's 2560x1440 would pin that canvas even where the source is later
+    re-declared. The styles additionally need a comparison to describe — the
+    same rule as `cmp_layout` / `cmp_stimulus`."""
     defaults = _link_defaults(data_choice)
     if COMPARE_PARAM in params and (palette := params.get("palette")) in PALETTES:
         # The link reader seeds the palette before applying individual overrides.
@@ -2963,7 +3063,7 @@ def _build_share_query(
         # The recording setup is the *source's*: a link that cannot name the
         # source (an uploaded dataset) would pin its canvas on whatever the
         # recipient happens to have open. It travels in the dataset's own setup
-        # file (⬇️ Download setup file) instead, which the source caveat above
+        # file (⬇️ Download setup file) instead, which the source caveat
         # already points at.
         orphaned = (
             (url_key in COMPARE_STYLE_PARAMS and COMPARE_PARAM not in params)
@@ -2978,9 +3078,13 @@ def _build_share_query(
         )
         if orphaned or restated:
             params.pop(url_key)
-    _renumber_extra_params(params, extra_slots)
-    # The print size travels only while a width is set; without
-    # one the PNG is drawn at the screen size, which needs nothing said.
+
+
+def _export_and_replay_params(params: dict[str, str]) -> None:
+    """The print size, only while a width is set; and a replay's tab and
+    its layers."""
+    # Without a width the PNG is drawn at the screen size, which needs
+    # nothing said.
     if not st.session_state.get(EXPORT_PARAMS["export_width"]):
         for url_key in EXPORT_PARAMS:
             params.pop(url_key, None)
@@ -2993,6 +3097,10 @@ def _build_share_query(
         elif params.get("show_fixations") == "0":
             params[REPLAY_FIXATIONS_PARAM] = "0"
 
+
+def _link_notes(data_choice: str, params: dict[str, str], caveats: list[Any]) -> None:
+    """What the link says about itself: the recording setup's provenance, a
+    title field it can't fill, Prepare figure and a Comparisons Match."""
     # A compact provenance badge for the recording setup. The link carries
     # the setup's *values* wherever they differ from the corpus' own — but it
     # also carries how the sender's setup
@@ -3031,7 +3139,6 @@ def _build_share_query(
         params[PARAM_MATCH] = str(st.session_state[MATCH_SHARE_STATE_KEY])
         if st.session_state.get(MULTI_VIEW) == MULTI_VIEW_OVERLAY:
             params[PARAM_MATCH_VIEW] = "overlay"
-    return encode_link(params), caveats
 
 
 def _prune_extra_windows(params: dict[str, Any], kept: Mapping[int, int]) -> None:

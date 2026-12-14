@@ -1308,7 +1308,7 @@ def _group_text_column(
         words if words is not None else empty,
         fixations if fixations is not None else empty,
     )
-    return cast("str | None", field) or "text_id"
+    return field or "text_id"
 
 
 def _group_spec(

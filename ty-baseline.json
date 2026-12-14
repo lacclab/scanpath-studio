@@ -635,24 +635,6 @@
         "startColumn": 11,
         "endColumn": 26,
         "lineCount": 1
-      },
-      {
-        "rule": "invalid-argument-type",
-        "startColumn": 52,
-        "endColumn": 56,
-        "lineCount": 1
-      },
-      {
-        "rule": "invalid-assignment",
-        "startColumn": 25,
-        "endColumn": 41,
-        "lineCount": 1
-      },
-      {
-        "rule": "invalid-assignment",
-        "startColumn": 43,
-        "endColumn": 49,
-        "lineCount": 1
       }
     ],
     "scanpath_studio/corpus_navigation.py": [

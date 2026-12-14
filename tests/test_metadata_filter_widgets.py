@@ -22,6 +22,7 @@ def _constant_field_app() -> None:
 
     from scanpath_studio import metadata as md
     from scanpath_studio.controls import (
+        _FilterPanel,
         _render_metadata_filters,
     )
 
@@ -49,7 +50,7 @@ def _constant_field_app() -> None:
             pd.DataFrame({"text": ids, "value": values}), "text", keys=ids
         )
     st.session_state[md.Grain(grain).session_key] = table
-    _render_metadata_filters(st, grain, prefix="", on_change=lambda: None)
+    _render_metadata_filters(_FilterPanel(st, "", lambda: None), grain)
 
 
 GRAINS = ("participant", "trial", "text")

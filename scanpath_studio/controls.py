@@ -2,7 +2,15 @@ from __future__ import annotations
 
 import html
 import math
-from collections.abc import Callable, Generator, Iterator, Mapping, Sequence
+from collections.abc import (
+    Callable,
+    Generator,
+    Hashable,
+    Iterable,
+    Iterator,
+    Mapping,
+    Sequence,
+)
 from contextlib import contextmanager
 from copy import deepcopy
 from dataclasses import dataclass, replace
@@ -12,6 +20,9 @@ from typing import (
     Any,
     Literal,
     NamedTuple,
+    Required,
+    TypedDict,
+    Unpack,
     cast,
 )
 
@@ -154,6 +165,7 @@ from .figure_style import (
     palette_tile_key,
 )
 from .icons import ICONS, icons_to_html, md_literal, spoken
+from .keyword_check import check_keywords
 from .measures import has_durations
 from .plot_navigation import detail_section, render_setting_finder
 from .rail_form import (
@@ -213,6 +225,8 @@ if TYPE_CHECKING:
     from streamlit.delta_generator import DeltaGenerator
     from streamlit.elements.lib.mutable_expander_container import ExpanderContainer
     from streamlit.elements.lib.mutable_popover_container import PopoverContainer
+
+    from .metadata import MetadataField, MetadataTable
 
 
 # --- sliders you can also type an exact value into ----------------------------
@@ -8250,7 +8264,9 @@ def render_plot_controls(
 # keeps them off the hot path on large corpora (full-column unique() scans).
 @st.cache_data(show_spinner=False)
 def _participant_options(
-    _words: pd.DataFrame, _fixations: pd.DataFrame, cache_key
+    _words: pd.DataFrame,
+    _fixations: pd.DataFrame,
+    cache_key: tuple[Any, ...],
 ) -> list[str]:
     return sorted(
         set(_words["participant_id"].dropna().astype(str))
@@ -8259,7 +8275,11 @@ def _participant_options(
 
 
 @st.cache_data(show_spinner=False)
-def _column_unique_strs(_df: pd.DataFrame, column: str, cache_key) -> list[str]:
+def _column_unique_strs(
+    _df: pd.DataFrame,
+    column: str,
+    cache_key: tuple[Any, ...],
+) -> list[str]:
     if column not in _df.columns:
         return []
     # Drop missing values, including the literal "nan" a string-coerced optional
@@ -8270,7 +8290,11 @@ def _column_unique_strs(_df: pd.DataFrame, column: str, cache_key) -> list[str]:
 
 
 @st.cache_data(show_spinner=False)
-def _numeric_column_bounds(_df: pd.DataFrame, column: str, cache_key):
+def _numeric_column_bounds(
+    _df: pd.DataFrame,
+    column: str,
+    cache_key: tuple[Any, ...],
+) -> tuple[int, int, int] | tuple[float, float, int] | None:
     """``(lo, hi, distinct)`` over a column's **finite** values, or ``None``.
 
     The range slider needs finite bounds and at least two distinct values — a
@@ -8304,7 +8328,11 @@ def _numeric_column_bounds(_df: pd.DataFrame, column: str, cache_key):
 
 
 @st.cache_data(show_spinner=False)
-def _trials_missing_column(_df: pd.DataFrame, column: str, cache_key) -> int:
+def _trials_missing_column(
+    _df: pd.DataFrame,
+    column: str,
+    cache_key: tuple[Any, ...],
+) -> int:
     """How many trials carry no numeric value for ``column``.
 
     Counted in *trials*, not rows, because that is the unit the filter keeps or
@@ -8326,7 +8354,11 @@ def _trials_missing_column(_df: pd.DataFrame, column: str, cache_key) -> int:
 
 
 @st.cache_data(show_spinner=False)
-def _column_present_bools(_df: pd.DataFrame, column: str, cache_key) -> frozenset[Any]:
+def _column_present_bools(
+    _df: pd.DataFrame,
+    column: str,
+    cache_key: tuple[Any, ...],
+) -> frozenset[Any]:
     if column not in _df.columns:
         return frozenset()
     # Callers pass only bool-dtype columns today (a string "True"/"False"
@@ -8347,16 +8379,31 @@ def _filter_editor(prefix: str) -> ModelMenu:
     return ModelMenu(owner=partial(_filter_owner, prefix))
 
 
+@dataclass(frozen=True)
+class _FilterPanel:
+    """Where a filter panel draws, the pool its keys belong to (``prefix``), and
+    what each of its widgets calls on change (the panel's recompute)."""
+
+    host: DeltaGenerator
+    prefix: str = ""
+    on_change: Callable[[], None] | None = None
+
+
+class _BoolChoice(NamedTuple):
+    """A boolean column's filter: the column, what its two values are called,
+    and the widget key holding the chosen ones."""
+
+    col: str
+    true_label: str
+    false_label: str
+    key: str
+
+
 def _bool_metadata_filter(
-    label: str,
-    col: str,
+    panel: _FilterPanel,
+    choice: _BoolChoice,
     df: pd.DataFrame,
-    true_label: str,
-    false_label: str,
-    key: str,
-    host,
-    on_change=None,
-    prefix: str = "",
+    label: str,
     help: str | None = None,
 ) -> None:
     """Render a friendly multiselect for a boolean metadata column.
@@ -8364,33 +8411,33 @@ def _bool_metadata_filter(
     Rendering only — the narrowing value is derived from the widget key by
     ``_compute_trial_filters``. Renders nothing when the column is absent or has
     fewer than two classes."""
+    col = choice.col
     if col not in df.columns:
         return
     present = _column_present_bools(df, col, cache_key=(frame_fingerprint(df), col))
-    label_to_val = {true_label: True, false_label: False}
+    label_to_val = {choice.true_label: True, choice.false_label: False}
     options = [lbl for lbl, val in label_to_val.items() if val in present]
     if len(options) < 2:
         return
-    _seed_filter_widget(key, options, options, prefix=prefix)
+    _seed_filter_widget(choice.key, options, options, prefix=panel.prefix)
     current_form().field(
         "multiselect",
         label,
-        host=host,
-        editor=_filter_editor(prefix),
+        host=panel.host,
+        editor=_filter_editor(panel.prefix),
         vocabulary=tuple(options),
         options=options,
-        key=key,
-        on_change=on_change,
+        key=choice.key,
+        on_change=panel.on_change,
         help=help or None,
     )
 
 
-def _bool_filter_narrowing(
-    col: str, df: pd.DataFrame, true_label: str, false_label: str, key: str
-) -> set[Any] | None:
+def _bool_filter_narrowing(choice: _BoolChoice, df: pd.DataFrame) -> set[Any] | None:
     """The set of raw bool values to keep for a boolean metadata column, read
     from its widget key — or None when absent / fewer than two classes / the user
     kept everything (no narrowing). The read-side twin of ``_bool_metadata_filter``."""
+    col, true_label, false_label, key = choice
     if col not in df.columns:
         return None
     present = _column_present_bools(df, col, cache_key=(frame_fingerprint(df), col))
@@ -8654,14 +8701,17 @@ _METADATA_FILTER_STEMS = tuple(
 )
 
 
-def _is_number(value) -> bool:
+def _is_number(value: object) -> bool:
     return isinstance(value, (int, float, np.integer, np.floating)) and not isinstance(
         value, (bool, np.bool_)
     )
 
 
 def describe_filter_keys(
-    keys, values, label_for: Callable[[str], str], prefix: str = ""
+    keys: Iterable[str],
+    values: Mapping[str, Any],
+    label_for: Callable[[str], str],
+    prefix: str = "",
 ) -> list[dict[str, Any]]:
     """One ``{"field", "values" | "range"}`` entry per filter that narrows.
 
@@ -8864,7 +8914,9 @@ def _trial_level_columns(words: pd.DataFrame, fixations: pd.DataFrame) -> set[An
     return level
 
 
-def _chip_field_options(words, fixations, trial_level: set[Any]) -> list[str]:
+def _chip_field_options(
+    words: pd.DataFrame, fixations: pd.DataFrame, trial_level: set[Any]
+) -> list[str]:
     """Pickable chip fields: participant + a text id + the data's *trial-level*
     columns + the computed summary fields. Non-trial-level columns (per-word /
     per-fixation) are intentionally excluded — a single chip value for them would
@@ -8897,7 +8949,9 @@ def _chip_field_options(words, fixations, trial_level: set[Any]) -> list[str]:
     return cols
 
 
-def unique_field_labels(columns, label_of) -> dict[str, str]:
+def unique_field_labels(
+    columns: Iterable[str], label_of: Callable[[str], str]
+) -> dict[str, str]:
     """``{column: label}`` with every label distinct, in ``columns``' order.
 
     Two columns can share a label — `text_id` and `unique_text_id` read from
@@ -8963,7 +9017,7 @@ def _default_chip_fields(available: list[str], text_col: str | None) -> list[str
 
 
 def render_trial_chip_picker(
-    words: pd.DataFrame, fixations: pd.DataFrame, host
+    words: pd.DataFrame, fixations: pd.DataFrame, host: DeltaGenerator
 ) -> None:
     """Render the inline **Edit chips** control: choose which ``Field = Value``
     chips appear above the scanpath and **drag to reorder** them.
@@ -9132,7 +9186,7 @@ def _seed_filter_widget(
     state[key] = kept or list(default)
 
 
-def _seed_range_widget(col: str, lo, hi, *, prefix: str = "") -> None:
+def _seed_range_widget(col: str, lo: float, hi: float, *, prefix: str = "") -> None:
     """Pre-seed a range slider from the persistent mirror, clamped to the column.
 
     The range twin of :func:`_seed_filter_widget`, and it needs its own because
@@ -9148,7 +9202,7 @@ def _seed_range_widget(col: str, lo, hi, *, prefix: str = "") -> None:
     cast = int if isinstance(lo, int) and isinstance(hi, int) else float
     key = _range_filter_key(col, prefix)
 
-    def _clamped(pair) -> tuple[Any, ...]:
+    def _clamped(pair: Sequence[float]) -> tuple[Any, ...]:
         return (
             cast(min(max(pair[0], lo), hi)),
             cast(min(max(pair[1], lo), hi)),
@@ -9244,7 +9298,7 @@ def _keeps_unknown(range_key: str, prefix: str = "") -> bool:
 
 
 def _render_keep_unknown(
-    host, range_key: str, *, unknown: int, noun: str, prefix: str, on_change
+    panel: _FilterPanel, range_key: str, *, unknown: int, noun: str
 ) -> None:
     """The *Keep unknown values* checkbox under a range, and what it does.
 
@@ -9253,6 +9307,7 @@ def _render_keep_unknown(
     pool where it means nothing. The caption names how many records it
     concerns, in the unit the filter keeps or drops.
     """
+    host, prefix = panel.host, panel.prefix
     key = keep_unknown_key(range_key)
     if unknown <= 0:
         st.session_state.pop(key, None)
@@ -9266,7 +9321,7 @@ def _render_keep_unknown(
         host=host,
         editor=_filter_editor(prefix),
         key=key,
-        on_change=on_change,
+        on_change=panel.on_change,
         help=f"On: {noun}s with no value are kept whatever the range. "
         f"Off: only {noun}s with a value in the range are kept.",
     )
@@ -9280,7 +9335,9 @@ def _render_keep_unknown(
     host.caption(f"{plural} {verb} no value {fate}.")
 
 
-def _render_fixed_value(host, label: str, value: float, noun: str) -> None:
+def _render_fixed_value(
+    host: DeltaGenerator, label: str, value: float, noun: str
+) -> None:
     """A numeric field with one value: shown as that value, not a slider.
 
     Streamlit refuses a slider whose ends are equal, and there is no range to
@@ -9352,7 +9409,7 @@ def metadata_fields(grain: str, prefix: str = "") -> tuple[Any, ...]:
 
 
 def _render_metadata_range(
-    host, field, key: str, summary: tuple[Any, ...], *, prefix: str, on_change
+    panel: _FilterPanel, field: MetadataField, key: str, summary: tuple[Any, ...]
 ) -> None:
     """One numeric metadata field's filter, at any of the three grains.
 
@@ -9364,6 +9421,7 @@ def _render_metadata_range(
     ``summary`` is the field's ``(extent, unknown count)``
     (:func:`_metadata_numeric_summary`).
     """
+    host, prefix = panel.host, panel.prefix
     extent, unknown = summary
     noun = str(field.grain)
     if extent is None:
@@ -9378,18 +9436,18 @@ def _render_metadata_range(
             min_value=low,
             max_value=high,
             key=key,
-            on_change=on_change,
+            on_change=panel.on_change,
             help=f"From your {noun} table ({field.source}). Keep only {noun}s "
             "whose value is in this range.",
         )
     else:
         _render_fixed_value(host, field.label, low, noun)
-    _render_keep_unknown(
-        host, key, unknown=unknown, noun=noun, prefix=prefix, on_change=on_change
-    )
+    _render_keep_unknown(panel, key, unknown=unknown, noun=noun)
 
 
-def _metadata_range_narrowing(attached, field, key: str, prefix: str):
+def _metadata_range_narrowing(
+    attached: MetadataTable, field: MetadataField, key: str, prefix: str
+) -> tuple[tuple[float, float], bool] | None:
     """``(range, keep_unknown)`` one numeric metadata field narrows by, or
     ``None`` when it does not narrow.
 
@@ -9410,12 +9468,14 @@ def _metadata_range_narrowing(attached, field, key: str, prefix: str):
     ):
         return (float(chosen[0]), float(chosen[1])), keep
     if not keep:
-        return extent, keep
+        return cast("tuple[float, float]", extent), keep
     return None
 
 
 def _render_metadata_filters(
-    host, grain: str, frames: tuple[Any, ...] | None = None, *, prefix: str, on_change
+    panel: _FilterPanel,
+    grain: str,
+    frames: tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame | None] | None = None,
 ) -> None:
     """One control per registered field of ``grain``'s table.
 
@@ -9433,6 +9493,7 @@ def _render_metadata_filters(
     """
     from scanpath_studio import metadata as md
 
+    host, prefix = panel.host, panel.prefix
     grain = md.Grain(grain)
     attached = md.active(grain, prefix)
     if attached is None or not attached.fields:
@@ -9449,12 +9510,10 @@ def _render_metadata_filters(
         key = metadata_filter_key(field.name, prefix, grain)
         if field.is_numeric:
             _render_metadata_range(
-                host,
+                panel,
                 field,
                 key,
                 _metadata_numeric_summary(attached, keys, pool_key)[field.name],
-                prefix=prefix,
-                on_change=on_change,
             )
             continue
         options = md.options_for(attached, field.name)
@@ -9469,7 +9528,7 @@ def _render_metadata_filters(
             vocabulary=tuple(options),
             options=options,
             key=key,
-            on_change=on_change,
+            on_change=panel.on_change,
             help=f"From your {grain} table ({field.source}).",
         )
 
@@ -9533,7 +9592,7 @@ def _metadata_narrowing(
     )
 
 
-def _recipe_id_columns(attached) -> dict[str, Any]:
+def _recipe_id_columns(attached: MetadataTable) -> dict[str, Any]:
     """The id columns an analysis recipe names a metadata table's join by: one
     participant column; the trial or text table's mapping, and the trial
     table's reader column."""
@@ -9550,7 +9609,7 @@ def _recipe_id_columns(attached) -> dict[str, Any]:
 def _seed_range_bounds(key: str, low: float, high: float, *, prefix: str) -> None:
     """``_seed_range_widget`` for a key that is not derived from a column name."""
 
-    def _clamped(pair) -> tuple[Any, ...]:
+    def _clamped(pair: Sequence[float]) -> tuple[Any, ...]:
         return (min(max(pair[0], low), high), min(max(pair[1], low), high))
 
     if key in st.session_state:
@@ -9566,7 +9625,11 @@ def _seed_range_bounds(key: str, low: float, high: float, *, prefix: str) -> Non
         st.session_state[key] = (low, high)
 
 
-def metadata_readings(words, fixations, raw_gaze=None) -> pd.DataFrame:
+def metadata_readings(
+    words: pd.DataFrame,
+    fixations: pd.DataFrame,
+    raw_gaze: pd.DataFrame | None = None,
+) -> pd.DataFrame:
     """Recording identities for these frames, shared by metadata filters and tables."""
     from . import metadata as md
     from .data import frame_cache
@@ -9582,7 +9645,11 @@ def metadata_readings(words, fixations, raw_gaze=None) -> pd.DataFrame:
     )
 
 
-def metadata_reading_keys(words, fixations, raw_gaze=None) -> frozenset[Any]:
+def metadata_reading_keys(
+    words: pd.DataFrame,
+    fixations: pd.DataFrame,
+    raw_gaze: pd.DataFrame | None = None,
+) -> frozenset[Any]:
     """The ``(participant_id, trial_id)`` pairs of :func:`metadata_readings` —
     the pool a trial table's filters resolve against, on every rerun."""
     from . import metadata as md
@@ -9598,9 +9665,9 @@ def metadata_reading_keys(words, fixations, raw_gaze=None) -> frozenset[Any]:
 
 
 def _metadata_numeric_summary(
-    attached,
-    keys: Callable[[], set[Any]] | None = None,
-    pool_key: tuple[Any, ...] | None = None,
+    attached: MetadataTable,
+    keys: Callable[[], Iterable[Any]] | None = None,
+    pool_key: Hashable | None = None,
 ) -> dict[str, Any]:
     """``{field: (extent, unknown count)}`` for an attached metadata table's
     numeric fields — what each range filter is drawn and narrowed from.
@@ -9628,7 +9695,10 @@ def _metadata_numeric_summary(
 
 @st.cache_data(show_spinner=False, max_entries=16)
 def _c_metadata_numeric_summary(
-    _attached, table_key, _keys, pool_key
+    _attached: MetadataTable,
+    table_key: tuple[Any, ...],
+    _keys: Callable[[], Iterable[Any]] | None,
+    pool_key: Hashable | None,
 ) -> dict[str, Any]:
     from scanpath_studio import metadata as md
 
@@ -9766,7 +9836,8 @@ def _condition_filters(
         if pd.api.types.is_bool_dtype(frame[col]):
             spec = _FILTER_FIELD_LABELS.get(col, {})
             allowed = _bool_filter_narrowing(
-                col, frame, spec.get("true", "Yes"), spec.get("false", "No"), key
+                _BoolChoice(col, spec.get("true", "Yes"), spec.get("false", "No"), key),
+                frame,
             )
         else:
             values = _column_unique_strs(
@@ -9877,7 +9948,9 @@ def _recipe_selection(
     }
 
 
-def _text_field_and_frame(words: pd.DataFrame, fixations: pd.DataFrame):
+def _text_field_and_frame(
+    words: pd.DataFrame, fixations: pd.DataFrame
+) -> tuple[str | None, pd.DataFrame]:
     """The text/passage id column to narrow by + the frame it lives on (prefer
     fixations, where trials live). ``(None, fixations)`` when no text column.
 
@@ -9892,20 +9965,30 @@ def _text_field_and_frame(words: pd.DataFrame, fixations: pd.DataFrame):
     return None, fixations
 
 
+class NarrowBy(TypedDict, total=False):
+    """The keywords of :func:`render_narrow_by` after the frames."""
+
+    #: The pool the filters narrow: ``""`` for scanpath A, ``"cmp"`` for B.
+    prefix: str
+    #: Where the Text and the Participant pickers draw; inline by default.
+    text_host: DeltaGenerator | None
+    part_host: DeltaGenerator | None
+
+
 def render_narrow_by(
     words: pd.DataFrame,
     fixations: pd.DataFrame,
-    raw_gaze=None,
-    *,
-    prefix: str = "",
-    text_host=None,
-    part_host=None,
+    raw_gaze: pd.DataFrame | None = None,
+    **where: Unpack[NarrowBy],
 ) -> None:
     """Inline **Narrow by** multiselects — Text + Participant — that narrow the
     trial pool feeding the picker. They write the same ``filter_*`` keys the
     "More" popover uses and
     recompute via ``_compute_trial_filters``, so narrowing applies the same run.
     Start empty = no narrowing; pick values to narrow."""
+    check_keywords(where, NarrowBy, (), "render_narrow_by")
+    prefix = where.get("prefix", "")
+    text_host, part_host = where.get("text_host"), where.get("part_host")
 
     def _apply() -> None:
         st.session_state[f"{prefix}_trial_filters"] = _compute_trial_filters(
@@ -9980,14 +10063,21 @@ def trial_filter_labels(
     return unique_field_labels(columns, names.field_label)
 
 
+class TrialFilterPanel(TypedDict, total=False):
+    """The keywords of :func:`render_trial_filters` after the frames."""
+
+    host: Required[DeltaGenerator]
+    #: The pool the filters narrow: ``""`` for scanpath A, ``"cmp"`` for B.
+    prefix: str
+    #: Whose column names title the filters; the open dataset's by default.
+    names: cn.ColumnNames | None
+
+
 def render_trial_filters(
     words: pd.DataFrame,
     fixations: pd.DataFrame,
-    raw_gaze=None,
-    *,
-    host,
-    prefix: str = "",
-    names: cn.ColumnNames | None = None,
+    raw_gaze: pd.DataFrame | None = None,
+    **where: Unpack[TrialFilterPanel],
 ) -> tf.TrialFilters:
     """Render the trial-filter controls into ``host`` and persist the selections.
 
@@ -10004,12 +10094,16 @@ def render_trial_filters(
     fallback container, so a forgotten host would put the panel where nobody
     sees it.
     """
+    check_keywords(where, TrialFilterPanel, ("host",), "render_trial_filters")
+    prefix = where.get("prefix", "")
+    names = where.get("names")
 
     def _apply() -> None:
         st.session_state[f"{prefix}_trial_filters"] = _compute_trial_filters(
             words, fixations, raw_gaze, prefix=prefix
         )
 
+    panel = _FilterPanel(where["host"], prefix, _apply)
     # Text + Participant narrowing lives in the inline "Narrow by" row
     # (``render_narrow_by``); this popover holds the condition + annotation filters.
     #
@@ -10018,6 +10112,25 @@ def render_trial_filters(
     # among the categorical ones rather than in a section of their own.
     numeric_fields = _numeric_filter_fields(words, fixations)
     labels = trial_filter_labels(words, fixations, numeric_fields, names=names)
+    _draw_range_filters(panel, numeric_fields, labels, names)
+    _draw_column_filters(panel, (words, fixations), numeric_fields, labels, names)
+    for grain in ("participant", "trial", "text"):
+        _render_metadata_filters(panel, grain, (words, fixations, raw_gaze))
+    _draw_annotation_filters(panel)
+    _mirror_filter_selections(prefix, (words, fixations), numeric_fields)
+    result = _compute_trial_filters(words, fixations, raw_gaze, prefix=prefix)
+    st.session_state[f"{prefix}_trial_filters"] = result
+    return result
+
+
+def _draw_range_filters(
+    panel: _FilterPanel,
+    numeric_fields: dict[str, tuple[Any, ...]],
+    labels: dict[str, str],
+    names: cn.ColumnNames | None,
+) -> None:
+    """A range slider per numeric trial-level column, each with its unknowns."""
+    host, prefix = panel.host, panel.prefix
     for col, (frame, lo, hi) in numeric_fields.items():
         label = labels[col]
         _seed_range_widget(col, lo, hi, prefix=prefix)
@@ -10027,7 +10140,7 @@ def render_trial_filters(
             min_value=lo,
             max_value=hi,
             key=_range_filter_key(col, prefix),
-            on_change=_apply,
+            on_change=panel.on_change,
             help=" ".join(
                 filter(
                     None,
@@ -10041,15 +10154,26 @@ def render_trial_filters(
         # Say how many trials have no value and what happens to them, or the
         # kept-anyway trials look like the range isn't working.
         _render_keep_unknown(
-            host,
+            panel,
             _range_filter_key(col, prefix),
             unknown=_trials_missing_column(
                 frame, col, cache_key=(frame_fingerprint(frame), col)
             ),
             noun="trial",
-            prefix=prefix,
-            on_change=_apply,
         )
+
+
+def _draw_column_filters(
+    panel: _FilterPanel,
+    frames: tuple[pd.DataFrame, pd.DataFrame],
+    numeric_fields: dict[str, tuple[Any, ...]],
+    labels: dict[str, str],
+    names: cn.ColumnNames | None,
+) -> None:
+    """A multiselect per categorical trial-level column (Yes / No for a
+    boolean one)."""
+    words, fixations = frames
+    host, prefix = panel.host, panel.prefix
     for col in _filter_fields_for(words, fixations):
         if col in numeric_fields:
             continue
@@ -10060,46 +10184,39 @@ def render_trial_filters(
         label = labels[col]
         if pd.api.types.is_bool_dtype(frame[col]):
             _bool_metadata_filter(
-                label,
-                col,
+                panel,
+                _BoolChoice(
+                    col,
+                    spec.get("true", "Yes"),
+                    spec.get("false", "No"),
+                    f"{prefix}filter_{col}",
+                ),
                 frame,
-                spec.get("true", "Yes"),
-                spec.get("false", "No"),
-                f"{prefix}filter_{col}",
-                host,
-                prefix=prefix,
-                on_change=_apply,
+                label,
                 help=field_help(col, names),
             )
-        else:
-            values = _column_unique_strs(
-                frame, col, cache_key=(frame_fingerprint(frame), col)
-            )
-            if len(values) > 1:
-                _seed_filter_widget(
-                    f"{prefix}filter_{col}", values, values, prefix=prefix
-                )
-                current_form().field(
-                    "multiselect",
-                    label,
-                    host=host,
-                    editor=_filter_editor(prefix),
-                    vocabulary=tuple(values),
-                    options=values,
-                    key=f"{prefix}filter_{col}",
-                    on_change=_apply,
-                    help=field_help(col, names) or None,
-                )
-
-    for grain in ("participant", "trial", "text"):
-        _render_metadata_filters(
-            host,
-            grain,
-            (words, fixations, raw_gaze),
-            prefix=prefix,
-            on_change=_apply,
+            continue
+        values = _column_unique_strs(
+            frame, col, cache_key=(frame_fingerprint(frame), col)
         )
+        if len(values) > 1:
+            _seed_filter_widget(f"{prefix}filter_{col}", values, values, prefix=prefix)
+            current_form().field(
+                "multiselect",
+                label,
+                host=host,
+                editor=_filter_editor(prefix),
+                vocabulary=tuple(values),
+                options=values,
+                key=f"{prefix}filter_{col}",
+                on_change=panel.on_change,
+                help=field_help(col, names) or None,
+            )
 
+
+def _draw_annotation_filters(panel: _FilterPanel) -> None:
+    """*Favorites only* and the tag pickers, then the panel's *Clear all*."""
+    host, prefix = panel.host, panel.prefix
     # The annotation filters are trial level: they read the trial's own star
     # and tags, never a screen's (`annotations.select_keys`), so the picker
     # offers trial-level tags only and the panel says where screen ones are.
@@ -10116,7 +10233,7 @@ def render_trial_filters(
         host=host,
         editor=_filter_editor(prefix),
         key=f"{prefix}filter_favorites",
-        on_change=_apply,
+        on_change=panel.on_change,
         help="Keep trials starred as a whole trial. A star on a single screen "
         "does not count.",
     )
@@ -10133,7 +10250,7 @@ def render_trial_filters(
             vocabulary=tuple(tags),
             options=tags,
             key=f"{prefix}filter_req_tags",
-            on_change=_apply,
+            on_change=panel.on_change,
             help="Keep trials whose whole-trial tags include any of these.",
         )
         _seed_filter_widget(f"{prefix}filter_exc_tags", tags, [], prefix=prefix)
@@ -10145,7 +10262,7 @@ def render_trial_filters(
             vocabulary=tuple(tags),
             options=tags,
             key=f"{prefix}filter_exc_tags",
-            on_change=_apply,
+            on_change=panel.on_change,
             help="Hide trials whose whole-trial tags include any of these, e.g. "
             "'To exclude'.",
         )
@@ -10168,8 +10285,14 @@ def render_trial_filters(
         help="Reset every filter in this panel.",
     )
 
-    # Snapshot these selections for per-dataset switching.
 
+def _mirror_filter_selections(
+    prefix: str,
+    frames: tuple[pd.DataFrame, pd.DataFrame],
+    numeric_fields: dict[str, tuple[Any, ...]],
+) -> None:
+    """Snapshot these selections for per-dataset switching."""
+    words, fixations = frames
     keys = (
         [
             f"{prefix}filter_participants",
@@ -10193,6 +10316,3 @@ def render_trial_filters(
     st.session_state[f"{prefix}_trial_filters_raw"] = {
         k: st.session_state[k] for k in keys if k in st.session_state
     }
-    result = _compute_trial_filters(words, fixations, raw_gaze, prefix=prefix)
-    st.session_state[f"{prefix}_trial_filters"] = result
-    return result

@@ -2372,6 +2372,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="In development">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#exec-19--changed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Changed
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -2398,7 +2415,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#exec-19--changed" class="md-nav__link">
+  <a href="#exec-19--changed_1" class="md-nav__link">
     <span class="md-ellipsis">
       
         Changed
@@ -2505,6 +2522,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="In development">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#exec-19--changed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Changed
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -2531,7 +2565,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#exec-19--changed" class="md-nav__link">
+  <a href="#exec-19--changed_1" class="md-nav__link">
     <span class="md-ellipsis">
       
         Changed
@@ -2598,7 +2632,10 @@
 
 <h1 id="whats-new">What's new<a class="headerlink" href="#whats-new" title="Permanent link">&para;</a></h1>
 <p><h2 id="exec-19--in-development">In development<a class="headerlink" href="#exec-19--in-development" title="Permanent link">&para;</a></h2>
-<p>There are no unreleased changes listed.</p>
+<h3 id="exec-19--changed">Changed<a class="headerlink" href="#exec-19--changed" title="Permanent link">&para;</a></h3>
+<ul>
+<li>Using the Python API (<code>import scanpath_studio.api</code>, or the first <code>sps.…</code> call) no longer loads Streamlit, so a script or notebook starts faster.</li>
+</ul>
 <h2 id="exec-19--release-v0510">Release v0.51.0<a class="headerlink" href="#exec-19--release-v0510" title="Permanent link">&para;</a></h2>
 <h3 id="exec-19--added">Added<a class="headerlink" href="#exec-19--added" title="Permanent link">&para;</a></h3>
 <ul>
@@ -2626,7 +2663,7 @@
 <li>A built-in Example study of generated readings by six fictional readers (two groups, two conditions, three English texts and one Hebrew one, with 500 Hz raw gaze), opened from the dataset list, a link with <code>?source=example</code>, <code>--example</code> in the CLI or <code>load_example_data()</code> in Python.</li>
 <li>Scanpaths C and D from another dataset than A's: Share → Code now loads them from their own tables, as it loads B's, instead of leaving them out; <code>render</code> takes their tables with <code>--compare-words-c</code> / <code>--compare-fixations-c</code> (and <code>-d</code>) and <code>figure_from_settings</code> with <code>words_c</code> / <code>fixations_c</code>, also for a settings file that holds one, which now records their screen size.</li>
 </ul>
-<h3 id="exec-19--changed">Changed<a class="headerlink" href="#exec-19--changed" title="Permanent link">&para;</a></h3>
+<h3 id="exec-19--changed_1">Changed<a class="headerlink" href="#exec-19--changed_1" title="Permanent link">&para;</a></h3>
 <ul>
 <li>A multipart dataset whose Words table has screens with no fixations (screens the recording missed) now loads, with a warning naming them, instead of being refused; those screens show their word boxes with no fixations.</li>
 <li>Compare's scanpath B lists every reading any of its tables has, as A does: a reading with words or raw gaze but no fixations is offered and drawn without a scanpath, B's raw gaze follows B's filters, <code>compare_scanpaths</code> and <code>render --compare-raw-gaze</code> accept such a B, and a replay whose B has nothing to replay shows A alone with a warning instead of raising. In <code>compare_scanpaths</code>, a table of B's dataset left out (<code>fixations_b</code> beside <code>words_b</code>) is now empty rather than A's, and <code>raw_gaze_b</code> alone makes B a samples-only dataset of its own rather than a reading of A's.</li>

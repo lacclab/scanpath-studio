@@ -2,7 +2,9 @@
 
 ## In development
 
-There are no unreleased changes listed.
+### Changed
+
+- Using the Python API (`import scanpath_studio.api`, or the first `sps.…` call) no longer loads Streamlit, so a script or notebook starts faster.
 
 ## Release v0.51.0
 

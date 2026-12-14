@@ -705,7 +705,7 @@ def upload_annotations(name: str) -> list[dict[str, Any]]:
     )
 
 
-def remove_dataset(name: str) -> None:
+def remove_session_dataset(name: str) -> None:
     """Remove a previously added dataset (the ✕ button's ``on_click`` callback).
 
     Pops it from the ``_datasets`` store — with its description, its metadata

@@ -1490,7 +1490,7 @@ class TestDatasetRename:
         _session[DATASET_DESCRIPTIONS_KEY] = {self.NAME: "A pilot."}
         wizard.rename_dataset(self.NAME, "Pilot")
         assert _session[DATASET_DESCRIPTIONS_KEY] == {self.NAME: "A pilot."}
-        wizard.remove_dataset(self.NAME)
+        wizard.remove_session_dataset(self.NAME)
         assert _session[DATASET_DESCRIPTIONS_KEY] == {}
         # Persisted as a session key, so it survives a restart without making
         # the recovery cache rewrite any stored frames.
@@ -1513,12 +1513,12 @@ class TestDatasetRename:
         annotations_mod.activate_dataset(_session, "Other")
         _session[ANNOTATIONS_STATE_KEY][("p1", "t1")] = dict(note)
         assert len(wizard.upload_annotations(self.NAME)) == 2
-        wizard.remove_dataset(self.NAME)
+        wizard.remove_session_dataset(self.NAME)
         assert set(_session[ANNOTATIONS_STATE_KEY]) == {("p1", "t1")}
         assert annotations_mod.store_for(_session, self.NAME) == {}
 
         # Removing the *selected* upload empties the store it leaves behind.
-        wizard.remove_dataset("Other")
+        wizard.remove_session_dataset("Other")
         assert _session[ANNOTATIONS_STATE_KEY] == {}
 
     def test_a_renamed_upload_keeps_its_annotations(self, _session):

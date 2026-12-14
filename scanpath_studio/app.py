@@ -4191,9 +4191,9 @@ def _delete_confirmation_dialog(
         if owned:
             # Local import, like `enter_add_data_wizard` above: `wizard`
             # imports `app` back, so it cannot be imported at module load.
-            from scanpath_studio.wizard import remove_dataset
+            from scanpath_studio.wizard import remove_session_dataset
 
-            remove_dataset(token)
+            remove_session_dataset(token)
         else:
             hidden = set(st.session_state.get(HIDDEN_DATASETS_KEY) or [])
             hidden.add(token)

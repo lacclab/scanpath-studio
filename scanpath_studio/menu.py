@@ -113,7 +113,7 @@ NOTICES_KEY = "top_menu_notices"
 def view_label(view: str) -> str:
     """The nav's short label for ``view`` (e.g. "Scanpath View"), for use in prose.
 
-    The ``_VIEW_*`` constants are the wire values ("Scanpath Visualization");
+    The ``VIEW_*`` constants are the wire values ("Scanpath Visualization");
     quoting those at the user would name something the nav doesn't say.
     """
     entry = _NAV_PAGES.get(view)

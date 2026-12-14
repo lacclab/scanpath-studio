@@ -60,6 +60,7 @@ from scanpath_studio.dataset_table import (
     CatalogueEntry,
 )
 from scanpath_studio.datasets import (
+    ONESTOP_MONITOR,
     POTEC_FIX_SCHEMA,
     POTEC_MONITOR,
     POTEC_WORD_SCHEMA,
@@ -901,11 +902,8 @@ def _onestop_regime_entry(regime: str) -> dict[str, Any]:
         folder=_onestop_public_folder,
         download_files=partial(_onestop_download_files, regime),
         downloadable=True,
-        # OneStop presentation monitor (full-screen px coords). Sourced from
-        # Berzak et al. 2025, Sci Data 12:1995, Methods → Apparatus, which
-        # states the Dell U2715H at 2560 px × 1440 px over a 597 mm × 336 mm
-        # display area.
-        monitor=(2560, 1440),
+        # OneStop presentation monitor (full-screen px coords).
+        monitor=ONESTOP_MONITOR,
         # Distinct per regime: `short` is the stable identifier a Share link's
         # corpus slug and the code snippet are derived from.
         short=f"OneStop · {label}",

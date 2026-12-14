@@ -223,6 +223,24 @@ def test_the_note_above_the_plot_says_nothing_is_detected():
         animate_requested=False,
         compare_requested=False,
     )
+    # One of the trial's screens is named as the screen.
+    screen_note = tabs._no_fixations_note(
+        trial_has_fixations=False,
+        trial_has_raw_gaze=True,
+        raw_gaze_shown=True,
+        animate_requested=False,
+        compare_requested=False,
+        screen=True,
+    )
+    assert "no fixations on this screen" in screen_note
+    assert "This screen has no fixations." in tabs._no_fixations_note(
+        trial_has_fixations=False,
+        trial_has_raw_gaze=False,
+        raw_gaze_shown=False,
+        animate_requested=True,
+        compare_requested=False,
+        screen=True,
+    )
     # A trial with fixations says nothing.
     assert not tabs._no_fixations_note(
         trial_has_fixations=True,
@@ -1546,7 +1564,7 @@ class TestRound3App(TestScanpathView):
     def test_the_no_fixations_note_is_said_once_per_popover(self, raw_gaze):
         at = self._open(raw_gaze, demo_first=False)
         captions = [c.value for c in at.caption]
-        note = [c for c in captions if "This trial has no fixations." in c]
+        note = [c for c in captions if "This screen has no fixations." in c]
         heat = [c for c in captions if "no fixations and no word boxes" in c]
         # Fixations, Saccades and Filter: one each.
         assert len(note) == 3, note

@@ -20,6 +20,7 @@ from streamlit.testing.v1 import AppTest
 from scanpath_studio import uploads
 from scanpath_studio.constants import _VIEW_SCANPATH
 from scanpath_studio.icons import ICONS
+from scanpath_studio.session_keys import SINGLE_ANIMATE
 from tests.conftest import (
     APP_SCRIPT,
     edit_builtin_mapping,
@@ -245,6 +246,18 @@ def test_the_wizard_adds_a_dataset_whose_screen_has_no_fixations(monkeypatch):
     at.button(key="single_screen_next").click().run(timeout=180)
     assert not at.exception
     assert at.selectbox(key=editor_key(at, "single_screen_id")).value == "p2"
+
+    # The notes and the greyed rail name the screen, not the trial, whose
+    # other screen has fixations.
+    at.session_state[SINGLE_ANIMATE] = True
+    at.run(timeout=180)
+    assert not at.exception
+    notes = [c.value for c in at.caption if "has no fixations" in c.value]
+    assert notes, [c.value for c in at.caption]
+    assert all("This screen has no fixations" in note for note in notes), notes
+    helps = [t.help or "" for t in at.toggle]
+    assert any("This screen has no fixations" in h for h in helps), helps
+    assert not any("This trial has no fixations" in h for h in helps), helps
 
 
 def _upload_text_word_ids(

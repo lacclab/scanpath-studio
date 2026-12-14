@@ -6,6 +6,7 @@ import io
 import json
 import re
 import zipfile
+from contextlib import contextmanager
 
 import pandas as pd
 import pytest
@@ -2323,6 +2324,113 @@ def test_uploaded_study_references_are_carried_through_a_comparison_bundle(
     assert dataset_credit.references(state) == []
 
 
+def _on_two_screens(frame):
+    """Return ``frame`` as one reading of trial t1 whose t1/t2 rows are screens A/B."""
+    return frame.assign(
+        screen_id=frame.trial_id.map({"t1": "A", "t2": "B"}),
+        screen_index=frame.trial_id.map({"t1": 1, "t2": 2}),
+        trial_id="t1",
+    )
+
+
+class _FlakyLayerBuild:
+    """Figure, layer-split and renderer fakes whose failures depend on the
+    attempt: the first build, the first retry or the second retry."""
+
+    def __init__(self, first_set_failure, make):
+        self.first_set_failure = first_set_failure
+        self.make = make
+        self.attempt = 0
+        self.calls = []
+        self.renderers = []
+
+    def make_for_screen(self, words, *rest, **kwargs):
+        screen = words["screen_id"].iloc[0]
+        if self.attempt == 0 and screen == "B" and self.first_set_failure == "figure":
+            raise ValueError("Figure setup unavailable")
+        return self.make(words, *rest, **kwargs).update_layout(meta={"screen": screen})
+
+    def split(self, fig, *, only=None):
+        screen = fig.layout.meta["screen"]
+        if self.attempt == 2:
+            assert only == ({"word_boxes"} if screen == "A" else {"fixations"})
+        if (self.attempt == 0 and screen == "B") or (
+            self.attempt == 1 and screen == "A"
+        ):
+            raise ValueError("Split unavailable")
+        return {
+            layer: (screen, layer)
+            for layer in ("word_boxes", "fixations")
+            if only is None or layer in only
+        }
+
+    @contextmanager
+    def renderer(self, enabled):
+        self.renderers.append(enabled)
+        yield self.render
+
+    def render(self, fig, fmt, *_):
+        screen, layer = (
+            fig if isinstance(fig, tuple) else (fig.layout.meta["screen"], "figure")
+        )
+        key = screen, layer, fmt
+        self.calls.append(key)
+        if self.attempt == 0 and key in {
+            ("A", "word_boxes", "png"),
+            ("A", "figure", "pdf"),
+        }:
+            raise ValueError("First attempt")
+        if self.attempt == 1 and key == ("B", "fixations", "pdf"):
+            raise ValueError("PDF still unavailable")
+        return f"{self.attempt}/{screen}/{layer}/{fmt}".encode()
+
+
+def _layer_bundle_contents(payload):
+    """Check a bundle's names and inventory agree; return the inventory and the
+    files other than ``index.csv``."""
+    with zipfile.ZipFile(io.BytesIO(payload)) as archive:
+        names = archive.namelist()
+        assert len(names) == len(set(names))
+        inventory = pd.read_csv(archive.open("index.csv"), keep_default_na=False)
+        paths = inventory.path[inventory.path.ne("")]
+        assert paths.is_unique
+        assert set(inventory.path[inventory.status.eq("written")]) == set(names) - {
+            "index.csv"
+        }
+        return inventory, {p: archive.read(p) for p in names if p != "index.csv"}
+
+
+def _first_retry_renders(first_set_failure):
+    """Return the (screen, layer, format) renders the first retry attempts."""
+    expected = {
+        ("A", "figure", "pdf"),
+        *(
+            ("B", layer, fmt)
+            for layer in ("word_boxes", "fixations")
+            for fmt in ("png", "pdf")
+        ),
+    }
+    if first_set_failure == "figure":
+        expected.update({("B", "figure", "png"), ("B", "figure", "pdf")})
+    return expected
+
+
+def _assert_first_retry_failures(middle, path):
+    """Assert the first retry's inventory lists the two still-failing layers,
+    each at its original path under the naming pattern."""
+    failures = middle[middle.status.eq("failed")]
+    assert set(zip(failures.screen_id, failures.artifact, failures.format)) == {
+        ("A", "layer:word_boxes", "png"),
+        ("B", "layer:fixations", "pdf"),
+    }
+    assert failures.loc[failures.screen_id.eq("A"), "path"].item() == path
+    assert set(
+        middle.path[middle.artifact.str.startswith("layer:")].str.startswith(
+            "panels/supplement"
+        )
+    ) == {True}
+
+
 @pytest.mark.parametrize("first_set_failure", ["figure", "split"])
 def test_retry_layers_keeps_successful_files_and_retries_remaining_failures(
     minimal_combos,
@@ -2332,8 +2440,6 @@ def test_retry_layers_keeps_successful_files_and_retries_remaining_failures(
     monkeypatch,
     first_set_failure,
 ):
-    from contextlib import contextmanager
-
     from scanpath_studio import export
     from scanpath_studio import progress as jobs
     from scanpath_studio.export_status import ExportStage
@@ -2341,18 +2447,10 @@ def test_retry_layers_keeps_successful_files_and_retries_remaining_failures(
     # A single reading on two screens exercises the unit key. The naming
     # pattern omits both artifact and extension, so every filename collides.
     combos = minimal_combos.iloc[:1]
-
-    def two_screens(frame):
-        return frame.assign(
-            screen_id=frame.trial_id.map({"t1": "A", "t2": "B"}),
-            screen_index=frame.trial_id.map({"t1": 1, "t2": 2}),
-            trial_id="t1",
-        )
-
     request = ExportRequest(
         combos,
-        two_screens(minimal_words),
-        two_screens(minimal_fixations),
+        _on_two_screens(minimal_words),
+        _on_two_screens(minimal_fixations),
         canvas_width=800,
         canvas_height=400,
         base_font_size=14,
@@ -2369,68 +2467,14 @@ def test_retry_layers_keeps_successful_files_and_retries_remaining_failures(
         separable_layers=True,
         path_pattern="panels/supplement",
     )
-    attempt = 0
-    calls = []
-    renderers = []
-    make = export.make_scanpath_figure
-
-    def make_for_screen(words, *rest, **kwargs):
-        screen = words["screen_id"].iloc[0]
-        if attempt == 0 and screen == "B" and first_set_failure == "figure":
-            raise ValueError("Figure setup unavailable")
-        return make(words, *rest, **kwargs).update_layout(meta={"screen": screen})
-
-    def split(fig, *, only=None):
-        screen = fig.layout.meta["screen"]
-        if attempt == 2:
-            assert only == ({"word_boxes"} if screen == "A" else {"fixations"})
-        if (attempt == 0 and screen == "B") or (attempt == 1 and screen == "A"):
-            raise ValueError("Split unavailable")
-        return {
-            layer: (screen, layer)
-            for layer in ("word_boxes", "fixations")
-            if only is None or layer in only
-        }
-
-    @contextmanager
-    def renderer(enabled):
-        renderers.append(enabled)
-
-        def render(fig, fmt, *_):
-            screen, layer = (
-                fig if isinstance(fig, tuple) else (fig.layout.meta["screen"], "figure")
-            )
-            key = screen, layer, fmt
-            calls.append(key)
-            if attempt == 0 and key in {
-                ("A", "word_boxes", "png"),
-                ("A", "figure", "pdf"),
-            }:
-                raise ValueError("First attempt")
-            if attempt == 1 and key == ("B", "fixations", "pdf"):
-                raise ValueError("PDF still unavailable")
-            return f"{attempt}/{screen}/{layer}/{fmt}".encode()
-
-        yield render
-
-    monkeypatch.setattr(export, "make_scanpath_figure", make_for_screen)
-    monkeypatch.setattr(export, "split_scanpath_layers", split)
-    monkeypatch.setattr(export, "_figure_renderer", renderer)
-
-    def contents(payload):
-        with zipfile.ZipFile(io.BytesIO(payload)) as archive:
-            names = archive.namelist()
-            assert len(names) == len(set(names))
-            inventory = pd.read_csv(archive.open("index.csv"), keep_default_na=False)
-            paths = inventory.path[inventory.path.ne("")]
-            assert paths.is_unique
-            assert set(inventory.path[inventory.status.eq("written")]) == set(names) - {
-                "index.csv"
-            }
-            return inventory, {p: archive.read(p) for p in names if p != "index.csv"}
+    flaky = _FlakyLayerBuild(first_set_failure, export.make_scanpath_figure)
+    calls = flaky.calls
+    monkeypatch.setattr(export, "make_scanpath_figure", flaky.make_for_screen)
+    monkeypatch.setattr(export, "split_scanpath_layers", flaky.split)
+    monkeypatch.setattr(export, "_figure_renderer", flaky.renderer)
 
     original, progress = bulk_export(request, options)
-    before, retained = contents(original)
+    before, retained = _layer_bundle_contents(original)
     assert ("A", "fixations", "pdf") in calls  # Continued past the first failed layer.
     assert progress.retryable_figures == (5 if first_set_failure == "figure" else 3)
     assert set(before.loc[before.artifact == "layers", "screen_id"]) == {"B"}
@@ -2438,40 +2482,20 @@ def test_retry_layers_keeps_successful_files_and_retries_remaining_failures(
         (before.artifact == "layer:word_boxes") & (before.format == "png"), "path"
     ].item()
     assert path.startswith("panels/supplement")
-    attempt = 1
+    flaky.attempt = 1
     calls.clear()
     updated, progress = bulk_export(
         request, options, resume=PreviousBundle(original, progress)
     )
-    middle, written = contents(updated)
+    middle, written = _layer_bundle_contents(updated)
     assert len(calls) == len(set(calls))
-    expected = {
-        ("A", "figure", "pdf"),
-        *(
-            ("B", layer, fmt)
-            for layer in ("word_boxes", "fixations")
-            for fmt in ("png", "pdf")
-        ),
-    }
-    if first_set_failure == "figure":
-        expected.update({("B", "figure", "png"), ("B", "figure", "pdf")})
-    assert set(calls) == expected
+    assert set(calls) == _first_retry_renders(first_set_failure)
     assert retained.items() <= written.items()
     assert (progress.figures_failed, progress.retryable_figures) == (2, 2)
-    failures = middle[middle.status.eq("failed")]
-    assert set(zip(failures.screen_id, failures.artifact, failures.format)) == {
-        ("A", "layer:word_boxes", "png"),
-        ("B", "layer:fixations", "pdf"),
-    }
-    assert failures.loc[failures.screen_id.eq("A"), "path"].item() == path
-    assert set(
-        middle.path[middle.artifact.str.startswith("layer:")].str.startswith(
-            "panels/supplement"
-        )
-    ) == {True}
+    _assert_first_retry_failures(middle, path)
 
     previous = PreviousBundle(updated, progress)
-    attempt = 2
+    flaky.attempt = 2
     stages = []
 
     def cancel_on_merge(status):
@@ -2497,9 +2521,9 @@ def test_retry_layers_keeps_successful_files_and_retries_remaining_failures(
         resume=previous,
         status_callback=lambda s: stages.append(s.stage),
     )
-    done, files = contents(final)
+    done, files = _layer_bundle_contents(final)
     assert stages.count(ExportStage.READY) == 1 and stages[-1] == ExportStage.READY
-    assert len(renderers) == 4  # One warm renderer per build/retry.
+    assert len(flaky.renderers) == 4  # One warm renderer per build/retry.
     assert calls == [("A", "word_boxes", "png"), ("B", "fixations", "pdf")]
     assert written.items() <= files.items()
     assert files[path] == b"2/A/word_boxes/png"

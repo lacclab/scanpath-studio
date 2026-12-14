@@ -134,6 +134,28 @@ def test_shared_stimulus_values_do_not_enter_reading_summaries():
     assert out[["value", "n_participants", "n_word_rows"]].tolist() == [200, 1, 1]
 
 
+def _assert_overview_recipe_replays(captured, tmp_path, group):
+    """Assert the saved Overview recipe replays to the app's CSV via the API and CLI."""
+    saved = tmp_path / "overview.recipe.json"
+    saved.write_text(captured["recipe"]())
+    recipe = json.loads(saved.read_bytes())
+    assert recipe["analysis"]["group_by"] == group.lower()
+    assert recipe["selection"]["participants"] == ["l7_183"]
+    expected = captured["csv"]()
+    assert (
+        api.run_analysis_recipe(saved, *api.load_sample_data())
+        .to_csv(index=False)
+        .encode()
+        == expected
+    )
+    out = tmp_path / "overview.csv"
+    cli.main(["recipe", str(saved), "--sample", "-o", str(out)])
+    assert out.read_bytes() == expected
+    recipe["analysis"]["aggregation"] = "median"
+    with pytest.raises(ValueError, match="supports the mean"):
+        api.run_analysis_recipe(recipe, *api.load_sample_data())
+
+
 @pytest.mark.parametrize("group", ["Text", "Participant"])
 def test_filtered_overview_replays_and_opens_selected_profile(
     group, tmp_path, monkeypatch
@@ -165,24 +187,7 @@ def test_filtered_overview_replays_and_opens_selected_profile(
     assert not at.exception
     assert at.session_state["corpus_subtab"] == "Overview"
     assert at.selectbox(key=editor_key(at, "corpus_measure")).value == "ffd"
-    saved = tmp_path / "overview.recipe.json"
-    saved.write_text(captured["recipe"]())
-    recipe = json.loads(saved.read_bytes())
-    assert recipe["analysis"]["group_by"] == group.lower()
-    assert recipe["selection"]["participants"] == ["l7_183"]
-    expected = captured["csv"]()
-    assert (
-        api.run_analysis_recipe(saved, *api.load_sample_data())
-        .to_csv(index=False)
-        .encode()
-        == expected
-    )
-    out = tmp_path / "overview.csv"
-    cli.main(["recipe", str(saved), "--sample", "-o", str(out)])
-    assert out.read_bytes() == expected
-    recipe["analysis"]["aggregation"] = "median"
-    with pytest.raises(ValueError, match="supports the mean"):
-        api.run_analysis_recipe(recipe, *api.load_sample_data())
+    _assert_overview_recipe_replays(captured, tmp_path, group)
     selector = at.selectbox(key=editor_key(at, f"corpus_inspect_{group.lower()}"))
     selected = selector.options[-1]
     selector.select(selected).run()

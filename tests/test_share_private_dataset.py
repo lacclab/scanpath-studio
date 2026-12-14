@@ -224,18 +224,45 @@ def test_compare_settings_resolve_named_upload_across_sessions(monkeypatch):
     assert source is None and "not available" in reason
 
 
+def _open_comparison_link(monkeypatch, root, params, uploads, aliases, identifiers):
+    """Open the comparison link `params` in an app whose recovery cache under
+    `root` holds `uploads`, after another comparison was last active."""
+    from scanpath_studio.constants import DATASET_ALIASES_KEY
+    from scanpath_studio.dataset_identity import DATASET_IDS_KEY
+    from scanpath_studio.persistence import STATE_DIR_ENV_VAR, save_state
+
+    # Another comparison was active the last time this app closed.
+    assert save_state(
+        {
+            "_datasets": uploads,
+            DATASET_ALIASES_KEY: aliases,
+            DATASET_IDS_KEY: identifiers,
+            "data_source_choice": "Synthetic test trial",
+            "single_compare_toggle": True,
+            "cmp_dataset": "Bundled demo",
+            "_compare_selected_identity": ("synthetic", "reading A"),
+            "single_compare_screen_id": "old screen",
+        },
+        root,
+    )
+    monkeypatch.setenv(STATE_DIR_ENV_VAR, str(root))
+    at = AppTest.from_file(APP_SCRIPT)
+    at.query_params.update(params)
+    at.run(timeout=90)
+    assert not at.exception, at.exception
+    assert not at.error, at.error
+    assert at.session_state["data_source_choice"] == "recipient-a"
+    assert at.session_state["_share_selection"]["trial_id"] == "reading A"
+    return at
+
+
 def test_comparison_link_reopens_both_uploads_from_the_recovery_cache(
     monkeypatch, tmp_path
 ):
     import pandas as pd
 
     from scanpath_studio.constants import DATASET_ALIASES_KEY, SUBTAB_SHARE
-    from scanpath_studio.dataset_identity import DATASET_IDS_KEY
-    from scanpath_studio.persistence import (
-        PERSIST_ENV_VAR,
-        STATE_DIR_ENV_VAR,
-        save_state,
-    )
+    from scanpath_studio.persistence import PERSIST_ENV_VAR, STATE_DIR_ENV_VAR
     from scanpath_studio.synthetic import make_synthetic_fixations, make_synthetic_words
 
     def dataset(trial):
@@ -269,30 +296,9 @@ def test_comparison_link_reopens_both_uploads_from_the_recovery_cache(
     assert any("Corpus B" in note and "import" in note for note in notes)
 
     def open_link(case, uploads, aliases, identifiers):
-        root = tmp_path / case
-        # Another comparison was active the last time this app closed.
-        assert save_state(
-            {
-                "_datasets": uploads,
-                DATASET_ALIASES_KEY: aliases,
-                DATASET_IDS_KEY: identifiers,
-                "data_source_choice": "Synthetic test trial",
-                "single_compare_toggle": True,
-                "cmp_dataset": "Bundled demo",
-                "_compare_selected_identity": ("synthetic", "reading A"),
-                "single_compare_screen_id": "old screen",
-            },
-            root,
+        return _open_comparison_link(
+            monkeypatch, tmp_path / case, params, uploads, aliases, identifiers
         )
-        monkeypatch.setenv(STATE_DIR_ENV_VAR, str(root))
-        at = AppTest.from_file(APP_SCRIPT)
-        at.query_params.update(params)
-        at.run(timeout=90)
-        assert not at.exception, at.exception
-        assert not at.error, at.error
-        assert at.session_state["data_source_choice"] == "recipient-a"
-        assert at.session_state["_share_selection"]["trial_id"] == "reading A"
-        return at
 
     aliases = {"recipient-a": "Corpus A", "other": "Corpus B"}
     uploads = {"recipient-a": a, "other": b}

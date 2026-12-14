@@ -670,8 +670,9 @@ def test_axis_preset_and_compare_survive_mode_switch_until_a_tile_is_selected():
     )
 
 
-@pytest.mark.parametrize("all_trials", [False, True], ids=["per-trial", "all-trials"])
-def test_saved_reading_design_after_trial_mode_changes_and_reset(all_trials):
+def _save_reading_clock_design(all_trials):
+    """An app on the Paragraph screen with the "Reading clock" design saved,
+    and the fixation-index window that design picked."""
     at = AppTest.from_file(APP_SCRIPT, default_timeout=60)
     at.session_state["plot_menu_fix"] = True
     # The Paragraph screen has room for an eight-fixation window. Its
@@ -692,17 +693,25 @@ def test_saved_reading_design_after_trial_mode_changes_and_reset(all_trials):
     at.button(key="design_save").click().run()
     at.text_input(key="design_new_name").set_value("Reading clock")
     at.button(key="design_save_go").click().run()
+    return at, picked
+
+
+def _check_reading_clock(at):
+    """Assert the app shows the "Reading clock" design's axes and order."""
+    assert not at.exception
+    assert at.selectbox(key=editor_key(at, "global_x_field")).value == "order_in_trial"
+    assert (
+        at.selectbox(key=editor_key(at, "global_y_field")).value == chart_axes.ELAPSED
+    )
+    assert at.checkbox(key=editor_key(at, "global_show_order")).value
+
+
+@pytest.mark.parametrize("all_trials", [False, True], ids=["per-trial", "all-trials"])
+def test_saved_reading_design_after_trial_mode_changes_and_reset(all_trials):
+    at, picked = _save_reading_clock_design(all_trials)
 
     def check_clock():
-        assert not at.exception
-        assert (
-            at.selectbox(key=editor_key(at, "global_x_field")).value == "order_in_trial"
-        )
-        assert (
-            at.selectbox(key=editor_key(at, "global_y_field")).value
-            == chart_axes.ELAPSED
-        )
-        assert at.checkbox(key=editor_key(at, "global_show_order")).value
+        _check_reading_clock(at)
 
     check_clock()
     trial = at.selectbox(key=editor_key(at, "single_trial_id")).value

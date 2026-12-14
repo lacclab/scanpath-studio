@@ -1054,8 +1054,8 @@ def test_a_row_legend_is_reserved_as_the_grid_plotly_wraps_it_into(
     """Within ``max_width`` the row keeps its own width and one row's height;
     wider, it becomes a grid of equal cells, as many to a row as fit (at least
     one), with a row's height for each row of the grid."""
-    row_w, row_h = plots._legend_extent(names, font_px, True)
-    w, h = plots._legend_extent(names, font_px, True, max_width)
+    row_w, row_h = plots._legend_extent(names, font_px, horizontal=True)
+    w, h = plots._legend_extent(names, font_px, horizontal=True, max_width=max_width)
     if row_w <= max_width:
         assert (w, h) == (row_w, row_h)
         return
@@ -1103,5 +1103,5 @@ def test_a_side_legend_keeps_room_for_its_row_as_the_figure_grows():
         "colors": {"position": "right-outside", "size": 60},
     }
     apply_legend_layout(fig, layout)
-    row_w, _h = plots._legend_extent(["forward", "regression"], 12.0, True)
+    row_w, _h = plots._legend_extent(["forward", "regression"], 12.0, horizontal=True)
     assert fig.layout.margin.l >= row_w

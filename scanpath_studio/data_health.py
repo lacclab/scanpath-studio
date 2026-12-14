@@ -380,9 +380,8 @@ def affected_rows(frame: pd.DataFrame, finding: HealthFinding) -> pd.DataFrame:
     if check is None or not set(check.columns) <= set(frame):
         return frame.iloc[:0]
     masks = check.masks(frame).values()
-    selected: np.ndarray = np.logical_or.reduce(  # ty: ignore[no-matching-overload]  # numpy's first overload takes any ArrayLike
-        [m.fillna(False).to_numpy(dtype=bool) for m in masks]
-    )
+    any_mask = cast("Callable[[list[np.ndarray]], np.ndarray]", np.logical_or.reduce)
+    selected = any_mask([m.fillna(False).to_numpy(dtype=bool) for m in masks])
     columns = dict.fromkeys(
         (*_EXAMPLE_KEYS, "source_file", "fixation_id", "word_id", *check.columns)
     )

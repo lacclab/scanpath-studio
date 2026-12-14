@@ -13,7 +13,7 @@ from .figure_style import DRAWABLE_PX_LIMIT
 
 # This axis is computed on a complete reading, before selecting a screen or window.
 ELAPSED = "@elapsed_seconds"
-ELAPSED_LABEL = "Seconds since first fixation onset"
+ELAPSED_LABEL = "Seconds since the trial's first fixation onset"
 GAZE_OVER_TIME = (ELAPSED, "x")
 POSITION_FIELDS = ("x", "y")
 CLOCK_FIELDS = ("timestamp_ms", ELAPSED)

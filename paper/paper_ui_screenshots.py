@@ -484,20 +484,8 @@ def capture_gaze_over_time(page: Page) -> None:
     settle(page, quiet=2.5)
 
 
-def capture(page: Page) -> None:
-    # The app restores the last session's dataset, view and plot settings, so
-    # neither the trial nor the layers can be left to chance: name the trial in
-    # the URL, then reset the view to the app's own defaults.
-    deep_link(page, DEMO_TRIAL)
-    reset_viz(page)
-
-    print("scanpath", flush=True)
-    shot_plot(page, "fig_ui_plot_scanpath", "single")
-    shot(page, "fig_interface", full_page=True)
-
-    capture_numbered_interface(page)
-    capture_gaze_over_time(page)
-
+def capture_heatmap_and_comparison(page: Page) -> None:
+    """The Heatmap preset's and the side-by-side comparison's pictures."""
     print("heatmap", flush=True)
     page.locator(".st-key-viz_view_heatmap button").first.click()
     settle(page, quiet=2.5)
@@ -512,6 +500,9 @@ def capture(page: Page) -> None:
     shot(page, "fig_ui_scanpath_compare", full_page=True)
     toggle(page, "split_mode_compare")
 
+
+def capture_subtabs(page: Page) -> None:
+    """Each subtab under the plot, ending back on Annotations."""
     print("subtabs", flush=True)
     tabs = page.locator('[data-testid="stTabs"]').first
     for label, name in SUBTABS.items():
@@ -529,6 +520,10 @@ def capture(page: Page) -> None:
     page.locator('[data-testid="stTab"]:has-text("Annotations")').first.click()
     settle(page, quiet=1.5)
 
+
+def capture_corpus_and_data(page: Page) -> None:
+    """The Corpus Analysis page and the Data page's library, current dataset
+    and *Saved work* tabs."""
     print("corpus analysis", flush=True)
     nav(page, "Corpus Analysis")
     page.wait_for_timeout(2000)
@@ -557,6 +552,9 @@ def capture(page: Page) -> None:
     page.locator('[data-testid="stTab"]:has-text("Current dataset")').first.click()
     settle(page, quiet=2.0)
 
+
+def capture_add_dataset(page: Page) -> None:
+    """The Import files wizard, then cancelled so the app is left as found."""
     print("add dataset", flush=True)
     visible(page.locator('button:has-text("Add dataset")'))[0].click()
     settle(page, quiet=1.5)
@@ -577,8 +575,9 @@ def capture(page: Page) -> None:
         leave[0].click()
         settle(page, quiet=2.0)
 
-    # The figure that needs a view of its own comes last, because it leaves
-    # the app somewhere the ones above would rather not start from.
+
+def capture_sentence_schematic(page: Page) -> None:
+    """The linear-reading schematic, zoomed to one sentence's fixations."""
     print("sentence schematic", flush=True)
     deep_link(
         page,
@@ -603,6 +602,29 @@ def capture(page: Page) -> None:
     )
     set_fix_window(page, *SENTENCE_FIXATIONS)
     shot_zoomed_plot(page, "fig_ui_plot_sentence_schematic", "single", *SENTENCE_WORDS)
+
+
+def capture(page: Page) -> None:
+    # The app restores the last session's dataset, view and plot settings, so
+    # neither the trial nor the layers can be left to chance: name the trial in
+    # the URL, then reset the view to the app's own defaults.
+    deep_link(page, DEMO_TRIAL)
+    reset_viz(page)
+
+    print("scanpath", flush=True)
+    shot_plot(page, "fig_ui_plot_scanpath", "single")
+    shot(page, "fig_interface", full_page=True)
+
+    capture_numbered_interface(page)
+    capture_gaze_over_time(page)
+    capture_heatmap_and_comparison(page)
+    capture_subtabs(page)
+    capture_corpus_and_data(page)
+    capture_add_dataset(page)
+
+    # The figure that needs a view of its own comes last, because it leaves
+    # the app somewhere the ones above would rather not start from.
+    capture_sentence_schematic(page)
 
 
 def main() -> int:

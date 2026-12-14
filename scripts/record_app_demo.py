@@ -431,8 +431,8 @@ class Session:
         self.page.evaluate(SCROLL_JS, [y, ms])
 
 
-def story(s: Session) -> None:
-    """The recorded session: the Scanpath page, scene by scene."""
+def _replay_and_heatmap(s: Session) -> None:
+    """The opening card, then the animated replay and the heatmap scenes."""
     page = s.page
     s.wait(1700)
     s.card(None)
@@ -451,6 +451,9 @@ def story(s: Session) -> None:
     s.idle()
     s.wait(1800)
 
+
+def _layers(s: Session) -> None:
+    """The scene that builds the figure up, one layer at a time."""
     s.caption("Build your figure layer by layer")
     # A popover setting comes first: the first layer switch flipped right
     # after a preset is put back, while one after any other change holds.
@@ -473,6 +476,9 @@ def story(s: Session) -> None:
     s.idle()
     s.wait(1200)
 
+
+def _filter_redact_compare(s: Session) -> None:
+    """The saccade filter, text redaction and side-by-side comparison scenes."""
     s.caption("Filter saccades by type")
     body = s.popover("plot_menu_filter")
     s.glide(body.locator('button[aria-label="Remove Forward"]'))
@@ -497,6 +503,10 @@ def story(s: Session) -> None:
     s.wait(2600)
     s.toggle("single_compare_toggle", on=False)
 
+
+def _export_and_share(s: Session) -> None:
+    """The export and share scenes, then the closing card."""
+    page = s.page
     s.caption("Publication-ready export")
     s.idle(quiet=1.0)
     s.tab("Export")
@@ -528,6 +538,14 @@ def story(s: Session) -> None:
     s.pointer.move(-40, -40)
     s.card(OUTRO)
     s.wait(3600)
+
+
+def story(s: Session) -> None:
+    """The recorded session: the Scanpath page, scene by scene."""
+    _replay_and_heatmap(s)
+    _layers(s)
+    _filter_redact_compare(s)
+    _export_and_share(s)
 
 
 def _frames_input(listing: Path) -> list[str]:

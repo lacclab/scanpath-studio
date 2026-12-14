@@ -462,8 +462,9 @@ def enrich_fixations(fixations: pd.DataFrame) -> pd.DataFrame:
 
     next_word = g["word_id"].shift(-1)
     # np.sign of a Series is a Series (a ufunc keeps the index).
-    step = cast("pd.Series", np.sign(next_word - out["word_id"]))
-    out["progression"] = step.fillna(0).astype(int)
+    out["progression"] = (
+        cast("pd.Series", np.sign(next_word - out["word_id"])).fillna(0).astype(int)
+    )
 
     running_max = g["word_id"].cummax()
     out["is_regression"] = (out["word_id"] < running_max).fillna(False).astype(bool)

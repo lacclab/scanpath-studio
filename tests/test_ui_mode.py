@@ -1021,13 +1021,13 @@ def _subtab_labels(at: AppTest) -> list[str]:
 
 
 def test_subtab_labels_for_simple():
-    assert tabs.subtab_labels_for(True, line_assignment=False) == [
+    assert tabs.subtab_labels_for(simple=True, line_assignment=False) == [
         tabs.SUBTAB_EXPORT,
         tabs.SUBTAB_SHARE,
         tabs.SUBTAB_MORE,
     ]
     # Line assignment is Full-only, so the gate changes nothing here.
-    assert tabs.subtab_labels_for(True, line_assignment=True) == [
+    assert tabs.subtab_labels_for(simple=True, line_assignment=True) == [
         tabs.SUBTAB_EXPORT,
         tabs.SUBTAB_SHARE,
         tabs.SUBTAB_MORE,
@@ -1037,8 +1037,8 @@ def test_subtab_labels_for_simple():
 def test_subtab_labels_for_advanced():
     base = [tabs.SUBTAB_ANNOTATIONS, tabs.SUBTAB_STIMULUS, tabs.SUBTAB_COMPARISONS]
     ends = [tabs.SUBTAB_EXPORT, tabs.SUBTAB_SHARE]
-    assert tabs.subtab_labels_for(False, line_assignment=False) == base + ends
-    assert tabs.subtab_labels_for(False, line_assignment=True) == (
+    assert tabs.subtab_labels_for(simple=False, line_assignment=False) == base + ends
+    assert tabs.subtab_labels_for(simple=False, line_assignment=True) == (
         base + [tabs.SUBTAB_LINE_ASSIGNMENT] + ends
     )
 
@@ -1367,26 +1367,9 @@ def _move_off_current_value(widget, kind: str) -> bool:
     if kind in ("multiselect", "pills", "segmented_control") and isinstance(
         widget.value, (list, tuple)
     ):
-        # Choosing every option reveals whatever depends on one (PNG's options).
-        chosen = list(widget.value)
-        if any(o not in chosen for o in widget.options):
-            widget.set_value(list(widget.options))
-        elif chosen:
-            widget.set_value(chosen[:-1])
-        else:
-            return False
-        return True
+        return _move_off_chosen_options(widget)
     if kind in ("selectbox", "radio", "segmented_control", "pills"):
-        # By position: `options` are the shown labels, `value` the raw value,
-        # and a format function makes them differ.
-        current = getattr(widget, "index", None)
-        others = [o for i, o in enumerate(widget.options) if i != current]
-        if current is None:
-            others = [o for o in widget.options if o != widget.value]
-        if not others:
-            return False
-        widget.set_value(others[-1])
-        return True
+        return _move_off_chosen_option(widget)
     if kind == "number_input":
         step = widget.step or 1
         value = widget.value if widget.value is not None else (widget.min or 0)
@@ -1397,6 +1380,33 @@ def _move_off_current_value(widget, kind: str) -> bool:
         widget.set_value((widget.value or "") + "x")
         return True
     return False
+
+
+def _move_off_chosen_options(widget) -> bool:
+    """Change a multi-choice widget's selection; False when it has none to change."""
+    # Choosing every option reveals whatever depends on one (PNG's options).
+    chosen = list(widget.value)
+    if any(o not in chosen for o in widget.options):
+        widget.set_value(list(widget.options))
+    elif chosen:
+        widget.set_value(chosen[:-1])
+    else:
+        return False
+    return True
+
+
+def _move_off_chosen_option(widget) -> bool:
+    """Pick another option of a single-choice widget; False when there is none."""
+    # By position: `options` are the shown labels, `value` the raw value,
+    # and a format function makes them differ.
+    current = getattr(widget, "index", None)
+    others = [o for i, o in enumerate(widget.options) if i != current]
+    if current is None:
+        others = [o for o in widget.options if o != widget.value]
+    if not others:
+        return False
+    widget.set_value(others[-1])
+    return True
 
 
 def test_a_trip_through_essentials_keeps_every_export_choice():

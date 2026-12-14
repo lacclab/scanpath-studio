@@ -373,6 +373,25 @@ def refusal(
     """
     if install is None:
         return "Only the desktop app can update itself."
+    reason = _version_refusal(check)
+    if reason is not None:
+        return reason
+    asset = _release_asset(check, install, machine=machine)
+    if isinstance(asset, str):
+        return asset
+    reason = _install_refusal(install) or _state_refusal(install, asset, state=state)
+    if reason is not None:
+        return reason
+    if install.system == "darwin" and team_id(install.root, run=run) is None:
+        return (
+            "This copy of Scanpath Studio isn't signed by its developers, so "
+            "the update can't be verified."
+        )
+    return None
+
+
+def _version_refusal(check: UpdateCheck) -> str | None:
+    """Why ``check.latest`` isn't a release to update to — ``None`` if it is."""
     if check.status != "update_available" or check.latest is None:
         return "There is no newer release to update to."
     try:
@@ -381,6 +400,14 @@ def refusal(
         return f"{check.latest.tag} isn't a version this app can install."
     if prerelease:
         return f"v{check.latest.version} is a pre-release, so it isn't installed automatically."
+    return None
+
+
+def _release_asset(
+    check: UpdateCheck, install: Install, *, machine: str | None
+) -> Asset | str:
+    """The release's download for this computer, or why it has none that can
+    be installed: no build for it, or none with a sha256 checksum."""
     asset = asset_for(check, install, machine=machine)
     if asset is None:
         if update_archive(install.system, machine) is None:
@@ -394,6 +421,11 @@ def refusal(
             "This release's download has no checksum to verify it against, so "
             "it can't be installed automatically."
         )
+    return asset
+
+
+def _install_refusal(install: Install) -> str | None:
+    """Why the app's own folder can't be updated in place — ``None`` if it can."""
     if "/AppTranslocation/" in install.root.as_posix():
         return (
             "macOS is running Scanpath Studio from a temporary copy. Move it to "
@@ -404,6 +436,14 @@ def refusal(
             f"This user account can't change {install.root}. Ask whoever "
             "installed Scanpath Studio to update it."
         )
+    return None
+
+
+def _state_refusal(install: Install, asset: Asset, *, state: Path | None) -> str | None:
+    """Why the update can't be prepared in the state folder ``state``
+    (default: `state_dir`) — ``None`` if it can: the folder isn't ours, isn't
+    writable on the app's disk, holds an update already under way, or its disk
+    lacks room for ``asset``."""
     state = state_dir(install) if state is None else state
     if _not_ours(state):
         return _not_ours_reason(state)
@@ -421,11 +461,6 @@ def refusal(
         return (
             f"Updating needs about {DISK_FACTOR * asset.size / 1e6:,.0f} MB free; "
             f"this disk has {free / 1e6:,.0f} MB."
-        )
-    if install.system == "darwin" and team_id(install.root, run=run) is None:
-        return (
-            "This copy of Scanpath Studio isn't signed by its developers, so "
-            "the update can't be verified."
         )
     return None
 
@@ -469,6 +504,43 @@ def _allowed(url: str, *, allow_file: bool) -> bool:
     return url.startswith(REPO_DOWNLOADS) or (allow_file and url.startswith("file:"))
 
 
+def _unsaved(error: OSError) -> UpdateFailed:
+    """The failure for a download that couldn't be written to disk."""
+    return UpdateFailed(f"The download couldn't be saved: {_short_reason(error)}")
+
+
+def _save_chunks(
+    response: BinaryIO, out: BinaryIO, digest: hashlib._Hash, *, size: int
+) -> None:
+    """Copy ``response`` into ``out`` chunk by chunk, adding each to
+    ``digest`` and reporting the bytes so far to the active progress task.
+
+    Raises `UpdateFailed` when the connection drops, the file can't be
+    written, or the download grows past ``size`` (when the release lists one).
+    """
+    done = 0
+    while True:
+        try:
+            chunk = response.read(CHUNK)
+        except (OSError, http.client.HTTPException) as error:
+            raise UpdateFailed(
+                "The download stopped before it finished. Are you offline?"
+            ) from error
+        if not chunk:
+            break
+        done += len(chunk)
+        if size and done > size:
+            raise UpdateFailed(
+                "The download is larger than the release says, so it was discarded."
+            )
+        try:
+            out.write(chunk)
+        except OSError as error:
+            raise _unsaved(error) from error
+        digest.update(chunk)
+        progress.report(done, size or None, unit="bytes")
+
+
 def download(
     asset: Asset,
     folder: Path,
@@ -503,20 +575,12 @@ def download(
     request = urllib.request.Request(
         asset.url, headers={"User-Agent": f"scanpath-studio/{build_info().version}"}
     )
-
-    def unsaved(error: OSError) -> UpdateFailed:
-        return UpdateFailed(f"The download couldn't be saved: {_short_reason(error)}")
-
-    def stopped() -> UpdateFailed:
-        return UpdateFailed("The download stopped before it finished. Are you offline?")
-
     digest = hashlib.sha256()
-    done = 0
     finished = False
     try:
         out = open(partial, "wb")
     except OSError as error:
-        raise unsaved(error) from error
+        raise _unsaved(error) from error
     try:
         with out:
             progress.report(0, asset.size or None, unit="bytes")
@@ -532,28 +596,10 @@ def download(
                     "The download couldn't start. Are you offline?"
                 ) from error
             with response:
-                while True:
-                    try:
-                        chunk = response.read(CHUNK)
-                    except (OSError, http.client.HTTPException) as error:
-                        raise stopped() from error
-                    if not chunk:
-                        break
-                    done += len(chunk)
-                    if asset.size and done > asset.size:
-                        raise UpdateFailed(
-                            "The download is larger than the release says, so "
-                            "it was discarded."
-                        )
-                    try:
-                        out.write(chunk)
-                    except OSError as error:
-                        raise unsaved(error) from error
-                    digest.update(chunk)
-                    progress.report(done, asset.size or None, unit="bytes")
+                _save_chunks(response, out, digest, size=asset.size)
         finished = True
     except OSError as error:  # closing the file: the disk filled up
-        raise unsaved(error) from error
+        raise _unsaved(error) from error
     finally:
         if not finished:
             partial.unlink(missing_ok=True)

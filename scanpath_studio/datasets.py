@@ -2378,7 +2378,7 @@ def _multipleye_questions_from_frame(qs: pd.DataFrame) -> dict[str, Any]:
                     ),
                 }
             )
-        out[f"{name}_{int(cast('SupportsInt', sid))}"] = json.dumps(
+        out[f"{name}_{int(cast('str | SupportsInt', sid))}"] = json.dumps(
             items, ensure_ascii=False
         )
     return out

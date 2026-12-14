@@ -2653,6 +2653,7 @@ def apply_uploaded_plot_config(
     uploaded = st.session_state.get("plot_config_upload")
     if uploaded is None:
         st.session_state.pop("_plot_config_last_import", None)
+        st.session_state.pop(PLOT_CONFIG_REJECTED_KEY, None)
         return
     signature = upload_identity(uploaded)
     if st.session_state.get("_plot_config_last_import") == signature:
@@ -2660,12 +2661,13 @@ def apply_uploaded_plot_config(
     # Stamp the signature up front so a malformed file isn't retried every rerun.
     st.session_state["_plot_config_last_import"] = signature
     st.session_state.pop("_plot_config_skipped", None)
+    st.session_state.pop(PLOT_CONFIG_REJECTED_KEY, None)
     try:
         config = documents.loads(uploaded.getvalue())
         if not isinstance(config, dict):
             raise ValueError("expected a JSON object")
     except (ValueError, UnicodeDecodeError, RecursionError):
-        st.toast("That file isn't a settings file.", icon=ICONS["warning"])
+        _reject_settings_file("That file isn't a settings file.")
         return
     from . import publication, publication_ui
 
@@ -2673,7 +2675,7 @@ def apply_uploaded_plot_config(
         try:
             publication_ui.restore(config)
         except ValueError as exc:
-            st.toast(str(exc), icon=ICONS["warning"])
+            _reject_settings_file(str(exc))
             return
         st.rerun()
 
@@ -2682,9 +2684,9 @@ def apply_uploaded_plot_config(
     except Exception as exc:  # backstop for an unexpectedly shaped config
         # A `DocumentError` says on its own what the file is not.
         failed = f"Couldn't apply that settings file: {exc}"
-        st.toast(
+        _reject_settings_file(
             str(exc) if isinstance(exc, DocumentError) else failed,
-            icon=ICONS["warning"],
+            unchanged=isinstance(exc, DocumentError),
         )
         return
     st.session_state["_plot_config_skipped"] = skipped
@@ -2702,6 +2704,24 @@ def apply_uploaded_plot_config(
 
 _PLOT_CONFIG_TOAST_KEY = "_plot_config_restored_toast"
 
+#: Why the uploaded settings file wasn't applied, shown under the Restore
+#: settings box (`tabs`) until the file is removed or another one is chosen:
+#: the toast that also says it fades and appears far from the box.
+PLOT_CONFIG_REJECTED_KEY = "_plot_config_rejected"
+
+
+def _reject_settings_file(message: str, *, unchanged: bool = True) -> None:
+    """Toast ``message`` and keep it, with whether anything was applied, for
+    the note under the box. A restore that fails partway may have written
+    some settings already."""
+    st.toast(message, icon=ICONS["warning"])
+    outcome = (
+        "Nothing was changed."
+        if unchanged
+        else "Some of its settings may already be applied."
+    )
+    st.session_state[PLOT_CONFIG_REJECTED_KEY] = f"{message} {outcome}"
+
 
 def _toast_restored(applied: int, *, any_skipped: bool) -> None:
     if applied:
@@ -2710,7 +2730,7 @@ def _toast_restored(applied: int, *, any_skipped: bool) -> None:
             icon=ICONS["success"],
         )
     elif not any_skipped:
-        st.toast("The settings file had no recognized settings.", icon=ICONS["warning"])
+        _reject_settings_file("The settings file had no recognized settings.")
 
 
 def settings_params(state: Mapping[Any, Any]) -> dict[str, str]:

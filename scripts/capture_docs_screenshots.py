@@ -301,18 +301,14 @@ def _shot_compare_bar(page: Page) -> None:
     _shot_controls(page, "compare-row", page, clip=clip)
 
 
-def capture_controls(page: Page, only: set[str] | None = None) -> None:
-    """The All controls page's pictures (``--controls [NAME ...]``)."""
-    CONTROLS_OUT.mkdir(parents=True, exist_ok=True)
-    ui.OUT = CONTROLS_OUT
+def _wanted(name: str, only: set[str] | None) -> bool:
+    """Whether the picture `name` is among those asked for (all when none are)."""
+    return not only or name in only
 
-    def wanted(name: str) -> bool:
-        return not only or name in only
 
-    ui.deep_link(page, ui.DEMO_TRIAL)
-    ui.reset_viz(page)
-
-    if wanted("plot-controls"):
+def _capture_rail_and_editor(page: Page, only: set[str] | None) -> None:
+    """The plot rail's and the plot editor's Axes and Figure tabs' pictures."""
+    if _wanted("plot-controls", only):
         print("plot controls")
         _shot_controls(
             page, "plot-controls", page.locator(".st-key-scanpath_rail").first
@@ -320,12 +316,15 @@ def capture_controls(page: Page, only: set[str] | None = None) -> None:
 
     editor = page.locator(".st-key-plot_editor_tabs")
     for name, tab in (("plot-axes", "Axes"), ("figure-canvas", "Figure")):
-        if wanted(name):
+        if _wanted(name, only):
             editor.get_by_role("tab", name=tab, exact=True).click()
             _shot_controls(page, name, editor)
     editor.get_by_role("tab", name="Layers", exact=True).click()
 
-    if wanted("animate"):
+
+def _capture_mode_menus(page: Page, only: set[str] | None) -> None:
+    """The animate and compare menus' and the design tiles' pictures."""
+    if _wanted("animate", only):
         print("animate menu")
         page.locator(".st-key-single_animate label").click()
         ui.settle(page)
@@ -333,58 +332,77 @@ def capture_controls(page: Page, only: set[str] | None = None) -> None:
         page.keyboard.press("Escape")
         page.get_by_role("button", name="Scanpath", exact=True).click()
         ui.settle(page)
-    if wanted("compare-menu"):
+    if _wanted("compare-menu", only):
         print("compare menu")
         _shot_mode_menu(
             page, "compare-menu", "single_compare_toggle", "split_mode_compare_popover"
         )
-    if wanted("designs"):
+    if _wanted("designs", only):
         print("view tiles, palette and my designs")
         _shot_designs(page)
 
-    for name, layer, menu in CONTROL_MENUS:
-        if not wanted(name):
-            continue
-        print(name)
-        if layer:
-            _switch_on(page, layer)
-        page.locator(f".st-key-{menu} button").first.click()
-        ui.settle(page, quiet=1.5)
-        body = page.locator('[data-testid="stPopoverBody"]').last
-        # The whole menu, not the part its scroll area shows.
-        body.evaluate(
-            "el => { el.style.maxHeight = 'none'; el.style.overflow = 'visible';"
-            " el.querySelectorAll('*').forEach(c => { if (c.scrollHeight > c.clientHeight)"
-            " { c.style.maxHeight = 'none'; c.style.overflow = 'visible'; } }); }"
-        )
-        page.wait_for_timeout(400)
-        _shot_controls(page, name, body)
-        page.keyboard.press("Escape")
-        ui.settle(page, quiet=1.0)
 
-    if wanted("reset"):
+def _shot_layer_menu(page: Page, name: str, layer: str | None, menu: str) -> None:
+    """Open a layer's menu, turning the layer on first, and take it whole."""
+    print(name)
+    if layer:
+        _switch_on(page, layer)
+    page.locator(f".st-key-{menu} button").first.click()
+    ui.settle(page, quiet=1.5)
+    body = page.locator('[data-testid="stPopoverBody"]').last
+    # The whole menu, not the part its scroll area shows.
+    body.evaluate(
+        "el => { el.style.maxHeight = 'none'; el.style.overflow = 'visible';"
+        " el.querySelectorAll('*').forEach(c => { if (c.scrollHeight > c.clientHeight)"
+        " { c.style.maxHeight = 'none'; c.style.overflow = 'visible'; } }); }"
+    )
+    page.wait_for_timeout(400)
+    _shot_controls(page, name, body)
+    page.keyboard.press("Escape")
+    ui.settle(page, quiet=1.0)
+
+
+def _capture_page_rows(page: Page, only: set[str] | None) -> None:
+    """The reset, chips, under-the-plot, compare and trial rows' pictures."""
+    if _wanted("reset", only):
         print("reset visualization")
         _shot_reset(page)
 
-    if wanted("chips"):
+    if _wanted("chips", only):
         print("chips menu")
         _shot_chips_menu(page)
 
-    if wanted("under-the-plot"):
+    if _wanted("under-the-plot", only):
         print("tabs under the plot")
         _shot_controls(
             page, "under-the-plot", page.locator(".st-key-tour_grp_subtabs").first
         )
 
-    if wanted("compare-row"):
+    if _wanted("compare-row", only):
         print("compare")
         ui.toggle(page, "single_compare_toggle")
         _shot_compare_bar(page)
         ui.toggle(page, "single_compare_toggle")
 
-    if wanted("trial-row"):
+    if _wanted("trial-row", only):
         print("trial row")
         _shot_trial_row(page)
+
+
+def capture_controls(page: Page, only: set[str] | None = None) -> None:
+    """The All controls page's pictures (``--controls [NAME ...]``)."""
+    CONTROLS_OUT.mkdir(parents=True, exist_ok=True)
+    ui.OUT = CONTROLS_OUT
+
+    ui.deep_link(page, ui.DEMO_TRIAL)
+    ui.reset_viz(page)
+
+    _capture_rail_and_editor(page, only)
+    _capture_mode_menus(page, only)
+    for name, layer, menu in CONTROL_MENUS:
+        if _wanted(name, only):
+            _shot_layer_menu(page, name, layer, menu)
+    _capture_page_rows(page, only)
     ui.OUT = OUT
 
 

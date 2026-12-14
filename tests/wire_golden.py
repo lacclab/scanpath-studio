@@ -89,6 +89,11 @@ def jsonable(value: Any) -> Any:
         return repr(value)
     if isinstance(value, (str, int, float, bool)) or value is None:
         return value
+    return _jsonable_container(value)
+
+
+def _jsonable_container(value: Any) -> Any:
+    """A mapping, set or sequence as plain JSON; `_SKIP` for anything else."""
     if isinstance(value, Mapping):
         out = {str(k): jsonable(v) for k, v in value.items()}
         return {k: v for k, v in out.items() if v is not _SKIP}

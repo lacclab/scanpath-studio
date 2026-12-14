@@ -293,7 +293,7 @@ def estimate_plot_size(
     from scanpath_studio.plots import REPLAY_TOOLBAR_PX, fit_display_size
 
     cw, ch = max(int(canvas_width), 1), max(int(canvas_height), 1)
-    width, height = fit_display_size(cw, ch, [0, cw], [ch, 0], True)
+    width, height = fit_display_size(cw, ch, [0, cw], [ch, 0], spatial_axes=True)
     height += 60
     if animation:
         height += REPLAY_TOOLBAR_PX

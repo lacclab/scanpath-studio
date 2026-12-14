@@ -137,7 +137,11 @@ class TestRetimingIsByteIdentical:
 
         def plan(text: str):
             return tabs._plan_replay(
-                *frames,
+                *frames[:4],
+                selected_participant=frames[4],
+                selected_trial=frames[5],
+                compare_participant=frames[6],
+                compare_trial=frames[7],
                 settings=plots.FigureSettings.from_mapping(
                     {"illustration_text": text}, **_CANVAS
                 ),
@@ -190,10 +194,22 @@ class TestTheAppReusesItsFrames:
     def _render(self, settings, viz, speed):
         frames = (_words(), _fixations(), None, None, "p1", "t1", None, None)
         plan = tabs._plan_replay(
-            *frames, settings=settings, viz_settings=viz, playback_speed=speed
+            *frames[:4],
+            selected_participant=frames[4],
+            selected_trial=frames[5],
+            compare_participant=frames[6],
+            compare_trial=frames[7],
+            settings=settings,
+            viz_settings=viz,
+            playback_speed=speed,
         )
         view, *_ = tabs._build_and_render_animation(
-            *frames[:2], *frames[3:], viz_settings=viz, plan=plan
+            *frames[:2],
+            *frames[4:6],
+            compare_participant=frames[6],
+            compare_trial=frames[7],
+            viz_settings=viz,
+            plan=plan,
         )
         return view.figure()
 

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import itertools
 import math
-from collections.abc import Hashable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Hashable, Iterable, Mapping, Sequence
 from typing import Any, NamedTuple, Protocol, cast
 
 import numpy as np
@@ -780,7 +780,8 @@ def _peak_sample_speed(
     last = int(times.searchsorted(next_onset, side="right")) - 1
     if last <= first or broken[last] > broken[first]:
         return np.nan
-    return float(np.fmax.reduce(speeds[first:last]))  # ty: ignore[no-matching-overload]  # numpy's first overload takes any ArrayLike
+    peak = cast("Callable[[np.ndarray], np.floating]", np.fmax.reduce)
+    return float(peak(speeds[first:last]))
 
 
 #: One eye's samples for :func:`_peak_sample_speed`: times, speeds, gap counts.
@@ -987,7 +988,9 @@ def measure_sensitivity(
             trial_fixations, trial_words, methods
         )
         for key, value in zip(trial_keys, identity):
-            trial_report[key] = cast("str", value)
+            trial_report[key] = cast(
+                "str | int | float | np.integer | np.floating", value
+            )
         combined_parts.append(trial_combined)
         report_parts.append(trial_report)
     combined = (

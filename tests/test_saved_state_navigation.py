@@ -248,7 +248,7 @@ def _itinerary(ui: str) -> list[_Stop]:
     prunes what it does not draw, the second is the one that would seed a
     default over the gap."""
     subtabs = tabs.subtab_labels_for(
-        ui == "essentials", line_assignment=drift_correction_enabled()
+        simple=ui == "essentials", line_assignment=drift_correction_enabled()
     )
     sections = [
         s

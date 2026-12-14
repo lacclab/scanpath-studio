@@ -284,7 +284,7 @@ class _DecodedLines(io.TextIOBase):
     def readable(self) -> bool:
         return True
 
-    def readlines(self, hint: int = -1) -> list[str]:
+    def readlines(self, hint: int = -1) -> list[str]:  # noqa: ARG002 — overrides `io.IOBase.readlines`
         return self._lines
 
     def __iter__(self) -> Iterator[str]:
@@ -345,6 +345,15 @@ def _scan_lines(
             f = line.split()
             if len(f) > 1 and f[1].lower() in ("area", "diameter"):
                 pupil = f[1].lower()
+    saccades = pd.DataFrame(
+        [row for row in esacc if row is not None], columns=SACCADE_EVENT_COLUMNS
+    )
+    return efix, _start_end_blocks(order), eyes, pupil, saccades
+
+
+def _start_end_blocks(order: list[tuple[str, int]]) -> list[tuple[int, int | None]]:
+    """The ``(start, end)`` times of the recording blocks the START / END
+    lines ``order`` mark, ``end`` ``None`` for a block no END line closes."""
     blocks: list[tuple[int, int | None]] = []
     open_start: int | None = None
     for kind, time in order:
@@ -357,10 +366,7 @@ def _scan_lines(
             open_start = None
     if open_start is not None:
         blocks.append((open_start, None))
-    saccades = pd.DataFrame(
-        [row for row in esacc if row is not None], columns=SACCADE_EVENT_COLUMNS
-    )
-    return efix, blocks, eyes, pupil, saccades
+    return blocks
 
 
 #: An ESACC line's fields after its eye: onset, offset, duration, start x / y,
@@ -938,6 +944,100 @@ def _session_file(
     return None
 
 
+def _draw_list_displays(
+    time: int,
+    text: str,
+    trial_id: str,
+    *,
+    session: Path | None,
+    root: Path | None,
+    notes: list[str],
+) -> list[tuple[int, Display | None]]:
+    """The displays a ``!V DRAW_LIST`` message at ``time`` draws, as
+    ``(begin, display)``: one ``(time, None)`` when its ``.vcl`` is missing.
+    What the ``.vcl`` skips or refuses is noted."""
+    name = text.split(None, 2)[2].strip()
+    lacks = "has no stimulus for that draw list"
+    path = _session_file(name, session, root, trial_id, lacks=lacks, notes=notes)
+    if path is None:
+        return [(time, None)]
+    displays: list[tuple[int, Display | None]] = []
+    for display in parse_vcl(path, session=session, root=root):
+        displays.append((time - display.offset, display))
+        notes.extend(f"{name}: skipped {line}" for line in display.skipped)
+        notes.extend(f"{name}: {_refused(image, root)}" for image in display.refused)
+    return displays
+
+
+def _ias_file_groups(
+    time: int,
+    text: str,
+    trial_id: str,
+    *,
+    session: Path | None,
+    root: Path | None,
+    notes: list[str],
+    file: int,
+) -> list[tuple[int, pd.DataFrame, Path | None, str | None, int | None]] | None:
+    """The interest-area groups of the ``.ias`` an ``!V IAREA FILE`` message
+    at ``time`` names, numbered ``file``, or ``None`` when the file is missing.
+    The lines the ``.ias`` skips are noted."""
+    name = text.split(None, 3)[3].strip()
+    lacks = "has no words from it"
+    path = _session_file(name, session, root, trial_id, lacks=lacks, notes=notes)
+    if path is None:
+        return None
+    boxes = parse_ias(path)
+    notes.extend(f"{name}: skipped {line}" for line in boxes.attrs["skipped"])
+    groups: list[tuple[int, pd.DataFrame, Path | None, str | None, int | None]] = []
+    for offset, group in boxes.groupby("offset", sort=False):
+        group = group[_BOX_COLUMNS].reset_index(drop=True)
+        # A groupby key is typed as any scalar; the offset column is whole numbers.
+        groups.append((time - int(cast("int", offset)), group, path, name, file))
+    return groups
+
+
+def _load_inline_image(
+    display: Display,
+    text: str,
+    trial_id: str,
+    *,
+    session: Path | None,
+    root: Path | None,
+    notes: list[str],
+) -> None:
+    """Add the image an ``!V IMGLOAD`` message ``text`` loads to ``display``;
+    a message it cannot read is skipped and a path that leads out of the
+    experiment refused, both noted."""
+    image = _image(text.split()[2:])
+    path = None if image is None else _session_path(image[0], session, root)
+    if image is None:
+        display.skipped.append(text)
+        notes.append(f"Trial {trial_id}: skipped {text}")
+    elif path is None:
+        display.refused.append(image[0])
+        notes.append(f"Trial {trial_id}: {_refused(image[0], root)}")
+    else:
+        display.images.append((path, *image[1:]))
+
+
+def _add_inline_box(
+    inline_boxes: dict[int, list[Any]],
+    time: int,
+    text: str,
+    trial_id: str,
+    *,
+    notes: list[str],
+) -> None:
+    """Add the box an ``!V IAREA RECTANGLE`` message at ``time`` draws to
+    ``inline_boxes``; a message it cannot read is skipped and noted."""
+    box = _box(text.split(None, 8)[2:])
+    if box is None:
+        notes.append(f"Trial {trial_id}: skipped {text}")
+    else:
+        inline_boxes.setdefault(time, []).append(box)
+
+
 def _trial_displays(
     trial: _TrialRow,
     messages: pd.DataFrame,
@@ -960,54 +1060,32 @@ def _trial_displays(
     for time, text in zip(messages["time"], messages["text"]):
         parts = text.split()
         if parts[:2] == ["!V", "DRAW_LIST"] and len(parts) > 2:
-            name = text.split(None, 2)[2].strip()
-            lacks = "has no stimulus for that draw list"
-            path = _session_file(
-                name, session, root, trial.trial_id, lacks=lacks, notes=notes
+            displays += _draw_list_displays(
+                time, text, trial.trial_id, session=session, root=root, notes=notes
             )
-            if path is None:
-                displays.append((time, None))
-                continue
-            for display in parse_vcl(path, session=session, root=root):
-                displays.append((time - display.offset, display))
-                notes.extend(f"{name}: skipped {line}" for line in display.skipped)
-                notes.extend(
-                    f"{name}: {_refused(image, root)}" for image in display.refused
-                )
         elif parts[:3] == ["!V", "IAREA", "FILE"] and len(parts) > 3:
-            name = text.split(None, 3)[3].strip()
-            lacks = "has no words from it"
-            path = _session_file(
-                name, session, root, trial.trial_id, lacks=lacks, notes=notes
+            file_groups = _ias_file_groups(
+                time,
+                text,
+                trial.trial_id,
+                session=session,
+                root=root,
+                notes=notes,
+                file=files,
             )
-            if path is None:
+            if file_groups is None:
                 continue
-            boxes = parse_ias(path)
-            notes.extend(f"{name}: skipped {line}" for line in boxes.attrs["skipped"])
-            for offset, group in boxes.groupby("offset", sort=False):
-                group = group[_BOX_COLUMNS].reset_index(drop=True)
-                groups.append((time - int(offset), group, path, name, files))
+            groups += file_groups
             files += 1
         elif parts[:2] == ["!V", "CLEAR"] and (colour := _colour(parts[2:])):
             inline[time] = Display(0, colour, [])
         elif parts[:2] == ["!V", "IMGLOAD"]:
-            image = _image(parts[2:])
             display = inline.setdefault(time, Display(0, _WHITE, []))
-            path = None if image is None else _session_path(image[0], session, root)
-            if image is None:
-                display.skipped.append(text)
-                notes.append(f"Trial {trial.trial_id}: skipped {text}")
-            elif path is None:
-                display.refused.append(image[0])
-                notes.append(f"Trial {trial.trial_id}: {_refused(image[0], root)}")
-            else:
-                display.images.append((path, *image[1:]))
+            _load_inline_image(
+                display, text, trial.trial_id, session=session, root=root, notes=notes
+            )
         elif parts[:3] == ["!V", "IAREA", "RECTANGLE"]:
-            box = _box(text.split(None, 8)[2:])
-            if box is None:
-                notes.append(f"Trial {trial.trial_id}: skipped {text}")
-            else:
-                inline_boxes.setdefault(time, []).append(box)
+            _add_inline_box(inline_boxes, time, text, trial.trial_id, notes=notes)
         elif len(parts) > 1 and parts[0] == "!V" and parts[1] in _UNDRAWN_COMMANDS:
             notes.append(f"Trial {trial.trial_id}: skipped {text}")
     displays += sorted(inline.items())
@@ -1795,7 +1873,7 @@ def _write_manifest(study_dir: Path, manifest: dict[str, Any]) -> None:
 
 
 def _unchanged(
-    entry: dict[str, Any] | None, key: dict[str, Any], raw_gaze: bool
+    entry: dict[str, Any] | None, key: dict[str, Any], *, raw_gaze: bool
 ) -> bool:
     """Whether a session's manifest entry still holds for its recording and
     the folders it is read with (``key``, `_session_key`).  An entry left
@@ -1888,7 +1966,7 @@ def _main_hidden() -> Generator[None]:
 
 def _read_sessions(
     jobs: list[dict[str, Any]], workers: int
-) -> Iterator[tuple[int, object]]:
+) -> Iterator[tuple[int, SessionTables | str]]:
     """``(index, result)`` for each job as it finishes: in this process with
     one worker, else in a pool of ``workers`` spawned processes."""
     if workers == 1 or len(jobs) <= 1:
@@ -1920,7 +1998,7 @@ def _read_sessions(
                 future = finished.pop()
                 i = running.pop(future)
                 try:
-                    result = future.result()
+                    result = cast("SessionTables | str", future.result())
                 except Exception as exc:  # the worker process itself died
                     result = _failure(exc)
                 del future
@@ -2027,6 +2105,97 @@ def _study_display(
     }
 
 
+def _pending_sessions(
+    sources: list[Path],
+    sessions: dict[str, Any],
+    report: StudyReport,
+    *,
+    session_dir: Path | None,
+    experiment_dir: Path | None,
+    raw_gaze: bool,
+    rebuild: bool,
+) -> list[tuple[str, Path, dict[str, Any]]]:
+    """``(participant, recording, session key)`` for each source to read;
+    each one `_unchanged` since it was read into ``report.study_dir`` is added
+    to ``report.skipped`` instead.
+
+    Raises ``ValueError`` for a participant the folder holds from another
+    recording file, unless ``rebuild``."""
+    study_dir = report.study_dir
+    pending: list[tuple[str, Path, dict[str, Any]]] = []
+    for source in sources:
+        pid = _participant(source)
+        key = _session_key(source, source.stat(), session_dir, experiment_dir)
+        stored = sessions.get(pid, {}).get("source")
+        if stored is not None and stored != key["source"] and not rebuild:
+            raise ValueError(
+                f"The study folder {study_dir} holds participant {pid} read "
+                f"from {stored}, not {source}. A recording's file name is its "
+                "participant id; rename one of them, or pass rebuild=True "
+                "(--rebuild) to read this one in its place."
+            )
+        written = (study_dir / "fixations" / f"{pid}.parquet").is_file()
+        if (
+            written
+            and not rebuild
+            and _unchanged(sessions.get(pid), key, raw_gaze=raw_gaze)
+        ):
+            report.skipped.append(pid)
+        else:
+            pending.append((pid, source, key))
+    return pending
+
+
+def _session_entry(
+    manifest: dict[str, Any],
+    report: StudyReport,
+    pid: str,
+    key: dict[str, Any],
+    result: SessionTables | str,
+) -> dict[str, Any]:
+    """The manifest entry for a session read as ``result`` (its tables, or
+    the error that stopped it), its tables written into ``report.study_dir``.
+
+    A session that read is marked ``"writing"`` in the manifest before its
+    files are written; one that failed, or whose files could not be written,
+    has its tables removed.  Either is added to ``report``."""
+    study_dir = report.study_dir
+    entry: dict[str, Any] = {
+        **key,
+        "session_folder": None,
+        "raw_gaze": False,
+        "status": "failed",
+        "error": None,
+        "notes": [],
+        "display": None,
+    }
+    if isinstance(result, SessionTables):
+        # Marked before its files are written: an import that stops
+        # part way through them leaves an entry that is read again.
+        manifest["sessions"][pid] = {**entry, "status": "writing"}
+        _write_manifest(study_dir, manifest)
+        try:
+            _write_session(study_dir, pid, result)
+        except Exception as exc:
+            result = _failure(exc)
+    if isinstance(result, SessionTables):
+        found = result.session_dir
+        entry.update(
+            session_folder=None if found is None else str(found),
+            raw_gaze=result.raw_gaze is not None,
+            status="ok",
+            notes=list(result.notes),
+            display=None if result.display is None else list(result.display),
+        )
+        report.imported.append(pid)
+    else:
+        for name in _STUDY_TABLES:
+            (study_dir / name / f"{pid}.parquet").unlink(missing_ok=True)
+        entry["error"] = result
+        report.failed[pid] = result
+    return entry
+
+
 def import_eyelink(
     paths: str | Path | Iterable[str | Path],
     study_dir: str | Path,
@@ -2086,23 +2255,15 @@ def import_eyelink(
         manifest = _read_manifest(study_dir)
         sessions = manifest["sessions"]
         report = StudyReport(study_dir, [], [], {}, {})
-        pending: list[tuple[str, Path, dict[str, Any]]] = []
-        for source in sources:
-            pid = _participant(source)
-            key = _session_key(source, source.stat(), session_dir, experiment_dir)
-            stored = sessions.get(pid, {}).get("source")
-            if stored is not None and stored != key["source"] and not rebuild:
-                raise ValueError(
-                    f"The study folder {study_dir} holds participant {pid} read "
-                    f"from {stored}, not {source}. A recording's file name is its "
-                    "participant id; rename one of them, or pass rebuild=True "
-                    "(--rebuild) to read this one in its place."
-                )
-            written = (study_dir / "fixations" / f"{pid}.parquet").is_file()
-            if written and not rebuild and _unchanged(sessions.get(pid), key, raw_gaze):
-                report.skipped.append(pid)
-            else:
-                pending.append((pid, source, key))
+        pending = _pending_sessions(
+            sources,
+            sessions,
+            report,
+            session_dir=session_dir,
+            experiment_dir=experiment_dir,
+            raw_gaze=raw_gaze,
+            rebuild=rebuild,
+        )
         if pending:
             _check_dependencies(source for _, source, _ in pending)
         asc_dir = study_dir / "asc" if keep_asc else None
@@ -2122,40 +2283,8 @@ def import_eyelink(
             for _, source, _ in pending
         ]
         for done, (i, result) in enumerate(_read_sessions(jobs, workers), start=1):
-            pid, source, key = pending[i]
-            entry = {
-                **key,
-                "session_folder": None,
-                "raw_gaze": False,
-                "status": "failed",
-                "error": None,
-                "notes": [],
-                "display": None,
-            }
-            if isinstance(result, SessionTables):
-                # Marked before its files are written: an import that stops
-                # part way through them leaves an entry that is read again.
-                sessions[pid] = {**entry, "status": "writing"}
-                _write_manifest(study_dir, manifest)
-                try:
-                    _write_session(study_dir, pid, result)
-                except Exception as exc:
-                    result = _failure(exc)
-            if isinstance(result, SessionTables):
-                found = result.session_dir
-                entry.update(
-                    session_folder=None if found is None else str(found),
-                    raw_gaze=result.raw_gaze is not None,
-                    status="ok",
-                    notes=list(result.notes),
-                    display=None if result.display is None else list(result.display),
-                )
-                report.imported.append(pid)
-            else:
-                for name in _STUDY_TABLES:
-                    (study_dir / name / f"{pid}.parquet").unlink(missing_ok=True)
-                entry["error"] = result
-                report.failed[pid] = result
+            pid, _, key = pending[i]
+            entry = _session_entry(manifest, report, pid, key, result)
             report.notes[pid] = list(entry["notes"])
             sessions[pid] = entry
             del result
@@ -2251,7 +2380,7 @@ def load_eyelink(
     if not isinstance(raw_gaze, bool):
         raw_gaze = {str(p) for p in raw_gaze}
     with file_lock(study_dir / ".lock", reading=True):
-        return _load_study(study_dir, participants, raw_gaze)
+        return _load_study(study_dir, participants, raw_gaze=raw_gaze)
 
 
 def study_participants(study_dir: str | Path, *, trial: str | None = None) -> list[str]:
@@ -2330,7 +2459,7 @@ def shared_screens(
 
 
 def _load_study(
-    study_dir: Path, participants: Iterable[str] | None, raw_gaze: bool | set[str]
+    study_dir: Path, participants: Iterable[str] | None, *, raw_gaze: bool | set[str]
 ) -> EyeLinkData:
     sessions = _read_manifest(study_dir)["sessions"]
     ok = sorted(_ok_sessions(sessions))

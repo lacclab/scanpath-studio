@@ -99,15 +99,10 @@ from scanpath_studio.constants import (
     upload_limit_mb,
 )
 from scanpath_studio.controls import (
-    _SLIDER_W,
     FILTER_POPOVER_KEY,
     SUMMARY_CHIP_FIELDS,
-    Form,
     _collect_compare_styles,
-    _form,
-    _gated_help,
     _numeric_slider,
-    _popover_rows,
     chip_field_label,
     compare_b_filters,
     compare_filters,
@@ -118,7 +113,6 @@ from scanpath_studio.controls import (
     modes_summary,
     on_animation_change,
     pin_word_heatmap_range,
-    plot_popover_on_change,
     prepare_fix_range,
     rail_section,
     read_trial_filters,
@@ -274,6 +268,14 @@ from scanpath_studio.plots import (
     stimulus_image_settings,
 )
 from scanpath_studio.preprocessing import annotate_report, report_row
+from scanpath_studio.rail_form import (
+    SLIDER_W,
+    Form,
+    current_form,
+    gated_help,
+    plot_popover_on_change,
+    popover_rows,
+)
 from scanpath_studio.rail_settings import (
     build_figure_settings,
     snippet_settings_at_api_defaults,
@@ -3679,7 +3681,7 @@ def _render_compare_selector(
             help="Sort the comparison trials",
             key="iconpop_sort_compare",
         ):
-            sort_choice = _form().field(
+            sort_choice = current_form().field(
                 "selectbox",
                 "Sort trials by",
                 options=sort_options,
@@ -3690,7 +3692,7 @@ def _render_compare_selector(
                 "the same participant, then all remaining trials. Other choices "
                 "match the main trial picker's sort menu.",
             )
-            sort_desc = _form().field(
+            sort_desc = current_form().field(
                 "checkbox",
                 "Descending",
                 key="single_compare_sort_desc",
@@ -5697,7 +5699,7 @@ def _render_compare_reading_labels(
 
     ``readings`` are ``(idx, participant, trial, words, fixations, dataset)``,
     ``idx`` 0 for A to 3 for D."""
-    with host, _popover_rows("compare_labels"):
+    with host, popover_rows("compare_labels"):
         st.caption(
             "These labels title the panels in split layouts and identify the readings "
             "in the comparison legend when it is shown."
@@ -7108,7 +7110,7 @@ def _render_playback_settings(
     while the view is static).
     """
     anim_disabled = not facts.animate
-    with menu, _popover_rows("animation") as form:
+    with menu, popover_rows("animation") as form:
         st.session_state.setdefault("single_playback_speed", _ANIM_DEFAULT_SPEED)
         if facts.gate:
             st.caption(facts.gate)
@@ -7228,7 +7230,7 @@ def _playback_fixation_rows(form: Form, facts: _PlaybackFacts) -> None:
         + (" Used only with **Grow over its duration** on." if grow_off else "")
     )
     _numeric_slider(
-        form.row("Start size", grow_help, split=_SLIDER_W),
+        form.row("Start size", grow_help, split=SLIDER_W),
         "Start size",
         key="global_grow_start",
         min_value=field_bounds("grow_start")[0],
@@ -7256,7 +7258,7 @@ def _playback_fixation_rows(form: Form, facts: _PlaybackFacts) -> None:
         + (" Used only with **Fade** on." if fade_off else "")
     )
     _numeric_slider(
-        form.row("Faded opacity", fade_help, split=_SLIDER_W),
+        form.row("Faded opacity", fade_help, split=SLIDER_W),
         "Faded opacity",
         key="global_fade_opacity",
         min_value=field_bounds("fade_opacity")[0],
@@ -7352,7 +7354,7 @@ def _playback_frame_rows(form: Form, facts: _PlaybackFacts) -> DeltaGenerator | 
     ):
         interval_help = "Milliseconds of reading time between frames."
         _numeric_slider(
-            form.row("Frame interval", interval_help, split=_SLIDER_W),
+            form.row("Frame interval", interval_help, split=SLIDER_W),
             "Frame interval",
             key="global_anim_grid_step_ms",
             min_value=20,
@@ -7366,7 +7368,7 @@ def _playback_frame_rows(form: Form, facts: _PlaybackFacts) -> DeltaGenerator | 
         )
         limit_help = "Longer readings use a wider frame interval to fit this limit."
         _numeric_slider(
-            form.row("Frame limit", limit_help, split=_SLIDER_W),
+            form.row("Frame limit", limit_help, split=SLIDER_W),
             "Frame limit",
             key="global_anim_max_frames",
             min_value=30,
@@ -7446,7 +7448,7 @@ def _render_compare_mode(
                     else "Overlay another trial's scanpath or view them side by side."
                 ),
             ),
-            _popover_rows("compare") as form,
+            popover_rows("compare") as form,
         ):
             # Animate does not hide this block: hidden, it would read
             # as "Compare has almost no settings" and hide one control
@@ -7484,7 +7486,7 @@ def _render_compare_mode(
                 key=SINGLE_COMPARE_LAYOUT,
                 editor=ModelMenu(),
                 disabled=cmp_disabled or animate,
-                help=_gated_help(
+                help=gated_help(
                     "Overlay both scanpaths, or give each its own panel.",
                     layout_gate,
                 ),
@@ -7536,7 +7538,7 @@ def _render_compare_mode(
                 key=SINGLE_COMPARE_STIMULUS,
                 editor=ModelMenu(),
                 disabled=cmp_disabled or not overlaid,
-                help=_gated_help(
+                help=gated_help(
                     "Which trial's word boxes and text an overlay draws."
                     + (
                         " A replay draws one stimulus layer, so **Both** means A's."

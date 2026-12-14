@@ -15,11 +15,11 @@ from .analysis_recipe import OVERVIEW_VIEW
 from .column_names import active_all
 from .computations import measure_description
 from .constants import plural
-from .controls import _drop_stale
 from .corpus_figures import OVERVIEW_VISIBLE_ROWS, make_corpus_overview_figure
 from .data import AOI_TRIAL_ID, frame_fingerprint
 from .figure_style import PLOTLY_CONFIG
 from .icons import ICONS
+from .rail_form import drop_stale
 from .session_keys import CORPUS_MEASURE
 from .widget_model import commit_pending_choice, live_editor_key
 
@@ -158,7 +158,7 @@ def render_corpus_overview(
         return
     plot = st.container(key="corpus_overview_plot")
     keys = [m.key for m in available_measures(words, None, per_word_only=True)]
-    _drop_stale(CORPUS_MEASURE, keys)
+    drop_stale(CORPUS_MEASURE, keys)
     key = corpus_navigation.edit_corpus_option(
         measure_host.selectbox,
         "Reading measure",
@@ -194,7 +194,7 @@ def render_corpus_overview(
     ids = table[field].tolist()
     selection_key = f"corpus_inspect_{group_by}"
     if st.session_state.get(selection_key) is not None:
-        _drop_stale(selection_key, ids)
+        drop_stale(selection_key, ids)
     selected = corpus_navigation.edit_corpus_option(
         lookup.selectbox,
         f"Find a {group_by}",

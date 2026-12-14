@@ -388,12 +388,12 @@ def test_other_pickers_drop_what_their_options_lack(rail):
     """Only the rail's column choices are held. The participant, text and
     Corpus Analysis pickers change options with every filter, so theirs are
     dropped, as before."""
-    from scanpath_studio import controls
+    from scanpath_studio import controls, rail_form
 
     rail.state["pgrp_view"] = "gone"
-    controls._drop_stale("pgrp_view", ["kept"])
+    rail_form.drop_stale("pgrp_view", ["kept"])
     rail.state["corpus_fields"] = ["kept", "gone"]
-    controls._drop_stale_multi("corpus_fields", ["kept"])
+    rail_form.drop_stale_multi("corpus_fields", ["kept"])
     assert "pgrp_view" not in rail.state
     assert rail.state["corpus_fields"] == ["kept"]
     assert controls._SET_ASIDE_KEY not in rail.state

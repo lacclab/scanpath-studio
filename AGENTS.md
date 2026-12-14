@@ -68,6 +68,8 @@ scanpath_studio/
 │  ├─ data_panel.py      the data panel left of the Scanpath plot: the trial's Fixations / AOIs tables,
 │  │                     linked both ways to the figure by a view-only overlay component
 │  ├─ controls.py        the Scanpath rail and the trial filters
+│  ├─ rail_form.py       the rail's `label | field` grid (`Form`, `current_form`, `popover_rows`) and
+│  │                     `drop_stale`, shared by the rail, the trial filters and the tabs
 │  ├─ mapping_ui.py      the column-mapping form (`column_mapping_ui`), its field specs and row tints
 │  ├─ presets.py         stock views, palettes and the saved-design file used by the rail and recovery
 │  ├─ trial_filters.py   the trial filters a pool is narrowed by (`TrialFilters`): one `Filter` per

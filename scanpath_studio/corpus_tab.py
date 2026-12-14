@@ -119,8 +119,6 @@ from scanpath_studio.constants import (
     upload_limit_mb,
 )
 from scanpath_studio.controls import (
-    _drop_stale,
-    _drop_stale_multi,
     _text_field_and_frame,
     corpus_style_controls,
     field_help,
@@ -186,6 +184,7 @@ from scanpath_studio.multipart import (
     SCREEN_INDEX,
     has_screen_identity,
 )
+from scanpath_studio.rail_form import drop_stale, drop_stale_multi
 from scanpath_studio.session_keys import (
     CORPUS_MEASURE,
     SINGLE_TRIAL_ID,
@@ -672,7 +671,7 @@ def _measure_picker(
         word_measure = MEASURES.get(st.session_state.get(CORPUS_MEASURE))
         if word_measure is not None and word_measure.label in labels:
             st.session_state[key] = word_measure.label
-    _drop_stale(key, options)
+    drop_stale(key, options)
     default = "Total fixation duration — TFD"
     index = options.index(default) if default in options else 0
     measure = MEASURES[labels[str(st.session_state.get(key) or options[index])]]
@@ -1463,7 +1462,7 @@ def _render_filter_set(
         opts = _both_frame_values(words, fixations, col)
         if len(opts) < 2 or len(opts) > 400:
             continue
-        _drop_stale_multi(f"{key}_{col}", opts)
+        drop_stale_multi(f"{key}_{col}", opts)
         sel = edit_model(
             host.multiselect,
             pretty,
@@ -1600,8 +1599,8 @@ def _render_field_split(
         return (None, None, "Group A", "Group B") if two_groups else (None, "Group")
     # Detaching a metadata table removes its `meta:` options; without
     # this Streamlit falls back to the first option silently and the cohort
-    # on screen changes with no notice (`controls._drop_stale`'s job).
-    _drop_stale(f"{key}_field", cols)
+    # on screen changes with no notice (`rail_form.drop_stale`'s job).
+    drop_stale(f"{key}_field", cols)
     picked = st.session_state.get(f"{key}_field")
     col = edit_model(
         host.selectbox,
@@ -1618,7 +1617,7 @@ def _render_field_split(
     )
     vals = _both_frame_values(words, fixations, col)
     if two_groups:
-        _drop_stale_multi(f"{key}_a", vals)
+        drop_stale_multi(f"{key}_a", vals)
         a = edit_model(
             host.multiselect,
             f"Group A — {_pretty_col(col)}",
@@ -1628,7 +1627,7 @@ def _render_field_split(
             key=f"{key}_a",
         )
         rest = [v for v in vals if v not in a]
-        _drop_stale_multi(f"{key}_b", vals)
+        drop_stale_multi(f"{key}_b", vals)
         b = edit_model(
             host.multiselect,
             f"Group B — {_pretty_col(col)}",
@@ -1648,7 +1647,7 @@ def _render_field_split(
             _group_name(col, a),
             _group_name(col, b),
         )
-    _drop_stale_multi(f"{key}_g", vals)
+    drop_stale_multi(f"{key}_g", vals)
     sel = edit_model(
         host.multiselect,
         f"Values for {_pretty_col(col)}",
@@ -2027,7 +2026,7 @@ def _render_per_sentence_tab(ctx: CorpusContext) -> None:
         st.info("No sentence-level measures are available for this selection.")
     else:
         controls = st.columns(2)
-        _drop_stale("sentence_measure", numeric)
+        drop_stale("sentence_measure", numeric)
         editor = ModelMenu(owner=dataset_owner)
         metric = cast(
             "str",
@@ -2175,7 +2174,7 @@ def _text_picker(
         }
         if follow_scanpath:
             _follow_scanpath_text(words, text_col, labels, key=key)
-        _drop_stale(key, list(labels))
+        drop_stale(key, list(labels))
         chosen = corpus_navigation.edit_corpus_option(
             host.selectbox,
             label,
@@ -2189,7 +2188,7 @@ def _text_picker(
         if not vals:
             st.info(_NO_TEXT_IDS)
             return None
-        _drop_stale(key, vals)
+        drop_stale(key, vals)
         text_id = corpus_navigation.edit_corpus_option(
             host.selectbox,
             label,
@@ -2261,7 +2260,7 @@ def _screen_picker(
     if len(options) < 2:
         return options[0] if options else None
     host = host or st
-    _drop_stale(key, options)
+    drop_stale(key, options)
     editor = ModelMenu(owner=partial(dataset_owner, text_key))
     return editor.draw(
         host.selectbox,
@@ -2306,7 +2305,7 @@ def _word_version_picker(
         )
         return f"Version {index + 1} · {len(readings)} reading(s) · {named}"
 
-    _drop_stale(key, options)
+    drop_stale(key, options)
     chosen = ModelMenu(owner=partial(dataset_owner, *parents)).draw(
         st.selectbox,
         "Word version",
@@ -2334,7 +2333,7 @@ def _participant_picker(
     options = sorted(_cohort_reader_ids(fixations, words))
     if not options:
         return None
-    _drop_stale(key, options)
+    drop_stale(key, options)
     return corpus_navigation.edit_corpus_option(
         host.selectbox,
         label,
@@ -2402,7 +2401,7 @@ def _view_menu(
 ) -> CorpusView[_Scope]:
     """Draw a tab's View menu over the views this build offers; return the chosen one."""
     shown = {v.name: v for v in views if computed_measures_enabled() or not v.computed}
-    _drop_stale(key, list(shown))
+    drop_stale(key, list(shown))
     name = edit_model(
         host.selectbox,
         "View",
@@ -2696,7 +2695,7 @@ def _render_profile_readings(
     if not detail.open or prof.empty:
         return
     labels = prof.set_index("word_id")["word_text"].to_dict()
-    _drop_stale("ptext3_inspect_word", list(labels))
+    drop_stale("ptext3_inspect_word", list(labels))
     word = corpus_navigation.edit_corpus_option(
         detail.selectbox,
         "Word to inspect",
@@ -2786,7 +2785,7 @@ def _render_text_stimulus(t: _TextScope) -> None:
             "This text's word boxes differ across readings. Choose the version to include in the figure."
         )
         # A version chosen for another text or screen names no option here.
-        _drop_stale("ptext_stimulus_revision", list(revisions))
+        drop_stale("ptext_stimulus_revision", list(revisions))
         chosen = corpus_navigation.edit_corpus_option(
             st.selectbox,
             "Stimulus version, by representative reading",
@@ -2904,7 +2903,7 @@ def _render_text_feature(t: _TextScope) -> None:
             "`universal_pos`."
         )
         return
-    _drop_stale("ptext5_feat", list(feats))
+    drop_stale("ptext5_feat", list(feats))
     feat_label = corpus_navigation.edit_corpus_option(
         st.selectbox, "Feature", options=list(feats), key="ptext5_feat"
     ) or next(iter(feats))

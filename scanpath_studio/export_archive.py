@@ -19,19 +19,19 @@ _SMALL_ZIP = 32 * 1024**2
 #: pieces one after another, which can take minutes for a large bundle.
 RETIRED_BUNDLE_S = 30 * 60
 _ROOT_LOCK = Lock()
-_root: TemporaryDirectory[str] | None = None
+#: The process's one download folder, made on first use (at most one entry).
+_ROOTS: list[TemporaryDirectory[str]] = []
 
 
 def _download_root() -> TemporaryDirectory[str]:
-    global _root
     with _ROOT_LOCK:
-        if _root is None:
+        if not _ROOTS:
             root = TemporaryDirectory(prefix="scanpath-downloads-")
             assets = Path(__file__).parent / "assets" / "bundle_download"
             for name in ("index.html", "worker.js"):
                 shutil.copyfile(assets / name, Path(root.name) / name)
-            _root = root
-        return _root
+            _ROOTS.append(root)
+        return _ROOTS[0]
 
 
 class DiskBundle:

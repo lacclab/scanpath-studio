@@ -26,6 +26,7 @@ import pytest
 
 from scanpath_studio import api, cli
 from scanpath_studio import code_snippet as cs
+from scanpath_studio.compared_readings import ComparedReading
 from scanpath_studio.figure_fields import drawn_in
 from scanpath_studio.figure_mode import Mode
 from scanpath_studio.figure_style import SACCADE_CLASS_COLORS
@@ -208,7 +209,7 @@ def _maximal_state(kind: str) -> cs.ViewRequest:
         # A comparison needs its B; so does the co-animation, whose B-side
         # options `render` refuses without `--compare-participant`.
         compare=(
-            cs.CompareTarget(participant=OTHER[0], trial=OTHER[1])
+            cs.Comparison(b=ComparedReading(participant=OTHER[0], trial=OTHER[1]))
             if kind in ("comparison", "animation")
             else None
         ),
@@ -953,7 +954,9 @@ def test_a_words_only_first_screen_in_caller_frames_keeps_the_single_replay_styl
         "order_font_color": "#654321",
     }
     compact = cs.figure_kwargs(
-        options, Mode.CO_REPLAY, compare=cs.CompareTarget(participant=b[0], trial=b[1])
+        options,
+        Mode.CO_REPLAY,
+        compare=cs.Comparison(b=ComparedReading(participant=b[0], trial=b[1])),
     )
     assert compact["order_font_color"] == "#654321"
 

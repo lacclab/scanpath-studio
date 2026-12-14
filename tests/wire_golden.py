@@ -797,7 +797,46 @@ def read_settings_view(config: dict) -> dict[str, Any]:
     }
     options = fields.pop("settings")
     fields |= {f"settings.{key}": value for key, value in options.items()}
+    if fields.get("compare") is not None:
+        fields["compare"] = _flat_comparison(fields["compare"])
     return snapshot(fields)
+
+
+#: The per-reading fields a recipe loads a reading with: never read from or
+#: written to a settings file, so the captures leave them out of C and D.
+_RECIPE_ONLY_FIELDS = frozenset({"files", "found_in_samples"})
+
+
+def _flat_comparison(compare: Any) -> dict[str, Any]:
+    """``compare`` in the shape the captures froze it in: B's own fields,
+    and the files a recipe loads it from, beside the comparison's options,
+    with no dataset spelled ``""``. A capture pins what a settings file
+    restores, not how the type nests it."""
+    import dataclasses
+
+    def reading(value: Any) -> dict[str, Any]:
+        return {
+            field.name: getattr(value, field.name)
+            for field in dataclasses.fields(value)
+            if field.name not in _RECIPE_ONLY_FIELDS
+        }
+
+    b = compare.b
+    return {
+        "participant": b.participant,
+        "trial": b.trial,
+        "screen": b.screen,
+        "dataset": b.dataset or "",
+        "canvas": b.canvas,
+        "found_in_samples": b.found_in_samples,
+        **dataclasses.asdict(b.files),
+        "extras": [reading(extra) for extra in compare.extras],
+        "layout": compare.layout,
+        "compare_stimulus": compare.compare_stimulus,
+        "labels": compare.labels,
+        "primary_raw_gaze": compare.primary_raw_gaze,
+        "palette": compare.palette,
+    }
 
 
 def write_recipe() -> str:

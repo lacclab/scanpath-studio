@@ -78,6 +78,7 @@ from scanpath_studio.column_names import active as active_column_names
 from scanpath_studio.compared_readings import (
     SHARED_EXTRAS,
     ComparedReading,
+    ReadingFiles,
     shared_extras,
 )
 from scanpath_studio.constants import (
@@ -346,7 +347,7 @@ from scanpath_studio.trial_picker import (
     trial_sort_is_set,
     trial_sort_keys,
 )
-from scanpath_studio.view_request import CompareTarget, ViewRequest
+from scanpath_studio.view_request import Comparison, ViewRequest
 from scanpath_studio.widget_model import (
     ModelMenu,
     commit_pending_choice,
@@ -2207,7 +2208,7 @@ def _publish_snippet_state(
     title: str,
     caption: str,
     playback_speed: float,
-    compare: CompareTarget | None,
+    compare: Comparison | None,
     declared_font_family: str | None = None,
     full_fix_range: tuple[int, int] | None = None,
     fix_index_range_b: tuple[int, int] | None = None,
@@ -2871,14 +2872,6 @@ def _claim_compare_task(task_key: tuple[Any, ...]) -> None:
     if previous is not None and tuple(previous) != task_key:
         progress.cancel(tuple(previous))
     st.session_state[COMPARE_TASK_KEY] = task_key
-
-
-def _second_dataset_load(token: str) -> dict[str, Any]:
-    """`CompareTarget`'s ``schemas`` and ``caveats`` for B's dataset ``token``."""
-    from scanpath_studio.url_state import second_dataset_load
-
-    schemas, caveats = second_dataset_load(token)
-    return {"schemas": schemas, "caveats": caveats}
 
 
 def _dataset_label(token: str) -> str:
@@ -9125,7 +9118,7 @@ def _publish_share_compared(
 
 
 class _SnippetCompareView(NamedTuple):
-    """How the view draws B, for the snippet's `CompareTarget`."""
+    """How the view draws B, for the snippet's `Comparison`."""
 
     screen_b: str | None
     layout: str
@@ -9142,15 +9135,37 @@ def _snippet_compare_target(
     extra_metas: list[dict[str, Any]],
     viz_settings: dict[str, Any],
     view: _SnippetCompareView,
-) -> CompareTarget:
+) -> Comparison:
     """B, then C and D, as the reproduction snippet names them."""
-    return CompareTarget(
-        # The real ids, never the namespaced ones — a snippet names readers
-        # the way their own corpus does, as `_publish_share_compared` does.
-        participant=str(compare_meta["raw_participant"]),
-        trial=str(compare_meta["trial"]),
-        # B's own screen, from its own navigator (`screen_b=`).
-        screen=view.screen_b,
+    other_dataset = bool(compare_meta.get("dataset"))
+    return Comparison(
+        b=ComparedReading(
+            # The real ids, never the namespaced ones — a snippet names
+            # readers the way their own corpus does, as
+            # `_publish_share_compared` does.
+            participant=str(compare_meta["raw_participant"]),
+            trial=str(compare_meta["trial"]),
+            # B's own screen, from its own navigator (`screen_b=`).
+            screen=view.screen_b,
+            dataset=_dataset_label(compare_meta["dataset"]) if other_dataset else None,
+            # B's own screen size, which a second dataset's snippet states
+            # (`setup_b=` / `--compare-canvas`).
+            canvas=(
+                tuple(compare_meta["setup"].canvas)
+                if other_dataset and compare_meta.get("setup") is not None
+                else None
+            ),
+            files=_second_dataset_files(compare_meta, view)
+            if other_dataset
+            else ReadingFiles(),
+            # A B of A's dataset only its samples have is found in them.
+            found_in_samples=bool(
+                not other_dataset
+                and compare_meta["words"].empty
+                and compare_meta["fixations"].empty
+                and not compare_meta["raw_gaze"].empty
+            ),
+        ),
         # C and D with their own screens, styles and windows. The
         # snippet loads those of A's own dataset and names the rest
         # as left out.
@@ -9176,41 +9191,28 @@ def _snippet_compare_target(
         compare_stimulus=view.stimulus
         if view.layout == "overlay" and not view.chart_comparison
         else "both",
-        dataset=_dataset_label(compare_meta["dataset"])
-        if compare_meta.get("dataset")
-        else "",
-        # B's own screen, which a second dataset's snippet
-        # states (`setup_b=` / `--compare-canvas`).
-        canvas=(
-            tuple(compare_meta["setup"].canvas)
-            if compare_meta.get("dataset") and compare_meta.get("setup") is not None
-            else None
-        ),
-        # A second dataset's samples have no path the app can
-        # name, so the snippet loads a placeholder for them.
-        raw_gaze=(
-            () if compare_meta.get("dataset") and not view.raw_gaze_b.empty else None
-        ),
         primary_raw_gaze=view.primary_raw_gaze,
+    )
+
+
+def _second_dataset_files(
+    compare_meta: dict[str, Any], view: _SnippetCompareView
+) -> ReadingFiles:
+    """How the snippet loads a B of a second dataset: an uploaded B's column
+    mapping, so the recipe reads B's files as the app did, and what its add
+    did that the recipe cannot repeat. Its files have no path the app can
+    name, so the snippet loads placeholders, samples included."""
+    from scanpath_studio.url_state import second_dataset_load
+
+    schemas, caveats = second_dataset_load(compare_meta["dataset"])
+    return ReadingFiles(
+        raw_gaze=() if not view.raw_gaze_b.empty else None,
+        schemas=schemas,
+        caveats=tuple(caveats),
         samples_only=bool(
             view.data_source is not None
             and view.data_source.fixations.empty
             and view.data_source.words.empty
-        ),
-        # A B of A's dataset only its samples have is found in them.
-        found_in_samples=bool(
-            not compare_meta.get("dataset")
-            and compare_meta["words"].empty
-            and compare_meta["fixations"].empty
-            and not compare_meta["raw_gaze"].empty
-        ),
-        # An uploaded B's column mapping, so the recipe reads B's
-        # files as the app did, and what its add did that the
-        # recipe cannot repeat.
-        **(
-            _second_dataset_load(compare_meta["dataset"])
-            if compare_meta.get("dataset")
-            else {}
         ),
     )
 

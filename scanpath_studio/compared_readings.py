@@ -15,7 +15,7 @@ draws with, which stay D's when C has no reading to draw.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from .figure_style import COMPARE_SIDE_LETTERS, MAX_COMPARE_SCANPATHS
@@ -54,6 +54,31 @@ def _canvas(value: object) -> tuple[int, int] | None:
 
 
 @dataclass(frozen=True)
+class ReadingFiles:
+    """How a recipe loads a reading of a dataset other than A's again. Never
+    written to a settings file."""
+
+    #: The table paths it was read from, when there are any to name
+    #: (``render --print-code`` has them; the app's uploads and corpora do
+    #: not, so a recipe writes placeholders).
+    words: tuple[str, ...] = ()
+    fixations: tuple[str, ...] = ()
+    #: Its raw gaze: ``None`` when it has none; the paths it was read from, or
+    #: ``()`` when it has samples but no path to name (a placeholder).
+    raw_gaze: tuple[str, ...] | None = None
+    #: The column mapping each table was loaded with, under ``word_schema`` /
+    #: ``fix_schema`` / ``raw_gaze_schema`` (in its own files' column names).
+    #: Empty when its columns were auto-detected.
+    schemas: Mapping[str, dict[str, object]] = field(default_factory=dict, hash=False)
+    #: What adding its dataset did that loading its files with ``schemas``
+    #: does not repeat (`upload_caveats`), said of "this dataset".
+    caveats: tuple[str, ...] = ()
+    #: It supplies only sample rows, so a recipe can omit word and fixation
+    #: files.
+    samples_only: bool = False
+
+
+@dataclass(frozen=True)
 class ComparedReading:
     """One reading after A, named as its own dataset names it.
 
@@ -86,6 +111,12 @@ class ComparedReading:
     #: What its entry held that could not be read, by name: ``"dataset"``,
     #: ``"fixation window"`` or ``"canvas"``.
     problems: tuple[str, ...] = ()
+    #: How a recipe loads it again, beside a ``dataset``. Never written.
+    files: ReadingFiles = field(default_factory=ReadingFiles)
+    #: A reading of A's own dataset that only its samples have, so a recipe
+    #: loads A's samples to find it even with the raw-gaze layer off. Never
+    #: written.
+    found_in_samples: bool = False
 
     @property
     def letter(self) -> str:

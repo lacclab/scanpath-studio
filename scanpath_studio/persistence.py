@@ -3252,7 +3252,8 @@ def cache_status(
         status["saved_at"] = datetime.fromtimestamp(
             manifest_path.stat().st_mtime
         ).isoformat(timespec="seconds")
-        manifest = loads(manifest_path.read_text(encoding="utf-8"))
+        # Its shape is checked as it is read: a list or a string raises below.
+        manifest: Any = loads(manifest_path.read_text(encoding="utf-8"))
         schema = version_of(RECOVERY_CACHE, manifest)
         status["schema"] = schema
         datasets = dict(manifest.get("datasets", {}))

@@ -143,6 +143,7 @@ scanpath_studio/
 │  ├─ fixation_source.py one fixation traced back to the input cells it was drawn from
 │  ├─ atomic_write.py    replace a file so readers see the old one or the new one, never part of one
 │  ├─ file_lock.py       an advisory lock shared by processes publishing local files
+│  ├─ keyword_check.py   the runtime check for options taken as `**options: Unpack[SomeTypedDict]`
 │  ├─ experimental_setup.py
 │  │                     display-geometry conversions + `SetupSnapshot` with per-group provenance
 │  ├─ persistence.py     the on-device recovery cache (loopback / desktop only)

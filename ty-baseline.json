@@ -620,12 +620,6 @@
       },
       {
         "rule": "unsound-return",
-        "startColumn": 15,
-        "endColumn": 64,
-        "lineCount": 1
-      },
-      {
-        "rule": "unsound-return",
         "startColumn": 11,
         "endColumn": 17,
         "lineCount": 1

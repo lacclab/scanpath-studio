@@ -55,6 +55,7 @@ from scanpath_studio.data import (
 from scanpath_studio.data_fields import TableKind, TableName
 from scanpath_studio.debug_log import timed
 from scanpath_studio.icons import md_literal
+from scanpath_studio.keyword_check import check_keywords
 from scanpath_studio.persistence import is_loopback_url
 from scanpath_studio.source_tables import (
     Converted,
@@ -577,18 +578,7 @@ def read_uploaded_frame(**box: Unpack[UploadBox]) -> pd.DataFrame:
     ``raw_gaze`` reads a Raw gaze table: every column, its identity columns as
     text (`_read_upload`).
     """
-    # `Required[...]` stays a string under postponed annotations, so the
-    # runtime TypedDict calls every key optional: the required ones are named
-    # here, and both checks raise what an explicit signature would.
-    unknown = sorted(set(box) - UploadBox.__optional_keys__)
-    if unknown:
-        raise TypeError(
-            f"read_uploaded_frame() got an unexpected keyword argument {unknown[0]!r}"
-        )
-    if missing := [key for key in _UPLOAD_BOX_REQUIRED if key not in box]:
-        raise TypeError(
-            f"read_uploaded_frame() missing required keyword argument {missing[0]!r}"
-        )
+    check_keywords(box, UploadBox, _UPLOAD_BOX_REQUIRED, "read_uploaded_frame")
     state_prefix, multi = box["state_prefix"], box["multi"]
     kind = box.get("kind")
     container = box.get("container")

@@ -667,11 +667,9 @@ def test_the_keep_picker_lists_the_files_own_names(monkeypatch):
 def test_the_mapping_picker_takes_option_labels():
     """✏️ Edit dataset offers the stored *canonical* columns; it must show them
     by the user's names."""
-    import inspect
-
     from scanpath_studio import controls
 
-    assert "option_labels" in inspect.signature(controls.column_mapping_ui).parameters
+    assert "option_labels" in controls.MappingForm.__annotations__
 
 
 @pytest.mark.timeout(240)

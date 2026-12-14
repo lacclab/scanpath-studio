@@ -12,7 +12,6 @@ there is none. The API, the CLI and the settings-file reader share them.
 from __future__ import annotations
 
 import difflib
-from collections.abc import Mapping
 from typing import Any, TypedDict, Unpack
 
 import pandas as pd
@@ -21,6 +20,7 @@ from . import chart_axes
 from . import column_names as _cn
 from . import data as _data
 from .column_names import ColumnNames
+from .keyword_check import check_keywords
 from .multipart import SCREEN_ID, part_catalog, screen_rows
 
 
@@ -266,19 +266,6 @@ class PartLookup(TrialRows, total=False):
     elapsed_axis: bool
 
 
-def _refuse_unknown(
-    given: Mapping[str, object], accepted: frozenset[str], function: str
-) -> None:
-    """Raise ``TypeError`` for a keyword outside ``accepted`` (a
-    ``TypedDict``'s keys), as an explicit signature would, rather than let a
-    misspelt one fall back to its default."""
-    unknown = sorted(set(given) - accepted)
-    if unknown:
-        raise TypeError(
-            f"{function}() got an unexpected keyword argument {unknown[0]!r}"
-        )
-
-
 def resolve_trial(
     words: pd.DataFrame | None,
     fixations: pd.DataFrame | None,
@@ -296,7 +283,7 @@ def resolve_trial(
     app's picker and its links refuse to guess the reader, so the CLI does too.
     ``raw_gaze`` makes the trials only its samples cover selectable.
     """
-    _refuse_unknown(lookup, TrialLookup.__optional_keys__, "resolve_trial")
+    check_keywords(lookup, TrialLookup, (), "resolve_trial")
     combos = _cn.to_canonical_frame(
         list_trials(words, fixations, raw_gaze=lookup.get("raw_gaze"))
     )
@@ -358,7 +345,7 @@ def select_trial(
     """One reading's words and fixations. ``positions_needed`` is whether the
     figure places fixations by screen position; a reading chart on other
     fields draws fixations without any."""
-    _refuse_unknown(rows, TrialRows.__optional_keys__, "select_trial")
+    check_keywords(rows, TrialRows, (), "select_trial")
     pid, tid = resolve_trial(
         words, fixations, participant, trial, raw_gaze=rows.get("raw_gaze")
     )
@@ -393,7 +380,7 @@ def select_part(
 
     ``screen_param`` is the keyword the caller took the screen as, so an error
     names the one to fix (``screen_b=`` for a comparison's second trial)."""
-    _refuse_unknown(lookup, PartLookup.__optional_keys__, "select_part")
+    check_keywords(lookup, PartLookup, (), "select_part")
     raw_gaze = lookup.get("raw_gaze")
     screen_param = lookup.get("screen_param", "screen")
     trial_words, trial_fixations, pid, tid = select_trial(

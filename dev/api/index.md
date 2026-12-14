@@ -547,7 +547,7 @@ load_onestop(
 
 Load OneStop as normalized `(words, fixations)` frames, ready to plot.
 
-OneStop's presentation monitor was 2560×1440 px (Dell U2715H; Berzak et al. 2025, Methods → Apparatus). Pass that as `canvas_size` to plot_scanpath for true-to-scale rendering. The reports already match the bundled demo's schema, so they load through the same auto-detection as any other data.
+OneStop's presentation monitor was 2560×1440 px (`ONESTOP_MONITOR` in this module, where the source is cited). Pass that as `canvas_size` to plot_scanpath for true-to-scale rendering. The reports already match the bundled demo's schema, so they load through the same auto-detection as any other data.
 
 Parameters:
 

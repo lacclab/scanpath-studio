@@ -160,7 +160,10 @@ class TestBulkExport:
             path_pattern=pattern,
         )
         progress = []
-        with pytest.raises(ValueError):
+        with pytest.raises(
+            ValueError,
+            match="empty folder or file name|must be relative to the ZIP|pattern is empty|Use `/` between folders|can't be a folder or file name",
+        ):
             bulk_export(
                 ExportRequest(
                     minimal_combos,

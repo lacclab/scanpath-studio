@@ -68,7 +68,7 @@ def test_a_lock_another_process_holds_is_waited_for(tmp_path, windows, reading):
 def test_a_save_that_outlasts_the_ceiling_is_given_up_on(tmp_path, windows):
     fake = FakeMsvcrt(busy=float("inf"))
     slept = windows(fake)
-    with pytest.raises(OSError):
+    with pytest.raises(OSError, match="Permission denied"):
         with file_lock(tmp_path / ".lock"):
             pytest.fail("entered a lock another process holds")
     assert sum(slept) == pytest.approx(lock_module.WINDOWS_WAIT_S, abs=0.1)
@@ -78,7 +78,7 @@ def test_a_save_that_outlasts_the_ceiling_is_given_up_on(tmp_path, windows):
 def test_a_failure_that_is_not_contention_is_not_waited_out(tmp_path, windows):
     fake = FakeMsvcrt(busy=1, error=errno.EBADF)
     slept = windows(fake)
-    with pytest.raises(OSError):
+    with pytest.raises(OSError, match="Permission denied"):
         with file_lock(tmp_path / ".lock"):
             pass
     assert slept == []

@@ -155,5 +155,5 @@ def test_a_print_size_outside_the_links_bounds_is_refused(width, dpi):
     """render / save_figure accept what a link or the Width box accepts."""
     from scanpath_studio.export import print_width_px
 
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="A print (dpi|width) must be"):
         print_width_px(width, "mm", dpi)

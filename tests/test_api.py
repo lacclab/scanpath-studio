@@ -138,7 +138,7 @@ def test_words_schema_error_names_field_candidates_and_columns():
     words = pd.DataFrame(
         {"subject": ["s1"], "para": [1], "word": ["the"], "start_x": [10]}
     )
-    with pytest.raises(ValueError) as excinfo:
+    with pytest.raises(ValueError, match="Words column mapping problems") as excinfo:
         sps.load_scanpath_data(words=words, names="canonical")
     message = str(excinfo.value)
 
@@ -177,7 +177,9 @@ def test_words_schema_error_names_field_candidates_and_columns():
 
 def test_fixations_schema_error_names_field_candidates_and_columns():
     fixations = pd.DataFrame({"participant_id": ["s1"], "fix_dur": [210]})
-    with pytest.raises(ValueError) as excinfo:
+    with pytest.raises(
+        ValueError, match="Fixations column mapping problems"
+    ) as excinfo:
         sps.load_scanpath_data(fixations=fixations, names="canonical")
     message = str(excinfo.value)
 
@@ -194,7 +196,7 @@ def test_fixations_schema_error_names_field_candidates_and_columns():
 
 def test_schema_error_truncates_a_wide_table():
     wide = pd.DataFrame({f"col{i}": [0] for i in range(45)})
-    with pytest.raises(ValueError) as excinfo:
+    with pytest.raises(ValueError, match="Words column mapping problems") as excinfo:
         sps.load_scanpath_data(words=wide, names="canonical")
     message = str(excinfo.value)
     assert "Columns present in the words table (45): col0, " in message
@@ -210,7 +212,7 @@ def test_words_schema_rejects_a_column_the_table_does_not_have():
     assert "unique_trial_id" in words_raw.columns  # a column a fallback could key on
     schema = api.propose_schema(words_raw, "words")
     schema["trial"] = "TRIAL_LABEL"  # a plausible-looking EyeLink name that isn't there
-    with pytest.raises(ValueError) as excinfo:
+    with pytest.raises(ValueError, match="Words schema maps 1 column name") as excinfo:
         sps.load_scanpath_data(
             words=words_raw, fixations=fix_raw, word_schema=schema, names="canonical"
         )
@@ -231,7 +233,9 @@ def test_fixations_schema_rejects_mapped_columns_and_reports_every_one():
     schema = api.propose_schema(fix_raw, "fixations")
     schema["x"] = "GAZE_X"
     schema["y"] = "GAZE_Y"
-    with pytest.raises(ValueError) as excinfo:
+    with pytest.raises(
+        ValueError, match="Fixations schema maps 2 column names"
+    ) as excinfo:
         sps.load_scanpath_data(fixations=fix_raw, fix_schema=schema, names="canonical")
     message = str(excinfo.value)
     assert "maps 2 column names the fixations table doesn't have" in message
@@ -261,7 +265,7 @@ def test_schema_column_check_accepts_a_composite_trial_mapping():
     first = str(words_raw["participant_id"].iloc[0])
     assert words["trial_id"].iloc[0].startswith(first.replace("_", "\\_") + "_")
     schema["trial"] = ["participant_id", "TRIAL_NUMBER"]
-    with pytest.raises(ValueError) as excinfo:
+    with pytest.raises(ValueError, match="Words schema maps 1 column name") as excinfo:
         sps.load_scanpath_data(words=words_raw, word_schema=schema, names="canonical")
     assert "word_schema['trial'] = 'TRIAL_NUMBER': no such column" in str(excinfo.value)
 
@@ -270,7 +274,7 @@ def test_explicit_schema_error_points_at_the_mapping_not_at_detection():
     """With a caller-supplied schema nothing was auto-detected, so the message
     must not claim a column search failed."""
     words_raw, _ = data_module.load_sample_data()
-    with pytest.raises(ValueError) as excinfo:
+    with pytest.raises(ValueError, match="Words column mapping problems") as excinfo:
         sps.load_scanpath_data(
             words=words_raw,
             word_schema={
@@ -333,7 +337,7 @@ def test_plotting_rejects_unnormalized_input(sample):
     with pytest.raises(TypeError, match="must be the normalized pandas DataFrame"):
         sps.list_trials("ia.csv", fixations)
     raw = words.rename(columns={"participant_id": "pid"})
-    with pytest.raises(ValueError) as excinfo:
+    with pytest.raises(ValueError, match="words frame is not normalized") as excinfo:
         sps.plot_scanpath(raw, fixations)
     message = str(excinfo.value)
     assert "words frame is not normalized" in message
@@ -548,7 +552,7 @@ def test_fix_index_range_rejects_a_window_that_selects_nothing(sample):
     n = len(trial_fixations)
     first = int(trial_fixations["order_in_trial"].min())
     last = int(trial_fixations["order_in_trial"].max())
-    with pytest.raises(ValueError) as excinfo:
+    with pytest.raises(ValueError, match="selects no fixations") as excinfo:
         sps.plot_scanpath(
             words, fixations, pid, tid, fix_index_range=(last + 1, last + 10)
         )
@@ -687,7 +691,7 @@ def test_plot_scanpath_unknown_trial_raises(sample):
 def test_unknown_participant_message_lists_ids_and_close_matches(sample):
     words, fixations = sample
     pid = str(sps.list_trials(words, fixations)["participant_id"].iloc[0])
-    with pytest.raises(ValueError) as excinfo:
+    with pytest.raises(ValueError, match="No trial matches") as excinfo:
         sps.plot_scanpath(words, fixations, participant=pid.upper() + "x")
     message = str(excinfo.value)
     assert "that participant id is not in the data" in message
@@ -698,7 +702,7 @@ def test_unknown_participant_message_lists_ids_and_close_matches(sample):
 def test_unknown_trial_within_participant_names_the_participant(sample):
     words, fixations = sample
     pid, tid = sps.list_trials(words, fixations).iloc[0]
-    with pytest.raises(ValueError) as excinfo:
+    with pytest.raises(ValueError, match="No trial matches") as excinfo:
         sps.plot_scanpath(words, fixations, participant=pid, trial="no_such_trial")
     message = str(excinfo.value)
     assert f"participant {str(pid)!r} has " in message
@@ -711,7 +715,7 @@ def test_ambiguous_message_says_which_argument_is_missing(sample):
     combos = sps.list_trials(words, fixations)
     pid = combos["participant_id"].iloc[0]
     n_for_pid = int((combos["participant_id"] == pid).sum())
-    with pytest.raises(ValueError) as excinfo:
+    with pytest.raises(ValueError, match="Ambiguous selection") as excinfo:
         sps.plot_scanpath(words, fixations, participant=pid)
     message = str(excinfo.value)
     assert f"Ambiguous selection: {n_for_pid} trials match" in message
@@ -1371,7 +1375,9 @@ def test_a_canvas_size_string_is_refused(sample):
 
 def test_an_unknown_schema_key_is_named_with_its_field():
     fixations = pd.DataFrame({"p": [1], "t": [1], "X": [1.0], "Y": [2.0], "d": [100]})
-    with pytest.raises(ValueError) as excinfo:
+    with pytest.raises(
+        ValueError, match="Fixations column mapping problems"
+    ) as excinfo:
         api.load_scanpath_data(
             words=None,
             fixations=fixations,

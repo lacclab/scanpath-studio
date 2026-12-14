@@ -428,7 +428,9 @@ def test_excluding_trial_fallbacks_preserves_distinct_large_numeric_text_ids():
 )
 def test_overview_rejects_invalid_ranges(value, lo, hi):
     table = pd.DataFrame({"series": ["p1"], "value": [value], "lo": [lo], "hi": [hi]})
-    with pytest.raises(ValueError):
+    with pytest.raises(
+        ValueError, match="must fall between|needs a finite mean|Unable to parse string"
+    ):
         api.plot_corpus_figure(table, kind="overview")
 
 

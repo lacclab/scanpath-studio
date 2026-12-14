@@ -68,7 +68,10 @@ class TestTheLayoutValue:
         ],
     )
     def test_a_typo_raises_rather_than_drawing_the_default(self, bad):
-        with pytest.raises(ValueError):
+        with pytest.raises(
+            ValueError,
+            match="Legend arrangement|Legend position|Legend size|Unknown legend",
+        ):
             normalize_legend_layout(bad)
 
     def test_the_spec_text_round_trips(self):

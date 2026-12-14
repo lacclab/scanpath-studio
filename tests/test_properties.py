@@ -1030,7 +1030,7 @@ def test_word_metrics_name_every_word_once(readings, screened, draw):
 
 @pytest.mark.parametrize("value", ["1e309", "nan", "-inf"])
 def test_non_finite_range_is_refused(value):
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="not a finite number"):
         settings_kinds._parse_float_range(f"0,{value}")
 
 
@@ -4016,7 +4016,7 @@ def test_every_switch_reads_one_on_off_vocabulary(monkeypatch, tmp_path, raw):
         assert persistence.persistence_enabled("", persist_env) is flag
 
     if flag is None:
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="not an on/off value"):
             coerce_bool(raw)
         with pytest.raises(SystemExit):
             _parse_style_spec([f"hollow={raw}"], "--style-a")

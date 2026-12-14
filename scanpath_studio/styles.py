@@ -734,6 +734,22 @@ def get_app_css() -> str:
     }
     .sps-trial-card .sps-card-head { margin-bottom: 0.7rem; }
     @keyframes sps-trial-in { to { opacity: 1; } }
+    /* The trial's info row is the old trial's until the run reaches it: it
+       dims with the card (trial_loading.js marks the page while the card is
+       up, and sets the delay). */
+    html[data-sps-trial-loading] .st-key-tour_grp_chips {
+        animation: sps-stale 0.15s ease forwards;
+        animation-delay: var(--sps-trial-delay, 0s);
+    }
+    @keyframes sps-stale { to { opacity: 0.45; } }
+    /* The old figure, held over its frame while the next one loads
+       (figure_hold.js). Its own veil dims it after the delay every card
+       waits, unless a trial change's card already dims it. */
+    .sps-figure-hold {
+        /* Over the frame, under the stage's own card (3) and the trial's (4). */
+        position: fixed; z-index: 2; pointer-events: none; overflow: hidden;
+    }
+    html[data-sps-trial-loading] .sps-figure-hold { --sps-hold-veil: 0; }
     /* A card already says what the app is waiting on. */
     .stApp:has(.sps-reveal) div[data-testid="stSpinner"] { display: none !important; }
     @keyframes sps-spin { to { transform: rotate(360deg); } }
@@ -742,7 +758,8 @@ def get_app_css() -> str:
     @media (prefers-reduced-motion: reduce) {
         .sps-ring, .sps-sk, .sps-bar-indeterminate > span, .sps-trial-loading::before,
         [class*="st-key-sps_card_"]:has(.sps-reveal) .sps-size-box { animation: none !important; }
-        .sps-trial-loading { animation-duration: 0.01s; }
+        .sps-trial-loading,
+        html[data-sps-trial-loading] .st-key-tour_grp_chips { animation-duration: 0.01s; }
         .sps-bar > span { transition: none !important; }
     }
 

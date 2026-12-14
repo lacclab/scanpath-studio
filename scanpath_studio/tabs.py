@@ -7645,7 +7645,6 @@ def _render_static_scanpath(reading: _StaticReading, view: _StaticView) -> go.Fi
             reading.trial,
             combo_row=view.combo_row,
         )
-        _offer_heatmap_range_pin(displayed_fig, static_settings, view.notes_slot)
         preview_positions = _position_preview_switch(reading, view)
         left, right = (
             st.columns(2)
@@ -7671,6 +7670,7 @@ def _render_static_scanpath(reading: _StaticReading, view: _StaticView) -> go.Fi
         if preview_positions:
             with right:
                 _render_unsnapped_preview(reading, view, static_settings, displayed_fig)
+    _offer_heatmap_range_pin(displayed_fig, static_settings)
     note = _full_screen_note(view.viz_settings, canvas_width, canvas_height)
     if note and (static_settings.x_field, static_settings.y_field) == ("x", "y"):
         st.caption(note)
@@ -7704,16 +7704,17 @@ def _cached_static_figure(
     )
 
 
-def _offer_heatmap_range_pin(
-    fig: go.Figure, static_settings: FigureSettings, notes_slot: DeltaGenerator
-) -> None:
-    """Offer to keep a word heatmap's automatic range for other trials."""
+def _offer_heatmap_range_pin(fig: go.Figure, static_settings: FigureSettings) -> None:
+    """Offer to keep a word heatmap's automatic range for other trials.
+
+    Under the figure, not above it: a button that comes with the heatmap
+    would push the figure down as the heatmap is switched on."""
     if not static_settings.show_heatmap or static_settings.heatmap_range is not None:
         return
     for trace in fig.data:
         if trace.name == "heatmap colorbar" and trace.meta:
             bounds = tuple(trace.meta["word_heatmap_range"])
-            notes_slot.button(
+            st.button(
                 "Use this heatmap range for other trials",
                 key="pin_word_heatmap_range",
                 on_click=pin_word_heatmap_range,

@@ -240,7 +240,7 @@ The **Heatmap** switch shows where reading concentrated. Click **Heatmap** to ch
 | **Measure** | Choose what the heatmap measures: total fixation duration (dwell time), or **Fixation count**. |
 | **Colors** | Choose the heatmap colors (color scale). |
 | **Smoothing and scale** → **Scale** | Choose a linear or log heatmap scale. |
-| **Smoothing and scale** → **Range** | A word-box legend gives the reading’s dwell-time or count limits. Choose **Use this heatmap range for other trials** above the plot to keep those limits. Smoothed heatmaps scale to each figure’s peak. |
+| **Smoothing and scale** → **Range** | A word-box legend gives the reading’s dwell-time or count limits. Choose **Use this heatmap range for other trials** under the plot to keep those limits. Smoothed heatmaps scale to each figure’s peak. |
 | **Opacity** | Set the heatmap opacity. **Auto** uses 0.5 for word boxes and 0.45 for smoothed. |
 | **Color bar** → **Show**, orientation, **Angle**, **Size**, **Thickness**, **Length** | Show the heatmap color bar, and set its orientation, label angle and size, thickness and length. |
 

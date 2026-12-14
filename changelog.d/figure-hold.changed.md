@@ -1,0 +1,1 @@
+Switching to Heatmap, a palette or the next trial keeps the old figure on screen, dimmed, until the new one draws, the trial's info row dims while the next trial loads, and Use this heatmap range for other trials sits under the figure so the figure no longer jumps down.

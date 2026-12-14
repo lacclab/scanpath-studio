@@ -774,11 +774,60 @@ def test_a_trial_change_covers_the_figure_until_the_next_one_draws(page):
     old.evaluate("window.__previousTrial = true")
     page.locator(".st-key-single_next_trial button").first.click()
     assert page.locator(".sps-trial-loading").count() == 1
+    # The info row, the old trial's until the run reaches it, dims with it.
+    marked = "document.documentElement.hasAttribute('data-sps-trial-loading')"
+    assert page.evaluate(marked)
     _settle(page)
     page.locator(".sps-trial-loading").wait_for(state="detached", timeout=30_000)
+    assert not page.evaluate(marked)
     frame = _plot_frame(page, "single")
     assert not frame.evaluate("!!window.__previousTrial")
     assert frame.locator("#truescale-single .main-svg").count() >= 1
+
+
+def test_a_new_figure_keeps_the_old_one_on_screen_until_it_draws(page):
+    """Heatmap is a new document in the figure's frame: the old figure is held
+    over it until the new one draws, so it never blinks out, and the heatmap's
+    own button comes under the figure, so nothing above it moves."""
+    _plot_frame(page, "single")
+    page.evaluate(
+        """() => {
+        window.__hold = [];
+        new MutationObserver((records) => {
+          for (const r of records) {
+            for (const n of r.addedNodes) {
+              if (n.classList && n.classList.contains('sps-figure-hold')) {
+                window.__hold.push(['held',
+                  !!n.shadowRoot.querySelector('.main-svg'), n.inert]);
+              }
+            }
+            for (const n of r.removedNodes) {
+              if (n.classList && n.classList.contains('sps-figure-hold')) {
+                window.__hold.push(['dropped']);
+              }
+            }
+          }
+        }).observe(document.body, {childList: true, subtree: true});
+        window.addEventListener('sps-plot-drawn', () => window.__hold.push(['drawn']));
+      }"""
+    )
+    figure = page.locator(".st-key-tour_grp_plot iframe").first
+    top = figure.bounding_box()["y"]
+    page.locator(".st-key-viz_view_heatmap button").first.click()
+    _settle(page)
+    page.locator(".sps-figure-hold").wait_for(state="detached", timeout=30_000)
+    events = page.evaluate("window.__hold")
+    # A copy of the old figure, out of the tab order, until the new one draws.
+    assert events[:3] == [["held", True, True], ["drawn"], ["dropped"]], events
+    box = figure.bounding_box()
+    assert box["y"] == top
+    pin = page.get_by_role(
+        "button", name="Use this heatmap range for other trials", exact=True
+    )
+    assert pin.bounding_box()["y"] >= box["y"] + box["height"]
+    # The page is shared: back to the scanpath for the tests after this one.
+    page.locator(".st-key-viz_view_scanpath button").first.click()
+    _settle(page)
 
 
 def test_keyboard_steps_trials_from_the_page_and_plot(app_url, browser):

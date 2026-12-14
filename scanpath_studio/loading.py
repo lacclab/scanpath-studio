@@ -980,6 +980,18 @@ def trial_loading_config() -> dict[str, object]:
     }
 
 
+def figure_hold_config() -> dict[str, object]:
+    """What the page script that keeps a figure on screen while its next one
+    loads (`assets/page_scripts/figure_hold.js`) takes from the server: the
+    stage it watches, the event a drawn figure sends, and the delay before
+    the held figure dims."""
+    return {
+        "stage": PLOT_STAGE_SELECTOR,
+        "drawnEvent": PLOT_DRAWN_EVENT,
+        "delayMs": round(DELAY_S * 1000),
+    }
+
+
 def covered() -> bool:
     """Is a card open in this run?"""
     state = _RUN.get()

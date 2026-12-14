@@ -67,6 +67,7 @@ def always_on() -> tuple[PageScript, ...]:
         load("a11y_names"),
         load("field_tip_placement"),
         load("trial_loading", cfg=loading.trial_loading_config()),
+        load("figure_hold", cfg=loading.figure_hold_config()),
         load(
             "scanpath_shortcuts",
             stage=loading.PLOT_STAGE_SELECTOR,

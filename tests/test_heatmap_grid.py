@@ -222,7 +222,7 @@ def test_a_link_names_one_of_the_two_heatmap_styles():
 
     assert read_text("global_heatmap_style", "Smoothed") == "Smoothed"
     assert read_text("global_heatmap_style", "Word boxes") == "Word boxes"
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="not one of the widget's options"):
         read_text("global_heatmap_style", "Duration mass")
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="not one of the widget's options"):
         read_text("global_heatmap_style", "Contours")

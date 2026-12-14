@@ -337,7 +337,9 @@ class TestCrossDataset:
         can see what they got. A script cannot, so returning a differently-shaped
         figure than the one asked for is the wrong failure here.
         """
-        with pytest.raises(ValueError) as excinfo:
+        with pytest.raises(
+            ValueError, match="recorded on different screens"
+        ) as excinfo:
             api.compare_scanpaths(
                 _words("p1", "t1"),
                 _fixations("p1", "t1"),
@@ -368,7 +370,9 @@ class TestCrossDataset:
         """The reason says "recorded on different screens", but B's was
         only the extent of its data (400x300 here), so the refusal says so and
         names ``setup_b=``."""
-        with pytest.raises(ValueError) as excinfo:
+        with pytest.raises(
+            ValueError, match="recorded on different screens"
+        ) as excinfo:
             api.compare_scanpaths(
                 _words("p1", "t1"),
                 _fixations("p1", "t1"),

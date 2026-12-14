@@ -393,7 +393,7 @@ class TestEncodeMp4:
 
 class TestExportAnimationValidation:
     def test_unknown_format_raises_valueerror(self, anim_fig):
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="Unsupported format 'webm'"):
             export_animation(anim_fig, fmt="webm", frame_duration_ms=50.0)
 
     def test_no_frames_raises_export_error(self):

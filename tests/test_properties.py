@@ -58,7 +58,7 @@ from scanpath_studio.column_names import (
     encode_field_list,
 )
 from scanpath_studio.compared_readings import ComparedReading
-from scanpath_studio.constants import RESERVED_SOURCE_NAMES
+from scanpath_studio.constants import RESERVED_SOURCE_NAMES, SWITCH_OFF, SWITCH_ON
 from scanpath_studio.data_fields import (
     BOX_ROW,
     BROUGHT_MEASURES,
@@ -3931,3 +3931,67 @@ def test_a_blank_ends_a_word_visit_in_every_dtype(targets, dtype):
         )
     )
     assert runs["word_runid"].astype(int).tolist() == expected
+
+
+_SWITCH_SPELLINGS = sorted(SWITCH_ON | SWITCH_OFF)
+
+
+@st.composite
+def _switch_text(draw):
+    """An on/off spelling in any case with stray blanks, or any other text."""
+    if draw(st.booleans()):
+        word = draw(st.sampled_from(_SWITCH_SPELLINGS))
+        cased = "".join(
+            ch.upper() if draw(st.booleans()) else ch.lower() for ch in word
+        )
+        pad = st.sampled_from(["", " ", "\t"])
+        return draw(pad) + cased + draw(pad)
+    return draw(st.text(alphabet="01abcdefnorstuy -", max_size=8))
+
+
+@settings(suppress_health_check=[HealthCheck.function_scoped_fixture])
+@given(_switch_text())
+def test_every_switch_reads_one_on_off_vocabulary(monkeypatch, tmp_path, raw):
+    """Every on/off switch a user types, an environment variable, a link
+    param or a CLI value, reads the same spellings the same way: what
+    `constants.parse_switch` says, or its own default (or a refusal) for
+    anything else."""
+    from scanpath_studio import constants, dataset_registry, empty_start, persistence
+    from scanpath_studio.cli import _parse_style_spec
+    from scanpath_studio.settings_kinds import coerce_bool
+
+    assert SWITCH_ON == {"1", "true", "yes", "on"}
+    assert SWITCH_OFF == {"0", "false", "no", "off"}
+    flag = constants.parse_switch(raw)
+    spelled = raw.strip().lower()
+    assert flag is (
+        True if spelled in SWITCH_ON else False if spelled in SWITCH_OFF else None
+    )
+
+    for name in (
+        constants.EXPERIMENTAL_ENV_VAR,
+        "SCANPATH_PUBLIC_DATASETS",
+        dataset_registry.LOCAL_FS_ENV,
+        empty_start.OPEN_EMPTY_ENV,
+    ):
+        monkeypatch.setenv(name, raw)
+    assert constants.experimental_features_enabled() is (flag is True)
+    assert dataset_registry.public_datasets_enabled() is (flag is not False)
+    # Outside a Streamlit server an unset folder switch is on.
+    assert dataset_registry.local_filesystem_enabled() is (flag is not False)
+    persist_env = {persistence.PERSIST_ENV_VAR: raw}
+    expected_override = "" if flag is None else "on" if flag else "off"
+    status = persistence.cache_status(tmp_path, environ=persist_env)
+    assert status["override"] == expected_override
+    if flag is not None:
+        assert empty_start.opens_empty() is flag
+        assert persistence.persistence_enabled("", persist_env) is flag
+
+    if flag is None:
+        with pytest.raises(ValueError):
+            coerce_bool(raw)
+        with pytest.raises(SystemExit):
+            _parse_style_spec([f"hollow={raw}"], "--style-a")
+    else:
+        assert coerce_bool(raw) is flag
+        assert _parse_style_spec([f"hollow={raw}"], "--style-a") == {"hollow": flag}

@@ -88,6 +88,7 @@ from .constants import (
     SETUP_OVERRIDE_RESTORE_KEY,
     SETUP_OVERRIDE_SESSION_KEYS,
     SYNTHETIC_CHOICE,
+    env_switch,
 )
 from .data_fields import TableKind
 from .dataset_identity import DATASET_IDS_KEY, dataset_share_id, forget_dataset_identity
@@ -421,11 +422,8 @@ def persistence_enabled(url: str = "", environ: dict[str, Any] | None = None) ->
     is describing where the app would be served.
     """
     env = os.environ if environ is None else environ
-    override = str(env.get(PERSIST_ENV_VAR, "")).strip().lower()
-    if override in {"1", "true", "yes", "on"}:
-        return True
-    if override in {"0", "false", "no", "off"}:
-        return False
+    if (override := env_switch(PERSIST_ENV_VAR, env)) is not None:
+        return override
     try:
         from streamlit import runtime
 
@@ -3207,18 +3205,12 @@ def cache_status(
     be a lie, "size only" is the truth. The next save backfills it.
     """
     env = os.environ if environ is None else environ
-    override = str(env.get(PERSIST_ENV_VAR, "")).strip().lower()
+    override = env_switch(PERSIST_ENV_VAR, env)
     directory = state_directory(env) if root is None else Path(root)
     manifest_path = directory / "manifest.json"
     status = {
         "enabled": persistence_enabled(url, env),
-        "override": (
-            "on"
-            if override in {"1", "true", "yes", "on"}
-            else "off"
-            if override in {"0", "false", "no", "off"}
-            else ""
-        ),
+        "override": "" if override is None else "on" if override else "off",
         "directory": str(directory),
         "exists": manifest_path.is_file(),
         "readable": False,

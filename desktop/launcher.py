@@ -9,11 +9,11 @@ installed.
 
 Environment overrides (used by the smoke test, handy for debugging):
     SCANPATH_DESKTOP_PORT         fixed port instead of a free one
-    SCANPATH_DESKTOP_NO_BROWSER   set to 1/true/yes to skip opening the browser
+    SCANPATH_DESKTOP_NO_BROWSER   set to 1/true/yes/on to skip opening the browser
     SCANPATH_DESKTOP_BROWSER      "app" (default): its own window when a
                                   Chromium-family browser is installed;
                                   "default": a tab in the default browser
-    SCANPATH_DESKTOP_NO_LOG_FILE  set to 1/true/yes to keep output on stdout
+    SCANPATH_DESKTOP_NO_LOG_FILE  set to 1/true/yes/on to keep output on stdout
                                   instead of redirecting it to the log file
     SCANPATH_DESKTOP_IDLE_EXIT_S  seconds with no browser session before the
                                   server quits itself (0 disables)
@@ -99,6 +99,8 @@ def _resolve_port() -> int:
 
 
 def _env_flag(name: str) -> bool:
+    # The app's on spellings (`scanpath_studio.constants.SWITCH_ON`), kept here
+    # because the launcher imports only the standard library before it starts.
     return os.environ.get(name, "").strip().lower() in ("1", "true", "yes", "on")
 
 

@@ -98,9 +98,9 @@ def test_the_cli_flag_reaches_the_builder_and_crops(monkeypatch, tmp_path):
 def _link_app():
     import streamlit as st
 
-    from scanpath_studio.url_state import _apply_url_preset
+    from scanpath_studio.url_state import apply_url_preset
 
-    _apply_url_preset()
+    apply_url_preset()
     st.session_state["_crop"] = (
         st.session_state.get("global_crop_margin_auto"),
         st.session_state.get("global_crop_margin"),

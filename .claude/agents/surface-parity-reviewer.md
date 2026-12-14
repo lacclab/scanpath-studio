@@ -22,7 +22,7 @@ present/missing:
    `_collect_viz_settings`.
 2. **Deep link / Share** — a `Setting` in `settings_kinds.SETTINGS`
    (clamped if it is a `Bounded` or `Range`), seeded by
-   `url_state._apply_url_preset`, emitted by `_build_share_query`; plus the settings file (🔗 Share → Settings file) if it's
+   `url_state.apply_url_preset`, emitted by `_build_share_query`; plus the settings file (🔗 Share → Settings file) if it's
    a plot setting.
 3. **CLI** — a `render` flag in `cli.py`.
 4. **Headless API** — a parameter on the `api.py` builder, plus an entry in

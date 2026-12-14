@@ -218,9 +218,9 @@ def test_cli_forwards_grid_and_manual_spacing_to_static_and_animation(
 def _link_grid_app():
     import streamlit as st
 
-    from scanpath_studio.url_state import _apply_url_preset
+    from scanpath_studio.url_state import apply_url_preset
 
-    _apply_url_preset()
+    apply_url_preset()
     st.session_state["_grid"] = (
         st.session_state.get("global_show_coordinate_grid"),
         st.session_state.get("global_coordinate_grid_auto"),

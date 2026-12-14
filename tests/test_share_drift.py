@@ -6,7 +6,7 @@ applies on all three render paths, so the difference is visible everywhere,
 not just on the static plot.
 
 These tests drive the three code paths that carry the setting: the reader
-(``_apply_url_preset``), the writer (``_build_share_query``), and the saved
+(``apply_url_preset``), the writer (``_build_share_query``), and the saved
 config (``tabs._build_studio_config`` → ``_restore_plot_config``).
 """
 
@@ -38,9 +38,9 @@ def _link_app():
     """Apply whatever deep link the test seeded into ``query_params``."""
     import streamlit as st
 
-    from scanpath_studio.url_state import _apply_url_preset
+    from scanpath_studio.url_state import apply_url_preset
 
-    _apply_url_preset()
+    apply_url_preset()
     st.session_state["_algorithm"] = st.session_state.get("global_drift_correction")
     st.session_state["_connectors"] = st.session_state.get("global_drift_connectors")
 

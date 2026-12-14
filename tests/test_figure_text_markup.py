@@ -42,9 +42,9 @@ def test_strip_markup(raw, clean):
 def _link_app():
     import streamlit as st
 
-    from scanpath_studio.url_state import _apply_url_preset
+    from scanpath_studio.url_state import apply_url_preset
 
-    _apply_url_preset()
+    apply_url_preset()
     st.session_state["_title"] = st.session_state.get("global_title_pattern")
     st.session_state["_caption"] = st.session_state.get("global_caption_pattern")
 

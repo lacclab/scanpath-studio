@@ -17,8 +17,8 @@ from scanpath_studio.data import compute_canvas_size
 from scanpath_studio.readings import compute_trial_stats, reading_key
 from scanpath_studio.trial_picker import build_combo_options, build_comparison_options
 from scanpath_studio.url_state import (
-    _apply_url_preset,
     _build_share_query,
+    apply_url_preset,
     apply_url_trial_selection,
 )
 
@@ -309,7 +309,7 @@ class TestBuildShareQuery:
         query, _ = _build_share_query(DEMO_CHOICE)
         fake_st.query_params = {k: v[0] for k, v in parse_qs(query).items()}
         fake_st.session_state.clear()
-        _apply_url_preset()
+        apply_url_preset()
         for key, value in expected.items():
             assert fake_st.session_state[key] == value
 
@@ -365,7 +365,7 @@ class TestBuildShareQuery:
         query, _ = _build_share_query(source)
         fake_st.query_params = {k: v[0] for k, v in parse_qs(query).items()}
         fake_st.session_state.clear()
-        assert _apply_url_preset() == token
+        assert apply_url_preset() == token
         text, restored_layout, events = fake_st.session_state[
             "_manual_scanpath_drafts"
         ][source]
@@ -418,7 +418,7 @@ class TestBuildShareQuery:
         query, _ = _build_share_query(DEMO_CHOICE)
         fake_st.session_state = {}
         fake_st.query_params = {k: v[0] for k, v in parse_qs(query).items()}
-        _apply_url_preset()
+        apply_url_preset()
         assert fake_st.session_state[PENDING_COMPARE_STATE_KEY] == compare
         assert fake_st.session_state.get("single_compare_screen_id") == screen
 
@@ -426,7 +426,7 @@ class TestBuildShareQuery:
         from scanpath_studio.url_state import PENDING_COMPARE_STATE_KEY
 
         fake_st.query_params = {"compare": "p2:t2"}
-        _apply_url_preset()
+        apply_url_preset()
         assert fake_st.session_state[PENDING_COMPARE_STATE_KEY] == {
             "participant_id": "p2",
             "trial_id": "t2",
@@ -509,7 +509,7 @@ class TestBuildShareQuery:
         # Apply the same link into a fresh session → settings restored.
         fake_st.session_state = {}
         fake_st.query_params = {k: v[0] for k, v in parsed.items()}
-        _apply_url_preset()
+        apply_url_preset()
         ss = fake_st.session_state
         assert ss["global_show_words"] is False
         assert ss["global_hollow_fixations"] is True
@@ -542,7 +542,7 @@ class TestBuildShareQuery:
             "saccade_width": "99",  # bounds [0.5, 10.0]
             "order_font_size": "1000",  # bounds [6, 72]
         }
-        _apply_url_preset()
+        apply_url_preset()
         ss = fake_st.session_state
         assert ss["global_marker_size_range"] == (4, 40)
         assert ss["global_line_spacing"] == 10.0
@@ -555,7 +555,7 @@ class TestBuildShareQuery:
             "marker_size_range": "notarange",
             "fixation_color_range": "10",  # only one value
         }
-        _apply_url_preset()  # must not raise
+        apply_url_preset()  # must not raise
         ss = fake_st.session_state
         assert "global_marker_size_range" not in ss
         assert "global_fixation_color_range" not in ss
@@ -575,7 +575,7 @@ class TestBuildShareQuery:
 
         fake_st.session_state = {}
         fake_st.query_params = {k: v[0] for k, v in parsed.items()}
-        _apply_url_preset()
+        apply_url_preset()
         assert fake_st.session_state["global_anim_grid_step_ms"] == 250
         assert fake_st.session_state["global_anim_max_frames"] == 120
 
@@ -586,7 +586,7 @@ class TestBuildShareQuery:
             "anim_grid_step_ms": "99999",
             "anim_max_frames": "1",
         }
-        _apply_url_preset()
+        apply_url_preset()
         assert fake_st.session_state["global_anim_grid_step_ms"] == 500
         assert fake_st.session_state["global_anim_max_frames"] == 30
 
@@ -603,7 +603,7 @@ class TestBuildShareQuery:
 
         fake_st.session_state = {}
         fake_st.query_params = {k: v[0] for k, v in parsed.items()}
-        assert _apply_url_preset() == "onestop_repeated"
+        assert apply_url_preset() == "onestop_repeated"
 
     def test_authored_link_restores_the_text_and_events_together(self, fake_st):
         events = [{"word_id": 2, "x": 123, "y": 45, "duration_ms": 456}]
@@ -612,7 +612,7 @@ class TestBuildShareQuery:
             "author_text": "alpha beta",
             "author_events": json.dumps(events),
         }
-        assert _apply_url_preset() == "author"
+        assert apply_url_preset() == "author"
         ss = fake_st.session_state
         text, _, restored = ss["_manual_scanpath_drafts"][app_module.AUTHOR_CHOICE]
         assert text == "alpha beta"
@@ -641,7 +641,7 @@ class TestBuildShareQuery:
             "author_text": "alpha beta",
             "author_events": raw,
         }
-        assert _apply_url_preset() == "author"
+        assert apply_url_preset() == "author"
         ss = fake_st.session_state
         assert (
             ss["_manual_scanpath_drafts"][app_module.AUTHOR_CHOICE][0] == "alpha beta"

@@ -88,10 +88,10 @@ def _gated_row_app():
 
 def _slider_app():
     """The slider + typed box, in its `label | slider | box` form."""
-    from scanpath_studio.controls import _numeric_slider
+    from scanpath_studio.controls import numeric_slider
     from scanpath_studio.rail_form import SLIDER_W, current_form
 
-    _numeric_slider(
+    numeric_slider(
         current_form().row("Opacity", "Fixation marker opacity.", split=SLIDER_W),
         "Opacity",
         key="global_fixation_opacity",

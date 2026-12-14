@@ -214,7 +214,7 @@ from .view_request import LINK_ALIASES, ViewRequest, encode_link, link_params
 from .widget_model import edit_model
 
 # URL query-param → session_state key map for the deep-link API. Used by
-# `_apply_url_preset()` to preset widgets when the page is opened from an
+# `apply_url_preset()` to preset widgets when the page is opened from an
 # external tool with a deep link.
 #
 # Selection prefixes — the trial pickers a URL deep link seeds so the link lands
@@ -659,7 +659,7 @@ def _apply_url_palette(qp: Mapping[str, str]) -> None:
             st.session_state.setdefault(state_key, value)
 
 
-def _apply_url_preset() -> str | None:
+def apply_url_preset() -> str | None:
     """Read `st.query_params` and preset Streamlit session state for deep links.
 
     Returns the URL-requested `source` ("onestop"/"demo"/"upload") or `None`.
@@ -896,7 +896,7 @@ def link_sets(state_key: str) -> bool:
     `link_setup_keys_for` is: a link to an uploaded dataset names no source
     this app can open, yet its `show_raw_gaze=0` is still the sender's explicit
     choice. It holds while the link's view params are on the URL, which is also
-    exactly while `_apply_url_preset` keeps re-seeding them; choosing a design
+    exactly while `apply_url_preset` keeps re-seeding them; choosing a design
     takes them off (`controls._drop_linked_view_params`)."""
     try:
         params = _current_link_params()
@@ -942,7 +942,7 @@ def resolve_link_dataset(seeded: Iterable[str], current: str | None) -> str | No
     Match the upload by its local ID or portable name, then verify its recording
     tables if the link includes a digest. Return the matched local storage key.
     If no recording matches, keep the recipient's current view:
-    every key ``_apply_url_preset`` seeded this run (``seeded``) is dropped, the
+    every key ``apply_url_preset`` seeded this run (``seeded``) is dropped, the
     link's params are cleared so the next run does not seed them again, and a
     notice saying which dataset is missing — and how to get it — is parked
     under :data:`LINK_DATASET_MISSING_KEY`. ``current`` is the dataset open now,
@@ -1417,7 +1417,7 @@ def apply_url_trial_selection(
     trial whichever picker mode produced the share link; it needs the built
     ``combos``, so it runs from ``main()`` after they exist. Reuses ``_restore_selection`` (the same seeding the plot-config
     restore uses), seeding *every* selection prefix so non-first tabs land on the
-    trial too (mirrors the ``_SELECTION_PREFIXES`` loop in ``_apply_url_preset``).
+    trial too (mirrors the ``_SELECTION_PREFIXES`` loop in ``apply_url_preset``).
     The Share button emits this param; see ``_build_share_query``.
 
     Resolved like its in-app twin, :func:`apply_pending_trial_selection`: held
@@ -2482,7 +2482,7 @@ def apply_uploaded_plot_config(
     Reads the file captured by 🔗 Share → Settings file's ``plot_config_upload``
     uploader (persisted in session_state across reruns) and writes the saved
     settings into session_state *before* the widgets render — the same mechanism
-    as ``_apply_url_preset``. Deduped by upload identity (``upload_identity``:
+    as ``apply_url_preset``. Deduped by upload identity (``upload_identity``:
     the upload's ``file_id`` + a content hash) so manual tweaks made after a
     restore aren't clobbered on every rerun, while a fresh upload — another
     file, or the same one again — applies. Clearing the uploader forgets the
@@ -2588,7 +2588,7 @@ def _build_share_query(
 
     Reads the resolved trial selection and visualization settings back out of
     ``st.session_state`` and encodes them with the same URL schema
-    ``_apply_url_preset`` / ``apply_url_trial_selection`` parse, so opening the
+    ``apply_url_preset`` / ``apply_url_trial_selection`` parse, so opening the
     link reopens the app on this trial with these settings.
 
     ``include_participant`` / ``include_trial`` let the caller leave the
@@ -3489,7 +3489,7 @@ SHARE_SECTIONS = (SHARE_LINK, SHARE_CODE, SHARE_FILE)
 SHARE_SECTION_KEY = "share_section"
 
 
-def _render_share_body(
+def render_share_body(
     data_choice: str,
     settings_file: Callable[[], None] | None = None,
     *,

@@ -221,6 +221,7 @@ STREAMLIT_FREE = frozenset(
         "alignment",
         "analysis_recipe",
         "animation_export",
+        "atomic_write",
         "authoring",
         "build_info",
         "bulk_renderer",

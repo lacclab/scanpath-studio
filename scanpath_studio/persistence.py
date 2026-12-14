@@ -47,7 +47,6 @@ import os
 import re
 import secrets
 import sys
-import tempfile
 import threading
 import time
 from collections.abc import Callable, Iterable, Mapping, MutableMapping
@@ -61,7 +60,7 @@ import pandas as pd
 
 import scanpath_studio.annotations as annotations_mod
 
-from . import dataset_credit, progress
+from . import atomic_write, dataset_credit, progress
 from .constants import (
     BUILTIN_SHOWN_NAMES,
     DATASET_ALIASES_KEY,
@@ -553,79 +552,17 @@ def _state_fingerprint(
 
 def _atomic_parquet(frame: pd.DataFrame, destination: Path) -> None:
     """Write one frame without exposing a partial Parquet file to readers."""
-    _atomic_file(
-        destination, lambda temporary: frame.to_parquet(temporary, index=False)
+    atomic_write.replace_file(
+        destination,
+        lambda temporary: frame.to_parquet(temporary, index=False),
+        durable=True,
+        private=True,
     )
 
 
-def _atomic_file(destination: Path, write: Callable[[Path], object]) -> None:
-    """Write one Parquet file (``write`` to a path) without exposing a
-    partial file to readers."""
-    temporary: Path | None = None
-    try:
-        with tempfile.NamedTemporaryFile(
-            dir=destination.parent,
-            prefix=f".{destination.stem}.",
-            suffix=".parquet.tmp",
-            delete=False,
-        ) as handle:
-            temporary = Path(handle.name)
-        write(temporary)
-        _sync_file(temporary)
-        os.replace(temporary, destination)
-        temporary = None
-        _sync_directory(destination.parent)
-    finally:
-        if temporary is not None:
-            temporary.unlink(missing_ok=True)
-
-
 def _atomic_text(source: str, destination: Path) -> None:
-    """Atomically replace a UTF-8 text file using a unique sibling temporary."""
-    temporary: Path | None = None
-    try:
-        with tempfile.NamedTemporaryFile(
-            "w",
-            encoding="utf-8",
-            dir=destination.parent,
-            prefix=f".{destination.name}.",
-            suffix=".tmp",
-            delete=False,
-        ) as handle:
-            temporary = Path(handle.name)
-            handle.write(source)
-            handle.flush()
-            os.fsync(handle.fileno())
-        os.replace(temporary, destination)
-        temporary = None
-        _sync_directory(destination.parent)
-    finally:
-        if temporary is not None:
-            temporary.unlink(missing_ok=True)
-
-
-def _sync_file(path: Path) -> None:
-    """Flush ``path``'s bytes to the disk, so a rename never publishes a file
-    a power cut can leave empty."""
-    with path.open("rb+") as handle:
-        os.fsync(handle.fileno())
-
-
-def _sync_directory(path: Path) -> None:
-    """Flush ``path``'s entries (a rename into it) to the disk, as far as
-    its filesystem allows. Best effort: the rename has already published the
-    file, so a filesystem that cannot sync a folder (some network and shared
-    mounts) must not fail the write. Windows opens no folder handle to sync."""
-    if os.name == "nt":
-        return
-    try:
-        descriptor = os.open(path, os.O_RDONLY)
-        try:
-            os.fsync(descriptor)
-        finally:
-            os.close(descriptor)
-    except OSError:
-        _LOGGER.debug("Could not sync the folder %s", path, exc_info=True)
+    """Replace a UTF-8 text file without exposing a partial one to readers."""
+    atomic_write.write_text(destination, source, durable=True, private=True)
 
 
 def _new_token() -> str:
@@ -694,8 +631,11 @@ def _write_kept(
         for kind, table in kept.tables.items():
             path = frames_dir / f"{table.token}-{kind}.parquet"
             if not path.is_file():
-                _atomic_file(
-                    path, lambda temporary, t=table: save_files(t.packed(), temporary)
+                atomic_write.replace_file(
+                    path,
+                    lambda temporary, t=table: save_files(t.packed(), temporary),
+                    durable=True,
+                    private=True,
                 )
                 mine.append(path)
             tables[str(kind)] = {

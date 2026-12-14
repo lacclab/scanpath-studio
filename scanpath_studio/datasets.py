@@ -59,7 +59,7 @@ if TYPE_CHECKING:
     from .api import ScanpathData
 
 
-from . import progress
+from . import atomic_write, progress
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -235,26 +235,22 @@ def _fetch_bytes(url: str, *, detail: str) -> bytes:
 def _fetch_to_file(
     url: str, dest: Path, *, detail: str, size: int | None = None
 ) -> None:
-    """Stream ``url`` into ``dest`` through a ``.part`` file.
+    """Stream ``url`` into ``dest`` through a temporary file of this fetch's
+    own (`atomic_write.replace_file`).
 
-    The ``.part`` → final rename keeps an interrupted fetch from passing for a
-    complete file, and it happens only once the whole body has arrived
-    (`_read_body`, which also holds it to ``size`` when given); a cancel (or
-    any failure) deletes the partial file — and a cleanup that fails in turn
-    never masks the error that caused it.
+    The rename keeps an interrupted fetch from passing for a complete file,
+    and it happens only once the whole body has arrived (`_read_body`, which
+    also holds it to ``size`` when given); a cancel (or any failure) deletes
+    the partial file. Two processes fetching the same file never write into
+    one temporary; the ones a killed fetch left are swept first.
     """
-    tmp = dest.with_name(dest.name + ".part")
-    try:
-        with (
-            _open_url(url) as response,
-            tmp.open("wb") as out,
-        ):
+    atomic_write.remove_stale_temporaries(dest, _STALE_DOWNLOAD_S)
+
+    def fetch(temporary: Path) -> None:
+        with _open_url(url) as response, temporary.open("wb") as out:
             _read_body(response, out.write, detail=detail, size=size)
-        tmp.replace(dest)
-    except BaseException:
-        with contextlib.suppress(OSError):
-            tmp.unlink(missing_ok=True)
-        raise
+
+    atomic_write.replace_file(dest, fetch)
 
 
 _ISSUES_URL = "https://github.com/lacclab/scanpath-studio/issues"

@@ -13,7 +13,7 @@ import math
 import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from typing import Any, SupportsFloat, cast
+from typing import Any, SupportsFloat, TypeGuard, cast
 
 import pandas as pd
 import streamlit as st
@@ -1847,7 +1847,8 @@ def _restore_plot_config(
     Inverse of the config built by ``plot_config.build_plot_config``. Runs
     before any widget renders (see ``apply_uploaded_plot_config``); data-
     dependent fields are validated against the loaded data and skipped when they
-    don't apply, so a config shared with a different dataset degrades gracefully."""
+    don't apply, so a config shared with a different dataset degrades gracefully.
+    Each section has its reader below, called in the order the file is read."""
     # Upgrade a schema-10 (or flag a newer) saved config to the current
     # schema before reading its fields.
     config, migration_note = _migrate_plot_config(config)
@@ -1859,51 +1860,58 @@ def _restore_plot_config(
     forget_set_aside_values()
 
     restore = _RestoreContext(config)
-    section = restore.section
-    number = restore.number
-    put = restore.put
-    put_valid = restore.put_valid
-    put_color = restore.put_color
-    put_number = restore.put_number
-    put_option = restore.put_option
-    skipped = restore.skipped
+    _restore_layers(restore)
+    for name in ("illustration", "preprocessing"):
+        restore.put_plain(name, restore.section(name))
+    _restore_coloring(restore, fixations)
+    _restore_sizing(restore)
+    _restore_legends(restore)
+    _restore_animation(restore)
+    _restore_export(restore)
+    _restore_setup(restore)
+    _restore_axes(restore, fixations, raw_gaze)
+    _restore_text(restore)
+    restore.put_plain("labels", restore.section("labels"))
+    _restore_highlighting(restore)
+    _restore_design(restore)
+    _restore_raw_gaze_style(restore)
+    # ⬚ Word boxes' style. Absent in a config saved before the section had one,
+    # which keeps the seeded defaults — additive, so no schema bump.
+    restore.put_plain("word_boxes", restore.section("word_boxes"))
+    _restore_compare_view(restore)
+    _restore_compare_styles(restore)
+    _restore_readings(restore, combos)
 
-    layers = section("layers")
+    if has_plot_section(config) and restore.applied:
+        forget_design_selection(st.session_state)
+    return restore.applied, restore.skipped
+
+
+def _restore_layers(restore: _RestoreContext) -> None:
+    """The layer switches, and a replay's own fixations."""
+    layers = restore.section("layers")
+    mode = restore.section("mode")
     if (
         "fixations" in layers
         or "saccades" in layers
-        or isinstance(section("mode").get("animate"), bool)
+        or isinstance(mode.get("animate"), bool)
     ):
         clear_replay_layer_restore()
     for cfg_key, state_key in LAYER_STATE_KEYS.items():
         if cfg_key in layers:
-            put(state_key, bool(layers[cfg_key]))
-    if section("mode").get(REPLAY_ONLY_FIXATIONS) is True:
+            restore.put(state_key, bool(layers[cfg_key]))
+    if mode.get(REPLAY_ONLY_FIXATIONS) is True:
         st.session_state[AUTO_REPLAY_FIXATIONS] = True
 
-    for name in ("illustration", "preprocessing"):
-        restore.put_plain(name, section(name))
 
-    coloring = section("coloring")
-    # The palette goes FIRST — it presets the individual colour keys, and
-    # every explicit colour saved alongside it (below) must overwrite that preset,
-    # not the other way round. Same ordering rule as the `?palette=` deep link.
-    palette = coloring.get("palette")
-    if palette is not None:
-        if isinstance(palette, str) and palette in PALETTES:
-            for state_key, value in palette_state(
-                palette, include_compare=True
-            ).items():
-                put(state_key, value)
-            put("global_palette", palette)
-        elif palette != CUSTOM_PALETTE:
-            skipped.append("palette")
-        # `Custom` is a legitimate saved value, not a bad one — it means the
-        # config was written from hand-edited colours, which ride in the explicit
-        # colour keys below. Nothing to preset, and nothing to warn about.
+def _restore_coloring(restore: _RestoreContext, fixations: pd.DataFrame) -> None:
+    """The ``coloring`` section: palette, colour-by, scales, drift correction,
+    saccade classes and the colour ranges."""
+    coloring = restore.section("coloring")
+    _restore_palette(restore, coloring)
     restore.put_plain("coloring", coloring)
     if "color_by" in coloring:
-        put_valid(
+        restore.put_valid(
             coloring["color_by"] in color_field_options(fixations),
             "global_color_by",
             coloring["color_by"],
@@ -1915,45 +1923,86 @@ def _restore_plot_config(
     ):
         val = coloring.get(cfg_key)
         if val is not None:
-            put_valid(
+            restore.put_valid(
                 val in COLORSCALES,
                 state_key,
                 val,
                 cfg_key.replace("_", " ").replace("colorscale", "color scale"),
             )
-    # Vertical drift correction. Validated like the deep link — an algorithm
-    # this build does not ship must not reach the selectbox. Skipped entirely
-    # while the feature is gated off, silently, for the same reason the deep
-    # link is (this only has to not crash).
-    if drift_correction_enabled():
-        if "drift_correction" in coloring:
-            put_option(
-                "global_drift_correction",
-                coloring["drift_correction"],
-                "drift correction",
-            )
-        if "drift_connectors" in coloring:
-            put("global_drift_connectors", bool(coloring["drift_connectors"]))
+    _restore_drift_correction(restore, coloring)
+    _restore_saccade_classes(restore, coloring)
+    _restore_color_ranges(restore, coloring)
+
+
+def _restore_palette(restore: _RestoreContext, coloring: dict[str, Any]) -> None:
+    """The palette. It goes FIRST — it presets the individual colour keys, and
+    every explicit colour saved alongside it must overwrite that preset, not
+    the other way round. Same ordering rule as the `?palette=` deep link."""
+    palette = coloring.get("palette")
+    if palette is None:
+        return
+    if isinstance(palette, str) and palette in PALETTES:
+        for state_key, value in palette_state(palette, include_compare=True).items():
+            restore.put(state_key, value)
+        restore.put("global_palette", palette)
+    elif palette != CUSTOM_PALETTE:
+        restore.skipped.append("palette")
+    # `Custom` is a legitimate saved value, not a bad one — it means the
+    # config was written from hand-edited colours, which ride in the explicit
+    # colour keys. Nothing to preset, and nothing to warn about.
+
+
+def _restore_drift_correction(
+    restore: _RestoreContext, coloring: dict[str, Any]
+) -> None:
+    """Vertical drift correction. Validated like the deep link — an algorithm
+    this build does not ship must not reach the selectbox. Skipped entirely
+    while the feature is gated off, silently, for the same reason the deep
+    link is (this only has to not crash)."""
+    if not drift_correction_enabled():
+        return
+    if "drift_correction" in coloring:
+        restore.put_option(
+            "global_drift_correction",
+            coloring["drift_correction"],
+            "drift correction",
+        )
+    if "drift_connectors" in coloring:
+        restore.put("global_drift_connectors", bool(coloring["drift_connectors"]))
+
+
+def _restore_saccade_classes(
+    restore: _RestoreContext, coloring: dict[str, Any]
+) -> None:
+    """The saccade class colours and the reading-class filter."""
     class_colors = coloring.get("saccade_class_colors")
     if isinstance(class_colors, dict):
         for cls_name in SACCADE_CLASS_EDITABLE:
-            put_color(f"global_saccade_color_{cls_name}", class_colors.get(cls_name))
-    # The reading-class filter. Unknown names are dropped rather than
-    # rejecting the whole config — a class this build does not classify would
-    # crash the multiselect, and silently widening the filter is the safe way to
-    # be wrong (it shows more saccades, never fewer than the file asked for).
+            restore.put_color(
+                f"global_saccade_color_{cls_name}", class_colors.get(cls_name)
+            )
+    # Unknown class names are dropped rather than rejecting the whole config —
+    # a class this build does not classify would crash the multiselect, and
+    # silently widening the filter is the safe way to be wrong (it shows more
+    # saccades, never fewer than the file asked for).
     saccade_classes = coloring.get("saccade_classes")
     if isinstance(saccade_classes, list):
         kept = [cls for cls in SACCADE_CLASS_ORDER if cls in saccade_classes]
         if kept or not saccade_classes:
-            put("global_saccade_classes", kept or [NO_SACCADE_TYPES])
-    # Store them even when their layer is off — the rail draws them as given
-    # (`controls._explicit_pair`). A stored range means
-    # *explicit*, so a config saved while the range was auto (`null`) restores
-    # as auto rather than keeping whatever range this session happened to hold.
-    # The writer records the figure's *gated* range, though, so `null` says
-    # "auto" only where the saved figure drew that range at all — a config saved
-    # with the heatmap off says nothing about the heatmap's range.
+            restore.put("global_saccade_classes", kept or [NO_SACCADE_TYPES])
+
+
+def _restore_color_ranges(restore: _RestoreContext, coloring: dict[str, Any]) -> None:
+    """The fixation and heatmap colour ranges.
+
+    Stored even when their layer is off — the rail draws them as given
+    (`controls._explicit_pair`). A stored range means *explicit*, so a config
+    saved while the range was auto (`null`) restores as auto rather than
+    keeping whatever range this session happened to hold. The writer records
+    the figure's *gated* range, though, so `null` says "auto" only where the
+    saved figure drew that range at all — a config saved with the heatmap off
+    says nothing about the heatmap's range."""
+    layers = restore.section("layers")
     in_effect = {
         "fixation_range": bool(layers.get("fixations"))
         and coloring.get("color_by") not in (None, UNIFORM_COLOR_FIELD, "line"),
@@ -1966,144 +2015,175 @@ def _restore_plot_config(
     ):
         rng = coloring.get(cfg_key)
         if isinstance(rng, (list, tuple)) and len(rng) == 2:
-            lo, hi = number(rng[0]), number(rng[1])
-            put_valid(lo is not None and hi is not None, state_key, (lo, hi), label)
+            lo, hi = restore.number(rng[0]), restore.number(rng[1])
+            restore.put_valid(
+                lo is not None and hi is not None, state_key, (lo, hi), label
+            )
         elif cfg_key in coloring and rng is None and in_effect[cfg_key]:
             forget_color_range(state_key)
 
-    sizing = section("sizing")
-    marker = sizing.get("marker_size_range")
-    if isinstance(marker, (list, tuple)) and len(marker) == 2:
-        lo, hi = number(marker[0]), number(marker[1])
-        if lo is None or hi is None:
-            skipped.append("marker size range")
-        else:
-            key = "global_marker_size_range"
-            put(key, clamp(key, (int(lo), int(hi))))
+
+def _restore_marker_sizes(
+    restore: _RestoreContext, value: object, key: str, label: str
+) -> None:
+    """A ``[lo, hi]`` marker size range onto ``key``, as whole numbers held to
+    its slider; a pair that is not two numbers is skipped as ``label``."""
+    if not isinstance(value, (list, tuple)) or len(value) != 2:
+        return
+    lo, hi = restore.number(value[0]), restore.number(value[1])
+    if lo is None or hi is None:
+        restore.skipped.append(label)
+    else:
+        restore.put(key, clamp(key, (int(lo), int(hi))))
+
+
+def _restore_sizing(restore: _RestoreContext) -> None:
+    """The marker size and duration ranges, and the rest of ``sizing``."""
+    sizing = restore.section("sizing")
+    _restore_marker_sizes(
+        restore,
+        sizing.get("marker_size_range"),
+        "global_marker_size_range",
+        "marker size range",
+    )
     durations = sizing.get("marker_duration_range")
     if isinstance(durations, (list, tuple)) and len(durations) == 2:
-        lo, hi = number(durations[0]), number(durations[1])
+        lo, hi = restore.number(durations[0]), restore.number(durations[1])
         if lo is None or hi is None or not math.isfinite(lo + hi):
-            skipped.append("marker duration range")
+            restore.skipped.append("marker duration range")
         else:
-            put(
+            restore.put(
                 "global_marker_duration_range",
                 clamp("global_marker_duration_range", (round(lo), round(hi))),
             )
     restore.put_plain("sizing", sizing)
-    legends = config.get("legends")
-    if isinstance(legends, dict):
-        from .plots import normalize_legend_layout
 
-        for kind in LEGEND_PARAMS.values():
-            if kind not in legends:
-                continue
-            try:
-                spec = normalize_legend_layout({kind: legends[kind]})[kind]
-            except (ValueError, TypeError, AttributeError):
-                skipped.append(f"{LEGEND_KIND_LABELS[kind]} legend")
-                continue
-            if spec["size"] is not None:
-                spec["size"] = legend_size(spec["size"])
-            for key, value in legend_state(kind, spec).items():
-                put(key, value)
 
-    # The animation frame grid.
-    animation = section("animation")
-    if "gaze_history" in animation:
+def _restore_legends(restore: _RestoreContext) -> None:
+    """Each legend's placement; one that does not read is skipped alone."""
+    legends = restore.config.get("legends")
+    if not isinstance(legends, dict):
+        return
+    from .plots import normalize_legend_layout
+
+    for kind in LEGEND_PARAMS.values():
+        if kind not in legends:
+            continue
         try:
-            put(
-                "global_gaze_history",
-                read_text("global_gaze_history", animation["gaze_history"]),
-            )
-        except (TypeError, ValueError):
-            skipped.append("gaze history")
+            spec = normalize_legend_layout({kind: legends[kind]})[kind]
+        except (ValueError, TypeError, AttributeError):
+            restore.skipped.append(f"{LEGEND_KIND_LABELS[kind]} legend")
+            continue
+        if spec["size"] is not None:
+            spec["size"] = legend_size(spec["size"])
+        for key, value in legend_state(kind, spec).items():
+            restore.put(key, value)
+
+
+def _restore_text_value(
+    restore: _RestoreContext, key: str, value: str, label: str
+) -> None:
+    """``value`` read as a link reads ``key``'s text; one that doesn't read
+    is skipped as ``label``."""
+    try:
+        restore.put(key, read_text(key, value))
+    except (TypeError, ValueError):
+        restore.skipped.append(label)
+
+
+def _restore_animation(restore: _RestoreContext) -> None:
+    """The animation frame grid and the replay speed."""
+    animation = restore.section("animation")
+    if "gaze_history" in animation:
+        _restore_text_value(
+            restore,
+            "global_gaze_history",
+            animation["gaze_history"],
+            "gaze history",
+        )
     for key in ("gaze_hold", "gaze_fade"):
         if key in animation:
             try:
-                put("global_" + key, coerce_bool(animation[key]))
+                restore.put("global_" + key, coerce_bool(animation[key]))
             except ValueError:
-                skipped.append(key)
+                restore.skipped.append(key)
     restore.put_plain("animation", animation)
     # The replay speed, against the ⚙ Playback slider's own options.
     if "playback_speed" in animation:
         try:
-            put(
+            restore.put(
                 "single_playback_speed",
                 parse_playback_speed(animation["playback_speed"]),
             )
         except (TypeError, ValueError):
-            skipped.append("playback speed")
+            restore.skipped.append("playback speed")
 
-    # Export → Current figure's print size; a blank width is the
-    # screen-size PNG.
-    export = section("export")
+
+def _restore_export(restore: _RestoreContext) -> None:
+    """Export → Current figure's print size; a blank width is the
+    screen-size PNG. Then the canvas size."""
+    export = restore.section("export")
     if "width" in export:
         if export["width"] in (None, ""):
-            put("export_figure_width", None)
+            restore.put("export_figure_width", None)
         else:
-            put_number(export["width"], "export_figure_width", "width")
+            restore.put_number(export["width"], "export_figure_width", "width")
     if "unit" in export:
-        try:
-            put(
-                "export_figure_width_unit",
-                read_text("export_figure_width_unit", export["unit"]),
-            )
-        except (TypeError, ValueError):
-            skipped.append("width unit")
+        _restore_text_value(
+            restore, "export_figure_width_unit", export["unit"], "width unit"
+        )
     for name in ("export", "canvas_px"):
-        restore.put_plain(name, section(name))
+        restore.put_plain(name, restore.section(name))
 
-    setup = section("experimental_setup")
-    # Only the settings the section states. The wizard's setup file also
-    # carries an `experimental_setup` — a `SetupSnapshot`, which has no
-    # `display_dpi` / `stimulus_font_pt` / `use_stimulus_font_pt` — and loading
-    # one through the settings-file uploader must not overwrite those three
-    # with the reader's own fallbacks.
 
-    def _stated(key: str) -> bool:
-        """Whether this config is entitled to write ``key``'s session state."""
-        return key in setup
+def _restore_setup(restore: _RestoreContext) -> None:
+    """The recording setup: only the settings the section states.
 
-    if setup:
-        for key, label in (
-            ("monitor_width_mm", "monitor width"),
-            ("viewing_distance_mm", "viewing distance"),
-        ):
-            if _stated(key):
-                put_number(setup[key], f"global_{key}", label)
-        if _stated("display_dpi"):
-            display_dpi = number(setup.get("display_dpi", 96.0))
-            put_valid(
-                display_dpi is not None,
-                "global_display_dpi",
-                max(20.0, min(float(display_dpi), 1000.0))
-                if display_dpi is not None
-                else 96.0,
-                "display DPI",
-            )
-        if _stated("stimulus_font_pt"):
-            stimulus_font = number(setup.get("stimulus_font_pt", 12.0))
-            put_valid(
-                stimulus_font is not None,
-                "global_stimulus_font_pt",
-                max(4.0, min(float(stimulus_font), 144.0))
-                if stimulus_font is not None
-                else 12.0,
-                "stimulus font",
-            )
-        if _stated("use_stimulus_font_pt"):
-            put(
-                "global_use_stimulus_font_pt",
-                bool(setup.get("use_stimulus_font_pt", False)),
-            )
+    The wizard's setup file also carries an `experimental_setup` — a
+    `SetupSnapshot`, which has no `display_dpi` / `stimulus_font_pt` /
+    `use_stimulus_font_pt` — and loading one through the settings-file
+    uploader must not overwrite those three with the reader's own fallbacks."""
+    setup = restore.section("experimental_setup")
+    for key, label in (
+        ("monitor_width_mm", "monitor width"),
+        ("viewing_distance_mm", "viewing distance"),
+    ):
+        if key in setup:
+            restore.put_number(setup[key], f"global_{key}", label)
+    if "display_dpi" in setup:
+        display_dpi = restore.number(setup["display_dpi"])
+        restore.put_valid(
+            display_dpi is not None,
+            "global_display_dpi",
+            max(20.0, min(float(display_dpi), 1000.0))
+            if display_dpi is not None
+            else 96.0,
+            "display DPI",
+        )
+    if "stimulus_font_pt" in setup:
+        stimulus_font = restore.number(setup["stimulus_font_pt"])
+        restore.put_valid(
+            stimulus_font is not None,
+            "global_stimulus_font_pt",
+            max(4.0, min(float(stimulus_font), 144.0))
+            if stimulus_font is not None
+            else 12.0,
+            "stimulus font",
+        )
+    if "use_stimulus_font_pt" in setup:
+        restore.put("global_use_stimulus_font_pt", bool(setup["use_stimulus_font_pt"]))
 
-    axes = section("axes")
+
+def _restore_axes(
+    restore: _RestoreContext, fixations: pd.DataFrame, raw_gaze: pd.DataFrame | None
+) -> None:
+    """The axis fields, each one the data has; Gaze over time needs both."""
+    axes = restore.section("axes")
     numeric = numeric_field_options(fixations, raw_gaze)
     if (axes.get("x_field"), axes.get("y_field")) == GAZE_OVER_TIME and not all(
         field in numeric for field in GAZE_OVER_TIME
     ):
-        skipped.append("Gaze over time (no recorded fixation onsets)")
+        restore.skipped.append("Gaze over time (no recorded fixation onsets)")
     else:
         for cfg_key, state_key, label in (
             ("x_field", "global_x_field", "X axis field"),
@@ -2111,66 +2191,57 @@ def _restore_plot_config(
         ):
             val = axes.get(cfg_key)
             if val is not None:
-                put_valid(val in numeric, state_key, val, label)
+                restore.put_valid(val in numeric, state_key, val, label)
     restore.put_plain("axes", axes)
 
-    text = section("text")
+
+def _is_field_list(value: object) -> TypeGuard[list[str]]:
+    """Whether ``value`` is a list of field names."""
+    return isinstance(value, list) and all(isinstance(field, str) for field in value)
+
+
+def _restore_text(restore: _RestoreContext) -> None:
+    """The ``text`` section: the font and the hover fields."""
+    text = restore.section("text")
     restore.put_plain("text", text)
     if isinstance(text.get("font_family"), str) and text["font_family"].strip():
-        put("global_font_family", text["font_family"])
+        restore.put("global_font_family", text["font_family"])
     measure = text.get("word_hover_measure", DEFAULT_WORD_HOVER_MEASURE)
     has_measure = "word_hover_measure" in text and (
         measure is None or isinstance(measure, str)
     )
     if has_measure:
-        put("global_word_hover_measure", measure)
+        restore.put("global_word_hover_measure", measure)
     word_hover_fields = text.get("word_hover_fields")
     if word_hover_fields is None and (has_measure or "word_hover_fields" in text):
         word_hover_fields = default_word_hover_fields(
             measure if isinstance(measure, str) else None
         )
-    if isinstance(word_hover_fields, list) and all(
-        isinstance(field, str) for field in word_hover_fields
-    ):
-        put("global_word_hover_fields", word_hover_fields)
+    if _is_field_list(word_hover_fields):
+        restore.put("global_word_hover_fields", word_hover_fields)
     fixation_hover_fields = text.get("fixation_hover_fields")
     if fixation_hover_fields is None and "fixation_hover_fields" in text:
         fixation_hover_fields = list(DEFAULT_FIXATION_HOVER_FIELDS)
-    if isinstance(fixation_hover_fields, list) and all(
-        isinstance(field, str) for field in fixation_hover_fields
-    ):
-        put("global_fixation_hover_fields", fixation_hover_fields)
+    if _is_field_list(fixation_hover_fields):
+        restore.put("global_fixation_hover_fields", fixation_hover_fields)
 
-    restore.put_plain("labels", section("labels"))
 
-    highlighting = section("highlighting")
+def _restore_highlighting(restore: _RestoreContext) -> None:
+    """The highlight column, the fixation flags and the background."""
+    highlighting = restore.section("highlighting")
     restore.put_plain("highlighting", highlighting)
-    if (
-        isinstance(highlighting.get("highlight_column"), str)
-        and highlighting["highlight_column"]
-    ):
+    column = highlighting.get("highlight_column")
+    if isinstance(column, str) and column:
         # The rail's `controls._hold_unavailable` clears this if it isn't a column in the
         # restored-onto data, so it needs no validation against words here.
-        put("global_highlight_column", highlighting["highlight_column"])
-    # Fixation classification: short/long/outside-the-text highlight or hide.
+        restore.put("global_highlight_column", column)
     flags = highlighting.get("fixation_flags")
     if isinstance(flags, dict):
         # `blink` too — the writer saves all four categories.
         for cat in FIXATION_FLAG_CATEGORIES:
             spec = flags.get(cat)
-            if not isinstance(spec, dict):
-                continue
-            mode = spec.get("mode")
-            if mode in FIXATION_FLAG_MODES:
-                put(f"global_fixclass_{cat}_mode", mode)
-            if cat in FIXATION_DURATION_FLAGS and spec.get("threshold_ms") is not None:
-                threshold = _RestoreContext.number(spec["threshold_ms"])
-                if threshold is not None:
-                    put(f"global_fixclass_{cat}_threshold_ms", int(threshold))
-            sym = spec.get("symbol")
-            if isinstance(sym, str) and sym in FIXATION_FLAG_MARKERS:
-                put(f"global_fixclass_{cat}_symbol", sym)
-            put_color(f"global_fixclass_{cat}_color", spec.get("color"))
+            if isinstance(spec, dict):
+                _restore_fixation_flag(restore, cat, spec)
     bg = highlighting.get("background_color")
     if isinstance(bg, str) and bg:
         # Map a saved colour back to a preset name, else fall to the custom slot.
@@ -2179,14 +2250,34 @@ def _restore_plot_config(
             None,
         )
         if preset is not None:
-            put("global_bg_choice", preset)
+            restore.put("global_bg_choice", preset)
         else:
-            put("global_bg_choice", "Custom…")
-            put("global_bg_custom", bg)
+            restore.put("global_bg_choice", "Custom…")
+            restore.put("global_bg_custom", bg)
 
-    # The finer design choices. Additive: a file with no `design` section
-    # changes none of them.
-    design = section("design")
+
+def _restore_fixation_flag(
+    restore: _RestoreContext, cat: str, spec: dict[str, Any]
+) -> None:
+    """One fixation class's highlight or hide: its mode, threshold, marker
+    and colour."""
+    mode = spec.get("mode")
+    if mode in FIXATION_FLAG_MODES:
+        restore.put(f"global_fixclass_{cat}_mode", mode)
+    if cat in FIXATION_DURATION_FLAGS and spec.get("threshold_ms") is not None:
+        threshold = _RestoreContext.number(spec["threshold_ms"])
+        if threshold is not None:
+            restore.put(f"global_fixclass_{cat}_threshold_ms", int(threshold))
+    sym = spec.get("symbol")
+    if isinstance(sym, str) and sym in FIXATION_FLAG_MARKERS:
+        restore.put(f"global_fixclass_{cat}_symbol", sym)
+    restore.put_color(f"global_fixclass_{cat}_color", spec.get("color"))
+
+
+def _restore_design(restore: _RestoreContext) -> None:
+    """The finer design choices. Additive: a file with no `design` section
+    changes none of them."""
+    design = restore.section("design")
     for name in _DESIGN_PARAMS:
         if name not in design:
             continue
@@ -2194,111 +2285,128 @@ def _restore_plot_config(
         label = name.replace("_", " ")
         match SETTINGS[state_key]:
             case Toggle():
-                put(state_key, bool(value))
+                restore.put(state_key, bool(value))
             case Color():
-                put_valid(
+                restore.put_valid(
                     isinstance(value, str) and HEX_COLOR.fullmatch(value) is not None,
                     state_key,
                     value,
                     label,
                 )
             case Bounded():
-                put_number(value, state_key, label)
+                restore.put_number(value, state_key, label)
 
-    # Raw gaze's own style. The section's `available` / `points`
-    # describe the trial the config was saved on, not a setting. Absent in a
-    # config saved before this existed, which keeps the seeded defaults.
-    gaze_style = section("raw_gaze")
+
+def _restore_raw_gaze_style(restore: _RestoreContext) -> None:
+    """Raw gaze's own style. The section's `available` / `points` describe
+    the trial the config was saved on, not a setting. Absent in a config saved
+    before this existed, which keeps the seeded defaults."""
+    gaze_style = restore.section("raw_gaze")
     restore.put_plain("raw_gaze", gaze_style)
     if "legend" in gaze_style:
         try:
-            put("global_show_raw_gaze_legend", coerce_bool(gaze_style["legend"]))
+            restore.put(
+                "global_show_raw_gaze_legend", coerce_bool(gaze_style["legend"])
+            )
         except ValueError:
-            skipped.append("raw gaze legend")
+            restore.skipped.append("raw gaze legend")
 
-    # ⬚ Word boxes' style. Absent in a config saved before the section had one,
-    # which keeps the seeded defaults — additive, so no schema bump.
-    restore.put_plain("word_boxes", section("word_boxes"))
 
-    # The compare *view* (layout + whose stimulus an overlay draws).
-    # Validated against the segmented controls' exact options for the same
-    # reason the URL params are: seeding a value outside them makes the widget
-    # raise. An absent section leaves the current values alone.
-    compare_view = config.get("compare_view")
-    if isinstance(compare_view, dict):
-        # The A/B legend switch rides in the same section.
-        restore.put_plain("compare_view", compare_view)
-        for field, label in (
-            ("layout", "compare layout"),
-            ("stimulus", "compare stimulus source"),
-        ):
-            if field not in compare_view:
-                continue
-            try:
-                value = read_text(f"single_compare_{field}", compare_view[field])
-            except ValueError:
-                skipped.append(label)
-                continue
-            put(f"single_compare_{field}", value)
+def _restore_compare_view(restore: _RestoreContext) -> None:
+    """The compare *view* (layout + whose stimulus an overlay draws).
 
-    # Per-scanpath comparison styling (cmp{idx}_*), A to D. A short or
-    # hand-edited list degrades gracefully — a missing field just keeps the
-    # seeded default.
-    compare = config.get("compare")
-    if isinstance(compare, list):
-        for idx, entry in enumerate(compare[:4]):
-            if not isinstance(entry, dict):
-                continue
-            # A blank colour or colour scale is a real value (follow the
-            # scanpath's fixation colour, or the figure's) and clears an
-            # override the session already holds.
-            for name, label in _COMPARE_FIELDS.items():
-                if name in entry:
-                    restore.put_setting(
-                        f"cmp{idx}_{name}", entry[name], f"scanpath {idx + 1} {label}"
-                    )
-            # The word-box opacities: null follows the figure's again.
-            for part in ("line", "fill"):
-                name = f"box_{part}_opacity"
-                if name not in entry:
-                    continue
-                if entry[name] is None:
-                    st.session_state.pop(f"cmp{idx}_{name}", None)
-                    restore.applied += 1
-                else:
-                    put_number(
-                        entry[name],
-                        f"cmp{idx}_{name}",
-                        f"scanpath {idx + 1} word box {part} opacity",
-                    )
-            rng = entry.get("marker_size_range")
-            if isinstance(rng, (list, tuple)) and len(rng) == 2:
-                lo, hi = number(rng[0]), number(rng[1])
-                if lo is None or hi is None:
-                    skipped.append(f"scanpath {idx + 1} marker size")
-                else:
-                    key = f"cmp{idx}_marker_size_range"
-                    put(key, clamp(key, (int(lo), int(hi))))
-            # B's, C's and D's own filters ride their entries. A's are the
-            # config's ordinary `fixation_flags` / `saccade_classes`, so an
-            # entry-level copy on the first scanpath is not read.
-            if idx >= 1:
-                _restore_compare_filters(entry, put, f"cmp{idx}")
+    Validated against the segmented controls' exact options for the same
+    reason the URL params are: seeding a value outside them makes the widget
+    raise. An absent section leaves the current values alone."""
+    compare_view = restore.config.get("compare_view")
+    if not isinstance(compare_view, dict):
+        return
+    # The A/B legend switch rides in the same section.
+    restore.put_plain("compare_view", compare_view)
+    for name, label in (
+        ("layout", "compare layout"),
+        ("stimulus", "compare stimulus source"),
+    ):
+        if name not in compare_view:
+            continue
+        try:
+            value = read_text(f"single_compare_{name}", compare_view[name])
+        except ValueError:
+            restore.skipped.append(label)
+            continue
+        restore.put(f"single_compare_{name}", value)
 
-    selection = section("selection")
+
+def _restore_compare_styles(restore: _RestoreContext) -> None:
+    """Per-scanpath comparison styling (cmp{idx}_*), A to D. A short or
+    hand-edited list degrades gracefully — a missing field just keeps the
+    seeded default."""
+    compare = restore.config.get("compare")
+    if not isinstance(compare, list):
+        return
+    for idx, entry in enumerate(compare[:4]):
+        if isinstance(entry, dict):
+            _restore_compare_entry(restore, idx, entry)
+
+
+def _restore_compare_entry(
+    restore: _RestoreContext, idx: int, entry: dict[str, Any]
+) -> None:
+    """Scanpath ``idx``'s own style, from its ``compare`` entry."""
+    # A blank colour or colour scale is a real value (follow the
+    # scanpath's fixation colour, or the figure's) and clears an
+    # override the session already holds.
+    for name, label in _COMPARE_FIELDS.items():
+        if name in entry:
+            restore.put_setting(
+                f"cmp{idx}_{name}", entry[name], f"scanpath {idx + 1} {label}"
+            )
+    # The word-box opacities: null follows the figure's again.
+    for part in ("line", "fill"):
+        name = f"box_{part}_opacity"
+        if name not in entry:
+            continue
+        if entry[name] is None:
+            st.session_state.pop(f"cmp{idx}_{name}", None)
+            restore.applied += 1
+        else:
+            restore.put_number(
+                entry[name],
+                f"cmp{idx}_{name}",
+                f"scanpath {idx + 1} word box {part} opacity",
+            )
+    _restore_marker_sizes(
+        restore,
+        entry.get("marker_size_range"),
+        f"cmp{idx}_marker_size_range",
+        f"scanpath {idx + 1} marker size",
+    )
+    # B's, C's and D's own filters ride their entries. A's are the
+    # config's ordinary `fixation_flags` / `saccade_classes`, so an
+    # entry-level copy on the first scanpath is not read.
+    if idx >= 1:
+        _restore_compare_filters(entry, restore.put, f"cmp{idx}")
+
+
+def _restore_readings(restore: _RestoreContext, combos: pd.DataFrame) -> None:
+    """The trial selection, its window, the figure mode and the readings it
+    compares with theirs."""
+    selection = restore.section("selection")
     if selection:
         selection, _shift = _with_demo_screen(selection)
         if _restore_selection(selection, combos):
             restore.applied += 1
             _restore_window(selection, SINGLE_FIX_RANGE, "_fix_range_trial", restore)
             if isinstance(selection.get("window_all_trials"), bool):
-                put("single_fix_range_all_trials", selection["window_all_trials"])
+                restore.put(
+                    "single_fix_range_all_trials", selection["window_all_trials"]
+                )
         else:
             _row, reason = _match_selection(selection, combos)
-            skipped.append(f"trial selection ({reason})")
+            restore.skipped.append(f"trial selection ({reason})")
 
     compared = _saved_compared(selection)
-    _restore_figure_mode(config, compared, combos, put, skipped)
+    _restore_figure_mode(restore.config, compared, combos, restore.put, restore.skipped)
     entries = selection.get(COMPARED) if isinstance(selection, dict) else None
     if (
         compared
@@ -2306,20 +2414,16 @@ def _restore_plot_config(
         and len(compared) < min(len(entries), MAX_COMPARE_SCANPATHS - 1)
     ):
         letter = COMPARE_SIDE_LETTERS[len(compared) + 1]
-        skipped.append(f"scanpath {letter} (the file names no reading for it)")
+        restore.skipped.append(f"scanpath {letter} (the file names no reading for it)")
     if (
         compared
-        and section("mode").get("compare") is True
+        and restore.section("mode").get("compare") is True
         and st.session_state.get(SINGLE_COMPARE_TOGGLE)
     ):
         _restore_reading_window(
             compared[0], SINGLE_COMPARE_FIX_RANGE, "_compare_fix_range_trial", restore
         )
         _restore_extra_windows(compared[1:], restore)
-
-    if has_plot_section(config) and restore.applied:
-        forget_design_selection(st.session_state)
-    return restore.applied, skipped
 
 
 def _saved_compared(selection: object) -> tuple[ComparedReading, ...]:

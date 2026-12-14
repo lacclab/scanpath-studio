@@ -1565,6 +1565,8 @@ class _RemapGrid:
     stored_labels: dict[str, dict[str, str]] = dataclass_field(default_factory=dict)
     #: The tables mapped over their normalized frames, not over their files.
     normalized: set[str] = dataclass_field(default_factory=set)
+    #: The tables being added, whose proposal is a fresh auto-detect.
+    added: set[str] = dataclass_field(default_factory=set)
 
 
 def _stored_tables_into(
@@ -1594,10 +1596,11 @@ def _stored_tables_into(
             grid.proposals[table_key] = _remap_proposed(
                 schemas.get(table_key), frame.columns, canon
             )
-        # Composite trial id: pre-seed the multiselect with the preserved
-        # component columns (column_mapping_ui's ``proposed`` carries only a
-        # single default). Initial-seed only — never fight later user edits.
+        # Composite trial id: the saved mapping is the preserved component
+        # columns, so the multiselect starts from them and reads as unchanged.
+        # Initial-seed only — never fight later user edits.
         if composite and all(c in frame.columns for c in composite):
+            grid.proposals[table_key]["trial"] = list(composite)
             trial_key = f"{grid.prefixes[table_key]}_trial"
             if trial_key not in st.session_state:
                 st.session_state[trial_key] = list(composite)
@@ -1623,6 +1626,7 @@ def _added_tables_into(grid: _RemapGrid, name: str, added: dict[str, Any]) -> No
         grid.prefixes[table_key] = f"remap_{name}_{table_key}_add"
         grid.proposals[table_key] = propose(raw)
         grid.detected_labels[table_key] = "detected"
+        grid.added.add(table_key)
 
 
 def _remap_cell(
@@ -1649,6 +1653,9 @@ def _remap_cell(
         # mapping, not a fresh auto-detect — say so. A table being added
         # *is* auto-detected.
         detected_label=grid.detected_labels.get(table_key, "currently mapped"),
+        # Its saved mapping is not a guess to check, so it draws plain; the
+        # columns of a table being added were guessed just now, and stay amber.
+        saved_mapping=None if table_key in grid.added else grid.proposals[table_key],
         option_labels=grid.stored_labels.get(table_key),
         # A normalized Words table holds x/y/width/height only, so its box
         # cannot be mapped as edges; one read from its file still can.

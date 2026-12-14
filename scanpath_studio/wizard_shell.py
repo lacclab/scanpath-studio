@@ -16,12 +16,16 @@ and finalize. What lives here is the *chrome*:
 from __future__ import annotations
 
 import html
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from enum import Enum
+from typing import TYPE_CHECKING
 
 from .fields import tooltip
 from .icons import ICONS, icon_html
+
+if TYPE_CHECKING:
+    from streamlit.delta_generator import DeltaGenerator
 
 
 class StepStatus(Enum):
@@ -195,13 +199,13 @@ def part_key(step_id: str) -> str:
 
 
 def part(
-    host,
+    host: DeltaGenerator,
     step: WizardStep,
     *,
     status: StepStatus | None = None,
-    trailing=None,
+    trailing: Callable[[DeltaGenerator], object] | None = None,
     note: str = "",
-):
+) -> DeltaGenerator:
     """One linear part of the wizard: a minimal headline, then its body.
 
     The parts run in a fixed order — there is nothing to map before a file is
@@ -249,7 +253,9 @@ def badge(status: StepStatus) -> str:
     return ICONS[_badge_concept(status)]
 
 
-def step_panel(host, step: WizardStep, status: StepStatus):
+def step_panel(
+    host: DeltaGenerator, step: WizardStep, status: StepStatus
+) -> DeltaGenerator:
     """A part's bold heading in the collapsed *Data & mapping* review panel.
 
     The panel is itself an expander, and Streamlit forbids expander-in-expander,

@@ -127,7 +127,7 @@ def has_word_boxes(words: pd.DataFrame | None) -> bool:
     if words is None or words.empty or not all(f in words for f in fields):
         return False
 
-    def valid(values):
+    def valid(values: np.ndarray) -> np.ndarray:
         return (np.abs(values) <= DRAWABLE_PX_LIMIT).all(axis=-1) & (
             values[..., 2:] > 0
         ).all(axis=-1)

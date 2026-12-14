@@ -14,7 +14,7 @@ cached wrapper, and `api.check_data_health` returns the same findings as a table
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -69,7 +69,7 @@ class HealthFinding:
     def to_json_record(self) -> dict[str, Any]:
         """Keep missing cells and signed infinity distinguishable in a JSON report."""
 
-        def cell(value):
+        def cell(value: object) -> object:
             if pd.isna(value):
                 return None
             if isinstance(value, (float, np.floating)) and np.isinf(value):
@@ -363,7 +363,9 @@ CHECKS: tuple[_Check, ...] = (
 )
 
 
-def _examples(frame: pd.DataFrame, mask: pd.Series, columns, n: int) -> tuple[Any, ...]:
+def _examples(
+    frame: pd.DataFrame, mask: pd.Series, columns: Iterable[str], n: int
+) -> tuple[Any, ...]:
     keys = [c for c in _EXAMPLE_KEYS if c in frame.columns]
     shown = frame.loc[mask, [*keys, *columns]].head(n)
     return tuple(shown.to_dict("records"))

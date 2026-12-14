@@ -41,6 +41,7 @@ from scanpath_studio.icons import ICONS
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from streamlit.delta_generator import DeltaGenerator
+    from streamlit.navigation.page import StreamlitPage
 
 #: Nav entries: view constant → (label, icon, URL path).
 #: **Data comes last** even though setting a dataset up comes first in time: it
@@ -131,7 +132,7 @@ def _unused_page_body() -> None:  # pragma: no cover - never executed
     raise AssertionError("page body should never run — app.main owns dispatch")
 
 
-def _view_page(view: str):
+def _view_page(view: str) -> StreamlitPage:
     label, icon, path = _NAV_PAGES[view]
     return st.Page(
         _unused_page_body,

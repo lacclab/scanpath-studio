@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
+
 from scanpath_studio.constants import (
     SELECTOR_ROW_FLOOR_CAPS,
     SELECTOR_ROW_FLOORS_REM,
@@ -2965,7 +2967,7 @@ def compact_css(css: str) -> str:
     return "".join(out).strip()
 
 
-def menu_width_css(widget_key: str, labels) -> str:
+def menu_width_css(widget_key: str, labels: Iterable[object]) -> str:
     """Open ``widget_key``'s dropdown as wide as its longest option.
 
     The menu is portalled to ``<body>`` and virtualized (see
@@ -2989,7 +2991,7 @@ def menu_width_css(widget_key: str, labels) -> str:
     )
 
 
-def widen_menu(widget_key: str, labels) -> None:
+def widen_menu(widget_key: str, labels: Iterable[object]) -> None:
     """Inject `menu_width_css` for ``widget_key`` (a style-only `st.html`,
     which takes no room in the layout)."""
     import streamlit as st

@@ -9,6 +9,7 @@ import streamlit as st
 from .icons import ICONS
 
 if TYPE_CHECKING:
+    from streamlit.delta_generator import DeltaGenerator
     from streamlit.elements.lib.mutable_expander_container import ExpanderContainer
 
 # Search the terms researchers see on the figure as well as the menu names.
@@ -177,7 +178,7 @@ def _open_setting() -> None:
     ss["plot_setting_finder"] = None
 
 
-def render_setting_finder(host) -> None:
+def render_setting_finder(host: DeltaGenerator) -> None:
     host.selectbox(
         "Find a plot setting",
         list(_DESTINATIONS),

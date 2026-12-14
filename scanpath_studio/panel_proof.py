@@ -5,10 +5,13 @@ from __future__ import annotations
 import math
 import re
 from copy import deepcopy
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    import plotly.graph_objects as go
 
 
-def describe(figure, width_mm: float) -> dict[str, Any]:
+def describe(figure: go.Figure, width_mm: float) -> dict[str, Any]:
     """Measure the existing layout after uniform scaling to the total print width."""
     if not math.isfinite(width_mm) or not 1 <= width_mm <= 2000:
         raise ValueError("Choose a total print width between 1 and 2000 mm.")
@@ -66,7 +69,7 @@ def settings(
     return out
 
 
-def svg(figure, width_mm: float) -> bytes:
+def svg(figure: go.Figure, width_mm: float) -> bytes:
     """Render the comparison once and give the vector its physical viewport."""
     from .export import render_static_figure_bytes
 

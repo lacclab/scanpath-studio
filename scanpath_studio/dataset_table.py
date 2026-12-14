@@ -28,7 +28,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, cast
 
 from scanpath_studio.constants import DATASET_NAME_MAX_CHARS
 
@@ -362,7 +362,7 @@ def _text_key(row: DatasetRow, column: str) -> str | int | None:
     raise ValueError(f"not a sortable column: {column!r}")
 
 
-def sort_key(row: DatasetRow, column: str):
+def sort_key(row: DatasetRow, column: str) -> str | int | None:
     """The value ``column`` sorts ``row`` on, or ``None`` for a missing one."""
     if column in DATASET_COUNT_FIELDS:
         return row.value(column)
@@ -387,7 +387,9 @@ def sort_rows(
         return rows
     present = [row for row in rows if sort_key(row, column) is not None]
     missing = [row for row in rows if sort_key(row, column) is None]
-    present.sort(key=lambda row: sort_key(row, column), reverse=descending)
+    present.sort(
+        key=lambda row: cast("str | int", sort_key(row, column)), reverse=descending
+    )
     return present + missing
 
 

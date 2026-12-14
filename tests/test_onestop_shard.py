@@ -355,13 +355,13 @@ class TestShardOne:
         self, tmp_path
     ):
         with pytest.raises(FileNotFoundError):
-            _shard_one(tmp_path / "nope.csv.zip", tmp_path / "out", "ia", False)
+            _shard_one(tmp_path / "nope.csv.zip", tmp_path / "out", "ia", rebuild=False)
 
     def test_a_source_without_participant_id_raises_a_named_error(self, tmp_path):
         src = tmp_path / "ia.csv.zip"
         pd.DataFrame({"IA_ID": [0, 1]}).to_csv(src, index=False, compression="zip")
         with pytest.raises(ValueError, match="participant_id"):
-            _shard_one(src, tmp_path / "out", "ia", False)
+            _shard_one(src, tmp_path / "out", "ia", rebuild=False)
 
 
 # -----------------------------------------------------------------------------

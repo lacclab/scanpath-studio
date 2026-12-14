@@ -8,6 +8,8 @@ import time
 from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
+from types import ModuleType
+from typing import IO
 
 #: Whether locks go through ``msvcrt`` (Windows) rather than ``fcntl``.
 _ON_WINDOWS = os.name == "nt"
@@ -66,7 +68,7 @@ def file_lock(path: Path, *, reading: bool = False) -> Generator[None]:
         yield
 
 
-def _lock_windows(handle, msvcrt) -> None:
+def _lock_windows(handle: IO[bytes], msvcrt: ModuleType) -> None:
     """Lock the sidecar's first byte, waiting up to `WINDOWS_WAIT_S` for
     another process's transaction to end; the ``OSError`` after that, or at
     once for any other failure."""
@@ -82,7 +84,7 @@ def _lock_windows(handle, msvcrt) -> None:
         _sleep(WINDOWS_RETRY_S)
 
 
-def _unlock_windows(handle, msvcrt) -> None:
+def _unlock_windows(handle: IO[bytes], msvcrt: ModuleType) -> None:
     """Release the lock now: Windows frees a closed file's locks only when
     its resources allow."""
     handle.seek(0)

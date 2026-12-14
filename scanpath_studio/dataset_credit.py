@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
-from typing import Any
+from collections.abc import Mapping, MutableMapping
+from typing import TYPE_CHECKING, Any
 
 from .citation import CORPORA, bibtex_text, cite, corpus_for
 from .constants import DATASET_ALIASES_KEY
 from .session_keys import DATA_SOURCE_CHOICE, SINGLE_COMPARE_TOGGLE
+
+if TYPE_CHECKING:
+    from streamlit.delta_generator import DeltaGenerator
 
 STORE_KEY = "_dataset_credits"
 FIELDS = {
@@ -20,7 +23,7 @@ FIELDS = {
 }
 
 
-def clean_credit(value) -> dict[str, str]:
+def clean_credit(value: object) -> dict[str, str]:
     """Retain supplied fields only. An empty form has no citation."""
     if not isinstance(value, Mapping):
         return {}
@@ -36,11 +39,13 @@ def clean_credit(value) -> dict[str, str]:
     return credit
 
 
-def form_credit(state, prefix: str) -> dict[str, str]:
+def form_credit(state: Mapping[Any, Any], prefix: str) -> dict[str, str]:
     return clean_credit({key: state.get(f"{prefix}_{key}") for key in FIELDS})
 
 
-def save_credit(state, token: str, values: dict[str, Any]) -> None:
+def save_credit(
+    state: MutableMapping[Any, Any], token: str, values: dict[str, Any]
+) -> None:
     credits = dict(state.get(STORE_KEY) or {})
     if clean := clean_credit(values):
         credits[token] = clean
@@ -50,7 +55,10 @@ def save_credit(state, token: str, values: dict[str, Any]) -> None:
 
 
 def credit_fields(
-    host, state, prefix: str, initial: dict[str, Any] | None = None
+    host: DeltaGenerator,
+    state: MutableMapping[Any, Any],
+    prefix: str,
+    initial: dict[str, Any] | None = None,
 ) -> None:
     """Edit a draft; Add dataset and Save changes decide when it is committed."""
     from .widget_model import edit_model
@@ -76,7 +84,7 @@ def credit_fields(
                 edit_model(box.text_input, label, key=widget, on_change="ignore")
 
 
-def references(state) -> list[dict[str, Any]]:
+def references(state: Mapping[Any, Any]) -> list[dict[str, Any]]:
     """References for the dataset shown, and B only while a second source is shown."""
     first = state.get(DATA_SOURCE_CHOICE)
     comparison = (state.get("_share_selection") or {}).get("compare") or {}

@@ -154,6 +154,7 @@ def test_every_link_param_reads_or_is_reported(param, raw):
 @_FUZZ
 @given(key=st.sampled_from(sorted(settings_kinds.SETTINGS)), value=_JSON)
 @example(key="global_base_font_size", value=10**400)
+@example(key="global_legend_colors_size", value=float("inf"))
 def test_every_stored_setting_is_seeded_or_refused(key, value):
     """A settings file's, a design's or the recovery cache's value for any
     setting is seeded or refused with the errors its readers catch."""

@@ -35,6 +35,7 @@ paths:
   - "scanpath_studio/dataset_overview.py"
   - "scanpath_studio/url_state.py"
   - "scanpath_studio/controls.py"
+  - "scanpath_studio/trial_filters_ui.py"
   - "scanpath_studio/wizard.py"
   - "scanpath_studio/uploads.py"
   - "scanpath_studio/mapping_ui.py"

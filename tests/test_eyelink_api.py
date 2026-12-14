@@ -196,7 +196,7 @@ def test_trial_metadata_restored_in_app(cache_dir, study):
     filters offer the TRIAL_VAR ``condition``."""
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio.controls import metadata_filter_key
+    from scanpath_studio.trial_filters_ui import metadata_filter_key
 
     sps.add_eyelink_dataset("Pilot EDF", study)
     at = AppTest.from_file(APP_SCRIPT)

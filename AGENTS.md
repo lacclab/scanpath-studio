@@ -67,7 +67,9 @@ scanpath_studio/
 │  ├─ corpus_navigation.py the Corpus Analysis destinations and published summary/profile bookmarks
 │  ├─ data_panel.py      the data panel left of the Scanpath plot: the trial's Fixations / AOIs tables,
 │  │                     linked both ways to the figure by a view-only overlay component
-│  ├─ controls.py        the Scanpath rail and the trial filters
+│  ├─ controls.py        the Scanpath rail
+│  ├─ trial_filters_ui.py the trial-filter panel (`render_trial_filters`, `render_narrow_by`) and the
+│  │                     summary chips; read back by every view as a `TrialFilters`
 │  ├─ rail_form.py       the rail's `label | field` grid (`Form`, `current_form`, `popover_rows`) and
 │  │                     `drop_stale`, shared by the rail, the trial filters and the tabs
 │  ├─ mapping_ui.py      the column-mapping form (`column_mapping_ui`), its field specs and row tints
@@ -351,7 +353,7 @@ feature instead. Its widgets — the per-trial editor and 🗂️ Data → Annot
 writes the store only through `annotations.py`. The Export bundle can
 carry the same `annotations.json`.
 
-`controls.render_trial_filters` (read back via `controls.read_trial_filters` as a
+`trial_filters_ui.render_trial_filters` (read back via `trial_filters_ui.read_trial_filters` as a
 `trial_filters.TrialFilters`) and `data.filter_trials` / `data.filter_to_keys`
 narrow the trial pool by condition and annotation state before
 `build_combo_options`. A condition is

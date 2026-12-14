@@ -13,7 +13,7 @@ import pytest
 import streamlit as st
 
 from scanpath_studio import column_names as cn
-from scanpath_studio import controls
+from scanpath_studio import trial_filters_ui
 from scanpath_studio.data import filter_trials
 from scanpath_studio.data_fields import TableKind
 from scanpath_studio.trial_filters import Range, TrialFilters
@@ -96,7 +96,7 @@ class TestWhichColumnsGetASlider:
 
     def _fields(self, words, fixations, offered):
         st.session_state["wizard_filter_fields"] = offered
-        return controls._numeric_filter_fields(words, fixations)
+        return trial_filters_ui._numeric_filter_fields(words, fixations)
 
     def test_a_numeric_trial_level_column_gets_one(self):
         fields = self._fields(_words(), _fixations(), ["comprehension_score"])
@@ -167,9 +167,11 @@ class TestReadingTheSliderBack:
         st.session_state["wizard_filter_fields"] = ["comprehension_score"]
         if chosen is not None:
             st.session_state[
-                controls._range_filter_key("comprehension_score", prefix)
+                trial_filters_ui._range_filter_key("comprehension_score", prefix)
             ] = chosen
-        return controls._compute_trial_filters(_words(), _fixations(), prefix=prefix)
+        return trial_filters_ui._compute_trial_filters(
+            _words(), _fixations(), prefix=prefix
+        )
 
     def test_a_full_extent_slider_is_no_filter(self):
         assert self._compute((0.2, 0.9)).filters == ()
@@ -205,27 +207,27 @@ class TestSeedingAcrossRunsWhereThePanelIsHidden:
         st.session_state["_trial_filters_raw"] = {
             "filter_score_range": (0.3, 0.7),
         }
-        controls._seed_range_widget("score", 0.0, 1.0)
+        trial_filters_ui._seed_range_widget("score", 0.0, 1.0)
         assert st.session_state["filter_score_range"] == (0.3, 0.7)
 
     def test_a_stored_range_outside_the_new_bounds_is_clamped_not_dropped(self):
         st.session_state["_trial_filters_raw"] = {"filter_score_range": (0.3, 5.0)}
-        controls._seed_range_widget("score", 0.0, 1.0)
+        trial_filters_ui._seed_range_widget("score", 0.0, 1.0)
         assert st.session_state["filter_score_range"] == (0.3, 1.0)
 
     def test_no_stored_range_seeds_the_full_extent(self):
-        controls._seed_range_widget("score", 0.0, 1.0)
+        trial_filters_ui._seed_range_widget("score", 0.0, 1.0)
         assert st.session_state["filter_score_range"] == (0.0, 1.0)
 
     def test_integer_bounds_seed_an_integer_pair(self):
-        controls._seed_range_widget("idx", 1, 9)
+        trial_filters_ui._seed_range_widget("idx", 1, 9)
         seeded = st.session_state["filter_idx_range"]
         assert seeded == (1, 9)
         assert all(isinstance(v, int) for v in seeded)
 
     def test_a_clamped_integer_range_stays_integer(self):
         st.session_state["_trial_filters_raw"] = {"filter_idx_range": (2, 99)}
-        controls._seed_range_widget("idx", 1, 9)
+        trial_filters_ui._seed_range_widget("idx", 1, 9)
         seeded = st.session_state["filter_idx_range"]
         assert seeded == (2, 9)
         assert all(isinstance(v, int) for v in seeded)
@@ -233,7 +235,7 @@ class TestSeedingAcrossRunsWhereThePanelIsHidden:
 
 class TestTheMissingValueCaption:
     def test_it_counts_trials_not_rows(self):
-        missing = controls._trials_missing_column(
+        missing = trial_filters_ui._trials_missing_column(
             _words(), "comprehension_score", cache_key="t"
         )
         assert missing == 1  # p3 — two word rows, one trial
@@ -243,7 +245,7 @@ def test_has_active_trial_filters_notices_a_range():
     st.session_state["_trial_filters"] = TrialFilters(
         (Range("score", 0.3, 0.9, True, ("filter_score_range",)),)
     )
-    assert controls.has_active_trial_filters() is True
+    assert trial_filters_ui.has_active_trial_filters() is True
 
 
 class TestTheBundledDemoOffersOne:
@@ -270,7 +272,7 @@ class TestTheBundledDemoOffersOne:
         return sps_data.harmonize_frames(words, fixations)
 
     def test_it_is_offered(self):
-        assert "TRIAL_INDEX" in controls._DEFAULT_FILTER_FIELDS
+        assert "TRIAL_INDEX" in trial_filters_ui._DEFAULT_FILTER_FIELDS
 
     def test_the_demo_actually_carries_it_as_a_trial_level_column(self):
         """Offered is not the same as present: the field list is intersected
@@ -279,11 +281,13 @@ class TestTheBundledDemoOffersOne:
         as an unregistered passthrough)."""
         words, fixations = self._demo_frames()
         assert "TRIAL_INDEX" in words.columns
-        assert "TRIAL_INDEX" in controls._trial_level_columns(words, fixations)
+        assert "TRIAL_INDEX" in trial_filters_ui._trial_level_columns(words, fixations)
 
     def test_it_resolves_to_an_integer_slider(self):
         words, _ = self._demo_frames()
-        bounds = controls._numeric_column_bounds(words, "TRIAL_INDEX", cache_key="demo")
+        bounds = trial_filters_ui._numeric_column_bounds(
+            words, "TRIAL_INDEX", cache_key="demo"
+        )
         assert bounds is not None
         low, high, _ = bounds
         assert isinstance(low, int) and isinstance(high, int)
@@ -296,7 +300,7 @@ class TestTheBundledDemoOffersOne:
         an upload offers it: picked in the wizard."""
         words, fixations = self._demo_frames()
         st.session_state["wizard_filter_fields"] = ["TRIAL_INDEX", "trial_index"]
-        labels = controls.trial_filter_labels(words, fixations)
+        labels = trial_filters_ui.trial_filter_labels(words, fixations)
         assert {"TRIAL_INDEX", "trial_index"} <= set(labels)
         assert len(set(labels.values())) == len(labels)
         assert labels["TRIAL_INDEX"] == "TRIAL_INDEX"
@@ -307,7 +311,7 @@ class TestTheBundledDemoOffersOne:
         words, fixations = self._demo_frames()
         st.session_state["wizard_filter_fields"] = ["TRIAL_INDEX"]
         names = cn.ColumnNames({"TRIAL_INDEX": cn.SourceName(("Trial no.",))})
-        labels = controls.trial_filter_labels(words, fixations, names=names)
+        labels = trial_filters_ui.trial_filter_labels(words, fixations, names=names)
         assert labels["TRIAL_INDEX"] == "Trial no."
 
 
@@ -315,7 +319,7 @@ class TestUniqueFieldLabels:
     """The one disambiguation rule the chip editor and the filters share."""
 
     def test_the_first_keeps_its_label_and_later_ones_name_their_column(self):
-        labels = controls.unique_field_labels(
+        labels = trial_filters_ui.unique_field_labels(
             ["TRIAL_INDEX", "trial_index", "other"],
             lambda c: c.replace("_", " ").capitalize(),
         )
@@ -326,4 +330,4 @@ class TestUniqueFieldLabels:
         }
 
     def test_a_repeated_column_keeps_its_first_label(self):
-        assert controls.unique_field_labels(["a", "a"], str.upper) == {"a": "A"}
+        assert trial_filters_ui.unique_field_labels(["a", "a"], str.upper) == {"a": "A"}

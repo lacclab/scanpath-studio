@@ -165,6 +165,15 @@ cheaper than a reviewer and never forgets.
     `TypeError` instead.
     **Why:** #925 (`test_column_names` probed `column_mapping_ui`'s
     signature), #929 (`test_apptest` probed `render_trial_filters`' `host`).
+26. **Trigger:** code moved out of one `scanpath_studio` module into another.
+    **Check:** hand-written module lists in tests name the new module where
+    the code now lives (`test_tour`'s `TOUR_SOURCES`, `test_architecture`'s
+    one-way lists, `wire_golden`'s faked modules), and patches around the
+    moved code (an attribute of the old module, its `st`, a spy tuple) name
+    the new module, not one the code no longer looks names up in.
+    **Why:** the Corpus Analysis move (`TOUR_SOURCES` and `tabs.partial`
+    patches went silent), and the trial-filter move (`TOUR_SOURCES`,
+    `controls.st` patches).
 
 ## Checked by tests, not here
 

@@ -220,7 +220,7 @@ def build_analysis_recipe(
 ) -> dict[str, Any]:
     """The recipe for one Corpus Analysis table.
 
-    ``trial_filters`` is ``controls.active_filter_items`` — one
+    ``trial_filters`` is ``trial_filters_ui.active_filter_items`` — one
     ``{"field", "values" | "range"}`` entry per filter narrowing the pool (a
     range also carries ``"unknown": "kept" | "excluded"`` — what it does with
     the records that have no value); an

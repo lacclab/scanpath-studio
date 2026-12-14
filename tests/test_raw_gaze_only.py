@@ -90,7 +90,7 @@ def _key(raw_gaze):
 def test_raw_gaze_only_reader_and_text_reach_the_wizard_and_data_editor(
     raw_gaze, monkeypatch
 ):
-    from scanpath_studio import controls, metadata, metadata_editor
+    from scanpath_studio import metadata, metadata_editor, trial_filters_ui
 
     reader, trial = _key(raw_gaze)
     text_id = str(raw_gaze["text_id"].iloc[0])
@@ -112,7 +112,7 @@ def test_raw_gaze_only_reader_and_text_reach_the_wizard_and_data_editor(
         attached = metadata.Grain(grain).session_key
         assert len(state[attached].report.matched) == 1
         assert state[attached].report.is_clean
-    readings = controls.metadata_readings(None, None, raw_gaze)
+    readings = trial_filters_ui.metadata_readings(None, None, raw_gaze)
     assert readings.to_records(index=False).tolist() == [(reader, trial, text_id)]
 
 

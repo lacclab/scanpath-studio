@@ -653,6 +653,7 @@ TOUR_SOURCES = (
     "analysis_pool",
     "app",
     "controls",
+    "trial_filters_ui",
     "annotations",
     "menu",
 )

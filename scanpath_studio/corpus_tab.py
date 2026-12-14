@@ -118,11 +118,7 @@ from scanpath_studio.constants import (
     plural,
     upload_limit_mb,
 )
-from scanpath_studio.controls import (
-    _text_field_and_frame,
-    corpus_style_controls,
-    field_help,
-)
+from scanpath_studio.controls import corpus_style_controls
 from scanpath_studio.corpus_figures import (
     break_at_gaps,
     make_density_scatter_figure,
@@ -195,6 +191,7 @@ from scanpath_studio.tabs import (
     panel_figure,
     render_true_scale_chart,
 )
+from scanpath_studio.trial_filters_ui import field_help, text_field_and_frame
 from scanpath_studio.trial_picker import (
     split_reading_key,
 )
@@ -1299,12 +1296,12 @@ def _group_text_column(
 ) -> str:
     """The frame column a text-grain cohort narrows — the *By text* filter's.
 
-    `controls._text_field_and_frame`'s order (``unique_text_id`` before
+    `trial_filters_ui.text_field_and_frame`'s order (``unique_text_id`` before
     ``text_id``), which is also the id `trial_picker.build_combo_options` copies into
     ``combos["text_id"]`` and so the one the text table was joined against.
     """
     empty = pd.DataFrame()
-    field, _frame = _text_field_and_frame(
+    field, _frame = text_field_and_frame(
         words if words is not None else empty,
         fixations if fixations is not None else empty,
     )

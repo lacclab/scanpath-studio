@@ -219,7 +219,7 @@ class TestChips:
 
 
 def test_metadata_filters_select_readings_from_each_recording_table(monkeypatch):
-    from scanpath_studio import analysis_recipe, controls
+    from scanpath_studio import analysis_recipe, trial_filters_ui
 
     def reading(reader, text):
         return pd.DataFrame(
@@ -236,10 +236,10 @@ def test_metadata_filters_select_readings_from_each_recording_table(monkeypatch)
     )
     attached = metadata.Grain.TEXT.build(table, "text_id", keys={"a", "b", "c"})
     state = {metadata.TEXT_SESSION_KEY: attached}
-    monkeypatch.setattr(controls.st, "session_state", state)
+    monkeypatch.setattr(trial_filters_ui.st, "session_state", state)
     for reader, genre in (("p1", "poem"), ("p2", "story"), ("p3", "essay")):
-        state[controls.metadata_filter_key("genre", grain="text")] = [genre]
-        selected = controls._compute_trial_filters(words, fixations, samples)
+        state[trial_filters_ui.metadata_filter_key("genre", grain="text")] = [genre]
+        selected = trial_filters_ui._compute_trial_filters(words, fixations, samples)
         assert selected.readings == {(reader, "trial")}
         result = analysis_recipe._select_words(
             words,

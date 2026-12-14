@@ -99,30 +99,21 @@ from scanpath_studio.constants import (
     upload_limit_mb,
 )
 from scanpath_studio.controls import (
-    FILTER_POPOVER_KEY,
-    SUMMARY_CHIP_FIELDS,
     _collect_compare_styles,
     _numeric_slider,
-    chip_field_label,
     compare_b_filters,
     compare_filters,
     compare_window_keys,
-    field_help,
-    has_active_trial_filters,
     leave_animation,
     modes_summary,
     on_animation_change,
     pin_word_heatmap_range,
     prepare_fix_range,
     rail_section,
-    read_trial_filters,
     render_compare_filters,
-    render_narrow_by,
     render_pattern_help,
     render_pattern_input,
     render_plot_controls,
-    render_trial_chip_picker,
-    render_trial_filters,
     render_viz_reset,
     retake_design_baseline,
     selected_hover_text,
@@ -323,6 +314,17 @@ from scanpath_studio.session_keys import (
 )
 from scanpath_studio.styles import widen_menu
 from scanpath_studio.trial_filters import TrialFilters
+from scanpath_studio.trial_filters_ui import (
+    FILTER_POPOVER_KEY,
+    SUMMARY_CHIP_FIELDS,
+    chip_field_label,
+    field_help,
+    has_active_trial_filters,
+    read_trial_filters,
+    render_narrow_by,
+    render_trial_chip_picker,
+    render_trial_filters,
+)
 from scanpath_studio.trial_picker import (
     COMPARE_OPTIONS_SNAPSHOT_KEY,
     COMPARE_STEP_LINK_KEY,
@@ -2648,14 +2650,14 @@ def _order_compare_options(
 #: not a stable name for a trial — see ``_render_compare_selector``.
 _COMPARE_IDENTITY_KEY = COMPARE_IDENTITY_STATE_KEY
 
-#: Key prefix for scanpath B's own filter set. Must be one of
-#: ``controls.FILTER_PREFIXES`` — that registry is what stops A's "Clear filters"
-#: sweeping B's keys along with its own.
 #: The trial-filter popover's trigger, on A's row and on B's. A funnel,
 #: because the control filters the list rather than searching it; Unicode has
 #: no funnel emoji, so this is Streamlit's Material icon.
 _FILTER_ICON = ICONS["trial_filter"]
 
+#: Key prefix for scanpath B's own filter set. Must be one of
+#: ``trial_filters_ui.FILTER_PREFIXES``: that registry is what stops A's
+#: "Clear filters" sweeping B's keys along with its own.
 _COMPARE_FILTER_PREFIX = "cmp"
 
 

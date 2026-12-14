@@ -31,6 +31,7 @@ The fixations dataframe is also enriched with:
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable
+from dataclasses import dataclass, field
 from typing import Any
 
 import numpy as np
@@ -797,6 +798,377 @@ def blank_untimed(
     return table
 
 
+#: The computed per-word measures under their working names, each with the
+#: value a word gets when no fixation lands on it.
+_UNFIXATED_DEFAULTS: dict[str, Any] = {
+    "_first_fixation_ms": np.nan,
+    "_first_pass_gaze_ms": np.nan,
+    "_regression_path_ms": np.nan,
+    "_total_fixation_ms": 0.0,
+    "_n_fixations": 0,
+    "_skip_flag": True,
+    "_regression_in_flag": False,
+    "_regression_out_flag": False,
+    "_first_fix_x": np.nan,
+    "_first_fix_y": np.nan,
+    "_initial_landing_position": np.nan,
+    "_initial_landing_distance": np.nan,
+    "_number_of_regressions_in": 0,
+    "_second_pass_duration": 0.0,
+    "_single_fixation_duration": np.nan,
+}
+
+#: Each computed measure's working name -> its canonical column.
+_CANONICAL_NAMES = {
+    "_first_fixation_ms": "first_fixation_ms",
+    "_first_pass_gaze_ms": "first_pass_gaze_duration_ms",
+    "_regression_path_ms": "regression_path_duration_ms",
+    "_total_fixation_ms": "total_fixation_duration_ms",
+    "_n_fixations": "n_fixations",
+    "_skip_flag": "skip_flag",
+    "_regression_in_flag": "regression_in_flag",
+    "_regression_out_flag": "regression_out_flag",
+    "_first_fix_x": "first_fix_x",
+    "_first_fix_y": "first_fix_y",
+    "_initial_landing_position": "initial_landing_position",
+    "_initial_landing_distance": "initial_landing_distance",
+    "_number_of_regressions_in": "number_of_regressions_in",
+    "_second_pass_duration": "second_pass_duration_ms",
+    "_single_fixation_duration": "single_fixation_duration_ms",
+}
+
+
+@dataclass
+class _TrialWalk:
+    """One walk of a trial's fixations in time order, and what it found.
+
+    The definitions are EyeLink's IA_* ones, so a computed measure means the
+    same as an imported one (imported values take precedence, and the two must
+    not disagree about what a column is): validated against the bundled
+    OneStop IA report, which EyeLink Data Viewer produced from these fixations.
+    """
+
+    #: IA_FIRST_RUN_DWELL_TIME per word.
+    first_run: dict[float, float] = field(default_factory=dict)
+    #: The words read in first pass (not IA_SKIP).
+    first_pass: set[float] = field(default_factory=set)
+    regression_path: dict[float, float] = field(default_factory=dict)
+    regression_in: set[float] = field(default_factory=set)
+    regression_out: set[float] = field(default_factory=set)
+    regression_in_count: dict[float, int] = field(default_factory=dict)
+
+    running_max: float = -np.inf
+    run_word: float | None = None
+    run_duration: float = 0.0
+    seen: set[float] = field(default_factory=set)
+    go_past_open: dict[float, float] = field(default_factory=dict)
+    left_forward: set[float] = field(default_factory=set)
+    prev_word: float | None = None
+
+    @classmethod
+    def of(cls, trial_chunk: pd.DataFrame) -> _TrialWalk:
+        """Walk ``trial_chunk``, sorted by time, off-text fixations included."""
+        walk = cls()
+        # Only the two columns the walk reads: a row tuple of every column
+        # costs more than the walk itself.
+        for word_id, duration in zip(
+            trial_chunk["word_id"], trial_chunk["duration_ms"], strict=True
+        ):
+            dur = float(duration)
+            if pd.isna(word_id):
+                # Outside every box: ends the current run, but opens,
+                # extends and closes no go-past window.
+                walk._end_run()
+                walk.run_word = None
+            else:
+                walk._fixate(float(word_id), dur)
+        walk._end_run()
+        # Windows still open at the end: the reader never moved past them.
+        walk.regression_path.update(walk.go_past_open)
+        return walk
+
+    def _end_run(self) -> None:
+        if self.run_word is not None:
+            self.first_run.setdefault(self.run_word, self.run_duration)
+
+    def _fixate(self, w: float, dur: float) -> None:
+        # First run: the word's first unbroken stretch of fixations,
+        # whenever it begins (as IA_FIRST_RUN_DWELL_TIME).
+        if self.run_word == w:
+            self.run_duration += dur
+        else:
+            self._end_run()
+            self.run_word = w if w not in self.first_run else None
+            self.run_duration = dur
+
+        # First pass means entered *before any later word was fixated*. A word
+        # first reached by a regression was skipped, which is what IA_SKIP
+        # says and what `skip_flag` must say.
+        if w not in self.seen and w > self.running_max:
+            self.first_pass.add(w)
+
+        self._extend_go_past(w, dur)
+        self._note_direction(w)
+        self.running_max = max(self.running_max, w)
+        self.prev_word = w
+
+    def _extend_go_past(self, w: float, dur: float) -> None:
+        # Go-past (regression-path) time runs from the word's first fixation
+        # until the first fixation on a later word, and EVERY fixation in
+        # between counts — a first visit to a skipped earlier word during the
+        # regression included. Adding only revisits would drop those and cut
+        # RPD short.
+        for k in self.go_past_open:
+            if w <= k:
+                self.go_past_open[k] += dur
+        if w not in self.seen:
+            self.go_past_open[w] = dur
+        for k in [k for k in self.go_past_open if w > k]:
+            self.regression_path[k] = self.go_past_open.pop(k)
+        self.seen.add(w)
+
+    def _note_direction(self, w: float) -> None:
+        prev = self.prev_word
+        if prev is None or w == prev:
+            return
+        if w > prev:
+            self.left_forward.add(prev)
+            return
+        self.regression_in.add(w)
+        self.regression_in_count[w] = self.regression_in_count.get(w, 0) + 1
+        # A regression *out* is a first-pass event (IA_REGRESSION_OUT) — made
+        # from a word read in first pass, before the eyes first left it
+        # forwards — not a regression from it at any later time.
+        if prev in self.first_pass and prev not in self.left_forward:
+            self.regression_out.add(prev)
+
+
+def _initial_landing(
+    target: pd.Series, char_width: float, first_x: float
+) -> tuple[float, float]:
+    """The first fixation's landing position on the word ``target``, in
+    letters from 1, and its distance from the word's centre; missing when the
+    word has no letter scale or width."""
+    text_len = max(len(str(target.get("text", ""))), 1)
+    width = float(pd.to_numeric(target.get("width", np.nan), errors="coerce"))
+    if not (np.isfinite(char_width) and char_width > 0 and width > 0):
+        return np.nan, np.nan
+    # RTL counts from where the glyphs *end* (`x + n × advance`), not from the
+    # padded box edge `x + width` — on a tiling layout those are one whole
+    # advance apart, so counting from the box edge reads an RTL landing a
+    # letter late and disagrees with `aggregation.landing_positions`, which
+    # measures across the glyph run on both sides.
+    x = float(target["x"])
+    if bool(target.get("right_to_left", False)):
+        offset = x + text_len * char_width - first_x
+    else:
+        offset = first_x - x
+    # Unclipped. The glyphs span [1, n + 1); on a tiling corpus the box's last
+    # cell, [n + 1, n + 2), is the space after the word, which belongs to it,
+    # so a first fixation there reads letter n + 1 — the AOI's own last cell —
+    # rather than being folded onto letter n.
+    position = offset / char_width + 1.0
+    # The word's centre is its glyphs' centre, 1 + n / 2 — not (n + 1) / 2,
+    # which reads every landing half a letter right of centre, and not the
+    # box's centre, which on a tiling box sits half a space further right
+    # again.
+    return position, position - (1.0 + text_len / 2.0)
+
+
+def _word_run_eq(fix_chunk: pd.DataFrame, run: int) -> pd.Series:
+    """Which of ``fix_chunk``'s fixations belong to the word's ``run``-th
+    visit (`materialize_runs`)."""
+    return pd.to_numeric(fix_chunk["word_run"], errors="coerce").eq(run)
+
+
+def _trial_word_measures(
+    trial_chunk: pd.DataFrame,
+    identity: dict[str, Any],
+    first_row: dict[float, int],
+    words: pd.DataFrame,
+    char_advance: pd.Series,
+) -> list[dict[str, Any]]:
+    """The computed measures of each word fixated in one trial, as rows keyed
+    by ``identity`` and ``word_id``.
+
+    ``first_row`` gives each of the trial's words its first row in ``words``,
+    whose letter scale is ``char_advance``."""
+    # The walk sees the off-text fixations too — one that lands between two
+    # runs must end the first of them, exactly as `materialize_runs` numbers
+    # `word_run` (and so second pass). Walking only the in-text rows would glue
+    # the two runs into one first pass, and a word's first + second pass would
+    # add up to more than its total.
+    trial_chunk = trial_chunk.sort_values("timestamp_ms")
+    fix_chunk = trial_chunk.dropna(subset=["word_id"])
+    if fix_chunk.empty:
+        return []
+    # Total / n / first-fixation are per-word aggregations
+    grp = fix_chunk.groupby("word_id")
+    tot = grp["duration_ms"].sum()
+    n = grp.size()
+    ffd = grp["duration_ms"].first()
+    ffx = grp["x"].first()
+    ffy = grp["y"].first()
+    second_pass = (
+        fix_chunk[_word_run_eq(fix_chunk, 2)].groupby("word_id")["duration_ms"].sum()
+    )
+    first_pass_counts = fix_chunk[_word_run_eq(fix_chunk, 1)].groupby("word_id").size()
+    walk = _TrialWalk.of(trial_chunk)
+
+    rows = []
+    for w in tot.index:
+        landing_position = landing_distance = np.nan
+        pos = first_row.get(float(w))
+        if pos is not None:
+            landing_position, landing_distance = _initial_landing(
+                words.iloc[pos],
+                float(char_advance.iloc[pos]),
+                float(ffx.loc[w]),
+            )
+        rows.append(
+            dict(
+                **identity,
+                word_id=w,
+                _first_fixation_ms=float(ffd.loc[w]),
+                _first_pass_gaze_ms=float(walk.first_run.get(w, np.nan)),
+                _regression_path_ms=float(walk.regression_path.get(w, np.nan)),
+                _total_fixation_ms=float(tot.loc[w]),
+                _n_fixations=int(n.loc[w]),
+                _skip_flag=w not in walk.first_pass,
+                _regression_in_flag=w in walk.regression_in,
+                _regression_out_flag=w in walk.regression_out,
+                _first_fix_x=float(ffx.loc[w]),
+                _first_fix_y=float(ffy.loc[w]),
+                _initial_landing_position=landing_position,
+                _initial_landing_distance=landing_distance,
+                _number_of_regressions_in=int(walk.regression_in_count.get(w, 0)),
+                _second_pass_duration=float(second_pass.get(w, 0.0)),
+                _single_fixation_duration=(
+                    float(ffd.loc[w])
+                    if int(first_pass_counts.get(w, 0)) == 1
+                    else np.nan
+                ),
+            )
+        )
+    return rows
+
+
+def _per_word_rows(
+    analysis_fixations: pd.DataFrame,
+    words: pd.DataFrame,
+    identity_cols: list[str],
+    char_advance: pd.Series,
+) -> list[dict[str, Any]]:
+    """The computed measures of every fixated word, trial by trial."""
+    # Each trial's word rows, found once. Never locate a fixated word by
+    # masking the *whole* words frame: one full-frame comparison per fixated
+    # word, per identity column, makes this function quadratic in corpus size
+    # (1.7 s on the demo, 22 s at 8×).
+    word_num = pd.to_numeric(words["word_id"], errors="coerce").to_numpy(dtype=float)
+    word_rows: dict[tuple[Any, ...], Iterable[Any]] = {}
+    if identity_cols and set(identity_cols) <= set(words.columns):
+        grouped = words.groupby(identity_cols, sort=False).indices
+        word_rows = {
+            (k if isinstance(k, tuple) else (k,)): v for k, v in grouped.items()
+        }
+
+    per_word_rows: list[dict[str, Any]] = []
+    # Group fixations by trial to walk them in temporal order.
+    trial_keys = grouping_columns(analysis_fixations)
+    for group_key, trial_chunk in analysis_fixations.groupby(trial_keys, sort=False):
+        values = group_key if isinstance(group_key, tuple) else (group_key,)
+        first_row: dict[float, int] = {}
+        for pos in word_rows.get(tuple(values), ()):
+            first_row.setdefault(word_num[pos], pos)
+        per_word_rows.extend(
+            _trial_word_measures(
+                trial_chunk,
+                dict(zip(trial_keys, values)),
+                first_row,
+                words,
+                char_advance,
+            )
+        )
+    return per_word_rows
+
+
+def _fill_computed(
+    computed: pd.DataFrame, new_df: pd.DataFrame, key_cols: list[str]
+) -> pd.DataFrame:
+    """``computed``'s defaults with ``new_df``'s values over them, where it
+    has one."""
+    updated = computed.merge(new_df, on=key_cols, how="left", suffixes=("_default", ""))
+    for col in new_df.columns:
+        if col in key_cols:
+            continue
+        default_col = f"{col}_default"
+        if default_col in updated.columns:
+            updated[col] = updated[col].where(
+                updated[col].notna(), updated[default_col]
+            )
+            updated = updated.drop(columns=default_col)
+    return updated
+
+
+def _adopt_computed(out: pd.DataFrame) -> pd.DataFrame:
+    """Give each computed column its canonical name, keeping any value the
+    words already had there."""
+    for src, dst in _CANONICAL_NAMES.items():
+        if src not in out.columns:
+            continue
+        if dst in out.columns:
+            out[dst] = out[dst].where(out[dst].notna(), out[src])
+        else:
+            out[dst] = out[src]
+        out = out.drop(columns=src)
+    return out
+
+
+def _blank_unfixated(out: pd.DataFrame) -> None:
+    """Set the measures an unfixated word has none of to missing, and second
+    pass to 0 wherever it is known to be, in place."""
+    if "n_fixations" not in out.columns:
+        return
+    # A word nobody fixated has no first fixation, first pass or go-past
+    # time — but an imported IA report may say `0` rather than leave the cell
+    # empty, and a 0 wins the precedence `_adopt_computed` gives imported
+    # values, so every mean would count skipped words as 0-ms fixations.
+    # Total time stays 0 on purpose: the word was read past and got no time.
+    unfixated = pd.to_numeric(out["n_fixations"], errors="coerce").eq(0)
+    for col in UNFIXATED_BLANK_MEASURES:
+        if col in out.columns and unfixated.any():
+            out[col] = pd.to_numeric(out[col], errors="coerce").mask(unfixated)
+    # The mirror image for second pass, whose rule is "fewer than two runs
+    # ⇒ 0": an imported IA_SECOND_RUN_DWELL_TIME leaves those cells empty,
+    # so its mean would cover only re-read words while the computed one
+    # covers every word — one measure, two meanings, depending on the upload.
+    if "second_pass_duration_ms" not in out.columns:
+        return
+    known = pd.to_numeric(out["n_fixations"], errors="coerce").notna()
+    if "total_fixation_duration_ms" in out.columns:
+        # Every word has a total, 0 when unfixated, unless its reading
+        # was never timed (`blank_untimed`).
+        known &= pd.to_numeric(
+            out["total_fixation_duration_ms"], errors="coerce"
+        ).notna()
+    second = pd.to_numeric(out["second_pass_duration_ms"], errors="coerce")
+    out["second_pass_duration_ms"] = second.mask(known & second.isna(), 0.0)
+
+
+def _settle_dtypes(out: pd.DataFrame) -> None:
+    """The count as a nullable integer and the flags as plain booleans, in
+    place."""
+    if "n_fixations" in out.columns:
+        out["n_fixations"] = (
+            pd.to_numeric(out["n_fixations"], errors="coerce").fillna(0).astype("Int64")
+        )
+    for col in ["skip_flag", "regression_in_flag", "regression_out_flag"]:
+        if col in out.columns:
+            out[col] = (
+                out[col].astype(object).where(out[col].notna(), False).astype(bool)
+            )
+
+
 def compute_per_word_measures(
     fixations: pd.DataFrame, words: pd.DataFrame
 ) -> pd.DataFrame:
@@ -814,313 +1186,27 @@ def compute_per_word_measures(
         else fixations
     )
 
-    out = words.copy()
     key_cols = grouping_columns(words, include_word=True)
     # The letter scale for the landing measures, resolved once on the
     # whole frame (tiling is a property of the layout, so it must not be
     # re-detected per trial word, which is a subset with holes in it).
     char_advance = pd.Series(word_char_advance(words), index=words.index)
-
-    # Initialize defaults
-    computed = (
-        words[key_cols]
-        .drop_duplicates()
-        .assign(
-            _first_fixation_ms=np.nan,
-            _first_pass_gaze_ms=np.nan,
-            _regression_path_ms=np.nan,
-            _total_fixation_ms=0.0,
-            _n_fixations=0,
-            _skip_flag=True,
-            _regression_in_flag=False,
-            _regression_out_flag=False,
-            _first_fix_x=np.nan,
-            _first_fix_y=np.nan,
-            _initial_landing_position=np.nan,
-            _initial_landing_distance=np.nan,
-            _number_of_regressions_in=0,
-            _second_pass_duration=0.0,
-            _single_fixation_duration=np.nan,
-        )
-    )
-
-    # Each trial's word rows, found once. Never locate a fixated word by
-    # masking the *whole* words frame: one full-frame comparison per fixated
-    # word, per identity column, makes this function quadratic in corpus size
-    # (1.7 s on the demo, 22 s at 8×).
-    word_num = pd.to_numeric(words["word_id"], errors="coerce").to_numpy(dtype=float)
-    identity_cols = grouping_columns(enriched) if not enriched.empty else []
-    word_rows: dict[tuple[Any, ...], np.ndarray] = {}
-    if identity_cols and set(identity_cols) <= set(words.columns):
-        grouped = words.groupby(identity_cols, sort=False).indices
-        word_rows = {
-            (k if isinstance(k, tuple) else (k,)): v for k, v in grouped.items()
-        }
+    computed = words[key_cols].drop_duplicates().assign(**_UNFIXATED_DEFAULTS)
 
     analysis_fixations = enriched
     if "excluded" in enriched.columns:
         analysis_fixations = enriched[~enriched["excluded"].fillna(False).astype(bool)]
     if not analysis_fixations.empty and "word_id" in analysis_fixations.columns:
-        per_word_rows = []
-        # Group fixations by trial to walk them in temporal order.
-        trial_keys = grouping_columns(analysis_fixations)
-        for group_key, trial_chunk in analysis_fixations.groupby(
-            trial_keys, sort=False
-        ):
-            values = group_key if isinstance(group_key, tuple) else (group_key,)
-            identity = dict(zip(trial_keys, values))
-            # The walk below sees the off-text fixations too — one that lands
-            # between two runs must end the first of them, exactly as
-            # `materialize_runs` numbers `word_run` (and so second pass). Walking
-            # only the in-text rows would glue the two runs into one first pass,
-            # and a word's first + second pass would add up to more than its
-            # total.
-            trial_chunk = trial_chunk.sort_values("timestamp_ms")
-            fix_chunk = trial_chunk.dropna(subset=["word_id"])
-            if fix_chunk.empty:
-                continue
-            # Total / n / first-fixation are per-word aggregations
-            grp = fix_chunk.groupby("word_id")
-            tot = grp["duration_ms"].sum()
-            n = grp.size()
-            ffd = grp["duration_ms"].first()
-            ffx = grp["x"].first()
-            ffy = grp["y"].first()
-            second_pass = (
-                fix_chunk[
-                    pd.to_numeric(fix_chunk.get("word_run"), errors="coerce").eq(2)
-                ]
-                .groupby("word_id")["duration_ms"]
-                .sum()
-            )
-            first_pass_counts = (
-                fix_chunk[
-                    pd.to_numeric(fix_chunk.get("word_run"), errors="coerce").eq(1)
-                ]
-                .groupby("word_id")
-                .size()
-            )
-
-            # One walk of the trial in time order. The definitions are EyeLink's
-            # IA_* ones, so a computed measure means the same as an imported one
-            # (imported values take precedence, and the two must not disagree
-            # about what a column is): validated against the bundled OneStop IA
-            # report, which EyeLink Data Viewer produced from these fixations.
-            first_run: dict[float, float] = {}  # IA_FIRST_RUN_DWELL_TIME
-            first_pass: set[Any] = set()  # not IA_SKIP
-            regression_path: dict[float, float] = {}
-            regression_in: set[Any] = set()
-            regression_out: set[Any] = set()
-            regression_in_count: dict[float, int] = {}
-
-            running_max = -np.inf
-            run_word: float | None = None
-            run_duration = 0.0
-            seen: set[Any] = set()
-            go_past_open: dict[float, float] = {}
-            left_forward: set[Any] = set()
-
-            prev_word: float | None = None
-            for row in trial_chunk.itertuples():
-                dur = float(row.duration_ms)
-                if pd.isna(row.word_id):
-                    # Outside every box: ends the current run, but
-                    # opens, extends and closes no go-past window.
-                    if run_word is not None:
-                        first_run.setdefault(run_word, run_duration)
-                    run_word = None
-                    continue
-                w = float(row.word_id)
-
-                # First run: the word's first unbroken stretch of fixations,
-                # whenever it begins (as IA_FIRST_RUN_DWELL_TIME).
-                if run_word == w:
-                    run_duration += dur
-                else:
-                    if run_word is not None:
-                        first_run.setdefault(run_word, run_duration)
-                    run_word = w if w not in first_run else None
-                    run_duration = dur
-
-                # First pass means entered *before any later word was
-                # fixated*. A word first reached by a regression was skipped,
-                # which is what IA_SKIP says and what `skip_flag` must say.
-                if w not in seen and w > running_max:
-                    first_pass.add(w)
-
-                # Go-past (regression-path) time runs from the word's first
-                # fixation until the first fixation on a later word, and EVERY
-                # fixation in between counts — a first visit to a skipped
-                # earlier word during the regression included. Adding only
-                # revisits would drop those and cut RPD short.
-                for k in go_past_open:
-                    if w <= k:
-                        go_past_open[k] += dur
-                if w not in seen:
-                    go_past_open[w] = dur
-                for k in [k for k in go_past_open if w > k]:
-                    regression_path[k] = go_past_open.pop(k)
-                seen.add(w)
-
-                if prev_word is not None and w != prev_word:
-                    if w < prev_word:
-                        regression_in.add(w)
-                        regression_in_count[w] = regression_in_count.get(w, 0) + 1
-                        # A regression *out* is a first-pass event
-                        # (IA_REGRESSION_OUT) — made from a word read in first
-                        # pass, before the eyes first left it forwards — not a
-                        # regression from it at any later time.
-                        if prev_word in first_pass and prev_word not in left_forward:
-                            regression_out.add(prev_word)
-                    else:
-                        left_forward.add(prev_word)
-
-                running_max = max(running_max, w)
-                prev_word = w
-
-            if run_word is not None:
-                first_run.setdefault(run_word, run_duration)
-            # Windows still open at the end: the reader never moved past them.
-            regression_path.update(go_past_open)
-
-            trial_rows = word_rows.get(tuple(values))
-            first_row: dict[float, int] = {}
-            if trial_rows is not None:
-                for pos in trial_rows:
-                    first_row.setdefault(word_num[pos], pos)
-            for w in tot.index:
-                landing_position = landing_distance = np.nan
-                pos = first_row.get(float(w))
-                if pos is not None:
-                    target = words.iloc[pos]
-                    text_len = max(len(str(target.get("text", ""))), 1)
-                    width = float(pd.to_numeric(target.get("width"), errors="coerce"))
-                    char_width = float(char_advance.iloc[pos])
-                    if np.isfinite(char_width) and char_width > 0 and width > 0:
-                        rtl = bool(target.get("right_to_left", False))
-                        # RTL counts from where the glyphs *end*
-                        # (`x + n × advance`), not from the padded box edge
-                        # `x + width` — on a tiling layout those are one whole
-                        # advance apart, so counting from the box edge reads an
-                        # RTL landing a letter late and disagrees with
-                        # `aggregation.landing_positions`, which measures
-                        # across the glyph run on both sides.
-                        offset = (
-                            float(target.get("x"))
-                            + text_len * char_width
-                            - float(ffx.loc[w])
-                            if rtl
-                            else float(ffx.loc[w]) - float(target.get("x"))
-                        )
-                        # Unclipped. The glyphs span [1, n + 1); on a tiling
-                        # corpus the box's last cell, [n + 1, n + 2), is the
-                        # space after the word, which belongs to it, so
-                        # a first fixation there reads letter n + 1 — the AOI's
-                        # own last cell — rather than being folded onto letter n.
-                        landing_position = offset / char_width + 1.0
-                        # The word's centre is its glyphs' centre,
-                        # 1 + n / 2 — not (n + 1) / 2, which reads every landing
-                        # half a letter right of centre, and not the box's
-                        # centre, which on a tiling box sits half a space
-                        # further right again.
-                        landing_distance = landing_position - (1.0 + text_len / 2.0)
-                per_word_rows.append(
-                    dict(
-                        **identity,
-                        word_id=w,
-                        _first_fixation_ms=float(ffd.loc[w]),
-                        _first_pass_gaze_ms=float(first_run.get(w, np.nan)),
-                        _regression_path_ms=float(regression_path.get(w, np.nan)),
-                        _total_fixation_ms=float(tot.loc[w]),
-                        _n_fixations=int(n.loc[w]),
-                        _skip_flag=w not in first_pass,
-                        _regression_in_flag=w in regression_in,
-                        _regression_out_flag=w in regression_out,
-                        _first_fix_x=float(ffx.loc[w]),
-                        _first_fix_y=float(ffy.loc[w]),
-                        _initial_landing_position=landing_position,
-                        _initial_landing_distance=landing_distance,
-                        _number_of_regressions_in=int(regression_in_count.get(w, 0)),
-                        _second_pass_duration=float(second_pass.get(w, 0.0)),
-                        _single_fixation_duration=(
-                            float(ffd.loc[w])
-                            if int(first_pass_counts.get(w, 0)) == 1
-                            else np.nan
-                        ),
-                    )
-                )
-
+        identity_cols = grouping_columns(enriched) if not enriched.empty else []
+        per_word_rows = _per_word_rows(
+            analysis_fixations, words, identity_cols, char_advance
+        )
         if per_word_rows:
-            new_df = pd.DataFrame(per_word_rows)
-            updated = computed.merge(
-                new_df, on=key_cols, how="left", suffixes=("_default", "")
-            )
-            for col in new_df.columns:
-                if col in key_cols:
-                    continue
-                default_col = f"{col}_default"
-                if default_col in updated.columns:
-                    updated[col] = updated[col].where(
-                        updated[col].notna(), updated[default_col]
-                    )
-                    updated = updated.drop(columns=default_col)
-            computed = updated
+            computed = _fill_computed(computed, pd.DataFrame(per_word_rows), key_cols)
         computed = blank_untimed(computed, analysis_fixations, _TIME_MEASURES)
 
-    out = out.merge(computed, on=key_cols, how="left")
-
-    # Map computed -> canonical name, keeping any existing value.
-    rename_map = {
-        "_first_fixation_ms": "first_fixation_ms",
-        "_first_pass_gaze_ms": "first_pass_gaze_duration_ms",
-        "_regression_path_ms": "regression_path_duration_ms",
-        "_total_fixation_ms": "total_fixation_duration_ms",
-        "_n_fixations": "n_fixations",
-        "_skip_flag": "skip_flag",
-        "_regression_in_flag": "regression_in_flag",
-        "_regression_out_flag": "regression_out_flag",
-        "_first_fix_x": "first_fix_x",
-        "_first_fix_y": "first_fix_y",
-        "_initial_landing_position": "initial_landing_position",
-        "_initial_landing_distance": "initial_landing_distance",
-        "_number_of_regressions_in": "number_of_regressions_in",
-        "_second_pass_duration": "second_pass_duration_ms",
-        "_single_fixation_duration": "single_fixation_duration_ms",
-    }
-    for src, dst in rename_map.items():
-        if src not in out.columns:
-            continue
-        if dst in out.columns:
-            out[dst] = out[dst].where(out[dst].notna(), out[src])
-        else:
-            out[dst] = out[src]
-        out = out.drop(columns=src)
-
-    # A word nobody fixated has no first fixation, first pass or go-past
-    # time — but an imported IA report may say `0` rather than leave the cell
-    # empty, and a 0 wins the
-    # precedence above, so every mean would count skipped words as 0-ms
-    # fixations.
-    # Total time stays 0 on purpose: the word was read past and got no time.
-    if "n_fixations" in out.columns:
-        unfixated = pd.to_numeric(out["n_fixations"], errors="coerce").eq(0)
-        for col in UNFIXATED_BLANK_MEASURES:
-            if col in out.columns and unfixated.any():
-                out[col] = pd.to_numeric(out[col], errors="coerce").mask(unfixated)
-        # The mirror image for second pass, whose rule is "fewer than two runs
-        # ⇒ 0": an imported IA_SECOND_RUN_DWELL_TIME leaves those cells empty,
-        # so its mean would cover only re-read words while the computed one
-        # covers every word — one measure, two meanings, depending on the upload.
-        if "second_pass_duration_ms" in out.columns:
-            known = pd.to_numeric(out["n_fixations"], errors="coerce").notna()
-            if "total_fixation_duration_ms" in out.columns:
-                # Every word has a total, 0 when unfixated, unless its reading
-                # was never timed (`blank_untimed`).
-                known &= pd.to_numeric(
-                    out["total_fixation_duration_ms"], errors="coerce"
-                ).notna()
-            second = pd.to_numeric(out["second_pass_duration_ms"], errors="coerce")
-            out["second_pass_duration_ms"] = second.mask(known & second.isna(), 0.0)
+    out = _adopt_computed(words.copy().merge(computed, on=key_cols, how="left"))
+    _blank_unfixated(out)
 
     # Canonical aliases used elsewhere in the app
     if (
@@ -1129,16 +1215,5 @@ def compute_per_word_measures(
     ):
         out["gaze_duration_ms"] = out["first_pass_gaze_duration_ms"]
 
-    # Ensure dtypes
-    for col in ["n_fixations"]:
-        if col in out.columns:
-            out[col] = (
-                pd.to_numeric(out[col], errors="coerce").fillna(0).astype("Int64")
-            )
-    for col in ["skip_flag", "regression_in_flag", "regression_out_flag"]:
-        if col in out.columns:
-            out[col] = (
-                out[col].astype(object).where(out[col].notna(), False).astype(bool)
-            )
-
+    _settle_dtypes(out)
     return out

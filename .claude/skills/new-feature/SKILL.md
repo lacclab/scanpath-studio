@@ -14,7 +14,9 @@ just the UI. Follow the matching recipe, then close out with the checklist.
 ## Recipes (from AGENTS.md)
 
 **New reading measure**
-1. Compute it in `measures.compute_per_word_measures` per trial.
+1. Compute it per trial in `measures._trial_word_measures` (a walk-order
+   measure in `measures._TrialWalk`), with its unfixated value in
+   `measures._UNFIXATED_DEFAULTS` and its column in `measures._CANONICAL_NAMES`.
 2. Add it to `WORD_OPTIONAL_FIELDS` in `data.py` if it can come
    pre-computed from EyeLink IA columns.
 3. Add a `computations.py` register entry — formula, unit, grouping keys,

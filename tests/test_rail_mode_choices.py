@@ -504,9 +504,9 @@ def _share_app():
 
     from scanpath_studio import api, controls
     from scanpath_studio.constants import DEMO_CHOICE
-    from scanpath_studio.url_state import _apply_url_preset, _build_share_query
+    from scanpath_studio.url_state import _build_share_query, apply_url_preset
 
-    _apply_url_preset()
+    apply_url_preset()
     # The rail works in the canonical names the app normalizes to.
     words, fixations = api.load_sample_data(names="canonical")
     fixations = fixations.assign(pupil_size=fixations["duration_ms"] / 100.0)

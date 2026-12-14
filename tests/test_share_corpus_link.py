@@ -271,9 +271,9 @@ class TestShareEmitsTheCorpus:
 def _share_panel_app():
     """Render the Share subtab's body for whatever corpus is selected."""
     from scanpath_studio.constants import PUBLIC_DATASETS_CHOICE
-    from scanpath_studio.url_state import _render_share_body
+    from scanpath_studio.url_state import render_share_body
 
-    _render_share_body(PUBLIC_DATASETS_CHOICE)
+    render_share_body(PUBLIC_DATASETS_CHOICE)
 
 
 class TestTheCurrentLinkFollowsTheView:
@@ -568,5 +568,5 @@ def test_the_corpus_param_and_the_keys_it_writes_are_pinned_as_wire_format():
     assert CORPUS_SOURCE_TOKEN == "corpus"
     assert sk.URL_SOURCE_STATE_KEYS == {"data_source_choice", "public_dataset_choice"}
     assert not (sk.URL_SOURCE_STATE_KEYS & sk.URL_SEEDED_STATE_KEYS), (
-        "these are written by main()'s ?source= dispatch, not by _apply_url_preset"
+        "these are written by main()'s ?source= dispatch, not by apply_url_preset"
     )

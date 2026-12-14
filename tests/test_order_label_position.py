@@ -126,17 +126,17 @@ def fake_st(monkeypatch):
 
 class TestShareLink:
     def test_a_bad_link_value_is_ignored(self, fake_st):
-        from scanpath_studio.url_state import _apply_url_preset
+        from scanpath_studio.url_state import apply_url_preset
 
         fake_st.query_params = {"order_label_position": "sideways"}
-        _apply_url_preset()
+        apply_url_preset()
         assert "global_order_label_position" not in fake_st.session_state
 
     def test_a_link_value_is_read(self, fake_st):
-        from scanpath_studio.url_state import _apply_url_preset
+        from scanpath_studio.url_state import apply_url_preset
 
         fake_st.query_params = {"order_label_position": "below"}
-        _apply_url_preset()
+        apply_url_preset()
         assert fake_st.session_state["global_order_label_position"] == "below"
 
 

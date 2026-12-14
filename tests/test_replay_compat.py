@@ -19,7 +19,7 @@ def _open(monkeypatch, query: dict, state: dict | None = None) -> dict:
     session = {} if state is None else state
     monkeypatch.setattr(url_state.st, "session_state", session)
     monkeypatch.setattr(url_state.st, "query_params", dict(query))
-    url_state._apply_url_preset()
+    url_state.apply_url_preset()
     return session
 
 

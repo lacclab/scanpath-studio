@@ -580,7 +580,7 @@ def test_a_shared_replay_reopens_with_its_layers(animate, fixations, saccades, a
         query, _ = url_state._build_share_query(DEMO_CHOICE)
         patch.setattr(url_state.st, "session_state", recipient)
         patch.setattr(url_state.st, "query_params", dict(parse_qsl(query)))
-        url_state._apply_url_preset()
+        url_state.apply_url_preset()
     assert {k: bool(recipient.get(k)) for k in keys} == {
         k: bool(sender[k]) for k in keys
     }
@@ -619,7 +619,7 @@ def test_a_shared_fixation_window_keeps_its_scope(window, full, chosen, all_tria
         query, _ = url_state._build_share_query(DEMO_CHOICE)
         patch.setattr(url_state.st, "session_state", recipient)
         patch.setattr(url_state.st, "query_params", dict(parse_qsl(query)))
-        url_state._apply_url_preset()
+        url_state.apply_url_preset()
     assert bool(recipient.get("single_fix_range_all_trials")) == all_trials
     travels = chosen and (all_trials or window != full)
     assert recipient.get("single_fix_range") == (window if travels else None)
@@ -2298,7 +2298,7 @@ def test_a_script_link_opens_its_dataset_reading_and_settings(
         patch.setattr(url_state.st, "session_state", recipient)
         patch.setattr(url_state.st, "query_params", query)
         assert url_state.resolve_link_dataset((), None) == "their key"
-        url_state._apply_url_preset()
+        url_state.apply_url_preset()
     assert query.get("participant") == participant
     assert query.get("trial_id") == trial
     assert query.get("screen") == screen
@@ -2482,8 +2482,8 @@ def test_a_script_link_s_match_waits_for_the_comparisons_subtab(match):
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(url_state.st, "session_state", recipient)
         patch.setattr(url_state.st, "query_params", query)
-        url_state._apply_url_preset()
-        url_state._apply_url_preset()
+        url_state.apply_url_preset()
+        url_state.apply_url_preset()
     assert recipient[MATCH_LINK_STATE_KEY] == {"value": match}
 
 

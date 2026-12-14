@@ -215,7 +215,7 @@ def test_opening_any_link_never_raises(query):
     param is reported or ignored, none stops the app."""
     with fake_streamlit() as fake:
         fake.query_params = dict(query)
-        url_state._apply_url_preset()
+        url_state.apply_url_preset()
 
 
 # ---------------------------------------------------------------------------

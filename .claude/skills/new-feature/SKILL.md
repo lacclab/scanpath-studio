@@ -52,7 +52,7 @@ Optional passthrough columns go through the `WORD_OPTIONAL_FIELDS` /
 2. **Deep link / Share** — the control's `Setting` in
    `settings_kinds.SETTINGS` (a figure option's derives from
    `figure_fields.FIELDS`; a `Bounded` or `Range` is clamped), read by
-   `url_state._apply_url_preset` and written by `_build_share_query`. Without this the Share widget won't
+   `url_state.apply_url_preset` and written by `_build_share_query`. Without this the Share widget won't
    round-trip it. A plot setting also goes into the settings file
    (🔗 Share → Settings file).
 3. **CLI** — a `render` flag in `cli.py` (follow the per-layer `--no-*`

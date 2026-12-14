@@ -21,9 +21,9 @@ def _link_app():
     """Apply whatever deep link the test seeded into ``query_params``."""
     import streamlit as st
 
-    from scanpath_studio.url_state import _apply_url_preset
+    from scanpath_studio.url_state import apply_url_preset
 
-    _apply_url_preset()
+    apply_url_preset()
     st.session_state["_window"] = st.session_state.get("single_fix_range")
 
 
@@ -109,7 +109,7 @@ class TestTheReader:
             "query_params",
             {"fix_range": "5,20", "fix_range_all_trials": "1"},
         )
-        url_state._apply_url_preset()
+        url_state.apply_url_preset()
         assert st.session_state["single_fix_range_all_trials"] is True
         for trial in ("t1", "t2"):
             fixations = pd.DataFrame(

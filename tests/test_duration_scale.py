@@ -465,9 +465,9 @@ def test_a_cached_session_without_the_scale_gets_the_current_default():
 def _link_app():
     import streamlit as st
 
-    from scanpath_studio.url_state import _apply_url_preset
+    from scanpath_studio.url_state import apply_url_preset
 
-    _apply_url_preset()
+    apply_url_preset()
     st.session_state["_seen"] = {
         key: st.session_state.get(key)
         for key in (
@@ -536,7 +536,7 @@ def _round_trip_app():
     import streamlit as st
 
     from scanpath_studio.constants import DEMO_CHOICE
-    from scanpath_studio.url_state import _apply_url_preset, _build_share_query
+    from scanpath_studio.url_state import _build_share_query, apply_url_preset
 
     st.session_state["_share_selection"] = {"participant_id": "p1", "trial_id": "t1"}
     st.session_state["global_show_fixations"] = True
@@ -554,7 +554,7 @@ def _round_trip_app():
     st.query_params.clear()
     for key, values in parse_qs(query).items():
         st.query_params[key] = values[0]
-    _apply_url_preset()
+    apply_url_preset()
 
 
 def test_the_share_link_round_trips_the_scale():

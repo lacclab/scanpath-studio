@@ -43,16 +43,16 @@ def _check_app(
 ) -> list[tuple[str, bool, str]]:
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio.constants import _VIEW_CORPUS, _VIEW_SCANPATH, VIEW_DATA
+    from scanpath_studio.constants import VIEW_CORPUS, VIEW_DATA, VIEW_SCANPATH
     from scanpath_studio.settings_kinds import read_link_value
 
     results = []
-    for view in (_VIEW_SCANPATH, _VIEW_CORPUS, VIEW_DATA):
+    for view in (VIEW_SCANPATH, VIEW_CORPUS, VIEW_DATA):
         at = AppTest.from_file(APP, default_timeout=180)
         at.query_params["ui"] = ui
         for key, value in query.items():
             at.query_params[key] = value
-        if view != _VIEW_SCANPATH:
+        if view != VIEW_SCANPATH:
             at.session_state["main_nav"] = view
         start = time.perf_counter()
         at.run()
@@ -67,7 +67,7 @@ def _check_app(
         if refused:
             detail += f" — {refused[0][:200]}"
         results.append((f"app: {view}", ok, detail))
-        if view == _VIEW_SCANPATH:
+        if view == VIEW_SCANPATH:
             for param, raw in (options or {}).items():
                 try:
                     key, _value, expected = read_link_value(param, raw)

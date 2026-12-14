@@ -70,7 +70,7 @@ GIF_PIXEL_BUDGET_HOSTED = 800_000_000
 
 _MIME = {"gif": "image/gif", "mp4": "video/mp4"}
 
-# make_scanpath_animation reserves `plots._CONTROLS_MARGIN_PX` of top margin for
+# make_scanpath_animation reserves `plots.CONTROLS_MARGIN_PX` of top margin for
 # the play/slider controls. With the controls stripped we reclaim that band down
 # to a slim one that still fits the "Elapsed" annotation. Only that band goes: a
 # title above it, a caption or horizontal colour bar below the plot, a vertical
@@ -273,10 +273,10 @@ def _control_band_trim(fig: go.Figure) -> int:
     """How many px of top margin the stripped transport controls free up."""
     if not (fig.layout.sliders or fig.layout.updatemenus):
         return 0
-    from .plots import _CONTROLS_MARGIN_PX
+    from .plots import CONTROLS_MARGIN_PX
 
     top = int(fig.layout.margin.t or 0)
-    return max(min(top, _CONTROLS_MARGIN_PX) - _STATIC_TOP_MARGIN_PX, 0)
+    return max(min(top, CONTROLS_MARGIN_PX) - _STATIC_TOP_MARGIN_PX, 0)
 
 
 def _static_height(fig: go.Figure) -> int:

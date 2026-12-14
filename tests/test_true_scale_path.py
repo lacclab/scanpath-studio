@@ -16,7 +16,7 @@ from streamlit.testing.v1 import AppTest
 
 from scanpath_studio import tabs
 from scanpath_studio.code_snippet import SNIPPET_STATE_KEY
-from scanpath_studio.constants import _VIEW_CORPUS, _VIEW_SCANPATH
+from scanpath_studio.constants import VIEW_CORPUS, VIEW_SCANPATH
 from tests.conftest import APP_SCRIPT, editor_key, pin_view
 
 
@@ -50,7 +50,7 @@ def test_the_scanpath_view_draws_at_true_scale(mode, kind, monkeypatch):
     at = AppTest.from_file(APP_SCRIPT, default_timeout=120)
     for key, value in mode.items():
         at.session_state[key] = value
-    pin_view(at, _VIEW_SCANPATH)
+    pin_view(at, VIEW_SCANPATH)
     at.run()
     assert not at.exception, at.exception
     assert drawn, "the view drew no figure at true scale"
@@ -68,7 +68,7 @@ def test_the_corpus_measure_on_the_stimulus_draws_at_true_scale(monkeypatch):
     stimulus, a spatial figure with word labels, so it takes the embed too."""
     drawn = _count_true_scale_draws(monkeypatch)
     at = AppTest.from_file(APP_SCRIPT, default_timeout=120)
-    pin_view(at, _VIEW_CORPUS)
+    pin_view(at, VIEW_CORPUS)
     at.session_state["corpus_subtab"] = "Per text"
     at.session_state["ptext_view"] = "Measure on the stimulus"
     at.run()

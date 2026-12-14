@@ -3969,13 +3969,13 @@ def render(argv: list[str]) -> None:
     # when a size is known, so default to the PNG's own pixel size, then the
     # canvas.
     if args.stimulus_image:
-        from .plots import _png_pixel_size
+        from .plots import png_pixel_size
 
         _require_image(args.stimulus_image, "--stimulus-image")
         overrides["background_image"] = args.stimulus_image
         overrides["background_image_size"] = (
             _parse_canvas(args.stimulus_image_size, "--stimulus-image-size")
-            or _png_pixel_size(args.stimulus_image)
+            or png_pixel_size(args.stimulus_image)
             or canvas
         )
         overrides["background_image_origin"] = _parse_xy(
@@ -4029,13 +4029,13 @@ def render(argv: list[str]) -> None:
                 style_b["saccade_classes"] = b_classes
             overrides["style_b"] = style_b
         if args.stimulus_image_b:
-            from .plots import _png_pixel_size
+            from .plots import png_pixel_size
 
             _require_image(args.stimulus_image_b, "--stimulus-image-b")
             overrides["background_image_b"] = args.stimulus_image_b
             overrides["background_image_size_b"] = (
                 _parse_canvas(args.stimulus_image_size_b, "--stimulus-image-size-b")
-                or _png_pixel_size(args.stimulus_image_b)
+                or png_pixel_size(args.stimulus_image_b)
                 or _parse_canvas(args.compare_canvas, "--compare-canvas")
                 or canvas
             )
@@ -6469,7 +6469,7 @@ def _import_eyelink_command(argv: list[str]) -> None:
     from . import eyelink
 
     try:
-        eyelink._require_enabled("`import-eyelink`")
+        eyelink.require_enabled("`import-eyelink`")
     except ValueError as exc:
         print(f"scanpath-studio: {exc}", file=sys.stderr)
         raise SystemExit(2) from None

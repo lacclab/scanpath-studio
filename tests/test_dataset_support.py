@@ -999,8 +999,8 @@ def test_download_onestop_atomic_and_skips_existing(monkeypatch, tmp_path):
     monkeypatch.setattr(datasets_module, "_check_download_size", lambda *a: None)
     datasets_module.download_onestop(tmp_path, regime="ordinary")
 
-    ia = datasets_module._onestop_report_path(tmp_path, "ia", "ordinary")
-    fix = datasets_module._onestop_report_path(tmp_path, "fixations", "ordinary")
+    ia = datasets_module.onestop_report_path(tmp_path, "ia", "ordinary")
+    fix = datasets_module.onestop_report_path(tmp_path, "fixations", "ordinary")
     assert ia.is_file() and fix.is_file()
     assert not list(tmp_path.glob("*.part"))  # temp artifact renamed, not left
     assert len(calls) == 2
@@ -1059,12 +1059,12 @@ def test_onestop_qa_deduplicates(tmp_path):
     )
     root = datasets_module.Path(tmp_path)
     _write_csv_zip_with_macosx(
-        datasets_module._onestop_report_path(root, "ia", "ordinary", "QA"),
+        datasets_module.onestop_report_path(root, "ia", "ordinary", "QA"),
         ia,
         "ia_QA.csv",
     )
     _write_csv_zip_with_macosx(
-        datasets_module._onestop_report_path(root, "fixations", "ordinary", "QA"),
+        datasets_module.onestop_report_path(root, "fixations", "ordinary", "QA"),
         pd.DataFrame(
             {
                 "participant_id": ["p1"],
@@ -1149,7 +1149,7 @@ def _onestop_public_report(root, ia, fix, *, regime="ordinary", part="Paragraph"
     """Write one public-shaped (ia, fixations) pair for ``part`` under ``root``."""
     root = datasets_module.Path(root)
     for kind, frame in (("ia", ia), ("fixations", fix)):
-        path = datasets_module._onestop_report_path(root, kind, regime, part)
+        path = datasets_module.onestop_report_path(root, kind, regime, part)
         _write_csv_zip_with_macosx(path, frame, path.name.removesuffix(".zip"))
 
 
@@ -2935,7 +2935,7 @@ def test_a_stored_upload_reports_the_setup_its_wizard_captured():
 
 def test_a_regime_lists_every_part_it_shows():
     assert datasets_module.onestop_regime_parts("information_seeking") == [
-        p for p in datasets_module._ONESTOP_PARTS if p != "QA"
+        p for p in datasets_module.ONESTOP_PARTS if p != "QA"
     ]
     # QA is Questions + Answers as one interest period — not a screen, so no
     # regime's dataset loads it.

@@ -180,7 +180,7 @@ from .tour import (
     render_spotlight_wizard_guide,
     render_wizard_guide_button,
 )
-from .url_state import _seed_column_mapping
+from .url_state import seed_column_mapping
 from .widget_model import (
     ModelMenu,
     commit_deferred_edits,
@@ -196,7 +196,7 @@ if TYPE_CHECKING:
     from .datasets import MultiplEYEScreen
 
 
-class _UploadResult(NamedTuple):
+class UploadResult(NamedTuple):
     """Result of the grouped-upload flow.
 
     ``words``/``fixations``/``raw_gaze`` are normalized (empty when absent or, for
@@ -512,7 +512,7 @@ def _reset_wizard_widgets() -> None:
         st.session_state.pop(key, None)
 
 
-def _default_dataset_name() -> str:
+def default_dataset_name() -> str:
     """A unique 'Dataset N' name not already taken by a stored dataset."""
     existing = st.session_state.get("_datasets", {})
     n = len(existing) + 1
@@ -540,11 +540,11 @@ def _occupied_dataset_tokens() -> set[str]:
     return tokens
 
 
-def _safe_dataset_name(name: str | None, *, exclude: str | None = None) -> str:
+def safe_dataset_name(name: str | None, *, exclude: str | None = None) -> str:
     """Choose a unique display name, including labels held by unavailable datasets."""
     # The fields stop typing at the limit; a name from a setup file is cut to it.
     name = (name or "").strip()[:DATASET_NAME_MAX_CHARS].rstrip()
-    name = name or _default_dataset_name()
+    name = name or default_dataset_name()
     # Ignoring case, as `persistence.store_dataset` refuses one: a name read
     # back from a file matches a built-in source's in any case.
     if name.casefold() in {n.casefold() for n in app.reserved_source_names()}:
@@ -561,7 +561,7 @@ def _safe_dataset_name(name: str | None, *, exclude: str | None = None) -> str:
     )
 
 
-def _new_dataset_token(label: str) -> str:
+def new_dataset_token(label: str) -> str:
     """Allocate an immutable store key, including when a rename freed this label."""
     from uuid import uuid4
 
@@ -619,8 +619,8 @@ def _finalize_wizard_dataset() -> None:
     # pools this dataset actually ends up with. No UI here: a rerun follows
     # at once, and the next run draws the dataset.
     commit_deferred_metadata(payload)
-    ds_name = _new_dataset_token(
-        _safe_dataset_name(st.session_state.get("wizard_dataset_name"))
+    ds_name = new_dataset_token(
+        safe_dataset_name(st.session_state.get("wizard_dataset_name"))
     )
     # The sentence the 🗂️ Data page shows under its name. Kept
     # beside the store, not in its entry (see `DATASET_DESCRIPTIONS_KEY`).
@@ -705,7 +705,7 @@ def upload_annotations(name: str) -> list[dict[str, Any]]:
     )
 
 
-def _remove_dataset(name: str) -> None:
+def remove_session_dataset(name: str) -> None:
     """Remove a previously added dataset (the ✕ button's ``on_click`` callback).
 
     Pops it from the ``_datasets`` store — with its description, its metadata
@@ -767,8 +767,8 @@ def _remove_dataset(name: str) -> None:
         # open it would sit on the next dataset holding this one's name and
         # mapping, and ✅ Save changes would apply them there. Nothing of the
         # removed dataset is restored on the way out.
-        st.session_state.pop(app._EDITOR_SNAPSHOT_KEY, None)
-        app._close_dataset_editor()
+        st.session_state.pop(app.EDITOR_SNAPSHOT_KEY, None)
+        app.close_dataset_editor()
         st.session_state["_pending_source_choice"] = app.fallback_source()
     app.clear_computation_cache()
 
@@ -784,7 +784,7 @@ def rename_dataset(token: str, requested: str) -> str | None:
     current = dataset_registry.dataset_display_name(token)
     if requested.strip() == current:
         return None
-    label = _safe_dataset_name(requested, exclude=token)
+    label = safe_dataset_name(requested, exclude=token)
     if label == current:
         return None
     st.session_state[app.DATASET_ALIASES_KEY] = {
@@ -1197,18 +1197,18 @@ def _schema_key(schema: dict[str, Any] | None) -> tuple[Any, ...]:
 
 #: The mapping fields the screen estimate reads — its cache keys on these alone,
 #: so an unrelated pick (the trial id, a kept field) does not re-estimate.
-_WORD_GEOMETRY_FIELDS = ("left", "right", "top", "bottom", "x", "y", "width", "height")
-_FIX_GEOMETRY_FIELDS = ("x", "y")
+WORD_GEOMETRY_FIELDS = ("left", "right", "top", "bottom", "x", "y", "width", "height")
+FIX_GEOMETRY_FIELDS = ("x", "y")
 
 
-def _geometry_key(
+def geometry_key(
     schema: dict[str, Any] | None, fields: tuple[Any, ...]
 ) -> tuple[Any, ...]:
     return _schema_key({k: (schema or {}).get(k) for k in fields} if schema else None)
 
 
 @st.cache_data(show_spinner=False)
-def _c_estimate_canvas(
+def c_estimate_canvas(
     _words,
     _word_schema,
     _fix,
@@ -1380,7 +1380,7 @@ def _row_note(block: DeltaGenerator, spec: _TableSpec) -> DeltaGenerator:
 
     Drawn right of the row's name column: that column is an overlay spanning
     the whole block (`styles.py`), so a full-width line would sit under it."""
-    note = block.columns(_META_ROW_W, gap="small")[1]
+    note = block.columns(META_ROW_W, gap="small")[1]
     text = spec.caption
     if not st.session_state.get(f"{spec.prefix}_upload"):
         text += f"  \n{spec.needs}"
@@ -1980,12 +1980,12 @@ def wide_frame_warning(n_extra_fields: int, n_rows: int) -> str | None:
 
 
 def _row_body(host):
-    """Indent to where the field-mapping pickers start (`_MAP_ROW_W`'s name
+    """Indent to where the field-mapping pickers start (`MAP_ROW_W`'s name
     column), for a row that has no name of its own — the "Extra fields to
     keep" picker and the "Merge character boxes" toggle both describe the
     table above them rather than naming a new one, so they line up under the
     pickers rather than under the row-name label."""
-    _, body = host.columns([_MAP_ROW_W[0], 1 - _MAP_ROW_W[0]], gap="small")
+    _, body = host.columns([MAP_ROW_W[0], 1 - MAP_ROW_W[0]], gap="small")
     return body
 
 
@@ -2300,7 +2300,7 @@ def _apply_setup_config(config: dict[str, Any], *, source: str, kind: str) -> No
         if key not in held:
             held[key] = (key in st.session_state, st.session_state.get(key))
     st.session_state[_RESTORE_UNDO_KEY] = held
-    _seed_column_mapping(
+    seed_column_mapping(
         config.get("column_mapping"),
         overwrite=True,
         dataset=WIZARD_MAPPING_DATASET,
@@ -2677,7 +2677,7 @@ def _render_setup_download(host) -> None:
 #: The wizard's footer row: the two things you do with a finished setup, side
 #: by side at the same narrow width, with the rest of the line left empty — so
 #: it reads as "two buttons".
-_FOOTER_ROW_W = (1.4, 1.4, 8.0)
+FOOTER_ROW_W = (1.4, 1.4, 8.0)
 
 
 #: Set by ✅ Add dataset's click; the add itself runs in `_wizard_footer`.
@@ -2721,7 +2721,7 @@ def _wizard_footer(
     it is the page's one commit.
 
     The row is keyed so `styles.py` can widen the two button columns (and
-    shrink the empty `_rest` one) on a narrow screen — `_FOOTER_ROW_W`'s
+    shrink the empty `_rest` one) on a narrow screen — `FOOTER_ROW_W`'s
     compact desktop width leaves each button too few pixels there, and the
     labels wrap to two lines.
 
@@ -2737,7 +2737,7 @@ def _wizard_footer(
     host.divider(gap=WIZARD_FOOTER_DIVIDER_GAP)
     row = host.container(key="wizard_footer_row")
     save_col, add_col, _rest = row.columns(
-        _FOOTER_ROW_W, gap="small", vertical_alignment="center"
+        FOOTER_ROW_W, gap="small", vertical_alignment="center"
     )
     if setup_file:
         _render_setup_download(save_col)
@@ -2925,7 +2925,7 @@ def _setup_choice(host, label: str, options: list[Any], key: str, editor: ModelM
     )
 
 
-def _wizard_setup_step(
+def wizard_setup_step(
     host,
     words_raw,
     fix_raw,
@@ -3966,7 +3966,7 @@ def _apply_multipleye_screen(screen) -> None:
     _remember_setup(remembered)
 
 
-def _render_multipleye_setup(body, s1, active: bool, part) -> _UploadResult:
+def _render_multipleye_setup(body, s1, active: bool, part) -> UploadResult:
     """Parts 2 and 3 and the footer for the MultiplEYE format.
 
     Part 2 reads the session set from a folder (a local install only) or from
@@ -4111,7 +4111,7 @@ def _render_multipleye_setup(body, s1, active: bool, part) -> _UploadResult:
             f"{ICONS['success']} Filled in from the session set's config. Check "
             "it below."
         )
-    setup_snapshot = _wizard_setup_step(
+    setup_snapshot = wizard_setup_step(
         s_setup,
         words_norm,
         fixations_norm,
@@ -4131,7 +4131,7 @@ def _render_multipleye_setup(body, s1, active: bool, part) -> _UploadResult:
                 setup_file=False,
                 help_text=problem,
             )
-        return _UploadResult(
+        return UploadResult(
             empty_words_frame(),
             empty_fixations_frame(),
             pd.DataFrame(),
@@ -4179,7 +4179,7 @@ def _render_multipleye_setup(body, s1, active: bool, part) -> _UploadResult:
             if setup_blockers
             else "Store this dataset and switch to it.",
         )
-    return _UploadResult(
+    return UploadResult(
         words_norm, fixations_norm, pd.DataFrame(), words_raw, fix_raw, []
     )
 
@@ -4190,7 +4190,7 @@ def _render_multipleye_setup(body, s1, active: bool, part) -> _UploadResult:
 #: name it holds. The name column is wider than its uploader overlay (13.5%,
 #: `styles.py`) on purpose: the gap reads as breathing room between the divider
 #: and the first picker.
-_MAP_ROW_W = (0.155, *([0.845 / 4] * 4))
+MAP_ROW_W = (0.155, *([0.845 / 4] * 4))
 
 #: What each table maps, line by line. Line 1 is the same for every table —
 #: what identifies a row — so the tables' IDs line up down the page; then the
@@ -4229,7 +4229,7 @@ MEASURE_ROWS = (READING_MEASURE_KEYS[:7], READING_MEASURE_KEYS[7:])
 #: The metadata rows' own two-cell grid — same name-column width as
 #: every other table's row 1, one wide cell for the id-column + keep-fields
 #: picker stack (there is nothing to split across several picker cells here).
-_META_ROW_W = (0.155, 0.845)
+META_ROW_W = (0.155, 0.845)
 
 
 def _map_cells(block, first_row, lines) -> dict[str, Any]:
@@ -4242,7 +4242,7 @@ def _map_cells(block, first_row, lines) -> dict[str, Any]:
     cells = dict(zip(lines[0], first_row[1:]))
     for keys in lines[1:]:
         row = block.columns(
-            _META_ROW_W if keys == ("box",) else _MAP_ROW_W,
+            META_ROW_W if keys == ("box",) else MAP_ROW_W,
             gap="small",
             vertical_alignment="bottom",
         )
@@ -4323,7 +4323,7 @@ def _wizard_name_header(host, active: bool) -> None:
     """
     if not active:
         return
-    st.session_state.setdefault("wizard_dataset_name", _default_dataset_name())
+    st.session_state.setdefault("wizard_dataset_name", default_dataset_name())
     box = host.container(key="wiz_name_box")
     name_help = "Shown in the dataset list so you can switch back to it."
     # Titled *Name* like ✏️ Edit dataset's field and the setup guide's card,
@@ -4553,7 +4553,7 @@ def _render_table_rows(
         # Which export goes in this row, in EyeLink's own terms.
         note = _row_note(block, spec)
         # Line 1: the identity line every table opens with (`MAP_LINES`).
-        first_row = block.columns(_MAP_ROW_W, gap="small", vertical_alignment="center")
+        first_row = block.columns(MAP_ROW_W, gap="small", vertical_alignment="center")
         raw = _upload_box(
             first_row[0].container(key=f"wiz_map_upload_{spec.prefix}"),
             spec,
@@ -4603,13 +4603,13 @@ def _render_metadata_uploads(meta_host: DeltaGenerator, *, active: bool) -> None
     # for the three rows below it. `styles.py` gives this specific title
     # its own, more prominent look instead of adding a third
     # `row_label` style shared with (and so muddying) every
-    # other caller. Confined to the left column (`_META_ROW_W[0]`, same
+    # other caller. Confined to the left column (`META_ROW_W[0]`, same
     # split `_row_body` uses) and centered within it, rather than
     # spanning — and centering across — the whole row: this heading
     # belongs to the Participants/Trials/Texts *titles* below it, which
     # live in that same narrow column, not to the wide mapping side.
     meta_heading_row = meta_host.columns(
-        [_META_ROW_W[0], 1 - _META_ROW_W[0]], gap="small"
+        [META_ROW_W[0], 1 - META_ROW_W[0]], gap="small"
     )
     meta_heading = meta_heading_row[0].container(key="wiz_map_meta_heading")
     row_label(
@@ -4627,7 +4627,7 @@ def _render_metadata_uploads(meta_host: DeltaGenerator, *, active: bool) -> None
         if grain is not metadata_mod.Grain.PARTICIPANT:
             meta_host.markdown(_BLOCK_GAP, unsafe_allow_html=True)
         block = meta_host.container(key=f"wiz_map_block_meta_{grain}")
-        row = block.columns(_META_ROW_W, gap="small")
+        row = block.columns(META_ROW_W, gap="small")
         # What the table is for, until one is attached.
         if not st.session_state.get(metadata_mod.upload_key(grain)):
             row[1].caption(META_ROW_CAPTIONS[grain])
@@ -4782,15 +4782,15 @@ def _estimate_canvas(draft: WizardDraft) -> tuple[int, int]:
     upload, whose `IA_LEFT` / `CURRENT_FIX_X` it cannot read."""
     words = draft.words.raw if draft.words.present else None
     fixations = draft.fixations.raw if draft.fixations.present else None
-    return _c_estimate_canvas(
+    return c_estimate_canvas(
         words,
         draft.words.mapping(),
         fixations,
         draft.fixations.mapping(),
         (frame_fingerprint(words), frame_fingerprint(fixations)),
         (
-            _geometry_key(draft.words.mapping(), _WORD_GEOMETRY_FIELDS),
-            _geometry_key(draft.fixations.mapping(), _FIX_GEOMETRY_FIELDS),
+            geometry_key(draft.words.mapping(), WORD_GEOMETRY_FIELDS),
+            geometry_key(draft.fixations.mapping(), FIX_GEOMETRY_FIELDS),
         ),
     )
 
@@ -4909,7 +4909,7 @@ def _with_copied_files(payload: dict[str, Any]) -> dict[str, Any]:
     return {**payload, KEPT_UPLOAD_KEY: replace(kept, tables=tables)}
 
 
-def _render_data_setup(active: bool) -> _UploadResult:
+def _render_data_setup(active: bool) -> UploadResult:
     """The Add-dataset wizard: the numbered parts of `wizard_shell.STEPS`, in
     order, then the footer. The parts are what the setup guide targets.
 
@@ -5236,7 +5236,7 @@ def _render_data_setup(active: bool) -> _UploadResult:
             + ". Check it below."
         )
 
-    setup_snapshot = _wizard_setup_step(
+    setup_snapshot = wizard_setup_step(
         s_setup,
         draft.words.raw,
         draft.fixations.raw,
@@ -5323,7 +5323,7 @@ def _render_data_setup(active: bool) -> _UploadResult:
                 "them in red.",
             )
         st.session_state["_composite_trial_columns"] = None
-        return _UploadResult(
+        return UploadResult(
             empty_words_frame(),
             empty_fixations_frame(),
             pd.DataFrame(),
@@ -5381,7 +5381,7 @@ def _render_data_setup(active: bool) -> _UploadResult:
         if active:
             s6.error(problem)
             _wizard_footer(s6, disabled=True, help_text=problem)
-        return _UploadResult(
+        return UploadResult(
             empty_words_frame(),
             empty_fixations_frame(),
             pd.DataFrame(),
@@ -5513,7 +5513,7 @@ def _render_data_setup(active: bool) -> _UploadResult:
             ),
         )
 
-    return _UploadResult(
+    return UploadResult(
         words_norm,
         fixations_norm,
         converted.raw_gaze,

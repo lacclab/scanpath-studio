@@ -718,7 +718,7 @@ def test_the_default_comparison_draws_the_apps_marker_opacity(monkeypatch, layou
 
     seeded: dict = {}
     monkeypatch.setattr(
-        controls, "_pin", lambda key, default: seeded.setdefault(key, default)
+        controls, "seed_default", lambda key, default: seeded.setdefault(key, default)
     )
     controls._seed_compare_styles()
 

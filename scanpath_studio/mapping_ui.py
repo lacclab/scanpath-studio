@@ -108,7 +108,7 @@ def _default_box_format(proposed: dict[str, str | None]) -> str:
 # per-screen fields it resolves from auto-detection without drawing a row.
 _ADVANCED_MAPPING_KEYS = keys_placed(Place.ADVANCED)
 _MEASURE_MAPPING_KEYS = keys_placed(Place.MEASURE)
-_HIDDEN_MAPPING_KEYS = keys_placed(Place.RESOLVED)
+HIDDEN_MAPPING_KEYS = keys_placed(Place.RESOLVED)
 
 
 def _form_spec(table: TableKind, key: str) -> dict[str, Any]:
@@ -180,7 +180,7 @@ def _assemble_mapping(
             continue
         default = proposed.get(key)
         # Resolved from auto-detection, never offered as a row.
-        if key in _HIDDEN_MAPPING_KEYS:
+        if key in HIDDEN_MAPPING_KEYS:
             mapping[key] = default
             continue
         label = spec["label"] + (" *" if spec.get("required") else "")
@@ -400,7 +400,7 @@ def forget_mapping_for_other_table(
     while different headers mean this mapping was never about this table. The
     first sighting of a prefix only *records* the signature — it must not clear,
     or it would wipe the ``col_map_*`` keys a deep link or a restored config
-    seeds before any widget renders (``url_state._seed_column_mapping``).
+    seeds before any widget renders (``url_state.seed_column_mapping``).
 
     Even then it clears only what has gone stale — a pick naming a column the new
     table still has survives. That is not tidiness: the wizard *grows* its own

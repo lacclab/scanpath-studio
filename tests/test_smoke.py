@@ -339,7 +339,7 @@ class TestPipelineFigures:
     def test_marker_sizes_consistent_across_figure_types(self, normalized_demo):
         """The same fixation should render at the same size in single-trial
         and comparison figures."""
-        from scanpath_studio.plots import _compute_marker_sizes
+        from scanpath_studio.plots import compute_marker_sizes
 
         words, fixations = normalized_demo
         pid = words["participant_id"].iloc[0]
@@ -347,7 +347,7 @@ class TestPipelineFigures:
         tf = fixations[
             (fixations["participant_id"] == pid) & (fixations["trial_id"] == tid)
         ]
-        sizes = _compute_marker_sizes(tf["duration_ms"])
+        sizes = compute_marker_sizes(tf["duration_ms"])
         assert sizes.min() >= 8
         assert sizes.max() <= 24
 

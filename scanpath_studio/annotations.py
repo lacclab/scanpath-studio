@@ -151,7 +151,7 @@ def serialize(store: dict[Key, Entry], *, dataset: str | None = None) -> str:
     return json.dumps(documents.envelope(_FORMAT, body), indent=2)
 
 
-def _json_document(text: str | bytes) -> object:
+def json_document(text: str | bytes) -> object:
     """Accept exported bytes or text a caller has already decoded.
 
     Raises ``ValueError`` for anything that is not JSON, nesting too deep for
@@ -167,7 +167,7 @@ def _json_document(text: str | bytes) -> object:
 def file_dataset(text: str | bytes) -> str | None:
     """The ``dataset`` an annotations file names, if any (schema 3+)."""
     try:
-        data = _json_document(text)
+        data = json_document(text)
     except ValueError:
         return None
     name = data.get("dataset") if isinstance(data, dict) else None
@@ -219,7 +219,7 @@ def deserialize(
     importing nothing or failing half-way. Invalid JSON raises ``ValueError``
     from :func:`json.loads`.
     """
-    records = document_records(_json_document(text), notes=notes)
+    records = document_records(json_document(text), notes=notes)
     seen: dict[Key, tuple[int, Entry]] = {}
     for index, record in enumerate(records):
         key = _record_key(record)

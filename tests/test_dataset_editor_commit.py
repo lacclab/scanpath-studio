@@ -1,7 +1,7 @@
 """✏️ Edit dataset's commit boundary: what Cancel discards and Save commits.
 
 Each test drives the real editor (``dataset_editor._render_remap_editor``) and its
-lifecycle callbacks (``app._edit_open_dataset`` / ``_close_dataset_editor`` /
+lifecycle callbacks (``app._edit_open_dataset`` / ``close_dataset_editor`` /
 ``dataset_editor._apply_remap``) in an isolated ``AppTest`` over a small stored dataset.
 """
 
@@ -18,8 +18,8 @@ def _editor_app(kind: str = "fixations") -> None:
     import streamlit as st
 
     from scanpath_studio.app import (
-        _close_dataset_editor,
         _edit_open_dataset,
+        close_dataset_editor,
     )
     from scanpath_studio.constants import DATASET_EDITOR_OPEN_KEY
     from scanpath_studio.data import normalize
@@ -94,7 +94,7 @@ def _editor_app(kind: str = "fixations") -> None:
         st.session_state["_datasets"] = {name: entry}
         st.session_state["data_source_choice"] = name
         _edit_open_dataset(name)
-    st.button("Close", on_click=_close_dataset_editor)
+    st.button("Close", on_click=close_dataset_editor)
     st.button("Reopen", on_click=_edit_open_dataset, args=(name,))
     st.button("Save", on_click=_apply_remap)
     if st.session_state.get(DATASET_EDITOR_OPEN_KEY):
@@ -448,7 +448,7 @@ def _raw_gaze_app(content: bytes) -> None:
     import streamlit as st
     from streamlit.delta_generator import DeltaGenerator
 
-    from scanpath_studio.app import _close_dataset_editor, _edit_open_dataset
+    from scanpath_studio.app import _edit_open_dataset, close_dataset_editor
     from scanpath_studio.constants import DATASET_EDITOR_OPEN_KEY
     from scanpath_studio.data import normalize
     from scanpath_studio.data_fields import TableKind
@@ -505,7 +505,7 @@ def _raw_gaze_app(content: bytes) -> None:
         }
         st.session_state["data_source_choice"] = name
         _edit_open_dataset(name)
-    st.button("Close", on_click=_close_dataset_editor)
+    st.button("Close", on_click=close_dataset_editor)
     st.button("Save", on_click=_apply_remap)
     if st.session_state.get(DATASET_EDITOR_OPEN_KEY):
         original = DeltaGenerator.file_uploader

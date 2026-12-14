@@ -181,7 +181,6 @@ from .persistence import (  # noqa: E402, F401
 from .plots import (  # noqa: E402
     SCANPATH_LAYER_ORDER,
     FigureSettings,
-    _resolve_trial_display_name,
     add_illustration_label,
     animation_clip_frame_ms,
     category_vocabulary,
@@ -189,6 +188,7 @@ from .plots import (  # noqa: E402
     make_scanpath_animation,
     make_scanpath_figure,
     replay_page,
+    resolve_trial_display_name,
     split_scanpath_layers,
 )
 from .replay_frames import samples_in_fixation_window, timed_samples  # noqa: E402
@@ -4646,7 +4646,7 @@ def _with_extra_labels(
         return labels
     given = list(labels or ())
     names = [
-        _resolve_trial_display_name(r.figure_pid, r.tid, r.trial_words, None, idx)
+        resolve_trial_display_name(r.figure_pid, r.tid, r.trial_words, None, idx)
         for idx, r in enumerate(readings)
     ]
     names[: len(given)] = given
@@ -4667,7 +4667,7 @@ def _separate_repeated_readings(
     from .readings import self_compare_participant, separate_self_compare
 
     defaults = [
-        _resolve_trial_display_name(r.figure_pid, r.tid, r.trial_words, None, idx)
+        resolve_trial_display_name(r.figure_pid, r.tid, r.trial_words, None, idx)
         for idx, r in enumerate(readings)
     ]
     seen: set[tuple[str, str]] = set()
@@ -6141,7 +6141,7 @@ def add_eyelink_dataset(
     """
     from . import eyelink as _eyelink
 
-    _eyelink._require_enabled("add_eyelink_dataset")
+    _eyelink.require_enabled("add_eyelink_dataset")
     study_dir = Path(study_dir).resolve()
     wanted = {str(p) for p in raw_gaze_participants or ()}
     # Raw gaze is large: only the named participants' is read.
@@ -6286,7 +6286,7 @@ def _annotation_entries(annotations: Any) -> dict[Any, Any]:
                 encoding="utf-8-sig",
             )
             return _annotations.frame_entries(table)
-        document = _annotations._json_document(path.read_bytes())
+        document = _annotations.json_document(path.read_bytes())
         return _annotations.record_entries(document)
     if isinstance(annotations, dict):
         return _annotations.record_entries(annotations)

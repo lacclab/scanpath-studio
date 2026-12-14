@@ -3,7 +3,7 @@ tables added or re-read from the kept files, the census and preview of what a
 changed mapping does, the recording setup, and Save.
 
 `app` opens and closes the screen and draws it through
-`_render_column_mapping_section`; nothing here reads the view modules."""
+`render_column_mapping_section`; nothing here reads the view modules."""
 
 from __future__ import annotations
 
@@ -321,7 +321,7 @@ _REMAP_VALIDATORS = {
 }
 
 
-def _active_stored_dataset() -> tuple[Any, ...] | None:
+def active_stored_dataset() -> tuple[Any, ...] | None:
     """``(name, entry)`` for the active source when it's a stored upload, else
     ``None`` — gates the editable remap form to stored datasets only. The
     entry is the one the editor works on (`_editor_entry`)."""
@@ -472,7 +472,7 @@ def raw_gaze_identity_problem(
         return (
             "None of its trials match this dataset's: no sample has a "
             "participant and trial that appear in the "
-            f"{_TABLE_LABELS[table_key].split()[0]} table. Check that "
+            f"{TABLE_LABELS[table_key].split()[0]} table. Check that "
             "**Participant ID** and **Trial ID** name the same participants and "
             "trials, spelled the same way."
         )
@@ -527,7 +527,7 @@ def _apply_remap() -> None:
     then re-publishes the new frames + mapping on the rerun that
     follows."""
     st.session_state.pop(STIMULUS_JOIN_NOTICE_KEY, None)
-    active = _active_stored_dataset()
+    active = active_stored_dataset()
     if active is None:
         return
     name, stored = active
@@ -1081,7 +1081,7 @@ def _copy_reader() -> Callable[[KeptTable, TableKind, dict[str, Any]], SourceTab
     def read(table: KeptTable, kind: TableKind, schema: dict[str, Any]) -> SourceTable:
         key = _read_key(table, kind, schema)
         if key not in reads:
-            progress.report(detail=_TABLE_LABELS.get(str(kind), str(kind)))
+            progress.report(detail=TABLE_LABELS.get(str(kind), str(kind)))
             reads[key] = _read_copy(table, kind, schema)
         return reads[key]
 
@@ -1105,7 +1105,7 @@ def _kept_head(
     decompressed whole."""
 
     def read() -> SourceTable:
-        progress.report(detail=_TABLE_LABELS.get(str(kind), str(kind)))
+        progress.report(detail=TABLE_LABELS.get(str(kind), str(kind)))
         return _read_copy(table, kind, schema, head=True)
 
     return frame_cache(
@@ -1125,7 +1125,7 @@ def forget_kept_reads() -> None:
     copy come back from the cache."""
     for kind in TableKind:
         forget_frame_cache(_KEPT_HEAD_SLOT.format(kind))
-    active = _active_stored_dataset()
+    active = active_stored_dataset()
     _forget_counts(request=active is not None and kept_upload(active[1]) is not None)
 
 
@@ -1199,18 +1199,18 @@ def _aggregating(name: str, stored: dict[str, Any]) -> bool:
 #: ``*_FIELD_SPECS``.
 def _edit_rows() -> tuple[Any, ...]:
     from scanpath_studio.wizard import (
-        _MAP_ROW_W,
-        _META_ROW_W,
         MAP_LINES,
+        MAP_ROW_W,
         MEASURE_ROW_W,
         MEASURE_ROWS,
+        META_ROW_W,
     )
 
     def block(table: str, slug: str) -> tuple[Any, ...]:
         return tuple(
             (
-                _TABLE_LABELS[table] if index == 0 else "",
-                _META_ROW_W if keys == ("box",) else _MAP_ROW_W,
+                TABLE_LABELS[table] if index == 0 else "",
+                META_ROW_W if keys == ("box",) else MAP_ROW_W,
                 tuple((table, key) for key in keys),
                 "aggregate" if keys == ("box",) else "",
             )
@@ -1239,7 +1239,7 @@ def _edit_rows() -> tuple[Any, ...]:
 _EDIT_ROW_W = (0.10, 0.18, 0.18, 0.18, 0.18, 0.18)
 
 #: What each table is called down the editor's left-hand name column.
-_TABLE_LABELS = {
+TABLE_LABELS = {
     "fixations": "Fixations",
     "words": "Words (interest areas)",
     "raw_gaze": "Raw gaze",
@@ -1729,7 +1729,7 @@ def _draw_leftover_fields(
     for table, rest in leftovers:
         row = st.columns(_EDIT_ROW_W, gap="small", vertical_alignment="bottom")
         row[0].markdown(
-            f'<div class="sps-id-row-name sps-geo-row-name">{_TABLE_LABELS[table]}</div>',
+            f'<div class="sps-id-row-name sps-geo-row-name">{TABLE_LABELS[table]}</div>',
             unsafe_allow_html=True,
         )
         for index, field in enumerate(rest):
@@ -1878,10 +1878,10 @@ def _pending_canvas_estimate(
     them and saving a new coordinate column beside it would store a screen that
     does not hold the data saved with it. A dataset can only add a table it has
     none of, so each table comes from exactly one place. Reuses the add
-    screen's cached estimate (`wizard._c_estimate_canvas`), which projects just
+    screen's cached estimate (`wizard.c_estimate_canvas`), which projects just
     the mapped geometry columns rather than normalizing anything.
     """
-    from scanpath_studio.wizard import _c_estimate_canvas
+    from scanpath_studio.wizard import c_estimate_canvas
 
     frames: dict[str, Any] = {}
     for table in ("words", "fixations"):
@@ -1893,7 +1893,7 @@ def _pending_canvas_estimate(
     words, fixations = frames.get("words"), frames.get("fixations")
     word_schema = pending.get("words") if words is not None else None
     fix_schema = pending.get("fixations") if fixations is not None else None
-    return _c_estimate_canvas(
+    return c_estimate_canvas(
         words,
         word_schema,
         fixations,
@@ -1905,17 +1905,17 @@ def _pending_canvas_estimate(
 
 def _screen_geometry(schemas: dict[str, Any]) -> tuple[Any, ...]:
     """The fields of the Words and Fixations mappings in ``schemas`` that
-    the screen estimate reads (`wizard._geometry_key`): what its caches key
+    the screen estimate reads (`wizard.geometry_key`): what its caches key
     on, so a pick of any other field does not estimate again."""
     from scanpath_studio.wizard import (
-        _FIX_GEOMETRY_FIELDS,
-        _WORD_GEOMETRY_FIELDS,
-        _geometry_key,
+        FIX_GEOMETRY_FIELDS,
+        WORD_GEOMETRY_FIELDS,
+        geometry_key,
     )
 
     return (
-        _geometry_key(schemas.get("words"), _WORD_GEOMETRY_FIELDS),
-        _geometry_key(schemas.get("fixations"), _FIX_GEOMETRY_FIELDS),
+        geometry_key(schemas.get("words"), WORD_GEOMETRY_FIELDS),
+        geometry_key(schemas.get("fixations"), FIX_GEOMETRY_FIELDS),
     )
 
 
@@ -2439,7 +2439,7 @@ def _render_pending_change_preview(
             for a, b in zip(row["now"], row["after"], strict=True)
         )
         lines.append(
-            f"- **{_TABLE_LABELS[table]} · {_PREVIEW_FIELD_LABELS[row['field']]}** "
+            f"- **{TABLE_LABELS[table]} · {_PREVIEW_FIELD_LABELS[row['field']]}** "
             f"from {source}: {pairs}"
         )
     box.markdown("\n".join(lines))
@@ -2806,7 +2806,7 @@ def discard_editor_widgets() -> None:
         if isinstance(k, str)
         and (
             k.startswith((EDITOR_WIDGET_PREFIX, marker))
-            # The Recording setup form (`wizard._wizard_setup_step` under
+            # The Recording setup form (`wizard.wizard_setup_step` under
             # ``edit_<dataset>`` / ``edit_src_<token>``) persists its widgets
             # too and seeds them with `setdefault`, so a cancelled setup edit
             # would come back the same way.
@@ -2925,7 +2925,7 @@ def _render_remap_editor(
     # renderer. Editing starts from the saved values and publishes only when
     # Save changes runs, so unfinished edits never leak into the plot.
     from scanpath_studio.experimental_setup import SetupSnapshot
-    from scanpath_studio.wizard import _wizard_setup_step
+    from scanpath_studio.wizard import wizard_setup_step
 
     setup_box = st if setup_host is None else setup_host
     if setup_host is None:
@@ -2952,7 +2952,7 @@ def _render_remap_editor(
         (isinstance(word_frame, pd.DataFrame) and not word_frame.empty)
         or (added or {}).get("words") is not None
     )
-    setup = _wizard_setup_step(
+    setup = wizard_setup_step(
         setup_box,
         word_frame if isinstance(word_frame, pd.DataFrame) else pd.DataFrame(),
         fixation_frame if isinstance(fixation_frame, pd.DataFrame) else pd.DataFrame(),
@@ -2977,7 +2977,7 @@ def _render_remap_editor(
     if baseline is None:
         st.session_state[_REMAP_BASELINE_KEY] = baseline = signature
     renamed = str(st.session_state.get(EDITOR_NAME_FIELD_KEY) or "").strip()
-    st.session_state[_REMAP_DIRTY_KEY] = (
+    st.session_state[REMAP_DIRTY_KEY] = (
         bool(added)
         or signature != baseline
         or (bool(renamed) and renamed != dataset_display_name(name))
@@ -3016,7 +3016,7 @@ def _render_remap_editor(
 #: `_remap_*` key is cleared when it opens or closes, so an absent baseline
 #: *means* "just opened") and compared on every render after.
 _REMAP_BASELINE_KEY = "_remap_baseline"
-_REMAP_DIRTY_KEY = "_remap_dirty"
+REMAP_DIRTY_KEY = "_remap_dirty"
 #: ✏️ Edit dataset's **Name** field, swept with the rest of the edit on
 #: Cancel and on ✅ Save changes.
 EDITOR_NAME_FIELD_KEY = "dataset_editor_name"
@@ -3048,7 +3048,7 @@ def dataset_editor_is_dirty() -> bool:
     signature that cannot be built) counts as changed, because a wrong "clean"
     discards work in silence while a wrong "dirty" costs one extra click.
     """
-    return bool(st.session_state.get(_REMAP_DIRTY_KEY, True)) or bool(
+    return bool(st.session_state.get(REMAP_DIRTY_KEY, True)) or bool(
         st.session_state.get(_BUILTIN_SETUP_DIRTY_KEY)
     )
 
@@ -3118,7 +3118,7 @@ def render_builtin_setup_editor(
 ) -> None:
     """Recording setup for a built-in or public dataset, editable.
 
-    The upload's form (`wizard._wizard_setup_step`), started from the setup
+    The upload's form (`wizard.wizard_setup_step`), started from the setup
     this dataset has now — the user's own, if they saved one, else what the
     corpus declares. ✅ Save changes keeps a changed form as this dataset's own
     setup (`commit_builtin_setup`); ✕ Cancel discards it. The corpus' declared
@@ -3130,7 +3130,7 @@ def render_builtin_setup_editor(
         dataset_setup_override,
         source_setup_snapshot,
     )
-    from scanpath_studio.wizard import _wizard_setup_step
+    from scanpath_studio.wizard import wizard_setup_step
 
     if st.session_state.get(_BUILTIN_SETUP_OPEN_KEY) != token:
         # A new edit: whatever an earlier, cancelled one typed is not this one.
@@ -3169,7 +3169,7 @@ def render_builtin_setup_editor(
             "The setup this corpus declares. Change anything to save your own "
             "for this dataset; you can reset to the corpus's setup later."
         )
-    setup = _wizard_setup_step(
+    setup = wizard_setup_step(
         host,
         words,
         fixations,
@@ -3226,7 +3226,7 @@ _EDITOR_TO_WIZARD_PREFIX = {
 #: Scaffolding *substrings* under those prefixes that are not part of the
 #: mapping: the per-cell confirm state (`<field>_cell_confirm`, so this cannot be
 #: a suffix test), the uploader itself, and the stashed file header.
-_EDITOR_KEY_NOISE = ("_cell", "_upload", "_header")
+EDITOR_KEY_NOISE = ("_cell", "_upload", "_header")
 
 
 #: Each table's name in a setup-file note.
@@ -3369,12 +3369,12 @@ def _wizard_mapping_into(
     """Each field of ``source`` as the add screen's widget value, into
     ``mapping``; returns the mapped columns made from the files' text.
     ``columns``: the multi-column fields, and the columns made from text."""
-    from scanpath_studio.mapping_ui import _HIDDEN_MAPPING_KEYS
+    from scanpath_studio.mapping_ui import HIDDEN_MAPPING_KEYS
 
     multi, derived = columns
     from_file_names: set[Any] = set()
     for key, value in source.items():
-        if key in _HIDDEN_MAPPING_KEYS:
+        if key in HIDDEN_MAPPING_KEYS:
             continue  # never a widget: the add screen detects them
         if isinstance(value, (list, tuple)):
             value = [str(item) for item in value]
@@ -3469,9 +3469,9 @@ def render_dataset_editor_footer(host: DeltaGenerator) -> None:
     """
     import json
 
-    from scanpath_studio.wizard import _FOOTER_ROW_W
+    from scanpath_studio.wizard import FOOTER_ROW_W
 
-    active = _active_stored_dataset()
+    active = active_stored_dataset()
     if active is None:
         # A built-in source's editor: its own footer carries out the request.
         return
@@ -3488,14 +3488,14 @@ def render_dataset_editor_footer(host: DeltaGenerator) -> None:
     box = host.container()
     box.divider(gap=WIZARD_FOOTER_DIVIDER_GAP)
     for table_key, messages in problems.items():
-        label = _TABLE_LABELS.get(table_key)
+        label = TABLE_LABELS.get(table_key)
         for message in messages:
             box.error(
                 f"**{label}** — {message}" if label else message, icon=ICONS["error"]
             )
     row = box.container(key="wizard_footer_row_edit")
     save_col, apply_col, _rest = row.columns(
-        _FOOTER_ROW_W, gap="small", vertical_alignment="center"
+        FOOTER_ROW_W, gap="small", vertical_alignment="center"
     )
     config = _editor_setup_config(name)
     if is_multipleye_entry(_stored):
@@ -3646,7 +3646,7 @@ def render_trial_identity_section() -> None:
         )
 
 
-def _render_column_mapping_section(
+def render_column_mapping_section(
     *,
     editor_rendered: bool = False,
     uploads_host: DeltaGenerator | None = None,
@@ -3703,7 +3703,7 @@ def _render_column_mapping_section(
         else:
             _render_setup_provenance_note(host=setup_host)
         return
-    active = _active_stored_dataset()
+    active = active_stored_dataset()
     if active is not None:
         _render_remap_editor(*active, uploads_host=uploads_host, setup_host=setup_host)
         return

@@ -1,6 +1,6 @@
 """The deep link / Share contract for every public corpus.
 
-`url_state._SHAREABLE_SOURCES` gives a `?source=` token to the sources whose
+`url_state.SHAREABLE_SOURCES` gives a `?source=` token to the sources whose
 *identity is the token* — demo, synthetic, authored, the local env bundle.
 Every public corpus shares one generic token covering the whole of
 `dataset_registry.public_dataset_registry()`: `?source=corpus&corpus=<slug>`.

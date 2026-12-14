@@ -38,9 +38,9 @@ import pandas as pd
 from PIL import Image
 
 from .datasets import (
-    _ONESTOP_PARTS,
     ONESTOP_MONITOR,
-    _onestop_parts_as_screens,
+    ONESTOP_PARTS,
+    onestop_parts_as_screens,
 )
 
 DATA_DIR = Path(__file__).parent
@@ -54,7 +54,7 @@ DEMO_ARTICLES = ((2, 1), (2, 2))
 #: again as one interest period (`datasets.onestop_regime_parts`). A reading has
 #: the screens its reports hold — only an article's first paragraph has a title,
 #: only the information-seeking regimes a question preview.
-DEMO_PARTS = tuple(part for part in _ONESTOP_PARTS if part != "QA")
+DEMO_PARTS = tuple(part for part in ONESTOP_PARTS if part != "QA")
 
 #: OneStop's display (``DISPLAY_COORDS 0 0 2559 1439``), the surface every draw
 #: list is drawn on.
@@ -1008,7 +1008,7 @@ def main() -> None:
     ia_sample = with_span_fields(filter_demo(ia_full, participants, articles))
     fix_sample = filter_demo(fix_full, participants, articles)
     check_fixations_cover_words(ia_sample, fix_sample)
-    ia_sample, fix_sample = _onestop_parts_as_screens(ia_sample, fix_sample)
+    ia_sample, fix_sample = onestop_parts_as_screens(ia_sample, fix_sample)
 
     if set(fix_sample["participant_id"]) != set(participants):
         raise ValueError("The OneStop reports are missing a selected demo participant.")

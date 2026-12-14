@@ -35,7 +35,7 @@ from .session_keys import (
 #: all, so snapshotting one and writing it back raises
 #: `StreamlitValueAssignmentNotAllowedError` and takes the whole page down —
 #: e.g. a Custom view captured with a stimulus image attached. The `_upload`
-#: suffix is the same convention `url_state._seed_column_mapping` excludes by.
+#: suffix is the same convention `url_state.seed_column_mapping` excludes by.
 def is_global_setting(key: object) -> bool:
     name = str(key)
     return name.startswith("global_") and not name.endswith("_upload")

@@ -31,11 +31,11 @@ import streamlit as st
 from scanpath_studio import dialogs, ui_mode
 from scanpath_studio.build_info import build_info
 from scanpath_studio.constants import (
-    _VIEW_CORPUS,
-    _VIEW_SCANPATH,
     DATA_WORKSPACE_LAST,
     DATA_WORKSPACE_REQUEST,
+    VIEW_CORPUS,
     VIEW_DATA,
+    VIEW_SCANPATH,
 )
 from scanpath_studio.icons import ICONS
 
@@ -48,18 +48,18 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
 #: is visited occasionally, while the two analysis views are where the work
 #: happens.
 _NAV_PAGES = {
-    _VIEW_SCANPATH: ("Scanpath View", ICONS["view_scanpath"], "scanpath"),
-    _VIEW_CORPUS: ("Corpus Analysis", ICONS["view_corpus"], "corpus-analysis"),
+    VIEW_SCANPATH: ("Scanpath View", ICONS["view_scanpath"], "scanpath"),
+    VIEW_CORPUS: ("Corpus Analysis", ICONS["view_corpus"], "corpus-analysis"),
     VIEW_DATA: ("Data Management", ICONS["view_data"], "data"),
 }
 
 #: The tooltip each view's nav entry shows on hover.
 _NAV_HELP = {
-    _VIEW_SCANPATH: (
+    VIEW_SCANPATH: (
         "Draw one reading's scanpath over its text, replay it, or compare it "
         "with another reading."
     ),
-    _VIEW_CORPUS: (
+    VIEW_CORPUS: (
         "Summarize the selected trials and their reading measures by text, "
         "participant and group."
     ),
@@ -113,7 +113,7 @@ NOTICES_KEY = "top_menu_notices"
 def view_label(view: str) -> str:
     """The nav's short label for ``view`` (e.g. "Scanpath View"), for use in prose.
 
-    The ``_VIEW_*`` constants are the wire values ("Scanpath Visualization");
+    The ``VIEW_*`` constants are the wire values ("Scanpath Visualization");
     quoting those at the user would name something the nav doesn't say.
     """
     entry = _NAV_PAGES.get(view)
@@ -139,7 +139,7 @@ def _view_page(view: str) -> StreamlitPage:
         title=label,
         icon=icon,
         url_path=path,
-        default=view == _VIEW_SCANPATH,
+        default=view == VIEW_SCANPATH,
         help=_NAV_HELP[view],
     )
 
@@ -174,7 +174,7 @@ def render_nav() -> str:
 
     **``main_nav`` is kept as a mirror, not the source of truth.** The router
     owns the selection, but several places *write* ``main_nav`` to request
-    a view (``url_state._go_scanpath`` / ``_go_data``, ``tour`` when a step drives the
+    a view (``url_state.go_scanpath`` / ``go_data``, ``tour`` when a step drives the
     app to another view, and ``persistence`` restoring the view you were last
     on) — including from ``on_click`` callbacks, where ``st.switch_page`` is not
     allowed. So each run reconciles, then writes the resolved view back for
@@ -231,7 +231,7 @@ def render_nav() -> str:
     # A direct visit to a named page or Help action already has a destination.
     if (
         _MIRROR_KEY not in st.session_state
-        and selected.title != pages[_VIEW_SCANPATH].title
+        and selected.title != pages[VIEW_SCANPATH].title
     ):
         st.session_state["tour_seen"] = True
     if chosen_action is not None:
@@ -241,10 +241,10 @@ def render_nav() -> str:
             st.session_state.setdefault(
                 DATA_WORKSPACE_REQUEST, st.session_state[DATA_WORKSPACE_LAST]
             )
-        switch_to_view(back if back in pages else _VIEW_SCANPATH)  # reruns
+        switch_to_view(back if back in pages else VIEW_SCANPATH)  # reruns
     active = next(
         (view for view, page in pages.items() if page.title == selected.title),
-        _VIEW_SCANPATH,
+        VIEW_SCANPATH,
     )
     requested = st.session_state.get("main_nav")
     mirrored = st.session_state.get(_MIRROR_KEY)
@@ -252,7 +252,7 @@ def render_nav() -> str:
     # `/data`, `/corpus-analysis` — is where the user asked to go, and wins over
     # the view the recovery cache restored into `main_nav`. Only the bare root
     # (the default page) resumes the last view.
-    url_named_page = _MIRROR_KEY not in st.session_state and active != _VIEW_SCANPATH
+    url_named_page = _MIRROR_KEY not in st.session_state and active != VIEW_SCANPATH
     if (
         requested in pages
         and requested not in (active, mirrored)
@@ -271,5 +271,5 @@ def render_nav() -> str:
 
 def render_top_menu(*, active_view: str) -> DeltaGenerator:
     """Draw the mode switch and reserve a stable place for load notices."""
-    ui_mode.render_switch(st, visible=active_view == _VIEW_SCANPATH)
+    ui_mode.render_switch(st, visible=active_view == VIEW_SCANPATH)
     return st.container(key=NOTICES_KEY)

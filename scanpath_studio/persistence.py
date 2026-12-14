@@ -2245,7 +2245,7 @@ def store_dataset(
 
 
 #: Session keys holding one entry per dataset, keyed by its store key: a
-#: removed dataset's entry goes with it, as ``wizard._remove_dataset`` drops
+#: removed dataset's entry goes with it, as ``wizard.remove_session_dataset`` drops
 #: it (which leaves an emptied table as ``{}``; `_manifest_base` reads that as
 #: no table).
 _PER_DATASET_SESSION_KEYS = (

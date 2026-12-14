@@ -950,7 +950,7 @@ def test_plot_scanpath_drift_correction_snaps_to_line_centers(sample):
     trial_words, _ = data_module.filter_data(
         words, fixations, {"participants": [pid], "trials": [tid]}
     )
-    centers = set(alignment._line_centers(trial_words))
+    centers = set(alignment.line_centers(trial_words))
 
     def marker_ys(**kwargs):
         fig = sps.plot_scanpath(

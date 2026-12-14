@@ -748,10 +748,10 @@ def load_potec(
         root, readers=readers, texts=texts, download=download
     )
 
-    return _normalize_potec(words_raw, fixations_raw, names=names)
+    return normalize_potec(words_raw, fixations_raw, names=names)
 
 
-def _normalize_potec(
+def normalize_potec(
     words_raw: pd.DataFrame, fixations_raw: pd.DataFrame, *, names: str
 ) -> ScanpathData:
     from . import api
@@ -836,7 +836,7 @@ _ONESTOP_OSF_SIZES = {
 # fixations are theirs again. All share the Paragraph report schema
 # (IA_LEFT/RIGHT/TOP/BOTTOM boxes, IA_LABEL word text, per-word reading measures),
 # so every part renders as a scanpath. Keep the display order = presentation order.
-_ONESTOP_PARTS: tuple[str, ...] = (
+ONESTOP_PARTS: tuple[str, ...] = (
     "Title",
     "Question_Preview",
     "Paragraph",
@@ -919,7 +919,7 @@ def onestop_regime_parts(regime: str) -> list[str]:
         )
     preview, _ = _ONESTOP_REGIME_FLAGS[regime]
     return [
-        p for p in _ONESTOP_PARTS if p != "QA" and (preview or p != "Question_Preview")
+        p for p in ONESTOP_PARTS if p != "QA" and (preview or p != "Question_Preview")
     ]
 
 
@@ -951,7 +951,7 @@ def _onestop_osf_resource(kind: str, part: str, regime: str) -> str | None:
     return _ONESTOP_FULL_OSF.get(kind, {}).get(part)
 
 
-def _onestop_report_path(
+def onestop_report_path(
     root: Path, kind: str, regime: str, part: str = "Paragraph"
 ) -> Path:
     """Local path of a public-variant OneStop report CSV.zip.
@@ -979,7 +979,7 @@ def _onestop_part_paths(
     """Dispatch to the public or lacclab path convention for one report."""
     if variant == "lacclab":
         return _onestop_lacclab_report_path(root, kind, part)
-    return _onestop_report_path(root, kind, regime, part)
+    return onestop_report_path(root, kind, regime, part)
 
 
 #: What the download progress calls each OneStop report kind.
@@ -991,13 +991,13 @@ def _normalize_onestop_parts(parts: Iterable[str] | None) -> list[str]:
     if not parts:
         return list(ONESTOP_DEFAULT_PARTS)
     requested = {str(p) for p in parts}
-    unknown = sorted(requested - set(_ONESTOP_PARTS))
+    unknown = sorted(requested - set(ONESTOP_PARTS))
     if unknown:
         raise ValueError(
-            f"Unknown OneStop parts: {unknown} (valid: {list(_ONESTOP_PARTS)})"
+            f"Unknown OneStop parts: {unknown} (valid: {list(ONESTOP_PARTS)})"
         )
     # Keep presentation order regardless of how they were passed.
-    return [p for p in _ONESTOP_PARTS if p in requested]
+    return [p for p in ONESTOP_PARTS if p in requested]
 
 
 def onestop_present(
@@ -1034,7 +1034,7 @@ def onestop_files(
         path
         for part in _normalize_onestop_parts(parts)
         for kind in ("ia", "fixations")
-        if (path := _onestop_report_path(root, kind, regime, part)).is_file()
+        if (path := onestop_report_path(root, kind, regime, part)).is_file()
     ]
 
 
@@ -1108,7 +1108,7 @@ def download_onestop(
     root.mkdir(parents=True, exist_ok=True)
     for part in _normalize_onestop_parts(parts):
         for kind in ("ia", "fixations"):
-            dest = _onestop_report_path(root, kind, regime, part)
+            dest = onestop_report_path(root, kind, regime, part)
             if dest.is_file():
                 continue
             resource = _onestop_osf_resource(kind, part, regime)
@@ -1255,7 +1255,7 @@ def _read_onestop_part(
     return frame
 
 
-def _onestop_parts_as_screens(
+def onestop_parts_as_screens(
     words: pd.DataFrame, fixations: pd.DataFrame
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Make each part a *screen* of its trial, in presentation order.
@@ -1264,7 +1264,7 @@ def _onestop_parts_as_screens(
     passage and the question screens are one trial, shown one after another —
     so the trial is left whole and the part is its screen: the ``part`` column
     is auto-detected as ``screen_id`` (`data_fields.SCREEN_ID_CANDIDATES`), and
-    ``screen_index`` numbers the screens a trial *has* 1..N in `_ONESTOP_PARTS`
+    ``screen_index`` numbers the screens a trial *has* 1..N in `ONESTOP_PARTS`
     order. Per trial, because the Screen picker reads it as "n of N": not every
     reading has every part (only an article's first paragraph has a title
     screen, only the information-seeking regimes a question preview), and a
@@ -1278,7 +1278,7 @@ def _onestop_parts_as_screens(
     needed = {*keys, "part"}
     if words.empty or not needed <= set(words.columns):
         return words, fixations
-    order = {part: index for index, part in enumerate(_ONESTOP_PARTS)}
+    order = {part: index for index, part in enumerate(ONESTOP_PARTS)}
     screens = words[[*keys, "part"]].drop_duplicates().astype(str)
     screens["_order"] = screens["part"].map(order)
     screens = screens.sort_values([*keys, "_order"], kind="stable")
@@ -1354,7 +1354,7 @@ def onestop_raw_frames(
 
     words = with_stimulus_font(words, ONESTOP_FONT_PX, ONESTOP_FONT_FAMILY)
     words = with_onestop_title_weight(words)
-    return _onestop_parts_as_screens(words, fixations)
+    return onestop_parts_as_screens(words, fixations)
 
 
 def _onestop_drop_unmatched_screens(

@@ -22,10 +22,10 @@ from streamlit.testing.v1 import AppTest
 
 import scanpath_studio
 from scanpath_studio.constants import (
-    _VIEW_CORPUS,
-    _VIEW_SCANPATH,
     DATA_INSPECTION_KEY,
+    VIEW_CORPUS,
     VIEW_DATA,
+    VIEW_SCANPATH,
 )
 from scanpath_studio.session_keys import CORPUS_SUBTAB
 from tests.conftest import APP_SCRIPT, pin_view
@@ -41,20 +41,20 @@ def _states() -> list[tuple[str, dict, str]]:
     from scanpath_studio.tabs import subtab_labels_for
 
     states = [
-        (_VIEW_SCANPATH, state, ui)
+        (VIEW_SCANPATH, state, ui)
         for ui in ("full", "essentials")
         for state in ({}, _ANIMATE, _COMPARE)
     ]
     states += [
-        (_VIEW_SCANPATH, _COMPARE | _ANIMATE, "full"),
-        (_VIEW_SCANPATH, _COMPARE | {"global_show_raw_gaze": True}, "full"),
+        (VIEW_SCANPATH, _COMPARE | _ANIMATE, "full"),
+        (VIEW_SCANPATH, _COMPARE | {"global_show_raw_gaze": True}, "full"),
     ]
     states += [
-        (_VIEW_SCANPATH, {"single_subtab": label}, "full")
+        (VIEW_SCANPATH, {"single_subtab": label}, "full")
         for label in subtab_labels_for(False, line_assignment=True)
     ]
     states += [
-        (_VIEW_CORPUS, {CORPUS_SUBTAB: name}, "full")
+        (VIEW_CORPUS, {CORPUS_SUBTAB: name}, "full")
         for name in (
             "Overview",
             "Per text",

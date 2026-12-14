@@ -295,7 +295,7 @@ def debug_enabled() -> bool:
 #: the source of truth and the widget a view of it.
 _DEBUG_TOGGLE_KEY = "_debug_mode_toggle"
 
-#: Set by the toggle's ``on_change`` and popped by :func:`_debug_dialog`, which
+#: Set by the toggle's ``on_change`` and popped by :func:`debug_dialog`, which
 #: then reruns the whole page: the gate also decides the dataset list outside
 #: the drawer, and a widget inside a dialog reruns only the dialog.
 _DEBUG_FLIPPED_KEY = "_debug_mode_flipped"
@@ -311,7 +311,7 @@ def render_debug_toggle(host: DeltaGenerator | None = None) -> None:
     """Render the "🐛 Debug mode" toggle into the Debug drawer.
 
     The single gate. Flipping it reruns the page with the drawer kept open,
-    and the log panel under it shows in that run (:func:`_debug_dialog`).
+    and the log panel under it shows in that run (:func:`debug_dialog`).
 
     Seeded rather than passed a ``value=``: the widget key is a mirror of
     :data:`DEBUG_STATE_KEY` (see :data:`_DEBUG_TOGGLE_KEY`), and a widget
@@ -418,7 +418,7 @@ def render_debug_panel(host: DeltaGenerator | None = None) -> None:
 
     No-op unless the Debug toggle is on. The panel is the captured-log view, a
     state snapshot and a JSON download, drawn under the toggle in
-    :func:`_debug_dialog`.
+    :func:`debug_dialog`.
     """
     if not debug_enabled():
         return
@@ -510,7 +510,7 @@ def render_debug_panel(host: DeltaGenerator | None = None) -> None:
 
 @st.dialog(f"{ICONS['debug']} Debug", width="large", position="right")
 @guarded()
-def _debug_dialog() -> None:
+def debug_dialog() -> None:
     """The Debug drawer: the gate, then — once it is on — the log panel.
 
     A right-side drawer (Streamlit 1.65) rather than a centred modal, so the

@@ -513,8 +513,8 @@ def onestop_regime_for_choice(choice: str | None) -> str | None:
     return next((r for r, c in ONESTOP_REGIME_CHOICES.items() if c == choice), None)
 
 
-_VIEW_SCANPATH = "Scanpath Visualization"
-_VIEW_CORPUS = "Corpus Analysis"
+VIEW_SCANPATH = "Scanpath Visualization"
+VIEW_CORPUS = "Corpus Analysis"
 # The third top-level view — everything about the dataset *itself* (source,
 # location, column mapping, contents, recording setup, preprocessing).
 VIEW_DATA = "Data"

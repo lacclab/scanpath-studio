@@ -112,9 +112,9 @@ from .plot_config import render_plot_config
 from .plots import (
     SCANPATH_LAYER_ORDER,
     FigureSettings,
-    _plotly_literal,
     category_vocabulary,
     make_scanpath_figure,
+    plotly_literal,
     reading_stimulus_image,
     split_scanpath_layers,
     stimulus_image_settings,
@@ -1158,7 +1158,7 @@ def annotate_figure(
             fig.layout.height = height
         fig.update_layout(
             title=dict(
-                text=_plotly_literal(title),
+                text=plotly_literal(title),
                 x=0.5,
                 xanchor="center",
                 y=1.0,
@@ -1177,7 +1177,7 @@ def annotate_figure(
         # Anchored to the plot's bottom edge and pushed into the space just
         # added, so it never overlaps whatever already lived in that margin.
         fig.add_annotation(
-            text=_plotly_literal(caption).replace("\n", "<br>"),
+            text=plotly_literal(caption).replace("\n", "<br>"),
             xref="paper",
             yref="paper",
             x=0,
@@ -1195,7 +1195,7 @@ def annotate_figure(
         if fig.layout.height:
             fig.layout.height = fig.layout.height + _CREDIT_BAND_PX
         fig.add_annotation(
-            text=_plotly_literal(CREDIT_LINE),
+            text=plotly_literal(CREDIT_LINE),
             xref="paper",
             yref="paper",
             x=1,
@@ -2608,7 +2608,7 @@ INVENTORY_COLUMNS = (
 )
 
 
-def _write_inventory(
+def write_inventory(
     zf: zipfile.ZipFile, inventory: list[dict[str, Any]], path: str = "index.csv"
 ) -> None:
     """Write ``index.csv``: one row per file in the bundle, plus each requested
@@ -4121,7 +4121,7 @@ def write_bundle(
         )
         _inventory(path, "columns", "written")
     zf.writestr(readme_path, "\n".join(readme_lines))
-    _write_inventory(zf, inventory, members.own("index.csv"))
+    write_inventory(zf, inventory, members.own("index.csv"))
     progress.files_written = len(zf.namelist())
     zf.close()
     result = buf.getvalue() if buf is not None else None

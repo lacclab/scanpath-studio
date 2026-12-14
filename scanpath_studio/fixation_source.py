@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping
-from typing import Any
+from collections.abc import Hashable, Mapping
+from typing import Any, cast
 
 import numpy as np
 import pandas as pd
@@ -36,7 +36,9 @@ def without_source_cells(frame: pd.DataFrame | None) -> pd.DataFrame | None:
     return frame.drop(columns=sorted(private)) if private else frame
 
 
-def record_rows(target, source, keep, *, remap):
+def record_rows(
+    target: pd.DataFrame, source: pd.DataFrame, keep: np.ndarray, *, remap: bool
+) -> None:
     """Record the one-based parsed row before identity filtering or sorting."""
     if remap:
         for key in (SOURCE_ROW, SOURCE_FILE, MERGED_ROWS):
@@ -54,7 +56,13 @@ def record_rows(target, source, keep, *, remap):
         target[SOURCE_ROW] = keep + 1
 
 
-def record_cells(target, source, schema, *, remap):
+def record_cells(
+    target: pd.DataFrame,
+    source: pd.DataFrame,
+    schema: Mapping[str, Any],
+    *,
+    remap: bool,
+) -> None:
     """Retain only cells that normalization might change or replace."""
     from .data import declared_unit, time_unit_ms
 
@@ -83,11 +91,11 @@ def record_cells(target, source, schema, *, remap):
             target[original] = values.astype("string")
 
 
-def _value(value) -> str:
+def _value(value: object) -> str:
     return "Blank" if pd.isna(value) else str(value)
 
 
-def source_location(row) -> dict[str, Any]:
+def source_location(row: pd.Series) -> dict[str, Any]:
     """The source record, with a file only when the reader recorded its name."""
     where = row.get(SOURCE_ROW)
     file = row.get(SOURCE_FILE)
@@ -97,7 +105,7 @@ def source_location(row) -> dict[str, Any]:
     }
 
 
-def merge_sources(frame, target, donor) -> None:
+def merge_sources(frame: pd.DataFrame, target: Hashable, donor: Hashable) -> None:
     """Preserve chained contributions while the preprocessing table still has every row."""
     if SOURCE_ROW not in frame:
         return
@@ -107,9 +115,11 @@ def merge_sources(frame, target, donor) -> None:
     for index in (target, donor):
         existing = frame.at[index, MERGED_ROWS]
         if pd.notna(existing):
-            refs.extend(json.loads(existing))
+            # The column is string-typed, so a present cell holds JSON text.
+            refs.extend(json.loads(cast("str", existing)))
         else:
-            refs.append(source_location(frame.loc[index]))
+            # Preprocessing labels are unique, so the label selects one row.
+            refs.append(source_location(cast("pd.Series", frame.xs(index))))
     frame.at[target, MERGED_ROWS] = json.dumps(refs, ensure_ascii=False)
 
 

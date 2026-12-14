@@ -32,10 +32,19 @@ from contextlib import ExitStack
 from functools import wraps
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import TYPE_CHECKING, ParamSpec, TypeVar
 from unittest.mock import patch
 
 import pandas as pd
 import psutil
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from scanpath_studio.data import Hashed
+
+_P = ParamSpec("_P")
+_R = TypeVar("_R")
 
 INTERACTIONS = (
     "open_first_trial",
@@ -98,9 +107,9 @@ def profile_interactions(
     counts: Counter = Counter()
     hashed: list[tuple[int, float, str]] = []
 
-    def counted(name, original):
+    def counted(name: str, original: Callable[_P, _R]) -> Callable[_P, _R]:
         @wraps(original)
-        def wrapped(*args, **kwargs):
+        def wrapped(*args: _P.args, **kwargs: _P.kwargs) -> _R:
             counts[name] += 1
             return original(*args, **kwargs)
 
@@ -109,9 +118,9 @@ def profile_interactions(
     full_hash = data._compute_frame_fingerprint
 
     @wraps(full_hash)
-    def timed_hash(frame, *args, **kwargs):
+    def timed_hash(frame: pd.DataFrame) -> Hashed:
         start = time.perf_counter()
-        value = full_hash(frame, *args, **kwargs)
+        value = full_hash(frame)
         elapsed = time.perf_counter() - start
         site = ""
         if len(frame) >= HASH_SITE_MIN_ROWS:
@@ -129,7 +138,7 @@ def profile_interactions(
         readers = dataset["fixations"]["participant_id"]
     readers = sorted(readers.dropna().astype(str).unique())
 
-    def open_session():
+    def open_session() -> AppTest:
         study = AppTest.from_file(
             str(Path(__file__).resolve().parents[1] / "streamlit_app.py"),
             default_timeout=900,
@@ -141,7 +150,7 @@ def profile_interactions(
             study.session_state["tour_seen"] = True
         return study
 
-    def run(study, label: str) -> float:
+    def run(study: AppTest, label: str) -> float:
         start = time.perf_counter()
         study.run()
         elapsed = time.perf_counter() - start

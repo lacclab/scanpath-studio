@@ -3048,7 +3048,13 @@ def animate_scanpath(
     # A's screen: a stated `setup`, else `canvas_size`, else read off the data —
     # the order `compare_scanpaths` resolves it in, and what the screen gate
     # below reads.
-    extent_a = trial_samples if trial_fixations.empty else trial_fixations
+    # Only a reading with fixations has its samples windowed, which can leave
+    # none; a reading without fixations still holds its samples frame.
+    extent_a = (
+        trial_fixations
+        if not trial_fixations.empty or trial_samples is None
+        else trial_samples
+    )
     setup_a = _compare_setup(setup, canvas_size, trial_words, extent_a, side="setup")
     passed_b = (
         animation_overrides.pop("words_b", None),

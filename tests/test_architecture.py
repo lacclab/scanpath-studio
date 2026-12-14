@@ -231,6 +231,8 @@ STREAMLIT_FREE = frozenset(
         "alignment",
         "analysis_recipe",
         "animation_export",
+        "annotations",
+        "api",
         "atomic_write",
         "authoring",
         "build_info",
@@ -284,6 +286,7 @@ STREAMLIT_FREE = frozenset(
         "multipart",
         "onestop_shard",
         "panel_proof",
+        "persistence",
         "plot_config",
         "plots",
         "preprocessing",
@@ -360,6 +363,37 @@ def test_the_listed_modules_import_without_streamlit_for_real():
     assert result.returncode == 0, result.stderr[-2000:]
     culprit = result.stdout.strip()
     assert not culprit, f"importing {culprit} loads Streamlit"
+
+
+def test_a_script_draws_a_scanpath_without_streamlit():
+    """The public API's everyday path loads no Streamlit at all, so a script
+    pays nothing for it. A lazy import inside a call would pass the import
+    checks above, and a caller that catches the failed import would hide it
+    from the exit code: every attempt is printed."""
+    script = (
+        "import sys\n"
+        "class NoStreamlit:\n"
+        "    def find_spec(self, name, path=None, target=None):\n"
+        "        if name.partition('.')[0] == 'streamlit':\n"
+        "            print(name)\n"
+        "            raise ImportError(name)\n"
+        "sys.meta_path.insert(0, NoStreamlit())\n"
+        "import scanpath_studio as sps\n"
+        "words, fixations = sps.load_sample_data()\n"
+        "first = sps.list_trials(words, fixations).iloc[0]\n"
+        "participant, trial = first.iloc[0], first.iloc[1]\n"
+        "sps.plot_scanpath(words, fixations, participant=participant, trial=trial,"
+        " show_heatmap=True)\n"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        capture_output=True,
+        text=True,
+        check=False,
+        cwd=PACKAGE.parent,
+    )
+    assert result.returncode == 0, result.stderr[-2000:]
+    assert not result.stdout.strip(), f"the call tried to import {result.stdout}"
 
 
 def _is_private(name: str) -> bool:

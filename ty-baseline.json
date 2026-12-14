@@ -637,14 +637,6 @@
         "lineCount": 1
       }
     ],
-    "scanpath_studio/corpus_overview.py": [
-      {
-        "rule": "invalid-argument-type",
-        "startColumn": 50,
-        "endColumn": 60,
-        "lineCount": 1
-      }
-    ],
     "scanpath_studio/data.py": [
       {
         "rule": "unsound-return",
@@ -960,12 +952,6 @@
         "rule": "invalid-assignment",
         "startColumn": 8,
         "endColumn": 40,
-        "lineCount": 1
-      },
-      {
-        "rule": "unsound-return",
-        "startColumn": 15,
-        "endColumn": 47,
         "lineCount": 1
       },
       {
@@ -1833,26 +1819,6 @@
         "lineCount": 1
       }
     ],
-    "scanpath_studio/publication.py": [
-      {
-        "rule": "unsound-return",
-        "startColumn": 8,
-        "endColumn": 44,
-        "lineCount": 3
-      },
-      {
-        "rule": "missing-attribute",
-        "startColumn": 28,
-        "endColumn": 46,
-        "lineCount": 1
-      },
-      {
-        "rule": "unsound-return",
-        "startColumn": 15,
-        "endColumn": 67,
-        "lineCount": 1
-      }
-    ],
     "scanpath_studio/replay_frames.py": [
       {
         "rule": "missing-attribute",
@@ -2297,12 +2263,6 @@
     ],
     "scanpath_studio/url_state.py": [
       {
-        "rule": "unsound-return",
-        "startColumn": 15,
-        "endColumn": 33,
-        "lineCount": 1
-      },
-      {
         "rule": "invalid-argument-type",
         "startColumn": 58,
         "endColumn": 75,
@@ -2330,18 +2290,6 @@
         "rule": "invalid-argument-type",
         "startColumn": 18,
         "endColumn": 24,
-        "lineCount": 1
-      },
-      {
-        "rule": "unsound-return",
-        "startColumn": 15,
-        "endColumn": 63,
-        "lineCount": 1
-      },
-      {
-        "rule": "unsound-return",
-        "startColumn": 15,
-        "endColumn": 31,
         "lineCount": 1
       },
       {

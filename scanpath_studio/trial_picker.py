@@ -9,8 +9,8 @@ labels, the cross-dataset comparison frames, per-trial statistics) is in
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Callable, Iterable
-from typing import Any
+from collections.abc import Callable, Hashable, Iterable, Mapping, MutableMapping
+from typing import TYPE_CHECKING, Any, SupportsFloat, cast
 
 import numpy as np
 import pandas as pd
@@ -51,6 +51,12 @@ from .session_keys import COMPARE_IDENTITY_STATE_KEY
 from .styles import widen_menu
 from .widget_model import ModelMenu, commit_pending_choice, dataset_owner
 
+if TYPE_CHECKING:
+    from pandas.api.typing import DataFrameGroupBy
+    from streamlit.delta_generator import DeltaGenerator
+
+    from .annotations import Entry, Key
+
 # Annotation markers shown beside a trial in the pickers. Independent of
 # the same-text/same-participant markers and of each other — a trial can
 # carry any combination, so they compose. ★ favorite · 🏷️ tagged · 📝 noted.
@@ -59,7 +65,12 @@ TAGGED_MARKER = "🏷️"
 NOTE_MARKER = "📝"
 
 
-def annotation_markers(participant_id, trial_id, *, store=None) -> str:
+def annotation_markers(
+    participant_id: object,
+    trial_id: object,
+    *,
+    store: Mapping[Key, Entry] | None = None,
+) -> str:
     """Composable annotation markers (★ favorite · 🏷️ tagged · 📝 noted) for a
     trial, or ``""`` when it carries no annotations. Reads the session store —
     the open dataset's — or ``store``, another dataset's."""
@@ -147,10 +158,11 @@ def _combo_source_union(
     _primary: pd.DataFrame,
     _others: tuple[pd.DataFrame, ...],
     composite_cols: tuple[str, ...],
-    cache_key,
+    cache_key: Hashable,
 ) -> pd.DataFrame | None:
     """`combo_source`'s identity rows, or ``None`` when no other table adds a
     trial."""
+    del cache_key  # explicit hash input for the underscore-prefixed frames
     progress.report()
     # The common answer — the other tables add nothing — is one lookup over
     # each table's distinct readings (`distinct_key_codes`, remembered for the
@@ -231,8 +243,9 @@ def build_combo_options_for(
 def _build_combo_options_cached(
     _fixations: pd.DataFrame,
     composite_cols: tuple[str, ...],
-    cache_key,
+    cache_key: Hashable,
 ) -> tuple[pd.DataFrame, list[str], dict[str, tuple[str, str]]]:
+    del cache_key  # explicit hash input for the underscore-prefixed frame
     progress.report()  # a miss: real work, so a gated card over it may show
     fixations = _fixations
     trial_col = (
@@ -439,7 +452,7 @@ def _effective_trial_field(
     return None
 
 
-def _is_missing_scalar(value) -> bool:
+def _is_missing_scalar(value: object) -> bool:
     try:
         missing = pd.isna(value)
     except (TypeError, ValueError):
@@ -447,7 +460,7 @@ def _is_missing_scalar(value) -> bool:
     return bool(missing) if isinstance(missing, (bool, np.bool_)) else False
 
 
-def _same_sort_value(left, right) -> bool:
+def _same_sort_value(left: object, right: object) -> bool:
     """Scalar equality for reconciling the words and fixations tables."""
     if _is_missing_scalar(left) or _is_missing_scalar(right):
         # Partial missingness is not a conflict; the table carrying a value wins.
@@ -542,7 +555,9 @@ def _trial_level_columns_from_frame(
     return discovered
 
 
-def _single_valued_columns(grouped, columns: list[str]) -> list[str]:
+def _single_valued_columns(
+    grouped: DataFrameGroupBy[Any, Any], columns: list[str]
+) -> list[str]:
     """The ``columns`` with at most one value in every group, a missing cell
     counting as a value. One pass over all of them; nested/list-like event
     payloads fail it, and are then left out one column at a time."""
@@ -600,7 +615,7 @@ def _trial_level_sort_columns_cached(
     _words: pd.DataFrame | None,
     _fixations: pd.DataFrame | None,
     trial_field: str,
-    cache_key,
+    cache_key: Hashable,
 ) -> dict[str, pd.Series]:
     """Cached metadata discovery over the participant-scoped picker frames."""
     del cache_key  # explicit hash input for the underscore-prefixed frames
@@ -755,7 +770,7 @@ def _trial_sort_stats_cached(
     _words: pd.DataFrame | None,
     _fixations: pd.DataFrame | None,
     trial_field: str,
-    cache_key,
+    cache_key: Hashable,
 ) -> dict[str, pd.Series]:
     """The computed sort keys (fixation count, reading time …), label → Series.
 
@@ -817,17 +832,18 @@ def _series_lookup(series: pd.Series) -> dict[str, Any]:
     return dict(zip(series.index.tolist(), series.tolist()))
 
 
-def _sort_scalar(value):
+def _sort_scalar(value: object) -> tuple[int, float | str]:
     """A comparable key for a cell that may be numeric, boolean or text."""
     if isinstance(value, bool):
         return (0, float(value))
     try:
-        return (0, float(value))
+        # Text that does not parse as a number raises, and sorts as text.
+        return (0, float(cast("SupportsFloat | str", value)))
     except (TypeError, ValueError):
         return (1, str(value))
 
 
-def format_sort_value(value) -> str:
+def format_sort_value(value: object) -> str:
     """A sort key's value, short enough to ride along in a picker option.
 
     Sorting the pool is only useful if you can *see* what you sorted by — an
@@ -868,7 +884,7 @@ def trial_sort_is_set(key_prefix: str) -> bool:
 
 
 def _render_trial_sort_popover(
-    host,
+    host: DeltaGenerator,
     combos: pd.DataFrame,
     trial_field: str,
     key_prefix: str,
@@ -1080,7 +1096,7 @@ def step_linked_compare(delta: int) -> None:
 _TRIAL_BY_DATASET_KEY = "_trial_by_dataset"
 
 
-def forget_trial_memory(session, dataset: str) -> None:
+def forget_trial_memory(session: MutableMapping[Any, Any], dataset: str) -> None:
     """Drop the readings each picker remembers for ``dataset`` once it is
     removed. A picker last drawn on ``dataset`` also lets go of the reading it
     holds, so a dataset that later takes the name opens on its own first trial
@@ -1101,7 +1117,11 @@ def forget_trial_memory(session, dataset: str) -> None:
             session.pop(f"{prefix}_trial_pos", None)
 
 
-def row_tail(column, key_prefix: str, reserve_screen_cell):
+def row_tail(
+    column: DeltaGenerator,
+    key_prefix: str,
+    reserve_screen_cell: Callable[[DeltaGenerator], None],
+) -> DeltaGenerator:
     """Lay out a selector row's last cell: the screen navigator, then the menus.
 
     ``reserve_screen_cell`` is handed the cell's container to keep a slot for
@@ -1124,7 +1144,7 @@ def row_tail(column, key_prefix: str, reserve_screen_cell):
 _MAIN_PICKER_PREFIX = "single"
 
 
-def _advanced_part(host, name: str, key_prefix: str):
+def _advanced_part(host: DeltaGenerator, name: str, key_prefix: str) -> DeltaGenerator:
     """``host``, or a Full-only container in it for the main picker.
 
     Essentials hides the container with CSS, so what it holds is still drawn and
@@ -1140,13 +1160,13 @@ def _select_trial_none_mode(
     trial_field: str,
     text_field: str,
     key_prefix: str,
-    picker_host=None,
+    picker_host: DeltaGenerator | None = None,
     *,
     words: pd.DataFrame | None = None,
     fixations: pd.DataFrame | None = None,
-    leading_renderer=None,
-    filter_renderer=None,
-    trailing_renderer=None,
+    leading_renderer: Callable[[DeltaGenerator], None] | None = None,
+    filter_renderer: Callable[[DeltaGenerator], None] | None = None,
+    trailing_renderer: Callable[[DeltaGenerator], None] | None = None,
 ) -> tuple[str | None, str | None, str | None]:
     """The trial picker: **dataset + selectbox + scrubbing slider + ◀ ▶ steps + ⇅
     sort + 🔎 filters**, all on one row. The slider thumb shows ``index/TOTAL · id``
@@ -1555,13 +1575,13 @@ def render_empty_trial_row(
 def select_trial(
     combos: pd.DataFrame,
     key_prefix: str = "",
-    picker_host=None,
+    picker_host: DeltaGenerator | None = None,
     *,
     words: pd.DataFrame | None = None,
     fixations: pd.DataFrame | None = None,
-    leading_renderer=None,
-    filter_renderer=None,
-    trailing_renderer=None,
+    leading_renderer: Callable[[DeltaGenerator], None] | None = None,
+    filter_renderer: Callable[[DeltaGenerator], None] | None = None,
+    trailing_renderer: Callable[[DeltaGenerator], None] | None = None,
 ) -> tuple[str | None, str | None, str | None]:
     """Pick a specific trial from the (already-narrowed) pool.
 

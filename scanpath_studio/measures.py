@@ -869,7 +869,8 @@ class _TrialWalk:
     def of(cls, trial_chunk: pd.DataFrame) -> _TrialWalk:
         """Walk ``trial_chunk``, sorted by time, off-text fixations included."""
         walk = cls()
-        # The columns iterated in step, as `itertuples` would.
+        # Only the two columns the walk reads: a row tuple of every column
+        # costs more than the walk itself.
         for word_id, duration in zip(
             trial_chunk["word_id"], trial_chunk["duration_ms"], strict=True
         ):
@@ -949,7 +950,7 @@ def _initial_landing(
     letters from 1, and its distance from the word's centre; missing when the
     word has no letter scale or width."""
     text_len = max(len(str(target.get("text", ""))), 1)
-    width = float(pd.to_numeric(target["width"], errors="coerce"))
+    width = float(pd.to_numeric(target.get("width", np.nan), errors="coerce"))
     if not (np.isfinite(char_width) and char_width > 0 and width > 0):
         return np.nan, np.nan
     # RTL counts from where the glyphs *end* (`x + n × advance`), not from the
@@ -1130,8 +1131,8 @@ def _blank_unfixated(out: pd.DataFrame) -> None:
         return
     # A word nobody fixated has no first fixation, first pass or go-past
     # time — but an imported IA report may say `0` rather than leave the cell
-    # empty, and a 0 wins the precedence above, so every mean would count
-    # skipped words as 0-ms fixations.
+    # empty, and a 0 wins the precedence `_adopt_computed` gives imported
+    # values, so every mean would count skipped words as 0-ms fixations.
     # Total time stays 0 on purpose: the word was read past and got no time.
     unfixated = pd.to_numeric(out["n_fixations"], errors="coerce").eq(0)
     for col in UNFIXATED_BLANK_MEASURES:

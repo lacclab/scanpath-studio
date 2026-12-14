@@ -6688,7 +6688,8 @@ def animation_player_post_script(fig) -> str | None:
     switched off with ``execute: false``, Plotly's hook for exactly this, and the
     click still arrives as ``plotly_buttonclicked``); Pause, Restart and the time
     slider keep their own commands, and any of them stops the clock. Autoplay
-    starts it on load, from the first frame.
+    starts it on load, from the first frame, unless the page asks for reduced
+    motion (``prefers-reduced-motion``).
 
     On a page :func:`replay_page` wrote, the figure's own controls are hidden
     and the player draws a one-row toolbar (``REPLAY_TOOLBAR_PX`` tall) above

@@ -88,12 +88,13 @@ def _replay(*, speed: float = 1.0, autoplay: bool = True):
     )
 
 
-def _run(fig, steps, tmp_path) -> dict:
+def _run(fig, steps, tmp_path, *, reduce_motion: bool = False) -> dict:
     config = {
         "script": animation_player_post_script(fig),
         "meta": fig.layout.meta,
         "frames": len(fig.frames),
         "steps": steps,
+        "reduceMotion": reduce_motion,
     }
     path = tmp_path / "config.json"
     path.write_text(json.dumps(config), encoding="utf-8")
@@ -207,6 +208,16 @@ class TestPlayTakesOverPlotlysQueue:
         first = _first_shown(log)
         assert min(first.values()) >= 3010
         assert first[len(times) - 1] == pytest.approx(3010 + times[-1], abs=TICK_MS)
+
+    def test_reduced_motion_holds_autoplay_until_play(self, tmp_path):
+        fig = _replay()
+        log = _run(
+            fig,
+            [["run_until", 3010], ["click", "play"], ["run_until", 6000]],
+            tmp_path,
+            reduce_motion=True,
+        )
+        assert min(_first_shown(log).values()) >= 3010
 
 
 class TestTransport:

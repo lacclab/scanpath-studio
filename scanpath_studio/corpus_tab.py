@@ -143,6 +143,7 @@ from scanpath_studio.data import (
     carries_mapped_text,
     derive_trial_index,
     distinct_key_codes,
+    forget_frame_cache,
     frame_cache,
     frame_fingerprint,
     has_explicit_trial_index,
@@ -3324,6 +3325,8 @@ def render_groups_tab(ctx: CorpusContext) -> None:
     """Compare two groups or turn the comparison off to profile the first group."""
     toolbar = st.container(horizontal=True, vertical_alignment="bottom")
     if _groups_compare_toggle(toolbar):
+        # The one-group views' kept frames are a copy nothing reads now.
+        forget_frame_cache(_ONE_GROUP_SLOT)
         render_group_comparison_tab(ctx, toolbar)
     else:
         render_per_group_tab(ctx, toolbar)
@@ -3537,6 +3540,50 @@ _GROUP_VIEWS: tuple[CorpusView[_GroupScope], ...] = (
 )
 
 
+#: The `frame_cache` slot `_one_group_frames` keeps the group's frames in.
+_ONE_GROUP_SLOT = "one_group_frames"
+
+
+def _group_rows(frame: pd.DataFrame, spec: GroupSpec) -> pd.DataFrame:
+    """`apply_group`, except that a group of every row is ``frame`` itself, so
+    the kept group (`_one_group_frames`) holds no second copy of the pool and
+    its enrichment is the one the other corpus views already made."""
+    if frame is None or frame.empty:
+        return frame
+    mask = group_mask(frame, spec)
+    return frame if mask.all() else frame[mask]
+
+
+def _one_group_frames(
+    words: pd.DataFrame,
+    fixations: pd.DataFrame,
+    spec: GroupSpec,
+    cohort: GroupResolution,
+) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    """The group's words, its fixations, and its fixations enriched.
+
+    Kept across reruns while the pool and the group's definition hold (a
+    `frame_cache`, as `_resolve_cohort` keeps the readings): `apply_group`
+    returns a new full-size copy and `st.cache_data` a new copy of the
+    enrichment on every call, and a frame the views have not seen before is
+    grouped by reading again (`data.distinct_key_codes` remembers frames by
+    identity)."""
+    key = (frame_fingerprint(words), frame_fingerprint(fixations), hashable_key(spec))
+
+    def _build() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+        progress.report()  # a miss is work: the Corpus card may show
+        words_g = _group_rows(words, cohort.spec)
+        fix_in = _group_rows(fixations, cohort.spec)
+        # Each is named by what made it — both tables, since the group's
+        # readings are decided across the two.
+        pool = (words, fixations)
+        assign_derived(words_g, "apply_group", pool, (0, spec))
+        assign_derived(fix_in, "apply_group", pool, (1, spec))
+        return words_g, fix_in, _enriched_corpus_fixations(fix_in, words_g)
+
+    return frame_cache(_ONE_GROUP_SLOT, key, _build)
+
+
 def render_per_group_tab(
     ctx: CorpusContext, toolbar: DeltaGenerator | None = None
 ) -> None:
@@ -3546,6 +3593,7 @@ def render_per_group_tab(
     words_filtered, fixations_filtered = ctx.words, ctx.fixations
     if fixations_filtered.empty and words_filtered.empty:
         st.info("No data after filtering.")
+        forget_frame_cache(_ONE_GROUP_SLOT)
         return
     toolbar = toolbar or st.container(horizontal=True, vertical_alignment="bottom")
     measure_host = toolbar.container()
@@ -3556,23 +3604,17 @@ def render_per_group_tab(
         words_filtered, fixations_filtered, key="pgrp", two_groups=False, host=editor
     )
     if spec is None:
+        forget_frame_cache(_ONE_GROUP_SLOT)
         return
     # The group's fields resolved to readings, so its words and its
     # fixations are the same readings whichever table carries the field.
     cohort = _resolve_cohort(spec, words_filtered, fixations_filtered)
     if _cohort_unavailable(st, [(label, cohort)]):
+        forget_frame_cache(_ONE_GROUP_SLOT)
         return
-    words_g = apply_group(words_filtered, cohort.spec)
-    # One `apply_group` call, not two: it returns `frame[mask]`, a new full-size
-    # copy, so calling it again just to compute the cache key would build and
-    # hash a second corpus-sized frame that nothing else sees.
-    fix_in = apply_group(fixations_filtered, cohort.spec)
-    # All three are new every rerun; each is named by what made it — both
-    # tables, since the group's readings are decided across the two.
-    pool = (words_filtered, fixations_filtered)
-    assign_derived(words_g, "apply_group", pool, (0, spec or {}))
-    assign_derived(fix_in, "apply_group", pool, (1, spec or {}))
-    fix_g = _enriched_corpus_fixations(fix_in, words_g)
+    words_g, fix_in, fix_g = _one_group_frames(
+        words_filtered, fixations_filtered, spec, cohort
+    )
     n_readers = _cohort_readers(fix_g, words_g)
     n_fix = len(fix_g) if fix_g is not None else 0
     st.caption(

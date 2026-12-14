@@ -238,6 +238,15 @@ VIEWS = {
         # The first view is the default "corpus · Groups" draws.
         for name in (view.name for view in corpus_tab._GROUPS_VIEWS[1:])
     },
+    # Compare two groups off: the one-group views.
+    **{
+        f"corpus · One group · {name}": (
+            _VIEW_CORPUS,
+            {CORPUS_SUBTAB: "Groups"},
+            {"groups_compare": False, "pgrp_view": name},
+        )
+        for name in (view.name for view in corpus_tab._GROUP_VIEWS)
+    },
     **{
         f"data · {name}": (VIEW_DATA, {DATA_INSPECTION_KEY: name})
         for name in ("Overview", "Tables", "Data checks", "Annotations")
@@ -759,3 +768,28 @@ def test_a_restored_dataset_is_never_hashed(view, tmp_path, monkeypatch):
     assert not tables & set(hashed), "a restored table was hashed"
     assert max(hashed.values(), default=0) <= TRIAL_ROWS, sorted(hashed.values())
     _assert_nothing_large(sizes)
+
+
+def test_the_one_group_frames_are_let_go_when_two_groups_are_compared():
+    """The one-group views keep their group's frames between reruns, and
+    drop them once Compare two groups is back on; a group of everyone keeps
+    no copy of the pool at all."""
+    from scanpath_studio.data import _FRAME_CACHE_KEY
+
+    page, state, then = VIEWS["corpus · One group · Distributions"]
+    at = _drawn(page, state, then)
+    store = at.session_state[_FRAME_CACHE_KEY]
+    assert corpus_tab._ONE_GROUP_SLOT in store
+    at.session_state["groups_compare"] = True
+    at.run()
+    assert not at.exception, at.exception
+    assert corpus_tab._ONE_GROUP_SLOT not in at.session_state[_FRAME_CACHE_KEY]
+
+
+def test_a_group_of_every_row_is_the_pool_itself():
+    words = _WORDS.head(5)
+    assert corpus_tab._group_rows(words, {}) is words
+    some = {"participant_id": [str(words["participant_id"].iloc[0])]}
+    picked = corpus_tab._group_rows(_WORDS, some)
+    assert picked is not _WORDS
+    assert len(picked) < len(_WORDS)

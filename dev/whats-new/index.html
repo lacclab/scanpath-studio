@@ -2386,6 +2386,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#exec-19--fixed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fixed
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -2437,7 +2448,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#exec-19--fixed" class="md-nav__link">
+  <a href="#exec-19--fixed_1" class="md-nav__link">
     <span class="md-ellipsis">
       
         Fixed
@@ -2536,6 +2547,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#exec-19--fixed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fixed
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -2587,7 +2609,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#exec-19--fixed" class="md-nav__link">
+  <a href="#exec-19--fixed_1" class="md-nav__link">
     <span class="md-ellipsis">
       
         Fixed
@@ -2635,6 +2657,12 @@
 <h3 id="exec-19--changed">Changed<a class="headerlink" href="#exec-19--changed" title="Permanent link">&para;</a></h3>
 <ul>
 <li>Using the Python API (<code>import scanpath_studio.api</code>, or the first <code>sps.…</code> call) no longer loads Streamlit, so a script or notebook starts faster.</li>
+</ul>
+<h3 id="exec-19--fixed">Fixed<a class="headerlink" href="#exec-19--fixed" title="Permanent link">&para;</a></h3>
+<ul>
+<li>Compare's Trial B, C and D pickers name the participant on every reading of a trial ID several readers share, the first one included, instead of leaving one of them as the bare trial ID.</li>
+<li>Compare's summary table above the plot has a row for scanpaths C and D, in their colours, as it has for A and B.</li>
+<li>The data panel's Word column names the word box a fixation falls in when the data gives the fixation no Word ID, as the reading measures do, instead of leaving it blank.</li>
 </ul>
 <h2 id="exec-19--release-v0510">Release v0.51.0<a class="headerlink" href="#exec-19--release-v0510" title="Permanent link">&para;</a></h2>
 <h3 id="exec-19--added">Added<a class="headerlink" href="#exec-19--added" title="Permanent link">&para;</a></h3>
@@ -2735,7 +2763,7 @@
 <li>Link parameters from before v0.48 are ignored: <code>show_colorbars</code> and <code>colorbar_*</code>, <code>show_title_caption</code>, <code>hide_fixation_numbers</code>, <code>trial=</code> (use <code>trial_id=</code>), and <code>source=onestop_public</code> with its <code>onestop_*</code> options; a legend position without a side such as <code>above</code> or <code>top-left</code> is refused by links, <code>render --legend</code> and the API's legend options; and old setup files lose their <code>col_map_*_paragraph</code> keys and pre-v0.30 derivation and kept-field shapes.</li>
 <li>A settings or setup file that states a schema from before v0.48, and a preset file from before v0.33, is refused with a message saying it comes from an older version; older preset files and recovery caches open without their shared colour-bar, combined title-and-caption and "Snap above words" settings, a cache from before v0.33 drops its annotations, a recipe without its trial selection asks to be downloaded again, a link, preset or cache without a duration scale opens on the current default, and a dataset that v0.31's Save changes left without word boxes is no longer repaired when it opens.</li>
 </ul>
-<h3 id="exec-19--fixed">Fixed<a class="headerlink" href="#exec-19--fixed" title="Permanent link">&para;</a></h3>
+<h3 id="exec-19--fixed_1">Fixed<a class="headerlink" href="#exec-19--fixed_1" title="Permanent link">&para;</a></h3>
 <ul>
 <li>Corpus Analysis's per-word views no longer average readers who saw different words under one word id (answers in an order drawn per reader, feedback on the reader's own answer): Per text and the Groups word views pool one word version at a time, the most-read one unless you pick another under <strong>Word version</strong>, and analysis recipes record and replay that version. A recipe saved before this from such a screen replays the most-read version.</li>
 <li>The sentence, trial and participant summaries are now built the same way on the Data page, in the Export bundle's analysis tables, by <code>scanpath-studio analyze</code> and by the API's <code>analysis_tables</code>, <code>trial_summary</code> and <code>reader_summary</code>. Each now carries skip and regression-in rates for words that brought no reading measures, and the Data page's summaries gain saccade sizes, regression rate and question accuracy.</li>

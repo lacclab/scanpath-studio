@@ -20,6 +20,7 @@ import os
 import re
 import shlex
 import sys
+import warnings
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from importlib import resources
@@ -1819,10 +1820,57 @@ def _render_parser() -> argparse.ArgumentParser:
         "from its data when left out. An overlay, or --animate with both "
         "scanpaths, checks it against --canvas.",
     )
+    _add_extra_dataset_flags(cmp_group)
     # There is no --monitor-mm / --viewing-distance (or --compare-* twin): the
     # cross-dataset overlay gate compares pixels and rescales nothing, so no
     # figure would read them.
     return parser
+
+
+#: The flags that load scanpath C's own dataset (``-d`` for D), each the
+#: counterpart of B's flag without the letter.
+_EXTRA_DATASET_OPTIONS = (
+    "compare_words",
+    "compare_fixations",
+    "compare_raw_gaze",
+    "compare_word_schema",
+    "compare_fix_schema",
+    "compare_raw_gaze_schema",
+    "compare_dataset_name",
+    "compare_canvas",
+)
+
+
+def _add_extra_dataset_flags(cmp_group: argparse._ArgumentGroup) -> None:
+    """``--compare-words-c`` and the rest: C's and D's own datasets, each flag
+    read as B's counterpart is. Without them C and D are A's dataset's."""
+    for letter in ("c", "d"):
+        which = letter.upper()
+        for table in ("words", "fixations", "raw-gaze"):
+            cmp_group.add_argument(
+                f"--compare-{table}-{letter}",
+                metavar="PATH",
+                nargs="+",
+                help=f"Like --compare-{table}, for scanpath {which}'s dataset "
+                "when it is not A's.",
+            )
+        for table in ("word", "fix", "raw-gaze"):
+            cmp_group.add_argument(
+                f"--compare-{table}-schema-{letter}",
+                metavar="JSON",
+                help=f"Like --compare-{table}-schema, for scanpath {which}'s tables.",
+            )
+        cmp_group.add_argument(
+            f"--compare-dataset-name-{letter}",
+            metavar="NAME",
+            help=f"Name of scanpath {which}'s dataset, used in the trace names "
+            f"(default: 'Dataset {which}').",
+        )
+        cmp_group.add_argument(
+            f"--compare-canvas-{letter}",
+            metavar="WxH",
+            help=f"Scanpath {which}'s screen size in px, like --compare-canvas.",
+        )
 
 
 #: The options whose ``None`` is a choice, written ``''`` on the command line.
@@ -1971,13 +2019,23 @@ def _comparison_ids(args: argparse.Namespace) -> tuple[str, str] | None:
     return args.compare_participant, args.compare_trial
 
 
+#: The options C and D each have a flag for, ``--style-c`` / ``--style-d``.
+_EXTRA_OPTIONS = (
+    "style",
+    "fixation_flags",
+    "saccade_classes",
+    "fix_index_range",
+    *_EXTRA_DATASET_OPTIONS,
+)
+
+
 def _refuse_orphan_extra_flags(args: argparse.Namespace, count: int) -> None:
     """Stop on a C or D flag (``--style-c``, ``--fix-index-range-d``, …) whose
     scanpath ``--compare-extra`` does not add."""
     for position, letter in enumerate("cd"):
         if count > position:
             continue
-        for option in ("style", "fixation_flags", "saccade_classes", "fix_index_range"):
+        for option in _EXTRA_OPTIONS:
             if getattr(args, f"{option}_{letter}", None):
                 flag = f"--{option.replace('_', '-')}-{letter}"
                 needed = (
@@ -1999,7 +2057,12 @@ def _comparison_extras(args: argparse.Namespace) -> tuple[ComparedReading, ...]:
     saved = tuple(getattr(args, "saved_extras", None) or ())
     if not values and saved and args.compare_ids is not None:
         _check_saved_extra_flags(args, saved)
-        return tuple(_with_extra_flags(args, reading) for reading in saved)
+        readings = (_with_extra_dataset(args, reading) for reading in saved)
+        return tuple(
+            _with_extra_flags(args, reading)
+            for reading in readings
+            if _has_its_tables(args, reading)
+        )
     if not _check_extra_flags(args, values, screens):
         return ()
     # `api` first: it quiets Streamlit's warnings for a script with no app,
@@ -2016,17 +2079,10 @@ def _comparison_extras(args: argparse.Namespace) -> tuple[ComparedReading, ...]:
                 "e.g. --compare-extra l37_273:l37_273_2_1_1_Ele."
             )
         screen = str(screens[position]) if position < len(screens) else ""
-        extras.append(
-            _with_extra_flags(
-                args,
-                ComparedReading(
-                    participant=ids[0],
-                    trial=ids[1],
-                    screen=screen or None,
-                    slot=position + 2,
-                ),
-            )
+        reading = ComparedReading(
+            participant=ids[0], trial=ids[1], screen=screen or None, slot=position + 2
         )
+        extras.append(_with_extra_flags(args, _with_extra_dataset(args, reading)))
     return tuple(extras)
 
 
@@ -2073,7 +2129,7 @@ def _check_saved_extra_flags(
     for letter in "cd":
         if letter in letters:
             continue
-        for option in ("style", "fixation_flags", "saccade_classes", "fix_index_range"):
+        for option in _EXTRA_OPTIONS:
             if getattr(args, f"{option}_{letter}", None):
                 raise SystemExit(
                     f"--{option.replace('_', '-')}-{letter} sets scanpath "
@@ -2082,6 +2138,41 @@ def _check_saved_extra_flags(
     for flag in ("screen", "label"):
         if getattr(args, f"compare_extra_{flag}", None):
             raise SystemExit(f"--compare-extra-{flag} needs --compare-extra.")
+
+
+def _extras_raw_gaze(args: argparse.Namespace) -> bool:
+    """Whether scanpath C or D brings samples of its own dataset."""
+    return any(
+        reading.files.raw_gaze for reading in getattr(args, "compare_extras", ())
+    )
+
+
+def _has_its_tables(args: argparse.Namespace, reading: ComparedReading) -> bool:
+    """Whether ``render`` can draw a saved C or D: one of A's dataset, or one
+    whose own dataset's tables its flags give. Warn about any other, and stop
+    on a flag that sets it."""
+    files = reading.files
+    if not reading.dataset or files.words or files.fixations or files.raw_gaze:
+        return True
+    letter = reading.letter.lower()
+    load = (
+        f"give its tables with --compare-words-{letter} / "
+        f"--compare-fixations-{letter} to draw it"
+    )
+    for option in _EXTRA_OPTIONS:
+        if getattr(args, f"{option}_{letter}", None):
+            raise SystemExit(
+                f"--{option.replace('_', '-')}-{letter} sets scanpath "
+                f"{reading.letter}, which this run does not draw: it comes from "
+                f"another dataset ({reading.dataset}); {load}."
+            )
+    warnings.warn(
+        f"Scanpath {reading.letter} comes from another dataset "
+        f"({reading.dataset}), so it is left out; {load}.",
+        UserWarning,
+        stacklevel=2,
+    )
+    return False
 
 
 def _with_extra_flags(
@@ -2107,12 +2198,115 @@ def _with_extra_flags(
     )
 
 
+def _with_extra_dataset(
+    args: argparse.Namespace, reading: ComparedReading
+) -> ComparedReading:
+    """``reading`` as a reading of the dataset its letter's
+    ``--compare-words-c`` … flags load, named and sized as they say over
+    what it already has. Unchanged when they give no table."""
+    letter = reading.letter.lower()
+    words, fixations, samples = (
+        tuple(getattr(args, f"compare_{table}_{letter}", None) or ())
+        for table in ("words", "fixations", "raw_gaze")
+    )
+    tables = {"word_schema": words, "fix_schema": fixations, "raw_gaze_schema": samples}
+    schemas = {}
+    for option, given in tables.items():
+        flag = f"--compare-{option.replace('_', '-')}-{letter}"
+        mapping = _parse_schema_arg(
+            getattr(args, f"compare_{option}_{letter}", None), flag
+        )
+        if mapping is None:
+            continue
+        if not given:
+            raise SystemExit(f"{flag} maps a table no --compare-*-{letter} flag loads.")
+        schemas[option] = mapping
+    name = getattr(args, f"compare_dataset_name_{letter}", None)
+    canvas = getattr(args, f"compare_canvas_{letter}", None)
+    if not (words or fixations or samples):
+        if (name or canvas) and not reading.dataset:
+            raise SystemExit(
+                f"--compare-dataset-name-{letter} and --compare-canvas-{letter} "
+                f"describe scanpath {reading.letter}'s own dataset, so they need "
+                f"its tables: --compare-words-{letter} / "
+                f"--compare-fixations-{letter}."
+            )
+        return reading
+    return replace(
+        reading,
+        dataset=name or reading.dataset or f"Dataset {reading.letter}",
+        canvas=_parse_canvas(canvas, f"--compare-canvas-{letter}") or reading.canvas,
+        files=ReadingFiles(
+            words=words,
+            fixations=fixations,
+            raw_gaze=samples or None,
+            schemas=schemas,
+            samples_only=bool(samples and not (words or fixations)),
+        ),
+    )
+
+
 def _extra_scanpaths(args: argparse.Namespace) -> list[CompareScanpath]:
-    """`extra_scanpaths` for `compare_scanpaths` / `animate_scanpath`."""
+    """`extra_scanpaths` for `compare_scanpaths` / `animate_scanpath`, each
+    of C and D of another dataset with that dataset's tables."""
     from .saved_view import extra_scanpaths
 
-    return extra_scanpaths(
-        args.compare_extras, animates=bool(getattr(args, "animate", False))
+    readings = args.compare_extras
+    scanpaths = extra_scanpaths(
+        readings, animates=bool(getattr(args, "animate", False))
+    )
+    return [
+        _with_own_tables(args, reading, scanpath)
+        for reading, scanpath in zip(readings, scanpaths, strict=True)
+    ]
+
+
+def _with_own_tables(
+    args: argparse.Namespace, reading: ComparedReading, scanpath: CompareScanpath
+) -> CompareScanpath:
+    """``scanpath`` with the tables, name and screen of ``reading``'s own
+    dataset, when it has one (`_with_extra_dataset`)."""
+    files = reading.files
+    if not (files.words or files.fixations or files.raw_gaze):
+        return scanpath
+    from . import api
+
+    letter = reading.letter.lower()
+    schema_flags = {
+        option: f"{flag}-{letter}" for option, flag in _COMPARE_SCHEMA_FLAGS.items()
+    }
+    words = fixations = None
+    try:
+        if files.words or files.fixations:
+            words, fixations = api.load_scanpath_data(
+                list(files.words) or None,
+                list(files.fixations) or None,
+                word_schema=files.schemas.get("word_schema"),
+                fix_schema=files.schemas.get("fix_schema"),
+                keep_columns=args.keep_columns,
+                names="canonical",
+            )
+        samples = (
+            api.load_raw_gaze(
+                list(files.raw_gaze),
+                raw_gaze_schema=files.schemas.get("raw_gaze_schema"),
+                names="canonical",
+            )
+            if files.raw_gaze
+            else None
+        )
+    except (ValueError, FileNotFoundError, OSError) as exc:
+        raise SystemExit(
+            f"Scanpath {reading.letter}'s dataset: "
+            + _load_error_message(exc, schema_flags=schema_flags)
+        )
+    return replace(
+        scanpath,
+        words=words,
+        fixations=fixations,
+        raw_gaze=samples,
+        dataset=reading.dataset,
+        setup=_compare_setup_snapshot(reading.canvas),
     )
 
 
@@ -2330,7 +2524,32 @@ def _inferred_screen_hint(args, canvas: tuple[Any, ...] | None) -> str:
     but a screen no flag gives is the extent of that trial's data — rarely the
     whole display — so `render` names the flag that states it.
     """
-    a_inferred, b_inferred = canvas is None, args.compare_canvas is None
+    hint = _ab_screen_hint(args, canvas)
+    unstated = [
+        reading.letter
+        for reading in getattr(args, "compare_extras", ())
+        if reading.dataset and reading.canvas is None
+    ]
+    if unstated:
+        flags = " / ".join(f"--compare-canvas-{letter.lower()}" for letter in unstated)
+        whose = " and ".join(unstated)
+        hint += (
+            f" Scanpath {whose}'s screen was read off its data too; state it "
+            f"with {flags}."
+            if hint
+            else f" Scanpath {whose}'s screen was read off its data, which "
+            "rarely spans the whole screen; if it was shown on A's, state it "
+            f"with {flags}."
+        )
+    return hint
+
+
+def _ab_screen_hint(args: argparse.Namespace, canvas: tuple[Any, ...] | None) -> str:
+    """`_inferred_screen_hint` for A and B: B's screen is its own only when it
+    comes from a second dataset."""
+    b_own = bool(args.compare_words or args.compare_fixations or args.compare_raw_gaze)
+    a_inferred = canvas is None
+    b_inferred = b_own and args.compare_canvas is None
     if a_inferred and b_inferred:
         return (
             " Neither screen was stated, so both were read off the data, which "
@@ -2678,10 +2897,10 @@ def _print_reproduction_code(
     # `plot_scanpath` turns the raw-gaze layer on for the frame it is handed,
     # so `overrides` holds the layer only when it is off (`--no-raw-gaze`, or
     # `--illustration` over fixations). So does `compare_scanpaths` — whose
-    # samples may all be B's.
-    settings["show_raw_gaze"] = bool(raw_gaze or args.compare_raw_gaze) and (
-        overrides.get("show_raw_gaze") is not False
-    )
+    # samples may all be B's, C's or D's.
+    settings["show_raw_gaze"] = bool(
+        raw_gaze or args.compare_raw_gaze or _extras_raw_gaze(args)
+    ) and (overrides.get("show_raw_gaze") is not False)
     # The replay-only options are passed to `animate_scanpath` beside the
     # overrides rather than through them, so they never reach `settings` on
     # their own — without this, a silent drop of real
@@ -3061,7 +3280,7 @@ def _saved_render_args(
     parser: argparse.ArgumentParser, argv: list[str]
 ) -> tuple[argparse.Namespace, SavedView | None]:
     from .code_snippet import kept_columns
-    from .saved_view import drawable_extras, read_view
+    from .saved_view import read_view
 
     args = parser.parse_args(argv)
     if args.settings is None:
@@ -3100,7 +3319,7 @@ def _saved_render_args(
         )
         if other.labels and view.mode is Mode.COMPARISON:
             defaults.update(label_a=other.labels[0], label_b=other.labels[1])
-        defaults["saved_extras"] = drawable_extras(other)
+        defaults["saved_extras"] = other.extras
         if other.b.canvas and (
             args.compare_participant or other.b.participant,
             args.compare_trial or other.b.trial,
@@ -3135,16 +3354,21 @@ def _saved_render_args(
         and not view.mode.compares
         and _comparison_ids(args) is None
     ):
-        # A hidden or empty B leaves an A-only replay. B's input can still
-        # accompany the saved settings, as it did in the app.
-        args.compare_words = args.compare_fixations = args.compare_raw_gaze = None
-        args.compare_word_schema = args.compare_fix_schema = (
-            args.compare_raw_gaze_schema
-        ) = None
+        # A hidden or empty B leaves an A-only replay. B's, C's or D's input
+        # can still accompany the saved settings, as it did in the app.
+        _drop_compared_datasets(args)
     args.keep_columns = list(
         dict.fromkeys([*(args.keep_columns or ()), *kept_columns(view.settings)])
     )
     return args, view
+
+
+def _drop_compared_datasets(args: argparse.Namespace) -> None:
+    """Forget the tables given for B, C and D, which an A-only run draws
+    none of."""
+    for option in _EXTRA_DATASET_OPTIONS:
+        for suffix in ("", "_c", "_d"):
+            setattr(args, f"{option}{suffix}", None)
 
 
 #: The built-in datasets a settings file can name and `render` loads itself:
@@ -3448,7 +3672,10 @@ def render(argv: list[str]) -> None:
     # schemas above.
     _check_bundled_raw_gaze(args)
     if args.show_raw_gaze is False and not (
-        _any_raw_gaze(args) or args.compare_raw_gaze or saved_view
+        _any_raw_gaze(args)
+        or args.compare_raw_gaze
+        or _extras_raw_gaze(args)
+        or saved_view
     ):
         print(
             "Warning: --no-raw-gaze hides the raw-gaze layer, and no --raw-gaze "

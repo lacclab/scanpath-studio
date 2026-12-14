@@ -1362,9 +1362,7 @@ def _extras_palette(
     palette alone, so a recipe drawing them names it; ``(None, {})`` when it
     draws neither or the palette is the default."""
     compare = state.compare
-    if not (
-        state.mode.compares and compare and compare.recipe_extras and compare.palette
-    ):
+    if not (state.mode.compares and compare and compare.extras and compare.palette):
         return None, {}
     from .figure_style import DEFAULT_PALETTE
 
@@ -1721,8 +1719,12 @@ def _raw_gaze_layer_off(source: SnippetSource, state: ViewRequest) -> bool:
     `plot_scanpath` turns the layer on for the frame it is handed, and on a
     samples-only source the frame is always handed (it is the data), so *off*
     has to be written out — ``show_raw_gaze=False`` / ``--no-show-raw-gaze`` — or
-    the recipe would draw the samples the figure on screen does not."""
-    if _finds_b_in_samples(state, source) and not draws_raw_gaze(state):
+    the recipe would draw the samples the figure on screen does not. So for
+    a B only A's samples have, and a C or D of a dataset of samples alone."""
+    if not draws_raw_gaze(state) and (
+        _finds_b_in_samples(state, source)
+        or any(loaded and loaded.raw_gaze for loaded in _extra_sources(state))
+    ):
         return True
     return (
         source.kind == SOURCE_RAW_GAZE
@@ -1795,35 +1797,162 @@ def second_dataset(state: ViewRequest) -> ComparedReading | None:
     return compare.b
 
 
-def _second_dataset_tables(reading: ComparedReading) -> tuple[list[Any], list[Any]]:
-    """B's words / fixations paths: the ones it was read from, when there are
-    any (either may be absent, as `render` allows), else both placeholders."""
+def _other_datasets(state: ViewRequest) -> tuple[ComparedReading, ...]:
+    """B, C and D, those of them from another dataset than A's."""
+    if not state.mode.compares or state.compare is None:
+        return ()
+    readings = (state.compare.b, *state.compare.extras)
+    return tuple(reading for reading in readings if reading.dataset)
+
+
+@dataclass(frozen=True)
+class _ExtraSource:
+    """Where a recipe takes scanpath C or D of another dataset from."""
+
+    #: The letter of the ``words_<letter>`` / ``fixations_<letter>`` it is
+    #: looked up in: its own, or that of an earlier reading of the same
+    #: tables, which the recipe does not load twice.
+    tables: str
+    #: The variable holding its samples, when the recipe passes them.
+    raw_gaze: str | None
+    #: The samples' paths, or the placeholder of the reading they are loaded
+    #: for, when the recipe passes them.
+    raw_gaze_paths: list[str]
+    #: The letter of its ``render`` flags (``--compare-words-c``): by
+    #: position, as ``--compare-extra`` adds C, then D.
+    flag_letter: str
+
+    def owns(self, letter: str) -> bool:
+        """Whether this reading's own variables hold its tables."""
+        return self.tables == letter.lower()
+
+    def owns_raw_gaze(self, letter: str) -> bool:
+        """Whether this reading's own variable holds its samples."""
+        return self.raw_gaze == f"raw_gaze_{letter.lower()}"
+
+
+def _tables_key(reading: ComparedReading) -> tuple[object, ...]:
+    """What makes two readings' tables the same load."""
+    files = reading.files
+    return (
+        reading.dataset,
+        files.words,
+        files.fixations,
+        files.samples_only,
+        json.dumps(dict(files.schemas), sort_keys=True, default=str),
+    )
+
+
+def _extra_sources(state: ViewRequest) -> tuple[_ExtraSource | None, ...]:
+    """`_ExtraSource` for each of C and D from another dataset, ``None`` for
+    one of A's dataset. A co-animation does not replay C's or D's samples,
+    so the recipe passes them only to a comparison that draws raw gaze, or
+    for a reading that has nothing else."""
+    compare = state.compare if state.mode.compares else None
+    if compare is None:
+        return ()
+    loaded: dict[tuple[object, ...], str] = {}
+    loaded_gaze: dict[tuple[object, ...], str] = {}
+    if (other := second_dataset(state)) is not None:
+        loaded[_tables_key(other)] = "b"
+        if _second_raw_gaze(state) is not None:
+            loaded_gaze[(*_tables_key(other), other.files.raw_gaze)] = "raw_gaze_b"
+    sources: list[_ExtraSource | None] = []
+    for position, reading in enumerate(compare.extras):
+        if not reading.dataset:
+            sources.append(None)
+            continue
+        letter = reading.letter.lower()
+        files = reading.files
+        tables = loaded.setdefault(_tables_key(reading), letter)
+        gaze, paths = None, []
+        if files.raw_gaze is not None and (
+            files.samples_only or (draws_raw_gaze(state) and not state.mode.animates)
+        ):
+            gaze = loaded_gaze.setdefault(
+                (*_tables_key(reading), files.raw_gaze), f"raw_gaze_{letter}"
+            )
+            owner = gaze.removeprefix("raw_gaze_").upper()
+            paths = list(files.raw_gaze) or [f"{owner}_RAW_GAZE"]
+        sources.append(_ExtraSource(tables, gaze, paths, "cd"[position]))
+    return tuple(sources)
+
+
+def _extra_datasets_python(state: ViewRequest) -> list[str]:
+    """The lines loading C's and D's own datasets, each set of tables once."""
+    compare = state.compare if state.mode.compares else None
+    if compare is None:
+        return []
+    keep = kept_columns(state.settings)
+    lines: list[str] = []
+    for reading, loaded in zip(compare.extras, _extra_sources(state), strict=True):
+        if loaded is None:
+            continue
+        if loaded.owns(reading.letter):
+            lines += _dataset_python(reading, keep)
+        else:
+            lines += _setup_python(reading)
+        if loaded.raw_gaze is not None and loaded.owns_raw_gaze(reading.letter):
+            lines.append(
+                _raw_gaze_load_python(loaded.raw_gaze, loaded.raw_gaze_paths, reading)
+            )
+    return lines
+
+
+def _raw_gaze_load_python(name: str, paths: list[str], reading: ComparedReading) -> str:
+    """``name = sps.load_raw_gaze(…)`` for a reading of another dataset."""
+    schema = reading.files.schemas.get("raw_gaze_schema")
+    extra = f", raw_gaze_schema={_py(schema)}" if schema else ""
+    return f"{name} = sps.load_raw_gaze({_py(_one_or_list(paths))}{extra})"
+
+
+def _dataset_tables(
+    reading: ComparedReading, owner: str | None = None
+) -> tuple[list[Any], list[Any]]:
+    """The words / fixations paths of a reading of another dataset than A's:
+    the ones it was read from, when there are any (either may be absent, as
+    `render` allows), else both placeholders (``B_WORDS`` / ``B_FIXATIONS``
+    for B, ``C_WORDS`` / … for C). ``owner`` is the letter of the reading
+    whose placeholders name the same tables, when an earlier one does."""
     files = reading.files
     if files.samples_only or files.words or files.fixations:
         return list(files.words), list(files.fixations)
-    return [B_WORDS_PLACEHOLDER], [B_FIXATIONS_PLACEHOLDER]
+    letter = (owner or reading.letter).upper()
+    return [f"{letter}_WORDS"], [f"{letter}_FIXATIONS"]
 
 
-def _second_dataset_python(reading: ComparedReading, keep: list[str]) -> list[str]:
-    lines = [f"# Scanpath B is from a second dataset, {reading.dataset}."]
+def _dataset_python(reading: ComparedReading, keep: list[str]) -> list[str]:
+    """The lines loading a reading of another dataset than A's into
+    ``words_b`` / ``fixations_b`` (``_c`` for C, …), and its screen into
+    ``setup_b``."""
+    suffix = reading.letter.lower()
+    which = "a second" if reading.letter == "B" else "another"
+    lines = [f"# Scanpath {reading.letter} is from {which} dataset, {reading.dataset}."]
     if reading.files.samples_only:
-        lines.append("words_b, fixations_b = None, None")
+        lines.append(f"words_{suffix}, fixations_{suffix} = None, None")
     else:
-        words, fixations = _second_dataset_tables(reading)
+        words, fixations = _dataset_tables(reading)
         lines += [
-            "words_b, fixations_b = sps.load_scanpath_data(",
+            f"words_{suffix}, fixations_{suffix} = sps.load_scanpath_data(",
             f"    {_py(_one_or_list(words) if words else None)},",
             f"    {_py(_one_or_list(fixations) if fixations else None)},",
             *_schema_python(reading.files.schemas),
             *([f"    keep_columns={_py(keep)},"] if keep else []),
             ")",
         ]
+    return lines + _setup_python(reading)
+
+
+def _setup_python(reading: ComparedReading) -> list[str]:
+    """``setup_b = SetupSnapshot(…)`` (``setup_c`` for C, …) for a reading
+    whose screen is stated, else nothing."""
+    lines: list[str] = []
     if reading.canvas:
         # `--canvas-b`'s own snapshot (`cli._compare_setup_snapshot`): a
         # stated screen is a measured one, which is what the overlay gate reads.
         width, height = (int(v) for v in reading.canvas)
         lines += [
-            "setup_b = SetupSnapshot(",
+            f"setup_{reading.letter.lower()} = SetupSnapshot(",
             f"    canvas_width={width},",
             f"    canvas_height={height},",
             "    screen_provenance=Provenance.MEASURED,",
@@ -1844,7 +1973,7 @@ def _second_dataset_kwargs(reading: ComparedReading) -> list[str]:
 
 
 def _second_dataset_cli(reading: ComparedReading, *, explicit: bool) -> list[str]:
-    words, fixations = _second_dataset_tables(reading)
+    words, fixations = _dataset_tables(reading)
     argv = []
     for flag, paths, schema_flag, option in (
         ("--compare-words", words, "--compare-word-schema", "word_schema"),
@@ -1883,7 +2012,7 @@ def python_snippet(
     source = _with_kept_columns(source, state)
     other = second_dataset(state)
     lines = ["import scanpath_studio as sps"]
-    if other is not None and other.canvas:
+    if any(reading.canvas for reading in _other_datasets(state)):
         lines.append(
             "from scanpath_studio.experimental_setup import Provenance, SetupSnapshot"
         )
@@ -1895,16 +2024,13 @@ def python_snippet(
     if _loads_primary_raw_gaze(state, source) and source.kind != SOURCE_RAW_GAZE:
         lines.append(_raw_gaze_python(source))
     if other is not None:
-        lines += _second_dataset_python(other, kept_columns(state.settings))
+        lines += _dataset_python(other, kept_columns(state.settings))
     raw_gaze_b = _second_raw_gaze(state)
     if raw_gaze_b is not None:
         # Only a second dataset brings B's own samples, so `other` is set.
         assert other is not None
-        schema = other.files.schemas.get("raw_gaze_schema")
-        extra = f", raw_gaze_schema={_py(schema)}" if schema else ""
-        lines.append(
-            f"raw_gaze_b = sps.load_raw_gaze({_py(_one_or_list(raw_gaze_b))}{extra})"
-        )
+        lines.append(_raw_gaze_load_python("raw_gaze_b", raw_gaze_b, other))
+    lines += _extra_datasets_python(state)
     lines.append("")
 
     func = _API_FUNCTION[state.mode.builder]
@@ -1951,11 +2077,7 @@ def python_snippet(
             args.append(f"trial_b={_py(state.second_ids)}")
     if other is not None:
         args += _second_dataset_kwargs(other)
-    if (
-        state.mode.compares
-        and state.compare is not None
-        and state.compare.recipe_extras
-    ):
+    if state.mode.compares and state.compare is not None and state.compare.extras:
         args.append(f"extra_scanpaths={_extra_scanpaths_py(state)}")
     if _passes_raw_gaze(source, state):
         args.append("raw_gaze=raw_gaze")
@@ -2019,14 +2141,24 @@ def _comment_lines(note: str, width: int = 79) -> list[str]:
 
 def _extra_scanpaths_py(state: ViewRequest) -> str:
     """``extra_scanpaths=``'s value: a bare pair for a single-screen reading
-    under its default name, look, filters and window, else a `CompareScanpath`
-    naming what differs."""
+    of A's dataset under its default name, look, filters and window, else a
+    `CompareScanpath` naming its own dataset's tables and what differs."""
     compare = state.compare or Comparison()
     items = []
-    for reading, recipe in zip(
-        compare.recipe_extras, _extra_recipes(state), strict=True
+    for reading, recipe, loaded in zip(
+        compare.extras, _extra_recipes(state), _extra_sources(state), strict=True
     ):
         fields = [_py(reading.ids)]
+        if loaded is not None:
+            fields += [
+                f"words=words_{loaded.tables}",
+                f"fixations=fixations_{loaded.tables}",
+                f"dataset={_py(reading.dataset)}",
+            ]
+            if loaded.raw_gaze is not None:
+                fields.append(f"raw_gaze={loaded.raw_gaze}")
+            if reading.canvas:
+                fields.append(f"setup=setup_{reading.letter.lower()}")
         for name, value in (
             ("screen", reading.screen),
             ("label", reading.label),
@@ -2058,17 +2190,17 @@ class _ExtraRecipe:
 
 
 def _extra_recipes(state: ViewRequest) -> tuple[_ExtraRecipe, ...]:
-    """`_ExtraRecipe` for each of ``compare.recipe_extras``.
+    """`_ExtraRecipe` for each of ``compare.extras``.
 
     A style is measured, as `compare_style_delta` measures A's and B's,
     against what the recipe would draw without it: the reading's palette
-    colours for the letter it takes in the recipe, which is C for a D whose C
-    the recipe leaves out. Filters equal to the figure's are left out, as
-    the reading draws under the figure's without its own. A replay takes
-    only the fixation and saccade looks, and its flags apart."""
+    colours for the letter it takes in the recipe. Filters equal to the
+    figure's are left out, as the reading draws under the figure's without
+    its own. A replay takes only the fixation and saccade looks, and its
+    flags apart."""
     compare = state.compare or Comparison()
     recipes = []
-    for position, reading in enumerate(compare.recipe_extras):
+    for position, reading in enumerate(compare.extras):
         style = _drop_inherited_filters(dict(reading.style or {}), state.settings)
         flags = None
         if state.mode.animates:
@@ -2127,7 +2259,7 @@ def _extra_scanpaths_cli(state: ViewRequest) -> list[str]:
 
     compare = state.compare or Comparison()
     argv: list[str] = []
-    extras = compare.recipe_extras
+    extras = compare.extras
     for reading in extras:
         argv += _id_argument("--compare-extra", compare_value(*reading.ids))
     for flag, values in (
@@ -2141,6 +2273,37 @@ def _extra_scanpaths_cli(state: ViewRequest) -> list[str]:
             argv += _id_argument(flag, value)
     for letter, recipe in zip("cd", _extra_recipes(state), strict=False):
         argv += _extra_recipe_cli(letter, recipe)
+    for reading, loaded in zip(extras, _extra_sources(state), strict=True):
+        if loaded is not None:
+            argv += _extra_dataset_cli(reading, loaded)
+    return argv
+
+
+def _extra_dataset_cli(reading: ComparedReading, loaded: _ExtraSource) -> list[str]:
+    """``--compare-words-c`` and the rest of C's own dataset (``-d`` for D):
+    its tables, their mappings, its samples, its name and its screen."""
+    letter = loaded.flag_letter
+    words, fixations = _dataset_tables(reading, loaded.tables)
+    schemas = reading.files.schemas
+    argv: list[str] = []
+    for flag, paths, option in (
+        ("words", words, "word_schema"),
+        ("fixations", fixations, "fix_schema"),
+        ("raw-gaze", loaded.raw_gaze_paths, "raw_gaze_schema"),
+    ):
+        if not paths:
+            continue
+        argv += [f"--compare-{flag}-{letter}", *paths]
+        if schema := schemas.get(option):
+            argv += [
+                f"--compare-{option.replace('_', '-')}-{letter}",
+                json.dumps(schema, separators=(",", ":")),
+            ]
+    if reading.dataset != f"Dataset {letter.upper()}":
+        argv += [f"--compare-dataset-name-{letter}", str(reading.dataset)]
+    if reading.canvas:
+        width, height = (int(v) for v in reading.canvas)
+        argv += [f"--compare-canvas-{letter}", f"{width}x{height}"]
     return argv
 
 
@@ -2220,7 +2383,7 @@ def cli_snippet(
         argv += _unknown_cli(source)
     else:
         argv += source_cli(source)
-    if other is not None and "--keep-columns" not in argv:
+    if _other_datasets(state) and "--keep-columns" not in argv:
         keep = kept_columns(state.settings)
         if keep:
             argv += ["--keep-columns", *keep]
@@ -2487,8 +2650,7 @@ def state_caveats(source: SnippetSource, state: ViewRequest) -> list[str]:
         )
     if note := _second_dataset_note(state):
         notes.append(note)
-    if note := _omitted_extras_note(state):
-        notes.append(note)
+    notes += _extra_dataset_notes(state)
     return notes
 
 
@@ -2523,17 +2685,49 @@ def _second_dataset_note(state: ViewRequest) -> str:
     return note
 
 
-def _omitted_extras_note(state: ViewRequest) -> str:
-    """Name the scanpaths after B that the snippets leave out: they load only
-    readings of A's dataset after B."""
-    compare = state.compare
-    if not state.mode.compares or compare is None or not compare.omitted_extras:
-        return ""
-    named = " and ".join(
-        f"scanpath {reading.letter} (from `{reading.dataset}`)"
-        for reading in compare.omitted_extras
-    )
-    return f"The code adds scanpaths after B only from this dataset, so it leaves out {named}."
+def _extra_dataset_notes(state: ViewRequest) -> list[str]:
+    """For each of C and D from another dataset: whose participant it is,
+    and what the snippets need from that dataset."""
+    compare = state.compare if state.mode.compares else None
+    if compare is None:
+        return []
+    notes = []
+    for reading, loaded in zip(compare.extras, _extra_sources(state), strict=True):
+        if loaded is None:
+            continue
+        letter = reading.letter
+        note = (
+            f"Scanpath {letter} comes from another dataset (`{reading.dataset}`), "
+            f"so `{reading.participant}` is a participant in that dataset, not "
+            "this one."
+        )
+        files = reading.files
+        loads = loaded.owns(letter)
+        if loads and not (files.samples_only or files.words or files.fixations):
+            note += (
+                f" The snippet loads it from `{letter}_WORDS` / "
+                f"`{letter}_FIXATIONS` (`--compare-words-{loaded.flag_letter}` / "
+                f"`--compare-fixations-{loaded.flag_letter}` on the CLI). Point "
+                "those at its tables."
+            )
+        if loaded.owns_raw_gaze(letter) and loaded.raw_gaze_paths == [
+            f"{letter}_RAW_GAZE"
+        ]:
+            note += (
+                f" Its raw gaze was loaded in the app, so the snippet loads "
+                f"`{letter}_RAW_GAZE` instead. Point it at your own table."
+            )
+        if state.mode.animates and reading.canvas is None and not files.samples_only:
+            note += (
+                " A co-animation needs every scanpath on the same screen, so "
+                f"also give {letter}'s screen, as its `setup=` "
+                f"(`--compare-canvas-{loaded.flag_letter}` on the CLI). Without it, "
+                f"{letter}'s screen is read from its data and may not match."
+            )
+        if loads and files.caveats:
+            note += f" About `{reading.dataset}`: " + " ".join(files.caveats)
+        notes.append(note)
+    return notes
 
 
 def reproduction_code(

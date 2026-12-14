@@ -196,6 +196,7 @@ if TYPE_CHECKING:
         TrialMetadata,
     )
     from .saved_view import SavedView
+    from .view_request import Comparison
 
 
 def build_authored_scanpath(
@@ -2893,6 +2894,14 @@ def figure_from_settings(
     fixations_b: pd.DataFrame | None = None,
     raw_gaze_b: pd.DataFrame | None = None,
     setup_b: SetupSnapshot | None = None,
+    words_c: pd.DataFrame | None = None,
+    fixations_c: pd.DataFrame | None = None,
+    raw_gaze_c: pd.DataFrame | None = None,
+    setup_c: SetupSnapshot | None = None,
+    words_d: pd.DataFrame | None = None,
+    fixations_d: pd.DataFrame | None = None,
+    raw_gaze_d: pd.DataFrame | None = None,
+    setup_d: SetupSnapshot | None = None,
     **overrides: Any,
 ) -> go.Figure:
     """Draw the reading saved by Share → Settings file or an export bundle.
@@ -2902,9 +2911,11 @@ def figure_from_settings(
     and figure options. Keyword overrides take precedence over saved values.
     For a comparison with another dataset, pass its tables as `words_b` and
     `fixations_b`. A saved comparison's scanpaths C and D are drawn with their
-    own windows, styles and legend names when they come from A's dataset; one
-    from another dataset is left out with a warning, and `extra_scanpaths`
-    replaces them. Pass the raw gaze tables to replay samples from either reading.
+    own windows, styles and legend names; one from another dataset takes that
+    dataset's tables as `words_c` / `fixations_c` (`_d` for D), and is left
+    out with a warning without them. `extra_scanpaths` replaces C and D. Pass
+    the raw gaze tables to replay samples from any reading, and `setup_b` /
+    `setup_c` / `setup_d` to state another dataset's screen.
 
     Examples:
         ```python
@@ -2945,6 +2956,20 @@ def figure_from_settings(
         fixations_b=fixations_b,
         raw_gaze_b=raw_gaze_b,
         setup_b=setup_b,
+        extra_tables={
+            letter: tables
+            for letter, tables in (
+                (
+                    "C",
+                    _given(words_c, fixations_c, raw_gaze_c, setup_c),
+                ),
+                (
+                    "D",
+                    _given(words_d, fixations_d, raw_gaze_d, setup_d),
+                ),
+            )
+            if tables
+        },
         overrides=overrides,
     )
     if not report.empty:
@@ -2961,6 +2986,62 @@ def figure_from_settings(
     return fig
 
 
+def _given(
+    words: pd.DataFrame | None,
+    fixations: pd.DataFrame | None,
+    raw_gaze: pd.DataFrame | None,
+    setup: SetupSnapshot | None,
+) -> dict[str, Any]:
+    """The `CompareScanpath` fields a caller gave a saved C or D, by name."""
+    fields = {
+        "words": words,
+        "fixations": fixations,
+        "raw_gaze": raw_gaze,
+        "setup": setup,
+    }
+    return {name: value for name, value in fields.items() if value is not None}
+
+
+def _check_extra_tables(
+    compare: Comparison, extra_tables: Mapping[str, Mapping[str, Any]]
+) -> None:
+    """Refuse a C's or D's tables (``words_c``, …) the file has no reading
+    for, and a screen (``setup_c``) given without the tables it describes."""
+    saved = {reading.letter for reading in compare.extras}
+    for letter, tables in extra_tables.items():
+        suffix = letter.lower()
+        if letter not in saved:
+            raise ValueError(
+                f"The settings file draws no scanpath {letter}, so it has no use "
+                f"for words_{suffix} / fixations_{suffix} / raw_gaze_{suffix} / "
+                f"setup_{suffix}."
+            )
+        if not {"words", "fixations", "raw_gaze"} & set(tables):
+            raise ValueError(
+                f"setup_{suffix} states the screen of scanpath {letter}'s own "
+                f"dataset, so pass its tables as words_{suffix} / "
+                f"fixations_{suffix} too."
+            )
+
+
+def _with_saved_tables(
+    reading: ComparedReading,
+    scanpath: CompareScanpath,
+    tables: Mapping[str, Any] | None,
+) -> CompareScanpath:
+    """A saved C or D as the tables its dataset was given for it, if any,
+    named by its saved dataset and on its saved screen unless they state one."""
+    if not tables:
+        return scanpath
+    from dataclasses import replace
+
+    return replace(
+        scanpath,
+        **{"setup": SetupSnapshot.from_canvas(reading.canvas), **tables},
+        dataset=reading.dataset,
+    )
+
+
 def _draw_saved_view(
     view: SavedView,
     words: pd.DataFrame,
@@ -2971,6 +3052,7 @@ def _draw_saved_view(
     fixations_b: pd.DataFrame | None,
     raw_gaze_b: pd.DataFrame | None,
     setup_b: SetupSnapshot | None,
+    extra_tables: Mapping[str, Mapping[str, Any]],
     overrides: dict[str, Any],
 ) -> go.Figure:
     options: dict[str, Any] = dict(view.call_arguments(explicit=False))
@@ -3019,10 +3101,21 @@ def _draw_saved_view(
         target = (other.b.participant, other.b.trial)
         from .saved_view import drawable_extras, extra_scanpaths
 
-        if "extra_scanpaths" not in options and (extras := drawable_extras(other)):
-            options["extra_scanpaths"] = extra_scanpaths(
-                extras, animates=view.mode.animates
-            )
+        _check_extra_tables(other, extra_tables)
+        extras = (
+            ()
+            if "extra_scanpaths" in options
+            else drawable_extras(other, with_tables=frozenset(extra_tables))
+        )
+        if extras:
+            options["extra_scanpaths"] = [
+                _with_saved_tables(reading, scanpath, extra_tables.get(reading.letter))
+                for reading, scanpath in zip(
+                    extras,
+                    extra_scanpaths(extras, animates=view.mode.animates),
+                    strict=True,
+                )
+            ]
         if view.mode is Mode.COMPARISON:
             options.setdefault("layout", other.layout)
             options.setdefault("labels", other.labels)

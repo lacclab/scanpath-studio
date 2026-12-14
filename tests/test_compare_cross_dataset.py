@@ -830,3 +830,50 @@ def test_b_qualified_for_compare_is_named_by_its_source_and_dataset():
     assert isinstance(first, Assigned)
     assert frame_fingerprint(qualify_for_compare(reading, "Corpus B")) == first
     assert frame_fingerprint(qualify_for_compare(reading, "Corpus C")) != first
+
+
+def test_share_code_loads_a_c_of_another_dataset_as_it_loads_b():
+    """Share → Code's C of another dataset carries what a recipe loads it
+    with, as B's does: its dataset's name, its stated screen and its tables'
+    mapping, so both snippets look C up in that dataset's tables."""
+    from scanpath_studio import code_snippet as cs
+    from scanpath_studio.figure_mode import Mode
+    from scanpath_studio.view_request import ViewRequest
+
+    words, fixations = _words("p1", "t1"), _fixations("p1", "t1")
+    compare_meta = tabs._build_compare_meta(
+        words, fixations, "p1", "t1", "p2", "t1", None
+    )
+    extra = tabs._build_compare_meta(
+        words, fixations, "p1", "t1", "r1", "b0", None, source=_secondary()
+    )
+    extra.update(letter="C", screen_id=None, samples_only=False)
+    view = tabs._SnippetCompareView(
+        screen_b=None,
+        layout="side_by_side",
+        stimulus="both",
+        chart_comparison=False,
+        raw_gaze_b=pd.DataFrame(),
+        primary_raw_gaze=True,
+        data_source=None,
+    )
+    compare = tabs._snippet_compare_target(compare_meta, [extra], {}, view)
+    (c,) = compare.extras
+    assert (c.ids, c.dataset, c.canvas) == (("r1", "b0"), "PoTeC", (1680, 1050))
+    state = ViewRequest(
+        mode=Mode.COMPARISON,
+        settings={},
+        participant="p1",
+        trial="t1",
+        compare=compare,
+    )
+    source = cs.SnippetSource(kind=cs.SOURCE_DEMO, label="Bundled demo")
+    code = cs.reproduction_code(source, state)
+    assert "setup=setup_c" in code.python
+    assert "dataset='PoTeC'" in code.python
+    assert "--compare-canvas-c 1680x1050" in code.cli
+    # The settings file states C's screen, as B's.
+    selection: dict = {}
+    tabs._publish_share_compared(selection, compare_meta, [extra], None)
+    (entry,) = selection["compare_extras"]
+    assert entry.entry()["canvas_px"] == {"width": 1680, "height": 1050}

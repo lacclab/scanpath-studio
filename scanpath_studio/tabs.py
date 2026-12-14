@@ -3511,6 +3511,10 @@ def _render_compare_extra(
     if meta is not None:
         meta["letter"] = letter
         meta["screen_id"] = screen
+        # A dataset of samples alone, which a recipe loads without tables.
+        meta["samples_only"] = bool(
+            source is not None and pool.words.empty and pool.fixations.empty
+        )
     return meta
 
 
@@ -9100,6 +9104,10 @@ def _publish_share_compared(
                 trial=str(meta["trial"]),
                 screen=meta.get("screen_id") or None,
                 dataset=meta.get("dataset") or None,
+                # Another dataset's screen, which the file states as B's.
+                canvas=(int(canvas[0]), int(canvas[1]))
+                if meta.get("dataset") and (canvas := meta.get("canvas")) is not None
+                else None,
                 # Its window's bounds, which the link and the file test a
                 # chosen window against, as `compare_full_fix_range` is B's.
                 full_window=(
@@ -9166,9 +9174,8 @@ def _snippet_compare_target(
                 and not compare_meta["raw_gaze"].empty
             ),
         ),
-        # C and D with their own screens, styles and windows. The
-        # snippet loads those of A's own dataset and names the rest
-        # as left out.
+        # C and D with their own screens, styles and windows, and, from
+        # another dataset, its screen and how a recipe loads it, as B's.
         extras=tuple(
             ComparedReading(
                 participant=str(meta["raw_participant"]),
@@ -9177,9 +9184,15 @@ def _snippet_compare_target(
                 dataset=_dataset_label(meta["dataset"])
                 if meta.get("dataset")
                 else None,
+                canvas=tuple(meta["setup"].canvas)
+                if meta.get("dataset") and meta.get("setup") is not None
+                else None,
                 window=meta.get("fix_window"),
                 slot=_extra_index(meta),
                 style=_extra_style(viz_settings.get("compare_styles_extra"), meta),
+                files=_extra_dataset_files(meta)
+                if meta.get("dataset")
+                else ReadingFiles(),
             )
             for meta in extra_metas
         ),
@@ -9214,6 +9227,21 @@ def _second_dataset_files(
             and view.data_source.fixations.empty
             and view.data_source.words.empty
         ),
+    )
+
+
+def _extra_dataset_files(meta: dict[str, Any]) -> ReadingFiles:
+    """How the snippet loads a C or D of another dataset, as
+    `_second_dataset_files` loads B: placeholders read with its mapping."""
+    from scanpath_studio.url_state import second_dataset_load
+
+    schemas, caveats = second_dataset_load(meta["dataset"], letter=meta["letter"])
+    raw_gaze = meta.get("raw_gaze")
+    return ReadingFiles(
+        raw_gaze=() if raw_gaze is not None and not raw_gaze.empty else None,
+        schemas=schemas,
+        caveats=tuple(caveats),
+        samples_only=bool(meta.get("samples_only")),
     )
 
 

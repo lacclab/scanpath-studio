@@ -5,7 +5,7 @@ from __future__ import annotations
 import contextlib
 import json
 import warnings
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from functools import cached_property
 from pathlib import Path
@@ -460,26 +460,35 @@ def _saved_extras(
     return tuple(extras)
 
 
-def drawable_extras(target: Comparison) -> tuple[ComparedReading, ...]:
-    """The saved C and D a script draws from the tables it was given: those
-    of A's own dataset. One from another dataset is left out, with a warning."""
-    for reading in target.omitted_extras:
+def drawable_extras(
+    target: Comparison, *, with_tables: Collection[str] = ()
+) -> tuple[ComparedReading, ...]:
+    """The saved C and D a script draws: those of A's own dataset, and those
+    of another whose letter is in ``with_tables`` (its tables were given). Any
+    other is left out, with a warning."""
+    drawn = []
+    for reading in target.extras:
+        if not reading.dataset or reading.letter in with_tables:
+            drawn.append(reading)
+            continue
+        suffix = reading.letter.lower()
         warnings.warn(
             f"Scanpath {reading.letter} comes from another dataset "
-            f"({reading.dataset}), which a script can't load from a settings "
-            "file, so it is left out.",
+            f"({reading.dataset}), so it is left out; pass its tables as "
+            f"words_{suffix} / fixations_{suffix} to draw it.",
             UserWarning,
             stacklevel=3,
         )
-    return target.recipe_extras
+    return tuple(drawn)
 
 
 def extra_scanpaths(
     readings: Sequence[ComparedReading], *, animates: bool
 ) -> list[CompareScanpath]:
     """``extra_scanpaths`` for `api.compare_scanpaths` /
-    `api.animate_scanpath`: scanpaths C and D of A's own dataset. A
-    co-animation takes each reading's fixation flags apart from its look."""
+    `api.animate_scanpath`: scanpaths C and D, looked up in A's dataset until
+    a caller gives one its own dataset's tables. A co-animation takes each
+    reading's fixation flags apart from its look."""
     from .api import CompareScanpath
 
     scanpaths = []

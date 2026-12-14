@@ -1093,6 +1093,98 @@ def test_render_compare_across_two_datasets(tmp_path):
     assert out.exists() and out.stat().st_size > 0
 
 
+def _second_corpus(tmp_path) -> tuple[str, str]:
+    """The sample tables written as another dataset's files."""
+    from scanpath_studio import api
+
+    words, fixations = api.load_sample_data(names="canonical")
+    words_path, fix_path = tmp_path / "words_c.csv", tmp_path / "fix_c.csv"
+    words.to_csv(words_path, index=False)
+    fixations.to_csv(fix_path, index=False)
+    return str(words_path), str(fix_path)
+
+
+def _compare_with_c(*flags: str) -> list[str]:
+    return [
+        "render",
+        "--sample",
+        "-p",
+        _SAMPLE_PARTICIPANT,
+        "-t",
+        _SAMPLE_TRIAL_A,
+        "--compare-participant",
+        _SAMPLE_PARTICIPANT,
+        "--compare-trial",
+        _SAMPLE_TRIAL_B,
+        "--compare-extra",
+        f"{_SAMPLE_PARTICIPANT}:{_SAMPLE_TRIAL_A}",
+        *flags,
+    ]
+
+
+def test_render_draws_c_from_its_own_dataset(tmp_path, monkeypatch, capsys):
+    """``--compare-words-c`` makes C a reading of that dataset: looked up in
+    its tables and named by its dataset, like a second dataset's B, and the
+    printed recipe loads it the same way."""
+    from scanpath_studio import api
+
+    words_c, fix_c = _second_corpus(tmp_path)
+    drawn = []
+    monkeypatch.setattr(api, "save_figure", lambda fig, *_a, **_k: drawn.append(fig))
+    cli.main(
+        _compare_with_c(
+            "--compare-words-c",
+            words_c,
+            "--compare-fixations-c",
+            fix_c,
+            "--compare-dataset-name-c",
+            "Pilot",
+            "--compare-canvas-c",
+            "2560x1440",
+            "--print-code",
+            "both",
+            "-o",
+            str(tmp_path / "c.html"),
+        )
+    )
+    names = {trace.name for trace in drawn[0].data if trace.name}
+    assert any(f"Pilot · {_SAMPLE_PARTICIPANT}" in name for name in names)
+    printed = capsys.readouterr().out
+    assert "words_c, fixations_c = sps.load_scanpath_data(" in printed
+    assert "words=words_c, fixations=fixations_c, dataset='Pilot'" in printed
+    assert "setup=setup_c" in printed
+    assert f"--compare-words-c {words_c}" in printed.replace("\\\n  ", "")
+
+
+def test_render_refuses_c_s_dataset_flags_it_cannot_use(tmp_path):
+    words_c, _ = _second_corpus(tmp_path)
+    with pytest.raises(SystemExit, match="need its tables"):
+        cli.main(_compare_with_c("--compare-dataset-name-c", "Pilot"))
+    with pytest.raises(SystemExit, match="--compare-words-d sets scanpath D"):
+        cli.main(_compare_with_c("--compare-words-d", words_c))
+    with pytest.raises(SystemExit, match="maps a table"):
+        cli.main(
+            _compare_with_c(
+                "--compare-words-c", words_c, "--compare-fix-schema-c", "{}"
+            )
+        )
+
+
+def test_render_names_c_s_screen_flag_when_its_screen_differs(tmp_path):
+    words_c, fix_c = _second_corpus(tmp_path)
+    with pytest.raises(SystemExit, match="state it with --compare-canvas-c"):
+        cli.main(
+            _compare_with_c(
+                "--compare-words-c",
+                words_c,
+                "--compare-fixations-c",
+                fix_c,
+                "-o",
+                str(tmp_path / "c.html"),
+            )
+        )
+
+
 def test_render_compare_overlay_refuses_two_different_screens(tmp_path):
     """Headless refuses rather than silently handing back a split layout."""
     from scanpath_studio import api

@@ -44,8 +44,8 @@ class Comparison:
 
     #: Scanpath B.
     b: ComparedReading = field(default_factory=lambda: ComparedReading("", ""))
-    #: Scanpaths C and D. A reading with a ``dataset`` of its own is not loaded
-    #: by a recipe, whose notes name it as left out.
+    #: Scanpaths C and D. A reading with a ``dataset`` of its own is loaded by
+    #: a recipe from its ``files``, as B is.
     extras: tuple[ComparedReading, ...] = ()
     layout: str = "overlay"
     compare_stimulus: str = "both"
@@ -65,16 +65,6 @@ class Comparison:
     #: a recipe names it, and spells out only what each of ``extras``' styles
     #: changes from it.
     palette: str | None = None
-
-    @property
-    def recipe_extras(self) -> tuple[ComparedReading, ...]:
-        """C and D as a recipe draws them: the readings of A's own dataset."""
-        return tuple(reading for reading in self.extras if not reading.dataset)
-
-    @property
-    def omitted_extras(self) -> tuple[ComparedReading, ...]:
-        """C and D from another dataset, which a recipe leaves out."""
-        return tuple(reading for reading in self.extras if reading.dataset)
 
 
 @dataclass(frozen=True)

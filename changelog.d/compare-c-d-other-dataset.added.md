@@ -1,0 +1,1 @@
+Scanpaths C and D from another dataset than A's: Share → Code now loads them from their own tables, as it loads B's, instead of leaving them out; `render` takes their tables with `--compare-words-c` / `--compare-fixations-c` (and `-d`) and `figure_from_settings` with `words_c` / `fixations_c`, also for a settings file that holds one, which now records their screen size.

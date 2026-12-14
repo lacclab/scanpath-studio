@@ -2238,6 +2238,8 @@ def _linkable_values() -> dict[str, list]:
 
 
 _LINK_TEXT = st.text(min_size=1, max_size=20).filter(lambda s: s == s.strip())
+#: The local keys of the recipient's two datasets in the link round trip.
+_RECIPIENT_KEYS = ("their key", "another")
 
 
 @settings(max_examples=60, suppress_health_check=[HealthCheck.too_slow])
@@ -2263,6 +2265,9 @@ def test_a_script_link_opens_its_dataset_reading_and_settings(
     # A name the app ships or downloads itself (the bundled demo, a public
     # corpus) links to that source instead, as Share writes it.
     assume(view_links.builtin_source_params(name) is None)
+    # The recipient below keeps a dataset under each of these local keys, and
+    # a link's name is matched against local keys before shown names.
+    assume(name not in _RECIPIENT_KEYS)
     values = _linkable_values()
     chosen = data.draw(st.sets(st.sampled_from(sorted(values)), max_size=12))
     options = {key: data.draw(st.sampled_from(values[key])) for key in chosen}
@@ -2280,7 +2285,7 @@ def test_a_script_link_opens_its_dataset_reading_and_settings(
     query = dict(parse_qsl(parts.query, keep_blank_values=True))
 
     recipient = {
-        "_datasets": {"their key": {}, "another": {}},
+        "_datasets": {key: {} for key in _RECIPIENT_KEYS},
         DATASET_ALIASES_KEY: {"their key": name, "another": name + " (2)"},
     }
     with pytest.MonkeyPatch.context() as patch:

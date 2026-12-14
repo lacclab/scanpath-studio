@@ -40,7 +40,7 @@ import logging
 import re
 import sys
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping, MutableMapping, Sequence
 from dataclasses import dataclass, replace
 from functools import partial
 from pathlib import Path
@@ -446,8 +446,12 @@ except ModuleNotFoundError as exc:
     desktop_update = None
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
+    from types import ModuleType
+
     from desktop_update import Install, UpdateResult
     from streamlit.delta_generator import DeltaGenerator
+
+    from scanpath_studio.data import FrameKey
 
 
 def _cookies() -> dict[str, Any]:
@@ -677,7 +681,14 @@ def _annotation_step(f: tf.Annotation) -> _FilterApply:
 
 
 @st.cache_data(show_spinner=False, max_entries=4)
-def _c_inclusion_report(_words, _fixes, _samples, _kept, _steps, cache_key):
+def _c_inclusion_report(
+    _words: pd.DataFrame,
+    _fixes: pd.DataFrame,
+    _samples: pd.DataFrame | None,
+    _kept: set[tf.Reading],
+    _steps: list[_FilterStep],
+    cache_key: tuple[Any, ...],
+) -> tuple[pd.DataFrame, pd.DataFrame]:
     """`study_checks.inclusion_report` once per pool, filter set and kept readings.
 
     ``cache_key`` (:func:`_inclusion_cache_key`) names everything the report
@@ -736,7 +747,11 @@ def _inclusion_cache_key(
 
 
 def _render_inclusion_report(
-    words, fixes, samples, selected_readings, filters: tf.TrialFilters
+    words: pd.DataFrame,
+    fixes: pd.DataFrame,
+    samples: pd.DataFrame | None,
+    selected_readings: pd.DataFrame | None,
+    filters: tf.TrialFilters,
 ) -> None:
     panel = st.expander(
         "Study inclusion and exclusions", key="study_inclusion", on_change="rerun"
@@ -856,7 +871,7 @@ _RESTORED_KIND_NOUNS = (
 )
 
 
-def _restored_recap(session=None) -> str:
+def _restored_recap(session: MutableMapping[Any, Any] | None = None) -> str:
     """What came back from the recovery cache, as a phrase for the toast.
 
     "2 datasets and 3 annotations" — only the kinds that actually restored, so
@@ -886,7 +901,7 @@ def _pick_download_folder() -> None:
         st.session_state[f"{DOWNLOAD_DIR_KEY}_no_picker"] = True
 
 
-def _render_download_folder_section(host) -> None:
+def _render_download_folder_section(host: DeltaGenerator) -> None:
     """🗂️ Data Management → Saved work → **Download folder**.
 
     One folder for every ⬇ Download, so a user chooses where the corpora go once
@@ -955,7 +970,9 @@ def _clear_unreadable_cache() -> None:
     clear_local_state(st.session_state)
 
 
-def render_cache_recovery_notice(host, app_url: str, *, key: str) -> bool:
+def render_cache_recovery_notice(
+    host: DeltaGenerator | ModuleType, app_url: str, *, key: str
+) -> bool:
     """What of the recovery cache this session could not restore, with actions.
 
     Drawn where the recovery notices go (the page's notices) and again in
@@ -1071,7 +1088,7 @@ class DownloadedDataset:
     shared: tuple[Path, ...]
 
 
-def _files_bytes(paths) -> int:
+def _files_bytes(paths: Iterable[Path]) -> int:
     total = 0
     for path in paths:
         with contextlib.suppress(OSError):
@@ -1247,7 +1264,7 @@ def _public_dataset_button(key: str) -> None:
     st.caption(f":gray-badge[Beta] {count} so far. More are being added.")
 
 
-def _render_downloads(host) -> None:
+def _render_downloads(host: DeltaGenerator) -> None:
     """The files installed for public datasets have their own location and lifetime."""
     downloads = downloaded_public_datasets()
     host.subheader("Dataset downloads", anchor=False)
@@ -1278,7 +1295,7 @@ def _render_downloads(host) -> None:
     _render_download_folder_section(host)
 
 
-def _render_saved_here_section(app_url: str, host) -> None:
+def _render_saved_here_section(app_url: str, host: DeltaGenerator) -> None:
     """Show what will reopen next time, separately from the public datasets on disk."""
     from . import publication_ui
 
@@ -2035,7 +2052,9 @@ def _library_corpus(token: str) -> CatalogueEntry | None:
 
 
 def _load_public_dataset(
-    chosen: str, description_host=None, location_host=None
+    chosen: str,
+    description_host: DeltaGenerator | None = None,
+    location_host: DeltaGenerator | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Dispatch for a "Public datasets" source.
 
@@ -2134,7 +2153,7 @@ _EMPTY_WORDS = empty_words_frame()
 
 
 def seed_raw_gaze_default(
-    session,
+    session: MutableMapping[Any, Any],
     source_key: tuple[Any, ...],
     *,
     samples_only: bool,
@@ -2283,7 +2302,7 @@ _UNLINKED_FONTS = frozenset(
 
 @st.cache_data(show_spinner=False)
 def _cached_words_join_nothing(
-    _words: pd.DataFrame, _fixations: pd.DataFrame, cache_key
+    _words: pd.DataFrame, _fixations: pd.DataFrame, cache_key: tuple[FrameKey, FrameKey]
 ) -> bool:
     """Whether a loaded words table shares no (participant, trial) with the
     fixations — memoized, since it dedups both whole frames."""
@@ -2306,7 +2325,10 @@ WORDS_JOIN_NOTHING_WARNING = (
 
 @st.cache_data(show_spinner=False)
 def _cached_trial_identity_report(
-    _words: pd.DataFrame, _fixations: pd.DataFrame, cache_key, sample_trials=None
+    _words: pd.DataFrame,
+    _fixations: pd.DataFrame,
+    cache_key: tuple[FrameKey, FrameKey],
+    sample_trials: int | None = None,
 ) -> dict[str, Any]:
     """The trial-identity diagnosis, memoized on the two frames' fingerprints.
 
@@ -2331,8 +2353,8 @@ def load_words_and_fixations(
     | data_source.ServerBundle,
     participant: str | None = None,
     *,
-    description_host=None,
-    location_host=None,
+    description_host: DeltaGenerator | None = None,
+    location_host: DeltaGenerator | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Load a built-in source, drawing the main view's location controls and notices."""
     if isinstance(source, data_source.Public):
@@ -2516,7 +2538,7 @@ BUILTIN_MAPPING_RESTORE_KEY = "_builtin_mapping_restore"
 _BUILTIN_PANEL_PREFIXES = ("col_map_words_", "col_map_fix_")
 
 
-def _is_builtin_panel_key(key) -> bool:
+def _is_builtin_panel_key(key: object) -> bool:
     return (
         isinstance(key, str)
         and key.startswith(_BUILTIN_PANEL_PREFIXES)
@@ -2530,7 +2552,7 @@ def _mapping_signature(schemas: dict[str, Any] | None) -> str:
     return json.dumps(schemas or {}, sort_keys=True, default=str)
 
 
-def held_builtin_mapping(source_key) -> dict[str, Any] | None:
+def held_builtin_mapping(source_key: tuple[object, ...]) -> dict[str, Any] | None:
     """The mapping a built-in source keeps while its editor is open, or None."""
     held = st.session_state.get(BUILTIN_MAPPING_HELD_KEY)
     if not held or held.get("source") != source_key:
@@ -2538,7 +2560,7 @@ def held_builtin_mapping(source_key) -> dict[str, Any] | None:
     return held.get("schemas")
 
 
-def hold_builtin_mapping(source_key) -> None:
+def hold_builtin_mapping(source_key: tuple[object, ...]) -> None:
     """Record the mapping this run applied, and the keys behind it, as what an
     editor opened on the next run starts from and what its ✕ Cancel restores."""
     st.session_state[BUILTIN_MAPPING_HELD_KEY] = {
@@ -2552,7 +2574,7 @@ def hold_builtin_mapping(source_key) -> None:
     }
 
 
-def builtin_mapping_is_dirty(source_key) -> bool:
+def builtin_mapping_is_dirty(source_key: tuple[object, ...]) -> bool:
     """Whether the open editor's mapping panels differ from the held mapping."""
     held = held_builtin_mapping(source_key)
     if held is None:
@@ -2570,7 +2592,7 @@ def _discard_builtin_mapping_edit() -> None:
         st.session_state[BUILTIN_MAPPING_RESTORE_KEY] = held
 
 
-def restore_builtin_mapping(source_key) -> None:
+def restore_builtin_mapping(source_key: tuple[object, ...]) -> None:
     """Apply a parked ✕ Cancel to ``source_key``'s panels, before they draw.
 
     A restore parked for another source is dropped: its keys describe columns
@@ -2617,7 +2639,9 @@ def _save_builtin_mapping(mapping: bool = True) -> None:
     st.session_state[BUILTIN_MAPPING_SAVED_KEY] = saved
 
 
-def _render_builtin_editor_footer(host, *, mapping: bool = True) -> None:
+def _render_builtin_editor_footer(
+    host: DeltaGenerator, *, mapping: bool = True
+) -> None:
     """✅ Save changes at the foot of a built-in source's ✏️ Edit dataset screen,
     and the save itself once the button has asked for it (`request_remap_save`),
     after every field above has been read in this run.
@@ -2778,7 +2802,7 @@ def prepare_data(
     words_df: pd.DataFrame,
     fixations_df: pd.DataFrame,
     allow_override: bool,
-    mapping_host=None,
+    mapping_host: DeltaGenerator | None = None,
     declared_word_schema: dict[str, Any] | None = None,
     declared_fix_schema: dict[str, Any] | None = None,
     mapping_dataset: object = None,
@@ -3044,7 +3068,7 @@ def _render_dataset_load_failure(name: str, problems: list[Any]) -> None:
         )
 
 
-def _refresh_participant_metadata(participants) -> None:
+def _refresh_participant_metadata(participants: Iterable[str]) -> None:
     """Re-report an attached participant table against the loaded readers.
 
     The table outlives a data-source switch (it is session state, like the
@@ -3107,7 +3131,12 @@ def _render_offpage_setup_notice(data_view: bool) -> None:
 _BUNDLED_RAW_GAZE = {DEMO_CHOICE: "sample data", EXAMPLE_CHOICE: "example study"}
 
 
-def load_raw_gaze_data(data_choice: str, *, host=None, notices=None) -> pd.DataFrame:
+def load_raw_gaze_data(
+    data_choice: str,
+    *,
+    host: DeltaGenerator | None = None,
+    notices: DeltaGenerator | None = None,
+) -> pd.DataFrame:
     """Load and normalize optional raw gaze data (millisecond-level eye positions).
 
     Raw gaze data provides finer temporal resolution than fixation-level data
@@ -3820,7 +3849,7 @@ def discard_and_leave_wizard(destination: str) -> None:
     st.session_state["main_nav"] = destination
 
 
-def render_data_source_picker(host=None) -> None:
+def render_data_source_picker(host: DeltaGenerator | None = None) -> None:
     """Render the dataset picker, its + creation menu and the Tables button.
 
     The menu sits between the dataset and trial selectors; the button opens
@@ -4093,7 +4122,7 @@ def _dataset_counts(
     _words: pd.DataFrame,
     _fixations: pd.DataFrame,
     _raw_gaze: pd.DataFrame,
-    key,
+    key: str,
 ) -> dict[str, Any]:
     """Cheap headline counts for every field in the dataset summary row.
 
@@ -4115,7 +4144,9 @@ def _dataset_counts(
     raw_gaze = _raw_gaze if _raw_gaze is not None else pd.DataFrame()
     frames = (fixations, words, raw_gaze)
 
-    def _union_unique(column: str, placeholders: frozenset[Any] = frozenset()):
+    def _union_unique(
+        column: str, placeholders: frozenset[Any] = frozenset()
+    ) -> int | None:
         values = set()
         found = False
         for frame in frames:
@@ -4344,7 +4375,7 @@ def _credit_draft(token: str) -> dict[str, Any] | None:
     return values if values != saved else None
 
 
-def render_description_field(host, token: str) -> None:
+def render_description_field(host: DeltaGenerator, token: str) -> None:
     """✏️ Edit dataset's **Description** — the sentence under its name.
 
     Held, like everything else on the screen, until ✅ Save changes
@@ -4423,7 +4454,11 @@ def _stimulus_images_draft(token: str) -> dict[str, str] | None:
 
 
 def render_stimulus_images_fields(
-    host, folder_key: str, pattern_key: str, *, saved: dict[str, Any] | None = None
+    host: DeltaGenerator,
+    folder_key: str,
+    pattern_key: str,
+    *,
+    saved: dict[str, Any] | None = None,
 ) -> tuple[str, str]:
     """*Stimulus images*' two fields — the folder and the filename pattern —
     seeded from ``saved`` (a dataset's stored source) the first time they draw.
@@ -4585,7 +4620,7 @@ def with_dataset_stimulus_images(
 
 
 def render_stimulus_images_preview(
-    host,
+    host: DeltaGenerator | ModuleType,
     folder: str,
     pattern: str,
     frames: tuple[pd.DataFrame | None, pd.DataFrame | None],
@@ -4653,7 +4688,9 @@ def _render_dataset_overview(token: str, *, registry: dict[str, Any]) -> None:
 
 
 @st.cache_data(show_spinner=False)
-def _c_annotation_trials(_combos: pd.DataFrame, key) -> frozenset[tuple[str, str]]:
+def _c_annotation_trials(
+    _combos: pd.DataFrame, key: FrameKey
+) -> frozenset[tuple[str, str]]:
     """The ``(participant, trial)`` pairs of ``_combos``, as strings.
 
     Cached on the frame's fingerprint (``key``): the Data page asks on every
@@ -4677,7 +4714,7 @@ def _annotation_trials(combos: pd.DataFrame | None) -> frozenset[tuple[str, str]
 
 @st.cache_data(show_spinner=False)
 def _c_annotation_trial_labels(
-    _combos: pd.DataFrame, key, composite_cols: tuple[str, ...]
+    _combos: pd.DataFrame, key: FrameKey, composite_cols: tuple[str, ...]
 ) -> dict[str, str]:
     """Each trial as the trial picker writes it, cached on the frame's
     fingerprint (``key``): a Python loop over every trial, asked on every rerun
@@ -4844,7 +4881,7 @@ def _editor_owner() -> tuple[Any, ...]:
     )
 
 
-def render_name_field(host, token: str) -> None:
+def render_name_field(host: DeltaGenerator, token: str) -> None:
     """✏️ Edit dataset's **Name**.
 
     Applied by ✅ Save changes with the rest of the edit, and an unsaved change
@@ -5339,7 +5376,7 @@ def _leave_dataset_editor_dialog(leave: dialogs.LeaveEditor) -> None:
         st.rerun(scope="app")
 
 
-def _render_dataset_editor_bar(host, data_choice: str) -> None:
+def _render_dataset_editor_bar(host: DeltaGenerator, data_choice: str) -> None:
     """The ✏️ Edit dataset screen's sticky header.
 
     Deliberately the add-dataset screen's bar, down to the CSS class: the two
@@ -5803,7 +5840,9 @@ def _cycle_dataset_sort(column: str) -> None:
     st.session_state[_DATASET_TABLE_SORT_KEY] = dataset_table.next_sort(current, column)
 
 
-def _render_dataset_table_tools(box, rows: list[DatasetRow]) -> list[DatasetRow]:
+def _render_dataset_table_tools(
+    box: DeltaGenerator, rows: list[DatasetRow]
+) -> list[DatasetRow]:
     """Search the library by name and narrow it to one or more dataset kinds."""
     tools = box.container(
         key="dataset_table_tools",
@@ -5846,7 +5885,9 @@ def _render_dataset_table_tools(box, rows: list[DatasetRow]) -> list[DatasetRow]
     return shown
 
 
-def _render_dataset_table_head(grid, sort) -> None:
+def _render_dataset_table_head(
+    grid: DeltaGenerator, sort: Sequence[Any] | None
+) -> None:
     """The header line — each sortable column's name is its sort button."""
     head = grid.container(
         key="dsrow_head",
@@ -5856,7 +5897,7 @@ def _render_dataset_table_head(grid, sort) -> None:
         wrap=False,
     )
 
-    def _sort_button(cell, column: str, help_text: str) -> None:
+    def _sort_button(cell: DeltaGenerator, column: str, help_text: str) -> None:
         icon = None
         if sort and sort[0] == column:
             icon = ICONS["sort_desc"] if sort[1] else ICONS["sort_asc"]
@@ -5937,7 +5978,7 @@ def _dataset_count_cell_html(row: DatasetRow, count_field: str) -> str:
     )
 
 
-def _render_dataset_table_row(grid, row: DatasetRow) -> None:
+def _render_dataset_table_row(grid: DeltaGenerator, row: DatasetRow) -> None:
     """One dataset's line of the table.
 
     The whole line opens the dataset: its first child is a button stretched
@@ -6121,7 +6162,7 @@ def dataset_table_scope_note(*, filtered: bool, stand_in_for: str | None) -> str
 @st.fragment
 @guarded()
 def render_dataset_table(
-    host=None,
+    host: DeltaGenerator | None = None,
     *,
     active: str | None = None,
     words: pd.DataFrame | None = None,
@@ -6429,8 +6470,8 @@ def seed_canvas_state(
         **_FIGURE_TEXT_DEFAULTS,
     }
 
-    def _resolved(key):
-        return ss.get(key, defaults[key])
+    def _resolved(key: str) -> float | str | bool:
+        return cast("float | str | bool", ss.get(key, defaults[key]))
 
     for key, default in defaults.items():
         seed_default(key, default)
@@ -6510,7 +6551,13 @@ def _apply_font_other(widget_key: str) -> None:
     )
 
 
-def _font_rows(choice_host, other_host, *, disabled: bool, **kwargs) -> str:
+def _font_rows(
+    choice_host: DeltaGenerator,
+    other_host: DeltaGenerator,
+    *,
+    disabled: bool,
+    **kwargs: Any,  # noqa: ANN401 — forwarded to both Streamlit widgets
+) -> str:
     """The font list and the box for *Other font…*, over `global_font_family`.
 
     The list is the Recording setup's (`experimental_setup.FONT_CHOICES`), so
@@ -6559,12 +6606,12 @@ _LINE_SPACING_HELP = (
 
 
 def _rail_text_rows(
-    host,
+    host: DeltaGenerator,
     *,
     seeded: tuple[Any, ...],
     font_dpi: float | None,
     words_filtered: pd.DataFrame,
-    font_css,
+    font_css: str | None,
     disabled: bool,
     section: str | None,
 ) -> tuple[int, str, float, bool]:
@@ -6729,8 +6776,8 @@ def render_canvas_controls(
     words_filtered: pd.DataFrame,
     fixations_filtered: pd.DataFrame,
     data_choice: str | None = None,
-    slot=None,
-    text_host=None,
+    slot: DeltaGenerator | None = None,
+    text_host: DeltaGenerator | None = None,
     render_text: bool = True,
     text_disabled: bool = False,
     text_section: str | None = None,
@@ -7263,7 +7310,7 @@ _PREPROC_SETTINGS_OFF = {
 }
 
 
-def _preprocessing_settings(host=None) -> dict[str, Any]:
+def _preprocessing_settings(host: DeltaGenerator | None = None) -> dict[str, Any]:
     """Render the preprocessing controls and return their cache-key-safe settings.
 
     ``host`` is the 🧹 Preprocessing section of the Data page. Renders
@@ -7338,7 +7385,9 @@ def _preprocessing_settings(host=None) -> dict[str, Any]:
         }
 
 
-def _activate_data_source(data_choice: str, *, preproc_host=None) -> dict[str, Any]:
+def _activate_data_source(
+    data_choice: str, *, preproc_host: DeltaGenerator | None = None
+) -> dict[str, Any]:
     """Reset source-scoped state and return the active preprocessing settings.
 
     ``preproc_host`` is the 🧹 Preprocessing section of the Data page.
@@ -7380,7 +7429,7 @@ def _activate_data_source(data_choice: str, *, preproc_host=None) -> dict[str, A
     return preprocessing
 
 
-def forget_source_state(session, token: str) -> None:
+def forget_source_state(session: MutableMapping[Any, Any], token: str) -> None:
     """Drop what this module keeps for the dataset ``token`` once it is removed.
 
     Its stashed trial filters, the marker that its filters are the live ones
@@ -7486,7 +7535,7 @@ def _retry_load(token: str) -> None:
     st.session_state["_pending_source_choice"] = token
 
 
-def _render_cancelled_load_notice(host) -> None:
+def _render_cancelled_load_notice(host: DeltaGenerator) -> None:
     """The "Stopped loading X · Try again" banner, once, where the notices go.
 
     The note is popped as it is drawn, so any rerun clears it; the ✕ is that
@@ -7555,7 +7604,7 @@ def _dismiss_backup_reminder() -> None:
     st.session_state[BACKUP_REMINDER_KEY] = "dismissed"
 
 
-def _render_backup_reminder(host, active_view: str) -> None:
+def _render_backup_reminder(host: DeltaGenerator, active_view: str) -> None:
     """The dismissible "nothing is saved here" reminder, in the notices."""
     if st.session_state.get(BACKUP_REMINDER_KEY) != "show":
         return

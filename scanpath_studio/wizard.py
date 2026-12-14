@@ -18,11 +18,11 @@ import json
 import math
 import os
 import re
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Collection, Iterable, Iterator, Sequence
 from dataclasses import dataclass, replace
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, NamedTuple, assert_never
+from typing import TYPE_CHECKING, Any, Literal, NamedTuple, TypeVar, assert_never, cast
 
 import pandas as pd
 import streamlit as st
@@ -192,9 +192,14 @@ from .widget_model import (
 )
 
 if TYPE_CHECKING:
+    from types import ModuleType
+
     from streamlit.delta_generator import DeltaGenerator
+    from streamlit.runtime.uploaded_file_manager import UploadedFile
 
     from .datasets import MultiplEYEScreen
+
+_T = TypeVar("_T")
 
 
 class UploadResult(NamedTuple):
@@ -892,7 +897,15 @@ def enter_add_data_wizard() -> None:
 
 
 def _map_section(
-    raw, specs, proposed, prefix, host, keys, *, per_row: int = 1, stacked: bool = True
+    raw: pd.DataFrame | None,
+    specs: list[dict[str, Any]],
+    proposed: _Proposal,
+    prefix: str,
+    host: DeltaGenerator,
+    keys: list[str] | None,
+    *,
+    per_row: int = 1,
+    stacked: bool = True,
 ) -> dict[str, Any]:
     """Render a subset of a table's mapping fields. Returns that partial mapping.
 
@@ -922,7 +935,9 @@ def _map_section(
     )
 
 
-def _default_trial_columns(proposed: dict[str, Any], present_cols) -> list[Any]:
+def _default_trial_columns(
+    proposed: dict[str, Any], present_cols: Collection[str]
+) -> list[Any]:
     """Default trial-id mapping for the wizard, restricted to ``present_cols`` (the
     columns common to every table).
 
@@ -975,7 +990,7 @@ def _default_trial_columns(proposed: dict[str, Any], present_cols) -> list[Any]:
 # -----------------------------------------------------------------------------
 
 
-def _mapping_key(mapping) -> tuple[Any, ...]:
+def _mapping_key(mapping: str | Sequence[str] | None) -> tuple[Any, ...]:
     """A hashable cache key for a column mapping (str | list | None)."""
     if mapping is None:
         return ()
@@ -986,19 +1001,24 @@ def _mapping_key(mapping) -> tuple[Any, ...]:
 
 @st.cache_data(show_spinner="Counting trials…")
 def _trial_id_values_cached(
-    _raw, _mapping, fingerprint: FrameKey, key: tuple[Any, ...]
+    _raw: pd.DataFrame,
+    _mapping: str | list[str],
+    fingerprint: FrameKey,
+    key: tuple[Any, ...],
 ) -> frozenset[Any]:
     return frozenset(trial_id_series(_raw, _mapping).unique())
 
 
-def _trial_id_values(raw, schema) -> set[Any] | None:
+def _trial_id_values(raw: pd.DataFrame | None, schema: _Schema) -> set[Any] | None:
     """Set of distinct trial-id strings for a raw frame + its trial mapping
     (composite mappings are joined, mirroring ``data.trial_id_series``). ``None``
     when the trial isn't mapped or its columns are absent."""
     return _id_values(raw, schema.get("trial"))
 
 
-def _id_values(raw, mapping) -> set[Any] | None:
+def _id_values(
+    raw: pd.DataFrame | None, mapping: str | list[str] | None
+) -> set[Any] | None:
     """Distinct values of one identifier mapping (one column or several,
     joined like ``data.trial_id_series``) on a raw frame; ``None`` when it is
     not mapped or its columns are absent."""
@@ -1088,21 +1108,33 @@ def _proposed(draft: TableDraft) -> TableDraft:
 
 @st.cache_data(show_spinner="Scanning fields…")
 def _c_categorize_columns(
-    _raw, _schema, _registry, fingerprint: FrameKey, key: tuple[Any, ...]
-):
+    _raw: pd.DataFrame,
+    _schema: dict[str, Any],
+    _registry: list[Any],
+    fingerprint: FrameKey,
+    key: tuple[Any, ...],
+) -> dict[str, Any]:
     # Only ``fingerprint`` + ``key`` form the cache key; the frame, the mapping
     # dict and the module-level registry table all ride un-hashed.
     return categorize_columns(_raw, _schema, _registry)
 
 
 @st.cache_data(show_spinner="Aggregating character boxes…")
-def _c_aggregate_char_boxes(_raw, _schema, fingerprint: FrameKey, key: tuple[Any, ...]):
+def _c_aggregate_char_boxes(
+    _raw: pd.DataFrame,
+    _schema: dict[str, Any],
+    fingerprint: FrameKey,
+    key: tuple[Any, ...],
+) -> pd.DataFrame:
     return aggregate_char_boxes(_raw, _schema)
 
 
 @st.cache_data(show_spinner=False)
 def _c_words_with_several_boxes(
-    _raw, _schema, fingerprint: FrameKey, key: tuple[Any, ...]
+    _raw: pd.DataFrame,
+    _schema: dict[str, Any],
+    fingerprint: FrameKey,
+    key: tuple[Any, ...],
 ) -> int:
     return words_with_several_boxes(_raw, _schema)
 
@@ -1171,7 +1203,11 @@ def _text_word_id_issues(words: pd.DataFrame, fixations: pd.DataFrame) -> list[s
 
 @st.cache_data(show_spinner=False)
 def _c_normalization_issues(
-    _raw, _schema, fingerprint: FrameKey, key: tuple[Any, ...], table: str
+    _raw: pd.DataFrame,
+    _schema: dict[str, Any],
+    fingerprint: FrameKey,
+    key: tuple[Any, ...],
+    table: str,
 ) -> list[Any]:
     # The fingerprint shares each column's reading with the mapping form's
     # field notes (`data.column_parse`).
@@ -1210,10 +1246,10 @@ def geometry_key(
 
 @st.cache_data(show_spinner=False)
 def c_estimate_canvas(
-    _words,
-    _word_schema,
-    _fix,
-    _fix_schema,
+    _words: pd.DataFrame | None,
+    _word_schema: dict[str, Any] | None,
+    _fix: pd.DataFrame | None,
+    _fix_schema: dict[str, Any] | None,
     fingerprints: tuple[FrameKey, ...],
     keys: tuple[Any, ...],
 ) -> tuple[int, int]:
@@ -1256,7 +1292,7 @@ def _render_identity_field(
     lays the row out, because a theme's fields share one row.
     """
 
-    def _mapping(chosen):
+    def _mapping(chosen: Sequence[str] | None) -> str | list[str] | None:
         if not chosen:
             return None
         return chosen[0] if len(chosen) == 1 else list(chosen)
@@ -1407,7 +1443,9 @@ _DERIVE_LINE_W = (0.14, 0.16, 0.15, 0.24, 0.09, 0.11, 0.11)
 _FILENAME_DERIVE_MEMO_KEY = "_wizard_filename_derive_memo"
 
 
-def _memo_derive(slot: tuple[Any, ...], key: tuple[Any, ...], compute):
+def _memo_derive(
+    slot: tuple[Any, ...], key: tuple[Any, ...], compute: Callable[[], _T]
+) -> _T:
     """``compute()``'s result for ``key``, reused while ``key`` is unchanged.
 
     ``key`` holds the input frame's fingerprint (`data.frame_fingerprint`, an
@@ -1417,7 +1455,7 @@ def _memo_derive(slot: tuple[Any, ...], key: tuple[Any, ...], compute):
     memo = st.session_state.setdefault(_FILENAME_DERIVE_MEMO_KEY, {})
     hit = memo.get(slot)
     if hit is not None and hit[0] == key:
-        return hit[1]
+        return cast("_T", hit[1])
     result = compute()
     memo[slot] = (key, result)
     return result
@@ -1920,12 +1958,17 @@ def _wizard_trial_step(
 
 @st.cache_data(show_spinner="Counting…")
 def _distinct_id_count_cached(
-    _raw, _mapping, fingerprint: FrameKey, key: tuple[Any, ...]
+    _raw: pd.DataFrame,
+    _mapping: str | list[str],
+    fingerprint: FrameKey,
+    key: tuple[Any, ...],
 ) -> int:
     return int(trial_id_series(_raw, _mapping).nunique())
 
 
-def _distinct_id_count(raw, mapping) -> int | None:
+def _distinct_id_count(
+    raw: pd.DataFrame | None, mapping: str | list[str] | None
+) -> int | None:
     """Distinct values of a single-column or composite identifier mapping."""
     if raw is None or getattr(raw, "empty", True) or not mapping:
         return None
@@ -1960,7 +2003,7 @@ def _wizard_participant_text_step(
             rows[draft.kind].cells[field_key].caption(plural(n, noun))
 
 
-def _clean_multiselect_state(key: str, valid) -> None:
+def _clean_multiselect_state(key: str, valid: Iterable[Any]) -> None:
     """Drop session values for a multiselect that aren't valid options (e.g. a
     restored config from different data), so Streamlit doesn't raise on render."""
     stored = st.session_state.get(key)
@@ -1982,7 +2025,7 @@ def wide_frame_warning(n_extra_fields: int, n_rows: int) -> str | None:
     )
 
 
-def _row_body(host):
+def _row_body(host: DeltaGenerator) -> DeltaGenerator:
     """Indent to where the field-mapping pickers start (`MAP_ROW_W`'s name
     column), for a row that has no name of its own — the "Extra fields to
     keep" picker and the "Merge character boxes" toggle both describe the
@@ -2392,7 +2435,7 @@ def _copy_dataset_setup() -> None:
         )
 
 
-def _wizard_restore_config(host) -> None:
+def _wizard_restore_config(host: DeltaGenerator) -> None:
     """*Start from → A setup file*: read the file once per upload and apply it
     (:func:`_apply_setup_config`), then rerun so the mapping widgets show it."""
     uploaded = host.file_uploader(
@@ -2441,7 +2484,7 @@ def _wizard_restore_config(host) -> None:
     st.rerun()
 
 
-def _render_start_from(host) -> None:
+def _render_start_from(host: DeltaGenerator) -> None:
     """Part 2's first line: start from an empty form, or from a setup that
     exists."""
     added = [
@@ -2508,7 +2551,7 @@ def _render_start_from(host) -> None:
     _render_restored_config_caption(host)
 
 
-def _render_restored_config_caption(host) -> None:
+def _render_restored_config_caption(host: DeltaGenerator) -> None:
     """Under *Start from*: what was applied, from where, with Undo."""
     meta = st.session_state.get("_wizard_restored_meta")
     if not meta:
@@ -2658,7 +2701,7 @@ def current_setup_section() -> dict[str, Any] | None:
     return dict(payload) if isinstance(payload, dict) else None
 
 
-def _render_setup_download(host) -> None:
+def _render_setup_download(host: DeltaGenerator) -> None:
     """Export the current column mapping as a JSON setup file, so it can be
     re-applied later via the wizard's *Start from → A setup file*. Rendered
     beside the **Add dataset** button."""
@@ -2700,7 +2743,7 @@ def _request_wizard_add() -> None:
 
 
 def _wizard_footer(
-    host,
+    host: DeltaGenerator,
     *,
     disabled: bool,
     help_text: str,
@@ -2840,14 +2883,15 @@ _SETUP_PROVENANCE = {
 }
 
 
-def _recalled(field: str, fallback):
+def _recalled(field: str, fallback: _T) -> _T:
     """A value remembered from the previous dataset set up this session.
 
     Answers are recalled across datasets as *pre-filled values with
     the radio reset* — fast for a second export from the same lab, but the user
     still has to assert that the setup applies to this dataset too.
     """
-    return (st.session_state.get("_wizard_setup_recall") or {}).get(field, fallback)
+    recall = st.session_state.get("_wizard_setup_recall") or {}
+    return cast("_T", recall.get(field, fallback))
 
 
 def _remember_setup(values: dict[str, Any]) -> None:
@@ -2883,7 +2927,7 @@ _SETUP_ROW_W = (0.13, 0.47, 0.40)
 _SETUP_AUTO_KEY = "_wizard_setup_auto"
 #: How each provenance is said beside a value, and in what colour: green for
 #: what the user or the data said, orange for what the app had to assume.
-_SETUP_BADGES = {
+_SETUP_BADGES: dict[str, tuple[str, Literal["green", "orange", "gray"], str]] = {
     "entered": ("You entered it", "green", "confirm"),
     "data": ("From your data", "green", "confirm"),
     "estimated": ("Estimated (lower bound)", "orange", "warning"),
@@ -2893,16 +2937,20 @@ _SETUP_BADGES = {
 }
 
 
-def _setup_badge(host, kind: str, help_text: str | None = None) -> None:
+def _setup_badge(host: DeltaGenerator, kind: str, help_text: str | None = None) -> None:
     text, color, icon = _SETUP_BADGES[kind]
     host.badge(text, color=color, icon=ICONS[icon], help=help_text)
 
 
-def _setup_row(host, label: str, help_text: str):
+def _setup_row(
+    host: DeltaGenerator | ModuleType, label: str, help_text: str
+) -> tuple[DeltaGenerator, DeltaGenerator]:
     """One line of the Recording setup: its name, then the value and answer
     columns, returned for the caller to fill."""
-    label_col, value_col, how_col = host.columns(
-        _SETUP_ROW_W, gap="small", vertical_alignment="center"
+    # A module host (``st``) types its widgets as ``Any``.
+    label_col, value_col, how_col = cast(
+        "list[DeltaGenerator]",
+        host.columns(_SETUP_ROW_W, gap="small", vertical_alignment="center"),
     )
     row_label(label_col, label, help_text)
     return value_col, how_col
@@ -2921,7 +2969,9 @@ def _seed_setup_answer(key: str, value: str) -> None:
     st.session_state[_SETUP_AUTO_KEY] = auto
 
 
-def _setup_choice(host, label: str, options: list[Any], key: str, editor: ModelMenu):
+def _setup_choice(
+    host: DeltaGenerator, label: str, options: list[Any], key: str, editor: ModelMenu
+) -> str | None:
     """A line's answers, as one row of buttons."""
     return editor.draw(
         host.segmented_control,
@@ -2936,15 +2986,15 @@ def _setup_choice(host, label: str, options: list[Any], key: str, editor: ModelM
 
 
 def wizard_setup_step(
-    host,
-    words_raw,
-    fix_raw,
+    host: DeltaGenerator | ModuleType,
+    words_raw: pd.DataFrame | None,
+    fix_raw: pd.DataFrame | None,
     has_boxes: bool,
     *,
     key_prefix: str = "wizard",
     initial: SetupSnapshot | None = None,
     publish: bool = True,
-    estimate=None,
+    estimate: Callable[[], tuple[int, int]] | None = None,
     has_data: bool = True,
 ) -> SetupSnapshot:
     """Render the Recording setup and resolve it to a snapshot.
@@ -3301,7 +3351,8 @@ def wizard_setup_step(
                 key=f"{key_prefix}_setup_font_px",
                 label_visibility="collapsed",
             )
-        base_font = font_size_px(size, unit, dpi)
+        # ``required=True`` on a seeded key: the unit is always one of the options.
+        base_font = font_size_px(size, cast("str", unit), dpi)
         note = note_col.container(
             horizontal=True, vertical_alignment="center", gap="small"
         )
@@ -3378,7 +3429,8 @@ def wizard_setup_step(
                 placeholder="e.g. Source Code Pro",
                 label_visibility="collapsed",
             )
-        font_family = font_choice_css(picked, typed)
+        # A selectbox over a non-empty list always holds one of its options.
+        font_family = font_choice_css(cast("str", picked), typed)
         _setup_badge(
             badge_col,
             "entered",
@@ -3688,7 +3740,9 @@ def _multipleye_folder_signature(root: str) -> tuple[Any, ...]:
 
 
 @st.cache_data(show_spinner="Reading the MultiplEYE session set…", max_entries=4)
-def _c_multipleye_folder(root: str, signature: tuple[Any, ...]):
+def _c_multipleye_folder(
+    root: str, signature: tuple[Any, ...]
+) -> tuple[pd.DataFrame, pd.DataFrame, MultiplEYEScreen]:
     from scanpath_studio.datasets import multipleye_raw_frames, multipleye_screen
 
     # Read once, and handed to the loader, so the frames are placed with the
@@ -3700,13 +3754,13 @@ def _c_multipleye_folder(root: str, signature: tuple[Any, ...]):
 
 @st.cache_data(show_spinner="Reading the MultiplEYE files…", max_entries=4)
 def _c_multipleye_uploads(
-    _fixations,
-    _aoi,
-    _questions,
-    _participants,
+    _fixations: pd.DataFrame,
+    _aoi: pd.DataFrame | None,
+    _questions: pd.DataFrame | None,
+    _participants: pd.DataFrame | None,
     fingerprints: tuple[FrameKey, ...],
-    screen,
-):
+    screen: MultiplEYEScreen,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
     from scanpath_studio.datasets import multipleye_frames_from_uploads
 
     return stamp_source(
@@ -3720,7 +3774,9 @@ def _c_multipleye_uploads(
     )
 
 
-def _multipleye_screen_from_uploads(files) -> MultiplEYEScreen:
+def _multipleye_screen_from_uploads(
+    files: Iterable[UploadedFile] | None,
+) -> MultiplEYEScreen:
     """The `datasets.MultiplEYEScreen` the uploaded config files describe."""
     from scanpath_studio.datasets import multipleye_screen_from_texts
 
@@ -3735,7 +3791,7 @@ def _multipleye_screen_from_uploads(files) -> MultiplEYEScreen:
     return multipleye_screen_from_texts(config, lab)
 
 
-def _multipleye_folder_field(host, active: bool) -> str:
+def _multipleye_folder_field(host: DeltaGenerator, active: bool) -> str:
     """*Session set folder*: the path box and the folder picker on one line.
 
     Titled like the add screen's other fields, with its help on the title's
@@ -3892,7 +3948,7 @@ def _multipleye_from_uploads(host: DeltaGenerator, *, active: bool) -> _SessionS
     if fix_df.empty:
         return unread(_MULTIPLEYE_UPLOAD_PROMPT)
 
-    def optional(frame):
+    def optional(frame: pd.DataFrame) -> pd.DataFrame | None:
         return frame if not frame.empty else None
 
     try:
@@ -3919,7 +3975,7 @@ def _multipleye_from_uploads(host: DeltaGenerator, *, active: bool) -> _SessionS
     return _SessionSet(words, fixations, screen, recipe)
 
 
-def _apply_multipleye_screen(screen) -> None:
+def _apply_multipleye_screen(screen: MultiplEYEScreen) -> None:
     """Pre-answer Recording setup from a session set's config, once per screen.
 
     Each value the config gives becomes the answer *I know it* holds: the
@@ -3951,7 +4007,7 @@ def _apply_multipleye_screen(screen) -> None:
     remembered: dict[str, Any] = {}
     # The values reach the number boxes as their starting values
     # (`_recalled`), as a restored setup's do; only the answers are written.
-    if screen.placed:
+    if screen.placed and screen.monitor_px is not None:
         ss[_SETUP_MODE_KEYS["screen"]] = _SCREEN_KNOW
         remembered["canvas_width"] = int(screen.monitor_px[0])
         remembered["canvas_height"] = int(screen.monitor_px[1])
@@ -3976,7 +4032,12 @@ def _apply_multipleye_screen(screen) -> None:
     _remember_setup(remembered)
 
 
-def _render_multipleye_setup(body, s1, active: bool, part) -> UploadResult:
+def _render_multipleye_setup(
+    body: DeltaGenerator,
+    s1: DeltaGenerator,
+    active: bool,
+    part: Callable[[str], DeltaGenerator],
+) -> UploadResult:
     """Parts 2 and 3 and the footer for the MultiplEYE format.
 
     Part 2 reads the session set from a folder (a local install only) or from
@@ -4005,7 +4066,7 @@ def _render_multipleye_setup(body, s1, active: bool, part) -> UploadResult:
             list(_FROM_LABELS),
             key=MULTIPLEYE_FROM_KEY,
             required=True,
-            format_func=_FROM_LABELS.get,
+            format_func=_FROM_LABELS.__getitem__,
             disabled=not active,
             help=files_help,
             label_visibility="collapsed",
@@ -4244,7 +4305,11 @@ MEASURE_ROWS = (READING_MEASURE_KEYS[:7], READING_MEASURE_KEYS[7:])
 META_ROW_W = (0.155, 0.845)
 
 
-def _map_cells(block, first_row, lines) -> dict[str, Any]:
+def _map_cells(
+    block: DeltaGenerator,
+    first_row: Sequence[DeltaGenerator],
+    lines: Sequence[tuple[str, ...]],
+) -> dict[str, Any]:
     """``{field: cell}`` over one table's mapping lines (`MAP_LINES`).
 
     ``first_row`` is the line the uploader sits in, already drawn; the others
@@ -4326,7 +4391,7 @@ def _mark_add_attempted() -> None:
     st.session_state[ADD_ATTEMPTED_KEY] = True
 
 
-def _wizard_name_header(host, active: bool) -> None:
+def _wizard_name_header(host: DeltaGenerator, active: bool) -> None:
     """The dataset's name, its own numbered part.
 
     The name is what the whole dataset is *called*, so it belongs to neither
@@ -4758,6 +4823,8 @@ def _map_word_extras(words: TableDraft, rows: _TableRows) -> None:
     # AOI file. Indented to where the pickers above start (`_row_body`), not
     # the row-name label — this line has no name of its own, it describes the
     # AOI table above it.
+    # `_render_table_rows` reserves the Words table's extra line.
+    assert rows.extra is not None
     aoi_extra = _row_body(rows.extra)
     if switch(
         aoi_extra,
@@ -5024,7 +5091,9 @@ def render_data_setup(active: bool) -> UploadResult:
     # The linear parts. `part()` while the wizard is active — a one-line
     # numbered headline, no expander — and `step_panel`'s bold heading in the
     # collapsed *Data & mapping* review panel, which is itself an expander.
-    def _part(step_id: str, *, trailing=None):
+    def _part(
+        step_id: str, *, trailing: Callable[[DeltaGenerator], object] | None = None
+    ) -> DeltaGenerator:
         step = wizard_shell.STEPS_BY_ID[step_id]
         status = statuses.get(step_id, wizard_shell.StepStatus.TODO)
         if active:
@@ -5061,7 +5130,7 @@ def render_data_setup(active: bool) -> UploadResult:
             list(_FORMAT_LABELS),
             key=_FORMAT_KEY,
             required=True,
-            format_func=_FORMAT_LABELS.get,
+            format_func=_FORMAT_LABELS.__getitem__,
             disabled=not active,
             help=format_help,
             label_visibility="collapsed",

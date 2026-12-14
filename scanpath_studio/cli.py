@@ -21,11 +21,19 @@ import re
 import shlex
 import sys
 import warnings
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from importlib import resources
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, assert_never
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    NoReturn,
+    TypeVar,
+    assert_never,
+    cast,
+    overload,
+)
 
 import pandas as pd
 
@@ -104,8 +112,14 @@ from .multipart import DatasetCanvas
 from .settings_kinds import HEX_COLOR
 
 if TYPE_CHECKING:
+    from types import ModuleType
+
+    from .api import ScanpathData
     from .compared_readings import CompareScanpath
+    from .data_health import HealthFinding
+    from .experimental_setup import SetupSnapshot
     from .export import ExportOptions
+    from .metadata import JoinReport
     from .saved_view import SavedView
 
 
@@ -135,6 +149,9 @@ _REMOVED_FLAGS = {
 }
 
 
+_N = TypeVar("_N")
+
+
 class _ShortErrorParser(argparse.ArgumentParser):
     """A parser whose error is a few lines — the error, what replaces each
     removed flag, a "did you mean" for a misspelled one, and where every option
@@ -142,7 +159,19 @@ class _ShortErrorParser(argparse.ArgumentParser):
     lines). The "did you mean" is our own difflib pass, so it works on
     3.11–3.13 too."""
 
-    def parse_known_args(self, args=None, namespace=None):
+    @overload
+    def parse_known_args(
+        self, args: Iterable[str] | None = None, namespace: None = None
+    ) -> tuple[argparse.Namespace, list[str]]: ...
+    @overload
+    def parse_known_args(
+        self, args: Iterable[str] | None, namespace: _N
+    ) -> tuple[_N, list[str]]: ...
+    @overload
+    def parse_known_args(self, *, namespace: _N) -> tuple[_N, list[str]]: ...
+    def parse_known_args(
+        self, args: Iterable[str] | None = None, namespace: object = None
+    ) -> tuple[object, list[str]]:
         args = sys.argv[1:] if args is None else list(args)
         return super().parse_known_args(_spell_color(args), namespace)
 
@@ -168,7 +197,7 @@ class _ShortErrorParser(argparse.ArgumentParser):
         did_you_mean = [f"Did you mean {', '.join(hints)}?"] if hints else []
         return "\n".join([*replaced, *did_you_mean])
 
-    def error(self, message: str):
+    def error(self, message: str) -> NoReturn:
         lines = [f"{self.prog}: error: {message}"]
         hint = self._suggestions(message)
         if hint:
@@ -481,7 +510,7 @@ _COMPARE_SCHEMA_FLAGS = {
 }
 
 
-def _add_schema_flags(group) -> None:
+def _add_schema_flags(group: argparse._ActionsContainer) -> None:
     """``--word-schema`` / ``--fix-schema`` / ``--keep-columns`` on ``render``
     and ``analyze`` — the loader's own options."""
     for flag, table in (("--word-schema", "--words"), ("--fix-schema", "--fixations")):
@@ -551,7 +580,7 @@ def _parse_schema_arg(value: str | None, flag: str) -> dict[str, Any] | None:
             f'{exc.colno}). Expected an object such as \'{{"trial": "TRIAL_INDEX"}}\'.'
         )
 
-    def is_column(item) -> bool:
+    def is_column(item: object) -> bool:
         return item is None or isinstance(item, str)
 
     if not isinstance(mapping, dict) or not all(
@@ -634,7 +663,7 @@ def _theme_cli_flags() -> list[str]:
     return flags
 
 
-def _max_upload_cli_flags(extra_args) -> list[str]:
+def _max_upload_cli_flags(extra_args: list[str]) -> list[str]:
     """Raise the per-file upload cap past Streamlit's 200 MB default.
 
     Same reason as the theme above: ``.streamlit/config.toml`` is resolved
@@ -681,7 +710,7 @@ def _configured_server_address() -> str | None:
     return None
 
 
-def _bind_cli_flags(extra_args) -> list[str]:
+def _bind_cli_flags(extra_args: list[str]) -> list[str]:
     """Bind to loopback unless the caller chose an address.
 
     Streamlit's own default is every interface (``0.0.0.0``), and the app has
@@ -1992,7 +2021,7 @@ def _parse_style_spec(specs: list[str] | None, flag: str) -> dict[str, Any] | No
     return style
 
 
-def _compare_labels(args) -> tuple[str, str] | None:
+def _compare_labels(args: argparse.Namespace) -> tuple[str, str] | None:
     """The `--label-a` / `--label-b` pair, or None for the composed default.
 
     Validated both-or-neither in `render`'s argument checks, so by the time
@@ -2003,7 +2032,7 @@ def _compare_labels(args) -> tuple[str, str] | None:
     return str(args.label_a), str(args.label_b)
 
 
-def _replay_label_overrides(args) -> dict[str, str]:
+def _replay_label_overrides(args: argparse.Namespace) -> dict[str, str]:
     return {
         key: value
         for key in ("label_a", "label_b")
@@ -2342,7 +2371,7 @@ def _extra_labels(args: argparse.Namespace) -> tuple[str | None, ...]:
     )
 
 
-def _compare_schemas(args) -> dict[str, dict[str, Any]]:
+def _compare_schemas(args: argparse.Namespace) -> dict[str, dict[str, Any]]:
     """The second dataset's column mappings, keyed as the loaders take them
     (``word_schema`` / ``fix_schema`` / ``raw_gaze_schema``); only those given.
 
@@ -2360,7 +2389,12 @@ def _compare_schemas(args) -> dict[str, dict[str, Any]]:
     return schemas
 
 
-def _compare_second_dataset(api, args, words, fixations):
+def _compare_second_dataset(
+    api: ModuleType,
+    args: argparse.Namespace,
+    words: pd.DataFrame,
+    fixations: pd.DataFrame,
+) -> tuple[pd.DataFrame, pd.DataFrame, bool]:
     """``(words_b, fixations_b)`` for the comparison — A's frames unless given.
 
     Returns the *whole* second dataset, not one trial; both callers slice it.
@@ -2370,13 +2404,16 @@ def _compare_second_dataset(api, args, words, fixations):
     schemas = _compare_schemas(args)
     try:
         return (
-            *api.load_scanpath_data(
-                args.compare_words,
-                args.compare_fixations,
-                word_schema=schemas.get("word_schema"),
-                fix_schema=schemas.get("fix_schema"),
-                keep_columns=args.keep_columns,
-                names="canonical",
+            *cast(
+                "tuple[pd.DataFrame, pd.DataFrame]",
+                api.load_scanpath_data(
+                    args.compare_words,
+                    args.compare_fixations,
+                    word_schema=schemas.get("word_schema"),
+                    fix_schema=schemas.get("fix_schema"),
+                    keep_columns=args.keep_columns,
+                    names="canonical",
+                ),
             ),
             True,
         )
@@ -2387,7 +2424,13 @@ def _compare_second_dataset(api, args, words, fixations):
         )
 
 
-def _report_render_metadata(args, words, fixations, raw_gaze, column_names) -> None:
+def _report_render_metadata(
+    args: argparse.Namespace,
+    words: pd.DataFrame,
+    fixations: pd.DataFrame,
+    raw_gaze: pd.DataFrame | None,
+    column_names: dict[str, Any],
+) -> None:
     """Check metadata against all loaded readings and print the requested trial list."""
     from . import api
     from . import metadata as _metadata
@@ -2460,7 +2503,9 @@ def _listed(table: pd.DataFrame, column_names: dict[str, Any]) -> pd.DataFrame:
     return _cn.as_written(table, _cn.across_tables(column_names).identity())
 
 
-def _load_compare_samples(api, args, cross_dataset):
+def _load_compare_samples(
+    api: ModuleType, args: argparse.Namespace, *, cross_dataset: bool
+) -> pd.DataFrame | None:
     raw_gaze_b = None
     if args.compare_raw_gaze:
         if not cross_dataset:
@@ -2470,10 +2515,13 @@ def _load_compare_samples(api, args, cross_dataset):
                 "--raw-gaze, which covers both scanpaths of one dataset."
             )
         try:
-            raw_gaze_b = api.load_raw_gaze(
-                args.compare_raw_gaze,
-                raw_gaze_schema=_compare_schemas(args).get("raw_gaze_schema"),
-                names="canonical",
+            raw_gaze_b = cast(
+                "pd.DataFrame",
+                api.load_raw_gaze(
+                    args.compare_raw_gaze,
+                    raw_gaze_schema=_compare_schemas(args).get("raw_gaze_schema"),
+                    names="canonical",
+                ),
             )
         except (ValueError, FileNotFoundError, OSError) as exc:
             raise SystemExit(
@@ -2483,7 +2531,13 @@ def _load_compare_samples(api, args, cross_dataset):
     return raw_gaze_b
 
 
-def _compare_animation_frames(api, args, words, fixations, canvas) -> dict[str, Any]:
+def _compare_animation_frames(
+    api: ModuleType,
+    args: argparse.Namespace,
+    words: pd.DataFrame,
+    fixations: pd.DataFrame,
+    canvas: tuple[Any, ...] | None,
+) -> dict[str, Any]:
     """`animate_scanpath`'s keywords for scanpath B of a dual co-animation.
 
     B's single-trial frames and, when they come from a second dataset, that
@@ -2501,7 +2555,7 @@ def _compare_animation_frames(api, args, words, fixations, canvas) -> dict[str, 
         # A separate samples-only recording can supply B on its own.
         words_b, fixations_b = words.iloc[:0], fixations.iloc[:0]
         cross_dataset = True
-    samples_b = _load_compare_samples(api, args, cross_dataset)
+    samples_b = _load_compare_samples(api, args, cross_dataset=cross_dataset)
     frames = {"trial_b": (participant_b, trial_b)}
     if cross_dataset:
         frames.update(words_b=words_b, fixations_b=fixations_b, raw_gaze_b=samples_b)
@@ -2518,7 +2572,9 @@ def _compare_animation_frames(api, args, words, fixations, canvas) -> dict[str, 
     return frames
 
 
-def _inferred_screen_hint(args, canvas: tuple[Any, ...] | None) -> str:
+def _inferred_screen_hint(
+    args: argparse.Namespace, canvas: tuple[Any, ...] | None
+) -> str:
     """The flag that states a screen a refusal only read off the data.
 
     `setups_comparable` says the readings were *recorded* on different screens,
@@ -2572,7 +2628,7 @@ def _ab_screen_hint(args: argparse.Namespace, canvas: tuple[Any, ...] | None) ->
     return ""
 
 
-def _compare_setup_snapshot(canvas: tuple[Any, ...] | None):
+def _compare_setup_snapshot(canvas: tuple[Any, ...] | None) -> SetupSnapshot | None:
     """A `SetupSnapshot` for a canvas the caller stated, or ``None`` if silent.
 
     ``None`` lets `api.compare_scanpaths` and `api.animate_scanpath` infer the
@@ -2587,7 +2643,7 @@ def _compare_setup_snapshot(canvas: tuple[Any, ...] | None):
     )
 
 
-def _print_join_details(report, *, limit: int | None = None) -> None:
+def _print_join_details(report: JoinReport, *, limit: int | None = None) -> None:
     """Print unmatched IDs, conflicts and compatible duplicates for any metadata table."""
     for label, keys in (
         ("in the data, not the table", report.only_in_data),
@@ -2609,7 +2665,7 @@ def _print_join_details(report, *, limit: int | None = None) -> None:
         )
 
 
-def _format_trial_key(key) -> str:
+def _format_trial_key(key: object) -> str:
     """One trial-metadata report key as text.
 
     A table keyed by reader *and* trial reports ``(participant, trial)`` pairs
@@ -2780,7 +2836,7 @@ def _parse_fixation_flags(specs: list[str]) -> dict[str, Any]:
     return flags
 
 
-def _snippet_source_from_args(args) -> SnippetSource:
+def _snippet_source_from_args(args: argparse.Namespace) -> SnippetSource:
     """Which ``SnippetSource`` the render command's own input flags describe.
 
     The inverse of the ``--sample`` / ``--words`` / ``--potec`` / … group, so
@@ -2801,7 +2857,7 @@ def _snippet_source_from_args(args) -> SnippetSource:
     return source
 
 
-def _snippet_data_source(args) -> SnippetSource:
+def _snippet_data_source(args: argparse.Namespace) -> SnippetSource:
     """`_snippet_source_from_args` before the stimulus-image folder."""
     from . import code_snippet as cs
 
@@ -2871,15 +2927,15 @@ def _files_snippet_source(args: argparse.Namespace) -> SnippetSource:
 
 
 def _print_reproduction_code(
-    args,
+    args: argparse.Namespace,
     mode: Mode,
     overrides: dict[str, Any],
-    canvas,
-    participant,
-    trial,
+    canvas: tuple[Any, ...] | None,
+    participant: str,
+    trial: str,
     *,
     raw_gaze: bool = False,
-):
+) -> None:
     """Print the snippet that rebuilds the figure this invocation renders.
 
     Built from ``overrides`` — the very dict handed to the builder a few lines
@@ -3074,7 +3130,9 @@ def _parse_xy(
     return (x, y)
 
 
-def _load_multipleye_render(root: str, participant: str | None):
+def _load_multipleye_render(
+    root: str, participant: str | None
+) -> tuple[ScanpathData, str | None]:
     """`render --multipleye`: the session set, normalized like the app's.
 
     ``participant`` is a session id, matched case-insensitively; given one, only
@@ -3106,7 +3164,7 @@ def _load_multipleye_render(root: str, participant: str | None):
 
 def _load_eyelink_render(
     study_dir: str, participant: str | None, trial: str | None = None
-):
+) -> tuple[pd.DataFrame, pd.DataFrame, tuple[int, int] | None]:
     """`render --eyelink-study`: one participant's tables from the study
     folder -- the one named, else the study's first (with ``trial``, the first
     that has it) -- normalized like a dataset added to the app.
@@ -3133,7 +3191,7 @@ def _load_eyelink_render(
     return words, fixations, display
 
 
-def _save_kwargs(args) -> dict[str, Any]:
+def _save_kwargs(args: argparse.Namespace) -> dict[str, Any]:
     """`api.save_figure`'s size keywords from the render flags; the print
     width and proof width only when one was given."""
     kwargs = {"scale": args.scale, "width": args.width, "height": args.height}
@@ -4225,7 +4283,7 @@ def render(argv: list[str]) -> None:
                 # in the co-animation: B is drawn without a scanpath.
                 loaded_b, loaded_fix_b = words.iloc[:0], fixations.iloc[:0]
                 cross_dataset = True
-            raw_gaze_b = _load_compare_samples(api, args, cross_dataset)
+            raw_gaze_b = _load_compare_samples(api, args, cross_dataset=cross_dataset)
             # None keeps `compare_scanpaths` on its same-dataset path, which is
             # what skips the namespacing.
             words_b = loaded_b if cross_dataset else None
@@ -5765,7 +5823,9 @@ def _load_raw_gaze_input(
         raise SystemExit("--raw-gaze: " + _load_error_message(exc)) from exc
 
 
-def _export_frames(args: argparse.Namespace):
+def _export_frames(
+    args: argparse.Namespace,
+) -> tuple[pd.DataFrame | None, pd.DataFrame | None, pd.DataFrame | None]:
     """``(words, fixations, raw_gaze)`` as `export`'s input flags load them."""
     from . import api
 
@@ -5808,7 +5868,9 @@ def _export_frames(args: argparse.Namespace):
     return words, fixations, _load_raw_gaze_input(args, schema)
 
 
-def _export_metadata(args: argparse.Namespace, *frames) -> list[Any]:
+def _export_metadata(
+    args: argparse.Namespace, *frames: pd.DataFrame | None
+) -> list[Any]:
     """The metadata tables `export`'s flags name, checked against every
     reading the tables hold."""
     from . import api
@@ -6297,7 +6359,9 @@ def _check_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _health_report(findings, counts: dict[str, dict[str, Any]]) -> str:
+def _health_report(
+    findings: Sequence[HealthFinding], counts: dict[str, dict[str, Any]]
+) -> str:
     """The data-check findings as plain text for a terminal."""
     checked = ", ".join(
         f"{name} {row['checked']:,} rows" for name, row in counts.items()

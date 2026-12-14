@@ -31,13 +31,13 @@ import os
 import sys
 import warnings
 import zipfile
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from dataclasses import field as dc_field
 from functools import partial
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import TYPE_CHECKING, Any, assert_never, cast
+from typing import TYPE_CHECKING, Any, Self, assert_never, cast
 
 import pandas as pd
 import plotly.graph_objects as go
@@ -205,6 +205,7 @@ from .source_tables import (  # noqa: E402
 from .updates import UpdateCheck  # noqa: E402
 
 if TYPE_CHECKING:
+    from .data_health import HealthFinding
     from .metadata import (
         Grain,
         MetadataTable,
@@ -217,7 +218,9 @@ if TYPE_CHECKING:
 
 
 def build_authored_scanpath(
-    text: str, events: pd.DataFrame | None = None, **layout_options: Any
+    text: str,
+    events: pd.DataFrame | None = None,
+    **layout_options: Any,  # noqa: ANN401 — layout_text's whole-number options
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Build normalized Words and Fixations frames from a hand-drawn scanpath.
 
@@ -312,7 +315,11 @@ TablesLike = TableLike | list["TableLike"]
 
 
 def _as_dataframe(
-    table: TablesLike, label: str, *, plan_for=None, kind: TableName | None = None
+    table: TablesLike,
+    label: str,
+    *,
+    plan_for: Callable[[Sequence[str]], _data.ReadPlan] | None = None,
+    kind: TableName | None = None,
 ) -> pd.DataFrame:
     if isinstance(table, pd.DataFrame):
         # A frame this API returned under the dataset's own names goes back to
@@ -652,12 +659,22 @@ class ScanpathData(tuple[pd.DataFrame, pd.DataFrame]):
 
     column_names: dict[str, ColumnNames]
 
-    def __new__(cls, words, fixations, column_names=None):
-        data = super().__new__(cls, (words, fixations))
+    def __new__(
+        cls,
+        words: pd.DataFrame | None,
+        fixations: pd.DataFrame | None,
+        column_names: Mapping[str, ColumnNames] | None = None,
+    ) -> Self:
+        # A loader given one table leaves the other ``None``; the tuple's element
+        # type names the frames a load of both returns.
+        frames = cast("tuple[pd.DataFrame, pd.DataFrame]", (words, fixations))
+        data = cast("Self", super().__new__(cls, frames))
         data.column_names = dict(column_names or {})
         return data
 
-    def __getnewargs__(self):
+    def __getnewargs__(
+        self,
+    ) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, ColumnNames]]:
         return (self[0], self[1], self.column_names)
 
     @property
@@ -1245,7 +1262,7 @@ def _made_up(*frames: pd.DataFrame | None) -> bool:
     )
 
 
-def _recorded_screen(*frames) -> tuple[int, int] | None:
+def _recorded_screen(*frames: pd.DataFrame | None) -> tuple[int, int] | None:
     """The recorded screen one of ``frames`` carries (`load_sample_data`)."""
     for frame in frames:
         screen = getattr(frame, "attrs", {}).get(RECORDED_SCREEN_ATTR)
@@ -1477,7 +1494,11 @@ def check_data_health(
     return findings_frame(_health_findings(words, fixations, raw_gaze))
 
 
-def _health_findings(words, fixations, raw_gaze) -> list[Any]:
+def _health_findings(
+    words: pd.DataFrame | None,
+    fixations: pd.DataFrame | None,
+    raw_gaze: pd.DataFrame | None,
+) -> list[HealthFinding]:
     """`data_health.check_data_health` on frames in either naming, its findings
     naming the columns as the frames did. The CLI's ``check`` prints
     these; :func:`check_data_health` tabulates them."""
@@ -1498,7 +1519,7 @@ def _health_findings(words, fixations, raw_gaze) -> list[Any]:
         )
     findings = _check(*(frame for frame, _names in named.values()))
 
-    def _in_own_names(finding):
+    def _in_own_names(finding: HealthFinding) -> HealthFinding:
         # Name the columns and example fields as the frames did.
         names = named[finding.table][1]
         if names is None:
@@ -2003,7 +2024,9 @@ _NAMED_FIGURE_PARAMS = frozenset(
 )
 
 
-def _reject_unknown_options(overrides: dict[str, Any], valid, func_name: str) -> None:
+def _reject_unknown_options(
+    overrides: dict[str, Any], valid: Collection[str], func_name: str
+) -> None:
     """Fail on a misspelled/unsupported keyword, naming the closest valid ones.
 
     Forwarding blindly would surface as ``make_scanpath_figure() got an
@@ -2085,7 +2108,7 @@ def _canonical_options(
     name, say — would silently count."""
     out = dict(overrides)
 
-    def canonical(option: str, value) -> str:
+    def canonical(option: str, value: str) -> str:
         if words is not None and option in _WORD_OPTIONS:
             found = words.to_canonical(value)
             if found != str(value):
@@ -2118,8 +2141,8 @@ def _canonical_options(
 
 def _column_labels(
     names: ColumnNames | None,
-    word_frame,
-    fixation_frame,
+    word_frame: pd.DataFrame | None,
+    fixation_frame: pd.DataFrame | None,
     *,
     raw_gaze: pd.DataFrame | None = None,
     sample_names: ColumnNames | None = None,
@@ -2244,7 +2267,7 @@ def _check_recorded_saccades(settings: FigureSettings, fixations: pd.DataFrame) 
     )
 
 
-def _check_canvas_size(canvas_size) -> None:
+def _check_canvas_size(canvas_size: Iterable[object] | None) -> None:
     """Require a ``(width, height)`` pair: a string such as ``"1920x1080"`` would
     be read character by character into a 1 x 9 px canvas and draw an empty
     figure."""
@@ -2317,7 +2340,7 @@ def figure_from_settings(
     fixations_d: pd.DataFrame | None = None,
     raw_gaze_d: pd.DataFrame | None = None,
     setup_d: SetupSnapshot | None = None,
-    **overrides: Any,
+    **overrides: Any,  # noqa: ANN401 — figure options take values of many types
 ) -> go.Figure:
     """Draw the reading saved by Share → Settings file or an export bundle.
 
@@ -2577,7 +2600,7 @@ def plot_scanpath(
     title: str = "",
     caption: str = "",
     column_names: dict[str, Any] | None = None,
-    **figure_overrides: Any,
+    **figure_overrides: Any,  # noqa: ANN401 — figure options take values of many types
 ) -> go.Figure:
     """Build one trial's scanpath figure, by default in the app's Scanpath design.
 
@@ -2827,7 +2850,7 @@ def animate_scanpath(
     setup: SetupSnapshot | None = None,
     setup_b: SetupSnapshot | None = None,
     extra_scanpaths: Sequence[CompareScanpath | tuple[str, str]] = (),
-    **animation_overrides: Any,
+    **animation_overrides: Any,  # noqa: ANN401 — figure options take values of many types
 ) -> go.Figure:
     """Build the animated replay of one trial's scanpath, or of two to four on one
     clock.
@@ -3684,7 +3707,7 @@ def render_parent_trial(
     animate: bool = False,
     transition_mode: str = "instant",
     screens: Sequence[str] | None = None,
-    **options: Any,
+    **options: Any,  # noqa: ANN401 — figure options take values of many types
 ) -> dict[str, go.Figure]:
     """Render every screen of one multipart trial, each in its own coordinates.
 
@@ -3955,7 +3978,7 @@ def compare_scanpaths(
     caption: str = "",
     illustration_label: str = "auto",
     column_names: dict[str, Any] | None = None,
-    **figure_overrides: Any,
+    **figure_overrides: Any,  # noqa: ANN401 — figure options take values of many types
 ) -> go.Figure:
     """Build a figure comparing two to four scanpaths: the app's **Compare** mode.
 
@@ -4707,7 +4730,7 @@ def _compare_raw_gaze(
 
 
 def publication_figure(
-    figures,
+    figures: go.Figure | Mapping[str, go.Figure],
     *,
     name: str = "Untitled figure",
     width_mm: float = 170,
@@ -5091,7 +5114,7 @@ def export_bundle(
     column_names: dict[str, Any] | None = None,
     illustration: bool = False,
     illustration_label: str = "auto",
-    **figure_overrides: Any,
+    **figure_overrides: Any,  # noqa: ANN401 — figure options take values of many types
 ) -> Path:
     """Write many trials' figures and tables into one ZIP, as the app's Export bundle.
 
@@ -5371,7 +5394,7 @@ def _bundle_options(
     return options
 
 
-def _bundle_annotations(annotations: Any) -> list[dict[str, Any]] | None:
+def _bundle_annotations(annotations: object) -> list[dict[str, Any]] | None:
     """The annotation records a bundle writes: ``annotations`` read as
     `write_annotations` reads them, or ``None`` for no ``annotations.json``."""
     if annotations is None:
@@ -5544,7 +5567,7 @@ def figure_code(
     flavor: str = "python",
     explicit: bool = False,
     output: str | None = None,
-    **figure_overrides: Any,
+    **figure_overrides: Any,  # noqa: ANN401 — figure options take values of many types
 ) -> str:
     """Write the API or CLI code that reproduces a figure.
 
@@ -5909,7 +5932,9 @@ def add_dataset(
     # ``None`` keeps a replaced dataset's; ``False`` drops it.
     drop_trial_metadata = _trial_metadata is False
     trial_payload = (
-        None if drop_trial_metadata else _trial_metadata_payload(_trial_metadata)
+        None
+        if drop_trial_metadata
+        else _trial_metadata_payload(trial_metadata=_trial_metadata)
     )
     schemas: dict[str, Any] = {}
     if words is not None or fixations is not None:
@@ -6067,7 +6092,10 @@ def _kept_files(
     return {KEPT_UPLOAD_KEY: KeptUpload(kept)} if kept else {}
 
 
-def _trial_metadata_payload(trial_metadata) -> dict[str, Any] | None:
+def _trial_metadata_payload(
+    *,
+    trial_metadata: TrialMetadata | pd.DataFrame | bool | None,
+) -> dict[str, Any] | None:
     """``trial_metadata`` as the payload the app saves a trial table under."""
     from . import metadata as _metadata
 
@@ -6269,7 +6297,7 @@ class AnnotationsWriteResult:
     unknown: pd.DataFrame
 
 
-def _annotation_entries(annotations: Any) -> dict[Any, Any]:
+def _annotation_entries(annotations: object) -> dict[Any, Any]:
     """What ``write_annotations`` was given, as `annotations.frame_entries` /
     `record_entries` read it."""
     import scanpath_studio.annotations as _annotations
@@ -6487,7 +6515,7 @@ def app_link(
     match: str | None = None,
     match_view: str | None = None,
     illustration: bool = False,
-    **figure_options: Any,
+    **figure_options: Any,  # noqa: ANN401 — figure options take values of many types
 ) -> str:
     """A link that opens the local app on a dataset, a reading and a figure.
 

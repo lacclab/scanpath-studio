@@ -4,8 +4,11 @@ import html
 import math
 from collections.abc import (
     Callable,
+    Collection,
     Generator,
+    Iterable,
     Mapping,
+    MutableMapping,
     Sequence,
 )
 from contextlib import contextmanager
@@ -209,9 +212,14 @@ from .widget_model import (
 )
 
 if TYPE_CHECKING:
+    from types import ModuleType
+
     from streamlit.delta_generator import DeltaGenerator
     from streamlit.elements.lib.mutable_expander_container import ExpanderContainer
     from streamlit.elements.lib.mutable_popover_container import PopoverContainer
+    from streamlit.runtime.uploaded_file_manager import UploadedFile
+
+    from .data import FrameKey
 
 
 # --- sliders you can also type an exact value into ----------------------------
@@ -261,7 +269,7 @@ def shadow_key_missing(*keys: str) -> bool:
 _INT_NUMBER_FORMATS = frozenset({"%d", "%u", "%i"})
 
 
-def _number_box_format(fmt: str | None, *values) -> str | None:
+def _number_box_format(fmt: str | None, *values: object) -> str | None:
     """Adapt a slider's ``format`` for the number box beside it.
 
     ``st.number_input`` renders a yellow "value below has type float, but format
@@ -290,16 +298,16 @@ def numeric_slider(
     label: str,
     *,
     key: str,
-    min_value,
-    max_value,
-    step=None,
+    min_value: float,
+    max_value: float,
+    step: float | None = None,
     slider_format: str | None = None,
     number_format: str | None = None,
     help: str | None = None,
     disabled: bool = False,
-    on_change=None,
+    on_change: Callable[..., None] | None = None,
     label_visibility: Literal["visible", "collapsed"] = "collapsed",
-    value=None,
+    value: float | None = None,
     editor: ModelMenu | None = None,
 ) -> None:
     """A single-value slider plus a number box bound to the same setting.
@@ -328,7 +336,7 @@ def numeric_slider(
         # the new value after a drag.
         num_key = shadow_widget_key(f"{_shadow_stem(key)}__num", value, seed=False)
 
-        def _from(widget_key: str):
+        def _from(widget_key: str) -> Callable[[], None]:
             def call() -> None:
                 if shadow_key_missing(widget_key):
                     return
@@ -341,7 +349,7 @@ def numeric_slider(
     else:
         editor = editor or ModelMenu(key, paired=True)
         slider_change = apply_num = on_change
-    shown = {} if value is None else {"value": value}
+    shown: dict[str, Any] = {} if value is None else {"value": value}
     slider_col, num_col = _slider_columns(host, SLIDER_W)
     slider = partial(editor.draw, slider_col.slider) if editor else slider_col.slider
     number = (
@@ -386,14 +394,14 @@ def _range_slider(
     label: str,
     *,
     key: str,
-    min_value,
-    max_value,
-    step=None,
+    min_value: float,
+    max_value: float,
+    step: float | None = None,
     slider_format: str | None = None,
     number_format: str | None = None,
     help: str | None = None,
     disabled: bool = False,
-    on_change=None,
+    on_change: Callable[..., None] | None = None,
     number_bounds: tuple[Any, ...] | None = None,
     value: tuple[Any, ...] | None = None,
     owner: tuple[object, ...] | None = None,
@@ -511,7 +519,7 @@ _UPLOAD_IMAGE_MIME = {
 }
 
 
-def _uploaded_image_data_uri(uploaded) -> str | None:
+def _uploaded_image_data_uri(uploaded: UploadedFile | None) -> str | None:
     """Base64 ``data:`` URI for a Streamlit ``UploadedFile`` image, or ``None``.
 
     Cached in session state keyed by the file's id so a multi-MB screenshot is
@@ -1054,7 +1062,9 @@ def _fixation_filter_badge(prefix: str = "global") -> str:
     return f" · {detail}"
 
 
-def _mark_active_plot_filters(status, windowed: bool, prefix: str = "global") -> None:
+def _mark_active_plot_filters(
+    status: DeltaGenerator | None, windowed: bool, prefix: str = "global"
+) -> None:
     """Either reading can mark the shared filter row after its window is resolved."""
     if status is not None and (
         windowed
@@ -1229,7 +1239,9 @@ def _import_designs() -> None:
     st.session_state[_DESIGN_IMPORT_NOTE_KEY] = note
 
 
-def _render_design_file_row(host, saved: dict[str, dict[str, Any]]) -> None:
+def _render_design_file_row(
+    host: DeltaGenerator | ModuleType, saved: dict[str, dict[str, Any]]
+) -> None:
     """*Export* / *Import* under the design list."""
     note = st.session_state.pop(_DESIGN_IMPORT_NOTE_KEY, None)
     if note and note.startswith("error:"):
@@ -1273,7 +1285,7 @@ def _toggle_design_editor(name: str) -> None:
     st.session_state[_DESIGN_EDIT_KEY] = None if current == name else name
 
 
-def _forget_raw_gaze_default(ss) -> None:
+def _forget_raw_gaze_default(ss: MutableMapping[Any, Any]) -> None:
     """Let the next run decide the raw-gaze layer for the open dataset again.
 
     A named design or *Reset* puts the view back to the defaults, and on a
@@ -1330,7 +1342,9 @@ def _apply_view_preset(
     ss.update(kept)
 
 
-def _apply_view_preset_state(ss, name: str, saved: dict[str, Any]) -> None:
+def _apply_view_preset_state(
+    ss: MutableMapping[Any, Any], name: str, saved: dict[str, Any]
+) -> None:
     """The body of `_apply_view_preset`: write the chosen design's state."""
     ss.pop(_QUICK_VIEW_DRIFTED_FROM, None)
     forget_set_aside_values(ss)
@@ -1366,7 +1380,7 @@ def _apply_view_preset_state(ss, name: str, saved: dict[str, Any]) -> None:
     ss.pop(_QUICK_VIEW_APPLIED_STATE, None)
 
 
-def _render_saved_designs(host) -> None:
+def _render_saved_designs(host: DeltaGenerator) -> None:
     """The user's own designs: save, apply, rename, delete.
 
     Its foot is *Export* / *Import*: the library's portable file.
@@ -1501,7 +1515,7 @@ _DESIGN_REPLACE_TARGET_KEY = "design_replace_target"
 _DEFAULT_DESIGN_NAME = "My preset {n}"
 
 
-def next_design_name(taken) -> str:
+def next_design_name(taken: Iterable[str]) -> str:
     """The first of "My preset 1", "My preset 2", … that no design in
     ``taken`` is called — a number freed by a delete is offered again."""
     taken = set(taken)
@@ -1599,7 +1613,7 @@ def _design_save_dialog() -> None:
             st.rerun(scope="app")
 
 
-def _render_design_rename(row, name: str) -> None:
+def _render_design_rename(row: DeltaGenerator, name: str) -> None:
     """✏️ turns the card *itself* into the rename field.
 
     The box sits exactly where the name was and the two icons keep their slots,
@@ -1740,7 +1754,7 @@ _VIEW_MODE_KEYS = frozenset(
 _QUICK_VIEW_DATASET = "_quick_view_dataset"
 
 
-def forget_quick_view_dataset(session, dataset: str) -> None:
+def forget_quick_view_dataset(session: MutableMapping[Any, Any], dataset: str) -> None:
     """Forget that the design baseline was taken on ``dataset`` once it is
     removed, so whatever opens next retakes it. A marker naming no dataset,
     not a missing one: `_active_quick_view` reads a missing marker as "the
@@ -1818,7 +1832,7 @@ def _returned_to_design() -> str | None:
     return name
 
 
-def forget_design_selection(state) -> None:
+def forget_design_selection(state: MutableMapping[Any, Any]) -> None:
     """Recognize a restored figure from its settings when the rail next draws."""
     for key in (
         _QUICK_VIEW_SELECTION_KEY,
@@ -2049,7 +2063,7 @@ def _palette_keys() -> frozenset[str]:
 
 
 def _draw_view_grid(
-    grid, *, design: str | None, has_time: bool, comparing: bool
+    grid: DeltaGenerator, *, design: str | None, has_time: bool, comparing: bool
 ) -> None:
     """Draw the preset tiles, one of them lit: Animation while the replay is on,
     otherwise the static design."""
@@ -2117,7 +2131,7 @@ def parse_folded_sections(value: object) -> frozenset[str]:
     return frozenset(part for part in value.split(".") if part in RAIL_SECTIONS)
 
 
-def format_folded_sections(folded) -> str:
+def format_folded_sections(folded: Collection[str]) -> str:
     """The ``RAIL_FOLD_COOKIE`` value for ``folded``, in rail order."""
     return ".".join(name for name in RAIL_SECTIONS if name in folded)
 
@@ -2144,7 +2158,7 @@ def _set_rail_section(name: str, fold: bool) -> None:
     st.session_state[_RAIL_FOLD_CHOSEN_KEY] = True
 
 
-def render_rail_fold_cookie(host) -> None:
+def render_rail_fold_cookie(host: DeltaGenerator | ModuleType) -> None:
     """Keep the folded sections in a year-long cookie for the next visit.
 
     The container is drawn every run and holds the same-origin script only once
@@ -2160,7 +2174,7 @@ def render_rail_fold_cookie(host) -> None:
         embed_html_iframe(rail_fold_cookie_script(folded_sections()), height=0)
 
 
-def rail_fold_cookie_script(folded) -> str:
+def rail_fold_cookie_script(folded: Collection[str]) -> str:
     """A same-origin script that keeps ``folded`` in a year-long cookie. Only
     known section names reach it, so the value needs no escaping."""
     value = format_folded_sections(folded)
@@ -2171,7 +2185,9 @@ def rail_fold_cookie_script(folded) -> str:
     )
 
 
-def rail_section(host, name: str, title: str, current: str = ""):
+def rail_section(
+    host: DeltaGenerator | ModuleType, name: str, title: str, current: str = ""
+) -> DeltaGenerator:
     """A rail section's label with a fold chevron, and the body under it.
 
     The body is always drawn and only hidden by CSS while folded, so its
@@ -2183,7 +2199,8 @@ def rail_section(host, name: str, title: str, current: str = ""):
     state = st.session_state
     guiding = state.get("tutorial_active") or state.get("tour_mode") == "spotlight"
     folded = name in folded_sections() and not guiding
-    section = host.container(key=f"rail_{name}_section")
+    # A module host (``st``) types its containers as ``Any``.
+    section = cast("DeltaGenerator", host.container(key=f"rail_{name}_section"))
     head = section.container(
         key=f"rail_{name}_head{'_folded' if folded else ''}",
         horizontal=True,
@@ -2242,7 +2259,7 @@ def _palette_tile_label(name: str) -> str:
 
 
 def _render_view_controls(
-    host, *, has_time: bool, slots: dict[str, Any] | None
+    host: DeltaGenerator | ModuleType, *, has_time: bool, slots: dict[str, Any] | None
 ) -> None:
     """Render the shared views, playback switch and palette at the top of the rail."""
     design = _active_quick_view()
@@ -2325,7 +2342,7 @@ def apply_palette(name: str) -> None:
         }
 
 
-def _palette_match_key(value):
+def _palette_match_key(value: object) -> object:
     """Compare design values across JSON arrays, slider tuples and colour picker hex."""
     if isinstance(value, (tuple, list)):
         return tuple(_palette_match_key(item) for item in value)
@@ -2494,7 +2511,10 @@ def hover_field_options(
 
 
 def selected_hover_text(
-    words: pd.DataFrame | None, fixations: pd.DataFrame, word_fields, fixation_fields
+    words: pd.DataFrame | None,
+    fixations: pd.DataFrame,
+    word_fields: Iterable[str] | None,
+    fixation_fields: Iterable[str] | None,
 ) -> list[str]:
     """Selected text-valued tooltip columns that remain visible after masking.
     A dataset with no words table has no word fields to show."""
@@ -2582,7 +2602,7 @@ def highlight_column_options(words: pd.DataFrame | None) -> list[str]:
 _SET_ASIDE_KEY = "_set_aside_values"
 
 
-def forget_set_aside_values(session=None) -> None:
+def forget_set_aside_values(session: MutableMapping[Any, Any] | None = None) -> None:
     """Forget every held choice: what was just applied decides the rail."""
     (st.session_state if session is None else session).pop(_SET_ASIDE_KEY, None)
 
@@ -2637,7 +2657,7 @@ def _bring_back(state_key: str, options: list[Any], *, multi: bool) -> None:
         aside.pop(state_key, None)
 
 
-def _explicit_pair(val) -> tuple[Any, ...] | None:
+def _explicit_pair(val: object) -> tuple[Any, ...] | None:
     """A stored ``(min, max)`` as an ordered pair of finite floats, or ``None``
     for a malformed/missing value — WITHOUT touching session_state.
 
@@ -2811,8 +2831,8 @@ def _heatmap_bounds_for_rail(
     return _heatmap_value_bounds_cached(
         fixations,
         words,
-        counts,
-        (
+        counts=counts,
+        cache_key=(
             frame_fingerprint(fixations),
             None if words is None else frame_fingerprint(words),
         ),
@@ -2847,7 +2867,11 @@ def _cheap_heatmap_bounds(
 
 @st.cache_data(show_spinner=False, max_entries=8)
 def _heatmap_value_bounds_cached(
-    _fixations: pd.DataFrame | None, _words: pd.DataFrame | None, counts, cache_key
+    _fixations: pd.DataFrame | None,
+    _words: pd.DataFrame | None,
+    *,
+    counts: bool,
+    cache_key: tuple[Any, ...],
 ) -> tuple[float, float] | None:
     return heatmap_value_bounds(_fixations, _words, counts=counts)
 
@@ -2907,7 +2931,7 @@ def _render_color_range(
         _color_range_auto_key(state_key), explicit is None, seed=False
     )
 
-    def _commit_view(view) -> None:
+    def _commit_view(view: object) -> None:
         if isinstance(view, (tuple, list)) and len(view) == 2:
             ss[state_key] = (float(min(view)), float(max(view)))
 
@@ -2955,7 +2979,7 @@ def _render_color_range(
 
 
 def _colorscale_picker(
-    host,
+    host: DeltaGenerator,
     label: str,
     key: str,
     *,
@@ -3076,7 +3100,9 @@ def shown_compare_scanpaths() -> tuple[tuple[int, str], ...]:
     return _COMPARE_SCANPATHS[: 2 + max(0, min(extra, len(_COMPARE_SCANPATHS) - 2))]
 
 
-def render_pattern_help(host, fields: dict[str, Any]) -> None:
+def render_pattern_help(
+    host: DeltaGenerator | ModuleType, fields: dict[str, Any]
+) -> None:
     """The one place the ``{field}`` vocabulary is spelled out.
 
     Three surfaces speak this little language — the figure title/caption, the
@@ -3137,7 +3163,7 @@ def _trial_rows(
 
 @st.cache_data(show_spinner=False, max_entries=8)
 def _c_trial_rows(
-    _frame: pd.DataFrame, fingerprint, ids: tuple[Any, ...]
+    _frame: pd.DataFrame, fingerprint: FrameKey, ids: tuple[Any, ...]
 ) -> pd.DataFrame:
     mask = pd.Series(True, index=_frame.index)
     for column, value in ids:
@@ -3161,7 +3187,7 @@ def _selected_metadata_rows(trial_fixations: pd.DataFrame | None) -> dict[str, A
 
 
 def render_pattern_input(
-    host,
+    host: DeltaGenerator | ModuleType,
     label: str,
     key: str,
     fields: dict[str, Any],
@@ -3203,7 +3229,8 @@ def render_pattern_input(
         current_form().field(
             "text_input",
             label,
-            host=host,
+            # `Form.field` draws through `fields.labeled`, which takes ``st`` too.
+            host=cast("DeltaGenerator", host),
             key=key,
             editor=ModelMenu(),
             help=help,
@@ -3243,7 +3270,7 @@ def render_pattern_input(
     return value
 
 
-def seed_default(key: str, default) -> None:
+def seed_default(key: str, default: object) -> None:
     """Seed ``key``'s default if it has none yet. Never overwrites.
 
     Controls read the model when they mount. A link, settings file or history
@@ -3387,7 +3414,7 @@ _COMPARE_OUTLINE_HELP = (
 )
 
 
-def _compare_fix_color_picker(host, idx: int) -> None:
+def _compare_fix_color_picker(host: DeltaGenerator, idx: int) -> None:
     """One scanpath's flat fixation colour, ``cmp{idx}_fix_color``."""
     disabled, _ = current_form().grey(False, None)
     edit_model(
@@ -3435,7 +3462,7 @@ _COMPARE_SCANPATH_HELP = {
 }
 
 
-def _compare_saccade_color_picker(host, idx: int) -> None:
+def _compare_saccade_color_picker(host: DeltaGenerator, idx: int) -> None:
     """One scanpath's saccade colour, ``cmp{idx}_saccade_color``."""
     disabled, _ = current_form().grey(False, None)
     edit_model(
@@ -3702,7 +3729,7 @@ _COLOR_OPACITY_W = (1.0, 4.5)
 
 
 def _box_opacity(
-    host,
+    host: DeltaGenerator,
     *,
     key: str,
     label: str,
@@ -3756,7 +3783,7 @@ def _show_picked_fill(key: str = "global_word_box_fill_opacity") -> None:
 
 
 def _compare_follow_color_picker(
-    host,
+    host: DeltaGenerator,
     idx: int,
     part: str,
     *,
@@ -3803,7 +3830,7 @@ def _compare_fix_color(idx: int) -> str:
 
 
 def _compare_follow_opacity(
-    host, idx: int, part: str, *, label: str, help: str
+    host: DeltaGenerator, idx: int, part: str, *, label: str, help: str
 ) -> None:
     """One scanpath's word-box ``part`` opacity (``"line"`` / ``"fill"``),
     ``cmp{idx}_box_{part}_opacity``.
@@ -4088,12 +4115,12 @@ def compare_window_keys(slot: int) -> tuple[str, str]:
 
 
 def render_compare_filters(
-    host,
+    host: DeltaGenerator | None,
     compare_fixations: pd.DataFrame | None,
     *,
     mode: Mode,
     bounds: tuple[int, int] | None,
-    status=None,
+    status: DeltaGenerator | None = None,
     words: pd.DataFrame | None = None,
     slot: int = 1,
 ) -> None:
@@ -4526,9 +4553,9 @@ def _legends_drawn(
     show_fix: bool,
     show_saccades: bool,
     mode: Mode,
-    numeric_fields,
-    chart_axes=False,
-    raw_available=True,
+    numeric_fields: Sequence[str] | None,
+    chart_axes: bool = False,
+    raw_available: bool = True,
 ) -> list[str]:
     """The legend kinds the current figure can draw, in table order.
 
@@ -4591,7 +4618,7 @@ _LEGEND_ROW_HELP = {
 }
 
 
-def _collect_legend_layout(ss) -> dict[str, Any] | None:
+def _collect_legend_layout(ss: Mapping[Any, Any]) -> dict[str, Any] | None:
     """The legend placements set under 📐 Figure → Legends.
 
     Only the legends moved off *Auto* are listed; ``None`` when none is, which
@@ -4625,7 +4652,7 @@ def _collect_legend_layout(ss) -> dict[str, Any] | None:
 _BG_SWATCH_KEY = "rail_bg_swatch"
 
 
-def shadow_widget_key(name: str, value, *, seed: bool = True) -> str:
+def shadow_widget_key(name: str, value: object, *, seed: bool = True) -> str:
     """The key a shadow widget showing ``value`` is drawn under.
 
     A shadow shows a value derived from wire keys it does not own, and writes
@@ -4686,7 +4713,7 @@ def _hover_fields_picker(
     )
 
 
-def resolved_background_color(state) -> str:
+def resolved_background_color(state: Mapping[Any, Any]) -> str:
     """The figure's background colour from ``global_bg_choice`` /
     ``global_bg_custom``: a preset's colour, or the custom one."""
     choice = state.get("global_bg_choice", BG_CHOICES[0])
@@ -4716,7 +4743,13 @@ def _apply_background_swatch(widget_key: str) -> None:
     st.session_state["global_bg_choice"] = preset or BG_CUSTOM_CHOICE
 
 
-def background_swatch(host, *, label: str, disabled: bool = False, **kwargs):
+def background_swatch(
+    host: DeltaGenerator,
+    *,
+    label: str,
+    disabled: bool = False,
+    **kwargs: Any,  # noqa: ANN401 — passed through to `st.color_picker`
+) -> str:
     """The background's colour box: it shows the colour in use, and a colour
     picked in it is applied at once.
 
@@ -4735,7 +4768,7 @@ def background_swatch(host, *, label: str, disabled: bool = False, **kwargs):
     )
 
 
-def render_plot_background(host) -> None:
+def render_plot_background(host: DeltaGenerator | ModuleType) -> None:
     """The figure-wide background preset and its editable color swatch."""
     preset, swatch = host.columns([2, 1], gap=LABEL_GAP, vertical_alignment="bottom")
     edit_model(
@@ -5125,8 +5158,8 @@ def corpus_style_controls(
     *,
     words: pd.DataFrame | None = None,
     raw_gaze: pd.DataFrame | None = None,
-    host=None,
-    canvas_renderer=None,
+    host: DeltaGenerator | None = None,
+    canvas_renderer: Callable[..., None] | None = None,
 ) -> dict[str, Any]:
     """Focused, shared-key styling controls for Corpus Analysis.
 
@@ -5200,7 +5233,9 @@ def _greyed_help(*reasons: tuple[bool, str]) -> str | None:
     return next((text for holds, text in reasons if holds), None)
 
 
-def _plot_menu(host, label: str, *, icon: str, slug: str, lazy: bool = False):
+def _plot_menu(
+    host: DeltaGenerator, label: str, *, icon: str, slug: str, lazy: bool = False
+) -> PopoverContainer:
     """A named settings button. Its stable key also tracks edits after Undo.
 
     A ``lazy`` menu tracks whether it is open, for `_menu_drawn` and
@@ -5240,7 +5275,7 @@ def _details_drawn(menu: PopoverContainer, section: ExpanderContainer) -> bool:
 
 
 def _layer_row(
-    host,
+    host: DeltaGenerator,
     label: str,
     *,
     icon: str,
@@ -5250,7 +5285,7 @@ def _layer_row(
     help: str | None,
     note: str | None = "",
     on_change: Callable[[], None] | None = None,
-):
+) -> tuple[bool, PopoverContainer]:
     """Open a layer's settings by name, or change visibility with its switch."""
     row = host.container(
         horizontal=True,
@@ -5273,7 +5308,13 @@ def _layer_row(
     return shown, menu
 
 
-def _rail_subsection(host, label: str, *, note: str = "", first: bool = False):
+def _rail_subsection(
+    host: DeltaGenerator | ModuleType,
+    label: str,
+    *,
+    note: str = "",
+    first: bool = False,
+) -> DeltaGenerator:
     """A named block inside the rail's Filters & highlights section.
 
     Scanpath A and B each have their own fixation and saccade filters.
@@ -5292,7 +5333,7 @@ def _rail_subsection(host, label: str, *, note: str = "", first: bool = False):
         f'<div class="sps-rail-subhead{first_class}">{icons_to_html(label)}</div>',
         unsafe_allow_html=True,
     )
-    box = host.container()
+    box = cast("DeltaGenerator", host.container())
     if note:
         box.caption(note)
     return box
@@ -5333,7 +5374,7 @@ def _reset_viz_confirmation_dialog() -> None:
 _PLOT_HISTORY = "_plot_edit_history"
 
 
-def _plot_history_owner(session) -> str:
+def _plot_history_owner(session: MutableMapping[Any, Any]) -> str:
     from .dataset_identity import dataset_share_id
 
     token = session.get("data_source_choice", "")
@@ -5432,7 +5473,7 @@ def _step_plot_history(redo: bool) -> None:
     ss.pop(_QUICK_VIEW_APPLIED_STATE, None)
 
 
-def render_viz_reset(host) -> None:
+def render_viz_reset(host: DeltaGenerator) -> None:
     """Undo, redo, or reset the plot from the foot of the rail."""
     history = _record_plot_edit()
     row = host.container(horizontal=True, gap="xsmall", key="plot_history_actions")
@@ -7092,14 +7133,14 @@ def _draw_word_highlight_rows(
     on_key = shadow_widget_key("highlight_span_on", canonical != "None", seed=False)
     mode_key = shadow_widget_key("highlight_span_mode", span_style, seed=False)
 
-    def _on_span_toggle():
+    def _on_span_toggle() -> None:
         if on_key not in st.session_state:
             return  # the menu was not drawn: no change to apply
         st.session_state["global_critical_span_style"] = (
             span_style if st.session_state[on_key] else "None"
         )
 
-    def _on_span_mode():
+    def _on_span_mode() -> None:
         if mode_key not in st.session_state:
             return
         chosen = st.session_state[mode_key]
@@ -7995,8 +8036,8 @@ def _draw_axis_field_rows(
 def render_plot_controls(
     trial_fixations: pd.DataFrame,
     *,
-    host=None,
-    view_host=None,
+    host: DeltaGenerator | None = None,
+    view_host: DeltaGenerator | None = None,
     has_raw_gaze: bool = False,
     timed_gaze_available: bool | None = None,
     has_stimulus_image: bool = False,
@@ -8005,11 +8046,11 @@ def render_plot_controls(
     raw_gaze: pd.DataFrame | None = None,
     words: pd.DataFrame | None = None,
     fix_range_fixations: pd.DataFrame | None = None,
-    canvas_renderer=None,
+    canvas_renderer: Callable[..., None] | None = None,
     slots: dict[str, Any] | None = None,
     has_fixations: bool = True,
     has_words: bool = True,
-    title_fields=None,
+    title_fields: Callable[[dict[str, Any]], dict[str, Any]] | None = None,
     mode: Mode | None = None,
     on_screen: bool = False,
 ) -> dict[str, Any]:

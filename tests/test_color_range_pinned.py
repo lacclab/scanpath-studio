@@ -405,7 +405,7 @@ class TestHeatmapBoundsOnlyWhenShown:
         monkeypatch.setattr(
             controls,
             "_heatmap_value_bounds_cached",
-            lambda fix, words, counts, key: seen.append((words, key)),
+            lambda fix, words, *, counts, cache_key: seen.append((words, cache_key)),
         )
         words, fixations = _frames()
         controls._heatmap_bounds_for_rail(fixations, words)

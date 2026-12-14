@@ -357,9 +357,15 @@ from scanpath_studio.widget_model import (
 )
 
 if TYPE_CHECKING:
+    from types import ModuleType
+
     import plotly.graph_objects as go
+    from streamlit.components.v2.types import ComponentRenderer
     from streamlit.delta_generator import DeltaGenerator
+    from streamlit.elements.lib.mutable_expander_container import ExpanderContainer
     from streamlit.elements.lib.mutable_tab_container import TabContainer
+
+    from scanpath_studio.export import NamingExample
 
 
 _LOGGER = logging.getLogger(__name__)
@@ -409,7 +415,10 @@ def _screen_label(key_prefix: str) -> str:
 
 
 def _render_screen_navigator(
-    catalog: pd.DataFrame, *, key_prefix: str = "single", host=None
+    catalog: pd.DataFrame,
+    *,
+    key_prefix: str = "single",
+    host: DeltaGenerator | ModuleType | None = None,
 ) -> str | None:
     """Pick/step navigator for one logical multipart trial.
 
@@ -514,7 +523,7 @@ def _embed_html_iframe(
     embed_html_iframe(html, height=height, alt=alt, focusable=focusable)
 
 
-def figure_alt(fig, fallback: str) -> str:
+def figure_alt(fig: go.Figure, fallback: str) -> str:
     """The alt text of a rendered figure: its title as plain text, else ``fallback``.
 
     A figure whose title the user switched off still gets a description, which
@@ -523,13 +532,15 @@ def figure_alt(fig, fallback: str) -> str:
     return _plain_title(title) or fallback
 
 
-def _scanpath_alt(participant, text, n_fixations: int, figure=None) -> str:
+def _scanpath_alt(
+    participant: str, text: str, n_fixations: int, figure: go.Figure | None = None
+) -> str:
     """Describe marks that the current layers and axes actually place on the figure."""
 
-    def count(label, n):
+    def count(label: str, n: int) -> str:
         return f"{n:,} {label}{'' if n == 1 else 's'}"
 
-    def coordinates(values):
+    def coordinates(values: object) -> np.ndarray:
         # The Streamlit cache can restore Plotly's typed-array encoding where
         # a freshly built figure holds an ndarray.
         if isinstance(values, dict) and "bdata" in values:
@@ -1106,7 +1117,7 @@ def _true_scale_plot_id(key: str) -> str:
 
 
 def render_true_scale_chart(
-    fig,
+    fig: go.Figure,
     *,
     key: str,
     max_height: int | None = None,
@@ -1178,7 +1189,7 @@ def render_true_scale_chart(
 
 
 def _true_scale_plot_html(
-    fig,
+    fig: go.Figure,
     *,
     key: str,
     download_name: str | None = None,
@@ -1474,7 +1485,7 @@ export default function (component) {
 """
 
 
-def _image_download_component() -> Any:
+def _image_download_component() -> ComponentRenderer:
     """Register once per script run (the v2 registry is run-scoped in AppTest)."""
     return st.components.v2.component(
         "scanpath_image_download",
@@ -1558,7 +1569,7 @@ def _render_print_size(fig_width: int, fig_height: int) -> None:
 
 
 def _render_save_plot_button(
-    fig,
+    fig: go.Figure,
     *,
     canvas_width: int,
     canvas_height: int,
@@ -1694,7 +1705,7 @@ def _render_html_files_choice() -> None:
 
 
 def _figure_download_data(
-    fig,
+    fig: go.Figure,
     fmt: str,
     *,
     canvas_width: int,
@@ -1730,7 +1741,9 @@ _ANIM_RENDER_S_PER_FRAME = 0.18
 _ANIM_RENDER_COLD_START_S = 3.0
 
 
-def _animation_html(fig, *, self_contained: bool = False) -> str:
+def _animation_html(
+    fig: go.Figure | dict[str, Any], *, self_contained: bool = False
+) -> str:
     """The animation as a standalone HTML page, as `api.save_figure` writes it.
 
     It replays on the same wall-clock player as the live embed, which also
@@ -1971,7 +1984,12 @@ def _render_animation_export(replay: _ReplayView, *, file_stem: str) -> None:
 
 
 def _fix_window_note(
-    window_a, full_a, window_b=None, full_b=None, *, essentials=False
+    window_a: Sequence[int] | None,
+    full_a: Sequence[int] | None,
+    window_b: Sequence[int] | None = None,
+    full_b: Sequence[int] | None = None,
+    *,
+    essentials: bool = False,
 ) -> str:
     """Say so when an index window hides some of a trial's fixations.
 
@@ -1980,7 +1998,7 @@ def _fix_window_note(
     ``window_b`` / ``full_b`` only while comparing.
     """
 
-    def _cut(window, full) -> str | None:
+    def _cut(window: Sequence[int] | None, full: Sequence[int] | None) -> str | None:
         if window is None or full is None or tuple(window) == tuple(full):
             return None
         lo, hi = (int(v) for v in window)
@@ -2000,7 +2018,9 @@ def _fix_window_note(
     return f"{what}. {action} with **Index range** in Filters & highlights."
 
 
-def _slice_fix_range(fix: pd.DataFrame, fix_range) -> pd.DataFrame:
+def _slice_fix_range(
+    fix: pd.DataFrame, fix_range: Sequence[int] | None
+) -> pd.DataFrame:
     """Keep only fixations whose 1-based ``order_in_trial`` is within ``fix_range``.
 
     ``fix_range`` is the single-trial fixation-index window — a
@@ -2144,7 +2164,7 @@ def _amend_snippet_own_pages(pages: dict[str, Any]) -> None:
     )
 
 
-def _amend_snippet_settings(settings) -> None:
+def _amend_snippet_settings(settings: FigureSettings) -> None:
     """Correct the published snippet's settings to the ones the figure used.
 
     `_publish_snippet_state` runs above the three render branches and carries
@@ -2369,7 +2389,7 @@ def _cached_scanpath_figure(
     _fixations: pd.DataFrame,
     _settings: FigureSettings,
     _raw_gaze: pd.DataFrame | None,
-    fig_key,
+    fig_key: tuple[Any, ...],
 ) -> go.Figure:
     """Build + cache a static single-trial scanpath figure.
 
@@ -2418,8 +2438,8 @@ def _cached_comparison_figure(
     _trials: tuple[Any, ...],
     _settings: FigureSettings,
     _raw_gaze: pd.DataFrame | None,
-    fig_key,
-):
+    fig_key: tuple[Any, ...],
+) -> go.Figure:
     """Build + cache a comparison figure, as `_cached_scanpath_figure` does for
     the static one, so a click that changes nothing in it reuses it."""
     with timed(
@@ -2443,8 +2463,8 @@ def _cached_panel_figure(
     _words: pd.DataFrame,
     _fixations: pd.DataFrame,
     _options: dict[str, Any],
-    fig_key,
-):
+    fig_key: tuple[Any, ...],
+) -> go.Figure:
     """Build + cache one panel of a grid of readings, or Per text's measure on
     the stimulus, as `_cached_scanpath_figure` does for the main figure.
     Enough entries for a few pages of `_GEN_PAGE_SIZE` panels, so paging back
@@ -2461,13 +2481,12 @@ def panel_figure(
     words: pd.DataFrame, fixations: pd.DataFrame, options: dict[str, Any]
 ) -> go.Figure:
     """A grid panel's static figure, keyed on its frames and every option."""
-    figure = _cached_panel_figure(
+    return _cached_panel_figure(
         words,
         fixations,
         options,
         fig_key=_figure_input_key(words, fixations, options),
     )
-    return cast("go.Figure", figure)
 
 
 @st.cache_data(show_spinner=False, max_entries=8)
@@ -2477,12 +2496,12 @@ def _cached_scanpath_animation(
     _settings: FigureSettings,
     _fixations_b: pd.DataFrame | None,
     _words_b: pd.DataFrame | None,
-    anim_key,
+    anim_key: tuple[Any, ...],
     _raw_gaze: pd.DataFrame | None = None,
     _raw_gaze_b: pd.DataFrame | None = None,
     _fixations_extra: tuple[pd.DataFrame, ...] = (),
     _words_extra: tuple[pd.DataFrame, ...] = (),
-):
+) -> tuple[go.Figure, float]:
     """Build + cache the animated scanpath, as ``_cached_scanpath_figure`` does
     for the static one. Returns ``(figure, frame_step_ms)``.
 
@@ -2539,7 +2558,12 @@ class _ReplayView:
 
     @classmethod
     def from_figure(
-        cls, fig, *, plot_key: str, download_name: str | None, signature: str
+        cls,
+        fig: go.Figure,
+        *,
+        plot_key: str,
+        download_name: str | None,
+        signature: str,
     ) -> _ReplayView:
         figure_dict = fig.to_dict()
         plot_html = _true_scale_plot_html(
@@ -2577,7 +2601,7 @@ class _ReplayView:
 
 @st.cache_data(show_spinner=False, max_entries=8)
 def _cached_replay_view(
-    clip_inputs,
+    clip_inputs: tuple[Hashable, ...],
     autoplay: bool,
     plot_key: str,
     download_name: str,
@@ -2768,7 +2792,7 @@ def _resolve_compare_source(
     ready_by_name: dict[str, bool],
     reason_by_name: dict[str, str],
     *,
-    loading_slot=None,
+    loading_slot: DeltaGenerator | None = None,
 ) -> tuple[SecondaryDataset | None, str]:
     """Load scanpath B's full dataset for its filter controls.
 
@@ -2856,7 +2880,7 @@ def _offer_demo_download(
 
 
 def _render_compare_dataset_cell(
-    host, names: list[str], ready_by_name: dict[str, bool]
+    host: DeltaGenerator, names: list[str], ready_by_name: dict[str, bool]
 ) -> None:
     """The **Compare with** selectbox — B's line's leading cell.
 
@@ -2915,7 +2939,7 @@ def _compare_label_display(
     return f"{shown}{rest} {markers}" if markers else shown + rest
 
 
-def _render_compare_filters(host, source: SecondaryDataset) -> None:
+def _render_compare_filters(host: DeltaGenerator, source: SecondaryDataset) -> None:
     """Every way to narrow **B's** pool, behind one funnel — A's popover, for B.
 
     B's narrow-by row and its **More** filters sit behind the one icon that
@@ -3458,7 +3482,7 @@ def _render_compare_selector(
     combos_all: pd.DataFrame | None = None,
     words_all: pd.DataFrame | None = None,
     fixations_all: pd.DataFrame | None = None,
-    loading_slot=None,
+    loading_slot: DeltaGenerator | None = None,
     screen_cells: dict[str, Any] | None = None,
     screen_track: bool = False,
     raw_gaze_all: pd.DataFrame | None = None,
@@ -3601,7 +3625,7 @@ def _render_compare_selector(
     menus = None
     if extra:
 
-        def _reserve(host) -> None:
+        def _reserve(host: DeltaGenerator) -> None:
             if screen_cells is not None:
                 screen_cells["b"] = host.container(key="tour_grp_compare_screen_picker")
 
@@ -4140,7 +4164,9 @@ def _stimulus_fields(
     return spans, qa, span_options, qa_options
 
 
-def _render_stimulus_field_picker(host, span_options, qa_options) -> None:
+def _render_stimulus_field_picker(
+    host: DeltaGenerator, span_options: list[str], qa_options: list[str]
+) -> None:
     """The ⚙️ Fields popover: which columns this panel highlights and lists.
 
     Name hints alone make the panel generic only when the column *names*
@@ -4731,7 +4757,9 @@ def _no_fixations_note(
     )
 
 
-def _full_screen_note(viz_settings: dict[str, Any], canvas_width, canvas_height) -> str:
+def _full_screen_note(
+    viz_settings: dict[str, Any], canvas_width: float, canvas_height: float
+) -> str:
     """The caption under a figure *cropped* to its data, else ``""``: what is
     shown is part of the screen, and where to see all of it."""
     if viz_settings.get("fit_to_monitor", True):
@@ -5377,7 +5405,12 @@ def _timed_trial_samples(samples: pd.DataFrame, side: str) -> pd.DataFrame | Non
     )
 
 
-def _windowed_gaze(samples, raw, fixations, side):
+def _windowed_gaze(
+    samples: pd.DataFrame | None,
+    raw: pd.DataFrame | None,
+    fixations: pd.DataFrame,
+    side: str,
+) -> pd.DataFrame | None:
     """The timed rows for the selected fixation window, including tracking loss."""
     if samples is None:
         return None
@@ -5389,8 +5422,8 @@ def _windowed_gaze(samples, raw, fixations, side):
 
 
 def _render_anim_info(
-    timing_host,
-    frames_host,
+    timing_host: DeltaGenerator,
+    frames_host: DeltaGenerator,
     trial_fixations: pd.DataFrame,
     fixations_b: pd.DataFrame | None,
     selected_participant: str,
@@ -5398,11 +5431,12 @@ def _render_anim_info(
     compare_participant: str | None,
     compare_trial: str | None,
     playback_speed: float,
+    *,
     grid_step_ms: float | None = None,
     max_frames: int | None = None,
-    raw_gaze=None,
-    raw_gaze_b=None,
-    show_events=True,
+    raw_gaze: pd.DataFrame | None = None,
+    raw_gaze_b: pd.DataFrame | None = None,
+    show_events: bool = True,
 ) -> float:
     """Write the replay's timing and frame count into the Animate popover.
 
@@ -5498,12 +5532,12 @@ def _replay_span_text(parts: dict[str, dict[str, Any]]) -> str:
     return text if rec else f"{text} ({_NO_ONSETS_NOTE})"
 
 
-def _apply_preprocessing_caption(fig, participant, trial) -> None:
+def _apply_preprocessing_caption(fig: go.Figure, participant: str, trial: str) -> None:
     """Put the cleaning provenance on-screen, in exports, and in metadata."""
     annotate_report(fig, _preprocessing_report_row(participant, trial))
 
 
-def _preprocessing_report_row(participant, trial) -> dict[str, Any] | None:
+def _preprocessing_report_row(participant: str, trial: str) -> dict[str, Any] | None:
     """This trial's preprocessing report, or ``None`` when there is none."""
     return report_row(st.session_state.get("_preprocessing_report"), participant, trial)
 
@@ -5620,7 +5654,7 @@ def _title_caption_fields(
 
 
 def _apply_title_caption(
-    fig,
+    fig: go.Figure,
     viz_settings: dict[str, Any],
     trial_words: pd.DataFrame,
     trial_fixations: pd.DataFrame,
@@ -5699,7 +5733,7 @@ def _resolve_compare_label(
 
 
 def _render_compare_reading_labels(
-    host, readings: list[tuple[Any, ...]], *, disabled: bool
+    host: ExpanderContainer, readings: list[tuple[Any, ...]], *, disabled: bool
 ) -> None:
     """Preview each label using the values from its own reading and dataset.
 
@@ -5768,9 +5802,9 @@ ANIM_TASK_KEY = "_sps_anim_task"
 
 
 def _animation_task_key(
-    participant,
-    trial,
-    screen=None,
+    participant: str,
+    trial: str,
+    screen: str | None = None,
     *,
     compare: tuple[Any, ...] | None = None,
     inputs: Hashable | None = None,
@@ -5789,7 +5823,7 @@ def _animation_task_key(
     while the speed and autoplay, which the frames are built without, are not.
     """
 
-    def _identity(who, what, where) -> tuple[Any, ...]:
+    def _identity(who: object, what: object, where: object) -> tuple[Any, ...]:
         return (str(who), str(what), None if where is None else str(where))
 
     key = ("anim", loading.session_id(), *_identity(participant, trial, screen))
@@ -6180,7 +6214,7 @@ def _build_and_render_animation(
     viz_settings: dict[str, Any],
     plan: _ReplayPlan,
     dataset_name_b: str = "",
-):
+) -> tuple[_ReplayView, str, str]:
     """Build + render the animation figure (single or dual co-animation) in the
     main column. Returns ``(view, save_slug, file_stem)`` — the replay's
     `_ReplayView`, whose ``figure()`` is the finished figure.
@@ -6238,7 +6272,7 @@ def _build_and_render_animation(
     # The camera saves whichever frame is on screen, hence the `_frame` suffix.
     download_name = f"{file_stem}_frame"
 
-    def finished_figure():
+    def finished_figure() -> go.Figure:
         fig, frame_step_ms = _cached_scanpath_animation(
             trial_words,
             trial_fixations,
@@ -6354,7 +6388,7 @@ def subtab_labels_for(simple: bool, *, line_assignment: bool) -> list[str]:
 
 
 def _render_export_panel(
-    displayed_fig,
+    displayed_fig: go.Figure | None,
     *,
     animate: bool,
     save_slug: str,
@@ -6570,8 +6604,12 @@ _CHIP_NEUTRAL_BG = "#EEF2F7"
 
 
 def _chip_value_and_uniqueness(
-    col, trial_words, trial_fixations, participant, trial_raw_gaze=None
-):
+    col: str,
+    trial_words: pd.DataFrame | None,
+    trial_fixations: pd.DataFrame | None,
+    participant: str | None,
+    trial_raw_gaze: pd.DataFrame | None = None,
+) -> tuple[object, bool]:
     """``(value, is_trial_level)`` for ``col`` in the trial.
 
     ``value`` is the first non-null (words first, then fixations);
@@ -6629,7 +6667,7 @@ def _chip_value_and_uniqueness(
     return (None, True)
 
 
-def _first_value(col: str, *frames):
+def _first_value(col: str, *frames: pd.DataFrame | None) -> object:
     """First non-null ``col`` across ``frames``, or ``None``."""
     for src in frames:
         if src is not None and not src.empty and col in src.columns:
@@ -6688,7 +6726,7 @@ def _trial_chip_entries(
     trial_words: pd.DataFrame,
     trial_fixations: pd.DataFrame,
     participant: str | None,
-    fields,
+    fields: Sequence[str] | None,
     *,
     trial_raw_gaze: pd.DataFrame | None = None,
     gaze_samples: int | None = None,
@@ -6770,7 +6808,7 @@ def _is_number(value: str) -> bool:
 
 def _chip_table_html(
     *sides: tuple[str | None, str | None, list[ChipEntry]],
-    order,
+    order: Sequence[str],
 ) -> str:
     """The chips above the plot as a table: one column per field, one row per
     reading — Compare's table (A, B, then C and D) and, with one row, the
@@ -6897,7 +6935,7 @@ class ChipReading:
     gaze_samples: int | None = None
     names: ColumnNames | None = None  # its dataset's map, else the open one
 
-    def entries(self, fields) -> list[ChipEntry]:
+    def entries(self, fields: Sequence[str] | None) -> list[ChipEntry]:
         """This reading's chips for ``fields`` (`_trial_chip_entries`)."""
         return _trial_chip_entries(
             self.words,
@@ -6912,7 +6950,11 @@ class ChipReading:
 
 @st.cache_data(show_spinner=False, max_entries=256)
 def _c_gaze_sample_count(
-    _raw_gaze: pd.DataFrame, cache_key: tuple[Any, ...], participant, trial, screen
+    _raw_gaze: pd.DataFrame,
+    cache_key: tuple[Any, ...],
+    participant: str | None,
+    trial: str | None,
+    screen: str | None,
 ) -> int | None:
     """How many samples B has, for its gaze-sample chip in Compare.
 
@@ -6931,7 +6973,7 @@ def _c_gaze_sample_count(
 
 
 def _render_compare_chip_table(
-    fields,
+    fields: Sequence[str] | None,
     *,
     a: ChipReading,
     b: ChipReading,
@@ -6968,7 +7010,7 @@ def _render_compare_chip_table(
 
 
 def render_matches_chip_table(
-    fields,
+    fields: Sequence[str] | None,
     rows: list[tuple[str, ChipReading]],
     colors: list[str] | None = None,
 ) -> None:
@@ -6991,7 +7033,7 @@ def render_matches_chip_table(
         )
 
 
-def match_gaze_samples(raw_gaze: pd.DataFrame | None, fix: pd.DataFrame):
+def match_gaze_samples(raw_gaze: pd.DataFrame | None, fix: pd.DataFrame) -> int | None:
     """How many samples a Comparisons match has, on the screen it is drawn on
     — its gaze-sample chip, cached like Compare's B."""
     if raw_gaze is None or raw_gaze.empty or fix.empty:
@@ -7011,7 +7053,7 @@ def _render_trial_condition_chips(
     trial_words: pd.DataFrame,
     trial_fixations: pd.DataFrame,
     participant: str | None,
-    fields,
+    fields: Sequence[str] | None,
     *,
     trial_raw_gaze: pd.DataFrame | None = None,
 ) -> None:
@@ -7044,7 +7086,9 @@ def _render_trial_condition_chips(
         )
 
 
-def _render_chip_menu(host, words: pd.DataFrame, fixations: pd.DataFrame) -> None:
+def _render_chip_menu(
+    host: DeltaGenerator, words: pd.DataFrame, fixations: pd.DataFrame
+) -> None:
     """The ✏️ chips menu at the end of A's trial row: show or hide the chips
     above the plot, and pick and order their fields.
 
@@ -7389,7 +7433,7 @@ def _playback_frame_rows(form: Form, facts: _PlaybackFacts) -> DeltaGenerator | 
 
 def _render_compare_mode(
     compare_host: DeltaGenerator, facts: _ModesFacts
-) -> DeltaGenerator:
+) -> ExpanderContainer:
     """The **Compare trials** switch and its **Compare settings** menu.
 
     A reading to compare is the selected trial's (or screen's) fixations, or
@@ -8294,7 +8338,7 @@ class _ModesRow(NamedTuple):
     playback_speed: Any
     anim_timing_slot: DeltaGenerator | None
     anim_frames_slot: DeltaGenerator | None
-    compare_labels: DeltaGenerator
+    compare_labels: ExpanderContainer
 
 
 def _render_modes_section(modes: DeltaGenerator, facts: _ModesFacts) -> _ModesRow:
@@ -8350,7 +8394,7 @@ def _render_modes_section(modes: DeltaGenerator, facts: _ModesFacts) -> _ModesRo
 
 def render_scanpath_view_without_data(
     *,
-    data_source_renderer: Callable[[object], None],
+    data_source_renderer: Callable[[DeltaGenerator], None],
     figure_renderer: Callable[[DeltaGenerator], None],
 ) -> None:
     """The Scanpath view while no dataset is open: the page as it is with one
@@ -8409,7 +8453,7 @@ def _same_value(left: object, right: object) -> bool:
 
 
 def _render_scanpath_view_without_data(
-    data_source_renderer: Callable[[object], None],
+    data_source_renderer: Callable[[DeltaGenerator], None],
     figure_renderer: Callable[[DeltaGenerator], None],
 ) -> None:
     fixations, words = empty_fixations_frame(), empty_words_frame()
@@ -9172,7 +9216,7 @@ def render_single_trial_tab(
     share_renderer: Callable[[bool], None] | None = None,
     # Renders the data-source picker into the picker row's first cell.
     # Passed by ``app.main`` (which owns the source list + wizard hooks).
-    data_source_renderer: Callable[[object], None] | None = None,
+    data_source_renderer: Callable[[DeltaGenerator], None] | None = None,
     canvas_renderer: Callable[[Any], None] | None = None,
     on_reading_selected: Callable[[bool], None] | None = None,
 ) -> None:
@@ -9241,7 +9285,7 @@ def render_single_trial_tab(
         #
         # `tour_grp_data_source` and `tour_grp_narrow_by` are sibling spotlight
         # targets: the row's lead cell and the filter popover's body.
-        def _render_dataset_cell(host) -> None:
+        def _render_dataset_cell(host: DeltaGenerator) -> None:
             # No wrapper container here: `app.render_data_source_picker` makes
             # its own `tour_grp_data_source`, and a second one is a duplicate key.
             if data_source_renderer is not None:
@@ -9256,7 +9300,7 @@ def render_single_trial_tab(
         )
         screen_cells: dict[str, Any] = {}
 
-        def _reserve_screen_cell(host) -> None:
+        def _reserve_screen_cell(host: DeltaGenerator) -> None:
             screen_cells["a"] = host.container(key="tour_grp_screen_picker")
 
         # Trial picker (its own row of columns): selectbox + slider + ◀ ▶.
@@ -10061,7 +10105,7 @@ def render_single_trial_tab(
 
     # The replay's timing and frame count, in their slots inside the rail's
     # Animate popover.
-    if animate and anim_timing_slot is not None:
+    if animate and anim_timing_slot is not None and anim_frames_slot is not None:
         # Quote the same timeline the replay draws. The animation
         # builder drops Hide-mode fixation classes internally; apply the
         # shared classifier here too so the info cannot count hidden rows.
@@ -10436,7 +10480,7 @@ _BULK_EXPORT_STOPPED = "_bulk_export_stopped"
 _BULK_EXPORT_RETIRED = "_bulk_export_retired"
 
 
-def _retire_bulk_bundle(bundle) -> None:
+def _retire_bulk_bundle(bundle: bytes | DiskBundle | None) -> None:
     """Let go of a replaced bundle without cutting off its download.
 
     A disk bundle is deleted after a grace period, or at once when the session
@@ -10564,7 +10608,7 @@ def _render_bulk_export(
         ),
     )
 
-    def example_for(options: ExportOptions, scoped: pd.DataFrame):
+    def example_for(options: ExportOptions, scoped: pd.DataFrame) -> NamingExample:
         frames = (
             (words_all, fixations_all, every_raw_gaze)
             if options.export_unfiltered
@@ -10963,7 +11007,9 @@ def _page_under_text_b(
     return {key.removesuffix("_b"): value for key, value in image_b.items()}
 
 
-def _own_page_b(viz_settings: dict[str, Any], compare_meta: dict[str, Any] | None):
+def _own_page_b(
+    viz_settings: dict[str, Any], compare_meta: dict[str, Any] | None
+) -> tuple[str, tuple[int, int], tuple[float, float]] | None:
     """B's own page, unmoved — what `api` would place for it — or ``None``
     while the layer is off, or when B comes from a second dataset: the snippet
     loads that one's tables from placeholders, which hold no page to find
@@ -11002,7 +11048,7 @@ def _render_comparison_figure(
     figure_participant_b: str | None = None,
     raw_gaze: pd.DataFrame | None = None,
     extra_metas: Sequence[dict[str, Any]] = (),
-):
+) -> go.Figure:
     """Render comparison figure for two trials, or up to four with
     ``extra_metas`` (`_render_compare_extras`, merged into the frames by
     `_merge_compare_extras`).
@@ -11194,7 +11240,7 @@ def _render_comparison_figure(
         # the other. Fall back for *this render* — the stored choice is left
         # alone, so a same-dataset pair gets it straight back — and name what
         # was dropped rather than showing half a figure.
-        def _unshared(value) -> bool:
+        def _unshared(value: object) -> bool:
             return (
                 shared_numeric is not None
                 and isinstance(value, str)

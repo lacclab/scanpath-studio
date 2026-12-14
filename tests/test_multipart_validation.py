@@ -14,6 +14,7 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
+from scanpath_studio import data_page
 from scanpath_studio.multipart import (
     ScreensWithoutFixationsWarning,
     apply_trial_parts_manifest,
@@ -123,12 +124,11 @@ class TestTheCatalogue:
         assert ordered.nunique() == 4
 
     def test_conflicting_sample_ordinals_leave_the_screen_count_unavailable(self):
-        from scanpath_studio import tabs
 
         events = _frame(screen_index=[1, 1, 2, 2])
         samples = _frame(screen_index=[2, 2, 1, 1])
         empty_words = events.iloc[0:0]
-        stats = tabs._dataset_statistics(
+        stats = data_page._dataset_statistics(
             empty_words, events, samples, ("conflicting screens",)
         )
         assert stats["parts"].empty

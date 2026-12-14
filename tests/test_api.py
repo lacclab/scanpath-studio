@@ -1099,7 +1099,9 @@ def test_analysis_tables_summaries_match_the_data_page(sample, brought):
     computed): a words table that brought no measures still gives each reader
     a skip and a regression-in rate, and question accuracy is kept."""
     from scanpath_studio.data import READING_MEASURE_COLUMNS, frame_fingerprint
-    from scanpath_studio.tabs import _c_derived_tables
+    from scanpath_studio.data_page import (
+        _c_derived_tables,
+    )
     from tests.conftest import demo_text_slice
 
     words, fixations = demo_text_slice(*sample)

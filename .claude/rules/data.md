@@ -28,6 +28,8 @@ paths:
   - "scanpath_studio/corpus_tab.py"
   - "scanpath_studio/analysis_pool.py"
   - "scanpath_studio/tabs.py"
+  - "scanpath_studio/data_page.py"
+  - "scanpath_studio/dataset_editor.py"
   - "scanpath_studio/dataset_overview.py"
   - "scanpath_studio/url_state.py"
   - "scanpath_studio/controls.py"

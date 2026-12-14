@@ -521,9 +521,9 @@ class TestEveryWayIntoTheStoreNamesItsTables:
             "app._save_authored_dataset": "test_saving_a_drawing",
             "persistence._restore_manifest": "test_restoring_a_dataset",
             "persistence.retry_failed_datasets": "test_retrying_a_held_back_dataset",
-            "tabs._apply_remap": "test_saving_a_new_mapping",
+            "dataset_editor._apply_remap": "test_saving_a_new_mapping",
             # Drops the kept copy's record; the tables are the ones it held.
-            "tabs._drop_unreadable_copy": "test_saving_a_mapping_read_from_the_kept_files",
+            "dataset_editor._drop_unreadable_copy": "test_saving_a_mapping_read_from_the_kept_files",
             "wizard._finalize_wizard_dataset": "test_adding_tables_no_cache_slot_named",
         }
         assert _store_writers() == set(writers)

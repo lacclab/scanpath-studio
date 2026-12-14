@@ -545,12 +545,12 @@ def test_the_scanpath_view_says_when_the_data_checks_fail_badly():
 def _positionless_notice_app(positions_drawn: bool) -> None:
     import streamlit as st
 
-    from scanpath_studio import tabs
+    from scanpath_studio import data_page
     from scanpath_studio.synthetic import load_synthetic_data
 
     words, fixations = load_synthetic_data()
     fixations = fixations.assign(x=float("nan"), y=float("nan"))
-    tabs.render_data_health_notice(
+    data_page.render_data_health_notice(
         st.container(), words, fixations, None, positions_drawn=positions_drawn
     )
 

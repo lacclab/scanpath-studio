@@ -581,7 +581,9 @@ class TestUseCaseTutorials:
             DATASET_EDITOR_OPEN_KEY,
             VIEW_DATA,
         )
-        from scanpath_studio.tabs import EDITOR_NAME_FIELD_KEY
+        from scanpath_studio.dataset_editor import (
+            EDITOR_NAME_FIELD_KEY,
+        )
         from tests.conftest import APP_SCRIPT, editor_key, pin_data_view
 
         at = AppTest.from_file(APP_SCRIPT, default_timeout=60)

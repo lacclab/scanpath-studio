@@ -157,7 +157,7 @@ def test_the_editor_leaves_the_files_it_read_untouched():
     """✏️ Edit dataset holds the files it read from a dataset's copy of them,
     and their conversions, while it is open, and its fields, preview and
     census read them run after run."""
-    from scanpath_studio import source_tables, tabs
+    from scanpath_studio import dataset_editor, source_tables
     from tests.conftest import editor_key
     from tests.test_remap import _kept_upload_editor_app
 
@@ -180,9 +180,9 @@ def test_the_editor_leaves_the_files_it_read_untouched():
 
     with (
         mock.patch.object(
-            tabs, "read_kept_table", side_effect=spying("read_kept_table")
+            dataset_editor, "read_kept_table", side_effect=spying("read_kept_table")
         ),
-        mock.patch.object(tabs, "convert", side_effect=spying("convert")),
+        mock.patch.object(dataset_editor, "convert", side_effect=spying("convert")),
     ):
         at = AppTest.from_function(_kept_upload_editor_app, default_timeout=60).run()
         at.selectbox(key=editor_key(at, "remap_study_fixations_duration")).set_value(

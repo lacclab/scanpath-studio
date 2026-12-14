@@ -83,7 +83,7 @@ def _stored_editor_app() -> None:
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio import tabs
+    from scanpath_studio import dataset_editor
     from scanpath_studio.app import _edit_open_dataset
     from scanpath_studio.constants import DATASET_EDITOR_OPEN_KEY
     from scanpath_studio.data import normalize
@@ -157,8 +157,8 @@ def _stored_editor_app() -> None:
         st.session_state["data_source_choice"] = name
         _edit_open_dataset(name)
     if st.session_state.get(DATASET_EDITOR_OPEN_KEY):
-        tabs._render_remap_editor(name, st.session_state["_datasets"][name])
-        tabs.render_dataset_editor_footer(st.container())
+        dataset_editor._render_remap_editor(name, st.session_state["_datasets"][name])
+        dataset_editor.render_dataset_editor_footer(st.container())
 
 
 #: A widget to change in the stored editor, and the value to give it.

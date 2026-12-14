@@ -10,6 +10,7 @@ import io
 import pandas as pd
 import pytest
 
+from scanpath_studio import dataset_editor
 from scanpath_studio.data import (
     compute_canvas_size,
     compute_keep_columns,
@@ -389,7 +390,10 @@ class TestRemapOneStopShaped:
 def test_remap_proposed_always_seeds_text_id():
     """The editor must seed text_id even when the stored schema had no explicit
     text_id key — the normalized frame always has a text_id column to preserve."""
-    from scanpath_studio.tabs import _FIX_REMAP_CANON, _remap_proposed
+    from scanpath_studio.dataset_editor import (
+        _FIX_REMAP_CANON,
+        _remap_proposed,
+    )
 
     cols = ["participant_id", "trial_id", "text_id", "x", "y", "duration_ms"]
     proposed = _remap_proposed(
@@ -467,7 +471,7 @@ class TestStimulusLevelWordsRemap:
     def _save(self, words, fixations):
         """What ✅ Save changes does to an untouched mapping."""
         from scanpath_studio.data import harmonize_frames
-        from scanpath_studio.tabs import (
+        from scanpath_studio.dataset_editor import (
             _FIX_REMAP_CANON,
             _WORD_REMAP_CANON,
             _remap_proposed,
@@ -508,7 +512,7 @@ class TestStimulusLevelWordsRemap:
             words, fixations = self._save(words, fixations)
         assert self._boxes(words) == before
 
-    # -- through ✅ Save changes itself (`tabs._apply_remap`) -------------------
+    # -- through ✅ Save changes itself (`dataset_editor._apply_remap`) -------------------
 
     @staticmethod
     def _apply(entry, pending, *, added=(), raws=None, uploads=None):
@@ -516,23 +520,21 @@ class TestStimulusLevelWordsRemap:
         the tables ``added`` read as ``raws`` from ``uploads``."""
         import streamlit as st
 
-        from scanpath_studio import tabs
-
         st.session_state.clear()
         st.session_state["data_source_choice"] = "study"
         st.session_state["_datasets"] = {"study": entry}
         st.session_state["_remap_pending_schemas"] = pending
         st.session_state["_remap_added_tables"] = list(added)
         for table_key, raw in (raws or {}).items():
-            st.session_state[tabs._added_raw_key("study", table_key)] = raw
+            st.session_state[dataset_editor._added_raw_key("study", table_key)] = raw
         for table_key, files in (uploads or {}).items():
             st.session_state[f"remap_add_upload_study_{table_key}"] = files
-        tabs._apply_remap()
+        dataset_editor._apply_remap()
         problems = st.session_state.get("_remap_problems")
         return problems, st.session_state["_datasets"]["study"]
 
     def _entry_and_pending(self, words, fixations):
-        from scanpath_studio.tabs import (
+        from scanpath_studio.dataset_editor import (
             _FIX_REMAP_CANON,
             _WORD_REMAP_CANON,
             _remap_proposed,
@@ -598,7 +600,7 @@ class TestStimulusLevelWordsRemap:
         the entry is saved under the name its widgets were keyed by."""
         import streamlit as st
 
-        from scanpath_studio import tabs
+        from scanpath_studio import dataset_editor, tabs
 
         words, fixations = self._stored()
         entry, pending = self._entry_and_pending(words, fixations)
@@ -606,14 +608,14 @@ class TestStimulusLevelWordsRemap:
         st.session_state["data_source_choice"] = "study"
         st.session_state["_datasets"] = {"study": entry}
         st.session_state["_remap_pending_schemas"] = pending
-        st.session_state[tabs.EDITOR_NAME_FIELD_KEY] = "Pilot study"
-        tabs._apply_remap()
+        st.session_state[dataset_editor.EDITOR_NAME_FIELD_KEY] = "Pilot study"
+        dataset_editor._apply_remap()
         assert not st.session_state.get("_remap_problems")
         assert set(st.session_state["_datasets"]) == {"study"}
         assert tabs._dataset_label("study") == "Pilot study"
         assert st.session_state["_remap_applied"] == "study"
         # The edit is over: the staged name goes with the rest of it.
-        assert tabs.EDITOR_NAME_FIELD_KEY not in st.session_state
+        assert dataset_editor.EDITOR_NAME_FIELD_KEY not in st.session_state
 
     def test_a_fixations_table_added_to_a_words_only_dataset_gets_the_boxes(self):
         """Adding the missing fixations on the edit screen harmonizes
@@ -705,12 +707,12 @@ class TestStimulusLevelWordsRemap:
         per *text*, or changing the fixations' Trial ID pick finds every text
         naming several trials and refuses a dataset that still joins."""
         from scanpath_studio.data import harmonize_frames
-        from scanpath_studio.readings import extract_trial
-        from scanpath_studio.tabs import (
+        from scanpath_studio.dataset_editor import (
             _FIX_REMAP_CANON,
             _WORD_REMAP_CANON,
             _remap_proposed,
         )
+        from scanpath_studio.readings import extract_trial
 
         word_schema = {**self._WORD_SCHEMA, "trial": "text", "text_id": "text"}
         fix_schema = {**self._FIX_SCHEMA, "text_id": "text"}
@@ -1023,7 +1025,6 @@ class TestEditingADatasetThatKeptItsUpload:
         Words table's boxes from now on."""
         import streamlit as st
 
-        from scanpath_studio import tabs
         from scanpath_studio.source_tables import AGGREGATE_STEP, kept_upload
 
         raw_w, raw_f = self._raw()
@@ -1035,8 +1036,8 @@ class TestEditingADatasetThatKeptItsUpload:
             "words": self._WORDS,
             "fixations": self._FIXATIONS,
         }
-        st.session_state[tabs.aggregate_key("study")] = True
-        tabs._apply_remap()
+        st.session_state[dataset_editor.aggregate_key("study")] = True
+        dataset_editor._apply_remap()
         assert not st.session_state.get("_remap_problems")
         saved = st.session_state["_datasets"]["study"]
         assert kept_upload(saved).aggregate_char_boxes
@@ -1281,13 +1282,11 @@ def test_a_table_added_on_the_edit_screen_records_what_it_read_as_text():
     (`test_the_copy_is_held_compressed_until_the_cache_saves_it`)."""
     import streamlit as st
 
-    from scanpath_studio import tabs
-
     st.session_state.clear()
     st.session_state["remap_add_upload_study_fixations"] = [
         Upload("fixations.csv", csv_bytes(_UPLOADED_FIXATIONS))
     ]
-    table = tabs._added_kept_table("study", "fixations")
+    table = dataset_editor._added_kept_table("study", "fixations")
     assert table is not None
     assert table.as_text == {"RECORDING_SESSION_LABEL"}
 
@@ -1482,7 +1481,9 @@ def test_turning_the_character_box_merge_on_is_a_change_to_save():
     alone makes the editor's changes unsaved."""
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio.tabs import aggregate_key
+    from scanpath_studio.dataset_editor import (
+        aggregate_key,
+    )
 
     at = AppTest.from_function(_kept_upload_editor_app, default_timeout=60).run()
     assert not at.exception, at.exception
@@ -1552,10 +1553,10 @@ def _held_conversions(at) -> int:
 def _counting_copy_work(monkeypatch) -> dict:
     """Count, in ``tabs``, the reads of a copy's first rows and of all of
     it, the conversions and the reading pairs."""
-    from scanpath_studio import tabs
+    from scanpath_studio import dataset_editor
 
     calls = {"head": 0, "full": 0, "convert": 0, "pairs": 0}
-    read = tabs.read_kept_table
+    read = dataset_editor.read_kept_table
 
     def counted_read(table, kind, schema, *, head=False):
         calls["head" if head else "full"] += 1
@@ -1568,12 +1569,14 @@ def _counting_copy_work(monkeypatch) -> dict:
 
         return call
 
-    monkeypatch.setattr(tabs, "read_kept_table", counted_read)
-    monkeypatch.setattr(tabs, "convert", counted("convert", tabs.convert))
+    monkeypatch.setattr(dataset_editor, "read_kept_table", counted_read)
     monkeypatch.setattr(
-        tabs,
+        dataset_editor, "convert", counted("convert", dataset_editor.convert)
+    )
+    monkeypatch.setattr(
+        dataset_editor,
         "converted_reading_pairs",
-        counted("pairs", tabs.converted_reading_pairs),
+        counted("pairs", dataset_editor.converted_reading_pairs),
     )
     return calls
 
@@ -1616,17 +1619,17 @@ def test_the_editor_reads_heads_and_the_counts_read_each_plan_once(monkeypatch):
 
 def _full_reads(monkeypatch) -> list:
     """The tables of a copy read in full from now on, in order."""
-    from scanpath_studio import tabs
+    from scanpath_studio import dataset_editor
 
     full: list = []
-    read = tabs.read_kept_table
+    read = dataset_editor.read_kept_table
 
     def counted_read(table, kind, schema, *, head=False):
         if not head:
             full.append(kind)
         return read(table, kind, schema, head=head)
 
-    monkeypatch.setattr(tabs, "read_kept_table", counted_read)
+    monkeypatch.setattr(dataset_editor, "read_kept_table", counted_read)
     return full
 
 
@@ -1671,8 +1674,6 @@ def test_the_estimate_follows_the_boxes_of_a_table_added_on_the_editor():
     they are mapped now, not as they were the first time it was measured."""
     import streamlit as st
 
-    from scanpath_studio import tabs
-
     Kept = TestEditingADatasetThatKeptItsUpload
     raw_w, raw_f = Kept._raw()
     added = {"words": raw_w.assign(R2=[400.0, 900.0, 600.0])}
@@ -1680,12 +1681,15 @@ def test_the_estimate_follows_the_boxes_of_a_table_added_on_the_editor():
     st.session_state.clear()
     st.session_state["_datasets"] = {"study": entry}
     pending = {"fixations": dict(Kept._FIXATIONS), "words": dict(Kept._WORDS)}
-    width, _ = tabs._editor_canvas_estimate("study", entry, pending, added)
+    width, _ = dataset_editor._editor_canvas_estimate("study", entry, pending, added)
     pending["words"]["right"] = "R2"
-    assert tabs._editor_canvas_estimate("study", entry, pending, added) == (
-        tabs._pending_canvas_estimate({"fixations": raw_f}, pending, added)
+    assert dataset_editor._editor_canvas_estimate("study", entry, pending, added) == (
+        dataset_editor._pending_canvas_estimate({"fixations": raw_f}, pending, added)
     )
-    assert tabs._editor_canvas_estimate("study", entry, pending, added)[0] > width
+    assert (
+        dataset_editor._editor_canvas_estimate("study", entry, pending, added)[0]
+        > width
+    )
 
 
 def test_a_screen_saved_as_an_estimate_is_estimated_again_on_request(monkeypatch):
@@ -1746,7 +1750,9 @@ def test_counts_of_a_mapping_no_longer_picked_are_let_go():
     request for them: the next change asks again."""
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio.tabs import _PREVIEW_CENSUS_KEY
+    from scanpath_studio.dataset_editor import (
+        _PREVIEW_CENSUS_KEY,
+    )
 
     at = AppTest.from_function(_kept_upload_editor_app, default_timeout=60).run()
     saved = at.selectbox(key=editor_key(at, "remap_study_fixations_x")).value
@@ -1769,7 +1775,7 @@ def test_a_save_that_changes_no_mapping_keeps_the_frames_and_the_copy(monkeypatc
     converted again."""
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio import tabs
+    from scanpath_studio import dataset_editor
 
     calls = {"read": 0, "convert": 0}
 
@@ -1780,8 +1786,14 @@ def test_a_save_that_changes_no_mapping_keeps_the_frames_and_the_copy(monkeypatc
 
         return call
 
-    monkeypatch.setattr(tabs, "read_kept_table", counted("read", tabs.read_kept_table))
-    monkeypatch.setattr(tabs, "convert", counted("convert", tabs.convert))
+    monkeypatch.setattr(
+        dataset_editor,
+        "read_kept_table",
+        counted("read", dataset_editor.read_kept_table),
+    )
+    monkeypatch.setattr(
+        dataset_editor, "convert", counted("convert", dataset_editor.convert)
+    )
     at = AppTest.from_function(_kept_upload_editor_app, default_timeout=60).run()
     assert not at.exception, at.exception
     before = dict(at.session_state["_datasets"]["study"])
@@ -1806,7 +1818,7 @@ def test_a_copy_that_may_read_again_is_set_aside_not_dropped(monkeypatch):
     files again."""
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio import tabs
+    from scanpath_studio import dataset_editor
     from scanpath_studio.source_tables import kept_upload
 
     tries = {"n": 0}
@@ -1815,7 +1827,7 @@ def test_a_copy_that_may_read_again_is_set_aside_not_dropped(monkeypatch):
         tries["n"] += 1
         raise MemoryError
 
-    monkeypatch.setattr(tabs, "read_kept_table", out_of_memory)
+    monkeypatch.setattr(dataset_editor, "read_kept_table", out_of_memory)
     at = AppTest.from_function(_kept_upload_editor_app, default_timeout=60).run()
     assert not at.exception, at.exception
     assert kept_upload(at.session_state["_datasets"]["study"]) is not None
@@ -1863,12 +1875,12 @@ def test_a_setup_only_save_keeps_a_copy_set_aside(monkeypatch):
     aside, keeps the frames and the copy."""
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio import tabs
+    from scanpath_studio import dataset_editor
 
     def out_of_memory(*_args, **_kwargs):
         raise MemoryError
 
-    monkeypatch.setattr(tabs, "read_kept_table", out_of_memory)
+    monkeypatch.setattr(dataset_editor, "read_kept_table", out_of_memory)
     at = AppTest.from_function(_kept_upload_editor_app, default_timeout=60).run()
     assert not at.exception, at.exception
     assert any("until the page is reloaded" in w.value for w in at.warning)
@@ -1892,7 +1904,7 @@ def test_raw_gaze_an_edit_maps_as_saved_is_neither_read_nor_converted(monkeypatc
     themselves."""
     from dataclasses import replace
 
-    from scanpath_studio import source_tables, tabs
+    from scanpath_studio import dataset_editor, source_tables
     from scanpath_studio.source_tables import DeriveLine, kept_upload
 
     Kept = TestEditingADatasetThatKeptItsUpload
@@ -1925,7 +1937,7 @@ def test_raw_gaze_an_edit_maps_as_saved_is_neither_read_nor_converted(monkeypatc
         {"words": Kept._WORDS, "fixations": Kept._FIXATIONS, "raw_gaze": gaze_schema},
     )
     assert "part" in entry["source_recipe"]["derived"]
-    read, normalize = tabs.read_kept_table, source_tables.normalize
+    read, normalize = dataset_editor.read_kept_table, source_tables.normalize
     done: list = []
 
     def counted_read(table, kind, schema, *, head=False):
@@ -1936,10 +1948,10 @@ def test_raw_gaze_an_edit_maps_as_saved_is_neither_read_nor_converted(monkeypatc
         done.append(("normalize", kind))
         return normalize(kind, *args, **kwargs)
 
-    monkeypatch.setattr(tabs, "read_kept_table", counted_read)
+    monkeypatch.setattr(dataset_editor, "read_kept_table", counted_read)
     monkeypatch.setattr(source_tables, "normalize", counted_normalize)
     pending = {"fixations": {**Kept._FIXATIONS, "duration": "dur_alt"}}
-    _census, pairs = tabs._kept_census(
+    _census, pairs = dataset_editor._kept_census(
         "study", entry, kept_upload(entry), pending, {"participants": None}
     )
     assert ("p3", "t9", "p3", "t9") in set(
@@ -2125,20 +2137,22 @@ def test_a_head_read_shows_its_card_as_it_starts(monkeypatch):
     nothing."""
     import streamlit as st
 
-    from scanpath_studio import progress, tabs
+    from scanpath_studio import dataset_editor, progress
 
     done: list = []
-    read = tabs.read_kept_table
+    read = dataset_editor.read_kept_table
     monkeypatch.setattr(progress, "report", lambda **kw: done.append(kw.get("detail")))
     monkeypatch.setattr(
-        tabs, "read_kept_table", lambda *a, **kw: done.append("read") or read(*a, **kw)
+        dataset_editor,
+        "read_kept_table",
+        lambda *a, **kw: done.append("read") or read(*a, **kw),
     )
     st.session_state.clear()
     Kept = TestEditingADatasetThatKeptItsUpload
     table = kept_table("fixations", Kept._raw()[1])
     for _ in range(2):
-        tabs._kept_head(table, TableKind.FIXATIONS, Kept._FIXATIONS)
-    assert done == [tabs._TABLE_LABELS["fixations"], "read"]
+        dataset_editor._kept_head(table, TableKind.FIXATIONS, Kept._FIXATIONS)
+    assert done == [dataset_editor._TABLE_LABELS["fixations"], "read"]
 
 
 def test_a_utf16_export_opens_the_editor_on_its_copy():
@@ -2146,7 +2160,9 @@ def test_a_utf16_export_opens_the_editor_on_its_copy():
     editor on its copy, which is not set aside."""
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio.tabs import _KEPT_SET_ASIDE_KEY
+    from scanpath_studio.dataset_editor import (
+        _KEPT_SET_ASIDE_KEY,
+    )
 
     Kept = TestEditingADatasetThatKeptItsUpload
     at = AppTest.from_function(_kept_upload_editor_app, default_timeout=120)
@@ -2239,7 +2255,10 @@ def test_the_files_are_read_for_the_mapping_the_fields_hold():
     import streamlit as st
 
     from scanpath_studio.controls import NONE_OPTION
-    from scanpath_studio.tabs import _edited_schemas, _editor_read_schema
+    from scanpath_studio.dataset_editor import (
+        _edited_schemas,
+        _editor_read_schema,
+    )
 
     Kept = TestEditingADatasetThatKeptItsUpload
     raw_w, raw_f = Kept._raw()
@@ -2263,7 +2282,10 @@ def _kept_upload_editor_app():
     import streamlit as st
 
     from scanpath_studio.app import _edit_open_dataset
-    from scanpath_studio.tabs import _render_remap_editor, render_dataset_editor_footer
+    from scanpath_studio.dataset_editor import (
+        _render_remap_editor,
+        render_dataset_editor_footer,
+    )
     from tests.test_remap import TestEditingADatasetThatKeptItsUpload as Kept
 
     if "_datasets" not in st.session_state:
@@ -2355,7 +2377,10 @@ def _setup_file_editor_app():
     from scanpath_studio.app import _edit_open_dataset
     from scanpath_studio.data import harmonize_frames, normalize
     from scanpath_studio.data_fields import TableKind
-    from scanpath_studio.tabs import _editor_setup_config, _render_remap_editor
+    from scanpath_studio.dataset_editor import (
+        _editor_setup_config,
+        _render_remap_editor,
+    )
     from tests.test_remap import (
         _SETUP_FIX_SCHEMA,
         _SETUP_WORD_SCHEMA,
@@ -2395,7 +2420,9 @@ def _setup_file_footer_app():
     """That editor with its footer under it, as the ✏️ Edit dataset screen ends."""
     import streamlit as st
 
-    from scanpath_studio.tabs import render_dataset_editor_footer
+    from scanpath_studio.dataset_editor import (
+        render_dataset_editor_footer,
+    )
     from tests.test_remap import _setup_file_editor_app
 
     _setup_file_editor_app()
@@ -2451,7 +2478,9 @@ class TestEditorSetupExport:
         return normalize(TableKind(table), raw, schema).names.to_payload()
 
     def test_a_stored_table_is_written_in_its_files_column_names(self):
-        from scanpath_studio.tabs import _setup_file_mapping
+        from scanpath_studio.dataset_editor import (
+            _setup_file_mapping,
+        )
 
         raw_words, raw_fix = _setup_file_raw_tables()
         stored = {
@@ -2515,7 +2544,9 @@ class TestEditorSetupExport:
     def test_a_table_being_added_uses_the_add_screens_keys(self):
         """Its widgets carry an ``_add`` suffix in the editor; the file must
         not, or the add screen restores nothing for it."""
-        from scanpath_studio.tabs import _setup_file_mapping
+        from scanpath_studio.dataset_editor import (
+            _setup_file_mapping,
+        )
 
         pending = {"words": {"trial": "item", "x": "x0", "y": "y0", "width": "w"}}
         mapping, notes = _setup_file_mapping(
@@ -2529,7 +2560,9 @@ class TestEditorSetupExport:
         assert notes == []
 
     def test_what_a_restore_cannot_reproduce_is_said(self):
-        from scanpath_studio.tabs import _setup_file_mapping
+        from scanpath_studio.dataset_editor import (
+            _setup_file_mapping,
+        )
 
         stored = {
             "column_names": {"fixations": {"trial_id": {"sources": ["item"]}}},
@@ -2701,7 +2734,7 @@ class TestStimulusProvenanceOnRemap:
         """Load the pair as the wizard stores it, then press ✅ Save changes with
         the editor's own proposals (optionally re-picking one Trial ID)."""
         from scanpath_studio.data import harmonize_frames
-        from scanpath_studio.tabs import (
+        from scanpath_studio.dataset_editor import (
             _FIX_REMAP_CANON,
             _WORD_REMAP_CANON,
             _remap_proposed,
@@ -2828,8 +2861,6 @@ class TestStimulusProvenanceOnRemap:
 
         import streamlit as st
 
-        from scanpath_studio import tabs
-
         raw_w = self._aoi(["t1"], ["t1"], ["one"])
         raw_f = self._fix(["p1", "p2"], ["t1", "q"], ["t1", "zz"])
         with warnings.catch_warnings():
@@ -2841,7 +2872,7 @@ class TestStimulusProvenanceOnRemap:
                 {**self._FIX, "text_id": "text"},
             )
         assert not problems
-        notices = st.session_state.get(tabs.STIMULUS_JOIN_NOTICE_KEY)
+        notices = st.session_state.get(dataset_editor.STIMULUS_JOIN_NOTICE_KEY)
         assert notices and "1 of 2 trials have word boxes" in notices[0]
 
 
@@ -2854,12 +2885,12 @@ class TestLegacyStoredRepeats:
 
     def test_two_saves_keep_every_readings_boxes(self):
         from scanpath_studio.data import AOI_TRIAL_ID, BASE_TRIAL_ID, harmonize_frames
-        from scanpath_studio.readings import extract_trial
-        from scanpath_studio.tabs import (
+        from scanpath_studio.dataset_editor import (
             _FIX_REMAP_CANON,
             _WORD_REMAP_CANON,
             _remap_proposed,
         )
+        from scanpath_studio.readings import extract_trial
 
         word_schema = {
             "trial": "tr",
@@ -2985,7 +3016,9 @@ class TestEditorEstimateUsesPendingMapping:
         assert at.session_state["_remap_pending_setup"]["canvas_width"] == 500
 
     def test_a_table_being_added_counts_towards_the_estimate(self):
-        from scanpath_studio.tabs import _pending_canvas_estimate
+        from scanpath_studio.dataset_editor import (
+            _pending_canvas_estimate,
+        )
 
         _raw_words, raw_fix = _setup_file_raw_tables()
         stored = {
@@ -3073,13 +3106,17 @@ class TestPendingChangePreview:
     request."""
 
     def test_an_untouched_mapping_previews_nothing(self):
-        from scanpath_studio.tabs import pending_value_changes
+        from scanpath_studio.dataset_editor import (
+            pending_value_changes,
+        )
 
         _words, fixations = _two_readings()
         assert pending_value_changes(fixations, dict(_IDENTITY_PICKS)) == []
 
     def test_a_changed_pick_shows_rows_now_and_after(self):
-        from scanpath_studio.tabs import pending_value_changes
+        from scanpath_studio.dataset_editor import (
+            pending_value_changes,
+        )
 
         _words, fixations = _two_readings()
         pending = {**_IDENTITY_PICKS, "trial": "block", "x": "alt_x"}
@@ -3091,7 +3128,9 @@ class TestPendingChangePreview:
         assert rows["x"]["after"][:2] == ["110", "120"]
 
     def test_the_census_counts_merged_readings_and_broken_joins(self):
-        from scanpath_studio.tabs import pending_census
+        from scanpath_studio.dataset_editor import (
+            pending_census,
+        )
 
         words, fixations = _two_readings()
         pending = {"fixations": {**_IDENTITY_PICKS, "trial": "block"}}
@@ -3135,12 +3174,12 @@ def test_a_reading_the_edited_mapping_leaves_out_lists_its_annotations():
     """Converted from the copy under each mapping, a reading whose every row
     the edited one leaves out is listed, with the annotations losing it; one
     that keeps some rows keeps its reading."""
-    from scanpath_studio.source_tables import Converted
-    from scanpath_studio.tabs import (
+    from scanpath_studio.dataset_editor import (
         converted_reading_pairs,
         reading_changes,
         reading_keys,
     )
+    from scanpath_studio.source_tables import Converted
 
     def converted(fixations: pd.DataFrame) -> Converted:
         return Converted(pd.DataFrame(), fixations, pd.DataFrame(), {}, None, ())
@@ -3168,7 +3207,7 @@ def test_a_save_that_leaves_a_screen_without_fixations_says_so_on_the_page():
 
     import streamlit as st
 
-    from scanpath_studio import tabs
+    from scanpath_studio import dataset_editor
 
     raw_w = pd.DataFrame(
         {
@@ -3216,14 +3255,16 @@ def test_a_save_that_leaves_a_screen_without_fixations_says_so_on_the_page():
         st.session_state["_datasets"] = {"study": entry}
         st.session_state["_remap_pending_schemas"] = pending
         st.session_state["_remap_added_tables"] = []
-        kept = entry[tabs.KEPT_UPLOAD_KEY].with_aggregate(
-            aggregate=tabs._aggregating("study", entry)
+        kept = entry[KEPT_UPLOAD_KEY].with_aggregate(
+            aggregate=dataset_editor._aggregating("study", entry)
         )
-        tabs._kept_conversion(entry, kept, tabs._edited_schemas(entry, pending))
-        tabs._apply_remap()
+        dataset_editor._kept_conversion(
+            entry, kept, dataset_editor._edited_schemas(entry, pending)
+        )
+        dataset_editor._apply_remap()
         problems = st.session_state.get("_remap_problems")
         saved = st.session_state["_datasets"]["study"]
     assert sorted(saved["fixations"]["duration_ms"]) == [110, 160]
     assert not problems
-    notices = st.session_state.get(tabs.STIMULUS_JOIN_NOTICE_KEY)
+    notices = st.session_state.get(dataset_editor.STIMULUS_JOIN_NOTICE_KEY)
     assert notices and any("p1/t1/b" in notice for notice in notices), notices

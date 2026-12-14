@@ -13,6 +13,9 @@ from scanpath_studio import api
 from scanpath_studio.annotations import deserialize, serialize
 from scanpath_studio.data import frame_fingerprint
 from scanpath_studio.data_fields import TableKind
+from scanpath_studio.data_page import (
+    _c_derived_tables,
+)
 from scanpath_studio.dataset_overview import part_catalog_for_display
 from scanpath_studio.export import (
     ExportOptions,
@@ -35,7 +38,6 @@ from scanpath_studio.synthetic import (
 )
 from scanpath_studio.tabs import (
     _build_compare_meta,
-    _c_derived_tables,
 )
 from tests.conftest import editor_key, plan_export
 

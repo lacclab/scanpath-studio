@@ -1,8 +1,8 @@
 """✏️ Edit dataset's commit boundary: what Cancel discards and Save commits.
 
-Each test drives the real editor (``tabs._render_remap_editor``) and its
+Each test drives the real editor (``dataset_editor._render_remap_editor``) and its
 lifecycle callbacks (``app._edit_open_dataset`` / ``_close_dataset_editor`` /
-``tabs._apply_remap``) in an isolated ``AppTest`` over a small stored dataset.
+``dataset_editor._apply_remap``) in an isolated ``AppTest`` over a small stored dataset.
 """
 
 from __future__ import annotations
@@ -24,7 +24,10 @@ def _editor_app(kind: str = "fixations") -> None:
     from scanpath_studio.constants import DATASET_EDITOR_OPEN_KEY
     from scanpath_studio.data import normalize
     from scanpath_studio.data_fields import TableKind
-    from scanpath_studio.tabs import _apply_remap, _render_remap_editor
+    from scanpath_studio.dataset_editor import (
+        _apply_remap,
+        _render_remap_editor,
+    )
 
     name = "Probe"
     if "_datasets" not in st.session_state:
@@ -215,7 +218,10 @@ def _invalid_mapping_app() -> None:
 
     from scanpath_studio.data import normalize
     from scanpath_studio.data_fields import TableKind
-    from scanpath_studio.tabs import _apply_remap, render_dataset_editor_footer
+    from scanpath_studio.dataset_editor import (
+        _apply_remap,
+        render_dataset_editor_footer,
+    )
 
     if "_datasets" not in st.session_state:
         fix_raw = pd.DataFrame(
@@ -338,7 +344,9 @@ def _missing_table_app(table_key: str, content: bytes, file_name: str) -> None:
     from streamlit.delta_generator import DeltaGenerator
 
     from scanpath_studio.app import _read_upload
-    from scanpath_studio.tabs import _render_missing_table_uploads
+    from scanpath_studio.dataset_editor import (
+        _render_missing_table_uploads,
+    )
 
     class Upload(io.BytesIO):
         name = file_name
@@ -444,7 +452,10 @@ def _raw_gaze_app(content: bytes) -> None:
     from scanpath_studio.constants import DATASET_EDITOR_OPEN_KEY
     from scanpath_studio.data import normalize
     from scanpath_studio.data_fields import TableKind
-    from scanpath_studio.tabs import _apply_remap, _render_remap_editor
+    from scanpath_studio.dataset_editor import (
+        _apply_remap,
+        _render_remap_editor,
+    )
 
     class Upload(io.BytesIO):
         name = "gaze.csv"
@@ -556,7 +567,9 @@ class TestAnExistingDatasetGainsRawGaze:
     def test_screens_have_to_match_on_a_multipart_dataset(self):
         import pandas as pd
 
-        from scanpath_studio.tabs import raw_gaze_identity_problem
+        from scanpath_studio.dataset_editor import (
+            raw_gaze_identity_problem,
+        )
 
         fixations = pd.DataFrame(
             {"participant_id": ["p1"], "trial_id": ["t1"], "screen_id": ["a"]}
@@ -758,7 +771,9 @@ class TestAStoredWordBoxCannotBeMappedAsEdges:
     *Origin + size*."""
 
     def test_the_format_radio_is_disabled_on_origin_and_size(self):
-        from scanpath_studio.tabs import STORED_BOX_FORMAT_REASON
+        from scanpath_studio.dataset_editor import (
+            STORED_BOX_FORMAT_REASON,
+        )
 
         at = AppTest.from_function(_editor_app, args=("words",)).run()
         assert not at.exception

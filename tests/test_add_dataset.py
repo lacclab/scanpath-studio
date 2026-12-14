@@ -460,8 +460,10 @@ def test_a_copy_that_cannot_be_read_on_save_saves_nothing(cache_dir):
     field the mapping lacks — and leaves the dataset as it was, without it."""
     import streamlit as st
 
+    from scanpath_studio.dataset_editor import (
+        _KEPT_UNREADABLE_KEY,
+    )
     from scanpath_studio.source_tables import kept_upload
-    from scanpath_studio.tabs import _KEPT_UNREADABLE_KEY
     from tests.test_remap import TestStimulusLevelWordsRemap
 
     sps.add_dataset(

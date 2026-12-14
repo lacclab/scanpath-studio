@@ -160,6 +160,12 @@ from scanpath_studio.data import (
     trial_keys,
     trial_order_label,
 )
+from scanpath_studio.data_page import (
+    column_label_config,
+)
+from scanpath_studio.dataset_editor import (
+    _active_stored_dataset,
+)
 from scanpath_studio.figure_fields import (
     COLORBAR_DEFAULTS,
     INDEX_LABEL_OPTIONS,
@@ -186,9 +192,7 @@ from scanpath_studio.session_keys import (
     CorpusSection,
 )
 from scanpath_studio.tabs import (
-    _active_stored_dataset,
     _figure_alt,
-    column_label_config,
     panel_figure,
     render_true_scale_chart,
 )

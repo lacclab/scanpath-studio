@@ -17,7 +17,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from scanpath_studio import api, cli, measures, plots
+from scanpath_studio import api, cli, dataset_editor, measures, plots
 from scanpath_studio import data as data_module
 from scanpath_studio.column_names import ColumnNames
 from scanpath_studio.constants import WORD_KEY
@@ -478,9 +478,9 @@ class TestLoadingItAgain:
 
     def test_an_edit_remaps_the_stored_keys(self):
         """✏️ Edit dataset seeds the Word ID with the stored keys
-        (`tabs._remap_proposed`), re-numbers the words and matches the
+        (`dataset_editor._remap_proposed`), re-numbers the words and matches the
         fixations again — the same numbers, the same keys."""
-        from scanpath_studio.tabs import (
+        from scanpath_studio.dataset_editor import (
             _FIX_REMAP_CANON,
             _WORD_REMAP_CANON,
             _remap_proposed,
@@ -503,11 +503,9 @@ class TestLoadingItAgain:
 
     @staticmethod
     def _save_fixations_only(stored, pending_fix):
-        """Press ✅ Save changes (`tabs._apply_remap`) on a dataset with no
+        """Press ✅ Save changes (`dataset_editor._apply_remap`) on a dataset with no
         Words table."""
         import streamlit as st
-
-        from scanpath_studio import tabs
 
         entry = {
             "words": pd.DataFrame(),
@@ -520,7 +518,7 @@ class TestLoadingItAgain:
         st.session_state["_datasets"] = {"study": entry}
         st.session_state["_remap_pending_schemas"] = {"fixations": pending_fix}
         st.session_state["_remap_added_tables"] = []
-        tabs._apply_remap()
+        dataset_editor._apply_remap()
         return (
             st.session_state.get("_remap_problems"),
             st.session_state["_datasets"]["study"],

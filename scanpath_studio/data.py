@@ -869,7 +869,7 @@ def _onestop_shard_paths(base: Path, pid: str) -> tuple[Path, Path]:
 
 def onestop_data_provenance(participant: str | None = None) -> dict[str, Any]:
     """Where the currently-loaded OneStop data came from, for the provenance panel
-    (`tabs._render_data_provenance`).
+    (`data_page._render_data_provenance`).
 
     Parses `ONESTOP_DATA_DIR` (typically `…/onestop_<cohort>/reports/<source>/<date>/full/`)
     to surface cohort, export source (lacclab / public / osf), and date in the

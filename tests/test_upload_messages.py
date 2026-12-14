@@ -740,7 +740,9 @@ class TestEditShowsWhereAnEdgesBoxCameFrom:
         return data.normalize(TableKind.WORDS, raw, schema).names
 
     def test_a_box_added_from_edges(self):
-        from scanpath_studio.tabs import box_edges_note
+        from scanpath_studio.dataset_editor import (
+            box_edges_note,
+        )
 
         schema = {
             "trial": "TRIAL",
@@ -759,7 +761,9 @@ class TestEditShowsWhereAnEdgesBoxCameFrom:
         )
 
     def test_a_box_added_as_origin_and_size_says_nothing(self):
-        from scanpath_studio.tabs import box_edges_note
+        from scanpath_studio.dataset_editor import (
+            box_edges_note,
+        )
 
         schema = {
             "trial": "TRIAL",

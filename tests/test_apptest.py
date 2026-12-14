@@ -557,6 +557,7 @@ class TestLazySubtabs:
     """
 
     def test_closed_subtabs_do_not_run_their_bodies(self, monkeypatch):
+        import scanpath_studio.app
         from scanpath_studio import comparisons_tab
         from scanpath_studio import tabs as tabs_module
 
@@ -564,7 +565,7 @@ class TestLazySubtabs:
         for module, name in (
             (comparisons_tab, "render_multiple_comparison_tab"),
             (comparisons_tab, "render_alignment_comparison_tab"),
-            (tabs_module, "render_data_tables"),
+            (scanpath_studio.app, "render_data_tables"),
             (tabs_module, "_render_export_panel"),
         ):
             real = getattr(module, name)
@@ -1116,7 +1117,9 @@ class TestDatasetTable:
         """Renaming is the editor's **Name** field. An upload's editor
         widgets are keyed by its name, so the rename waits for ✅ Save changes —
         and until then it is an unsaved change, which ✕ Cancel asks about."""
-        from scanpath_studio.tabs import EDITOR_NAME_FIELD_KEY
+        from scanpath_studio.dataset_editor import (
+            EDITOR_NAME_FIELD_KEY,
+        )
 
         at = self._at()
         self._click(at, self._edit(self.NAME))
@@ -1139,7 +1142,9 @@ class TestDatasetTable:
         the edit."""
         from scanpath_studio.app import DATASET_ALIASES_KEY, _description_field_key
         from scanpath_studio.constants import DATASET_DESCRIPTIONS_KEY, DEMO_CHOICE
-        from scanpath_studio.tabs import EDITOR_NAME_FIELD_KEY
+        from scanpath_studio.dataset_editor import (
+            EDITOR_NAME_FIELD_KEY,
+        )
 
         at = AppTest.from_file(APP_SCRIPT)
         at.session_state["data_source_choice"] = DEMO_CHOICE
@@ -1214,7 +1219,9 @@ class TestDatasetTable:
         opens the other dataset with its editor raised."""
         from scanpath_studio import app as app_mod
         from scanpath_studio.app import DATASET_EDITOR_OPEN_KEY, FOCUS_MAPPING_KEY
-        from scanpath_studio.tabs import EDITOR_NAME_FIELD_KEY
+        from scanpath_studio.dataset_editor import (
+            EDITOR_NAME_FIELD_KEY,
+        )
 
         at = self._at()
         self._click(at, self._edit(self.NAME))
@@ -2976,7 +2983,10 @@ class TestSetupWizard:
         over is dropped while the editor is off screen."""
         from scanpath_studio import tabs
         from scanpath_studio.constants import DATASET_EDITOR_OPEN_KEY
-        from scanpath_studio.tabs import REMAP_SAVE_KEY, request_remap_save
+        from scanpath_studio.dataset_editor import (
+            REMAP_SAVE_KEY,
+            request_remap_save,
+        )
 
         app = self._inject(monkeypatch)
         at = _make_apptest()

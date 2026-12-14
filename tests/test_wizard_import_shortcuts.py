@@ -375,14 +375,14 @@ def _editor_setup_file_app():
     """✏️ Edit dataset's setup file for a dataset added with the merge."""
     import streamlit as st
 
-    from scanpath_studio import tabs
+    from scanpath_studio import dataset_editor
 
     st.session_state["_datasets"] = {
         "Characters": {
             "source_recipe": {"schemas": {}, "steps": ["aggregate_char_boxes"]}
         }
     }
-    st.session_state["_out"] = tabs._editor_setup_config("Characters")
+    st.session_state["_out"] = dataset_editor._editor_setup_config("Characters")
 
 
 class TestEveryWriterRecordsTheMerge:

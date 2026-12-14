@@ -39,6 +39,7 @@ from scanpath_studio import (
     comparisons_tab,
     corpus_tab,
     data,
+    dataset_editor,
     datasets,
     measures,
     persistence,
@@ -92,7 +93,7 @@ DATA_WORK = [
     (comparisons_tab, "_collect_generations"),
     # ✏️ Edit dataset's reads of a dataset's copy of its files, and its counts.
     (source_tables, "read_kept_table"),
-    (tabs, "census_rows"),
+    (dataset_editor, "census_rows"),
     # Whether each public corpus' files are here: the picker and the Dataset
     # library ask after every corpus, and on a network share each check is
     # many round trips.
@@ -612,7 +613,7 @@ def _edited_with_counts(monkeypatch, root: Path, *tables, x: str, **more) -> App
     at.selectbox(key=editor_key(at, "remap_study_fixations_x")).set_value(x).run()
     at.button(key="remap_preview_census_study").click().run()
     assert not at.exception, at.exception
-    assert tabs._PREVIEW_CENSUS_KEY in at.session_state
+    assert dataset_editor._PREVIEW_CENSUS_KEY in at.session_state
     return at
 
 
@@ -656,13 +657,13 @@ def test_counts_are_let_go_when_the_editor_leaves_the_page(counted_edit, monkeyp
     pin_view(counted_edit, _VIEW_SCANPATH)
     counted_edit.run()
     assert not counted_edit.exception, counted_edit.exception
-    assert tabs._PREVIEW_CENSUS_KEY not in counted_edit.session_state
+    assert dataset_editor._PREVIEW_CENSUS_KEY not in counted_edit.session_state
     assert _held_conversions(counted_edit) == 0
     pin_data_view(counted_edit)
     counted_edit.run()
     assert not counted_edit.exception, counted_edit.exception
     keyed: list = []
-    monkeypatch.setattr(tabs, "reading_keys", lambda *a: keyed.append(a))
+    monkeypatch.setattr(dataset_editor, "reading_keys", lambda *a: keyed.append(a))
     counted_edit.button(key="remap_preview_census_study").click().run()
     assert not counted_edit.exception, counted_edit.exception
     assert keyed == []
@@ -683,7 +684,7 @@ def test_what_an_edit_made_from_the_copy_goes_when_it_ends(counted_edit):
     return to the page."""
     counted_edit.button(key="edit_study_setup_reestimate_btn").click().run()
     assert not counted_edit.exception, counted_edit.exception
-    slots = (tabs._KEPT_KEYS_SLOT, tabs._KEPT_ESTIMATE_SLOT)
+    slots = (dataset_editor._KEPT_KEYS_SLOT, dataset_editor._KEPT_ESTIMATE_SLOT)
     assert all(s in counted_edit.session_state[data._FRAME_CACHE_KEY] for s in slots)
     held = _cancelled(counted_edit).session_state[data._FRAME_CACHE_KEY]
     assert not any(slot in held for slot in slots)
@@ -700,9 +701,9 @@ def test_the_counts_of_a_dataset_without_a_copy_stay_asked_for(tmp_path, monkeyp
     pin_data_view(at)
     at.run()
     assert not at.exception, at.exception
-    assert tabs._PREVIEW_CENSUS_KEY in at.session_state
+    assert dataset_editor._PREVIEW_CENSUS_KEY in at.session_state
     # The request names a mapping, not the dataset: it ends with the edit.
-    assert tabs._PREVIEW_CENSUS_KEY not in _cancelled(at).session_state
+    assert dataset_editor._PREVIEW_CENSUS_KEY not in _cancelled(at).session_state
 
 
 def _restored_study(monkeypatch, root: Path) -> dict:

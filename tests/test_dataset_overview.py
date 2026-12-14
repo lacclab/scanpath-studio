@@ -7,6 +7,7 @@ from unittest import mock
 import pandas as pd
 import pytest
 
+from scanpath_studio import data_page
 from tests.conftest import APP_SCRIPT, pin_data_view
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
@@ -102,7 +103,9 @@ class TestTheSpreadMetrics:
         return row
 
     def test_a_count_mean_is_rounded(self):
-        from scanpath_studio.tabs import _format_spread_mean
+        from scanpath_studio.data_page import (
+            _format_spread_mean,
+        )
 
         assert _format_spread_mean(133.71) == "134"
         assert _format_spread_mean(108.94) == "109"
@@ -110,18 +113,24 @@ class TestTheSpreadMetrics:
 
     def test_a_small_mean_keeps_a_decimal(self):
         """0.4 rounded to 0 reads as "none", which is a different claim."""
-        from scanpath_studio.tabs import _format_spread_mean
+        from scanpath_studio.data_page import (
+            _format_spread_mean,
+        )
 
         assert _format_spread_mean(0.4) == "0.4"
 
     def test_a_missing_mean_is_a_dash_not_nan(self):
-        from scanpath_studio.tabs import _format_spread_mean
+        from scanpath_studio.data_page import (
+            _format_spread_mean,
+        )
 
         assert _format_spread_mean(float("nan")) == "—"
         assert _format_spread_mean(None) == "—"
 
     def test_the_spread_moves_to_the_hover(self):
-        from scanpath_studio.tabs import _spread_help
+        from scanpath_studio.data_page import (
+            _spread_help,
+        )
 
         help_text = _spread_help(self._spread())
         assert "± 69.57 SD" in help_text
@@ -129,7 +138,9 @@ class TestTheSpreadMetrics:
         assert "Includes trials with fixation rows." in help_text
 
     def test_a_constant_metric_says_so_rather_than_printing_zeros(self):
-        from scanpath_studio.tabs import _spread_help
+        from scanpath_studio.data_page import (
+            _spread_help,
+        )
 
         help_text = _spread_help(
             self._spread(
@@ -154,11 +165,10 @@ class TestTheSpreadMetrics:
         assert "." not in by_label["Words per trial"]
 
     def test_an_empty_spread_draws_nothing(self, monkeypatch):
-        from scanpath_studio import tabs
 
         fake_st = mock.MagicMock()
-        monkeypatch.setattr(tabs, "st", fake_st)
-        tabs._render_spread_cards(pd.DataFrame())
-        tabs._render_spread_cards(None)
+        monkeypatch.setattr(data_page, "st", fake_st)
+        data_page._render_spread_cards(pd.DataFrame())
+        data_page._render_spread_cards(None)
         # Not even the "Averages" heading or its container.
         assert fake_st.mock_calls == []

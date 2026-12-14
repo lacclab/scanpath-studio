@@ -20,7 +20,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from scanpath_studio import dataset_overview, metadata, tabs
+from scanpath_studio import data_page, dataset_overview, metadata
 from scanpath_studio.data import (
     frame_fingerprint,
     load_example_data,
@@ -164,7 +164,7 @@ def _table(frame: pd.DataFrame) -> dict[str, object]:
 def _summaries(name: str) -> dict[str, object]:
     words, fixations, raw_gaze = DATASETS[name]()
     key = tuple(frame_fingerprint(f) for f in (words, fixations, raw_gaze))
-    stats = tabs._dataset_statistics(words, fixations, raw_gaze, ("golden", *key))
+    stats = data_page._dataset_statistics(words, fixations, raw_gaze, ("golden", *key))
     gaze = None if raw_gaze.empty else raw_gaze
     return {
         "statistics": {
@@ -174,11 +174,11 @@ def _summaries(name: str) -> dict[str, object]:
             "stats_df": _table(stats["stats_df"]),
         },
         "stimuli": _table(
-            tabs._build_stimuli_table_cached(words, cache_key=("golden", *key))
+            data_page._build_stimuli_table_cached(words, cache_key=("golden", *key))
         ),
         **{
             f"ids: {kind}": _table(
-                tabs._ids_from_data(
+                data_page._ids_from_data(
                     kind,
                     words,
                     fixations,

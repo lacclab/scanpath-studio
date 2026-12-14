@@ -163,7 +163,7 @@ def derived_analysis_tables_enabled() -> bool:
     Off unless ``SCANPATH_EXPERIMENTAL`` is set, for the same reason as
     `preprocessing_enabled()`: built and tested, not yet validated by hand.
     Off, the section doesn't render *and* its backing computation
-    (`tabs._c_derived_tables` — full reading-measure + saccade/sentence/reader
+    (`data_page._c_derived_tables` — full reading-measure + saccade/sentence/reader
     aggregation) never runs, not just its display — a Data page rerun with the
     flag off does none of that work. Scope is the **app** only:
     `preprocessing.py`'s own table builders are untouched and still directly
@@ -182,7 +182,7 @@ def data_checks_enabled() -> bool:
     tested, but which of them earn a place in the default build is not yet
     settled. Off, the panel is not offered, the API raises and the CLI hides
     its command. The Scanpath view's notice when a check flags most of a table
-    (`tabs.render_data_health_notice`) stays, since a column mapped to the
+    (`data_page.render_data_health_notice`) stays, since a column mapped to the
     wrong field still draws a plausible figure; it just doesn't point at the
     panel. ``data_health.py`` and ``study_checks.py`` stay importable.
     """

@@ -496,9 +496,11 @@ def _arrived_provenance_app():
     """A link's `setup_prov` badge must be *shown*, not just parsed and parked."""
     import streamlit as st
 
+    from scanpath_studio.dataset_editor import (
+        _render_arrived_provenance_note,
+    )
     from scanpath_studio.experimental_setup import Provenance, SetupSnapshot
     from scanpath_studio.session_keys import SETUP_PROVENANCE_STATE_KEY
-    from scanpath_studio.tabs import _render_arrived_provenance_note
 
     st.session_state[SETUP_PROVENANCE_STATE_KEY] = {
         "screen": "assumed",
@@ -518,9 +520,11 @@ def _arrived_provenance_app():
 def _matching_provenance_app():
     import streamlit as st
 
+    from scanpath_studio.dataset_editor import (
+        _render_arrived_provenance_note,
+    )
     from scanpath_studio.experimental_setup import Provenance, SetupSnapshot
     from scanpath_studio.session_keys import SETUP_PROVENANCE_STATE_KEY
-    from scanpath_studio.tabs import _render_arrived_provenance_note
 
     st.session_state[SETUP_PROVENANCE_STATE_KEY] = {"screen": "measured"}
     _render_arrived_provenance_note(

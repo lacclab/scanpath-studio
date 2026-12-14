@@ -5,14 +5,15 @@ from __future__ import annotations
 import contextlib
 import json
 import warnings
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from functools import cached_property
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any, cast
 
 import pandas as pd
 
+from .compared_readings import COMPARED, ComparedReading, read_compared
 from .constants import (
     BUILTIN_SHOWN_NAMES,
     DEMO_CHOICE,
@@ -37,6 +38,9 @@ from .figure_mode import Mode
 from .multipart import DatasetCanvas
 from .settings_document import PORTABLE_FIELDS, read_document, with_demo_screen
 from .view_request import CompareTarget, ViewRequest
+
+if TYPE_CHECKING:
+    from .api import CompareScanpath
 
 
 @dataclass(frozen=True)
@@ -89,6 +93,9 @@ class SavedView(ViewRequest):
     editor_canvas: DatasetCanvas | None = None
     resolved_text: frozenset[str] = frozenset()
     image_alignment: dict[str, float] = field(default_factory=dict)
+    #: C's and D's label patterns, aligned with ``compare.extras``: their
+    #: legend names where the file does not hold the names the app drew.
+    extra_patterns: tuple[str, ...] = ()
 
     def figure_options(self, overrides: dict[str, Any], mode: Mode) -> dict[str, Any]:
         """Apply explicit settings over the saved view, including each side's own style."""
@@ -147,6 +154,7 @@ class SavedView(ViewRequest):
             if same_reading or self.editor_canvas is None
             else replace(self, canvas=self.editor_canvas)
         )
+        view = view._with_extra_labels(words, fixations)
         patterns = {
             name: pattern
             for name, pattern in self.patterns.items()
@@ -191,6 +199,52 @@ class SavedView(ViewRequest):
         if self.image_alignment and options.get("show_stimulus_image"):
             self._place_pages(options, page_words, page_fix, word_rows, fix_rows)
         return replace(view, settings=options, **text)
+
+    def _with_extra_labels(
+        self, words: pd.DataFrame, fixations: pd.DataFrame
+    ) -> SavedView:
+        """C's and D's legend names from their label patterns, rendered on
+        each reading's own rows as the app renders them."""
+        target = self.compare
+        if target is None or not any(
+            reading.label is None and pattern
+            for reading, pattern in zip(
+                target.extras, self.extra_patterns, strict=False
+            )
+        ):
+            return self
+        from . import api, column_names
+        from .export import reading_label
+
+        word_rows = column_names.to_canonical_frame(words)
+        fix_rows = column_names.to_canonical_frame(fixations)
+        extras = []
+        for reading, pattern in zip(target.extras, self.extra_patterns, strict=True):
+            if reading.label is None and pattern and not reading.dataset:
+                page_words, page_fix, *_ = api._select_part(
+                    word_rows,
+                    fix_rows,
+                    reading.participant,
+                    reading.trial,
+                    reading.screen,
+                    positions_needed=False,
+                )
+                if reading.window and "order_in_trial" in page_fix:
+                    page_fix = page_fix[
+                        page_fix["order_in_trial"].between(*reading.window)
+                    ]
+                reading = replace(
+                    reading,
+                    label=reading_label(
+                        pattern,
+                        *reading.ids,
+                        page_words,
+                        page_fix,
+                        dataset_name=self.dataset_name,
+                    ),
+                )
+            extras.append(reading)
+        return replace(self, compare=replace(target, extras=tuple(extras)))
 
     def _place_pages(
         self,
@@ -335,56 +389,162 @@ class _SavedDatasets:
 
 
 def _saved_target(
-    selection: dict[str, Any],
+    compared: tuple[ComparedReading, ...],
     names: _SavedDatasets,
     text: dict[str, Any],
     mode: Mode,
 ) -> tuple[CompareTarget | None, tuple[int, int] | None]:
     if not mode.compares:
         return None, None
-    other = _object(selection.get("compare"), "selection.compare")
-    if any(other.get(key) in (None, "") for key in ("participant_id", "trial_id")):
+    second = compared[0] if compared else None
+    if second is None or not second.named:
         raise ValueError(
             "The saved comparison needs a participant and trial for scanpath B."
         )
-    dataset = str(other.get("source") or "")
-    other, _ = _with_demo_screen(other, demo=names.is_demo(dataset or names.source))
+    _refuse_problems(second)
     labels = text.get("labels")
     return CompareTarget(
-        participant=str(other["participant_id"]),
-        trial=str(other["trial_id"]),
-        screen=other.get("screen_id"),
-        dataset=names.shown(dataset),
+        participant=second.participant,
+        trial=second.trial,
+        screen=second.screen,
+        dataset=names.shown(second.dataset or ""),
         labels=tuple(labels) if isinstance(labels, list) and len(labels) == 2 else None,
-        canvas=_saved_canvas(other.get("canvas_px")),
-    ), _window(other)
+        canvas=second.canvas,
+    ), second.window
+
+
+def _refuse_problems(reading: ComparedReading) -> None:
+    """Refuse a reading whose entry held a value that cannot be read."""
+    if "canvas" in reading.problems:
+        raise ValueError("The saved canvas needs a positive integer width and height.")
+    if "fixation window" in reading.problems:
+        raise ValueError(
+            f"Scanpath {reading.letter}'s fixation_window needs two whole indices, "
+            "the first no later than the second."
+        )
+    if "dataset" in reading.problems:
+        raise ValueError(f"Scanpath {reading.letter}'s source needs text.")
+
+
+def _saved_extras(
+    compared: tuple[ComparedReading, ...],
+    names: _SavedDatasets,
+    styles: dict[str, object],
+    text: dict[str, Any],
+) -> tuple[ComparedReading, ...]:
+    """Scanpaths C and D, each with its own style and its legend name as the
+    app drew it (``figure_text.extra_labels``)."""
+    labels = text.get("extra_labels")
+    extras = []
+    for position, reading in enumerate(compared[1:]):
+        if not reading.named:
+            break
+        _refuse_problems(reading)
+        label = (
+            labels[position]
+            if isinstance(labels, list)
+            and position < len(labels)
+            and isinstance(labels[position], str)
+            else None
+        )
+        extras.append(
+            replace(
+                reading,
+                dataset=names.shown(reading.dataset) if reading.dataset else None,
+                style=styles.get(f"style_{reading.letter.lower()}") or None,
+                label=label or None,
+            )
+        )
+    return tuple(extras)
+
+
+def drawable_extras(target: CompareTarget) -> tuple[ComparedReading, ...]:
+    """The saved C and D a script draws from the tables it was given: those
+    of A's own dataset. One from another dataset is left out, with a warning."""
+    for reading in target.omitted_extras:
+        warnings.warn(
+            f"Scanpath {reading.letter} comes from another dataset "
+            f"({reading.dataset}), which a script can't load from a settings "
+            "file, so it is left out.",
+            UserWarning,
+            stacklevel=3,
+        )
+    return target.recipe_extras
+
+
+def extra_scanpaths(
+    readings: Sequence[ComparedReading], *, animates: bool
+) -> list[CompareScanpath]:
+    """``extra_scanpaths`` for `api.compare_scanpaths` /
+    `api.animate_scanpath`: scanpaths C and D of A's own dataset. A
+    co-animation takes each reading's fixation flags apart from its look."""
+    from .api import CompareScanpath
+
+    scanpaths = []
+    for reading in readings:
+        style = dict(reading.style or {})
+        flags = style.pop("fixation_flags", None) if animates else None
+        scanpaths.append(
+            CompareScanpath(
+                trial=reading.ids,
+                screen=reading.screen,
+                style=style or None,
+                label=reading.label,
+                fix_index_range=reading.window,
+                fixation_flags=cast("dict[str, object] | None", flags),
+            )
+        )
+    return scanpaths
+
+
+def _with_demo_b(selection: dict[str, Any], names: _SavedDatasets) -> dict[str, Any]:
+    """``selection``, a bundled-demo B that names no screen opening its
+    paragraph (`_with_demo_screen`)."""
+    entries = selection.get(COMPARED)
+    if not (isinstance(entries, list) and entries and isinstance(entries[0], dict)):
+        return selection
+    second, _ = _with_demo_screen(
+        entries[0], demo=names.is_demo(entries[0].get("source") or names.source)
+    )
+    return {**selection, COMPARED: [second, *entries[1:]]}
 
 
 def _replay_labels(
     selection: dict[str, Any],
-    second: dict[str, Any],
+    second: ComparedReading | None,
     names: _SavedDatasets,
     styles: object,
     other: CompareTarget | None,
 ) -> tuple[ReplayLabel, ...]:
-    second, _ = _with_demo_screen(
-        second, demo=names.is_demo(second.get("source") or names.source)
-    )
+    sides = [
+        (
+            (
+                str(selection.get("participant_id", "")),
+                str(selection.get("trial_id", "")),
+            ),
+            selection.get("screen_id") or None,
+            _window(selection),
+            selection.get("source"),
+        ),
+        (
+            second.ids if second else ("", ""),
+            second.screen if second else None,
+            second.window if second else None,
+            second.dataset if second else None,
+        ),
+    ]
     return tuple(
         ReplayLabel(
             pattern=str(_object(styles[i], "compare style").get("label_pattern") or "")
             if isinstance(styles, list) and i < len(styles)
             else "",
             text=other.labels[i] if other and other.labels else None,
-            reading=(
-                str(side.get("participant_id", "")),
-                str(side.get("trial_id", "")),
-            ),
-            screen=side.get("screen_id") or None,
-            window=_window(side),
-            dataset=names.shown(side.get("source") or names.source),
+            reading=reading,
+            screen=screen,
+            window=window,
+            dataset=names.shown(source or names.source),
         )
-        for i, side in enumerate((selection, second))
+        for i, (reading, screen, window, source) in enumerate(sides)
     )
 
 
@@ -394,7 +554,9 @@ def _saved_styles(styles: object, mode: Mode, flags: object) -> dict[str, object
     if not mode.compares or not isinstance(styles, list):
         return {}
     options: dict[str, object] = {}
-    for side, raw in zip(("style_a", "style_b"), styles, strict=False):
+    for side, raw in zip(
+        ("style_a", "style_b", "style_c", "style_d"), styles, strict=False
+    ):
         values = _object(raw, side)
         style = {
             k: v
@@ -468,7 +630,15 @@ def _saved_options(
             result[key] = None
     if not options.get("show_stimulus", True):
         result.update(show_word_labels=False, show_stimulus_image=False)
-    result.update(_saved_styles(styles, mode, options.get("fixation_flags")))
+    result.update(
+        {
+            side: style
+            for side, style in _saved_styles(
+                styles, mode, options.get("fixation_flags")
+            ).items()
+            if side not in ("style_c", "style_d")
+        }
+    )
     if not result.get("illustration_reasons"):
         result.pop("illustration_reasons", None)
     return result
@@ -505,27 +675,41 @@ def read_view(
     mode = mode or recorded_mode
     if animate:
         mode = Mode.from_flags(animate=True, compare=mode.compares)
-    original_b = (
-        _object(selection.get("compare"), "selection.compare") if mode.compares else {}
-    )
+    if not mode.compares:
+        selection = {k: v for k, v in selection.items() if k != COMPARED}
+    original = read_compared(_with_demo_b(selection, names))
+    original_b = original[0] if original else None
     if trial_b is not None:
+        entries = selection.get(COMPARED)
+        first = entries[0] if isinstance(entries, list) and entries else None
+        first = first if isinstance(first, dict) else {}
+        same = original_b is not None and tuple(map(str, trial_b)) == original_b.ids
         selection = {
             **selection,
-            "compare": {
-                **original_b,
-                "canvas_px": original_b.get("canvas_px")
-                if trial_b
-                == (
-                    str(original_b.get("participant_id")),
-                    str(original_b.get("trial_id")),
-                )
-                else None,
-                "participant_id": trial_b[0],
-                "trial_id": trial_b[1],
-            },
+            COMPARED: [
+                {
+                    **first,
+                    "canvas_px": first.get("canvas_px") if same else None,
+                    "participant_id": trial_b[0],
+                    "trial_id": trial_b[1],
+                },
+                *(entries[1:] if isinstance(entries, list) else ()),
+            ],
         }
+    compared = read_compared(_with_demo_b(selection, names))
     text = _object(document.get("figure_text"), "figure_text")
-    other, window_b = _saved_target(selection, names, text, mode)
+    styles = document.get("compare")
+    other, window_b = _saved_target(compared, names, text, mode)
+    if other is not None:
+        other = replace(
+            other,
+            extras=_saved_extras(
+                compared,
+                names,
+                _saved_styles(styles, mode, options.get("fixation_flags")),
+                text,
+            ),
+        )
     if other is not None:
         other = replace(
             other,
@@ -546,7 +730,6 @@ def read_view(
     algorithm = options.get("drift_correction", "off")
     screen_id = selection.get("screen_id")
     screen = str(screen_id) if screen_id not in (None, "") else None
-    styles = document.get("compare")
     size = _saved_canvas(document.get("canvas_px"))
     rendered_canvas = _saved_canvas(rendered.get("canvas_px"))
     editor_canvas = (
@@ -555,6 +738,16 @@ def read_view(
         else None
     )
     return SavedView(
+        extra_patterns=tuple(
+            str(styles[reading.slot].get("label_pattern") or "")
+            if isinstance(styles, list)
+            and reading.slot < len(styles)
+            and isinstance(styles[reading.slot], dict)
+            else ""
+            for reading in other.extras
+        )
+        if other is not None
+        else (),
         replay_labels=_replay_labels(selection, original_b, names, styles, other)
         if mode.compares
         else (),
@@ -602,7 +795,8 @@ def read_view(
         fix_index_range_b="all"
         if mode is Mode.COMPARISON
         and recorded_mode.compares
-        and original_b.get("trial_id") not in (None, "")
+        and original_b is not None
+        and bool(original_b.trial)
         and window_b is None
         else window_b,
         compare=other,

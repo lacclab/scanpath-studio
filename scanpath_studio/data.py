@@ -5195,7 +5195,7 @@ def _normalized_bundled_raw_gaze(
         return frame
 
     # Kept for the session rather than made per call: the trial index
-    # `trial_picker.extract_trial` reads is built once per frame object (~125 ms
+    # `readings.extract_trial` reads is built once per frame object (~125 ms
     # on the demo).
     frame = frame_cache(f"{name}_raw_gaze", ident, own_copy)
     return frame, dict(schema), names

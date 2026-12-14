@@ -1,0 +1,2081 @@
+{
+ "example study": {
+  "ids: participant": {
+   "columns": [
+    "Participant ID",
+    "# Trials",
+    "# Texts",
+    "# Fixations",
+    "# Gaze samples",
+    "reader_group"
+   ],
+   "data": [
+    [
+     "p01",
+     4,
+     4,
+     195,
+     24444,
+     "L1"
+    ],
+    [
+     "p02",
+     4,
+     4,
+     195,
+     23322,
+     "L1"
+    ],
+    [
+     "p03",
+     4,
+     4,
+     193,
+     20807,
+     "L1"
+    ],
+    [
+     "p04",
+     4,
+     4,
+     229,
+     26795,
+     "L2"
+    ],
+    [
+     "p05",
+     4,
+     4,
+     212,
+     27641,
+     "L2"
+    ],
+    [
+     "p06",
+     4,
+     4,
+     223,
+     29305,
+     "L2"
+    ]
+   ],
+   "dtypes": {
+    "# Fixations": "int64",
+    "# Gaze samples": "int64",
+    "# Texts": "int64",
+    "# Trials": "int64",
+    "Participant ID": "str",
+    "reader_group": "str"
+   }
+  },
+  "ids: text": {
+   "columns": [
+    "Text ID",
+    "# Participants",
+    "# Screens",
+    "# Words",
+    "Text"
+   ],
+   "data": [
+    [
+     "ferry",
+     6,
+     2,
+     67,
+     "[passage] The last ferry leaves the harbour at eleven. Most passengers sleep on the long wooden benches, but a few stand at the rail and watch the lights of the town grow small. By midnight the sea is dark and calm, and only the slow beat of the engine can be heard. [question] When does the last ferry leave the harbour? At eleven At midnight At dawn At noon"
+    ],
+    [
+     "bees",
+     6,
+     2,
+     67,
+     "[passage] A small bakery in the old quarter keeps three beehives on its flat roof. The bees visit the parks and window boxes nearby, and in late summer the baker collects enough honey to sweeten a whole year of bread. Regular customers claim they can taste the lime trees. [question] Where does the bakery keep its beehives? On its roof In a park In the cellar Beside the river"
+    ],
+    [
+     "maps",
+     6,
+     2,
+     62,
+     "[passage] When the old surveyor retired, he gave his hand-drawn maps to the village library. Children now borrow them to find forgotten paths through the woods. One map marks a spring that nobody could locate, until a dry summer revealed a ring of stones beside the stream. [question] Who drew the maps that the library lends? A surveyor A librarian The children A farmer"
+    ],
+    [
+     "fisherman",
+     6,
+     2,
+     43,
+     "[passage] בכל בוקר יוצא הדייג הזקן אל הים לפני הזריחה. הוא בודק את הרשתות, שותה קפה שחור ומחכה לרוח. רק השחפים מלווים אותו מעל המים. כשהשמש עולה, הסירה כבר רחוקה מהחוף, והעיר עדיין ישנה. [question] מתי יוצא הדייג אל הים? לפני הזריחה בצהריים בערב בחצות"
+    ]
+   ],
+   "dtypes": {
+    "# Participants": "int64",
+    "# Screens": "int64",
+    "# Words": "int64",
+    "Text": "str",
+    "Text ID": "str"
+   }
+  },
+  "ids: trial": {
+   "columns": [
+    "Participant ID",
+    "Trial ID",
+    "Text ID",
+    "# Fixations",
+    "# Words",
+    "# Gaze samples",
+    "trial_index",
+    "is_correct",
+    "reader_group",
+    "condition",
+    "text_title",
+    "text_language",
+    "right_to_left"
+   ],
+   "data": [
+    [
+     "p01",
+     "bees",
+     "bees",
+     44,
+     67,
+     5389,
+     2,
+     true,
+     "L1",
+     "Skimming",
+     "Bees on the roof",
+     "English",
+     false
+    ],
+    [
+     "p01",
+     "ferry",
+     "ferry",
+     53,
+     67,
+     6821,
+     1,
+     true,
+     "L1",
+     "Reading",
+     "The night ferry",
+     "English",
+     false
+    ],
+    [
+     "p01",
+     "fisherman",
+     "fisherman",
+     43,
+     43,
+     5630,
+     4,
+     true,
+     "L1",
+     "Skimming",
+     "הדייג",
+     "Hebrew",
+     true
+    ],
+    [
+     "p01",
+     "maps",
+     "maps",
+     55,
+     62,
+     6604,
+     3,
+     true,
+     "L1",
+     "Reading",
+     "The borrowed maps",
+     "English",
+     false
+    ],
+    [
+     "p02",
+     "bees",
+     "bees",
+     53,
+     67,
+     6123,
+     1,
+     true,
+     "L1",
+     "Reading",
+     "Bees on the roof",
+     "English",
+     false
+    ],
+    [
+     "p02",
+     "ferry",
+     "ferry",
+     46,
+     67,
+     4861,
+     4,
+     true,
+     "L1",
+     "Skimming",
+     "The night ferry",
+     "English",
+     false
+    ],
+    [
+     "p02",
+     "fisherman",
+     "fisherman",
+     50,
+     43,
+     7483,
+     3,
+     true,
+     "L1",
+     "Reading",
+     "הדייג",
+     "Hebrew",
+     true
+    ],
+    [
+     "p02",
+     "maps",
+     "maps",
+     46,
+     62,
+     4855,
+     2,
+     true,
+     "L1",
+     "Skimming",
+     "The borrowed maps",
+     "English",
+     false
+    ],
+    [
+     "p03",
+     "bees",
+     "bees",
+     45,
+     67,
+     4202,
+     4,
+     true,
+     "L1",
+     "Skimming",
+     "Bees on the roof",
+     "English",
+     false
+    ],
+    [
+     "p03",
+     "ferry",
+     "ferry",
+     49,
+     67,
+     5642,
+     3,
+     true,
+     "L1",
+     "Reading",
+     "The night ferry",
+     "English",
+     false
+    ],
+    [
+     "p03",
+     "fisherman",
+     "fisherman",
+     41,
+     43,
+     4700,
+     2,
+     true,
+     "L1",
+     "Skimming",
+     "הדייג",
+     "Hebrew",
+     true
+    ],
+    [
+     "p03",
+     "maps",
+     "maps",
+     58,
+     62,
+     6263,
+     1,
+     true,
+     "L1",
+     "Reading",
+     "The borrowed maps",
+     "English",
+     false
+    ],
+    [
+     "p04",
+     "bees",
+     "bees",
+     65,
+     67,
+     8009,
+     3,
+     true,
+     "L2",
+     "Reading",
+     "Bees on the roof",
+     "English",
+     false
+    ],
+    [
+     "p04",
+     "ferry",
+     "ferry",
+     58,
+     67,
+     6553,
+     2,
+     true,
+     "L2",
+     "Skimming",
+     "The night ferry",
+     "English",
+     false
+    ],
+    [
+     "p04",
+     "fisherman",
+     "fisherman",
+     40,
+     43,
+     4336,
+     1,
+     true,
+     "L2",
+     "Reading",
+     "הדייג",
+     "Hebrew",
+     true
+    ],
+    [
+     "p04",
+     "maps",
+     "maps",
+     66,
+     62,
+     7897,
+     4,
+     true,
+     "L2",
+     "Skimming",
+     "The borrowed maps",
+     "English",
+     false
+    ],
+    [
+     "p05",
+     "bees",
+     "bees",
+     56,
+     67,
+     6853,
+     2,
+     true,
+     "L2",
+     "Skimming",
+     "Bees on the roof",
+     "English",
+     false
+    ],
+    [
+     "p05",
+     "ferry",
+     "ferry",
+     65,
+     67,
+     8593,
+     1,
+     false,
+     "L2",
+     "Reading",
+     "The night ferry",
+     "English",
+     false
+    ],
+    [
+     "p05",
+     "fisherman",
+     "fisherman",
+     29,
+     43,
+     3177,
+     4,
+     true,
+     "L2",
+     "Skimming",
+     "הדייג",
+     "Hebrew",
+     true
+    ],
+    [
+     "p05",
+     "maps",
+     "maps",
+     62,
+     62,
+     9018,
+     3,
+     true,
+     "L2",
+     "Reading",
+     "The borrowed maps",
+     "English",
+     false
+    ],
+    [
+     "p06",
+     "bees",
+     "bees",
+     68,
+     67,
+     9673,
+     1,
+     false,
+     "L2",
+     "Reading",
+     "Bees on the roof",
+     "English",
+     false
+    ],
+    [
+     "p06",
+     "ferry",
+     "ferry",
+     58,
+     67,
+     7377,
+     4,
+     true,
+     "L2",
+     "Skimming",
+     "The night ferry",
+     "English",
+     false
+    ],
+    [
+     "p06",
+     "fisherman",
+     "fisherman",
+     38,
+     43,
+     4872,
+     3,
+     true,
+     "L2",
+     "Reading",
+     "הדייג",
+     "Hebrew",
+     true
+    ],
+    [
+     "p06",
+     "maps",
+     "maps",
+     59,
+     62,
+     7383,
+     2,
+     true,
+     "L2",
+     "Skimming",
+     "The borrowed maps",
+     "English",
+     false
+    ]
+   ],
+   "dtypes": {
+    "# Fixations": "int64",
+    "# Gaze samples": "int64",
+    "# Words": "int64",
+    "Participant ID": "str",
+    "Text ID": "string",
+    "Trial ID": "str",
+    "condition": "str",
+    "is_correct": "bool",
+    "reader_group": "str",
+    "right_to_left": "bool",
+    "text_language": "str",
+    "text_title": "str",
+    "trial_index": "int64"
+   }
+  },
+  "statistics": {
+   "fixations_without_words": 0,
+   "n_participants": 6,
+   "n_texts": 4,
+   "n_trials": 24,
+   "parts": {
+    "columns": [
+     "participant_id",
+     "trial_id",
+     "screen_id",
+     "screen_index",
+     "canvas_width",
+     "canvas_height",
+     "text_id"
+    ],
+    "data": [
+     [
+      "p01",
+      "bees",
+      "passage",
+      1,
+      null,
+      null,
+      "bees"
+     ],
+     [
+      "p01",
+      "bees",
+      "question",
+      2,
+      null,
+      null,
+      "bees"
+     ],
+     [
+      "p01",
+      "ferry",
+      "passage",
+      1,
+      null,
+      null,
+      "ferry"
+     ],
+     [
+      "p01",
+      "ferry",
+      "question",
+      2,
+      null,
+      null,
+      "ferry"
+     ],
+     [
+      "p01",
+      "fisherman",
+      "passage",
+      1,
+      null,
+      null,
+      "fisherman"
+     ],
+     [
+      "p01",
+      "fisherman",
+      "question",
+      2,
+      null,
+      null,
+      "fisherman"
+     ],
+     [
+      "p01",
+      "maps",
+      "passage",
+      1,
+      null,
+      null,
+      "maps"
+     ],
+     [
+      "p01",
+      "maps",
+      "question",
+      2,
+      null,
+      null,
+      "maps"
+     ],
+     [
+      "p02",
+      "bees",
+      "passage",
+      1,
+      null,
+      null,
+      "bees"
+     ],
+     [
+      "p02",
+      "bees",
+      "question",
+      2,
+      null,
+      null,
+      "bees"
+     ],
+     [
+      "p02",
+      "ferry",
+      "passage",
+      1,
+      null,
+      null,
+      "ferry"
+     ],
+     [
+      "p02",
+      "ferry",
+      "question",
+      2,
+      null,
+      null,
+      "ferry"
+     ],
+     [
+      "p02",
+      "fisherman",
+      "passage",
+      1,
+      null,
+      null,
+      "fisherman"
+     ],
+     [
+      "p02",
+      "fisherman",
+      "question",
+      2,
+      null,
+      null,
+      "fisherman"
+     ],
+     [
+      "p02",
+      "maps",
+      "passage",
+      1,
+      null,
+      null,
+      "maps"
+     ],
+     [
+      "p02",
+      "maps",
+      "question",
+      2,
+      null,
+      null,
+      "maps"
+     ],
+     [
+      "p03",
+      "bees",
+      "passage",
+      1,
+      null,
+      null,
+      "bees"
+     ],
+     [
+      "p03",
+      "bees",
+      "question",
+      2,
+      null,
+      null,
+      "bees"
+     ],
+     [
+      "p03",
+      "ferry",
+      "passage",
+      1,
+      null,
+      null,
+      "ferry"
+     ],
+     [
+      "p03",
+      "ferry",
+      "question",
+      2,
+      null,
+      null,
+      "ferry"
+     ],
+     [
+      "p03",
+      "fisherman",
+      "passage",
+      1,
+      null,
+      null,
+      "fisherman"
+     ],
+     [
+      "p03",
+      "fisherman",
+      "question",
+      2,
+      null,
+      null,
+      "fisherman"
+     ],
+     [
+      "p03",
+      "maps",
+      "passage",
+      1,
+      null,
+      null,
+      "maps"
+     ],
+     [
+      "p03",
+      "maps",
+      "question",
+      2,
+      null,
+      null,
+      "maps"
+     ],
+     [
+      "p04",
+      "bees",
+      "passage",
+      1,
+      null,
+      null,
+      "bees"
+     ],
+     [
+      "p04",
+      "bees",
+      "question",
+      2,
+      null,
+      null,
+      "bees"
+     ],
+     [
+      "p04",
+      "ferry",
+      "passage",
+      1,
+      null,
+      null,
+      "ferry"
+     ],
+     [
+      "p04",
+      "ferry",
+      "question",
+      2,
+      null,
+      null,
+      "ferry"
+     ],
+     [
+      "p04",
+      "fisherman",
+      "passage",
+      1,
+      null,
+      null,
+      "fisherman"
+     ],
+     [
+      "p04",
+      "fisherman",
+      "question",
+      2,
+      null,
+      null,
+      "fisherman"
+     ],
+     [
+      "p04",
+      "maps",
+      "passage",
+      1,
+      null,
+      null,
+      "maps"
+     ],
+     [
+      "p04",
+      "maps",
+      "question",
+      2,
+      null,
+      null,
+      "maps"
+     ],
+     [
+      "p05",
+      "bees",
+      "passage",
+      1,
+      null,
+      null,
+      "bees"
+     ],
+     [
+      "p05",
+      "bees",
+      "question",
+      2,
+      null,
+      null,
+      "bees"
+     ],
+     [
+      "p05",
+      "ferry",
+      "passage",
+      1,
+      null,
+      null,
+      "ferry"
+     ],
+     [
+      "p05",
+      "ferry",
+      "question",
+      2,
+      null,
+      null,
+      "ferry"
+     ],
+     [
+      "p05",
+      "fisherman",
+      "passage",
+      1,
+      null,
+      null,
+      "fisherman"
+     ],
+     [
+      "p05",
+      "fisherman",
+      "question",
+      2,
+      null,
+      null,
+      "fisherman"
+     ],
+     [
+      "p05",
+      "maps",
+      "passage",
+      1,
+      null,
+      null,
+      "maps"
+     ],
+     [
+      "p05",
+      "maps",
+      "question",
+      2,
+      null,
+      null,
+      "maps"
+     ],
+     [
+      "p06",
+      "bees",
+      "passage",
+      1,
+      null,
+      null,
+      "bees"
+     ],
+     [
+      "p06",
+      "bees",
+      "question",
+      2,
+      null,
+      null,
+      "bees"
+     ],
+     [
+      "p06",
+      "ferry",
+      "passage",
+      1,
+      null,
+      null,
+      "ferry"
+     ],
+     [
+      "p06",
+      "ferry",
+      "question",
+      2,
+      null,
+      null,
+      "ferry"
+     ],
+     [
+      "p06",
+      "fisherman",
+      "passage",
+      1,
+      null,
+      null,
+      "fisherman"
+     ],
+     [
+      "p06",
+      "fisherman",
+      "question",
+      2,
+      null,
+      null,
+      "fisherman"
+     ],
+     [
+      "p06",
+      "maps",
+      "passage",
+      1,
+      null,
+      null,
+      "maps"
+     ],
+     [
+      "p06",
+      "maps",
+      "question",
+      2,
+      null,
+      null,
+      "maps"
+     ]
+    ],
+    "dtypes": {
+     "canvas_height": "object",
+     "canvas_width": "object",
+     "participant_id": "str",
+     "screen_id": "str",
+     "screen_index": "int64",
+     "text_id": "object",
+     "trial_id": "str"
+    }
+   },
+   "recordings": {
+    "fixations": [
+     1247,
+     24
+    ],
+    "raw_gaze": [
+     152314,
+     24
+    ],
+    "words": [
+     1434,
+     24
+    ]
+   },
+   "screen_error": "",
+   "stats_df": {
+    "columns": [
+     "Metric",
+     "Mean",
+     "Std",
+     "Min",
+     "Max",
+     "median"
+    ],
+    "data": [
+     [
+      "Trials per participant",
+      4.0,
+      0.0,
+      4.0,
+      4.0,
+      4.0
+     ],
+     [
+      "Fixations per trial",
+      51.9583333333,
+      9.8804485672,
+      29.0,
+      68.0,
+      53.0
+     ],
+     [
+      "Words per trial",
+      59.75,
+      9.8836987004,
+      43.0,
+      67.0,
+      64.5
+     ]
+    ],
+    "dtypes": {
+     "Max": "float64",
+     "Mean": "float64",
+     "Metric": "str",
+     "Min": "float64",
+     "Std": "float64",
+     "median": "float64"
+    }
+   }
+  },
+  "stimuli": {
+   "columns": [
+    "Text ID",
+    "# Screens",
+    "# Words",
+    "Text"
+   ],
+   "data": [
+    [
+     "bees",
+     2,
+     67,
+     "[passage] A small bakery in the old quarter keeps three beehives on its flat roof. The bees visit the parks and window boxes nearby, and in late summer the baker collects enough honey to sweeten a whole year of bread. Regular customers claim they can taste the lime trees. [question] Where does the bakery keep its beehives? On its roof In a park In the cellar Beside the river"
+    ],
+    [
+     "ferry",
+     2,
+     67,
+     "[passage] The last ferry leaves the harbour at eleven. Most passengers sleep on the long wooden benches, but a few stand at the rail and watch the lights of the town grow small. By midnight the sea is dark and calm, and only the slow beat of the engine can be heard. [question] When does the last ferry leave the harbour? At eleven At midnight At dawn At noon"
+    ],
+    [
+     "fisherman",
+     2,
+     43,
+     "[passage] בכל בוקר יוצא הדייג הזקן אל הים לפני הזריחה. הוא בודק את הרשתות, שותה קפה שחור ומחכה לרוח. רק השחפים מלווים אותו מעל המים. כשהשמש עולה, הסירה כבר רחוקה מהחוף, והעיר עדיין ישנה. [question] מתי יוצא הדייג אל הים? לפני הזריחה בצהריים בערב בחצות"
+    ],
+    [
+     "maps",
+     2,
+     62,
+     "[passage] When the old surveyor retired, he gave his hand-drawn maps to the village library. Children now borrow them to find forgotten paths through the woods. One map marks a spring that nobody could locate, until a dry summer revealed a ring of stones beside the stream. [question] Who drew the maps that the library lends? A surveyor A librarian The children A farmer"
+    ]
+   ],
+   "dtypes": {
+    "# Screens": "int64",
+    "# Words": "int64",
+    "Text": "str",
+    "Text ID": "str"
+   }
+  }
+ },
+ "multipart with gaze-only trials": {
+  "ids: participant": {
+   "columns": [
+    "Participant ID",
+    "# Trials",
+    "# Texts",
+    "# Fixations",
+    "# Gaze samples"
+   ],
+   "data": [
+    [
+     "synthetic",
+     2,
+     2,
+     6,
+     12
+    ]
+   ],
+   "dtypes": {
+    "# Fixations": "int64",
+    "# Gaze samples": "int64",
+    "# Texts": "int64",
+    "# Trials": "int64",
+    "Participant ID": "str"
+   }
+  },
+  "ids: text": {
+   "columns": [
+    "Text ID",
+    "# Participants",
+    "# Screens",
+    "# Words",
+    "Text"
+   ],
+   "data": [
+    [
+     "intro",
+     1,
+     1,
+     3,
+     "Read this first"
+    ],
+    [
+     "question",
+     1,
+     1,
+     2,
+     "Answer now"
+    ]
+   ],
+   "dtypes": {
+    "# Participants": "int64",
+    "# Screens": "int64",
+    "# Words": "int64",
+    "Text": "str",
+    "Text ID": "str"
+   }
+  },
+  "ids: trial": {
+   "columns": [
+    "Participant ID",
+    "Trial ID",
+    "Text ID",
+    "# Fixations",
+    "# Words",
+    "# Gaze samples"
+   ],
+   "data": [
+    [
+     "synthetic",
+     "multipart_demo",
+     "intro, question",
+     6,
+     5,
+     6
+    ],
+    [
+     "synthetic",
+     "samples-only",
+     "intro, question",
+     0,
+     0,
+     6
+    ]
+   ],
+   "dtypes": {
+    "# Fixations": "int64",
+    "# Gaze samples": "int64",
+    "# Words": "int64",
+    "Participant ID": "str",
+    "Text ID": "string",
+    "Trial ID": "str"
+   }
+  },
+  "statistics": {
+   "fixations_without_words": 0,
+   "n_participants": 1,
+   "n_texts": 2,
+   "n_trials": 2,
+   "parts": {
+    "columns": [
+     "participant_id",
+     "trial_id",
+     "screen_id",
+     "screen_index",
+     "canvas_width",
+     "canvas_height",
+     "text_id"
+    ],
+    "data": [
+     [
+      "synthetic",
+      "multipart_demo",
+      "intro",
+      1,
+      640,
+      480,
+      "intro"
+     ],
+     [
+      "synthetic",
+      "multipart_demo",
+      "question",
+      2,
+      800,
+      600,
+      "question"
+     ],
+     [
+      "synthetic",
+      "samples-only",
+      "intro",
+      1,
+      640,
+      480,
+      "intro"
+     ],
+     [
+      "synthetic",
+      "samples-only",
+      "question",
+      2,
+      800,
+      600,
+      "question"
+     ]
+    ],
+    "dtypes": {
+     "canvas_height": "int64",
+     "canvas_width": "int64",
+     "participant_id": "str",
+     "screen_id": "str",
+     "screen_index": "int64",
+     "text_id": "str",
+     "trial_id": "str"
+    }
+   },
+   "recordings": {
+    "fixations": [
+     6,
+     1
+    ],
+    "raw_gaze": [
+     12,
+     2
+    ],
+    "words": [
+     5,
+     1
+    ]
+   },
+   "screen_error": "",
+   "stats_df": {
+    "columns": [
+     "Metric",
+     "Mean",
+     "Std",
+     "Min",
+     "Max",
+     "median"
+    ],
+    "data": [
+     [
+      "Trials per participant",
+      2.0,
+      0.0,
+      2.0,
+      2.0,
+      2.0
+     ],
+     [
+      "Fixations per trial",
+      6.0,
+      0.0,
+      6.0,
+      6.0,
+      6.0
+     ],
+     [
+      "Words per trial",
+      5.0,
+      0.0,
+      5.0,
+      5.0,
+      5.0
+     ]
+    ],
+    "dtypes": {
+     "Max": "float64",
+     "Mean": "float64",
+     "Metric": "str",
+     "Min": "float64",
+     "Std": "float64",
+     "median": "float64"
+    }
+   }
+  },
+  "stimuli": {
+   "columns": [
+    "Text ID",
+    "# Screens",
+    "# Words",
+    "Text"
+   ],
+   "data": [
+    [
+     "intro",
+     1,
+     3,
+     "Read this first"
+    ],
+    [
+     "question",
+     1,
+     2,
+     "Answer now"
+    ]
+   ],
+   "dtypes": {
+    "# Screens": "int64",
+    "# Words": "int64",
+    "Text": "str",
+    "Text ID": "str"
+   }
+  }
+ },
+ "reader versions": {
+  "ids: participant": {
+   "columns": [
+    "Participant ID",
+    "# Trials",
+    "# Texts",
+    "# Fixations"
+   ],
+   "data": [
+    [
+     "p1",
+     2,
+     1,
+     7
+    ],
+    [
+     "p2",
+     1,
+     1,
+     3
+    ],
+    [
+     "p3",
+     1,
+     1,
+     4
+    ]
+   ],
+   "dtypes": {
+    "# Fixations": "int64",
+    "# Texts": "int64",
+    "# Trials": "int64",
+    "Participant ID": "str"
+   }
+  },
+  "ids: text": {
+   "columns": [
+    "Text ID",
+    "# Participants",
+    "# Words",
+    "Differs by reader",
+    "Text"
+   ],
+   "data": [
+    [
+     "a",
+     3,
+     3,
+     "2 versions",
+     "[seen by p1 (t1), p2] The cat sat [seen by p1 (t2), p3] The dog sat down"
+    ]
+   ],
+   "dtypes": {
+    "# Participants": "int64",
+    "# Words": "int64",
+    "Differs by reader": "str",
+    "Text": "str",
+    "Text ID": "str"
+   }
+  },
+  "ids: trial": {
+   "columns": [
+    "Participant ID",
+    "Trial ID",
+    "Text ID",
+    "# Fixations",
+    "# Words"
+   ],
+   "data": [
+    [
+     "p1",
+     "t1",
+     "a",
+     3,
+     4
+    ],
+    [
+     "p1",
+     "t2",
+     "a",
+     4,
+     4
+    ],
+    [
+     "p2",
+     "t1",
+     "a",
+     3,
+     4
+    ],
+    [
+     "p3",
+     "t1",
+     "a",
+     4,
+     4
+    ]
+   ],
+   "dtypes": {
+    "# Fixations": "int64",
+    "# Words": "int64",
+    "Participant ID": "str",
+    "Text ID": "string",
+    "Trial ID": "str"
+   }
+  },
+  "statistics": {
+   "fixations_without_words": 0,
+   "n_participants": 3,
+   "n_texts": 1,
+   "n_trials": 4,
+   "parts": {
+    "columns": [
+     "participant_id",
+     "trial_id",
+     "screen_id",
+     "screen_index",
+     "canvas_width",
+     "canvas_height",
+     "text_id"
+    ],
+    "data": [],
+    "dtypes": {
+     "canvas_height": "object",
+     "canvas_width": "object",
+     "participant_id": "object",
+     "screen_id": "object",
+     "screen_index": "object",
+     "text_id": "object",
+     "trial_id": "object"
+    }
+   },
+   "recordings": {
+    "fixations": [
+     14,
+     4
+    ],
+    "raw_gaze": [
+     0,
+     0
+    ],
+    "words": [
+     16,
+     4
+    ]
+   },
+   "screen_error": "",
+   "stats_df": {
+    "columns": [
+     "Metric",
+     "Mean",
+     "Std",
+     "Min",
+     "Max",
+     "median"
+    ],
+    "data": [
+     [
+      "Trials per participant",
+      1.3333333333,
+      0.4714045208,
+      1.0,
+      2.0,
+      1.0
+     ],
+     [
+      "Fixations per trial",
+      3.5,
+      0.5,
+      3.0,
+      4.0,
+      3.5
+     ],
+     [
+      "Words per trial",
+      4.0,
+      0.0,
+      4.0,
+      4.0,
+      4.0
+     ]
+    ],
+    "dtypes": {
+     "Max": "float64",
+     "Mean": "float64",
+     "Metric": "str",
+     "Min": "float64",
+     "Std": "float64",
+     "median": "float64"
+    }
+   }
+  },
+  "stimuli": {
+   "columns": [
+    "Text ID",
+    "# Words",
+    "Differs by reader",
+    "Text"
+   ],
+   "data": [
+    [
+     "a",
+     3,
+     "2 versions",
+     "[seen by p1 (t1), p2] The cat sat [seen by p1 (t2), p3] The dog sat down"
+    ]
+   ],
+   "dtypes": {
+    "# Words": "int64",
+    "Differs by reader": "str",
+    "Text": "str",
+    "Text ID": "str"
+   }
+  }
+ },
+ "screens with their own ids": {
+  "ids: participant": {
+   "columns": [
+    "Participant ID",
+    "# Trials",
+    "# Texts",
+    "# Fixations"
+   ],
+   "data": [
+    [
+     "p1",
+     1,
+     1,
+     4
+    ],
+    [
+     "p2",
+     1,
+     1,
+     4
+    ]
+   ],
+   "dtypes": {
+    "# Fixations": "int64",
+    "# Texts": "int64",
+    "# Trials": "int64",
+    "Participant ID": "str"
+   }
+  },
+  "ids: text": {
+   "columns": [
+    "Text ID",
+    "# Participants",
+    "# Screens",
+    "# Words",
+    "Differs by reader",
+    "Text"
+   ],
+   "data": [
+    [
+     "a-1",
+     2,
+     2,
+     4,
+     "s2 (2 versions)",
+     "[s1 · passage] Hello world [s2 · question · seen by p1] Pick yes [s2 · question · seen by p2] Pick no"
+    ]
+   ],
+   "dtypes": {
+    "# Participants": "int64",
+    "# Screens": "int64",
+    "# Words": "int64",
+    "Differs by reader": "str",
+    "Text": "str",
+    "Text ID": "str"
+   }
+  },
+  "ids: trial": {
+   "columns": [
+    "Participant ID",
+    "Trial ID",
+    "Text ID",
+    "# Fixations",
+    "# Words"
+   ],
+   "data": [
+    [
+     "p1",
+     "t1",
+     "a-1",
+     4,
+     4
+    ],
+    [
+     "p2",
+     "t1",
+     "a-1",
+     4,
+     4
+    ]
+   ],
+   "dtypes": {
+    "# Fixations": "int64",
+    "# Words": "int64",
+    "Participant ID": "str",
+    "Text ID": "string",
+    "Trial ID": "str"
+   }
+  },
+  "statistics": {
+   "fixations_without_words": 0,
+   "n_participants": 2,
+   "n_texts": 1,
+   "n_trials": 2,
+   "parts": {
+    "columns": [],
+    "data": [],
+    "dtypes": {}
+   },
+   "recordings": {
+    "fixations": [
+     8,
+     2
+    ],
+    "raw_gaze": [
+     0,
+     0
+    ],
+    "words": [
+     8,
+     2
+    ]
+   },
+   "screen_error": "`screen_index` (screen order) must count from 1. Check the screen mappings in Edit dataset.",
+   "stats_df": {
+    "columns": [
+     "Metric",
+     "Mean",
+     "Std",
+     "Min",
+     "Max",
+     "median"
+    ],
+    "data": [
+     [
+      "Trials per participant",
+      1.0,
+      0.0,
+      1.0,
+      1.0,
+      1.0
+     ],
+     [
+      "Fixations per trial",
+      4.0,
+      0.0,
+      4.0,
+      4.0,
+      4.0
+     ],
+     [
+      "Words per trial",
+      4.0,
+      0.0,
+      4.0,
+      4.0,
+      4.0
+     ]
+    ],
+    "dtypes": {
+     "Max": "float64",
+     "Mean": "float64",
+     "Metric": "str",
+     "Min": "float64",
+     "Std": "float64",
+     "median": "float64"
+    }
+   }
+  },
+  "stimuli": {
+   "columns": [
+    "Text ID",
+    "Unique Text ID",
+    "# Screens",
+    "# Words",
+    "Differs by reader",
+    "Text"
+   ],
+   "data": [
+    [
+     "a",
+     "a-1",
+     2,
+     4,
+     "s2 (2 versions)",
+     "[s1 · passage] Hello world [s2 · question · seen by p1] Pick yes [s2 · question · seen by p2] Pick no"
+    ]
+   ],
+   "dtypes": {
+    "# Screens": "int64",
+    "# Words": "int64",
+    "Differs by reader": "str",
+    "Text": "str",
+    "Text ID": "str",
+    "Unique Text ID": "str"
+   }
+  }
+ },
+ "synthetic": {
+  "ids: participant": {
+   "columns": [
+    "Participant ID",
+    "# Trials",
+    "# Texts",
+    "# Fixations"
+   ],
+   "data": [
+    [
+     "synthetic",
+     1,
+     1,
+     9
+    ]
+   ],
+   "dtypes": {
+    "# Fixations": "int64",
+    "# Texts": "int64",
+    "# Trials": "int64",
+    "Participant ID": "str"
+   }
+  },
+  "ids: text": {
+   "columns": [
+    "Text ID",
+    "# Participants",
+    "# Words",
+    "Text"
+   ],
+   "data": [
+    [
+     "synthetic_2line_demo",
+     1,
+     6,
+     "The cat sat on the mat"
+    ]
+   ],
+   "dtypes": {
+    "# Participants": "int64",
+    "# Words": "int64",
+    "Text": "str",
+    "Text ID": "str"
+   }
+  },
+  "ids: trial": {
+   "columns": [
+    "Participant ID",
+    "Trial ID",
+    "Text ID",
+    "# Fixations",
+    "# Words"
+   ],
+   "data": [
+    [
+     "synthetic",
+     "synthetic_2line_demo",
+     "synthetic_2line_demo",
+     9,
+     6
+    ]
+   ],
+   "dtypes": {
+    "# Fixations": "int64",
+    "# Words": "int64",
+    "Participant ID": "str",
+    "Text ID": "string",
+    "Trial ID": "str"
+   }
+  },
+  "statistics": {
+   "fixations_without_words": 0,
+   "n_participants": 1,
+   "n_texts": 1,
+   "n_trials": 1,
+   "parts": {
+    "columns": [
+     "participant_id",
+     "trial_id",
+     "screen_id",
+     "screen_index",
+     "canvas_width",
+     "canvas_height",
+     "text_id"
+    ],
+    "data": [],
+    "dtypes": {
+     "canvas_height": "object",
+     "canvas_width": "object",
+     "participant_id": "object",
+     "screen_id": "object",
+     "screen_index": "object",
+     "text_id": "object",
+     "trial_id": "object"
+    }
+   },
+   "recordings": {
+    "fixations": [
+     9,
+     1
+    ],
+    "raw_gaze": [
+     0,
+     0
+    ],
+    "words": [
+     6,
+     1
+    ]
+   },
+   "screen_error": "",
+   "stats_df": {
+    "columns": [
+     "Metric",
+     "Mean",
+     "Std",
+     "Min",
+     "Max",
+     "median"
+    ],
+    "data": [
+     [
+      "Trials per participant",
+      1.0,
+      0.0,
+      1.0,
+      1.0,
+      1.0
+     ],
+     [
+      "Fixations per trial",
+      9.0,
+      0.0,
+      9.0,
+      9.0,
+      9.0
+     ],
+     [
+      "Words per trial",
+      6.0,
+      0.0,
+      6.0,
+      6.0,
+      6.0
+     ]
+    ],
+    "dtypes": {
+     "Max": "float64",
+     "Mean": "float64",
+     "Metric": "str",
+     "Min": "float64",
+     "Std": "float64",
+     "median": "float64"
+    }
+   }
+  },
+  "stimuli": {
+   "columns": [
+    "Text ID",
+    "# Words",
+    "Text"
+   ],
+   "data": [
+    [
+     "synthetic_2line_demo",
+     6,
+     "The cat sat on the mat"
+    ]
+   ],
+   "dtypes": {
+    "# Words": "int64",
+    "Text": "str",
+    "Text ID": "str"
+   }
+  }
+ },
+ "words without ids": {
+  "ids: participant": {
+   "columns": [
+    "Participant ID",
+    "# Trials",
+    "# Texts",
+    "# Fixations"
+   ],
+   "data": [
+    [
+     "p1",
+     1,
+     1,
+     3
+    ],
+    [
+     "p2",
+     1,
+     1,
+     3
+    ]
+   ],
+   "dtypes": {
+    "# Fixations": "int64",
+    "# Texts": "int64",
+    "# Trials": "int64",
+    "Participant ID": "str"
+   }
+  },
+  "ids: text": {
+   "columns": [
+    "Text ID",
+    "# Participants",
+    "# Words",
+    "Text"
+   ],
+   "data": [
+    [
+     "a",
+     2,
+     3,
+     "One two three"
+    ]
+   ],
+   "dtypes": {
+    "# Participants": "int64",
+    "# Words": "int64",
+    "Text": "str",
+    "Text ID": "str"
+   }
+  },
+  "ids: trial": {
+   "columns": [
+    "Participant ID",
+    "Trial ID",
+    "Text ID",
+    "# Fixations"
+   ],
+   "data": [
+    [
+     "p1",
+     "t1",
+     "a",
+     3
+    ],
+    [
+     "p2",
+     "t1",
+     "a",
+     3
+    ]
+   ],
+   "dtypes": {
+    "# Fixations": "int64",
+    "Participant ID": "str",
+    "Text ID": "string",
+    "Trial ID": "str"
+   }
+  },
+  "statistics": {
+   "fixations_without_words": 0,
+   "n_participants": 2,
+   "n_texts": 1,
+   "n_trials": 2,
+   "parts": {
+    "columns": [
+     "participant_id",
+     "trial_id",
+     "screen_id",
+     "screen_index",
+     "canvas_width",
+     "canvas_height",
+     "text_id"
+    ],
+    "data": [],
+    "dtypes": {
+     "canvas_height": "object",
+     "canvas_width": "object",
+     "participant_id": "object",
+     "screen_id": "object",
+     "screen_index": "object",
+     "text_id": "object",
+     "trial_id": "object"
+    }
+   },
+   "recordings": {
+    "fixations": [
+     6,
+     2
+    ],
+    "raw_gaze": [
+     0,
+     0
+    ],
+    "words": [
+     6,
+     2
+    ]
+   },
+   "screen_error": "",
+   "stats_df": {
+    "columns": [
+     "Metric",
+     "Mean",
+     "Std",
+     "Min",
+     "Max",
+     "median"
+    ],
+    "data": [
+     [
+      "Trials per participant",
+      1.0,
+      0.0,
+      1.0,
+      1.0,
+      1.0
+     ],
+     [
+      "Fixations per trial",
+      3.0,
+      0.0,
+      3.0,
+      3.0,
+      3.0
+     ],
+     [
+      "Words per trial",
+      3.0,
+      0.0,
+      3.0,
+      3.0,
+      3.0
+     ]
+    ],
+    "dtypes": {
+     "Max": "float64",
+     "Mean": "float64",
+     "Metric": "str",
+     "Min": "float64",
+     "Std": "float64",
+     "median": "float64"
+    }
+   }
+  },
+  "stimuli": {
+   "columns": [
+    "Text ID",
+    "# Words",
+    "Text"
+   ],
+   "data": [
+    [
+     "a",
+     3,
+     "One two three"
+    ]
+   ],
+   "dtypes": {
+    "# Words": "int64",
+    "Text": "str",
+    "Text ID": "str"
+   }
+  }
+ }
+}

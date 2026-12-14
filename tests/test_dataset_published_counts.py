@@ -20,7 +20,7 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from scanpath_studio import app
+from scanpath_studio import app, dataset_registry
 from scanpath_studio.constants import (
     DEMO_CHOICE,
     EXAMPLE_CHOICE,
@@ -54,7 +54,7 @@ def _measure(words, fixations, raw_gaze=None, key=("k",)) -> dict:
 def _published(token: str) -> dict:
     """The figures the catalogue publishes for a dataset, or ``{}``, read as the
     dataset table reads them: through `dataset_about`."""
-    return dict(app.dataset_about(token).get("published_counts") or {})
+    return dict(dataset_registry.dataset_about(token).get("published_counts") or {})
 
 
 def _normalized_sample() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
@@ -84,8 +84,8 @@ def _normalized(
 
 def _declaring_entries() -> dict[str, dict]:
     """Every catalogue entry that publishes figures, by token."""
-    entries = dict(app._BUILTIN_DATASET_ABOUT)
-    entries.update(app.PUBLIC_DATASET_REGISTRY)
+    entries = dict(dataset_registry._BUILTIN_DATASET_ABOUT)
+    entries.update(dataset_registry.PUBLIC_DATASET_REGISTRY)
     return {
         token: spec for token, spec in entries.items() if spec.get("published_counts")
     }
@@ -120,7 +120,7 @@ class TestDeclaredFigures:
         """`dataset_about` is the single lookup over both halves of the
         catalogue; the figures ride it rather than a second one."""
         for token in _declaring_entries():
-            about = app.dataset_about(token)
+            about = dataset_registry.dataset_about(token)
             assert about.get("published_counts")
             assert about.get("published_counts_source")
 
@@ -152,7 +152,9 @@ class TestDatasetsThatShipHere:
                 f"{len(paragraphs.iloc[0])} paragraphs from "
                 f"{table['article_id'].nunique()} Guardian articles,"
             )
-            assert app.dataset_about(DEMO_CHOICE)["description"].startswith(stated)
+            assert dataset_registry.dataset_about(DEMO_CHOICE)[
+                "description"
+            ].startswith(stated)
 
     def test_the_example_study_figures_match_its_files(self):
         words, fixations, raw_gaze = _normalized(
@@ -254,7 +256,9 @@ class TestTheLookup:
     def test_the_catalogue_cannot_be_edited_through_the_lookup(self):
         """`dataset_about` hands out the entry's own figures; a caller that
         edited them in place would be editing the catalogue for the session."""
-        app.dataset_about(DEMO_CHOICE)["published_counts"]["Participants"] = 999
+        dataset_registry.dataset_about(DEMO_CHOICE)["published_counts"][
+            "Participants"
+        ] = 999
         assert _published(DEMO_CHOICE)["Participants"] == 2
 
 
@@ -417,14 +421,14 @@ def test_the_public_corpora_publish_figures():
     assert _published("PoTeC — Potsdam Textbook Corpus")
 
 
-@pytest.mark.parametrize("regime", list(app.ONESTOP_REGIME_CHOICES))
+@pytest.mark.parametrize("regime", list(dataset_registry.ONESTOP_REGIME_CHOICES))
 def test_a_onestop_regime_publishes_only_its_own_measured_figures(regime):
     """The corpus publishes whole-release figures, not per regime, so a regime
     never quotes them. The reports are pinned to one OSF version, which makes a
     regime's own count stable enough to publish: a counted regime shows exactly what was
     measured, and one not yet counted says *Not counted* until it is opened."""
-    published = _published(app.ONESTOP_REGIME_CHOICES[regime])
-    assert published == app._ONESTOP_REGIME_COUNTS.get(regime, {})
+    published = _published(dataset_registry.ONESTOP_REGIME_CHOICES[regime])
+    assert published == dataset_registry._ONESTOP_REGIME_COUNTS.get(regime, {})
     if published:
         assert set(published) <= set(app.DATASET_COUNT_FIELDS)
         # Never the whole release's 360 readers: each regime holds half.
@@ -468,26 +472,28 @@ class TestWhatTheDataPageSays:
     """One sentence per dataset, a note only where it matters."""
 
     def _catalogue(self):
-        registry = app.public_dataset_registry()
-        return list(registry) + list(app._BUILTIN_DATASET_ABOUT), registry
+        registry = dataset_registry.public_dataset_registry()
+        return list(registry) + list(dataset_registry._BUILTIN_DATASET_ABOUT), registry
 
     def test_every_description_is_one_sentence(self):
         tokens, registry = self._catalogue()
         for token in tokens:
-            text = app.dataset_about(token, registry).get("description") or ""
+            text = (
+                dataset_registry.dataset_about(token, registry).get("description") or ""
+            )
             assert app._overview_sentence(text)[1] == "", (token, text)
 
     def test_no_coordinate_badge_is_left_in_the_catalogue(self):
         tokens, registry = self._catalogue()
         for token in tokens:
-            assert "geometry" not in app.dataset_about(token, registry)
+            assert "geometry" not in dataset_registry.dataset_about(token, registry)
 
     def test_only_the_datasets_whose_figures_read_differently_carry_a_note(self):
         tokens, registry = self._catalogue()
         noted = {
             token
             for token in tokens
-            if app.dataset_about(token, registry).get("reading_note")
+            if dataset_registry.dataset_about(token, registry).get("reading_note")
         }
         assert noted == {
             "PoTeC — Potsdam Textbook Corpus",

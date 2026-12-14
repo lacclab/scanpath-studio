@@ -284,7 +284,7 @@ def test_restore_selection_seeds_the_trial_id_for_a_composite_mapping(monkeypatc
     import pandas as pd
 
     from scanpath_studio import url_state as url_state_module
-    from scanpath_studio.trial_picker import reading_key
+    from scanpath_studio.readings import reading_key
 
     class _FakeSt:
         def __init__(self):
@@ -319,14 +319,12 @@ def test_restore_selection_seeds_the_trial_id_for_a_composite_mapping(monkeypatc
 def test_trial_display_label_prettifies_multipleye_pages():
     """MultiplEYE per-page ids read as 'stimulus · page N' (zero-pad dropped for
     display); other ids pass through unchanged."""
-    from scanpath_studio.trial_picker import _trial_display_label
+    from scanpath_studio.readings import trial_display_label
 
+    assert trial_display_label("Lit_Alchemist_4__page_01") == "Lit_Alchemist_4 · page 1"
     assert (
-        _trial_display_label("Lit_Alchemist_4__page_01") == "Lit_Alchemist_4 · page 1"
-    )
-    assert (
-        _trial_display_label("Lit_Alchemist_4__page_13") == "Lit_Alchemist_4 · page 13"
+        trial_display_label("Lit_Alchemist_4__page_13") == "Lit_Alchemist_4 · page 13"
     )
     # Non-page ids untouched (no-op for every other corpus).
-    assert _trial_display_label("reader0_b0") == "reader0_b0"
-    assert _trial_display_label("p1_3_Adv") == "p1_3_Adv"
+    assert trial_display_label("reader0_b0") == "reader0_b0"
+    assert trial_display_label("p1_3_Adv") == "p1_3_Adv"

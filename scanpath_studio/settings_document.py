@@ -6,6 +6,7 @@ from collections.abc import Mapping
 from types import MappingProxyType
 from typing import Any
 
+from .compared_readings import join_compared
 from .documents import Document, DocumentFormat, decode, version_of
 from .figure_fields import COLORBAR_DEFAULTS
 from .figure_mode import Mode
@@ -278,7 +279,7 @@ REPLAY_ONLY_FIXATIONS = "_replay_only_fixations"
 
 # version N -> callable that upgrades an N config to N+1, keyed by the
 # *source* version; `SETTINGS_FILE` runs them in order.
-MIGRATIONS = {10: pack_settings}
+MIGRATIONS = {10: pack_settings, 11: join_compared}
 
 #: Schema 10 is the oldest read: a file without a ``schema`` (a hand-written
 #: one) is read as schema 10, and a file with an older one is refused. A file

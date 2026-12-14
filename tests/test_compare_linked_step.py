@@ -11,7 +11,7 @@ from __future__ import annotations
 import pytest
 import streamlit as st
 
-from scanpath_studio import trial_picker
+from scanpath_studio import readings, trial_picker
 from scanpath_studio.session_keys import PENDING_COMPARE_STATE_KEY
 from tests.conftest import editor_key
 
@@ -316,7 +316,7 @@ class TestTheLinkedStepEndToEnd:
         *pick*, and it stays the default the rest of the time."""
         at = self._boot_compare()
         first_label = at.session_state[trial_picker.COMPARE_OPTIONS_SNAPSHOT_KEY][0][0]
-        assert first_label.startswith(trial_picker.SAME_TEXT_MARKER), first_label
+        assert first_label.startswith(readings.SAME_TEXT_MARKER), first_label
 
     def test_the_pin_does_not_rewrite_the_users_chosen_sort(self):
         """Same rule as a mode-gated control: resolve, never write back, or

@@ -16,7 +16,6 @@ import pickle
 import re
 import warnings
 import zlib
-from collections import Counter
 from collections.abc import Callable, Hashable, Mapping, Sequence
 from contextvars import ContextVar
 from copy import deepcopy
@@ -126,6 +125,11 @@ from scanpath_studio.column_names import (
     stored_source_recipe,
 )
 from scanpath_studio.column_names import active as active_column_names
+from scanpath_studio.compared_readings import (
+    SHARED_EXTRAS,
+    ComparedReading,
+    shared_extras,
+)
 from scanpath_studio.computations import measure_description, measure_entry
 from scanpath_studio.constants import (
     DATA_INSPECTION_KEY,
@@ -231,7 +235,6 @@ from scanpath_studio.corpus_figures import (
 from scanpath_studio.data import (
     AOI_TRIAL_ID,
     IDENTITY_SCHEMA_FIELDS,
-    PLACEHOLDER_PARTICIPANTS,
     READING_MEASURE_KEYS,
     SOURCE_FILE_COLUMN,
     TEXT_ID_MAPPED,
@@ -274,14 +277,12 @@ from scanpath_studio.data import (
     select_trials_cached,
     set_digest,
     shareable_frame,
-    text_ids,
     timestamps_synthesized,
     trial_filter_conflict_note,
     trial_id_series,
     trial_keys,
     trial_mapping_columns,
     trial_order_label,
-    trial_part_catalog,
     unplaced_fixations_issue,
     user_columns,
     validate_fix_schema,
@@ -309,6 +310,14 @@ from scanpath_studio.data_source import (
     secondary_dataset_options,
     snapshot_for,
 )
+from scanpath_studio.dataset_overview import (
+    STIMULUS_VERSIONS_COLUMN,
+    Recordings,
+    dataset_statistics,
+    ids_from_data,
+    screen_catalog_status,
+    stimuli_table,
+)
 from scanpath_studio.debug_log import timed
 from scanpath_studio.export import (
     DEFAULT_PRINT_DPI,
@@ -335,7 +344,6 @@ from scanpath_studio.export import (
     render_static_figure_bytes,
     scoped_trials,
     screen_choices,
-    strip_local_paths,
     summarize_export,
 )
 from scanpath_studio.export_archive import DiskBundle, build_download
@@ -431,6 +439,25 @@ from scanpath_studio.plots import (
     stimulus_image_settings,
 )
 from scanpath_studio.preprocessing import annotate_report, report_row
+from scanpath_studio.readings import (
+    COMPARE_DATASET_SEP,
+    SAME_PARTICIPANT_MARKER,
+    SAME_TEXT_MARKER,
+    align_compare_columns,
+    align_compare_frames,
+    compute_trial_stats,
+    extract_trial,
+    friendly_trial_label,
+    qualified_participant,
+    qualify_for_compare,
+    reading_key,
+    self_compare_participant,
+    separate_self_compare,
+    split_reading_key,
+    trial_id_help,
+    trial_id_layout,
+    trial_id_shown,
+)
 from scanpath_studio.session_keys import (
     COMPARE_EXTRA_COUNT,
     COMPARE_EXTRA_FIX_RANGES,
@@ -496,41 +523,23 @@ from scanpath_studio.source_tables import (
 from scanpath_studio.styles import mapping_menu_css, widen_menu
 from scanpath_studio.trial_filters import TrialFilters
 from scanpath_studio.trial_picker import (
-    COMPARE_DATASET_SEP,
     COMPARE_OPTIONS_SNAPSHOT_KEY,
     COMPARE_STEP_LINK_KEY,
-    SAME_PARTICIPANT_MARKER,
-    SAME_TEXT_MARKER,
     TRIAL_SORT_DATA_ORDER,
     TRIAL_SORT_DEFAULT,
-    align_compare_columns,
-    align_compare_frames,
     at_list_end,
     build_combo_options_for,
     build_comparison_options,
     combo_source,
     commit_trial_choices,
     compare_step_linked,
-    compute_trial_stats,
-    extract_trial,
-    friendly_trial_label,
-    qualified_participant,
-    qualify_for_compare,
-    reading_key,
     reading_owner,
     remember_compare_identity,
     render_empty_trial_row,
     row_tail,
-    safe_summary,
     select_trial,
-    self_compare_participant,
-    separate_self_compare,
     sort_trial_options,
-    split_reading_key,
     step_within,
-    trial_id_help,
-    trial_id_layout,
-    trial_id_shown,
     trial_options_snapshot_key,
     trial_sort_is_set,
     trial_sort_keys,
@@ -696,28 +705,6 @@ def _render_screen_navigator(
         args=(key_prefix, options, 1),
     )
     return str(selected)
-
-
-def _part_catalog_for_display(
-    words: pd.DataFrame, fixations: pd.DataFrame, raw_gaze: pd.DataFrame | None = None
-) -> pd.DataFrame:
-    """Use MultiplEYE's fixation-onset order if cached word order is stale."""
-    try:
-        return trial_part_catalog(words, fixations, raw_gaze)
-    except ValueError as exc:
-        if (
-            str(exc) == "Multipart metadata 'screen_index' conflicts across tables."
-            and "screen_kind" in fixations.columns
-        ):
-            return trial_part_catalog(fixations, raw_gaze)
-        raise
-
-
-def _screen_catalog_status(words, fixations, raw_gaze) -> tuple[pd.DataFrame, str]:
-    try:
-        return _part_catalog_for_display(words, fixations, raw_gaze), ""
-    except ValueError as exc:
-        return pd.DataFrame(), f"{exc} Check the screen mappings in Edit dataset."
 
 
 def _embed_html_iframe(
@@ -2569,17 +2556,17 @@ def _amend_snippet_extra_labels(
     metas: Sequence[dict[str, Any]], labels: Sequence[str | None]
 ) -> None:
     """Give the published snippet C's and D's legend names as the figure
-    drew them, for the readings it names (those of A's dataset)."""
+    drew them."""
     state = st.session_state.get(SNIPPET_STATE_KEY)
     if state is None or state.compare is None:
         return
-    kept = tuple(
-        label
-        for meta, label in zip(metas, labels, strict=True)
-        if not meta.get("dataset")
+    named = dict(zip((_extra_index(meta) for meta in metas), labels, strict=True))
+    extras = tuple(
+        replace(reading, label=named.get(reading.slot, reading.label))
+        for reading in state.compare.extras
     )
     st.session_state[SNIPPET_STATE_KEY] = replace(
-        state, compare=replace(state.compare, extra_labels=kept)
+        state, compare=replace(state.compare, extras=extras)
     )
 
 
@@ -3096,7 +3083,7 @@ def _second_dataset_load(token: str) -> dict[str, Any]:
 
 def _dataset_label(token: str) -> str:
     """A dataset as its picker names it (Select Dataset's name)."""
-    from scanpath_studio.app import dataset_display_name
+    from scanpath_studio.dataset_registry import dataset_display_name
 
     return dataset_display_name(token)
 
@@ -3702,7 +3689,7 @@ def _render_compare_extra(
         return None
     participant, trial = ids
     samples = pool.raw_gaze
-    screens, _error = _screen_catalog_status(
+    screens, _error = screen_catalog_status(
         extract_trial(pool.words, participant, trial),
         extract_trial(pool.fixations, participant, trial),
         extract_trial(samples, participant, trial)
@@ -4796,7 +4783,7 @@ def _servable_image_path(path: str | None, source: str | None = None) -> str | N
     """
     if not path:
         return None
-    from scanpath_studio.app import local_filesystem_enabled
+    from scanpath_studio.dataset_registry import local_filesystem_enabled
 
     if local_filesystem_enabled():
         return path
@@ -5286,21 +5273,13 @@ def _current_figure_config(
     # Per-scanpath comparison styling (cmp{idx}_* widget keys, seeded by
     # controls._seed_compare_styles). Save the RAW values so they restore 1:1 —
     # the saccade style stays the friendly label ("Solid"), not the resolved dash.
-    # A and B always, then each C or D the file names in ``compare_extras``, in
-    # that order, so entry 3 styles the file's first extra even when that is D;
+    # A and B always, then each C or D the file names after B in
+    # ``selection.compared``, in that order, so entry 3 styles the file's
+    # first one after B even when that is D;
     # without drawn extras, every row Compare shows.
-    extras = (st.session_state.get("_share_selection") or {}).get("compare_extras")
+    extras = shared_extras(st.session_state)
     indices = (
-        [
-            0,
-            1,
-            *(
-                extra["slot"]
-                if extra.get("slot") in COMPARE_EXTRA_SLOTS
-                else COMPARE_EXTRA_SLOTS[position]
-                for position, extra in enumerate(extras[: len(COMPARE_EXTRA_SLOTS)])
-            ),
-        ]
+        [0, 1, *(reading.slot for reading in extras)]
         if extras
         else [idx for idx, _name in shown_compare_scanpaths()]
     )
@@ -5372,10 +5351,15 @@ def _current_figure_config(
         labels = view.compare.labels if view.compare else None
         if view.mode is Mode.CO_REPLAY and view.compare:
             labels = (view.settings["label_a"], view.settings["label_b"])
+        extra_labels = (
+            [reading.label for reading in view.compare.extras] if (view.compare) else []
+        )
         config["figure_text"] = {
             "title": view.title,
             "caption": view.caption,
             **({"labels": list(labels)} if labels else {}),
+            # C's and D's, in the order the selection lists them.
+            **({"extra_labels": extra_labels} if any(extra_labels) else {}),
         }
         actual: dict[str, object] = {}
         if view.screen is not None and view.canvas:
@@ -5459,7 +5443,7 @@ def render_settings_file(
 #: Separator between a dataset name and a participant id in the *throwaway*
 #: compare frames. Chosen to be visible in a label and absent from real ids;
 #: it never reaches an annotation key, an export slug or a deep link.
-#: Defined in `trial_picker.py`; aliased here for this module's call sites.
+#: Defined in `readings.py`; aliased here for this module's call sites.
 _COMPARE_DATASET_SEP = COMPARE_DATASET_SEP
 
 #: Metric names that are safe across any two corpora: canonical
@@ -5535,7 +5519,7 @@ def _compare_setups(
     return setups_comparable(setup_a, setup_b)
 
 
-# These three live in `trial_picker.py`: the app, `api.compare_scanpaths` and
+# These three live in `readings.py`: the app, `api.compare_scanpaths` and
 # `cli.render --compare-*` all build cross-dataset comparison frames, and the
 # participant-namespacing rule must have exactly one definition. The private
 # names are aliases for this module's call sites and its tests.
@@ -6089,7 +6073,7 @@ def _render_compare_reading_labels(
 def _shown_dataset_name(token: str | None = None) -> str:
     """``{dataset_name}`` in a figure: the name Select Dataset shows,
     not the stored token — a renamed or public dataset reads the same."""
-    from scanpath_studio.app import dataset_display_name
+    from scanpath_studio.dataset_registry import dataset_display_name
 
     return dataset_display_name(token) if token else current_dataset_name()
 
@@ -7238,7 +7222,7 @@ class ChipReading:
     words: pd.DataFrame
     fixations: pd.DataFrame
     participant: str | None
-    # `trial_picker.trial_id_shown` — the id as the pickers show it; Compare's table
+    # `readings.trial_id_shown` — the id as the pickers show it; Compare's table
     # leads with it, the Comparisons subtab's rows are named instead.
     trial_shown: str = ""
     raw_gaze: pd.DataFrame | None = None
@@ -9034,7 +9018,7 @@ def _select_reading_b(frames: _ViewFrames, row: _CompareRow) -> _CompareSelectio
             if frames.raw_gaze_all is not None
             else frames.raw_gaze
         )
-        compare_screens, compare_screen_error = _screen_catalog_status(
+        compare_screens, compare_screen_error = screen_catalog_status(
             compare_parent_words,
             compare_parent_fixations,
             extract_trial(compare_samples, compare_participant, compare_trial)
@@ -9245,7 +9229,7 @@ def _resolve_reading_a(
     parent_raw_gaze = pd.DataFrame()
     if frames.raw_gaze is not None and not frames.raw_gaze.empty:
         parent_raw_gaze = extract_trial(frames.raw_gaze, participant, trial)
-    screens, screen_error = _screen_catalog_status(
+    screens, screen_error = screen_catalog_status(
         parent_words, parent_fixations, parent_raw_gaze
     )
     if screen_error:
@@ -9317,23 +9301,27 @@ def _publish_share_compared(
         share_selection.pop("compare", None)
     if compare_meta is not None and extra_metas:
         # C and D, as B: their real ids, dataset and screen.
-        share_selection["compare_extras"] = [
-            {
-                "participant_id": meta["raw_participant"],
-                "trial_id": meta["trial"],
-                "source": meta.get("dataset"),
-                "screen_id": meta.get("screen_id"),
+        share_selection[SHARED_EXTRAS] = [
+            ComparedReading(
+                participant=str(meta["raw_participant"]),
+                trial=str(meta["trial"]),
+                screen=meta.get("screen_id") or None,
+                dataset=meta.get("dataset") or None,
                 # Its window's bounds, which the link and the file test a
                 # chosen window against, as `compare_full_fix_range` is B's.
-                "full_fix_range": meta.get("full_fix_range"),
+                full_window=(
+                    (int(full[0]), int(full[1]))
+                    if (full := meta.get("full_fix_range"))
+                    else None
+                ),
                 # Whose ``cmp{slot}_*`` settings and window it draws with:
                 # D keeps its own when C has no reading to draw.
-                "slot": _extra_index(meta),
-            }
+                slot=_extra_index(meta),
+            )
             for meta in extra_metas
         ]
     else:
-        share_selection.pop("compare_extras", None)
+        share_selection.pop(SHARED_EXTRAS, None)
 
 
 class _SnippetCompareView(NamedTuple):
@@ -9363,31 +9351,22 @@ def _snippet_compare_target(
         trial=str(compare_meta["trial"]),
         # B's own screen, from its own navigator (`screen_b=`).
         screen=view.screen_b,
-        # C and D of A's own dataset; the snippet names no
-        # other dataset's reading after B.
+        # C and D with their own screens, styles and windows. The
+        # snippet loads those of A's own dataset and names the rest
+        # as left out.
         extras=tuple(
-            (
-                str(meta["raw_participant"]),
-                str(meta["trial"]),
-                meta.get("screen_id"),
+            ComparedReading(
+                participant=str(meta["raw_participant"]),
+                trial=str(meta["trial"]),
+                screen=meta.get("screen_id") or None,
+                dataset=_dataset_label(meta["dataset"])
+                if meta.get("dataset")
+                else None,
+                window=meta.get("fix_window"),
+                slot=_extra_index(meta),
+                style=_extra_style(viz_settings.get("compare_styles_extra"), meta),
             )
             for meta in extra_metas
-            if not meta.get("dataset")
-        ),
-        # Their own styles and windows, aligned with `extras`.
-        extra_styles=tuple(
-            _extra_style(viz_settings.get("compare_styles_extra"), meta)
-            for meta in extra_metas
-            if not meta.get("dataset")
-        ),
-        extra_windows=tuple(
-            meta.get("fix_window") for meta in extra_metas if not meta.get("dataset")
-        ),
-        # The rest, which the snippet's notes name as left out.
-        omitted_extras=tuple(
-            (str(meta["letter"]), _dataset_label(meta["dataset"]))
-            for meta in extra_metas
-            if meta.get("dataset")
         ),
         palette=str(st.session_state.get("global_palette") or DEFAULT_PALETTE)
         if extra_metas
@@ -10946,7 +10925,8 @@ def _render_bulk_export(
     )
     # The file names the dataset its annotations were made on, as the
     # one 🗂️ Data → Annotations exports does.
-    from scanpath_studio.app import active_setup_snapshot, dataset_display_name
+    from scanpath_studio.app import active_setup_snapshot
+    from scanpath_studio.dataset_registry import dataset_display_name
 
     annotation_owner = _annotations_mod.current_dataset(st.session_state)
     annotation_dataset = None
@@ -17216,9 +17196,8 @@ _RECORDING_TABLES = {
     ),
 }
 
-# The Texts and Stimuli tables' column naming the screens readers saw
-# differently, and the sentence their caption adds when it is there.
-STIMULUS_VERSIONS_COLUMN = "Differs by reader"
+# The sentence the Texts and Stimuli tables' caption adds when they have the
+# column naming the screens readers saw differently.
 STIMULUS_VERSIONS_NOTE = (
     "Where readers saw different versions of a text, each version is"
     " shown with the readers who saw it."
@@ -17240,77 +17219,6 @@ _ENTITY_TABLES = {
 }
 
 
-def _entity_counts(frames: list[pd.DataFrame], keys: list[str]) -> pd.DataFrame:
-    """The distinct ``keys`` across ``frames`` — every frame that carries them."""
-    parts = [
-        f[keys].dropna().drop_duplicates()
-        for f in frames
-        if not f.empty and all(k in f.columns for k in keys)
-    ]
-    if not parts:
-        return pd.DataFrame(columns=keys)
-    return pd.concat(parts, ignore_index=True).drop_duplicates(ignore_index=True)
-
-
-def _count_by(
-    out: pd.DataFrame, frame: pd.DataFrame, keys: list[str], label: str, how
-) -> pd.DataFrame:
-    """Left-join one count column onto ``out``; 0 where ``frame`` has none."""
-    if frame.empty or not all(k in frame.columns for k in keys):
-        return out
-    counts = how(frame.groupby(keys, dropna=True)).rename(label).reset_index()
-    out = out.merge(counts, on=keys, how="left")
-    out[label] = out[label].fillna(0).astype(int)
-    return out
-
-
-def _with_constants(
-    out: pd.DataFrame, frames: list[pd.DataFrame], keys: list[str]
-) -> pd.DataFrame:
-    """Add every column that holds one value per ``keys`` row to ``out``.
-
-    Per trial: conditions, answers, list or batch ids arrive repeated on each
-    fixation (or AOI) row of their trial. Per reader: age, group, session or
-    list arrive the same way. One value per row of ``out`` is what makes them
-    facts about it. Fixations are read first, then the AOI rows for any column
-    they do not carry. A column with the same value in every row says nothing
-    about any one of them and is left out, as is one that repeats a column
-    already shown (``unique_paragraph_id`` beside the text id). Local paths
-    are cut to their file name.
-    """
-    shown = {tuple(out[c].astype("string").fillna("").tolist()) for c in out.columns}
-    for frame in frames:
-        if frame.empty or not all(k in frame.columns for k in keys):
-            continue
-        frame = shareable_frame(frame)
-        candidates = [c for c in frame.columns if c not in out.columns]
-        if not candidates:
-            continue
-        grouped = frame.groupby(keys, dropna=True, sort=False)
-        constant = []
-        for column in candidates:
-            try:
-                if grouped[column].nunique(dropna=True).max() <= 1:
-                    constant.append(column)
-            except TypeError:
-                # Nested values in an extra Parquet column have no scalar group count.
-                continue
-        if not constant:
-            continue
-        values = strip_local_paths(grouped[constant].first().reset_index())
-        values = out[keys].merge(values, on=keys, how="left")
-        for column in constant:
-            col = values[column]
-            if col.nunique(dropna=True) <= 1:
-                continue
-            signature = tuple(col.astype("string").fillna("").tolist())
-            if signature in shown:
-                continue
-            shown.add(signature)
-            out[column] = col.to_numpy()
-    return out
-
-
 @st.cache_data(show_spinner=False)
 def _ids_from_data(
     kind: str,
@@ -17319,77 +17227,17 @@ def _ids_from_data(
     cache_key,
     _raw_gaze: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
-    """The participants / trials / texts the loaded data names, with counts.
-
-    What the Participants/Trials/Texts tabs show when no separate table is
-    attached: the ids are in the fixation and AOI rows either way, so an empty
-    tab read as "this dataset has none". Counts only — distinct ids and row
-    counts, nothing computed from the eye movements — and, on the trial rows,
-    the data's own columns that hold one value per trial or per reader
-    (:func:`_with_constants`).
-    """
-    recordings = [_fixations, _words]
-    frames = [*recordings, _raw_gaze] if _raw_gaze is not None else recordings
-    pid, tid, xid = "participant_id", "trial_id", "text_id"
-    reading_texts = metadata_readings(_words, _fixations, _raw_gaze).dropna(
-        subset=[xid]
+    """`dataset_overview.ids_from_data` for the Participants, Trials and Texts
+    tables, cached on ``cache_key`` (the kind and the frames' fingerprints);
+    the frames themselves are passed un-hashed."""
+    return ids_from_data(
+        kind,
+        Recordings(_words, _fixations, _raw_gaze),
+        metadata_readings(_words, _fixations, _raw_gaze),
+        lambda texts: _build_stimuli_table_cached(
+            _words, cache_key, _reading_texts=texts
+        ),
     )
-    if kind == "participant":
-        out = _entity_counts(frames, [pid])
-        if out.empty:
-            return out
-        trials = _entity_counts(frames, [pid, tid])
-        out = _count_by(out, trials, [pid], "# Trials", lambda g: g.size())
-        texts = reading_texts[[pid, xid]].drop_duplicates()
-        out = _count_by(out, texts, [pid], "# Texts", lambda g: g.size())
-        out = _count_by(out, _fixations, [pid], "# Fixations", lambda g: g.size())
-        if _raw_gaze is not None:
-            out = _count_by(out, _raw_gaze, [pid], "# Gaze samples", lambda g: g.size())
-        out = _with_constants(out, recordings, [pid])
-        return out.sort_values(pid, ignore_index=True).rename(
-            columns={pid: "Participant ID"}
-        )
-    if kind == "trial":
-        out = _entity_counts(frames, [pid, tid])
-        if out.empty:
-            return out
-        texts = reading_texts
-        if not texts.empty:
-            texts = (
-                texts.astype({xid: "string"})
-                .groupby([pid, tid])[xid]
-                .agg(lambda s: ", ".join(sorted(s.unique())))
-                .reset_index()
-            )
-            out = out.merge(texts, on=[pid, tid], how="left")
-        out = _count_by(out, _fixations, [pid, tid], "# Fixations", lambda g: g.size())
-        if "word_id" in _words.columns:
-            out = _count_by(out, _words, [pid, tid], "# Words", lambda g: g.size())
-        if _raw_gaze is not None:
-            out = _count_by(
-                out, _raw_gaze, [pid, tid], "# Gaze samples", lambda g: g.size()
-            )
-        out = _with_constants(out, recordings, [pid, tid])
-        return out.sort_values([pid, tid], ignore_index=True).rename(
-            columns={pid: "Participant ID", tid: "Trial ID", xid: "Text ID"}
-        )
-    # A text can have recorded gaze or fixations without a Words table.
-    out = reading_texts[[xid]].drop_duplicates().rename(columns={xid: "Text ID"})
-    if out.empty:
-        return out
-    passages = _build_stimuli_table_cached(
-        _words, cache_key, _reading_texts=reading_texts
-    )
-    if not passages.empty:
-        out = out.merge(passages, on="Text ID", how="left")
-    readers = (
-        reading_texts[[xid, pid]].drop_duplicates().rename(columns={xid: "Text ID"})
-    )
-    out = _count_by(out, readers, ["Text ID"], "# Participants", lambda g: g.size())
-    if "# Participants" in out.columns:
-        first = ["Text ID", "# Participants"]
-        out = out[first + [c for c in out.columns if c not in first]]
-    return out
 
 
 def _render_raw_metadata_tab(
@@ -17438,351 +17286,10 @@ def _render_raw_metadata_tab(
 def _build_stimuli_table_cached(
     _words: pd.DataFrame, cache_key, *, _reading_texts: pd.DataFrame | None = None
 ) -> pd.DataFrame:
-    """One row per Text ID, with the stimulus text reconstructed from its words.
-
-    The word table carries one row per word per text (and, for per-participant
-    tables, repeated once per reader). We collapse identical word rows across
-    participants, then join each text's words in reading order (line, then word
-    id) into a single passage string. Cached on a cheap content fingerprint of
-    the words frame (the frame itself is passed un-hashed via the underscore
-    arg) so a rerun that doesn't change the data reuses the result.
-
-    A multipart text is read screen by screen, and its word ids (and lines)
-    may start again on every screen: a word is ``(screen, word id)`` there, the
-    screens go in their ``screen_index`` order (the earliest any reader saw
-    each, since MultiplEYE shuffles question screens per reader), and every
-    screen of a text with more than one opens with its own ``[screen id]``
-    marker — naming the screen's kind when the data has one — with a
-    *# Screens* column beside.
-
-    A word whose id is blank is a word of its own, never merged with another
-    blank one (:func:`_blank_id_ranks`); such words follow the numbered words
-    of their line, in the order of their place on the screen.
-
-    Readers need not all have seen the same words (:func:`_reader_versions`):
-    a screen — or a single-screen text — that two readers saw differently is
-    shown once per version, the most-seen first, each marked ``seen by`` its
-    readers, and the *Differs by reader* column names those screens. *# Words*
-    counts the text as most of its readers saw it.
-    """
-    empty = pd.DataFrame(columns=["Text ID", "# Words", "Text"])
-    if _words.empty or "text_id" not in _words.columns or "text" not in _words.columns:
-        return empty
-
-    multipart = SCREEN_ID in _words.columns
-    reading = [c for c in ("participant_id", "trial_id") if c in _words.columns]
-    cols = [
-        c
-        for c in (
-            "text_id",
-            "unique_text_id",
-            SCREEN_ID,
-            SCREEN_INDEX,
-            "screen_kind",
-            "word_id",
-            "line_idx",
-            "x",
-            "y",
-            "text",
-        )
-        if c in _words.columns
-    ]
-    if _reading_texts is None:
-        sub = _words[[*reading, *cols]].copy()
-    else:
-        # A text table uses the same identity as its participant and trial counts.
-        # A default copied from the trial ID may be superseded by another table.
-        identity = ["participant_id", "trial_id"]
-        recorded = _metadata_mod.unambiguous_readings(_reading_texts).rename(
-            columns={"text_id": "_recorded_text"}
-        )
-        sub = (
-            _words[[*identity, *cols]]
-            .astype(dict.fromkeys(identity, "str"))
-            .merge(recorded, on=identity, how="left", validate="many_to_one")
-        )
-        own = sub.get("unique_text_id", sub["text_id"]).fillna(sub["text_id"])
-        sub["text_id"] = sub.pop("_recorded_text").fillna(own)
-    sub = sub.dropna(subset=["text_id"])
-    if sub.empty:
-        return empty
-
-    if multipart:
-        sub[SCREEN_ID] = sub[SCREEN_ID].astype("string").fillna("")
-        # One position per screen of a text: the earliest any reader had it.
-        position = (
-            pd.to_numeric(sub[SCREEN_INDEX], errors="coerce")
-            if SCREEN_INDEX in sub.columns
-            else pd.Series(np.nan, index=sub.index)
-        )
-        sub["_screen_order"] = position.groupby(
-            [sub["text_id"], sub[SCREEN_ID]], dropna=False
-        ).transform("min")
-
-    # Collapse identical word rows coming from multiple participants (stimulus
-    # AoIs are shared by every reader; per-participant tables repeat them). On
-    # a multipart text a word is only the same word on the same screen, and of
-    # the same version of it.
-    word_key = ["text_id", *([SCREEN_ID] if multipart else [])]
-    # The word as the passage shows it: a blank cell shows nothing.
-    sub["_word"] = sub["text"].astype("string").replace({"": pd.NA, "nan": pd.NA})
-    if "word_id" in sub.columns:
-        sub["_blank_rank"] = _blank_id_ranks(sub, [*word_key, *reading])
-    seen_by = None
-    if "word_id" in sub.columns and reading:
-        sub["_version"], seen_by = _reader_versions(sub, word_key, reading)
-    else:
-        sub["_version"] = 0
-    if "word_id" in sub.columns:
-        # Of a word id listed twice, keep the first that shows a word — the one
-        # its version was told apart by. Words without an id are told apart by
-        # their rank, so each stays a word of its own.
-        shown_first = np.argsort(sub["_word"].isna().to_numpy(), kind="stable")
-        sub = sub.iloc[shown_first].drop_duplicates(
-            subset=[*word_key, "_version", "word_id", "_blank_rank"]
-        )
-    else:
-        sub = sub.drop_duplicates(
-            subset=[
-                c for c in sub.columns if c not in (SCREEN_INDEX, "x", "y", *reading)
-            ]
-        )
-    if seen_by is not None and not seen_by.empty:
-        sub = sub.merge(seen_by, on=[*word_key, "_version"], how="left")
-        sub["_seen_by"] = sub["_seen_by"].fillna("")
-    else:
-        sub["_seen_by"] = ""
-
-    screen_sort = ["_screen_order", SCREEN_ID] if multipart else []
-    sort_cols = (
-        ["text_id"]
-        + screen_sort
-        + ["_version"]
-        + [c for c in ("line_idx", "word_id", "_blank_rank") if c in sub.columns]
-    )
-    sub = sub.sort_values(sort_cols, kind="stable", na_position="last")
-
-    # Only surface unique_text_id as its own column when it actually differs
-    # from text_id (after the unique_paragraph_id fallback they're identical).
-    has_unique = "unique_text_id" in sub.columns and not (
-        sub["unique_text_id"].astype(str).eq(sub["text_id"].astype(str)).all()
-    )
-
-    # One part per version of each screen (of each text, without screens), in
-    # reading order, its words joined in one pass over the whole table.
-    part_key = [*word_key, "_version"]
-    kept = sub.dropna(subset=["_word"])
-    # The sort keeps each part's words consecutive: split them where it changes.
-    part_id = kept.groupby(part_key, sort=False).ngroup().to_numpy()
-    starts = np.flatnonzero(np.diff(part_id, prepend=-1))
-    chunks = (
-        np.split(kept["_word"].to_numpy(dtype=object), starts[1:])
-        if starts.size
-        else []
-    )
-    joined = kept.iloc[starts][part_key].assign(
-        _n_words=np.array([len(chunk) for chunk in chunks], dtype=int),
-        _words=np.array([" ".join(chunk) for chunk in chunks], dtype=object),
-    )
-    parts = (
-        sub.drop_duplicates(part_key)[[*part_key, "_seen_by"]]
-        .merge(joined, on=part_key, how="left")
-        .fillna({"_n_words": 0, "_words": ""})
-    )
-    if multipart and "screen_kind" in sub.columns:
-        kinds = sub.groupby(word_key, sort=False)["screen_kind"].agg(
-            ["nunique", "first"]
-        )
-        kinds = kinds["first"].where(kinds["nunique"] == 1).rename("_kind")
-        parts = parts.merge(kinds.reset_index(), on=word_key, how="left")
-    unique_ids = (
-        sub.groupby("text_id", sort=False)["unique_text_id"].agg(
-            lambda ids: ", ".join(ids.dropna().astype(str).unique())
-        )
-        if has_unique
-        else None
-    )
-
-    def _screen_marker(part: dict[str, Any]) -> str:
-        labels = []
-        if multipart:
-            label = part[SCREEN_ID] or "(no screen id)"
-            kind = part.get("_kind")
-            if pd.notna(kind) and str(kind).lower() not in label.lower():
-                label = f"{label} · {kind}"
-            labels.append(label)
-        if part["_seen_by"]:
-            labels.append(f"seen by {part['_seen_by']}")
-        return f"[{' · '.join(labels)}]"
-
-    rows = []
-    # `sub` is sorted by text first, so each text's parts are consecutive.
-    records = parts.to_dict("records")
-    for text_id, text_parts in itertools.groupby(records, key=lambda p: p["text_id"]):
-        screens: dict[str | None, list[dict[Any, Any]]] = {}
-        for part in text_parts:
-            screens.setdefault(part[SCREEN_ID] if multipart else None, []).append(part)
-        pieces, differing = [], []
-        for screen, versions in screens.items():
-            if len(versions) > 1:
-                count = f"{len(versions)} versions"
-                if len({part["_words"] for part in versions}) < len(versions):
-                    count += "; some differ only in word ids"
-                where = None if screen is None else screen or "(no screen id)"
-                differing.append(count if where is None else f"{where} ({count})")
-            for part in versions:
-                marked = len(screens) > 1 or bool(part["_seen_by"])
-                marker = _screen_marker(part) if marked else ""
-                pieces.append(" ".join(p for p in (marker, part["_words"]) if p))
-        row = {
-            "Text ID": text_id,
-            # The text as most of its readers saw it: each screen's version 0.
-            "# Words": sum(int(v[0]["_n_words"]) for v in screens.values()),
-            STIMULUS_VERSIONS_COLUMN: ", ".join(differing),
-            "Text": " ".join(pieces),
-        }
-        if multipart:
-            row["# Screens"] = len(screens)
-        if unique_ids is not None:
-            row["Unique Text ID"] = unique_ids[text_id]
-        rows.append(row)
-
-    result = pd.DataFrame(rows)
-    ordered = ["Text ID"]
-    if has_unique:
-        ordered.append("Unique Text ID")
-    if multipart:
-        ordered.append("# Screens")
-    ordered.append("# Words")
-    if result[STIMULUS_VERSIONS_COLUMN].ne("").any():
-        ordered.append(STIMULUS_VERSIONS_COLUMN)
-    ordered.append("Text")
-    return result[[c for c in ordered if c in result.columns]]
-
-
-def _blank_id_ranks(sub: pd.DataFrame, reading: list[str]) -> np.ndarray:
-    """Each shown word's place among its reading's words that have no id.
-
-    A blank word id stays blank: it names no word, so two words without one
-    are two words, not one listed twice. Each shown word (``_word``) whose id
-    is missing gets its rank within its ``reading`` (the unit and reading
-    columns) by line, then top to bottom, left to right, then word, 0, 1, …;
-    every other row gets -1. ``y`` comes before ``x`` because ``line_idx`` is
-    often one value for every row of an IA export. Without positions the word
-    itself decides, so the order never depends on the order of the rows. The
-    rank tells such words apart where a word id would; a row listed twice
-    (same place, same word) keeps one rank, as a word id listed twice is one
-    word.
-    """
-    rank = np.full(len(sub), -1, dtype=int)
-    blank = (sub["word_id"].isna() & sub["_word"].notna()).to_numpy()
-    if not blank.any():
-        return rank
-    rows = sub.loc[blank, reading].copy()
-    order = [c for c in ("line_idx", "y", "x") if c in sub.columns]
-    for column in order:
-        rows[f"_by_{column}"] = pd.to_numeric(sub.loc[blank, column], errors="coerce")
-    rows["_by_word"] = sub.loc[blank, "_word"]
-    rows["_row"] = np.flatnonzero(blank)
-    by = [*(f"_by_{c}" for c in order), "_by_word"]
-    rows = rows.sort_values(by, kind="stable", na_position="last")
-    new = (~rows.duplicated(subset=[*reading, *by])).astype(int)
-    ranks = (
-        new.groupby([rows[c] for c in reading], sort=False, dropna=False).cumsum() - 1
-    )
-    rank[rows["_row"].to_numpy()] = ranks.to_numpy()
-    return rank
-
-
-def _reader_versions(
-    sub: pd.DataFrame, unit: list[str], reading: list[str]
-) -> tuple[np.ndarray, pd.DataFrame]:
-    """Each word row's version of its ``unit`` (a text, or one screen of it).
-
-    A reading's version is the set of its ``(word id, word)`` pairs — a word
-    without an id paired with its rank among those (``_blank_rank``) — taking
-    the words the passage shows (``_word``: no blank cells, the first word of an
-    id listed twice): readings that saw the same words under the same ids share
-    one, while an answer order drawn per reader, or feedback on the reader's own
-    answer, makes another. Returns the version's rank within its unit for every
-    row of ``sub`` — 0 for the one the most participants saw, then by the first
-    reader's name — and, for each unit with more than one version, who saw each:
-    one row per ``unit`` and ``_version``, with ``_seen_by`` naming the
-    participants, or the trial where a reading has no participant id (a
-    words-only table's placeholder is blank). A participant who read the unit
-    more than once and saw more than one version is named with the trial of each.
-    """
-    reading_id = (
-        sub.groupby([*unit, *reading], sort=False, dropna=False).ngroup().to_numpy()
-    )
-    word_hash = pd.util.hash_pandas_object(
-        sub[["word_id", "_blank_rank", "_word"]], index=False
-    ).to_numpy()
-    # Each reading's first shown word per word id (and rank, for a blank id);
-    # the uint64 sum wraps, so it names the set whatever the row order.
-    shown = np.flatnonzero(sub["_word"].notna().to_numpy())
-    repeated = pd.DataFrame(
-        {
-            "r": reading_id[shown],
-            "w": sub["word_id"].to_numpy()[shown],
-            "b": sub["_blank_rank"].to_numpy()[shown],
-        }
-    ).duplicated()
-    once = np.zeros(len(sub), dtype="uint64")
-    once[shown[~repeated.to_numpy()]] = 1
-    signature = (
-        pd.Series(word_hash * once).groupby(reading_id).transform("sum").to_numpy()
-    )
-    # One row per reading from here on; ngroup numbers them 0, 1, ….
-    first = np.flatnonzero(~pd.Series(reading_id).duplicated().to_numpy())
-    readings = sub.iloc[first][unit].reset_index(drop=True)
-    readings["_reading"] = reading_id[first]
-    readings["_signature"] = signature[first]
-    n_versions = readings.groupby(unit, dropna=False)["_signature"].transform("nunique")
-    differs = (n_versions > 1).to_numpy()
-    version = np.zeros(len(first), dtype=int)
-    if not differs.any():
-        return version[reading_id], pd.DataFrame(
-            columns=[*unit, "_version", "_seen_by"]
-        )
-    readings = readings[differs].reset_index(drop=True)
-    picked = first[differs]
-
-    def _names(column: str) -> pd.Series:
-        names = sub[column].iloc[picked].astype("string").reset_index(drop=True)
-        return names.mask(names.str.strip().eq("").fillna(True))
-
-    participant = _names(reading[0])
-    trial = _names(reading[-1]).fillna("(no id)")
-    readings["_person"] = participant.fillna(trial)
-    readings["_reader"] = readings["_person"]
-    if len(reading) > 1:
-        again = (
-            readings.groupby([*unit, "_person"], dropna=False)["_signature"]
-            .transform("nunique")
-            .gt(1)
-            & participant.notna()
-        )
-        readings.loc[again, "_reader"] = (participant + " (" + trial + ")")[again]
-    seen = (
-        readings[[*unit, "_signature", "_reader", "_person"]]
-        .drop_duplicates()
-        .sort_values("_reader", kind="stable")
-        .groupby([*unit, "_signature"], sort=False, dropna=False)
-        .agg(
-            _seen_by=("_reader", ", ".join),
-            _first=("_reader", "first"),
-            _n=("_person", "nunique"),
-        )
-        .reset_index()
-        .sort_values(
-            ["_n", "_first", "_seen_by"], ascending=[False, True, True], kind="stable"
-        )
-    )
-    seen["_version"] = seen.groupby(unit, dropna=False).cumcount()
-    readings = readings.merge(seen, on=[*unit, "_signature"])
-    version[readings["_reading"].to_numpy()] = readings["_version"].to_numpy()
-    return version[reading_id], seen[[*unit, "_version", "_seen_by"]]
+    """`dataset_overview.stimuli_table`, cached on a cheap content fingerprint
+    of the words frame (the frame itself is passed un-hashed via the underscore
+    arg) so a rerun that doesn't change the data reuses the result."""
+    return stimuli_table(_words, reading_texts=_reading_texts)
 
 
 def _render_data_provenance() -> None:
@@ -17901,43 +17408,8 @@ def _dataset_statistics(
     _raw_gaze: pd.DataFrame,
     cache_key,
 ) -> dict[str, Any]:
-    """Compute counts and averages for the same filtered set of readings."""
-    frames = {"fixations": _fixations, "words": _words, "raw_gaze": _raw_gaze}
-    keys = {table: trial_keys(frame) for table, frame in frames.items()}
-    trials = set.union(*keys.values())
-    # A dataset that names no participants has only the loader's placeholder
-    # reader: its participant count is unknown (None), and trials per
-    # participant would describe no actual reader.
-    per_reader = pd.Series(
-        Counter(pid for pid, _ in trials if pid not in PLACEHOLDER_PARTICIPANTS),
-        dtype=int,
-    )
-    spread = []
-    if not per_reader.empty:
-        spread.append({"Metric": "Trials per participant", **safe_summary(per_reader)})
-    for table, label in (
-        ("fixations", "Fixations per trial"),
-        ("words", "Words per trial"),
-        ("raw_gaze", "Gaze samples per trial"),
-    ):
-        if not keys[table] or (table == "raw_gaze" and keys["fixations"]):
-            continue
-        # Average among trials with this table. The coverage column shows that denominator.
-        counts = frames[table].groupby(["participant_id", "trial_id"]).size()
-        spread.append({"Metric": label, **safe_summary(counts)})
-    parts, screen_error = _screen_catalog_status(_words, _fixations, _raw_gaze)
-    return {
-        "parts": parts,
-        "screen_error": screen_error,
-        "n_participants": None if trials and per_reader.empty else len(per_reader),
-        "n_trials": len(trials),
-        "n_texts": len(text_ids(_words, _fixations, _raw_gaze)),
-        "recordings": {k: (len(frame), len(keys[k])) for k, frame in frames.items()},
-        "fixations_without_words": len(keys["fixations"] - keys["words"]),
-        "stats_df": pd.DataFrame(spread).rename(
-            columns={"mean": "Mean", "std": "Std", "min": "Min", "max": "Max"}
-        ),
-    }
+    """`dataset_overview.dataset_statistics`, cached on ``cache_key``."""
+    return dataset_statistics(_words, _fixations, _raw_gaze)
 
 
 # Field labels for the column-mapping summary, per source table, in its row

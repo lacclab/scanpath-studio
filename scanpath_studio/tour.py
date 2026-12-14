@@ -436,7 +436,7 @@ SETUP_GUIDE = Guide(
 
 
 def _local_files_enabled() -> bool:
-    from .app import local_filesystem_enabled
+    from .dataset_registry import local_filesystem_enabled
 
     return local_filesystem_enabled()
 
@@ -481,7 +481,7 @@ def sample_replay_outside_scanpath(
     """Can the Scanpath selection replay when its trial picker is off screen?"""
     from .data import trial_keys
     from .multipart import PART_KEY, SCREEN_ID, extract_part
-    from .trial_picker import extract_trial, split_reading_key
+    from .readings import extract_trial, split_reading_key
 
     if fixations.empty or combos.empty:
         return False
@@ -496,9 +496,9 @@ def sample_replay_outside_scanpath(
         rows = extract_trial(fixations, participant, trial)
         if rows.empty or (SCREEN_ID not in words and SCREEN_ID not in rows):
             return not rows.empty
-        from .tabs import _part_catalog_for_display
+        from .dataset_overview import part_catalog_for_display
 
-        catalog = _part_catalog_for_display(
+        catalog = part_catalog_for_display(
             extract_trial(words, participant, trial), rows
         )
         if catalog.empty:

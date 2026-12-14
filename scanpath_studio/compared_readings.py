@@ -1,0 +1,195 @@
+"""Scanpaths B, C and D: the readings a comparison draws after A.
+
+One typed value names each of them wherever a comparison is written down or
+read back: a settings file, Share's selection, a snippet's view request and
+the CLI's and API's saved views. A settings file lists them in order under
+``selection.compared``, B first, and `read_compared` is its one reader: the
+app's restore, ``render --settings`` and ``figure_from_settings`` all go
+through it, so a reading one of them draws is one the others draw too.
+
+Files and links number the readings by position. Only the session keeps a
+reading under a slot (`slot`): the ``cmp{slot}_*`` settings and window it
+draws with, which stay D's when C has no reading to draw.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from typing import Any
+
+from .figure_style import COMPARE_SIDE_LETTERS, MAX_COMPARE_SCANPATHS
+
+#: B's slot. C's and D's follow it (`session_keys.COMPARE_EXTRA_SLOTS`).
+B_SLOT = 1
+
+#: The ``selection`` key a settings file lists the compared readings under.
+COMPARED = "compared"
+
+
+def _text(value: object) -> str | None:
+    return None if value in (None, "") else str(value)
+
+
+def window_pair(value: object) -> tuple[int, int] | None:
+    """``value`` as a fixation window, when it is one: two whole indices,
+    the first no later than the second."""
+    if (
+        isinstance(value, (list, tuple))
+        and len(value) == 2
+        and all(type(bound) is int for bound in value)
+        and value[0] <= value[1]
+    ):
+        return int(value[0]), int(value[1])
+    return None
+
+
+def _canvas(value: object) -> tuple[int, int] | None:
+    if not isinstance(value, Mapping):
+        return None
+    width, height = value.get("width"), value.get("height")
+    if type(width) is not int or type(height) is not int or min(width, height) < 1:
+        return None
+    return width, height
+
+
+@dataclass(frozen=True)
+class ComparedReading:
+    """One reading after A, named as its own dataset names it.
+
+    The figure builders namespace another dataset's participant IDs; this
+    never does (`trial_picker.qualify_for_compare`).
+    """
+
+    participant: str
+    trial: str
+    screen: str | None = None
+    #: Its dataset, when that is not A's: the name a file saves it under.
+    dataset: str | None = None
+    #: An added dataset's share id (`dataset_identity.dataset_share_id`).
+    dataset_id: str | None = None
+    #: Its own screen size, beside a dataset of its own.
+    canvas: tuple[int, int] | None = None
+    #: Its own fixation window, when one was chosen; ``None`` draws every
+    #: fixation.
+    window: tuple[int, int] | None = None
+    #: The fixation range of the reading on screen, which a chosen window is
+    #: tested against before it is saved. Never written.
+    full_window: tuple[int, int] | None = None
+    #: The session slot whose ``cmp{slot}_*`` settings it draws with:
+    #: 1 for B, 2 for C, 3 for D. Never written.
+    slot: int = B_SLOT
+    #: Its legend name as the figure drew it; ``None`` keeps the default.
+    label: str | None = None
+    #: Its own style, with the keys ``compare_scanpaths`` lists.
+    style: Mapping[str, object] | None = None
+    #: What its entry held that could not be read, by name: ``"dataset"``,
+    #: ``"fixation window"`` or ``"canvas"``.
+    problems: tuple[str, ...] = ()
+
+    @property
+    def letter(self) -> str:
+        """``"B"``, ``"C"`` or ``"D"``, by its slot."""
+        return COMPARE_SIDE_LETTERS[self.slot]
+
+    @property
+    def ids(self) -> tuple[str, str]:
+        return self.participant, self.trial
+
+    @property
+    def named(self) -> bool:
+        """Whether its entry named both a participant and a trial."""
+        return bool(self.participant and self.trial)
+
+    def entry(self) -> dict[str, Any]:
+        """The reading as a settings file lists it under ``selection.compared``."""
+        return {
+            "participant_id": self.participant,
+            "trial_id": self.trial,
+            "source": self.dataset,
+            "screen_id": self.screen,
+            "fixation_window": list(self.window) if self.window else None,
+            **({"source_id": self.dataset_id} if self.dataset_id else {}),
+            **(
+                {"canvas_px": {"width": self.canvas[0], "height": self.canvas[1]}}
+                if self.canvas
+                else {}
+            ),
+        }
+
+    @classmethod
+    def from_entry(cls, entry: Mapping[str, Any], slot: int) -> ComparedReading:
+        """Read one ``selection.compared`` entry. A value that cannot be read
+        is left out and named in ``problems``, for the reader to report."""
+        problems: list[str] = []
+        source = entry.get("source")
+        if source is not None and not isinstance(source, str):
+            problems.append("dataset")
+            source = None
+        window = entry.get("fixation_window")
+        if window is not None and window_pair(window) is None:
+            problems.append("fixation window")
+        canvas = entry.get("canvas_px")
+        if canvas is not None and _canvas(canvas) is None:
+            problems.append("canvas")
+        return cls(
+            participant=_text(entry.get("participant_id")) or "",
+            trial=_text(entry.get("trial_id")) or "",
+            screen=_text(entry.get("screen_id")),
+            dataset=source or None,
+            dataset_id=_text(entry.get("source_id")),
+            canvas=_canvas(canvas),
+            window=window_pair(window),
+            slot=slot,
+            problems=tuple(problems),
+        )
+
+
+def read_compared(selection: Mapping[str, Any]) -> tuple[ComparedReading, ...]:
+    """The readings a settings file's ``selection`` compares A with, B first.
+
+    The list stops at an entry that is not an object, since a reading after
+    it would take its letter.
+    """
+    entries = selection.get(COMPARED)
+    readings: list[ComparedReading] = []
+    if not isinstance(entries, list):
+        return ()
+    for slot, entry in enumerate(entries[: MAX_COMPARE_SCANPATHS - 1], start=B_SLOT):
+        if not isinstance(entry, Mapping):
+            break
+        readings.append(ComparedReading.from_entry(entry, slot))
+    return tuple(readings)
+
+
+def compared_entries(readings: Sequence[ComparedReading]) -> list[dict[str, Any]]:
+    """``readings`` as a settings file's ``selection.compared``."""
+    return [reading.entry() for reading in readings]
+
+
+#: The `_share_selection` key under which the Scanpath view publishes the C
+#: and D it draws, as `ComparedReading` values with their slots.
+SHARED_EXTRAS = "compare_extras"
+
+
+def shared_extras(state: Mapping[Any, Any]) -> tuple[ComparedReading, ...]:
+    """The C and D Share's selection names in ``state``, in the order drawn."""
+    extras = (state.get("_share_selection") or {}).get(SHARED_EXTRAS) or ()
+    return tuple(reading for reading in extras if isinstance(reading, ComparedReading))
+
+
+def join_compared(config: Mapping[str, Any]) -> dict[str, Any]:
+    """Upgrade a schema 11 settings file: its ``selection.compare`` (B) and
+    ``selection.compare_extras`` (C and D) become one ``selection.compared``
+    list. A file that compares nothing is returned as it was."""
+    document = dict(config)
+    selection = document.get("selection")
+    if not isinstance(selection, dict):
+        return document
+    selection = dict(selection)
+    second = selection.pop("compare", None)
+    extras = selection.pop("compare_extras", None)
+    if second is not None:
+        selection[COMPARED] = [second, *(extras if isinstance(extras, list) else ())]
+    document["selection"] = selection
+    return document

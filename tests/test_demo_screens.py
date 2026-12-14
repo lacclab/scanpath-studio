@@ -133,7 +133,7 @@ def test_a_demo_settings_file_naming_no_screens_opens_both_paragraphs():
         f"&compare={READER_B}:{TRIAL_B}&cmp_screen=Paragraph"
     )
     selection = config["selection"]
-    compare = selection["compare"]
+    compare = selection["compared"][0]
     assert compare["screen_id"] == selection["screen_id"] == "Paragraph"
     # The file as a release whose demo held only paragraphs wrote it.
     for saved in (selection, compare):

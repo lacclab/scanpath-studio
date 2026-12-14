@@ -94,7 +94,9 @@ save each layer to a separate file with `save_figure_layers` or
 
 In the app, **Export bundle** → **Trials to include** picks the trials:
 **This trial**, **All filtered trials**, **All trials of one participant**,
-**All trials of one text** or **All trials, ignoring filters**. Open **Preview
+**All trials of one text** or **All trials, ignoring filters**. **All trials
+of one text** needs a mapped Text ID: without one, each reading's text ID is its
+own trial ID. Open **Preview
 bundle contents** to see the selected readings, their filenames and the columns
 in their tables. A word-measures CSV can contain the original stimulus words
 even when the figure masks them. When you select specific screens, the bundle

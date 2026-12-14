@@ -47,10 +47,10 @@ from .crash_report import guarded
 from .data import (
     INTERNAL_COLUMNS,
     NUMERIC_SCHEMA_FIELDS,
-    carries_mapped_text,
     coerce_bool_or_na,
     frame_fingerprint,
     mapping_value_preview,
+    text_column,
     time_unit_ms,
     time_value_preview,
     user_columns,
@@ -10286,12 +10286,6 @@ def format_filter_item(item: dict[str, Any], *, max_values: int = 3) -> str:
 
 
 # --- Trial summary chips (the "Field = Value" strip above the plot) ----------
-_CHIP_TEXT_ID_COLS = (
-    "unique_text_id",
-    "text_id",
-    "unique_paragraph_id",
-    "paragraph_id",
-)
 # Sensible default chips: trial identity + the common OneStop conditions + the
 # computed trial-level summary stats. The "@"-prefixed keys are virtual fields
 # computed per trial in
@@ -10405,7 +10399,7 @@ def _chip_field_options(words, fixations, trial_level: set[Any]) -> list[str]:
 
     if "participant_id" in words.columns or "participant_id" in fixations.columns:
         add("participant_id")
-    add(next((c for c in _CHIP_TEXT_ID_COLS if c in words.columns), ""))
+    add(text_column(words) or "")
     for c in list(words.columns) + list(fixations.columns):
         if c in trial_level and c not in INTERNAL_COLUMNS:
             add(c)
@@ -10472,8 +10466,10 @@ def field_help(col: str, names: cn.ColumnNames | None = None) -> str:
     return " ".join(part for part in (note, source) if part)
 
 
-def _default_chip_fields(available: list[str]) -> list[str]:
-    text_col = next((c for c in _CHIP_TEXT_ID_COLS if c in available), None)
+def _default_chip_fields(available: list[str], text_col: str | None) -> list[str]:
+    """The chips a reading opens with: its participant, its text when the
+    dataset names texts (``text_col``, `data.text_column`), the common
+    conditions and the summary fields."""
     wanted = (
         ["participant_id"]
         + ([text_col] if text_col else [])
@@ -10533,7 +10529,9 @@ def render_trial_chip_picker(
         st.session_state["trial_chip_fields"] = [
             f for f in st.session_state["trial_chip_fields"] if f in available
         ]
-    st.session_state.setdefault("trial_chip_fields", _default_chip_fields(available))
+    st.session_state.setdefault(
+        "trial_chip_fields", _default_chip_fields(available, text_column(words))
+    )
     selected = list(st.session_state["trial_chip_fields"])
     hidden = [k for k in available if k not in selected]
 
@@ -11400,24 +11398,14 @@ def _text_field_and_frame(words: pd.DataFrame, fixations: pd.DataFrame):
     """The text/passage id column to narrow by + the frame it lives on (prefer
     fixations, where trials live). ``(None, fixations)`` when no text column.
 
-    Not the fixations' when their ``text_id`` is only the trial-id
-    fallback and the Words table maps a real Text ID — the filter is decided
-    from the table with real texts (`data.select_trials`), so it offers those.
+    The fixations' only when they name texts (`data.text_column`): when their
+    ``text_id`` is only the trial-id fallback and the Words table maps a real
+    Text ID, the filter is decided from the table with real texts
+    (`data.select_trials`), so it offers those.
     """
-    for field in ("unique_text_id", "text_id"):
-        if (
-            field in fixations.columns
-            and field in words.columns
-            and not words.empty
-            and not fixations.empty
-            and not carries_mapped_text(fixations)
-            and carries_mapped_text(words)
-        ):
-            return field, words
-        if field in fixations.columns:
-            return field, fixations
-        if field in words.columns:
-            return field, words
+    for frame in (fixations, words):
+        if (field := text_column(frame)) is not None:
+            return field, frame
     return None, fixations
 
 

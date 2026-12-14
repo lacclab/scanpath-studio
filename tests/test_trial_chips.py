@@ -25,7 +25,7 @@ def test_two_summary_fields_are_chips_by_default():
     )
 
     available = list(SUMMARY_CHIP_FIELDS) + ["participant_id"]
-    shown = _default_chip_fields(available)
+    shown = _default_chip_fields(available, None)
 
     assert "@reading_time_s" in shown
     assert "@fixation_count" in shown

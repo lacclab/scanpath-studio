@@ -152,6 +152,7 @@ from scanpath_studio.data import (
     raw_gaze_trial_keys,
     select_trials_cached,
     set_digest,
+    text_column,
     trial_keys,
     user_columns,
     with_onset_provenance,
@@ -5474,12 +5475,11 @@ def _build_compare_meta(
 
 def _first_text_id(words: pd.DataFrame) -> str | None:
     """The text id of a single-trial frame, for a trial A's combos can't answer for."""
-    for col in ("unique_text_id", "text_id"):
-        if col in words.columns and not words.empty:
-            value = words[col].iloc[0]
-            if pd.notna(value):
-                return str(value)
-    return None
+    col = text_column(words)
+    if col is None or words.empty:
+        return None
+    value = words[col].iloc[0]
+    return str(value) if pd.notna(value) else None
 
 
 # Default playback speed — real time, so the replay a user first sees runs at

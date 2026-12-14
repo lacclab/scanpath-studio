@@ -3931,3 +3931,20 @@ def test_a_blank_ends_a_word_visit_in_every_dtype(targets, dtype):
         )
     )
     assert runs["word_runid"].astype(int).tolist() == expected
+
+
+@given(
+    present=st.sets(st.sampled_from(data.TEXT_ID_COLUMNS)),
+    mapped=st.sampled_from([True, False, None]),
+    trial_fallback=st.booleans(),
+)
+def test_a_trial_id_fallback_never_names_a_text(present, mapped, trial_fallback):
+    """`data.text_column` picks the most specific text column a frame
+    carries, and none at all when its ``text_id`` is only the trial-id
+    fallback, unless asked for that fallback."""
+    frame = pd.DataFrame({column: ["x"] for column in present})
+    if mapped is not None:
+        frame[data.TEXT_ID_MAPPED] = mapped
+    first = next((c for c in data.TEXT_ID_COLUMNS if c in present), None)
+    expected = None if mapped is False and not trial_fallback else first
+    assert data.text_column(frame, trial_fallback=trial_fallback) == expected

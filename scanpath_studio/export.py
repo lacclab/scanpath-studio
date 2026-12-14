@@ -69,6 +69,7 @@ from .data import (
     frame_fingerprint,
     frames_held,
     shareable_frame,
+    text_column,
     vouch_for_frames,
     with_onset_provenance,
 )
@@ -293,7 +294,9 @@ def scoped_trials(combos: pd.DataFrame, scope: Scope) -> pd.DataFrame:
         case OneParticipant(participant=participant):
             required = {"participant_id": participant}
         case OneText(text=text):
-            text_col = "unique_text_id" if "unique_text_id" in combos else "text_id"
+            text_col = text_column(combos)
+            if text_col is None:
+                return combos.iloc[0:0]
             required = {text_col: text}
         case _:
             assert_never(scope)
@@ -1674,13 +1677,14 @@ def _pick_trial(
 
 def _pick_text(st, active: pd.DataFrame, key_prefix: str) -> OneText:
     """*All trials of one text*, by the trials' text id."""
-    text_col = next(
-        (c for c in ("unique_text_id", "text_id") if c in active.columns), None
-    )
+    text_col = text_column(active)
     if active.empty:
         return OneText(None)
     if text_col is None:
-        st.info("This dataset has no text ids, so it can't be exported by text.")
+        st.info(
+            "This dataset maps no Text ID, so it can't be exported by text. "
+            "Map one in the dataset's Words table to export a text's readings."
+        )
         return OneText(None)
     texts = sorted(active[text_col].dropna().astype(str).unique())
     return OneText(_scope_select(st, "Text", texts, f"{key_prefix}_scope_text"))
@@ -2021,7 +2025,9 @@ def naming_example(
     fields = pattern_fields(
         "", "", empty, empty, settings or {}, dataset_name=options.dataset_name
     )
-    fields.update(dict.fromkeys(combos.columns, ""))
+    fields.update(
+        dict.fromkeys((c for c in combos.columns if not c.startswith("_")), "")
+    )
     return NamingExample(fields)
 
 

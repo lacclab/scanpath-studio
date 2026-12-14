@@ -5799,6 +5799,14 @@ def export_bundle(
             annotation_records=records,
             annotation_dataset=options.dataset_name or None,
         )
+        if (
+            isinstance(options.scope, _export.OneText)
+            and _data.text_column(request.combos) is None
+        ):
+            raise ValueError(
+                "This dataset maps no Text ID, so it can't be exported by text: "
+                "its text ids are only its trial ids."
+            )
         if _export.scoped_trials(request.combos, options.scope).empty:
             raise ValueError(f"No trial matches the bundle's scope, {options.scope}.")
         with TemporaryDirectory(dir=path.parent, prefix=".scanpath-bundle-") as stage:

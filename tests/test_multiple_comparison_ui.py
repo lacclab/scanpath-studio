@@ -1138,3 +1138,21 @@ def test_a_filter_that_keeps_the_page_keeps_its_scores(monkeypatch):
     assert not at.exception, at.exception
     assert any(m.value == "#### Convergence" for m in at.markdown)
     assert worked == ["table", "curve", "curve", "curve"]
+
+
+def test_same_text_is_not_offered_when_text_ids_are_only_trial_ids():
+    """With no Text ID mapped, ``text_id`` holds each trial's own id: readings
+    that share it may have read different texts, so nothing matches by it."""
+    from scanpath_studio.column_names import ColumnNames
+    from scanpath_studio.comparisons_tab import (
+        _MATCH_SAME_PARTICIPANT,
+        _MATCH_SAME_TEXT,
+        _match_options,
+    )
+    from scanpath_studio.data import TEXT_ID_MAPPED
+
+    fix = _gen_fixations().assign(**{TEXT_ID_MAPPED: False})
+    opts = _match_options(fix, ColumnNames({}))
+    assert _MATCH_SAME_TEXT not in opts
+    assert _MATCH_SAME_PARTICIPANT not in opts
+    assert "model" in opts

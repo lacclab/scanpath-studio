@@ -534,3 +534,17 @@ def test_a_bundle_hashes_each_of_the_callers_tables_once(tmp_path, monkeypatch):
     assert figures == 12
     assert hashed.count(len(words)) == 1
     assert hashed.count(len(fixations)) == 1
+
+
+def test_a_bundle_by_text_is_refused_when_text_ids_are_only_trial_ids(tmp_path):
+    """Without a mapped Text ID each reading's text id is its own trial id, so
+    the API and ``export --text`` refuse, as the app's Export does."""
+    from scanpath_studio.data import TEXT_ID_MAPPED
+
+    words, fixations = sps.load_sample_data(names="canonical")
+    unmapped = [frame.assign(**{TEXT_ID_MAPPED: False}) for frame in (words, fixations)]
+    trial = str(fixations["trial_id"].iloc[0])
+    options = replace(_HTML_AND_FIXATIONS, scope=sps.OneText(trial))
+    with pytest.raises(ValueError, match="maps no Text ID"):
+        sps.export_bundle(*unmapped, tmp_path / "b.zip", options=options)
+    assert list(tmp_path.iterdir()) == []

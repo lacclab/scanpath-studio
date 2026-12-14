@@ -1,0 +1,1 @@
+Without a mapped Text ID, trial IDs are no longer treated as texts: Comparisons no longer offers Same text or Same participant (other texts), Export's All trials of one text, `export --text` and the API's `OneText` say a Text ID must be mapped, and the Narrow by text filter, Scanpath Compare's same-text marker and Corpus Analysis' groups no longer use trial IDs as texts.

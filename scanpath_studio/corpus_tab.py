@@ -63,7 +63,6 @@ from scanpath_studio.aggregation import (
     available_features,
     available_measures,
     cohort_word_profile,
-    corpus_text_column,
     distinct_group_labels,
     effective_spread,
     ensure_fixation_enrichment,
@@ -155,6 +154,7 @@ from scanpath_studio.data import (
     has_explicit_trial_index,
     hashable_key,
     set_digest,
+    text_column,
     timestamps_synthesized,
     trial_filter_conflict_note,
     trial_keys,
@@ -1409,7 +1409,7 @@ _NO_SUCH_PARTICIPANT = "\x00__no_such_participant__"
 
 def _group_split_columns(words: pd.DataFrame, fixations: pd.DataFrame) -> list[str]:
     """Categorical fields with 2…60 values in either table or its metadata."""
-    text_col = corpus_text_column(words) or corpus_text_column(fixations)
+    text_col = text_column(words) or text_column(fixations)
     candidates = list(_GROUP_SPLIT_CANDIDATES) + ([text_col] if text_col else [])
     out = [
         col
@@ -1449,7 +1449,7 @@ def _render_filter_set(
         placeholder=default_label,
         key=f"{key}_label",
     )
-    text_col = corpus_text_column(fixations) or corpus_text_column(words)
+    text_col = text_column(fixations) or text_column(words)
     for col, pretty in (
         ("participant_id", "Participants"),
         (text_col, "Texts"),
@@ -1901,7 +1901,7 @@ def _render_corpus_analysis_body(ctx: CorpusContext, page: CorpusPage) -> None:
             can_remap_builtin=page.can_remap_builtin,
         )
         return
-    has_text = corpus_text_column(words) is not None and carries_mapped_text(words)
+    has_text = text_column(words) is not None
     navigation = st.container(
         key="tutorial_corpus_subtabs",
         horizontal=True,
@@ -2156,7 +2156,7 @@ def _text_picker(
     ``follow_scanpath`` opens on the text of the trial last viewed in Scanpath,
     when the pool holds it."""
     host = host or st
-    text_col = corpus_text_column(words)
+    text_col = text_column(words, trial_fallback=True)
     if words.empty or "word_id" not in words.columns:
         st.info("These readings have no word rows with word IDs.")
         return None

@@ -528,3 +528,75 @@ def test_an_unsupported_cell_is_refused_with_its_reason(cell, tmp_path):
         assert isinstance(refused.value.code, str), "an exit code, not a message"
     said, _why = UNSUPPORTED[cell]
     assert said in str(refused.value), str(refused.value)
+
+
+# --- One reading sliced the same way everywhere ---------------------------------
+
+#: The shapes with a fixations table to slice.
+_SLICED = [name for name in SHAPES if name != "raw gaze only"]
+
+
+@pytest.mark.parametrize("name", _SLICED)
+def test_the_app_and_the_api_slice_the_same_rows_of_a_reading(name):
+    """The app takes one reading out of the tables with `extract_trial`, the
+    API with `api._select_trial`: both must return the same rows."""
+    from scanpath_studio.readings import extract_trial
+
+    shape = SHAPES[name]()
+    words, fixations, raw_gaze = shape.load()
+    for participant, trial in shape.readings:
+        api_words, api_fixations, _, _ = api._select_trial(
+            words,
+            fixations,
+            participant,
+            trial,
+            raw_gaze=raw_gaze,
+            positions_needed=False,
+        )
+        app_fixations = extract_trial(fixations, participant, trial)
+        app_words = extract_trial(words, participant, trial)
+        # Counted from the table itself, not through either path's machinery.
+        own = (fixations["participant_id"].astype(str) == participant) & (
+            fixations["trial_id"].astype(str) == trial
+        )
+        assert len(app_fixations) == int(own.sum())
+        assert app_fixations.index.tolist() == api_fixations.index.tolist()
+        assert app_words.index.tolist() == api_words.index.tolist()
+
+
+def test_ids_a_file_spells_as_numbers_slice_the_same_rows():
+    """Reader and trial ids a file holds as numbers on some rows and text on
+    others are read as one reading by both paths."""
+    from scanpath_studio.readings import extract_trial
+
+    words = pd.DataFrame(
+        {
+            "participant_id": [1, "1", 2, "2"],
+            "trial_id": [7, "7", 8.0, "8"],
+            "word_id": [1, 2, 1, 2],
+            "word": ["a", "b", "c", "d"],
+            "x": [0.0, 50.0, 0.0, 50.0],
+            "y": 0.0,
+            "width": 40.0,
+            "height": 20.0,
+        }
+    )
+    fixations = pd.DataFrame(
+        {
+            "participant_id": ["1", 1, 2, "2", 2],
+            "trial_id": ["7", 7, "8", 8, 8.0],
+            "x": [5.0, 55.0, 5.0, 55.0, 30.0],
+            "y": 5.0,
+            "duration": 200.0,
+        }
+    )
+    words, fixations = api.load_scanpath_data(words, fixations, names="canonical")
+    readings = {("1", "7"): 2, ("2", "8"): 3}
+    assert sorted(_pool(words, fixations, None)) == sorted(readings)
+    for (participant, trial), count in readings.items():
+        _, api_fixations, _, _ = api._select_trial(
+            words, fixations, participant, trial, positions_needed=False
+        )
+        sliced = extract_trial(fixations, participant, trial)
+        assert sliced.index.tolist() == api_fixations.index.tolist()
+        assert len(sliced) == count

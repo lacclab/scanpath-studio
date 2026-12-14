@@ -1,6 +1,7 @@
 ---
 paths:
   - "scanpath_studio/app.py"
+  - "scanpath_studio/dataset_registry.py"
   - "scanpath_studio/controls.py"
   - "scanpath_studio/widget_model.py"
   - "scanpath_studio/url_state.py"
@@ -30,6 +31,7 @@ paths:
   - "tests/test_widget_value_sync.py"
   - "tests/test_wire_golden.py"
   - "scanpath_studio/trial_picker.py"
+  - "scanpath_studio/readings.py"
   - "scanpath_studio/export.py"
   - "scanpath_studio/dataset_credit.py"
   - "scanpath_studio/annotations.py"

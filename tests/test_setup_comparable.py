@@ -160,7 +160,7 @@ def test_a_public_corpus_reports_its_declared_monitor_not_its_data_extents():
     """
     import pandas as pd
 
-    from scanpath_studio import app
+    from scanpath_studio import app, dataset_registry
 
     words = pd.DataFrame(
         {
@@ -172,7 +172,7 @@ def test_a_public_corpus_reports_its_declared_monitor_not_its_data_extents():
     )
     fixations = pd.DataFrame({"x": [120.0, 220.0], "y": [70.0, 70.0]})
 
-    registry = app.public_dataset_registry()
+    registry = dataset_registry.public_dataset_registry()
     declared = {
         label: spec["monitor"]
         for label, spec in registry.items()

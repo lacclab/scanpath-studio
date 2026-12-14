@@ -84,7 +84,7 @@ scanpath-studio render --sample --settings scanpath_studio_settings.json -o read
 scanpath-studio render --words words.csv --fixations fixations.csv --settings plot_config.json -o reading.svg
 ```
 
-A file saved from the sample data can also be rendered with just `--settings` and `-o`, unless one of your own datasets on this computer is also named Sample data: the file then means yours. The CLI loads the sample data’s raw gaze when the saved view shows it. For a comparison across datasets, give B’s tables with `--compare-words` and `--compare-fixations`. Add `--raw-gaze samples.csv` for recorded samples or `--sample-raw-gaze` for the sample data.
+A file saved from the sample data can also be rendered with just `--settings` and `-o`, unless one of your own datasets on this computer is also named Sample data: the file then means yours. The CLI loads the sample data’s raw gaze when the saved view shows it. A saved comparison draws its scanpaths C and D too, with their own windows and styles, when they come from A’s dataset; `--style-c`, `--fix-index-range-c` and their D counterparts change them. For a comparison across datasets, give B’s tables with `--compare-words` and `--compare-fixations`. Add `--raw-gaze samples.csv` for recorded samples or `--sample-raw-gaze` for the sample data.
 
 ```bash
 # List the trials to pick from

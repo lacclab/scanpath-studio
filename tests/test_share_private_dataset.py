@@ -204,12 +204,17 @@ def test_compare_settings_resolve_named_upload_across_sessions(monkeypatch):
         "secondary_dataset_options",
         lambda **kw: [("Recipient B", True, "")],
     )
-    selection = {
-        "source": "Named B",
-        "source_id": "42" * 16,
-        "participant_id": "p",
-        "trial_id": "t",
-    }
+    from scanpath_studio.compared_readings import ComparedReading
+
+    selection = ComparedReading.from_entry(
+        {
+            "source": "Named B",
+            "source_id": "42" * 16,
+            "participant_id": "p",
+            "trial_id": "t",
+        },
+        1,
+    )
     assert url_state._compare_b_problem(selection, pd.DataFrame()) == (
         "Recipient B",
         "",

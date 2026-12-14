@@ -20,7 +20,7 @@ import os
 import re
 import shlex
 import sys
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from importlib import resources
 from pathlib import Path
@@ -42,6 +42,7 @@ from .code_snippet import (
     option_flags,
     source_canvas,
 )
+from .compared_readings import ComparedReading
 from .constants import (
     DEFAULT_STIMULUS_IMAGE_PATTERN,
     EXAMPLE_NAME,
@@ -1745,7 +1746,8 @@ def _render_parser() -> argparse.ArgumentParser:
             metavar="START:END",
             help=f"Draw only fixations START to END of scanpath {which}, "
             "counting from 1, both included. Without it, every fixation of "
-            f"{which} is drawn, whatever window A and B have.",
+            f"{which} is drawn, whatever window A and B have; with --settings, "
+            f"its saved window. 'all' draws every fixation of {which}.",
         )
     cmp_group.add_argument(
         "--stimulus-image-b",
@@ -1988,21 +1990,59 @@ def _refuse_orphan_extra_flags(args: argparse.Namespace, count: int) -> None:
                 )
 
 
-def _comparison_extras(
-    args: argparse.Namespace,
-) -> tuple[tuple[str, str, str | None], ...]:
-    """Scanpaths C and D, ``(participant, trial, screen)`` each, from
-    ``--compare-extra`` / ``--compare-extra-screen``."""
-    from .figure_style import MAX_COMPARE_SCANPATHS
-
+def _comparison_extras(args: argparse.Namespace) -> tuple[ComparedReading, ...]:
+    """Scanpaths C and D, from ``--compare-extra`` and the flags that go with
+    it, else from the settings file (``args.saved_extras``), whose readings
+    the C and D flags restyle."""
     values = list(getattr(args, "compare_extra", None) or ())
     screens = list(getattr(args, "compare_extra_screen", None) or ())
+    saved = tuple(getattr(args, "saved_extras", None) or ())
+    if not values and saved and args.compare_ids is not None:
+        _check_saved_extra_flags(args, saved)
+        return tuple(_with_extra_flags(args, reading) for reading in saved)
+    if not _check_extra_flags(args, values, screens):
+        return ()
+    # `api` first: it quiets Streamlit's warnings for a script with no app,
+    # and `url_state` imports Streamlit.
+    from . import api  # noqa: F401
+    from .url_state import parse_compare_value
+
+    extras: list[ComparedReading] = []
+    for position, value in enumerate(values):
+        ids = parse_compare_value(value)
+        if ids is None:
+            raise SystemExit(
+                f"--compare-extra {value!r}: expected PARTICIPANT:TRIAL, "
+                "e.g. --compare-extra l37_273:l37_273_2_1_1_Ele."
+            )
+        screen = str(screens[position]) if position < len(screens) else ""
+        extras.append(
+            _with_extra_flags(
+                args,
+                ComparedReading(
+                    participant=ids[0],
+                    trial=ids[1],
+                    screen=screen or None,
+                    slot=position + 2,
+                ),
+            )
+        )
+    return tuple(extras)
+
+
+def _check_extra_flags(
+    args: argparse.Namespace, values: Sequence[object], screens: Sequence[object]
+) -> bool:
+    """Stop on ``--compare-extra`` flags that do not fit together; ``False``
+    when none adds a scanpath."""
+    from .figure_style import MAX_COMPARE_SCANPATHS
+
     _refuse_orphan_extra_flags(args, len(values))
     if not values:
         for flag in ("screen", "label"):
             if getattr(args, f"compare_extra_{flag}", None):
                 raise SystemExit(f"--compare-extra-{flag} needs --compare-extra.")
-        return ()
+        return False
     if args.compare_ids is None:
         raise SystemExit(
             "--compare-extra adds a scanpath after B, so it needs "
@@ -2021,91 +2061,83 @@ def _comparison_extras(
         raise SystemExit(
             "--compare-extra-label is given more often than --compare-extra."
         )
-    # `api` first: it quiets Streamlit's warnings for a script with no app,
-    # and `url_state` imports Streamlit.
-    from . import api  # noqa: F401
-    from .url_state import parse_compare_value
+    return True
 
-    extras: list[tuple[str, str, str | None]] = []
-    for position, value in enumerate(values):
-        ids = parse_compare_value(value)
-        if ids is None:
-            raise SystemExit(
-                f"--compare-extra {value!r}: expected PARTICIPANT:TRIAL, "
-                "e.g. --compare-extra l37_273:l37_273_2_1_1_Ele."
-            )
-        screen = str(screens[position]) if position < len(screens) else ""
-        extras.append((ids[0], ids[1], screen or None))
-    return tuple(extras)
+
+def _check_saved_extra_flags(
+    args: argparse.Namespace, saved: Sequence[ComparedReading]
+) -> None:
+    """Stop on a C or D flag for a letter the settings file draws no reading
+    for, and on ``--compare-extra`` companions that need ``--compare-extra``."""
+    letters = {reading.letter.lower() for reading in saved}
+    for letter in "cd":
+        if letter in letters:
+            continue
+        for option in ("style", "fixation_flags", "saccade_classes", "fix_index_range"):
+            if getattr(args, f"{option}_{letter}", None):
+                raise SystemExit(
+                    f"--{option.replace('_', '-')}-{letter} sets scanpath "
+                    f"{letter.upper()}, which the settings file does not draw."
+                )
+    for flag in ("screen", "label"):
+        if getattr(args, f"compare_extra_{flag}", None):
+            raise SystemExit(f"--compare-extra-{flag} needs --compare-extra.")
+
+
+def _with_extra_flags(
+    args: argparse.Namespace, reading: ComparedReading
+) -> ComparedReading:
+    """``reading`` with the label, style, filters and window its own letter's
+    flags (``--style-c`` for C, …) give it over what it already has.
+    ``--fix-index-range-c all`` draws every fixation of a saved C."""
+    from dataclasses import replace
+
+    letter = reading.letter.lower()
+    labels = _extra_labels(args)
+    position = reading.slot - 2
+    style = _extra_style(args, letter)
+    window = _parse_compare_window(getattr(args, f"fix_index_range_{letter}", None))
+    if window is None:
+        window = reading.window
+    return replace(
+        reading,
+        label=labels[position] if position < len(labels) else reading.label,
+        style={**(reading.style or {}), **style} if style else reading.style,
+        window=None if window == "all" else window,
+    )
 
 
 def _extra_scanpaths(args: argparse.Namespace) -> list[CompareScanpath]:
     """`extra_scanpaths` for `compare_scanpaths` / `animate_scanpath`."""
-    from .api import CompareScanpath
+    from .saved_view import extra_scanpaths
 
-    labels = _extra_labels(args)
-    styles = _extra_styles(args)
-    animates = bool(getattr(args, "animate", False))
-    return [
-        CompareScanpath(
-            trial=(participant, trial),
-            screen=screen,
-            label=labels[position] if position < len(labels) else None,
-            # A replay takes the flags apart from the look.
-            style={
-                k: v
-                for k, v in (styles[position] or {}).items()
-                if k != "fixation_flags"
-            }
-            or None
-            if animates
-            else styles[position],
-            fix_index_range=_extra_windows(args)[position],
-            fixation_flags=(styles[position] or {}).get("fixation_flags")
-            if animates
-            else None,
-        )
-        for position, (participant, trial, screen) in enumerate(args.compare_extras)
-    ]
+    return extra_scanpaths(
+        args.compare_extras, animates=bool(getattr(args, "animate", False))
+    )
 
 
-def _extra_styles(args: argparse.Namespace) -> tuple[dict[str, Any] | None, ...]:
-    """C's and D's styles, aligned with ``--compare-extra``: ``--style-c`` /
-    ``--style-d``, with ``--fixation-flags-c`` / ``--saccade-classes-c`` (and
-    D's) as its ``fixation_flags`` / ``saccade_classes``."""
-    styles: list[dict[str, Any] | None] = []
-    for letter, _extra in zip("cd", args.compare_extras, strict=False):
-        style = dict(
-            _parse_style_spec(
-                getattr(args, f"style_{letter}", None), f"--style-{letter}"
+def _extra_style(args: argparse.Namespace, letter: str) -> dict[str, Any]:
+    """C's style (``letter`` ``"c"``) or D's: ``--style-c``, with
+    ``--fixation-flags-c`` / ``--saccade-classes-c`` as its
+    ``fixation_flags`` / ``saccade_classes``."""
+    style = dict(
+        _parse_style_spec(getattr(args, f"style_{letter}", None), f"--style-{letter}")
+        or {}
+    )
+    flags = getattr(args, f"fixation_flags_{letter}", None)
+    if flags:
+        style["fixation_flags"] = _parse_fixation_flags(flags)
+    classes = getattr(args, f"saccade_classes_{letter}", None)
+    if classes:
+        if getattr(args, "animate", False):
+            raise SystemExit(
+                f"--saccade-classes-{letter} filters a comparison figure; "
+                "the --animate co-animation has no saccade-class filter."
             )
-            or {}
+        style["saccade_classes"] = _parse_saccade_classes_arg(
+            classes, f"--saccade-classes-{letter}"
         )
-        flags = getattr(args, f"fixation_flags_{letter}", None)
-        if flags:
-            style["fixation_flags"] = _parse_fixation_flags(flags)
-        classes = getattr(args, f"saccade_classes_{letter}", None)
-        if classes:
-            if getattr(args, "animate", False):
-                raise SystemExit(
-                    f"--saccade-classes-{letter} filters a comparison figure; "
-                    "the --animate co-animation has no saccade-class filter."
-                )
-            style["saccade_classes"] = _parse_saccade_classes_arg(
-                classes, f"--saccade-classes-{letter}"
-            )
-        styles.append(style or None)
-    return tuple(styles)
-
-
-def _extra_windows(args: argparse.Namespace) -> tuple[tuple[int, int] | None, ...]:
-    """``--fix-index-range-c`` / ``-d``, aligned with ``--compare-extra``."""
-    windows: list[tuple[int, int] | None] = []
-    for letter, _extra in zip("cd", args.compare_extras, strict=False):
-        windows.append(
-            _parse_fix_index_range(getattr(args, f"fix_index_range_{letter}", None))
-        )
-    return tuple(windows)
+    return style
 
 
 def _extra_labels(args: argparse.Namespace) -> tuple[str | None, ...]:
@@ -2704,9 +2736,6 @@ def _print_reproduction_code(
             ),
             extras=args.compare_extras,
             palette=args.palette if args.compare_extras else None,
-            extra_labels=_extra_labels(args),
-            extra_styles=_extra_styles(args),
-            extra_windows=_extra_windows(args),
             # The mappings this run read B's tables with.
             schemas=_compare_schemas(args) if second else {},
         )
@@ -3026,7 +3055,7 @@ def _saved_render_args(
     parser: argparse.ArgumentParser, argv: list[str]
 ) -> tuple[argparse.Namespace, SavedView | None]:
     from .code_snippet import kept_columns
-    from .saved_view import read_view
+    from .saved_view import drawable_extras, read_view
 
     args = parser.parse_args(argv)
     if args.settings is None:
@@ -3035,7 +3064,7 @@ def _saved_render_args(
         view = read_view(args.settings, animate=args.animate)
     except (OSError, TypeError, ValueError) as exc:
         parser.error(f"--settings: {exc}")
-    defaults = dict(
+    defaults: dict[str, object] = dict(
         participant=view.participant or None,
         trial=view.trial or None,
         screen=None if args.screens or args.all_screens else view.screen,
@@ -3065,6 +3094,7 @@ def _saved_render_args(
         )
         if other.labels and view.mode is Mode.COMPARISON:
             defaults.update(label_a=other.labels[0], label_b=other.labels[1])
+        defaults["saved_extras"] = drawable_extras(other)
         if other.canvas and (
             args.compare_participant or other.participant,
             args.compare_trial or other.trial,
@@ -3664,8 +3694,8 @@ def render(argv: list[str]) -> None:
         if args.compare_ids
         else ""
     )
-    for participant_x, trial_x, _screen_x in args.compare_extras:
-        against += f" and participant={participant_x!r} trial={trial_x!r}"
+    for reading in args.compare_extras:
+        against += f" and participant={reading.participant!r} trial={reading.trial!r}"
     print(
         f"Rendering participant={participant} trial={trial}{against}",
         file=sys.stderr,

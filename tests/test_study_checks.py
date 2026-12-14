@@ -8,7 +8,7 @@ import pandas as pd
 import pytest
 
 from scanpath_studio import aggregation as agg
-from scanpath_studio import cohort_audit, study_checks, tabs, trial_picker
+from scanpath_studio import cohort_audit, readings, study_checks, tabs
 from scanpath_studio.data import filter_to_keys
 from scanpath_studio.experimental_setup import Provenance, SetupSnapshot
 from tests.conftest import APP_SCRIPT, editor_key, pin_view
@@ -303,17 +303,17 @@ def test_trial_index_is_reused_and_released_with_its_source():
         {"participant_id": ["p", "p"], "trial_id": ["b", "a"], "value": [10, 1]}
     )
     other = frame.iloc[::-1].reset_index(drop=True).assign(value=[5, 50])
-    assert trial_picker._trial_positions(frame) is trial_picker._trial_positions(frame)
-    assert trial_picker.extract_trial(frame, "p", "a").value.to_list() == [1]
-    assert trial_picker.extract_trial(other, "p", "a").value.to_list() == [5]
+    assert readings._trial_positions(frame) is readings._trial_positions(frame)
+    assert readings.extract_trial(frame, "p", "a").value.to_list() == [1]
+    assert readings.extract_trial(other, "p", "a").value.to_list() == [5]
     ident, ref = id(frame), weakref.ref(frame)
     del frame
     gc.collect()
     assert ref() is None
     # The collected frame's entry is dropped by the next index access, never
     # from inside the garbage collector's callback.
-    trial_picker._trial_positions(other)
-    assert ident not in trial_picker._TRIAL_INDICES
+    readings._trial_positions(other)
+    assert ident not in readings._TRIAL_INDICES
 
 
 def test_copies_with_one_assigned_fingerprint_share_one_trial_index():
@@ -327,15 +327,13 @@ def test_copies_with_one_assigned_fingerprint_share_one_trial_index():
     assign_fingerprint(copy, ("test", "shared index"))
     other = frame.copy(deep=False)
     assign_fingerprint(other, ("test", "another frame"))
-    assert trial_picker._trial_positions(copy) is trial_picker._trial_positions(frame)
-    assert trial_picker._trial_positions(other) is not trial_picker._trial_positions(
-        frame
-    )
-    assert trial_picker.extract_trial(copy, "p", "a").value.to_list() == [1]
+    assert readings._trial_positions(copy) is readings._trial_positions(frame)
+    assert readings._trial_positions(other) is not readings._trial_positions(frame)
+    assert readings.extract_trial(copy, "p", "a").value.to_list() == [1]
     # The copy keeps the index alive after the frame that built it is gone.
     del frame
     gc.collect()
-    assert trial_picker.extract_trial(copy, "p", "b").value.to_list() == [10]
+    assert readings.extract_trial(copy, "p", "b").value.to_list() == [10]
 
 
 def test_a_trial_slice_is_named_by_its_source_and_reading(monkeypatch):
@@ -356,7 +354,7 @@ def test_a_trial_slice_is_named_by_its_source_and_reading(monkeypatch):
         data, "_compute_frame_fingerprint", lambda df: hashed.append(df) or real(df)
     )
     slices = {
-        name: trial_picker.extract_trial(source, participant, "a")
+        name: readings.extract_trial(source, participant, "a")
         for name, source, participant in (
             ("p", frame, "p"),
             ("p again", frame, "p"),

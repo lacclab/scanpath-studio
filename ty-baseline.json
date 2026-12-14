@@ -247,24 +247,6 @@
       {
         "rule": "unsound-return",
         "startColumn": 11,
-        "endColumn": 85,
-        "lineCount": 1
-      },
-      {
-        "rule": "invalid-argument-type",
-        "startColumn": 8,
-        "endColumn": 40,
-        "lineCount": 1
-      },
-      {
-        "rule": "invalid-argument-type",
-        "startColumn": 8,
-        "endColumn": 83,
-        "lineCount": 1
-      },
-      {
-        "rule": "unsound-return",
-        "startColumn": 11,
         "endColumn": 40,
         "lineCount": 1
       },
@@ -2576,24 +2558,6 @@
         "rule": "unsound-return",
         "startColumn": 11,
         "endColumn": 47,
-        "lineCount": 1
-      },
-      {
-        "rule": "not-iterable",
-        "startColumn": 62,
-        "endColumn": 77,
-        "lineCount": 1
-      },
-      {
-        "rule": "invalid-explicit-return",
-        "startColumn": 11,
-        "endColumn": 20,
-        "lineCount": 1
-      },
-      {
-        "rule": "unsound-return",
-        "startColumn": 15,
-        "endColumn": 24,
         "lineCount": 1
       },
       {

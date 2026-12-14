@@ -14,11 +14,13 @@ linked canvas with the corpus' own monitor before a widget ever shows it.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from urllib.parse import parse_qs
 
 import pytest
 
 from scanpath_studio import session_keys as sk
+from scanpath_studio.compared_readings import ComparedReading
 from tests.conftest import APP_SCRIPT
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
@@ -122,8 +124,8 @@ STYLES_SENT = {
 
 #: C and D on the selection a link names them from.
 EXTRAS_SELECTION = [
-    {"participant_id": "p3", "trial_id": "t3", "source": None, "screen_id": None},
-    {"participant_id": "p4", "trial_id": "t4", "source": None, "screen_id": None},
+    ComparedReading("p3", "t3", slot=2),
+    ComparedReading("p4", "t4", slot=3),
 ]
 
 SENT = {**SETUP_SENT, **STYLES_SENT}
@@ -372,8 +374,8 @@ def test_d_keeps_its_own_settings_when_the_link_leaves_c_out():
     }
     at.session_state["_choice"] = DEMO_CHOICE
     at.session_state["_extras"] = [
-        {**EXTRAS_SELECTION[0], "source": "some-upload", "slot": 2},
-        {**EXTRAS_SELECTION[1], "full_fix_range": [1, 9], "slot": 3},
+        replace(EXTRAS_SELECTION[0], dataset="some-upload"),
+        replace(EXTRAS_SELECTION[1], full_window=(1, 9)),
     ]
     at.run(timeout=60)
     assert not at.exception, at.exception
@@ -405,8 +407,8 @@ def test_a_moved_d_keeps_its_default_colour():
     }
     at.session_state["_choice"] = DEMO_CHOICE
     at.session_state["_extras"] = [
-        {**EXTRAS_SELECTION[0], "source": "some-upload", "slot": 2},
-        {**EXTRAS_SELECTION[1], "slot": 3},
+        replace(EXTRAS_SELECTION[0], dataset="some-upload"),
+        EXTRAS_SELECTION[1],
     ]
     at.run(timeout=60)
     assert not at.exception, at.exception

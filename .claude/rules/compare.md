@@ -2,6 +2,7 @@
 paths:
   - "scanpath_studio/data_source.py"
   - "scanpath_studio/trial_picker.py"
+  - "scanpath_studio/readings.py"
   - "scanpath_studio/similarity.py"
   - "scanpath_studio/controls.py"
   - "scanpath_studio/experimental_setup.py"
@@ -17,7 +18,7 @@ paths:
 # Compare
 
 - **Scanpath B's id is namespaced only in the frames handed to the figure
-  builders** (`trial_picker.qualify_for_compare`), since two corpora can share
+  builders** (`readings.qualify_for_compare`), since two corpora can share
   a `(participant_id, trial_id)`. Inside a figure it is a label — the API's
   default trace and panel names, a `participant_id` hover value; the app
   composes B's legend name from the raw id. Anything that names B as an

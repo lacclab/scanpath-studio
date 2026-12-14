@@ -1,5 +1,5 @@
 """Draw the manuscript's overview figure: load → view and compare → summarize →
-annotate, export and share, with the files that make each step reproducible.
+annotate, export and share.
 
 Produces ``fig_scanpath_studio_workflow.pdf`` (into paper/figures, or
 $PAPER_FIGURES_DIR). The views in the second and third bands are Scanpath
@@ -20,7 +20,6 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import pandas as pd
 import plotly.graph_objects as go
-from matplotlib.lines import Line2D
 from matplotlib.patches import FancyArrowPatch, FancyBboxPatch
 from matplotlib.text import Text
 from PIL import Image, ImageChops
@@ -51,7 +50,6 @@ ZOOM: dict[str, Rect] = {"compare": DETAIL, "heatmap": DETAIL}
 TRIAL_COLORS = ("#1f77b4", "#e45756")
 MORE_VIEWS = "and more: Illustration, Animation, raw gaze"
 MEASURE = aggregation.MEASURES["tfd"]
-MEASURE_NOTE = "Mean total fixation duration per word (ms)"
 OVERVIEW_ROWS = 6  # texts in the overview thumbnail, enough to read as a ranking
 
 WIDTH = 6.27  # in, the manuscript's text width
@@ -59,16 +57,15 @@ MARGIN = 0.03  # in, between the figure edge and a card
 PAD = 0.12  # in, inside a card
 GAP = 0.17  # in, between cards, where the arrows are
 HEAD = 0.42  # in, from a card's top to its content
-RAIL_W = 1.16  # in, the reproducibility rail beside the four cards
-RAIL_GAP = 0.1  # in, between the cards and the rail
-CARD_W = WIDTH - 2 * MARGIN - RAIL_GAP - RAIL_W
+CARD_W = WIDTH - 2 * MARGIN
 CARD_RIGHT = MARGIN + CARD_W
 INNER = CARD_W - 2 * PAD  # a card's content width
 LOAD_H = 0.9  # in, the Load card
-SUMMARY_THUMB_H = 0.72  # in, the Corpus Analysis thumbnails
+SUMMARY_THUMB_H = 0.85  # in, the Corpus Analysis thumbnails
 SUMMARY_H = HEAD + 0.22 + SUMMARY_THUMB_H + PAD  # in, the Summarize card
 EXPORT_H = 0.93  # in, the last card
 THUMB_GAP = 0.15  # in, between thumbnails in a row
+VIEW_ROW_GAP = 0.3  # in, from the scanpath to the thumbnails, their labels between
 
 
 @dataclass(frozen=True)
@@ -118,7 +115,7 @@ def _content_box(png: Path, zoom: Rect, pad: int = 12) -> Rect:
 
 def _thumbnail(fig: go.Figure, tick_size: int, **layout: object) -> go.Figure:
     """Fit a chart to a thumbnail: ticks a reader can see, and no titles (the
-    panel's label says what the chart shows)."""
+    panel's label and the figure's caption say what the chart shows)."""
     fig.update_xaxes(title_text="", tickfont_size=tick_size)
     fig.update_yaxes(title_text="", tickfont_size=tick_size)
     fig.update_layout(
@@ -256,7 +253,7 @@ class _Canvas:
     def card(self, top: float, height: float) -> None:
         self.box((MARGIN, top, CARD_W, height), fc=PANEL_FILL, ec=RULE, lw=0.8)
 
-    def heading(self, top: float, number: int, title: str, subtitle: str) -> None:
+    def heading(self, top: float, number: int, title: str, subtitle: str = "") -> None:
         x = MARGIN + PAD
         badge = {"boxstyle": "circle,pad=0.25", "fc": ACCENT, "ec": "none"}
         self.text(x + 0.06, top, str(number), ha="center", va="center", fontsize=9,
@@ -264,7 +261,10 @@ class _Canvas:
         self.text(
             x + 0.2, top, title, fontsize=10, weight="bold", color=INK, va="center"
         )
-        self.text(x + 0.2, top + 0.18, subtitle, fontsize=7.5, color=MUTED, va="center")
+        if subtitle:
+            self.text(
+                x + 0.2, top + 0.18, subtitle, fontsize=7.5, color=MUTED, va="center"
+            )
 
     def label(self, x: float, y: float, s: str, **kw: object) -> Text:
         """A panel's or a group's bold label."""
@@ -287,21 +287,6 @@ class _Canvas:
                 mutation_scale=11,
                 lw=1.5,
                 color=ACCENT,
-            )
-        )
-
-    def line(self, start: tuple[float, float], end: tuple[float, float]) -> None:
-        (x0, y0), (x1, y1) = self.xy(*start), self.xy(*end)
-        self.fig.add_artist(
-            Line2D(
-                (x0, x1),
-                (y0, y1),
-                transform=self.fig.transFigure,
-                color=ACCENT,
-                lw=0.9,
-                marker="o",
-                markersize=2.4,
-                markevery=[0],
             )
         )
 
@@ -396,9 +381,8 @@ def _chips(
     return texts
 
 
-def _load_card(canvas: _Canvas, top: float) -> float:
-    """Step 1: the tables a researcher brings and the two things the import asks.
-    Returns the height at which the setup file leaves the card."""
+def _load_card(canvas: _Canvas, top: float) -> None:
+    """Step 1: the tables a researcher brings and the two things the import asks."""
     canvas.card(top, LOAD_H)
     canvas.heading(top + 0.2, 1, "Load", "Data Management")
     groups = (
@@ -411,14 +395,12 @@ def _load_card(canvas: _Canvas, top: float) -> float:
     y = top + 0.68
     canvas.label(1.4, y, "At import")
     _chips(canvas, (2.04, y), ("Column mapping", "Recording setup"), joiner="+")
-    return y
 
 
 def _view_card(
     canvas: _Canvas, top: float, views: dict[str, View], height: float
-) -> float:
-    """Step 2: how trials are found, one trial's scanpath, and three other views.
-    Returns the height at which the settings file leaves the card."""
+) -> None:
+    """Step 2: how trials are found, one trial's scanpath, and three other views."""
     canvas.card(top, height)
     canvas.heading(top + 0.2, 2, "View and compare", "Scanpath View")
     found_by = [
@@ -429,10 +411,7 @@ def _view_card(
     x, y = MARGIN + PAD, top + HEAD
     hero_h = INNER / views["scanpath"].aspect
     canvas.view((x, y, INNER, hero_h), views["scanpath"])
-    settings_y = y + hero_h / 2
-    y += hero_h + 0.14
-    canvas.note(x, y, "One trial as a scanpath; marker size shows fixation duration")
-    y += 0.3
+    y += hero_h + VIEW_ROW_GAP
     thumbs = (
         ("compare", "Compare trials"),
         ("heatmap", "Heatmap"),
@@ -449,7 +428,6 @@ def _view_card(
     for k, color in enumerate(TRIAL_COLORS):
         canvas.note(x + 0.52 * k, y + thumb_h + 0.13, f"● Trial {k + 1}", color=color)
     canvas.note(x + INNER, y + thumb_h + 0.13, MORE_VIEWS, ha="right")
-    return settings_y
 
 
 def _thumb_height(views: dict[str, View]) -> float:
@@ -460,18 +438,14 @@ def _thumb_height(views: dict[str, View]) -> float:
 
 
 def _view_card_height(views: dict[str, View]) -> float:
-    return HEAD + INNER / views["scanpath"].aspect + 0.44 + _thumb_height(views) + 0.26
+    hero_h = INNER / views["scanpath"].aspect
+    return HEAD + hero_h + VIEW_ROW_GAP + _thumb_height(views) + 0.26
 
 
-def _summary_card(canvas: _Canvas, top: float, views: dict[str, View]) -> float:
-    """Step 3: two Corpus Analysis summaries of the trials selected in step 2.
-    Returns the height at which the recipe leaves the card."""
+def _summary_card(canvas: _Canvas, top: float, views: dict[str, View]) -> None:
+    """Step 3: two Corpus Analysis summaries and the other groupings on offer."""
     canvas.card(top, SUMMARY_H)
     canvas.heading(top + 0.2, 3, "Summarize", "Corpus Analysis")
-    canvas.note(
-        CARD_RIGHT - PAD, top + 0.2, "Same trial selection as in step 2", ha="right"
-    )
-    canvas.note(CARD_RIGHT - PAD, top + 0.36, MEASURE_NOTE, ha="right", fontsize=6.5)
     x, y = MARGIN + PAD, top + HEAD + 0.22
     for name, label in (("by_text", "By text"), ("along_text", "Along a text")):
         w = SUMMARY_THUMB_H * views[name].aspect
@@ -481,54 +455,29 @@ def _summary_card(canvas: _Canvas, top: float, views: dict[str, View]) -> float:
     canvas.label(x, y - 0.09, "Also by")
     for k, grouping in enumerate(("participant", "word property", "two groups")):
         _chips(canvas, (x + 0.04, y + 0.12 + 0.24 * k), (grouping,))
-    return y + SUMMARY_THUMB_H / 2
 
 
-def _export_card(canvas: _Canvas, top: float) -> float:
-    """Step 4: what leaves the tool. Returns the height at which the figure's
-    code leaves the card."""
+def _export_card(canvas: _Canvas, top: float) -> None:
+    """Step 4: what leaves the tool."""
     canvas.card(top, EXPORT_H)
-    canvas.heading(
-        top + 0.2, 4, "Annotate, export and share", "Annotations, Export, Share"
-    )
+    canvas.heading(top + 0.2, 4, "Annotate, export and share")
     items = (
         ("Annotations", "stars, tags,\nnotes"),
         ("Figures", "PNG, SVG,\nPDF, HTML"),
         ("Replays", "GIF, MP4,\nHTML"),
         ("Many trials", "one ZIP file"),
+        ("Settings file", "redraws a figure\non other trials"),
         ("Link", "reopens a trial\nand its view"),
     )  # fmt: skip
     weights = [
         max(len(head), *map(len, detail.split("\n"))) + 3 for head, detail in items
     ]
     unit = INNER / sum(weights)
-    y = top + 0.53
+    y = top + 0.47
     for k, (head, detail) in enumerate(items):
         x = MARGIN + PAD + sum(weights[:k]) * unit
         canvas.label(x, y, head)
         canvas.note(x, y + 0.1, detail, va="top", linespacing=1.3)
-    return y
-
-
-def _rail(
-    canvas: _Canvas, height: float, files: tuple[tuple[float, str, str], ...]
-) -> None:
-    """The reproducibility rail: one pipeline behind three interfaces, and the file
-    each step leaves behind, level with the card it comes from."""
-    x = CARD_RIGHT + RAIL_GAP
-    canvas.box((x, MARGIN, RAIL_W, height), fc="white", ec=ACCENT, lw=0.8)
-    cx = x + RAIL_W / 2
-    canvas.text(cx, MARGIN + 0.16, "Reproducibility", fontsize=8.5, weight="bold",
-                color=ACCENT, va="center", ha="center")  # fmt: skip
-    canvas.text(cx, MARGIN + 0.33, "GUI = Python = CLI", fontsize=7, weight="bold",
-                color=INK, va="center", ha="center")  # fmt: skip
-    canvas.note(cx, MARGIN + 0.46, "one pipeline", ha="center", fontsize=6.5)
-    for y, name, records in files:
-        canvas.line((CARD_RIGHT, y), (x + 0.1, y))
-        canvas.label(x + 0.16, y, name)
-        canvas.note(
-            x + 0.16, y + 0.09, records, fontsize=6.3, va="top", linespacing=1.25
-        )
 
 
 def workflow_fig(views: dict[str, View], out: Path) -> None:
@@ -539,29 +488,19 @@ def workflow_fig(views: dict[str, View], out: Path) -> None:
     canvas = _Canvas(cards_h + 2 * MARGIN)
 
     top = MARGIN
-    setup_y = _load_card(canvas, top)
+    _load_card(canvas, top)
     top += LOAD_H
     canvas.arrow_down(top)
     top += GAP
-    settings_y = _view_card(canvas, top, views, view_h)
+    _view_card(canvas, top, views, view_h)
     top += view_h
     canvas.arrow_down(top)
     top += GAP
-    recipe_y = _summary_card(canvas, top, views)
+    _summary_card(canvas, top, views)
     top += SUMMARY_H
     canvas.arrow_down(top)
     top += GAP
-    code_y = _export_card(canvas, top)
-    _rail(
-        canvas,
-        cards_h,
-        (
-            (setup_y, "Setup file", "how the data\nwere read"),
-            (settings_y, "Settings file", "how a figure\nwas drawn"),
-            (recipe_y, "Recipe", "how a summary\nwas computed"),
-            (code_y, "Figure code", "Python or a CLI call\nthat redraws it"),
-        ),
-    )
+    _export_card(canvas, top)
     canvas.save(out)
 
 

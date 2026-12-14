@@ -232,12 +232,20 @@ class TestColumnMappingOverrideFlow:
             at.selectbox(key=editor_key(at, "col_map_words_text")).value
             == "universal_pos"
         )
-        # The panel says the auto-detected pick was overridden — on the ✨
-        # flag's tooltip, so it is the `data-tip` that carries it, not a
-        # caption.
+        # Saved, it is the dataset's mapping now: drawn plain, with nothing
+        # to confirm and no mark of a change.
+        assert not any("· changed" in m.value for m in at.markdown)
+        assert "col_map_words_text_cell_confirm" not in {b.key for b in at.button}
+        # Moved off it, the ✨ flag's tooltip names the saved column.
+        at.selectbox(key=editor_key(at, "col_map_words_text")).set_value("IA_LABEL")
+        _rerun(at, view=VIEW_DATA)
         assert any(
-            "IA_LABEL" in m.value and "overridden" in m.value for m in at.markdown
-        ), "the ✨ flag should report the overridden auto-detection on hover"
+            "universal_pos" in m.value and "· changed" in m.value for m in at.markdown
+        ), "the ✨ flag should name the saved column on hover"
+        at.selectbox(key=editor_key(at, "col_map_words_text")).set_value(
+            "universal_pos"
+        )
+        _rerun(at, view=VIEW_DATA)
 
         at.button(key="dataset_editor_close").click()
         _rerun(at, view=VIEW_DATA)

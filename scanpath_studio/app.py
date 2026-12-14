@@ -2737,6 +2737,13 @@ def _proposed_schema(kind: TableName, frame: pd.DataFrame) -> dict[str, Any]:
     )
 
 
+def _held_table(held: dict[str, Any] | None, table: str) -> dict[str, Any] | None:
+    """One table's mapping from what a built-in keeps while ✏️ Edit dataset is
+    open, or None."""
+    kept = (held or {}).get(table)
+    return kept if isinstance(kept, dict) else None
+
+
 def prepare_data(
     words_df: pd.DataFrame,
     fixations_df: pd.DataFrame,
@@ -2809,7 +2816,9 @@ def prepare_data(
                 state_key_prefix="col_map_words",
                 field_specs=WORD_FIELD_SPECS,
                 proposed=word_proposed,
-                problems=validate_word_schema(word_proposed),
+                problems=validate_word_schema(
+                    _held_table(held_schemas, "words") or word_proposed
+                ),
                 container=mapping_host,
                 # The host is a section of the ✏️ Edit dataset screen — render
                 # the panel inline with its own bold header, not in an expander.
@@ -2819,6 +2828,9 @@ def prepare_data(
                 columns_per_row=4,
                 stack_labels=True,
                 dataset=mapping_dataset,
+                # Drawn only in ✏️ Edit dataset, over the mapping the dataset
+                # keeps until ✅ Save changes: nothing in it is a guess to check.
+                saved_mapping=_held_table(held_schemas, "words"),
             )
         if allow_override:
             pending["words"] = word_schema
@@ -2849,12 +2861,15 @@ def prepare_data(
                 state_key_prefix="col_map_fix",
                 field_specs=FIX_FIELD_SPECS,
                 proposed=fix_proposed,
-                problems=validate_fix_schema(fix_proposed),
+                problems=validate_fix_schema(
+                    _held_table(held_schemas, "fixations") or fix_proposed
+                ),
                 container=mapping_host,
                 use_expander=False,
                 columns_per_row=4,
                 stack_labels=True,
                 dataset=mapping_dataset,
+                saved_mapping=_held_table(held_schemas, "fixations"),
             )
         if allow_override:
             pending["fixations"] = fix_schema

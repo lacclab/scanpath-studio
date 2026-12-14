@@ -748,13 +748,16 @@ def get_app_css() -> str:
 
     /* === Visual polish ==========================================================
        Tasteful, theme-robust chrome styling (header, tabs, chips, cards, buttons).
-       Colors are either the brand blue (which reads on both the light and dark
-       themes) or translucent neutrals (gray/blue at low alpha) that tint whatever
+       Colors are either the brand blue (each theme's own primary) or
+       translucent neutrals (gray/blue at low alpha) that tint whatever
        background sits behind them, so a single rule set works in both themes
        without depending on a theme class Streamlit doesn't expose. The scientific
        scanpath plot itself is untouched — only the surrounding UI is styled. */
     .stApp {
-        --sps-accent: #1f77b4;
+        /* Text in it must read on both themes: the light theme's primary,
+           and the dark theme's lighter one (#1f77b4 on the dark page is
+           3.9:1, #5aa9e6 is 7:1). */
+        --sps-accent: light-dark(#1f77b4, #5aa9e6);
         --sps-accent-soft: rgba(31, 119, 180, 0.10);
         --sps-accent-border: rgba(31, 119, 180, 0.22);
         --sps-border: rgba(128, 128, 128, 0.22);
@@ -947,6 +950,28 @@ def get_app_css() -> str:
     [data-testid="stBaseButton-primary"]:hover {
         transform: translateY(-1px);
         box-shadow: var(--sps-shadow-hover);
+    }
+    /* Keyboard focus in the header. Streamlit marks a focused nav link with
+       the same grey pill as the current page and draws no outline, so with
+       Tab one can't tell where focus is from where one is. A ring in the
+       accent says it; a click draws none (`:focus-visible`). */
+    [data-testid="stHeader"] :is(a, button):focus-visible,
+    [data-testid="stTopNavLink"]:focus-visible,
+    [data-testid="stTopNavSection"]:focus-visible {
+        outline: 2px solid var(--sps-accent);
+        outline-offset: 2px;
+    }
+    /* A primary button's label (the lit preset and palette, Take a quick
+       tour, Add dataset). The dark theme's primary is a light blue, where
+       Streamlit's white label reads 2.5:1; the page's own dark ink reads
+       7.4:1. The light theme keeps white on its darker blue. A disabled
+       one keeps Streamlit's faded label, which its own colour would hide.
+       A dialog or popover is drawn outside `.stApp`, where `light-dark()`
+       can't see the theme, so it keeps Streamlit's white. */
+    [kind^="primary"]:not(:disabled, [disabled]),
+    [kind^="primary"]:not(:disabled, [disabled])
+        :is(p, span, [data-testid="stIconMaterial"]) {
+        color: light-dark(#ffffff, #0e1117);
     }
 
     /* === Scanpath screen: condition chips + control rail ====================

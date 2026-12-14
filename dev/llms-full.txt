@@ -5293,14 +5293,14 @@ Show BibTeX and APA
              Berzak, Yevgeni},
   title   = {{Scanpath Studio}},
   year    = {2026},
-  version = {0.50.0},
+  version = {0.51.0},
   doi     = {10.5281/zenodo.22933884},
   url     = {https://doi.org/10.5281/zenodo.22933884},
   license = {MIT},
 }
 ```
 
-Shubi, O., Grossman, M., Gruteke Klein, K., Jakobi, D. N., Lion, E., Büth, C., Reich, D. R., Jäger, L., & Berzak, Y. (2026). *Scanpath Studio* (Version 0.50.0) [Computer software]. https://doi.org/10.5281/zenodo.22933884
+Shubi, O., Grossman, M., Gruteke Klein, K., Jakobi, D. N., Lion, E., Büth, C., Reich, D. R., Jäger, L., & Berzak, Y. (2026). *Scanpath Studio* (Version 0.51.0) [Computer software]. https://doi.org/10.5281/zenodo.22933884
 
 ## Sample data
 
@@ -5334,6 +5334,10 @@ Developed with AI assistance. Cross-check results before publishing.
 # What's new
 
 ## In development
+
+There are no unreleased changes listed.
+
+## Release v0.51.0
 
 ### Added
 
@@ -5448,7 +5452,6 @@ Developed with AI assistance. Cross-check results before publishing.
 - On a shared server, such as the hosted demo, one person turning a layer off no longer greys that layer's settings in another person's Scanpath rail.
 - The panel proof's settings-file help names the Share tab's Settings file view by its current label.
 - A legend or key stacked at an inside spot no longer runs off the figure's edge after an earlier one at that spot made room for a legend elsewhere.
-- The experimental MultiplEYE session-set format (with SCANPATH_EXPERIMENTAL=1) loads a set whose participant_data.csv, comprehension-question workbook or a reading-measures file cannot be read without that data instead of failing; a non-numeric measure reads as missing; and a reader with several reading-measures files for one stimulus gets each word box once, with the measures from the file that holds them.
 - While a layer is off, every greyed row in its settings menu now says so in its tooltip, including rows such as the heatmap's color Range, the stimulus image's File, Opacity, Offset and Scale, and the per-scanpath rows in Compare.
 - The Landing distance field's tooltip on the column mapping no longer says it is detected from an EyeLink column: EyeLink's interest-area report has no such measure.
 - Merging character boxes into words keeps main-text characters whose Block or Screen ID is blank.
@@ -5517,35 +5520,5 @@ Developed with AI assistance. Cross-check results before publishing.
 - Second-pass time, run counts and rereading flags are now right for fixations whose Word IDs load as a nullable integer column, where a fixation outside every word used to merge two visits.
 - `render --settings` and `figure_from_settings` now draw a saved comparison's scanpaths C and D, each with its own fixation window, style and legend name, as the app does. A C or D from another dataset is left out with a warning unless its tables are given.
 - A settings, designs, annotations or recovery-cache file nested more than 256 levels deep is refused the same way on every Python. Python 3.14 reads far deeper nesting than earlier versions, so such a file was opened there instead of being reported as unreadable.
-
-## Release v0.50.0
-
-### Added
-
-- A table button beside the dataset picker opens the Data Management page on the dataset's Tables, and the Annotations subtab's pointer opens its Annotations panel.
-- The Axis layout menu offers *Fixation index by word number*: each fixation's place in the reading against the word it landed on.
-- Charts can run either axis the other way with Reverse horizontal axis and Reverse vertical axis under Axes (--reverse-x / --reverse-y on the command line, reverse_x_axis / reverse_y_axis in Python), for example to put the first fixation at the top.
-- An empty Annotations tab on the Data page has a button that opens Scanpath → Annotations.
-- The Scanpath view shows when trial filters are on: a dot on the filter button and a line under the trial picker with how many trials the filters keep, what they are, and a Clear filters button.
-- Experimental: import EyeLink EDF recordings without Data Viewer — fixations, word boxes, stimulus screens, trial variables and, on request, raw gaze samples — into a resumable study folder with api.import_eyelink or scanpath-studio import-eyelink, then add it to the app with api.add_eyelink_dataset or --add; turn it on with SCANPATH_EXPERIMENTAL=1 and pip install "scanpath-studio[edf]", and it needs SR Research's edf2asc from the EyeLink Developers Kit.
-- The Comparisons grid draws its panels on the plot's axes, so a reading chart such as fixation index by word compares readings the way the main plot draws one, with one shared horizontal range per page (each panel keeps its own on an absolute clock). When every match is filed under the same trial, each panel is captioned by its participant.
-- The Comparisons tab can overlay its matches: View → Overlay draws the selected trial and the page's matches on one figure, each in its own colour, with the chip table's rows named in those colours. A link opens it with match_view=overlay beside match=, as do app_link(match_view="overlay") and scanpath-studio open --match-view overlay.
-- A link can open the Comparisons subtab with its Match field chosen: Share → Link writes `match=` when copied from Comparisons, as do `api.app_link(match=…)` and `scanpath-studio open --match`.
-- A repository script, scripts/eyegenbench_to_studio.py, adds the corpora of a local EyeGenBench checkout, with every model's generated readings, as datasets the app lists: word-level fixations, each model's version of a trial matched to the human one by source_trial, and each trial's held-out regime.
-- The replay can grow the current fixation over its duration and fade the fixations before it, with their numbers and the saccades, at a start size and faded opacity you choose (Playback settings, links, `render --grow-fixations` / `--fade-fixations`, and `animate_scanpath`).
-
-### Changed
-
-- Leaving the Add-dataset wizard before uploading anything no longer warns that uploaded files will be lost.
-- The Add-dataset wizard lists the file formats it accepts and the size limit before the first upload.
-- A comparison on reading-chart axes (for example fixation index by word) can now be an overlay, and the Saccades layer joins each reading's fixations in order on any chart. A chart comparison, link or settings file with the default Overlay layout now opens as one panel instead of side by side (choose Side by side for the old figure), and charts that showed no line now show one unless Saccades is off.
-
-### Fixed
-
-- A burst of seeks on the replay's time slider draws only the last frame, without reporting errors for the frames it replaced.
-- The Data page's experimental Stimuli table (with SCANPATH_EXPERIMENTAL=1), which shows each version of a screen with the readers who saw it since v0.49.0, now says so in its caption, as the Texts table does.
-- The Data page's Texts table keeps each word whose Word ID is blank as a word of its own, after its line's numbered words, instead of folding them into one word that depended on the row order.
-- Leaving the Add-dataset wizard after uploading a file no longer stops the bundled demo from loading ("Screen ID is set in only one table").
-- A dataset loaded from its fixations alone, with no word boxes or screen positions, now works on reading charts: the Comparisons grid draws its matches, plot_scanpath, compare_scanpaths and render draw it instead of refusing it for lacking coordinates, and the plot no longer warns about missing positions on a chart that draws none.
 
 [Browse earlier releases on GitHub](https://github.com/lacclab/scanpath-studio/releases)

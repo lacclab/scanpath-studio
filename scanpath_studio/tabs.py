@@ -126,6 +126,11 @@ from scanpath_studio.column_names import (
     stored_source_recipe,
 )
 from scanpath_studio.column_names import active as active_column_names
+from scanpath_studio.compared_readings import (
+    SHARED_EXTRAS,
+    ComparedReading,
+    shared_extras,
+)
 from scanpath_studio.computations import measure_description, measure_entry
 from scanpath_studio.constants import (
     DATA_INSPECTION_KEY,
@@ -2569,17 +2574,17 @@ def _amend_snippet_extra_labels(
     metas: Sequence[dict[str, Any]], labels: Sequence[str | None]
 ) -> None:
     """Give the published snippet C's and D's legend names as the figure
-    drew them, for the readings it names (those of A's dataset)."""
+    drew them."""
     state = st.session_state.get(SNIPPET_STATE_KEY)
     if state is None or state.compare is None:
         return
-    kept = tuple(
-        label
-        for meta, label in zip(metas, labels, strict=True)
-        if not meta.get("dataset")
+    named = dict(zip((_extra_index(meta) for meta in metas), labels, strict=True))
+    extras = tuple(
+        replace(reading, label=named.get(reading.slot, reading.label))
+        for reading in state.compare.extras
     )
     st.session_state[SNIPPET_STATE_KEY] = replace(
-        state, compare=replace(state.compare, extra_labels=kept)
+        state, compare=replace(state.compare, extras=extras)
     )
 
 
@@ -5286,21 +5291,13 @@ def _current_figure_config(
     # Per-scanpath comparison styling (cmp{idx}_* widget keys, seeded by
     # controls._seed_compare_styles). Save the RAW values so they restore 1:1 —
     # the saccade style stays the friendly label ("Solid"), not the resolved dash.
-    # A and B always, then each C or D the file names in ``compare_extras``, in
-    # that order, so entry 3 styles the file's first extra even when that is D;
+    # A and B always, then each C or D the file names after B in
+    # ``selection.compared``, in that order, so entry 3 styles the file's
+    # first one after B even when that is D;
     # without drawn extras, every row Compare shows.
-    extras = (st.session_state.get("_share_selection") or {}).get("compare_extras")
+    extras = shared_extras(st.session_state)
     indices = (
-        [
-            0,
-            1,
-            *(
-                extra["slot"]
-                if extra.get("slot") in COMPARE_EXTRA_SLOTS
-                else COMPARE_EXTRA_SLOTS[position]
-                for position, extra in enumerate(extras[: len(COMPARE_EXTRA_SLOTS)])
-            ),
-        ]
+        [0, 1, *(reading.slot for reading in extras)]
         if extras
         else [idx for idx, _name in shown_compare_scanpaths()]
     )
@@ -5372,10 +5369,15 @@ def _current_figure_config(
         labels = view.compare.labels if view.compare else None
         if view.mode is Mode.CO_REPLAY and view.compare:
             labels = (view.settings["label_a"], view.settings["label_b"])
+        extra_labels = (
+            [reading.label for reading in view.compare.extras] if (view.compare) else []
+        )
         config["figure_text"] = {
             "title": view.title,
             "caption": view.caption,
             **({"labels": list(labels)} if labels else {}),
+            # C's and D's, in the order the selection lists them.
+            **({"extra_labels": extra_labels} if any(extra_labels) else {}),
         }
         actual: dict[str, object] = {}
         if view.screen is not None and view.canvas:
@@ -9568,23 +9570,27 @@ def render_single_trial_tab(
             share_selection.pop("compare", None)
         if comparing and extra_metas:
             # C and D, as B: their real ids, dataset and screen.
-            share_selection["compare_extras"] = [
-                {
-                    "participant_id": meta["raw_participant"],
-                    "trial_id": meta["trial"],
-                    "source": meta.get("dataset"),
-                    "screen_id": meta.get("screen_id"),
+            share_selection[SHARED_EXTRAS] = [
+                ComparedReading(
+                    participant=str(meta["raw_participant"]),
+                    trial=str(meta["trial"]),
+                    screen=meta.get("screen_id") or None,
+                    dataset=meta.get("dataset") or None,
                     # Its window's bounds, which the link and the file test a
                     # chosen window against, as `compare_full_fix_range` is B's.
-                    "full_fix_range": meta.get("full_fix_range"),
+                    full_window=(
+                        (int(full[0]), int(full[1]))
+                        if (full := meta.get("full_fix_range"))
+                        else None
+                    ),
                     # Whose ``cmp{slot}_*`` settings and window it draws with:
                     # D keeps its own when C has no reading to draw.
-                    "slot": _extra_index(meta),
-                }
+                    slot=_extra_index(meta),
+                )
                 for meta in extra_metas
             ]
         else:
-            share_selection.pop("compare_extras", None)
+            share_selection.pop(SHARED_EXTRAS, None)
     # From here on, B's *figure* id is the namespaced one — the merged
     # frames below carry it, and `make_comparison_figure` slices by exactly that.
     figure_compare_participant = (
@@ -9973,33 +9979,24 @@ def render_single_trial_tab(
                 trial=str(compare_meta["trial"]),
                 # B's own screen, from its own navigator (`screen_b=`).
                 screen=selected_compare_screen,
-                # C and D of A's own dataset; the snippet names no
-                # other dataset's reading after B.
+                # C and D with their own screens, styles and windows. The
+                # snippet loads those of A's own dataset and names the rest
+                # as left out.
                 extras=tuple(
-                    (
-                        str(meta["raw_participant"]),
-                        str(meta["trial"]),
-                        meta.get("screen_id"),
+                    ComparedReading(
+                        participant=str(meta["raw_participant"]),
+                        trial=str(meta["trial"]),
+                        screen=meta.get("screen_id") or None,
+                        dataset=_dataset_label(meta["dataset"])
+                        if meta.get("dataset")
+                        else None,
+                        window=meta.get("fix_window"),
+                        slot=_extra_index(meta),
+                        style=_extra_style(
+                            viz_settings.get("compare_styles_extra"), meta
+                        ),
                     )
                     for meta in extra_metas
-                    if not meta.get("dataset")
-                ),
-                # Their own styles and windows, aligned with `extras`.
-                extra_styles=tuple(
-                    _extra_style(viz_settings.get("compare_styles_extra"), meta)
-                    for meta in extra_metas
-                    if not meta.get("dataset")
-                ),
-                extra_windows=tuple(
-                    meta.get("fix_window")
-                    for meta in extra_metas
-                    if not meta.get("dataset")
-                ),
-                # The rest, which the snippet's notes name as left out.
-                omitted_extras=tuple(
-                    (str(meta["letter"]), _dataset_label(meta["dataset"]))
-                    for meta in extra_metas
-                    if meta.get("dataset")
                 ),
                 palette=str(st.session_state.get("global_palette") or DEFAULT_PALETTE)
                 if extra_metas

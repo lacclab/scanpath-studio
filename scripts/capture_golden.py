@@ -85,9 +85,13 @@ def capture_links(out: Path) -> dict[str, str]:
     return queries
 
 
-def capture_settings(out: Path, queries: dict[str, str]) -> None:
+def capture_settings(
+    out: Path,
+    queries: dict[str, str],
+    names: tuple[str, ...] = ("maximal", "palette: Print / grayscale"),
+) -> None:
     expected = {}
-    for name in ("maximal", "palette: Print / grayscale"):
+    for name in names:
         config = g.write_settings_file(queries[name])
         slug = name.replace(": ", "-").replace(" / ", "-").replace(" ", "-").lower()
         _write(out / "settings" / f"{slug}.json", config)
@@ -142,8 +146,9 @@ def _capture_settings_format(out: Path) -> None:
         "palette: Print / grayscale": g.write_link(
             g.palette_link_states()["Print / grayscale"]
         ),
+        "compared": g.COMPARED_LINK,
     }
-    capture_settings(out, queries)
+    capture_settings(out, queries, tuple(queries))
     views = {}
     for path in sorted((out / "settings").glob("*.json")):
         config = json.loads(path.read_text(encoding="utf-8"))

@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 import math
 import re
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -53,6 +53,13 @@ from .code_snippet import (
 )
 from .column_names import (
     is_multipleye_entry,
+)
+from .compared_readings import (
+    COMPARED,
+    ComparedReading,
+    read_compared,
+    shared_extras,
+    window_pair,
 )
 from .constants import (
     _VIEW_SCANPATH,
@@ -106,6 +113,7 @@ from .figure_style import (
     FIXATION_FLAG_MARKERS,
     FIXATION_FLAG_MODES,
     LEGEND_KIND_LABELS,
+    MAX_COMPARE_SCANPATHS,
     NO_SACCADE_TYPES,
     PALETTES,
     SACCADE_CLASS_EDITABLE,
@@ -380,15 +388,8 @@ _SHAREABLE_SOURCES = {
 }
 
 
-def _extra_slot(extra: dict[str, Any], position: int) -> int:
-    """The slot (2 for C, 3 for D) whose ``cmp{slot}_*`` keys and window style
-    a `compare_extras` entry: its own ``slot``, else its place in the list."""
-    slot = extra.get("slot")
-    return int(slot) if slot in COMPARE_EXTRA_SLOTS else COMPARE_EXTRA_SLOTS[position]
-
-
 def _extra_link_params(
-    extras: object, params: dict[str, str], caveats: list[str]
+    extras: Sequence[ComparedReading], params: dict[str, str], caveats: list[str]
 ) -> dict[int, int]:
     """Scanpaths C and D's params (`COMPARE_EXTRA_PARAMS`), numbered in the
     order they are kept. A reading from a dataset only a built-in token can
@@ -399,34 +400,25 @@ def _extra_link_params(
     settings are under in the session: D moves up to ``compare2`` when C is
     left out, and its ``cmp3_*`` settings go with it (`_renumber_extra_params`)."""
     kept: dict[int, int] = {}
-    if not isinstance(extras, list):
-        return kept
     slots = iter(COMPARE_EXTRA_SLOTS)
-    for position, extra in enumerate(extras[: len(COMPARE_EXTRA_SLOTS)]):
-        if not isinstance(extra, dict) or any(
-            extra.get(key) in (None, "") for key in ("participant_id", "trial_id")
-        ):
+    for reading in extras:
+        if not reading.named:
             continue
-        own_slot = _extra_slot(extra, position)
-        letter = COMPARE_SIDE_LETTERS[own_slot]
-        source = extra.get("source")
-        token = _SHAREABLE_SOURCES.get(source) if source else None
-        if source and not token:
+        token = _SHAREABLE_SOURCES.get(reading.dataset) if reading.dataset else None
+        if reading.dataset and not token:
             caveats.append(
-                f"Scanpath {letter} comes from a dataset a link can't name, so "
-                "the link leaves it out."
+                f"Scanpath {reading.letter} comes from a dataset a link can't "
+                "name, so the link leaves it out."
             )
             continue
         link_slot = next(slots)
-        kept[link_slot] = own_slot
+        kept[link_slot] = reading.slot
         names = COMPARE_EXTRA_PARAMS[link_slot]
-        params[names["trial"]] = compare_value(
-            extra["participant_id"], extra["trial_id"]
-        )
+        params[names["trial"]] = compare_value(*reading.ids)
         if token:
             params[names["source"]] = token
-        if extra.get("screen_id") not in (None, ""):
-            params[names["screen"]] = str(extra["screen_id"])
+        if reading.screen:
+            params[names["screen"]] = reading.screen
     return kept
 
 
@@ -1731,16 +1723,25 @@ def _restore_window(
     if "fixation_window" not in selection:
         return
     window = selection["fixation_window"]
-    if window is not None:
-        if not (
-            isinstance(window, list)
-            and len(window) == 2
-            and all(type(bound) is int for bound in window)
-            and window[0] <= window[1]
-        ):
-            restore.skipped.append("fixation index window")
-            return
-        window = tuple(window)
+    if window is not None and window_pair(window) is None:
+        restore.skipped.append("fixation index window")
+        return
+    _put_window(window_pair(window), key, trial_key, restore)
+
+
+def _restore_reading_window(
+    reading: ComparedReading, key: str, trial_key: str, restore: _RestoreContext
+) -> None:
+    """A compared reading's own window, as `_restore_window` puts back A's."""
+    if "fixation window" in reading.problems:
+        restore.skipped.append("fixation index window")
+        return
+    _put_window(reading.window, key, trial_key, restore)
+
+
+def _put_window(
+    window: tuple[int, int] | None, key: str, trial_key: str, restore: _RestoreContext
+) -> None:
     restore.put(key, window)
     restore.put(f"{key}_user_set", window is not None)
     # A previous selection in this session must not clear the incoming window.
@@ -2211,60 +2212,78 @@ def _restore_plot_config(
             _row, reason = _match_selection(selection, combos)
             skipped.append(f"trial selection ({reason})")
 
-    if isinstance(selection, dict) and isinstance(selection.get("compare"), dict):
-        selection = {
-            **selection,
-            "compare": _demo_compare_selection(selection["compare"]),
-        }
-    _restore_figure_mode(config, selection, combos, put, skipped)
-    compare = selection.get("compare")
+    compared = _saved_compared(selection)
+    _restore_figure_mode(config, compared, combos, put, skipped)
+    entries = selection.get(COMPARED) if isinstance(selection, dict) else None
     if (
-        isinstance(compare, dict)
+        compared
+        and isinstance(entries, list)
+        and len(compared) < min(len(entries), MAX_COMPARE_SCANPATHS - 1)
+    ):
+        letter = COMPARE_SIDE_LETTERS[len(compared) + 1]
+        skipped.append(f"scanpath {letter} (the file names no reading for it)")
+    if (
+        compared
         and section("mode").get("compare") is True
         and st.session_state.get(SINGLE_COMPARE_TOGGLE)
     ):
-        _restore_window(
-            compare, SINGLE_COMPARE_FIX_RANGE, "_compare_fix_range_trial", restore
+        _restore_reading_window(
+            compared[0], SINGLE_COMPARE_FIX_RANGE, "_compare_fix_range_trial", restore
         )
-        _restore_extra_windows(selection, restore)
+        _restore_extra_windows(compared[1:], restore)
 
     if has_plot_section(config) and restore.applied:
         forget_design_selection(st.session_state)
     return restore.applied, skipped
 
 
-def _compare_b_problem(compare: object, combos: pd.DataFrame) -> tuple[str | None, str]:
-    """``(B's dataset or None, "")`` when a saved scanpath B can be requested,
-    else ``(None, reason)``.
+def _saved_compared(selection: object) -> tuple[ComparedReading, ...]:
+    """The readings the file compares A with (`read_compared`), a bundled-demo
+    B that names no screen opening its paragraph (`_demo_compare_selection`)."""
+    if not isinstance(selection, dict):
+        return ()
+    entries = selection.get(COMPARED)
+    if isinstance(entries, list) and entries and isinstance(entries[0], dict):
+        selection = {
+            **selection,
+            COMPARED: [_demo_compare_selection(entries[0]), *entries[1:]],
+        }
+    return read_compared(selection)
 
-    B in the open dataset is checked against the pool now, by the same exact
-    reader-and-trial rule as A. B in another dataset can only be checked once
-    that dataset is loaded — Compare's picker reports it then (see
+
+def _compare_b_problem(
+    reading: ComparedReading | None, combos: pd.DataFrame
+) -> tuple[str | None, str]:
+    """``(the reading's dataset or None, "")`` when a saved scanpath B, C or D
+    can be requested, else ``(None, reason)``.
+
+    A reading in the open dataset is checked against the pool now, by the same
+    exact reader-and-trial rule as A. One in another dataset can only be
+    checked once that dataset is loaded — Compare's picker reports it then (see
     `tabs` → the pending-compare consumer) — so here it is enough that the
-    dataset is one this app can draw B from.
+    dataset is one this app can draw it from.
     """
     from .data_source import secondary_dataset_options
 
-    if not isinstance(compare, dict) or compare.get("trial_id") in (None, ""):
+    if reading is None or not reading.trial:
         return None, "the file has no second trial"
-    if compare.get("participant_id") in (None, ""):
+    if not reading.participant:
         return None, "the file's second trial has no participant"
-    source = compare.get("source")
-    if source is not None and not isinstance(source, str):
+    if "dataset" in reading.problems:
         return None, "the file has an invalid comparison dataset"
+    source = reading.dataset
     if source:
-        upload = resolve_dataset_reference(
-            st.session_state, source, compare.get("source_id")
-        )
+        upload = resolve_dataset_reference(st.session_state, source, reading.dataset_id)
         if upload is not None:
             source = upload
-        elif "source_id" in compare:
+        elif reading.dataset_id is not None:
             return None, f"its dataset {source} is not available here"
         else:
-            # A built-in B is named by its token or by the name it was shown as.
+            # A built-in reading is named by its token or by the name it was
+            # shown as.
             source = builtin_token(source, lambda: own_dataset_names(st.session_state))
     if source in (None, "") or source == st.session_state.get("data_source_choice"):
-        _row, reason = _match_selection(compare, combos)
+        _row, reason = _match_selection(reading.entry(), combos)
         return None, reason
     offered = {
         name: (ready, why)
@@ -2282,7 +2301,7 @@ def _compare_b_problem(compare: object, combos: pd.DataFrame) -> tuple[str | Non
 
 def _restore_figure_mode(
     config: dict[str, Any],
-    selection: dict[str, Any],
+    compared: Sequence[ComparedReading],
     combos: pd.DataFrame,
     put,
     skipped: list[Any],
@@ -2307,31 +2326,30 @@ def _restore_figure_mode(
         put(SINGLE_COMPARE_TOGGLE, False)
         st.session_state.pop(PENDING_COMPARE_STATE_KEY, None)
         return
-    compare = selection.get("compare") if isinstance(selection, dict) else None
-    source, reason = _compare_b_problem(compare, combos)
-    if reason:
+    second = compared[0] if compared else None
+    source, reason = _compare_b_problem(second, combos)
+    if reason or second is None:
         put(SINGLE_COMPARE_TOGGLE, False)
         st.session_state.pop(PENDING_COMPARE_STATE_KEY, None)
         skipped.append(f"comparison ({reason})")
         return
-    assert isinstance(compare, dict)  # _compare_b_problem refuses anything else
     put(SINGLE_COMPARE_TOGGLE, True)
     from .data_source import THIS_DATASET
 
     put(COMPARE_SOURCE_STATE_KEY, source or THIS_DATASET)
     st.session_state[PENDING_COMPARE_STATE_KEY] = {
-        "participant_id": str(compare["participant_id"]),
-        "trial_id": str(compare["trial_id"]),
+        "participant_id": second.participant,
+        "trial_id": second.trial,
     }
-    if compare.get("screen_id") not in (None, ""):
-        put(SINGLE_COMPARE_SCREEN_ID, str(compare["screen_id"]))
+    if second.screen:
+        put(SINGLE_COMPARE_SCREEN_ID, second.screen)
     else:
         st.session_state.pop(SINGLE_COMPARE_SCREEN_ID, None)
-    _restore_compare_extras(selection, combos, put, skipped)
+    _restore_compare_extras(compared[1:], combos, put, skipped)
 
 
 def _restore_compare_extras(
-    selection: dict[str, Any],
+    extras: Sequence[ComparedReading],
     combos: pd.DataFrame,
     put: Callable[[str, object], None],
     skipped: list[str],
@@ -2342,42 +2360,33 @@ def _restore_compare_extras(
     for slot in COMPARE_EXTRA_SLOTS:
         for part in ("dataset", "trial", "screen_id"):
             state.pop(compare_extra_key(slot, part), None)
-    saved = selection.get("compare_extras")
     count = 0
-    for slot, entry in zip(
-        COMPARE_EXTRA_SLOTS, saved if isinstance(saved, list) else [], strict=False
-    ):
-        letter = COMPARE_SIDE_LETTERS[slot]
-        source, reason = _compare_b_problem(entry, combos)
+    for slot, reading in zip(COMPARE_EXTRA_SLOTS, extras, strict=False):
+        source, reason = _compare_b_problem(reading, combos)
         if reason:
-            skipped.append(f"scanpath {letter} ({reason})")
+            skipped.append(f"scanpath {reading.letter} ({reason})")
             break
         put(compare_extra_key(slot, "dataset"), source or SAME_DATASET)
-        put(
-            compare_extra_key(slot, "trial"),
-            compare_value(str(entry["participant_id"]), str(entry["trial_id"])),
-        )
-        if entry.get("screen_id") not in (None, ""):
-            put(compare_extra_key(slot, "screen_id"), str(entry["screen_id"]))
+        put(compare_extra_key(slot, "trial"), compare_value(*reading.ids))
+        if reading.screen:
+            put(compare_extra_key(slot, "screen_id"), reading.screen)
         count += 1
     put(COMPARE_EXTRA_COUNT, count)
 
 
-def _restore_extra_windows(selection: dict[str, Any], restore: _RestoreContext) -> None:
-    """C's and D's own windows, from their ``compare_extras`` entries, for
-    each slot the file put back (`_restore_compare_extras`)."""
-    saved = selection.get("compare_extras")
+def _restore_extra_windows(
+    extras: Sequence[ComparedReading], restore: _RestoreContext
+) -> None:
+    """C's and D's own windows, for each slot the file put back
+    (`_restore_compare_extras`)."""
     count = int(st.session_state.get(COMPARE_EXTRA_COUNT) or 0)
-    for position, (slot, entry) in enumerate(
-        zip(COMPARE_EXTRA_SLOTS, saved if isinstance(saved, list) else [], strict=False)
-    ):
-        if position < count and isinstance(entry, dict):
-            _restore_window(
-                entry,
-                COMPARE_EXTRA_FIX_RANGES[slot],
-                f"_compare{slot}_fix_range_trial",
-                restore,
-            )
+    for slot, reading in zip(COMPARE_EXTRA_SLOTS, extras[:count], strict=False):
+        _restore_reading_window(
+            reading,
+            COMPARE_EXTRA_FIX_RANGES[slot],
+            f"_compare{slot}_fix_range_trial",
+            restore,
+        )
 
 
 def _apply_uploaded_plot_config(
@@ -2676,7 +2685,7 @@ def _build_share_query(
             params[COMPARE_SCREEN_PARAM] = str(compare["screen_id"])
         if COMPARE_PARAM in params:
             extra_slots = _extra_link_params(
-                selection.get("compare_extras"), params, caveats
+                shared_extras(st.session_state), params, caveats
             )
 
     params.update(settings_params(st.session_state))
@@ -2840,13 +2849,8 @@ def _prune_extra_windows(params: dict[str, Any], kept: Mapping[int, int]) -> Non
     """C's and D's windows on B's terms: each travels only while the link
     names its reading (``kept``, `_extra_link_params`), once its slider was
     dragged, and while it cuts that reading's full range."""
-    extras = (st.session_state.get("_share_selection") or {}).get(
-        "compare_extras"
-    ) or ()
     fulls = {
-        _extra_slot(extra, position): extra.get("full_fix_range")
-        for position, extra in enumerate(extras[: len(COMPARE_EXTRA_SLOTS)])
-        if isinstance(extra, dict)
+        reading.slot: reading.full_window for reading in shared_extras(st.session_state)
     }
     for slot in COMPARE_EXTRA_SLOTS:
         param = COMPARE_EXTRA_FIX_RANGE_PARAMS[slot]

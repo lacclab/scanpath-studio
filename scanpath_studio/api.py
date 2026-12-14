@@ -2505,6 +2505,8 @@ def _draw_saved_view(
     extra_tables: Mapping[str, Mapping[str, Any]],
     overrides: dict[str, Any],
 ) -> go.Figure:
+    from .saved_view import drawable_extras
+
     options: dict[str, Any] = dict(view.call_arguments(explicit=False))
     if isinstance(view.canvas, DatasetCanvas):
         options["canvas_size"] = view.canvas
@@ -2518,7 +2520,15 @@ def _draw_saved_view(
             view, other, options, (words_b, fixations_b, raw_gaze_b), setup_b
         )
         target = (other.b.participant, other.b.trial)
-        _saved_extra_options(view, other, options, extra_tables)
+        _check_extra_tables(other, extra_tables)
+        # Called here, not in the helper: its warning's fixed stacklevel names
+        # the caller of this function.
+        extras = (
+            ()
+            if "extra_scanpaths" in options
+            else drawable_extras(other, with_tables=frozenset(extra_tables))
+        )
+        _saved_extra_options(view, extras, options, extra_tables)
         if view.mode is Mode.COMPARISON:
             options.setdefault("layout", other.layout)
             options.setdefault("labels", other.labels)
@@ -2593,21 +2603,15 @@ def _saved_b_options(
 
 def _saved_extra_options(
     view: SavedView,
-    compare: Comparison,
+    extras: Sequence[ComparedReading],
     options: dict[str, Any],
     extra_tables: Mapping[str, Mapping[str, Any]],
 ) -> None:
-    """Add a saved comparison's scanpaths C and D to ``options``, each on the
-    tables its dataset was given (``extra_tables``, by letter), unless the
-    caller passed ``extra_scanpaths``."""
-    from .saved_view import drawable_extras, extra_scanpaths
+    """Add a saved comparison's drawable scanpaths C and D (``extras``) to
+    ``options``, each on the tables its dataset was given (``extra_tables``,
+    by letter)."""
+    from .saved_view import extra_scanpaths
 
-    _check_extra_tables(compare, extra_tables)
-    extras = (
-        ()
-        if "extra_scanpaths" in options
-        else drawable_extras(compare, with_tables=frozenset(extra_tables))
-    )
     if extras:
         options["extra_scanpaths"] = [
             _with_saved_tables(reading, scanpath, extra_tables.get(reading.letter))

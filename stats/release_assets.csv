@@ -1285,10 +1285,10 @@ snapshot_date,tag,asset,download_count
 2026-12-10,v0.25.0,ScanpathStudio-linux-x86_64.tar.gz,1
 2026-12-10,v0.25.0,ScanpathStudio-macos-arm64.tar.gz,3
 2026-12-10,v0.25.0,ScanpathStudio-windows-x86_64.zip,1
-2026-12-14,sample-data-v1,scanpath-studio-sample-data-v1.zip,52
-2026-12-14,v0.50.0,ScanpathStudio-linux-x86_64.tar.gz,3
-2026-12-14,v0.50.0,ScanpathStudio-macos-arm64.dmg,4
-2026-12-14,v0.50.0,ScanpathStudio-windows-x86_64-setup.exe,4
+2026-12-14,sample-data-v1,scanpath-studio-sample-data-v1.zip,72
+2026-12-14,v0.50.0,ScanpathStudio-linux-x86_64.tar.gz,4
+2026-12-14,v0.50.0,ScanpathStudio-macos-arm64.dmg,5
+2026-12-14,v0.50.0,ScanpathStudio-windows-x86_64-setup.exe,5
 2026-12-14,v0.50.0,ScanpathStudio-windows-x86_64.zip,1
 2026-12-14,v0.49.0,ScanpathStudio-linux-x86_64.tar.gz,1
 2026-12-14,v0.49.0,ScanpathStudio-macos-arm64.dmg,1

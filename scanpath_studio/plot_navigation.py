@@ -187,5 +187,8 @@ def render_setting_finder(host: DeltaGenerator) -> None:
         icon=ICONS["search"],
         key="plot_setting_finder",
         label_visibility="collapsed",
+        # The typed text as one run, not scattered letters: fuzzy matching
+        # lists most settings for a word like "font".
+        filter_mode="contains",
         on_change=_open_setting,
     )

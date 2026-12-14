@@ -1,0 +1,1 @@
+Find a setting now matches what you type as one piece of text, so "font" no longer lists unrelated settings; the Export tab's Current figure heading is a section heading rather than a page title; and Share's Copy link button looks like the app's other buttons.

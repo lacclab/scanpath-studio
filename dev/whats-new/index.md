@@ -9,6 +9,7 @@
 - Open word profile and Open participant profile show a forward arrow instead of the external-link icon, and the wizard's empty ID fields read Not mapped like the fields beside them.
 - A replay no longer starts playing by itself when the computer asks for reduced motion; press ▶ to play it.
 - The import wizard and the Sample data description describe their tables without naming an eye-tracker brand.
+- The Animation preset is now one choice among the presets, the only tile lit while the replay plays. Choosing it from Heatmap, Illustration or Gaze over time replays the Scanpath design, and choosing a static tile ends the replay. While a saved preset replays, choosing Animation again returns to it.
 
 ### Fixed
 

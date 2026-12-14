@@ -54,24 +54,24 @@ With **A and B together** on, either pair of trial shortcuts steps both readings
 
 Both modes start with the same **Presets** tiles and **Palette**. In Full, use **Find a setting** to jump to a control by name, or open **Layers** to change what appears in the plot. Click a layer’s name to edit its settings or its switch to show or hide it. Choose **Axes** to chart the reading by fixation order or time. **Figure** holds the settings for the whole plot, including framing, titles and legends.
 
-**Gaze over time** plots elapsed seconds along the horizontal axis and horizontal screen position in pixels on the vertical axis. The length of each horizontal bar shows how long the fixation lasted. Turn **Animation** on to replay the reading on the text, then off to return to the same chart. **Custom** brings back your last hand-edited figure.
+**Gaze over time** plots elapsed seconds along the horizontal axis and horizontal screen position in pixels on the vertical axis. The length of each horizontal bar shows how long the fixation lasted. Choose **Animation** to replay the reading on the text, and **Gaze over time** to come back to the chart. **Custom** brings back your last hand-edited figure.
 
-| Section                  | What it controls                                                                                                        |
-| ------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
-| **Presets**              | switch **Animation** on or off, or choose **Scanpath**, **Heatmap**, **Illustration**, **Gaze over time** or **Custom** |
-| **My presets**           | save a named preset, apply it to another reading, or share it                                                           |
-| **Palette**              | choose **Colorblind-safe**, **Grayscale**, or **High contrast**                                                         |
-| **Compare trials**       | add a second reading over this one, beside it, or below it                                                              |
-| **Playback settings**    | set playback speed, autoplay, and frame quality                                                                         |
-| **Fixations**            | the fixation markers: color, shape and size, and the fixation index                                                     |
-| **Saccades**             | the saccade lines and arrows, in one color, by direction or by saccade type                                             |
-| **Stimulus**             | the text (or redacted blocks), highlighted words, the stimulus image, the font and the background                       |
-| **Word boxes**           | each word's box: outline and fill, color and opacity                                                                    |
-| **Heatmap**              | where fixations concentrate, by fixation count or duration                                                              |
-| **Raw gaze**             | the gaze samples as recorded                                                                                            |
-| **Filters & highlights** | which fixations and saccades are drawn, and which stand out                                                             |
-| **Axes**                 | chart presets, X and Y fields, and the coordinate grid                                                                  |
-| **Figure**               | screen framing, title and labels, hover fields and legends                                                              |
+| Section                  | What it controls                                                                                                      |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------- |
+| **Presets**              | choose one: **Animation** (the replay), **Scanpath**, **Heatmap**, **Illustration**, **Gaze over time** or **Custom** |
+| **My presets**           | save a named preset, apply it to another reading, or share it                                                         |
+| **Palette**              | choose **Colorblind-safe**, **Grayscale**, or **High contrast**                                                       |
+| **Compare trials**       | add a second reading over this one, beside it, or below it                                                            |
+| **Playback settings**    | set playback speed, autoplay, and frame quality                                                                       |
+| **Fixations**            | the fixation markers: color, shape and size, and the fixation index                                                   |
+| **Saccades**             | the saccade lines and arrows, in one color, by direction or by saccade type                                           |
+| **Stimulus**             | the text (or redacted blocks), highlighted words, the stimulus image, the font and the background                     |
+| **Word boxes**           | each word's box: outline and fill, color and opacity                                                                  |
+| **Heatmap**              | where fixations concentrate, by fixation count or duration                                                            |
+| **Raw gaze**             | the gaze samples as recorded                                                                                          |
+| **Filters & highlights** | which fixations and saccades are drawn, and which stand out                                                           |
+| **Axes**                 | chart presets, X and Y fields, and the coordinate grid                                                                |
+| **Figure**               | screen framing, title and labels, hover fields and legends                                                            |
 
 [All controls → Plot controls](https://lacclab.github.io/scanpath-studio/dev/guides/scanpath-visualization/controls/#plot-controls) describes every setting in each menu.
 

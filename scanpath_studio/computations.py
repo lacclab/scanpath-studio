@@ -1217,7 +1217,13 @@ REGISTER: tuple[Computation, ...] = (
             "`reading_time_ms` is last fixation end − first fixation start; "
             "without recorded fixation onsets it is the summed fixation "
             "durations, and `reading_time_source` says it is an estimate. "
-            "`wpm` = words ÷ reading time."
+            "`wpm` = words ÷ reading time. A visit is an unbroken stretch of "
+            "fixations on one word, ended by a fixation on another word or "
+            "outside every word (`measures.word_visits`): `nrun` counts the "
+            "visits, `first_pass_ms` adds up each word's first visit (the sum "
+            "of the words' FPRT), `rereading_ms` every later one, and "
+            "`refixation_rate` is the share of words whose first visit has "
+            "more than one fixation."
         ),
         missing=(
             "No onset column ⇒ reading time and wpm are duration-based "
@@ -1229,7 +1235,7 @@ REGISTER: tuple[Computation, ...] = (
         tiers="C, D",
         status=STATUS_PARTIAL,
         consumers=(_CORPUS, _EXPORT, _INSPECT, _API),
-        tests=("tests/test_aggregation.py",),
+        tests=("tests/test_aggregation.py", "tests/test_properties.py"),
     ),
     Computation(
         id="agg.normalize",

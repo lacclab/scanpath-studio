@@ -24,7 +24,7 @@ import numpy as np
 import pandas as pd
 
 from .data_fields import MEASURES, Measure, TableKind
-from .measures import classify_saccades
+from .measures import classify_saccades, word_visits
 from .multipart import SCREEN_ID, SCREEN_INDEX, grouping_columns, has_screen_identity
 
 
@@ -1018,12 +1018,11 @@ def _run_summary(fixations: pd.DataFrame, n_words: int) -> dict[str, float]:
         c for c in ("timestamp_ms", "order_in_trial", "fixation_id") if c in fixations
     ]
     fx = fixations.sort_values(order, kind="stable") if order else fixations.copy()
-    word = fx["word_id"]
+    word = pd.to_numeric(fx["word_id"], errors="coerce").astype("float64")
     valid = word.notna()
     if not bool(valid.any()):
         return {}
-    run_start = word.ne(word.shift()) | ~valid | ~valid.shift(fill_value=False)
-    run_id = run_start.cumsum()
+    run_id = word_visits(word)
     visits = pd.DataFrame(
         {
             "word_id": word.to_numpy(),

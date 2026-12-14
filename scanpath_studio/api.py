@@ -130,12 +130,14 @@ from .figure_output import (  # noqa: E402
 from .figure_style import (  # noqa: E402
     COMPARE_SIDE_LETTERS,
     DEFAULT_BACKGROUND_COLOR,
+    DEFAULT_FIXATION_HOVER_FIELDS,
     FONT_FAMILY,
     MAX_COMPARE_SCANPATHS,
     PLOTLY_CONFIG,
     SACCADE_CLASS_ORDER,
     UNIFORM_COLOR_FIELD,
     comparison_palette_style,
+    default_word_hover_fields,
     palette_settings,
 )
 from .file_citation import stamp_file  # noqa: E402
@@ -347,8 +349,8 @@ CANONICAL_FIGURE_DEFAULTS: dict[str, Any] = FigureSettings.defaults(
     fit_to_monitor=True,
     # The A/B legend is on, as in the app.
     show_legend=True,
-    word_hover_fields=["text", "word_id", "line_idx", "total_fixation_duration_ms"],
-    fixation_hover_fields=["order_in_trial", "duration_ms", "word_id"],
+    word_hover_fields=default_word_hover_fields(),
+    fixation_hover_fields=list(DEFAULT_FIXATION_HOVER_FIELDS),
 )
 
 

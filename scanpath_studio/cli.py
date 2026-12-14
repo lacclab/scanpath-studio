@@ -3156,13 +3156,8 @@ def _load_multipleye_render(
                 f"No MultiplEYE session {participant!r} under {root} "
                 f"(sessions: {', '.join(sessions)})."
             )
-    # The loader returns `api.load_scanpath_data`'s frames, which carry
-    # ``.column_names``; its annotation names only the pair.
-    data = cast(
-        "ScanpathData",
-        load_multipleye(
-            root, sessions=[session] if session else None, names="canonical"
-        ),
+    data = load_multipleye(
+        root, sessions=[session] if session else None, names="canonical"
     )
     return data, session
 

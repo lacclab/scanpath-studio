@@ -758,7 +758,7 @@ def _render_inclusion_report(
     )
     if not panel.open:
         return
-    kept = set() if selected_readings is None else trial_keys(selected_readings)
+    kept = trial_keys(selected_readings)
     steps = _filter_diagnosis_steps(filters)
     summary, detail = _c_inclusion_report(
         words,

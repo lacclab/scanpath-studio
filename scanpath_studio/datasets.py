@@ -3015,7 +3015,7 @@ def load_multipleye(
     fixation_source: str = "scanpaths",
     include_question_screens: bool = True,
     names: str = "source",
-) -> tuple[pd.DataFrame, pd.DataFrame]:
+) -> ScanpathData:
     """Load MultiplEYE as normalized ``(words, fixations)`` frames, ready to plot.
 
     Under the loader's column names; ``names="canonical"`` for the internal
@@ -3262,7 +3262,7 @@ def load_multipleye_uploads(
     include_question_screens: bool = True,
     screen: MultiplEYEScreen | None = None,
     names: str = "source",
-) -> tuple[pd.DataFrame, pd.DataFrame]:
+) -> ScanpathData:
     """Normalized ``(words, fixations)`` from UPLOADED MultiplEYE files.
 
     Like :func:`load_multipleye`, but for in-memory uploaded frames (identity from

@@ -9192,7 +9192,7 @@ def trial_filter_conflict_note(
     return " ".join(lines)
 
 
-def trial_keys(frame: pd.DataFrame) -> set[Any]:
+def trial_keys(frame: pd.DataFrame | None) -> set[Any]:
     """The distinct ``(participant_id, trial_id)`` string keys a frame carries.
 
     Deduplicates before materializing the tuples, so it stays cheap on a

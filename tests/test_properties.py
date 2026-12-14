@@ -58,7 +58,7 @@ from scanpath_studio.column_names import (
     encode_field_list,
 )
 from scanpath_studio.compared_readings import ComparedReading, ReadingFiles
-from scanpath_studio.constants import RESERVED_SOURCE_NAMES
+from scanpath_studio.constants import RESERVED_SOURCE_NAMES, SWITCH_OFF, SWITCH_ON
 from scanpath_studio.data_fields import (
     BOX_ROW,
     BROUGHT_MEASURES,
@@ -2242,6 +2242,8 @@ def _linkable_values() -> dict[str, list]:
 
 
 _LINK_TEXT = st.text(min_size=1, max_size=20).filter(lambda s: s == s.strip())
+#: The local keys of the recipient's two datasets in the link round trip.
+_RECIPIENT_KEYS = ("their key", "another")
 
 
 @settings(max_examples=60, suppress_health_check=[HealthCheck.too_slow])
@@ -2267,6 +2269,9 @@ def test_a_script_link_opens_its_dataset_reading_and_settings(
     # A name the app ships or downloads itself (the bundled demo, a public
     # corpus) links to that source instead, as Share writes it.
     assume(view_links.builtin_source_params(name) is None)
+    # The recipient below keeps a dataset under each of these local keys, and
+    # a link's name is matched against local keys before shown names.
+    assume(name not in _RECIPIENT_KEYS)
     values = _linkable_values()
     chosen = data.draw(st.sets(st.sampled_from(sorted(values)), max_size=12))
     options = {key: data.draw(st.sampled_from(values[key])) for key in chosen}
@@ -2284,7 +2289,7 @@ def test_a_script_link_opens_its_dataset_reading_and_settings(
     query = dict(parse_qsl(parts.query, keep_blank_values=True))
 
     recipient = {
-        "_datasets": {"their key": {}, "another": {}},
+        "_datasets": {key: {} for key in _RECIPIENT_KEYS},
         DATASET_ALIASES_KEY: {"their key": name, "another": name + " (2)"},
     }
     with pytest.MonkeyPatch.context() as patch:
@@ -3935,3 +3940,84 @@ def test_a_blank_ends_a_word_visit_in_every_dtype(targets, dtype):
         )
     )
     assert runs["word_runid"].astype(int).tolist() == expected
+
+
+@given(
+    present=st.sets(st.sampled_from(data.TEXT_ID_COLUMNS)),
+    mapped=st.sampled_from([True, False, None]),
+    trial_fallback=st.booleans(),
+)
+def test_a_trial_id_fallback_never_names_a_text(present, mapped, trial_fallback):
+    """`data.text_column` picks the most specific text column a frame
+    carries, and none at all when its ``text_id`` is only the trial-id
+    fallback, unless asked for that fallback."""
+    frame = pd.DataFrame({column: ["x"] for column in present})
+    if mapped is not None:
+        frame[data.TEXT_ID_MAPPED] = mapped
+    first = next((c for c in data.TEXT_ID_COLUMNS if c in present), None)
+    expected = None if mapped is False and not trial_fallback else first
+    assert data.text_column(frame, trial_fallback=trial_fallback) == expected
+
+
+_SWITCH_SPELLINGS = sorted(SWITCH_ON | SWITCH_OFF)
+
+
+@st.composite
+def _switch_text(draw):
+    """An on/off spelling in any case with stray blanks, or any other text."""
+    if draw(st.booleans()):
+        word = draw(st.sampled_from(_SWITCH_SPELLINGS))
+        cased = "".join(
+            ch.upper() if draw(st.booleans()) else ch.lower() for ch in word
+        )
+        pad = st.sampled_from(["", " ", "\t"])
+        return draw(pad) + cased + draw(pad)
+    return draw(st.text(alphabet="01abcdefnorstuy -", max_size=8))
+
+
+@settings(suppress_health_check=[HealthCheck.function_scoped_fixture])
+@given(_switch_text())
+def test_every_switch_reads_one_on_off_vocabulary(monkeypatch, tmp_path, raw):
+    """Every on/off switch a user types, an environment variable, a link
+    param or a CLI value, reads the same spellings the same way: what
+    `constants.parse_switch` says, or its own default (or a refusal) for
+    anything else."""
+    from scanpath_studio import constants, dataset_registry, empty_start, persistence
+    from scanpath_studio.cli import _parse_style_spec
+    from scanpath_studio.settings_kinds import coerce_bool
+
+    assert SWITCH_ON == {"1", "true", "yes", "on"}
+    assert SWITCH_OFF == {"0", "false", "no", "off"}
+    flag = constants.parse_switch(raw)
+    spelled = raw.strip().lower()
+    assert flag is (
+        True if spelled in SWITCH_ON else False if spelled in SWITCH_OFF else None
+    )
+
+    for name in (
+        constants.EXPERIMENTAL_ENV_VAR,
+        "SCANPATH_PUBLIC_DATASETS",
+        dataset_registry.LOCAL_FS_ENV,
+        empty_start.OPEN_EMPTY_ENV,
+    ):
+        monkeypatch.setenv(name, raw)
+    assert constants.experimental_features_enabled() is (flag is True)
+    assert dataset_registry.public_datasets_enabled() is (flag is not False)
+    # Outside a Streamlit server an unset folder switch is on.
+    assert dataset_registry.local_filesystem_enabled() is (flag is not False)
+    persist_env = {persistence.PERSIST_ENV_VAR: raw}
+    expected_override = "" if flag is None else "on" if flag else "off"
+    status = persistence.cache_status(tmp_path, environ=persist_env)
+    assert status["override"] == expected_override
+    if flag is not None:
+        assert empty_start.opens_empty() is flag
+        assert persistence.persistence_enabled("", persist_env) is flag
+
+    if flag is None:
+        with pytest.raises(ValueError):
+            coerce_bool(raw)
+        with pytest.raises(SystemExit):
+            _parse_style_spec([f"hollow={raw}"], "--style-a")
+    else:
+        assert coerce_bool(raw) is flag
+        assert _parse_style_spec([f"hollow={raw}"], "--style-a") == {"hollow": flag}

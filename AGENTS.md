@@ -135,6 +135,7 @@ scanpath_studio/
 │  ├─ study_checks.py    a lab's planned readings and file mappings checked against the recordings
 │  ├─ cohort_audit.py    the evidence behind a cohort profile; two revisions of a study compared
 │  ├─ fixation_source.py one fixation traced back to the input cells it was drawn from
+│  ├─ atomic_write.py    replace a file so readers see the old one or the new one, never part of one
 │  ├─ file_lock.py       an advisory lock shared by processes publishing local files
 │  ├─ experimental_setup.py
 │  │                     display-geometry conversions + `SetupSnapshot` with per-group provenance

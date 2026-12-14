@@ -39,6 +39,7 @@ from scanpath_studio.data import (
     FrameKey,
     frame_cache,
     frame_fingerprint,
+    text_column,
     user_columns,
     vouch_for_frames,
 )
@@ -553,15 +554,9 @@ _MATCH_NOT_A_CONDITION = frozenset(
 
 
 def _match_text_column(fixations: pd.DataFrame) -> str | None:
-    """The column a trial's text is read from, for *Same text*."""
-    return next(
-        (
-            column
-            for column in ("unique_text_id", "text_id", "paragraph_id")
-            if column in fixations.columns
-        ),
-        None,
-    )
+    """The column a trial's text is read from, for *Same text*: none on a
+    dataset whose text ids are only its trial ids (`data.text_column`)."""
+    return text_column(fixations)
 
 
 def _match_options(fixations: pd.DataFrame, names: ColumnNames) -> list[str]:
@@ -806,10 +801,15 @@ def _overlay_refusal(
     if axes == ("x", "y") and not _all_read_the_selected_text(
         trial_fixations, frames, text_col
     ):
+        remedy = (
+            "match on the text"
+            if text_col is not None
+            else "map a Text ID on the fixations to match on the text"
+        )
         return (
             "An overlay on the screen draws every reading over the selected "
-            "trial's word boxes, so it needs readings of the same text. Showing "
-            "the grid: match on the text, or choose chart axes such as Fixation "
+            f"trial's word boxes, so it needs readings of the same text. Showing "
+            f"the grid: {remedy}, or choose chart axes such as Fixation "
             "order by Word ID."
         )
     return None
@@ -1342,14 +1342,7 @@ def _score_matches(
     and the grid is in `_reading_order`.
     """
     trial_fixations = reading.fixations
-    text_col = next(
-        (
-            column
-            for column in ("unique_text_id", "text_id", "paragraph_id")
-            if column in trial_fixations.columns
-        ),
-        None,
-    )
+    text_col = text_column(trial_fixations)
     # Scoring (experimental) only, and only the matches it would score:
     # the check is a Python loop, so walking every match would cost a
     # rerun seconds on a large corpus.
@@ -1631,7 +1624,12 @@ def render_multiple_comparison_tab(
         st.info(refusal)
         return
     if not match_options:
-        st.info("No field to match trials on.")
+        st.info(
+            "No field to match trials on."
+            if _match_text_column(pool.fixations) is not None
+            else "No field to match trials on: map a Text ID on the fixations "
+            "to match readings of the same text."
+        )
         return
     row = _render_match_row(match_options, names)
     gen_col, differ_col = _resolve_match(row.choice, pool.fixations)

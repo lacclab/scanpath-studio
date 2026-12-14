@@ -30,7 +30,7 @@ import numpy as np
 import pandas as pd
 from pandas.api.types import union_categoricals
 
-from scanpath_studio import constants
+from scanpath_studio import atomic_write, constants
 from scanpath_studio import progress as progress_mod
 from scanpath_studio.documents import DocumentError, DocumentFormat, decode, envelope
 from scanpath_studio.file_lock import file_lock
@@ -1217,11 +1217,7 @@ def compose_display(display: Display, out_dir: Path, size: tuple[int, int]) -> P
         # Sessions are read in parallel into one folder: each writer writes
         # its own file aside, then moves it into place, so a reader never sees
         # a partial one.
-        with tempfile.NamedTemporaryFile(
-            dir=out_dir, prefix=f".{out.stem}.", suffix=".partial", delete=False
-        ) as partial:
-            partial.write(data)
-        os.replace(partial.name, out)
+        atomic_write.write_bytes(out, data, private=True)
     return out
 
 
@@ -1725,25 +1721,16 @@ def _read_manifest(study_dir: Path) -> dict[str, Any]:
     return manifest
 
 
-def _replace_atomically(path: Path, write: Callable[[str], None]) -> None:
-    """Write ``path`` aside with ``write`` and move it into place, so a reader
-    sees the old file or the new one, never part of one."""
+def _replace_atomically(path: Path, write: Callable[[Path], object]) -> None:
+    """`atomic_write.replace_file` into ``path``'s folder, made first: a
+    session's table folders appear with its first table."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    handle, partial = tempfile.mkstemp(
-        dir=path.parent, prefix=f".{path.name}.", suffix=".partial"
-    )
-    os.close(handle)
-    try:
-        write(partial)
-        os.replace(partial, path)
-    except BaseException:
-        Path(partial).unlink(missing_ok=True)
-        raise
+    atomic_write.replace_file(path, write, private=True)
 
 
 def _write_manifest(study_dir: Path, manifest: dict[str, Any]) -> None:
-    def write(partial: str) -> None:
-        Path(partial).write_text(
+    def write(partial: Path) -> None:
+        partial.write_text(
             json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8"
         )
 
@@ -1906,7 +1893,7 @@ def _relative_image(path, study_dir: Path) -> str | None:
     return Path(path).resolve().relative_to(study_dir).as_posix()
 
 
-def _write_by_trial(frame: pd.DataFrame, path: str) -> None:
+def _write_by_trial(frame: pd.DataFrame, path: Path) -> None:
     """Write ``frame`` as Parquet sorted by ``trial_id`` and ``timestamp_ms``,
     one row group per trial, so a reader can take one trial's rows alone."""
     import pyarrow as pa

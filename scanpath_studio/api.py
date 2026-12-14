@@ -64,7 +64,7 @@ for _name in (
 ):
     logging.getLogger(_name).addFilter(_streamlit_message)
 
-from . import chart_axes  # noqa: E402
+from . import atomic_write, chart_axes  # noqa: E402
 from . import column_names as _cn  # noqa: E402
 from . import data as _data  # noqa: E402
 from . import export as _export  # noqa: E402
@@ -5379,10 +5379,7 @@ def save_panel_proof(fig: go.Figure, path: str | Path, *, width_mm: float) -> Pa
         raise ValueError("A manuscript panel proof writes an .svg file.")
     payload = svg(fig, width_mm)
     path.parent.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(dir=path.parent, prefix=".scanpath-proof-") as stage:
-        ready = Path(stage) / path.name
-        ready.write_bytes(payload)
-        ready.replace(path)
+    atomic_write.write_bytes(path, payload)
     return path
 
 
@@ -5893,6 +5890,14 @@ def export_bundle(
             annotation_records=records,
             annotation_dataset=options.dataset_name or None,
         )
+        if (
+            isinstance(options.scope, _export.OneText)
+            and _data.text_column(request.combos) is None
+        ):
+            raise ValueError(
+                "These trials' fixations map no Text ID (their text ids are "
+                "only trial ids), so the bundle can't be scoped by text."
+            )
         if _export.scoped_trials(request.combos, options.scope).empty:
             raise ValueError(f"No trial matches the bundle's scope, {options.scope}.")
         with TemporaryDirectory(dir=path.parent, prefix=".scanpath-bundle-") as stage:
@@ -7127,7 +7132,8 @@ def app_link(
         match: Open the **Comparisons** subtab with this *Match field*: a
             column as the dataset names it (one kept with ``add_dataset``'s
             ``keep_columns``, say), or ``"same_text"`` / ``"same_participant"``
-            for the two choices before the columns. The link opens in Full,
+            for the two choices before the columns, which a dataset offers
+            when its fixations map a Text ID. The link opens in Full,
             the only mode with that subtab. A field the dataset doesn't offer
             is ignored with a notice.
         match_view: The Comparisons subtab's *View* for ``match``: ``"grid"``

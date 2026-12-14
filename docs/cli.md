@@ -225,7 +225,7 @@ scanpath's default.
 | `saccade_width` | px | that scanpath's default |
 | `marker_size_range` | `MIN:MAX` | that scanpath's default |
 | `opacity` | 0–1 | that scanpath's default |
-| `hollow` | `true` or `false` | that scanpath's default |
+| `hollow` | `on` or `off` (or `true` / `false`) | that scanpath's default |
 
 The `--animate` replay draws one set of word boxes and ignores the per-reading `box_*` keys. It uses each reading’s `raw_gaze_color` for its samples.
 
@@ -503,7 +503,8 @@ dataset you added opens only where it was added. A link carries no file: `render
 input, output and `--stimulus-image` flags are refused, and
 `--show-stimulus-image` draws the dataset's own pages. `--match FIELD` opens the
 **Comparisons** tab on that match field, in Full: a column as the dataset names
-it, or `same_text` / `same_participant`; `--match-view overlay` opens it
+it, or `same_text` / `same_participant` (offered when the fixations map a Text
+ID); `--match-view overlay` opens it
 with every match on one figure. In Python, use
 [`app_link`][scanpath_studio.api.app_link].
 
@@ -633,6 +634,9 @@ writes carries it in its file metadata. The same entries are
 
 These change how an installed or self-hosted copy behaves. Set them before
 starting the app, for example `SCANPATH_STUDIO_PERSIST=0 scanpath-studio`.
+An on/off variable reads `1`, `true`, `yes` or `on` as on and `0`, `false`,
+`no` or `off` as off, in any case; the same spellings work for a link's on/off
+params and for `hollow` in `--style-a` / `--style-b`.
 
 | Variable | What it does |
 | --- | --- |

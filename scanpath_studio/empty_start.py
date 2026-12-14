@@ -18,7 +18,6 @@ the open dataset) lands here too, never on an example the user did not open.
 
 from __future__ import annotations
 
-import os
 from typing import TYPE_CHECKING
 
 import streamlit as st
@@ -29,6 +28,7 @@ from .constants import (
     EXAMPLE_NAME,
     SAMPLE_DATA_NAME,
     VIEW_DATA,
+    env_switch,
 )
 from .icons import ICONS
 
@@ -39,8 +39,6 @@ if TYPE_CHECKING:
 #: copy on the user's own computer does (`opens_empty`). For tests and
 #: development: a server's address decides it for everyone else.
 OPEN_EMPTY_ENV = "SCANPATH_OPEN_EMPTY"
-_ON = frozenset({"1", "true", "yes", "on"})
-_OFF = frozenset({"0", "false", "no", "off"})
 
 #: Set by the panel's **Sample data**, read once by the missing-sample-data
 #: panel (`app._render_dataset_unavailable`): the user asked for the sample
@@ -58,11 +56,8 @@ def opens_empty() -> bool:
     and so opens the default dataset as any hosted copy does. Reads an option
     and the environment, never the disk, so it is free on every rerun.
     """
-    raw = os.environ.get(OPEN_EMPTY_ENV, "").strip().lower()
-    if raw in _ON:
-        return True
-    if raw in _OFF:
-        return False
+    if (flag := env_switch(OPEN_EMPTY_ENV)) is not None:
+        return flag
     from . import persistence
     from .dataset_registry import local_filesystem_enabled
 

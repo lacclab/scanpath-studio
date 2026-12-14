@@ -11,7 +11,7 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from scanpath_studio import data
+from scanpath_studio import data, uploads
 from scanpath_studio.data import READING_MEASURE_KEYS, normalize, propose_word_schema
 from scanpath_studio.data_fields import BROUGHT_MEASURES, TableKind
 from tests.conftest import editor_key, pin_view, rendered_keys
@@ -107,8 +107,8 @@ class TestThePages:
         words, fixations = app.load_sample_data()
         frames = {"col_map_words": words, "col_map_fix": fixations}
         monkeypatch.setattr(
-            app,
-            "_read_uploaded_frame",
+            uploads,
+            "read_uploaded_frame",
             lambda **kw: frames.get(kw["state_prefix"], pd.DataFrame()),
         )
         at = streamlit_testing.AppTest.from_file(APP_SCRIPT)
@@ -174,8 +174,8 @@ class TestTheKeepPicker:
         words, fixations = app.load_sample_data()
         frames = {"col_map_words": words, "col_map_fix": fixations}
         monkeypatch.setattr(
-            app,
-            "_read_uploaded_frame",
+            uploads,
+            "read_uploaded_frame",
             lambda **kw: frames.get(kw["state_prefix"], pd.DataFrame()),
         )
         at = streamlit_testing.AppTest.from_file(APP_SCRIPT)

@@ -3008,7 +3008,7 @@ def _mapping_options(df: pd.DataFrame, state_key_prefix: str) -> list[Any]:
     column nobody has named yet is never in it. And since those `col_map_*`
     keys have no dataset scoping, re-uploading the same file for a *second*
     dataset would narrow the read to exactly what was kept last time, as if the
-    picker *remembered* which fields to hide. `app._read_uploaded_frame` stashes
+    picker *remembered* which fields to hide. `uploads.read_uploaded_frame` stashes
     the file's real header the moment it reads it, independent of what the plan
     parsed. Empty outside an upload context (the 🗂️ Data page's remap editor has
     no raw file to ask, and offers only what survived the original import by

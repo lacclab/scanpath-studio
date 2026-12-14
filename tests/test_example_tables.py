@@ -7,7 +7,7 @@ import io
 import pandas as pd
 import pytest
 
-from scanpath_studio import data, synthetic
+from scanpath_studio import data, synthetic, uploads
 from scanpath_studio.data_fields import TableKind
 from scanpath_studio.data_page import (
     _dataset_statistics,
@@ -92,8 +92,8 @@ class TestTheWizard:
         from tests.conftest import APP_SCRIPT
 
         monkeypatch.setattr(
-            app,
-            "_read_uploaded_frame",
+            uploads,
+            "read_uploaded_frame",
             lambda **kw: frames.get(kw["state_prefix"], pd.DataFrame()),
         )
         at = streamlit_testing.AppTest.from_file(APP_SCRIPT)

@@ -705,7 +705,7 @@ def _harmonize_remapped(
             # Reported, not raised, which would cut the page off at the
             # editor's foot — e.g. a changed Trial/Screen pick whose parts no longer match the stored
             # fixations (`validate_matching_parts`).
-            from scanpath_studio.app import mapping_failure_problem
+            from scanpath_studio.uploads import mapping_failure_problem
 
             st.session_state["_remap_problems"] = {
                 "words": [mapping_failure_problem(exc)]
@@ -725,7 +725,7 @@ def _harmonize_remapped(
         if isinstance(fixations, pd.DataFrame) and (
             problem := unplaced_fixations_issue(empty_words_frame(), fixations)
         ):
-            from scanpath_studio.app import MAPPING_FAILURE_LEAD
+            from scanpath_studio.uploads import MAPPING_FAILURE_LEAD
 
             st.session_state["_remap_problems"] = {
                 "fixations": [f"{MAPPING_FAILURE_LEAD}: {problem}"]
@@ -804,7 +804,7 @@ def _remapped_entry(
             # `new_entry` is only written back at the end, so the tables
             # remapped before this one stay as they were too — and the draft
             # stays open to be corrected.
-            from scanpath_studio.app import mapping_failure_problem
+            from scanpath_studio.uploads import mapping_failure_problem
 
             st.session_state["_remap_problems"] = {
                 table_key: [mapping_failure_problem(exc)]
@@ -850,10 +850,10 @@ def _remapped_entry(
             harmonized = harmonized or table_key != "raw_gaze"
         except Exception as exc:
             # The mapping is complete but the pipeline rejects the combination
-            # (`app.mapping_failure_problem` names the usual causes). Reported
+            # (`uploads.mapping_failure_problem` names the usual causes). Reported
             # like any other blocker rather than raised: this runs at the
             # editor's foot, where an exception is a red traceback over the page.
-            from scanpath_studio.app import mapping_failure_problem
+            from scanpath_studio.uploads import mapping_failure_problem
 
             st.session_state["_remap_problems"] = {
                 table_key: [mapping_failure_problem(exc)]
@@ -972,7 +972,7 @@ def _converted_entry(
         # A complete mapping the data does not fit, reported on the screen
         # rather than raised, which would cut the page off at the editor's
         # foot; nothing is saved, and the draft stays open to be corrected.
-        from scanpath_studio.app import mapping_failure_problem
+        from scanpath_studio.uploads import mapping_failure_problem
 
         st.session_state["_remap_problems"] = {
             _DATASET_PROBLEM: [mapping_failure_problem(exc)]
@@ -2545,7 +2545,7 @@ def _preview_census(
         _drop_unreadable_copy(name, stored, exc)
         return None
     except Exception as exc:  # a mapping the data does not fit, said in place
-        from scanpath_studio.app import mapping_failure_problem
+        from scanpath_studio.uploads import mapping_failure_problem
 
         box.error(mapping_failure_problem(exc), icon=ICONS["error"])
         return None

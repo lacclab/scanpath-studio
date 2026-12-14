@@ -12,6 +12,7 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
+from scanpath_studio import uploads
 from tests.conftest import APP_SCRIPT
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
@@ -23,8 +24,8 @@ def _boot(monkeypatch):
     words, fixations = app.load_sample_data()
     frames = {"col_map_words": words, "col_map_fix": fixations}
     monkeypatch.setattr(
-        app,
-        "_read_uploaded_frame",
+        uploads,
+        "read_uploaded_frame",
         lambda **kw: frames.get(kw["state_prefix"], pd.DataFrame()),
     )
     at = streamlit_testing.AppTest.from_file(APP_SCRIPT)

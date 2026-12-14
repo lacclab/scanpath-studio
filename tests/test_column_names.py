@@ -6,7 +6,7 @@ import pandas as pd
 import pytest
 
 from scanpath_studio import column_names as cn
-from scanpath_studio import data, data_page, dataset_editor
+from scanpath_studio import data, data_page, dataset_editor, uploads
 from scanpath_studio.column_names import ColumnNames, SourceName
 from scanpath_studio.data_fields import TableKind
 from tests.conftest import editor_key
@@ -286,8 +286,8 @@ def test_an_upload_stores_its_column_names(monkeypatch):
     from tests.conftest import APP_SCRIPT
 
     monkeypatch.setattr(
-        app,
-        "_read_uploaded_frame",
+        uploads,
+        "read_uploaded_frame",
         lambda **kw: {
             "col_map_words": _UPLOAD_WORDS,
             "col_map_fix": _UPLOAD_FIXATIONS,
@@ -327,8 +327,8 @@ def test_an_uploads_raw_gaze_columns_are_the_files_own(monkeypatch):
     from tests.conftest import APP_SCRIPT
 
     monkeypatch.setattr(
-        app,
-        "_read_uploaded_frame",
+        uploads,
+        "read_uploaded_frame",
         lambda **kw: {
             "col_map_words": _UPLOAD_WORDS,
             "col_map_fix": _UPLOAD_FIXATIONS,
@@ -648,8 +648,8 @@ def test_the_keep_picker_lists_the_files_own_names(monkeypatch):
 
     words = _UPLOAD_WORDS.assign(Reduced_POS=["NOUN", "VERB", "NOUN"])
     monkeypatch.setattr(
-        app,
-        "_read_uploaded_frame",
+        uploads,
+        "read_uploaded_frame",
         lambda **kw: {
             "col_map_words": words,
             "col_map_fix": _UPLOAD_FIXATIONS,

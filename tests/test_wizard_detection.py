@@ -14,6 +14,7 @@ import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
+from scanpath_studio import uploads
 from scanpath_studio.data import (
     looks_like_condition,
     propose_fix_schema,
@@ -122,8 +123,8 @@ def test_extras_keep_conditions_and_never_a_mapped_column(monkeypatch):
 
     fixations = _fixations()
     monkeypatch.setattr(
-        app,
-        "_read_uploaded_frame",
+        uploads,
+        "read_uploaded_frame",
         lambda **kw: (
             fixations if kw["state_prefix"] == "col_map_fix" else pd.DataFrame()
         ),

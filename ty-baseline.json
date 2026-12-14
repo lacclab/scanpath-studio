@@ -269,12 +269,6 @@
         "lineCount": 1
       },
       {
-        "rule": "no-matching-overload",
-        "startColumn": 15,
-        "endColumn": 5,
-        "lineCount": 9
-      },
-      {
         "rule": "unsound-return",
         "startColumn": 11,
         "endColumn": 17,

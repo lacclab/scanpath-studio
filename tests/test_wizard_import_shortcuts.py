@@ -11,7 +11,7 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from scanpath_studio import app
+from scanpath_studio import app, uploads
 from scanpath_studio.data import words_with_several_boxes
 from scanpath_studio.wizard import (
     _derived_id_proposals,
@@ -157,8 +157,8 @@ def _named_tables(monkeypatch, stimulus: str = "Alpha") -> None:
     )
     tables = {"col_map_fix": fixations, "col_map_words": words}
     monkeypatch.setattr(
-        app,
-        "_read_uploaded_frame",
+        uploads,
+        "read_uploaded_frame",
         lambda **kw: tables.get(kw["state_prefix"], pd.DataFrame()),
     )
 
@@ -280,8 +280,8 @@ class TestTheMergeSuggestion:
     def test_shown_for_character_rows_until_the_merge_is_on(self, monkeypatch):
         words = _char_rows(word=["AA", "AA", "BB", "BB"])
         monkeypatch.setattr(
-            app,
-            "_read_uploaded_frame",
+            uploads,
+            "read_uploaded_frame",
             lambda **kw: (
                 words if kw["state_prefix"] == "col_map_words" else pd.DataFrame()
             ),

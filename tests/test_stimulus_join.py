@@ -620,11 +620,11 @@ class TestZeroPadding:
         assert _boxes(w, "p1", "007") == ["seven"]
 
     def test_the_wizards_cached_normalization_reports_it_too(self):
-        from scanpath_studio import app
+        from scanpath_studio import uploads
 
         words = _aoi(["7"], ["7"], ["seven"])
         fixations = _fix(["p1"], ["007"], ["007"])
-        pair = app._normalize_pair(
+        pair = uploads.normalize_pair(
             words,
             {**_EDGE_SCHEMA, "trial": "trial"},
             fixations,

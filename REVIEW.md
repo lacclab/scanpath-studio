@@ -125,13 +125,17 @@ cheaper than a reviewer and never forgets.
     chip, title placeholder) takes the raw id: `compare_meta["raw_participant"]`
     in the app, the API's `trial_b`. No table or file is written from those
     frames.
-20. **Trigger:** a scanpath-B counterpart of something A has: a `cmp*` key, a
-    `--compare-*` flag, a `CompareTarget` field, a `*_b` keyword.
-    **Check:** B's side carries everything A's does for it — saving and
-    restoring, options, mappings and the warnings that go with them.
+20. **Trigger:** a counterpart for a compared reading (B, C or D) of
+    something A has: a `cmp*` key, a `--compare-*` flag, a `ComparedReading`
+    or `ReadingFiles` field, a `*_b` / `*_c` / `*_d` keyword.
+    **Check:** the compared side carries everything A's does for it — saving
+    and restoring, options, mappings and the warnings that go with them. When
+    C/D gain what B has, every read of B's version (a gate, a warning, the
+    Share → Code recipe) reads C's and D's too.
     **Why:** #428 (B lost on a refresh), #429 (an option only A had), #588 (B's
     filters not cached), #592 (B's mapping and its caveats missing from
-    Share → Code).
+    Share → Code), #912 (the snippet's raw-gaze and `--keep-columns` gates
+    read only B's tables when C/D came from another dataset).
 
 ## Tests and docs
 

@@ -137,3 +137,34 @@ def test_the_hosted_app_compresses_its_websocket():
         (ROOT / ".streamlit" / "config.toml").read_text(encoding="utf-8")
     )["server"]
     assert server["enableWebsocketCompression"] is True
+
+
+def test_the_page_holds_a_figure_until_its_next_one_draws():
+    (script,) = [s for s in page_scripts.always_on() if s.id == "sps-figure-hold"]
+    config = loading.figure_hold_config()
+    assert f"var cfg = {json.dumps(config)};" in script.body
+    # The stage the trial card covers, the event a drawn figure sends, and
+    # the delay every card waits before it dims.
+    assert config == {
+        "stage": loading.PLOT_STAGE_SELECTOR,
+        "drawnEvent": loading.PLOT_DRAWN_EVENT,
+        "delayMs": round(loading.DELAY_S * 1000),
+    }
+
+
+def test_the_held_figure_and_the_info_row_take_no_clicks_and_dim_once():
+    css = get_app_css()
+    rule = re.search(r"\.sps-figure-hold \{([^}]*)\}", css)
+    assert rule is not None
+    assert "position: fixed" in rule.group(1)
+    assert "pointer-events: none" in rule.group(1)
+    # A trial change's card already dims the figure; the held copy's veil
+    # stands down while it is up.
+    assert (
+        "html[data-sps-trial-loading] .sps-figure-hold { --sps-hold-veil: 0; }" in css
+    )
+    chips = re.search(
+        r"html\[data-sps-trial-loading\] \.st-key-tour_grp_chips \{([^}]*)\}", css
+    )
+    assert chips is not None
+    assert "var(--sps-trial-delay" in chips.group(1)

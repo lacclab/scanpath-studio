@@ -6,8 +6,8 @@ import re
 import pytest
 from streamlit.testing.v1 import AppTest
 
+from scanpath_studio import dialogs, tabs, ui_mode
 from scanpath_studio import session_keys as sk
-from scanpath_studio import tabs, ui_mode
 from scanpath_studio.code_snippet import SNIPPET_STATE_KEY
 from scanpath_studio.constants import _VIEW_CORPUS, _VIEW_SCANPATH, VIEW_DATA
 from scanpath_studio.figure_mode import Mode
@@ -521,18 +521,108 @@ def _tile_type(at: AppTest, name: str) -> str:
     return at.button(key=f"viz_view_{name}").proto.type
 
 
-def test_animation_keeps_the_underlying_static_layers():
+@pytest.mark.parametrize("still", ["heatmap", "illustration", "gaze_over_time"])
+def test_the_animation_tile_replays_the_scanpath_from_a_still_view(still):
+    """One preset tile is lit at a time: Animation is the animated scanpath,
+    Scanpath the static one."""
     at = _boot()
-    at.button(key="viz_view_heatmap").click().run()
-    assert at.session_state["global_show_heatmap"] is True
+    at.button(key=f"viz_view_{still}").click().run()
+    assert _lit_tiles(at) == [still]
     at.button(key="viz_view_animation").click().run()
     assert not at.exception
     assert at.session_state["single_animate"] is True
-    assert at.session_state["global_show_heatmap"] is True
+    assert at.session_state["_quick_view_selection"] == "scanpath"
+    assert at.session_state["global_show_heatmap"] is False
     assert at.toggle(key=editor_key(at, "single_animate")).value
+    assert _lit_tiles(at) == ["animation"]
+    at.button(key="viz_view_scanpath").click().run()
+    assert not at.exception
+    assert at.session_state["single_animate"] is False
+    assert _lit_tiles(at) == ["scanpath"]
+
+
+def test_the_lit_animation_tile_stays_on_when_clicked():
+    at = _boot()
+    assert _lit_tiles(at) == ["animation"]
+    at.button(key="viz_view_animation").click().run()
+    assert not at.exception
+    assert at.session_state["single_animate"] is True
+    assert _lit_tiles(at) == ["animation"]
+
+
+def test_the_animation_tile_replays_a_hand_edited_design_as_it_is():
+    at = _boot(mode="full", menus=("fix",))
+    at.toggle(key=editor_key(at, "single_animate")).set_value(False).run()
+    at.color_picker(key=editor_key(at, "global_fixation_color")).pick("#123456").run()
+    assert _lit_tiles(at) == ["custom"]
+    at.button(key="viz_view_animation").click().run()
+    assert not at.exception
+    assert at.session_state["single_animate"] is True
+    assert at.session_state["_quick_view_selection"] == "custom"
+    assert at.session_state["global_fixation_color"] == "#123456"
+    assert _lit_tiles(at) == ["animation"]
+    at.button(key="viz_view_custom").click().run()
+    assert at.session_state["single_animate"] is False
+    assert at.session_state["global_fixation_color"] == "#123456"
+    assert _lit_tiles(at) == ["custom"]
+
+
+def test_essentials_leaves_a_saved_presets_replay_by_the_animation_tile():
+    """A saved preset has no tile in the grid, and Essentials has no Playback
+    switch: the lit Animation tile brings back its still figure."""
+    at = _boot(mode="full")
+    at.toggle(key=editor_key(at, "single_animate")).set_value(False).run()
+    at.button(key="viz_view_heatmap").click().run()
+    at.session_state[dialogs.OPEN_DIALOG_KEY] = dialogs.SavePreset()
+    at.run()
+    at.button(key="design_save_go").click().run()
+    assert not at.exception
+    saved = at.session_state["_quick_view_selection"]
+    assert saved.startswith("design:")
+    at.toggle(key=editor_key(at, "single_animate")).set_value(True).run()
+    at.segmented_control(key=editor_key(at, SWITCH)).set_value("essentials").run()
+    assert _lit_tiles(at) == ["animation"]
+    name = saved.removeprefix("design:")
+    assert (
+        at.button(key="viz_view_animation").help
+        == f"Return to the still {name} preset."
+    )
+    at.button(key="viz_view_animation").click().run()
+    assert not at.exception
+    assert at.session_state["single_animate"] is False
+    assert at.session_state["_quick_view_selection"] == saved
+    assert at.session_state["global_show_heatmap"] is True
+    assert _lit_tiles(at) == []
+
+
+@pytest.mark.parametrize(
+    ("tile", "playback", "folded"),
+    [
+        ("scanpath", True, "Animation"),
+        ("heatmap", True, "Heatmap + Animation"),
+        ("heatmap", False, "Heatmap"),
+    ],
+)
+def test_the_folded_presets_line_names_the_replay(tile, playback, folded):
+    at = _boot(mode="full")
+    at.button(key=f"viz_view_{tile}").click().run()
+    at.toggle(key=editor_key(at, "single_animate")).set_value(playback).run()
+    at.button(key="rail_view_fold").click().run()
+    assert not at.exception
+    assert any(f">Presets · {folded}</div>" in m.value for m in at.markdown)
+
+
+def test_playback_over_a_heatmap_lights_animation_and_returns_to_it():
+    """Full's Playback switch replays whatever layers are on; the grid lights
+    Animation while it plays and the design's tile again after."""
+    at = _boot(mode="full")
+    at.button(key="viz_view_heatmap").click().run()
+    at.toggle(key=editor_key(at, "single_animate")).set_value(True).run()
+    assert not at.exception
+    assert at.session_state["global_show_heatmap"] is True
     assert at.toggle(key=editor_key(at, "global_show_fixations")).value is True
     assert at.session_state["_quick_view_selection"] == "heatmap"
-    assert _lit_tiles(at) == ["heatmap"]
+    assert _lit_tiles(at) == ["animation"]
     at.toggle(key=editor_key(at, "single_animate")).set_value(False).run()
     assert not at.exception
     assert _lit_tiles(at) == ["heatmap"]
@@ -548,7 +638,7 @@ def test_saccades_only_replay_keeps_a_hand_edited_scanpath():
     for replay in (True, False):
         at.toggle(key=editor_key(at, "single_animate")).set_value(replay).run()
         assert not at.exception
-        assert _lit_tiles(at) == ["custom"]
+        assert _lit_tiles(at) == (["animation"] if replay else ["custom"])
         assert not at.toggle(key=editor_key(at, "global_show_fixations")).value
         assert at.toggle(key=editor_key(at, "global_show_saccades")).value
         figure = at.session_state[SNIPPET_STATE_KEY]
@@ -589,10 +679,7 @@ def test_both_modes_draw_one_grid_and_palette(mode):
         }
     ]
     assert names == ["Scanpath", "Heatmap", "Illustration", "Gaze over time", "Custom"]
-    replay_state = (
-        "on" if at.toggle(key=editor_key(at, "single_animate")).value else "off"
-    )
-    assert at.button(key="viz_view_animation").label == f"Animation *{replay_state}*"
+    assert at.button(key="viz_view_animation").label == "Animation"
     assert at.button(key="viz_palette_default_colorblind_safe").proto.type == "primary"
     assert at.button(key="viz_palette_print_grayscale").label == "Grayscale"
     assert at.toggle(key=editor_key(at, "single_compare_toggle")) is not None
@@ -611,7 +698,8 @@ def test_animation_preserves_custom_scanpath_and_comparison_across_modes():
         at.segmented_control(key=editor_key(at, SWITCH)).set_value(mode).run()
         assert not at.exception
         assert at.toggle(key=editor_key(at, "single_animate")).value
-        assert _lit_tiles(at) == ["custom"]
+        assert _lit_tiles(at) == ["animation"]
+        assert at.session_state["_quick_view_selection"] == "custom"
         assert at.session_state["global_fixation_color"] == "#123456"
         assert at.session_state["global_palette"] == "Custom"
         assert at.session_state["single_playback_speed"] == 2.0
@@ -625,16 +713,17 @@ def test_animation_preserves_custom_scanpath_and_comparison_across_modes():
 
 @pytest.mark.parametrize("mode", ["essentials", "full"])
 def test_replay_settings_leave_the_view_highlighted(mode):
-    """How the replay plays is not part of the design: changing it keeps the
-    view's tile lit, and Essentials does not list it as a setting from Full."""
+    """How the replay plays is not part of the design: changing it keeps
+    Animation lit on the same design, and Essentials does not list it as a
+    setting from Full."""
     at = _boot(mode=mode)
     at.toggle(key=editor_key(at, "single_animate")).set_value(True).run()
-    assert _lit_tiles(at) == ["scanpath"]
+    assert _lit_tiles(at) == ["animation"]
     at.select_slider(key=editor_key(at, "single_playback_speed")).set_value(2.0).run()
     at.checkbox(key=editor_key(at, "global_autoplay")).uncheck().run()
     _smoothness(at).set_value("Fine").run()
     assert not at.exception
-    assert _lit_tiles(at) == ["scanpath"]
+    assert _lit_tiles(at) == ["animation"]
     assert at.session_state["_quick_view_selection"] == "scanpath"
     assert "hidden_note_to_advanced" not in {button.key for button in at.button}
     at.button(key="viz_view_heatmap").click().run()
@@ -736,20 +825,20 @@ def _open_gaze_dataset(words, fixations, gaze, *, mode: str = "essentials") -> A
     return at
 
 
-def _assert_animation_keeps_the_static_tile(at: AppTest) -> None:
-    """Animation asks for the replay, which a trial without fixations cannot
-    draw: the static figure stays, and so does its tile."""
+def _assert_tiles_follow_the_replay_request(at: AppTest) -> None:
+    """The tiles follow the replay request, on the Scanpath design, also for
+    a trial whose replay can't be drawn (the figure's note says why)."""
     requested = at.session_state["single_animate"]
     for expected in (not requested, requested):
         at.toggle(key=editor_key(at, "single_animate")).set_value(expected).run()
         assert not at.exception, at.exception
         assert at.session_state["single_animate"] == expected
-        assert _tile_type(at, "scanpath") == "primary"
+        assert at.session_state["_quick_view_selection"] == "scanpath"
         assert at.toggle(key=editor_key(at, "single_animate")).value == expected
-        assert (_tile_type(at, "animation") == "primary") == expected
+        assert _lit_tiles(at) == (["animation"] if expected else ["scanpath"])
 
 
-def test_raw_gaze_only_trial_in_simple_highlights_scanpath():
+def test_raw_gaze_only_trial_in_simple_stays_on_the_scanpath_design():
     import pandas as pd
 
     import scanpath_studio as sps
@@ -770,8 +859,9 @@ def test_raw_gaze_only_trial_in_simple_highlights_scanpath():
     assert "samples_only" in str(at.session_state["single_trial_id"])
     # The trial has no fixations: the fixation layer greys for it.
     assert at.toggle(key=editor_key(at, "global_show_fixations")).disabled
-    assert _tile_type(at, "scanpath") == "primary"
-    _assert_animation_keeps_the_static_tile(at)
+    assert at.session_state["single_animate"] is True
+    assert _lit_tiles(at) == ["animation"]
+    _assert_tiles_follow_the_replay_request(at)
 
 
 def _open_samples_only(mode: str = "essentials") -> AppTest:
@@ -787,6 +877,8 @@ def _open_samples_only(mode: str = "essentials") -> AppTest:
 
 
 SIMPLE_TILES = ("scanpath", "heatmap", "illustration", "gaze_over_time", "custom")
+#: Every preset tile, Animation first as the grid draws it.
+ALL_TILES = ("animation", *SIMPLE_TILES)
 
 
 def _smoothness(at: AppTest):
@@ -795,16 +887,18 @@ def _smoothness(at: AppTest):
 
 
 def _lit_tiles(at: AppTest) -> list[str]:
-    return [name for name in SIMPLE_TILES if _tile_type(at, name) == "primary"]
+    return [name for name in ALL_TILES if _tile_type(at, name) == "primary"]
 
 
-def test_samples_only_dataset_opens_simple_on_the_scanpath_tile():
+def test_samples_only_dataset_opens_simple_on_the_scanpath_design():
     """The raw-gaze layer the dataset turns on is its default, not a setting
-    shaped in Full, so a fresh session lights Scanpath."""
+    shaped in Full, so a fresh session stays on the Scanpath design."""
     at = _open_samples_only()
     assert at.session_state["global_show_raw_gaze"] is True
-    assert _lit_tiles(at) == ["scanpath"]
-    _assert_animation_keeps_the_static_tile(at)
+    assert at.session_state["single_animate"] is True
+    assert _lit_tiles(at) == ["animation"]
+    assert at.session_state["_quick_view_selection"] == "scanpath"
+    _assert_tiles_follow_the_replay_request(at)
     assert at.session_state["global_show_raw_gaze"] is True
 
 
@@ -883,7 +977,7 @@ def test_simple_tile_keeps_the_palette():
     at.toggle(key=editor_key(at, "single_animate")).set_value(True).run()
     assert at.session_state["global_palette"] == HIGH_CONTRAST
     assert at.toggle(key=editor_key(at, "single_animate")).value
-    assert _lit_tiles(at) == ["heatmap"]
+    assert _lit_tiles(at) == ["animation"]
 
 
 def test_custom_marker_color_selects_custom():
@@ -1015,7 +1109,8 @@ def test_fresh_simple_session_opens_on_the_replay():
     at = _boot()
     assert at.session_state["single_animate"] is True
     assert at.toggle(key=editor_key(at, "single_animate")).value
-    assert _tile_type(at, "scanpath") == "primary"
+    assert _lit_tiles(at) == ["animation"]
+    assert at.session_state["_quick_view_selection"] == "scanpath"
 
 
 def test_advanced_session_keeps_the_static_start():

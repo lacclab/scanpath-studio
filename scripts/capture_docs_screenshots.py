@@ -14,8 +14,8 @@ It starts its own app on a free port with the recovery cache off — so the
 captures show the bundled demo at its defaults, never whatever a local session
 last held — drives it through deep links, and writes WebP files to
 ``docs/assets/screenshots/``. The browser plumbing (waiting for Streamlit to go
-idle, closing the tour, resetting the view) is the manuscript's
-``paper/paper_ui_screenshots.py``, reused rather than copied.
+idle, closing the tour, resetting the view, numbering the regions) is the
+manuscript's ``paper/paper_ui_screenshots.py``, reused rather than copied.
 
 Chrome: ``DOCS_CHROME`` if set, else the Chrome for Testing that Kaleido already
 downloaded for static export, else Playwright's own Chromium
@@ -42,45 +42,6 @@ import paper_ui_screenshots as ui  # noqa: E402
 
 VIEWPORT = {"width": 1440, "height": 1000}
 WEBP_QUALITY = 82
-
-#: Numbered callouts for the annotated Scanpath view, in reading order:
-#: (selector, which visible match). Each is a container the in-app tour already
-#: spotlights, so the numbers land on the regions the tour names. A badge sits
-#: on its region's top-right corner, where the app leaves space.
-SCANPATH_CALLOUTS = (
-    ('[data-testid="stTopNavLinkContainer"]', "last"),  # the views and dialogs
-    (".st-key-tour_grp_ui_mode", "first"),  # the Essentials | Full switch
-    (".st-key-tour_grp_trial_picker", "first"),  # dataset and trial pickers
-    (".st-key-tour_grp_chips", "first"),  # the trial's summary chips
-    (".st-key-tour_grp_plot", "first"),  # the figure
-    (".st-key-tour_grp_viz_controls", "first"),  # the plot controls
-    (".st-key-tour_grp_subtabs", "first"),  # the subtabs
-)
-
-CALLOUT_JS = """(callouts) => {
-  // The screenshot starts at the top, even when Reset scrolled down the rail.
-  document.querySelectorAll('*').forEach(el => { if (el.scrollTop) el.scrollTop = 0; });
-  document.querySelectorAll('.docs-callout').forEach(el => el.remove());
-  callouts.forEach(([selector, which], i) => {
-    const shown = [...document.querySelectorAll(selector)]
-      .filter(el => el.getBoundingClientRect().width > 0);
-    const target = which === 'last' ? shown[shown.length - 1] : shown[0];
-    if (!target) throw new Error(`no visible ${selector}`);
-    const box = target.getBoundingClientRect();
-    const badge = document.createElement('div');
-    badge.className = 'docs-callout';
-    badge.textContent = String(i + 1);
-    badge.style.cssText = [
-      'position:absolute', 'z-index:2147483647', 'width:26px', 'height:26px',
-      'border-radius:50%', 'background:#d55e00', 'color:#fff',
-      'font:700 14px/26px system-ui,sans-serif', 'text-align:center',
-      'box-shadow:0 0 0 3px #fff,0 2px 6px rgba(0,0,0,.35)',
-      `left:${box.right + window.scrollX - 14}px`,
-      `top:${box.top + window.scrollY - 14}px`,
-    ].join(';');
-    document.body.appendChild(badge);
-  });
-}"""
 
 
 def find_chrome() -> str | None:
@@ -162,8 +123,7 @@ def capture_overview(page: Page) -> None:
     )
     ui.reset_viz(page)
     ui.settle(page, quiet=3.0)
-    page.evaluate(CALLOUT_JS, [list(c) for c in SCANPATH_CALLOUTS])
-    page.wait_for_timeout(300)
+    ui.number_regions(page)
     ui.shot(page, "scanpath-view")
     _webp("scanpath-view")
 

@@ -19,7 +19,7 @@ Its Chromium build comes from ``playwright install chromium``; set
 Captured in the app's **light** theme at a 2x device scale factor, with
 Streamlit's local-dev toolbar hidden, so the images stand up to print.
 
-Every figure is taken from the demo the app ships with.
+Every figure is taken from the sample data.
 """
 
 from __future__ import annotations
@@ -39,6 +39,10 @@ CHROME = os.environ.get("PAPER_CHROME")
 #: Wide enough that the scanpath renders at true scale rather than fitted down.
 VIEWPORT = {"width": 1680, "height": 1050}
 
+#: A chart's labels keep their size as the window narrows, so a chart captured
+#: in a narrower window is a panel whose labels can be read in print.
+CHART_VIEWPORT = {"width": 1000, "height": 1050}
+
 #: The Deploy button and the ⋮ menu are local-dev chrome; they have no place in
 #: a manuscript figure.
 HIDE_CSS = """
@@ -50,6 +54,46 @@ header [data-testid="stActionButtonIcon"] { display: none !important; }
 
 #: Trailing whitespace to keep when a capture is trimmed, in device pixels.
 TRIM_PAD = 48
+
+#: Numbered callouts for the annotated Scanpath View, in reading order:
+#: (selector, which visible match). Each is a keyed container of the Scanpath
+#: View, four of them the in-app tour's own spotlight targets. A badge sits on
+#: its region's top-right corner, where the app leaves space, and stays inside
+#: the page.
+REGION_CALLOUTS = (
+    ('[data-testid="stTopNavLinkContainer"]', "last"),  # the views and dialogs
+    (".st-key-tour_grp_ui_mode", "first"),  # the Essentials | Full switch
+    (".st-key-tour_grp_trial_picker", "first"),  # dataset and trial pickers
+    (".st-key-tour_grp_chips", "first"),  # the trial's summary chips
+    (".st-key-tour_grp_plot", "first"),  # the figure
+    (".st-key-scanpath_rail", "first"),  # the plot controls
+    (".st-key-tour_grp_subtabs", "first"),  # the subtabs
+)
+
+CALLOUT_JS = """(callouts) => {
+  // The screenshot starts at the top, even when Reset scrolled down the rail.
+  document.querySelectorAll('*').forEach(el => { if (el.scrollTop) el.scrollTop = 0; });
+  document.querySelectorAll('.region-callout').forEach(el => el.remove());
+  callouts.forEach(([selector, which], i) => {
+    const shown = [...document.querySelectorAll(selector)]
+      .filter(el => el.getBoundingClientRect().width > 0);
+    const target = which === 'last' ? shown[shown.length - 1] : shown[0];
+    if (!target) throw new Error(`no visible ${selector}`);
+    const box = target.getBoundingClientRect();
+    const badge = document.createElement('div');
+    badge.className = 'region-callout';
+    badge.textContent = String(i + 1);
+    badge.style.cssText = [
+      'position:absolute', 'z-index:2147483647', 'width:26px', 'height:26px',
+      'border-radius:50%', 'background:#d55e00', 'color:#fff',
+      'font:700 14px/26px system-ui,sans-serif', 'text-align:center',
+      'box-shadow:0 0 0 3px #fff,0 2px 6px rgba(0,0,0,.35)',
+      `left:${Math.min(box.right, innerWidth - 16) + window.scrollX - 14}px`,
+      `top:${Math.max(box.top, 16) + window.scrollY - 14}px`,
+    ].join(';');
+    document.body.appendChild(badge);
+  });
+}"""
 
 
 # --- browser plumbing --------------------------------------------------------
@@ -93,11 +137,13 @@ def trim(path: Path) -> None:
         im.crop((0, 0, right, bottom)).save(path)
 
 
-def crop_to_content(path: Path, pad: int = TRIM_PAD) -> None:
+def crop_to_content(path: Path, pad: int = TRIM_PAD, *, framed: bool = True) -> None:
     """Crop a plot capture to what it draws: the text, fixations and legend.
 
     The plot's frame and the empty canvas around the passage are dropped, so
-    a panel in a multi-panel figure spends its width on the reading.
+    a panel in a multi-panel figure spends its width on the reading. A chart
+    has grid lines where a screen view has a frame, so it passes
+    ``framed=False`` and keeps every line it draws.
     """
     try:
         import numpy as np
@@ -108,11 +154,12 @@ def crop_to_content(path: Path, pad: int = TRIM_PAD) -> None:
     ink = pixels.min(axis=2) < 243
     # The plot's frame is a line spanning nearly the whole capture: paint any
     # such row or column out, so it is neither content nor left in the margin.
-    frame_cols, frame_rows = ink.mean(axis=0) > 0.6, ink.mean(axis=1) > 0.6
-    pixels[:, frame_cols] = 255
-    pixels[frame_rows, :] = 255
-    ink[:, frame_cols] = False
-    ink[frame_rows, :] = False
+    if framed:
+        frame_cols, frame_rows = ink.mean(axis=0) > 0.6, ink.mean(axis=1) > 0.6
+        pixels[:, frame_cols] = 255
+        pixels[frame_rows, :] = 255
+        ink[:, frame_cols] = False
+        ink[frame_rows, :] = False
     im = Image.fromarray(pixels)
     rows, cols = np.flatnonzero(ink.any(axis=1)), np.flatnonzero(ink.any(axis=0))
     if not len(rows) or not len(cols):
@@ -198,7 +245,7 @@ def plot_frame(page: Page, key: str) -> Frame:
     raise RuntimeError(f"no plot frame for #truescale-{key} — is a trial selected?")
 
 
-def shot_plot(page: Page, name: str, key: str) -> None:
+def shot_plot(page: Page, name: str, key: str, *, framed: bool = True) -> None:
     """Capture the figure alone, without the surrounding application."""
     frame = plot_frame(page, key)
     el = frame.locator(f"#truescale-{key}")
@@ -209,13 +256,47 @@ def shot_plot(page: Page, name: str, key: str) -> None:
         "els => els.forEach(e => (e.style.visibility = 'hidden'))"
     )
     shot(page, name, locator=el)
-    crop_to_content(OUT / f"{name}.png")
+    crop_to_content(OUT / f"{name}.png", framed=framed)
 
 
 def nav(page: Page, label: str) -> None:
     page.locator(f'[data-testid="stTopNavLink"]:has-text("{label}")').first.click()
     settle(page, quiet=2.0)
     close_tour(page)
+
+
+def number_regions(page: Page) -> None:
+    """Put a numbered badge on each region of the Scanpath View."""
+    page.evaluate(CALLOUT_JS, [list(c) for c in REGION_CALLOUTS])
+    page.wait_for_timeout(300)
+
+
+def clear_region_numbers(page: Page) -> None:
+    page.evaluate(
+        "() => document.querySelectorAll('.region-callout').forEach(el => el.remove())"
+    )
+
+
+def filter_trials(page: Page, field: str, drop: str) -> None:
+    """Narrow the trial list in the Filter trials menu by removing ``drop``
+    from the values selected for ``field``."""
+    page.locator(".st-key-iconpop_filter_trials button").first.click()
+    settle(page)
+    menu = page.locator('[data-testid="stPopoverBody"]').last
+    values = menu.locator(f'[class*="st-key-_filter_{field}_"]')
+    values.get_by_role("button", name=f"Remove {drop}").click()
+    settle(page, quiet=2.0)
+    page.keyboard.press("Escape")
+    settle(page)
+
+
+def clear_trial_filters(page: Page) -> None:
+    page.locator(".st-key-iconpop_filter_trials button").first.click()
+    settle(page)
+    page.locator(".st-key-clear_all_filters_panel button").first.click()
+    settle(page, quiet=2.0)
+    page.keyboard.press("Escape")
+    settle(page)
 
 
 def toggle(page: Page, container_key: str) -> None:
@@ -355,17 +436,46 @@ SUBTABS = {
     "Share": "fig_ui_tab_share",
 }
 
-#: The bundled demo trial every OneStop figure is taken from.
+#: The sample-data trial every figure is taken from.
 DEMO_TRIAL = {
     "source": "demo",
     "participant": "l37_273",
     "trial_id": "l37_273_2_1_1_Ele",
 }
 
+#: The trial filter shown in the numbered interface: the field in the Filter
+#: trials menu and the value taken out of it. The trial above stays listed.
+TRIAL_FILTER = ("difficulty_level", "Adv")
+
 #: Zero-based positions of “Our clients want to know how well their stores are
 #: delivering on that experience.” and the reader's fixations on that sentence.
 SENTENCE_WORDS = (92, 105)
 SENTENCE_FIXATIONS = (58, 67)
+
+
+def capture_numbered_interface(page: Page) -> None:
+    """The Scanpath View with its regions numbered and a trial filter in use:
+    the trial counter then reads against the trials that remain."""
+    print("numbered interface", flush=True)
+    filter_trials(page, *TRIAL_FILTER)
+    number_regions(page)
+    shot(page, "fig_interface_numbered", full_page=True)
+    clear_region_numbers(page)
+    clear_trial_filters(page)
+
+
+def capture_gaze_over_time(page: Page) -> None:
+    """The Gaze over time preset's chart, then back to the Scanpath preset."""
+    print("gaze over time", flush=True)
+    page.locator(".st-key-viz_view_gaze_over_time button").first.click()
+    settle(page, quiet=2.5)
+    page.set_viewport_size(CHART_VIEWPORT)
+    settle(page, quiet=2.5)
+    shot_plot(page, "fig_ui_plot_gaze_over_time", "single", framed=False)
+    page.set_viewport_size(VIEWPORT)
+    settle(page, quiet=2.5)
+    page.locator(".st-key-viz_view_scanpath button").first.click()
+    settle(page, quiet=2.5)
 
 
 def capture(page: Page) -> None:
@@ -378,6 +488,9 @@ def capture(page: Page) -> None:
     print("scanpath", flush=True)
     shot_plot(page, "fig_ui_plot_scanpath", "single")
     shot(page, "fig_interface", full_page=True)
+
+    capture_numbered_interface(page)
+    capture_gaze_over_time(page)
 
     print("heatmap", flush=True)
     page.locator(".st-key-viz_view_heatmap button").first.click()

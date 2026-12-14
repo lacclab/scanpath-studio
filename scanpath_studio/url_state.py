@@ -3240,9 +3240,10 @@ def _snippet_source(data_choice: str) -> SnippetSource:
 
 
 def second_dataset_load(
-    data_choice: str,
+    data_choice: str, *, letter: str = "B"
 ) -> tuple[dict[str, dict[str, Any]], tuple[str, ...]]:
-    """How Share → Code loads scanpath B when B comes from ``data_choice``.
+    """How Share → Code loads scanpath B (C, D for ``letter``) when it comes
+    from ``data_choice``.
 
     Returns ``(schemas, caveats)``. For an uploaded dataset, ``schemas`` holds
     its column mappings exactly as A's would be written (``word_schema`` /
@@ -3259,7 +3260,12 @@ def second_dataset_load(
         return {}, (
             "This dataset was added as a MultiplEYE session set, which "
             "`load_scanpath_data` does not read. Load its Words and fixation "
-            "tables yourself and pass them as `words_b` / `fixations_b`.",
+            "tables yourself and pass them as "
+            + (
+                "`words_b` / `fixations_b`."
+                if letter == "B"
+                else f"scanpath {letter}'s `words` / `fixations`."
+            ),
         )
     recipe = stored_source_recipe(stored)
     source = upload_source(data_choice, recipe, words=True, fixations=True)

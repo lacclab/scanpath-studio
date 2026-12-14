@@ -243,39 +243,173 @@ def test_a_comparison_loads_its_raw_gaze():
     assert "--compare-raw-gaze" not in code.cli
 
 
-@pytest.mark.parametrize(
-    ("omitted", "said"),
-    [
-        ((), None),
-        (((2, "Dataset C"),), "leaves out scanpath C (from `Dataset C`)."),
-        (
-            ((2, "Corpus X"), (3, "Corpus Y")),
-            "leaves out scanpath C (from `Corpus X`) and scanpath D (from `Corpus Y`).",
-        ),
-    ],
-)
-def test_a_later_scanpath_from_another_dataset_is_named_as_left_out(omitted, said):
-    """The snippets add only A's dataset's readings after B, so the
-    notes name each C or D they drop and its dataset."""
+def _with_c_and_d(b_dataset: str | None, c_dataset: str, d_dataset: str | None):
+    """A comparison whose C (and D) come from ``c_dataset`` (``d_dataset``),
+    loaded in the app: placeholders, read with C's mapping."""
+    files = ReadingFiles(schemas={"word_schema": {"word_id": "IA_ID"}})
+    extras = [ComparedReading("pc", "tc", dataset=c_dataset, slot=2, files=files)]
+    if d_dataset is not None:
+        extras.append(
+            ComparedReading("pd", "td", dataset=d_dataset, slot=3, files=files)
+        )
+    b = ComparedReading(
+        "pb", "tb", dataset=b_dataset, files=files if b_dataset else ReadingFiles()
+    )
+    return _state("comparison", compare=cs.Comparison(b=b, extras=tuple(extras)))
+
+
+def test_a_later_scanpath_from_another_dataset_is_loaded_from_its_tables():
+    """C of another dataset is looked up in that dataset's tables in both
+    halves, as a second dataset's B is, and the notes say whose it is and
+    which placeholders to point at its files."""
+    code = cs.reproduction_code(DEMO, _with_c_and_d(None, "Corpus X", None))
+    assert "# Scanpath C is from another dataset, Corpus X." in code.python
+    assert "words_c, fixations_c = sps.load_scanpath_data(\n    'C_WORDS'," in (
+        code.python
+    )
+    assert "    word_schema={\n        'word_id': 'IA_ID',\n    }," in code.python
+    assert (
+        "sps.CompareScanpath(('pc', 'tc'), words=words_c, fixations=fixations_c, "
+        "dataset='Corpus X')"
+    ) in code.python
+    argv = shlex.split(code.cli)
+    for flag, value in (
+        ("--compare-words-c", "C_WORDS"),
+        ("--compare-fixations-c", "C_FIXATIONS"),
+        ("--compare-dataset-name-c", "Corpus X"),
+        ("--compare-word-schema-c", '{"word_id":"IA_ID"}'),
+    ):
+        assert argv[argv.index(flag) + 1] == value
+    (note,) = [n for n in code.caveats if "Scanpath C" in n]
+    assert "`pc` is a participant in that dataset" in note
+    assert "`C_WORDS` / `C_FIXATIONS`" in note
+
+
+def test_readings_of_one_other_dataset_load_its_tables_once():
+    """B, C and D of the same other dataset share one load in Python, and
+    the CLI points each reading's flags at the same placeholders."""
+    code = cs.reproduction_code(DEMO, _with_c_and_d("Corpus X", "Corpus X", "Corpus Y"))
+    assert code.python.count("sps.load_scanpath_data(") == 2
+    assert "words=words_b, fixations=fixations_b, dataset='Corpus X'" in code.python
+    assert "words=words_d, fixations=fixations_d, dataset='Corpus Y'" in code.python
+    argv = shlex.split(code.cli)
+    assert argv[argv.index("--compare-words-c") + 1] == "B_WORDS"
+    assert argv[argv.index("--compare-words-d") + 1] == "D_WORDS"
+    notes = [n for n in code.caveats if n.startswith("Scanpath C")]
+    assert notes and "C_WORDS" not in notes[0]
+
+
+def test_a_d_whose_c_is_absent_takes_c_s_flags():
+    """``render`` letters C and D by ``--compare-extra``'s order, so a D the
+    app draws without a C is C on the command line."""
+    files = ReadingFiles()
     state = _state(
         "comparison",
         compare=cs.Comparison(
-            b=ComparedReading(participant="p2", trial="t2"),
+            b=ComparedReading("pb", "tb"),
             extras=(
-                ComparedReading("p3", "t3", slot=2),
-                *(
-                    ComparedReading("p", "t", dataset=dataset, slot=slot)
-                    for slot, dataset in omitted
-                ),
+                ComparedReading("pd", "td", dataset="Corpus Y", slot=3, files=files),
             ),
         ),
     )
-    notes = [n for n in cs.reproduction_code(DEMO, state).caveats if "after B" in n]
-    if said is None:
-        assert notes == []
-    else:
-        assert len(notes) == 1
-        assert notes[0].endswith(said)
+    code = cs.reproduction_code(DEMO, state)
+    argv = shlex.split(code.cli)
+    assert argv[argv.index("--compare-words-c") + 1] == "D_WORDS"
+    assert "--compare-words-d" not in argv
+    assert "words_d, fixations_d = sps.load_scanpath_data(" in code.python
+
+
+def test_render_print_code_rebuilds_c_from_its_own_dataset(
+    monkeypatch, capsys, tmp_path
+):
+    """The recipe ``render --print-code`` prints for a C of another dataset
+    draws the figure ``render`` drew."""
+    words, fixations = api.load_sample_data(names="canonical")
+    words_c, fix_c = tmp_path / "words_c.csv", tmp_path / "fix_c.csv"
+    words.to_csv(words_c, index=False)
+    fixations.to_csv(fix_c, index=False)
+    trials = api.list_trials(words, fixations)
+    (pa, ta), (pb, tb) = trials.iloc[0], trials.iloc[1]
+    argv = [
+        "render",
+        "--sample",
+        "-p",
+        str(pa),
+        "-t",
+        str(ta),
+        "--compare-participant",
+        str(pb),
+        "--compare-trial",
+        str(tb),
+        "--compare-extra",
+        f"{pa}:{ta}",
+        "--compare-words-c",
+        str(words_c),
+        "--compare-fixations-c",
+        str(fix_c),
+        "--compare-dataset-name-c",
+        "Pilot",
+        "--compare-canvas-c",
+        "2560x1440",
+        "--print-code",
+        "python",
+        "-o",
+        str(tmp_path / "c.html"),
+    ]
+    rendered = _rendered_figures(monkeypatch, [argv])
+    printed = capsys.readouterr().out
+    exec(compile(printed, "<printed Python>", "exec"), {})  # noqa: S102
+    assert _figure_fingerprint(rendered[1]) == _figure_fingerprint(rendered[0])
+
+
+def test_render_print_code_rebuilds_c_s_own_samples(monkeypatch, capsys, tmp_path):
+    """C's samples, which `render` draws under C, are loaded by both printed
+    recipes, so each draws the figure `render` drew."""
+    words, fixations = api.load_sample_data(names="canonical")
+    samples = api.load_sample_raw_gaze(names="canonical")
+    paths = {}
+    for name, frame in (("w", words), ("f", fixations), ("g", samples)):
+        paths[name] = str(tmp_path / f"{name}_c.csv")
+        frame.to_csv(paths[name], index=False)
+    trials = api.list_trials(words, fixations)
+    (pa, ta), (pb, tb) = trials.iloc[0], trials.iloc[1]
+    argv = [
+        "render",
+        "--sample",
+        "-p",
+        str(pa),
+        "-t",
+        str(ta),
+        "--compare-participant",
+        str(pb),
+        "--compare-trial",
+        str(tb),
+        "--compare-extra",
+        f"{pa}:{ta}",
+        "--compare-words-c",
+        paths["w"],
+        "--compare-fixations-c",
+        paths["f"],
+        "--compare-raw-gaze-c",
+        paths["g"],
+        "--compare-canvas-c",
+        "2560x1440",
+        "--compare-layout",
+        "side-by-side",
+        "-o",
+        str(tmp_path / "c.html"),
+    ]
+    rendered = _rendered_figures(monkeypatch, [[*argv, "--print-code", "both"]])
+    assert any("raw gaze" in str(trace.name) for trace in rendered[0].data)
+    python, command = capsys.readouterr().out.split("\n\nscanpath-studio render", 1)
+    assert "raw_gaze_c = sps.load_raw_gaze(" in python
+    exec(compile(python, "<printed Python>", "exec"), {})  # noqa: S102
+    printed_argv = shlex.split("scanpath-studio render" + command.replace("\\\n", ""))
+    assert "--compare-raw-gaze-c" in printed_argv
+    rendered += _rendered_figures(monkeypatch, [printed_argv[1:]])
+    expected = _figure_fingerprint(rendered[0])
+    assert _figure_fingerprint(rendered[1]) == expected
+    assert _figure_fingerprint(rendered[2]) == expected
 
 
 @pytest.mark.parametrize(

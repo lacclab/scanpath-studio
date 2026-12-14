@@ -84,7 +84,7 @@ scanpath-studio render --sample --settings scanpath_studio_settings.json -o read
 scanpath-studio render --words words.csv --fixations fixations.csv --settings plot_config.json -o reading.svg
 ```
 
-A file saved from the sample data can also be rendered with just `--settings` and `-o`, unless one of your own datasets on this computer is also named Sample data: the file then means yours. The CLI loads the sample data’s raw gaze when the saved view shows it. A saved comparison draws its scanpaths C and D too, with their own windows and styles, when they come from A’s dataset; `--style-c`, `--fix-index-range-c` and their D counterparts change them. For a comparison across datasets, give B’s tables with `--compare-words` and `--compare-fixations`. Add `--raw-gaze samples.csv` for recorded samples or `--sample-raw-gaze` for the sample data.
+A file saved from the sample data can also be rendered with just `--settings` and `-o`, unless one of your own datasets on this computer is also named Sample data: the file then means yours. The CLI loads the sample data’s raw gaze when the saved view shows it. A saved comparison draws its scanpaths C and D too, with their own windows and styles; `--style-c`, `--fix-index-range-c` and their D counterparts change them. For a comparison across datasets, give B’s tables with `--compare-words` and `--compare-fixations`, and those of a C or D from another dataset with `--compare-words-c` and `--compare-fixations-c` (`-d` for D); without them, that reading is left out with a warning. Add `--raw-gaze samples.csv` for recorded samples or `--sample-raw-gaze` for the sample data.
 
 ```bash
 # List the trials to pick from
@@ -186,7 +186,7 @@ scanpath-studio render --words ia.csv --fixations fix.csv -p p1 -t t1 \
 | Goal | Flags |
 | --- | --- |
 | pick B | `--compare-participant ID --compare-trial ID` |
-| add scanpaths C and D (up to four in all) | `--compare-extra PARTICIPANT:TRIAL`, once for C and again for D, from the loaded dataset; a colon inside the participant is written `\:`. C and D take their colours from `--palette` and keep every fixation unless given their own flags (next row) |
+| add scanpaths C and D (up to four in all) | `--compare-extra PARTICIPANT:TRIAL`, once for C and again for D, from the loaded dataset unless its own tables are given (see "take C or D from another dataset"); a colon inside the participant is written `\:`. C and D take their colours from `--palette` and keep every fixation unless given their own flags (next row) |
 | style, filter or window C and D | `--style-c SPEC` / `--style-d SPEC` ([keys below](#style-keys)), `--fixation-flags-c SPEC` (as `--fixation-flag`), `--saccade-classes-c CLASSES`, `--fix-index-range-c START:END`, and the same with `-d`; each needs its `--compare-extra` |
 | name C and D in the legend | `--compare-extra-label LABEL`, C's then D's; an empty one keeps that reading's default name |
 | pick each screen of a multipart trial | `--screen ID` (A), `--compare-screen ID` (B), `--compare-extra-screen ID` (C, then D); each defaults to its trial's first screen |
@@ -197,6 +197,7 @@ scanpath-studio render --words ia.csv --fixations fix.csv -p p1 -t t1 \
 | leave out the A/B legend | `--no-compare-legend` |
 | give B a separate stimulus image (side by side or stacked) | `--stimulus-image-b PATH`, with `--stimulus-image-size-b WxH` / `--stimulus-image-origin-b X,Y` |
 | take B from another dataset | `--compare-words PATH… --compare-fixations PATH…`, plus `--compare-raw-gaze PATH…` and `--compare-dataset-name NAME` |
+| take C or D from another dataset | `--compare-words-c PATH… --compare-fixations-c PATH…`, plus `--compare-raw-gaze-c`, `--compare-word-schema-c` / `--compare-fix-schema-c` / `--compare-raw-gaze-schema-c`, `--compare-dataset-name-c` and `--compare-canvas-c`, read as B's are; the same with `-d` for D |
 | map B's columns yourself | `--compare-word-schema JSON`, `--compare-fix-schema JSON`, `--compare-raw-gaze-schema JSON`, as `--word-schema` and its siblings map A's |
 | set the two screen sizes | `--canvas WxH`, `--compare-canvas WxH` |
 | replay both on one clock | add `--animate` (an `.html`, `.gif` or `.mp4` output) |

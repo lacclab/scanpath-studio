@@ -2943,7 +2943,7 @@ def test_a_regime_lists_every_part_it_shows():
         assert "QA" not in datasets_module.onestop_regime_parts(regime)
     # Only the information-seeking regimes show the question first.
     assert "Question_Preview" not in datasets_module.onestop_regime_parts("ordinary")
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="regime must be one of"):
         datasets_module.onestop_regime_parts("speed_reading")
 
 

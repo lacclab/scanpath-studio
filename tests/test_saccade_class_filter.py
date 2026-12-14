@@ -217,7 +217,7 @@ class TestWireFormat:
         must reject the param (→ "Ignored bad URL param") rather than seed it."""
         from scanpath_studio.settings_kinds import _parse_saccade_classes
 
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="unknown saccade class"):
             _parse_saccade_classes("regression,microsaccade")
 
     def test_cli_flag_rejects_an_unknown_class(self):

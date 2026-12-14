@@ -233,7 +233,7 @@ class TestTheComputationLog:
 
     def test_a_failing_stage_still_logs_and_still_raises(self, caplog):
         with caplog.at_level(logging.WARNING, logger="scanpath_studio"):
-            with pytest.raises(ValueError):
+            with pytest.raises(ValueError, match="boom"):
                 with debug_log.timed("normalize"):
                     raise ValueError("boom")
         (record,) = _app_records(caplog)

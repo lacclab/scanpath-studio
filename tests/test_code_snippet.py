@@ -2918,7 +2918,7 @@ def test_an_added_dataset_carries_its_manual_mapping(tmp_path, monkeypatch):
     fails."""
     _manual_files(tmp_path, monkeypatch)
     # Without the mapping, the files cannot be read at all.
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="Words column mapping problems"):
         api.load_scanpath_data("words.csv", "fixations.csv")
 
     source = _resolve_source("Lab", _datasets={"Lab": _manual_store()})

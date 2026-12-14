@@ -203,12 +203,6 @@
         "startColumn": 28,
         "endColumn": 49,
         "lineCount": 1
-      },
-      {
-        "rule": "unsound-return",
-        "startColumn": 11,
-        "endColumn": 65,
-        "lineCount": 1
       }
     ],
     "scanpath_studio/api.py": [

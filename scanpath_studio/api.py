@@ -28,6 +28,7 @@ import difflib
 import json
 import logging
 import os
+import sys
 import warnings
 import zipfile
 from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -45,11 +46,13 @@ import plotly.io as pio
 
 # Install the bare-mode filter before importing modules that decorate cached
 # functions. Inside the app Streamlit's diagnostics keep their normal behavior.
-import streamlit as _st
+# Importing the API loads no Streamlit; the filter reads it only once
+# something has loaded it.
 
 
 def _streamlit_message(record: logging.LogRecord) -> bool:
-    if _st.runtime.exists():
+    runtime = getattr(sys.modules.get("streamlit"), "runtime", None)
+    if runtime is not None and runtime.exists():
         return True
     message = record.getMessage()
     return message != "No runtime found, using MemoryCacheStorageManager" and (

@@ -9,9 +9,10 @@ the function is exactly ``st.cache_data(**options)(func)`` — the same hashing,
 the same ``.clear()``, and the same entry in ``st.cache_data.clear()``.
 
 :func:`session_state` is ``st.session_state`` once anything has imported
-Streamlit, script run or not (the API and CLI get a working one), and raises
-:class:`RuntimeError` only while Streamlit was never imported. Callers already
-treat that as "no runtime".
+Streamlit, script run or not, and raises :class:`RuntimeError` while Streamlit
+was never imported, as in a script that has only used the API and CLI
+functions that need no cache yet. Callers already treat that as "no
+runtime".
 """
 
 from __future__ import annotations

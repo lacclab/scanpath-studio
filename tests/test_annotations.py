@@ -315,7 +315,6 @@ class TestPerDatasetStore:
 
     def test_compare_b_reads_its_own_datasets_store(self, monkeypatch):
         """Compare's B filters (the ``cmp`` prefix) narrow by B's dataset."""
-        from types import SimpleNamespace
 
         from scanpath_studio.session_keys import COMPARE_SOURCE_STATE_KEY
 
@@ -324,9 +323,7 @@ class TestPerDatasetStore:
         session[KEY][("p1", "t1")] = {"star": False, "tags": ["B tag"], "note": ""}
         annotations_mod.activate_dataset(session, "A")
         session[KEY][("p1", "t1")] = dict(STAR)
-        monkeypatch.setattr(
-            annotations_mod, "st", SimpleNamespace(session_state=session)
-        )
+        monkeypatch.setattr(annotations_mod, "_session", lambda: session)
 
         session[COMPARE_SOURCE_STATE_KEY] = "B"
         assert "B tag" in annotations_mod.known_tags("cmp")
@@ -385,7 +382,7 @@ class TestPerDatasetStore:
 
         session: dict = {}
         fake_st = SimpleNamespace(session_state=session)
-        monkeypatch.setattr(annotations_mod, "st", fake_st)
+        monkeypatch.setattr(annotations_mod, "_session", lambda: session)
         monkeypatch.setattr(annotations_ui, "st", fake_st)
         annotations_mod.activate_dataset(session, "A")
         keys = ("annotrial_star_s", "annotrial_tags_s", "annotrial_note_s")
@@ -908,7 +905,6 @@ class TestTrialFiltersAreTrialLevel:
     used only on screens, and the panel says where screen annotations are."""
 
     def _session(self, monkeypatch) -> dict:
-        from types import SimpleNamespace
 
         session: dict = {}
         annotations_mod.activate_dataset(session, "A")
@@ -918,9 +914,7 @@ class TestTrialFiltersAreTrialLevel:
             "note": "",
         }
         session[KEY][("p", "u")] = {"star": False, "tags": ["trial tag"], "note": ""}
-        monkeypatch.setattr(
-            annotations_mod, "st", SimpleNamespace(session_state=session)
-        )
+        monkeypatch.setattr(annotations_mod, "_session", lambda: session)
         return session
 
     def test_the_picker_offers_trial_level_tags_only(self, monkeypatch):

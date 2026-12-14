@@ -26,10 +26,9 @@ from __future__ import annotations
 import json
 import warnings
 from collections.abc import Iterable
-from typing import Any, TypedDict
+from typing import Any, TypedDict, cast
 
 import pandas as pd
-import streamlit as st
 
 from . import documents
 from .dataset_store import PENDING_DATASET, DatasetStore, Session
@@ -597,8 +596,17 @@ def resolve_readings(
 # ---------------------------------------------------------------------------
 
 
+def _session() -> Session:
+    """The running app's session state. Streamlit is imported here, on the
+    first call, so scripts that only read and write annotation files never
+    load it."""
+    import streamlit as st
+
+    return cast("Session", st.session_state)
+
+
 def live_store() -> dict[Key, Entry]:
-    return st.session_state.setdefault(ANNOTATIONS_STATE_KEY, {})
+    return cast("dict[Key, Entry]", _session().setdefault(ANNOTATIONS_STATE_KEY, {}))
 
 
 # ---------------------------------------------------------------------------
@@ -774,7 +782,7 @@ def store_for_prefix(prefix: str = "") -> dict[Key, Entry]:
     CLI) there is no store: ``{}``.
     """
     try:
-        session = st.session_state
+        session = _session()
         other = STORE.compare_dataset(session, prefix)
         return _live(session) if other is None else store_for(session, other)
     except Exception:  # no script run context

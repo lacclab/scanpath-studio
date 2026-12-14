@@ -472,13 +472,13 @@ def _corpus_chart_app():
     import plotly.graph_objects as go
     import streamlit as st
 
-    from scanpath_studio import tabs
+    from scanpath_studio import corpus_tab
 
     st.session_state.setdefault("corpus_subtab", "Per text")
     if st.session_state.get("note"):
         st.info("A note drawn above the chart.")
     for measure in st.session_state.get("measures", ["Skip rate"]):
-        tabs._chart(
+        corpus_tab._chart(
             go.Figure(
                 go.Bar(x=["a", "b"], y=[1, 2]),
                 layout=dict(title=measure, xaxis_title="Word", yaxis_title=measure),

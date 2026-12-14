@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
+from scanpath_studio.analysis_pool import funnel_state_css
 from scanpath_studio.icons import md_literal
-from scanpath_studio.tabs import _funnel_state_css
 from tests.conftest import APP_SCRIPT, editor_key, pin_view
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
@@ -16,10 +16,10 @@ def _scope(at) -> list[str]:
 
 
 def test_funnel_css_marks_only_an_active_filter():
-    assert "iconpop_filter_trials" in _funnel_state_css(active=True)
-    assert "::after" in _funnel_state_css(active=True)
+    assert "iconpop_filter_trials" in funnel_state_css(active=True)
+    assert "::after" in funnel_state_css(active=True)
     # Still a style block when off, so the funnel's cell keeps its elements.
-    assert _funnel_state_css(active=False) == "<style></style>"
+    assert funnel_state_css(active=False) == "<style></style>"
 
 
 @pytest.mark.timeout(240)

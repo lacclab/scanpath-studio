@@ -600,7 +600,7 @@ def field_label(name: str) -> str:
 
     A field the user attached is shown under the name it has in their file
     (``native_language``, not "Native language"). Public because it is the
-    *only* labeller for a metadata field: the picker in ``tabs._pretty_col`` has
+    *only* labeller for a metadata field: the picker in ``corpus_tab._pretty_col`` has
     to name a field the same way whether or not it can reach the attached table
     at that moment.
     """

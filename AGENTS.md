@@ -51,8 +51,10 @@ scanpath_studio/
 │  │                     entries, which arm a dialog and bounce back to the current view
 │  ├─ ui_mode.py         the Scanpath view's Essentials | Full mode: how it is seeded (`?ui=`, cookie),
 │  │                     the header switch, the CSS that hides the other mode's containers, ＋ More lists
-│  ├─ tabs.py            the views' panels: Scanpath (plot + rail + subtabs), Corpus Analysis, the Data page
+│  ├─ tabs.py            the views' panels: Scanpath (plot + rail + subtabs), the Data page
 │  ├─ comparisons_tab.py the Scanpath view's 🔬 Comparisons and 📐 Line assignment subtabs
+│  ├─ corpus_tab.py      the 📊 Corpus Analysis page: its destinations, views, group definitions and table downloads
+│  ├─ analysis_pool.py   the trial filters beyond the Scanpath View: Corpus Analysis' pool bar, the funnel's look, the scope lines
 │  ├─ corpus_overview.py the Texts and Participants summary charts, selection and profile drill-down
 │  ├─ corpus_navigation.py the Corpus Analysis destinations and published summary/profile bookmarks
 │  ├─ data_panel.py      the data panel left of the Scanpath plot: the trial's Fixations / AOIs tables,
@@ -512,9 +514,10 @@ it (see *Experimental features*).
    `_compute_axis_ranges`, `_compute_marker_sizes`, `_saccade_segments`,
    `_add_word_labels` — or, for a Corpus Analysis chart over many
    readings, in `corpus_figures.py`.
-2. Wire it into a view in `tabs.py` (spatial figures through
-   `tabs.render_true_scale_chart`, never `st.plotly_chart`). A Corpus
-   Analysis view is one `CorpusView` entry in its tab's registry
+2. Wire it into a view in `tabs.py`, or `corpus_tab.py` for Corpus
+   Analysis (spatial figures through `tabs.render_true_scale_chart`, never
+   `st.plotly_chart`). A Corpus Analysis view is one `CorpusView` entry in its
+   tab's registry
    (`_TEXT_VIEWS`, `_READER_VIEWS`, `_GROUP_VIEWS`, `_GROUPS_VIEWS`), drawn
    from the tab's scope; never rename an entry, since sessions, recipes and
    the Overview's profile links carry its name.

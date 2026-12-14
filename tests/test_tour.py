@@ -744,7 +744,15 @@ class TestSpotlightSelectorsResolve:
         root = Path(__file__).resolve().parents[1] / "scanpath_studio"
         source = "".join(
             (root / f"{module}.py").read_text(encoding="utf-8")
-            for module in ("tabs", "app", "controls", "annotations", "menu")
+            for module in (
+                "tabs",
+                "corpus_tab",
+                "analysis_pool",
+                "app",
+                "controls",
+                "annotations",
+                "menu",
+            )
         )
         keys = set(re.findall(r'key="([\w]+)"', source))
         # The mode switch's box is keyed by its constant, in ui_mode.py.

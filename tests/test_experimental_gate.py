@@ -17,7 +17,15 @@ import argparse
 import pandas as pd
 import pytest
 
-from scanpath_studio import api, constants, controls, corpus_navigation, feedback, tabs
+from scanpath_studio import (
+    api,
+    constants,
+    controls,
+    corpus_navigation,
+    corpus_tab,
+    feedback,
+    tabs,
+)
 from scanpath_studio.session_keys import CorpusSection
 from tests.conftest import APP_SCRIPT, SUBTAB_KEY, editor_key, pin_view
 
@@ -433,7 +441,7 @@ class TestPerSentenceGate:
 
         calls = []
         monkeypatch.setitem(
-            tabs._SECTION_VIEWS,
+            corpus_tab._SECTION_VIEWS,
             CorpusSection.PER_SENTENCE,
             lambda *a, **k: calls.append(1),
         )
@@ -554,10 +562,10 @@ class TestComputedMeasuresGate:
         flagged = {
             view.name
             for views in (
-                tabs._TEXT_VIEWS,
-                tabs._READER_VIEWS,
-                tabs._GROUP_VIEWS,
-                tabs._GROUPS_VIEWS,
+                corpus_tab._TEXT_VIEWS,
+                corpus_tab._READER_VIEWS,
+                corpus_tab._GROUP_VIEWS,
+                corpus_tab._GROUPS_VIEWS,
             )
             for view in views
             if view.computed

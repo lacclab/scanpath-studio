@@ -2050,7 +2050,7 @@ class TestFrameFingerprint:
     def test_an_edited_frame_reaches_a_cached_consumer(self):
         """The same edit through a real cached consumer: the corrected frame gets
         its own trial summary, not the one cached for the original."""
-        from scanpath_studio import tabs
+        from scanpath_studio import corpus_tab
 
         n = 200_001
         fix = pd.DataFrame(
@@ -2067,7 +2067,7 @@ class TestFrameFingerprint:
         words = pd.DataFrame()
 
         def total(frame):
-            _, summary = tabs._c_summary_tables(
+            _, summary = corpus_tab._c_summary_tables(
                 words, frame, frame_fingerprint(words), frame_fingerprint(frame)
             )
             return summary.filter(like="reading_time").iloc[0, 0]

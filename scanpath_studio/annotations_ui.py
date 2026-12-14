@@ -474,7 +474,7 @@ def _review_import(dataset_name: str, open_trials: frozenset[tuple[str, str]]) -
 
 
 #: Cell text of a row's **Open** button — `ButtonColumn` takes its label from
-#: the cell value, as `tabs._OPEN_TRIAL_LABEL` does.
+#: the cell value, as `corpus_tab._OPEN_TRIAL_LABEL` does.
 _OPEN_LABEL = f"{ICONS['open']} Open"
 
 

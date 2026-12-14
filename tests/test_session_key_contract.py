@@ -1056,9 +1056,9 @@ def test_corpus_bookmark_keys_and_sections_frozen():
 
 
 def test_every_corpus_section_has_a_view():
-    from scanpath_studio import tabs
+    from scanpath_studio import corpus_tab
 
-    assert set(tabs._SECTION_VIEWS) == set(sk.CorpusSection)
+    assert set(corpus_tab._SECTION_VIEWS) == set(sk.CorpusSection)
 
 
 def _groups_definition_app():
@@ -1067,7 +1067,7 @@ def _groups_definition_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio import tabs
+    from scanpath_studio import corpus_tab
 
     if not st.session_state.get("_groups_open", True):
         st.write("Per text")
@@ -1078,8 +1078,8 @@ def _groups_definition_app():
             "difficulty_level": ["Adv", "Ele", "Adv", "Ele"],
         }
     )
-    if tabs._groups_compare_toggle():
-        tabs._render_group_definition(frame, frame, key="cmp", two_groups=True)
+    if corpus_tab._groups_compare_toggle():
+        corpus_tab._render_group_definition(frame, frame, key="cmp", two_groups=True)
 
 
 def test_the_groups_setup_survives_another_subtab():

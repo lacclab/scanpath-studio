@@ -83,7 +83,7 @@ ALLOWED = {
         "opens the frame-timing section beside the quality control; whether the "
         "user or an echo fires the callback, an open section is harmless",
     ),
-    "tabs._clear_pool_filters": (
+    "analysis_pool._clear_pool_filters": (
         {"corpus_pool_popover"},
         "the popover's own open state, closed by the Clear button inside it, "
         "which is open as the click lands",

@@ -24,6 +24,8 @@ paths:
   - "scanpath_studio/constants.py"
   - "scanpath_studio/app.py"
   - "scanpath_studio/comparisons_tab.py"
+  - "scanpath_studio/corpus_tab.py"
+  - "scanpath_studio/analysis_pool.py"
   - "scanpath_studio/tabs.py"
   - "scanpath_studio/url_state.py"
   - "scanpath_studio/controls.py"

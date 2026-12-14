@@ -79,6 +79,12 @@ from scanpath_studio import (
 from scanpath_studio import metadata as metadata_mod
 from scanpath_studio import trial_filters as tf
 from scanpath_studio import updates as update_check
+from scanpath_studio.analysis_pool import (
+    AnalysisPool,
+    data_scope_text,
+    pool_filter_frames,
+    render_analysis_pool_bar,
+)
 from scanpath_studio.annotations import ANNOTATIONS_STATE_KEY, filter_keys
 from scanpath_studio.annotations_ui import render_dataset_annotations
 from scanpath_studio.build_info import (
@@ -174,6 +180,11 @@ from scanpath_studio.controls import (
     shadow_widget_key,
     unique_field_labels,
     viz_settings_from_state,
+)
+from scanpath_studio.corpus_tab import (
+    CorpusContext,
+    CorpusPage,
+    render_corpus_analysis_tab,
 )
 from scanpath_studio.crash_report import guarded
 from scanpath_studio.data import (
@@ -357,20 +368,13 @@ from scanpath_studio.tabs import (
     EDITOR_NAME_FIELD_KEY,
     REMAP_SAVE_KEY,
     STIMULUS_JOIN_NOTICE_KEY,
-    AnalysisPool,
-    CorpusContext,
-    CorpusPage,
     _render_column_mapping_section,
     build_figure_settings,
     commit_builtin_setup,
-    data_scope_text,
     dataset_editor_is_dirty,
     discard_editor_widgets,
     forget_empty_view_defaults,
     forget_kept_reads,
-    pool_filter_frames,
-    render_analysis_pool_bar,
-    render_corpus_analysis_tab,
     render_data_health,
     render_data_tables,
     render_dataset_editor_footer,
@@ -11552,7 +11556,7 @@ def _run_app() -> None:
     # (Hunting/Gathering, difficulty, first/repeated reading, correctness), and by
     # annotation state (favorites / tags) before anything downstream sees the
     # data. The controls live in the views' filter panel
-    # (`tabs._render_pool_filters` → render_trial_filters); here we just read
+    # (`analysis_pool.render_pool_filters` → render_trial_filters); here we just read
     # the last selection from session_state so filtering stays global across
     # every view.
     if dataset_card is not None and dataset_card.steps:

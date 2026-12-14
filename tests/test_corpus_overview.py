@@ -11,7 +11,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from scanpath_studio import aggregation as agg
-from scanpath_studio import api, cli, data, tabs
+from scanpath_studio import api, cli, corpus_tab, data
 from tests.conftest import APP_SCRIPT, editor_key, pin_view
 
 
@@ -142,13 +142,13 @@ def test_filtered_overview_replays_and_opens_selected_profile(
 
     def capture(func, *args, **kwargs):
         callback = functools.partial(func, *args, **kwargs)
-        if func is tabs._recipe_json and args[2].startswith("overview_"):
+        if func is corpus_tab._recipe_json and args[2].startswith("overview_"):
             captured["recipe"] = callback
-        if func is tabs._tidy_csv and "n_word_rows" in args[0]:
+        if func is corpus_tab._tidy_csv and "n_word_rows" in args[0]:
             captured["csv"] = callback
         return callback
 
-    monkeypatch.setattr(tabs, "partial", capture)
+    monkeypatch.setattr(corpus_tab, "partial", capture)
     at = AppTest.from_file(APP_SCRIPT, default_timeout=90).run()
     at.session_state["filter_participants"] = ["l7_183"]
     at.run()
@@ -194,7 +194,7 @@ def test_filtered_overview_replays_and_opens_selected_profile(
                     "Word distributions should read only the supplied word values."
                 )
 
-            profile.setattr(tabs, "_c_enrich_fix", unused_enrichment)
+            profile.setattr(corpus_tab, "_c_enrich_fix", unused_enrichment)
         at.button(key="corpus_open_profile").click().run()
     assert not at.exception
     if group == "Text":
@@ -370,7 +370,7 @@ def _participant_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.tabs import CorpusContext, render_per_reader_tab
+    from scanpath_studio.corpus_tab import CorpusContext, render_per_reader_tab
 
     render_per_reader_tab(
         CorpusContext(

@@ -843,15 +843,15 @@ def test_a_co_animation_draws_one_screen_of_a_multipart_second_reading():
 def _per_sentence_app():
     import streamlit as st
 
-    from scanpath_studio import tabs
+    from scanpath_studio import corpus_tab
     from scanpath_studio.synthetic import make_multipart_synthetic_data
 
     words, fixations = make_multipart_synthetic_data()
     if not st.checkbox("Show sentence summary", value=True):
         return
     # One text over both screens, so only the screen tells their sentence 1s apart.
-    tabs._render_per_sentence_tab(
-        tabs.CorpusContext(
+    corpus_tab._render_per_sentence_tab(
+        corpus_tab.CorpusContext(
             words.assign(text_id="same"),
             fixations.assign(text_id="same"),
             {},

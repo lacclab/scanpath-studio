@@ -292,7 +292,9 @@ class TestTheParsers:
         fits = "a" * _MAX_LINK_TEXT_CHARS
         assert _parse_figure_text(fits) == fits
         assert _parse_figure_text("<b>{trial_id}</b>") == "{trial_id}"
-        with pytest.raises(ValueError, match="longer than 500 characters"):
+        with pytest.raises(
+            ValueError, match=f"longer than {_MAX_LINK_TEXT_CHARS} characters"
+        ):
             _parse_figure_text(fits + "a")
 
 

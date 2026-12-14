@@ -105,7 +105,7 @@ class TestExplainReadError:
 
     def test_text_named_parquet(self):
         upload = _upload("text.parquet", b"just some text\nnot parquet\n")
-        with pytest.raises(Exception, match="Parquet") as raised:
+        with pytest.raises(Exception, match="magic bytes") as raised:
             read_table(upload)
         error = explain_read_error("text.parquet", raised.value)
         assert str(error).startswith(

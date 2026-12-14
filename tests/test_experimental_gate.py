@@ -226,7 +226,13 @@ class TestTheExportManifestDoesNotAdvertiseIt:
         from scanpath_studio.export import _plot_config_dict
 
         config = _plot_config_dict(
-            "p1", "t1", 100, 100, "x", "y", {"align_algorithm": "warp"}
+            "p1",
+            "t1",
+            100,
+            100,
+            x_field="x",
+            y_field="y",
+            settings={"align_algorithm": "warp"},
         )
         assert "drift_correction" not in config["settings"]
         assert "drift_connectors" not in config["settings"]
@@ -236,7 +242,13 @@ class TestTheExportManifestDoesNotAdvertiseIt:
         from scanpath_studio.export import _plot_config_dict
 
         config = _plot_config_dict(
-            "p1", "t1", 100, 100, "x", "y", {"align_algorithm": "warp"}
+            "p1",
+            "t1",
+            100,
+            100,
+            x_field="x",
+            y_field="y",
+            settings={"align_algorithm": "warp"},
         )
         assert config["settings"]["drift_correction"] == "warp"
 

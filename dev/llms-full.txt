@@ -5491,6 +5491,7 @@ Developed with AI assistance. Cross-check results before publishing.
 - A highlighted span's outline now follows the same visual lines as Color by line, so a taller word on a highlighted line no longer gets an outline of its own.
 - Second-pass time, run counts and rereading flags are now right for fixations whose Word IDs load as a nullable integer column, where a fixation outside every word used to merge two visits.
 - `render --settings` and `figure_from_settings` now draw a saved comparison's scanpaths C and D, each with its own fixation window, style and legend name, as the app does. A C or D from another dataset is left out with a warning.
+- A settings, designs, annotations or recovery-cache file nested more than 256 levels deep is refused the same way on every Python. Python 3.14 reads far deeper nesting than earlier versions, so such a file was opened there instead of being reported as unreadable.
 
 ## Release v0.50.0
 

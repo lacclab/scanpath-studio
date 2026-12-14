@@ -32,7 +32,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import Any, BinaryIO
+from typing import Any, BinaryIO, Protocol, cast
 
 import pandas as pd
 from PIL import Image
@@ -720,7 +720,19 @@ def without_lost_pupil(x: float, y: float, pupil: float) -> float:
     return pupil
 
 
-def _trial_samples(asc: BinaryIO, trial, periods: pd.DataFrame) -> pd.DataFrame:
+class _Reading(Protocol):
+    """One row of the readings table, as ``itertuples`` yields it."""
+
+    TRIAL_START_TIME: int
+    EYE_TRACKED: str
+    participant_id: str
+    unique_trial_id: str
+    unique_paragraph_id: str
+
+
+def _trial_samples(
+    asc: BinaryIO, trial: _Reading, periods: pd.DataFrame
+) -> pd.DataFrame:
     """Read one matching ASC recording block's samples in ``periods``.
 
     ``periods`` holds the trial's screens' interest periods (``IP_START_TIME``
@@ -857,7 +869,9 @@ def extract_raw_gaze(fixations: pd.DataFrame, asc_dir: Path) -> pd.DataFrame:
                         screens = mine[
                             mine["unique_trial_id"].eq(trial.unique_trial_id)
                         ]
-                        samples.append(_trial_samples(asc, trial, screens))
+                        samples.append(
+                            _trial_samples(asc, cast("_Reading", trial), screens)
+                        )
                         if not pending:
                             break
         if pending:

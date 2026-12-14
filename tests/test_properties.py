@@ -48,6 +48,7 @@ from scanpath_studio import (
     rail_form,
     settings_document,
     settings_kinds,
+    trial_filters_ui,
     url_state,
 )
 from scanpath_studio import annotations as annotations_file
@@ -1944,7 +1945,7 @@ _POOL_PICKS = {
 
 
 @given(
-    prefix=st.sampled_from(controls.FILTER_PREFIXES),
+    prefix=st.sampled_from(trial_filters_ui.FILTER_PREFIXES),
     widgets=st.fixed_dictionaries(
         {},
         optional={
@@ -2003,19 +2004,19 @@ def test_clearing_one_trial_filter_leaves_the_others_as_they_were(prefix, widget
         if widgets.get(name):
             expected[name] = "Annotation"
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(controls.st, "session_state", dict(session))
-        derived = controls._compute_trial_filters(*_TEXT_POOL, prefix=prefix)
+        patch.setattr(trial_filters_ui.st, "session_state", dict(session))
+        derived = trial_filters_ui._compute_trial_filters(*_TEXT_POOL, prefix=prefix)
         assert {
             key.removeprefix(f"{prefix}filter_"): type(f).__name__
             for f in derived.filters
             for key in f.widget_keys
         } == expected
         for cleared in derived.filters:
-            patch.setattr(controls.st, "session_state", dict(session))
-            controls.clear_trial_filter(
+            patch.setattr(trial_filters_ui.st, "session_state", dict(session))
+            trial_filters_ui.clear_trial_filter(
                 *cleared.widget_keys, prefix=prefix, frames=_TEXT_POOL
             )
-            after = controls.read_trial_filters(prefix)
+            after = trial_filters_ui.read_trial_filters(prefix)
             assert after.filters == tuple(f for f in derived.filters if f != cleared)
 
 

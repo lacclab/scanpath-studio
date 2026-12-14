@@ -40,7 +40,7 @@ from collections.abc import (
     Sequence,
 )
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import streamlit as st
 from streamlit.runtime.scriptrunner import (
@@ -55,6 +55,9 @@ from scanpath_studio.constants import SELECTOR_ROW_GRID
 from scanpath_studio.icons import icon_html
 from scanpath_studio.progress import Snapshot
 from scanpath_studio.styles import selector_track_floor
+
+if TYPE_CHECKING:
+    from streamlit.delta_generator import DeltaGenerator
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -73,7 +76,7 @@ PAGE_CARD_KEY = "page"
 _KEEP_ON_STOP: bool = False
 
 
-def _esc(text: Any) -> str:
+def _esc(text: object) -> str:
     return html.escape(str(text), quote=True)
 
 
@@ -390,7 +393,7 @@ class _Ticker(threading.Thread):
         on_reveal: Callable[[], None],
         on_tick: Callable[[], None],
         ready: Callable[[], bool] | None = None,
-    ):
+    ) -> None:
         super().__init__(daemon=True, name="scanpath-loading-ticker")
         self._delay = delay
         self._interval = interval
@@ -423,7 +426,7 @@ class _Ticker(threading.Thread):
         self._halt.set()
 
 
-def _clear_off_thread(slot) -> None:
+def _clear_off_thread(slot: DeltaGenerator) -> None:
     """Clear ``slot`` from a short-lived helper thread.
 
     Once a run is stopped or superseded, Streamlit raises `StopException` /
@@ -461,7 +464,7 @@ class Card:
 
     def __init__(
         self,
-        slot,
+        slot: DeltaGenerator,
         *,
         key: str,
         title: str,
@@ -474,7 +477,7 @@ class Card:
         duration_key: Hashable | None = None,
         reveal_class: str = "sps-reveal",
         reveal_on_work: bool = False,
-    ):
+    ) -> None:
         self._slot = slot
         self.key = key
         self._title = title
@@ -723,7 +726,9 @@ class Card:
 class Page:
     """The page skeleton and its dataset card, in the view's first slot."""
 
-    def __init__(self, slot, *, view: str, plot_height: int = 480):
+    def __init__(
+        self, slot: DeltaGenerator, *, view: str, plot_height: int = 480
+    ) -> None:
         self._slot = slot
         self._view = view
         self._plot_height = plot_height
@@ -793,7 +798,7 @@ class Page:
         return seen
 
 
-def page(slot, *, view: str, plot_height: int = 480) -> Page:
+def page(slot: DeltaGenerator, *, view: str, plot_height: int = 480) -> Page:
     """Reserve ``slot`` as this run's page (see :class:`Page`)."""
     return Page(slot, view=view, plot_height=plot_height)
 
@@ -808,7 +813,7 @@ def release_page() -> bool:
 
 @contextlib.contextmanager
 def card(
-    slot,
+    slot: DeltaGenerator,
     *,
     key: str,
     title: str,

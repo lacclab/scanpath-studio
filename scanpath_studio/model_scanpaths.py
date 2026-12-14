@@ -130,7 +130,9 @@ def _ordered_word_rows(words: pd.DataFrame) -> pd.DataFrame:
     return w.sort_values(["_line", "x"]).drop(columns="_line").reset_index(drop=True)
 
 
-def _walk_word_indices(n_words: int, profile: ModelProfile, rng) -> list[int]:
+def _walk_word_indices(
+    n_words: int, profile: ModelProfile, rng: np.random.Generator
+) -> list[int]:
     """Random reading-like walk producing a list of fixated word positions.
 
     Positions index into the reading-ordered word list (0..n_words-1). Advances

@@ -197,6 +197,10 @@ def test_package_import_spellings(source):
         ("saved_view", {"api", "app", "controls", "tabs"}),
         ("settings_kinds", {"tabs", "controls"}),
         ("uploads", {"app", "controls", "dataset_editor", "tabs", "wizard"}),
+        (
+            "trial_filters_ui",
+            {"app", "controls", "corpus_tab", "tabs", "url_state", "wizard"},
+        ),
         ("view_links", {"app"}),
         ("wizard", {"tabs"}),
     ],
@@ -234,6 +238,10 @@ def test_module_dependencies_are_one_way(module, forbidden):
         ("saved_view", {"api", "app", "cli", "controls", "tabs"}),
         ("settings_kinds", {"tabs", "controls"}),
         ("uploads", {"app", "controls", "dataset_editor", "tabs", "wizard"}),
+        (
+            "trial_filters_ui",
+            {"app", "controls", "corpus_tab", "tabs", "url_state", "wizard"},
+        ),
     ],
 )
 def test_module_dependencies_stay_one_way_through_other_modules(module, forbidden):
@@ -564,7 +572,6 @@ PRIVATE_REFERENCES: dict[tuple[str, str], set[str]] = {
     ("comparisons_tab", "tabs"): {"_figure_alt"},
     ("comparisons_tab", "url_state"): {"_warn_invalid_link_param"},
     ("corpus_tab", "app"): {"_open_mapping_editor"},
-    ("corpus_tab", "controls"): {"_text_field_and_frame"},
     ("corpus_tab", "dataset_editor"): {"_active_stored_dataset"},
     ("corpus_tab", "tabs"): {"_figure_alt"},
     ("corpus_tab", "url_state"): {"_go_data"},

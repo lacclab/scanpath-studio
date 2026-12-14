@@ -17,18 +17,22 @@ from __future__ import annotations
 import statistics
 import tempfile
 import time
+from collections.abc import Callable
 from pathlib import Path
+from typing import TypeVar
 
 import pandas as pd
+import plotly.graph_objects as go
 
 import scanpath_studio as sps
 from scanpath_studio import data as _data
 
 REPEATS = 3
+_T = TypeVar("_T")
 POTEC_ROOT = Path("data/PoTeC")  # relative to the repo root
 
 
-def timed(fn):
+def timed(fn: Callable[[], _T]) -> tuple[float, _T]:
     runs = []
     for _ in range(REPEATS):
         t0 = time.perf_counter()
@@ -64,7 +68,7 @@ def main() -> None:
         combos = sps.list_trials(words, fixations)
         pid, tid = combos.iloc[0]["participant_id"], combos.iloc[0]["trial_id"]
 
-        def render():
+        def render() -> go.Figure:
             fig = sps.plot_scanpath(words, fixations, pid, tid)
             sps.save_figure(fig, str(tmp / f"fig_{fmt}.html"))
             return fig
@@ -78,7 +82,7 @@ def main() -> None:
             f"   (trial: {n_fix} fixations)"
         )
 
-    def animate():
+    def animate() -> None:
         fig = sps.animate_scanpath(words, fixations, pid, tid)
         sps.save_figure(fig, str(tmp / "replay.html"))
 
@@ -95,7 +99,7 @@ def main() -> None:
         pid, tid = combos.iloc[0]["participant_id"], combos.iloc[0]["trial_id"]
         n_fix = len(pf[(pf.participant_id == pid) & (pf.trial_id == tid)])
 
-        def render_potec():
+        def render_potec() -> None:
             fig = sps.plot_scanpath(pw, pf, pid, tid, canvas_size=(1680, 1050))
             sps.save_figure(fig, str(tmp / "potec.html"))
 

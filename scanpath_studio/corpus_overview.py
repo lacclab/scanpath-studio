@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from functools import partial
-from typing import Any
+from typing import TYPE_CHECKING, Any, cast
 
 import pandas as pd
 import streamlit as st
@@ -23,13 +23,21 @@ from .rail_form import drop_stale
 from .session_keys import CORPUS_MEASURE
 from .widget_model import commit_pending_choice, live_editor_key
 
+if TYPE_CHECKING:
+    from streamlit.delta_generator import DeltaGenerator
+
+    from .data import FrameKey
+
 PENDING_TEXT = "_corpus_overview_open_text"
 GROUP_MEANS_VIEW = "Group means & difference"
 
 
 @st.cache_data(show_spinner=False)
 def _summary(
-    _words: pd.DataFrame, words_key, measure_key: str, group_by: str
+    _words: pd.DataFrame,
+    words_key: FrameKey,  # noqa: ARG001 — the cache key
+    measure_key: str,
+    group_by: str,
 ) -> pd.DataFrame:
     return corpus_overview(_words, MEASURES[measure_key], group_by)
 
@@ -90,7 +98,9 @@ def _format_value(value: float, measure: Measure) -> str:
     return f"{number} {measure.unit}" if measure.unit else number
 
 
-def _selection_details(host, row: pd.Series, group_by: str, measure: Measure) -> None:
+def _selection_details(
+    host: DeltaGenerator, row: pd.Series, group_by: str, measure: Measure
+) -> None:
     if row["n_values"]:
         mean = _format_value(row["value"], measure)
         text = f"**{mean}** mean"
@@ -133,8 +143,8 @@ def render_corpus_overview(
     words: pd.DataFrame,
     *,
     group_by: str,
-    profile_host,
-    measure_host,
+    profile_host: DeltaGenerator,
+    measure_host: DeltaGenerator,
     download: Callable[..., Any],
     canvas_width: int,
     base_font_size: int,
@@ -159,12 +169,16 @@ def render_corpus_overview(
     plot = st.container(key="corpus_overview_plot")
     keys = [m.key for m in available_measures(words, None, per_word_only=True)]
     drop_stale(CORPUS_MEASURE, keys)
-    key = corpus_navigation.edit_corpus_option(
-        measure_host.selectbox,
-        "Reading measure",
-        options=keys,
-        format_func=lambda k: MEASURES[k].label,
-        key=CORPUS_MEASURE,
+    # A selectbox with options and no blank entry always returns one of them.
+    key = cast(
+        "str",
+        corpus_navigation.edit_corpus_option(
+            measure_host.selectbox,
+            "Reading measure",
+            options=keys,
+            format_func=lambda k: MEASURES[k].label,
+            key=CORPUS_MEASURE,
+        ),
     )
     measure = MEASURES[key]
     contributors = "participants" if by_text else "readings"

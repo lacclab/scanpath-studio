@@ -1566,7 +1566,7 @@ def select_trial(
     """Pick a specific trial from the (already-narrowed) pool.
 
     The pool is narrowed by the inline **Narrow by** Text / Participant
-    multiselects + the **More** filters (``controls.render_narrow_by`` /
+    multiselects + the **More** filters (``trial_filters_ui.render_narrow_by`` /
     ``render_trial_filters``), and this always picks one trial via the same
     selectbox + slider + ◀ ▶ arrows — whatever the Trial ID mapping looks like.
 

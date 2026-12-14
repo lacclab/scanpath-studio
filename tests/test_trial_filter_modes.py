@@ -21,7 +21,7 @@ CASES = ("scanpath_a", "scanpath_b", "narrowed", "range_set")
 def _filters_app(case: str) -> None:
     import streamlit as st
 
-    from scanpath_studio import controls
+    from scanpath_studio import trial_filters_ui
     from scanpath_studio.data import (
         load_sample_data,
         normalize,
@@ -39,20 +39,20 @@ def _filters_app(case: str) -> None:
     if case == "narrowed":
         reader = str(fixations["participant_id"].iloc[0])
         st.session_state["filter_participants"] = [reader]
-    numeric = controls._numeric_filter_fields(words, fixations)
+    numeric = trial_filters_ui._numeric_filter_fields(words, fixations)
     st.session_state["_numeric"] = sorted(numeric)
     if case == "range_set" and numeric:
         col, (_frame, lo, hi) = next(iter(numeric.items()))
-        st.session_state[controls._range_filter_key(col)] = (lo, (lo + hi) / 2)
+        st.session_state[trial_filters_ui._range_filter_key(col)] = (lo, (lo + hi) / 2)
     host = st.container()
-    controls.render_narrow_by(
+    trial_filters_ui.render_narrow_by(
         words, fixations, prefix=prefix, text_host=host, part_host=host
     )
-    st.session_state["_filters"] = controls.render_trial_filters(
+    st.session_state["_filters"] = trial_filters_ui.render_trial_filters(
         words, fixations, prefix=prefix, host=host
     )
     if not prefix:
-        controls.render_trial_chip_picker(words, fixations, host=st.container())
+        trial_filters_ui.render_trial_chip_picker(words, fixations, host=st.container())
 
 
 @pytest.mark.timeout(180)

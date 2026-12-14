@@ -90,7 +90,7 @@ def _key(raw_gaze):
 def test_raw_gaze_only_reader_and_text_reach_the_wizard_and_data_editor(
     raw_gaze, monkeypatch
 ):
-    from scanpath_studio import controls, metadata, metadata_editor
+    from scanpath_studio import metadata, metadata_editor, trial_filters_ui
 
     reader, trial = _key(raw_gaze)
     text_id = str(raw_gaze["text_id"].iloc[0])
@@ -112,7 +112,7 @@ def test_raw_gaze_only_reader_and_text_reach_the_wizard_and_data_editor(
         attached = metadata.Grain(grain).session_key
         assert len(state[attached].report.matched) == 1
         assert state[attached].report.is_clean
-    readings = controls.metadata_readings(None, None, raw_gaze)
+    readings = trial_filters_ui.metadata_readings(None, None, raw_gaze)
     assert readings.to_records(index=False).tolist() == [(reader, trial, text_id)]
 
 
@@ -222,6 +222,24 @@ def test_the_note_above_the_plot_says_nothing_is_detected():
         raw_gaze_shown=False,
         animate_requested=False,
         compare_requested=False,
+    )
+    # One of the trial's screens is named as the screen.
+    screen_note = tabs._no_fixations_note(
+        trial_has_fixations=False,
+        trial_has_raw_gaze=True,
+        raw_gaze_shown=True,
+        animate_requested=False,
+        compare_requested=False,
+        screen=True,
+    )
+    assert "no fixations on this screen" in screen_note
+    assert "This screen has no fixations." in tabs._no_fixations_note(
+        trial_has_fixations=False,
+        trial_has_raw_gaze=False,
+        raw_gaze_shown=False,
+        animate_requested=True,
+        compare_requested=False,
+        screen=True,
     )
     # A trial with fixations says nothing.
     assert not tabs._no_fixations_note(
@@ -1546,7 +1564,7 @@ class TestRound3App(TestScanpathView):
     def test_the_no_fixations_note_is_said_once_per_popover(self, raw_gaze):
         at = self._open(raw_gaze, demo_first=False)
         captions = [c.value for c in at.caption]
-        note = [c for c in captions if "This trial has no fixations." in c]
+        note = [c for c in captions if "This screen has no fixations." in c]
         heat = [c for c in captions if "no fixations and no word boxes" in c]
         # Fixations, Saccades and Filter: one each.
         assert len(note) == 3, note

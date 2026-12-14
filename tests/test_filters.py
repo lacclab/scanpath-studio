@@ -91,8 +91,8 @@ def _filter_prefix_app():
     """Populate two independent filter sets, then clear only the default one."""
     import streamlit as st
 
-    from scanpath_studio.controls import clear_trial_filters
     from scanpath_studio.trial_filters import Participants, TrialFilters
+    from scanpath_studio.trial_filters_ui import clear_trial_filters
 
     st.session_state["filter_participants"] = ["p1"]
     st.session_state["filter_text_id"] = ["t1"]
@@ -137,7 +137,7 @@ def test_clearing_one_prefix_leaves_the_other_alone():
 def _filter_prefix_clear_b_app():
     import streamlit as st
 
-    from scanpath_studio.controls import clear_trial_filters
+    from scanpath_studio.trial_filters_ui import clear_trial_filters
 
     st.session_state["filter_participants"] = ["p1"]
     st.session_state["cmpfilter_participants"] = ["reader_03"]
@@ -162,7 +162,7 @@ def _prefixed_keys_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.controls import _compute_trial_filters
+    from scanpath_studio.trial_filters_ui import _compute_trial_filters
 
     words = pd.DataFrame(
         {"participant_id": ["p1", "p2"], "text_id": ["t1", "t2"], "word_id": [0, 1]}

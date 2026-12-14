@@ -16,7 +16,7 @@ from unittest import mock
 import pandas as pd
 import pytest
 
-from scanpath_studio import controls, dialogs, uploads
+from scanpath_studio import controls, dialogs, trial_filters_ui, uploads
 from scanpath_studio import menu as menu_mod
 from scanpath_studio.constants import DATASET_NAME_MAX_CHARS, DEMO_CHOICE
 from scanpath_studio.data import read_sample_raw_gaze
@@ -155,10 +155,8 @@ class TestAppLaunches:
         ``st.sidebar`` would draw the whole filter panel into chrome the app
         never renders. The host is required, so forgetting it is a TypeError
         rather than a panel nobody can see."""
-        from scanpath_studio import controls
-
         with pytest.raises(TypeError, match="host"):
-            controls.render_trial_filters(pd.DataFrame(), pd.DataFrame())
+            trial_filters_ui.render_trial_filters(pd.DataFrame(), pd.DataFrame())
 
     def test_the_session_entry_is_gone(self):
         """💾 Session is not in the nav, and no popover stands in for it.

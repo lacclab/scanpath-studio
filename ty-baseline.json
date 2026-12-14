@@ -521,14 +521,6 @@
         "lineCount": 1
       }
     ],
-    "scanpath_studio/cohort_audit.py": [
-      {
-        "rule": "invalid-argument-type",
-        "startColumn": 38,
-        "endColumn": 41,
-        "lineCount": 1
-      }
-    ],
     "scanpath_studio/column_names.py": [
       {
         "rule": "unsound-return",
@@ -628,12 +620,6 @@
         "rule": "invalid-argument-type",
         "startColumn": 30,
         "endColumn": 46,
-        "lineCount": 1
-      },
-      {
-        "rule": "invalid-explicit-return",
-        "startColumn": 11,
-        "endColumn": 26,
         "lineCount": 1
       }
     ],

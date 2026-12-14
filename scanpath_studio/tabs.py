@@ -99,30 +99,21 @@ from scanpath_studio.constants import (
     upload_limit_mb,
 )
 from scanpath_studio.controls import (
-    FILTER_POPOVER_KEY,
-    SUMMARY_CHIP_FIELDS,
     _collect_compare_styles,
     _numeric_slider,
-    chip_field_label,
     compare_b_filters,
     compare_filters,
     compare_window_keys,
-    field_help,
-    has_active_trial_filters,
     leave_animation,
     modes_summary,
     on_animation_change,
     pin_word_heatmap_range,
     prepare_fix_range,
     rail_section,
-    read_trial_filters,
     render_compare_filters,
-    render_narrow_by,
     render_pattern_help,
     render_pattern_input,
     render_plot_controls,
-    render_trial_chip_picker,
-    render_trial_filters,
     render_viz_reset,
     retake_design_baseline,
     selected_hover_text,
@@ -323,6 +314,17 @@ from scanpath_studio.session_keys import (
 )
 from scanpath_studio.styles import widen_menu
 from scanpath_studio.trial_filters import TrialFilters
+from scanpath_studio.trial_filters_ui import (
+    FILTER_POPOVER_KEY,
+    SUMMARY_CHIP_FIELDS,
+    chip_field_label,
+    field_help,
+    has_active_trial_filters,
+    read_trial_filters,
+    render_narrow_by,
+    render_trial_chip_picker,
+    render_trial_filters,
+)
 from scanpath_studio.trial_picker import (
     COMPARE_OPTIONS_SNAPSHOT_KEY,
     COMPARE_STEP_LINK_KEY,
@@ -2648,14 +2650,14 @@ def _order_compare_options(
 #: not a stable name for a trial — see ``_render_compare_selector``.
 _COMPARE_IDENTITY_KEY = COMPARE_IDENTITY_STATE_KEY
 
-#: Key prefix for scanpath B's own filter set. Must be one of
-#: ``controls.FILTER_PREFIXES`` — that registry is what stops A's "Clear filters"
-#: sweeping B's keys along with its own.
 #: The trial-filter popover's trigger, on A's row and on B's. A funnel,
 #: because the control filters the list rather than searching it; Unicode has
 #: no funnel emoji, so this is Streamlit's Material icon.
 _FILTER_ICON = ICONS["trial_filter"]
 
+#: Key prefix for scanpath B's own filter set. Must be one of
+#: ``trial_filters_ui.FILTER_PREFIXES``: that registry is what stops A's
+#: "Clear filters" sweeping B's keys along with its own.
 _COMPARE_FILTER_PREFIX = "cmp"
 
 
@@ -4686,6 +4688,7 @@ def _no_fixations_note(
     animate_requested: bool,
     compare_requested: bool,
     drawable_samples: bool = True,
+    screen: bool = False,
 ) -> str:
     """What a trial with no fixations shows, and what it cannot.
 
@@ -4695,9 +4698,12 @@ def _no_fixations_note(
     explains every greyed control at once. ``""`` for a trial with fixations,
     and for a words-only trial that asked for neither mode (its figure is its
     text, and nothing is missing from it that the rail does not already say).
+    ``screen`` says the view shows one of the trial's screens, which can lack
+    fixations while the trial's other screens have them.
     """
     if trial_has_fixations:
         return ""
+    where = "screen" if screen else "trial"
     resolved = ""
     if animate_requested:
         resolved = " Playback needs a visible raw gaze layer with timestamped screen positions."
@@ -4705,7 +4711,7 @@ def _no_fixations_note(
         resolved += " Compare needs a second reading to draw."
     if not trial_has_raw_gaze:
         return (
-            f"{ICONS['info']} This trial has no fixations.{resolved}"
+            f"{ICONS['info']} This {where} has no fixations.{resolved}"
             if resolved
             else ""
         )
@@ -4717,8 +4723,8 @@ def _no_fixations_note(
     if not drawable_samples:
         shown = "None of its gaze samples have usable values on both selected axes."
     return (
-        f"{ICONS['info']} **Raw gaze only.** There are no fixations in this "
-        f"trial. {shown} "
+        f"{ICONS['info']} **Raw gaze only.** There are no fixations "
+        f"{'on this screen' if screen else 'in this trial'}. {shown} "
         ""
         "Scanpath Studio does not detect fixations from gaze samples."
         f"{resolved}"
@@ -7384,19 +7390,18 @@ def _playback_frame_rows(form: Form, facts: _PlaybackFacts) -> DeltaGenerator | 
 
 
 def _render_compare_mode(
-    compare_host: DeltaGenerator,
-    *,
-    animate: bool,
-    compare_requested: bool,
-    comparing: bool,
-    has_reading: bool,
+    compare_host: DeltaGenerator, facts: _ModesFacts
 ) -> DeltaGenerator:
     """The **Compare trials** switch and its **Compare settings** menu.
 
-    ``has_reading`` says the selected trial has fixations, or gaze samples that
-    replay. Returns the menu's *Reading labels* section, which the plot stage
-    fills once it knows both readings.
+    A reading to compare is the selected trial's (or screen's) fixations, or
+    gaze samples that replay. Returns the menu's *Reading labels* section,
+    which the plot stage fills once it knows both readings.
     """
+    animate = facts.animate
+    compare_requested = facts.compare_requested
+    comparing = facts.comparing
+    has_reading = facts.has_fixations or facts.samples_play
     with compare_host.container(
         horizontal=True,
         wrap=False,
@@ -7430,7 +7435,9 @@ def _render_compare_mode(
         if not compare_requested:
             cmp_gate = f"{ICONS['warning']} Turn on **Compare trials** to change these."
         elif not has_reading:
-            cmp_gate = f"{ICONS['warning']} This trial has no fixations to compare."
+            cmp_gate = (
+                f"{ICONS['warning']} This {facts.where} has no fixations to compare."
+            )
         elif not comparing:
             cmp_gate = f"{ICONS['warning']} Choose a second reading above the plot."
         else:
@@ -8276,6 +8283,8 @@ class _ModesFacts:
     #: Compare is switched on, and B has resolved to a reading.
     compare_requested: bool
     comparing: bool
+    #: ``"screen"`` when the view shows one of the trial's screens, else ``"trial"``.
+    where: str = "trial"
 
 
 class _ModesRow(NamedTuple):
@@ -8336,13 +8345,7 @@ def _render_modes_section(modes: DeltaGenerator, facts: _ModesFacts) -> _ModesRo
             ),
         ),
     )
-    compare_labels = _render_compare_mode(
-        compare_host,
-        animate=facts.animate,
-        compare_requested=facts.compare_requested,
-        comparing=facts.comparing,
-        has_reading=facts.has_fixations or facts.samples_play,
-    )
+    compare_labels = _render_compare_mode(compare_host, facts)
     return _ModesRow(playback_speed, anim_timing_slot, anim_frames_slot, compare_labels)
 
 
@@ -9474,6 +9477,7 @@ def render_single_trial_tab(
                         compare_meta=compare_meta,
                         compare_requested=compare_requested,
                         comparing=comparing,
+                        where="screen" if selected_screen is not None else "trial",
                     ),
                 )
             )
@@ -9514,6 +9518,7 @@ def render_single_trial_tab(
                 or (can_filter_b and b_has_clock)
             ),
             has_words=chart_axes.has_word_boxes(trial_words),
+            on_screen=selected_screen is not None,
             words=words_filtered,
             # The selected trial's fixations size the fixation-index window
             # slider (its max is this trial's fixation count).
@@ -10130,6 +10135,7 @@ def render_single_trial_tab(
             or chart_axes.drawable_raw_samples(fields, trial_raw_gaze, trial_fixations),
             animate_requested=animate_requested and not animate,
             compare_requested=compare_requested and not mode.compares,
+            screen=selected_screen is not None,
         )
         if no_fixations_note:
             # Above the stage, like every other pre-figure note.
@@ -11292,7 +11298,8 @@ def _render_comparison_figure(
             if shown
         ]
         st.caption(
-            f"{ICONS['info']} Scanpath B has no fixations on this trial, so "
+            f"{ICONS['info']} Scanpath B has no fixations on this "
+            f"{'screen' if compare_meta.get('screen_id') else 'trial'}, so "
             + (
                 f"only its {' and '.join(drawn)} are drawn."
                 if drawn

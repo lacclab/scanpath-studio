@@ -148,14 +148,8 @@ from scanpath_studio.controls import (
     BG_CHOICES,
     _pin,
     _shadow_key_missing,
-    clear_trial_filter,
-    clear_trial_filters,
-    has_active_trial_filters,
-    metadata_readings,
-    read_trial_filters,
     render_plot_background,
     shadow_widget_key,
-    unique_field_labels,
     viz_settings_from_state,
 )
 from scanpath_studio.corpus_tab import (
@@ -388,6 +382,14 @@ from scanpath_studio.tour import (
     restore_sample_on_rerun,
     sample_replay_outside_scanpath,
     stash_tutorial_context,
+)
+from scanpath_studio.trial_filters_ui import (
+    clear_trial_filter,
+    clear_trial_filters,
+    has_active_trial_filters,
+    metadata_readings,
+    read_trial_filters,
+    unique_field_labels,
 )
 
 # NOTE: ``scanpath_studio.wizard`` is imported lazily inside the two functions

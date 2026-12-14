@@ -3142,8 +3142,15 @@ def animate_scanpath(
     timed_a = timed_samples(trial_samples) if show_samples else None
     timed_b = timed_samples(trial_samples_b) if show_samples else None
     if trial_fixations.empty and timed_a is None:
+        # The substring "no fixations to replay" is what
+        # `_leave_out_empty_replay` matches on.
+        where = (
+            f"Screen {selected_screen!r} of trial {tid!r} (participant {pid!r})"
+            if selected_screen is not None
+            else f"participant={pid!r}, trial={tid!r}"
+        )
         raise ValueError(
-            f"participant={pid!r}, trial={tid!r} has no fixations to replay. "
+            f"{where} has no fixations to replay. "
             "Enable raw gaze with recorded timestamps and screen positions."
         )
     if wants_b and (fixations_b is None or fixations_b.empty) and timed_b is None:

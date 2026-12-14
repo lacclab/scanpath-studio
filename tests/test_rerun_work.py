@@ -61,12 +61,12 @@ from scanpath_studio.constants import (
     EXAMPLE_CHOICE,
     VIEW_DATA,
 )
-from scanpath_studio.controls import metadata_filter_key
 from scanpath_studio.session_keys import (
     COMPARE_EXTRA_COUNT,
     COMPARE_SOURCE_STATE_KEY,
     CORPUS_SUBTAB,
 )
+from scanpath_studio.trial_filters_ui import metadata_filter_key
 from tests.conftest import APP_SCRIPT, editor_key, pin_data_view, pin_view
 
 #: The data work a rerun must not redo outside a cache.

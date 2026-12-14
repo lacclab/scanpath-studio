@@ -30,7 +30,7 @@ The fixations dataframe is also enriched with:
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from typing import Any
 
 import numpy as np
@@ -681,7 +681,11 @@ def cluster_word_lines(words: pd.DataFrame, tol_frac: float = 0.5) -> pd.Series:
     return line_of_sorted.sort_index().set_axis(words.index)
 
 
-def _groupwise(fixations: pd.DataFrame, words: pd.DataFrame, fn) -> pd.Series:
+def _groupwise(
+    fixations: pd.DataFrame,
+    words: pd.DataFrame,
+    fn: Callable[[pd.DataFrame, pd.DataFrame], np.ndarray],
+) -> pd.Series:
     """Apply ``fn(fix_chunk, word_chunk)`` per (participant, trial), aligning
     the per-chunk result back onto a Series indexed like ``fixations``.
 

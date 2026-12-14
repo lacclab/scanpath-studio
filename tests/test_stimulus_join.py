@@ -944,7 +944,7 @@ class TestInternalColumns:
         import io
         import zipfile
 
-        from scanpath_studio import controls, export
+        from scanpath_studio import export, trial_filters_ui
 
         w, f = sps.load_scanpath_data(
             words=_text_words(), fixations=_reader_fixations(), names="canonical"
@@ -956,9 +956,9 @@ class TestInternalColumns:
         with zipfile.ZipFile(buf) as zf:
             header = zf.read("words.csv").decode().splitlines()[0].split(",")
         assert not set(header) & data_module.INTERNAL_COLUMNS
-        trial_level = controls._trial_level_columns(w, f)
+        trial_level = trial_filters_ui._trial_level_columns(w, f)
         assert data_module.AOI_TRIAL_ID in trial_level  # constant per trial …
-        options = controls._chip_field_options(w, f, trial_level)
+        options = trial_filters_ui._chip_field_options(w, f, trial_level)
         assert not set(options) & data_module.INTERNAL_COLUMNS  # … yet never offered
 
 

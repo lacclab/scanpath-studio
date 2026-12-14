@@ -46,9 +46,6 @@ from scanpath_studio.constants import (
     preprocessing_enabled,
     upload_limit_mb,
 )
-from scanpath_studio.controls import (
-    metadata_readings,
-)
 from scanpath_studio.data import (
     FrameKey,
     brought_reading_measures,
@@ -65,6 +62,7 @@ from scanpath_studio.dataset_overview import (
     stimuli_table,
 )
 from scanpath_studio.icons import ICONS, md_literal
+from scanpath_studio.trial_filters_ui import metadata_readings
 
 if TYPE_CHECKING:
     import pyarrow as pa

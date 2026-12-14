@@ -25,7 +25,8 @@ import streamlit as st
 from scanpath_studio.constants import (
     plural,
 )
-from scanpath_studio.controls import (
+from scanpath_studio.icons import ICONS, md_literal
+from scanpath_studio.trial_filters_ui import (
     active_filter_items,
     clear_trial_filters,
     format_filter_item,
@@ -34,7 +35,6 @@ from scanpath_studio.controls import (
     render_narrow_by,
     render_trial_filters,
 )
-from scanpath_studio.icons import ICONS, md_literal
 
 if TYPE_CHECKING:
     from streamlit.delta_generator import DeltaGenerator

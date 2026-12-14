@@ -767,7 +767,9 @@ def corpus_analysis(d: Demo) -> None:
     d.scroll(-330)
     d.open(_button(page, "Chart settings"))
     d.choose("View", "Measure vs feature", "vs surprisal", hold=0.8)
-    page.locator(".st-key-ptext5_feat").wait_for()
+    # The Feature menu is a model-backed widget, so its st-key carries a
+    # generated suffix; find it by its label instead.
+    page.get_by_role("combobox", name="Feature", exact=True).wait_for()
     d.close_popover()
     d.scroll(330)
     d.pause(2.0)

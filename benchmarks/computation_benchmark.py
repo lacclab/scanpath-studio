@@ -32,7 +32,7 @@ import time
 from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeVar
 
 import pandas as pd
 import psutil
@@ -53,6 +53,9 @@ from scanpath_studio import (
 
 PROCESS = psutil.Process()
 DELIMITED_SUFFIXES = {".csv", ".tsv", ".tab", ".txt"}
+
+
+_Result = TypeVar("_Result")
 
 
 @dataclass
@@ -85,12 +88,12 @@ class Profiler:
         self,
         stage: str,
         computation_ids: Sequence[str],
-        operation: Callable[[], Any],
+        operation: Callable[[], _Result],
         *,
         rows_in: int = 0,
         scope: str = "corpus",
         note: str = "",
-    ) -> Any:
+    ) -> _Result | None:
         """Time ``operation``, record it, and return its result (None on error).
 
         A stage that raises is recorded rather than propagated — at corpus
@@ -104,7 +107,7 @@ class Profiler:
         gc.collect()
         before = _rss_mib()
         started = time.perf_counter()
-        result: Any = None
+        result: _Result | None = None
         error = ""
         try:
             result = operation()

@@ -411,9 +411,9 @@ def validate_matching_parts(words: pd.DataFrame, fixations: pd.DataFrame) -> Non
 
 def extract_part(
     frame: pd.DataFrame,
-    participant_id: Any,
-    trial_id: Any,
-    screen_id: Any | None = None,
+    participant_id: object,
+    trial_id: object,
+    screen_id: object | None = None,
 ) -> pd.DataFrame:
     """Extract one parent trial or one screen without concatenating screens."""
     if frame is None or frame.empty:

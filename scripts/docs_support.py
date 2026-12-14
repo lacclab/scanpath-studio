@@ -16,7 +16,9 @@ import inspect
 import json
 import os
 import re
+from collections.abc import Iterable, Sequence
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 from packaging.version import Version
 
@@ -30,6 +32,9 @@ from scanpath_studio.figure_fields import (
     drawn_in,
 )
 from scanpath_studio.figure_mode import Mode
+
+if TYPE_CHECKING:
+    import plotly.graph_objects as go
 
 ROOT = Path(__file__).resolve().parent.parent
 REPO_URL = "https://github.com/lacclab/scanpath-studio"
@@ -261,7 +266,9 @@ def api_index(page: str = "api.md") -> str:
     )
 
 
-def _flag_rows(actions, formatter) -> list[str]:
+def _flag_rows(
+    actions: Iterable[argparse.Action], formatter: argparse.HelpFormatter
+) -> list[str]:
     """One reference table: a row per flag, its value, default and help."""
     out = [
         "| Option | Value | Default | Description |",
@@ -291,7 +298,7 @@ def _flag_rows(actions, formatter) -> list[str]:
     return ['<div class="sps-reference-table sps-flag-table" markdown>', "", *out]
 
 
-def _visible_actions(group) -> list:
+def _visible_actions(group: argparse._ArgumentGroup) -> list[argparse.Action]:
     return [
         action
         for action in group._group_actions
@@ -565,7 +572,7 @@ def _figure_kinds() -> dict:
     }
 
 
-def _figure_views(kinds) -> dict[str, set[str]]:
+def _figure_views(kinds: dict[str, Any]) -> dict[str, set[str]]:
     """Include the named Python and CLI comparison arguments in the reference."""
     from scanpath_studio import api
 
@@ -584,7 +591,7 @@ def _figure_views(kinds) -> dict[str, set[str]]:
     }
 
 
-def _option_topics(names) -> dict[str, str]:
+def _option_topics(names: Iterable[str]) -> dict[str, str]:
     """Option name → its section, refusing one no section (or two) names."""
     topic_of: dict[str, str] = {}
     for topic, members in OPTION_TOPICS.items():
@@ -601,7 +608,9 @@ def _option_topics(names) -> dict[str, str]:
     return topic_of
 
 
-def _render_flag_topics(parser) -> dict[str, list]:
+def _render_flag_topics(
+    parser: argparse.ArgumentParser,
+) -> dict[str, list[argparse.Action]]:
     """``render``'s flags by topic: trial and input first, then the figure
     sections in `OPTION_TOPICS` order, then size and export, then comparison."""
     kinds = _figure_kinds()
@@ -618,7 +627,7 @@ def _render_flag_topics(parser) -> dict[str, list]:
     # Compare's flags stay together after everything they style.
     order.remove("Compare")
     order.append("Compare")
-    topics: dict[str, list] = {topic: [] for topic in order}
+    topics: dict[str, list[argparse.Action]] = {topic: [] for topic in order}
     for group in parser._action_groups:
         group_topic = _RENDER_GROUP_TOPICS.get(group.title.split()[0].rstrip(":"))
         for action in _visible_actions(group):
@@ -637,7 +646,7 @@ def _render_flag_topics(parser) -> dict[str, list]:
     return {topic: actions for topic, actions in topics.items() if actions}
 
 
-def _default_cell(value) -> str:
+def _default_cell(value: object) -> str:
     text = repr(value)
     if len(text) > 40:
         return f"`{type(value).__name__}`, see `figure_options()`"
@@ -795,7 +804,11 @@ def saccade_class_legend() -> list[tuple[str, str]]:
 
 
 def embed(
-    fig, *, caption: str | None = None, legend=None, preview: bool = False
+    fig: go.Figure,
+    *,
+    caption: str | None = None,
+    legend: Sequence[tuple[str, str]] | None = None,
+    preview: bool = False,
 ) -> str:
     """A figure for a docs page, drawn the way the app draws it.
 

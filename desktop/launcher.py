@@ -34,6 +34,7 @@ answers), and the helper puts the old version back if it never does.
 
 from __future__ import annotations
 
+import http.client
 import math
 import os
 import shutil
@@ -46,6 +47,7 @@ import time
 import urllib.request
 import webbrowser
 from pathlib import Path
+from types import FrameType
 
 # Windows first launches can spend minutes under a Defender/SmartScreen scan
 # of the unpacked bundle before the server answers; match the smoke test's
@@ -257,7 +259,7 @@ def _idle_exit_grace() -> float:
     return IDLE_EXIT_GRACE_S if _in_macos_app_bundle() else 0.0
 
 
-def _server_is_ready(response) -> bool:
+def _server_is_ready(response: http.client.HTTPResponse) -> bool:
     """Streamlit's ready response to /_stcore/health is HTTP 200 with the body "ok"."""
     return response.status == 200 and response.read(3) == b"ok"
 
@@ -581,7 +583,7 @@ def _run_chromium_pipe_wrapper(cli: list[str]) -> int:
     os.set_inheritable(4, True)
     process = subprocess.Popen(cli, pass_fds=(3, 4))
 
-    def _stop(_signum, _frame) -> None:
+    def _stop(_signum: int, _frame: FrameType | None) -> None:
         process.terminate()
         try:
             process.wait(5)

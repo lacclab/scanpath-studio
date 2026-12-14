@@ -41,7 +41,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from capture_docs_screenshots import find_chrome, free_port, start_app
-from playwright.sync_api import Frame, Locator, Page, sync_playwright
+from playwright.sync_api import Browser, Frame, Locator, Page, sync_playwright
 from record_app_demo import (
     CHROME,
     HIDE_CSS,
@@ -959,7 +959,7 @@ def share_link(d: Demo) -> None:
 # -- running them ---------------------------------------------------------------
 
 
-def record_one(browser, url: str, flow: Workflow, frames: Path) -> Path:
+def record_one(browser: Browser, url: str, flow: Workflow, frames: Path) -> Path:
     context = browser.new_context(
         viewport=VIEWPORT,
         device_scale_factor=1,

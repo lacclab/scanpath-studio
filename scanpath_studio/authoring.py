@@ -293,7 +293,7 @@ def example_reading_draft(
     return text, layout, pd.DataFrame(events, columns=EVENT_COLUMNS)
 
 
-def _number(value: Any) -> float | None:
+def _number(value: Any) -> float | None:  # noqa: ANN401 — float() needs a convertible type; it rejects the rest at run time
     try:
         number = float(value)
     except (TypeError, ValueError):
@@ -301,7 +301,7 @@ def _number(value: Any) -> float | None:
     return number if math.isfinite(number) else None
 
 
-def _positive_int(value: Any) -> int | None:
+def _positive_int(value: object) -> int | None:
     number = _number(value)
     if number is None or number <= 0 or not number.is_integer():
         return None
@@ -341,13 +341,13 @@ def normalize_event_table(events: pd.DataFrame | None) -> pd.DataFrame:
     return frame
 
 
-def _is_scalar_cell(value: Any) -> bool:
+def _is_scalar_cell(value: object) -> bool:
     return value is None or (
         isinstance(value, (str, int, float)) and not isinstance(value, bool)
     )
 
 
-def event_records_frame(records: Any) -> pd.DataFrame:
+def event_records_frame(records: object) -> pd.DataFrame:
     """Build the normalized event table from untrusted JSON records.
 
     ``records`` comes from a link or a file, so its shape is checked before
@@ -501,7 +501,7 @@ def apply_authoring_event(
     return reconcile_event_table(frame, selected)
 
 
-def _word_key(text: Any) -> str:
+def _word_key(text: object) -> str:
     """A word as a target names it: letters and digits, case folded — so a
     punctuation or capitalisation fix leaves the target where it was."""
     return "".join(char for char in str(text).casefold() if char.isalnum())

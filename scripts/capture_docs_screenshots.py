@@ -31,9 +31,10 @@ import sys
 import time
 import urllib.request
 from pathlib import Path
+from typing import Any
 
 from PIL import Image
-from playwright.sync_api import Page, sync_playwright
+from playwright.sync_api import Locator, Page, sync_playwright
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "docs" / "assets" / "screenshots"
@@ -164,7 +165,12 @@ def _switch_on(page: Page, key: str) -> None:
         ui.toggle(page, key)
 
 
-def _shot_controls(page: Page, name: str, locator, **kw) -> None:
+def _shot_controls(
+    page: Page,
+    name: str,
+    locator: Locator | Page,
+    **kw: Any,  # noqa: ANN401 — Playwright's screenshot options, passed through
+) -> None:
     ui.shot(page, name, locator=None if locator is page else locator, **kw)
     png, webp = CONTROLS_OUT / f"{name}.png", CONTROLS_OUT / f"{name}.webp"
     Image.open(png).convert("RGB").save(webp, "WEBP", quality=WEBP_QUALITY, method=6)
@@ -192,7 +198,7 @@ def _shot_trial_row(page: Page) -> None:
     )
 
 
-def _open_menu_body(page: Page, popover_key: str):
+def _open_menu_body(page: Page, popover_key: str) -> Locator:
     """Open a rail ▾ menu and return its body, unclipped."""
     page.locator(f".st-key-{popover_key} button").first.click()
     ui.settle(page, quiet=1.5)

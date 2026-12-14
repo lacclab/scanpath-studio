@@ -28,6 +28,7 @@ import os
 import sys
 import time
 from pathlib import Path
+from typing import Any
 from urllib.parse import urlencode
 
 from playwright.sync_api import Frame, Locator, Page, sync_playwright
@@ -175,7 +176,12 @@ def crop_to_content(path: Path, pad: int = TRIM_PAD, *, framed: bool = True) -> 
     ).save(path)
 
 
-def shot(page: Page, name: str, locator: Locator | None = None, **kw) -> None:
+def shot(
+    page: Page,
+    name: str,
+    locator: Locator | None = None,
+    **kw: Any,  # noqa: ANN401 — Playwright's screenshot options, passed through
+) -> None:
     # Tidy the page before every capture. A click Playwright had to scroll into
     # view leaves the page — or the control rail, which has a scroll area of its
     # own — part-way down; the control it pressed keeps focus, and Streamlit

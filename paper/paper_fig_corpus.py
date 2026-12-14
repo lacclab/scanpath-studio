@@ -17,7 +17,9 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+from typing import Any
 
+import pandas as pd
 from PIL import Image, ImageDraw, ImageFont
 from PIL.PngImagePlugin import PngInfo
 
@@ -57,7 +59,7 @@ MEASURE_LABEL = "Total dwell time (ms)"
 MAX_READERS = 24  # keep the heatmap rows legible in print
 
 
-def _panel_font(size: int):
+def _panel_font(size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
     """A real font for the A/B/C panel labels — PIL's built-in default is ~11 px."""
     for candidate in (
         "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
@@ -71,14 +73,16 @@ def _panel_font(size: int):
     return ImageFont.load_default()
 
 
-def _busiest_text(words):
+def _busiest_text(words: pd.DataFrame) -> tuple[Any, int]:
     """Choose the largest reader cohort, then the first canonical passage ID."""
     counts = words.groupby("text_id", sort=True)["participant_id"].nunique()
     text_id = counts.idxmax()
     return text_id, int(counts.loc[text_id])
 
 
-def _drop_boundary_words(words, text_col, text_id):
+def _drop_boundary_words(
+    words: pd.DataFrame, text_col: str, text_id: object
+) -> tuple[pd.DataFrame, tuple[Any, Any]]:
     """Drop the passage's first and last word.
 
     The first word absorbs the reader's arrival on the screen (its mean TFD is
@@ -93,7 +97,7 @@ def _drop_boundary_words(words, text_col, text_id):
     return words[keep], (lo, hi)
 
 
-def main():
+def main() -> None:
     words, _ = datasets.load_onestop(ONESTOP_ROOT, regime="ordinary", names="canonical")
     text_col = "text_id"
     text_id, n_readers = _busiest_text(words)

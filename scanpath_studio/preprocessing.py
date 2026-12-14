@@ -64,7 +64,7 @@ def add_text_direction(words: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
-def _character_width(words: pd.DataFrame, word_id) -> float:
+def _character_width(words: pd.DataFrame, word_id: float) -> float:
     """One character's width for this word — the shared letter scale.
 
     This scales the *merge distance*, which the user sets in **characters** and
@@ -691,7 +691,11 @@ def _eye_streams(frame: pd.DataFrame) -> dict[str, pd.DataFrame]:
     return dict(iter(frame.groupby(frame["eye"].map(labels).fillna(""), sort=False)))
 
 
-def _peak_sample_speed(stream, start_end: float, next_onset: float) -> float:
+def _peak_sample_speed(
+    stream: tuple[np.ndarray, np.ndarray, np.ndarray] | None,
+    start_end: float,
+    next_onset: float,
+) -> float:
     """Maximum speed from sample pairs with both endpoints inside the saccade.
 
     ``NaN`` when the saccade's samples hold a tracking gap. A blink or a lost
@@ -703,8 +707,8 @@ def _peak_sample_speed(stream, start_end: float, next_onset: float) -> float:
     if stream is None or not (np.isfinite(start_end) and np.isfinite(next_onset)):
         return np.nan
     times, speeds, broken = stream
-    first = times.searchsorted(start_end, side="left")
-    last = times.searchsorted(next_onset, side="right") - 1
+    first = int(times.searchsorted(start_end, side="left"))
+    last = int(times.searchsorted(next_onset, side="right")) - 1
     if last <= first or broken[last] > broken[first]:
         return np.nan
     return float(np.fmax.reduce(speeds[first:last]))

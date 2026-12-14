@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
-from typing import Any
+from collections.abc import Mapping
+from typing import TYPE_CHECKING, Any
 
 import pandas as pd
 import streamlit as st
+
+if TYPE_CHECKING:
+    from streamlit.components.v2.types import ComponentRenderer
 
 _HTML = """
 <div class="tools">
@@ -245,7 +249,7 @@ export default function (component) {
 """
 
 
-def _spatial_editor() -> Any:
+def _spatial_editor() -> ComponentRenderer:
     """Register once per script run (the v2 registry is run-scoped in AppTest)."""
     return st.components.v2.component(
         "scanpath_authoring_canvas",
@@ -266,7 +270,7 @@ def render_authoring_canvas(
     editable: bool,
     source: str,
     right_to_left: bool,
-) -> Any:
+) -> Mapping[str, Any] | None:
     """Mount the editor and return its compact ``result.event`` trigger value."""
     from .plots import _compute_marker_sizes
 

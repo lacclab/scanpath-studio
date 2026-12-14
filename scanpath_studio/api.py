@@ -72,6 +72,7 @@ from . import export_formats as _export_formats  # noqa: E402
 from .authoring import is_authored  # noqa: E402
 from .build_info import BuildInfo  # noqa: E402
 from .column_names import ColumnNames  # noqa: E402
+from .compared_readings import ComparedReading, ReadingFiles  # noqa: E402
 from .constants import (  # noqa: E402
     DEFAULT_STIMULUS_IMAGE_PATTERN,
     EXPERIMENTAL_ENV_VAR,
@@ -2982,17 +2983,17 @@ def _draw_saved_view(
     reading = (view.participant or None, view.trial or None)
     if other is not None:
         if (
-            other.dataset
+            other.b.dataset
             and words_b is None
             and fixations_b is None
             and not (view.mode.animates and raw_gaze_b is not None)
         ):
             raise ValueError(
-                f"Pass the tables for scanpath B's dataset {other.dataset!r} as words_b and fixations_b."
+                f"Pass the tables for scanpath B's dataset {other.b.dataset!r} as words_b and fixations_b."
             )
         options.setdefault("compare_stimulus", other.compare_stimulus)
-        if other.dataset:
-            options.setdefault("dataset_b", other.dataset)
+        if other.b.dataset:
+            options.setdefault("dataset_b", other.b.dataset)
         elif (
             view.editor_canvas
             and words_b is None
@@ -3006,8 +3007,8 @@ def _draw_saved_view(
                 options.setdefault("setup", SetupSnapshot.from_canvas(canvas_a))
             options["canvas_size"] = view.editor_canvas
         saved_canvas_b = (
-            other.canvas
-            if options.get("screen_b", other.screen) == other.screen
+            other.b.canvas
+            if options.get("screen_b", other.b.screen) == other.b.screen
             else None
         )
         options.setdefault(
@@ -3015,7 +3016,7 @@ def _draw_saved_view(
         )
         if words_b is not None or fixations_b is not None:
             options.update(words_b=words_b, fixations_b=fixations_b)
-        target = (other.participant, other.trial)
+        target = (other.b.participant, other.b.trial)
         from .saved_view import drawable_extras, extra_scanpaths
 
         if "extra_scanpaths" not in options and (extras := drawable_extras(other)):
@@ -5989,8 +5990,9 @@ _COMPARE_SOURCE_KEYS = (
 def _snippet_compare_tables(
     options: dict[str, Any] | None, dataset: str, *, a_has_raw_gaze: bool
 ) -> tuple[str, dict[str, Any]]:
-    """``(dataset, fields)``: B's dataset name and `CompareTarget`'s table fields
-    from ``figure_code``'s ``compare_source_options``.
+    """``(dataset, fields)``: B's dataset name and its `ReadingFiles` fields
+    (with ``primary_raw_gaze``, the `Comparison`'s) from ``figure_code``'s
+    ``compare_source_options``.
 
     Tables given with no ``dataset`` are a second dataset all the same, named as
     ``render --compare-words`` names it. A table left out keeps its placeholder,
@@ -6184,31 +6186,35 @@ def figure_code(
         # `plot_scanpath` estimates one from the data, so leaving the canvas
         # unnamed would make the two flavours of one recipe disagree.
         canvas_size = _snippet.source_canvas(source)
+    primary_raw_gaze = compare_tables.pop("primary_raw_gaze", True)
     target = (
-        _snippet.CompareTarget(
-            participant=str(compare[0]) if compare is not None else "",
-            trial=str(compare[1]) if compare is not None else "",
-            screen=None if compare_screen is None else str(compare_screen),
+        _snippet.Comparison(
+            b=ComparedReading(
+                participant=str(compare[0]) if compare is not None else "",
+                trial=str(compare[1]) if compare is not None else "",
+                screen=None if compare_screen is None else str(compare_screen),
+                dataset=str(compare_dataset) or None,
+                canvas=(
+                    (int(compare_canvas[0]), int(compare_canvas[1]))
+                    if compare_canvas and compare_dataset
+                    else None
+                ),
+                files=ReadingFiles(**compare_tables),
+            ),
             layout=compare_layout,
             compare_stimulus=compare_stimulus,
-            dataset=str(compare_dataset),
-            canvas=(
-                (int(compare_canvas[0]), int(compare_canvas[1]))
-                if compare_canvas and compare_dataset
-                else None
-            ),
             labels=(
                 (str(compare_labels[0]), str(compare_labels[1]))
                 if compare_labels
                 else None
             ),
-            **compare_tables,
+            primary_raw_gaze=primary_raw_gaze,
         )
         if compare is not None or kind == "comparison"
         else None
     )
     mode = Mode.from_builder(
-        kind, second_reading=target is not None and bool(target.trial)
+        kind, second_reading=target is not None and bool(target.b.trial)
     )
     settings = figure_options(mode.builder) | _expand_palette(
         figure_overrides, comparing=mode.compares

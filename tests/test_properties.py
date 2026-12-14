@@ -57,7 +57,7 @@ from scanpath_studio.column_names import (
     ColumnNames,
     encode_field_list,
 )
-from scanpath_studio.compared_readings import ComparedReading
+from scanpath_studio.compared_readings import ComparedReading, ReadingFiles
 from scanpath_studio.constants import RESERVED_SOURCE_NAMES, SWITCH_OFF, SWITCH_ON
 from scanpath_studio.data_fields import (
     BOX_ROW,
@@ -1155,11 +1155,15 @@ def test_a_mapping_written_into_a_command_reads_back(schema):
         settings=api.figure_options("comparison"),
         participant="p1",
         trial="t1",
-        compare=cs.CompareTarget(
-            participant="p2",
-            trial="t2",
-            dataset="Pilot",
-            schemas={"word_schema": schema, "fix_schema": schema},
+        compare=cs.Comparison(
+            b=ComparedReading(
+                participant="p2",
+                trial="t2",
+                dataset="Pilot",
+                files=ReadingFiles(
+                    schemas={"word_schema": schema, "fix_schema": schema}
+                ),
+            )
         ),
     )
     source = cs.SnippetSource(

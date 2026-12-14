@@ -104,7 +104,9 @@ def test_a_snippet_finds_a_samples_only_b_with_the_layer_off():
         settings={**api.figure_options("comparison"), "show_raw_gaze": False},
         participant="r1",
         trial="t1",
-        compare=cs.CompareTarget(participant="r1", trial="t2", found_in_samples=True),
+        compare=cs.Comparison(
+            b=cs.ComparedReading(participant="r1", trial="t2", found_in_samples=True)
+        ),
     )
     code = cs.reproduction_code(cs.SnippetSource(kind=cs.SOURCE_DEMO), state)
     assert "raw_gaze=raw_gaze" in code.python

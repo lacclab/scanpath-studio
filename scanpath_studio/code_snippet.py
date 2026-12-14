@@ -44,6 +44,7 @@ from types import CodeType
 from typing import Any, assert_never
 
 from .column_names import encode_field_list
+from .compared_readings import ComparedReading
 from .figure_fields import (
     BY_NAME,
     FIELDS,
@@ -68,7 +69,7 @@ from .figure_fields import (
 )
 from .figure_mode import Mode
 from .figure_style import FIXATION_DURATION_FLAGS
-from .view_request import CompareTarget, ViewRequest
+from .view_request import Comparison, ViewRequest
 
 #: Where ``tabs._publish_snippet_state`` parks the :class:`ViewRequest` the
 #: Share subtab writes its snippet from. Session-local and never serialized —
@@ -857,7 +858,7 @@ def _snippet_options(settings, mode: Mode, compare, *, explicit):
             settings.get(key) is not None for key in ("words_b", "fixations_b")
         )
         if (
-            compare.screen is not None
+            compare.b.screen is not None
             or supplied_frames
             or any(
                 isinstance(rule, dict) and rule.get("mode") == "Hide"
@@ -886,7 +887,7 @@ def figure_kwargs(
     mode: Mode = Mode.STATIC,
     *,
     explicit: bool = False,
-    compare: CompareTarget | None = None,
+    compare: Comparison | None = None,
 ) -> dict[str, Any]:
     """The figure keywords a snippet has to pass, in ``api`` vocabulary.
 
@@ -1677,9 +1678,9 @@ def _second_raw_gaze(state: ViewRequest) -> list[str] | None:
     """B's raw-gaze paths when the comparison draws a second dataset's samples
     its placeholder when they can't be named, else ``None``."""
     other = second_dataset(state)
-    if other is None or other.raw_gaze is None or not draws_raw_gaze(state):
+    if other is None or other.files.raw_gaze is None or not draws_raw_gaze(state):
         return None
-    return list(other.raw_gaze) or [B_RAW_GAZE_PLACEHOLDER]
+    return list(other.files.raw_gaze) or [B_RAW_GAZE_PLACEHOLDER]
 
 
 def _finds_b_in_samples(state: ViewRequest, source: SnippetSource) -> bool:
@@ -1692,7 +1693,7 @@ def _finds_b_in_samples(state: ViewRequest, source: SnippetSource) -> bool:
         state.mode.compares
         and state.compare is not None
         and not second_dataset(state)
-        and (state.compare.found_in_samples or _raw_gaze_paths(source) is not None)
+        and (state.compare.b.found_in_samples or _raw_gaze_paths(source) is not None)
     )
 
 
@@ -1779,8 +1780,8 @@ B_FIXATIONS_PLACEHOLDER = "B_FIXATIONS"
 DEFAULT_DATASET_B = "Dataset B"
 
 
-def second_dataset(state: ViewRequest) -> CompareTarget | None:
-    """Scanpath B's target when it comes from a second dataset, else ``None``.
+def second_dataset(state: ViewRequest) -> ComparedReading | None:
+    """Scanpath B when it comes from a second dataset, else ``None``.
 
     B's ids then belong to *that* corpus, so both halves load its
     tables and name B in them — ``words_b=`` / ``fixations_b=`` in Python,
@@ -1788,37 +1789,38 @@ def second_dataset(state: ViewRequest) -> CompareTarget | None:
     the CLI — rather than looking B's reader up in A's corpus.
     """
     compare = state.compare
-    if not state.mode.compares or compare is None or not compare.dataset:
+    if not state.mode.compares or compare is None or not compare.b.dataset:
         return None
-    return compare
+    return compare.b
 
 
-def _second_dataset_tables(compare: CompareTarget) -> tuple[list[Any], list[Any]]:
+def _second_dataset_tables(reading: ComparedReading) -> tuple[list[Any], list[Any]]:
     """B's words / fixations paths: the ones it was read from, when there are
     any (either may be absent, as `render` allows), else both placeholders."""
-    if compare.samples_only or compare.words or compare.fixations:
-        return list(compare.words), list(compare.fixations)
+    files = reading.files
+    if files.samples_only or files.words or files.fixations:
+        return list(files.words), list(files.fixations)
     return [B_WORDS_PLACEHOLDER], [B_FIXATIONS_PLACEHOLDER]
 
 
-def _second_dataset_python(compare: CompareTarget, keep: list[str]) -> list[str]:
-    lines = [f"# Scanpath B is from a second dataset, {compare.dataset}."]
-    if compare.samples_only:
+def _second_dataset_python(reading: ComparedReading, keep: list[str]) -> list[str]:
+    lines = [f"# Scanpath B is from a second dataset, {reading.dataset}."]
+    if reading.files.samples_only:
         lines.append("words_b, fixations_b = None, None")
     else:
-        words, fixations = _second_dataset_tables(compare)
+        words, fixations = _second_dataset_tables(reading)
         lines += [
             "words_b, fixations_b = sps.load_scanpath_data(",
             f"    {_py(_one_or_list(words) if words else None)},",
             f"    {_py(_one_or_list(fixations) if fixations else None)},",
-            *_schema_python(compare.schemas),
+            *_schema_python(reading.files.schemas),
             *([f"    keep_columns={_py(keep)},"] if keep else []),
             ")",
         ]
-    if compare.canvas:
+    if reading.canvas:
         # `--canvas-b`'s own snapshot (`cli._compare_setup_snapshot`): a
         # stated screen is a measured one, which is what the overlay gate reads.
-        width, height = (int(v) for v in compare.canvas)
+        width, height = (int(v) for v in reading.canvas)
         lines += [
             "setup_b = SetupSnapshot(",
             f"    canvas_width={width},",
@@ -1829,19 +1831,19 @@ def _second_dataset_python(compare: CompareTarget, keep: list[str]) -> list[str]
     return lines
 
 
-def _second_dataset_kwargs(compare: CompareTarget) -> list[str]:
+def _second_dataset_kwargs(reading: ComparedReading) -> list[str]:
     kwargs = [
         "words_b=words_b",
         "fixations_b=fixations_b",
-        f"dataset_b={_py(compare.dataset)}",
+        f"dataset_b={_py(reading.dataset)}",
     ]
-    if compare.canvas:
+    if reading.canvas:
         kwargs.append("setup_b=setup_b")
     return kwargs
 
 
-def _second_dataset_cli(compare: CompareTarget, *, explicit: bool) -> list[str]:
-    words, fixations = _second_dataset_tables(compare)
+def _second_dataset_cli(reading: ComparedReading, *, explicit: bool) -> list[str]:
+    words, fixations = _second_dataset_tables(reading)
     argv = []
     for flag, paths, schema_flag, option in (
         ("--compare-words", words, "--compare-word-schema", "word_schema"),
@@ -1850,12 +1852,12 @@ def _second_dataset_cli(compare: CompareTarget, *, explicit: bool) -> list[str]:
         if not paths:
             continue
         argv += [flag, *paths]
-        if schema := compare.schemas.get(option):
+        if schema := reading.files.schemas.get(option):
             argv += [schema_flag, json.dumps(schema, separators=(",", ":"))]
-    if explicit or compare.dataset != DEFAULT_DATASET_B:
-        argv += ["--compare-dataset-name", str(compare.dataset)]
-    if compare.canvas:
-        width, height = (int(v) for v in compare.canvas)
+    if explicit or reading.dataset != DEFAULT_DATASET_B:
+        argv += ["--compare-dataset-name", str(reading.dataset)]
+    if reading.canvas:
+        width, height = (int(v) for v in reading.canvas)
         argv += ["--canvas-b", f"{width}x{height}"]
     return argv
 
@@ -1897,7 +1899,7 @@ def python_snippet(
     if raw_gaze_b is not None:
         # Only a second dataset brings B's own samples, so `other` is set.
         assert other is not None
-        schema = other.schemas.get("raw_gaze_schema")
+        schema = other.files.schemas.get("raw_gaze_schema")
         extra = f", raw_gaze_schema={_py(schema)}" if schema else ""
         lines.append(
             f"raw_gaze_b = sps.load_raw_gaze({_py(_one_or_list(raw_gaze_b))}{extra})"
@@ -1964,7 +1966,7 @@ def python_snippet(
     call = [f"fig = sps.{func}("]
     call += [f"    {arg}," for arg in args]
     if state.mode is Mode.COMPARISON:
-        compare = state.compare or CompareTarget()
+        compare = state.compare or Comparison()
         if settings_file or explicit or compare.layout != "overlay":
             call.append(f"    layout={_py(compare.layout)},")
         if settings_file or explicit or compare.compare_stimulus != "both":
@@ -2018,7 +2020,7 @@ def _extra_scanpaths_py(state: ViewRequest) -> str:
     """``extra_scanpaths=``'s value: a bare pair for a single-screen reading
     under its default name, look, filters and window, else a `CompareScanpath`
     naming what differs."""
-    compare = state.compare or CompareTarget()
+    compare = state.compare or Comparison()
     items = []
     for reading, recipe in zip(
         compare.recipe_extras, _extra_recipes(state), strict=True
@@ -2063,7 +2065,7 @@ def _extra_recipes(state: ViewRequest) -> tuple[_ExtraRecipe, ...]:
     the recipe leaves out. Filters equal to the figure's are left out, as
     the reading draws under the figure's without its own. A replay takes
     only the fixation and saccade looks, and its flags apart."""
-    compare = state.compare or CompareTarget()
+    compare = state.compare or Comparison()
     recipes = []
     for position, reading in enumerate(compare.recipe_extras):
         style = _drop_inherited_filters(dict(reading.style or {}), state.settings)
@@ -2096,7 +2098,7 @@ def _extra_style_delta(
     from .figure_style import DEFAULT_PALETTE, comparison_palette_style
     from .plots import _comparison_scanpath_style, normalize_palette
 
-    compare = state.compare or CompareTarget()
+    compare = state.compare or Comparison()
     palette = (
         normalize_palette(compare.palette)
         if compare.palette and compare.palette != DEFAULT_PALETTE
@@ -2122,7 +2124,7 @@ def _extra_scanpaths_cli(state: ViewRequest) -> list[str]:
     ``--style-d`` for each whose style changes anything."""
     from .url_state import compare_value
 
-    compare = state.compare or CompareTarget()
+    compare = state.compare or Comparison()
     argv: list[str] = []
     extras = compare.recipe_extras
     for reading in extras:
@@ -2234,8 +2236,8 @@ def cli_snippet(
         argv += _id_argument("--compare-trial", trial_b)
     if state.screen:
         argv += _id_argument("--screen", state.screen)
-    if state.names_screen_b and state.compare is not None and state.compare.screen:
-        argv += _id_argument("--compare-screen", state.compare.screen)
+    if state.names_screen_b and state.compare is not None and state.compare.b.screen:
+        argv += _id_argument("--compare-screen", state.compare.b.screen)
     if state.mode.compares and state.compare is not None:
         argv += _extra_scanpaths_cli(state)
     if state.canvas:
@@ -2301,13 +2303,13 @@ def cli_snippet(
     if raw_gaze_b is not None:
         argv += ["--compare-raw-gaze", *raw_gaze_b]
         assert other is not None  # only a second dataset brings B's own samples
-        if schema := other.schemas.get("raw_gaze_schema"):
+        if schema := other.files.schemas.get("raw_gaze_schema"):
             argv += [
                 "--compare-raw-gaze-schema",
                 json.dumps(schema, separators=(",", ":")),
             ]
     if state.mode is Mode.COMPARISON:
-        compare = state.compare or CompareTarget()
+        compare = state.compare or Comparison()
         if other is not None:
             argv += _second_dataset_cli(other, explicit=explicit)
         argv += ["--layout", cli_choice(parse("layout", compare.layout))]
@@ -2476,8 +2478,8 @@ def state_caveats(source: SnippetSource, state: ViewRequest) -> list[str]:
     # those tables it writes placeholders, and this says whose they are.
     if state.mode.compares and (
         state.compare is None
-        or not state.compare.participant
-        or not state.compare.trial
+        or not state.compare.b.participant
+        or not state.compare.b.trial
     ):
         notes.append(
             "Fill in the missing participant or trial ID for scanpath B before running the code."
@@ -2499,7 +2501,7 @@ def _second_dataset_note(state: ViewRequest) -> str:
         f"Scanpath B comes from a second dataset (`{other.dataset}`), so "
         f"`{other.participant}` is a participant in that dataset, not this one."
     )
-    if not (other.samples_only or other.words or other.fixations):
+    if not (other.files.samples_only or other.files.words or other.files.fixations):
         note += (
             f" The snippet loads it from `{B_WORDS_PLACEHOLDER}` / "
             f"`{B_FIXATIONS_PLACEHOLDER}` (`--compare-words` / "
@@ -2515,8 +2517,8 @@ def _second_dataset_note(state: ViewRequest) -> str:
             "give B's screen, as `setup_b=` (`--canvas-b` on the CLI). "
             "Without it, B's screen is read from its data and may not match."
         )
-    if other.caveats:
-        note += f" About `{other.dataset}`: " + " ".join(other.caveats)
+    if other.files.caveats:
+        note += f" About `{other.dataset}`: " + " ".join(other.files.caveats)
     return note
 
 

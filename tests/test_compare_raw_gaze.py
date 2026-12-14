@@ -7,6 +7,7 @@ import pytest
 
 import scanpath_studio.api as sps
 from scanpath_studio import cli
+from scanpath_studio.compared_readings import ComparedReading, ReadingFiles
 from scanpath_studio.figure_mode import Mode
 from scanpath_studio.figure_style import compare_palette_color
 from scanpath_studio.tabs import _raw_gaze_missing_note
@@ -230,11 +231,13 @@ def test_a_snippet_whose_samples_are_all_bs_loads_none_for_a():
         settings={**sps.figure_options("comparison"), "show_raw_gaze": True},
         participant="p1",
         trial="t1",
-        compare=cs.CompareTarget(
-            participant="p2",
-            trial="t2",
-            dataset="Lab B",
-            raw_gaze=("b.csv",),
+        compare=cs.Comparison(
+            b=ComparedReading(
+                participant="p2",
+                trial="t2",
+                dataset="Lab B",
+                files=ReadingFiles(raw_gaze=("b.csv",)),
+            ),
             primary_raw_gaze=False,
         ),
     )

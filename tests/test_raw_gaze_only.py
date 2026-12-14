@@ -1030,7 +1030,7 @@ class TestScanpathView:
         assert not at.exception, at.exception
         state = at.session_state[tabs.SNIPPET_STATE_KEY]
         assert state.mode is Mode.CO_REPLAY
-        assert state.compare.dataset == "B"
+        assert state.compare.b.dataset == "B"
         at.toggle(key=editor_key(at, LAYER)).set_value(False).run()
         assert not at.exception, at.exception
         assert at.session_state[tabs.SNIPPET_STATE_KEY].mode is Mode.REPLAY

@@ -42,7 +42,7 @@ from .code_snippet import (
     option_flags,
     source_canvas,
 )
-from .compared_readings import ComparedReading
+from .compared_readings import ComparedReading, ReadingFiles
 from .constants import (
     DEFAULT_STIMULUS_IMAGE_PATTERN,
     EXAMPLE_NAME,
@@ -2707,39 +2707,45 @@ def _print_reproduction_code(
         second = bool(
             args.compare_words or args.compare_fixations or args.compare_raw_gaze
         )
-        compare = cs.CompareTarget(
-            participant=compare_participant,
-            trial=compare_trial,
-            screen=args.compare_screen,
+        compare = cs.Comparison(
+            b=ComparedReading(
+                participant=compare_participant,
+                trial=compare_trial,
+                screen=args.compare_screen,
+                # B came from a second corpus exactly when its own frames
+                # were given, so B's ids are that corpus's — the same caveat
+                # the app's Share panel raises.
+                dataset=str(args.compare_dataset_name or "Dataset B")
+                if second
+                else None,
+                # The tables and screen this invocation read B from, so the
+                # printed recipe loads the same B rather than placeholders.
+                canvas=_parse_canvas(args.compare_canvas, "--compare-canvas")
+                if second
+                else None,
+                files=ReadingFiles(
+                    words=tuple(args.compare_words or ()) if second else (),
+                    fixations=tuple(args.compare_fixations or ()) if second else (),
+                    # B's own samples, drawn only when this run loads them.
+                    raw_gaze=(
+                        tuple(args.compare_raw_gaze)
+                        if second and args.compare_raw_gaze
+                        else None
+                    ),
+                    samples_only=bool(
+                        args.compare_raw_gaze
+                        and not (args.compare_words or args.compare_fixations)
+                    ),
+                    # The mappings this run read B's tables with.
+                    schemas=_compare_schemas(args) if second else {},
+                ),
+            ),
             layout=args.compare_layout,
             compare_stimulus=args.compare_stimulus,
             labels=_compare_labels(args),
-            # B came from a second corpus exactly when its own frames
-            # were given, so B's ids are that corpus's — the same caveat the
-            # app's Share panel raises.
-            dataset=(str(args.compare_dataset_name or "Dataset B") if second else ""),
-            # The tables and screen this invocation read B from, so the
-            # printed recipe loads the same B rather than placeholders.
-            canvas=_parse_canvas(args.compare_canvas, "--compare-canvas")
-            if second
-            else None,
-            words=tuple(args.compare_words or ()) if second else (),
-            fixations=tuple(args.compare_fixations or ()) if second else (),
-            # B's own samples, drawn only when this run loads them.
-            raw_gaze=(
-                tuple(args.compare_raw_gaze)
-                if second and args.compare_raw_gaze
-                else None
-            ),
             primary_raw_gaze=raw_gaze,
-            samples_only=bool(
-                args.compare_raw_gaze
-                and not (args.compare_words or args.compare_fixations)
-            ),
             extras=args.compare_extras,
             palette=args.palette if args.compare_extras else None,
-            # The mappings this run read B's tables with.
-            schemas=_compare_schemas(args) if second else {},
         )
     state = cs.ViewRequest(
         mode=mode,
@@ -3088,31 +3094,31 @@ def _saved_render_args(
             defaults[name] = "all" if window == "all" else f"{window[0]}:{window[1]}"
     if other := view.compare:
         defaults.update(
-            compare_participant=other.participant,
-            compare_trial=other.trial,
-            compare_screen=other.screen,
+            compare_participant=other.b.participant,
+            compare_trial=other.b.trial,
+            compare_screen=other.b.screen,
             compare_layout=cli_choice(other.layout),
             compare_stimulus=other.compare_stimulus,
         )
         if other.labels and view.mode is Mode.COMPARISON:
             defaults.update(label_a=other.labels[0], label_b=other.labels[1])
         defaults["saved_extras"] = drawable_extras(other)
-        if other.canvas and (
-            args.compare_participant or other.participant,
-            args.compare_trial or other.trial,
-            args.compare_screen or other.screen,
-        ) == (other.participant, other.trial, other.screen):
-            defaults["compare_canvas"] = f"{other.canvas[0]}x{other.canvas[1]}"
-        if other.dataset:
+        if other.b.canvas and (
+            args.compare_participant or other.b.participant,
+            args.compare_trial or other.b.trial,
+            args.compare_screen or other.b.screen,
+        ) == (other.b.participant, other.b.trial, other.b.screen):
+            defaults["compare_canvas"] = f"{other.b.canvas[0]}x{other.b.canvas[1]}"
+        if other.b.dataset:
             if not (
                 args.compare_words
                 or args.compare_fixations
                 or (view.mode.animates and args.compare_raw_gaze)
             ):
                 parser.error(
-                    f"--settings: supply the tables for scanpath B's dataset {other.dataset!r}."
+                    f"--settings: supply the tables for scanpath B's dataset {other.b.dataset!r}."
                 )
-            defaults["compare_dataset_name"] = other.dataset
+            defaults["compare_dataset_name"] = other.b.dataset
     parser.set_defaults(**defaults)
     args = parser.parse_args(argv)
     if args.illustration_label is None:

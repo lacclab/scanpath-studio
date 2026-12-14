@@ -98,14 +98,14 @@ def test_add_and_remove_a_slot():
 
 
 def test_the_settings_file_keeps_c_and_d(monkeypatch):
-    from scanpath_studio.view_request import CompareTarget, Mode, ViewRequest
+    from scanpath_studio.view_request import Comparison, Mode, ViewRequest
 
     extras = [ComparedReading(*C, "P", slot=2), ComparedReading(*D, slot=3)]
     view = ViewRequest(
         mode=Mode.COMPARISON,
         participant=A[0],
         trial=A[1],
-        compare=CompareTarget(participant=B[0], trial=B[1]),
+        compare=Comparison(b=ComparedReading(participant=B[0], trial=B[1])),
     )
     document = plot_config._view_document(
         view,
@@ -162,15 +162,14 @@ def test_a_settings_file_stops_at_a_reading_it_cannot_name(monkeypatch):
 @pytest.mark.parametrize("palette", ["Print / grayscale"])
 def test_the_snippet_names_the_palette_c_and_d_wear(palette):
     from scanpath_studio import code_snippet as cs
-    from scanpath_studio.view_request import CompareTarget, Mode, ViewRequest
+    from scanpath_studio.view_request import Comparison, Mode, ViewRequest
 
     view = ViewRequest(
         mode=Mode.COMPARISON,
         participant=A[0],
         trial=A[1],
-        compare=CompareTarget(
-            participant=B[0],
-            trial=B[1],
+        compare=Comparison(
+            b=ComparedReading(participant=B[0], trial=B[1]),
             extras=(ComparedReading(*C, slot=2),),
             palette=palette,
         ),

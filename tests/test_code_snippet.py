@@ -17,7 +17,7 @@ import pytest
 
 from scanpath_studio import api, cli, url_state
 from scanpath_studio import code_snippet as cs
-from scanpath_studio.compared_readings import ComparedReading
+from scanpath_studio.compared_readings import ComparedReading, ReadingFiles
 from scanpath_studio.figure_mode import Mode
 from scanpath_studio.plots import palette_slug
 from tests.conftest import (
@@ -35,7 +35,7 @@ def _state(kind: str = "static", **overrides) -> cs.ViewRequest:
         mode=Mode.from_builder(
             kind,
             second_reading=bool(
-                overrides.get("compare") and overrides["compare"].trial
+                overrides.get("compare") and overrides["compare"].b.trial
             ),
         ),
         settings={**api.figure_options(kind), **figure},
@@ -87,8 +87,8 @@ def test_generated_command_compares_the_intended_reading(
         settings=api.figure_options(kind),
         participant="A",
         trial="1",
-        compare=cs.CompareTarget(
-            participant=reader, trial=trial, layout="side_by_side"
+        compare=cs.Comparison(
+            b=ComparedReading(participant=reader, trial=trial), layout="side_by_side"
         ),
     )
     data = _reproduced_traces(source, state, tmp_path / "comparison.html")
@@ -233,7 +233,7 @@ def test_a_comparison_loads_its_raw_gaze():
     state = _state(
         "comparison",
         figure={"show_raw_gaze": True},
-        compare=cs.CompareTarget(participant="p2", trial="t2"),
+        compare=cs.Comparison(b=ComparedReading(participant="p2", trial="t2")),
     )
     code = cs.reproduction_code(DEMO, state)
     assert "raw_gaze = sps.load_sample_raw_gaze()" in code.python
@@ -259,9 +259,8 @@ def test_a_later_scanpath_from_another_dataset_is_named_as_left_out(omitted, sai
     notes name each C or D they drop and its dataset."""
     state = _state(
         "comparison",
-        compare=cs.CompareTarget(
-            participant="p2",
-            trial="t2",
+        compare=cs.Comparison(
+            b=ComparedReading(participant="p2", trial="t2"),
             extras=(
                 ComparedReading("p3", "t3", slot=2),
                 *(
@@ -288,8 +287,13 @@ def test_a_second_datasets_raw_gaze_is_loaded_as_b(paths, named):
     state = _state(
         "comparison",
         figure={"show_raw_gaze": True},
-        compare=cs.CompareTarget(
-            participant="p2", trial="t2", dataset="Lab B", raw_gaze=paths
+        compare=cs.Comparison(
+            b=ComparedReading(
+                participant="p2",
+                trial="t2",
+                dataset="Lab B",
+                files=ReadingFiles(raw_gaze=paths),
+            )
         ),
     )
     code = cs.reproduction_code(DEMO, state)
@@ -447,8 +451,10 @@ def test_each_kind_calls_its_own_builder(kind, func):
 def test_a_comparison_names_both_scanpaths():
     state = _state(
         "comparison",
-        compare=cs.CompareTarget(
-            participant="p2", trial="t2", layout="side_by_side", compare_stimulus="a"
+        compare=cs.Comparison(
+            b=ComparedReading(participant="p2", trial="t2"),
+            layout="side_by_side",
+            compare_stimulus="a",
         ),
     )
     code = cs.reproduction_code(DEMO, state)
@@ -613,7 +619,9 @@ def test_every_keyword_a_snippet_emits_is_one_its_builder_accepts(kind):
         drift_connectors=True,
         playback_speed=2.0,
         autoplay=False,
-        compare=cs.CompareTarget(participant="p2", trial="t2", screen="page_2"),
+        compare=cs.Comparison(
+            b=ComparedReading(participant="p2", trial="t2", screen="page_2")
+        ),
     )
     builder = getattr(api, cs._API_FUNCTION[kind])
     accepted = set(inspect.signature(builder).parameters) | set(
@@ -1505,7 +1513,7 @@ def test_a_comparison_snippet_spells_the_algorithm_the_way_its_builder_reads_it(
     state = _state(
         kind="comparison",
         drift_correction="Warp",
-        compare=cs.CompareTarget(participant="p2", trial="t2"),
+        compare=cs.Comparison(b=ComparedReading(participant="p2", trial="t2")),
     )
     code = cs.reproduction_code(DEMO, state)
     assert "drift_correction='warp'" in code.python
@@ -1530,7 +1538,7 @@ def test_a_comparison_keeps_the_illustration_override_in_both_forms():
     state = _state(
         kind="comparison",
         illustration_label="hide",
-        compare=cs.CompareTarget(participant="p2", trial="t2"),
+        compare=cs.Comparison(b=ComparedReading(participant="p2", trial="t2")),
     )
     code = cs.reproduction_code(DEMO, state)
     assert "--illustration-label hide" in code.cli
@@ -1554,7 +1562,9 @@ def test_each_scanpaths_screen_is_named_in_both_forms(kind):
     state = _state(
         kind=kind,
         screen="s2",
-        compare=cs.CompareTarget(participant="p2", trial="t2", screen="q1"),
+        compare=cs.Comparison(
+            b=ComparedReading(participant="p2", trial="t2", screen="q1")
+        ),
     )
     code = cs.reproduction_code(DEMO, state)
     assert "screen='s2'" in code.python and "screen_b='q1'" in code.python
@@ -1569,8 +1579,8 @@ def test_render_parses_option_like_ids_for_both_readings_and_screens():
         participant="-reader",
         trial="--animate",
         screen="-page",
-        compare=cs.CompareTarget(
-            participant="--reader", trial="-trial", screen="--page"
+        compare=cs.Comparison(
+            b=ComparedReading(participant="--reader", trial="-trial", screen="--page")
         ),
     )
     command, _ = cs.cli_snippet(DEMO, state)
@@ -1604,7 +1614,7 @@ def test_a_dual_animation_names_scanpath_b_in_both_forms():
     instead of replaying A alone."""
     state = _state(
         kind="animation",
-        compare=cs.CompareTarget(participant="p2", trial="t2"),
+        compare=cs.Comparison(b=ComparedReading(participant="p2", trial="t2")),
     )
     code = cs.reproduction_code(DEMO, state)
     assert "trial_b=('p2', 't2')" in code.python
@@ -1623,7 +1633,9 @@ def test_a_second_datasets_b_is_named_in_its_own_tables(kind):
     reading where the ids collide."""
     state = _state(
         kind=kind,
-        compare=cs.CompareTarget(participant="p2", trial="t2", dataset="PoTeC"),
+        compare=cs.Comparison(
+            b=ComparedReading(participant="p2", trial="t2", dataset="PoTeC")
+        ),
     )
     code = cs.reproduction_code(DEMO, state)
     assert "sps.load_scanpath_data(\n    'B_WORDS',\n    'B_FIXATIONS',\n)" in (
@@ -1647,7 +1659,10 @@ def test_a_same_dataset_b_loads_nothing_extra():
     for kind in ("comparison", "animation"):
         code = cs.reproduction_code(
             DEMO,
-            _state(kind=kind, compare=cs.CompareTarget(participant="p2", trial="t2")),
+            _state(
+                kind=kind,
+                compare=cs.Comparison(b=ComparedReading(participant="p2", trial="t2")),
+            ),
         )
         assert "words_b" not in code.python, kind
         assert "--compare-words" not in code.cli, kind
@@ -1658,8 +1673,10 @@ def test_a_known_screen_for_b_is_stated_in_both_halves(kind):
     state = _state(
         kind=kind,
         canvas=(2560, 1440),
-        compare=cs.CompareTarget(
-            participant="p2", trial="t2", dataset="PoTeC", canvas=(1680, 1050)
+        compare=cs.Comparison(
+            b=ComparedReading(
+                participant="p2", trial="t2", dataset="PoTeC", canvas=(1680, 1050)
+            )
         ),
     )
     code = cs.reproduction_code(DEMO, state)
@@ -1682,13 +1699,12 @@ def test_render_accepts_a_second_datasets_command_line(kind, capsys):
         kind=kind,
         canvas=(2560, 1440),
         figure={"show_legend": False} if kind == "animation" else {},
-        compare=cs.CompareTarget(
-            participant="p2",
-            trial="t2",
-            dataset="PoTeC",
+        compare=cs.Comparison(
+            b=ComparedReading(
+                participant="p2", trial="t2", dataset="PoTeC", canvas=(1680, 1050)
+            ),
             compare_stimulus="b",
             labels=("Reader A", "Reader B"),
-            canvas=(1680, 1050),
         ),
     )
     if kind == "animation":
@@ -1734,12 +1750,14 @@ def test_both_halves_of_a_second_datasets_snippet_draw_one_figure(
         participant=participant,
         trial=trial,
         canvas=(2560, 1440),
-        compare=cs.CompareTarget(
-            participant=str(other["participant_id"]),
-            trial=str(other["trial_id"]),
+        compare=cs.Comparison(
+            b=ComparedReading(
+                participant=str(other["participant_id"]),
+                trial=str(other["trial_id"]),
+                dataset="Copy",
+                canvas=(2560, 1440),
+            ),
             layout="side_by_side",
-            dataset="Copy",
-            canvas=(2560, 1440),
         ),
     )
     output = str(tmp_path / "figure.html")
@@ -1846,13 +1864,15 @@ def test_a_hand_mapped_second_dataset_reproduces_from_both_halves(
         participant=participant,
         trial=trial,
         canvas=(2560, 1440),
-        compare=cs.CompareTarget(
-            participant=reader_b[0],
-            trial=reader_b[1],
+        compare=cs.Comparison(
+            b=ComparedReading(
+                participant=reader_b[0],
+                trial=reader_b[1],
+                dataset="Pilot",
+                canvas=(2560, 1440),
+                files=ReadingFiles(schemas=schemas),
+            ),
             layout="side_by_side",
-            dataset="Pilot",
-            canvas=(2560, 1440),
-            schemas=schemas,
         ),
     )
     code = cs.reproduction_code(DEMO, state, output=str(tmp_path / "figure.html"))
@@ -1980,12 +2000,16 @@ def test_bs_raw_gaze_mapping_reaches_both_halves():
     state = _state(
         kind="comparison",
         figure={"show_raw_gaze": True},
-        compare=cs.CompareTarget(
-            participant="p2",
-            trial="t2",
-            dataset="Pilot",
-            raw_gaze=("b_gaze.csv",),
-            schemas={"raw_gaze_schema": {"x": "gx", "y": "gy"}},
+        compare=cs.Comparison(
+            b=ComparedReading(
+                participant="p2",
+                trial="t2",
+                dataset="Pilot",
+                files=ReadingFiles(
+                    raw_gaze=("b_gaze.csv",),
+                    schemas={"raw_gaze_schema": {"x": "gx", "y": "gy"}},
+                ),
+            )
         ),
     )
     code = cs.reproduction_code(DEMO, state)
@@ -2058,8 +2082,8 @@ def test_the_app_publishes_an_uploaded_bs_mapping():
     at.run()
     assert not at.exception, at.exception
     state = at.session_state[cs.SNIPPET_STATE_KEY]
-    assert state.mode.builder == "comparison" and state.compare.dataset == "Pilot"
-    assert state.compare.schemas == {
+    assert state.mode.builder == "comparison" and state.compare.b.dataset == "Pilot"
+    assert state.compare.b.files.schemas == {
         "word_schema": schemas["words"],
         "fix_schema": schemas["fixations"],
     }
@@ -2248,7 +2272,9 @@ def test_a_dual_animation_snippet_rebuilds_the_two_reading_replay(demo_trial):
         participant=participant,
         trial=trial,
         canvas=(2560, 1440),
-        compare=cs.CompareTarget(participant=trial_b[0], trial=trial_b[1]),
+        compare=cs.Comparison(
+            b=ComparedReading(participant=trial_b[0], trial=trial_b[1])
+        ),
     )
     namespace: dict = {}
     exec(compile(cs.python_snippet(DEMO, state), "<snippet>", "exec"), namespace)  # noqa: S102
@@ -2275,13 +2301,16 @@ def test_a_cross_dataset_comparison_says_whose_reader_b_is():
     """B's participant id belongs to *its* corpus, not the loaded one."""
     state = _state(
         kind="comparison",
-        compare=cs.CompareTarget(participant="reader_07", trial="t9", dataset="PoTeC"),
+        compare=cs.Comparison(
+            b=ComparedReading(participant="reader_07", trial="t9", dataset="PoTeC")
+        ),
     )
     notes = " ".join(cs.reproduction_code(DEMO, state).caveats)
     assert "PoTeC" in notes and "reader_07" in notes
     # A same-dataset comparison has nothing to warn about.
     same = _state(
-        kind="comparison", compare=cs.CompareTarget(participant="p2", trial="t1")
+        kind="comparison",
+        compare=cs.Comparison(b=ComparedReading(participant="p2", trial="t1")),
     )
     assert not any(
         "second dataset" in n for n in cs.reproduction_code(DEMO, same).caveats
@@ -2296,7 +2325,9 @@ def test_a_second_datasets_co_animation_note_names_its_screen_too():
     state = _state(
         kind="animation",
         canvas=(2560, 1440),
-        compare=cs.CompareTarget(participant="reader_07", trial="t9", dataset="PoTeC"),
+        compare=cs.Comparison(
+            b=ComparedReading(participant="reader_07", trial="t9", dataset="PoTeC")
+        ),
     )
     code = cs.reproduction_code(DEMO, state)
     assert "dataset_b='PoTeC'" in code.python
@@ -2364,9 +2395,10 @@ def test_a_stock_figure_writes_no_settings_at_all():
 # Fidelity: labels, caveats and derived settings
 # ---------------------------------------------------------------------------
 def _compare_state(**compare) -> cs.ViewRequest:
-    """A comparison state with B named, plus whatever `CompareTarget` fields."""
+    """A comparison state with B named, plus whatever `Comparison` fields."""
     return _state(
-        "comparison", compare=cs.CompareTarget(participant="p2", trial="t2", **compare)
+        "comparison",
+        compare=cs.Comparison(b=ComparedReading("p2", "t2"), **compare),
     )
 
 
@@ -2375,7 +2407,7 @@ def test_hand_set_comparison_labels_reach_both_flavours():
 
     `compare_scanpaths` takes them as a named `labels=` parameter, so
     `api._COMPARISON_FIGURE_PARAMS` subtracts them and the settings merge can
-    never carry them. They ride `CompareTarget` instead, beside `layout` and
+    never carry them. They ride `Comparison` instead, beside `layout` and
     `compare_stimulus`, which have the same shape for the same reason."""
     code = cs.reproduction_code(DEMO, _compare_state(labels=("Reader A", "Reader B")))
     assert "    labels=('Reader A', 'Reader B')," in code.python
@@ -2403,7 +2435,7 @@ def test_the_co_animations_labels_are_no_longer_cli_unsupported():
     state = _state(
         "animation",
         figure={"label_a": "A", "label_b": "B"},
-        compare=cs.CompareTarget(participant="p2", trial="t2"),
+        compare=cs.Comparison(b=ComparedReading(participant="p2", trial="t2")),
     )
     code = cs.reproduction_code(DEMO, state)
     flat = _one_line(code.cli)

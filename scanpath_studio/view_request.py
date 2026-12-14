@@ -34,15 +34,22 @@ def link_params(query: Mapping[str, str]) -> Mapping[str, str]:
 
 
 @dataclass(frozen=True)
-class CompareTarget:
-    """Scanpath B, when the figure on screen is a comparison."""
+class Comparison:
+    """The readings a comparison draws after A, and how it draws them.
 
-    participant: str = ""
-    trial: str = ""
+    B, C and D are each a `ComparedReading`: its ids, screen and, beside a
+    dataset of its own, the files a recipe loads it from. C and D also carry
+    their own window, legend name and style; B's live on the request
+    (``fix_index_range_b``), in ``labels`` and in the figure settings."""
+
+    #: Scanpath B.
+    b: ComparedReading = field(default_factory=lambda: ComparedReading("", ""))
+    #: Scanpaths C and D. A reading with a ``dataset`` of its own is not loaded
+    #: by a recipe, whose notes name it as left out.
+    extras: tuple[ComparedReading, ...] = ()
     layout: str = "overlay"
     compare_stimulus: str = "both"
-    dataset: str = ""
-    #: The two trace labels the figure was actually built with —
+    #: A's and B's legend names as the figure was built with them —
     #: `friendly_trial_label`'s output, or the `cmp{idx}_label_pattern`
     #: override. They ride here rather than in ``ViewRequest.settings`` because
     #: `compare_scanpaths` takes them as a named `labels=` parameter, so
@@ -50,45 +57,13 @@ class CompareTarget:
     #: `_amend_snippet_settings` merge structurally cannot see them — the same
     #: reason `layout` and `compare_stimulus` are fields here.
     labels: tuple[str, str] | None = None
-    #: Only beside a ``dataset``: B's own screen, when it is known
-    #: (``setup_b=`` / ``--compare-canvas``), and the table paths B was read
-    #: from, when there are any to name (``render --print-code`` has them; the
-    #: app's uploads and corpora do not, so the snippet writes placeholders).
-    canvas: tuple[int, int] | None = None
-    words: tuple[str, ...] = ()
-    fixations: tuple[str, ...] = ()
-    #: B's own screen of a multipart trial (``screen_b=`` / ``--compare-screen``),
-    #: picked in B's trial independently of A's. ``None``: B is single-screen.
-    screen: str | None = None
-    #: Only beside a ``dataset``: B's own raw gaze. ``None`` when B has
-    #: none; the paths it was read from (``render --print-code``), or ``()``
-    #: when it has samples but no path to name (an upload — a placeholder).
-    raw_gaze: tuple[str, ...] | None = None
-    #: Whether A's own dataset has raw gaze to load. ``False`` only
-    #: when B's dataset alone brings samples, so the recipe loads B's and not a
+    #: Whether A's own dataset has raw gaze to load. ``False`` only when B's
+    #: dataset alone brings samples, so the recipe loads B's and not a
     #: placeholder for A's.
     primary_raw_gaze: bool = True
-    #: Only beside a ``dataset``: the column mapping each of B's tables was
-    #: loaded with, under ``word_schema`` / ``fix_schema`` / ``raw_gaze_schema``
-    #: (in its own files' column names), so the recipe reads B's files as the app
-    #: did. Empty when B's columns were auto-detected.
-    schemas: Mapping[str, dict[str, object]] = field(default_factory=dict)
-    #: Only beside a ``dataset``: what adding B's dataset did that loading its
-    #: files with ``schemas`` does not repeat (`upload_caveats`), said of "this
-    #: dataset"; the snippet's notes name it as B's.
-    caveats: tuple[str, ...] = ()
-    #: B supplies only sample rows, so its recipe can omit word and fixation files.
-    samples_only: bool = False
-    #: B is a reading of A's own dataset that only its samples have, so the
-    #: recipe loads A's samples to find B even with the raw-gaze layer off.
-    found_in_samples: bool = False
-    #: Scanpaths C and D, each with its own screen, window, legend name and
-    #: style as the figure drew them. A reading with a ``dataset`` of its own
-    #: is not loaded by a recipe, whose notes name it as left out.
-    extras: tuple[ComparedReading, ...] = ()
     #: The palette C and D take their colours from, when it is not the default:
-    #: a recipe names it, and spells out only what each of ``extras``' styles changes
-    #: from it.
+    #: a recipe names it, and spells out only what each of ``extras``' styles
+    #: changes from it.
     palette: str | None = None
 
     @property
@@ -136,7 +111,7 @@ class ViewRequest:
     drift_connectors: bool = False
     playback_speed: float = 1.0
     autoplay: bool = True
-    compare: CompareTarget | None = None
+    compare: Comparison | None = None
     #: Each reading's own stimulus page as the app resolved it,
     #: ``(path, (width, height), (x0, y0))`` under the image slot it would fill:
     #: ``""`` (``background_image``) and ``"_b"`` (a split comparison's B). A
@@ -149,8 +124,8 @@ class ViewRequest:
     @property
     def second_ids(self) -> tuple[str, str]:
         """The second reading as named by the caller, with placeholders for missing IDs."""
-        target = self.compare or CompareTarget()
-        return target.participant or "PARTICIPANT_B", target.trial or "TRIAL_B"
+        second = (self.compare or Comparison()).b
+        return second.participant or "PARTICIPANT_B", second.trial or "TRIAL_B"
 
     @property
     def names_screen_b(self) -> bool:
@@ -158,7 +133,7 @@ class ViewRequest:
         return (
             self.mode.compares
             and self.compare is not None
-            and bool(self.compare.screen)
+            and bool(self.compare.b.screen)
         )
 
     def call_arguments(self, *, explicit: bool) -> list[tuple[str, object]]:
@@ -175,7 +150,7 @@ class ViewRequest:
         if self.screen:
             out.append(("screen", str(self.screen)))
         if self.names_screen_b and self.compare is not None:
-            out.append(("screen_b", str(self.compare.screen)))
+            out.append(("screen_b", str(self.compare.b.screen)))
         if self.canvas:
             out.append(("canvas_size", (int(self.canvas[0]), int(self.canvas[1]))))
         if explicit or self.base_font_size != 16:

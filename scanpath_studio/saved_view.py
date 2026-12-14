@@ -37,7 +37,7 @@ from .figure_fields import (
 from .figure_mode import Mode
 from .multipart import DatasetCanvas
 from .settings_document import PORTABLE_FIELDS, read_document, with_demo_screen
-from .view_request import CompareTarget, ViewRequest
+from .view_request import Comparison, ViewRequest
 
 if TYPE_CHECKING:
     from .api import CompareScanpath
@@ -176,7 +176,7 @@ class SavedView(ViewRequest):
             raw_gaze=column_names.to_canonical_frame(raw_gaze),
             positions_needed=False,
         )
-        b = self.compare
+        b = self.compare.b if self.compare else None
         fields = pattern_fields(
             pid,
             tid,
@@ -265,13 +265,13 @@ class SavedView(ViewRequest):
         )
         use_b = second is not None and not split and second.compare_stimulus == "b"
         slots = {} if use_b else {"": (page_words, page_fix)}
-        if second and not second.dataset and (split or use_b):
+        if second and not second.b.dataset and (split or use_b):
             b_words, b_fix, *_ = api._select_part(
                 words,
                 fixations,
-                second.participant,
-                second.trial,
-                second.screen,
+                second.b.participant,
+                second.b.trial,
+                second.b.screen,
                 positions_needed=False,
             )
             slots["_b" if split else ""] = (b_words, b_fix)
@@ -393,7 +393,7 @@ def _saved_target(
     names: _SavedDatasets,
     text: dict[str, Any],
     mode: Mode,
-) -> tuple[CompareTarget | None, tuple[int, int] | None]:
+) -> tuple[Comparison | None, tuple[int, int] | None]:
     if not mode.compares:
         return None, None
     second = compared[0] if compared else None
@@ -403,13 +403,15 @@ def _saved_target(
         )
     _refuse_problems(second)
     labels = text.get("labels")
-    return CompareTarget(
-        participant=second.participant,
-        trial=second.trial,
-        screen=second.screen,
-        dataset=names.shown(second.dataset or ""),
+    return Comparison(
+        b=ComparedReading(
+            second.participant,
+            second.trial,
+            screen=second.screen,
+            dataset=names.shown(second.dataset) if second.dataset else None,
+            canvas=second.canvas,
+        ),
         labels=tuple(labels) if isinstance(labels, list) and len(labels) == 2 else None,
-        canvas=second.canvas,
     ), second.window
 
 
@@ -458,7 +460,7 @@ def _saved_extras(
     return tuple(extras)
 
 
-def drawable_extras(target: CompareTarget) -> tuple[ComparedReading, ...]:
+def drawable_extras(target: Comparison) -> tuple[ComparedReading, ...]:
     """The saved C and D a script draws from the tables it was given: those
     of A's own dataset. One from another dataset is left out, with a warning."""
     for reading in target.omitted_extras:
@@ -514,7 +516,7 @@ def _replay_labels(
     second: ComparedReading | None,
     names: _SavedDatasets,
     styles: object,
-    other: CompareTarget | None,
+    other: Comparison | None,
 ) -> tuple[ReplayLabel, ...]:
     sides = [
         (

@@ -82,7 +82,7 @@ def test_show_every_option_keeps_accepted_comparison_settings():
     for kind in ("comparison", "animation"):
         state = cs.ViewRequest(
             mode=Mode.from_builder(kind, second_reading=True),
-            compare=cs.CompareTarget(participant="b", trial="t"),
+            compare=cs.Comparison(b=cs.ComparedReading(participant="b", trial="t")),
             settings={
                 **api.figure_options(kind),
                 "show_order": True,

@@ -580,8 +580,8 @@ class TestBsTextGetsBsPage:
         )
         page_b = _page(
             demo[0],
-            (state.compare.participant, state.compare.trial),
-            state.compare.screen,
+            (state.compare.b.participant, state.compare.b.trial),
+            state.compare.b.screen,
         )
         assert page_b != _page(demo[0], (state.participant, state.trial), state.screen)
         assert state.settings["background_image"] == page_b
@@ -595,8 +595,8 @@ class TestBsTextGetsBsPage:
         assert state.mode.builder == "animation"
         page_b = _page(
             demo[0],
-            (state.compare.participant, state.compare.trial),
-            state.compare.screen,
+            (state.compare.b.participant, state.compare.b.trial),
+            state.compare.b.screen,
         )
         assert state.settings["background_image"] == page_b
 

@@ -25,6 +25,7 @@
 - A screen with no fixations, in a trial whose data has screens, now says "This screen has no fixations" in the note above the plot, on the greyed plot controls, in Scanpath B's note and in the replay error from the API and `render --screen`, instead of naming the whole trial.
 - The selected option of a segmented control (such as Essentials | Full) now has enough contrast to meet WCAG AA.
 - The dataset and Screen pickers show their whole value, such as Sample data or 3/6 · Paragraph, instead of cutting it off.
+- In the dark theme, primary buttons and blue text on the page (links, the Data page's table names, a selected tab) are now readable at WCAG AA contrast, and keyboard focus in the header shows a ring instead of looking like the current page.
 
 ## Release v0.51.0
 

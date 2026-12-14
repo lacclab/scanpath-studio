@@ -98,6 +98,22 @@ DEFAULT_ORDER_LABEL_POSITION = "above"
 DEFAULT_FIXATION_OPACITY = 0.7
 DEFAULT_SACCADE_OPACITY = 1.0
 
+#: The fixation hover's fields when none are chosen, in the order its lead line
+#: is written: "Fixation 41 · 336 ms · on “Droppings!” (word 27)".
+DEFAULT_FIXATION_HOVER_FIELDS = ("order_in_trial", "duration_ms", "word_id")
+#: The word hover's fields before its reading measure.
+WORD_HOVER_BASE_FIELDS = ("text", "word_id", "line_idx")
+#: The reading measure the word hover shows when none is chosen.
+DEFAULT_WORD_HOVER_MEASURE = "total_fixation_duration_ms"
+
+
+def default_word_hover_fields(
+    measure: str | None = DEFAULT_WORD_HOVER_MEASURE,
+) -> list[str]:
+    """The word hover's fields when none are chosen: the word, its id and
+    line, then ``measure`` when there is one."""
+    return [*WORD_HOVER_BASE_FIELDS, *([measure] if measure else [])]
+
 
 @dataclass(frozen=True)
 class FixationFlagCategory:
@@ -406,6 +422,9 @@ DEFAULT_SACCADE_ARROW_SIZE = 12.0
 # faded one keeps this share of its opacity.
 DEFAULT_GROW_START = 0.15
 DEFAULT_FADE_OPACITY = 0.3
+#: The replay speeds the ⚙ Playback slider offers. A link's or settings file's
+#: ``playback_speed`` must be one of them: the slider raises on any other value.
+PLAYBACK_SPEED_OPTIONS = (0.25, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 6.0, 8.0)
 SACCADE_ARROW_SIZE_BOUNDS = (4.0, 40.0)
 #: The outline round a filled fixation marker; a width of 0 draws none. The
 #: colour is `FIX_MARKER_OUTLINE`, spelt out for a colour picker.

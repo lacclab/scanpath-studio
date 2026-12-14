@@ -35,9 +35,9 @@ COLLAPSED = LabelVisibility.LabelVisibilityOptions.COLLAPSED
 
 def _row_app():
     """One converted control, standing in for every rail row."""
-    from scanpath_studio.controls import _form
+    from scanpath_studio.rail_form import current_form
 
-    _form().field(
+    current_form().field(
         "selectbox",
         "Color fixations by",
         options=["(uniform)", "duration_ms"],
@@ -49,16 +49,18 @@ def _row_app():
 
 def _plain_row_app():
     """A control with no help — no tooltip affordance to add."""
-    from scanpath_studio.controls import _form
+    from scanpath_studio.rail_form import current_form
 
-    _form().field("selectbox", "Marker shape", options=["circle"], key="global_x")
+    current_form().field(
+        "selectbox", "Marker shape", options=["circle"], key="global_x"
+    )
 
 
 def _unsafe_row_app():
     """A label and a help string that would be markup if left unescaped."""
-    from scanpath_studio.controls import _form
+    from scanpath_studio.rail_form import current_form
 
-    _form().field(
+    current_form().field(
         "selectbox",
         '<b>Size</b> & "shape"',
         options=["a"],
@@ -69,15 +71,15 @@ def _unsafe_row_app():
 
 def _gated_row_app():
     """A control greyed by the mode gate, whose help is therefore two paragraphs."""
-    from scanpath_studio.controls import _form, _gated_help
+    from scanpath_studio.rail_form import current_form, gated_help
 
-    _form().field(
+    current_form().field(
         "selectbox",
         "Playback speed",
         options=["a"],
         key="global_x",
         disabled=True,
-        help=_gated_help(
+        help=gated_help(
             "Playback speed relative to the recorded fixation timings.",
             "⚠️ Turn on **Animate** to change playback.",
         ),
@@ -86,10 +88,11 @@ def _gated_row_app():
 
 def _slider_app():
     """The slider + typed box, in its `label | slider | box` form."""
-    from scanpath_studio.controls import _SLIDER_W, _form, _numeric_slider
+    from scanpath_studio.controls import _numeric_slider
+    from scanpath_studio.rail_form import SLIDER_W, current_form
 
     _numeric_slider(
-        _form().row("Opacity", "Fixation marker opacity.", split=_SLIDER_W),
+        current_form().row("Opacity", "Fixation marker opacity.", split=SLIDER_W),
         "Opacity",
         key="global_fixation_opacity",
         min_value=0.1,
@@ -183,7 +186,7 @@ class TestOneRow:
         assert "&lt;b&gt;Size&lt;/b&gt;" in label
 
     def test_a_two_paragraph_help_does_not_break_out_of_the_tag(self):
-        """Every `_gated_help` string is two paragraphs, and a **blank line**
+        """Every `gated_help` string is two paragraphs, and a **blank line**
         ends a raw HTML block in markdown — so an un-collapsed one would split
         the opening `<span …>` and print the rest of the tag as page text."""
         at = AppTest.from_function(_gated_row_app)

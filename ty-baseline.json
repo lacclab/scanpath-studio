@@ -548,12 +548,6 @@
     "scanpath_studio/controls.py": [
       {
         "rule": "unsound-return",
-        "startColumn": 11,
-        "endColumn": 73,
-        "lineCount": 1
-      },
-      {
-        "rule": "unsound-return",
         "startColumn": 15,
         "endColumn": 31,
         "lineCount": 1

@@ -67,7 +67,7 @@ def plain(text: str) -> str:
     that is not cosmetic: :func:`row_label` interpolates the result into
     an HTML attribute inside an ``st.markdown`` string, and a **blank line** ends
     a raw HTML block in markdown — so a two-paragraph help text (every
-    ``controls._gated_help`` result is one) would split the opening ``<span …>``
+    ``rail_form.gated_help`` result is one) would split the opening ``<span …>``
     and render the rest of the tag as visible page text. A tooltip is one line
     anyway; the paragraph break has nothing to do there.
     """

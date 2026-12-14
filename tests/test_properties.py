@@ -45,6 +45,7 @@ from scanpath_studio import (
     persistence,
     plots,
     presets,
+    rail_form,
     settings_document,
     settings_kinds,
     url_state,
@@ -1431,12 +1432,11 @@ def test_a_grouped_rows_caption_and_group_title_share_the_title_column(
 ):
     """A titled group's row splits the title column between the group's title
     and its caption, so its field lines up under the plain rows' fields."""
-    from scanpath_studio import controls
 
     host = _RecordingHost()
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(controls, "_HERE", host)
-        controls.Form(label_w=label_width).sub(
+        patch.setattr(rail_form, "_HERE", host)
+        rail_form.Form(label_w=label_width).sub(
             "Caption", section="Group", section_share=section_share
         )
     section, caption, field = host.weights

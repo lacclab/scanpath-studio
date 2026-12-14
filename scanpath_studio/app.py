@@ -146,10 +146,8 @@ from scanpath_studio.constants import (
 )
 from scanpath_studio.controls import (
     BG_CHOICES,
-    _form,
     _pin,
     _shadow_key_missing,
-    _split,
     clear_trial_filter,
     clear_trial_filters,
     has_active_trial_filters,
@@ -358,6 +356,7 @@ from scanpath_studio.persistence import (
     server_bound_to_loopback,
     session_was_restored,
 )
+from scanpath_studio.rail_form import current_form, split_row
 from scanpath_studio.rail_settings import build_figure_settings
 from scanpath_studio.readings import (
     extract_trial,
@@ -6554,7 +6553,7 @@ def _rail_text_rows(
     def tip(text: str) -> str:
         return f"{off_reason}\n\n{text}" if off_reason else text
 
-    form = _form()
+    form = current_form()
     with host:
         fit = form.sub(
             "Fit",
@@ -6569,7 +6568,7 @@ def _rail_text_rows(
             section_help="How the reading text is drawn. It starts from the "
             "dataset's Recording setup. Changes here affect only this figure.",
         )
-        fit_col, spacing_cap_col, spacing_col = _split(fit, 0.55, 0.2, 0.25)
+        fit_col, spacing_cap_col, spacing_col = split_row(fit, 0.55, 0.2, 0.25)
         scale_text_to_boxes = edit_model(
             fit_col.checkbox,
             "Fit to word boxes",
@@ -6594,7 +6593,7 @@ def _rail_text_rows(
             "reading text's too, in px or pt (px = pt × DPI ÷ 72). Without a "
             "monitor width in the Recording setup, pt is read as px.",
         )
-        unit_col, size_col, note_col = _split(size, 0.36, 0.34, 0.3)
+        unit_col, size_col, note_col = split_row(size, 0.36, 0.34, 0.3)
         edit_model(
             unit_col.segmented_control,
             "Font unit",
@@ -6637,7 +6636,7 @@ def _rail_text_rows(
             "**Multilingual (Noto Sans)** covers CJK, Hebrew and Arabic. "
             "**Other font…** takes a font name or a CSS font stack.",
         )
-        family_col, other_col = _split(font, 0.62, 0.38)
+        family_col, other_col = split_row(font, 0.62, 0.38)
         font_family = _font_rows(
             family_col, other_col, disabled=False, label_visibility="collapsed"
         )

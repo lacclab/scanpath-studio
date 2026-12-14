@@ -1665,14 +1665,14 @@ def get_app_css() -> str:
     /* A row whose title carries help. The dotted underline is the only hint
        that there is something to hover: the `?` icon is folded into the title
        itself. */
-    /* A row's caption inside a titled group of rows (`controls.Form.sub`):
+    /* A row's caption inside a titled group of rows (`rail_form.Form.sub`):
        the group's title leads the first row, and each row's own caption is
        quieter so the title still reads as the heading of the run. */
     .sps-fsub {
         font-size: 0.85rem;
         opacity: 0.72;
     }
-    /* A rail popover's rows (`controls._popover_rows`), a little
+    /* A rail popover's rows (`rail_form.popover_rows`), a little
        further apart than the app-wide gap:0 (the later rule wins the tie). */
     div[class*="st-key-rail_rows_"] { gap: 0.5rem !important; }
     .sps-flabel-help {

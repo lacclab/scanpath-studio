@@ -2065,7 +2065,7 @@ def _restore_plot_config(
         isinstance(highlighting.get("highlight_column"), str)
         and highlighting["highlight_column"]
     ):
-        # The rail's `_drop_stale` clears this if it isn't a column in the
+        # The rail's `controls._hold_unavailable` clears this if it isn't a column in the
         # restored-onto data, so it needs no validation against words here.
         put("global_highlight_column", highlighting["highlight_column"])
     # Fixation classification: short/long/outside-the-text highlight or hide.

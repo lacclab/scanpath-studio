@@ -25,7 +25,7 @@ import pandas as pd
 import pytest
 
 import scanpath_studio
-from scanpath_studio import aggregation, api, cli, plots
+from scanpath_studio import aggregation, api, caller_frames, cli, plots
 from scanpath_studio.export import ExportOptions, ExportRequest, bulk_export
 from scanpath_studio.synthetic import make_multipart_synthetic_data
 
@@ -539,13 +539,13 @@ _SLICED = [name for name in SHAPES if name != "raw gaze only"]
 @pytest.mark.parametrize("name", _SLICED)
 def test_the_app_and_the_api_slice_the_same_rows_of_a_reading(name):
     """The app takes one reading out of the tables with `extract_trial`, the
-    API with `api._select_trial`: both must return the same rows."""
+    API with `caller_frames.select_trial`: both must return the same rows."""
     from scanpath_studio.readings import extract_trial
 
     shape = SHAPES[name]()
     words, fixations, raw_gaze = shape.load()
     for participant, trial in shape.readings:
-        api_words, api_fixations, _, _ = api._select_trial(
+        api_words, api_fixations, _, _ = caller_frames.select_trial(
             words,
             fixations,
             participant,
@@ -594,7 +594,7 @@ def test_ids_a_file_spells_as_numbers_slice_the_same_rows():
     readings = {("1", "7"): 2, ("2", "8"): 3}
     assert sorted(_pool(words, fixations, None)) == sorted(readings)
     for (participant, trial), count in readings.items():
-        _, api_fixations, _, _ = api._select_trial(
+        _, api_fixations, _, _ = caller_frames.select_trial(
             words, fixations, participant, trial, positions_needed=False
         )
         sliced = extract_trial(fixations, participant, trial)

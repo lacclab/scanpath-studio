@@ -913,7 +913,7 @@ def is_multipleye_entry(stored) -> bool:
 #: `assign` and `groupby`, so a script can slice the frame it loaded and hand it
 #: back to the API. `merge` and `concat` keep them only when every input carries
 #: the same `attrs`: a frame joined with a table of the user's own loses its map,
-#: and `api._require_normalized` says how to get it back.
+#: and `caller_frames.require_normalized` says how to get it back.
 ATTRS_KEY = "scanpath_studio.columns"
 
 

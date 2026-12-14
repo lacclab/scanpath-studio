@@ -201,6 +201,8 @@ scanpath_studio/
 └─ Headless & distribution
    ├─ api.py             the public Python API (`load_scanpath_data`, `plot_scanpath`, `animate_scanpath`,
    │                     `compare_scanpaths`, `save_figure`, `figure_code`, …)
+   ├─ caller_frames.py   the frames a caller hands the API (normalized checks, the dataset's own column
+   │                     names in and out) and the reading a call names (`resolve_trial`, `select_part`)
    ├─ cli.py             `scanpath-studio`: `run`, `render`, `corpus`, `add`, `remove`, `open`, `cache`,
    │                     `version`, and the experimental `analyze` and `check`
    ├─ __init__.py        `__release__`, the lazy `__version__`, and lazy re-exports of `api.py`

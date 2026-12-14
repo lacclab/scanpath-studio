@@ -12,6 +12,7 @@ import scanpath_studio as sps
 from scanpath_studio import (
     alignment,
     api,
+    caller_frames,
     constants,
     controls,
     figure_defaults,
@@ -658,11 +659,15 @@ def test_animate_scanpath_rejects_the_style_of_layers_it_does_not_draw(sample, o
 def test_resolve_trial_default_first(sample):
     words, fixations = sample
     combos = sps.list_trials(words, fixations)
-    pid, tid = api._resolve_trial(words, fixations, None, None, default_first=True)
+    pid, tid = caller_frames.resolve_trial(
+        words, fixations, None, None, default_first=True
+    )
     assert (pid, tid) == tuple(combos.iloc[0])
     # default_first never excuses a nonexistent id.
     with pytest.raises(ValueError, match="No trial matches"):
-        api._resolve_trial(words, fixations, None, "no_such_trial", default_first=True)
+        caller_frames.resolve_trial(
+            words, fixations, None, "no_such_trial", default_first=True
+        )
 
 
 def test_dir_lists_lazy_exports():

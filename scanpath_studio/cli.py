@@ -3837,7 +3837,7 @@ def render(argv: list[str]) -> None:
             file=sys.stderr,
         )
 
-    from . import api
+    from . import api, caller_frames
 
     words, fixations, column_names, source_screen = _load_render_tables(
         args, word_schema, fix_schema
@@ -3882,7 +3882,7 @@ def render(argv: list[str]) -> None:
             if args.participant is not None or args.trial is not None:
                 combos = api.list_trials(words, fixations, raw_gaze=raw_gaze)
                 try:
-                    api._matching_trials(
+                    caller_frames.matching_trials(
                         _cn.to_canonical_frame(combos), args.participant, args.trial
                     )
                 except ValueError as exc:
@@ -3899,7 +3899,7 @@ def render(argv: list[str]) -> None:
         # silently swapped for another trial); only genuinely unspecified
         # parts default to the first available combo, like the app. A trial
         # only the raw gaze has is one of them.
-        participant, trial = api._resolve_trial(
+        participant, trial = caller_frames.resolve_trial(
             words,
             fixations,
             args.participant,

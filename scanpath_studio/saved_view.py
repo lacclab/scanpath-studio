@@ -164,12 +164,12 @@ class SavedView(ViewRequest):
         }
         if not any(patterns.values()) and not self.image_alignment:
             return view
-        from . import api, column_names
+        from . import caller_frames, column_names
         from .export import pattern_fields, render_pattern
 
         word_rows = column_names.to_canonical_frame(words)
         fix_rows = column_names.to_canonical_frame(fixations)
-        page_words, page_fix, pid, tid, _ = api._select_part(
+        page_words, page_fix, pid, tid, _ = caller_frames.select_part(
             word_rows,
             fix_rows,
             self.participant or None,
@@ -215,7 +215,7 @@ class SavedView(ViewRequest):
             )
         ):
             return self
-        from . import api, column_names
+        from . import caller_frames, column_names
         from .export import reading_label
 
         word_rows = column_names.to_canonical_frame(words)
@@ -223,7 +223,7 @@ class SavedView(ViewRequest):
         extras = []
         for reading, pattern in zip(target.extras, self.extra_patterns, strict=True):
             if reading.label is None and pattern and not reading.dataset:
-                page_words, page_fix, *_ = api._select_part(
+                page_words, page_fix, *_ = caller_frames.select_part(
                     word_rows,
                     fix_rows,
                     reading.participant,
@@ -256,7 +256,7 @@ class SavedView(ViewRequest):
         words: pd.DataFrame,
         fixations: pd.DataFrame,
     ) -> None:
-        from . import api
+        from . import caller_frames
         from .plots import reading_stimulus_image, stimulus_image_settings
 
         second = self.compare
@@ -268,7 +268,7 @@ class SavedView(ViewRequest):
         use_b = second is not None and not split and second.compare_stimulus == "b"
         slots = {} if use_b else {"": (page_words, page_fix)}
         if second and not second.b.dataset and (split or use_b):
-            b_words, b_fix, *_ = api._select_part(
+            b_words, b_fix, *_ = caller_frames.select_part(
                 words,
                 fixations,
                 second.b.participant,

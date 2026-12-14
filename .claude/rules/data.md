@@ -17,6 +17,7 @@ paths:
   - "scanpath_studio/update_sample_data.py"
   - "scanpath_studio/synthetic.py"
   - "scanpath_studio/api.py"
+  - "scanpath_studio/caller_frames.py"
   - "scanpath_studio/trial_picker.py"
   - "scanpath_studio/readings.py"
   - "scanpath_studio/data_health.py"

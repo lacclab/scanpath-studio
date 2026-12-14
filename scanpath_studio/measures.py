@@ -365,6 +365,18 @@ RUN_COLUMNS = (
 )
 
 
+def word_visits(word: pd.Series) -> pd.Series:
+    """Number each fixation's visit to its word, in the order given: a visit
+    is an unbroken stretch of fixations on one word, and a fixation outside
+    every word (a blank ``word``) ends the visit and is one of its own.
+
+    The per-word runs (`materialize_runs`), the first-run times
+    (`compute_per_word_measures`) and the trial summary's first-pass and
+    rereading times all split a reading at these boundaries."""
+    word = pd.to_numeric(word, errors="coerce").astype("float64")
+    return (word.ne(word.shift()) | word.isna()).cumsum()
+
+
 def materialize_runs(fixations: pd.DataFrame) -> pd.DataFrame:
     """Add trial run, line run, and per-word visit/pass columns."""
     if fixations.empty:
@@ -400,8 +412,7 @@ def materialize_runs(fixations: pd.DataFrame) -> pd.DataFrame:
         chunk["linerun"] = (
             (line.ne(line.shift()) & line.notna()).cumsum().astype("Int64")
         )
-        visit_start = word.ne(word.shift()) | word.isna()
-        chunk["word_runid"] = visit_start.cumsum().astype("Int64")
+        chunk["word_runid"] = word_visits(word).astype("Int64")
         valid = chunk[word.notna()].copy()
         if not valid.empty:
             visits = valid[["word_id", "word_runid"]].drop_duplicates()
@@ -654,7 +665,8 @@ def cluster_word_lines(words: pd.DataFrame, tol_frac: float = 0.5) -> pd.Series:
     word height. Lines are numbered top-to-bottom starting at 0.
 
     Returns an int Series aligned to ``words.index`` (empty when ``words`` is
-    empty). Mirrors the line clustering used by ``plots.build_critical_span_overlay``.
+    empty). The figures' line guides, colour-by-line and highlight outlines all
+    group words with it.
     """
     if words.empty:
         return pd.Series([], dtype="int64", index=words.index)

@@ -551,7 +551,10 @@ def _apply_remap() -> None:
     )
     st.session_state["_datasets"][name] = new_entry
     if isinstance(setup_payload, dict):
-        from scanpath_studio.app import _apply_dataset_values, upload_setup_values
+        from scanpath_studio.dataset_setup import (
+            apply_dataset_values,
+            upload_setup_values,
+        )
 
         # The saved setup shows at once when the figure holds this dataset's;
         # another dataset's figure is left alone, and this one's applies when
@@ -559,7 +562,7 @@ def _apply_remap() -> None:
         if st.session_state.get(SETUP_OVERRIDE_FOR_KEY) == name and (
             values := upload_setup_values(name)
         ):
-            _apply_dataset_values(name, values)
+            apply_dataset_values(name, values)
     from scanpath_studio.app import commit_editor_staging
 
     commit_editor_staging(name)
@@ -3040,7 +3043,7 @@ def dataset_editor_is_dirty() -> bool:
 
 #: A built-in or public dataset's **Recording setup** on ✏️ Edit dataset — the
 #: same form an upload gets, saved as the user's own setup for that dataset
-#: (`app.save_dataset_setup_override`) rather than over the corpus' declared
+#: (`dataset_setup.save_dataset_setup_override`) rather than over the corpus' declared
 #: one. ``_remap_*`` keys, so ✕ Cancel and ✅ Save changes sweep them with the
 #: rest of the edit: which dataset's form is open (its widgets are forgotten
 #: when a new edit opens, so a cancelled answer never comes back), what it
@@ -3110,7 +3113,7 @@ def render_builtin_setup_editor(
     values are never rewritten, so *Reset to the corpus's setup* can always go
     back.
     """
-    from scanpath_studio.app import (
+    from scanpath_studio.dataset_setup import (
         cached_canvas_size,
         dataset_setup_override,
         source_setup_snapshot,
@@ -3180,7 +3183,7 @@ def commit_builtin_setup() -> None:
     setup* left as it was drops it; an untouched form changes nothing — saving
     the mapping must not turn the corpus' declared setup into an override.
     """
-    from scanpath_studio.app import save_dataset_setup_override
+    from scanpath_studio.dataset_setup import save_dataset_setup_override
 
     pending = st.session_state.get(_BUILTIN_SETUP_PENDING_KEY)
     if not isinstance(pending, dict) or not pending.get("token"):
@@ -3717,7 +3720,7 @@ def _render_setup_provenance_note(host: DeltaGenerator | None = None) -> None:
     ``##### `` heading is dropped rather than repeated under the part's headline;
     without one this renders inline, heading and all.
     """
-    from scanpath_studio.app import active_setup_snapshot
+    from scanpath_studio.dataset_setup import active_setup_snapshot
     from scanpath_studio.experimental_setup import (
         SETUP_GROUP_LABELS,
         SETUP_GROUPS,

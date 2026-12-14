@@ -12,6 +12,7 @@ paths:
   - "scanpath_studio/comparisons_tab.py"
   - "scanpath_studio/tabs.py"
   - "scanpath_studio/app.py"
+  - "scanpath_studio/dataset_setup.py"
   - "scanpath_studio/url_state.py"
   - "scanpath_studio/session_keys.py"
 ---

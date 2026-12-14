@@ -119,9 +119,9 @@ class ManualSample:
     name: str
 
     def load(self) -> Frames:
-        from .app import _manual_sample_frames
+        from .dataset_setup import manual_sample_frames
 
-        return _manual_sample_frames(self.name)
+        return manual_sample_frames(self.name)
 
 
 @dataclass(frozen=True)
@@ -434,7 +434,7 @@ def snapshot_for(
     """One named source's own screen — never the live ``global_*`` keys.
 
     A stored upload carries the snapshot its wizard captured. Anything else goes
-    through the one source→monitor table (`app.resolve_source_monitor`): a corpus
+    through the one source→monitor table (`dataset_setup.resolve_source_monitor`): a corpus
     that declares a presentation monitor reports ``MEASURED``, and a corpus whose
     canvas is inferred from data extents reports ``ESTIMATED``. Monitor width,
     viewing distance and typography stay at their defaults, marked ``ASSUMED`` —
@@ -442,21 +442,23 @@ def snapshot_for(
 
     **Name-driven, not B-specific.** The `global_*` keys describe
     whichever dataset is *active*, so resolving B through here and A through
-    `app.active_setup_snapshot` would report different provenance for the same
+    `dataset_setup.active_setup_snapshot` would report different provenance for the same
     corpus depending on which side of a comparison it landed on — and
     `experimental_setup.setups_comparable` gates on provenance, so that
     asymmetry would make the overlay legal one way round and illegal the other.
     Both sides go through this function.
     """
-    from scanpath_studio import app
+    from scanpath_studio import dataset_setup
 
     stored = (st.session_state.get("_datasets") or {}).get(name)
     if isinstance(stored, dict) and isinstance(stored.get("setup"), dict):
         return SetupSnapshot.from_dict(stored["setup"], fallback=SetupSnapshot())
     # A built-in or public dataset whose setup the user saved is that setup.
-    if (override := app.dataset_setup_override(name)) is not None:
+    if (override := dataset_setup.dataset_setup_override(name)) is not None:
         return override
-    width, height, authoritative = app.resolve_source_monitor(name, words, fixations)
+    width, height, authoritative = dataset_setup.resolve_source_monitor(
+        name, words, fixations
+    )
     return SetupSnapshot(
         canvas_width=int(width),
         canvas_height=int(height),

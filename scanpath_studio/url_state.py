@@ -300,7 +300,7 @@ _GATED_URL_PARAMS = {
 #: the first time that source is seeded (`app.seed_canvas_state`: the canvas
 #: pair, and `app._FONT_SNAP_KEYS`). A link that carries one names it under
 #: `LINK_SETUP_STATE_KEY`, so the snap keeps the sender's value. A recording
-#: setup the recipient saved for that dataset (`app._apply_setup_override`) is
+#: setup the recipient saved for that dataset (`dataset_setup.apply_setup_override`) is
 #: applied on the same first seeding, and keeps a linked value the same way.
 _SOURCE_SNAPPED_KEYS = frozenset(
     {
@@ -2813,7 +2813,7 @@ def _build_share_query(
     # settings, not a setting — it takes no input and changes no figure, which
     # is why it stops here and never becomes a `render` flag or a builder
     # argument.
-    from scanpath_studio.app import active_setup_snapshot
+    from scanpath_studio.dataset_setup import active_setup_snapshot
 
     snapshot = active_setup_snapshot(data_choice)
     if snapshot is not None:
@@ -2916,7 +2916,7 @@ def _link_defaults(data_choice: str) -> dict[str, Any]:
     from the data extents, which this function does not have (and, on a session
     that has switched sources, the live canvas may not be that estimate at all).
 
-    * **Canvas** — the source's declared monitor (`app.resolve_source_monitor`,
+    * **Canvas** — the source's declared monitor (`dataset_setup.resolve_source_monitor`,
       without frames: an authoritative source answers from its registry, and the
       recipient's first run snaps to exactly that).
     * **DPI** — derived, as `app.seed_canvas_state` pins it, from the canvas and
@@ -2926,17 +2926,17 @@ def _link_defaults(data_choice: str) -> dict[str, Any]:
     * **Base font** — the factory 16. A source that declares its typeface
       snaps the font family, which every link carries, and not this size.
     * **Everything else** — the factory values a fresh session pins
-      (`app.SETUP_DEFAULTS`, `controls.compare_style_defaults`).
+      (`dataset_setup.SETUP_DEFAULTS`, `controls.compare_style_defaults`).
 
     The elision assumes a *fresh* recipient session. On a machine with the
     recovery cache, the cache restores after the link's presets, so a setting
     left off takes the recipient's cached value rather than the default.
     """
-    from scanpath_studio.app import (
+    from scanpath_studio.controls import compare_style_defaults
+    from scanpath_studio.dataset_setup import (
         SETUP_DEFAULTS,
         resolve_source_monitor,
     )
-    from scanpath_studio.controls import compare_style_defaults
 
     defaults = dict(SETUP_DEFAULTS)
     # What the source itself declares: the recipient has none of this

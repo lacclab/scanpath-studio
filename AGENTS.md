@@ -48,6 +48,8 @@ scanpath_studio/
 │  │                     (Current dataset and its editor, Dataset library, Saved work)
 │  ├─ dataset_registry.py the datasets on offer: the public-corpus registry and its loaders, each dataset's
 │  │                     picker name and *About* text, file status, and the local-folder switch
+│  ├─ dataset_setup.py   which screen and recording setup a dataset uses (its own record, a saved
+│  │                     override, the source's declared monitor, a data estimate) and the session keys it sets
 │  ├─ menu.py            the header: Streamlit's `st.navigation(position="top")` with three views
 │  │                     (🗺️ Scanpath · 📊 Corpus Analysis · 🗂️ Data Management) and ❓ Help's action
 │  │                     entries, which arm a dialog and bounce back to the current view

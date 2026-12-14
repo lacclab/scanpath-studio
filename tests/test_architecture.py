@@ -178,6 +178,10 @@ def test_package_import_spellings(source):
         ("measures", {"preprocessing"}),
         ("dataset_overview", {"controls", "tabs"}),
         ("dataset_registry", {"app", "controls", "tabs", "url_state", "wizard"}),
+        (
+            "dataset_setup",
+            {"app", "controls", "dataset_editor", "tabs", "url_state", "wizard"},
+        ),
         ("metadata_editor", {"app", "tabs", "wizard"}),
         ("readings", {"trial_picker"}),
         ("settings_kinds", {"tabs", "controls"}),
@@ -200,6 +204,10 @@ def test_module_dependencies_are_one_way(module, forbidden):
         ("measures", {"preprocessing"}),
         ("dataset_overview", {"controls", "tabs"}),
         ("dataset_registry", {"app", "controls", "tabs", "url_state", "wizard"}),
+        (
+            "dataset_setup",
+            {"app", "controls", "dataset_editor", "tabs", "url_state", "wizard"},
+        ),
         ("metadata_editor", {"app", "tabs", "wizard"}),
         ("settings_kinds", {"tabs", "controls"}),
     ],
@@ -508,10 +516,9 @@ PRIVATE_REFERENCES: dict[tuple[str, str], set[str]] = {
     ("corpus_tab", "url_state"): {"_go_data"},
     ("controls", "plots"): {"_compute_axis_ranges"},
     ("corpus_overview", "controls"): {"_drop_stale"},
-    ("data_source", "app"): {"_manual_sample_frames", "_render_authoring_source"},
+    ("data_source", "app"): {"_render_authoring_source"},
     ("data_source", "datasets"): {"_normalize_potec"},
     ("data_source", "wizard"): {"_UploadResult", "_render_data_setup"},
-    ("dataset_editor", "app"): {"_apply_dataset_values"},
     ("dataset_editor", "controls"): {"_HIDDEN_MAPPING_KEYS"},
     ("dataset_editor", "wizard"): {
         "_FIX_GEOMETRY_FIELDS",

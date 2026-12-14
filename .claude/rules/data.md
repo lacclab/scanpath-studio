@@ -24,6 +24,7 @@ paths:
   - "tests/synthetic_data.py"
   - "scanpath_studio/constants.py"
   - "scanpath_studio/app.py"
+  - "scanpath_studio/dataset_setup.py"
   - "scanpath_studio/comparisons_tab.py"
   - "scanpath_studio/corpus_tab.py"
   - "scanpath_studio/analysis_pool.py"

@@ -292,7 +292,7 @@ class TestNoNumberedPartIsLeftEmpty:
         """`active_setup_snapshot()` is None for a source that claims no screen
         (the synthetic trial)."""
         monkeypatch.setattr(
-            "scanpath_studio.app.active_setup_snapshot", lambda *a, **k: None
+            "scanpath_studio.dataset_setup.active_setup_snapshot", lambda *a, **k: None
         )
         captions: list[str] = []
 
@@ -310,7 +310,7 @@ class TestNoNumberedPartIsLeftEmpty:
         from scanpath_studio import tabs
 
         monkeypatch.setattr(
-            "scanpath_studio.app.active_setup_snapshot", lambda *a, **k: None
+            "scanpath_studio.dataset_setup.active_setup_snapshot", lambda *a, **k: None
         )
         written: list[str] = []
         monkeypatch.setattr(

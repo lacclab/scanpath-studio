@@ -8,6 +8,7 @@ labels, the cross-dataset comparison frames, per-trial statistics) is in
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Callable, Iterable
 from typing import Any
 
@@ -1708,11 +1709,18 @@ def build_comparison_options(
         key=lambda r: (0 if r["same_text"] else 1, 0 if r["same_participant"] else 1)
     )
 
+    # A trial id listed for several readers names each of them.
+    listed = Counter(str(r["trial_id"]) for r in rows)
+    shared = {trial for trial, count in listed.items() if count > 1}
     used_labels: set[str] = set()
     options: list[tuple[str, str, str, str]] = []
     for r in rows:
         label = compare_option_label(
-            r["participant_id"], r["trial_id"], r["markers"], used_labels
+            r["participant_id"],
+            r["trial_id"],
+            r["markers"],
+            used_labels,
+            shared=str(r["trial_id"]) in shared,
         )
         options.append((r["participant_id"], r["trial_id"], label, r["markers"]))
     return options

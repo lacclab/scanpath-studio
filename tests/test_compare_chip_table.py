@@ -288,6 +288,23 @@ class TestTheAppDrawsTheTable:
         assert "Trial ID" in tables[0]
         assert ">A</th>" in tables[0] and ">B</th>" in tables[0]
 
+    def test_scanpaths_c_and_d_get_rows_of_their_own(self):
+        from scanpath_studio.session_keys import COMPARE_EXTRA_COUNT
+        from tests.conftest import APP_SCRIPT
+
+        streamlit_testing = pytest.importorskip("streamlit.testing.v1")
+        at = streamlit_testing.AppTest.from_file(APP_SCRIPT)
+        at.session_state["single_compare_toggle"] = True
+        at.session_state[COMPARE_EXTRA_COUNT] = 2
+        at.run(timeout=90)
+        assert not at.exception, at.exception
+
+        tables = [m.value for m in at.markdown if TABLE in m.value]
+        assert len(tables) == 1
+        assert len(_rows(tables[0])) == 4
+        for letter in "ABCD":
+            assert f">{letter}</th>" in tables[0]
+
     def test_a_single_trial_shows_a_one_row_table(self):
         from tests.conftest import APP_SCRIPT
 

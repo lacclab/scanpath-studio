@@ -3370,6 +3370,10 @@ def _render_compare_extra(
     if meta is not None:
         meta["letter"] = letter
         meta["screen_id"] = screen
+        # Its dataset's column map, for its row of the chip table.
+        meta["column_names"] = (
+            across_tables(source.column_names) if source is not None else None
+        )
         # A dataset of samples alone, which a recipe loads without tables.
         meta["samples_only"] = bool(
             source is not None and pool.words.empty and pool.fixations.empty
@@ -5201,7 +5205,7 @@ def _build_compare_meta(
     elapsed_axis: bool = False,
 ) -> dict[str, Any] | None:
     """Build the second trial's words/fixations + column labels for the
-    Compare's A/B chip table, or None when no comparison is active.
+    Compare's chip table, or None when no comparison is active.
 
     ``"canvas"`` in the result is B's own screen: the selected screen's canvas
     when B's rows carry one, else its dataset's — ``source.setup`` for a second
@@ -6763,7 +6767,8 @@ def _chip_table_html(
     order,
 ) -> str:
     """The chips above the plot as a table: one column per field, one row per
-    reading — Compare's A/B table and, with one row, the single trial's.
+    reading — Compare's table (A, B, then C and D) and, with one row, the
+    single trial's.
 
     ``sides`` is ``(name, colour, entries)`` per row — A first. A side with no
     name gets no row label: the single trial's one row has nothing to tell apart,
@@ -6869,11 +6874,12 @@ _TRIAL_ID_COLUMN = "@trial_id_shown"
 
 @dataclass(frozen=True)
 class ChipReading:
-    """One row of a chip table — Compare's A/B table, or the Comparisons
-    subtab's: a reading's own rows and its ids.
+    """One row of a chip table — Compare's, or the Comparisons subtab's: a
+    reading's own rows and its ids.
 
     ``raw_gaze`` is the reading's samples when the caller already holds them
-    (A); ``gaze_samples`` is just their count (B — `_c_gaze_sample_count`)."""
+    (A, C and D); ``gaze_samples`` is just their count (B —
+    `_c_gaze_sample_count`)."""
 
     words: pd.DataFrame
     fixations: pd.DataFrame
@@ -6918,17 +6924,32 @@ def _c_gaze_sample_count(
     return len(frame) or None
 
 
-def _render_compare_chip_table(fields, *, a: ChipReading, b: ChipReading) -> None:
-    """Draw Compare mode's A/B table — the chips of both readings.
+def _render_compare_chip_table(
+    fields,
+    *,
+    a: ChipReading,
+    b: ChipReading,
+    extras: Sequence[tuple[int, ChipReading]] = (),
+) -> None:
+    """Draw Compare mode's table — the chips of every reading drawn, A and B
+    and then C and D (``extras``, each with its scanpath index).
 
     Each row is named in its scanpath's colour."""
     style_a, style_b = _collect_compare_styles()
-    colors = (
+    colors = [
         style_a.get("fix_color") or compare_palette_color(0),
         style_b.get("fix_color") or compare_palette_color(1),
-    )
+    ]
+    names = ["A", "B"]
+    readings_shown = [a, b]
+    for idx, reading in extras:
+        colors.append(
+            st.session_state.get(f"cmp{idx}_fix_color") or compare_palette_color(idx)
+        )
+        names.append(COMPARE_SIDE_LETTERS[idx])
+        readings_shown.append(reading)
     sides = []
-    for name, color, reading in zip("AB", colors, (a, b)):
+    for name, color, reading in zip(names, colors, readings_shown, strict=True):
         entries = reading.entries(fields)
         trial_id = ChipEntry(_TRIAL_ID_COLUMN, "Trial ID", reading.trial_shown)
         sides.append(
@@ -7002,7 +7023,7 @@ def _render_trial_condition_chips(
     cost no extra click. This returns nothing.
 
     It is drawn as `_chip_table_html`'s one-row table — the format of Compare's
-    A/B table, so the two modes read alike."""
+    table, so the two modes read alike."""
     entries = _trial_chip_entries(
         trial_words,
         trial_fixations,
@@ -7022,7 +7043,7 @@ def _render_chip_menu(host, words: pd.DataFrame, fixations: pd.DataFrame) -> Non
     above the plot, and pick and order their fields.
 
     Hiding keeps ``trial_chip_fields``, so showing them again restores the same
-    row; it applies to Compare's A/B table too."""
+    row; it applies to Compare's table too."""
     st.session_state.setdefault(SINGLE_SHOW_CHIPS, True)
     # Named for screen readers; `styles.py` clips the name, so the
     # pencil is still all that is drawn.
@@ -7958,6 +7979,8 @@ class _ChipsInput:
     raw_gaze_all: pd.DataFrame | None
     comparing: bool
     compare_meta: dict[str, Any] | None
+    #: Scanpaths C and D, as `_render_compare_extra` builds them.
+    extra_metas: Sequence[dict[str, Any]]
     compare_participant: str | None
     compare_trial: str | None
     compare_screen: str | None
@@ -7966,8 +7989,8 @@ class _ChipsInput:
 
 
 def _render_reading_chips(chips: _ChipsInput) -> None:
-    """The condition chips above the plot: A's row, or one A/B table while
-    comparing."""
+    """The condition chips above the plot: A's row, or one table of every
+    reading drawn while comparing."""
     # The ✏️ menu that picks the fields — and hides the row — is
     # at the end of A's trial row (`_render_chip_menu`), so the table has
     # the plot's whole width.
@@ -8030,6 +8053,10 @@ def _render_reading_chips(chips: _ChipsInput) -> None:
                         participant_id=chips.compare_meta.get("raw_participant"),
                     ),
                 ),
+                extras=[
+                    (_extra_index(meta), _extra_chip_reading(meta))
+                    for meta in chips.extra_metas
+                ],
             )
         else:
             _render_trial_condition_chips(
@@ -8039,6 +8066,24 @@ def _render_reading_chips(chips: _ChipsInput) -> None:
                 chip_fields,
                 trial_raw_gaze=chips.trial_raw_gaze,
             )
+
+
+def _extra_chip_reading(meta: dict[str, Any]) -> ChipReading:
+    """Scanpath C's or D's row of Compare's chip table."""
+    samples = meta["raw_gaze"]
+    return ChipReading(
+        words=meta["words"],
+        fixations=meta["fixations"],
+        raw_gaze=samples if samples is not None and not samples.empty else None,
+        participant=meta["raw_participant"],
+        names=meta.get("column_names"),
+        trial_shown=trial_id_shown(
+            meta["trial"],
+            meta["fixations"],
+            meta["words"],
+            participant_id=meta["raw_participant"],
+        ),
+    )
 
 
 def _render_subtab_bar() -> tuple[bool, dict[str, TabContainer]]:
@@ -8163,7 +8208,7 @@ def _reserve_plot_layout(host: DeltaGenerator) -> _PlotLayout:
     # Creation order *is* screen order, so these reservations are the whole
     # layout: **both control lines first, then the chips** (control A ·
     # control B · chips), so the A and B selectors sit together rather than
-    # a strip apart. The chips of both readings are one A/B table in
+    # a strip apart. The chips of every reading are one table in
     # `chips_slot`, its rows named in each scanpath's colour.
     # Keyed containers double as welcome-tour spotlight targets.
     compare_slot = host.container(key="tour_grp_compare_picker")
@@ -9904,7 +9949,7 @@ def render_single_trial_tab(
 
     # Condition chips above the plot — configurable via the ✏️ Edit chips picker
     # (`trial_chip_fields`); one column per chosen field. When comparing, both
-    # readings share one A/B table, which puts B's value directly under A's
+    # readings share one table, which puts B's value directly under A's
     # rather than at another offset on another line.
     with chips_slot:
         _render_reading_chips(
@@ -9918,6 +9963,7 @@ def render_single_trial_tab(
                 raw_gaze_all=raw_gaze_all,
                 comparing=comparing,
                 compare_meta=compare_meta,
+                extra_metas=extra_metas if comparing else (),
                 compare_participant=compare_participant,
                 compare_trial=compare_trial,
                 compare_screen=selected_compare_screen,

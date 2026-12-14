@@ -27,8 +27,10 @@ import pandas as pd
 import streamlit as st
 
 from .constants import WORD_KEY
+from .data import PER_TRIAL_CACHE_ENTRIES, FrameKey, frame_fingerprint
 from .icons import ICONS, spoken
-from .measures import fixation_clock, word_box_bounds
+from .measures import assign_fixations_to_words, fixation_clock, word_box_bounds
+from .multipart import grouping_columns
 from .session_keys import SINGLE_DATA_PANEL
 from .widget_model import edit_model
 
@@ -132,11 +134,38 @@ def _rounded(values: pd.Series, digits: int) -> pd.Series:
     return pd.to_numeric(values, errors="coerce").round(digits)
 
 
+@st.cache_data(show_spinner=False, max_entries=PER_TRIAL_CACHE_ENTRIES)
+def _c_placed_word_ids(
+    _fixations: pd.DataFrame,
+    _words: pd.DataFrame,
+    cache_key: tuple[FrameKey, FrameKey],  # noqa: ARG001 — the cache key
+) -> np.ndarray:
+    """`measures.assign_fixations_to_words`'s word ids for one trial's fixations,
+    cached so a rerun of the open panel does not place them again.
+    ``cache_key`` is both frames' `data.frame_fingerprint`."""
+    return assign_fixations_to_words(_fixations, _words)["word_id"].to_numpy()
+
+
+def _placed_on_words(fixations: pd.DataFrame, words: pd.DataFrame) -> pd.DataFrame:
+    """``fixations`` with each one the data gives no word placed in its word box.
+
+    Placement groups by the reading's ids and screen, so frames that don't
+    carry the same ones (a table without ids, a screen id in one table only)
+    are left as they are rather than refused."""
+    keys = grouping_columns(fixations)
+    if words.empty or not keys or keys != grouping_columns(words):
+        return fixations
+    key = (frame_fingerprint(fixations), frame_fingerprint(words))
+    return fixations.assign(word_id=_c_placed_word_ids(fixations, words, key))
+
+
 def fixation_table(fixations: pd.DataFrame, words: pd.DataFrame) -> pd.DataFrame:
     """The fixations in reading order, one row each.
 
     ``#`` is ``order_in_trial``, the fixation's identity in the figure;
     ``Onset (ms)`` is from the reading's first fixation (`measures.fixation_clock`).
+    A fixation the data gives no word is placed in the word box it falls in,
+    as the reading measures place it (`measures.assign_fixations_to_words`).
     """
     columns = ["#", "Word", "Onset (ms)", "Duration (ms)", "X", "Y", "Word ID"]
     if fixations.empty or "order_in_trial" not in fixations.columns:
@@ -156,8 +185,9 @@ def fixation_table(fixations: pd.DataFrame, words: pd.DataFrame) -> pd.DataFrame
             "Y": _rounded(ordered["y"], 1),
         }
     )
-    if "word_id" in ordered.columns:
-        joined = ordered[["word_id"]].merge(
+    placed = _placed_on_words(ordered, words)
+    if "word_id" in placed.columns:
+        joined = placed[["word_id"]].merge(
             _word_lookup(words), on="word_id", how="left"
         )
         table["Word ID"] = joined["Word ID"].to_numpy()

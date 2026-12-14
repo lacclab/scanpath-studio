@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import os
 from collections.abc import Callable, Iterable, Mapping
-from typing import TYPE_CHECKING, TypeVar
+from typing import TYPE_CHECKING, Protocol, TypeVar
 
 from .build_info import DOCS_ROOT
 from .icons import ICONS
@@ -312,7 +312,15 @@ def upload_limit_label() -> str:
     return f"{mb // 1000}GB" if mb >= 1000 and mb % 1000 == 0 else f"{mb}MB"
 
 
-def upload_identity(uploaded) -> tuple[str | None, str]:
+class HasBytes(Protocol):
+    """Anything holding a whole file's bytes, as an upload or a ``BytesIO``."""
+
+    def getvalue(self) -> bytes:
+        """The file's bytes."""
+        ...
+
+
+def upload_identity(uploaded: HasBytes) -> tuple[str | None, str]:
     """Which upload this is: ``(file_id, sha256 of the bytes)``.
 
     An import that applies a file once — a settings or setup file — compares

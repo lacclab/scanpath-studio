@@ -11,14 +11,23 @@ copy button, and the two downloads pass ``on_click="ignore"``.
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import streamlit as st
 
 from . import dataset_credit
 from .citation import CORPORA
 from .icons import ICONS
 
+if TYPE_CHECKING:
+    from types import ModuleType
 
-def render_cite_button(host, *, key: str, what: str = "this figure") -> None:
+    from streamlit.delta_generator import DeltaGenerator
+
+
+def render_cite_button(
+    host: DeltaGenerator | ModuleType, *, key: str, what: str = "this figure"
+) -> None:
     """Draw the **Cite** popover in ``host``; ``key`` keeps its two download
     buttons apart from another Cite button's on the same page, and ``what``
     names the thing being cited in its first line."""

@@ -532,7 +532,7 @@ _STATUS_WIDGET_CSS = (
 )
 
 
-def switch_css(visible: bool) -> str:
+def switch_css(*, visible: bool) -> str:
     """A ``<style>`` that places the Essentials | Full switch.
 
     The switch stays where the script draws it, so its state never depends on
@@ -624,7 +624,7 @@ def render_switch(host: DeltaGenerator, *, visible: bool = True) -> None:
 
     st.session_state[SWITCH_KEY] = current_mode()
     box = host.container(key=SWITCH_BOX_KEY)
-    box.html(switch_css(visible))
+    box.html(switch_css(visible=visible))
     edit_model(
         box.container(key=SWITCH_KEY).segmented_control,
         "Interface",

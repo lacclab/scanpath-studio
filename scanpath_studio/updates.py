@@ -22,7 +22,7 @@ import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any
+from typing import Any, cast
 
 import truststore
 from packaging.version import InvalidVersion, Version
@@ -125,8 +125,13 @@ def _ssl_context() -> ssl.SSLContext:
     return truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
 
 
-def _urlopen(request: urllib.request.Request, timeout: float):
-    return urllib.request.urlopen(request, timeout=timeout, context=_ssl_context())
+def _urlopen(
+    request: urllib.request.Request, timeout: float
+) -> http.client.HTTPResponse:
+    return cast(
+        "http.client.HTTPResponse",
+        urllib.request.urlopen(request, timeout=timeout, context=_ssl_context()),
+    )
 
 
 def latest_release(

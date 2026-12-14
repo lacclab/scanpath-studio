@@ -11,6 +11,7 @@ record); the installed package has no ``CITATION.cff`` to read.
 from __future__ import annotations
 
 import unicodedata
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -94,14 +95,14 @@ def software_apa() -> str:
     )
 
 
-def _apa_names(authors) -> str:
+def _apa_names(authors: Sequence[tuple[str, str]]) -> str:
     names = [f"{family}, {_initials(given)}" for given, family in authors]
     if len(names) == 1:
         return names[0]
     return ", ".join(names[:-1]) + f", & {names[-1]}"
 
 
-def _short_authors(authors, year) -> str:
+def _short_authors(authors: Sequence[tuple[str, str]], year: object) -> str:
     """``Shubi et al., 2026`` — the in-text form a figure credit carries."""
     family = authors[0][1]
     if len(authors) == 2:

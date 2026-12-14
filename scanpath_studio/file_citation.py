@@ -23,6 +23,7 @@ never the reason an export fails.
 
 from __future__ import annotations
 
+import os
 import re
 import struct
 import zlib
@@ -46,7 +47,7 @@ def stamp(data: bytes, fmt: str) -> bytes:
         return data
 
 
-def stamp_file(path, fmt: str | None = None) -> None:
+def stamp_file(path: str | os.PathLike[str], fmt: str | None = None) -> None:
     """Stamp the file at ``path`` in place (its format from the suffix)."""
     from pathlib import Path
 

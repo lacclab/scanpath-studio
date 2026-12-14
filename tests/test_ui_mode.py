@@ -232,7 +232,7 @@ def test_switch_is_drawn_on_every_view_but_shown_on_scanpath(view):
 
 
 def test_switch_css_lifts_the_switch_into_the_top_bar():
-    css = ui_mode.switch_css(True)
+    css = ui_mode.switch_css(visible=True)
     box = ".st-key-tour_grp_ui_mode"
     assert f"{box} {{ position: fixed;" in css
     assert f"z-index: {ui_mode.SWITCH_Z_INDEX}" in css
@@ -260,7 +260,7 @@ def test_the_status_widget_moves_out_from_under_the_switch():
     """Streamlit's "Running…" widget would sit under the switch, but exists
     only during a run: it is shown below the top bar instead, and the switch
     keeps one place whatever runs."""
-    css = ui_mode.switch_css(True)
+    css = ui_mode.switch_css(visible=True)
     assert (
         ".st-key-tour_grp_ui_mode { position: fixed; top: 10px; right: 3.75rem;" in css
     )
@@ -271,7 +271,7 @@ def test_the_status_widget_moves_out_from_under_the_switch():
         in css
     )
     # Only while the switch is in the bar: elsewhere the widget stays in it.
-    assert "stStatusWidget" not in ui_mode.switch_css(False)
+    assert "stStatusWidget" not in ui_mode.switch_css(visible=False)
     # The bar's menu cell is a fixed 200px; it grows to leave the switch room.
     plain, _ = _menu_cell_rem(css)
     assert plain * 16 > 200
@@ -280,7 +280,7 @@ def test_the_status_widget_moves_out_from_under_the_switch():
 def test_switch_css_moves_the_switch_left_of_cloud_toolbar_actions():
     """Community Cloud draws Fork / GitHub just left of the ⋮ menu, where the
     switch sits: the switch moves left of them, and only when there are any."""
-    css = ui_mode.switch_css(True)
+    css = ui_mode.switch_css(visible=True)
     assert (
         '[data-testid="stToolbarActions"]:not(:empty)'
         " { width: 5.5rem; justify-content: flex-end; }" in css
@@ -294,7 +294,7 @@ def test_switch_css_moves_the_switch_left_of_cloud_toolbar_actions():
     plain, with_actions = _menu_cell_rem(css)
     actions = re.search(r'stToolbarActions"\]:not\(:empty\) \{ width: ([\d.]+)rem', css)
     assert with_actions >= plain + float(actions.group(1))
-    assert "stToolbarActions" not in ui_mode.switch_css(False)
+    assert "stToolbarActions" not in ui_mode.switch_css(visible=False)
 
 
 def _menu_cell_rem(css: str) -> tuple[float, float]:
@@ -317,8 +317,8 @@ def test_the_cookie_script_takes_no_room_in_the_switch_box():
         f".st-key-{ui_mode.COOKIE_BOX_KEY} {{ position: absolute; width: 0;"
         " height: 0; overflow: hidden; }"
     )
-    assert rule in ui_mode.switch_css(True)
-    assert rule in ui_mode.switch_css(False)
+    assert rule in ui_mode.switch_css(visible=True)
+    assert rule in ui_mode.switch_css(visible=False)
     at = _boot()
     # In the switch's box on every run, empty until the switch is used.
     assert keys_around(at, ui_mode.COOKIE_BOX_KEY)[-1] == ui_mode.SWITCH_BOX_KEY
@@ -331,7 +331,7 @@ def test_the_cookie_script_takes_no_room_in_the_switch_box():
 
 
 def test_switch_is_hidden_outside_scanpath():
-    css = ui_mode.switch_css(False)
+    css = ui_mode.switch_css(visible=False)
     assert "display: none !important" in css
     assert "position: fixed" not in css
 

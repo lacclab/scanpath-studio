@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any as _Any
+
 __all__ = [
     "AllTrials",
     "AnnotationsWriteResult",
@@ -106,7 +108,7 @@ _API_EXPORTS = (
 )
 
 
-def __getattr__(name: str):
+def __getattr__(name: str) -> _Any:  # noqa: ANN401 — a lazy export of any type
     if name == "__version__":
         from .build_info import build_info
 

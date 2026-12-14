@@ -3,6 +3,7 @@ paths:
   - "scanpath_studio/data_source.py"
   - "scanpath_studio/trial_picker.py"
   - "scanpath_studio/readings.py"
+  - "scanpath_studio/compared_readings.py"
   - "scanpath_studio/similarity.py"
   - "scanpath_studio/controls.py"
   - "scanpath_studio/experimental_setup.py"

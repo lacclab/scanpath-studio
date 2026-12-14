@@ -215,6 +215,7 @@ from scanpath_studio.fields import (
     panel_field,
     row_label,
 )
+from scanpath_studio.figure_defaults import figure_options
 from scanpath_studio.figure_fields import (
     STATIC_COMPARISON_LAYER_STYLES,
     accepted,
@@ -2167,8 +2168,6 @@ def _amend_snippet_settings(settings) -> None:
     field, so it passes both filters above, but it is one float per fixation
     that `code_snippet` is guaranteed never to emit.
     """
-    from . import api
-
     state = st.session_state.get(SNIPPET_STATE_KEY)
     if state is None:
         return
@@ -2181,7 +2180,7 @@ def _amend_snippet_settings(settings) -> None:
     merged.update(
         {
             name: getattr(settings, name)
-            for name in api.figure_options(state.mode.builder)
+            for name in figure_options(state.mode.builder)
             if name in known and name not in UNPUBLISHED_SETTINGS
         }
     )
@@ -2238,7 +2237,7 @@ def _amend_snippet_compare_labels(labels: tuple[str, str]) -> None:
     `_render_comparison_figure`, *below* `_publish_snippet_state`, because
     `cmp{idx}_label_pattern` is rendered against each side's own trial
     frames. `compare_scanpaths` takes them as a named `labels=` parameter rather
-    than a loose keyword, so `api._COMPARISON_FIGURE_PARAMS` subtracts them and
+    than a loose keyword, so `figure_defaults.COMPARISON_FIGURE_PARAMS` subtracts them and
     the settings merge can never see them — without this, a comparison the user
     labelled by hand in the rail would reproduce under the builder's auto labels.
     """

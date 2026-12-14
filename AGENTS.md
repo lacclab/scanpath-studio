@@ -165,10 +165,13 @@ scanpath_studio/
 │  └─ illustration.py    which views must carry the automatic *Illustration* label
 ├─ Figures & export
 │  ├─ figure_mode.py     the four modes for drawing or replaying one or two readings
-│  ├─ compared_readings.py scanpaths B, C and D as one typed value, and the settings file's one reader of them
+│  ├─ compared_readings.py scanpaths B, C and D as one typed value, and the settings file's one reader of them;
+│  │                     `CompareScanpath`, the API's C or D
 │  ├─ saved_view.py      draw a saved view against the dataset supplied to the CLI or Python
 │  ├─ settings_document.py the saved view settings and their released file spellings
 │  ├─ view_request.py    the reading, mode and figure settings shared by the app, API and CLI
+│  ├─ figure_defaults.py each API builder's figure options at the app's default design (`figure_options`)
+│  │                     and the `palette=` preset's expansion
 │  ├─ figure_fields.py   `FigureSettings` (the render contract) and each field described once: its kind,
 │  │                     bounds or choices, the views it changes, its flag; `parse` reads a value
 │  ├─ figure_style.py    figure defaults: font, colours, scales, fixation and saccade styles, each
@@ -556,7 +559,7 @@ toggle, option, or parameter) is only "done" when it reaches **all** of them:
 3. **CLI** — a `render` flag in `cli.py` (follow the per-layer `--no-*` pattern).
 4. **Headless API** — a parameter on the relevant `api.py` builder
    (`plot_scanpath` / `animate_scanpath` / `compare_scanpaths`).
-   `CANONICAL_FIGURE_DEFAULTS` gives every figure option its builders'
+   `figure_defaults.CANONICAL_FIGURE_DEFAULTS` gives every figure option its builders'
    default; add an entry there only when the app opens on another, so
    headless output matches the app.
 

@@ -26,7 +26,7 @@ present/missing:
    a plot setting.
 3. **CLI** — a `render` flag in `cli.py`.
 4. **Headless API** — a parameter on the `api.py` builder, plus an entry in
-   `CANONICAL_FIGURE_DEFAULTS` when the app's default differs from the
+   `figure_defaults.CANONICAL_FIGURE_DEFAULTS` when the app's default differs from the
    builder's (every other option takes the builder's default from it).
 
 A missing surface is a finding unless the diff/commit message explicitly

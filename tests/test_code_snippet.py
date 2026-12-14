@@ -2540,7 +2540,7 @@ def test_hand_set_comparison_labels_reach_both_flavours():
     """A comparison labelled in the rail reproduces with its labels.
 
     `compare_scanpaths` takes them as a named `labels=` parameter, so
-    `api._COMPARISON_FIGURE_PARAMS` subtracts them and the settings merge can
+    `figure_defaults.COMPARISON_FIGURE_PARAMS` subtracts them and the settings merge can
     never carry them. They ride `Comparison` instead, beside `layout` and
     `compare_stimulus`, which have the same shape for the same reason."""
     code = cs.reproduction_code(DEMO, _compare_state(labels=("Reader A", "Reader B")))

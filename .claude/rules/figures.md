@@ -15,6 +15,7 @@ paths:
   - "scanpath_studio/replay_frames.py"
   - "scanpath_studio/assets/replay/*.js"
   - "scanpath_studio/chart_axes.py"
+  - "scanpath_studio/figure_defaults.py"
   - "scanpath_studio/figure_fields.py"
   - "scanpath_studio/figure_style.py"
   - "scanpath_studio/publication.py"

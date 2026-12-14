@@ -14,6 +14,7 @@ from scanpath_studio import (
     api,
     constants,
     controls,
+    figure_defaults,
     figure_style,
     plots,
     rail_settings,
@@ -729,12 +730,12 @@ def test_plot_scanpath_unknown_option_suggests_the_real_one(sample):
 def test_figure_options_cover_every_builder_keyword():
     """`figure_options` is the parameter reference — it must be complete."""
     static = api.figure_options()
-    assert set(static) == set(api._STATIC_FIGURE_PARAMS)
+    assert set(static) == set(figure_defaults.STATIC_FIGURE_PARAMS)
     assert static["show_heatmap"] is False  # the app's Scanpath design
     assert static["show_words"] is False  # overrides the builder's True
     assert static["heatmap_style"] == "Word boxes"  # builder default, no override
     animation = api.figure_options("animation")
-    assert set(animation) == set(api._ANIMATION_FIGURE_PARAMS)
+    assert set(animation) == set(figure_defaults.ANIMATION_FIGURE_PARAMS)
     # The animation builder has no heatmap; the static one has no second scanpath.
     assert "show_heatmap" not in animation
     assert "fixations_b" in animation
@@ -848,7 +849,9 @@ def test_headless_defaults_match_the_app_for_every_non_layer_option(
     headless = api._figure_kwargs({})
     headless.setdefault("show_raw_gaze", False)
 
-    builder_defaults = plots.FigureSettings.defaults(api._STATIC_FIGURE_PARAMS)
+    builder_defaults = plots.FigureSettings.defaults(
+        figure_defaults.STATIC_FIGURE_PARAMS
+    )
 
     def effective(settings, key):
         """What the builder actually sees: the setting, or its signature default."""
@@ -876,7 +879,7 @@ def test_headless_defaults_match_the_app_for_every_non_layer_option(
 
     differing = {
         key
-        for key in api._STATIC_FIGURE_PARAMS - equivalent
+        for key in figure_defaults.STATIC_FIGURE_PARAMS - equivalent
         if effective(app_settings, key) != effective(headless, key)
     }
     # No difference at all — the headless default is the app's Scanpath

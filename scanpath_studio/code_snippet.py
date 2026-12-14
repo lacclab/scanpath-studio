@@ -15,7 +15,7 @@ publishes that dict, plus the trial identity and the render context, as a
 this module is a pure serializer over it with two back ends. Nothing here knows
 about Streamlit, and nothing here decides plot semantics.
 
-"Only the non-defaults" is answered by :func:`api.figure_options`, which already
+"Only the non-defaults" is answered by :func:`figure_defaults.figure_options`, which already
 returns every figure keyword → its *effective* default. :func:`figure_kwargs`
 diffs the live settings against it; ``explicit=True`` emits the full form
 instead.
@@ -45,6 +45,7 @@ from typing import Any, assert_never
 
 from .column_names import encode_field_list
 from .compared_readings import ComparedReading
+from .figure_defaults import expand_palette, figure_options
 from .figure_fields import (
     BY_NAME,
     FIELDS,
@@ -99,7 +100,7 @@ def cite_comment(python: bool) -> str:
     )
 
 
-#: The figure kinds a snippet can reproduce, matching ``api.figure_options``.
+#: The figure kinds a snippet can reproduce, matching ``figure_defaults.figure_options``.
 KINDS = ("static", "animation", "comparison")
 
 #: The API entry point each kind is reproduced with.
@@ -840,9 +841,7 @@ def _is_data_uri(value) -> bool:
 
 def _snippet_options(settings, mode: Mode, compare, *, explicit):
     """Current values and defaults for the same view, for either emitter."""
-    from . import api
-
-    defaults = api.figure_options(mode.builder)
+    defaults = figure_options(mode.builder)
     if explicit or mode is Mode.STATIC:
         return settings, defaults
     names = drawn_in(defaults, mode)
@@ -1303,9 +1302,7 @@ def _effective_color(key: str, value):
 
 def _palette_colors(name: str) -> dict[str, Any]:
     """The figure keywords palette ``name`` writes, as `api` expands them."""
-    from . import api
-
-    return api._expand_palette({"palette": name})
+    return expand_palette({"palette": name})
 
 
 def _classes_coloured(settings: dict[str, Any]) -> bool:

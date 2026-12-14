@@ -53,7 +53,7 @@ class Comparison:
     #: `friendly_trial_label`'s output, or the `cmp{idx}_label_pattern`
     #: override. They ride here rather than in ``ViewRequest.settings`` because
     #: `compare_scanpaths` takes them as a named `labels=` parameter, so
-    #: `api._COMPARISON_FIGURE_PARAMS` subtracts them and the
+    #: `figure_defaults.COMPARISON_FIGURE_PARAMS` subtracts them and the
     #: `_amend_snippet_settings` merge structurally cannot see them — the same
     #: reason `layout` and `compare_stimulus` are fields here.
     labels: tuple[str, str] | None = None

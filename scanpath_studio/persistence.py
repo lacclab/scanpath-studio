@@ -91,7 +91,14 @@ from .constants import (
 )
 from .data_fields import TableKind
 from .dataset_identity import DATASET_IDS_KEY, dataset_share_id, forget_dataset_identity
-from .documents import DocumentError, DocumentFormat, decode, envelope, version_of
+from .documents import (
+    DocumentError,
+    DocumentFormat,
+    decode,
+    envelope,
+    loads,
+    version_of,
+)
 from .file_lock import file_lock
 from .session_keys import (
     COLUMN_MAPPING_PREFIX,
@@ -1335,9 +1342,7 @@ def restore_state(
             path = root / "manifest.json"
             if not path.exists():
                 return False
-            manifest = decode(
-                RECOVERY_CACHE, json.loads(path.read_text(encoding="utf-8"))
-            )
+            manifest = decode(RECOVERY_CACHE, loads(path.read_text(encoding="utf-8")))
             stored_datasets = _as_mapping(manifest.get("datasets", {}))
         except (
             OSError,
@@ -2030,7 +2035,7 @@ def _read_manifest_for_update(root: Path) -> dict[str, Any]:
         return envelope(RECOVERY_CACHE, body)
     try:
         text = path.read_text(encoding="utf-8")
-        manifest = decode(RECOVERY_CACHE, json.loads(text))
+        manifest = decode(RECOVERY_CACHE, loads(text))
     except (OSError, ValueError, RecursionError) as exc:
         if isinstance(exc, DocumentError) and exc.newer:
             # Clearing it would lose work the newer version opens.
@@ -3179,7 +3184,8 @@ def cache_status(
         status["saved_at"] = datetime.fromtimestamp(
             manifest_path.stat().st_mtime
         ).isoformat(timespec="seconds")
-        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        # Its shape is checked as it is read: a list or a string raises below.
+        manifest: Any = loads(manifest_path.read_text(encoding="utf-8"))
         schema = version_of(RECOVERY_CACHE, manifest)
         status["schema"] = schema
         datasets = dict(manifest.get("datasets", {}))

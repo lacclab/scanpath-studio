@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import pytest
 
+from scanpath_studio import documents
 from scanpath_studio.documents import (
     DocumentError,
     DocumentFormat,
@@ -189,3 +190,18 @@ def test_a_body_that_supplies_the_header_is_refused_by_name():
         ValueError, match=r"^toy file: the body supplies the header's kind, schema$"
     ):
         envelope(TOY, {"schema": 9, "kind": "other", "body": 1})
+
+
+def test_loads_refuses_deep_nesting_on_every_python():
+    """Python 3.14's `json.loads` reads 100,000 nested lists; `loads` does not."""
+    with pytest.raises(RecursionError):
+        documents.loads("[" * 100_000 + "]" * 100_000)
+    with pytest.raises(RecursionError):
+        documents.loads('{"a": ' * 300 + "1" + "}" * 300)
+
+
+def test_loads_reads_nesting_up_to_its_limit():
+    depth = documents.MAX_JSON_DEPTH
+    assert documents.loads(b"[" * depth + b"]" * depth) is not None
+    with pytest.raises(RecursionError):
+        documents.loads("[" * (depth + 1) + "]" * (depth + 1))

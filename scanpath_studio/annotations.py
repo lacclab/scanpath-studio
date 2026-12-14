@@ -158,7 +158,7 @@ def _json_document(text: str | bytes) -> object:
     Raises ``ValueError`` for anything that is not JSON, nesting too deep for
     `json.loads` to read included."""
     try:
-        return json.loads(
+        return documents.loads(
             text.removeprefix("\ufeff") if isinstance(text, str) else text
         )
     except RecursionError:

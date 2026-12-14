@@ -21,7 +21,7 @@ import streamlit as st
 from scanpath_studio.cite_button import render_cite_button
 from scanpath_studio.html_embed import embed_html_iframe
 
-from . import link_names, sample_store
+from . import documents, link_names, sample_store
 from .authoring import (
     DEFAULT_LAYOUT,
     authoring_json,
@@ -860,8 +860,12 @@ def _apply_url_preset() -> str | None:
                         {
                             "schema": 2,
                             "text": text,
-                            "layout": json.loads(str(qp.get("author_layout", "{}"))),
-                            "fixations": json.loads(str(qp.get("author_events", "[]"))),
+                            "layout": documents.loads(
+                                str(qp.get("author_layout", "{}"))
+                            ),
+                            "fixations": documents.loads(
+                                str(qp.get("author_events", "[]"))
+                            ),
                         }
                     )
                 )
@@ -2414,7 +2418,7 @@ def _apply_uploaded_plot_config(
     st.session_state["_plot_config_last_import"] = signature
     st.session_state.pop("_plot_config_skipped", None)
     try:
-        config = json.loads(uploaded.getvalue())
+        config = documents.loads(uploaded.getvalue())
         if not isinstance(config, dict):
             raise ValueError("expected a JSON object")
     except (ValueError, UnicodeDecodeError, RecursionError):

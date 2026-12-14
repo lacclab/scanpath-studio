@@ -39,11 +39,13 @@ uv run --python 3.12 --extra lint python scripts/lint_debt.py check --base origi
 ```
 
 - **Run the tests for what you changed**, not the whole suite: CI runs the
-  whole suite on every PR, split over four jobs. Pick `tests/test_<module>.py`
-  for each module you touched and every test file that names a function you
-  changed. Run the full suite (`pytest -n auto`) yourself only when a change
-  reaches machinery most tests go through, such as `tests/conftest.py` or
-  normalization.
+  whole suite on every PR, split over four jobs. A PR that changes nothing
+  but Markdown outside the package and `.github/` runs only the tests that
+  read Markdown (`scripts/ci_scope.py`); main runs everything after the
+  merge. Pick `tests/test_<module>.py` for each module you touched and every
+  test file that names a function you changed. Run the full suite
+  (`pytest -n auto`) yourself only when a change reaches machinery most tests
+  go through, such as `tests/conftest.py` or normalization.
 
 - **New code meets the lint and type limits, even inside an old file.** Older
   files are let off by Ruff's per-file debt entries and ty's baseline

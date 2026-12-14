@@ -21,7 +21,8 @@ Read them before changing code. The rules most worth repeating:
 - **Before every commit**: `ruff check .`, `ruff format .` and `ty check` (CI
   gates on all three), and the tests for what you changed
   (`pytest -n auto tests/test_<module>.py …`).
-  CI runs the whole suite on every PR.
+  CI runs the whole suite on every PR (one that changes only Markdown outside
+  the package and `.github/` runs the tests that read Markdown).
 - **A user-facing feature reaches every surface** — the UI, the deep link /
   Share, the CLI and the headless API (`AGENTS.md` → *Exposing a feature on
   every surface*).

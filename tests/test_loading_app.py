@@ -612,13 +612,13 @@ def test_the_view_keeps_its_place_after_a_link_notice(at, monkeypatch):
     """A link naming a corpus that isn't here warns on its first run only, so
     the next run must not shift the view. (The recovery toasts need no such
     test: ``st.toast`` draws in Streamlit's event container, not the page.)"""
-    monkeypatch.setattr(app, "_apply_url_preset", lambda: app.CORPUS_SOURCE_TOKEN)
+    monkeypatch.setattr(app, "apply_url_preset", lambda: app.CORPUS_SOURCE_TOKEN)
     monkeypatch.setattr(app, "corpus_choice_for_slug", lambda _slug: None)
     at.query_params[app.PARAM_CORPUS] = "not-a-real-corpus"
     at.run()
     assert not at.exception, at.exception
     index_before = _child_index(at.main, loading.VIEW_AREA_KEY)
-    monkeypatch.setattr(app, "_apply_url_preset", lambda: None)
+    monkeypatch.setattr(app, "apply_url_preset", lambda: None)
     at.run()
     assert not at.exception, at.exception
     index_after = _child_index(at.main, loading.VIEW_AREA_KEY)

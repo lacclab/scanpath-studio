@@ -285,7 +285,7 @@ def _slider_columns(
     return split_row(host, *weights)
 
 
-def _numeric_slider(
+def numeric_slider(
     host: DeltaGenerator | Sequence[DeltaGenerator],
     label: str,
     *,
@@ -400,11 +400,11 @@ def _range_slider(
 ) -> None:
     """A two-handle range slider plus min/max number boxes, all on one line.
 
-    ``host`` is as in `_numeric_slider`, split ``slider | min | max``
+    ``host`` is as in `numeric_slider`, split ``slider | min | max``
     (`RANGE_W`).
 
     ``value`` draws it as a shadow (`shadow_widget_key(seed=False)`), as in
-    `_numeric_slider`: all three take ``value`` as their own default, nothing is
+    `numeric_slider`: all three take ``value`` as their own default, nothing is
     seeded through session state, and a change reaches ``on_change(new_range)``.
 
     ``number_bounds`` bounds the two number boxes when it differs from the
@@ -1294,7 +1294,7 @@ _PLOT_LINK_PARAMS = URL_PRESET_PARAMS | set(LEGEND_PARAMS) | set(LINK_ALIASES.va
 def _drop_linked_view_params() -> None:
     """Take a deep link's view params off the URL once a design is chosen.
 
-    ``url_state._apply_url_preset`` re-applies them at the top of every rerun,
+    ``url_state.apply_url_preset`` re-applies them at the top of every rerun,
     as ``setdefault`` — so any key the chosen design leaves unset is refilled
     from the link. Every design leaves some unset; an *auto* colour range is one
     of them (absent means auto), so a design saved on auto would come back
@@ -2669,7 +2669,7 @@ def _color_range_auto_key(state_key: str) -> str:
 def forget_color_range(state_key: str) -> None:
     """Put one colour range back to auto — per trial, like the API.
 
-    Also drops the link param that may have set it: `url_state._apply_url_preset`
+    Also drops the link param that may have set it: `url_state.apply_url_preset`
     re-seeds from `st.query_params` at the top of every rerun, so on a page
     opened from a Share link the range would otherwise come straight back.
     """
@@ -3173,7 +3173,7 @@ def render_pattern_input(
 
     ``disabled`` greys the box without touching its key (the Compare
     settings menu while Compare is off) — the same "your value is kept" contract
-    as :func:`_numeric_slider`. The error and preview still render, because they
+    as :func:`numeric_slider`. The error and preview still render, because they
     describe the pattern that *is* stored, not one being typed.
     """
     if label_left:
@@ -3390,7 +3390,7 @@ def _compare_size_slider(idx: int, help: str) -> None:
 
 def _compare_opacity_slider(idx: int) -> None:
     """One scanpath's marker opacity, ``cmp{idx}_opacity``."""
-    _numeric_slider(
+    numeric_slider(
         current_form().sub("Opacity"),
         f"{_COMPARE_SCANPATHS[idx][1]} — opacity",
         key=f"cmp{idx}_opacity",
@@ -3446,7 +3446,7 @@ def _compare_saccade_line_rows(idx: int) -> None:
         disabled=disabled,
         label_visibility="collapsed",
     )
-    _numeric_slider(
+    numeric_slider(
         form.sub("Width"),
         f"{name} — line width",
         key=f"cmp{idx}_saccade_width",
@@ -3577,7 +3577,7 @@ def _render_colorbar_rows(bar: str, *, disabled: bool, reason: str | None) -> No
         label_visibility="collapsed",
     )
     angle_help = gated_help("Tick-label angle, in degrees.", reason)
-    _numeric_slider(
+    numeric_slider(
         form.sub("Angle", angle_help),
         "Tick label angle",
         key=f"global_{bar}_colorbar_tickangle",
@@ -3588,7 +3588,7 @@ def _render_colorbar_rows(bar: str, *, disabled: bool, reason: str | None) -> No
         help=angle_help,
     )
     size_help = gated_help("Tick-label size, in px.", reason)
-    _numeric_slider(
+    numeric_slider(
         form.sub("Size", size_help),
         "Tick label size",
         key=f"global_{bar}_colorbar_tickfont_size",
@@ -3601,7 +3601,7 @@ def _render_colorbar_rows(bar: str, *, disabled: bool, reason: str | None) -> No
     # and its length as a fraction of the plot's side (Auto: a third of the
     # height upright, 0.6 of the width lying down).
     thickness_help = gated_help("How thick the bar is, in px. Default 14.", reason)
-    _numeric_slider(
+    numeric_slider(
         form.sub("Thickness", thickness_help),
         "Color bar thickness",
         key=f"global_{bar}_colorbar_thickness",
@@ -3689,7 +3689,7 @@ def _box_opacity(
     ``key`` is ``global_<option>``, and the slider spans the option's whole
     range."""
     lo, hi = field_bounds(key.removeprefix("global_"))
-    _numeric_slider(
+    numeric_slider(
         host,
         label,
         key=key,
@@ -3806,7 +3806,7 @@ def _compare_follow_opacity(
             st.session_state[key] = picked
 
     lo, hi = field_bounds(f"word_box_{part}_opacity")
-    _numeric_slider(
+    numeric_slider(
         host,
         f"{_COMPARE_SCANPATHS[idx][1]} — {label}",
         key=pick_key,
@@ -5503,7 +5503,7 @@ def _draw_grid_popover(
                     disabled=grid_off or automatic_grid,
                 )
                 # Stacked, its label above it like the box's above: no title column.
-                _numeric_slider(
+                numeric_slider(
                     grid_details.columns(SLIDER_W, vertical_alignment="bottom"),
                     "Grid label size (px)",
                     key="global_coordinate_grid_font_size",
@@ -6382,7 +6382,7 @@ def _draw_fixation_size_rows(form: Form, facts: _RailFacts, *, uniform: bool) ->
             "Marker opacity; lower it to see overlapping fixations.",
             _reason,
         )
-        _numeric_slider(
+        numeric_slider(
             form.sub("Opacity", opac_help),
             "Opacity",
             key=GLOBAL_FIXATION_OPACITY,
@@ -6576,7 +6576,7 @@ def _draw_fixation_position_rows(form: Form, facts: _RailFacts) -> None:
         "the middle, −0.5 the top edge, 0.5 the bottom edge.",
         snap_reason,
     )
-    _numeric_slider(
+    numeric_slider(
         form.sub("Position", position_help),
         "Snap position",
         key="global_fixation_snap_position",
@@ -6734,7 +6734,7 @@ def _draw_saccade_line_rows(form: Form, facts: _RailFacts) -> _SaccadePicks:
     else:
         _dis, _reason = _mode_gate(facts.mode, **_NO_COMPARE_GATE)
         width_help = gated_help("Thickness of the saccade lines. Default 2.", _reason)
-        _numeric_slider(
+        numeric_slider(
             form.sub("Width", width_help),
             "Saccade line width",
             key="global_saccade_width",
@@ -6892,7 +6892,7 @@ def _draw_saccade_style_rows(
         "the fixations forward."
         + (" Shared by both scanpaths." if facts.mode.compares else "")
     )
-    _numeric_slider(
+    numeric_slider(
         form.sub("Opacity", opacity_text),
         "Saccade opacity",
         key=GLOBAL_SACCADE_OPACITY,
@@ -6931,7 +6931,7 @@ def _draw_saccade_style_rows(
         if picks.arrows_on
         else f"{ICONS['warning']} Used only with **Direction arrows** on."
     )
-    _numeric_slider(
+    numeric_slider(
         form.sub("Arrow size", arrow_help),
         "Arrowhead size",
         key="global_saccade_arrow_size",
@@ -7209,7 +7209,7 @@ def _draw_image_placement_rows(
         or not st.session_state.get("global_show_stimulus_image")
     )
     opacity_help = "Image opacity."
-    _numeric_slider(
+    numeric_slider(
         form.sub("Opacity", opacity_help),
         "Image opacity",
         key="global_background_image_opacity",
@@ -7251,7 +7251,7 @@ def _draw_image_placement_rows(
         label_visibility="collapsed",
     )
     scale_help = "Scale the image so its text matches the word boxes (1 = no scaling)."
-    _numeric_slider(
+    numeric_slider(
         form.sub("Scale", scale_help),
         "Image scale",
         key="global_stimulus_image_scale",
@@ -7554,7 +7554,7 @@ def _draw_raw_gaze_menu(facts: _RailFacts, layer: _Layer, gate: _RawGazeGate) ->
         if _menu_drawn(layer.menu):
             with primary:
                 size_help = "Diameter of each raw-gaze sample dot, in px."
-                _numeric_slider(
+                numeric_slider(
                     form.row("Dot size", size_help)[0],
                     "Marker size",
                     key="global_raw_gaze_marker_size",
@@ -7565,7 +7565,7 @@ def _draw_raw_gaze_menu(facts: _RailFacts, layer: _Layer, gate: _RawGazeGate) ->
                     help=size_help,
                 )
                 opacity_help = "Sample opacity; lower it to see dense clusters."
-                _numeric_slider(
+                numeric_slider(
                     form.row("Opacity", opacity_help)[0],
                     "Opacity",
                     key="global_raw_gaze_opacity",
@@ -8274,7 +8274,7 @@ def reset_viz_settings() -> None:
     touched: the trial selection, the annotations (user-authored content, not a
     setting), the column mapping, and the data source.
 
-    Deep links re-apply: ``url_state._apply_url_preset`` seeds from
+    Deep links re-apply: ``url_state.apply_url_preset`` seeds from
     ``st.query_params`` at the top of every rerun, so on a page opened from a
     Share link, deleting the keys alone would let the link reinstate itself on
     the very next run. The viz params are stripped from the query string here;

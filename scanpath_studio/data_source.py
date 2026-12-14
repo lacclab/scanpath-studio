@@ -135,9 +135,9 @@ class Authored:
 @dataclass(frozen=True)
 class Upload:
     def load(self, *, active: bool) -> UploadResult:
-        from .wizard import _render_data_setup
+        from .wizard import render_data_setup
 
-        return _render_data_setup(active=active)
+        return render_data_setup(active=active)
 
 
 @dataclass(frozen=True)

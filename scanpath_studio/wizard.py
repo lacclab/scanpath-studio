@@ -4909,7 +4909,7 @@ def _with_copied_files(payload: dict[str, Any]) -> dict[str, Any]:
     return {**payload, KEPT_UPLOAD_KEY: replace(kept, tables=tables)}
 
 
-def _render_data_setup(active: bool) -> UploadResult:
+def render_data_setup(active: bool) -> UploadResult:
     """The Add-dataset wizard: the numbered parts of `wizard_shell.STEPS`, in
     order, then the footer. The parts are what the setup guide targets.
 

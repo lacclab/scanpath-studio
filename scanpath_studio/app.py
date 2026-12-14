@@ -405,11 +405,10 @@ from scanpath_studio.url_state import (
     AUTHORING_LINK_SOURCES,
     BUILTIN_LINK_SOURCES,
     CORPUS_SOURCE_TOKEN,
-    _apply_url_preset,
-    _render_share_body,
     apply_pending_preprocessing,
     apply_pending_trial_selection,
     apply_uploaded_plot_config,
+    apply_url_preset,
     apply_url_trial_selection,
     corpus_choice_for_slug,
     go_data,
@@ -417,6 +416,7 @@ from scanpath_studio.url_state import (
     link_dataset_notice,
     link_sets,
     link_setup_keys_for,
+    render_share_body,
     resolve_link_compare_source,
     resolve_link_dataset,
     scope_link_setup,
@@ -3252,7 +3252,7 @@ def resolve_data_source() -> str:
         or st.session_state.get("data_source_choice") == UPLOAD_CHOICE
     ):
         # ✕ Cancel rides the wizard's sticky bar, the one row that stays on
-        # screen. It is rendered by `wizard._render_data_setup` (and leads to
+        # screen. It is rendered by `wizard.render_data_setup` (and leads to
         # `leave_add_data_wizard` below); nothing is drawn here, because this
         # function runs *before* the wizard and a container reserved now would
         # belong to the previous run.
@@ -8016,7 +8016,7 @@ def _render_scanpath_view(view: _ViewInputs) -> None:
         words_all=view.words_all,
         fixations_all=view.fixations_all,
         raw_gaze_all=view.raw_gaze_all,
-        share_renderer=lambda visible: _render_share_body(
+        share_renderer=lambda visible: render_share_body(
             view.data_choice,
             settings_file=lambda: _render_share_settings_file(view),
             visible=visible,
@@ -8259,7 +8259,7 @@ class _PrivateLink:
                 (), st.session_state.get("data_source_choice")
             )
             if self.choice is not None:
-                _apply_url_preset()
+                apply_url_preset()
         return self.choice is not None
 
 
@@ -8924,14 +8924,14 @@ class _AppRun:
         install_log_capture()
         restore_sample_on_rerun()
         announce_start_over()
-        # Apply deep-link presets BEFORE any widget renders — see _apply_url_preset
+        # Apply deep-link presets BEFORE any widget renders — see apply_url_preset
         # for the full URL schema. External tools can deep-link into this app with
         # `?source=...&participant=...&trial_id=...&...` to land on a specific trial
         # with the reviewer's preferred viz settings.
         private_link = bool(
             st.query_params.get(PARAM_DATASET) and not st.query_params.get("source")
         )
-        url_source = None if private_link else _apply_url_preset()
+        url_source = None if private_link else apply_url_preset()
         open_private_link = _PrivateLink()
 
         # Desktop/localhost installs remember uploaded datasets, annotations,
@@ -9952,7 +9952,7 @@ class _AppRun:
             self.notices.warning(missed, icon=ICONS["warning"])
 
         # Restore settings from an uploaded settings file BEFORE the rail widgets
-        # render, so they pick up the saved values (see _apply_url_preset for the
+        # render, so they pick up the saved values (see apply_url_preset for the
         # same preset-then-render mechanism). The uploader is 🔗 Share → Settings file's; its
         # file persists across reruns.
         apply_uploaded_plot_config(combos, pool.fixations, pool.raw_gaze)

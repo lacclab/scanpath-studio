@@ -25,7 +25,7 @@ AppTest = streamlit_testing.AppTest
 
 def _off_app():
     """One `Form.field` row and one slider, both inside an off layer."""
-    from scanpath_studio.controls import _layer_off, _numeric_slider
+    from scanpath_studio.controls import _layer_off, numeric_slider
     from scanpath_studio.rail_form import SLIDER_W, current_form
 
     with _layer_off("↗️ Saccades", off=True):
@@ -36,7 +36,7 @@ def _off_app():
             key="global_saccade_style",
             help="Saccade line style.",
         )
-        _numeric_slider(
+        numeric_slider(
             current_form().row("Line width", split=SLIDER_W),
             "Line width",
             key="global_saccade_width",

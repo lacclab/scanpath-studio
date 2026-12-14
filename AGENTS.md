@@ -563,7 +563,7 @@ toggle, option, or parameter) is only "done" when it reaches **all** of them:
 2. **Deep link / Share** — the URL contract: the control's `Setting` in
    `settings_kinds.SETTINGS` (a figure option's comes from
    `figure_fields.FIELDS`; its kind decides how a link reads it, the range it
-   is clamped to and how a stored value is checked), `_apply_url_preset`
+   is clamped to and how a stored value is checked), `apply_url_preset`
    (read) and the inverse `_build_share_query` (write) in `url_state.py`, and
    the settings file if it is a plot setting.
 3. **CLI** — a `render` flag in `cli.py` (follow the per-layer `--no-*` pattern).

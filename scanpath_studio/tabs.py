@@ -99,13 +99,13 @@ from scanpath_studio.constants import (
     upload_limit_mb,
 )
 from scanpath_studio.controls import (
-    _numeric_slider,
     collect_compare_styles,
     compare_b_filters,
     compare_filters,
     compare_window_keys,
     leave_animation,
     modes_summary,
+    numeric_slider,
     on_animation_change,
     pin_word_heatmap_range,
     prepare_fix_range,
@@ -3747,7 +3747,7 @@ def _render_compare_selector(
     pos_key = "single_compare_pos"
     identity_to_label = {(str(opt[0]), str(opt[1])): opt[2] for opt in options}
     # A `?compare=<pid>:<trial>` deep link parks its ids in
-    # `_apply_url_preset`; the labels only exist here, so this is where it lands.
+    # `apply_url_preset`; the labels only exist here, so this is where it lands.
     # Consumed once, and only when the pool can actually answer it — a request
     # for a trial the current filters exclude is dropped rather than left to
     # re-point the picker after some later filter change.
@@ -7233,7 +7233,7 @@ def _playback_fixation_rows(form: Form, facts: _PlaybackFacts) -> None:
         "0.15 starts at 15 %."
         + (" Used only with **Grow over its duration** on." if grow_off else "")
     )
-    _numeric_slider(
+    numeric_slider(
         form.row("Start size", grow_help, split=SLIDER_W),
         "Start size",
         key="global_grow_start",
@@ -7261,7 +7261,7 @@ def _playback_fixation_rows(form: Form, facts: _PlaybackFacts) -> None:
         "hides it, 1 leaves it as it is."
         + (" Used only with **Fade** on." if fade_off else "")
     )
-    _numeric_slider(
+    numeric_slider(
         form.row("Faded opacity", fade_help, split=SLIDER_W),
         "Faded opacity",
         key="global_fade_opacity",
@@ -7357,7 +7357,7 @@ def _playback_frame_rows(form: Form, facts: _PlaybackFacts) -> DeltaGenerator | 
         track=True,
     ):
         interval_help = "Milliseconds of reading time between frames."
-        _numeric_slider(
+        numeric_slider(
             form.row("Frame interval", interval_help, split=SLIDER_W),
             "Frame interval",
             key="global_anim_grid_step_ms",
@@ -7371,7 +7371,7 @@ def _playback_frame_rows(form: Form, facts: _PlaybackFacts) -> DeltaGenerator | 
             help=interval_help,
         )
         limit_help = "Longer readings use a wider frame interval to fit this limit."
-        _numeric_slider(
+        numeric_slider(
             form.row("Frame limit", limit_help, split=SLIDER_W),
             "Frame limit",
             key="global_anim_max_frames",

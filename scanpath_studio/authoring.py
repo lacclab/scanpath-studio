@@ -433,6 +433,60 @@ def reconcile_event_table(
     return frame, selected
 
 
+def _add_fixation(frame: pd.DataFrame, event: Mapping[str, Any]) -> int:
+    """Append the fixation an ``add`` event places, in place; its new id."""
+    x, y = _number(event.get("x")), _number(event.get("y"))
+    if x is None or y is None:
+        raise ValueError("A new fixation needs finite X and Y coordinates.")
+    existing_ids = [_positive_int(value) or 0 for value in frame["fixation_id"]]
+    existing_orders = [_positive_int(value) or 0 for value in frame["order_in_trial"]]
+    fixation_id = max(existing_ids, default=0) + 1
+    frame.loc[len(frame)] = {
+        "fixation_id": fixation_id,
+        "order_in_trial": max(existing_orders, default=0) + 1,
+        "word_id": event_target_word(event),
+        "x": x,
+        "y": y,
+        "duration_ms": 220,
+    }
+    return fixation_id
+
+
+def _edit_fixation(
+    frame: pd.DataFrame,
+    event: Mapping[str, Any],
+    action: str,
+    fixation_id: int | None,
+) -> None:
+    """Write a ``move`` or ``update`` event's fields onto its fixation, in
+    place; a missing or unknown fixation id raises."""
+    if fixation_id is None:
+        raise ValueError("The canvas edit has no valid fixation id.")
+    matches = frame.index[
+        frame["fixation_id"].map(_positive_int).eq(fixation_id)
+    ].tolist()
+    if not matches:
+        raise ValueError(f"Fixation {fixation_id} no longer exists.")
+    allowed = (
+        {"x", "y"}
+        if action == "move"
+        else {
+            "x",
+            "y",
+            "word_id",
+            "duration_ms",
+            "order_in_trial",
+        }
+    )
+    for field in allowed:
+        if field in event:
+            if field in {"x", "y", "duration_ms"}:
+                frame[field] = pd.to_numeric(frame[field], errors="coerce").astype(
+                    float
+                )
+            frame.at[matches[0], field] = event[field]
+
+
 def apply_authoring_event(
     events: pd.DataFrame | None,
     event: Mapping[str, Any],
@@ -444,49 +498,9 @@ def apply_authoring_event(
     action = str(event.get("type", ""))
     fixation_id = _positive_int(event.get("fixation_id"))
     if action == "add":
-        x, y = _number(event.get("x")), _number(event.get("y"))
-        if x is None or y is None:
-            raise ValueError("A new fixation needs finite X and Y coordinates.")
-        existing_ids = [_positive_int(value) or 0 for value in frame["fixation_id"]]
-        existing_orders = [
-            _positive_int(value) or 0 for value in frame["order_in_trial"]
-        ]
-        fixation_id = max(existing_ids, default=0) + 1
-        frame.loc[len(frame)] = {
-            "fixation_id": fixation_id,
-            "order_in_trial": max(existing_orders, default=0) + 1,
-            "word_id": event_target_word(event),
-            "x": x,
-            "y": y,
-            "duration_ms": 220,
-        }
-        selected = fixation_id
+        selected = _add_fixation(frame, event)
     elif action in {"move", "update"}:
-        if fixation_id is None:
-            raise ValueError("The canvas edit has no valid fixation id.")
-        matches = frame.index[
-            frame["fixation_id"].map(_positive_int).eq(fixation_id)
-        ].tolist()
-        if not matches:
-            raise ValueError(f"Fixation {fixation_id} no longer exists.")
-        allowed = (
-            {"x", "y"}
-            if action == "move"
-            else {
-                "x",
-                "y",
-                "word_id",
-                "duration_ms",
-                "order_in_trial",
-            }
-        )
-        for field in allowed:
-            if field in event:
-                if field in {"x", "y", "duration_ms"}:
-                    frame[field] = pd.to_numeric(frame[field], errors="coerce").astype(
-                        float
-                    )
-                frame.at[matches[0], field] = event[field]
+        _edit_fixation(frame, event, action, fixation_id)
         selected = fixation_id
     elif action == "delete":
         if fixation_id is not None:

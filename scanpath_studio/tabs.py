@@ -14,9 +14,17 @@ import pickle
 import re
 import warnings
 import zlib
-from collections.abc import Callable, Hashable, Mapping, Sequence
+from collections.abc import (
+    Callable,
+    Collection,
+    Hashable,
+    Iterable,
+    Mapping,
+    Sequence,
+)
 from copy import deepcopy
 from dataclasses import dataclass, replace
+from dataclasses import field as dataclass_field
 from dataclasses import fields as dataclass_fields
 from functools import partial
 from typing import (
@@ -456,10 +464,16 @@ from scanpath_studio.widget_model import (
 
 if TYPE_CHECKING:
     from contextlib import AbstractContextManager
+    from types import ModuleType
 
     import plotly.graph_objects as go
+    import pyarrow as pa
     from streamlit.delta_generator import DeltaGenerator
     from streamlit.elements.lib.mutable_tab_container import TabContainer
+
+    from scanpath_studio.data_health import HealthFinding
+    from scanpath_studio.experimental_setup import SetupSnapshot
+    from scanpath_studio.metadata import MetadataTable
 
 
 _LOGGER = logging.getLogger(__name__)
@@ -11521,7 +11535,9 @@ def _render_comparison_figure(
 # -----------------------------------------------------------------------------
 
 
-def column_label_config(columns, names: ColumnNames) -> dict[str, Any]:
+def column_label_config(
+    columns: Iterable[Hashable], names: ColumnNames
+) -> dict[str, Any]:
     """Header labels for a table of canonical columns.
 
     The user's own names, and the app's columns marked, for every column whose
@@ -11557,7 +11573,7 @@ def _render_raw_table(
 
     names = active_column_names(st.session_state, table) if table else EMPTY_NAMES
 
-    def display_source():
+    def display_source() -> tuple[pa.Table | pd.DataFrame, list[str]]:
         shown = shareable_frame(df, table=table)
         hidden = names.redundant_aliases(shown)
         order = [c for c in shown.columns if c not in hidden]
@@ -11631,7 +11647,7 @@ def _ids_from_data(
     kind: str,
     _words: pd.DataFrame,
     _fixations: pd.DataFrame,
-    cache_key,
+    cache_key: Hashable,
     _raw_gaze: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
     """`dataset_overview.ids_from_data` for the Participants, Trials and Texts
@@ -11648,9 +11664,14 @@ def _ids_from_data(
 
 
 def _render_raw_metadata_tab(
-    kind, attached, words, fixations, raw_gaze, *, filtered: bool
+    kind: str,
+    attached: MetadataTable | None,
+    recordings: Recordings,
+    *,
+    filtered: bool,
 ) -> None:
     """Show the supplied metadata file, or summarize the IDs in the recordings."""
+    words, fixations, raw_gaze = recordings
     label, description = _ENTITY_TABLES[kind]
     if attached is not None and not attached.frame.empty:
         note = f"From **{md_literal(attached.source_name)}**. One row per {kind}."
@@ -11691,11 +11712,15 @@ def _render_raw_metadata_tab(
 
 @st.cache_data(show_spinner="Building stimuli list…", show_time=True)
 def _build_stimuli_table_cached(
-    _words: pd.DataFrame, cache_key, *, _reading_texts: pd.DataFrame | None = None
+    _words: pd.DataFrame,
+    cache_key: Hashable,
+    *,
+    _reading_texts: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
     """`dataset_overview.stimuli_table`, cached on a cheap content fingerprint
     of the words frame (the frame itself is passed un-hashed via the underscore
     arg) so a rerun that doesn't change the data reuses the result."""
+    del cache_key  # Only the cache reads it.
     return stimuli_table(_words, reading_texts=_reading_texts)
 
 
@@ -11716,7 +11741,7 @@ def _render_data_provenance() -> None:
     if not info:
         return
 
-    def _fmt_mtime(ts):
+    def _fmt_mtime(ts: float | None) -> str:
         return datetime.fromtimestamp(ts).strftime("%Y-%m-%d %H:%M:%S") if ts else "—"
 
     cols = st.columns(4)
@@ -11797,7 +11822,10 @@ def render_data_tables(
         with st.container(key=f"data_table_{key}"):
             st.subheader(label, anchor=f"data-table-{key}")
             _render_raw_metadata_tab(
-                key, attached, words, fixations, raw_gaze, filtered=bool(scope)
+                key,
+                attached,
+                Recordings(words, fixations, raw_gaze),
+                filtered=bool(scope),
             )
     if derived_analysis_tables_enabled():
         _render_derived_tables(words, fixations, raw_gaze)
@@ -11813,9 +11841,10 @@ def _dataset_statistics(
     _words: pd.DataFrame,
     _fixations: pd.DataFrame,
     _raw_gaze: pd.DataFrame,
-    cache_key,
+    cache_key: Hashable,
 ) -> dict[str, Any]:
     """`dataset_overview.dataset_statistics`, cached on ``cache_key``."""
+    del cache_key  # Only the cache reads it.
     return dataset_statistics(_words, _fixations, _raw_gaze)
 
 
@@ -11999,7 +12028,7 @@ def _copy_set_aside(name: str, entry: dict[str, Any]) -> bool:
     """Whether ``entry``'s copy of its files is set aside this session."""
     kept = kept_upload(entry)
     aside = st.session_state.get(_KEPT_SET_ASIDE_KEY) or {}
-    return kept is not None and aside.get(name) == kept.signature()
+    return kept is not None and bool(aside.get(name) == kept.signature())
 
 
 def _editor_entry(name: str, entry: dict[str, Any]) -> dict[str, Any]:
@@ -12011,7 +12040,9 @@ def _editor_entry(name: str, entry: dict[str, Any]) -> dict[str, Any]:
 
 
 def _remap_proposed(
-    schema: dict[str, Any] | None, frame_columns, canon: dict[str, Any]
+    schema: dict[str, Any] | None,
+    frame_columns: Iterable[Hashable],
+    canon: dict[str, Any],
 ) -> dict[str, Any]:
     """Seed the remap editor from the stored schema: each field the dataset had
     mapped → its canonical column (present in the now-normalized frame), else
@@ -12097,7 +12128,7 @@ def _noting_join(build: Callable[[], _Built]) -> _Built:
     return result
 
 
-def _reading_keys(frame, columns) -> set[Any]:
+def _reading_keys(frame: object, columns: Iterable[str]) -> set[Any]:
     if not isinstance(frame, pd.DataFrame) or frame.empty:
         return set()
     if not set(columns) <= set(frame.columns):
@@ -12188,41 +12219,13 @@ def _apply_remap() -> None:
         return
     name, stored = active
     pending = st.session_state.get("_remap_pending_schemas") or {}
-    # Tables uploaded on this screen because the dataset had none.
-    # Validated on the same terms as the rest, and blocking Save the same way:
-    # an incomplete mapping for a table being added must not attach half of it.
-    added = [
-        table_key
-        for table_key in (st.session_state.get("_remap_added_tables") or [])
-        if isinstance(
-            st.session_state.get(_added_raw_key(name, table_key)), pd.DataFrame
-        )
-    ]
-    problems: dict[str, Any] = {}
-    for table_key in ("words", "fixations", "raw_gaze"):
-        frame = stored.get(table_key)
-        present = frame is not None and not frame.empty
-        if (not present and table_key not in added) or table_key not in pending:
-            continue
-        probs = _REMAP_VALIDATORS[table_key](pending[table_key])
-        if probs:
-            problems[table_key] = probs
+    added = _remap_added_tables(name)
+    problems = _remap_problems(stored, pending, added)
     if problems:
         st.session_state["_remap_problems"] = problems
         return
     st.session_state.pop("_remap_problems", None)
-
-    kept = kept_upload(stored)
-    real = st.session_state["_datasets"][name]
-    if not added and _saved_as_it_is(name, real, stored, pending):
-        # Nothing the frames are made from changed: they stay the same
-        # objects, and so does the copy, set aside or not, so the recovery
-        # cache writes none of them again and nothing is made from them again.
-        new_entry: dict[str, Any] | None = dict(real)
-    elif kept is None:
-        new_entry = _remapped_entry(name, stored, pending, added)
-    else:
-        new_entry = _converted_entry(name, stored, kept, pending, added)
+    new_entry = _remap_new_entry(name, stored, pending, added)
     if new_entry is None:
         return
     setup_payload = st.session_state.get("_remap_pending_setup")
@@ -12259,6 +12262,60 @@ def _apply_remap() -> None:
     # `app.main` computes the report on the next run anyway; this only asks
     # it to be *said* — see `app._show_loaded_dialog`.
     dialogs.arm(dialogs.MappingSaved(name))
+    _end_remap_edit()
+
+
+def _remap_added_tables(name: str) -> list[str]:
+    """Tables uploaded on this screen because the dataset had none.
+
+    Validated on the same terms as the rest, and blocking Save the same way:
+    an incomplete mapping for a table being added must not attach half of it.
+    """
+    return [
+        table_key
+        for table_key in (st.session_state.get("_remap_added_tables") or [])
+        if isinstance(
+            st.session_state.get(_added_raw_key(name, table_key)), pd.DataFrame
+        )
+    ]
+
+
+def _remap_problems(
+    stored: dict[str, Any], pending: dict[str, Any], added: list[str]
+) -> dict[str, Any]:
+    """What blocks Save, per table: each present or added table's mapping
+    checked by its validator."""
+    problems: dict[str, Any] = {}
+    for table_key in ("words", "fixations", "raw_gaze"):
+        frame = stored.get(table_key)
+        present = frame is not None and not frame.empty
+        if (not present and table_key not in added) or table_key not in pending:
+            continue
+        probs = _REMAP_VALIDATORS[table_key](pending[table_key])
+        if probs:
+            problems[table_key] = probs
+    return problems
+
+
+def _remap_new_entry(
+    name: str, stored: dict[str, Any], pending: dict[str, Any], added: list[str]
+) -> dict[str, Any] | None:
+    """The dataset's entry under the edited mapping, or None when it can't be
+    made (the reason is already on screen)."""
+    kept = kept_upload(stored)
+    real = st.session_state["_datasets"][name]
+    if not added and _saved_as_it_is(name, real, stored, pending):
+        # Nothing the frames are made from changed: they stay the same
+        # objects, and so does the copy, set aside or not, so the recovery
+        # cache writes none of them again and nothing is made from them again.
+        return dict(real)
+    if kept is None:
+        return _remapped_entry(name, stored, pending, added)
+    return _converted_entry(name, stored, kept, pending, added)
+
+
+def _end_remap_edit() -> None:
+    """Close the editor after a Save, leaving only the success line."""
     # Saving is the end of the edit, so it returns to 📂 Available
     # datasets the way ✅ Add dataset returns from the add screen. The success
     # line travels with it (`_remap_applied`, read above the dataset table);
@@ -12692,7 +12749,7 @@ def _copy_reader() -> Callable[[KeptTable, TableKind, dict[str, Any]], SourceTab
     reads a table once for a plan (`_read_key`) while it is held: the mapping
     in force and the edited one share what they read alike. Each read
     reports, which shows the loading card around it (`_copy_card`)."""
-    reads: dict[Any, Any] = {}
+    reads: dict[Hashable, SourceTable] = {}
 
     def read(table: KeptTable, kind: TableKind, schema: dict[str, Any]) -> SourceTable:
         key = _read_key(table, kind, schema)
@@ -12901,7 +12958,10 @@ def _added_raw_key(name: str, table_key: str) -> str:
 
 
 def _render_missing_table_uploads(
-    name: str, stored: dict[str, Any], *, host=None
+    name: str,
+    stored: dict[str, Any],
+    *,
+    host: DeltaGenerator | ModuleType | None = None,
 ) -> dict[str, Any]:
     """Uploaders for the tables this dataset has none of.
 
@@ -12998,7 +13058,7 @@ def _render_missing_table_uploads(
 _LITERAL_READ_FIELDS = (*IDENTITY_SCHEMA_FIELDS, "text")
 
 
-def _added_table_picks(name: str, table_key: str) -> tuple[Any, ...]:
+def _added_table_picks(name: str, table_key: str) -> tuple[tuple[str, object], ...]:
     """What the user has picked so far for the literal-text fields of a table
     being added — the part of its mapping the file's read depends on."""
     prefix = f"remap_{name}_{table_key}_add"
@@ -13013,7 +13073,9 @@ def _added_table_picks(name: str, table_key: str) -> tuple[Any, ...]:
     return tuple(picks)
 
 
-def _added_table_plan(name: str, table_key: TableName, header) -> ReadPlan:
+def _added_table_plan(
+    name: str, table_key: TableName, header: Iterable[Hashable]
+) -> ReadPlan:
     """How to read a table being added on ✏️ Edit dataset — as the add screen does.
 
     The ids as text and the word text verbatim, decided before pandas infers
@@ -13023,7 +13085,9 @@ def _added_table_plan(name: str, table_key: TableName, header) -> ReadPlan:
     what to keep only once the table is mapped.
     """
     names = [str(column) for column in header]
-    schema = dict(_ADDABLE_PROPOSERS[table_key](pd.DataFrame(columns=names)))
+    schema: dict[str, Any] = dict(
+        _ADDABLE_PROPOSERS[table_key](pd.DataFrame(columns=names))
+    )
     for field, value in _added_table_picks(name, table_key):
         schema[field] = list(value) if isinstance(value, tuple) else value
     if table_key == "words":
@@ -13032,7 +13096,7 @@ def _added_table_plan(name: str, table_key: TableName, header) -> ReadPlan:
 
 
 def _literal_columns(
-    name: str, table_key: TableName, header
+    name: str, table_key: TableName, header: Iterable[Hashable]
 ) -> tuple[tuple[str, ...], tuple[str, ...]]:
     """The columns `_added_table_plan` reads as literal text, for ``header``."""
     plan = _added_table_plan(name, table_key, header)
@@ -13124,8 +13188,6 @@ def _render_remap_fields(
     namespace, and borrowing the wizard's ``col_map_*`` keys would make an open
     wizard and an open editor overwrite each other's answers.
     """
-    frames, proposals, prefixes, specs_by_table = {}, {}, {}, {}
-    schemas = stored.get("schemas") or {}
     # A dataset that kept a copy of its files is mapped over them, in the
     # files' own column names, every column there; one stored without it over
     # its normalized frames' canonical columns.
@@ -13133,93 +13195,147 @@ def _render_remap_fields(
         "remap_kept_heads", f"Reading the files {_dataset_label(name)} was added from"
     ):
         uploaded = _kept_frames(name, stored)
+    grid = _RemapGrid()
+    _stored_tables_into(grid, name, stored, composite, uploaded)
+    normalized = set(grid.frames) - set(uploaded)
+    grid.detected_labels.update(dict.fromkeys(grid.frames, "currently mapped"))
+    added = added or {}
+    _added_tables_into(grid, name, added)
+    # A normalized table's columns are canonical; offer them by the
+    # dataset's own names. A table read from its file is raw — its names are
+    # its own.
+    stored_names = stored.get("column_names") or {}
+    for table_key in normalized:
+        grid.stored_labels[table_key] = ColumnNames.from_payload(
+            stored_names.get(table_key)
+        ).option_labels(user_columns(grid.frames[table_key]))
+    grid.normalized.update(normalized)
+    pending, seen = _draw_edit_rows(grid, name, stored)
+    _draw_leftover_fields(grid, pending, seen)
+    # What `_apply_remap` has to treat differently: these frames are raw, so
+    # they are *normalized* rather than remapped. Recorded here, where the
+    # mapping rows are drawn, rather than read from the uploader there: its
+    # state answers a subtly different question ("is a file attached") than
+    # this one ("was it mapped on the screen the user just pressed Save on").
+    st.session_state["_remap_added_tables"] = sorted(added)
+    return pending
+
+
+@dataclass(frozen=True)
+class _RemapGrid:
+    """What the editor's mapping grid draws, per table: the frame mapped over,
+    the proposal its selects start from, their widget-key prefix and specs,
+    how a proposal is labelled, and the dataset's own names for its columns."""
+
+    frames: dict[str, pd.DataFrame] = dataclass_field(default_factory=dict)
+    proposals: dict[str, dict[str, Any]] = dataclass_field(default_factory=dict)
+    prefixes: dict[str, str] = dataclass_field(default_factory=dict)
+    specs_by_table: dict[str, list[dict[str, Any]]] = dataclass_field(
+        default_factory=dict
+    )
+    detected_labels: dict[str, str] = dataclass_field(default_factory=dict)
+    stored_labels: dict[str, dict[str, str]] = dataclass_field(default_factory=dict)
+    #: The tables mapped over their normalized frames, not over their files.
+    normalized: set[str] = dataclass_field(default_factory=set)
+
+
+def _stored_tables_into(
+    grid: _RemapGrid,
+    name: str,
+    stored: dict[str, Any],
+    composite: list[Any],
+    uploaded: dict[str, tuple[pd.DataFrame, list[Any]]],
+) -> None:
+    """The dataset's own tables, each over its kept file if it has one."""
+    schemas = stored.get("schemas") or {}
     for table_key, _label, specs, canon in _REMAP_TABLES:
         frame = stored.get(table_key)
         if frame is None or getattr(frame, "empty", True):
             continue
-        specs_by_table[table_key] = specs
-        prefixes[table_key] = f"remap_{name}_{table_key}"
+        grid.specs_by_table[table_key] = specs
+        grid.prefixes[table_key] = f"remap_{name}_{table_key}"
         if table_key in uploaded:
             frame, header = uploaded[table_key]
-            frames[table_key] = frame
+            grid.frames[table_key] = frame
             # Every column of the files is offered (`controls._mapping_options`).
-            st.session_state[f"{prefixes[table_key]}_header"] = header
-            proposals[table_key] = dict(schemas.get(table_key) or {})
+            st.session_state[f"{grid.prefixes[table_key]}_header"] = header
+            grid.proposals[table_key] = dict(schemas.get(table_key) or {})
         else:
             # Bookkeeping columns are never a field to map.
-            frames[table_key] = drop_internal_columns(frame)
-            proposals[table_key] = _remap_proposed(
+            grid.frames[table_key] = drop_internal_columns(frame)
+            grid.proposals[table_key] = _remap_proposed(
                 schemas.get(table_key), frame.columns, canon
             )
         # Composite trial id: pre-seed the multiselect with the preserved
         # component columns (column_mapping_ui's ``proposed`` carries only a
         # single default). Initial-seed only — never fight later user edits.
         if composite and all(c in frame.columns for c in composite):
-            trial_key = f"{prefixes[table_key]}_trial"
+            trial_key = f"{grid.prefixes[table_key]}_trial"
             if trial_key not in st.session_state:
                 st.session_state[trial_key] = list(composite)
-    normalized = set(frames) - set(uploaded)
 
-    # A table being *added* joins the same grid as the ones already
-    # here, so it goes into the same dicts. Two things differ, and only two: its
-    # frame is raw rather than normalized, so the proposal is a fresh
-    # auto-detect and the label says "detected" rather than "currently mapped";
-    # and its widget keys carry an `_add` suffix, so uploading a table, changing
-    # your mind and uploading a different one cannot leave a select pointing at
-    # a column the new file does not have.
-    detected_labels = dict.fromkeys(frames, "currently mapped")
-    added = added or {}
+
+def _added_tables_into(grid: _RemapGrid, name: str, added: dict[str, Any]) -> None:
+    """The tables being *added*, in the same grid as the ones already here.
+
+    Two things differ, and only two: its frame is raw rather than normalized,
+    so the proposal is a fresh auto-detect and the label says "detected"
+    rather than "currently mapped"; and its widget keys carry an `_add`
+    suffix, so uploading a table, changing your mind and uploading a
+    different one cannot leave a select pointing at a column the new file
+    does not have.
+    """
     for table_key, _headline, _prompt, propose in _ADDABLE_TABLES:
         raw = added.get(table_key)
         if raw is None or raw.empty:
             continue
         specs = next(sp for key, _l, sp, _c in _REMAP_TABLES if key == table_key)
-        frames[table_key] = raw
-        specs_by_table[table_key] = specs
-        prefixes[table_key] = f"remap_{name}_{table_key}_add"
-        proposals[table_key] = propose(raw)
-        detected_labels[table_key] = "detected"
+        grid.frames[table_key] = raw
+        grid.specs_by_table[table_key] = specs
+        grid.prefixes[table_key] = f"remap_{name}_{table_key}_add"
+        grid.proposals[table_key] = propose(raw)
+        grid.detected_labels[table_key] = "detected"
 
-    def _cell(host, table_key: str, field: str) -> dict[str, Any]:
-        return column_mapping_ui(
-            frames[table_key],
-            table_label="",
-            state_key_prefix=prefixes[table_key],
-            field_specs=specs_by_table[table_key],
-            proposed=proposals[table_key],
-            # What blocked the last Save is listed once per table above
-            # ✅ Save changes (`render_dataset_editor_footer`); handed to every
-            # one-field cell here, it would print the same warning in each of them.
-            problems=None,
-            container=host,
-            use_expander=False,
-            only_keys=[field],
-            header=False,
-            columns_per_row=1,
-            stack_labels=True,
-            # For a table already in the dataset `proposed` is its saved
-            # mapping, not a fresh auto-detect — say so. A table being added
-            # *is* auto-detected.
-            detected_label=detected_labels.get(table_key, "currently mapped"),
-            option_labels=stored_labels.get(table_key),
-            # A normalized Words table holds x/y/width/height only, so its box
-            # cannot be mapped as edges; one read from its file still can.
-            box_format_lock=STORED_BOX_FORMAT_REASON
-            if table_key == "words" and table_key in normalized
-            else None,
-        )
 
-    # A normalized table's columns are canonical; offer them by the
-    # dataset's own names. A table read from its file is raw — its names are
-    # its own.
-    stored_names = stored.get("column_names") or {}
-    stored_labels = {
-        table_key: ColumnNames.from_payload(stored_names.get(table_key)).option_labels(
-            user_columns(frames[table_key])
-        )
-        for table_key in normalized
-    }
+def _remap_cell(
+    grid: _RemapGrid, host: DeltaGenerator, table_key: str, field: str
+) -> dict[str, Any]:
+    """One field's select, in its own grid cell."""
+    return column_mapping_ui(
+        grid.frames[table_key],
+        table_label="",
+        state_key_prefix=grid.prefixes[table_key],
+        field_specs=grid.specs_by_table[table_key],
+        proposed=grid.proposals[table_key],
+        # What blocked the last Save is listed once per table above
+        # ✅ Save changes (`render_dataset_editor_footer`); handed to every
+        # one-field cell here, it would print the same warning in each of them.
+        problems=None,
+        container=host,
+        use_expander=False,
+        only_keys=[field],
+        header=False,
+        columns_per_row=1,
+        stack_labels=True,
+        # For a table already in the dataset `proposed` is its saved
+        # mapping, not a fresh auto-detect — say so. A table being added
+        # *is* auto-detected.
+        detected_label=grid.detected_labels.get(table_key, "currently mapped"),
+        option_labels=grid.stored_labels.get(table_key),
+        # A normalized Words table holds x/y/width/height only, so its box
+        # cannot be mapped as edges; one read from its file still can.
+        box_format_lock=STORED_BOX_FORMAT_REASON
+        if table_key == "words" and table_key in grid.normalized
+        else None,
+    )
 
+
+def _draw_edit_rows(
+    grid: _RemapGrid, name: str, stored: dict[str, Any]
+) -> tuple[dict[str, Any], set[Any]]:
+    """The add screen's mapping lines (`_edit_rows`), each with the fields
+    its tables have; returns the pending mapping and the fields drawn."""
+    frames = grid.frames
     pending: dict[str, Any] = {table: {} for table in frames}
     seen: set[Any] = set()
     drawn: set[Any] = set()
@@ -13228,7 +13344,7 @@ def _render_remap_fields(
             (table, field)
             for table, field in fields
             if table in frames
-            and any(spec["key"] == field for spec in specs_by_table[table])
+            and any(spec["key"] == field for spec in grid.specs_by_table[table])
         ]
         if not live:
             continue
@@ -13246,31 +13362,38 @@ def _render_remap_fields(
             unsafe_allow_html=True,
         )
         for cell, (table, field) in zip(row[1:], live):
-            pending[table].update(_cell(cell, table, field))
+            pending[table].update(_remap_cell(grid, cell, table, field))
             seen.add((table, field))
         if extra == "aggregate" and "words" in frames:
-            if "words" in normalized:
+            if "words" in grid.normalized:
                 note = box_edges_note(stored)
                 if note:
                     st.caption(f"{ICONS['info']} {note}")
-            _render_aggregate_toggle(name, stored, live="words" not in normalized)
+            _render_aggregate_toggle(name, stored, live="words" not in grid.normalized)
+    return pending, seen
 
-    # Anything the rows above do not name — a field added to the specs since, or
-    # one this editor never grouped — still has to render, or applying the
-    # mapping would silently drop it.
-    # ONE *More* heading for the whole leftover group, with each table's own
-    # line named after the table — "More" down the left of every such line
-    # would read as three headings for one idea on a three-table dataset.
+
+def _draw_leftover_fields(
+    grid: _RemapGrid, pending: dict[str, Any], seen: set[Any]
+) -> None:
+    """Every field the mapping lines do not name.
+
+    A field added to the specs since, or one this editor never grouped, still
+    has to render, or applying the mapping would silently drop it. ONE *More*
+    heading for the whole leftover group, with each table's own line named
+    after the table — "More" down the left of every such line would read as
+    three headings for one idea on a three-table dataset.
+    """
     leftovers = [
         (
             table,
             [
                 spec["key"]
-                for spec in specs_by_table[table]
+                for spec in grid.specs_by_table[table]
                 if (table, spec["key"]) not in seen
             ],
         )
-        for table in frames
+        for table in grid.frames
     ]
     leftovers = [(table, rest) for table, rest in leftovers if rest]
     if leftovers:
@@ -13282,14 +13405,7 @@ def _render_remap_fields(
             unsafe_allow_html=True,
         )
         for index, field in enumerate(rest):
-            pending[table].update(_cell(row[1 + index % 5], table, field))
-    # What `_apply_remap` has to treat differently: these frames are raw, so
-    # they are *normalized* rather than remapped. Recorded here, where the
-    # mapping rows are drawn, rather than read from the uploader there: its
-    # state answers a subtly different question ("is a file attached") than
-    # this one ("was it mapped on the screen the user just pressed Save on").
-    st.session_state["_remap_added_tables"] = sorted(added)
-    return pending
+            pending[table].update(_remap_cell(grid, row[1 + index % 5], table, field))
 
 
 def _kept_frames(
@@ -13387,7 +13503,7 @@ def _drop_unreadable_copy(
             key for key in touched if not str(key).startswith(prefixes)
         }
     forget_kept_reads()
-    saving = st.session_state.pop(REMAP_SAVE_KEY, None) == name or saving
+    saving = bool(st.session_state.pop(REMAP_SAVE_KEY, None) == name) or saving
     st.session_state[_KEPT_UNREADABLE_KEY] = (
         name,
         f"The copy of the files this dataset was added from {reason}, so "
@@ -13543,7 +13659,7 @@ _PREVIEW_FIELD_LABELS = {
 
 
 def _pending_field_values(
-    frame: pd.DataFrame, key: str, column, is_id: bool
+    frame: pd.DataFrame, key: str, column: str | Sequence[str] | None, *, is_id: bool
 ) -> pd.Series:
     """What ``column`` gives field ``key`` on ``frame``'s rows, as text."""
     if not column:
@@ -13599,8 +13715,8 @@ def pending_value_changes(
         )
         if _column_parts(pending) == _column_parts(in_force):
             continue
-        now = _pending_field_values(current_head, key, in_force, is_id)
-        after = _pending_field_values(head, key, pending, is_id)
+        now = _pending_field_values(current_head, key, in_force, is_id=is_id)
+        after = _pending_field_values(head, key, pending, is_id=is_id)
         if now.equals(after):
             # Another spelling of the same values — a composite Trial ID the
             # editor seeds as its parts, say — changes nothing.
@@ -13627,7 +13743,7 @@ def _pending_keys(
     """``frame``'s id columns as the pending mapping would build them."""
     return pd.DataFrame(
         {
-            key: _pending_field_values(frame, key, schema.get(key), True)
+            key: _pending_field_values(frame, key, schema.get(key), is_id=True)
             for key in fields
         }
     )
@@ -13722,6 +13838,7 @@ def _c_pending_census(
     fingerprints: tuple[FrameKey | None, ...],
 ) -> list[dict[str, Any]]:
     """``pending_census``, cached on the frames' fingerprints and the mapping."""
+    del fingerprints  # Only the cache reads them.
     return pending_census(_frames, json.loads(pending_json), _metadata)
 
 
@@ -14275,7 +14392,9 @@ def _gaze_as_stored(
         TableKind.RAW_GAZE in kept.tables
         and isinstance(held, pd.DataFrame)
         and not held.empty
-        and schemas.get("raw_gaze") == (stored.get("schemas") or {}).get("raw_gaze")
+        and bool(
+            schemas.get("raw_gaze") == (stored.get("schemas") or {}).get("raw_gaze")
+        )
     )
 
 
@@ -14426,7 +14545,10 @@ def _render_mapping_source_note(name: str, stored: dict[str, Any]) -> None:
 
 
 def _render_remap_editor(
-    name: str, stored: dict[str, Any], uploads_host=None, setup_host=None
+    name: str,
+    stored: dict[str, Any],
+    uploads_host: DeltaGenerator | None = None,
+    setup_host: DeltaGenerator | None = None,
 ) -> None:
     """Editable column-mapping form for a stored dataset (the surviving columns).
 
@@ -14637,7 +14759,7 @@ def _reset_builtin_setup(token: str) -> None:
     st.session_state.pop(_BUILTIN_SETUP_BASELINE_KEY, None)
 
 
-def _setup_groups_differing(a, b) -> list[str]:
+def _setup_groups_differing(a: SetupSnapshot, b: SetupSnapshot) -> list[str]:
     """The setup groups whose values or provenance differ between two
     snapshots, by their on-screen names."""
     fields = {
@@ -14664,7 +14786,7 @@ def render_builtin_setup_editor(
     token: str,
     words: pd.DataFrame | None,
     fixations: pd.DataFrame | None,
-    host,
+    host: DeltaGenerator,
 ) -> None:
     """Recording setup for a built-in or public dataset, editable.
 
@@ -14793,7 +14915,7 @@ def _setup_file_mapping(
     pending: dict[str, Any],
     stored: dict[str, Any],
     *,
-    from_files=(),
+    from_files: Collection[str] = (),
     box_formats: dict[str, Any] | None = None,
 ) -> tuple[dict[str, Any], list[str]]:
     """The editor's pending mapping as the add screen's ``col_map_*`` keys, in
@@ -14811,28 +14933,9 @@ def _setup_file_mapping(
     is mapped over its file, so its mapping already speaks the file's names;
     the file uses the add screen's widget namespace either way.
     """
-    from scanpath_studio.controls import (
-        _HIDDEN_MAPPING_KEYS,
-        BOX_FORMAT_EDGES,
-        BOX_FORMAT_ORIGIN,
-    )
-
     box_formats = box_formats or {}
     names_by_table = stored.get("column_names") or {}
-    recipe = stored.get("source_recipe") or {}
-    # The columns made from the files' text: the recipe's, and for a table the
-    # dataset kept a copy of, any mapped column its files lack (the file name
-    # itself the add screen makes again).
-    kept = kept_upload(stored)
-    derived = {
-        *map(str, recipe.get("derived") or ()),
-        *(
-            column
-            for kind, table in (kept.tables.items() if kept else ())
-            for column in schema_source_columns(pending.get(kind) or {})
-            if column not in table.columns and column != SOURCE_FILE_COLUMN
-        ),
-    }
+    derived = _derived_text_columns(pending, stored)
     specs = {table: spec for table, _label, spec, _canon in _REMAP_TABLES}
     mapping: dict[str, Any] = {}
     notes: list[str] = []
@@ -14844,59 +14947,118 @@ def _setup_file_mapping(
         if table in from_files:
             source: dict[str, Any] = dict(schema)
         else:
-            names = ColumnNames.from_payload(names_by_table.get(table))
-            if not names.entries:
-                notes.append(
-                    f"{label}: this dataset was added before the app recorded "
-                    "your files' column names, so the setup file uses the app's "
-                    "field names. Check them after restoring."
-                )
-            restated, unresolved = source_schema(schema, names)
-            source = dict(restated or {})
-            for key in unresolved:
-                source.pop(key, None)
-            if unresolved:
-                shown = {s["key"]: s.get("label", s["key"]) for s in specs[table]}
-                one = len(unresolved) == 1
-                notes.append(
-                    f"{label}: {', '.join(shown.get(k, k) for k in unresolved)} "
-                    f"could not be matched to a column in your files and "
-                    f"{'is' if one else 'are'} left out. Map "
-                    f"{'it' if one else 'them'} after restoring."
-                )
+            source, table_notes = _restated_in_file_names(
+                label, schema, names_by_table.get(table), specs[table]
+            )
+            notes.extend(table_notes)
         multi = {spec["key"] for spec in specs[table] if spec.get("multi")}
-        if table == "words":
-            if any(source.get(k) for k in _BOX_EDGE_KEYS):
-                box = BOX_FORMAT_EDGES
-            elif any(source.get(k) for k in _BOX_ORIGIN_KEYS):
-                box = BOX_FORMAT_ORIGIN
-            else:
-                box = box_formats.get(table)
-            other = _BOX_ORIGIN_KEYS if box == BOX_FORMAT_EDGES else _BOX_EDGE_KEYS
-            for key in other:
-                source.pop(key, None)
-            if box:
-                mapping[f"{wizard_prefix}_box_format"] = box
-        from_file_names: set[Any] = set()
-        for key, value in source.items():
-            if key in _HIDDEN_MAPPING_KEYS:
-                continue  # never a widget: the add screen detects them
-            if isinstance(value, (list, tuple)):
-                value = [str(item) for item in value]
-            elif value is not None:
-                value = str(value)
-            if key in multi and isinstance(value, str):
-                value = [value]
-            mapping[f"{wizard_prefix}_{key}"] = value
-            for column in value if isinstance(value, list) else [value]:
-                if column in derived:
-                    from_file_names.add(column)
+        if table == "words" and (box := _words_box_format(source, box_formats)):
+            mapping[f"{wizard_prefix}_box_format"] = box
+        from_file_names = _wizard_mapping_into(
+            mapping, wizard_prefix, source, (multi, derived)
+        )
         if from_file_names:
             notes.append(
                 f"{label}: {', '.join(sorted(from_file_names))} came from "
                 "*Derive columns from text*. Set it up again after restoring."
             )
     return mapping, notes
+
+
+def _derived_text_columns(pending: dict[str, Any], stored: dict[str, Any]) -> set[str]:
+    """The columns made from the files' text: the recipe's, and for a table
+    the dataset kept a copy of, any mapped column its files lack (the file
+    name itself the add screen makes again)."""
+    recipe = stored.get("source_recipe") or {}
+    kept = kept_upload(stored)
+    return {
+        *map(str, recipe.get("derived") or ()),
+        *(
+            column
+            for kind, table in (kept.tables.items() if kept else ())
+            for column in schema_source_columns(pending.get(kind) or {})
+            if column not in table.columns and column != SOURCE_FILE_COLUMN
+        ),
+    }
+
+
+def _restated_in_file_names(
+    label: str,
+    schema: dict[str, Any],
+    names_payload: object,
+    specs: list[dict[str, Any]],
+) -> tuple[dict[str, Any], list[str]]:
+    """A canonical-column mapping restated in the files' own names, and a note
+    for each field it cannot trace back (left out, for the add screen to
+    detect)."""
+    notes: list[str] = []
+    names = ColumnNames.from_payload(names_payload)
+    if not names.entries:
+        notes.append(
+            f"{label}: this dataset was added before the app recorded "
+            "your files' column names, so the setup file uses the app's "
+            "field names. Check them after restoring."
+        )
+    restated, unresolved = source_schema(schema, names)
+    source = dict(restated or {})
+    for key in unresolved:
+        source.pop(key, None)
+    if unresolved:
+        shown = {s["key"]: s.get("label", s["key"]) for s in specs}
+        one = len(unresolved) == 1
+        notes.append(
+            f"{label}: {', '.join(shown.get(k, k) for k in unresolved)} "
+            f"could not be matched to a column in your files and "
+            f"{'is' if one else 'are'} left out. Map "
+            f"{'it' if one else 'them'} after restoring."
+        )
+    return source, notes
+
+
+def _words_box_format(source: dict[str, Any], box_formats: dict[str, Any]) -> object:
+    """The Words box's format the mapping states (edges or origin), else the
+    one passed; drops the other format's fields from ``source``."""
+    from scanpath_studio.controls import BOX_FORMAT_EDGES, BOX_FORMAT_ORIGIN
+
+    if any(source.get(k) for k in _BOX_EDGE_KEYS):
+        box = BOX_FORMAT_EDGES
+    elif any(source.get(k) for k in _BOX_ORIGIN_KEYS):
+        box = BOX_FORMAT_ORIGIN
+    else:
+        box = box_formats.get("words")
+    other = _BOX_ORIGIN_KEYS if box == BOX_FORMAT_EDGES else _BOX_EDGE_KEYS
+    for key in other:
+        source.pop(key, None)
+    return box
+
+
+def _wizard_mapping_into(
+    mapping: dict[str, Any],
+    wizard_prefix: str,
+    source: dict[str, Any],
+    columns: tuple[set[Any], set[str]],
+) -> set[Any]:
+    """Each field of ``source`` as the add screen's widget value, into
+    ``mapping``; returns the mapped columns made from the files' text.
+    ``columns``: the multi-column fields, and the columns made from text."""
+    from scanpath_studio.controls import _HIDDEN_MAPPING_KEYS
+
+    multi, derived = columns
+    from_file_names: set[Any] = set()
+    for key, value in source.items():
+        if key in _HIDDEN_MAPPING_KEYS:
+            continue  # never a widget: the add screen detects them
+        if isinstance(value, (list, tuple)):
+            value = [str(item) for item in value]
+        elif value is not None:
+            value = str(value)
+        if key in multi and isinstance(value, str):
+            value = [value]
+        mapping[f"{wizard_prefix}_{key}"] = value
+        for column in value if isinstance(value, list) else [value]:
+            if column in derived:
+                from_file_names.add(column)
+    return from_file_names
 
 
 def _editor_setup_config(name: str) -> dict[str, Any]:
@@ -14958,7 +15120,7 @@ def _editor_setup_config(name: str) -> dict[str, Any]:
     )
 
 
-def render_dataset_editor_footer(host) -> None:
+def render_dataset_editor_footer(host: DeltaGenerator) -> None:
     """⬇️ Download setup file · ✅ Save changes, at the foot of the ✏️ Edit dataset screen.
 
     The add screen's footer, for the screen that edits what it created: one
@@ -15159,8 +15321,8 @@ def render_trial_identity_section() -> None:
 def _render_column_mapping_section(
     *,
     editor_rendered: bool = False,
-    uploads_host=None,
-    setup_host=None,
+    uploads_host: DeltaGenerator | None = None,
+    setup_host: DeltaGenerator | None = None,
     words: pd.DataFrame | None = None,
     fixations: pd.DataFrame | None = None,
 ) -> None:
@@ -15230,7 +15392,7 @@ def _render_column_mapping_section(
     _render_setup_provenance_note(host=setup_host)
 
 
-def _render_setup_provenance_note(host=None) -> None:
+def _render_setup_provenance_note(host: DeltaGenerator | None = None) -> None:
     """How this dataset's recording setup is known.
 
     Data Inspection is where someone checks what the app did with their data, so
@@ -15307,7 +15469,9 @@ def _render_setup_provenance_note(host=None) -> None:
     _render_arrived_provenance_note(snapshot, host=box)
 
 
-def _render_arrived_provenance_note(snapshot, *, host=None) -> None:
+def _render_arrived_provenance_note(
+    snapshot: SetupSnapshot, *, host: DeltaGenerator | ModuleType | None = None
+) -> None:
     """What the *sender* of a deep link said about their own setup.
 
     The `setup_prov` badge exists because a link carries the setup's **values**
@@ -15343,9 +15507,9 @@ def _c_derived_tables(
     _words: pd.DataFrame,
     _fixations: pd.DataFrame,
     _raw_gaze: pd.DataFrame,
-    words_fingerprint,
-    fixations_fingerprint,
-    raw_gaze_fingerprint,
+    words_fingerprint: FrameKey,
+    fixations_fingerprint: FrameKey,
+    raw_gaze_fingerprint: FrameKey,
     pixels_per_degree_value: float | None,
 ) -> dict[str, Any]:
     """The seven derived tables (stimuli, sentences, saccades, trial summary,
@@ -15356,6 +15520,7 @@ def _c_derived_tables(
     """
     from scanpath_studio.aggregation import derived_tables
 
+    del fixations_fingerprint, raw_gaze_fingerprint  # Only the cache reads them.
     derived = derived_tables(
         _words,
         _fixations,
@@ -15373,7 +15538,7 @@ def _c_derived_tables(
     }
 
 
-def _format_spread_number(value, *, decimals: int = 2) -> str:
+def _format_spread_number(value: object, *, decimals: int = 2) -> str:
     """One spread figure, as a reader would write it.
 
     Whole numbers lose their decimals — "12 trials per participant" is the fact,
@@ -15389,7 +15554,7 @@ def _format_spread_number(value, *, decimals: int = 2) -> str:
     return f"{number:,.{decimals}f}"
 
 
-def _format_spread_mean(value) -> str:
+def _format_spread_mean(value: object) -> str:
     """The headline figure on a spread metric — rounded.
 
     All three metrics count things (trials, fixations, words), so "133.71
@@ -15518,10 +15683,16 @@ def render_dataset_summary(
 
 
 @st.cache_data(show_spinner=False, max_entries=8)
-def _c_data_health(_words, _fixations, _raw_gaze, key) -> list[Any]:
+def _c_data_health(
+    _words: pd.DataFrame | None,
+    _fixations: pd.DataFrame | None,
+    _raw_gaze: pd.DataFrame | None,
+    key: Hashable,
+) -> list[HealthFinding]:
     """`data_health.check_data_health`, once per dataset (keyed on fingerprints)."""
     from .data_health import check_data_health
 
+    del key  # Only the cache reads it.
     return check_data_health(_words, _fixations, _raw_gaze)
 
 
@@ -15535,7 +15706,11 @@ _HEALTH_ROW_NOUN = {"fixations": "fixation", "words": "word", "raw_gaze": "raw-g
 SERIOUS_HEALTH_SHARE = 0.5
 
 
-def _dataset_health_findings(words, fixations, raw_gaze) -> list[Any]:
+def _dataset_health_findings(
+    words: pd.DataFrame | None,
+    fixations: pd.DataFrame | None,
+    raw_gaze: pd.DataFrame | None,
+) -> list[HealthFinding]:
     """`_c_data_health` under the key the Data page's *Data checks* uses, so
     the Scanpath view and the Data page share one run."""
     return _c_data_health(
@@ -15550,7 +15725,7 @@ def _dataset_health_findings(words, fixations, raw_gaze) -> list[Any]:
     )
 
 
-def serious_health_lines(findings) -> list[str]:
+def serious_health_lines(findings: Iterable[HealthFinding]) -> list[str]:
     """One line per *warning* finding that flags most of its table's rows
     (`SERIOUS_HEALTH_SHARE`), leaving out the report-only checks
     (`data_health.REPORT_ONLY_CHECKS`)."""
@@ -15572,7 +15747,7 @@ def serious_health_lines(findings) -> list[str]:
     return lines
 
 
-def _figure_draws_positions(state) -> bool:
+def _figure_draws_positions(state: Mapping[Any, Any]) -> bool:
     """Whether the Scanpath figure places fixations by screen position: the
     replay always does, and a chart does when either axis is screen X or Y."""
     if state.get("single_animate"):
@@ -15584,7 +15759,12 @@ def _figure_draws_positions(state) -> bool:
 
 
 def render_data_health_notice(
-    host, words, fixations, raw_gaze, *, positions_drawn: bool = True
+    host: DeltaGenerator,
+    words: pd.DataFrame | None,
+    fixations: pd.DataFrame | None,
+    raw_gaze: pd.DataFrame | None,
+    *,
+    positions_drawn: bool = True,
 ) -> None:
     """A notice on the Scanpath view when the dataset fails a data check badly.
 
@@ -15650,7 +15830,9 @@ def _attach_run_sheet(dataset: str, widget: str) -> None:
     )
 
 
-def _render_run_sheet(sheet, dataset: str, frames: dict[str, Any]) -> None:
+def _render_run_sheet(
+    sheet: DeltaGenerator, dataset: str, frames: Mapping[str, pd.DataFrame | None]
+) -> None:
     from .study_checks import reconcile_run_sheet
 
     sheets = st.session_state.setdefault(DATA_RUN_SHEETS_KEY, {})
@@ -15720,7 +15902,6 @@ def render_data_health(
     columns, counts rows and trials, quotes a few rows and says what
     the app does with them. Nothing is removed or changed.
     """
-    from .column_names import active
     from .data_health import applicable_checks
 
     frames = {"words": words, "fixations": fixations, "raw_gaze": raw_gaze}
@@ -15761,36 +15942,7 @@ def render_data_health(
         if not findings:
             st.success("No issues found in the values checked.")
             return
-        lines: dict[str, list[str]] = {"warning": [], "note": []}
-        for finding in findings:
-            names = active(st.session_state, finding.table)
-            columns = ", ".join(f"`{names.label(c)}`" for c in finding.columns)
-            kinds = ", ".join(f"{n:,} {k}" for k, n in finding.breakdown.items())
-            noun = _HEALTH_ROW_NOUN.get(finding.table, finding.table)
-            trials = f"{finding.trials:,} trial" + ("" if finding.trials == 1 else "s")
-            lines[finding.severity].append(
-                f"**{finding.title}**: {finding.rows:,} of {finding.total_rows:,} "
-                f"{noun} rows in {trials} ({kinds}). Columns: {columns}."
-            )
-        if lines["warning"]:
-            st.warning("  \n".join(lines["warning"]), icon=ICONS["warning"])
-        if lines["note"]:
-            st.caption("  \n".join(lines["note"]))
-        with st.expander("Examples and effects on the figure"):
-            st.caption(
-                "Flagged rows stay in the data. The examples show how each issue affects the figure."
-            )
-            for finding in findings:
-                names = active(st.session_state, finding.table)
-                st.markdown(f"**{finding.title}**")
-                st.caption(finding.consequence)
-                if finding.examples:
-                    example = pd.DataFrame(list(finding.examples))
-                    st.dataframe(
-                        example.rename(columns=names.label),
-                        hide_index=True,
-                        width="stretch",
-                    )
+        _render_health_findings(findings)
         reviewable = [f for f in findings if f.rows and f.trials]
         review = st.expander(
             "Review affected readings",
@@ -15798,56 +15950,104 @@ def render_data_health(
             on_change="rerun",
         )
         if review.open and reviewable:
-            from .data_health import affected_rows
+            _render_affected_readings(review, reviewable, frames)
 
-            finding = review.selectbox(
-                "Data check",
-                reviewable,
-                format_func=lambda f: f.title,
-                key="health_review_check",
-            )
-            source = {"words": words, "fixations": fixations, "raw_gaze": raw_gaze}[
-                finding.table
-            ]
-            rows = affected_rows(source, finding)
-            keys = [c for c in ("participant_id", "trial_id", "screen_id") if c in rows]
-            if keys and not rows.empty:
-                groups = rows.groupby(keys, sort=False, dropna=False).indices
-                readings = list(groups)
-                key = f"health_review_reading_{finding.check}"
-                selected = review.selectbox(
-                    "Affected reading",
-                    readings,
-                    key=key,
-                    format_func=lambda reading: " / ".join(map(str, reading)),
-                )
-                index = readings.index(selected)
-                review.caption(
-                    f"Reading {index + 1} of {len(readings)}. Values are in the normalized table's units."
-                )
-                review.dataframe(
-                    rows.iloc[groups[selected]].rename(
-                        columns=active(st.session_state, finding.table).label
-                    ),
+
+def _render_health_findings(findings: Sequence[HealthFinding]) -> None:
+    """One line per finding, warnings first, then each one's examples."""
+    from .column_names import active
+
+    lines: dict[str, list[str]] = {"warning": [], "note": []}
+    for finding in findings:
+        names = active(st.session_state, finding.table)
+        columns = ", ".join(f"`{names.label(c)}`" for c in finding.columns)
+        kinds = ", ".join(f"{n:,} {k}" for k, n in finding.breakdown.items())
+        noun = _HEALTH_ROW_NOUN.get(finding.table, finding.table)
+        trials = f"{finding.trials:,} trial" + ("" if finding.trials == 1 else "s")
+        lines[finding.severity].append(
+            f"**{finding.title}**: {finding.rows:,} of {finding.total_rows:,} "
+            f"{noun} rows in {trials} ({kinds}). Columns: {columns}."
+        )
+    if lines["warning"]:
+        st.warning("  \n".join(lines["warning"]), icon=ICONS["warning"])
+    if lines["note"]:
+        st.caption("  \n".join(lines["note"]))
+    with st.expander("Examples and effects on the figure"):
+        st.caption(
+            "Flagged rows stay in the data. The examples show how each issue affects the figure."
+        )
+        for finding in findings:
+            names = active(st.session_state, finding.table)
+            st.markdown(f"**{finding.title}**")
+            st.caption(finding.consequence)
+            if finding.examples:
+                example = pd.DataFrame(list(finding.examples))
+                st.dataframe(
+                    example.rename(columns=names.label),
                     hide_index=True,
+                    width="stretch",
                 )
 
-                def move(position):
-                    st.session_state[key] = readings[position]
 
-                back, forward = review.columns(2)
-                back.button(
-                    "Previous affected reading",
-                    disabled=index == 0,
-                    on_click=move,
-                    args=(index - 1,),
-                )
-                forward.button(
-                    "Next affected reading",
-                    disabled=index + 1 == len(readings),
-                    on_click=move,
-                    args=(index + 1,),
-                )
+def _render_affected_readings(
+    review: DeltaGenerator,
+    reviewable: Sequence[HealthFinding],
+    frames: Mapping[str, pd.DataFrame | None],
+) -> None:
+    """*Review affected readings*: one flagged reading at a time, with
+    Previous and Next."""
+    from .column_names import active
+    from .data_health import affected_rows
+
+    finding = review.selectbox(
+        "Data check",
+        reviewable,
+        format_func=lambda f: f.title,
+        key="health_review_check",
+    )
+    source = frames[finding.table]
+    if source is None:
+        return
+    rows = affected_rows(source, finding)
+    keys = [c for c in ("participant_id", "trial_id", "screen_id") if c in rows]
+    if not keys or rows.empty:
+        return
+    groups = rows.groupby(keys, sort=False, dropna=False).indices
+    readings = list(groups)
+    key = f"health_review_reading_{finding.check}"
+    selected = review.selectbox(
+        "Affected reading",
+        readings,
+        key=key,
+        format_func=lambda reading: " / ".join(map(str, reading)),
+    )
+    index = readings.index(selected)
+    review.caption(
+        f"Reading {index + 1} of {len(readings)}. Values are in the normalized table's units."
+    )
+    review.dataframe(
+        rows.iloc[groups[selected]].rename(
+            columns=active(st.session_state, finding.table).label
+        ),
+        hide_index=True,
+    )
+
+    def move(position: int) -> None:
+        st.session_state[key] = readings[position]
+
+    back, forward = review.columns(2)
+    back.button(
+        "Previous affected reading",
+        disabled=index == 0,
+        on_click=move,
+        args=(index - 1,),
+    )
+    forward.button(
+        "Next affected reading",
+        disabled=index + 1 == len(readings),
+        on_click=move,
+        args=(index + 1,),
+    )
 
 
 def _render_derived_tables(

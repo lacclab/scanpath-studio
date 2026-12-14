@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any
 
 import pandas as pd
@@ -50,7 +51,7 @@ def inclusion_report(
 
 
 def reconcile_run_sheet(
-    expected: pd.DataFrame, tables: dict[str, pd.DataFrame]
+    expected: pd.DataFrame, tables: Mapping[str, pd.DataFrame | None]
 ) -> pd.DataFrame:
     """Expected and extra reading keys, with the layers actually received."""
     if not set(_READING) <= set(expected):

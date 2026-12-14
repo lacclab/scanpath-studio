@@ -92,6 +92,9 @@ uv run scanpath-studio                                      # the app, on 127.0.
   test files for the modules you touched and the files that name the functions
   you changed (`/preflight` check 3). CI runs the whole suite on every PR in
   about five minutes, and every supported Python weekly and before a release.
+  A PR that changes nothing but Markdown outside the package and `.github/`
+  runs only the tests that read Markdown (`scripts/ci_scope.py`); main runs
+  everything after the merge.
   Running the whole suite locally too doubles the wait for nothing, except when
   a change reaches machinery most tests go through.
 - **Three rounds, then ask.** If a check still fails after three attempts at

@@ -431,7 +431,10 @@ suite once, on Python 3.12, split over four jobs (`Tests k/4`, by
 `SCANPATH_TEST_SHARD` in `tests/conftest.py`), whose coverage the `Coverage`
 job adds up and fails below `[tool.coverage.report] fail_under` in
 `pyproject.toml`; ruff lint + format checks; `mkdocs build --strict`; a browser
-smoke test; and a Windows export check. Every supported Python (3.11–3.15) runs
+smoke test; and a Windows export check. A PR that changes nothing but Markdown
+outside the package and `.github/` runs only the tests that read Markdown, and
+no coverage, browser or Windows job (the `Scope` job, `scripts/ci_scope.py`);
+the merge to `main` runs everything. Every supported Python (3.11–3.15) runs
 weekly, on each `v*` tag, and by hand (`gh workflow run ci.yml --ref <branch>`,
 which `/release` does before tagging). The HTML coverage report and the README
 badge are published with the docs site for each release tag.

@@ -1,7 +1,8 @@
 name: CI
 
 # The whole suite runs once per change: on Python 3.12, split over four
-# machines, with coverage. That is what a PR waits for. Every supported Python
+# machines, with coverage. That is what a PR waits for, unless it changes only
+# Markdown outside the package (the `scope` job). Every supported Python
 # (3.11–3.15) runs weekly and on each release tag: a failure on one version
 # only is rare, and five runs on every PR would cost more time than they catch.
 on:
@@ -37,26 +38,59 @@ concurrency:
 # Every job carries a `timeout-minutes` a few times its usual length, so a hang
 # fails in minutes instead of holding a runner for GitHub's six-hour default.
 jobs:
+  # A pull request that changes only Markdown outside the package (docs pages,
+  # AGENTS.md, REVIEW.md, changelog fragments) cannot change what the code does:
+  # it runs the tests that read Markdown on the first share, and skips the
+  # coverage, browser and Windows jobs. Lint and Docs build run in full, and
+  # main runs everything again after the merge. Every other event runs
+  # everything. `scripts/ci_scope.py` decides, from the merge commit's diff
+  # against its first parent, the base.
+  scope:
+    name: Scope
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      docs_only: ${{ steps.scope.outputs.docs_only }}
+      tests: ${{ steps.scope.outputs.tests }}
+    steps:
+      - uses: actions/checkout@v7
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 2
+      - name: Decide what this change needs
+        id: scope
+        if: github.event_name == 'pull_request'
+        run: python3 scripts/ci_scope.py >> "$GITHUB_OUTPUT"
+
   # The suite in four shares (`SCANPATH_TEST_SHARD` in tests/conftest.py), each
   # measuring its own coverage; the Coverage job below adds them up.
+  # On a docs-only pull request the shares still run, and report under their
+  # names for the required checks; only the first runs any tests.
   tests:
     name: Tests ${{ matrix.shard }}/${{ strategy.job-total }}
+    needs: scope
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         shard: [1, 2, 3, 4]
+    env:
+      DOCS_ONLY: ${{ needs.scope.outputs.docs_only == 'true' }}
+      RUNS_TESTS: ${{ needs.scope.outputs.docs_only != 'true' || matrix.shard == 1 }}
 
     steps:
       - uses: actions/checkout@v7
+        if: env.RUNS_TESTS == 'true'
 
       - name: Set up Python
+        if: env.RUNS_TESTS == 'true'
         uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
       - name: Install uv
+        if: env.RUNS_TESTS == 'true'
         uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
@@ -66,6 +100,7 @@ jobs:
       # its restored cache makes repeat runs near-instant. --system targets the
       # setup-python interpreter.
       - name: Install package + test deps
+        if: env.RUNS_TESTS == 'true'
         run: uv pip install --system -e ".[test]"
 
       # The wheel does not ship the sample data, so this also downloads it from
@@ -73,7 +108,7 @@ jobs:
       # A branch that sets a new pin fails here until its asset is published
       # (CONTRIBUTING.md → The sample data archive).
       - name: Render the bundled sample from the installed wheel
-        if: matrix.shard == 1
+        if: matrix.shard == 1 && env.DOCS_ONLY != 'true'
         run: |
           uv build --wheel --out-dir "$RUNNER_TEMP/wheel"
           uv venv --python 3.12 "$RUNNER_TEMP/wheel-env"
@@ -89,12 +124,18 @@ jobs:
       # once the shares are combined; `[tool.coverage.run] core = "sysmon"`
       # keeps measuring cheap on 3.12.
       - name: Run pytest (share ${{ matrix.shard }} of 4)
+        if: env.DOCS_ONLY != 'true'
         env:
           SCANPATH_TEST_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
           COVERAGE_FILE: .coverage.share${{ matrix.shard }}
         run: pytest -q -n logical --cov --cov-report= --cov-fail-under=0
 
+      - name: Run the tests that read Markdown
+        if: env.DOCS_ONLY == 'true' && matrix.shard == 1
+        run: pytest -q -n logical ${{ needs.scope.outputs.tests }}
+
       - name: Keep this share's coverage
+        if: env.DOCS_ONLY != 'true'
         uses: actions/upload-artifact@v7
         with:
           name: coverage-${{ matrix.shard }}
@@ -107,10 +148,11 @@ jobs:
   # this job and a local `pytest --cov` gate on the same value.
   coverage:
     name: Coverage
-    needs: tests
+    needs: [scope, tests]
     # Runs, and fails, when a share failed, rather than being skipped: a
-    # skipped check counts as passing.
-    if: ${{ !cancelled() }}
+    # skipped check counts as passing. A docs-only pull request measured no
+    # coverage, so it skips the job; its failing share stays red itself.
+    if: ${{ !cancelled() && needs.scope.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -183,6 +225,8 @@ jobs:
 
   windows-export:
     name: Check lab exports and recovery on Windows
+    needs: scope
+    if: needs.scope.outputs.docs_only != 'true'
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -207,6 +251,8 @@ jobs:
   # which is why the other jobs collect it harmlessly.
   browser:
     name: Browser smoke test
+    needs: scope
+    if: needs.scope.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:

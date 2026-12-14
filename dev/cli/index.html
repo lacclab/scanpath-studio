@@ -3575,7 +3575,7 @@ has a flag.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--sample<span class="w"> </span>--settings<span class="w"> </span>scanpath_studio_settings.json<span class="w"> </span>-o<span class="w"> </span>reading.html
 <a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--words<span class="w"> </span>words.csv<span class="w"> </span>--fixations<span class="w"> </span>fixations.csv<span class="w"> </span>--settings<span class="w"> </span>plot_config.json<span class="w"> </span>-o<span class="w"> </span>reading.svg
 </code></pre></div>
-<p>A file saved from the sample data can also be rendered with just <code>--settings</code> and <code>-o</code>, unless one of your own datasets on this computer is also named Sample data: the file then means yours. The CLI loads the sample data’s raw gaze when the saved view shows it. For a comparison across datasets, give B’s tables with <code>--compare-words</code> and <code>--compare-fixations</code>. Add <code>--raw-gaze samples.csv</code> for recorded samples or <code>--sample-raw-gaze</code> for the sample data.</p>
+<p>A file saved from the sample data can also be rendered with just <code>--settings</code> and <code>-o</code>, unless one of your own datasets on this computer is also named Sample data: the file then means yours. The CLI loads the sample data’s raw gaze when the saved view shows it. A saved comparison draws its scanpaths C and D too, with their own windows and styles, when they come from A’s dataset; <code>--style-c</code>, <code>--fix-index-range-c</code> and their D counterparts change them. For a comparison across datasets, give B’s tables with <code>--compare-words</code> and <code>--compare-fixations</code>. Add <code>--raw-gaze samples.csv</code> for recorded samples or <code>--sample-raw-gaze</code> for the sample data.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="c1"># List the trials to pick from</span>
 <a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--sample<span class="w"> </span>--list-trials
 <a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>
@@ -5455,7 +5455,7 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td><code>--fix-index-range-c</code></td>
 <td><code>START:END</code></td>
 <td>—</td>
-<td>Draw only fixations START to END of scanpath C, counting from 1, both included. Without it, every fixation of C is drawn, whatever window A and B have.</td>
+<td>Draw only fixations START to END of scanpath C, counting from 1, both included. Without it, every fixation of C is drawn, whatever window A and B have; with <code>--settings</code>, its saved window. 'all' draws every fixation of C.</td>
 </tr>
 <tr>
 <td><code>--fixation-flags-d</code></td>
@@ -5473,7 +5473,7 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td><code>--fix-index-range-d</code></td>
 <td><code>START:END</code></td>
 <td>—</td>
-<td>Draw only fixations START to END of scanpath D, counting from 1, both included. Without it, every fixation of D is drawn, whatever window A and B have.</td>
+<td>Draw only fixations START to END of scanpath D, counting from 1, both included. Without it, every fixation of D is drawn, whatever window A and B have; with <code>--settings</code>, its saved window. 'all' draws every fixation of D.</td>
 </tr>
 <tr>
 <td><code>--stimulus-image-b</code><br><code>--background-image-b</code></td>

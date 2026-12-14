@@ -2760,6 +2760,7 @@
 <li>The desktop app and <code>scanpath-studio</code> now open with no dataset: the Scanpath View page with no scanpath, its dataset picker reading No dataset open and Open your recordings where the figure stands, with Import files and Draw a scanpath, a line naming your own datasets once you have some, and a line to try Example study, Sample data or the Dataset library; they reopen the dataset you last had open, links still open what they name, the online app still opens the sample data, and leaving an import, a drawing or a load with nothing to go back to returns there instead of to an example.</li>
 <li>Buttons that read as plain text now look clickable: Figure style in Corpus Analysis is a bordered pill, Add scanpath, Back to texts, Clear filters, Edit in Full, Switch to Full, Undo, Re-estimate, Go to Data Management and Dismiss on the backup reminder, the Annotations pointer and the About dialog's Troubleshooting and Debug are bordered buttons, and dataset names in the Dataset library are drawn as links.</li>
 <li>Any Example study reading opens as a drawing to edit: <strong>Draw this reading</strong> in Data Management, or <strong>Start from an Example study reading</strong> in the drawing editor, and <code>example_reading_draft</code> in Python. The two hand-drawn samples leave the Dataset library; old links to them still open.</li>
+<li>Settings files now list scanpaths B, C and D together under <code>selection.compared</code> (schema 12). Files saved by earlier versions still open; a file saved now opens in an earlier version without its comparison.</li>
 </ul>
 <h3 id="exec-19--removed">Removed<a class="headerlink" href="#exec-19--removed" title="Permanent link">&para;</a></h3>
 <ul>
@@ -2853,6 +2854,7 @@
 <li>Sample data that isn't downloaded yet now opens in the normal Scanpath View, with the dataset picker and its download where the figure goes, and the first dataset opened after an empty start gets the same hover fields and defaults as a fresh session.</li>
 <li>A highlighted span's outline now follows the same visual lines as Color by line, so a taller word on a highlighted line no longer gets an outline of its own.</li>
 <li>Second-pass time, run counts and rereading flags are now right for fixations whose Word IDs load as a nullable integer column, where a fixation outside every word used to merge two visits.</li>
+<li><code>render --settings</code> and <code>figure_from_settings</code> now draw a saved comparison's scanpaths C and D, each with its own fixation window, style and legend name, as the app does. A C or D from another dataset is left out with a warning.</li>
 </ul>
 <h2 id="exec-19--release-v0500">Release v0.50.0<a class="headerlink" href="#exec-19--release-v0500" title="Permanent link">&para;</a></h2>
 <h3 id="exec-19--added_1">Added<a class="headerlink" href="#exec-19--added_1" title="Permanent link">&para;</a></h3>

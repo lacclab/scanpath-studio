@@ -741,7 +741,7 @@ figure_from_settings(
 
 Draw the reading saved by Share → Settings file or an export bundle.
 
-Pass the dataset's tables and either a settings filename or its decoded JSON object. The file supplies the reading, screen, fixation windows, view mode and figure options. Keyword overrides take precedence over saved values. For a comparison with another dataset, pass its tables as `words_b` and `fixations_b`. Pass the raw gaze tables to replay samples from either reading.
+Pass the dataset's tables and either a settings filename or its decoded JSON object. The file supplies the reading, screen, fixation windows, view mode and figure options. Keyword overrides take precedence over saved values. For a comparison with another dataset, pass its tables as `words_b` and `fixations_b`. A saved comparison's scanpaths C and D are drawn with their own windows, styles and legend names when they come from A's dataset; one from another dataset is left out with a warning, and `extra_scanpaths` replaces them. Pass the raw gaze tables to replay samples from either reading.
 
 Examples:
 

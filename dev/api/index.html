@@ -6769,7 +6769,10 @@ the tracker recorded samples and no fixations.</p>
 object. The file supplies the reading, screen, fixation windows, view mode
 and figure options. Keyword overrides take precedence over saved values.
 For a comparison with another dataset, pass its tables as <code>words_b</code> and
-<code>fixations_b</code>. Pass the raw gaze tables to replay samples from either reading.</p>
+<code>fixations_b</code>. A saved comparison's scanpaths C and D are drawn with their
+own windows, styles and legend names when they come from A's dataset; one
+from another dataset is left out with a warning, and <code>extra_scanpaths</code>
+replaces them. Pass the raw gaze tables to replay samples from either reading.</p>
 
 
 <p><span class="doc-section-title">Examples:</span></p>

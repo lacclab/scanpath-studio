@@ -191,6 +191,7 @@ def test_package_import_spellings(source):
         ("readings", {"trial_picker"}),
         ("saved_view", {"api", "app", "controls", "tabs"}),
         ("settings_kinds", {"tabs", "controls"}),
+        ("uploads", {"app", "controls", "dataset_editor", "tabs", "wizard"}),
         ("view_links", {"app"}),
         ("wizard", {"tabs"}),
     ],
@@ -222,6 +223,7 @@ def test_module_dependencies_are_one_way(module, forbidden):
         ("rail_settings", {"app", "controls", "tabs"}),
         ("saved_view", {"api", "app", "cli", "controls", "tabs"}),
         ("settings_kinds", {"tabs", "controls"}),
+        ("uploads", {"app", "controls", "dataset_editor", "tabs", "wizard"}),
     ],
 )
 def test_module_dependencies_stay_one_way_through_other_modules(module, forbidden):
@@ -600,16 +602,7 @@ PRIVATE_REFERENCES: dict[tuple[str, str], set[str]] = {
         "_legend_state",
         "_shown_link_value",
     },
-    ("wizard", "app"): {
-        "_EDITOR_SNAPSHOT_KEY",
-        "_UPLOAD_TYPES",
-        "_close_dataset_editor",
-        "_normalize_pair",
-        "_read_uploaded_frame",
-        "_stash_active_mapping",
-        "_upload_header",
-        "_uploaded_header",
-    },
+    ("wizard", "app"): {"_EDITOR_SNAPSHOT_KEY", "_close_dataset_editor"},
     ("wizard", "controls"): {"_GRID_LABEL_W", "_mark_field_touched"},
     ("wizard", "url_state"): {"_seed_column_mapping"},
     ("wizard_watch", "wizard"): {"_default_dataset_name"},

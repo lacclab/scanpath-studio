@@ -253,7 +253,7 @@ class TestWordTextIsReadVerbatim:
         self._assert_read_as_planned(data_module._read_delimited(stream, "\t", plan))
 
     def test_a_hand_mapped_text_column_is_the_one_kept(self):
-        from scanpath_studio.app import upload_read_plan
+        from scanpath_studio.uploads import upload_read_plan
 
         header = [*self._table().columns, "word_form"]
         plan = upload_read_plan(header, "words", text_column="word_form")
@@ -412,7 +412,7 @@ class TestFilesTheReadersUsedToRefuse:
 
             import streamlit as st
 
-            from scanpath_studio import app
+            from scanpath_studio import uploads
 
             class Upload(io.BytesIO):
                 name, size, file_id = "empty.csv", 0, "empty"
@@ -424,7 +424,7 @@ class TestFilesTheReadersUsedToRefuse:
                 def error(self, body):
                     st.error(body)
 
-            frame = app._read_uploaded_frame(
+            frame = uploads.read_uploaded_frame(
                 uploader_label="Fixations",
                 upload_help="",
                 state_prefix="col_map_fix",

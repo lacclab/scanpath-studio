@@ -5,11 +5,11 @@ upload and map each table → recording setup → stimulus images → add) and t
 MultiplEYE format, which reads a session set from a folder or from uploaded
 files. The app opens the wizard from Data Management.
 
-A handful of data-IO / normalization helpers (``_read_uploaded_frame``,
-``_normalize_pair``, ``_stash_active_mapping``, ``_render_unmapped_view``) stay in
-``app.py`` and are reached via ``app.<name>`` at call time — that keeps the
-``app._read_uploaded_frame`` upload seam (monkeypatched in AppTests) intact and
-avoids an app⇄wizard import cycle.
+Reading the uploads and normalizing the mapped pair live in `uploads`, reached
+as ``uploads.<name>`` at call time so tests can patch the upload seam
+(``uploads.read_uploaded_frame``). The app's own steps (``_render_unmapped_view``,
+the dataset lifecycle) are reached as ``app.<name>`` at call time, which avoids
+an app⇄wizard import cycle.
 """
 
 from __future__ import annotations
@@ -35,6 +35,7 @@ from . import (
     dialogs,
     loading,
     progress,
+    uploads,
     wizard_shell,
 )
 from .build_info import build_info
@@ -238,7 +239,7 @@ class _TableSpec:
     upload_help: str
     noun: str
     multi: bool
-    #: The report a zip's members are read for (`app.upload_zip_notes`).
+    #: The report a zip's members are read for (`uploads.upload_zip_notes`).
     read_kind: TableName | None
     #: The line above the row, and what it must map until a file is in.
     caption: str
@@ -438,7 +439,7 @@ WIZARD_IMAGES_PATTERN_KEY = "wizard_stimulus_pattern"
 def upload_types_note() -> str:
     """The formats a table upload takes and the per-file limit, as one sentence."""
     return (
-        ", ".join(t.upper() for t in app._UPLOAD_TYPES)
+        ", ".join(t.upper() for t in uploads.UPLOAD_TYPES)
         + f". Up to {upload_limit_label()} per file."
     )
 
@@ -651,7 +652,7 @@ def _finalize_wizard_dataset() -> None:
     store[ds_name] = payload
     # The dataset holds its raw gaze now; kept in the wizard's slot too, it
     # would outlive a later edit or removal of the dataset.
-    forget_frame_cache(app.RAW_GAZE_SLOT)
+    forget_frame_cache(uploads.RAW_GAZE_SLOT)
     dataset_share_id(st.session_state, ds_name)
     # Its recording setup is applied when it opens, on the next run, as every
     # added dataset's is (`app.seed_canvas_state`), and leaving it puts back
@@ -1154,11 +1155,11 @@ def _text_word_id_issues(words: pd.DataFrame, fixations: pd.DataFrame) -> list[s
     """`data.text_word_id_issues` for the normalized pair, read once per pair.
 
     Whether the load set numeric fixation ids aside comes from its own rewrites
-    (`app.HARMONIZE_REWRITES_KEY`), so the wizard warns on exactly what the
+    (`uploads.HARMONIZE_REWRITES_KEY`), so the wizard warns on exactly what the
     load did. Free on numeric Word IDs, which no frame holds as keys."""
     if WORD_KEY not in words.columns and WORD_KEY not in fixations.columns:
         return []
-    set_aside = word_ids_set_aside(st.session_state.get(app.HARMONIZE_REWRITES_KEY))
+    set_aside = word_ids_set_aside(st.session_state.get(uploads.HARMONIZE_REWRITES_KEY))
     key = (frame_fingerprint(words), frame_fingerprint(fixations), set_aside)
     return frame_cache(
         "wizard_text_word_id_issues",
@@ -2011,7 +2012,7 @@ def _wizard_table_keep_picker(
     # holds only the columns the plan parsed, and the whole job of the picker
     # below is to offer the ones it didn't. Naming one here adds it to the
     # plan, and the file is read again under it.
-    header = app._uploaded_header(prefix)
+    header = uploads.uploaded_header(prefix)
     source = pd.DataFrame(columns=header) if header else raw
     cats = _c_categorize_columns(
         source,
@@ -2028,7 +2029,7 @@ def _wizard_table_keep_picker(
     # A column already mapped (TRIAL_INDEX as the Trial ID) is never
     # pre-kept, and an unmapped one that reads as a condition or an item id is.
     mapped = set(cats["mapped"])
-    sample = app.upload_sample(prefix, spec.read_kind)
+    sample = uploads.upload_sample(prefix, spec.read_kind)
     if sample.empty:
         sample = raw
 
@@ -2440,12 +2441,12 @@ def _wizard_restore_config(host) -> None:
 def _render_start_from(host) -> None:
     """Part 2's first line: start from an empty form, or from a setup that
     exists."""
-    uploads = [
+    added = [
         name
         for name, entry in (st.session_state.get("_datasets") or {}).items()
         if not is_multipleye_entry(entry)
     ]
-    options = [_START_SCRATCH, *([_START_DATASET] if uploads else []), _START_FILE]
+    options = [_START_SCRATCH, *([_START_DATASET] if added else []), _START_FILE]
     if st.session_state.get(_START_FROM_KEY) not in options:
         st.session_state[_START_FROM_KEY] = _START_SCRATCH
     row = host.container(
@@ -2476,11 +2477,11 @@ def _render_start_from(host) -> None:
         on_change=_start_from_changed,
     )
     if choice == _START_DATASET:
-        if st.session_state.get(_COPY_FROM_KEY) not in uploads:
-            st.session_state[_COPY_FROM_KEY] = uploads[0]
+        if st.session_state.get(_COPY_FROM_KEY) not in added:
+            st.session_state[_COPY_FROM_KEY] = added[0]
         row.selectbox(
             "Dataset to copy from",
-            uploads,
+            added,
             format_func=dataset_registry.dataset_display_name,
             key=_COPY_FROM_KEY,
             label_visibility="collapsed",
@@ -3828,7 +3829,7 @@ def _multipleye_from_folder(host: DeltaGenerator, *, active: bool) -> _SessionSe
 def _multipleye_from_uploads(host: DeltaGenerator, *, active: bool) -> _SessionSet:
     """The upload boxes, and what they read."""
 
-    fix_df = app._read_uploaded_frame(
+    fix_df = uploads.read_uploaded_frame(
         uploader_label="Scanpath or fixation CSVs",
         upload_help="The per-trial *_scanpath.csv files (they map each "
         "fixation to its word) or *_fixation.csv files. Add as many as you like.",
@@ -3836,7 +3837,7 @@ def _multipleye_from_uploads(host: DeltaGenerator, *, active: bool) -> _SessionS
         multi=True,
         container=host,
     )
-    aoi_df = app._read_uploaded_frame(
+    aoi_df = uploads.read_uploaded_frame(
         uploader_label="Word AOI CSVs (optional)",
         upload_help="The per-stimulus *_aoi.csv files (character areas of "
         "interest). Without them there are fixations but no word boxes. For the "
@@ -3847,7 +3848,7 @@ def _multipleye_from_uploads(host: DeltaGenerator, *, active: bool) -> _SessionS
         multi=True,
         container=host,
     )
-    questions_df = app._read_uploaded_frame(
+    questions_df = uploads.read_uploaded_frame(
         uploader_label="Comprehension questions (optional)",
         upload_help="The multipleye_comprehension_questions_*.xlsx workbook, "
         "shown under the stimulus text.",
@@ -3855,7 +3856,7 @@ def _multipleye_from_uploads(host: DeltaGenerator, *, active: bool) -> _SessionS
         multi=False,
         container=host,
     )
-    participant_df = app._read_uploaded_frame(
+    participant_df = uploads.read_uploaded_frame(
         uploader_label="participant_data.csv (optional)",
         upload_help="Participant metadata (age, gender, languages, …), shown "
         "beside each trial and usable as a filter.",
@@ -4061,20 +4062,19 @@ def _render_multipleye_setup(body, s1, active: bool, part) -> _UploadResult:
             else None
         )
         try:
-            pair = app._normalize_pair(
+            pair = uploads.normalize_pair(
                 words_raw if has_words else empty_words_frame(),
                 word_schema,
                 fix_raw,
                 fix_schema,
-                keep_words=keep_words,
-                keep_fix=keep_fix,
+                keeps=(keep_words, keep_fix),
             )
             words_norm, fixations_norm = pair.words, pair.fixations
             column_names = pair.names
         except Exception as exc:
             # A rejected set is a blocked part, not a dead app: the fields above
             # stay on screen to fix it.
-            problem = app.mapping_failure_problem(exc)
+            problem = uploads.mapping_failure_problem(exc)
 
     if active and problem is not None:
         prompt = problem in (_MULTIPLEYE_FOLDER_PROMPT, _MULTIPLEYE_UPLOAD_PROMPT)
@@ -4143,8 +4143,8 @@ def _render_multipleye_setup(body, s1, active: bool, part) -> _UploadResult:
     filter_fields = ["genre", "session", "is_practice"]
     st.session_state["wizard_filter_fields"] = filter_fields
     schemas = {"words": word_schema, "fixations": fix_schema, "raw_gaze": None}
-    app._stash_active_mapping("words", word_schema, column_names.get("words"))
-    app._stash_active_mapping("fixations", fix_schema, column_names.get("fixations"))
+    uploads.stash_active_mapping("words", word_schema, column_names.get("words"))
+    uploads.stash_active_mapping("fixations", fix_schema, column_names.get("fixations"))
     if active:
         st.session_state["_wizard_finalize_payload"] = {
             "words": words_norm,
@@ -4456,7 +4456,7 @@ def _upload_box(
     # ellipsise. The accessible name and the uploader's own tooltip still carry
     # the full label and help.
     row_label(host, spec.label, help_text, emphasis=True)
-    frame = app._read_uploaded_frame(
+    frame = uploads.read_uploaded_frame(
         uploader_label=spec.upload_label,
         upload_help=help_text,
         state_prefix=spec.prefix,
@@ -4472,7 +4472,7 @@ def _upload_box(
     # The upload parses only the columns the mapping needs, so the frame's own
     # width is the *plan*, not the file's. Count the header, which is what the
     # user is being asked to check against their export.
-    n_columns = len(app._uploaded_header(spec.prefix)) or len(frame.columns)
+    n_columns = len(uploads.uploaded_header(spec.prefix)) or len(frame.columns)
     # A small caption, like the metadata tables' own "✓ N identified", not a
     # full-width banner. The preview trigger and the count sit in one `stats`
     # container (`styles.py` turns it into a packed flex row, the same trick
@@ -4509,7 +4509,7 @@ def _upload_box(
     # A zip holding both EyeLink reports reads only the ones this row takes —
     # say which, and where the rest go. Drawn beside the row (`notes_host`),
     # not in this narrow column.
-    for note in app.upload_zip_notes(
+    for note in uploads.upload_zip_notes(
         st.session_state.get(f"{spec.prefix}_upload"), spec.read_kind
     ):
         notes_host.caption(f"{ICONS['info']} {note}")
@@ -4856,7 +4856,7 @@ def _kept_upload(sources: SourceTables, draft: WizardDraft) -> KeptUpload | None
             columns=tuple(
                 map(
                     str,
-                    app._upload_header(
+                    uploads.upload_header(
                         files if spec.multi else files[0],
                         multi=spec.multi,
                         kind=spec.read_kind,
@@ -4879,18 +4879,18 @@ def _with_copied_files(payload: dict[str, Any]) -> dict[str, Any]:
     kept = kept_upload(payload)
     if kept is None:
         return payload
-    uploads = {kind: _uploads(kind) for kind in kept.tables}
-    if any(files is None for files in uploads.values()):
+    by_table = {kind: _uploads(kind) for kind in kept.tables}
+    if any(files is None for files in by_table.values()):
         return {k: v for k, v in payload.items() if k != KEPT_UPLOAD_KEY}
-    total = sum(len(files or ()) for files in uploads.values())
+    total = sum(len(files or ()) for files in by_table.values())
     done = 0
     tables = {}
     with loading.card(
         st.empty(), key="wizard_copy_files", title="Keeping a copy of the files"
     ):
         for kind, table in kept.tables.items():
-            spec, files = _TABLES[kind], uploads[kind] or []
-            as_text = app.upload_text_columns(
+            spec, files = _TABLES[kind], by_table[kind] or []
+            as_text = uploads.upload_text_columns(
                 files if spec.multi else files[0],
                 spec.prefix,
                 multi=spec.multi,
@@ -5338,7 +5338,7 @@ def _render_data_setup(active: bool) -> _UploadResult:
         d.kind.value: dict(d.schema) if d.present else None for d in draft
     }
     for table, schema in wizard_schemas.items():
-        app._stash_active_mapping(table, schema)
+        uploads.stash_active_mapping(table, schema)
 
     # Char→word aggregation: collapse character-level AOIs to one box per word
     # using the final word mapping, before normalization (which expects one row
@@ -5369,13 +5369,13 @@ def _render_data_setup(active: bool) -> _UploadResult:
         draft = draft.with_table(replace(draft.words, raw=words_raw))
 
     try:
-        converted = app.convert_tables(sources, wizard_schemas)
+        converted = uploads.convert_tables(sources, wizard_schemas)
     except Exception as exc:
         # The mapping is complete but the pipeline rejects the combination
-        # (see app.mapping_failure_problem). Blocked exactly like an
+        # (see uploads.mapping_failure_problem). Blocked exactly like an
         # incomplete one: the wizard stays up, ✅ Add dataset stays off, and
         # the review step's badge reads from `_wizard_problems_last`.
-        problem = app.mapping_failure_problem(exc)
+        problem = uploads.mapping_failure_problem(exc)
         st.session_state["_wizard_problems_last"] = [problem]
         st.session_state["_composite_trial_columns"] = None
         if active:
@@ -5429,8 +5429,8 @@ def _render_data_setup(active: bool) -> _UploadResult:
     # A Words table with no Participant ID is shared by the readings
     # of its texts, so say which key attached it — the trial ID or the Text
     # ID — and how many readings got boxes. A join that reaches none never
-    # gets here: `_normalize_pair` raised, and the error above blocks the add.
-    join = st.session_state.get(app.STIMULUS_JOIN_KEY) if both else None
+    # gets here: `normalize_pair` raised, and the error above blocks the add.
+    join = st.session_state.get(uploads.STIMULUS_JOIN_KEY) if both else None
     if active and join is not None:
         # Anything worth acting on — readings without boxes, Text IDs that
         # disagree with their boxes' — is a warning, never the green caption.
@@ -5479,7 +5479,7 @@ def _render_data_setup(active: bool) -> _UploadResult:
             },
         }
         for table, names in converted.names.items():
-            app._stash_active_mapping(table, wizard_schemas.get(table), names)
+            uploads.stash_active_mapping(table, wizard_schemas.get(table), names)
         # Files attached, and none gave a row — each says why beside its own
         # upload. "Upload a table to get started" would contradict a page that
         # already holds some, so the button's reason says what is really

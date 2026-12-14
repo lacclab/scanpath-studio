@@ -15,7 +15,7 @@ from unittest import mock
 
 import pytest
 
-from scanpath_studio import controls, dialogs
+from scanpath_studio import controls, dialogs, uploads
 from scanpath_studio import menu as menu_mod
 from scanpath_studio.constants import DATASET_NAME_MAX_CHARS, DEMO_CHOICE
 from scanpath_studio.data import read_sample_raw_gaze
@@ -1939,8 +1939,8 @@ class TestUnmappedRawDataView:
             {"reader": ["r0", "r0"], "stim": ["b0", "b0"], "token": ["Um", "das"]}
         )
         monkeypatch.setattr(
-            app,
-            "_read_uploaded_frame",
+            uploads,
+            "read_uploaded_frame",
             lambda **kw: (
                 raw_words if kw["state_prefix"] == "col_map_words" else pd.DataFrame()
             ),
@@ -2101,7 +2101,7 @@ class TestUnmappedRawDataView:
         )
         monkeypatch.setattr(datasets, "potec_present", lambda *a, **k: True)
         message = "Multipart reports contain orphan screens: no words for ['p2']"
-        normalize = app._normalize_pair
+        normalize = uploads.normalize_pair
 
         def _reject_potec(words_df, word_schema, fixations_df, fix_schema):
             # Only the PoTeC frames are rejected; the demo still normalizes.
@@ -2109,7 +2109,7 @@ class TestUnmappedRawDataView:
                 raise ValueError(message)
             return normalize(words_df, word_schema, fixations_df, fix_schema)
 
-        monkeypatch.setattr(app, "_normalize_pair", _reject_potec)
+        monkeypatch.setattr(uploads, "normalize_pair", _reject_potec)
 
         at = _make_apptest()
         potec_key = next(
@@ -2435,8 +2435,8 @@ class TestGroupedUploadMapping:
             "col_map_raw_gaze": sample_rg,
         }
         monkeypatch.setattr(
-            app,
-            "_read_uploaded_frame",
+            uploads,
+            "read_uploaded_frame",
             lambda **kw: frames.get(kw["state_prefix"], pd.DataFrame()),
         )
 
@@ -2469,8 +2469,8 @@ class TestGroupedUploadMapping:
 
         sample_words, _ = app.load_sample_data()
         monkeypatch.setattr(
-            app,
-            "_read_uploaded_frame",
+            uploads,
+            "read_uploaded_frame",
             lambda **kw: (
                 sample_words
                 if kw["state_prefix"] == "col_map_words"
@@ -2505,8 +2505,8 @@ class TestGroupedUploadMapping:
 
         sample_rg = read_sample_raw_gaze().head(100)
         monkeypatch.setattr(
-            app,
-            "_read_uploaded_frame",
+            uploads,
+            "read_uploaded_frame",
             lambda **kw: (
                 sample_rg
                 if kw["state_prefix"] == "col_map_raw_gaze"
@@ -2821,8 +2821,8 @@ class TestSetupWizard:
             }
         )
         monkeypatch.setattr(
-            app,
-            "_read_uploaded_frame",
+            uploads,
+            "read_uploaded_frame",
             lambda **kw: (
                 raw_words
                 if kw["state_prefix"] == "col_map_words"
@@ -3049,8 +3049,8 @@ class TestSetupWizard:
             }
         )
         monkeypatch.setattr(
-            app,
-            "_read_uploaded_frame",
+            uploads,
+            "read_uploaded_frame",
             lambda **kw: (
                 raw_words
                 if kw["state_prefix"] == "col_map_words"
@@ -3281,8 +3281,8 @@ class TestSetupWizard:
             }
         )
         monkeypatch.setattr(
-            app,
-            "_read_uploaded_frame",
+            uploads,
+            "read_uploaded_frame",
             lambda **kw: (
                 raw_words
                 if kw["state_prefix"] == "col_map_words"
@@ -3331,8 +3331,8 @@ class TestSetupWizard:
             }
         )
         monkeypatch.setattr(
-            app,
-            "_read_uploaded_frame",
+            uploads,
+            "read_uploaded_frame",
             lambda **kw: (
                 raw_words
                 if kw["state_prefix"] == "col_map_words"
@@ -3383,8 +3383,8 @@ class TestSetupWizard:
             }
         )
         monkeypatch.setattr(
-            app,
-            "_read_uploaded_frame",
+            uploads,
+            "read_uploaded_frame",
             lambda **kw: (
                 raw_words
                 if kw["state_prefix"] == "col_map_words"
@@ -3459,8 +3459,8 @@ class TestSetupWizard:
         # No participant/trial/x/y the schema can auto-detect.
         raw_gaze = pd.DataFrame({"foo": [1, 2, 3], "bar": [4, 5, 6]})
         monkeypatch.setattr(
-            app,
-            "_read_uploaded_frame",
+            uploads,
+            "read_uploaded_frame",
             lambda **kw: (
                 raw_gaze if kw["state_prefix"] == "col_map_raw_gaze" else pd.DataFrame()
             ),
@@ -3530,8 +3530,8 @@ class TestSetupWizard:
             }
         )
         monkeypatch.setattr(
-            app,
-            "_read_uploaded_frame",
+            uploads,
+            "read_uploaded_frame",
             lambda **kw: (
                 raw_words
                 if kw["state_prefix"] == "col_map_words"
@@ -3976,8 +3976,8 @@ class TestGenericFilenamePowers:
         )
         frames = {"col_map_words": words, "col_map_fix": fix}
         monkeypatch.setattr(
-            app,
-            "_read_uploaded_frame",
+            uploads,
+            "read_uploaded_frame",
             lambda **kw: frames.get(kw["state_prefix"], pd.DataFrame()),
         )
         at = _make_apptest()
@@ -4025,8 +4025,8 @@ class TestGenericFilenamePowers:
             }
         )
         monkeypatch.setattr(
-            app,
-            "_read_uploaded_frame",
+            uploads,
+            "read_uploaded_frame",
             lambda **kw: fix if kw["state_prefix"] == "col_map_fix" else pd.DataFrame(),
         )
         at = _make_apptest()
@@ -4068,8 +4068,8 @@ class TestGenericFilenamePowers:
             }
         )
         monkeypatch.setattr(
-            app,
-            "_read_uploaded_frame",
+            uploads,
+            "read_uploaded_frame",
             lambda **kw: (
                 gaze if kw["state_prefix"] == "col_map_raw_gaze" else pd.DataFrame()
             ),
@@ -4136,8 +4136,8 @@ class TestGenericFilenamePowers:
             }
         )
         monkeypatch.setattr(
-            app,
-            "_read_uploaded_frame",
+            uploads,
+            "read_uploaded_frame",
             lambda **kw: (
                 gaze if kw["state_prefix"] == "col_map_raw_gaze" else pd.DataFrame()
             ),
@@ -4200,8 +4200,8 @@ class TestGenericFilenamePowers:
             }
         )
         monkeypatch.setattr(
-            app,
-            "_read_uploaded_frame",
+            uploads,
+            "read_uploaded_frame",
             lambda **kw: (
                 words if kw["state_prefix"] == "col_map_words" else pd.DataFrame()
             ),
@@ -4246,8 +4246,8 @@ class TestGenericFilenamePowers:
             }
         )
         monkeypatch.setattr(
-            app,
-            "_read_uploaded_frame",
+            uploads,
+            "read_uploaded_frame",
             lambda **kw: (
                 words if kw["state_prefix"] == "col_map_words" else pd.DataFrame()
             ),
@@ -4312,8 +4312,8 @@ class TestGenericFilenamePowers:
                 }
             )
         monkeypatch.setattr(
-            app,
-            "_read_uploaded_frame",
+            uploads,
+            "read_uploaded_frame",
             lambda **kw: frames.get(kw["state_prefix"], pd.DataFrame()),
         )
         at = _make_apptest()

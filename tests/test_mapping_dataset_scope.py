@@ -35,15 +35,15 @@ AppTest = pytest.importorskip("streamlit.testing.v1").AppTest
 def test_a_pick_made_while_adding_a_dataset_does_not_carry_into_the_demo(
     monkeypatch,
 ):
-    from scanpath_studio import app, data
+    from scanpath_studio import data, uploads
     from scanpath_studio.constants import DEMO_CHOICE
 
     # The upload is the demo's own two tables, so every header matches — the
     # shape of one AOI file shared by two datasets.
     raw_words, raw_fix = data.load_sample_data()
     monkeypatch.setattr(
-        app,
-        "_read_uploaded_frame",
+        uploads,
+        "read_uploaded_frame",
         lambda **kw: (
             raw_words
             if kw["state_prefix"] == "col_map_words"

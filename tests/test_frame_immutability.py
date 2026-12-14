@@ -41,10 +41,10 @@ def _content_hash(frame: pd.DataFrame):
 @pytest.fixture
 def captured_frames():
     """Spy on the loader, keeping the frames it hands the app *and* their hashes."""
-    from scanpath_studio import app as app_module
+    from scanpath_studio import uploads
 
     captured: list = []
-    real = app_module._normalize_pair
+    real = uploads.normalize_pair
 
     def spy(*args, **kwargs):
         pair = real(*args, **kwargs)
@@ -54,7 +54,7 @@ def captured_frames():
         )
         return pair
 
-    with mock.patch.object(app_module, "_normalize_pair", side_effect=spy):
+    with mock.patch.object(uploads, "normalize_pair", side_effect=spy):
         yield captured
 
 

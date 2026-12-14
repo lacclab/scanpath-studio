@@ -43,7 +43,7 @@ own (a test enforces it).
 ```text
 scanpath_studio/
 ├─ App shell
-│  ├─ app.py             entry point: page config, data preparation (`prepare_data`, `_normalize_pair`),
+│  ├─ app.py             entry point: page config, data preparation (`prepare_data`),
 │  │                     trial filters, view dispatch, and the 🗂️ Data Management page
 │  │                     (Current dataset and its editor, Dataset library, Saved work)
 │  ├─ dataset_registry.py the datasets on offer: the public-corpus registry and its loaders, each dataset's
@@ -73,6 +73,8 @@ scanpath_studio/
 │  │                     constraint, carrying the widget keys that set it
 │  ├─ metadata_editor.py the participant, trial and text metadata controls shared by the wizard and Data Management
 │  ├─ upload_ui.py       shared file-read error messages for the upload controls
+│  ├─ uploads.py         reading an uploaded table once per file and read plan (`read_uploaded_frame`),
+│  │                     and normalizing a mapped (words, fixations) pair (`normalize_pair`)
 │  ├─ fields.py          the `label | field` row primitive shared by the rail, the wizard and the subtabs
 │  ├─ wizard.py          the ➕ Add-dataset wizard (and dataset naming, rename, removal)
 │  ├─ wizard_shell.py    the wizard's part registry (`STEPS`) and ✏️ Edit dataset's (`EDITOR_STEPS`)

@@ -3009,9 +3009,9 @@ _RELABELED_FIXATIONS = st.lists(
 def _as_added(report: bytes, schema: dict, extra: set[str]) -> dict:
     """The entry ➕ Add dataset stores for a fixation report uploaded as
     ``report`` and mapped by ``schema``, keeping ``extra``: read by the add
-    screen's plan (`app.upload_read_plan`) with the mapped columns named and
+    screen's plan (`uploads.upload_read_plan`) with the mapped columns named and
     the mapped ids picked, a copy recording what that read took as text."""
-    from scanpath_studio import app
+    from scanpath_studio import uploads
     from scanpath_studio.source_tables import (
         KeptFile,
         KeptTable,
@@ -3039,7 +3039,7 @@ def _as_added(report: bytes, schema: dict, extra: set[str]) -> dict:
 
     def plan_for(header):
         plans.append(
-            app.upload_read_plan(
+            uploads.upload_read_plan(
                 header,
                 "fixations",
                 chosen=tuple(sorted(named | extra)),

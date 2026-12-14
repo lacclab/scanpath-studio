@@ -7,7 +7,7 @@ import pandas as pd
 import pytest
 
 from scanpath_studio import app as app_module
-from scanpath_studio import dataset_registry
+from scanpath_studio import dataset_registry, uploads
 from scanpath_studio.app import (
     DEMO_CHOICE,
     UPLOAD_CHOICE,
@@ -953,8 +953,8 @@ class TestConvertPairReportsItsParts:
         fixations = make_synthetic_fixations()
         word_schema = data_module.propose_word_schema(words)
         fix_schema = data_module.propose_fix_schema(fixations)
-        app_module._convert_pair_logged(
-            app_module._pair_sources(
+        uploads._convert_pair_logged(
+            uploads._pair_sources(
                 (words, word_schema, None), (fixations, fix_schema, None)
             ),
             {"words": word_schema, "fixations": fix_schema},
@@ -990,8 +990,8 @@ def test_a_commercial_font_is_named_without_a_link():
 def test_upload_caches_get_a_table_kind_as_its_plain_name():
     """Streamlit hashes a `TableKind` member and its name to different keys, so
     the upload caches are always handed the name: one upload, one entry."""
-    from scanpath_studio.app import _cache_kind
     from scanpath_studio.data_fields import TableKind
+    from scanpath_studio.uploads import _cache_kind
 
     for kind in (TableKind.WORDS, "words"):
         assert type(_cache_kind(kind)) is str

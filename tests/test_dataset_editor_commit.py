@@ -343,10 +343,10 @@ def _missing_table_app(table_key: str, content: bytes, file_name: str) -> None:
     import streamlit as st
     from streamlit.delta_generator import DeltaGenerator
 
-    from scanpath_studio.app import _read_upload
     from scanpath_studio.dataset_editor import (
         _render_missing_table_uploads,
     )
+    from scanpath_studio.uploads import _read_upload
 
     class Upload(io.BytesIO):
         name = file_name

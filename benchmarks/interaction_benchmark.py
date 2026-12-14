@@ -86,12 +86,12 @@ def profile_interactions(
 ) -> dict:
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio import app, data, tabs
+    from scanpath_studio import data, tabs, uploads
     from scanpath_studio.readings import split_reading_key
 
     stages = {
         "read_demo": (data, "read_sample_tables"),
-        "normalize": (app, "_convert_pair_logged"),
+        "normalize": (uploads, "_convert_pair_logged"),
         "select_trial_rows": (tabs, "extract_trial"),
         "build_figure": (tabs, "make_scanpath_figure"),
     }

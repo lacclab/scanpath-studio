@@ -5939,7 +5939,7 @@ def add_dataset(
             None, canvas_size, words_df, extent_fixations, side="setup"
         )
     # A Trial ID mapped to several columns is a composite id: the app keeps
-    # which, read from the tables in the order `app._normalize_pair` reads them.
+    # which, read from the tables in the order `uploads.normalize_pair` reads them.
     trial_columns: list[Any] = []
     for table in ("words", "fixations", "raw_gaze"):
         schema = schemas.get(table)

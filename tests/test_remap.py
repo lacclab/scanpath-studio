@@ -691,8 +691,8 @@ class TestStimulusLevelWordsRemap:
         problems, saved = self._apply(entry, pending)
         assert problems and "words" in problems
         # Refused by the join itself (`StimulusJoinError`, via
-        # `app.mapping_failure_problem`), not by a later "no boxes" check.
-        from scanpath_studio.app import MAPPING_FAILURE_LEAD
+        # `uploads.mapping_failure_problem`), not by a later "no boxes" check.
+        from scanpath_studio.uploads import MAPPING_FAILURE_LEAD
 
         (problem,) = problems["words"]
         assert problem.startswith(MAPPING_FAILURE_LEAD)
@@ -1196,7 +1196,7 @@ _UPLOADED_FIXATIONS = pd.DataFrame(
 def added_through_the_upload_read(monkeypatch, uploads=None) -> dict:
     """The dataset ➕ Add dataset stores for ``uploads`` (by upload box; else
     the two reports), uploaded as the browser hands files over, read by the
-    add screen's own upload read (`app._read_upload`) under the mapping it
+    add screen's own upload read (`uploads._read_upload`) under the mapping it
     proposes, and added with the button."""
     at = _add_screen(monkeypatch, uploads)
     next(b for b in at.button if b.key == "wizard_finalize").click().run()
@@ -1210,6 +1210,7 @@ def _add_screen(monkeypatch, uploads=None):
     from streamlit.testing.v1 import AppTest
 
     from scanpath_studio import app
+    from scanpath_studio import uploads as uploads_mod
     from scanpath_studio.data import adopt_source
     from tests.conftest import APP_SCRIPT, answer_setup_step
 
@@ -1227,7 +1228,7 @@ def _add_screen(monkeypatch, uploads=None):
             return pd.DataFrame()
         uploaded = [upload] if kw["multi"] else upload
         st.session_state[f"{kw['state_prefix']}_upload"] = uploaded
-        frame = app._read_upload(
+        frame = uploads_mod._read_upload(
             uploaded,
             kw["state_prefix"],
             multi=kw["multi"],
@@ -1237,7 +1238,7 @@ def _add_screen(monkeypatch, uploads=None):
         adopt_source(frame)
         return frame
 
-    monkeypatch.setattr(app, "_read_uploaded_frame", read)
+    monkeypatch.setattr(uploads_mod, "read_uploaded_frame", read)
     at = AppTest.from_file(APP_SCRIPT, default_timeout=120)
     at.session_state["data_source_choice"] = app.UPLOAD_CHOICE
     answer_setup_step(at)
@@ -1386,7 +1387,7 @@ def test_raw_gaze_fields_that_come_to_hold_the_proposed_ids_read_nothing_again(
 
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio import app
+    from scanpath_studio import uploads
 
     gaze = pd.DataFrame(
         {
@@ -1398,20 +1399,20 @@ def test_raw_gaze_fields_that_come_to_hold_the_proposed_ids_read_nothing_again(
         }
     )
     reads = {"n": 0}
-    real = app.read_table
+    real = uploads.read_table
 
     def counted(*args, **kwargs):
         reads["n"] += 1
         return real(*args, **kwargs)
 
-    monkeypatch.setattr(app, "read_table", counted)
+    monkeypatch.setattr(uploads, "read_table", counted)
 
     def screen():
         import streamlit as st
 
-        from scanpath_studio import app
+        from scanpath_studio import uploads
 
-        app._read_upload(
+        uploads._read_upload(
             st.session_state["upload"],
             "col_map_raw_gaze",
             multi=False,

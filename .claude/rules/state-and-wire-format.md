@@ -25,6 +25,7 @@ paths:
   - "scanpath_studio/menu.py"
   - "scanpath_studio/fields.py"
   - "scanpath_studio/wizard.py"
+  - "scanpath_studio/uploads.py"
   - "scanpath_studio/wizard_shell.py"
   - "scanpath_studio/metadata_editor.py"
   - "scanpath_studio/corpus_overview.py"

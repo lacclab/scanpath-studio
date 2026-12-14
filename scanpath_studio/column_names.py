@@ -112,7 +112,7 @@ COMPUTED_COLUMNS: frozenset[str] = frozenset(
 COMPUTED_SUFFIX = " (computed)"
 
 #: Where the open dataset's map lives in session state (stashed by
-#: `app._stash_active_mapping`), one payload per table.
+#: `uploads.stash_active_mapping`), one payload per table.
 ACTIVE_COLUMN_NAMES_KEY = "_active_column_names"
 
 #: Curated labels for columns the app makes. A reading measure's is its full

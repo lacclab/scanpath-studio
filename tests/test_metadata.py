@@ -1103,7 +1103,7 @@ class TestTheWizardStep:
 
     @staticmethod
     def _uploaded(monkeypatch):
-        from scanpath_studio import app
+        from scanpath_studio import uploads
 
         words = pd.DataFrame(
             {
@@ -1128,8 +1128,8 @@ class TestTheWizardStep:
             }
         )
         monkeypatch.setattr(
-            app,
-            "_read_uploaded_frame",
+            uploads,
+            "read_uploaded_frame",
             lambda **kw: (
                 words
                 if kw["state_prefix"] == "col_map_words"

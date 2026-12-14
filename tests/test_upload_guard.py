@@ -59,9 +59,9 @@ def _upload_box_app():
     """One upload box; the rows it read go to ``_rows``."""
     import streamlit as st
 
-    from scanpath_studio import app
+    from scanpath_studio import uploads
 
-    frame = app._read_uploaded_frame(
+    frame = uploads.read_uploaded_frame(
         uploader_label="Fixations",
         upload_help="",
         state_prefix="col_map_fix",
@@ -76,10 +76,10 @@ def test_the_size_warning_is_skipped_on_a_local_run(monkeypatch, local):
     hosted demo reads a large upload only once it is ticked."""
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio import app
+    from scanpath_studio import uploads
 
-    monkeypatch.setattr(app, "upload_exceeds_limit", lambda uploaded: True)
-    monkeypatch.setattr(app, "is_loopback_url", lambda url: local)
+    monkeypatch.setattr(uploads, "upload_exceeds_limit", lambda uploaded: True)
+    monkeypatch.setattr(uploads, "is_loopback_url", lambda url: local)
     at = AppTest.from_function(_upload_box_app, default_timeout=60).run()
     at.file_uploader[0].set_value(
         (

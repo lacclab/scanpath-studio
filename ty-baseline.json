@@ -2325,18 +2325,6 @@
         "lineCount": 1
       },
       {
-        "rule": "invalid-argument-type",
-        "startColumn": 59,
-        "endColumn": 65,
-        "lineCount": 1
-      },
-      {
-        "rule": "invalid-argument-type",
-        "startColumn": 75,
-        "endColumn": 81,
-        "lineCount": 1
-      },
-      {
         "rule": "not-subscriptable",
         "startColumn": 18,
         "endColumn": 39,

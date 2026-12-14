@@ -7,22 +7,18 @@ name it was not handed fails here, whatever mode it draws in. What it returns
 is the dict `viz_settings_from_state` reads off the same session, outside
 Compare (where the rail adds the per-scanpath styles).
 
-Set ``SCANPATH_RAIL_SNAPSHOT`` to a folder to write each case's rendered tree
-there, one element per line with its widget ids reduced to their keys, then
-the settings it returned. Two
-checkouts' folders diff to nothing when a change to the rail only moves code.
+With ``SCANPATH_SNAPSHOT`` set, each case writes its rendered tree and the
+settings it returned (`tests/element_tree.py`), for diffing two checkouts.
 """
 
 from __future__ import annotations
 
 import json
-import os
-import re
-from pathlib import Path
 
 import pytest
 
 from scanpath_studio.figure_mode import Mode
+from tests.element_tree import nodes, snapshot, write_snapshot
 
 AppTest = pytest.importorskip("streamlit.testing.v1").AppTest
 
@@ -205,13 +201,6 @@ def _rail_app():
     )
 
 
-def _nodes(node) -> list:
-    out = [node]
-    for child in getattr(node, "children", {}).values():
-        out.extend(_nodes(child))
-    return out
-
-
 def _open_everything(name: str) -> AppTest:
     at = AppTest.from_function(_rail_app)
     at.session_state["_case"] = name
@@ -224,7 +213,7 @@ def _open_everything(name: str) -> AppTest:
         assert not at.exception, at.exception
         drawn = {
             key
-            for key in (getattr(n, "key", None) for n in _nodes(at._tree))
+            for key in (getattr(n, "key", None) for n in nodes(at._tree))
             if key and key.startswith(OPEN_PREFIXES)
         }
         if drawn <= opened:
@@ -234,28 +223,6 @@ def _open_everything(name: str) -> AppTest:
         opened |= drawn
 
 
-#: A widget id is ``$$ID-<hash of its arguments>-<key>``, a model widget's key
-#: carries a hash of its vocabulary and a run counter, and a download names its
-#: file by a hash of what it holds; these vary between processes and with how
-#: many runs a case took, not with the rail.
-_WIDGET_ID = re.compile(r"\$\$ID-[0-9a-f]+-")
-_KEY_SUFFIX = re.compile(r"_-?[0-9a-f]{10,16}_(?:mount_)?\d+")
-_MEDIA_FILE = re.compile(r"/media/[0-9a-f]+\.")
-
-
-def _snapshot(at: AppTest) -> str:
-    from google.protobuf import json_format
-
-    lines = []
-    for node in _nodes(at._tree)[1:]:
-        proto = getattr(node, "proto", None)
-        fields = json_format.MessageToDict(proto) if proto is not None else {}
-        line = f"{type(node).__name__} {json.dumps(fields, sort_keys=True)}"
-        line = _MEDIA_FILE.sub("/media/#.", _WIDGET_ID.sub("", line))
-        lines.append(_KEY_SUFFIX.sub("_#", line))
-    return "\n".join(lines) + "\n"
-
-
 @pytest.mark.parametrize("name", list(CASES))
 def test_every_menu_draws_in_every_mode(name):
     at = _open_everything(name)
@@ -263,7 +230,5 @@ def test_every_menu_draws_in_every_mode(name):
     mode = CASES[name].get("mode", Mode.STATIC)
     if not (mode or Mode.requested(CASES[name].get("state", {}))).compares:
         assert viz == at.session_state["_read"]
-    if folder := os.environ.get("SCANPATH_RAIL_SNAPSHOT"):
-        Path(folder).mkdir(parents=True, exist_ok=True)
-        returned = json.dumps(viz, sort_keys=True, default=repr, indent=1)
-        (Path(folder) / f"{name}.txt").write_text(_snapshot(at) + returned)
+    returned = json.dumps(viz, sort_keys=True, default=repr, indent=1)
+    write_snapshot(f"rail-{name}", snapshot(at) + returned)

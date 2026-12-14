@@ -221,6 +221,7 @@ STREAMLIT_FREE = frozenset(
         "alignment",
         "analysis_recipe",
         "animation_export",
+        "atomic_write",
         "authoring",
         "build_info",
         "bulk_renderer",
@@ -673,3 +674,54 @@ def test_offscreen_page_twins_are_actually_hidden():
             f"`.st-key-{key}` has no `display: none` rule of its own — the "
             "hidden page copy will render on every view."
         )
+
+
+#: Modules that read true/false *data cells* (a column of a user's table, an
+#: annotations CSV), whose spellings are the data's, not the switch
+#: vocabulary's, and Streamlit's own ``embed`` param.
+_OWN_TRUE_FALSE_SPELLINGS = {
+    "aggregation.py",
+    "annotations.py",
+    "data.py",
+    "easter_egg.py",
+    "tabs.py",
+}
+
+
+def test_every_on_off_switch_reads_the_one_vocabulary():
+    """An environment variable, link param or CLI value that is on or off is
+    read through `constants.parse_switch`, so a literal set of on/off
+    spellings anywhere else is a second vocabulary in the making."""
+    found = []
+    for path in sorted(PACKAGE.rglob("*.py")):
+        if path.name == "constants.py" or path.name in _OWN_TRUE_FALSE_SPELLINGS:
+            continue
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if not isinstance(node, (ast.Set, ast.Tuple, ast.List)):
+                continue
+            words = {
+                e.value.strip().lower()
+                for e in node.elts
+                if isinstance(e, ast.Constant) and isinstance(e.value, str)
+            }
+            if words & {"true", "false", "yes", "no"} and words & {
+                "1",
+                "0",
+                "on",
+                "off",
+            }:
+                found.append(f"{path.relative_to(PACKAGE)}:{node.lineno}")
+    assert not found, f"use constants.parse_switch / env_switch instead: {found}"
+
+
+def test_the_desktop_launcher_reads_the_apps_on_spellings(monkeypatch):
+    """The launcher keeps its own copy of the on spellings (it imports only
+    the standard library before it starts the app); the copy must match."""
+    from desktop import launcher
+    from scanpath_studio.constants import SWITCH_OFF, SWITCH_ON
+
+    for word in sorted(SWITCH_ON | SWITCH_OFF | {"", "maybe"}):
+        monkeypatch.setenv("SCANPATH_DESKTOP_NO_BROWSER", f" {word.upper()} ")
+        assert launcher._env_flag("SCANPATH_DESKTOP_NO_BROWSER") is (
+            word in SWITCH_ON
+        ), word

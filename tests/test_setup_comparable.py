@@ -185,3 +185,42 @@ def test_a_public_corpus_reports_its_declared_monitor_not_its_data_extents():
         )
         assert (width, height) == tuple(monitor), label
         assert authoritative is True, label
+
+
+def test_the_app_and_its_snippets_frame_each_built_in_source_on_one_screen():
+    """The screen a built-in source is drawn on has two lookups: the app's
+    (`app.resolve_source_monitor`, by picker token) and the one ``render``
+    and the Python snippet use (`code_snippet.source_canvas`, by snippet
+    kind). Wherever both answer, they name the same screen, so a figure
+    reproduced from Share → Code frames the reading as the app did."""
+    import pandas as pd
+
+    from scanpath_studio import app, dataset_registry, url_state
+    from scanpath_studio.code_snippet import source_canvas
+    from scanpath_studio.constants import DEMO_CHOICE, EXAMPLE_CHOICE, ONESTOP_CHOICE
+
+    words = pd.DataFrame({"x": [100.0], "y": [50.0], "width": [90.0], "height": [40.0]})
+    fixations = pd.DataFrame({"x": [120.0], "y": [70.0]})
+    tokens = [
+        DEMO_CHOICE,
+        EXAMPLE_CHOICE,
+        ONESTOP_CHOICE,
+        *dataset_registry.public_dataset_registry(),
+    ]
+    # The snippet kinds of sources that publish their screen; every other kind
+    # reads the screen off the data.
+    publishes_screen = {"demo", "example", "onestop", "potec"}
+    compared = set()
+    for token in tokens:
+        kind = url_state._snippet_source(token).kind
+        screen = source_canvas(kind)
+        assert (screen is not None) == (kind in publishes_screen), token
+        if screen is None:
+            continue
+        width, height, authoritative = app.resolve_source_monitor(
+            token, words, fixations, own_setup=False
+        )
+        assert (width, height) == tuple(screen), token
+        assert authoritative is True, token
+        compared.add(kind)
+    assert compared == publishes_screen

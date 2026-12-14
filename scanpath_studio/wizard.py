@@ -144,7 +144,7 @@ from .experimental_setup import (
     font_size_px,
 )
 from .fields import row_label, switch, tooltip
-from .figure_style import DEFAULT_LINE_SPACING, FONT_FAMILY
+from .figure_style import DEFAULT_FIGURE_SIZE, DEFAULT_LINE_SPACING, FONT_FAMILY
 from .icons import ICONS, spoken
 from .menu import view_label
 from .metadata_editor import commit_deferred_metadata, render_metadata_section
@@ -2790,7 +2790,9 @@ _SETUP_RESTORE_WRITES = (
 
 _SCREEN_KNOW = "I know the resolution"
 _SCREEN_ESTIMATE = "Estimate from my data"
-_SCREEN_DEFAULT = "Use a common default (2560×1440)"
+_SCREEN_DEFAULT = (
+    f"Use a common default ({DEFAULT_FIGURE_SIZE[0]}×{DEFAULT_FIGURE_SIZE[1]})"
+)
 
 _GEOM_KNOW = "I know them"
 # The stored answers keep their long wording: setup files name them.
@@ -2848,7 +2850,7 @@ def _remember_setup(values: dict[str, Any]) -> None:
 _SETUP_CHOICE_LABELS = {
     _SCREEN_KNOW: "I know it",
     _SCREEN_ESTIMATE: "Estimate from my data",
-    _SCREEN_DEFAULT: "Common 2560×1440",
+    _SCREEN_DEFAULT: f"Common {DEFAULT_FIGURE_SIZE[0]}×{DEFAULT_FIGURE_SIZE[1]}",
     _GEOM_KNOW: "I know it",
     _GEOM_DEFAULT: "Typical (597 mm)",
     _GEOM_SKIP: "Off",
@@ -3015,12 +3017,14 @@ def _wizard_setup_step(
         editor,
     )
     canvas_w = (
-        initial.canvas_width if initial is not None else _recalled("canvas_width", 2560)
+        initial.canvas_width
+        if initial is not None
+        else _recalled("canvas_width", DEFAULT_FIGURE_SIZE[0])
     )
     canvas_h = (
         initial.canvas_height
         if initial is not None
-        else _recalled("canvas_height", 1440)
+        else _recalled("canvas_height", DEFAULT_FIGURE_SIZE[1])
     )
     if screen_mode == _SCREEN_KNOW:
         w_col, x_col, h_col, badge_col = value_col.columns(
@@ -3101,11 +3105,11 @@ def _wizard_setup_step(
                 width="content",
             )
     else:
-        canvas_w, canvas_h = 2560, 1440
+        canvas_w, canvas_h = DEFAULT_FIGURE_SIZE
         line = value_col.container(
             horizontal=True, vertical_alignment="center", gap="small"
         )
-        line.markdown("**2560 × 1440 px**", width="content")
+        line.markdown(f"**{canvas_w} × {canvas_h} px**", width="content")
         _setup_badge(line, "assumed", "A common 1440p monitor, not this study's.")
 
     # --- Monitor width ----------------------------------------------------

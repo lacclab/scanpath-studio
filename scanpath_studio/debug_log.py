@@ -26,7 +26,7 @@ import streamlit as st
 from streamlit.runtime.scriptrunner import StopException
 
 from . import dialogs
-from .constants import DATASET_ALIASES_KEY
+from .constants import DATASET_ALIASES_KEY, parse_switch
 from .crash_report import guarded
 from .icons import ICONS
 
@@ -270,7 +270,7 @@ def seed_debug_mode() -> None:
     the session instead of having the param switch it back on every rerun. Call
     from ``main`` before :func:`debug_enabled` is read.
     """
-    if (st.query_params.get(DEBUG_URL_PARAM) or "").lower() in {"1", "true", "yes"}:
+    if parse_switch(st.query_params.get(DEBUG_URL_PARAM)):
         st.session_state.setdefault(DEBUG_STATE_KEY, True)
 
 

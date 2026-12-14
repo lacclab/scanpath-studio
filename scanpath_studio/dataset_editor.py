@@ -1244,13 +1244,13 @@ _ADDABLE_TABLES = (
     (
         "fixations",
         "Add a fixations table",
-        "Fixation table files, such as EyeLink's Fixation Report",
+        "Fixation table files, such as a tracker's fixation report",
         propose_fix_schema,
     ),
     (
         "words",
         "Add a Words (interest areas) table",
-        "Word table files, such as EyeLink's Interest Area Report",
+        "Word table files, such as a tracker's interest-area report",
         propose_word_schema,
     ),
     # The samples, for a dataset added from its

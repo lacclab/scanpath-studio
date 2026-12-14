@@ -197,16 +197,16 @@ def test_compare_raw_gaze_alone_is_a_samples_only_b(tmp_path, demo, monkeypatch)
 def test_the_missing_samples_note_names_the_reading(a, b, expected):
     assert (
         _raw_gaze_missing_note(
-            True, trial_has_raw_gaze=a, comparing=True, compare_has_raw_gaze=b
+            shown=True, trial_has_raw_gaze=a, comparing=True, compare_has_raw_gaze=b
         )
         == expected
     )
 
 
 def test_the_note_outside_compare_names_this_trial():
-    assert _raw_gaze_missing_note(False, trial_has_raw_gaze=False) == ""
+    assert _raw_gaze_missing_note(shown=False, trial_has_raw_gaze=False) == ""
     # tests/test_raw_gaze_provenance.py pins the wording.
-    assert "this trial" in _raw_gaze_missing_note(True, trial_has_raw_gaze=False)
+    assert "this trial" in _raw_gaze_missing_note(shown=True, trial_has_raw_gaze=False)
 
 
 def test_compare_raw_gaze_needs_compare_with(tmp_path):

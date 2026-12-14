@@ -650,7 +650,7 @@ class TestBothPanelsNameTheirDataset:
             "p1",
             "t1",
             "r1" if source is not None else "p2",
-            "b0" if source is not None else "t2",
+            compare_trial="b0" if source is not None else "t2",
             source=source,
             primary_dataset=primary_dataset,
         )
@@ -673,7 +673,13 @@ class TestBothPanelsNameTheirDataset:
             [_fixations("p1", "t1"), _fixations("p2", "t2")], ignore_index=True
         )
         meta = tabs._build_compare_meta(
-            words, fixations, "p1", "t1", "p2", "t2", primary_dataset="OneStop"
+            words,
+            fixations,
+            "p1",
+            "t1",
+            "p2",
+            compare_trial="t2",
+            primary_dataset="OneStop",
         )
         assert meta["label_primary"] == "p1"
         assert meta["label_compare"] == "p2"
@@ -842,10 +848,17 @@ def test_share_code_loads_a_c_of_another_dataset_as_it_loads_b():
 
     words, fixations = _words("p1", "t1"), _fixations("p1", "t1")
     compare_meta = tabs._build_compare_meta(
-        words, fixations, "p1", "t1", "p2", "t1", None
+        words, fixations, "p1", "t1", "p2", compare_trial="t1", compare_screen=None
     )
     extra = tabs._build_compare_meta(
-        words, fixations, "p1", "t1", "r1", "b0", None, source=_secondary()
+        words,
+        fixations,
+        "p1",
+        "t1",
+        "r1",
+        compare_trial="b0",
+        compare_screen=None,
+        source=_secondary(),
     )
     extra.update(letter="C", screen_id=None, samples_only=False)
     view = tabs._SnippetCompareView(

@@ -143,7 +143,7 @@ def _subtab(name: str) -> str:
 
     return next(
         label
-        for label in subtab_labels_for(False, line_assignment=False)
+        for label in subtab_labels_for(simple=False, line_assignment=False)
         if label.endswith(name)
     )
 

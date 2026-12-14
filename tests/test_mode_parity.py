@@ -260,7 +260,11 @@ def _animate(viz: dict, monkeypatch, *, drift_corrected: bool = False, dual=Fals
         "t1" if dual else None,
     )
     plan = tabs._plan_replay(
-        *frames,
+        *frames[:4],
+        selected_participant=frames[4],
+        selected_trial=frames[5],
+        compare_participant=frames[6],
+        compare_trial=frames[7],
         settings=_figure_settings(viz),
         viz_settings=viz,
         playback_speed=1.0,
@@ -268,7 +272,12 @@ def _animate(viz: dict, monkeypatch, *, drift_corrected: bool = False, dual=Fals
     )
     # The build takes every frame but B's words, which the plan carries.
     view, *_ = tabs._build_and_render_animation(
-        *frames[:2], *frames[3:], viz_settings=viz, plan=plan
+        *frames[:2],
+        *frames[4:6],
+        compare_participant=frames[6],
+        compare_trial=frames[7],
+        viz_settings=viz,
+        plan=plan,
     )
     return view.figure(), seen
 
@@ -411,11 +420,11 @@ def _compare(viz: dict, monkeypatch, *, fixations=None, layout="overlay", **extr
         _fixations() if fixations is None else fixations,
         "A",
         "t1",
-        "para",
-        "B",
-        "t1",
-        _figure_settings(viz, **extra),
-        viz,
+        selected_text="para",
+        compare_participant="B",
+        compare_trial="t1",
+        settings=_figure_settings(viz, **extra),
+        viz_settings=viz,
         layout=layout,
     )
     return fig, seen
@@ -835,7 +844,11 @@ def test_a_styled_co_animation_is_keyed_without_the_unread_global_look():
     def key(**look):
         viz = _viz(compare_style_a=style, compare_style_b=style, **look)
         return tabs._plan_replay(
-            *frames,
+            *frames[:4],
+            selected_participant=frames[4],
+            selected_trial=frames[5],
+            compare_participant=frames[6],
+            compare_trial=frames[7],
             settings=_figure_settings(viz),
             viz_settings=viz,
             playback_speed=1.0,

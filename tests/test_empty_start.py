@@ -340,6 +340,8 @@ class TestThePanelsWaysOut:
         _run(at)
         assert at.session_state["data_source_choice"] == AUTHOR_CHOICE
         assert "cancel_authoring" in _keys(at)
+        # A draft stays in the session: it closes, it does not cancel.
+        assert at.button(key="cancel_authoring").label == "✕ Close"
         at.button(key="cancel_authoring").click()
         _run(at)
         assert at.session_state["data_source_choice"] == NO_DATASET_CHOICE

@@ -1209,6 +1209,11 @@ class TestAddDatasetMenu:
                 )
         _rerun(at, view=VIEW_DATA)
         assert "My example" in _dataset_names(at)
+        # Editing the saved drawing, the header button discards: ✕ Cancel.
+        at.session_state["_author_editing"] = "My example"
+        at.run(timeout=60)
+        _clean(at)
+        assert at.button(key="cancel_authoring").label == "✕ Cancel"
 
     def test_editable_sample_and_manual_draft_are_independent(self):
         from scanpath_studio.constants import MANUAL_SAMPLE_CHOICE

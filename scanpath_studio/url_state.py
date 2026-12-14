@@ -2524,7 +2524,8 @@ def _saved_reading_source(reading: ComparedReading) -> tuple[str | None, str]:
 
 
 def _secondary_dataset_problem(source: str) -> str:
-    """Why scanpath B can't come from the other dataset ``source``, or ``""``."""
+    """Why a compared scanpath can't come from the other dataset ``source``,
+    or ``""``."""
     from .data_source import secondary_dataset_options
 
     offered = {
@@ -3516,7 +3517,8 @@ _BUILTIN_SNIPPET_SOURCES = {
 
 def _corpus_root(key: str, placeholder: str, *, downloadable: bool = False) -> str:
     """A corpus folder as the snippet names it: the path box ``key``'s own
-    folder where it is the user's, else ``placeholder``."""
+    folder where it is the user's, else where the Download folder puts it
+    (``downloadable``) or ``placeholder``."""
     from scanpath_studio.dataset_registry import (
         download_target,
         local_filesystem_enabled,

@@ -674,8 +674,8 @@ SELECTOR_ROW_GRID = [2.6, 2.3, 5.1, 1.0]
 #: dataset dropdown beside its + menu and table button, and the trial floor
 #: fits a OneStop trial id.
 #: `styles.py` caps the two picker floors at a share of the row
-#: (`SELECTOR_ROW_FLOOR_CAPS`), so a narrow window still has room for the
-#: scrubber.
+#: (`SELECTOR_ROW_FLOOR_CAPS`) where the row can't wrap: the loading
+#: skeleton's grid. A row narrow enough to wrap keeps the whole floors.
 SELECTOR_ROW_FLOORS_REM = (17.75, 12.5, None, 15.0)
 
 #: The share of the row that caps each picker floor, as a percentage.

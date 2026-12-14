@@ -10,6 +10,7 @@ from scanpath_studio.constants import (
     SELECTOR_ROW_WRAP_REM,
     SELECTOR_SCREEN_FLOOR_REM,
     SELECTOR_SCREEN_PICKER_REM,
+    SELECTOR_SCREEN_PICKER_WRAPPED_REM,
     SELECTOR_STEPS_FLOOR_REM,
 )
 from scanpath_studio.figure_style import PALETTES, palette_tile_key
@@ -1473,6 +1474,13 @@ def get_app_css() -> str:
                 flex-wrap: wrap !important;
                 row-gap: 0.5rem;
             }
+            /* Its own line leaves the screen picker room for its whole value
+               (`SELECTOR_SCREEN_PICKER_WRAPPED_REM`). Doubled class match, to
+               outrank the one-line width rule further down. */
+            [class*="_row_tail"][class*="_row_tail"]
+                > [data-testid="stLayoutWrapper"]:has([class*="screen_picker"]) {
+                flex-basis: __SELECTOR_SCREEN_PICKER_WRAPPED__ !important;
+            }
         }
         :where([data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]
             > [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"]
@@ -2923,6 +2931,10 @@ def get_app_css() -> str:
     css = (
         css.replace("__SELECTOR_SCREEN_FLOOR__", f"{SELECTOR_SCREEN_FLOOR_REM}rem")
         .replace("__SELECTOR_STEPS_FLOOR__", f"{SELECTOR_STEPS_FLOOR_REM}rem")
+        .replace(
+            "__SELECTOR_SCREEN_PICKER_WRAPPED__",
+            f"{SELECTOR_SCREEN_PICKER_WRAPPED_REM}rem",
+        )
         .replace("__SELECTOR_SCREEN_PICKER__", f"{SELECTOR_SCREEN_PICKER_REM}rem")
         .replace("__SELECTOR_ROW_WRAP__", f"{SELECTOR_ROW_WRAP_REM:g}rem")
     )

@@ -429,18 +429,6 @@
         "lineCount": 1
       },
       {
-        "rule": "possibly-unresolved-reference",
-        "startColumn": 33,
-        "endColumn": 40,
-        "lineCount": 1
-      },
-      {
-        "rule": "possibly-unresolved-reference",
-        "startColumn": 16,
-        "endColumn": 23,
-        "lineCount": 1
-      },
-      {
         "rule": "unsound-return",
         "startColumn": 19,
         "endColumn": 38,

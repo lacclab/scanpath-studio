@@ -32,8 +32,9 @@ import pytest
 from scanpath_studio import api, url_state
 from scanpath_studio import code_snippet as cs
 from scanpath_studio import figure_fields as ff
+from scanpath_studio.authoring import DEFAULT_LAYOUT, default_events, layout_text
 from scanpath_studio.compared_readings import ComparedReading
-from scanpath_studio.constants import DEMO_CHOICE
+from scanpath_studio.constants import AUTHOR_CHOICE, DEMO_CHOICE
 from scanpath_studio.figure_mode import Mode
 from scanpath_studio.figure_style import (
     FIXATION_FLAG_CATEGORIES,
@@ -44,6 +45,11 @@ from scanpath_studio.figure_style import (
     SACCADE_CLASS_EDITABLE,
 )
 from scanpath_studio.plot_config import build_plot_config
+from scanpath_studio.session_keys import (
+    MATCH_SHARE_STATE_KEY,
+    MULTI_VIEW,
+    MULTI_VIEW_OVERLAY,
+)
 from scanpath_studio.settings_kinds import (
     SETTINGS,
     Bounded,
@@ -226,7 +232,7 @@ def _selection(rng: random.Random, view: ViewRequest) -> dict[str, Any]:
         "participant_id": view.participant,
         "trial_id": view.trial,
         "screen_id": view.screen,
-        "full_fix_range": rng.choice((None, (1, 40))),
+        "full_fix_range": rng.choice((None, (1, 40), (2, 9))),
     }
     if view.compare is not None:
         b = view.compare.b
@@ -237,8 +243,37 @@ def _selection(rng: random.Random, view: ViewRequest) -> dict[str, Any]:
             "source": rng.choice((None, DEMO_CHOICE, "Somewhere else", "Other upload")),
         }
         selection["compare_extras"] = list(view.compare.extras)
-        selection["compare_full_fix_range"] = rng.choice((None, (1, 40)))
+        selection["compare_full_fix_range"] = rng.choice((None, (1, 40), (1, 9)))
     return selection
+
+
+def _datasets_and_drafts(rng: random.Random, state: dict[str, Any]) -> None:
+    """Added datasets, a drawn scanpath and a Comparisons Match."""
+    if rng.random() < 0.6:
+        state["_datasets"] = {
+            "My upload": rng.choice(
+                (
+                    {},
+                    {"fixations": _FIXATIONS, "words": None},
+                    {"authoring": True, "raw_gaze": _FIXATIONS},
+                    {"authoring": True},
+                )
+            ),
+            "Other upload": {},
+        }
+    if rng.random() < 0.3:
+        state["export_figure_width"] = rng.choice((None, 12.0))
+    if rng.random() < 0.5:
+        text = rng.choice(("One two three.", "Read this line."))
+        layout = rng.choice(
+            (dict(DEFAULT_LAYOUT), {**DEFAULT_LAYOUT, "character_width": 16})
+        )
+        state["_manual_scanpath_drafts"] = {
+            AUTHOR_CHOICE: (text, layout, default_events(layout_text(text, **layout)))
+        }
+    if rng.random() < 0.3:
+        state[MATCH_SHARE_STATE_KEY] = rng.choice(("same_text", "participant_id"))
+        state[MULTI_VIEW] = rng.choice((MULTI_VIEW_OVERLAY, "grid"))
 
 
 def _session(rng: random.Random, view: ViewRequest) -> dict[str, Any]:
@@ -263,23 +298,10 @@ def _session(rng: random.Random, view: ViewRequest) -> dict[str, Any]:
         if rng.random() < 0.4:
             state[key] = rng.random() < 0.5
     if rng.random() < 0.5:
-        state["single_fix_range"] = (2, rng.randrange(3, 40))
+        state["single_fix_range"] = (2, rng.choice((9, rng.randrange(3, 40))))
     if rng.random() < 0.3:
-        state["single_compare_fix_range"] = (1, rng.randrange(2, 40))
-    if rng.random() < 0.6:
-        state["_datasets"] = {
-            "My upload": rng.choice(
-                (
-                    {},
-                    {"fixations": _FIXATIONS, "words": None},
-                    {"authoring": True, "raw_gaze": _FIXATIONS},
-                    {"authoring": True},
-                )
-            ),
-            "Other upload": {},
-        }
-    if rng.random() < 0.3:
-        state["export_figure_width"] = rng.choice((None, 12.0))
+        state["single_compare_fix_range"] = (1, rng.choice((9, rng.randrange(2, 40))))
+    _datasets_and_drafts(rng, state)
     return state
 
 
@@ -467,7 +489,7 @@ def _snippets(rng: random.Random, view: ViewRequest) -> list[object]:
     return out
 
 
-_CHOICES = (DEMO_CHOICE, "My upload", "Other upload", "Not loaded")
+_CHOICES = (DEMO_CHOICE, AUTHOR_CHOICE, "My upload", "Other upload", "Not loaded")
 
 
 @pytest.mark.parametrize("block", range(4))

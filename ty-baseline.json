@@ -2123,12 +2123,6 @@
         "lineCount": 1
       },
       {
-        "rule": "invalid-assignment",
-        "startColumn": 12,
-        "endColumn": 86,
-        "lineCount": 1
-      },
-      {
         "rule": "invalid-argument-type",
         "startColumn": 18,
         "endColumn": 24,

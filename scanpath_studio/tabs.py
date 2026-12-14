@@ -3125,7 +3125,7 @@ def _narrow_secondary(
 ) -> SecondaryDataset:
     """Apply B's own (``cmp``-prefixed) trial filters to a comparison source.
 
-    B's pool is narrowed as A's is in `app._run_app`: its words and fixations
+    B's pool is narrowed as A's is in `app._AppRun._filter`: its words and fixations
     by every filter, its samples by participant, trial-metadata keys and
     annotations (by condition too when they are B's only table), then to the
     readings the other two tables kept or never knew (`data.raw_gaze_in_pool`).

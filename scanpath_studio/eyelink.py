@@ -24,7 +24,7 @@ from collections.abc import Callable, Generator, Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import IO, Any, NamedTuple, cast
+from typing import IO, TYPE_CHECKING, Any, NamedTuple, Protocol, cast
 
 import numpy as np
 import pandas as pd
@@ -34,6 +34,10 @@ from scanpath_studio import atomic_write, constants
 from scanpath_studio import progress as progress_mod
 from scanpath_studio.documents import DocumentError, DocumentFormat, decode, envelope
 from scanpath_studio.file_lock import file_lock
+
+if TYPE_CHECKING:
+    import polars as pl
+    from pymovements import Gaze
 
 EDF2ASC_ENV = "SCANPATH_EDF2ASC"
 
@@ -55,7 +59,7 @@ class Edf2AscError(RuntimeError):
     """``edf2asc`` could not be run, or failed to convert a recording."""
 
 
-def _require_enabled(entry: str) -> None:
+def require_enabled(entry: str) -> None:
     """Raise unless the experimental EyeLink import is switched on."""
     if not constants.eyelink_import_enabled():
         raise ValueError(
@@ -92,7 +96,7 @@ def convert_edf(edf: Path, out_dir: Path, *, samples: bool = False) -> Path:
 
     Events only unless ``samples`` is set, which keeps the raw gaze samples.
     """
-    _require_enabled("convert_edf")
+    require_enabled("convert_edf")
     edf, out_dir = Path(edf), Path(out_dir)
     exe = find_edf2asc()
     args = [str(exe), str(edf), "-t", "-c", "-y", "-utf8"]
@@ -293,7 +297,7 @@ class _DecodedLines(io.TextIOBase):
         return "" if size == 0 else "".join(self._lines)
 
 
-def _parse_asc(lines: list[str], name: str):
+def _parse_asc(lines: list[str], name: str) -> Gaze:
     try:
         import pymovements as pm
     except ImportError as exc:
@@ -306,7 +310,15 @@ def _parse_asc(lines: list[str], name: str):
         return pm.gaze.from_asc(stream, events=True, messages=True)
 
 
-def _scan_lines(lines: list[str]):
+def _scan_lines(
+    lines: list[str],
+) -> tuple[
+    dict[tuple[str, int], tuple[int, float, float]],
+    list[tuple[int, int | None]],
+    list[tuple[str, ...]],
+    str | None,
+    pd.DataFrame,
+]:
     """The facts pymovements does not keep: each EFIX line's position and
     duration, the ESACC lines (`_saccade_event`), the START / END lines, the
     eyes each START line records (in order, each set once) and what the ``PUPIL`` line says the samples' pupil
@@ -414,7 +426,9 @@ def _scan_event_line(
         order.append(("end", int(f[1])))
 
 
-def _fixation_frame(events, efix) -> pd.DataFrame:
+def _fixation_frame(
+    events: pl.DataFrame, efix: dict[tuple[str, int], tuple[int, float, float]]
+) -> pd.DataFrame:
     rows = []
     for row in events.iter_rows(named=True):
         if row["name"] != "fixation_eyelink":
@@ -432,7 +446,7 @@ def _fixation_frame(events, efix) -> pd.DataFrame:
     ).astype({"onset": "int64", "offset": "int64", "duration_ms": "int64"})
 
 
-def _message_frame(messages) -> pd.DataFrame:
+def _message_frame(messages: pl.DataFrame) -> pd.DataFrame:
     rows = []
     for time, content in messages.iter_rows():
         match = _MESSAGE_OFFSET.match(content)
@@ -450,7 +464,7 @@ def _display_size(messages: pd.DataFrame) -> tuple[int, int] | None:
     return None
 
 
-def _sample_frame(frame, eyes: tuple[str, ...]) -> pd.DataFrame:
+def _sample_frame(frame: pl.DataFrame, eyes: tuple[str, ...]) -> pd.DataFrame:
     """The samples as one row per eye per tick; a tick the tracker lost has a
     missing position and a missing (not EyeLink's 0) pupil."""
     import polars as pl
@@ -461,7 +475,7 @@ def _sample_frame(frame, eyes: tuple[str, ...]) -> pd.DataFrame:
     time = frame["time"].to_numpy()
     nested_pupil = isinstance(frame.schema["pupil"], pl.List)
 
-    def numbers(expr) -> np.ndarray:
+    def numbers(expr: pl.Expr) -> np.ndarray:
         return frame.select(expr.cast(pl.Float64)).to_series().to_numpy()
 
     parts = []
@@ -488,13 +502,14 @@ def read_asc(path: Path, *, samples: bool = False) -> AscRecording:
     samples.
 
     Raises ``ValueError`` for an event line it cannot read (`_scan_lines`)."""
-    _require_enabled("read_asc")
+    require_enabled("read_asc")
     path = Path(path)
     lines = _asc_lines(path, samples=samples)
     gaze = _parse_asc(lines, str(path))
     efix, blocks, eyes, pupil, saccades = _scan_lines(lines)
     del lines
-    messages = _message_frame(gaze.messages)
+    # Parsed with ``messages=True``, so the gaze always carries a messages table.
+    messages = _message_frame(cast("pl.DataFrame", gaze.messages))
     frame = None
     if samples:
         # Each sample is labelled with the eyes of the blocks; when blocks
@@ -605,7 +620,7 @@ def _refused(name: str, root: Path | None) -> str:
     return f"{name} is outside the experiment folder{folder}; it was not read."
 
 
-def _image(args: list[str]):
+def _image(args: list[str]) -> tuple[str, int, int, int | None, int | None] | None:
     """``TOP_LEFT <path> x y [w h]`` as ``(path, x, y, w, h)``, the path as
     written, else ``None``."""
     if len(args) < 4 or args[0] != "TOP_LEFT":
@@ -614,8 +629,9 @@ def _image(args: list[str]):
     for size in (4, 2):
         tail = rest[-size:]
         if len(rest) > size and all(re.fullmatch(r"-?\d+", v) for v in tail):
-            numbers = [int(v) for v in tail] + [None, None]
-            return (" ".join(rest[:-size]), *numbers[:4])
+            numbers = [int(v) for v in tail]
+            width, height = numbers[2:] if size == 4 else (None, None)
+            return " ".join(rest[:-size]), numbers[0], numbers[1], width, height
     return None
 
 
@@ -667,7 +683,7 @@ def parse_vcl(
     return displays
 
 
-def _box(parts: list[str]):
+def _box(parts: list[str]) -> tuple[int, int, int, int, int, str] | None:
     """``RECTANGLE id left top right bottom [label]`` as a box row."""
     if len(parts) < 6 or parts[0] != "RECTANGLE":
         return None
@@ -714,13 +730,39 @@ def _last_time(rec: AscRecording) -> int:
     return int(max(s.max() for s in times if len(s)))
 
 
-def _trial_block(blocks: list[Any], begin: int, following: int | None):
+class _Block(NamedTuple):
+    """One recording block: its START time, and its END time when logged."""
+
+    start: int
+    end: int | None
+
+
+class _TrialRow(Protocol):
+    """A `trial_table` row, as ``itertuples`` gives it."""
+
+    trial_id: str
+    start: int
+    begin: int
+    end: int
+
+
+def _recording_blocks(rec: AscRecording) -> list[_Block]:
+    """The recording's blocks in file order, a missing END as ``None``."""
+    return [
+        _Block(start, None if pd.isna(end) else int(end))
+        for start, end in zip(rec.blocks["start"].tolist(), rec.blocks["end"].tolist())
+    ]
+
+
+def _trial_block(
+    blocks: list[_Block], begin: int, following: int | None
+) -> _Block | None:
     """The recording block of the trial whose TRIALID is at ``begin``."""
     for block in blocks:
         if block.start >= begin and (following is None or block.start < following):
             return block
     for block in blocks:
-        if block.start <= begin and (pd.isna(block.end) or begin <= block.end):
+        if block.start <= begin and (block.end is None or begin <= block.end):
             return block
     return None
 
@@ -741,7 +783,7 @@ def trial_table(rec: AscRecording) -> pd.DataFrame:
     text = messages["text"]
     ids = messages[text.str.match(r"TRIALID(\s|$)")]
     results = messages.loc[text.str.match(r"TRIAL_RESULT(\s|$)"), "time"].tolist()
-    blocks = list(rec.blocks.itertuples(index=False))
+    blocks = _recording_blocks(rec)
     begins = ids["time"].tolist()
     rows = []
     for i, (begin, label) in enumerate(zip(begins, ids["text"])):
@@ -755,8 +797,8 @@ def trial_table(rec: AscRecording) -> pd.DataFrame:
             end = result
         elif following is not None:
             end = following
-        elif block is not None and not pd.isna(block.end):
-            end = int(block.end)
+        elif block is not None and block.end is not None:
+            end = block.end
         else:
             end = _last_time(rec)
         start = block.start if block is not None else begin
@@ -794,12 +836,15 @@ def trial_table(rec: AscRecording) -> pd.DataFrame:
     return table
 
 
-def _trial_messages(rec: AscRecording, trials: pd.DataFrame):
+def _trial_messages(
+    rec: AscRecording, trials: pd.DataFrame
+) -> Iterator[tuple[_TrialRow, pd.DataFrame]]:
     """Each trial with its messages: from its TRIALID to its end, and before
     the next trial's TRIALID."""
     messages = _sorted_messages(rec)
     begins = trials["begin"].tolist()
-    for i, trial in enumerate(trials.itertuples(index=False)):
+    rows = cast("Iterator[_TrialRow]", trials.itertuples(index=False))
+    for i, trial in enumerate(rows):
         stop = begins[i + 1] if i + 1 < len(begins) else None
         inside = (messages["time"] >= trial.begin) & (messages["time"] <= trial.end)
         if stop is not None:
@@ -893,8 +938,15 @@ def _session_file(
 
 
 def _trial_displays(
-    trial, messages: pd.DataFrame, session: Path | None, root: Path | None, notes
-):
+    trial: _TrialRow,
+    messages: pd.DataFrame,
+    session: Path | None,
+    root: Path | None,
+    notes: list[str],
+) -> tuple[
+    list[tuple[int, Display | None]],
+    list[tuple[int, pd.DataFrame, Path | None, str | None, int | None]],
+]:
     """The trial's displays as ``(begin, display)``, ``display`` ``None`` for
     a draw list whose ``.vcl`` is missing, and its interest-area groups as
     ``(time, boxes, .ias path, .ias name, file)``; ``file`` numbers the
@@ -1492,7 +1544,7 @@ def session_tables(
     ``raw_gaze`` also reads the recorded samples (`_raw_gaze_table`); an
     ``.edf`` is then converted with them.
     """
-    _require_enabled("session_tables")
+    require_enabled("session_tables")
     source = Path(source)
     if _recording_suffix(source) == ".edf":
         if asc_dir is None:
@@ -1648,7 +1700,7 @@ def study_sources(paths: str | Path | Iterable[str | Path]) -> list[Path]:
     converted beside its ``.edf``).  A recording's stem is its participant, so
     two recordings with one stem raise ``ValueError``.
     """
-    _require_enabled("study_sources")
+    require_enabled("study_sources")
     if isinstance(paths, (str, os.PathLike)):
         paths = [paths]
     sources: list[Path] = []
@@ -1889,7 +1941,7 @@ def _map_paths(values: pd.Series, convert: Callable[..., Any]) -> pd.Categorical
     return pd.Categorical.from_codes(lookup[codes], categories=categories)
 
 
-def _relative_image(path, study_dir: Path) -> str | None:
+def _relative_image(path: str | os.PathLike[str], study_dir: Path) -> str | None:
     return Path(path).resolve().relative_to(study_dir).as_posix()
 
 
@@ -2009,7 +2061,7 @@ def import_eyelink(
     ``keep_asc`` keeps the ASC converted from an ``.edf`` in ``asc/``.  ``progress(done, total, participant)`` is called
     as each session to read finishes.
     """
-    _require_enabled("import_eyelink")
+    require_enabled("import_eyelink")
     sources = study_sources(paths)
     if session_dir is not None and len(sources) != 1:
         raise ValueError(
@@ -2131,7 +2183,7 @@ def _concat(frames: list[pd.DataFrame], columns: list[str]) -> pd.DataFrame:
     return joined
 
 
-def _absolute_image(stored, study_dir: Path) -> str | None:
+def _absolute_image(stored: object, study_dir: Path) -> str | None:
     """A stored image path made absolute, or ``None`` when it is not a path
     relative to the study folder that stays inside it."""
     path = (study_dir / str(stored)).resolve()
@@ -2150,7 +2202,7 @@ def _absolute_images(
         return frame
     outside = set()
 
-    def convert(stored) -> str | None:
+    def convert(stored: object) -> str | None:
         path = _absolute_image(stored, study_dir)
         if path is None:
             outside.add(str(stored))
@@ -2185,7 +2237,7 @@ def load_eyelink(
         data = load_eyelink("study", participants=["p01"])
         words, fixations = load_scanpath_data(data.words, data.fixations)
     """
-    _require_enabled("load_eyelink")
+    require_enabled("load_eyelink")
     study_dir = Path(study_dir).resolve()
     if not (study_dir / _MANIFEST).is_file():
         raise FileNotFoundError(
@@ -2202,7 +2254,7 @@ def study_participants(study_dir: str | Path, *, trial: str | None = None) -> li
     with ``trial``, only the first of them whose fixations have that trial
     (an empty list when none has), found by reading each one's ``trial_id``
     column in turn, never the whole study."""
-    _require_enabled("study_participants")
+    require_enabled("study_participants")
     study_dir = Path(study_dir).resolve()
     if not (study_dir / _MANIFEST).is_file():
         raise FileNotFoundError(
@@ -2252,7 +2304,7 @@ def shared_screens(
     (a study without word boxes loads its fixations alone).  A frame nothing
     is left out of is returned as it is, not copied.
     """
-    _require_enabled("shared_screens")
+    require_enabled("shared_screens")
     if words.empty or fixations.empty:
         return SharedScreens(words, fixations, raw_gaze, 0, 0)
     word_keys, fix_keys = _screen_index(words), _screen_index(fixations)

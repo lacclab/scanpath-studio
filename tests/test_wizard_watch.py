@@ -16,7 +16,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from scanpath_studio import wizard_watch
-from scanpath_studio.constants import _VIEW_SCANPATH, VIEW_DATA
+from scanpath_studio.constants import VIEW_DATA, VIEW_SCANPATH
 
 NODE = shutil.which("node")
 needs_node = pytest.mark.skipif(NODE is None, reason="needs node to run the script")
@@ -184,7 +184,7 @@ def test_the_notice_stays_on_the_data_page_until_the_user_moves_on():
     # One session, one token: a rerun is never mistaken for a new session.
     assert at.session_state["_wizard_watch_session"] == token
 
-    at.session_state["main_nav"] = _VIEW_SCANPATH
+    at.session_state["main_nav"] = VIEW_SCANPATH
     at.run(timeout=60)
     assert wizard_watch.LOST_MESSAGE not in _warnings(at)
     assert wizard_watch.UPLOAD_LOST_KEY not in at.session_state

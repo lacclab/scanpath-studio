@@ -36,6 +36,7 @@ Essentials shows:
 - the dataset and trial pickers with **◀ ▶**;
 - the plot, which starts with a replay on a new visit;
 - the **Animation** tile, five static views and the **Palette** tiles;
+- **Undo**, **Redo** and **Reset** at the foot of the plot controls;
 - the **Export** tab, for the figure on screen, and **Share**.
 
 The :material/add: **More** buttons show which additional controls are available
@@ -71,11 +72,13 @@ each control.
 | The page, plot background or trial arrow buttons | ++left++ / ++right++ | Previous or next trial in the current list (A in Compare) |
 | The page, plot background or trial arrow buttons | ++shift+left++ / ++shift+right++ | Previous or next trial for B in Compare |
 | The page or plot background | ++space++ | Play or pause the replay |
+| Anything but a text field | ++ctrl+z++ / ++cmd+z++ | Undo the last plot change |
+| Anything but a text field | ++shift+ctrl+z++ / ++shift+cmd+z++, or ++ctrl+y++ | Redo it |
 | The **Replay time** slider | ++left++ / ++right++ | Pause and step one frame |
 | The **Replay time** slider | ++home++ / ++end++ | Jump to the first or last frame |
 | The **Replay time** slider | ++space++ | Play or pause from the current frame |
 
-With **A and B together** on, either pair of trial shortcuts steps both
+**Help → Keyboard shortcuts** lists them in the app. With **A and B together** on, either pair of trial shortcuts steps both
 readings. Use ++tab++ and ++shift+tab++ to reach the replay controls. The slider keys
 also work in downloaded HTML replays.
 
@@ -89,13 +92,13 @@ plot, including framing, titles and legends.
 
 **Gaze over time** plots elapsed seconds along the horizontal axis and horizontal
 screen position in pixels on the vertical axis. The length of each horizontal
-bar shows how long the fixation lasted. Turn **Animation** on to replay the
-reading on the text, then off to return to the same chart. **Custom** brings
+bar shows how long the fixation lasted. Choose **Animation** to replay the
+reading on the text, and **Gaze over time** to come back to the chart. **Custom** brings
 back your last hand-edited figure.
 
 | Section | What it controls |
 | --- | --- |
-| **Presets** | switch **Animation** on or off, or choose **Scanpath**, **Heatmap**, **Illustration**, **Gaze over time** or **Custom** |
+| **Presets** | choose one: **Animation** (the replay), **Scanpath**, **Heatmap**, **Illustration**, **Gaze over time** or **Custom** |
 | :material/palette: **My presets** | save a named preset, apply it to another reading, or share it |
 | **Palette** | choose **Colorblind-safe**, **Grayscale**, or **High contrast** |
 | :material/compare: **Compare trials** | add a second reading over this one, beside it, or below it |

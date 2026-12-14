@@ -29,11 +29,11 @@ from tests.conftest import editor_key
 def authoring_app():
     import streamlit as st
 
-    from scanpath_studio.app import _render_authoring_source
+    from scanpath_studio.app import render_authoring_source
     from scanpath_studio.constants import AUTHOR_CHOICE
 
     st.session_state.setdefault("data_source_choice", AUTHOR_CHOICE)
-    _words, fixations = _render_authoring_source()
+    _words, fixations = render_authoring_source()
     st.session_state["author_probe_fixations"] = fixations
 
 

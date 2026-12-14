@@ -771,7 +771,7 @@ def test_the_sh_helper_stops_a_new_version_that_never_wrote_started(tmp_path):
             except OSError:
                 break
             time.sleep(0.1)
-        with pytest.raises(OSError):
+        with pytest.raises(OSError, match="No such process"):
             os.kill(first, 0)
     finally:
         _kill_launched(plan.state)
@@ -905,7 +905,7 @@ def test_windows_runs_the_helper_as_an_encoded_command(tmp_path):
 def test_helper_versions_must_be_plain(tmp_path):
     plan = _swap_fixture(tmp_path, "linux", "boot")
     bad = du.SwapPlan(**{**plan.__dict__, "version": '1"; rm -rf /'})
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="not a plain version"):
         du.helper_script(bad)
 
 

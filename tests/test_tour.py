@@ -145,7 +145,7 @@ class TestSampleInvitation:
     def test_guide_replays_and_returns_to_the_previous_figure_in_either_mode(
         self, mode
     ):
-        from scanpath_studio.constants import _VIEW_SCANPATH, GUIDE_RETURN_KEY
+        from scanpath_studio.constants import GUIDE_RETURN_KEY, VIEW_SCANPATH
         from scanpath_studio.session_keys import SINGLE_ANIMATE, SINGLE_COMPARE_TOGGLE
 
         at = AppTest.from_function(_fresh_demo)
@@ -163,7 +163,7 @@ class TestSampleInvitation:
         )
         assert at.session_state["global_autoplay"]
         assert at.session_state[GUIDE_RETURN_KEY] == {
-            "main_nav": _VIEW_SCANPATH,
+            "main_nav": VIEW_SCANPATH,
             SINGLE_ANIMATE: False,
             SINGLE_COMPARE_TOGGLE: True,
             "global_autoplay": False,
@@ -251,7 +251,7 @@ def _surface_open_probe_app():
     """
     import streamlit as st
 
-    from scanpath_studio.constants import _VIEW_CORPUS, _VIEW_SCANPATH, VIEW_DATA
+    from scanpath_studio.constants import VIEW_CORPUS, VIEW_DATA, VIEW_SCANPATH
     from scanpath_studio.tour import TUTORIALS, Surface, _surface_is_open
 
     data_surface = next(
@@ -262,18 +262,18 @@ def _surface_open_probe_app():
     )
     st.session_state["data_workspace"] = data_surface.data_section
     verdicts = []
-    for view in (VIEW_DATA, _VIEW_CORPUS, _VIEW_SCANPATH):
+    for view in (VIEW_DATA, VIEW_CORPUS, VIEW_SCANPATH):
         st.session_state["main_nav"] = view
         verdicts.append(_surface_is_open(data_surface))
     st.session_state["main_nav"] = VIEW_DATA
-    verdicts.append(_surface_is_open(Surface(_VIEW_SCANPATH)))
+    verdicts.append(_surface_is_open(Surface(VIEW_SCANPATH)))
     st.markdown(",".join(str(v) for v in verdicts))
 
 
 def _use_case_tutorial_app():
     import streamlit as st
 
-    from scanpath_studio.constants import _VIEW_CORPUS, SUBTAB_ANNOTATIONS
+    from scanpath_studio.constants import SUBTAB_ANNOTATIONS, VIEW_CORPUS
     from scanpath_studio.tour import _start_use_case, render_use_case_tutorial
 
     st.session_state.setdefault(
@@ -282,7 +282,7 @@ def _use_case_tutorial_app():
             "n_trials": 3,
         },
     )
-    st.session_state.setdefault("main_nav", _VIEW_CORPUS)
+    st.session_state.setdefault("main_nav", VIEW_CORPUS)
     st.session_state.setdefault("single_subtab", SUBTAB_ANNOTATIONS)
     if not st.session_state.get("_tutorial_armed_once"):
         st.session_state["_tutorial_armed_once"] = True
@@ -427,20 +427,20 @@ class TestUseCaseTutorials:
         """Starting a tutorial navigates to its first step's view right
         away, instead of leaving the card on the page you were already on and
         offering a "Show me / Open this panel" button to get there."""
-        from scanpath_studio.constants import _VIEW_CORPUS, _VIEW_SCANPATH
+        from scanpath_studio.constants import VIEW_CORPUS, VIEW_SCANPATH
 
         at = AppTest.from_function(_use_case_tutorial_app).run()
         assert not at.exception, at.exception
         # "filter_annotate"'s first step is on Scanpath — the app started on
         # Corpus Analysis (the fixture's seed), so starting it should have
         # moved it already, with no click needed and no "Show me" button offered.
-        assert at.session_state["main_nav"] == _VIEW_SCANPATH
+        assert at.session_state["main_nav"] == VIEW_SCANPATH
         assert not [b for b in at.button if b.key == "tutorial_open_surface"]
         assert at.button(key="tutorial_next")
 
         at.button(key="tutorial_exit").click().run()
         assert at.session_state["tutorial_active"] is None
-        assert at.session_state["main_nav"] == _VIEW_CORPUS
+        assert at.session_state["main_nav"] == VIEW_CORPUS
 
     def test_progress_and_completion_are_per_tutorial(self):
         from scanpath_studio.tour import TUTORIALS
@@ -499,14 +499,14 @@ class TestUseCaseTutorials:
     def test_cold_start_uses_this_dataset_and_returns_to_the_original_corpus_view(self):
         from pathlib import Path
 
-        from scanpath_studio.constants import _VIEW_CORPUS, _VIEW_SCANPATH
+        from scanpath_studio.constants import VIEW_CORPUS, VIEW_SCANPATH
 
         script = Path(__file__).resolve().parents[1] / "streamlit_app.py"
         at = AppTest.from_file(str(script), default_timeout=60)
         at.query_params["ui"] = "essentials"
         at.query_params["embed"] = "true"
         at.session_state[dialogs.OPEN_DIALOG_KEY] = dialogs.TaskGuides()
-        at.session_state["main_nav"] = _VIEW_CORPUS
+        at.session_state["main_nav"] = VIEW_CORPUS
         at.session_state["corpus_subtab"] = "Groups"
         at.run()
         assert not at.exception
@@ -514,14 +514,14 @@ class TestUseCaseTutorials:
         assert at.button(key="tutorial_start_explore_corpus")
         at.button(key="tutorial_start_filter_annotate").click().run()
         assert not at.exception
-        assert at.session_state["main_nav"] == _VIEW_SCANPATH
+        assert at.session_state["main_nav"] == VIEW_SCANPATH
         assert at.session_state["ui_mode"] == "full"
         assert "corpus_subtab" not in at.query_params
         assert at.query_params["embed"] == "true"
         at.button(key="tutorial_next").click().run()
         at.button(key="tutorial_exit").click().run()
         assert not at.exception
-        assert at.session_state["main_nav"] == _VIEW_CORPUS
+        assert at.session_state["main_nav"] == VIEW_CORPUS
         assert at.session_state["corpus_subtab"] == "Groups"
         assert at.session_state["ui_mode"] == "essentials"
         assert at.query_params["corpus_subtab"] == "Groups"
@@ -618,14 +618,14 @@ class TestUseCaseTutorials:
         assert at.session_state["ui_mode"] == "essentials"
 
     def test_paused_guide_can_exit_and_restore_mode(self):
-        from scanpath_studio.constants import _VIEW_CORPUS
+        from scanpath_studio.constants import VIEW_CORPUS
 
         at = AppTest.from_function(_use_case_tutorial_app).run()
         at.session_state["_tutorial_context"] = {"n_trials": 0}
         at.run()
         assert "is paused" in at.info[0].value
         at.button(key="tutorial_exit").click().run()
-        assert at.session_state["main_nav"] == _VIEW_CORPUS
+        assert at.session_state["main_nav"] == VIEW_CORPUS
         assert at.session_state["ui_mode"] == "essentials"
 
     def test_starting_again_after_done_returns_to_first_step(self):
@@ -1086,11 +1086,11 @@ class TestSpotlightSelectorsResolve:
 
     def test_corpus_canvas_controls_stay_inside_the_style_expander(self):
         """The collapsed Corpus style row must own every canvas/font field."""
-        from scanpath_studio.constants import _VIEW_CORPUS
+        from scanpath_studio.constants import VIEW_CORPUS
         from tests.conftest import APP_SCRIPT, editor_key, keys_around, pin_view
 
         at = AppTest.from_file(APP_SCRIPT, default_timeout=150)
-        pin_view(at, _VIEW_CORPUS)
+        pin_view(at, VIEW_CORPUS)
         at.run()
         assert not at.exception, at.exception
         for key in (
@@ -1412,9 +1412,9 @@ def _tutorial_with_switch_app():
     import streamlit as st
 
     from scanpath_studio import ui_mode
-    from scanpath_studio.constants import _VIEW_SCANPATH
+    from scanpath_studio.constants import VIEW_SCANPATH
 
-    st.session_state.setdefault("main_nav", _VIEW_SCANPATH)
+    st.session_state.setdefault("main_nav", VIEW_SCANPATH)
     if not st.session_state.get("_tutorial_armed_once"):
         st.session_state["_tutorial_armed_once"] = True
         st.session_state["_tutorial_context"] = {

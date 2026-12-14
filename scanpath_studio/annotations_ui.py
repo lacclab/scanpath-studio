@@ -558,11 +558,11 @@ def _open_scanpath_annotations() -> None:
     """Request the Scanpath view on its Annotations subtab (an ``on_click``).
 
     Writes ``main_nav`` for `menu.render_nav` to reconcile, as
-    `url_state._go_scanpath` does; a callback may not switch pages itself.
+    `url_state.go_scanpath` does; a callback may not switch pages itself.
     """
-    from .constants import _VIEW_SCANPATH, SUBTAB_ANNOTATIONS
+    from .constants import SUBTAB_ANNOTATIONS, VIEW_SCANPATH
 
-    st.session_state["main_nav"] = _VIEW_SCANPATH
+    st.session_state["main_nav"] = VIEW_SCANPATH
     st.session_state["single_subtab"] = SUBTAB_ANNOTATIONS
 
 

@@ -43,16 +43,16 @@ def _check_app(
 ) -> list[tuple[str, bool, str]]:
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio.constants import _VIEW_CORPUS, _VIEW_SCANPATH, VIEW_DATA
+    from scanpath_studio.constants import VIEW_CORPUS, VIEW_DATA, VIEW_SCANPATH
     from scanpath_studio.settings_kinds import read_link_value
 
     results = []
-    for view in (_VIEW_SCANPATH, _VIEW_CORPUS, VIEW_DATA):
+    for view in (VIEW_SCANPATH, VIEW_CORPUS, VIEW_DATA):
         at = AppTest.from_file(APP, default_timeout=180)
         at.query_params["ui"] = ui
         for key, value in query.items():
             at.query_params[key] = value
-        if view != _VIEW_SCANPATH:
+        if view != VIEW_SCANPATH:
             at.session_state["main_nav"] = view
         start = time.perf_counter()
         at.run()
@@ -67,7 +67,7 @@ def _check_app(
         if refused:
             detail += f" — {refused[0][:200]}"
         results.append((f"app: {view}", ok, detail))
-        if view == _VIEW_SCANPATH:
+        if view == VIEW_SCANPATH:
             for param, raw in (options or {}).items():
                 try:
                     key, _value, expected = read_link_value(param, raw)
@@ -150,42 +150,10 @@ def _check_api(api_kwargs: dict, out_dir: Path) -> tuple[str, bool, str]:
     )
 
 
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument(
-        "--query",
-        action="append",
-        default=[],
-        metavar="PARAM=VALUE",
-        help="A deep-link parameter to open the app with (repeatable).",
-    )
-    parser.add_argument(
-        "--check-option",
-        action="append",
-        default=[],
-        metavar="PARAM=VALUE",
-        help="Open a figure-setting deep link and check the resulting Scanpath session value (repeatable).",
-    )
-    parser.add_argument(
-        "--ui",
-        choices=("full", "essentials"),
-        default="full",
-        help="The interface mode to boot (default: full).",
-    )
-    parser.add_argument(
-        "--render-args", default="", help="Extra `render` flags, one string."
-    )
-    parser.add_argument(
-        "--api-kwargs", default="{}", help="Extra `plot_scanpath` keywords, JSON."
-    )
-    parser.add_argument("--skip-app", action="store_true")
-    parser.add_argument("--skip-cli", action="store_true")
-    parser.add_argument("--skip-api", action="store_true")
-    parser.add_argument(
-        "--out-dir", type=Path, help="Where to write the figures (default: a temp dir)."
-    )
-    args = parser.parse_args(argv)
-
+def _requested_links(
+    parser: argparse.ArgumentParser, args: argparse.Namespace
+) -> tuple[dict[str, str], dict[str, str]]:
+    """The deep link to open, and the figure settings it should land on."""
     from scanpath_studio import session_keys as sk
     from scanpath_studio.view_request import LINK_ALIASES, link_params
 
@@ -224,6 +192,46 @@ def main(argv: list[str] | None = None) -> int:
         }
         if options.keys() - sk.URL_PRESET_PARAMS:
             parser.error("Use --query v=2 when checking current figure option names.")
+    return query, options
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument(
+        "--query",
+        action="append",
+        default=[],
+        metavar="PARAM=VALUE",
+        help="A deep-link parameter to open the app with (repeatable).",
+    )
+    parser.add_argument(
+        "--check-option",
+        action="append",
+        default=[],
+        metavar="PARAM=VALUE",
+        help="Open a figure-setting deep link and check the resulting Scanpath session value (repeatable).",
+    )
+    parser.add_argument(
+        "--ui",
+        choices=("full", "essentials"),
+        default="full",
+        help="The interface mode to boot (default: full).",
+    )
+    parser.add_argument(
+        "--render-args", default="", help="Extra `render` flags, one string."
+    )
+    parser.add_argument(
+        "--api-kwargs", default="{}", help="Extra `plot_scanpath` keywords, JSON."
+    )
+    parser.add_argument("--skip-app", action="store_true")
+    parser.add_argument("--skip-cli", action="store_true")
+    parser.add_argument("--skip-api", action="store_true")
+    parser.add_argument(
+        "--out-dir", type=Path, help="Where to write the figures (default: a temp dir)."
+    )
+    args = parser.parse_args(argv)
+
+    query, options = _requested_links(parser, args)
     out_dir = args.out_dir or Path(tempfile.mkdtemp(prefix="sps-verify-"))
     out_dir.mkdir(parents=True, exist_ok=True)
     _isolate_state(out_dir / "state")

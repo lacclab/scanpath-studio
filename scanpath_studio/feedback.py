@@ -126,7 +126,7 @@ def environment_details() -> str:
 
 @st.dialog(f"{ICONS['feedback']} Troubleshooting & feedback", width="medium")
 @guarded()
-def _feedback_dialog() -> None:
+def feedback_dialog() -> None:
     for problem, answer in troubleshooting_items():
         with st.expander(problem):
             st.markdown(answer)

@@ -236,7 +236,7 @@ class TestTheParsers:
     def test_anything_else_raises(self, raw):
         from scanpath_studio.settings_kinds import coerce_bool
 
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="not an on/off value"):
             coerce_bool(raw)
 
     def test_share_writes_only_spellings_the_reader_accepts(self):
@@ -255,10 +255,16 @@ class TestTheParsers:
         )
 
         for parse in (_parse_finite_float, _parse_int):
-            with pytest.raises(ValueError):
+            with pytest.raises(
+                ValueError,
+                match="not a finite number|could not convert string to float",
+            ):
                 parse(raw)
         for parse in (_parse_int_range, _parse_float_range):
-            with pytest.raises(ValueError):
+            with pytest.raises(
+                ValueError,
+                match="not a finite number|could not convert string to float",
+            ):
                 parse(f"1,{raw}")
 
     def test_whole_numbers_and_pairs_still_read(self):
@@ -270,11 +276,11 @@ class TestTheParsers:
 
         assert _parse_int("12") == 12
         assert _parse_int("12.0") == 12
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="not a whole number"):
             _parse_int("12.5")
         assert _parse_int_range("20,5") == (5, 20)
         assert _parse_float_range("0.5,-1") == (-1.0, 0.5)
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="not a lo,hi pair"):
             _parse_int_range("1,2,3")
 
     def test_figure_text_is_capped(self):
@@ -286,7 +292,9 @@ class TestTheParsers:
         fits = "a" * _MAX_LINK_TEXT_CHARS
         assert _parse_figure_text(fits) == fits
         assert _parse_figure_text("<b>{trial_id}</b>") == "{trial_id}"
-        with pytest.raises(ValueError):
+        with pytest.raises(
+            ValueError, match=f"longer than {_MAX_LINK_TEXT_CHARS} characters"
+        ):
             _parse_figure_text(fits + "a")
 
 

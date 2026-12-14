@@ -283,15 +283,15 @@ def estimate_plot_size(
 ) -> tuple[int, int]:
     """``(width, iframe height)`` a first figure on this canvas will take.
 
-    The builders' own fit (`plots._fit_display_size`) for a figure framed on the
+    The builders' own fit (`plots.fit_display_size`) for a figure framed on the
     full canvas, plus the axes' margins and, for a replay, the toolbar above
     it. Only a first render uses it; later ones reuse the size the last figure
     under the same plot key actually had (:func:`plot_size`).
     """
-    from scanpath_studio.plots import REPLAY_TOOLBAR_PX, _fit_display_size
+    from scanpath_studio.plots import REPLAY_TOOLBAR_PX, fit_display_size
 
     cw, ch = max(int(canvas_width), 1), max(int(canvas_height), 1)
-    width, height = _fit_display_size(cw, ch, [0, cw], [ch, 0], True)
+    width, height = fit_display_size(cw, ch, [0, cw], [ch, 0], True)
     height += 60
     if animation:
         height += REPLAY_TOOLBAR_PX

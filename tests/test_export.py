@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import re
 import zipfile
 
 import pandas as pd
@@ -134,21 +135,27 @@ class TestBulkExport:
             assert cfg["selection"]["trial_id"] == "t1"
 
     @pytest.mark.parametrize(
-        "pattern",
+        ("pattern", "message"),
         [
-            "",
-            "/abs/{artifact}.{ext}",
-            "../{artifact}.{ext}",
-            "a/../../{artifact}",
-            "...",
-            "..\\{artifact}.{ext}",
-            "C:{artifact}",
-            "a//{artifact}",
-            "{artifact}/",
+            ("", "pattern is empty"),
+            ("/abs/{artifact}.{ext}", "must be relative to the ZIP"),
+            ("../{artifact}.{ext}", "can't be a folder or file name"),
+            ("a/../../{artifact}", "can't be a folder or file name"),
+            ("...", "can't be a folder or file name"),
+            ("..\\{artifact}.{ext}", "Use `/` between folders"),
+            ("C:{artifact}", "must be relative to the ZIP"),
+            ("a//{artifact}", "empty folder or file name"),
+            ("{artifact}/", "empty folder or file name"),
         ],
     )
     def test_a_path_pattern_that_leaves_the_zip_is_refused_up_front(
-        self, minimal_combos, minimal_words, minimal_fixations, base_settings, pattern
+        self,
+        minimal_combos,
+        minimal_words,
+        minimal_fixations,
+        base_settings,
+        pattern,
+        message,
     ):
         """`../{artifact}.{ext}` would write `../plot_config.json`, and an empty
         pattern a member with no name."""
@@ -160,7 +167,7 @@ class TestBulkExport:
             path_pattern=pattern,
         )
         progress = []
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match=re.escape(message)):
             bulk_export(
                 ExportRequest(
                     minimal_combos,

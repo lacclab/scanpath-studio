@@ -99,8 +99,8 @@ from scanpath_studio.constants import (
     upload_limit_mb,
 )
 from scanpath_studio.controls import (
-    _collect_compare_styles,
     _numeric_slider,
+    collect_compare_styles,
     compare_b_filters,
     compare_filters,
     compare_window_keys,
@@ -238,16 +238,16 @@ from scanpath_studio.plots import (
     COMPARE_FILTER_STYLE_KEYS,
     TEXT_STYLE_FIELDS,
     FigureSettings,
-    _discard_flagged_fixations,
-    _maybe_add_duration_key,
     add_illustration_label,
     animation_clip_frame_ms,
     animation_timeline_summary,
     apply_legend_layout,
     build_scanpath_replay,
     category_vocabulary,
+    discard_flagged_fixations,
     make_comparison_figure,
     make_scanpath_figure,
+    maybe_add_duration_key,
     normalize_legend_layout,
     reading_stimulus_image,
     replay_figure,
@@ -514,7 +514,7 @@ def _embed_html_iframe(
     embed_html_iframe(html, height=height, alt=alt, focusable=focusable)
 
 
-def _figure_alt(fig, fallback: str) -> str:
+def figure_alt(fig, fallback: str) -> str:
     """The alt text of a rendered figure: its title as plain text, else ``fallback``.
 
     A figure whose title the user switched off still gets a description, which
@@ -1171,7 +1171,7 @@ def render_true_scale_chart(
         height=height,
         max_height=max_height,
         zoomable=zoomable,
-        alt=alt or _figure_alt(fig, "Scanpath figure"),
+        alt=alt or figure_alt(fig, "Scanpath figure"),
         fit_window=fit_window,
         toolbar=toolbar,
     )
@@ -6277,7 +6277,7 @@ def _build_and_render_animation(
             animation_settings, trial_fixations, anim_inputs["fixations_b"]
         )
         if key_range is not None:
-            _maybe_add_duration_key(
+            maybe_add_duration_key(
                 fig,
                 animation_settings,
                 key_range,
@@ -6426,9 +6426,7 @@ def _render_export_panel(
         )
 
     reading = f"Participant {selected_participant} · Trial {selected_trial}"
-    title = (
-        _figure_alt(displayed_fig, reading) if displayed_fig is not None else reading
-    )
+    title = figure_alt(displayed_fig, reading) if displayed_fig is not None else reading
     editing = publication_ui.render(
         displayed_fig,
         title=title,
@@ -6943,7 +6941,7 @@ def _render_compare_chip_table(
     and then C and D (``extras``, each with its scanpath index).
 
     Each row is named in its scanpath's colour."""
-    style_a, style_b = _collect_compare_styles()
+    style_a, style_b = collect_compare_styles()
     colors = [
         style_a.get("fix_color") or compare_palette_color(0),
         style_b.get("fix_color") or compare_palette_color(1),
@@ -9555,12 +9553,10 @@ def render_single_trial_tab(
             # A trial without fixations draws its static view.
             mode=mode,
         )
-        # The scoped reset closes the rail, below every control it
-        # resets, rather than sharing the heading row. It is last in creation
-        # order, so it lands at the foot of the rail's own scroll area.
-        # Full-only: Essentials' View tiles are its way back to a preset.
-        with ui_mode.advanced_only(rail, "rail_reset"):
-            plot_footer = st.container(key="plot_reset_footer")
+        # Undo, Redo and Reset close the rail, below every control they
+        # reach, rather than sharing the heading row. Last in creation order,
+        # they land at the foot of the rail's own scroll area, in both modes.
+        plot_footer = rail.container(key="plot_reset_footer")
 
     # Essentials hides the controls that Full sets, but they keep shaping the
     # figure; say which are in play. The container is drawn on every run, in
@@ -10069,13 +10065,13 @@ def render_single_trial_tab(
         # Quote the same timeline the replay draws. The animation
         # builder drops Hide-mode fixation classes internally; apply the
         # shared classifier here too so the info cannot count hidden rows.
-        info_fixations = _discard_flagged_fixations(
+        info_fixations = discard_flagged_fixations(
             fig_fixations,
             trial_words,
             viz_settings.get("fixation_flags"),
         )
         info_compare_fix = (
-            _discard_flagged_fixations(
+            discard_flagged_fixations(
                 fig_compare_fix,
                 compare_meta["words"],
                 figure_settings.get("fixation_flags_b"),

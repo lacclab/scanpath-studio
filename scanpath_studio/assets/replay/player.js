@@ -245,8 +245,12 @@
         }
       });
     });
+    // A page that asks for reduced motion stays paused: the reader starts
+    // the replay with ▶ or Space.
+    var reduceMotion = typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     Promise.resolve(Plotly.relayout(gd, edit)).then(function () {
-      if (meta.scanpath_autoplay) { play(); }
+      if (meta.scanpath_autoplay && !reduceMotion) { play(); }
     });
 
     // The colour scheme of the page showing the replay. Inside the app the

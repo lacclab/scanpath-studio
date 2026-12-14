@@ -106,12 +106,12 @@ def test_the_style_chosen_while_on_is_kept_while_off():
 @pytest.mark.timeout(180)
 def test_a_palette_restored_elsewhere_holds_against_the_corpus_menus_echo():
     from scanpath_studio import controls, presets
-    from scanpath_studio.constants import _VIEW_CORPUS
+    from scanpath_studio.constants import VIEW_CORPUS
     from tests.conftest import pin_view
 
     picked, restored = list(controls.PALETTES)[1:3]
     at = AppTest.from_file(APP_SCRIPT, default_timeout=90)
-    pin_view(at, _VIEW_CORPUS)
+    pin_view(at, VIEW_CORPUS)
     at.run()
     at.selectbox(key=editor_key(at, "global_palette")).set_value(picked).run()
     at.run()  # the open menu's colour pickers take the palette's colours
@@ -134,12 +134,12 @@ def test_a_palette_restored_elsewhere_holds_against_the_corpus_menus_echo():
 def test_restoring_a_different_custom_palette_retires_the_old_choice():
     from streamlit.proto.WidgetStates_pb2 import WidgetStates
 
-    from scanpath_studio.constants import _VIEW_CORPUS
+    from scanpath_studio.constants import VIEW_CORPUS
     from scanpath_studio.figure_style import CUSTOM_PALETTE, PALETTES
     from tests.conftest import pin_view
 
     at = AppTest.from_file(APP_SCRIPT, default_timeout=90)
-    pin_view(at, _VIEW_CORPUS)
+    pin_view(at, VIEW_CORPUS)
     at.session_state["global_fixation_color"] = "#1376a1"
     at.run()
 

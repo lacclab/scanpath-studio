@@ -80,7 +80,7 @@
      "Words": 4004
     },
     "published_counts_source": "Counted from the files bundled with this release of the package.",
-    "reading_note": "Each reading keeps every screen the reader saw, from the article's title to the answer feedback, each with the experiment's own stimulus image. Raw gaze comes from the EyeLink recordings for every screen. Gaps mark samples without a recorded position."
+    "reading_note": "Each reading keeps every screen the reader saw, from the article's title to the answer feedback, each with the experiment's own stimulus image. Raw gaze comes from the original recordings for every screen. Gaps mark samples without a recorded position."
    },
    "display_name": "Sample data",
    "picker_name": "Sample data"

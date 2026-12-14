@@ -537,7 +537,7 @@ def test_the_sample_data_opened_from_the_library_offers_the_tour_once_here(onlin
     """A fresh session opens the sample data from the Dataset library: no tour
     is offered for a reading that is not there, and the download brings the
     invitation."""
-    from scanpath_studio.app import _VIEW_SCANPATH
+    from scanpath_studio.app import VIEW_SCANPATH
 
     at = AppTest.from_file(APP_SCRIPT, default_timeout=120)
     at.run()
@@ -547,7 +547,7 @@ def test_the_sample_data_opened_from_the_library_offers_the_tour_once_here(onlin
     assert at.session_state["data_source_choice"] == DEMO_CHOICE
     # Back on Scanpath View as a first visit is, where the invitation shows;
     # pinning a view counts the visit as one that skipped it.
-    pin_view(at, _VIEW_SCANPATH)
+    pin_view(at, VIEW_SCANPATH)
     del at.session_state["tour_seen"]
     at.run()
     assert not at.exception, at.exception

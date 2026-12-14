@@ -344,7 +344,7 @@ class TestTheVerdictIsRaisedWhereTheMappingIsChosen:
 
         st.session_state.clear()
         st.session_state["data_source_choice"] = "My corpus"
-        app._open_mapping_editor()
+        app.open_mapping_editor()
 
         assert st.session_state[DATASET_EDITOR_OPEN_KEY] is True
         assert st.session_state[FOCUS_MAPPING_KEY] == "My corpus"

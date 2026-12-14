@@ -5331,6 +5331,11 @@ AOI_TRIAL_ID = "_aoi_trial_id"
 #: trial-id fallback — written by `normalize` from the schema, so a mapped
 #: Text ID whose values happen to equal the trial ids still counts.
 TEXT_ID_MAPPED = "_text_id_mapped"
+#: On a fixation whose reading's text came from the Words table, because the
+#: fixations map no Text ID (`adopt_reading_texts`): the trial-id fallback
+#: ``text_id`` it had, so harmonizing again (✏️ Edit dataset) takes the text
+#: afresh from the Words table as it is then.
+TEXT_ID_FALLBACK = "_text_id_fallback"
 # A mapped blank Word ID is an explicit unassigned fixation.
 FIX_WORD_ID_MAPPED = "_fix_word_id_mapped"
 #: On a fixation: its `timestamp_ms` was made up by `normalize`
@@ -5358,6 +5363,7 @@ INTERNAL_COLUMNS = frozenset(
         BASE_TRIAL_ID,
         AOI_TRIAL_ID,
         TEXT_ID_MAPPED,
+        TEXT_ID_FALLBACK,
         FIX_WORD_ID_MAPPED,
         *fixation_source.PRIVATE_COLUMNS,
         TIMESTAMP_SYNTHESIZED,
@@ -5671,6 +5677,101 @@ def _text_is_fallback(frame: pd.DataFrame) -> bool:
             _as_key(pairs["text_id"]).fillna("\x00") == _as_key(trial).fillna("\x00")
         ).all()
     )
+
+
+#: What a fixations ``text_id`` the Words table filled adds to its note.
+_ADOPTED_TEXT_NOTE = ", replaced by each reading's text from the Words table"
+
+
+def note_reading_texts(names: ColumnNames, fixations: pd.DataFrame) -> ColumnNames:
+    """The fixations' ``names`` with ``text_id``'s note saying whether its
+    texts came from the Words table (`adopt_reading_texts`), as ``fixations``
+    holds them now — so a load, a restore and every ✏️ Edit dataset save,
+    which may take them or put them back, all leave it true."""
+    entry = names.source("text_id")
+    if entry is None or entry.kind != GENERATED:
+        return names
+    note = entry.note.removesuffix(_ADOPTED_TEXT_NOTE)
+    if TEXT_ID_FALLBACK in fixations.columns:
+        note += _ADOPTED_TEXT_NOTE
+    if note == entry.note:
+        return names
+    return ColumnNames({**names.entries, "text_id": SourceName((), GENERATED, note)})
+
+
+def _as_text_ids(values: pd.Series, like: pd.Series) -> pd.Series:
+    """``values`` in the dtype of the ``text_id`` column ``like`` when that is a
+    string dtype, so swapping texts in and out does not change the column's
+    dtype (or its fingerprint after a parquet round trip); else as they are."""
+    dtype = like.dtype
+    return values.astype(dtype) if isinstance(dtype, pd.StringDtype) else values
+
+
+def _drop_adopted_texts(fixations: pd.DataFrame) -> pd.DataFrame:
+    """``fixations`` with the texts `adopt_reading_texts` took from the Words
+    table put back to the trial-id fallback they replaced."""
+    if TEXT_ID_FALLBACK not in fixations.columns:
+        return fixations
+    fallback = fixations[TEXT_ID_FALLBACK]
+    adopted = fallback.notna()
+    fixations = fixations.drop(columns=[TEXT_ID_FALLBACK])
+    if adopted.any():
+        text = fixations["text_id"]
+        fixations["text_id"] = _as_text_ids(
+            text.astype(object).where(~adopted, fallback), text
+        )
+        if TEXT_ID_MAPPED in fixations.columns:
+            mapped = fixations[TEXT_ID_MAPPED].fillna(False).astype(bool)
+            fixations[TEXT_ID_MAPPED] = mapped & ~adopted
+    return fixations
+
+
+def adopt_reading_texts(
+    words: pd.DataFrame, fixations: pd.DataFrame
+) -> tuple[pd.DataFrame, bool]:
+    """``fixations`` with each reading's text taken from the Words table, and
+    whether they were.
+
+    Only when the fixations map no Text ID (their ``text_id`` is the trial-id
+    fallback) and the Words table does — a fixation report beside an
+    interest-area report — so every view that reads texts off the fixations or
+    the trial picker's rows (`text_column`) sees the texts the Words table
+    names. All or nothing: every reading's words must name exactly one text,
+    since `text_column` reads a table's texts as one column, and a reading left
+    on its trial id would then pass for a text of that name. The fallback is
+    kept in ``_text_id_fallback`` (`_drop_adopted_texts`). Keyed on participant
+    and trial: run after the stimulus-level words are broadcast onto the
+    readers."""
+    key = ["participant_id", "trial_id"]
+    needed = {*key, "text_id"}
+    if (
+        words.empty
+        or fixations.empty
+        or not needed <= set(words.columns)
+        or not needed <= set(fixations.columns)
+        or not _text_is_fallback(fixations)
+    ):
+        return fixations, False
+    if TEXT_ID_MAPPED in words.columns:
+        words = words[words[TEXT_ID_MAPPED].fillna(False).astype(bool)]
+    elif _text_is_fallback(words):
+        return fixations, False
+    texts = words[[*key, "text_id"]].dropna().drop_duplicates()
+    texts = texts.assign(**{c: _as_key(texts[c]) for c in key}).drop_duplicates()
+    texts = texts[~texts.duplicated(key, keep=False)]
+    if texts.empty:
+        return fixations, False
+    codes, readings = _group_key_codes(fixations, tuple(key))
+    found = pd.MultiIndex.from_frame(texts[key]).get_indexer(readings)
+    if (found < 0).any():
+        return fixations, False
+    fixations = fixations.copy()
+    text = fixations["text_id"]
+    fixations[TEXT_ID_FALLBACK] = text
+    adopted = texts["text_id"].to_numpy(dtype=object)[found[codes]]
+    fixations["text_id"] = _as_text_ids(pd.Series(adopted, index=fixations.index), text)
+    fixations[TEXT_ID_MAPPED] = True
+    return fixations, True
 
 
 def _lookup(
@@ -6654,6 +6755,7 @@ def harmonize_frames_reporting(
 
     rewrites: list[Rewrite] = []
     padded: list[tuple[str, str]] = []
+    fixations = _drop_adopted_texts(fixations)
     words, fixations = _restore_zero_padding(words, fixations, padded)
     rewrites += [
         (table, column, ", respelled to match the other table")
@@ -6666,6 +6768,7 @@ def harmonize_frames_reporting(
     fixations = normalize_screen_identity(fixations)
     words, fixations = _align_derived_screen_order(words, fixations)
     validate_matching_parts(words, fixations)
+    fixations, _adopted = adopt_reading_texts(words, fixations)
     fixations, keyed = match_text_word_ids(words, fixations)
     rewrites += keyed
     offset = detect_word_id_offset(words, fixations)
@@ -6749,6 +6852,8 @@ def harmonize_pair(
         for table, part in (("words", words), ("fixations", fixations))
         if part is not None
     }
+    if "fixations" in names:
+        names["fixations"] = note_reading_texts(names["fixations"], fixations_frame)
     return NormalizedPair(words_frame, fixations_frame, names, join, rewrites)
 
 
@@ -8373,6 +8478,9 @@ def remap_normalized_frame(
     ``word_id`` would also merge rows that are not copies at all — character
     AOIs sharing a word id, or ids that do not parse as numbers and all fold to
     NaN."""
+    # A text taken from the Words table is not the stored table's own: the
+    # remap reads the fallback, and harmonizing takes the text afresh.
+    frame = _drop_adopted_texts(frame)
     referenced = schema_source_columns(schema)
     derived = list(_REMAP_DERIVED_IDS)
     if trial_mapping_columns(schema.get("trial") or []) != ["trial_id"]:

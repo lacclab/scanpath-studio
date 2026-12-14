@@ -119,22 +119,8 @@ def _stop(pid: int | None) -> None:
             pass
 
 
-def main() -> None:
-    target, archive = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve()
-    executable = (
-        desktop_update.executable_in(target, "darwin")
-        if target.suffix == ".app"
-        else target
-    )
-    install = desktop_update.install_at(executable)
-    if install is None:
-        raise SystemExit(f"[update-e2e] {target} isn't an installed Scanpath Studio")
-    if archive.name != desktop_update.update_archive():
-        raise SystemExit(
-            f"[update-e2e] {archive.name} isn't this computer's update archive "
-            f"({desktop_update.update_archive()})"
-        )
-    state = desktop_update.state_dir(install)
+def _write_feed(archive: Path) -> Path:
+    """A release feed beside ``archive`` that offers it as the next version."""
     digest = _sha256(archive)
     feed = archive.parent / "update-feed.json"
     feed.write_text(
@@ -160,6 +146,56 @@ def main() -> None:
         ),
         encoding="utf-8",
     )
+    return feed
+
+
+def _run_update(executable: Path, env: dict[str, str], state: Path) -> None:
+    """Run ``executable --update`` and stop the test unless it exits cleanly."""
+    try:
+        ran = subprocess.run(
+            [str(executable), "--update"], env=env, timeout=UPDATE_TIMEOUT_S
+        )
+    except subprocess.TimeoutExpired:
+        raise SystemExit(
+            f"[update-e2e] --update did not finish within {UPDATE_TIMEOUT_S:.0f}s; "
+            + _diagnostics(state)
+        ) from None
+    if ran.returncode != 0:
+        raise SystemExit(
+            f"[update-e2e] --update exited {ran.returncode}; " + _diagnostics(state)
+        )
+
+
+def _await_result(state: Path) -> desktop_update.UpdateResult:
+    """The result the update helper writes, once it has."""
+    deadline = time.monotonic() + RESULT_TIMEOUT_S
+    while (result := desktop_update.last_result(state=state)) is None:
+        if time.monotonic() > deadline:
+            raise SystemExit(
+                f"[update-e2e] no result after {RESULT_TIMEOUT_S:.0f}s; "
+                + _diagnostics(state)
+            )
+        time.sleep(2)
+    return result
+
+
+def main() -> None:
+    target, archive = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve()
+    executable = (
+        desktop_update.executable_in(target, "darwin")
+        if target.suffix == ".app"
+        else target
+    )
+    install = desktop_update.install_at(executable)
+    if install is None:
+        raise SystemExit(f"[update-e2e] {target} isn't an installed Scanpath Studio")
+    if archive.name != desktop_update.update_archive():
+        raise SystemExit(
+            f"[update-e2e] {archive.name} isn't this computer's update archive "
+            f"({desktop_update.update_archive()})"
+        )
+    state = desktop_update.state_dir(install)
+    feed = _write_feed(archive)
     payload = install.root / install.payload[0]
     before = payload.stat().st_ino
     uninstaller = install.root / "unins000.exe"
@@ -177,28 +213,8 @@ def main() -> None:
     print(
         f"[update-e2e] {executable} --update  (offered: v{FAKE_VERSION} = {archive.name})"
     )
-    try:
-        ran = subprocess.run(
-            [str(executable), "--update"], env=env, timeout=UPDATE_TIMEOUT_S
-        )
-    except subprocess.TimeoutExpired:
-        raise SystemExit(
-            f"[update-e2e] --update did not finish within {UPDATE_TIMEOUT_S:.0f}s; "
-            + _diagnostics(state)
-        ) from None
-    if ran.returncode != 0:
-        raise SystemExit(
-            f"[update-e2e] --update exited {ran.returncode}; " + _diagnostics(state)
-        )
-
-    deadline = time.monotonic() + RESULT_TIMEOUT_S
-    while (result := desktop_update.last_result(state=state)) is None:
-        if time.monotonic() > deadline:
-            raise SystemExit(
-                f"[update-e2e] no result after {RESULT_TIMEOUT_S:.0f}s; "
-                + _diagnostics(state)
-            )
-        time.sleep(2)
+    _run_update(executable, env, state)
+    result = _await_result(state)
     print(f"[update-e2e] result: {result}")
     print("[update-e2e] helper log:\n" + _helper_log(state))
     try:

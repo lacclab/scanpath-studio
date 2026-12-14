@@ -60,9 +60,9 @@ def test_scanpath_view_names_active_filters_and_clears_them():
 @pytest.mark.timeout(240)
 def test_empty_annotations_open_the_scanpath_annotations_subtab():
     from scanpath_studio.constants import (
-        _VIEW_SCANPATH,
         DATA_INSPECTION_KEY,
         SUBTAB_ANNOTATIONS,
+        VIEW_SCANPATH,
     )
     from tests.conftest import pin_data_view
 
@@ -74,5 +74,5 @@ def test_empty_annotations_open_the_scanpath_annotations_subtab():
     assert not at.exception, at.exception
     at.button(key="annotations_empty_open").click().run(timeout=90)
     assert not at.exception, at.exception
-    assert at.session_state["main_nav"] == _VIEW_SCANPATH
+    assert at.session_state["main_nav"] == VIEW_SCANPATH
     assert at.session_state["single_subtab"] == SUBTAB_ANNOTATIONS

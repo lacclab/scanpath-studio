@@ -70,7 +70,7 @@ def test_recovers_clean_multiline_layout(method):
 
 
 def test_unknown_method_raises():
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="unknown alignment method"):
         alignment.assign_lines(_FIX_XY, _LINE_Y, method="nope")
 
 

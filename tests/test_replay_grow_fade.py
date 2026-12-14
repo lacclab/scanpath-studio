@@ -83,9 +83,9 @@ def test_a_glyph_trail_neither_grows_nor_fades():
 
 def test_the_static_builder_refuses_the_replay_options():
     words, fixations = load_synthetic_data()
-    with pytest.raises(TypeError):
-        from scanpath_studio import api
+    from scanpath_studio import api
 
+    with pytest.raises(TypeError, match="grow_fixations"):
         api.plot_scanpath(words, fixations, grow_fixations=True)
 
 

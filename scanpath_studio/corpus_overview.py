@@ -139,6 +139,53 @@ def _inspect_point(
             st.session_state[f"corpus_inspect_{group_by}"] = plotted_ids[position]
 
 
+def _measure_choice(words: pd.DataFrame, measure_host: DeltaGenerator) -> str:
+    """The reading measure picked in ``measure_host``, from the per-word
+    measures ``words`` has."""
+    keys = [m.key for m in available_measures(words, None, per_word_only=True)]
+    drop_stale(CORPUS_MEASURE, keys)
+    choice = corpus_navigation.edit_corpus_option(
+        measure_host.selectbox,
+        "Reading measure",
+        options=keys,
+        format_func=lambda k: MEASURES[k].label,
+        key=CORPUS_MEASURE,
+    )
+    # A selectbox with options and no blank entry always returns one of them.
+    return cast("str", choice)
+
+
+def _find_selection(lookup: DeltaGenerator, ids: list[Any], group_by: str) -> object:
+    """The text or participant picked in the find box, or ``None``."""
+    selection_key = f"corpus_inspect_{group_by}"
+    if st.session_state.get(selection_key) is not None:
+        drop_stale(selection_key, ids)
+    return corpus_navigation.edit_corpus_option(
+        lookup.selectbox,
+        f"Find a {group_by}",
+        options=ids,
+        index=None,
+        placeholder=f"Find a {group_by}…",
+        key=selection_key,
+        label_visibility="collapsed",
+        width=280,
+    )
+
+
+def _visible_page(
+    measured: pd.DataFrame, field: str, selected: object
+) -> tuple[int, pd.DataFrame]:
+    """The chart's page of rows: its first rank (counted from 0) and its rows,
+    the page holding ``selected`` or else the first."""
+    rank = (
+        int(pd.Index(measured[field]).get_indexer(pd.Index([selected]))[0])
+        if selected is not None
+        else 0
+    )
+    start = max(0, rank) // OVERVIEW_VISIBLE_ROWS * OVERVIEW_VISIBLE_ROWS
+    return start, measured.iloc[start : start + OVERVIEW_VISIBLE_ROWS]
+
+
 def render_corpus_overview(
     words: pd.DataFrame,
     *,
@@ -167,19 +214,7 @@ def render_corpus_overview(
         )
         return
     plot = st.container(key="corpus_overview_plot")
-    keys = [m.key for m in available_measures(words, None, per_word_only=True)]
-    drop_stale(CORPUS_MEASURE, keys)
-    # A selectbox with options and no blank entry always returns one of them.
-    key = cast(
-        "str",
-        corpus_navigation.edit_corpus_option(
-            measure_host.selectbox,
-            "Reading measure",
-            options=keys,
-            format_func=lambda k: MEASURES[k].label,
-            key=CORPUS_MEASURE,
-        ),
-    )
+    key = _measure_choice(words, measure_host)
     measure = MEASURES[key]
     contributors = "participants" if by_text else "readings"
     weighting = "Words with a recorded value are averaged within each reading. " + (
@@ -205,20 +240,7 @@ def render_corpus_overview(
     field = table.columns[0]
     chart = plot.container()
     lookup = st.container(horizontal=True, vertical_alignment="center")
-    ids = table[field].tolist()
-    selection_key = f"corpus_inspect_{group_by}"
-    if st.session_state.get(selection_key) is not None:
-        drop_stale(selection_key, ids)
-    selected = corpus_navigation.edit_corpus_option(
-        lookup.selectbox,
-        f"Find a {group_by}",
-        options=ids,
-        index=None,
-        placeholder=f"Find a {group_by}…",
-        key=selection_key,
-        label_visibility="collapsed",
-        width=280,
-    )
+    selected = _find_selection(lookup, table[field].tolist(), group_by)
     profile_host.button(
         profile_label,
         key="corpus_open_profile",
@@ -230,7 +252,7 @@ def render_corpus_overview(
         detail = lookup.container(key="corpus_overview_detail", width="stretch")
         _selection_details(
             detail,
-            table.loc[table[field].eq(selected)].iloc[0],
+            table.loc[table[field] == selected].iloc[0],
             group_by,
             measure,
         )
@@ -242,13 +264,7 @@ def render_corpus_overview(
             f"Dots show means, with each {contributors.removesuffix('s')} counting "
             f"equally. Lines show the range across {contributors}."
         )
-        rank = (
-            pd.Index(measured[field]).get_indexer([selected])[0]
-            if selected is not None
-            else 0
-        )
-        start = max(0, rank) // OVERVIEW_VISIBLE_ROWS * OVERVIEW_VISIBLE_ROWS
-        page = measured.iloc[start : start + OVERVIEW_VISIBLE_ROWS]
+        start, page = _visible_page(measured, field, selected)
         if len(measured) > OVERVIEW_VISIBLE_ROWS:
             explanation += f" Showing ranks {start + 1:,}–{start + len(page):,} of {len(measured):,}."
         chart.caption(explanation + f" Select a dot to inspect a {group_by}.")

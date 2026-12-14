@@ -541,7 +541,7 @@ SHARE_PARAMS: Mapping[str, str] = MappingProxyType(
     }
 )
 
-# Params `_apply_url_preset` / `_apply_url_trial_selection` accept but that are
+# Params `_apply_url_preset` / `apply_url_trial_selection` accept but that are
 # not viz settings (the data source + which trial to land on).
 URL_SELECTION_PARAMS = frozenset(
     {

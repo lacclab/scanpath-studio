@@ -12,9 +12,9 @@ from scanpath_studio.model_scanpaths import (
     DEFAULT_N_MODELS,
     MAX_MODELS,
     MODEL_PROFILES,
-    _ordered_word_rows,
     generate_model_scanpath,
     generate_model_scanpaths,
+    ordered_word_rows,
 )
 from tests.synthetic_data import make_synthetic_words
 
@@ -47,7 +47,7 @@ def test_ordered_word_rows_uses_word_id_when_complete():
             "height": [30, 30, 30],
         }
     )
-    ordered = _ordered_word_rows(words)
+    ordered = ordered_word_rows(words)
     assert list(ordered["word_id"]) == [0, 1, 2]
     assert list(ordered["text"]) == ["a", "b", "c"]
 
@@ -65,7 +65,7 @@ def test_ordered_word_rows_falls_back_to_line_clustering():
             "height": [30, 30, 30, 30, 30],
         }
     )
-    ordered = _ordered_word_rows(words)
+    ordered = ordered_word_rows(words)
     # Line 0 left-to-right (B@0, C@100, A@200), then line 1 (D@50, E@150).
     assert list(ordered["text"]) == ["B", "C", "A", "D", "E"]
 

@@ -532,57 +532,7 @@ def _shared_build(
                 entry = _InFlight()
                 _INFLIGHT[ident] = entry
         if owner:
-            # The whole owner branch is one try/finally, so the registry pop
-            # and `done.set()` ALWAYS run — whether `lookup`, `build` or
-            # `publish` raises, or nothing does. Otherwise a raising `publish`
-            # (e.g. `_register_fingerprints` racing another session's
-            # concurrent insert) leaves the entry registered forever: every
-            # waiter already joined blocks in `entry.done.wait()` with no
-            # timeout and no Streamlit checkpoint to free it, and every later
-            # miss for this `ident` joins the same dead entry and hangs too.
-            try:
-                hit = _MISSING
-                if lookup is not None:
-                    try:
-                        hit = lookup()
-                    except Exception:
-                        _LOGGER.debug(
-                            "_shared_build lookup failed for %r; building instead",
-                            ident,
-                            exc_info=True,
-                        )
-                        hit = _MISSING
-                if hit is not _MISSING:
-                    value = hit
-                else:
-                    try:
-                        value = build()
-                    except BaseException as exc:
-                        if isinstance(exc, Exception):
-                            entry.error = exc
-                        raise
-                entry.value = value
-                entry.ok = True
-                # Only a build we actually ran gets published — a lookup hit
-                # means the store already holds this exact key's value.
-                if hit is _MISSING and publish is not None:
-                    try:
-                        publish(value)
-                    except Exception:
-                        # A WARNING, not DEBUG (the in-app log captures from
-                        # INFO): swallowed, a publish that keeps failing shows
-                        # only as every rerun rebuilding.
-                        _LOGGER.warning(
-                            "_shared_build publish failed for %r; the built "
-                            "value is still returned, just not cached",
-                            ident,
-                            exc_info=True,
-                        )
-                return value
-            finally:
-                with _INFLIGHT_LOCK:
-                    _INFLIGHT.pop(ident, None)
-                entry.done.set()
+            return _own_shared_build(ident, entry, build, lookup, publish)
         # Waiting on a build another run started is this run's work too
         # — the owner reports into its own task, so without this a gated card
         # over the wait (the Corpus measures, opened afresh each run) never
@@ -593,19 +543,101 @@ def _shared_build(
         entry.done.wait()
         if entry.ok:
             if publish is not None:
-                try:
-                    publish(entry.value)
-                except Exception:
-                    _LOGGER.warning(
-                        "_shared_build waiter publish failed for %r",
-                        ident,
-                        exc_info=True,
-                    )
+                _publish_quietly(
+                    publish,
+                    entry.value,
+                    "_shared_build waiter publish failed for %r",
+                    ident,
+                )
             return entry.value
         if entry.error is not None:
             raise entry.error
         # The owner was cancelled or stopped, not merely wrong: nobody actually
         # built this. Loop back and become the new owner ourselves.
+
+
+def _own_shared_build(
+    ident: tuple[Any, ...],
+    entry: _InFlight,
+    build: Callable[[], Any],
+    lookup: Callable[[], Any] | None,
+    publish: Callable[[Any], None] | None,
+) -> object:
+    """The value `_shared_build`'s owner of ``entry`` returns: a ``lookup``
+    hit, else ``build()``'s result, published.
+
+    The whole body is one try/finally, so the registry pop and ``done.set()``
+    ALWAYS run — whether ``lookup``, ``build`` or ``publish`` raises, or
+    nothing does. Otherwise a raising ``publish`` (e.g.
+    ``_register_fingerprints`` racing another session's concurrent insert)
+    leaves the entry registered forever: every waiter already joined blocks in
+    ``entry.done.wait()`` with no timeout and no Streamlit checkpoint to free
+    it, and every later miss for this ``ident`` joins the same dead entry and
+    hangs too.
+    """
+    try:
+        hit = _lookup_or_missing(ident, lookup)
+        if hit is not _MISSING:
+            value = hit
+        else:
+            try:
+                value = build()
+            except BaseException as exc:
+                if isinstance(exc, Exception):
+                    entry.error = exc
+                raise
+        entry.value = value
+        entry.ok = True
+        # Only a build we actually ran gets published — a lookup hit
+        # means the store already holds this exact key's value.
+        if hit is _MISSING and publish is not None:
+            # A WARNING, not DEBUG (the in-app log captures from INFO):
+            # swallowed, a publish that keeps failing shows only as every
+            # rerun rebuilding.
+            _publish_quietly(
+                publish,
+                value,
+                "_shared_build publish failed for %r; the built "
+                "value is still returned, just not cached",
+                ident,
+            )
+        return value
+    finally:
+        with _INFLIGHT_LOCK:
+            _INFLIGHT.pop(ident, None)
+        entry.done.set()
+
+
+def _lookup_or_missing(
+    ident: tuple[Any, ...], lookup: Callable[[], Any] | None
+) -> object:
+    """``lookup()``'s value, or `_MISSING` when there is no ``lookup`` or it
+    fails — a failing lookup is a miss, logged at debug."""
+    if lookup is None:
+        return _MISSING
+    try:
+        return lookup()
+    except Exception:
+        _LOGGER.debug(
+            "_shared_build lookup failed for %r; building instead",
+            ident,
+            exc_info=True,
+        )
+        return _MISSING
+
+
+def _publish_quietly(
+    publish: Callable[[Any], None],
+    value: object,
+    message: str,
+    ident: tuple[Any, ...],
+) -> None:
+    """Call ``publish(value)``, logging a failure as a warning and swallowing
+    it — the value was built either way."""
+    try:
+        publish(value)
+    except Exception:
+        _LOGGER.warning(message, ident, exc_info=True)
 
 
 def frame_cache(
@@ -661,17 +693,9 @@ def frame_cache(
     if entry is not None and entry[0] == key:
         return cast(_T, entry[1])
     if keep > 1:
-        with _INFLIGHT_LOCK:
-            earlier = store.get((_EARLIER, slot)) or []
-            for index, (old_key, old_value) in enumerate(earlier):
-                if old_key == key:
-                    # Promote it back to current; the entry it replaces
-                    # becomes the most recent earlier one.
-                    rest = earlier[:index] + earlier[index + 1 :]
-                    current = store.get(slot)
-                    store[(_EARLIER, slot)] = ([current] if current else []) + rest
-                    store[slot] = (old_key, old_value)
-                    return cast(_T, old_value)
+        promoted = _promote_earlier(store, slot, key)
+        if promoted is not _MISSING:
+            return cast(_T, promoted)
 
     def _lookup() -> object:
         # A new owner re-checks the store before building — a
@@ -684,19 +708,7 @@ def frame_cache(
         return _MISSING
 
     def _publish(value: object) -> None:
-        with _INFLIGHT_LOCK:
-            wins = store.get((_LATEST_REQUESTED, slot), _MISSING) == key
-            if wins:
-                previous = store.get(slot)
-                if keep > 1 and previous is not None and previous[0] != key:
-                    earlier = [
-                        item
-                        for item in store.get((_EARLIER, slot)) or []
-                        if item[0] != key
-                    ]
-                    store[(_EARLIER, slot)] = [previous, *earlier][: keep - 1]
-                store[slot] = (key, value)
-        if wins:
+        if _store_if_latest(store, slot, key, value, keep=keep):
             # The key decides the value, so it is the value's ID too.
             _register_fingerprints(
                 [
@@ -710,6 +722,42 @@ def frame_cache(
         _T,
         _shared_build((id(store), slot, key), build, lookup=_lookup, publish=_publish),
     )
+
+
+def _promote_earlier(store: dict[Any, Any], slot: str, key: Hashable) -> object:
+    """The value an earlier `frame_cache` entry of ``slot`` holds for ``key``,
+    made current again — or `_MISSING` when no earlier entry has that key."""
+    with _INFLIGHT_LOCK:
+        earlier = store.get((_EARLIER, slot)) or []
+        for index, (old_key, old_value) in enumerate(earlier):
+            if old_key == key:
+                # Promote it back to current; the entry it replaces
+                # becomes the most recent earlier one.
+                rest = earlier[:index] + earlier[index + 1 :]
+                current = store.get(slot)
+                store[(_EARLIER, slot)] = ([current] if current else []) + rest
+                store[slot] = (old_key, old_value)
+                return old_value
+    return _MISSING
+
+
+def _store_if_latest(
+    store: dict[Any, Any], slot: str, key: Hashable, value: object, *, keep: int
+) -> bool:
+    """Whether ``key`` is still ``slot``'s latest request — and if so, ``value``
+    is now the slot's current `frame_cache` entry, the one it replaces kept
+    among the ``keep - 1`` earlier ones."""
+    with _INFLIGHT_LOCK:
+        wins = bool(store.get((_LATEST_REQUESTED, slot), _MISSING) == key)
+        if wins:
+            previous = store.get(slot)
+            if keep > 1 and previous is not None and previous[0] != key:
+                earlier = [
+                    item for item in store.get((_EARLIER, slot)) or [] if item[0] != key
+                ]
+                store[(_EARLIER, slot)] = [previous, *earlier][: keep - 1]
+            store[slot] = (key, value)
+    return wins
 
 
 def forget_frame_cache(slot: str) -> None:
@@ -802,7 +850,10 @@ def share_dataset_fingerprint(entry: dict[str, Any]) -> str:
 
 
 @lazy_streamlit.cache_data(show_spinner=False, max_entries=128)
-def _share_dataset_digest(keys: tuple[FrameKey, ...], _tables: tuple[Any, ...]) -> str:
+def _share_dataset_digest(
+    keys: tuple[FrameKey, ...],  # noqa: ARG001 — the cache key
+    _tables: tuple[Any, ...],
+) -> str:
     # A cache key may describe a local loader or path. Only table contents
     # belong on a link another installation must be able to verify.
     parts = [
@@ -2289,15 +2340,10 @@ def _read_delimited(
     parser after that many records, and the scan once it has seen them; the
     records read are checked as in a whole read.
     """
-    rereadable = _can_reread(buf)
     checked = plan is not None
-    if checked and not rereadable and (file_columns is None or reopen is None):
-        data = buf.read()
-        buf = io.BytesIO(data) if isinstance(data, bytes) else io.StringIO(data)
-        rereadable = True
-    if checked and file_columns is None:
-        file_columns = _header(buf, sep)
-        _rewind(buf)
+    buf, rereadable, file_columns = _planned_source(
+        buf, sep, checked=checked, file_columns=file_columns, reopen=reopen
+    )
     head = _peek(buf, _BINARY_SNIFF_BYTES) if rereadable else b""
     # A stream that cannot rewind (a zip member) can still show its mark.
     bom = _bom_encoding(
@@ -2329,6 +2375,63 @@ def _read_delimited(
         # finds neither it nor the columns after it) reads through the scan.
         if probe not in str(exc):
             raise
+    return _read_scanned(
+        buf,
+        sep,
+        bom,
+        plan,
+        header=header,
+        kwargs=kwargs,
+        probe=probe,
+        filter_chunk=filter_chunk,
+        reopen=reopen,
+        rereadable=rereadable,
+        nrows=nrows,
+    )
+
+
+def _planned_source(
+    buf: _TableSource,
+    sep: str,
+    *,
+    checked: bool,
+    file_columns: Sequence[str] | None,
+    reopen: Callable[[], contextlib.AbstractContextManager[Any]] | None,
+) -> tuple[_TableSource, bool, Sequence[str] | None]:
+    """``buf``, whether it can be reread, and its header, for `_read_delimited`.
+
+    A checked read of a stream that cannot be reread, and has no ``reopen`` or
+    no header to go by, takes it into memory first; a checked read without
+    ``file_columns`` reads the header off the file.
+    """
+    rereadable = _can_reread(buf)
+    if checked and not rereadable and (file_columns is None or reopen is None):
+        data = buf.read()
+        buf = io.BytesIO(data) if isinstance(data, bytes) else io.StringIO(data)
+        rereadable = True
+    if checked and file_columns is None:
+        file_columns = _header(buf, sep)
+        _rewind(buf)
+    return buf, rereadable, file_columns
+
+
+def _read_scanned(
+    buf: _TableSource,
+    sep: str,
+    bom: str | None,
+    plan: ReadPlan,
+    *,
+    header: list[str],
+    kwargs: dict[str, Any],
+    probe: str,
+    filter_chunk: Callable[[pd.DataFrame], pd.DataFrame] | None,
+    reopen: Callable[[], contextlib.AbstractContextManager[Any]] | None,
+    rereadable: bool,
+    nrows: int | None,
+) -> pd.DataFrame:
+    """The planned read `_read_delimited` makes after its records are scanned:
+    row labels read as pandas reads them, overlong records skipped and noted
+    (or refused for a whole-table read)."""
     with contextlib.ExitStack() as stack:
         if rereadable:
             _rewind(buf)
@@ -2407,38 +2510,11 @@ def _parse_delimited(
     """
     if filter_chunk is not None:
         kwargs = {**kwargs, "chunksize": 25_000}
-
-    def checked(frame: pd.DataFrame) -> pd.DataFrame:
-        if probe is None:
-            return frame
-        extra = frame.pop(probe)
-        if (extra.notna() & extra.ne("")).any():
-            raise _ExtraFields
-        return frame
-
     for encoding in (bom,) if bom else _TEXT_ENCODINGS:
         try:
-            with contextlib.ExitStack() as stack:
-                source = buf
-                if probe is not None:
-                    source = _with_extra_column(buf, sep, probe)
-                    if source is None:
-                        raise _ExtraFields
-                    stack.enter_context(source)
-                frame = pd.read_csv(
-                    source, sep=sep, low_memory=False, encoding=encoding, **kwargs
-                )
-                if filter_chunk is not None:
-                    # Consume the chunks inside the encoding retry. A later
-                    # chunk can contain the first byte the selected encoding
-                    # cannot read.
-                    with frame as chunks:
-                        frame = pd.concat(
-                            (filter_chunk(checked(chunk)) for chunk in chunks),
-                            ignore_index=True,
-                        )
-                else:
-                    frame = checked(frame)
+            frame = _parse_delimited_as(
+                buf, sep, encoding, kwargs, filter_chunk, probe=probe
+            )
         except UnicodeDecodeError:
             if bom or encoding == _TEXT_ENCODINGS[-1] or not _can_reread(buf):
                 raise
@@ -2451,6 +2527,52 @@ def _parse_delimited(
             continue
         return frame
     raise AssertionError("unreachable: latin-1 decodes every byte")
+
+
+def _parse_delimited_as(
+    buf: _TableSource,
+    sep: str,
+    encoding: str,
+    kwargs: dict[str, Any],
+    filter_chunk: Callable[[pd.DataFrame], pd.DataFrame] | None,
+    *,
+    probe: str | None,
+) -> pd.DataFrame:
+    """One `_parse_delimited` attempt: ``buf`` read as ``encoding``, its chunks
+    filtered, without the ``probe`` column."""
+    with contextlib.ExitStack() as stack:
+        source = buf
+        if probe is not None:
+            source = _with_extra_column(buf, sep, probe)
+            if source is None:
+                raise _ExtraFields
+            stack.enter_context(source)
+        frame = pd.read_csv(
+            source, sep=sep, low_memory=False, encoding=encoding, **kwargs
+        )
+        if filter_chunk is not None:
+            # Consume the chunks inside the encoding retry. A later
+            # chunk can contain the first byte the selected encoding
+            # cannot read.
+            with frame as chunks:
+                frame = pd.concat(
+                    (filter_chunk(_without_probe(chunk, probe)) for chunk in chunks),
+                    ignore_index=True,
+                )
+        else:
+            frame = _without_probe(frame, probe)
+    return frame
+
+
+def _without_probe(frame: pd.DataFrame, probe: str | None) -> pd.DataFrame:
+    """``frame`` with its ``probe`` column taken out; raises `_ExtraFields` when
+    a record filled it."""
+    if probe is None:
+        return frame
+    extra = frame.pop(probe)
+    if (extra.notna() & extra.ne("")).any():
+        raise _ExtraFields
+    return frame
 
 
 #: Byte-order marks and the codec each table's text after it is in.
@@ -2633,35 +2755,47 @@ def _record_widths(
                     line.count(sep) + 1 if line else 0,
                 )
                 continue
-        offset = 0
-        while offset < len(line):
-            if not quoted and line[offset] == '"':
-                quoted = True
-                offset += 1
-            if quoted:
-                quote = line.find('"', offset)
-                if quote < 0:
-                    # The physical newline is part of this field.
-                    width = field
-                    break
-                if quote > offset:
-                    width = field
-                offset = quote + 1
-                if offset < len(line) and line[offset] == '"':
-                    width = field
-                    offset += 1
-                    continue
-                quoted = False
-            delimiter = line.find(sep, offset)
-            end = len(line) if delimiter < 0 else delimiter
-            if end > offset:
-                width = field
-            if delimiter < 0:
-                break
-            field += 1
-            offset = delimiter + 1
+        quoted, field, width = _scan_csv_line(
+            line, sep, quoted=quoted, field=field, width=width
+        )
         if not quoted:
             yield first_line, width, field
+
+
+def _scan_csv_line(
+    line: str, sep: str, *, quoted: bool, field: int, width: int
+) -> tuple[bool, int, int]:
+    """Whether a quote is still open, the field reached and the last occupied
+    field, after one physical ``line`` of a `_record_widths` row read on from
+    that state."""
+    offset = 0
+    while offset < len(line):
+        if not quoted and line[offset] == '"':
+            quoted = True
+            offset += 1
+        if quoted:
+            quote = line.find('"', offset)
+            if quote < 0:
+                # The physical newline is part of this field.
+                width = field
+                break
+            if quote > offset:
+                width = field
+            offset = quote + 1
+            if offset < len(line) and line[offset] == '"':
+                width = field
+                offset += 1
+                continue
+            quoted = False
+        delimiter = line.find(sep, offset)
+        end = len(line) if delimiter < 0 else delimiter
+        if end > offset:
+            width = field
+        if delimiter < 0:
+            break
+        field += 1
+        offset = delimiter + 1
+    return quoted, field, width
 
 
 def _overflow_hint(scan: _RecordScan) -> str:
@@ -2792,6 +2926,27 @@ def mapping_value_preview(
         return "No values in the first rows"
     # Several columns are always joined into one ID; a key no table has is text.
     kind = Value.LABEL if len(columns) > 1 else VALUES.get(field_key, Value.TEXT)
+    return _kind_value_preview(
+        kind,
+        head,
+        column,
+        columns,
+        limit=limit,
+        show_time_input=show_time_input,
+    )
+
+
+def _kind_value_preview(
+    kind: Value,
+    head: pd.DataFrame,
+    column: object,
+    columns: list[str],
+    *,
+    limit: int,
+    show_time_input: bool,
+) -> str:
+    """:func:`mapping_value_preview` of the non-empty ``head`` of ``columns``,
+    read as a field of ``kind``."""
     values = head[columns[0]].dropna().head(limit)
     match kind:
         case Value.LABEL | Value.NUMBERED:
@@ -3188,51 +3343,15 @@ def value_range_issues(
         if keep is not None:
             parsed = parsed[keep]
         name, _holds = _field_text(key, fixations=fixations)
-        parts: list[tuple[int, str]] = []
-        shown: list[pd.Series] = []
         infinite = np.isinf(parsed)
         if key == "duration":
-            ms = _as_ms(parsed, column, declared_unit(schema, "duration"))
-            negative = ms < 0
-            too_long = (ms > _LONGEST_FIXATION_MS) & ~infinite
-            for mask, what in (
-                (negative, "negative"),
-                (infinite & ~negative, "infinite"),
-                (too_long, "longer than an hour"),
-            ):
-                if mask.any():
-                    parts.append((int(mask.sum()), what))
-                    shown.append(parsed[mask])
-            consequence = (
-                "They are kept as they are, and they distort reading-time sums "
-                "and marker sizes. Check the column and its unit."
+            parts, shown, consequence = _duration_range_parts(
+                parsed, infinite, column, schema
             )
         else:
-            far = (parsed.abs() > DRAWABLE_PX_LIMIT) & ~infinite
-            for mask, what in (
-                (infinite, "infinite"),
-                (far, "too far off the screen to draw"),
-            ):
-                if mask.any():
-                    parts.append((int(mask.sum()), what))
-                    shown.append(parsed[mask])
-            # Empty cells beside unreadable ones are counted in
-            # `numeric_parse_issues`' line for this column already.
-            missing = 0
-            if fixations and read.summary(keep) is None:
-                empty = read.empty if read.empty is not None else parsed.isna()
-                missing = int((empty[keep] if keep is not None else empty).sum())
-            if missing:
-                parts.append((missing, "empty"))
-            if fixations:
-                consequence = (
-                    "Those fixations are left off the plot; an empty one is placed "
-                    "at its word's center if it has a word id."
-                    if missing
-                    else "Those fixations are left off the plot."
-                )
-            else:
-                consequence = "Those word boxes are left off the plot."
+            parts, shown, consequence = _position_range_parts(
+                parsed, infinite, read, keep=keep, fixations=fixations
+            )
         if not parts:
             continue
         examples = pd.concat(shown) if shown else pd.Series(dtype=float)
@@ -3241,6 +3360,81 @@ def value_range_issues(
             line += f" (e.g. {_example_numbers(examples)})"
         issues.append(f"{line}. {consequence}")
     return issues
+
+
+def _masked_parts(
+    parsed: pd.Series, masks: Iterable[tuple[pd.Series, str]]
+) -> tuple[list[tuple[int, str]], list[pd.Series]]:
+    """The count and description of each non-empty mask of ``parsed``, and the
+    values each one holds."""
+    parts: list[tuple[int, str]] = []
+    shown: list[pd.Series] = []
+    for mask, what in masks:
+        if mask.any():
+            parts.append((int(mask.sum()), what))
+            shown.append(parsed[mask])
+    return parts, shown
+
+
+def _duration_range_parts(
+    parsed: pd.Series, infinite: pd.Series, column: str, schema: dict[str, Any]
+) -> tuple[list[tuple[int, str]], list[pd.Series], str]:
+    """:func:`value_range_issues`' counts, example values and consequence for
+    the duration column."""
+    ms = _as_ms(parsed, column, declared_unit(schema, "duration"))
+    negative = ms < 0
+    too_long = (ms > _LONGEST_FIXATION_MS) & ~infinite
+    parts, shown = _masked_parts(
+        parsed,
+        (
+            (negative, "negative"),
+            (infinite & ~negative, "infinite"),
+            (too_long, "longer than an hour"),
+        ),
+    )
+    consequence = (
+        "They are kept as they are, and they distort reading-time sums "
+        "and marker sizes. Check the column and its unit."
+    )
+    return parts, shown, consequence
+
+
+def _position_range_parts(
+    parsed: pd.Series,
+    infinite: pd.Series,
+    read: ColumnParse,
+    *,
+    keep: pd.Series | None,
+    fixations: bool,
+) -> tuple[list[tuple[int, str]], list[pd.Series], str]:
+    """:func:`value_range_issues`' counts, example values and consequence for
+    a fixation position or word-box coordinate column."""
+    far = (parsed.abs() > DRAWABLE_PX_LIMIT) & ~infinite
+    parts, shown = _masked_parts(
+        parsed,
+        (
+            (infinite, "infinite"),
+            (far, "too far off the screen to draw"),
+        ),
+    )
+    # Empty cells beside unreadable ones are counted in
+    # `numeric_parse_issues`' line for this column already.
+    missing = 0
+    if fixations and read.summary(keep) is None:
+        empty = read.empty if read.empty is not None else parsed.isna()
+        missing = int((empty[keep] if keep is not None else empty).sum())
+    if missing:
+        parts.append((missing, "empty"))
+    if fixations:
+        consequence = (
+            "Those fixations are left off the plot; an empty one is placed "
+            "at its word's center if it has a word id."
+            if missing
+            else "Those fixations are left off the plot."
+        )
+    else:
+        consequence = "Those word boxes are left off the plot."
+    return parts, shown, consequence
 
 
 class UnplacedFixationsError(ValueError):
@@ -3767,17 +3961,7 @@ def read_table_columns(
 
             return list(pq.read_schema(file_like_or_path).names)
         if name.endswith(".feather"):
-            import pyarrow as pa
-
-            try:
-                return list(pa.ipc.open_file(file_like_or_path).schema.names)
-            except pa.ArrowInvalid:
-                # Feather V1 predates Arrow IPC and its zero-column projection
-                # returns no names. Let the regular reader validate it.
-                from pyarrow import feather
-
-                _rewind(file_like_or_path)
-                return list(feather.read_table(file_like_or_path).schema.names)
+            return _feather_columns(file_like_or_path)
         if name.endswith((".xlsx", ".xls")) and _is_workbook(file_like_or_path):
             return list(
                 pd.read_excel(file_like_or_path, nrows=0, engine=EXCEL_ENGINE).columns
@@ -3791,6 +3975,21 @@ def read_table_columns(
         raise _empty_file_error(name) from exc
     finally:
         _rewind(file_like_or_path)
+
+
+def _feather_columns(file_like_or_path: _TableSource) -> list[str]:
+    """A Feather file's column names, from its schema."""
+    import pyarrow as pa
+
+    try:
+        return list(pa.ipc.open_file(file_like_or_path).schema.names)
+    except pa.ArrowInvalid:
+        # Feather V1 predates Arrow IPC and its zero-column projection
+        # returns no names. Let the regular reader validate it.
+        from pyarrow import feather
+
+        _rewind(file_like_or_path)
+        return list(feather.read_table(file_like_or_path).schema.names)
 
 
 def _header(buf: _TableSource, sep: str) -> list[str]:
@@ -3883,7 +4082,28 @@ def explain_read_error(name: str, exc: BaseException) -> TableReadError:
     if isinstance(exc, pd.errors.EmptyDataError):
         return _empty_file_error(name)
     detail = str(exc).strip()
-    lower = str(name).lower()
+    explained = _reader_read_error(name, exc, detail)
+    if explained is None:
+        explained = _format_read_error(name, detail)
+    if explained is not None:
+        return explained
+    if type(exc) is ValueError and detail:
+        # The package's own refusals (an empty zip, a zip over its size
+        # limits) are already written for the user.
+        return TableReadError(name, f"couldn't be read: {detail.rstrip('.')}")
+    return TableReadError(
+        name,
+        "couldn't be read",
+        f"Check it is a table with one header row ({_TABLE_FORMATS}).",
+        detail or type(exc).__name__,
+    )
+
+
+def _reader_read_error(
+    name: str, exc: BaseException, detail: str
+) -> TableReadError | None:
+    """:func:`explain_read_error` of a parser, decoding or zip error; ``None``
+    for any other ``exc``."""
     if isinstance(exc, pd.errors.ParserError):
         match = _EXTRA_FIELDS.search(detail)
         if match:
@@ -3916,6 +4136,13 @@ def explain_read_error(name: str, exc: BaseException) -> TableReadError:
             "Re-create the zip, then upload it again.",
             detail,
         )
+    return None
+
+
+def _format_read_error(name: str, detail: str) -> TableReadError | None:
+    """:func:`explain_read_error` of a file whose suffix names a binary format
+    it failed to read as; ``None`` for any other file."""
+    lower = str(name).lower()
     for suffixes, kind in (
         ((".parquet",), "a Parquet file"),
         ((".feather",), "a Feather file"),
@@ -3929,16 +4156,7 @@ def explain_read_error(name: str, exc: BaseException) -> TableReadError:
                 "upload it again.",
                 detail,
             )
-    if type(exc) is ValueError and detail:
-        # The package's own refusals (an empty zip, a zip over its size
-        # limits) are already written for the user.
-        return TableReadError(name, f"couldn't be read: {detail.rstrip('.')}")
-    return TableReadError(
-        name,
-        "couldn't be read",
-        f"Check it is a table with one header row ({_TABLE_FORMATS}).",
-        detail or type(exc).__name__,
-    )
+    return None
 
 
 #: The `DataFrame.attrs` entry a read puts what it had to skip in — rows with
@@ -4976,14 +5194,7 @@ def match_stimulus_images(
     used = [by_name[name] for name in _pattern_placeholders(pattern) if name in by_name]
 
     if used:
-        text = pd.DataFrame(index=frame.index)
-        missing = np.zeros(len(frame), dtype=bool)
-        for position, column in enumerate(used):
-            values = frame[column]
-            if isinstance(values, pd.DataFrame):  # duplicate column labels
-                values = values.iloc[:, -1]
-            missing |= values.isna().to_numpy()
-            text[position] = values.astype(str)
+        text, missing = _placeholder_text(frame, used)
         codes, uniques = pd.factorize(pd.MultiIndex.from_frame(text))
         names = [str(column) for column in used]
         per_key = [_resolved(dict(zip(names, key))) for key in uniques]
@@ -5007,6 +5218,22 @@ def match_stimulus_images(
         repr((names if used else [], found_keys)).encode(), digest_size=16
     ).hexdigest()
     return StimulusImageMatch(resolved, found, signature)
+
+
+def _placeholder_text(
+    frame: pd.DataFrame, used: list[object]
+) -> tuple[pd.DataFrame, np.ndarray]:
+    """Each row's ``used`` columns as text, one column per placeholder by
+    position, and the mask of rows missing any of them."""
+    text = pd.DataFrame(index=frame.index)
+    missing = np.zeros(len(frame), dtype=bool)
+    for position, column in enumerate(used):
+        values = frame[column]
+        if isinstance(values, pd.DataFrame):  # duplicate column labels
+            values = values.iloc[:, -1]
+        missing |= values.isna().to_numpy()
+        text[position] = values.astype(str)
+    return text, missing
 
 
 def resolve_stimulus_image_paths(
@@ -5882,16 +6109,7 @@ def _plan_stimulus_join(
     trials = trials.assign(_key=_as_key(trials["trial_id"]))
     trials[_STIMULUS_KEY] = trials["_key"]
 
-    def by_trial_routes(table: pd.DataFrame, on_screen: list[Any]) -> np.ndarray:
-        found = _lookup(readings, _as_key(readings["trial_id"]), table, on_screen)
-        if BASE_TRIAL_ID in readings.columns:
-            # A repeat's `_r2` tells the readings apart; it never costs the
-            # repeat its boxes: try the id it was recorded under.
-            base = _lookup(readings, _as_key(readings[BASE_TRIAL_ID]), table, on_screen)
-            found = np.where(pd.isna(found), base, found)
-        return found
-
-    stimulus = by_trial_routes(trials, screen)
+    stimulus = _by_trial_routes(readings, trials, screen)
     by_trial = int(pd.notna(stimulus).sum())
 
     ambiguous: tuple[str, ...] = ()
@@ -5901,47 +6119,13 @@ def _plan_stimulus_join(
     if has_text:
         reading_text = _as_key(readings["text_id"])
         if reading_text_real and aoi_text_real:
-            # An exact trial-id match always stands (a Text ID mapped at another
-            # grain, or on one side only, must never move a reading's boxes);
-            # when both tables name real texts and they disagree, say so.
-            matched_text = _lookup(
-                readings,
-                pd.Series(stimulus),
-                trials.assign(_text=_as_key(trials["text_id"])),
-                screen,
-                value="_text",
+            mismatches, mismatch_example = _text_mismatches(
+                readings, reading_text, stimulus, trials, screen
             )
-            disagree = (
-                pd.notna(stimulus)
-                & pd.notna(matched_text)
-                & reading_text.notna().to_numpy()
-                & (matched_text != reading_text.to_numpy())
-            )
-            mismatches = int(disagree.sum())
-            if mismatches:
-                i = int(np.flatnonzero(disagree)[0])
-                mismatch_example = (str(reading_text.iloc[i]), str(matched_text[i]))
         if reading_text_real:
-            text_key = ["text_id", *screen]
-            # A Text ID stands in for the trial only where it names one set of
-            # boxes: one the Words table gives to several of its trials (two
-            # versions of a paragraph, an article id over paragraph boxes) would
-            # hand a reading all of them. Only those texts are left out.
-            per_text = words[[*text_key, "trial_id"]]
-            per_text = per_text.dropna(subset=["text_id", "trial_id"]).drop_duplicates()
-            shared = per_text.duplicated(text_key, keep=False)
-            ambiguous = tuple(
-                sorted(per_text.loc[shared, "text_id"].astype(str).unique())
+            ambiguous, texts, by_text_id = _text_id_route(
+                words, readings, reading_text, screen
             )
-            chosen = per_text[~shared]
-            texts = pd.DataFrame(
-                {
-                    "_key": _as_key(chosen["text_id"]).to_numpy(),
-                    **{c: chosen[c].to_numpy() for c in screen},
-                    _STIMULUS_KEY: _as_key(chosen["trial_id"]).to_numpy(),
-                }
-            )
-            by_text_id = _lookup(readings, reading_text, texts, screen)
             stimulus = np.where(pd.isna(stimulus), by_text_id, stimulus)
             if ambiguous:
                 ambiguous_readings = int(
@@ -5952,32 +6136,16 @@ def _plan_stimulus_join(
     missing_screen_readings = 0
     missing_screens: tuple[str, ...] = ()
     if screen and matched < len(readings):
-        # Matched an AOI trial, just not on this screen: say which screen.
-        anywhere = by_trial_routes(trials.drop_duplicates(["trial_id"]), [])
-        if texts is not None:
-            anywhere = np.where(
-                pd.isna(anywhere),
-                _lookup(
-                    readings,
-                    _as_key(readings["text_id"]),
-                    texts.drop_duplicates(["_key"]),
-                    [],
-                ),
-                anywhere,
+        missing_screen_readings, missing_screens, ambiguous_readings = (
+            _missing_screen_readings(
+                readings,
+                stimulus,
+                trials,
+                texts=texts,
+                ambiguous=ambiguous,
+                ambiguous_readings=ambiguous_readings,
             )
-        missing = pd.isna(stimulus) & pd.notna(anywhere)
-        missing_screen_readings = int(missing.sum())
-        missing_screens = tuple(
-            dict.fromkeys(str(s) for s in readings.loc[missing, SCREEN_ID])
         )
-        if ambiguous_readings:
-            ambiguous_readings = int(
-                (
-                    pd.isna(stimulus)
-                    & ~missing
-                    & _as_key(readings["text_id"]).isin(ambiguous).to_numpy()
-                ).sum()
-            )
     join = StimulusJoin(
         readings=len(readings),
         by_trial=by_trial,
@@ -5992,6 +6160,122 @@ def _plan_stimulus_join(
     )
     readings[_STIMULUS_KEY] = stimulus
     return join, readings, reading_key
+
+
+def _by_trial_routes(
+    readings: pd.DataFrame, table: pd.DataFrame, on_screen: list[Any]
+) -> np.ndarray:
+    """Each reading's stimulus key in ``table`` by its trial id, else by the
+    trial id a repeat was recorded under."""
+    found = _lookup(readings, _as_key(readings["trial_id"]), table, on_screen)
+    if BASE_TRIAL_ID in readings.columns:
+        # A repeat's `_r2` tells the readings apart; it never costs the
+        # repeat its boxes: try the id it was recorded under.
+        base = _lookup(readings, _as_key(readings[BASE_TRIAL_ID]), table, on_screen)
+        found = np.where(pd.isna(found), base, found)
+    return found
+
+
+def _text_mismatches(
+    readings: pd.DataFrame,
+    reading_text: pd.Series,
+    stimulus: np.ndarray,
+    trials: pd.DataFrame,
+    screen: list[str],
+) -> tuple[int, tuple[str, str] | None]:
+    """How many readings matched by trial id name another Text ID than the
+    Words trial they matched, and the first such pair (reading's, words')."""
+    # An exact trial-id match always stands (a Text ID mapped at another
+    # grain, or on one side only, must never move a reading's boxes);
+    # when both tables name real texts and they disagree, say so.
+    matched_text = _lookup(
+        readings,
+        pd.Series(stimulus),
+        trials.assign(_text=_as_key(trials["text_id"])),
+        screen,
+        value="_text",
+    )
+    disagree = (
+        pd.notna(stimulus)
+        & pd.notna(matched_text)
+        & reading_text.notna().to_numpy()
+        & (matched_text != reading_text.to_numpy())
+    )
+    mismatches = int(disagree.sum())
+    mismatch_example = None
+    if mismatches:
+        i = int(np.flatnonzero(disagree)[0])
+        mismatch_example = (str(reading_text.iloc[i]), str(matched_text[i]))
+    return mismatches, mismatch_example
+
+
+def _text_id_route(
+    words: pd.DataFrame,
+    readings: pd.DataFrame,
+    reading_text: pd.Series,
+    screen: list[str],
+) -> tuple[tuple[str, ...], pd.DataFrame, np.ndarray]:
+    """The Text IDs the Words table gives to several trials, the table of
+    Text IDs that name one, and each reading's stimulus key by its Text ID."""
+    text_key = ["text_id", *screen]
+    # A Text ID stands in for the trial only where it names one set of
+    # boxes: one the Words table gives to several of its trials (two
+    # versions of a paragraph, an article id over paragraph boxes) would
+    # hand a reading all of them. Only those texts are left out.
+    per_text = words[[*text_key, "trial_id"]]
+    per_text = per_text.dropna(subset=["text_id", "trial_id"]).drop_duplicates()
+    shared = per_text.duplicated(text_key, keep=False)
+    ambiguous = tuple(sorted(per_text.loc[shared, "text_id"].astype(str).unique()))
+    chosen = per_text[~shared]
+    texts = pd.DataFrame(
+        {
+            "_key": _as_key(chosen["text_id"]).to_numpy(),
+            **{c: chosen[c].to_numpy() for c in screen},
+            _STIMULUS_KEY: _as_key(chosen["trial_id"]).to_numpy(),
+        }
+    )
+    return ambiguous, texts, _lookup(readings, reading_text, texts, screen)
+
+
+def _missing_screen_readings(
+    readings: pd.DataFrame,
+    stimulus: np.ndarray,
+    trials: pd.DataFrame,
+    *,
+    texts: pd.DataFrame | None,
+    ambiguous: tuple[str, ...],
+    ambiguous_readings: int,
+) -> tuple[int, tuple[str, ...], int]:
+    """How many unmatched readings match an AOI trial on another screen, those
+    readings' screens, and the ambiguous-text readings left once they are
+    counted apart."""
+    # Matched an AOI trial, just not on this screen: say which screen.
+    anywhere = _by_trial_routes(readings, trials.drop_duplicates(["trial_id"]), [])
+    if texts is not None:
+        anywhere = np.where(
+            pd.isna(anywhere),
+            _lookup(
+                readings,
+                _as_key(readings["text_id"]),
+                texts.drop_duplicates(["_key"]),
+                [],
+            ),
+            anywhere,
+        )
+    missing = pd.isna(stimulus) & pd.notna(anywhere)
+    missing_screen_readings = int(missing.sum())
+    missing_screens = tuple(
+        dict.fromkeys(str(s) for s in readings.loc[missing, SCREEN_ID])
+    )
+    if ambiguous_readings:
+        ambiguous_readings = int(
+            (
+                pd.isna(stimulus)
+                & ~missing
+                & _as_key(readings["text_id"]).isin(ambiguous).to_numpy()
+            ).sum()
+        )
+    return missing_screen_readings, missing_screens, ambiguous_readings
 
 
 def _broadcast_stimulus_words(
@@ -6499,24 +6783,10 @@ def detect_word_id_offset(words: pd.DataFrame, fixations: pd.DataFrame) -> int:
       (``max fixation id == max word id + 1``) — without that there is no
       evidence of a shift, just a reader who never looked at the first word.
     """
-    if words is None or fixations is None or words.empty or fixations.empty:
+    found = _shifted_word_ids(words, fixations)
+    if found is None:
         return 0
-    keys = grouping_columns(words)
-    if keys != grouping_columns(fixations):
-        return 0
-    needed = set(keys) | {"word_id"}
-    if not needed.issubset(words.columns) or not needed.issubset(fixations.columns):
-        return 0
-    w_ids = pd.to_numeric(words["word_id"], errors="coerce").dropna()
-    f_ids = pd.to_numeric(fixations["word_id"], errors="coerce").dropna()
-    if w_ids.empty or f_ids.empty:
-        return 0
-    # Fractional ids (character-level indices, say) aren't a word numbering we
-    # can reason about.
-    if not (w_ids % 1 == 0).all() or not (f_ids % 1 == 0).all():
-        return 0
-    if float(w_ids.min()) != 0.0 or float(f_ids.min()) != 1.0:
-        return 0
+    keys, w_ids, f_ids = found
     # Project onto (keys + id) rather than .assign()-ing onto the source frames:
     # the OneStop words/fixations tables are wide, and this runs on every load.
     w_stats = (
@@ -6540,6 +6810,37 @@ def detect_word_id_offset(words: pd.DataFrame, fixations: pd.DataFrame) -> int:
     if runaway.any() or not overflow.any():
         return 0
     return 1
+
+
+def _shifted_word_ids(
+    words: pd.DataFrame, fixations: pd.DataFrame
+) -> tuple[list[str], pd.Series, pd.Series] | None:
+    """The grouping keys and the numeric words and fixation word ids, when both
+    frames carry whole-number ids starting at ``0`` and ``1`` under the same
+    keys — the dataset-wide conditions of :func:`detect_word_id_offset`;
+    ``None`` otherwise."""
+    if words is None or fixations is None or words.empty or fixations.empty:
+        return None
+    keys = grouping_columns(words)
+    if keys != grouping_columns(fixations):
+        return None
+    needed = set(keys) | {"word_id"}
+    if not needed.issubset(words.columns) or not needed.issubset(fixations.columns):
+        return None
+    w_ids = pd.to_numeric(words["word_id"], errors="coerce").dropna()
+    f_ids = pd.to_numeric(fixations["word_id"], errors="coerce").dropna()
+    if w_ids.empty or f_ids.empty:
+        return None
+    # Fractional ids (character-level indices, say) aren't a word numbering we
+    # can reason about.
+    if (
+        not (w_ids % 1 == 0).all()
+        or not (f_ids % 1 == 0).all()
+        or float(w_ids.min()) != 0.0
+        or float(f_ids.min()) != 1.0
+    ):
+        return None
+    return keys, w_ids, f_ids
 
 
 def correct_word_id_offset(
@@ -8303,7 +8604,9 @@ def _normalize_fixations(
         )
     else:
         df[FIX_WORD_ID_MAPPED] = bool(word_source)
-    synthesized = _synthesized_timestamps(fixations, schema, renormalizing)
+    synthesized = _synthesized_timestamps(
+        fixations, schema, renormalizing=renormalizing
+    )
     df[TIMESTAMP_SYNTHESIZED] = False if synthesized is None else synthesized
 
     df["order_in_trial"] = (
@@ -8462,7 +8765,7 @@ def _map_repeats(frame: pd.DataFrame, repeat_of: dict[Any, Any]) -> pd.Series:
 
 
 def _synthesized_timestamps(
-    fixations: pd.DataFrame, schema: dict[str, Any], renormalizing: bool
+    fixations: pd.DataFrame, schema: dict[str, Any], *, renormalizing: bool
 ) -> pd.Series | None:
     """The :data:`TIMESTAMP_SYNTHESIZED` flags for a normalized fixations frame.
 
@@ -8863,6 +9166,93 @@ def _filter_owners(frames: list[pd.DataFrame], column: str) -> list[pd.DataFrame
     return carriers
 
 
+#: One trial filter `_resolve_trial_filters` applies: the column, its test
+#: (per row: matches, holds a value), whether a reading with no value is kept,
+#: and the frames that carry the column.
+_FilterRule = tuple[str, Callable[[pd.Series], tuple[Any, ...]], bool, list[Any]]
+
+
+def _membership_rules(
+    usable: list[pd.DataFrame], metadata: dict[str, Any] | None, *, as_text: bool
+) -> list[_FilterRule]:
+    """A `_FilterRule` per condition in ``metadata`` that a frame carries."""
+    rules: list[_FilterRule] = []
+    for col, allowed in (metadata or {}).items():
+        if not allowed:
+            continue
+        owners = _filter_owners(usable, col)
+        if owners:
+            allowed = {str(v) for v in allowed} if as_text else set(allowed)
+
+            def _member(
+                values: pd.Series, a: set[Any] = allowed
+            ) -> tuple[np.ndarray, np.ndarray]:
+                compared = values.astype(str) if as_text else values
+                return compared.isin(a).to_numpy(), values.notna().to_numpy()
+
+            rules.append((col, _member, False, owners))
+    return rules
+
+
+def _range_rules(
+    usable: list[pd.DataFrame], ranges: dict[str, Any] | None, dropping: set[str]
+) -> list[_FilterRule]:
+    """A `_FilterRule` per range in ``ranges`` that a frame carries."""
+    rules: list[_FilterRule] = []
+    for col, bounds in (ranges or {}).items():
+        if not bounds:
+            continue
+        owners = _filter_owners(usable, col)
+        if owners:
+            lo, hi = bounds
+
+            def _in_range(
+                values: pd.Series, lo: float = lo, hi: float = hi
+            ) -> tuple[np.ndarray, np.ndarray]:
+                numbers = pd.to_numeric(values, errors="coerce")
+                # A nullable dtype answers <NA> for a missing value; that is a
+                # "no", the same as NaN's.
+                inside = numbers.between(lo, hi).fillna(False).astype(bool)
+                return inside.to_numpy(), numbers.notna().to_numpy()
+
+            # A range is a narrowing control, so a reading with no value
+            # is kept unless *Keep unknown values* is off for this column.
+            rules.append((col, _in_range, col not in dropping, owners))
+    return rules
+
+
+def _apply_filter_rules(
+    rules: list[_FilterRule], row_codes: dict[int, np.ndarray], universe: pd.Index
+) -> tuple[np.ndarray, bool, dict[str, tuple[Any, ...]]]:
+    """The readings of ``universe`` every rule keeps, whether a reading with no
+    value can be kept, and the readings each column's tables disagree on."""
+    n = len(universe)
+    keep = np.ones(n, dtype=bool)
+    keeps_unknown = True
+    conflicts: dict[str, tuple[Any, ...]] = {}
+    for col, rule, keep_unvalued, owners in rules:
+        matched = np.zeros(n, dtype=bool)
+        refuted = np.zeros(n, dtype=bool)
+        for frame in owners:
+            ucodes = row_codes[id(frame)]
+            hit, valued = rule(frame[col])
+            in_this = np.bincount(ucodes[hit], minlength=n) > 0
+            valued_here = np.bincount(ucodes[valued], minlength=n) > 0
+            matched |= in_this
+            # This table has a value for the reading and none of it matches.
+            refuted |= valued_here & ~in_this
+        disputed = matched & refuted
+        if disputed.any():
+            conflicts[col] = tuple(sorted(universe[disputed]))
+        decided = matched & ~refuted
+        if keep_unvalued:
+            decided |= ~(matched | refuted)
+        else:
+            keeps_unknown = False
+        keep &= decided
+    return keep, keeps_unknown, conflicts
+
+
 def _resolve_trial_filters(
     words: pd.DataFrame,
     fixations: pd.DataFrame,
@@ -8889,42 +9279,10 @@ def _resolve_trial_filters(
         for f in frames
     ]
     usable = [f for f, ok in zip(frames, keyed) if ok]
-    rules: list[
-        tuple[str, Callable[[pd.Series], tuple[Any, ...]], bool, list[Any]]
-    ] = []
-    for col, allowed in (metadata or {}).items():
-        if not allowed:
-            continue
-        owners = _filter_owners(usable, col)
-        if owners:
-            allowed = {str(v) for v in allowed} if as_text else set(allowed)
-
-            def _member(
-                values: pd.Series, a: set[Any] = allowed
-            ) -> tuple[np.ndarray, np.ndarray]:
-                compared = values.astype(str) if as_text else values
-                return compared.isin(a).to_numpy(), values.notna().to_numpy()
-
-            rules.append((col, _member, False, owners))
-    for col, bounds in (ranges or {}).items():
-        if not bounds:
-            continue
-        owners = _filter_owners(usable, col)
-        if owners:
-            lo, hi = bounds
-
-            def _in_range(
-                values: pd.Series, lo: float = lo, hi: float = hi
-            ) -> tuple[np.ndarray, np.ndarray]:
-                numbers = pd.to_numeric(values, errors="coerce")
-                # A nullable dtype answers <NA> for a missing value; that is a
-                # "no", the same as NaN's.
-                inside = numbers.between(lo, hi).fillna(False).astype(bool)
-                return inside.to_numpy(), numbers.notna().to_numpy()
-
-            # A range is a narrowing control, so a reading with no value
-            # is kept unless *Keep unknown values* is off for this column.
-            rules.append((col, _in_range, col not in dropping, owners))
+    rules = [
+        *_membership_rules(usable, metadata, as_text=as_text),
+        *_range_rules(usable, ranges, dropping),
+    ]
     if not rules:
         return None
     codes = {id(f): distinct_key_codes(f) for f in usable}
@@ -8936,30 +9294,7 @@ def _resolve_trial_filters(
         key: universe.get_indexer(readings)[local]
         for key, (local, readings) in codes.items()
     }
-    n = len(universe)
-    keep = np.ones(n, dtype=bool)
-    keeps_unknown = True
-    conflicts: dict[str, tuple[Any, ...]] = {}
-    for col, rule, keep_unvalued, owners in rules:
-        matched = np.zeros(n, dtype=bool)
-        refuted = np.zeros(n, dtype=bool)
-        for frame in owners:
-            ucodes = row_codes[id(frame)]
-            hit, valued = rule(frame[col])
-            in_this = np.bincount(ucodes[hit], minlength=n) > 0
-            valued_here = np.bincount(ucodes[valued], minlength=n) > 0
-            matched |= in_this
-            # This table has a value for the reading and none of it matches.
-            refuted |= valued_here & ~in_this
-        disputed = matched & refuted
-        if disputed.any():
-            conflicts[col] = tuple(sorted(universe[disputed]))
-        decided = matched & ~refuted
-        if keep_unvalued:
-            decided |= ~(matched | refuted)
-        else:
-            keeps_unknown = False
-        keep &= decided
+    keep, keeps_unknown, conflicts = _apply_filter_rules(rules, row_codes, universe)
     selection = TrialSelection(
         kept=frozenset(universe[keep]),
         keeps_unknown=keeps_unknown,
@@ -9398,7 +9733,10 @@ def raw_gaze_in_pool(
 
 
 @lazy_streamlit.cache_data(show_spinner=False, max_entries=8)
-def raw_gaze_trial_keys(_raw_gaze: pd.DataFrame, cache_key: Hashable) -> set[Any]:
+def raw_gaze_trial_keys(
+    _raw_gaze: pd.DataFrame,
+    cache_key: Hashable,  # noqa: ARG001 — the cache key
+) -> set[Any]:
     """`trial_keys` of one (narrowed) raw-gaze table, cached on its fingerprint."""
     progress.report()
     return trial_keys(_raw_gaze)
@@ -9406,7 +9744,9 @@ def raw_gaze_trial_keys(_raw_gaze: pd.DataFrame, cache_key: Hashable) -> set[Any
 
 @lazy_streamlit.cache_data(show_spinner=False, max_entries=8)
 def _known_trial_keys(
-    _words_all: pd.DataFrame, _fixations_all: pd.DataFrame, cache_key: Hashable
+    _words_all: pd.DataFrame,
+    _fixations_all: pd.DataFrame,
+    cache_key: Hashable,  # noqa: ARG001 — the cache key
 ) -> set[Any]:
     """The trials the unfiltered words and fixations know, once per dataset —
     not once per filter change (`raw_gaze_in_pool`)."""
@@ -9561,10 +9901,57 @@ def diagnose_trial_identity(
         words, fixations, sample_trials, seed
     )
     report["sampled_from"] = sampled_from
-    # The denominator is the union across both frames, not one of them: a corpus
-    # can carry word boxes for readers who have no fixations (the bundled demo
-    # does), and counting the numerator over words against a fixations-only
-    # denominator reads as "6 of 4 trials".
+    report["trials"] = len(_all_trial_keys(words, fixations))
+    flagged: set[Any] = set()
+
+    # (1) Structural: one word row per word per reading.
+    if words is not None and not words.empty and "word_id" in words.columns:
+        wkey = trial_identity_key(words)
+        if len(wkey) >= 2:
+            dup = words.duplicated(subset=wkey + ["word_id"], keep=False)
+            report["duplicate_word_rows"] = int(dup.sum())
+            sub = words.loc[dup, key].drop_duplicates()
+            flagged |= {tuple(str(v) for v in row) for row in sub.to_numpy()}
+
+    if fixations is not None and not fixations.empty:
+        fkey = trial_identity_key(fixations)
+        # (2) A fixation id repeating inside one reading.
+        if len(fkey) >= 2 and "fixation_id" in fixations.columns:
+            count, keys = _repeated_fixation_id_trials(fixations, fkey)
+            report["repeated_fixation_id_trials"] = count
+            flagged |= keys
+        # (3) A clock that runs backwards mid-reading.
+        if len(fkey) >= 2 and "timestamp_ms" in fixations.columns:
+            count, keys = _backwards_clock_trials(fixations, fkey)
+            report["backwards_clock_trials"] = count
+            flagged |= keys
+
+    # (4) A column that should be constant taking several values.
+    multi, keys = _multi_valued_columns(words, fixations)
+    flagged |= keys
+    report["multi_valued_columns"] = dict(
+        sorted(multi.items(), key=lambda kv: (-kv[1], kv[0]))
+    )
+    # When `source_file` is what varies, the files may be two kinds of
+    # table joined into one (a fixation report and an interest-area report) —
+    # adding `source_file` to the Trial ID would only hide that.
+    report["mixed_source_shapes"] = SOURCE_FILE_COLUMN in multi and any(
+        _mixed_source_shapes(frame) for frame in (words, fixations)
+    )
+    report["affected_trials"] = len(flagged)
+    return report
+
+
+def _all_trial_keys(
+    words: pd.DataFrame | None, fixations: pd.DataFrame | None
+) -> set[Any]:
+    """Every reading either frame holds, as a tuple of its key values' text.
+
+    The denominator is the union across both frames, not one of them: a corpus
+    can carry word boxes for readers who have no fixations (the bundled demo
+    does), and counting the numerator over words against a fixations-only
+    denominator reads as "6 of 4 trials".
+    """
     all_keys: set[Any] = set()
     for frame in (words, fixations):
         if frame is None or frame.empty:
@@ -9574,46 +9961,46 @@ def diagnose_trial_identity(
             continue
         sub = frame[fkey].drop_duplicates()
         all_keys |= {tuple(str(v) for v in row) for row in sub.to_numpy()}
-    report["trials"] = len(all_keys)
-    flagged: set[Any] = set()
+    return all_keys
 
-    def _keys_of(frame: pd.DataFrame, mask: pd.Series) -> set[Any]:
-        sub = frame.loc[mask, key].drop_duplicates()
-        return {tuple(str(v) for v in row) for row in sub.to_numpy()}
 
-    # (1) Structural: one word row per word per reading.
-    if words is not None and not words.empty and "word_id" in words.columns:
-        wkey = trial_identity_key(words)
-        if len(wkey) >= 2:
-            dup = words.duplicated(subset=wkey + ["word_id"], keep=False)
-            report["duplicate_word_rows"] = int(dup.sum())
-            flagged |= _keys_of(words, dup)
+def _repeated_fixation_id_trials(
+    fixations: pd.DataFrame, fkey: list[str]
+) -> tuple[int, set[Any]]:
+    """How many readings repeat a fixation id, and those readings."""
+    counts = fixations.groupby(fkey, dropna=False)["fixation_id"].agg(
+        lambda s: int(s.size - s.nunique())
+    )
+    bad = counts[counts > 0]
+    return len(bad), {tuple(str(v) for v in _as_tuple(k)) for k in bad.index}
 
-    if fixations is not None and not fixations.empty:
-        fkey = trial_identity_key(fixations)
-        # (2) A fixation id repeating inside one reading.
-        if len(fkey) >= 2 and "fixation_id" in fixations.columns:
-            counts = fixations.groupby(fkey, dropna=False)["fixation_id"].agg(
-                lambda s: int(s.size - s.nunique())
-            )
-            bad = counts[counts > 0]
-            report["repeated_fixation_id_trials"] = len(bad)
-            flagged |= {tuple(str(v) for v in _as_tuple(k)) for k in bad.index}
-        # (3) A clock that runs backwards mid-reading.
-        if len(fkey) >= 2 and "timestamp_ms" in fixations.columns:
-            clock = pd.to_numeric(fixations["timestamp_ms"], errors="coerce")
-            ordered = pd.DataFrame({"_t": clock.to_numpy()})
-            for col in fkey:
-                ordered[col] = fixations[col].astype(str).to_numpy()
-            drops = ordered.groupby(fkey, dropna=False)["_t"].apply(
-                lambda s: bool((s.diff() < 0).any())
-            )
-            bad_clock = drops[drops]
-            report["backwards_clock_trials"] = len(bad_clock)
-            flagged |= {tuple(str(v) for v in _as_tuple(k)) for k in bad_clock.index}
 
-    # (4) A column that should be constant taking several values.
+def _backwards_clock_trials(
+    fixations: pd.DataFrame, fkey: list[str]
+) -> tuple[int, set[Any]]:
+    """How many readings have a clock that runs backwards, and those
+    readings."""
+    clock = pd.to_numeric(fixations["timestamp_ms"], errors="coerce")
+    ordered = pd.DataFrame({"_t": clock.to_numpy()})
+    for col in fkey:
+        ordered[col] = fixations[col].astype(str).to_numpy()
+    drops = ordered.groupby(fkey, dropna=False)["_t"].apply(
+        lambda s: bool((s.diff() < 0).any())
+    )
+    bad_clock = drops[drops]
+    return len(bad_clock), {
+        tuple(str(v) for v in _as_tuple(k)) for k in bad_clock.index
+    }
+
+
+def _multi_valued_columns(
+    words: pd.DataFrame | None, fixations: pd.DataFrame | None
+) -> tuple[dict[str, int], set[Any]]:
+    """Each :data:`_TRIAL_WITNESS_COLUMNS` column that takes several values in
+    a reading, with the most readings it does so in in either frame, and those
+    readings."""
     multi: dict[str, int] = {}
+    flagged: set[Any] = set()
     for frame in (words, fixations):
         if frame is None or frame.empty:
             continue
@@ -9633,17 +10020,7 @@ def diagnose_trial_identity(
                     tuple(str(v) for v in _as_tuple(k))
                     for k in nunique.index[offenders.to_numpy()]
                 }
-    report["multi_valued_columns"] = dict(
-        sorted(multi.items(), key=lambda kv: (-kv[1], kv[0]))
-    )
-    # When `source_file` is what varies, the files may be two kinds of
-    # table joined into one (a fixation report and an interest-area report) —
-    # adding `source_file` to the Trial ID would only hide that.
-    report["mixed_source_shapes"] = SOURCE_FILE_COLUMN in multi and any(
-        _mixed_source_shapes(frame) for frame in (words, fixations)
-    )
-    report["affected_trials"] = len(flagged)
-    return report
+    return multi, flagged
 
 
 def _mixed_source_shapes(frame: pd.DataFrame | None) -> bool:
@@ -9844,46 +10221,59 @@ def canvas_geometry_frames(
     A field that is not mapped yet is simply absent.
     """
 
-    def column(
-        frame: pd.DataFrame, schema: dict[str, Any], key: str
-    ) -> pd.Series | None:
-        name = schema.get(key)
-        if not isinstance(name, str) or name not in frame.columns:
-            return None
-        return _to_number(frame[name])
-
     word_geometry = pd.DataFrame()
     if words is not None and not words.empty and word_schema:
-        left, right = (
-            column(words, word_schema, "left"),
-            column(words, word_schema, "right"),
-        )
-        top, bottom = (
-            column(words, word_schema, "top"),
-            column(words, word_schema, "bottom"),
-        )
-        if left is not None and right is not None:
-            word_geometry["x"], word_geometry["width"] = left, right - left
-        elif (x := column(words, word_schema, "x")) is not None:
-            word_geometry["x"] = x
-            if (width := column(words, word_schema, "width")) is not None:
-                word_geometry["width"] = width
-        if top is not None and bottom is not None:
-            word_geometry["y"], word_geometry["height"] = top, bottom - top
-        elif (y := column(words, word_schema, "y")) is not None:
-            word_geometry["y"] = y
-            if (height := column(words, word_schema, "height")) is not None:
-                word_geometry["height"] = height
+        word_geometry = _word_box_geometry(words, word_schema)
 
     fixation_geometry = pd.DataFrame()
     if fixations is not None and not fixations.empty and fixation_schema:
         x, y = (
-            column(fixations, fixation_schema, "x"),
-            column(fixations, fixation_schema, "y"),
+            _mapped_number(fixations, fixation_schema, "x"),
+            _mapped_number(fixations, fixation_schema, "y"),
         )
         if x is not None and y is not None:
             fixation_geometry["x"], fixation_geometry["y"] = x, y
     return word_geometry, fixation_geometry
+
+
+def _mapped_number(
+    frame: pd.DataFrame, schema: dict[str, Any], key: str
+) -> pd.Series | None:
+    """The column ``schema`` maps ``key`` to, read as numbers; ``None`` when it
+    maps none that ``frame`` holds."""
+    name = schema.get(key)
+    if not isinstance(name, str) or name not in frame.columns:
+        return None
+    return _to_number(frame[name])
+
+
+def _word_box_geometry(
+    words: pd.DataFrame, word_schema: dict[str, Any]
+) -> pd.DataFrame:
+    """:func:`canvas_geometry_frames`' word boxes: ``x``/``width`` from the
+    mapped edges, else the mapped origin and size, and the same for ``y``."""
+    word_geometry = pd.DataFrame()
+    left, right = (
+        _mapped_number(words, word_schema, "left"),
+        _mapped_number(words, word_schema, "right"),
+    )
+    top, bottom = (
+        _mapped_number(words, word_schema, "top"),
+        _mapped_number(words, word_schema, "bottom"),
+    )
+    if left is not None and right is not None:
+        word_geometry["x"], word_geometry["width"] = left, right - left
+    elif (x := _mapped_number(words, word_schema, "x")) is not None:
+        word_geometry["x"] = x
+        if (width := _mapped_number(words, word_schema, "width")) is not None:
+            word_geometry["width"] = width
+    if top is not None and bottom is not None:
+        word_geometry["y"], word_geometry["height"] = top, bottom - top
+    elif (y := _mapped_number(words, word_schema, "y")) is not None:
+        word_geometry["y"] = y
+        if (height := _mapped_number(words, word_schema, "height")) is not None:
+            word_geometry["height"] = height
+    return word_geometry
 
 
 def compute_word_metrics(words: pd.DataFrame, fixations: pd.DataFrame) -> pd.DataFrame:
@@ -9949,7 +10339,8 @@ def trial_part_catalog(*frames: pd.DataFrame | None) -> pd.DataFrame:
 
 @lazy_streamlit.cache_data(show_spinner=False, max_entries=PER_TRIAL_CACHE_ENTRIES)
 def _trial_part_catalog_cached(
-    _frames: tuple[pd.DataFrame | None, ...], cache_key: tuple[Any, ...]
+    _frames: tuple[pd.DataFrame | None, ...],
+    cache_key: tuple[Any, ...],  # noqa: ARG001 — the cache key
 ) -> pd.DataFrame:
     return part_catalog(*_frames)
 
@@ -9961,7 +10352,7 @@ def _preprocess_fixation_stage_cached(
     _words: pd.DataFrame,
     _fixations: pd.DataFrame,
     settings: dict[str, Any],
-    cache_key: Hashable,
+    cache_key: Hashable,  # noqa: ARG001 — the cache key
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     from .measures import assign_fixations_to_words, enrich_fixations
     from .preprocessing import preprocess_fixations
@@ -9974,7 +10365,9 @@ def _preprocess_fixation_stage_cached(
     show_spinner="Computing reading measures…", max_entries=PER_TRIAL_CACHE_ENTRIES
 )
 def _compute_word_metrics_cached(
-    _words: pd.DataFrame, _fixations: pd.DataFrame, cache_key: Hashable
+    _words: pd.DataFrame,
+    _fixations: pd.DataFrame,
+    cache_key: Hashable,  # noqa: ARG001 — the cache key
 ) -> pd.DataFrame:
     return measured_words(_words, _fixations)
 
@@ -10117,7 +10510,9 @@ def default_filters(words: pd.DataFrame, fixations: pd.DataFrame) -> dict[str, A
 
 @lazy_streamlit.cache_data(show_spinner=False)
 def _default_filters_cached(
-    _words: pd.DataFrame, _fixations: pd.DataFrame, cache_key: Hashable
+    _words: pd.DataFrame,
+    _fixations: pd.DataFrame,
+    cache_key: Hashable,  # noqa: ARG001 — the cache key
 ) -> dict[str, Any]:
     # Keyed on the filtered pair, so this misses on every filter change
     # while everything upstream hits — the report shows the gated dataset card

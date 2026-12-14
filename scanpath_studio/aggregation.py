@@ -16,9 +16,9 @@ z-score within reader — see :func:`aggregate_value`, :func:`spread_bounds`,
 
 from __future__ import annotations
 
-from collections.abc import Collection, Hashable, Mapping, Sequence
+from collections.abc import Collection, Hashable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import pandas as pd
@@ -170,7 +170,9 @@ def effective_spread(spread: str, agg: str | None) -> str:
     return "Bootstrap CI" if agg == "sum" and spread in _VALUE_SPREADS else spread
 
 
-def spread_bounds(values: np.ndarray, center: float, spread: str, *, agg: str = "mean"):
+def spread_bounds(
+    values: np.ndarray, center: float, spread: str, *, agg: str = "mean"
+) -> tuple[float, float]:
     """``(lo, hi)`` band for ``values`` around ``center`` under ``spread``.
 
     ``SD`` → ±1 std · ``SEM`` → ±std/√n · ``IQR`` → 25th/75th percentiles ·
@@ -188,7 +190,7 @@ def spread_bounds(values: np.ndarray, center: float, spread: str, *, agg: str = 
     if spread == "Bootstrap CI":
         return bootstrap_ci(arr, agg=agg)
     sd = float(np.std(arr, ddof=1)) if arr.size > 1 else 0.0
-    half = sd / np.sqrt(arr.size) if spread == "SEM" else sd
+    half = sd / float(np.sqrt(arr.size)) if spread == "SEM" else sd
     return (center - half, center + half)
 
 
@@ -237,7 +239,9 @@ def add_normalized_column(
 _ALL_SCREENS = object()
 
 
-def text_screen_options(frame: pd.DataFrame, text_col: str, text_id) -> list[str]:
+def text_screen_options(
+    frame: pd.DataFrame, text_col: str, text_id: object
+) -> list[str]:
     """The screens one text is spread over, in reading order.
 
     Empty for a single-screen dataset — which is every corpus without
@@ -279,7 +283,11 @@ _Reading = tuple[Hashable, ...]
 
 
 def _text_subset(
-    frame: pd.DataFrame, text_col: str, text_id, screen_id=None, version=None
+    frame: pd.DataFrame,
+    text_col: str,
+    text_id: object,
+    screen_id: object = None,
+    version: object = None,
 ) -> pd.DataFrame:
     """One text's rows, scoped to **one screen** when the frame has screens,
     and to **one word version** when its readers saw different words.
@@ -312,11 +320,15 @@ def _text_subset(
         version = versions[0]
     if not set(_READING) <= set(sub.columns):
         return sub
-    return sub[pd.MultiIndex.from_frame(sub[_READING]).isin(list(version))]
+    return sub[
+        pd.MultiIndex.from_frame(sub[_READING]).isin(
+            list(cast("tuple[_Reading, ...]", version))
+        )
+    ]
 
 
 def _text_screen_rows(
-    frame: pd.DataFrame, text_col: str, text_id, screen_id=None
+    frame: pd.DataFrame, text_col: str, text_id: object, screen_id: object = None
 ) -> pd.DataFrame:
     """One text's rows on one screen (see :func:`_text_subset`)."""
     if frame is None or frame.empty:
@@ -337,7 +349,7 @@ def _text_screen_rows(
 
 
 def word_versions(
-    words: pd.DataFrame, text_col: str, text_id, screen_id=None
+    words: pd.DataFrame, text_col: str, text_id: object, screen_id: object = None
 ) -> list[tuple[_Reading, ...]]:
     """The readings of one text's screen, grouped by the words they saw.
 
@@ -486,19 +498,25 @@ def corpus_overview(
 def reading_word_contributions(
     words: pd.DataFrame,
     text_col: str,
-    text_id,
+    text_id: object,
     measure: Measure,
     *,
     normalize: bool = False,
-    screen_id=None,
-    version=None,
+    screen_id: object = None,
+    version: object = None,
 ) -> pd.DataFrame:
     """Each recorded word observation, including readings with a missing measure."""
     sub = _text_subset(words, text_col, text_id, screen_id, version)
-    return _word_observations(sub, measure, normalize, include_source=True)
+    return _word_observations(sub, measure, normalize=normalize, include_source=True)
 
 
-def _word_observations(sub, measure, normalize, *, include_source=False):
+def _word_observations(
+    sub: pd.DataFrame,
+    measure: Measure,
+    *,
+    normalize: bool,
+    include_source: bool = False,
+) -> pd.DataFrame:
     """Normalized word values with the identifying columns needed by their consumer."""
     fields = (
         ("participant_id", "trial_id", SCREEN_ID, "word_id", "text")
@@ -523,13 +541,13 @@ def _word_observations(sub, measure, normalize, *, include_source=False):
 def per_reader_word_measure(
     words: pd.DataFrame,
     text_col: str,
-    text_id,
+    text_id: object,
     measure: Measure,
     *,
     agg: str = "mean",
     normalize: bool = False,
-    screen_id=None,
-    version=None,
+    screen_id: object = None,
+    version: object = None,
 ) -> pd.DataFrame:
     """Tidy ``[participant_id, word_id, value, word_text]`` for one text.
 
@@ -539,11 +557,13 @@ def per_reader_word_measure(
     :func:`_text_subset` for why there is no "all screens".
     """
     sub = _text_subset(words, text_col, text_id, screen_id, version)
-    return _reader_word_aggregate(sub, measure, agg, normalize)
+    return _reader_word_aggregate(sub, measure, agg, normalize=normalize)
 
 
-def _reader_word_aggregate(sub, measure, agg, normalize=False):
-    df = _word_observations(sub, measure, normalize).dropna(subset=["value"])
+def _reader_word_aggregate(
+    sub: pd.DataFrame, measure: Measure, agg: str, *, normalize: bool = False
+) -> pd.DataFrame:
+    df = _word_observations(sub, measure, normalize=normalize).dropna(subset=["value"])
     if df.empty:
         return pd.DataFrame(columns=["participant_id", "word_id", "value", "word_text"])
     keys = ["participant_id", "word_id"]
@@ -557,15 +577,15 @@ def _reader_word_aggregate(sub, measure, agg, normalize=False):
 def cohort_word_profile(
     words: pd.DataFrame,
     text_col: str,
-    text_id,
+    text_id: object,
     measure: Measure,
     *,
     agg: str = "mean",
     spread: str = "SD",
     normalize: bool = False,
     min_readers: int = 1,
-    screen_id=None,
-    version=None,
+    screen_id: object = None,
+    version: object = None,
 ) -> pd.DataFrame:
     """Per-word cohort centre + spread band across readers.
 
@@ -577,7 +597,7 @@ def cohort_word_profile(
     one word's.
     """
     sub = _text_subset(words, text_col, text_id, screen_id, version)
-    per = _reader_word_aggregate(sub, measure, agg, normalize)
+    per = _reader_word_aggregate(sub, measure, agg, normalize=normalize)
     cols = ["word_id", "value", "lo", "hi", "n", "enough", "word_text"]
     if "word_id" not in sub or measure.column not in sub:
         return pd.DataFrame(columns=cols)
@@ -620,7 +640,11 @@ def cohort_word_profile(
 
 
 def stimulus_revisions(
-    words: pd.DataFrame, text_col: str, text_id, screen_id=None, version=None
+    words: pd.DataFrame,
+    text_col: str,
+    text_id: object,
+    screen_id: object = None,
+    version: object = None,
 ) -> dict[Hashable, list[Hashable]]:
     """Readings sharing word IDs, text and placement to within one screen pixel,
     among every reading, or among those of one word ``version``
@@ -657,13 +681,13 @@ def stimulus_revisions(
 def word_box_aggregate(
     words: pd.DataFrame,
     text_col: str,
-    text_id,
+    text_id: object,
     measure: Measure,
     *,
     agg: str = "mean",
-    screen_id=None,
-    readings=None,
-    version=None,
+    screen_id: object = None,
+    readings: Collection[Hashable] | None = None,
+    version: object = None,
 ) -> pd.DataFrame:
     """One-row-per-word frame: word-box geometry + a ``value`` column = the
     ``measure`` aggregated across readers (the stimulus tint).
@@ -681,7 +705,9 @@ def word_box_aggregate(
     sub = _text_subset(words, text_col, text_id, screen_id, version)
     if readings is not None:
         sub = sub[
-            pd.MultiIndex.from_frame(sub[["participant_id", "trial_id"]]).isin(readings)
+            pd.MultiIndex.from_frame(sub[["participant_id", "trial_id"]]).isin(
+                cast("Collection[_Reading]", readings)
+            )
         ]
         # Stable exemplar when readings differ only by subpixel rounding.
         sub = sub.sort_values(["participant_id", "trial_id"], kind="stable")
@@ -704,14 +730,14 @@ def word_box_aggregate(
 def word_measure_vs_feature(
     words: pd.DataFrame,
     text_col: str,
-    text_id,
+    text_id: object,
     measure: Measure,
     feature_col: str,
     *,
     agg: str = "mean",
     normalize: bool = False,
-    screen_id=None,
-    version=None,
+    screen_id: object = None,
+    version: object = None,
 ) -> pd.DataFrame:
     """Per-word ``[word_id, value, feature, word_text]`` for a measure vs a
     bundled linguistic feature. ``value`` is the cross-reader aggregate;
@@ -758,11 +784,11 @@ RATE_SERIES_COLUMNS = (
 def word_rate_profile(
     words: pd.DataFrame,
     text_col: str,
-    text_id,
+    text_id: object,
     *,
     min_readers: int = 1,
-    screen_id=None,
-    version=None,
+    screen_id: object = None,
+    version: object = None,
 ) -> pd.DataFrame:
     """Per-word skip / regression-in rates across readers, within one word
     version (see :func:`_text_subset`).
@@ -897,7 +923,7 @@ def reader_means(frame: pd.DataFrame, measure: Measure) -> np.ndarray | None:
 
 def reader_vs_cohort_values(
     frame: pd.DataFrame,
-    participant_id,
+    participant_id: object,
     measure: Measure,
     *,
     normalize: bool = False,
@@ -965,7 +991,7 @@ def _trial_reading_time_ms(fixations: pd.DataFrame) -> pd.DataFrame:
     return out.reset_index()
 
 
-def _first_present(frame: pd.DataFrame, columns: Sequence[str]):
+def _first_present(frame: pd.DataFrame, columns: Sequence[str]) -> object:
     """First non-null value from the first available column."""
     if frame is None or frame.empty:
         return None
@@ -978,7 +1004,7 @@ def _first_present(frame: pd.DataFrame, columns: Sequence[str]):
     return None
 
 
-def _as_accuracy(value) -> float | None:
+def _as_accuracy(value: object) -> float | None:
     """Coerce common correctness encodings to 0/1 without guessing blanks."""
     if value is None or pd.isna(value):
         return None
@@ -1071,7 +1097,9 @@ def trial_summary_table(words: pd.DataFrame, fixations: pd.DataFrame) -> pd.Data
         # `selected` bound as a default: the closure is called inside this
         # same iteration, so late binding would be harmless, but binding it
         # makes that a property of the code rather than of the call order.
-        def _slice(frame: pd.DataFrame, selected=selected) -> pd.DataFrame:
+        def _slice(
+            frame: pd.DataFrame, selected: dict[str, str] = selected
+        ) -> pd.DataFrame:
             if (
                 frame is None
                 or frame.empty
@@ -1198,7 +1226,7 @@ def trial_summary_table(words: pd.DataFrame, fixations: pd.DataFrame) -> pd.Data
 
 
 def reader_summary(
-    words: pd.DataFrame, fixations: pd.DataFrame, participant_id
+    words: pd.DataFrame, fixations: pd.DataFrame, participant_id: object
 ) -> dict[str, float]:
     """Compact reading-profile stats for one reader.
 
@@ -1218,7 +1246,11 @@ def _reader_trials(trial_summary: pd.DataFrame, pid: str) -> pd.DataFrame:
 
 
 def _summary_row(
-    words, fixations, pid, *, trial_summary: pd.DataFrame | None = None
+    words: pd.DataFrame,
+    fixations: pd.DataFrame,
+    pid: object,
+    *,
+    trial_summary: pd.DataFrame | None = None,
 ) -> dict[str, float]:
     out: dict[str, float] = {"participant_id": str(pid)}
     fx = (
@@ -1434,7 +1466,7 @@ def metric_over_time(
     fixations: pd.DataFrame,
     measure: Measure,
     *,
-    participant_id=None,
+    participant_id: object = None,
     by: str = "order_in_trial",
 ) -> pd.DataFrame:
     """Mean of a per-fixation measure vs within-trial index.
@@ -1466,7 +1498,7 @@ def metric_over_time(
 
 
 def saccade_vs_duration(
-    fixations: pd.DataFrame, *, participant_id=None
+    fixations: pd.DataFrame, *, participant_id: object = None
 ) -> pd.DataFrame:
     """``[duration_ms, saccade_amplitude]`` rows for the oculomotor scatter."""
     need = {"duration_ms", "saccade_amplitude"}
@@ -1487,7 +1519,7 @@ def saccade_vs_duration(
 
 
 def progressive_regressive_counts(
-    fixations: pd.DataFrame, *, participant_id=None
+    fixations: pd.DataFrame, *, participant_id: object = None
 ) -> pd.DataFrame:
     """Per-trial progressive / regressive saccade counts + share.
 
@@ -1539,7 +1571,7 @@ def landing_positions(
     words: pd.DataFrame,
     fixations: pd.DataFrame | None = None,
     *,
-    participant_id=None,
+    participant_id: object = None,
     as_fraction: bool = True,
 ) -> np.ndarray:
     """Within-word landing positions of the first fixation on each word.
@@ -1707,7 +1739,7 @@ def group_mask(frame: pd.DataFrame, spec: GroupSpec) -> pd.Series:
     return mask
 
 
-def _spec_columns(column) -> tuple[Any, ...]:
+def _spec_columns(column: Hashable) -> tuple[Any, ...]:
     """A spec key's columns — one, or a composite key's several."""
     return column if isinstance(column, tuple) else (column,)
 
@@ -1781,14 +1813,14 @@ def resolve_group_spec(
     return GroupResolution(resolved, (), conflicts)
 
 
-def on_reading_key(column) -> bool:
+def on_reading_key(column: Hashable) -> bool:
     """Whether a spec column is (part of) the reading key, which every table
     carries — so it needs no resolving."""
     return set(_spec_columns(column)) <= set(READING_KEY)
 
 
 def _composite_mask(
-    frame: pd.DataFrame, columns: tuple[Any, ...], values
+    frame: pd.DataFrame, columns: tuple[Any, ...], values: Iterable[Any]
 ) -> np.ndarray:
     """Rows whose ``columns`` match one of ``values`` (tuples) as a whole.
 
@@ -1817,7 +1849,9 @@ def apply_group(frame: pd.DataFrame, spec: GroupSpec) -> pd.DataFrame:
     return frame[group_mask(frame, spec)]
 
 
-def _shared_screen(words: pd.DataFrame, text_col: str, text_id, screen_id):
+def _shared_screen(
+    words: pd.DataFrame, text_col: str, text_id: object, screen_id: object
+) -> object:
     """The one screen both cohorts of a word comparison describe.
 
     Resolved on the frame *before* it is split: left to each cohort,
@@ -1843,8 +1877,13 @@ def two_group_rows(
 
 
 def _shared_version(
-    words: pd.DataFrame, text_col: str, text_id, screen_id, version, specs
-):
+    words: pd.DataFrame,
+    text_col: str,
+    text_id: object,
+    screen_id: object,
+    version: object,
+    specs: tuple[GroupSpec, GroupSpec],
+) -> object:
     """The one word version both cohorts of a word comparison describe,
     resolved over both cohorts' rows before the split, as
     :func:`_shared_screen` resolves the screen: each cohort's own most-read
@@ -1898,15 +1937,15 @@ def two_group_values(
 def group_word_difference(
     words: pd.DataFrame,
     text_col: str,
-    text_id,
+    text_id: object,
     measure: Measure,
     spec_a: GroupSpec,
     spec_b: GroupSpec,
     *,
     agg: str = "mean",
     min_readers: int = 1,
-    screen_id=None,
-    version=None,
+    screen_id: object = None,
+    version: object = None,
 ) -> pd.DataFrame:
     """Per-word A−B difference profile for one text.
 
@@ -1966,7 +2005,7 @@ def group_word_difference(
 def two_group_word_profiles(
     words: pd.DataFrame,
     text_col: str,
-    text_id,
+    text_id: object,
     measure: Measure,
     spec_a: GroupSpec,
     spec_b: GroupSpec,
@@ -1974,8 +2013,8 @@ def two_group_word_profiles(
     agg: str = "mean",
     label_a: str = "Group A",
     label_b: str = "Group B",
-    screen_id=None,
-    version=None,
+    screen_id: object = None,
+    version: object = None,
 ) -> pd.DataFrame:
     """Long ``[group, word_id, value]`` for the stacked two-group heatmap.
 
@@ -2066,7 +2105,7 @@ def within_reader_contrast(
 ) -> pd.DataFrame:
     """One mean per reader and condition, with a difference only for complete pairs."""
 
-    def means(frame):
+    def means(frame: pd.DataFrame) -> pd.Series:
         if frame.empty or not {"participant_id", measure.column} <= set(frame):
             return pd.Series(dtype=float, index=pd.Index([], name="participant_id"))
         return _measure_series(frame, measure).groupby(frame["participant_id"]).mean()

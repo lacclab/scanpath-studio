@@ -38,10 +38,17 @@ from __future__ import annotations
 
 import json
 import shlex
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import (
+    Callable,
+    Collection,
+    Iterable,
+    Iterator,
+    Mapping,
+    Sequence,
+)
 from dataclasses import dataclass, field, replace
 from types import CodeType
-from typing import Any, assert_never
+from typing import Any, SupportsFloat, SupportsInt, assert_never, cast, overload
 
 from .column_names import encode_field_list
 from .compared_readings import ComparedReading
@@ -695,7 +702,9 @@ _SOURCE_WRITERS: dict[str, tuple[Any, Any]] = {
 _IMAGE_SLOT = ("background_image", "background_image_size", "background_image_origin")
 
 
-def _same_page(settings: dict[str, Any], suffix: str, page) -> bool:
+def _same_page(
+    settings: dict[str, Any], suffix: str, page: Sequence[Any] | None
+) -> bool:
     """Whether ``settings`` draws ``page`` — ``(path, size, origin)`` — in the
     image slot ``suffix``, unmoved and unscaled."""
     path, size, origin = (settings.get(f"{key}{suffix}") for key in _IMAGE_SLOT)
@@ -709,7 +718,7 @@ def _same_page(settings: dict[str, Any], suffix: str, page) -> bool:
     )
 
 
-def _floats(pair) -> tuple[float, ...]:
+def _floats(pair: Iterable[SupportsFloat]) -> tuple[float, ...]:
     return tuple(float(value) for value in pair)
 
 
@@ -782,7 +791,7 @@ def _writes_image_folder(source: SnippetSource, state: ViewRequest) -> bool:
     )
 
 
-def _comparable(value):
+def _comparable(value: object) -> object:
     """Normalize a setting for equality against its default.
 
     A tuple and a list of the same numbers are the same figure — the rail
@@ -835,11 +844,17 @@ UNPUBLISHED_SETTINGS = frozenset({"connector_y"})
 _IMAGE_PLACEHOLDER = "stimulus.png"
 
 
-def _is_data_uri(value) -> bool:
+def _is_data_uri(value: object) -> bool:
     return isinstance(value, str) and value.startswith("data:")
 
 
-def _snippet_options(settings, mode: Mode, compare, *, explicit):
+def _snippet_options(
+    settings: dict[str, Any],
+    mode: Mode,
+    compare: Comparison | None,
+    *,
+    explicit: bool,
+) -> tuple[dict[str, Any], dict[str, Any]]:
     """Current values and defaults for the same view, for either emitter."""
     defaults = figure_options(mode.builder)
     if explicit or mode is Mode.STATIC:
@@ -899,7 +914,13 @@ def figure_kwargs(
     return _figure_kwargs(settings, mode, defaults, explicit=explicit)
 
 
-def _figure_kwargs(settings, mode: Mode, defaults, *, explicit):
+def _figure_kwargs(
+    settings: dict[str, Any],
+    mode: Mode,
+    defaults: dict[str, Any],
+    *,
+    explicit: bool,
+) -> dict[str, Any]:
     out = {}
     for key, default in defaults.items():
         if key not in settings:
@@ -1065,7 +1086,7 @@ def _heatmap_self_scaled(settings: dict[str, Any], mode: Mode) -> bool:
 _COMPARE_STYLE_SIDES = {"style_a": 0, "style_b": 1}
 
 
-def _active_flags(flags) -> dict[str, Any]:
+def _active_flags(flags: Mapping[str, Any] | None) -> dict[str, Any]:
     """The part of a fixation-flags dict that draws anything: each category not
     *Off*, with the threshold short/long use. Two dicts with the same active
     part filter identically."""
@@ -1080,11 +1101,11 @@ def _active_flags(flags) -> dict[str, Any]:
     return out
 
 
-def _same_flags(a, b) -> bool:
+def _same_flags(a: Mapping[str, Any] | None, b: Mapping[str, Any] | None) -> bool:
     return _active_flags(a) == _active_flags(b)
 
 
-def _visible_classes(classes) -> frozenset[Any] | None:
+def _visible_classes(classes: Collection[str] | None) -> frozenset[Any] | None:
     from .figure_style import SACCADE_CLASS_ORDER
 
     if classes is None or set(classes) >= set(SACCADE_CLASS_ORDER):
@@ -1092,7 +1113,13 @@ def _visible_classes(classes) -> frozenset[Any] | None:
     return frozenset(classes)
 
 
-def _drop_inherited_filters(style, settings: dict[str, Any]):
+@overload
+def _drop_inherited_filters(
+    style: dict[str, Any], settings: dict[str, Any]
+) -> dict[str, Any]: ...
+@overload
+def _drop_inherited_filters(style: object, settings: dict[str, Any]) -> object: ...
+def _drop_inherited_filters(style: object, settings: dict[str, Any]) -> object:
     """A per-scanpath style without the filters it merely repeats.
 
     The rail hands B its whole filter set every run; where it equals the
@@ -1113,7 +1140,9 @@ def _drop_inherited_filters(style, settings: dict[str, Any]):
     return style
 
 
-def compare_style_delta(style, idx: int, marker_size_range) -> dict[str, Any] | None:
+def compare_style_delta(
+    style: object, idx: int, marker_size_range: Iterable[int] | None
+) -> dict[str, Any] | None:
     """What a per-scanpath style changes, or ``None`` when it changes nothing.
 
     Measured against the style the comparison builder would draw *without* it
@@ -1126,7 +1155,9 @@ def compare_style_delta(style, idx: int, marker_size_range) -> dict[str, Any] | 
         return None
     from .plots import comparison_scanpath_style
 
-    msr = tuple(marker_size_range) if marker_size_range else None
+    msr = (
+        cast("tuple[int, int]", tuple(marker_size_range)) if marker_size_range else None
+    )
     kwargs = {} if msr is None else {"default_marker_size_range": msr}
     base = comparison_scanpath_style(idx, None, **kwargs)
     drawn = comparison_scanpath_style(idx, style, **kwargs)
@@ -1141,37 +1172,37 @@ def compare_style_delta(style, idx: int, marker_size_range) -> dict[str, Any] | 
 # ---------------------------------------------------------------------------
 # CLI flag emitters — the `render` subset of the figure keywords
 # ---------------------------------------------------------------------------
-def _switch(on: str, off: str) -> Any:
+def _switch(on: str, off: str) -> _Emit:
     """A layer with a flag each way: ``on`` when drawn, ``off`` when not."""
 
-    def emit(value):
+    def emit(value: object) -> list[str]:
         return [] if value is None else [on if value else off]
 
     return emit
 
 
-def _valued(flag: str) -> Any:
-    def emit(value):
+def _valued(flag: str) -> _Emit:
+    def emit(value: object) -> list[str]:
         return [] if value is None else [flag, str(value)]
 
     return emit
 
 
-def _int_valued(flag: str) -> Any:
+def _int_valued(flag: str) -> _Emit:
     """A whole-number flag, written as one (``12``, not the settings dict's
     ``12.0``)."""
 
-    def emit(value):
+    def emit(value: SupportsInt | str | None) -> list[str]:
         return [] if value is None else [flag, str(int(value))]
 
     return emit
 
 
-def _optional_valued(flag: str) -> Any:
+def _optional_valued(flag: str) -> _Emit:
     """A flag whose ``None`` is a real choice, spelled as an empty value — the
     ``--highlight-column ''`` rule, not the absence of the flag."""
 
-    def emit(value):
+    def emit(value: object) -> list[str]:
         return [flag, "" if value is None else str(value)]
 
     return emit
@@ -1190,17 +1221,17 @@ def _choice(flag: str) -> _Emit:
     return emit
 
 
-def _saccade_class_list(flag: str) -> Any:
+def _saccade_class_list(flag: str) -> _Emit:
     from .figure_style import NO_SACCADE_TYPES
 
-    def emit(value):
+    def emit(value: Iterable[str] | None) -> list[str]:
         return [] if value is None else [flag, ",".join(value) or NO_SACCADE_TYPES]
 
     return emit
 
 
-def _hover_fields(flag: str) -> Any:
-    def emit(fields):
+def _hover_fields(flag: str) -> _Emit:
+    def emit(fields: Iterable[str] | None) -> list[str]:
         if fields is None:
             return []
         value, as_json = encode_field_list(fields)
@@ -1209,14 +1240,16 @@ def _hover_fields(flag: str) -> Any:
     return emit
 
 
-def _highlight_column(value):
+def _highlight_column(value: object) -> list[str]:
     """``--highlight-column``. ``None`` is the real request "highlight nothing",
     which the flag spells as an empty string — not the absence of the flag,
     which would leave the default in place."""
     return ["--highlight-column", "" if value is None else str(value)]
 
 
-def _fixation_flags(value, flag: str = "--fixation-flags"):
+def _fixation_flags(
+    value: Mapping[str, Any] | None, flag: str = "--fixation-flags"
+) -> list[str]:
     """The fixation-classification dict → one ``--fixation-flags`` per category.
 
     Only categories that are actually doing something are written: an *Off*
@@ -1243,7 +1276,7 @@ def _fixation_flags(value, flag: str = "--fixation-flags"):
     return argv
 
 
-def _legend_layout(value):
+def _legend_layout(value: Mapping[str, Any] | None) -> list[str]:
     """The legend placements → one ``--legend-layout`` per legend that was moved.
 
     A legend left on *auto* throughout is the default and is not written.
@@ -1260,20 +1293,22 @@ def _legend_layout(value):
     return argv
 
 
-def _compare_fixation_flags(value):
+def _compare_fixation_flags(value: Mapping[str, Any] | None) -> list[str]:
     """B's flags. An all-*Off* set still has to be said when A's are
     on, or B would inherit them — so it is spelled as one explicit *off*."""
     argv = _fixation_flags(value, "--fixation-flags-b")
     return argv or ["--fixation-flags-b", "short=off"]
 
 
-def _heatmap_metric(value):
+def _heatmap_metric(value: object) -> list[str]:
     # The figure level spells "counts" as None (`build_figure_settings` and
     # `api._figure_kwargs` both translate), so the CLI word has to be put back.
     return ["--heatmap-metric", "counts" if value is None else str(value)]
 
 
-def _saccade_class_colors(value, baseline: dict[str, Any] | None = None):
+def _saccade_class_colors(
+    value: object, baseline: dict[str, Any] | None = None
+) -> list[str]:
     """One ``--saccade-class-colors`` per class color that differs from
     ``baseline`` — the stock classes, or the colors a named ``--palette`` has
     just written (so a stock color it moved is moved back)."""
@@ -1282,7 +1317,7 @@ def _saccade_class_colors(value, baseline: dict[str, Any] | None = None):
     from .figure_style import SACCADE_CLASS_COLORS, SACCADE_CLASS_EDITABLE
 
     reference = baseline if isinstance(baseline, dict) else SACCADE_CLASS_COLORS
-    argv = []
+    argv: list[str] = []
     for name in SACCADE_CLASS_EDITABLE:
         color = value.get(name)
         if color and str(color).lower() != str(reference.get(name, "")).lower():
@@ -1290,7 +1325,7 @@ def _saccade_class_colors(value, baseline: dict[str, Any] | None = None):
     return argv
 
 
-def _effective_color(key: str, value):
+def _effective_color(key: str, value: object) -> object:
     """``saccade_class_colors=None`` means the stock class colors, so compare
     it as those — otherwise the default palette would read as a change."""
     if key == "saccade_class_colors" and value is None:
@@ -1391,8 +1426,8 @@ def _restate_against_palette(
     return out
 
 
-def _pair(flag: str, sep: str) -> Any:
-    def emit(value):
+def _pair(flag: str, sep: str) -> _Emit:
+    def emit(value: Sequence[SupportsFloat | str] | None) -> list[str]:
         if not value:
             return []
         first, second = value
@@ -1404,12 +1439,12 @@ def _pair(flag: str, sep: str) -> Any:
     return emit
 
 
-def _two_numbers(flag: str, *, whole: bool = False) -> Any:
+def _two_numbers(flag: str, *, whole: bool = False) -> _Emit:
     """A ``nargs=2`` flag (`--fixation-color-range LO HI`); ``whole`` writes
     each as a whole number, for a flag that takes only those."""
     number = (lambda x: str(int(x))) if whole else _num
 
-    def emit(value):
+    def emit(value: Sequence[SupportsFloat | str] | None) -> list[str]:
         if not value:
             return []
         lo, hi = value
@@ -1418,10 +1453,10 @@ def _two_numbers(flag: str, *, whole: bool = False) -> Any:
     return emit
 
 
-def _lowercase(flag: str) -> Any:
+def _lowercase(flag: str) -> _Emit:
     """A choice the CLI spells in lower case (`--compare-stimulus b`)."""
 
-    def emit(value):
+    def emit(value: object) -> list[str]:
         return [] if value is None else [flag, str(value).lower()]
 
     return emit
@@ -1445,11 +1480,11 @@ _STYLE_SPEC_KEYS = (
 )
 
 
-def _style_spec(flag: str) -> Any:
+def _style_spec(flag: str) -> _Emit:
     """A per-scanpath style (already reduced to what it changes) → one
     ``--style-a KEY=VALUE,…`` — the spec `cli._parse_style_spec` reads back."""
 
-    def emit(value):
+    def emit(value: object) -> list[str]:
         if not isinstance(value, dict) or not value:
             return []
         filters: list[str] = []
@@ -1481,7 +1516,7 @@ def _style_spec(flag: str) -> Any:
     return emit
 
 
-def _num(value) -> str:
+def _num(value: SupportsFloat | str) -> str:
     """Render a number without a pointless trailing ``.0`` (``1310`` not ``1310.0``)."""
     number = float(value)
     return str(int(number)) if number.is_integer() else str(number)
@@ -1625,7 +1660,7 @@ def option_flags(name: str) -> tuple[str, ...]:
 # ---------------------------------------------------------------------------
 # Emitters
 # ---------------------------------------------------------------------------
-def _py(value) -> str:
+def _py(value: object) -> str:
     """A Python literal for a settings value.
 
     ``repr`` is right for everything the settings dict holds (strings, numbers,
@@ -1641,7 +1676,7 @@ def _py(value) -> str:
     return repr(value)
 
 
-def _one_or_list(paths) -> Any:
+def _one_or_list(paths: Iterable[object]) -> str | list[str]:
     """One path stays a string; several stay a list — both are accepted."""
     items = [str(p) for p in paths]
     return items[0] if len(items) == 1 else items
@@ -1970,7 +2005,7 @@ def _second_dataset_kwargs(reading: ComparedReading) -> list[str]:
 
 def _second_dataset_cli(reading: ComparedReading, *, explicit: bool) -> list[str]:
     words, fixations = _dataset_tables(reading)
-    argv = []
+    argv: list[str] = []
     for flag, paths, schema_flag, option in (
         ("--compare-words", words, "--compare-word-schema", "word_schema"),
         ("--compare-fixations", fixations, "--compare-fix-schema", "fix_schema"),

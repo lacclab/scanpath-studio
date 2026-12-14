@@ -47,18 +47,6 @@
         "lineCount": 3
       },
       {
-        "rule": "unsound-return",
-        "startColumn": 11,
-        "endColumn": 75,
-        "lineCount": 1
-      },
-      {
-        "rule": "unsound-return",
-        "startColumn": 11,
-        "endColumn": 63,
-        "lineCount": 1
-      },
-      {
         "rule": "invalid-explicit-return",
         "startColumn": 11,
         "endColumn": 18,
@@ -77,12 +65,6 @@
         "lineCount": 3
       },
       {
-        "rule": "unsound-return",
-        "startColumn": 19,
-        "endColumn": 30,
-        "lineCount": 1
-      },
-      {
         "rule": "invalid-assignment",
         "startColumn": 28,
         "endColumn": 56,
@@ -98,12 +80,6 @@
         "rule": "no-matching-overload",
         "startColumn": 14,
         "endColumn": 67,
-        "lineCount": 1
-      },
-      {
-        "rule": "unsound-return",
-        "startColumn": 11,
-        "endColumn": 41,
         "lineCount": 1
       }
     ],
@@ -126,12 +102,6 @@
         "rule": "invalid-argument-type",
         "startColumn": 48,
         "endColumn": 65,
-        "lineCount": 1
-      },
-      {
-        "rule": "unsound-return",
-        "startColumn": 11,
-        "endColumn": 16,
         "lineCount": 1
       }
     ],
@@ -213,12 +183,6 @@
         "lineCount": 1
       },
       {
-        "rule": "unsound-return",
-        "startColumn": 15,
-        "endColumn": 20,
-        "lineCount": 1
-      },
-      {
         "rule": "invalid-argument-type",
         "startColumn": 8,
         "endColumn": 13,
@@ -232,12 +196,6 @@
       }
     ],
     "scanpath_studio/app.py": [
-      {
-        "rule": "unsound-return",
-        "startColumn": 11,
-        "endColumn": 16,
-        "lineCount": 1
-      },
       {
         "rule": "unsound-return",
         "startColumn": 11,
@@ -513,14 +471,6 @@
         "lineCount": 1
       }
     ],
-    "scanpath_studio/code_snippet.py": [
-      {
-        "rule": "unsound-return",
-        "startColumn": 11,
-        "endColumn": 15,
-        "lineCount": 1
-      }
-    ],
     "scanpath_studio/column_names.py": [
       {
         "rule": "unsound-return",
@@ -678,12 +628,6 @@
         "rule": "unsound-return",
         "startColumn": 15,
         "endColumn": 18,
-        "lineCount": 1
-      },
-      {
-        "rule": "unsound-return",
-        "startColumn": 19,
-        "endColumn": 27,
         "lineCount": 1
       },
       {
@@ -999,18 +943,6 @@
         "lineCount": 9
       },
       {
-        "rule": "invalid-argument-type",
-        "startColumn": 43,
-        "endColumn": 46,
-        "lineCount": 1
-      },
-      {
-        "rule": "unsound-return",
-        "startColumn": 11,
-        "endColumn": 56,
-        "lineCount": 1
-      },
-      {
         "rule": "unsound-return",
         "startColumn": 11,
         "endColumn": 23,
@@ -1068,12 +1000,6 @@
         "rule": "no-matching-overload",
         "startColumn": 13,
         "endColumn": 72,
-        "lineCount": 1
-      },
-      {
-        "rule": "unsound-return",
-        "startColumn": 27,
-        "endColumn": 55,
         "lineCount": 1
       },
       {
@@ -1506,12 +1432,6 @@
       },
       {
         "rule": "unsound-return",
-        "startColumn": 15,
-        "endColumn": 44,
-        "lineCount": 1
-      },
-      {
-        "rule": "unsound-return",
         "startColumn": 11,
         "endColumn": 42,
         "lineCount": 1
@@ -1562,30 +1482,6 @@
         "rule": "invalid-argument-type",
         "startColumn": 12,
         "endColumn": 22,
-        "lineCount": 1
-      },
-      {
-        "rule": "invalid-argument-type",
-        "startColumn": 20,
-        "endColumn": 28,
-        "lineCount": 1
-      },
-      {
-        "rule": "not-iterable",
-        "startColumn": 24,
-        "endColumn": 39,
-        "lineCount": 1
-      },
-      {
-        "rule": "not-iterable",
-        "startColumn": 24,
-        "endColumn": 39,
-        "lineCount": 1
-      },
-      {
-        "rule": "unsound-return",
-        "startColumn": 11,
-        "endColumn": 29,
         "lineCount": 1
       },
       {
@@ -2312,12 +2208,6 @@
         "rule": "unsound-return",
         "startColumn": 11,
         "endColumn": 17,
-        "lineCount": 1
-      },
-      {
-        "rule": "unsound-assignment",
-        "startColumn": 11,
-        "endColumn": 26,
         "lineCount": 1
       },
       {

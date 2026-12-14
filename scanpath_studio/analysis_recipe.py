@@ -21,14 +21,21 @@ Pure — no Streamlit; ``corpus_tab._render_tidy_downloads`` assembles the input
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping, Sequence
-from typing import Any
+from collections.abc import Collection, Hashable, Iterable, Mapping, Sequence
+from typing import TYPE_CHECKING, Any, cast, overload
 
 import numpy as np
 import pandas as pd
 
 from .documents import DocumentFormat, decode, envelope
 from .session_keys import CorpusSection
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from .api import ScanpathData, TablesLike
+    from .data import ReadPlan
+    from .data_fields import Measure
 
 #: What a recipe is, so a script can tell it from the figure settings file.
 RECIPE_KIND = "scanpath-studio/analysis-recipe"
@@ -62,7 +69,11 @@ EXCLUDES = {
 }
 
 
-def jsonable(value: Any) -> Any:
+@overload
+def jsonable(value: Mapping[Any, Any]) -> dict[str, Any]: ...
+@overload
+def jsonable(value: object) -> object: ...
+def jsonable(value: object) -> object:
     """``value`` with sets, tuples and numpy scalars made JSON-native.
 
     Sets are sorted (by their text) so the same analysis writes the same file.
@@ -116,11 +127,11 @@ def analysis_choices(
     view: str | None = None,
     group_by: str | None = None,
     text: tuple[str, Any] | None = None,
-    screen: Any = None,
+    screen: object = None,
     word_version: Sequence[Any] | None = None,
-    reader: Any = None,
-    measure: Any = None,
-    measures: Sequence[Any] | None = None,
+    reader: object = None,
+    measure: Measure | None = None,
+    measures: Sequence[Measure] | None = None,
     aggregation: str | None = None,
     normalize: bool | None = None,
     spread: str | None = None,
@@ -259,13 +270,13 @@ def recipe_file_name(table_file: str) -> str:
     return f"{stem}.recipe.json"
 
 
-def _object(value, what: str) -> Mapping[str, Any]:
+def _object(value: object, what: str) -> Mapping[str, Any]:
     if not isinstance(value, Mapping):
         raise ValueError(f"The recipe needs a JSON object for {what}.")
     return value
 
 
-def _list(value, what: str, *, strings: bool = True) -> list[Any]:
+def _list(value: object, what: str, *, strings: bool = True) -> list[Any]:
     if not isinstance(value, list) or any(
         not isinstance(item, str if strings else (str, int, float, bool))
         for item in value
@@ -295,10 +306,13 @@ def _predicates(
     return values, ranges
 
 
-def _metadata_join_columns(grain, mapping, header):
+def _metadata_join_columns(
+    grain: str, mapping: object, header: Collection[str]
+) -> list[str]:
     canonical = f"{grain}_id"
+    columns: list[str]
     if isinstance(mapping, list):
-        columns = _list(mapping, f"{grain} metadata ID columns")
+        columns = cast("list[str]", _list(mapping, f"{grain} metadata ID columns"))
         if (
             not columns
             or not all(columns)
@@ -318,7 +332,14 @@ def _metadata_join_columns(grain, mapping, header):
     raise ValueError(f"The {grain} metadata needs its ID columns {columns!r}.")
 
 
-def _metadata_matches(grain, spec, supplied, words, fixations, raw_gaze):
+def _metadata_matches(
+    grain: str,
+    spec: Mapping[str, Any],
+    supplied: TablesLike | None,
+    words: pd.DataFrame,
+    fixations: pd.DataFrame,
+    raw_gaze: pd.DataFrame | None,
+) -> set[Any]:
     from . import api, data
     from . import metadata as md
 
@@ -331,7 +352,7 @@ def _metadata_matches(grain, spec, supplied, words, fixations, raw_gaze):
     if reader is not None and not isinstance(reader, str):
         raise ValueError("Invalid trial metadata participant ID column.")
 
-    def plan(header):
+    def plan(header: Sequence[str]) -> ReadPlan:
         columns = _metadata_join_columns(grain, mapping, header)
         return data.ReadPlan(
             identity=tuple(
@@ -388,13 +409,13 @@ def _metadata_matches(grain, spec, supplied, words, fixations, raw_gaze):
 
 
 def _select_words(
-    words,
-    fixations,
+    words: pd.DataFrame,
+    fixations: pd.DataFrame,
     selection: Mapping[str, Any],
-    metadata: Mapping[str, Any],
-    annotations,
-    raw_gaze=None,
-):
+    metadata: Mapping[str, TablesLike | None],
+    annotations: str | Path | None,
+    raw_gaze: pd.DataFrame | None = None,
+) -> pd.DataFrame:
     from pathlib import Path
 
     from . import data
@@ -468,7 +489,9 @@ def _select_words(
     return words
 
 
-def _recipe_group(group, words, fixations):
+def _recipe_group(
+    group: object, words: pd.DataFrame, fixations: pd.DataFrame
+) -> dict[Any, Any]:
     from .aggregation import resolve_group_spec
 
     group = _object(group, "group")
@@ -508,7 +531,13 @@ def _recipe_group(group, words, fixations):
 
 
 def analysis_recipe_table(
-    recipe, words, fixations, *, metadata, annotations, raw_gaze=None
+    recipe: Mapping[str, Any],
+    words: pd.DataFrame,
+    fixations: pd.DataFrame,
+    *,
+    metadata: Mapping[str, TablesLike | None],
+    annotations: str | Path | None,
+    raw_gaze: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
     """Apply the saved selection and reproduce one published analysis table."""
     from .aggregation import MEASURES, corpus_overview
@@ -558,7 +587,9 @@ def analysis_recipe_table(
     return table
 
 
-def _recipe_word_version(spec, words, field, text_id, screen):
+def _recipe_word_version(
+    spec: object, words: pd.DataFrame, field: str, text_id: object, screen: object
+) -> tuple[tuple[Hashable, ...], ...] | None:
     """The readings of the word version a recipe names by one reading that saw
     it, or ``None`` (the most-read version) when it names none."""
     from .aggregation import word_versions
@@ -576,7 +607,12 @@ def _recipe_word_version(spec, words, field, text_id, screen):
     )
 
 
-def _profile_table(a, words, fixations, measure):
+def _profile_table(
+    a: Mapping[str, Any],
+    words: pd.DataFrame,
+    fixations: pd.DataFrame,
+    measure: Measure,
+) -> pd.DataFrame:
     from .aggregation import (
         cohort_word_profile,
         group_word_difference,
@@ -667,7 +703,7 @@ def _profile_table(a, words, fixations, measure):
             text_id,
             measure,
             agg=agg,
-            spread=spread,
+            spread=cast("str", spread),
             normalize=norm != "none",
             min_readers=minimum,
             screen_id=screen,
@@ -679,16 +715,16 @@ def _profile_table(a, words, fixations, measure):
 
 
 def load_recipe_sources(
-    recipe,
-    words,
-    fixations,
-    raw_gaze=None,
+    recipe: Mapping[str, Any],
+    words: TablesLike,
+    fixations: TablesLike | None,
+    raw_gaze: TablesLike | None = None,
     *,
-    word_schema=None,
-    fix_schema=None,
-    keep_columns=None,
-    trial_parts_manifest=None,
-):
+    word_schema: dict[str, Any] | None = None,
+    fix_schema: dict[str, Any] | None = None,
+    keep_columns: Iterable[str] | None = None,
+    trial_parts_manifest: dict[str, Any] | None = None,
+) -> tuple[ScanpathData, pd.DataFrame | None]:
     """Apply the recipe's upload mapping and wizard steps to the supplied source files."""
     from . import api, data
 

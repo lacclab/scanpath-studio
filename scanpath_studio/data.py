@@ -90,7 +90,34 @@ from .multipart import (
 )
 
 if TYPE_CHECKING:
+    from typing import NoReturn, Protocol, SupportsIndex, TypeAlias
+
+    from _typeshed import WriteableBuffer
+
     from .trial_filters import TrialFilters
+
+    #: A table to read: a path (``str`` or ``os.PathLike``), or an open binary
+    #: or text stream (an upload, a zip member, a re-headed copy). Gradual on
+    #: purpose: the readers duck-type it and hand it on to pandas, pyarrow and
+    #: `zipfile`, each of which accepts its own subset of those.
+    _TableSource: TypeAlias = Any
+    #: The frames a derived output was made from (`assign_derived`).
+    _Parents = pd.DataFrame | Iterable[pd.DataFrame | None] | None
+
+    _Sub_contra = TypeVar("_Sub_contra", contravariant=True)
+    _S = TypeVar("_S")
+
+    class _Searchable(Protocol[_Sub_contra]):
+        """A ``str`` or ``bytes``: what `_unquoted_line_end` scans."""
+
+        def find(
+            self,
+            sub: _Sub_contra,
+            start: SupportsIndex | None = ...,
+            end: SupportsIndex | None = ...,
+            /,
+        ) -> int: ...
+
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -160,7 +187,7 @@ _STABLE_FINGERPRINTS_SWEEP = 64
 _STABLE_FINGERPRINTS_LOCK = threading.Lock()
 
 
-def _frame_parts(value) -> list[tuple[object, pd.DataFrame]]:
+def _frame_parts(value: object) -> list[tuple[object, pd.DataFrame]]:
     """``(label, frame)`` for each non-empty frame in a frame, dict or tuple."""
     if isinstance(value, pd.DataFrame):
         items = [(0, value)]
@@ -194,7 +221,7 @@ def _register_fingerprints(
             _STABLE_FINGERPRINTS[id(frame)] = (weakref.ref(frame), value)
 
 
-def vouch_for_frames(value) -> None:
+def vouch_for_frames(value: object) -> None:
     """Mark long-lived frames as never written in place.
 
     Each is hashed in full the first time its fingerprint is asked for, and that
@@ -315,7 +342,7 @@ def adopt_source(*frames: pd.DataFrame | None) -> None:
             assign_fingerprint(frame, ("source", token))
 
 
-def assign_new(value, origin: str) -> None:
+def assign_new(value: object, origin: str) -> None:
     """Name each frame in ``value`` that has no fingerprint yet by a token
     drawn for this call, labelled by its position.
 
@@ -333,7 +360,9 @@ def assign_new(value, origin: str) -> None:
     )
 
 
-def assign_derived(outputs, op: str, parents, params=None) -> None:
+def assign_derived(
+    outputs: object, op: str, parents: _Parents, params: object = None
+) -> None:
     """Fingerprint ``outputs`` by how they were made, not by hashing them.
 
     For a pure step — ``outputs`` determined by ``op``, the ``parents`` frames'
@@ -368,19 +397,19 @@ def assign_derived(outputs, op: str, parents, params=None) -> None:
 _PLAIN_TYPES = (str, int, float, bool, type(None), np.generic, pd.Timestamp)
 
 
-def _plain(value) -> bool:
+def _plain(value: object) -> bool:
     if isinstance(value, tuple):
         return all(_plain(v) for v in value)
     return isinstance(value, _PLAIN_TYPES)
 
 
-def _as_frames(value) -> tuple[Any, ...]:
+def _as_frames(value: _Parents) -> tuple[Any, ...]:
     if isinstance(value, pd.DataFrame) or value is None:
         return (value,)
     return tuple(value)
 
 
-def hashable_key(value):
+def hashable_key(value: object) -> object:
     """``value`` as a hashable, order-free key part (sets and dicts sorted)."""
     if isinstance(value, dict):
         return tuple(sorted(((str(k), hashable_key(v)) for k, v in value.items())))
@@ -391,7 +420,7 @@ def hashable_key(value):
     return value
 
 
-def set_digest(items) -> str:
+def set_digest(items: Iterable[object]) -> str:
     """An exact, order-free cache-key part for a large set of keys.
 
     Unlike ``hash(frozenset(...))``, two different sets never share a key
@@ -455,7 +484,7 @@ def _shared_build(
     *,
     lookup: Callable[[], Any] | None = None,
     publish: Callable[[Any], None] | None = None,
-) -> Any:
+) -> object:
     """``build()``, run once for everyone asking for ``ident`` at the same time.
 
     A caller that finds a build running waits for it and reuses its result.
@@ -636,7 +665,7 @@ def frame_cache(
                     store[slot] = (old_key, old_value)
                     return cast(_T, old_value)
 
-    def _lookup() -> Any:
+    def _lookup() -> object:
         # A new owner re-checks the store before building — a
         # concurrent build for this exact key may have just published,
         # between our own miss above and winning ownership below.
@@ -646,7 +675,7 @@ def frame_cache(
             return current[1]
         return _MISSING
 
-    def _publish(value: Any) -> None:
+    def _publish(value: object) -> None:
         with _INFLIGHT_LOCK:
             wins = store.get((_LATEST_REQUESTED, slot), _MISSING) == key
             if wins:
@@ -995,7 +1024,7 @@ def load_onestop_server_bundle(
     return stamp_source((_with_onestop_font(words), fixations))
 
 
-def _column_and_unit(name) -> tuple[str, str | None]:
+def _column_and_unit(name: object) -> tuple[str, str | None]:
     """Split off a single trailing bracketed unit, scanning the header once."""
     text = str(name).rstrip()
     if text.endswith(("]", ")")):
@@ -1007,7 +1036,7 @@ def _column_and_unit(name) -> tuple[str, str | None]:
     return text, None
 
 
-def _norm_col(name) -> str:
+def _norm_col(name: object) -> str:
     """Fold a column name to its case- and separator-insensitive key.
 
     Lowercases and drops every non-alphanumeric char, so ``IA_LEFT``,
@@ -1031,7 +1060,7 @@ _COL_SEPARATORS = re.compile(r"[^a-zA-Z0-9]+")
 _CAMEL_BOUNDARY = re.compile(r"(?<=[a-z0-9])(?=[A-Z])")
 
 
-def _col_tokens(name) -> list[str]:
+def _col_tokens(name: object) -> list[str]:
     """Split a raw column name into its separator-delimited tokens (for
     ``pick_column``'s second pass), each folded like ``_norm_col``.
 
@@ -1132,7 +1161,7 @@ _TIME_UNIT_MS = {
 _SECONDS_WITHOUT_A_SUFFIX = frozenset({"fpogd", "fpogs", "starttimestamp"})
 
 
-def time_unit_ms(column, declared: str | None = None) -> float:
+def time_unit_ms(column: object, declared: str | None = None) -> float:
     """Milliseconds per unit of the time column named ``column``.
 
     A ``declared`` unit (a key of ``data_fields.TIME_UNITS``, set on the
@@ -1185,19 +1214,19 @@ def _unit_problems(
     return problems
 
 
-def _as_ms(values: pd.Series, column, declared: str | None = None) -> pd.Series:
+def _as_ms(values: pd.Series, column: object, declared: str | None = None) -> pd.Series:
     """``values`` of the time column ``column`` converted to milliseconds."""
     factor = time_unit_ms(column, declared)
     return values if factor == 1.0 else values * factor
 
 
-def trial_mapping_columns(trial_mapping) -> list[Any]:
+def trial_mapping_columns(trial_mapping: object) -> list[Any]:
     """Column list behind a trial mapping — a plain column name or a list of
     names (the column-mapping UI returns a list when the user composes a
     unique trial ID from several columns)."""
     if isinstance(trial_mapping, str):
         return [trial_mapping]
-    return list(trial_mapping)
+    return list(cast("Iterable[Hashable]", trial_mapping))
 
 
 #: Matches an otherwise-integer string with a spurious trailing ``.0`` —
@@ -1340,7 +1369,7 @@ def split_composite_id(value: str) -> list[str]:
     return parts
 
 
-def trial_id_series(source: pd.DataFrame, trial_mapping) -> pd.Series:
+def trial_id_series(source: pd.DataFrame, trial_mapping: object) -> pd.Series:
     """Trial-id values for a single-column or composite (multi-column) mapping.
 
     A multi-column mapping builds a unique trial ID on the fly from the
@@ -1359,7 +1388,7 @@ def trial_id_series(source: pd.DataFrame, trial_mapping) -> pd.Series:
 
 
 def _preserve_composite_columns(
-    df: pd.DataFrame, source: pd.DataFrame, trial_mapping
+    df: pd.DataFrame, source: pd.DataFrame, trial_mapping: object
 ) -> pd.DataFrame:
     """Carry a composite mapping's source columns into the normalized frame
     under their original names.
@@ -1672,7 +1701,7 @@ def split_source_file(
 
 
 def split_named_columns(
-    frame, column: str, delimiter: str, existing: set[Any]
+    frame: pd.DataFrame, column: str, delimiter: str, existing: set[Any]
 ) -> tuple[pd.DataFrame, list[str]]:
     """Split a source column into the next available numbered columns."""
     split = split_source_file(frame, delimiter=delimiter, column=column)
@@ -1942,7 +1971,7 @@ def aggregate_char_boxes(
 
 
 def _read_by_extension(
-    buf,
+    buf: _TableSource,
     name: str,
     plan: ReadPlan | None = None,
     *,
@@ -2014,7 +2043,7 @@ def _read_by_extension(
     )
 
 
-def _parquet_head(buf, nrows: int) -> io.BytesIO:
+def _parquet_head(buf: _TableSource, nrows: int) -> io.BytesIO:
     """The first ``nrows`` rows of a Parquet file as a Parquet file of their
     own, read off its first row group alone: `pd.read_parquet` reads them as it
     reads the whole file."""
@@ -2032,7 +2061,7 @@ def _parquet_head(buf, nrows: int) -> io.BytesIO:
     return head
 
 
-def _feather_head(buf, nrows: int) -> io.BytesIO:
+def _feather_head(buf: _TableSource, nrows: int) -> io.BytesIO:
     """A Feather file's first ``nrows`` rows, taken from the record batches
     that hold them, as a Feather file of their own (`_parquet_head`); a
     version-1 file, which has no batches, whole."""
@@ -2107,7 +2136,7 @@ def _first_line(head: bytes) -> tuple[bytes, bool]:
     return (head if end < 0 else head[:end]).rstrip(b"\r"), end >= 0
 
 
-def _unquoted_line_end(text, quote, newline) -> int:
+def _unquoted_line_end(text: _Searchable[_S], quote: _S, newline: _S) -> int:
     """Where the first record of ``text`` ends: its first newline outside a
     quoted field ("Notes\\n(free text)" is one header cell), or -1."""
     # One forward pass: every quote and newline is found once, so a header
@@ -2128,7 +2157,7 @@ def _unquoted_line_end(text, quote, newline) -> int:
             return line_end
 
 
-def _sniff_delimiter(buf, name: str) -> str:
+def _sniff_delimiter(buf: _TableSource, name: str) -> str:
     """:func:`_delimiter_of` for an upload or a path, read without consuming
     it; a stream that cannot be rewound keeps the extension's default."""
     if not _can_reread(buf):
@@ -2167,7 +2196,7 @@ def _bom_encoding(head: bytes) -> str | None:
     return None
 
 
-def _peek(file_like_or_path, size: int = 8) -> bytes:
+def _peek(file_like_or_path: _TableSource, size: int = 8) -> bytes:
     """The first ``size`` bytes of an upload or a path, leaving it rewound."""
     if hasattr(file_like_or_path, "read"):
         _rewind(file_like_or_path)
@@ -2181,7 +2210,7 @@ def _peek(file_like_or_path, size: int = 8) -> bytes:
         return b""
 
 
-def _is_workbook(buf) -> bool:
+def _is_workbook(buf: _TableSource) -> bool:
     """Whether an Excel-named file is a real workbook pandas can open.
 
     A zip container is an .xlsx and an OLE2 container is a legacy Excel
@@ -2197,7 +2226,7 @@ def _is_workbook(buf) -> bool:
 EXCEL_ENGINE = "calamine"
 
 
-def _can_reread(buf) -> bool:
+def _can_reread(buf: object) -> bool:
     """Whether ``buf`` can be read a second time from the start."""
     if isinstance(buf, (str, os.PathLike)):
         return True
@@ -2213,7 +2242,7 @@ _BINARY_SNIFF_BYTES = 8192
 
 
 def _read_delimited(
-    buf,
+    buf: _TableSource,
     sep: str,
     plan: ReadPlan | None,
     *,
@@ -2355,7 +2384,7 @@ def _probe_kwargs(
 
 
 def _parse_delimited(
-    buf,
+    buf: _TableSource,
     sep: str,
     bom: str | None,
     kwargs: dict[str, Any],
@@ -2430,7 +2459,7 @@ class _Prefixed(io.RawIOBase):
     """``prefix``, then the rest of ``source`` — closed with this stream only
     when ``owned``."""
 
-    def __init__(self, prefix: bytes, source, *, owned: bool) -> None:
+    def __init__(self, prefix: bytes, source: _TableSource, *, owned: bool) -> None:
         self._prefix = memoryview(prefix)
         self._source = source
         self._owned = owned
@@ -2438,10 +2467,13 @@ class _Prefixed(io.RawIOBase):
     def readable(self) -> bool:
         return True
 
-    def readinto(self, buffer) -> int:
+    def readinto(self, buffer: WriteableBuffer) -> int:
         if self._prefix:
-            n = min(len(buffer), len(self._prefix))
-            buffer[:n] = self._prefix[:n]
+            # `io.BufferedReader`, the only reader of this stream, passes a
+            # byte memoryview.
+            view = cast("memoryview", buffer)
+            n = min(len(view), len(self._prefix))
+            view[:n] = self._prefix[:n]
             self._prefix = self._prefix[n:]
             return n
         return self._source.readinto(buffer)
@@ -2452,7 +2484,9 @@ class _Prefixed(io.RawIOBase):
         super().close()
 
 
-def _with_extra_column(buf, sep: str, name: str):
+def _with_extra_column(
+    buf: _TableSource, sep: str, name: str
+) -> io.StringIO | io.BufferedReader | None:
     """``buf`` (a path, or a stream read from where it is and left open) with
     one more column, ``name``, at the end of its header line.
 
@@ -2519,7 +2553,11 @@ class _RecordScan:
 
 
 def _scan_records(
-    buf, sep: str, n_fields: int, bom: str | None, nrows: int | None = None
+    buf: _TableSource,
+    sep: str,
+    n_fields: int,
+    bom: str | None,
+    nrows: int | None = None,
 ) -> _RecordScan:
     """Each CSV record of ``buf`` checked against a header of ``n_fields``.
     With ``nrows``, the scan stops once it has seen the first ``nrows`` rows a
@@ -2567,7 +2605,9 @@ def _scan_records(
     return _RecordScan(overlong, rows, bool(rows) and labelled and filled)
 
 
-def _record_widths(lines, sep: str):
+def _record_widths(
+    lines: Iterable[str], sep: str
+) -> Generator[tuple[int, int, int], None, None]:
     """Yield the first line, last occupied field and number of fields of each
     logical CSV row."""
     quoted = False
@@ -2626,7 +2666,7 @@ def _overflow_hint(scan: _RecordScan) -> str:
     return "A delimiter inside a value that isn't quoted does this"
 
 
-def _overflow_error(name, scan: _RecordScan, n_fields: int) -> TableReadError:
+def _overflow_error(name: object, scan: _RecordScan, n_fields: int) -> TableReadError:
     """A whole-table read's refusal of the overlong records in ``scan``."""
     _, line, width = scan.overlong[0]
     count = len(scan.overlong)
@@ -2720,7 +2760,7 @@ _PREVIEW_ROWS = 200
 def mapping_value_preview(
     df: pd.DataFrame | None,
     field_key: str,
-    column,
+    column: object,
     *,
     limit: int = 3,
     show_time_input: bool = False,
@@ -3007,7 +3047,7 @@ def _parses_for(
     raw: pd.DataFrame,
     schema: dict[str, Any],
     parses: dict[str, Any] | None,
-    fingerprint=None,
+    fingerprint: FrameKey | None = None,
 ) -> dict[str, Any]:
     """``{column: ColumnParse}`` for every mapped numeric column, reusing
     ``parses`` when the caller has them."""
@@ -3544,7 +3584,7 @@ PANDAS_DEFAULT_NA = frozenset(
 )
 
 
-def _excel_na_kwargs(buf, plan: ReadPlan | None) -> dict[str, Any]:
+def _excel_na_kwargs(buf: _TableSource, plan: ReadPlan | None) -> dict[str, Any]:
     """Read the header from the open workbook to set each column's NA rules."""
     if plan is None:
         return {}
@@ -3701,7 +3741,7 @@ def _schema_identity_columns(schema: dict[str, Any]) -> list[str]:
 
 
 def read_table_columns(
-    file_like_or_path, *, kind: TableName | None = None
+    file_like_or_path: _TableSource, *, kind: TableName | None = None
 ) -> list[str]:
     """A table's column names, without parsing its rows.
 
@@ -3745,7 +3785,7 @@ def read_table_columns(
         _rewind(file_like_or_path)
 
 
-def _header(buf, sep: str) -> list[str]:
+def _header(buf: _TableSource, sep: str) -> list[str]:
     """A delimited table's column names, read under the encoding fallback."""
     return list(_read_delimited(buf, sep, None, nrows=0).columns)
 
@@ -3760,7 +3800,9 @@ class TableReadError(ValueError):
     error: …") says nothing to the person whose file it is.
     """
 
-    def __init__(self, name: str, reason: str, advice: str = "", detail: str = ""):
+    def __init__(
+        self, name: str, reason: str, advice: str = "", detail: str = ""
+    ) -> None:
         self.name = Path(str(name)).name
         self.reason = reason
         self.advice = advice
@@ -3935,7 +3977,7 @@ def _member_layout(zf: zipfile.ZipFile, info: zipfile.ZipInfo) -> tuple[list[Any
 
 
 def _zipped_table_columns(
-    file_like_or_path, *, kind: TableName | None = None
+    file_like_or_path: _TableSource, *, kind: TableName | None = None
 ) -> list[str]:
     """Column names of a ``.zip``'s members, without decompressing the rows.
 
@@ -3969,7 +4011,7 @@ def _zipped_table_columns(
     return columns
 
 
-def _rewind(file_like_or_path) -> None:
+def _rewind(file_like_or_path: object) -> None:
     """Seek an uploaded buffer back to the start, so it can be read again."""
     seek = getattr(file_like_or_path, "seek", None)
     if callable(seek):
@@ -3977,7 +4019,7 @@ def _rewind(file_like_or_path) -> None:
 
 
 def read_mapped_table(
-    file_like_or_path,
+    file_like_or_path: _TableSource,
     *,
     kind: TableName,
     declared: dict[str, Any] | None = None,
@@ -4278,7 +4320,7 @@ class _BudgetedZipMember(io.RawIOBase):
 
     def __init__(
         self,
-        inner,
+        inner: _TableSource,
         budget: int,
         name: str,
         *,
@@ -4298,7 +4340,7 @@ class _BudgetedZipMember(io.RawIOBase):
     def readable(self) -> bool:
         return True
 
-    def readinto(self, buffer) -> int:
+    def readinto(self, buffer: WriteableBuffer) -> int:
         read = self._inner.readinto(buffer)
         if not read:
             return 0
@@ -4315,7 +4357,7 @@ class _BudgetedZipMember(io.RawIOBase):
 @contextlib.contextmanager
 def _open_member(
     zf: zipfile.ZipFile, info: zipfile.ZipInfo, budget: int, limit_label: str
-):
+) -> Generator[io.BufferedReader, None, None]:
     """A fresh read of one zip member, under its byte budget."""
     with zf.open(info) as inner:
         yield io.BufferedReader(
@@ -4438,7 +4480,9 @@ def _zip_split(
     )
 
 
-def zip_member_split(file_like_or_path, kind: TableName | None) -> ZipMemberSplit:
+def zip_member_split(
+    file_like_or_path: _TableSource, kind: TableName | None
+) -> ZipMemberSplit:
     """Which members of a ``.zip`` the ``kind`` table reads, and which it
     leaves out — what the upload row reports. A non-zip, or a zip
     holding one kind of table, uses everything."""
@@ -4461,7 +4505,10 @@ _SAMPLE_BYTES = 4 * 1024 * 1024
 
 
 def read_table_sample(
-    file_like_or_path, *, kind: TableName | None = None, nrows: int = _SAMPLE_ROWS
+    file_like_or_path: _TableSource,
+    *,
+    kind: TableName | None = None,
+    nrows: int = _SAMPLE_ROWS,
 ) -> pd.DataFrame:
     """The first rows of a delimited table, every column parsed.
 
@@ -4518,7 +4565,7 @@ def looks_like_condition(values: pd.Series) -> bool:
 
 
 def _read_zipped_table(
-    file_like_or_path,
+    file_like_or_path: _TableSource,
     *,
     plan: ReadPlan | None = None,
     kind: TableName | None = None,
@@ -4647,7 +4694,7 @@ def _read_zipped_table(
 UPLOAD_SIZE_WARN_BYTES = 25 * 1024 * 1024
 
 
-def uploaded_files_total_bytes(uploaded) -> int:
+def uploaded_files_total_bytes(uploaded: object) -> int:
     """Total byte size of a Streamlit upload — one ``UploadedFile`` or a list.
 
     Reads the ``.size`` each file already carries (no data copy). ``None`` /
@@ -4659,14 +4706,14 @@ def uploaded_files_total_bytes(uploaded) -> int:
 
 
 def upload_exceeds_limit(
-    uploaded, threshold_bytes: int = UPLOAD_SIZE_WARN_BYTES
+    uploaded: object, threshold_bytes: int = UPLOAD_SIZE_WARN_BYTES
 ) -> bool:
     """Whether a Streamlit upload's total size is over the guard threshold."""
     return uploaded_files_total_bytes(uploaded) > threshold_bytes
 
 
 def read_table(
-    file_like_or_path,
+    file_like_or_path: _TableSource,
     *,
     plan: ReadPlan | None = None,
     kind: TableName | None = None,
@@ -4717,7 +4764,7 @@ def expand_table_inputs(inputs: TablesInput) -> list[Any]:
     return expanded
 
 
-def table_input_label(item) -> str:
+def table_input_label(item: object) -> str:
     """The name :func:`read_tables` labels one of its inputs by: a path,
     ``str`` or ``os.PathLike``, by its whole spelling, so that both spellings
     of one file keep the folders :func:`source_labels` may need; anything else
@@ -4731,7 +4778,7 @@ def read_tables(
     inputs: TablesInput,
     source_column: str | None = SOURCE_FILE_COLUMN,
     *,
-    plan_for=None,
+    plan_for: Callable[[list[str]], ReadPlan | None] | None = None,
     kind: TableName | None = None,
     nrows: int | None = None,
 ) -> pd.DataFrame:
@@ -4890,7 +4937,7 @@ def match_stimulus_images(
         raise ValueError("Image filename pattern must be a non-empty relative path.")
 
     class _Row(dict[str, Any]):
-        def __missing__(self, key):
+        def __missing__(self, key: str) -> NoReturn:
             raise KeyError(key)
 
     def _resolved(values: dict[str, str]) -> str | None:
@@ -8844,7 +8891,9 @@ def _resolve_trial_filters(
         if owners:
             allowed = {str(v) for v in allowed} if as_text else set(allowed)
 
-            def _member(values, a=allowed):
+            def _member(
+                values: pd.Series, a: set[Any] = allowed
+            ) -> tuple[np.ndarray, np.ndarray]:
                 compared = values.astype(str) if as_text else values
                 return compared.isin(a).to_numpy(), values.notna().to_numpy()
 
@@ -8856,7 +8905,9 @@ def _resolve_trial_filters(
         if owners:
             lo, hi = bounds
 
-            def _in_range(values, lo=lo, hi=hi):
+            def _in_range(
+                values: pd.Series, lo: float = lo, hi: float = hi
+            ) -> tuple[np.ndarray, np.ndarray]:
                 numbers = pd.to_numeric(values, errors="coerce")
                 # A nullable dtype answers <NA> for a missing value; that is a
                 # "no", the same as NaN's.
@@ -9050,7 +9101,7 @@ def select_trials_cached(
 def filter_to_keys_cached(
     words: pd.DataFrame,
     fixations: pd.DataFrame,
-    keys,
+    keys: Iterable[tuple[str, ...]] | None,
     *,
     slot: str,
     digest: str | None = None,
@@ -9114,7 +9165,11 @@ def select_readings(
 
 
 def trial_filter_conflict_note(
-    conflicts: dict[str, Any], label=str, *, subject: str | None = None, limit: int = 3
+    conflicts: dict[str, Any],
+    label: Callable[[str], str] = str,
+    *,
+    subject: str | None = None,
+    limit: int = 3,
 ) -> str:
     """One sentence per filtered column whose two tables disagree.
 
@@ -9333,7 +9388,7 @@ def raw_gaze_in_pool(
 
 
 @lazy_streamlit.cache_data(show_spinner=False, max_entries=8)
-def raw_gaze_trial_keys(_raw_gaze: pd.DataFrame, cache_key) -> set[Any]:
+def raw_gaze_trial_keys(_raw_gaze: pd.DataFrame, cache_key: Hashable) -> set[Any]:
     """`trial_keys` of one (narrowed) raw-gaze table, cached on its fingerprint."""
     progress.report()
     return trial_keys(_raw_gaze)
@@ -9341,7 +9396,7 @@ def raw_gaze_trial_keys(_raw_gaze: pd.DataFrame, cache_key) -> set[Any]:
 
 @lazy_streamlit.cache_data(show_spinner=False, max_entries=8)
 def _known_trial_keys(
-    _words_all: pd.DataFrame, _fixations_all: pd.DataFrame, cache_key
+    _words_all: pd.DataFrame, _fixations_all: pd.DataFrame, cache_key: Hashable
 ) -> set[Any]:
     """The trials the unfiltered words and fixations know, once per dataset —
     not once per filter change (`raw_gaze_in_pool`)."""
@@ -9512,7 +9567,7 @@ def diagnose_trial_identity(
     report["trials"] = len(all_keys)
     flagged: set[Any] = set()
 
-    def _keys_of(frame: pd.DataFrame, mask) -> set[Any]:
+    def _keys_of(frame: pd.DataFrame, mask: pd.Series) -> set[Any]:
         sub = frame.loc[mask, key].drop_duplicates()
         return {tuple(str(v) for v in row) for row in sub.to_numpy()}
 
@@ -9594,7 +9649,7 @@ def _mixed_source_shapes(frame: pd.DataFrame | None) -> bool:
     return len(filled.drop_duplicates()) > 1
 
 
-def _as_tuple(key) -> tuple[Any, ...]:
+def _as_tuple(key: object) -> tuple[Any, ...]:
     """A groupby index label as a tuple, whether or not it was a MultiIndex."""
     return key if isinstance(key, tuple) else (key,)
 
@@ -9779,7 +9834,9 @@ def canvas_geometry_frames(
     A field that is not mapped yet is simply absent.
     """
 
-    def column(frame: pd.DataFrame, schema: dict[str, Any], key: str):
+    def column(
+        frame: pd.DataFrame, schema: dict[str, Any], key: str
+    ) -> pd.Series | None:
         name = schema.get(key)
         if not isinstance(name, str) or name not in frame.columns:
             return None
@@ -9891,7 +9948,10 @@ def _trial_part_catalog_cached(
     show_spinner="Preprocessing fixations…", max_entries=PER_TRIAL_CACHE_ENTRIES
 )
 def _preprocess_fixation_stage_cached(
-    _words: pd.DataFrame, _fixations: pd.DataFrame, settings: dict[str, Any], cache_key
+    _words: pd.DataFrame,
+    _fixations: pd.DataFrame,
+    settings: dict[str, Any],
+    cache_key: Hashable,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     from .measures import assign_fixations_to_words, enrich_fixations
     from .preprocessing import preprocess_fixations
@@ -9904,7 +9964,7 @@ def _preprocess_fixation_stage_cached(
     show_spinner="Computing reading measures…", max_entries=PER_TRIAL_CACHE_ENTRIES
 )
 def _compute_word_metrics_cached(
-    _words: pd.DataFrame, _fixations: pd.DataFrame, cache_key
+    _words: pd.DataFrame, _fixations: pd.DataFrame, cache_key: Hashable
 ) -> pd.DataFrame:
     return measured_words(_words, _fixations)
 
@@ -10047,7 +10107,7 @@ def default_filters(words: pd.DataFrame, fixations: pd.DataFrame) -> dict[str, A
 
 @lazy_streamlit.cache_data(show_spinner=False)
 def _default_filters_cached(
-    _words: pd.DataFrame, _fixations: pd.DataFrame, cache_key
+    _words: pd.DataFrame, _fixations: pd.DataFrame, cache_key: Hashable
 ) -> dict[str, Any]:
     # Keyed on the filtered pair, so this misses on every filter change
     # while everything upstream hits — the report shows the gated dataset card

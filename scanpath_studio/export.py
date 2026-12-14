@@ -34,7 +34,7 @@ import re
 import struct
 import zipfile
 import zlib
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Generator, Iterable, Iterator, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, contextmanager, nullcontext, suppress
 from contextvars import copy_context
@@ -43,7 +43,7 @@ from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path, PurePosixPath
 from time import localtime, perf_counter
-from typing import TYPE_CHECKING, Any, assert_never
+from typing import TYPE_CHECKING, Any, assert_never, cast
 
 import pandas as pd
 
@@ -123,9 +123,23 @@ from .progress import report as report_progress
 from .readings import extract_trial
 
 if TYPE_CHECKING:
+    from os import PathLike
+    from types import ModuleType
+
+    import plotly.graph_objects as go
+
     from .experimental_setup import SetupSnapshot
     from .export_archive import DiskBundle
-    from .export_retry import RetryPlan
+    from .export_retry import RetryPlan, UnitRetry
+    from .metadata import MetadataTable
+    from .widget_model import ModelMenu
+
+    #: Draws one figure: ``(figure, format, width, height, scale) -> bytes``.
+    _Renderer = Callable[[go.Figure, str, int, int, float], bytes]
+    #: A built reading figure and the settings it was drawn with.
+    _BuiltFigure = tuple[go.Figure, FigureSettings]
+    #: One reading's word, fixation and raw-gaze tables.
+    _Frames = tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]
 
 
 def _local_stamp() -> str:
@@ -181,7 +195,7 @@ def png_save_kwargs(
     return {f"width_{unit}": float(width), "dpi": int(dpi or DEFAULT_PRINT_DPI)}
 
 
-def set_png_dpi(path, dpi: int) -> None:
+def set_png_dpi(path: str | PathLike[str], dpi: int) -> None:
     """Stamp ``dpi`` into a PNG's header (``pHYs``), so a layout program
     places it at its print size. The pixels are untouched."""
     path = Path(path)
@@ -1128,7 +1142,7 @@ _CREDIT_BAND_PX = 18
 
 
 def annotate_figure(
-    fig,
+    fig: go.Figure,
     *,
     title: str = "",
     caption: str = "",
@@ -1208,7 +1222,7 @@ def annotate_figure(
         )
 
 
-def figure_text_style(settings) -> dict[str, Any]:
+def figure_text_style(settings: FigureSettings | Mapping[str, Any]) -> dict[str, Any]:
     """``annotate_figure``'s text styling from a ``FigureSettings`` or a
     settings mapping (the app's ``viz_settings``); what is missing is the
     default."""
@@ -1216,7 +1230,7 @@ def figure_text_style(settings) -> dict[str, Any]:
         get = settings.get
     else:
 
-        def get(name, default):
+        def get(name: str, default: object) -> Any:  # noqa: ANN401 — a setting of any kind
             return getattr(settings, name, default)
 
     return dict(
@@ -1329,7 +1343,7 @@ def _write_figure_file(zf: zipfile.ZipFile, path: str, data: bytes, fmt: str) ->
 
 
 @contextmanager
-def _figure_renderer(native_readings: int):
+def _figure_renderer(native_readings: int) -> Generator[_Renderer]:
     """Draw and cite native images. Multi-reading exports can reuse the plotting page."""
     from .animation_export import KALEIDO_LOCK, chromium_browser_path, warm_calc_fig
 
@@ -1351,7 +1365,9 @@ def _figure_renderer(native_readings: int):
                     calc = warm_calc_fig
                     server = kaleido
 
-        def render(fig, fmt: str, width: int, height: int, scale: int) -> bytes:
+        def render(
+            fig: go.Figure, fmt: str, width: int, height: int, scale: float
+        ) -> bytes:
             try:
                 if calc is not None:
                     data = calc(
@@ -1385,7 +1401,7 @@ def _figure_renderer(native_readings: int):
 
 
 def render_static_figure_bytes(
-    fig,
+    fig: go.Figure,
     *,
     fmt: str,
     width: int,
@@ -1525,7 +1541,9 @@ _SCOPE_CHOICES = (
 )
 
 
-def _bundle_editor(st, grain: Grain | None = None, participant_key: str | None = None):
+def _bundle_editor(
+    st: ModuleType, grain: Grain | None = None, participant_key: str | None = None
+) -> ModelMenu:
     """Retire a dataset's export controls when their source or parent changes."""
     from .widget_model import ModelMenu, dataset_owner
 
@@ -1552,21 +1570,21 @@ def _bundle_editor(st, grain: Grain | None = None, participant_key: str | None =
 
 
 def _bundle_field(
-    st,
+    st: ModuleType,
     kind: str,
     label: str,
     *,
     grain: Grain | None = None,
     participant_key: str | None = None,
-    **options,
-):
+    **options: Any,  # noqa: ANN401 — the widget's own arguments, passed through
+) -> Any:  # noqa: ANN401 — whatever the widget returns
     return panel_field(
         st, kind, label, editor=_bundle_editor(st, grain, participant_key), **options
     )
 
 
 def _render_scope_picker(
-    st,
+    st: ModuleType,
     combos: pd.DataFrame,
     key_prefix: str,
     combos_all: pd.DataFrame | None = None,
@@ -1607,7 +1625,7 @@ def _render_scope_picker(
 
 
 def _pick_scope(
-    st,
+    st: ModuleType,
     label: str,
     active: pd.DataFrame,
     key_prefix: str,
@@ -1627,7 +1645,12 @@ def _pick_scope(
 
 
 def _scope_select(
-    st, name: str, options: list[str], key: str, *, participant_key: str | None = None
+    st: ModuleType,
+    name: str,
+    options: list[str],
+    key: str,
+    *,
+    participant_key: str | None = None,
 ) -> str | None:
     if key in st.session_state and st.session_state[key] not in options:
         st.session_state[key] = options[0] if options else None
@@ -1642,13 +1665,15 @@ def _scope_select(
     )
 
 
-def _pick_participant(st, active: pd.DataFrame, key_prefix: str) -> str | None:
+def _pick_participant(
+    st: ModuleType, active: pd.DataFrame, key_prefix: str
+) -> str | None:
     ids = sorted(active["participant_id"].dropna().astype(str).unique())
     return _scope_select(st, "Participant", ids, f"{key_prefix}_scope_pid")
 
 
 def _pick_trial(
-    st,
+    st: ModuleType,
     active: pd.DataFrame,
     key_prefix: str,
     selected_participant: str | None,
@@ -1675,7 +1700,7 @@ def _pick_trial(
     )
 
 
-def _pick_text(st, active: pd.DataFrame, key_prefix: str) -> OneText:
+def _pick_text(st: ModuleType, active: pd.DataFrame, key_prefix: str) -> OneText:
     """*All trials of one text*, by the trials' text id."""
     text_col = text_column(active)
     if active.empty:
@@ -1719,15 +1744,15 @@ def _unassigned_rows(frame: pd.DataFrame) -> pd.DataFrame:
 
 
 def _unit_frames(
-    participant,
-    trial,
-    screen,
-    words,
-    fixations,
-    raw_gaze,
+    participant: object,
+    trial: object,
+    screen: object,
+    words: pd.DataFrame,
+    fixations: pd.DataFrame,
+    raw_gaze: pd.DataFrame | None,
     *,
-    elapsed_axis=False,
-    unassigned=False,
+    elapsed_axis: bool = False,
+    unassigned: bool = False,
 ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     """The single-screen tables shared by the filename example and bundle writer."""
     trial_words = extract_trial(words, participant, trial)
@@ -1793,7 +1818,12 @@ class _ExportReading:
         )
 
 
-def _figures_for_readings(readings, build, worker, options):
+def _figures_for_readings(
+    readings: Iterable[_ExportReading],
+    build: Callable[[_ExportReading], _BuiltFigure],
+    worker: ThreadPoolExecutor | None,
+    options: ExportOptions,
+) -> Iterator[tuple[_ExportReading, Callable[[], _BuiltFigure]]]:
     """Overlap building the next Plotly figure with drawing this one in Chrome.
 
     The calling thread owns the trial slices, session-dependent settings, browser
@@ -1818,7 +1848,12 @@ def _figures_for_readings(readings, build, worker, options):
         yield pending
 
 
-def _plain_tables(options, words, fixations, raw_gaze):
+def _plain_tables(
+    options: ExportOptions,
+    words: pd.DataFrame,
+    fixations: pd.DataFrame,
+    raw_gaze: pd.DataFrame,
+) -> dict[str, pd.DataFrame]:
     return {
         name: frame
         for name, frame in (
@@ -1842,17 +1877,17 @@ def _plain_tables(options, words, fixations, raw_gaze):
 
 
 def _plan_unit(
-    row,
-    frames,
-    options,
-    settings,
-    axes,
-    names,
-    metadata_rows_for,
-    members,
+    row: dict[str, Any],
+    frames: _Frames,
+    options: ExportOptions,
+    settings: Mapping[str, Any],
+    axes: tuple[str, str],
+    names: ColumnNames | None,
+    metadata_rows_for: Callable[..., dict[str, Any]] | None,
+    members: ArchiveNames,
     *,
-    paths=None,
-    all_fields=False,
+    paths: dict[tuple[str, str], str] | None = None,
+    all_fields: bool = False,
 ) -> UnitFiles:
     pid, tid = row["participant_id"], row["trial_id"]
     words, fixations, raw_gaze = frames
@@ -1915,17 +1950,17 @@ def _plan_unit(
 
 
 def _readings_with_files(
-    units,
-    words,
-    fixations,
-    raw_gaze,
-    options,
-    settings,
-    axes,
-    names,
-    metadata_rows_for,
-    members,
-):
+    units: pd.DataFrame,
+    words: pd.DataFrame,
+    fixations: pd.DataFrame,
+    raw_gaze: pd.DataFrame | None,
+    options: ExportOptions,
+    settings: Mapping[str, Any],
+    axes: tuple[str, str],
+    names: ColumnNames | None,
+    metadata_rows_for: Callable[..., dict[str, Any]] | None,
+    members: ArchiveNames,
+) -> Iterator[tuple[dict[str, Any], UnitFiles | None, _Frames]]:
     """Assign the standard figure, configuration and table paths once across the scope."""
     for values in units.itertuples(index=False, name=None):
         row = dict(zip(units.columns, values, strict=True))
@@ -1959,7 +1994,7 @@ def naming_example(
     settings: dict[str, Any] | None = None,
     axes: tuple[str, str] = ("x", "y"),
     column_names: ColumnNames | None = None,
-    metadata_rows_for=None,
+    metadata_rows_for: Callable[..., dict[str, Any]] | None = None,
 ) -> NamingExample:
     """First file in the selected scope, using the writer's fields and file order."""
     empty = pd.DataFrame()
@@ -1975,7 +2010,7 @@ def naming_example(
             options.screens,
             include_unassigned=options.any_table(),
         )
-        for row in units.to_dict("records"):
+        for row in cast("list[dict[str, Any]]", units.to_dict("records")):
             pid, tid = row["participant_id"], row["trial_id"]
             screen_folder = _screen_folder(row)
             trial_words, trial_fix, trial_gaze = _unit_frames(
@@ -2031,7 +2066,9 @@ def naming_example(
     return NamingExample(fields)
 
 
-def _metadata_fields(attached, key: str, grain: str) -> tuple[str, ...] | None:
+def _metadata_fields(
+    attached: MetadataTable | None, key: str, grain: str
+) -> tuple[str, ...] | None:
     """Keep an explicit publication selection when the attached table changes."""
     import streamlit as st
 
@@ -2096,7 +2133,7 @@ def _render_metadata_field_picker(
 
 
 def _render_naming_options(
-    st, options: ExportOptions, example: NamingExample, key_prefix: str
+    st: ModuleType, options: ExportOptions, example: NamingExample, key_prefix: str
 ) -> str:
     """Show the selected path and keep a mistyped pattern in the field for editing."""
     fields = example.fields
@@ -2144,7 +2181,9 @@ def _render_naming_options(
     return path_pattern
 
 
-def _print_dimensions(options, fmt, width, height):
+def _print_dimensions(
+    options: ExportOptions, fmt: str, width: float, height: float
+) -> dict[str, object]:
     if options.print_width_mm is None or fmt == "html":
         return {}
     return {
@@ -2159,7 +2198,14 @@ class _SettingsFailure(ValueError):
     settings, so it would fail the same way and is not offered for this file."""
 
 
-def _bundle_image(renderer, figure, fmt, width, height, options):
+def _bundle_image(
+    renderer: _Renderer,
+    figure: go.Figure,
+    fmt: str,
+    width: int,
+    height: int,
+    options: ExportOptions,
+) -> bytes:
     """Set physical size without changing the layout of source text and markers."""
     from PIL import Image
 
@@ -2194,7 +2240,7 @@ def _bundle_image(renderer, figure, fmt, width, height, options):
 
 
 def render_export_options(
-    st_module,
+    st_module: ModuleType,
     combos: pd.DataFrame,
     key_prefix: str = "export",
     combos_all: pd.DataFrame | None = None,
@@ -2478,7 +2524,7 @@ def render_export_options(
 
 
 def _render_screen_picker(
-    st, screen_options: list[str], key_prefix: str
+    st: ModuleType, screen_options: list[str], key_prefix: str
 ) -> tuple[str, ...] | None:
     """The *Screens* row: which screens of each multipart trial go in. Nothing
     picked is every screen (``None``); drawn only for a dataset with screens."""
@@ -2532,12 +2578,12 @@ def _selected_metadata(
 
 
 def _rows_in_scope(
-    frame,
+    frame: pd.DataFrame | None,
     *,
     pairs: set[tuple[str, str]],
     texts: set[str],
     grain: str,
-):
+) -> pd.DataFrame | None:
     """``frame``'s rows about what the bundle exports, or ``None`` when none are.
 
     A bundle's metadata describes only its own readers, trials and texts:
@@ -2984,7 +3030,12 @@ def bundle_contents(request: ExportRequest, options: ExportOptions) -> BundleCon
         if (names := maps.get(table)) and names.entries and frame is not None
     }
 
-    def add(path, kind, row=None, columns=()):
+    def add(
+        path: str,
+        kind: str,
+        row: Mapping[str, Any] | None = None,
+        columns: Iterable[object] = (),
+    ) -> None:
         row = row or {}
         contents.files.append(
             {
@@ -3095,13 +3146,19 @@ def _picked_metadata(
     }
 
 
-def _annotations_in_scope(units, screens, annotation_records) -> list[dict[str, Any]]:
+def _annotations_in_scope(
+    units: pd.DataFrame,
+    screens: tuple[str, ...] | None,
+    annotation_records: Sequence[dict[str, Any]] | None,
+) -> list[dict[str, Any]]:
     annotations_kept: list[dict[str, Any]] = []
     if annotation_records and not units.empty:
         from .annotations import records_in, records_to_store
 
         trials = zip(units["participant_id"], units["trial_id"], strict=True)
-        annotations_kept = records_in(records_to_store(annotation_records), trials)
+        annotations_kept = records_in(
+            records_to_store(list(annotation_records)), trials
+        )
         if screens is not None:
             selected = set(
                 units[["participant_id", "trial_id", SCREEN_ID]]
@@ -3422,8 +3479,14 @@ def write_bundle(
     inventory: list[dict[str, Any]] = []
 
     def _inventory(
-        path, artifact, status, unit=None, note="", fmt=None, dimensions=None
-    ):
+        path: str,
+        artifact: str,
+        status: str,
+        unit: Mapping[str, object] | None = None,
+        note: str = "",
+        fmt: str | None = None,
+        dimensions: Mapping[str, object] | None = None,
+    ) -> None:
         inventory.append(
             {
                 "path": path,
@@ -3556,7 +3619,7 @@ def write_bundle(
             for values in units.itertuples(index=False, name=None)
         )
 
-    def checkpoint():
+    def checkpoint() -> None:
         try:
             report_progress(
                 progress.finished_trials, progress.total_trials, unit="screens"
@@ -3565,7 +3628,7 @@ def write_bundle(
             zf.close()
             raise
 
-    def reading_inputs():
+    def reading_inputs() -> Iterator[_ExportReading]:
         for combo, layout in readings:
             checkpoint()
             participant, trial = combo["participant_id"], combo["trial_id"]
@@ -3639,7 +3702,7 @@ def write_bundle(
                 combo, layout, frames, unit_width, unit_height, unit_settings
             )
 
-    def build_figure(reading):
+    def build_figure(reading: _ExportReading) -> _BuiltFigure:
         trial_words, trial_fix, trial_raw_gaze = reading.frames
         unit_settings = reading.settings
         unit_width, unit_height = reading.width, reading.height
@@ -3769,7 +3832,10 @@ def write_bundle(
             fields = layout.fields
 
             def _path(
-                artifact: str, ext: str, _layout=layout, _slug=screen_slug
+                artifact: str,
+                ext: str,
+                _layout: UnitFiles = layout,
+                _slug: str = screen_slug,
             ) -> str:
                 if (artifact, ext) in _layout.paths:
                     return _layout.paths[artifact, ext]
@@ -3794,7 +3860,14 @@ def write_bundle(
                 else ""
             )
 
-            def record_failure(path, artifact, fmt, exc, unit=unit_ids, name=slug):
+            def record_failure(
+                path: str,
+                artifact: str,
+                fmt: str,
+                exc: BaseException,
+                unit: Mapping[str, object] = unit_ids,
+                name: str = slug,
+            ) -> None:
                 progress.figures_failed += 1
                 if not isinstance(exc, _SettingsFailure):
                     progress.retryable_figures += 1
@@ -3802,7 +3875,9 @@ def write_bundle(
                 progress.errors.append(f"{name}: {label} export failed ({exc})")
                 _inventory(path, artifact, "failed", unit, str(exc), fmt=fmt)
 
-            def record_layer_set_failure(exc, retry=retry_unit):
+            def record_layer_set_failure(
+                exc: BaseException, retry: UnitRetry | None = retry_unit
+            ) -> None:
                 # Before a successful split we cannot know which layers exist.
                 # If only named layers were retried, keep those exact names.
                 failed = (

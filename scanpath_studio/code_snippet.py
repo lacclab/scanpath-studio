@@ -2777,10 +2777,10 @@ _SAVE_FLAGS = (
 
 
 def _cli_save_args(save_kwargs: Mapping[str, Any]) -> list[str]:
-    """The raster geometry `save_figure` would be given. `render` has the same
-    three flags, so a translated invocation has to carry them or write a
-    differently-sized file than the Python form beside it. So do the print
-    width + dpi `save_figure` takes, as `render`'s flags."""
+    """What `save_figure` would be given: the raster geometry, the print
+    width and dpi, and the replay's frame cap. `render` takes each as a flag
+    of the same name, so a translated invocation has to carry them or write a
+    differently-sized file than the Python form beside it."""
     argv: list[str] = []
     for name in _SAVE_FLAGS:
         value = save_kwargs.get(name)

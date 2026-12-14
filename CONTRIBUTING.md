@@ -47,31 +47,27 @@ uv run --python 3.12 --extra lint python scripts/lint_debt.py check --base origi
   (`pytest -n auto`) yourself only when a change reaches machinery most tests
   go through, such as `tests/conftest.py` or normalization.
 
-- **New code meets the lint and type limits, even inside an old file.** Older
-  files are let off by Ruff's per-file debt entries and ty's baseline
-  (`ty-baseline.json`), which only shrink. `scripts/lint_debt.py` fails on:
-  - an allowance a branch adds, or a Ruff or ty setting it changes that the
-    script cannot tell only tightens;
-  - a stale baseline entry anywhere, or a stale Ruff entry in a file the
-    branch changes;
-  - a new finding in a debt-listed file that the debt entry alone hides.
+- **New code meets the lint and type limits.** No source module needs a
+  per-file lint allowance, and the type baseline (`ty-baseline.json`) is empty.
+  `scripts/lint_debt.py` rejects these changes.
+
+  - An allowance a branch adds, or a Ruff or ty setting it changes that the
+    script cannot tell only tightens.
+  - A stale baseline entry anywhere, or a stale Ruff entry in a file the
+    branch changes.
+  - A new finding in a debt-listed file that the debt entry alone hides.
     Findings are matched by function, code and message, so code that only
     moves, or a function only renamed, is not new; a copy is, and so is a
-    function renamed and edited at once — touch it, fix it;
-  - an added file-wide `# ruff: noqa`, a bare `# noqa`, or a `# noqa` for a
+    function renamed and edited at once — touch it, fix it.
+  - An added file-wide `# ruff: noqa`, a bare `# noqa`, or a `# noqa` for a
     debt rule, `# ty: ignore` or `# type: ignore` with no reason beside it.
 
-  ty's baseline matches findings by rule and columns, not line number, so
-  re-indenting an old finding or renaming something to its left reports it
-  again; fix it then. Fixed an old finding? Remove the rule from the file's
-  Ruff entry in `pyproject.toml`, or regenerate the baseline with
-  `uv run --upgrade --python 3.12 --extra lint --extra edf ty check
-  --update-baseline`: CI installs the newest versions on Python 3.12 with the
-  `edf` extra, and another Python or an older local lock reports other
-  findings. Never edit the baseline by hand: its entries carry no line
-  numbers. The baseline grows only in a branch that changes no Python file,
-  one that regenerates it after a ty bump or a dependency release changed
-  what ty reports.
+  A ty upgrade or a dependency release may change what ty reports. Only a
+  branch that changes no Python file can add findings to the baseline.
+  Regenerate it with `uv run --upgrade --python 3.12 --extra lint --extra edf
+  ty check --update-baseline` using the same versions as CI. Never edit it
+  by hand. After fixing any findings, rerun the command to remove them.
+
 - **Use the project's toolchain** (`uv run`), not a bare `python`/`ruff` on
   `PATH`: CI resolves the newest pandas the bounds allow and pins ruff exactly,
   so another interpreter can pass what CI rejects.

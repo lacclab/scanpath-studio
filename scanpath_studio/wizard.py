@@ -537,7 +537,9 @@ def _occupied_dataset_tokens() -> set[str]:
     from .persistence import failed_datasets
 
     session = st.session_state
-    tokens = set(session.get("_datasets") or {}) | set(failed_datasets(session))
+    tokens = set(cast("dict[str, object]", session.get("_datasets") or {})) | set(
+        failed_datasets(session)
+    )
     tokens.update(session.get(app.DATASET_ALIASES_KEY) or {})
     tokens.update(session.get(DATASET_IDS_KEY) or {})
     tokens.update(annotations_mod.dataset_names(session))
@@ -3838,10 +3840,10 @@ def wizard_setup_step(
         font_family=font_family,
         line_spacing=float(text.line_spacing),
         scale_text_to_boxes=bool(text.scale_to_boxes),
-        screen_provenance=_SETUP_PROVENANCE.get(screen.mode),
+        screen_provenance=cast("Provenance", _SETUP_PROVENANCE.get(screen.mode)),
         # `None` on an unanswered line, as the setup blockers expect.
         geometry_provenance=cast("Provenance", _SETUP_PROVENANCE.get(geometry.mode)),
-        text_provenance=_SETUP_PROVENANCE.get(text.mode),
+        text_provenance=cast("Provenance", _SETUP_PROVENANCE.get(text.mode)),
     )
 
     # The ask for real values: only while a line is on an estimate or a
@@ -3890,7 +3892,7 @@ def _restored_setup_answerable_groups() -> set[Any]:
     provenance = payload.get("provenance")
     if isinstance(provenance, dict) and provenance.get("geometry") == "measured":
         try:
-            width = float(width)
+            width = float(cast("float | str", width))
         except (TypeError, ValueError):
             width = 0.0
         if not math.isfinite(width) or width <= 0:

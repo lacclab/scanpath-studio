@@ -15,6 +15,7 @@ import zlib
 from collections.abc import (
     Callable,
     Hashable,
+    Mapping,
     Sequence,
 )
 from copy import deepcopy
@@ -377,7 +378,7 @@ _LOGGER = logging.getLogger(__name__)
 # -----------------------------------------------------------------------------
 
 
-def _safe_filename(text: str) -> str:
+def _safe_filename(text: object) -> str:
     return "".join(c if c.isalnum() or c in "-_." else "_" for c in str(text))
 
 
@@ -446,7 +447,9 @@ def _render_screen_navigator(
         opening = _demo_opening_screen(compare=key_prefix.startswith("single_compare"))
         st.session_state[id_key] = opening if opening in options else options[0]
     labels = {
-        str(row.screen_id): f"{int(row.screen_index)}/{len(catalog)} · {row.screen_id}"
+        str(
+            row.screen_id
+        ): f"{int(cast('int', row.screen_index))}/{len(catalog)} · {row.screen_id}"
         for row in catalog.itertuples()
     }
     position = options.index(str(st.session_state[id_key]))
@@ -1250,19 +1253,22 @@ def _true_scale_plot_html(
         *(() if key == DATA_PANEL_PLOT_KEY else _SELECT_BUTTONS),
         *(_NATIVE_ZOOM_BUTTONS if zoomable else ()),
     ]
-    return pio.to_html(
-        fig if figure_dict is None else figure_dict,
-        validate=figure_dict is None,
-        include_plotlyjs=False,
-        full_html=False,
-        config=config,
-        div_id=_true_scale_plot_id(key),
-        # to_html defaults to auto_play=True, which auto-runs an animated figure on
-        # load at Plotly's default frame duration (ignoring the configured playback
-        # speed). Start paused so the replay only plays — at the right speed — on
-        # the player's clock, by autoplay or ▶ Play. No effect on static figures.
-        auto_play=False,
-        post_script=player_script,
+    return cast(
+        "str",
+        pio.to_html(
+            fig if figure_dict is None else figure_dict,
+            validate=figure_dict is None,
+            include_plotlyjs=False,
+            full_html=False,
+            config=config,
+            div_id=_true_scale_plot_id(key),
+            # to_html defaults to auto_play=True, which auto-runs an animated figure on
+            # load at Plotly's default frame duration (ignoring the configured playback
+            # speed). Start paused so the replay only plays — at the right speed — on
+            # the player's clock, by autoplay or ▶ Play. No effect on static figures.
+            auto_play=False,
+            post_script=player_script,
+        ),
     )
 
 
@@ -1979,7 +1985,7 @@ def _render_animation_export(replay: _ReplayView, *, file_stem: str) -> None:
 
     # The figure's own clock, so the clip lasts exactly what its replay
     # does — also when the Hide flags drop fixations, which the builder does.
-    frame_ms = replay.clip_frame_ms
+    frame_ms = cast("float", replay.clip_frame_ms)
     clip_s = frame_ms * n_frames / 1000.0
 
     scale = panel_field(
@@ -4297,7 +4303,7 @@ def _detect_span_columns(trial_words: pd.DataFrame) -> list[str]:
     Known OneStop spans (``is_in_aspan``/``is_in_dspan``) come first so they keep
     their fixed colours; any further span-like boolean columns follow.
     """
-    detected = [
+    detected: list[str] = [
         c
         for c in user_columns(trial_words)
         if any(h in c.lower() for h in _SPAN_NAME_HINTS)
@@ -4324,7 +4330,7 @@ def _detect_question_columns(trial_words: pd.DataFrame) -> list[str]:
     ``response_time_ms`` timing column on a generic upload — would otherwise
     render as a bogus "Response time ms: 120" line.
     """
-    out = []
+    out: list[str] = []
     for c in user_columns(trial_words):
         lc = c.lower()
         if c == "comprehension_questions":
@@ -4403,7 +4409,8 @@ def _stimulus_field_candidates(
     included — auto-detection refuses to guess at a numeric, but a deliberately
     picked timing column is a legitimate thing to want on screen.
     """
-    spans, qa = [], []
+    spans: list[str] = []
+    qa: list[str] = []
     for col in user_columns(trial_words):
         if col in _STIMULUS_FIELD_EXCLUDE:
             continue
@@ -4447,10 +4454,12 @@ def _stimulus_fields(
         st.session_state[_STIMULUS_SIG_KEY] = signature
         st.session_state[_STIMULUS_SPAN_KEY] = _detect_span_columns(trial_words)
         st.session_state[_STIMULUS_QA_KEY] = _detect_question_columns(trial_words)
-    spans = [
+    spans: list[str] = [
         c for c in st.session_state.get(_STIMULUS_SPAN_KEY, []) if c in span_options
     ]
-    qa = [c for c in st.session_state.get(_STIMULUS_QA_KEY, []) if c in qa_options]
+    qa: list[str] = [
+        c for c in st.session_state.get(_STIMULUS_QA_KEY, []) if c in qa_options
+    ]
     return spans, qa, span_options, qa_options
 
 
@@ -4606,6 +4615,7 @@ def _parse_comprehension_questions(raw: str) -> tuple[list[_Question], int]:
         if any(v is None for v in (*fields.values(), *texts)):
             skipped += 1
             continue
+        fields = cast("dict[str, str]", fields)
         condition = fields["condition"]
         questions.append(
             _Question(
@@ -4722,7 +4732,9 @@ def _span_text(trial_words: pd.DataFrame, mask_col: str) -> str:
         return ""
     ordered = _ordered_words(trial_words)
     mask = _flag_mask(ordered[mask_col])
-    return " ".join(ordered.loc[mask, "text"].fillna("").astype(str).tolist())
+    return " ".join(
+        cast("list[str]", ordered.loc[mask, "text"].fillna("").astype(str).tolist())
+    )
 
 
 def _first_str(df: pd.DataFrame, col: str) -> str | None:
@@ -4770,7 +4782,7 @@ def _servable_image_path(path: str | None, source: str | None = None) -> str | N
     from scanpath_studio.constants import UPLOAD_CHOICE
 
     if source is None:
-        source = st.session_state.get("data_source_choice")
+        source = cast("str | None", st.session_state.get("data_source_choice"))
     if source == UPLOAD_CHOICE or source in (st.session_state.get("_datasets") or {}):
         return None
     return path
@@ -5219,7 +5231,7 @@ def _build_studio_config(
     snapshot = active_setup_snapshot()
     return build_plot_config(
         ViewRequest(
-            mode=Mode.requested(st.session_state),
+            mode=Mode.requested(cast("Mapping[str, object]", st.session_state)),
             participant=selected_participant,
             trial=selected_trial,
             screen=str(st.session_state["single_screen_id"])
@@ -5874,7 +5886,7 @@ def _render_anim_info(
             f"from {summary['requested_step_ms']:.0f} ms."
         )
     frames_host.caption(grid)
-    return playback_ms
+    return cast("float", playback_ms)
 
 
 #: What a replay's span is called: the trial's duration only when the
@@ -7167,7 +7179,7 @@ def _chip_color(col: str, value_str: str) -> str:
     """
     override = (st.session_state.get("trial_chip_colors") or {}).get(col)
     if override:
-        return override
+        return cast("str", override)
     return _condition_color(col, value_str.lower()) or _CHIP_NEUTRAL_BG
 
 
@@ -7510,10 +7522,10 @@ def render_matches_chip_table(
     share is written quieter.
 
     ``colors`` names each row in its reading's colour, as the overlay draws it."""
-    colors = colors or [None] * len(rows)
+    row_colors: Sequence[str | None] = colors or [None] * len(rows)
     sides = [
         (label, color, reading.entries(fields))
-        for (label, reading), color in zip(rows, colors)
+        for (label, reading), color in zip(rows, row_colors)
     ]
     if any(entries for _label, _color, entries in sides):
         st.markdown(
@@ -10280,6 +10292,7 @@ def _plan_compare(
         )
         or (
             compare_shows_raw_gaze
+            and compare_meta is not None
             and chart_axes.drawable_raw_samples(
                 fields, compare_raw_gaze, compare_meta["fixations"]
             )
@@ -11235,7 +11248,7 @@ def _render_view_subtabs(
             # built every run (its query is read back through session state),
             # but an added dataset's digest and File's settings file are only
             # worth building when visible.
-            share_renderer(tab_share.open)
+            share_renderer(cast("bool", tab_share.open))
         else:
             st.caption("Sharing is unavailable in this context.")
 

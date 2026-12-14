@@ -290,17 +290,9 @@ ignore = [
 "paper/*" = ["B023"]
 "desktop/*" = ["PLW1510"]
 
-# Debt: the findings ty reported in the code written before it checked this
-# strictly, one entry each, matched by file, rule and columns rather than line
-# number. A new finding anywhere fails the run; an old one keeps passing while
-# the code around it only moves up or down. Re-indenting it, renaming
-# something to its left or changing a type it depends on reports it afresh,
-# to be fixed then. `scripts/lint_debt.py` fails on an entry ty no longer
-# reports and on one a branch adds, so the file only shrinks: after fixing
-# one, run `uv run --upgrade --python 3.12 --extra lint --extra edf ty check
-# --update-baseline`, the versions CI installs. Only a branch that changes no
-# Python file may grow it: one that regenerates it for a ty bump or a
-# dependency release, which change what ty reports.
+# Keep the empty baseline so the debt check can detect changes in what ty
+# reports. Only a tooling or dependency update with no Python changes may
+# add entries. See CONTRIBUTING.md for the regeneration command.
 [tool.ty]
 baseline = "ty-baseline.json"
 

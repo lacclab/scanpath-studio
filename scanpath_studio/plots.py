@@ -210,6 +210,24 @@ _WORD_BOX_COLUMNS = ("x", "y", "width", "height")
 _PIXEL_NUMBERS = frozenset(_WORD_BOX_COLUMNS)
 
 
+@overload
+def _finite_for_plotting(
+    frame: pd.DataFrame,
+    extra: Iterable[str] = (),
+    *,
+    drop_on: Iterable[str] = (),
+) -> pd.DataFrame: ...
+
+
+@overload
+def _finite_for_plotting(
+    frame: None,
+    extra: Iterable[str] = (),
+    *,
+    drop_on: Iterable[str] = (),
+) -> None: ...
+
+
 def _finite_for_plotting(
     frame: pd.DataFrame | None,
     extra: Iterable[str] = (),
@@ -258,6 +276,14 @@ _REDACTED_CHAR = "█"
 _REDACTED_FULLWIDTH_CHAR = "〓"
 
 
+@overload
+def redact_word_text(words: pd.DataFrame) -> pd.DataFrame: ...
+
+
+@overload
+def redact_word_text(words: None) -> None: ...
+
+
 def redact_word_text(words: pd.DataFrame | None) -> pd.DataFrame | None:
     """``words`` with every letter of its ``text`` masked, for ``redact_text``.
 
@@ -274,11 +300,19 @@ def redact_word_text(words: pd.DataFrame | None) -> pd.DataFrame | None:
     masked = text.map(
         lambda word: "".join(
             _REDACTED_FULLWIDTH_CHAR if _is_fullwidth(ch) else _REDACTED_CHAR
-            for ch in word
+            for ch in cast("str", word)
         )
     )
     out["text"] = masked.where(present, words["text"])
     return without_word_keys(out)
+
+
+@overload
+def without_word_keys(frame: pd.DataFrame) -> pd.DataFrame: ...
+
+
+@overload
+def without_word_keys(frame: None) -> None: ...
 
 
 def without_word_keys(frame: pd.DataFrame | None) -> pd.DataFrame | None:
@@ -1327,7 +1361,9 @@ def _color_lab(color: str) -> tuple[float, float, float] | None:
         (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883,
     )
     fx, fy, fz = (t ** (1 / 3) if t > 0.008856 else 7.787 * t + 16 / 116 for t in xyz)
-    return 116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)
+    return cast(
+        "tuple[float, float, float]", (116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz))
+    )
 
 
 def _label_digest(label: str) -> bytes:
@@ -1360,7 +1396,7 @@ def _label_hash_color(
     for _ in range(_CATEGORY_HUE_TURNS):
         rgb = colorsys.hls_to_rgb(hue, light, saturation)
         color = "#" + "".join(f"{round(255 * channel):02x}" for channel in rgb)
-        lab = _color_lab(color)
+        lab = cast("tuple[float, float, float]", _color_lab(color))
         if not search:
             return color, lab
         gap = (
@@ -1373,7 +1409,7 @@ def _label_hash_color(
         if gap > best_gap:
             best, best_gap = (color, lab), gap
         hue = (hue + 0.381966) % 1
-    return best
+    return cast("tuple[str, tuple[float, float, float]]", best)
 
 
 @functools.lru_cache(maxsize=128)
@@ -1634,7 +1670,10 @@ def _glyph_scatter_traces(
     The replay uses the same glyph layers for the base figure and its frame
     template, so the player only has to move their positions.
     """
-    return _glyph_layer_traces(x, y, _glyph_layers(marker, glyph, len(x)), **top)
+    return cast(
+        "list[go.Scatter]",
+        _glyph_layer_traces(x, y, _glyph_layers(marker, glyph, len(x)), **top),
+    )
 
 
 _DEFAULT_OUTLINES = frozenset({FIX_MARKER_OUTLINE, DEFAULT_FIXATION_OUTLINE_COLOR})
@@ -1799,7 +1838,7 @@ def _scale_transform(scale: str) -> Callable[[npt.ArrayLike], Any]:
 
 def compute_marker_sizes(
     durations: pd.Series,
-    size_range: tuple[int, int] = DEFAULT_MARKER_SIZE_RANGE,
+    size_range: tuple[float, float] = DEFAULT_MARKER_SIZE_RANGE,
     scale: str = DEFAULT_MARKER_SIZE_SCALE,
     duration_range: tuple[float, float] = DEFAULT_MARKER_DURATION_RANGE,
     relative_bounds: tuple[float, float] | None = None,
@@ -1956,7 +1995,7 @@ def normalize_legend_layout(layout: Mapping[str, Any] | None) -> dict[str, Any]:
     a typo in a script or a link can't quietly draw the default. ``size`` is
     the legend's text size in px, or ``None`` for the figure's own.
     """
-    out = {
+    out: dict[str, dict[str, str | int | None]] = {
         kind: {"position": "auto", "arrangement": "auto", "size": None}
         for kind in LEGEND_KINDS
     }
@@ -2034,7 +2073,7 @@ def legend_spec_text(spec: Mapping[str, Any]) -> str:
     return ",".join(parts)
 
 
-def legend_is_moved(spec: Mapping[str, Any]) -> bool:
+def legend_is_moved(spec: Mapping[str, object]) -> bool:
     return (
         spec["position"] != "auto"
         or spec["arrangement"] != "auto"
@@ -2103,7 +2142,7 @@ def _placed_legend_extent(
     return row_w, h
 
 
-def _plot_px(fig: go.Figure) -> tuple[Any, ...]:
+def _plot_px(fig: go.Figure) -> tuple[float, float, dict[str, float]]:
     """The plot region's ``(width, height)`` in px, and the margins."""
     m = fig.layout.margin
     margin = {k: float(getattr(m, k) or 0) for k in ("l", "r", "t", "b")}
@@ -2165,7 +2204,7 @@ _ANCHOR_SHARE = {
 }
 
 
-def _boxes_overlap(a: tuple[Any, ...], b: tuple[Any, ...]) -> bool:
+def _boxes_overlap(a: tuple[float, ...], b: tuple[float, ...]) -> bool:
     """Whether two ``(x0, y0, x1, y1)`` px boxes share more than an edge."""
     return (
         a[0] < b[2] - 0.5
@@ -2208,7 +2247,7 @@ class _LegendSlots:
     @classmethod
     def of(cls, fig: go.Figure) -> _LegendSlots:
         """The figure's slots, as `apply_legend_layout` left them, or fresh."""
-        slots = getattr(fig, "_sps_legend_slots", None)
+        slots = cast("_LegendSlots | None", getattr(fig, "_sps_legend_slots", None))
         if slots is None:
             slots = cls(fig, top_start=_default_legend_height(fig))
             fig._sps_legend_slots = slots
@@ -3481,7 +3520,7 @@ def _labelled_columns(labels: Mapping[str, str] | None) -> Generator[None]:
 def _column_name(column: str) -> str:
     """A column's name in a legend entry: the dataset's own, else the
     column's own."""
-    labels = _COLUMN_LABELS.get() or {}
+    labels = _COLUMN_LABELS.get() or dict[str, str]()
     return labels.get(column, str(column))
 
 
@@ -3563,7 +3602,7 @@ def _table_label(field: str, table: str | None) -> str | None:
     """``field``'s label in ``table`` when the build names it: the
     ``"<table>:<field>"`` entry first — a word table and a fixation table can
     call one canonical column differently (``word_id``) — then the plain one."""
-    labels = _COLUMN_LABELS.get() or {}
+    labels = _COLUMN_LABELS.get() or dict[str, str]()
     if table is not None and f"{table}:{field}" in labels:
         return labels[f"{table}:{field}"]
     return labels.get(field)
@@ -4390,7 +4429,7 @@ def reading_stimulus_image(
     if allow is not None:
         path = allow(path)
     size = png_pixel_size(path) if path and Path(path).exists() else None
-    if size is None:
+    if path is None or size is None:
         return None
     # Coalesce on presence, not truthiness — 0 is a real origin, and `or`
     # would replace the words' (0, 0) with the fixations' own value.
@@ -4408,7 +4447,7 @@ def reading_stimulus_image(
         )
         for column in ("image_x", "image_y")
     )
-    return path, size, origin
+    return path, size, cast("tuple[float, float]", origin)
 
 
 def _reading_rows(
@@ -6328,7 +6367,7 @@ def _add_density_heatmap(
     y_edges = np.linspace(y_min, y_max, 41)
     hist, _, _ = np.histogram2d(xv, yv, bins=[x_edges, y_edges], weights=w)
     grid = hist.T  # rows index y, cols index x — the orientation go.Heatmap wants
-    if grid.max() <= 0:
+    if np.max(grid) <= 0:
         return
     norm, heatmap_range = settings.heatmap_norm, settings.heatmap_range
     z = np.where(grid > 0, _apply_heatmap_norm(grid, norm), np.nan)
@@ -6351,8 +6390,8 @@ def _add_density_heatmap(
                 _heatmap_title(base_title, norm), **_colorbar_style(settings, "heatmap")
             )
             | _heatmap_ticks(
-                z_range[0] if heatmap_range else np.nanmin(z),
-                z_range[1] if heatmap_range else np.nanmax(z),
+                cast("float", z_range[0]) if heatmap_range else np.nanmin(z),
+                cast("float", z_range[1]) if heatmap_range else np.nanmax(z),
                 norm,
                 counts=counts,
             ),
@@ -9081,7 +9120,9 @@ def _comparison_fixation_look(
     if metric_color:
         fill = trial_fix[color_by]
         colorbar = None if scales.colorbar_track is None else scales.colorbar
-        scale = _fixation_scale(settings, color_by, scales.color_range, colorbar)
+        scale = _fixation_scale(
+            settings, cast("str", color_by), scales.color_range, colorbar
+        )
     elif track.category_colors is not None:
         fill = trial_fix["_category_color"].tolist()
     marker = _styled_fixation_marker(
@@ -9286,8 +9327,11 @@ def _word_heatmap_values(
     valid = ids.notna()
     keys = _word_id_keys(ids[valid])
     if weights is None:
-        return keys.value_counts().to_dict()
-    return pd.to_numeric(weights[valid], errors="coerce").groupby(keys).sum().to_dict()
+        return cast("dict[str, float]", keys.value_counts().to_dict())
+    return cast(
+        "dict[str, float]",
+        pd.to_numeric(weights[valid], errors="coerce").groupby(keys).sum().to_dict(),
+    )
 
 
 class WordHeatmap(NamedTuple):
@@ -9307,7 +9351,7 @@ _NO_HEATMAP = WordHeatmap([], 0.0, 1.0, "")
 def _comparison_word_heatmap_data(
     readings: Sequence[tuple[pd.DataFrame, pd.DataFrame]],
     *,
-    metric: str,
+    metric: str | None,
     heatmap_range: tuple[float, float] | None,
     heatmap_norm: str,
 ) -> WordHeatmap:
@@ -9910,8 +9954,8 @@ def _split_geometry(
         (int(own[0]), int(own[1])) if own else (canvas_width, canvas_height)
         for own in own_canvases
     ]
-    panel_ranges = []
-    panel_fits = []
+    panel_ranges: list[tuple[list[float], list[float]]] = []
+    panel_fits: list[tuple[int, int]] = []
     for track, (panel_cw, panel_ch) in zip(tracks, panel_canvas):
         x_range, y_range, *_ = compute_axis_ranges(
             panel_cw,
@@ -10468,7 +10512,7 @@ def replay_size_key_range(
         for idx, style in enumerate(styles)
         if drawn[idx]
     }
-    return ranges.pop() if len(ranges) == 1 else None
+    return cast("tuple[int, int]", ranges.pop()) if len(ranges) == 1 else None
 
 
 def _comparison_size_range(

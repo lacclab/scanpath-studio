@@ -204,8 +204,12 @@ def test_a_renamed_file_keeps_its_baseline():
 
 def test_the_committed_baseline_reads():
     document = json.loads((lint_debt.ROOT / lint_debt.BASELINE).read_text("utf-8"))
+    assert document["version"] == 0
     entries = lint_debt.baseline_entries(document)
-    assert entries
+    # A clean run writes an empty files mapping. A missing mapping is invalid.
+    assert {path: counts.total() for path, counts in entries.items()} == {
+        path: len(findings) for path, findings in document["files"].items()
+    }
     assert all(path.endswith(".py") for path in entries)
 
 

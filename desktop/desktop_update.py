@@ -45,7 +45,7 @@ import zipfile
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, BinaryIO
+from typing import Any, BinaryIO, cast
 
 from packaging.version import InvalidVersion, Version
 
@@ -243,7 +243,7 @@ def _write_json(path: Path, data: dict[str, Any]) -> None:
 
 
 def _run(
-    run: Callable[..., Any],
+    run: Callable[..., subprocess.CompletedProcess[str]],
     argv: list[str],
     failure: str,
     *,
@@ -268,7 +268,9 @@ def _run(
     return (result.stdout or "") + (result.stderr or "")
 
 
-def team_id(app: Path, *, run: Callable[..., Any] = subprocess.run) -> str | None:
+def team_id(
+    app: Path, *, run: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run
+) -> str | None:
     """The Developer ID team that signed ``app`` — ``None`` if ad-hoc or unsigned."""
     try:
         result = run(
@@ -290,7 +292,7 @@ def team_id(app: Path, *, run: Callable[..., Any] = subprocess.run) -> str | Non
     # pattern (one token, then the end of the line) never matches.
     if result.returncode != 0 or found is None:
         return None
-    return found.group(1)
+    return cast("str", found.group(1))
 
 
 def _pending(state: Path) -> dict[str, Any] | None:
@@ -1263,7 +1265,7 @@ _PS_SINGLE_QUOTES = re.compile("['\u2018\u2019\u201a\u201b]")
 _PLACEHOLDER = re.compile(r"@@([A-Z_]+)@@")
 
 
-def _ps_quote(text: str) -> str:
+def _ps_quote(text: str | Path) -> str:
     return "'" + _PS_SINGLE_QUOTES.sub(lambda m: m.group(0) * 2, str(text)) + "'"
 
 
@@ -1464,7 +1466,7 @@ def _start_swap(
         )
 
 
-def _abandon(helper: object, pending: Path) -> None:
+def _abandon(helper: subprocess.Popen[bytes], pending: Path) -> None:
     """Stop a helper that never took over (it is still waiting for this
     process to quit), and forget the attempt so a retry isn't refused."""
     try:

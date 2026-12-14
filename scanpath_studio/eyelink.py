@@ -679,11 +679,11 @@ def parse_vcl(
             displays.append(Display(offset, _WHITE, []))
         image = _image(args) if command == "IMGLOAD" else None
         if image is not None and displays:
-            path = _session_path(image[0], session, root)
-            if path is None:
+            image_path = _session_path(image[0], session, root)
+            if image_path is None:
                 displays[-1].refused.append(image[0])
             else:
-                displays[-1].images.append((path, *image[1:]))
+                displays[-1].images.append((image_path, *image[1:]))
         elif displays:
             displays[-1].skipped.append(line.strip())
     return displays
@@ -880,7 +880,7 @@ def trial_vars(rec: AscRecording, trials: pd.DataFrame | None = None) -> pd.Data
 
 def _named_files(rec: AscRecording) -> list[str]:
     """The session-folder paths the messages name, in order."""
-    names = []
+    names: list[str] = []
     for text in rec.messages["text"]:
         parts = text.split()
         name = None
@@ -1138,7 +1138,7 @@ def _ias_shift(begins: list[int], times: list[int]) -> tuple[int, bool]:
             continue
         if any(i is not None and i != j for i, j in zip(logged, moved)):
             continue
-        fits.setdefault(tuple(moved), shift)
+        fits.setdefault(cast("tuple[int, ...]", tuple(moved)), shift)
     if len(fits) == 1:
         return next(iter(fits.values())), False
     return 0, len(fits) > 1
@@ -1473,12 +1473,15 @@ def _fixation_table(
     fixations = rec.fixations.sort_values(["onset", "eye"], kind="stable")
     fixations = pd.concat([fixations, _next_saccades(fixations, rec.saccades)], axis=1)
     onsets = fixations["onset"].to_numpy()
-    parts, early = [], 0
-    by_trial = dict(tuple(screens.groupby("trial_id", sort=False)))
+    parts: list[pd.DataFrame] = []
+    early = 0
+    by_trial = cast(
+        "dict[str, pd.DataFrame]", dict(tuple(screens.groupby("trial_id", sort=False)))
+    )
     for trial in trials.itertuples(index=False):
         lo, hi = np.searchsorted(onsets, [trial.begin, trial.end], side="left")
         inside = fixations.iloc[lo:hi]
-        own = by_trial[trial.trial_id]
+        own = by_trial[cast("str", trial.trial_id)]
         begins = own["begin"].to_numpy()
         index = np.searchsorted(begins, inside["onset"].to_numpy(), side="right") - 1
         early += int((index < 0).sum())
@@ -1550,12 +1553,14 @@ def _raw_gaze_table(
     columns = [pupil if c == "pupil" else c for c in RAW_GAZE_COLUMNS]
     columns.remove("participant_id")
     time = samples["time"].to_numpy()
-    by_trial = dict(tuple(screens.groupby("trial_id", sort=False)))
+    by_trial = cast(
+        "dict[str, pd.DataFrame]", dict(tuple(screens.groupby("trial_id", sort=False)))
+    )
     parts = []
     # In ``trial_id`` order, the order the study folder stores them in.
     ordered = trials.sort_values("trial_id", kind="stable")
     for trial in ordered.itertuples(index=False):
-        own = by_trial[trial.trial_id]
+        own = by_trial[cast("str", trial.trial_id)]
         begins, ends = own["begin"].to_numpy(), own["end"].to_numpy()
         lo, hi = np.searchsorted(time, [begins[0], ends[-1]], side="left")
         inside = samples.iloc[lo:hi]
@@ -1593,12 +1598,12 @@ def _raw_gaze_table(
 
 
 def _word_table(screens: pd.DataFrame) -> pd.DataFrame:
-    parts = [
-        boxes.assign(
-            trial_id=screen.trial_id,
-            screen_id=screen.screen_id,
-            screen_index=screen.screen_index,
-            image_path=screen.image_path,
+    parts: list[pd.DataFrame] = [
+        cast("pd.DataFrame", boxes).assign(
+            trial_id=cast("str", screen.trial_id),
+            screen_id=cast("str", screen.screen_id),
+            screen_index=cast("int", screen.screen_index),
+            image_path=cast("str | None", screen.image_path),
         )
         for screen in screens.itertuples(index=False)
         if (boxes := screen.boxes) is not None
@@ -1662,7 +1667,9 @@ def session_tables(
             note += f" ({', '.join(taken)} {what})"
         notes.append(note + ".")
     image_paths = _screen_images(screens, rec.display, Path(image_dir), notes)
-    screens = screens.assign(image_path=image_paths)
+    screens = cast("Callable[..., pd.DataFrame]", screens.assign)(
+        image_path=image_paths
+    )
     participant = _participant(source)
     text_ids = _text_ids(screens)
 
@@ -1785,7 +1792,7 @@ def study_sources(paths: str | Path | Iterable[str | Path]) -> list[Path]:
     """
     require_enabled("study_sources")
     if isinstance(paths, (str, os.PathLike)):
-        paths = [paths]
+        paths = [cast("str | Path", paths)]
     sources: list[Path] = []
     for path in map(Path, paths):
         if path.is_dir():
@@ -1880,7 +1887,7 @@ def _unchanged(
     ``"writing"`` by an import that stopped part way never holds."""
     return (
         entry is not None
-        and entry.get("status") == "ok"
+        and cast("bool", entry.get("status") == "ok")
         and all(entry.get(name) == value for name, value in key.items())
         and (bool(entry.get("raw_gaze")) or not raw_gaze)
     )
@@ -2009,7 +2016,7 @@ def _read_sessions(
         pool.shutdown(wait=True, cancel_futures=True)
 
 
-def _map_paths(values: pd.Series, convert: Callable[..., Any]) -> pd.Categorical:
+def _map_paths(values: pd.Series, convert: Callable[..., str | None]) -> pd.Categorical:
     """``convert`` applied to each distinct value of ``values`` once, as a
     categorical: a session's tables name a few image files over thousands of
     rows.  A missing value, or one ``convert`` makes ``None``, is missing."""
@@ -2021,7 +2028,9 @@ def _map_paths(values: pd.Series, convert: Callable[..., Any]) -> pd.Categorical
         [-1 if c is None else position[c] for c in converted] + [-1], dtype=np.int64
     )
     # A missing value's code is -1, the lookup's last entry.
-    return pd.Categorical.from_codes(lookup[codes], categories=categories)
+    # Pandas accepts the ordered list of categories here as well as an Index.
+    from_codes = cast("Callable[..., pd.Categorical]", pd.Categorical.from_codes)
+    return from_codes(lookup[codes], categories=categories)
 
 
 def _relative_image(path: str | os.PathLike[str], study_dir: Path) -> str | None:

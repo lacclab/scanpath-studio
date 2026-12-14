@@ -6,7 +6,7 @@ hand-drawn scanpath being authored, a column mapping that does not load, or a
 filter that leaves no trials. Each case drives the app into one of those, or
 through a link, and asserts what that path draws. With ``SCANPATH_SNAPSHOT``
 set, each case writes its rendered tree (`tests/element_tree.py`), so a change
-that only moves code in `app._run_app` can be checked against main's. Run both
+that only moves code in `app._AppRun` can be checked against main's. Run both
 checkouts serially (``-p no:xdist``).
 """
 

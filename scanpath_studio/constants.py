@@ -10,7 +10,7 @@ Figure defaults and palettes are in `figure_style`, the icon vocabulary in
 from __future__ import annotations
 
 import os
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from typing import TYPE_CHECKING, TypeVar
 
 from .build_info import DOCS_ROOT
@@ -65,6 +65,39 @@ def carries_recorded_saccades(frame: pd.DataFrame | None) -> bool:
 WORD_KEY = "word_key"
 
 
+# --- On/off switches ----------------------------------------------------------
+#: The one on/off vocabulary, read case-insensitively and trimmed, by every
+#: switch a user types: ``SCANPATH_*`` environment variables, a link's on/off
+#: params and the CLI's on/off values. Share writes ``1`` / ``0`` and a
+#: settings file JSON ``true`` / ``false``; the rest are the obvious hand-typed
+#: synonyms.
+SWITCH_ON = frozenset({"1", "true", "yes", "on"})
+SWITCH_OFF = frozenset({"0", "false", "no", "off"})
+
+
+def parse_switch(raw: object) -> bool | None:
+    """``True`` / ``False`` for a spelling in `SWITCH_ON` / `SWITCH_OFF`,
+    ``None`` for anything else (unset, empty, a typo). Takes any value, not
+    just text, because a settings file's JSON booleans arrive as ``bool``
+    (read by their ``str``). Each caller decides
+    what ``None`` means: a link or a CLI value refuses it, an environment
+    variable falls back to its default."""
+    if raw is None:
+        return None
+    text = str(raw).strip().lower()
+    if text in SWITCH_ON:
+        return True
+    if text in SWITCH_OFF:
+        return False
+    return None
+
+
+def env_switch(name: str, environ: Mapping[str, str] | None = None) -> bool | None:
+    """`parse_switch` of the environment variable ``name``: ``None`` when it
+    is unset or not an on/off spelling. Read at call time."""
+    return parse_switch((os.environ if environ is None else environ).get(name))
+
+
 # --- Experimental features ----------------------------------------------------
 # Features that are built but not yet validated or fully integrated are off
 # unless ``SCANPATH_EXPERIMENTAL`` is set; each gate below names one. This is a
@@ -81,15 +114,10 @@ EXPERIMENTAL_ENV_VAR = "SCANPATH_EXPERIMENTAL"
 def experimental_features_enabled() -> bool:
     """Whether the experimental features are exposed.
 
-    Off unless ``SCANPATH_EXPERIMENTAL`` is set to something truthy (``1``,
-    ``true``, ``yes``, ``on``). Every gate below reads this one switch.
+    Off unless ``SCANPATH_EXPERIMENTAL`` is on (`SWITCH_ON`). Every gate
+    below reads this one switch.
     """
-    return os.environ.get(EXPERIMENTAL_ENV_VAR, "").strip().lower() in (
-        "1",
-        "true",
-        "yes",
-        "on",
-    )
+    return env_switch(EXPERIMENTAL_ENV_VAR) is True
 
 
 def drift_correction_enabled() -> bool:

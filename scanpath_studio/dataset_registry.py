@@ -52,6 +52,7 @@ from scanpath_studio.constants import (
     POTEC_CHOICE,
     POTEC_DEFAULT_DIR,
     SYNTHETIC_CHOICE,
+    env_switch,
 )
 from scanpath_studio.data import (
     load_sample_data,
@@ -83,10 +84,9 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
 def public_datasets_enabled() -> bool:
     """Whether the "Public datasets" source (PoTeC, OneStop) is offered.
 
-    Enabled by default; set ``SCANPATH_PUBLIC_DATASETS=0`` (or ``false`` / ``no``)
-    to hide it. Read at call time so tests can toggle the env var."""
-    raw = os.environ.get("SCANPATH_PUBLIC_DATASETS", "").strip().lower()
-    return raw not in ("0", "false", "no")
+    Enabled unless ``SCANPATH_PUBLIC_DATASETS`` is off (`constants.SWITCH_OFF`).
+    Read at call time so tests can toggle the env var."""
+    return env_switch("SCANPATH_PUBLIC_DATASETS") is not False
 
 
 _POTEC_STRUCTURE_MD = """\
@@ -200,29 +200,20 @@ def download_target(default_dir: str) -> str:
 LOCAL_FS_ENV = "SCANPATH_LOCAL_FS"
 
 
-_LOCAL_FS_ON = frozenset({"1", "true", "yes", "on"})
-
-
-_LOCAL_FS_OFF = frozenset({"0", "false", "no", "off"})
-
-
 DATA_ROOT_ENV = "SCANPATH_DATA_ROOT"
 
 
 def local_filesystem_enabled() -> bool:
     """Whether the user may point the app at an arbitrary local directory.
 
-    ``SCANPATH_LOCAL_FS`` set to ``1``/``true``/``yes``/``on`` or
-    ``0``/``false``/``no``/``off`` decides. Otherwise, inside a Streamlit server,
-    it is on only when that server listens on loopback alone
+    ``SCANPATH_LOCAL_FS`` set on or off (`constants.parse_switch`) decides.
+    Otherwise, inside a Streamlit server, it is on only when that server
+    listens on loopback alone
     (:func:`persistence.server_bound_to_loopback`) — so a hosted
     deployment is safe without remembering to set anything — and outside one
     (the API, the CLI) it is on. Read at call time so tests can toggle it."""
-    raw = os.environ.get(LOCAL_FS_ENV, "").strip().lower()
-    if raw in _LOCAL_FS_ON:
-        return True
-    if raw in _LOCAL_FS_OFF:
-        return False
+    if (flag := env_switch(LOCAL_FS_ENV)) is not None:
+        return flag
     return server_bound_to_loopback() if runtime.exists() else True
 
 

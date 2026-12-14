@@ -28,6 +28,7 @@ from typing import cast
 from . import figure_fields as ff
 from .alignment import OPTIONS as ALIGN_OPTIONS
 from .column_names import encode_field_list, json_field_list, split_field_list
+from .constants import parse_switch
 from .figure_style import (
     BG_CHOICES,
     COLORSCALES,
@@ -55,12 +56,6 @@ from .figure_style import (
     canonical_legend_position,
 )
 from .link_names import LINK_ALIASES, option_name, state_key
-
-#: The spellings a link's on/off param is read as, case-insensitively. Share
-#: writes ``1`` / ``0``; the rest are the obvious hand-typed synonyms. Anything
-#: else raises, so ``?show_heatmap=maybe`` is reported, not read as on.
-_LINK_TRUE = frozenset({"1", "true", "yes", "on"})
-_LINK_FALSE = frozenset({"0", "false", "no", "off"})
 
 #: The longest figure text (title, caption, Illustration label, legend label) a
 #: link may carry, and the longest value any other param may. Far beyond
@@ -97,12 +92,13 @@ _MARKUP_TAG = re.compile(
 
 
 def coerce_bool(v: object) -> bool:
-    text = str(v).strip().lower()
-    if text in _LINK_TRUE:
-        return True
-    if text in _LINK_FALSE:
-        return False
-    raise ValueError(f"not an on/off value: {v!r}")
+    """A link's or settings file's on/off value (`constants.parse_switch`).
+    Anything else raises, so ``?show_heatmap=maybe`` is reported, not read
+    as on."""
+    flag = parse_switch(v)
+    if flag is None:
+        raise ValueError(f"not an on/off value: {v!r}")
+    return flag
 
 
 def _parse_finite_float(v: object) -> float:

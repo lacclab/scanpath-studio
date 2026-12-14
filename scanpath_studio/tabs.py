@@ -1729,7 +1729,7 @@ def _figure_download_data(
         def page() -> str:
             return stamp_html(
                 fig.to_html(
-                    include_plotlyjs=html_plotlyjs(self_contained),
+                    include_plotlyjs=html_plotlyjs(self_contained=self_contained),
                     full_html=True,
                     config={**PLOTLY_CONFIG},
                 )
@@ -1766,7 +1766,7 @@ def _animation_html(
     as `api.save_figure` does, so the page replays offline.
     """
     options = dict(
-        include_plotlyjs=html_plotlyjs(self_contained),
+        include_plotlyjs=html_plotlyjs(self_contained=self_contained),
         full_html=True,
         auto_play=False,
         config={**PLOTLY_CONFIG},

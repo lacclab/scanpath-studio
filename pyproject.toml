@@ -289,12 +289,6 @@ ignore = [
 "benchmarks/*" = ["B023", "PLW1510"]
 "paper/*" = ["B023"]
 "desktop/*" = ["PLW1510"]
-#
-# Debt: the files written before the limits in `extend-select` above, each with
-# the rules it still breaks. Delete a file's entry, or a rule from it, as soon
-# as the file passes without it; never add one: a new file meets the limits
-# from its first commit.
-"scanpath_studio/export.py" = ["C901", "FBT001", "PLR0912", "PLR0915", "PLR0917"]
 
 # Debt: the findings ty reported in the code written before it checked this
 # strictly, one entry each, matched by file, rule and columns rather than line

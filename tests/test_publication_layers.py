@@ -81,6 +81,6 @@ def test_png_compression_runs_on_finished_png_only(monkeypatch):
         print_width_mm=25.4, print_dpi=150, compact_pngs=True
     )
     for fmt in ("tiff", "png"):
-        export._bundle_image(draw, None, fmt, 80, 40, options)
+        export._bundle_image(draw, None, fmt, 80, 40, options=options)
     assert len(seen) == 1
     assert seen[0] == pytest.approx((150, 150), abs=0.02)

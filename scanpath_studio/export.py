@@ -38,7 +38,7 @@ from collections.abc import Callable, Generator, Iterable, Iterator, Mapping, Se
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, contextmanager, nullcontext, suppress
 from contextvars import copy_context
-from dataclasses import KW_ONLY, dataclass, field
+from dataclasses import KW_ONLY, dataclass, field, replace
 from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path, PurePosixPath
@@ -317,9 +317,10 @@ def scoped_trials(combos: pd.DataFrame, scope: Scope) -> pd.DataFrame:
     for column, value in required.items():
         if column not in combos or value is None or value == "":
             return combos.iloc[0:0]
-        combos = combos[
-            combos[column].notna() & combos[column].astype(str).eq(str(value))
-        ]
+        keep: pd.Series = combos[column].notna() & combos[column].astype(str).eq(
+            str(value)
+        )
+        combos = combos[keep]
     return combos
 
 
@@ -529,13 +530,13 @@ class ExportSummary:
 HTML_SELF_CONTAINED_KEY = "export_html_self_contained"
 
 
-def html_plotlyjs(self_contained: bool) -> bool | str:
+def html_plotlyjs(*, self_contained: bool) -> bool | str:
     """``to_html``'s ``include_plotlyjs`` for a downloaded HTML file: the
     library embedded (opens offline), or loaded from cdn.plot.ly when opened."""
     return True if self_contained else "cdn"
 
 
-def missing_browser_note(static_formats: bool) -> str:
+def missing_browser_note(*, static_formats: bool) -> str:
     """The bundle's browser prerequisite, when it is unmet, else ``""``.
 
     The bundle draws PNG, SVG and PDF through Kaleido on the server, which
@@ -743,6 +744,7 @@ def pattern_fields(
     trial_words: pd.DataFrame,
     trial_fixations: pd.DataFrame,
     settings: dict[str, Any],
+    *,
     combo_row: dict[str, Any] | None = None,
     dataset_name: str = "",
     compare_row: dict[str, Any] | None = None,
@@ -998,7 +1000,7 @@ def bundle_member_names(options: ExportOptions | None = None) -> list[str]:
         combined = ("reader_summary",)
     else:
         combined = ()
-    names = [
+    names: list[str] = [
         "README.md",
         "CITATION.bib",
         "index.csv",
@@ -1303,8 +1305,8 @@ def _write_table(
     df: pd.DataFrame,
     fmt: str,
     names: ColumnNames | None = None,
-    hidden: set[str] | None = None,
     *,
+    hidden: set[str] | None = None,
     dictionary: CsvDictionary | None = None,
     table: str | None = None,
 ) -> None:
@@ -1501,10 +1503,10 @@ def _plot_config_dict(
     trial: str,
     canvas_width: int,
     canvas_height: int,
+    *,
     x_field: str,
     y_field: str,
     settings: dict[str, Any],
-    *,
     screen_id: str | None = None,
     drift_applied: bool = False,
     base_font_size: int = 16,
@@ -1587,6 +1589,7 @@ def _render_scope_picker(
     st: ModuleType,
     combos: pd.DataFrame,
     key_prefix: str,
+    *,
     combos_all: pd.DataFrame | None = None,
     selected_participant: str | None = None,
     selected_trial: str | None = None,
@@ -1615,7 +1618,12 @@ def _render_scope_picker(
     )
     active = combos_all if label == "All" and combos_all is not None else combos
     scope = _pick_scope(
-        st, label, active, key_prefix, selected_participant, selected_trial
+        st,
+        label,
+        active,
+        key_prefix,
+        selected_participant=selected_participant,
+        selected_trial=selected_trial,
     )
     # Close the Scope section with a live count of what will be exported.
     n_export = len(scoped_trials(active, scope))
@@ -1629,6 +1637,7 @@ def _pick_scope(
     label: str,
     active: pd.DataFrame,
     key_prefix: str,
+    *,
     selected_participant: str | None,
     selected_trial: str | None,
 ) -> Scope:
@@ -1654,14 +1663,17 @@ def _scope_select(
 ) -> str | None:
     if key in st.session_state and st.session_state[key] not in options:
         st.session_state[key] = options[0] if options else None
-    return _bundle_field(
-        st,
-        "selectbox",
-        name,
-        options=options,
-        key=key,
-        vocabulary=tuple(options),
-        participant_key=participant_key,
+    return cast(
+        "str | None",
+        _bundle_field(
+            st,
+            "selectbox",
+            name,
+            options=options,
+            key=key,
+            vocabulary=tuple(options),
+            participant_key=participant_key,
+        ),
     )
 
 
@@ -1749,8 +1761,8 @@ def _unit_frames(
     screen: object,
     words: pd.DataFrame,
     fixations: pd.DataFrame,
-    raw_gaze: pd.DataFrame | None,
     *,
+    raw_gaze: pd.DataFrame | None,
     elapsed_axis: bool = False,
     unassigned: bool = False,
 ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
@@ -1880,12 +1892,12 @@ def _plan_unit(
     row: dict[str, Any],
     frames: _Frames,
     options: ExportOptions,
+    *,
     settings: Mapping[str, Any],
     axes: tuple[str, str],
     names: ColumnNames | None,
     metadata_rows_for: Callable[..., dict[str, Any]] | None,
     members: ArchiveNames,
-    *,
     paths: dict[tuple[str, str], str] | None = None,
     all_fields: bool = False,
 ) -> UnitFiles:
@@ -1955,6 +1967,7 @@ def _readings_with_files(
     fixations: pd.DataFrame,
     raw_gaze: pd.DataFrame | None,
     options: ExportOptions,
+    *,
     settings: Mapping[str, Any],
     axes: tuple[str, str],
     names: ColumnNames | None,
@@ -1970,7 +1983,7 @@ def _readings_with_files(
             row.get(SCREEN_ID),
             words,
             fixations,
-            raw_gaze,
+            raw_gaze=raw_gaze,
             elapsed_axis=chart_axes.ELAPSED in axes,
             unassigned=row.get(_UNASSIGNED, False),
         )
@@ -1978,7 +1991,14 @@ def _readings_with_files(
             None
             if all(frame.empty for frame in frames)
             else _plan_unit(
-                row, frames, options, settings, axes, names, metadata_rows_for, members
+                row,
+                frames,
+                options,
+                settings=settings,
+                axes=axes,
+                names=names,
+                metadata_rows_for=metadata_rows_for,
+                members=members,
             )
         )
         yield row, unit, frames
@@ -2019,7 +2039,7 @@ def naming_example(
                 row.get(SCREEN_ID),
                 words,
                 fixations,
-                raw_gaze,
+                raw_gaze=raw_gaze,
                 elapsed_axis=chart_axes.ELAPSED in axes,
                 unassigned=row.get(_UNASSIGNED, False),
             )
@@ -2035,11 +2055,11 @@ def naming_example(
                 row,
                 frames,
                 options,
-                settings or {},
-                axes,
-                column_names,
-                metadata_rows_for,
-                ArchiveNames(),
+                settings=settings or {},
+                axes=axes,
+                names=column_names,
+                metadata_rows_for=metadata_rows_for,
+                members=ArchiveNames(),
                 all_fields=True,
             )
             if plan.paths:
@@ -2178,7 +2198,7 @@ def _render_naming_options(
             else ""
         )
         st.caption(f"Example: `{path}`{clash}")
-    return path_pattern
+    return cast("str", path_pattern)
 
 
 def _print_dimensions(
@@ -2204,6 +2224,7 @@ def _bundle_image(
     fmt: str,
     width: int,
     height: int,
+    *,
     options: ExportOptions,
 ) -> bytes:
     """Set physical size without changing the layout of source text and markers."""
@@ -2239,10 +2260,123 @@ def _bundle_image(
     return compact_png(data) if fmt == "png" and options.compact_pngs else data
 
 
+def _render_bundle_figures(st: ModuleType, key_prefix: str) -> ExportOptions:
+    """Collect formats and print settings before the optional tables and layers."""
+    # Figures are the headline artifact, so they lead with a single
+    # multi-select of formats (pills) rather than a column of checkboxes.
+    st.markdown("### Figure formats")
+    fig_formats = (
+        _bundle_field(
+            st,
+            "pills",
+            "Formats",
+            options=["PDF", "SVG", "PNG", "TIFF", "HTML"],
+            selection_mode="multi",
+            default=["PDF"],
+            key=f"{key_prefix}_figfmts",
+            help=(
+                "PDF and SVG are vector images, PNG and TIFF are pixel images, and HTML is "
+                "interactive. Creating PDF, SVG, PNG or TIFF files requires Chrome, Chromium or"
+                " Edge. HTML needs no additional browser installation."
+            ),
+        )
+        or []
+    )
+    include_pdf = "PDF" in fig_formats
+    include_svg = "SVG" in fig_formats
+    include_png = "PNG" in fig_formats
+    include_html = "HTML" in fig_formats
+    # Asked only while HTML is picked, as for the current figure above.
+    html_self_contained = include_html and bool(
+        _bundle_field(
+            st,
+            "checkbox",
+            "Self-contained HTML (opens offline, larger file)",
+            display="Self-contained HTML",
+            value=False,
+            key=f"{key_prefix}_html_self_contained",
+            help=(
+                "Include the plotting library so the bundle's HTML figures open offline "
+                "(adds about 4.8 MB per figure). Otherwise, an internet connection is "
+                "needed when you open them."
+            ),
+        )
+    )
+    # The bundle's static figures need a browser on the server,
+    # which the current figure's PNG/SVG do not — said only when it is
+    # missing, and only while one of those formats is picked.
+    include_tiff = "TIFF" in fig_formats
+    if note := missing_browser_note(
+        static_formats=include_pdf or include_svg or include_png or include_tiff
+    ):
+        st.warning(note, icon=ICONS["warning"])
+    # Only surface the scale stepper when PNG is on, and keep it narrow
+    # with `width` (columns would nest inside the row's own): a 1–4 stepper
+    # stretched across the whole field column reads as a text box.
+    width_mm = None
+    dpi = DEFAULT_PRINT_DPI
+    if any(f in fig_formats for f in ("PDF", "SVG", "PNG", "TIFF")):
+        width_mm = _bundle_field(
+            st,
+            "number_input",
+            "Print width (mm)",
+            min_value=1.0,
+            max_value=1000.0,
+            value=None,
+            key=f"{key_prefix}_print_width",
+            help="Leave empty to keep each figure’s own size.",
+        )
+    if width_mm and (include_png or include_tiff):
+        dpi = _bundle_field(
+            st,
+            "number_input",
+            "Print resolution (dpi)",
+            min_value=50,
+            max_value=1200,
+            value=DEFAULT_PRINT_DPI,
+            key=f"{key_prefix}_print_dpi",
+        )
+    if (include_png or include_tiff) and not width_mm:
+        png_scale = _bundle_field(
+            st,
+            "number_input",
+            "Image scale" if include_tiff else "PNG scale",
+            min_value=1,
+            max_value=4,
+            value=2,
+            width=140,
+            key=f"{key_prefix}_scale",
+            help="Higher values give sharper images and larger files.",
+        )
+    else:
+        png_scale = int(st.session_state.get(f"{key_prefix}_scale", 2))
+    compact_pngs = include_png and _bundle_field(
+        st,
+        "toggle",
+        "Smaller PNG files",
+        key=f"{key_prefix}_compact_pngs",
+        help="Uses lossless compression to reduce file size. Building the ZIP takes longer.",
+    )
+
+    return ExportOptions(
+        include_png=include_png,
+        include_tiff=include_tiff,
+        print_width_mm=width_mm,
+        print_dpi=int(dpi),
+        include_svg=include_svg,
+        include_pdf=include_pdf,
+        include_html=include_html,
+        html_self_contained=html_self_contained,
+        png_scale=int(png_scale),
+        compact_pngs=compact_pngs,
+    )
+
+
 def render_export_options(
     st_module: ModuleType,
     combos: pd.DataFrame,
     key_prefix: str = "export",
+    *,
     combos_all: pd.DataFrame | None = None,
     title_pattern: str = "",
     caption_pattern: str = "",
@@ -2278,102 +2412,7 @@ def render_export_options(
         )
         screens = _render_screen_picker(st, screen_options or [], key_prefix)
 
-        # Figures are the headline artifact, so they lead with a single
-        # multi-select of formats (pills) rather than a column of checkboxes.
-        st.markdown("### Figure formats")
-        fig_formats = (
-            _bundle_field(
-                st,
-                "pills",
-                "Formats",
-                options=["PDF", "SVG", "PNG", "TIFF", "HTML"],
-                selection_mode="multi",
-                default=["PDF"],
-                key=f"{key_prefix}_figfmts",
-                help=(
-                    "PDF and SVG are vector images, PNG and TIFF are pixel images, and HTML is "
-                    "interactive. Creating PDF, SVG, PNG or TIFF files requires Chrome, Chromium or"
-                    " Edge. HTML needs no additional browser installation."
-                ),
-            )
-            or []
-        )
-        include_pdf = "PDF" in fig_formats
-        include_svg = "SVG" in fig_formats
-        include_png = "PNG" in fig_formats
-        include_html = "HTML" in fig_formats
-        # Asked only while HTML is picked, as for the current figure above.
-        html_self_contained = include_html and bool(
-            _bundle_field(
-                st,
-                "checkbox",
-                "Self-contained HTML (opens offline, larger file)",
-                display="Self-contained HTML",
-                value=False,
-                key=f"{key_prefix}_html_self_contained",
-                help=(
-                    "Include the plotting library so the bundle's HTML figures open offline "
-                    "(adds about 4.8 MB per figure). Otherwise, an internet connection is "
-                    "needed when you open them."
-                ),
-            )
-        )
-        # The bundle's static figures need a browser on the server,
-        # which the current figure's PNG/SVG do not — said only when it is
-        # missing, and only while one of those formats is picked.
-        include_tiff = "TIFF" in fig_formats
-        if note := missing_browser_note(
-            include_pdf or include_svg or include_png or include_tiff
-        ):
-            st.warning(note, icon=ICONS["warning"])
-        # Only surface the scale stepper when PNG is on, and keep it narrow
-        # with `width` (columns would nest inside the row's own): a 1–4 stepper
-        # stretched across the whole field column reads as a text box.
-        width_mm = None
-        dpi = DEFAULT_PRINT_DPI
-        if any(f in fig_formats for f in ("PDF", "SVG", "PNG", "TIFF")):
-            width_mm = _bundle_field(
-                st,
-                "number_input",
-                "Print width (mm)",
-                min_value=1.0,
-                max_value=1000.0,
-                value=None,
-                key=f"{key_prefix}_print_width",
-                help="Leave empty to keep each figure’s own size.",
-            )
-        if width_mm and (include_png or include_tiff):
-            dpi = _bundle_field(
-                st,
-                "number_input",
-                "Print resolution (dpi)",
-                min_value=50,
-                max_value=1200,
-                value=DEFAULT_PRINT_DPI,
-                key=f"{key_prefix}_print_dpi",
-            )
-        if (include_png or include_tiff) and not width_mm:
-            png_scale = _bundle_field(
-                st,
-                "number_input",
-                "Image scale" if include_tiff else "PNG scale",
-                min_value=1,
-                max_value=4,
-                value=2,
-                width=140,
-                key=f"{key_prefix}_scale",
-                help="Higher values give sharper images and larger files.",
-            )
-        else:
-            png_scale = int(st.session_state.get(f"{key_prefix}_scale", 2))
-        compact_pngs = include_png and _bundle_field(
-            st,
-            "toggle",
-            "Smaller PNG files",
-            key=f"{key_prefix}_compact_pngs",
-            help="Uses lossless compression to reduce file size. Building the ZIP takes longer.",
-        )
-
+        figures = _render_bundle_figures(st, key_prefix)
         st.markdown("### Also include")
         # Per-layer figure breakdown for publication editing.
         separable_layers = _bundle_field(
@@ -2387,9 +2426,7 @@ def render_export_options(
         # Layers are static vectors/rasters — HTML can't be split. When no
         # vector/raster format is picked, they fall back to SVG (which needs
         # Kaleido/Chrome, unlike the browser-free HTML the user chose), so warn.
-        if separable_layers and not (
-            include_png or include_svg or include_pdf or include_tiff
-        ):
+        if separable_layers and not figures.raster_formats():
             st.caption(
                 f"{ICONS['warning']} HTML figures can't be split, so the layers "
                 "export as **SVG**, which needs Chrome, Chromium or Edge. Pick SVG, "
@@ -2476,15 +2513,8 @@ def render_export_options(
 
     from .data_source import current_dataset_name
 
-    options = ExportOptions(
-        include_png=include_png,
-        include_tiff=include_tiff,
-        print_width_mm=width_mm,
-        print_dpi=int(dpi),
-        include_svg=include_svg,
-        include_pdf=include_pdf,
-        include_html=include_html,
-        html_self_contained=html_self_contained,
+    options = replace(
+        figures,
         include_plot_config=include_plot_config,
         include_annotations=include_annotations,
         include_fixations=include_fixations,
@@ -2494,8 +2524,6 @@ def render_export_options(
         combine_trials=combine_trials,
         separable_layers=separable_layers,
         table_format=table_format,
-        png_scale=int(png_scale),
-        compact_pngs=compact_pngs,
         title_pattern=title_pattern,
         caption_pattern=caption_pattern,
         # This panel only runs inside the app, so the picker's label is
@@ -2551,7 +2579,7 @@ def _render_screen_picker(
         )
         or []
     )
-    return tuple(picked) if picked else None
+    return tuple(cast("list[str]", picked)) if picked else None
 
 
 def _selected_metadata(
@@ -2629,7 +2657,7 @@ def _unit_text_ids(combo_row: dict[str, Any], *frames: pd.DataFrame) -> set[str]
     """Text metadata belonging to one export unit, using the recording tables' precedence."""
     from .metadata import recording_keys, text_keys
 
-    recorded = text_keys(recording_keys(*frames))
+    recorded = cast("set[str]", text_keys(recording_keys(*frames)))
     if recorded:
         # Two equally ranked recorded IDs leave the reading unassigned. Its
         # combo row must never pick a winner or revive a synthetic trial ID.
@@ -2686,7 +2714,7 @@ def screen_choices(*frames: pd.DataFrame | None) -> list[str]:
     pairs[SCREEN_INDEX] = pd.to_numeric(pairs[SCREEN_INDEX], errors="coerce")
     first = pairs.groupby(SCREEN_ID)[SCREEN_INDEX].min().reset_index()
     first = first.sort_values([SCREEN_INDEX, SCREEN_ID], na_position="last")
-    return first[SCREEN_ID].tolist()
+    return cast("list[str]", first[SCREEN_ID].tolist())
 
 
 def export_units(
@@ -2710,7 +2738,7 @@ def export_units(
     ):
         return (combos if screens is None else combos.iloc[0:0]).reset_index(drop=True)
     rows: list[dict[str, Any]] = []
-    for combo in combos.to_dict("records"):
+    for combo in cast("list[dict[str,Any]]", combos.to_dict("records")):
         participant, trial = combo["participant_id"], combo["trial_id"]
         parent_words = extract_trial(words, participant, trial)
         parent_fixations = extract_trial(fixations, participant, trial)
@@ -2723,7 +2751,7 @@ def export_units(
         if catalog.empty:
             rows.append(combo)
         else:
-            for screen in catalog.to_dict("records"):
+            for screen in cast("list[dict[str,Any]]", catalog.to_dict("records")):
                 rows.append({**combo, **screen})
             if (
                 include_unassigned
@@ -2874,7 +2902,7 @@ def _cite_lines(corpus: str | None) -> list[str]:
 def _package_version() -> str:
     from scanpath_studio import __version__
 
-    return __version__
+    return cast("str", __version__)
 
 
 def _plural(n: int, word: str) -> str:
@@ -3000,44 +3028,52 @@ class BundleContents:
 
 def bundle_contents(request: ExportRequest, options: ExportOptions) -> BundleContents:
     """Plan known files and columns without rendering a figure or creating a ZIP."""
-    words, fixations, raw_gaze = request.words, request.fixations, request.raw_gaze
-    settings = request.settings
-    units = export_units(
-        scoped_trials(request.combos, options.scope),
-        words,
-        fixations,
-        raw_gaze,
-        options.screens,
-        include_unassigned=options.any_table(),
-    )
-    maps = request.column_names or {}
-    members = ArchiveNames(bundle_member_names(options))
-    contents = BundleContents()
-    pairs = set()
-    texts = set()
-    combined = {}
-    wrote_table = False
-    includes_word_text = False
-    metadata = _picked_metadata(request, options)
-    text_metadata = metadata[Grain.TEXT]
-    hidden = {
-        table: names.redundant_aliases(frame)
-        for table, frame in (
-            ("words", words),
-            ("fixations", fixations),
-            ("raw_gaze", raw_gaze),
+    return _BundlePreview(request, options).build()
+
+
+class _BundlePreview:
+    """Accumulate the planned paths and headers, without building figures or tables."""
+
+    def __init__(self, request: ExportRequest, options: ExportOptions) -> None:
+        self.request = request
+        self.options = options
+        words, fixations, raw_gaze = request.words, request.fixations, request.raw_gaze
+        self.units = export_units(
+            scoped_trials(request.combos, options.scope),
+            words,
+            fixations,
+            raw_gaze,
+            options.screens,
+            include_unassigned=options.any_table(),
         )
-        if (names := maps.get(table)) and names.entries and frame is not None
-    }
+        self.maps = request.column_names or {}
+        self.members = ArchiveNames(bundle_member_names(options))
+        self.contents = BundleContents()
+        self.pairs: set[tuple[str, str]] = set()
+        self.texts: set[str] = set()
+        self.combined: dict[str, dict[object, None]] = {}
+        self.wrote_table = False
+        self.includes_word_text = False
+        self.metadata = _picked_metadata(request, options)
+        self.hidden = {
+            table: names.redundant_aliases(frame)
+            for table, frame in (
+                ("words", words),
+                ("fixations", fixations),
+                ("raw_gaze", raw_gaze),
+            )
+            if (names := self.maps.get(table)) and names.entries and frame is not None
+        }
 
     def add(
+        self,
         path: str,
         kind: str,
         row: Mapping[str, Any] | None = None,
         columns: Iterable[object] = (),
     ) -> None:
         row = row or {}
-        contents.files.append(
+        self.contents.files.append(
             {
                 "Path": path,
                 "Contents": kind,
@@ -3048,90 +3084,111 @@ def bundle_contents(request: ExportRequest, options: ExportOptions) -> BundleCon
             }
         )
 
-    for path, kind in (
-        ("README.md", "Bundle guide"),
-        ("CITATION.bib", "Citation"),
-        ("index.csv", "File inventory"),
-    ):
-        add(path, kind)
-    for row, layout, frames in _readings_with_files(
-        units,
-        words,
-        fixations,
-        raw_gaze,
-        options,
-        settings,
-        request.axes,
-        across_tables(maps),
-        request.metadata_rows_for,
-        members,
-    ):
-        if layout is None:
-            continue
+    def build(self) -> BundleContents:
+        request, options = self.request, self.options
+        for path, kind in (
+            ("README.md", "Bundle guide"),
+            ("CITATION.bib", "Citation"),
+            ("index.csv", "File inventory"),
+        ):
+            self.add(path, kind)
+        for row, layout, frames in _readings_with_files(
+            self.units,
+            request.words,
+            request.fixations,
+            request.raw_gaze,
+            options,
+            settings=request.settings,
+            axes=request.axes,
+            names=across_tables(self.maps),
+            metadata_rows_for=request.metadata_rows_for,
+            members=self.members,
+        ):
+            if layout is not None:
+                self.add_reading(row, layout, frames)
+        self.add_tables()
+        self.add_notes()
+        return self.contents
+
+    def add_reading(
+        self, row: dict[str, Any], layout: UnitFiles, frames: _Frames
+    ) -> None:
+        text_metadata = self.metadata[Grain.TEXT]
         pid, tid = str(row["participant_id"]), str(row["trial_id"])
-        pairs.add((pid, tid))
+        self.pairs.add((pid, tid))
         if text_metadata is not None and not text_metadata.empty:
-            texts.update(_unit_text_ids(row, *frames))
+            self.texts.update(_unit_text_ids(row, *frames))
         headers = {}
-        for artifact, frame in _plain_tables(options, *frames).items():
+        for artifact, frame in _plain_tables(self.options, *frames).items():
             table = _ARTIFACT_TABLE[artifact]
             if table == "words" and "text" in frame.columns:
-                includes_word_text = True
+                self.includes_word_text = True
             headers[artifact] = as_written(
-                shareable_frame(frame, table=table), maps.get(table), hidden.get(table)
+                shareable_frame(frame, table=table),
+                self.maps.get(table),
+                self.hidden.get(table),
             ).columns
-            if options.combine_trials:
-                combined.setdefault(artifact, {}).update(
+            if self.options.combine_trials:
+                self.combined.setdefault(artifact, {}).update(
                     dict.fromkeys(headers[artifact])
                 )
-            wrote_table = True
+            self.wrote_table = True
         for (artifact, _fmt), path in layout.paths.items():
-            add(path, artifact, row, headers.get(artifact, ()))
-    for artifact, columns in combined.items():
-        for fmt in options.table_formats():
-            add(f"aggregate/all_{artifact}.{fmt}", artifact, columns=columns)
-    for grain in Grain:
-        frame = _rows_in_scope(metadata[grain], pairs=pairs, texts=texts, grain=grain)
-        if frame is not None:
-            for fmt in options.table_formats():
-                add(
-                    f"metadata/{grain.plural}.{fmt}",
-                    f"{grain.title()} metadata · {_plural(len(frame), 'row')}",
-                    columns=frame.columns,
-                )
-            wrote_table = True
-    notes = (
-        _annotations_in_scope(units, options.screens, request.annotation_records)
-        if options.include_annotations
-        else []
-    )
-    if notes:
-        add("annotations.json", _plural(len(notes), "annotation record"))
-    if wrote_table and (
-        "csv" in options.table_formats()
-        or any(names.entries for names in maps.values())
-    ):
-        add("columns.json", "Column dictionary")
-    if wrote_table and "csv" in options.table_formats():
-        add("read_csv.R", "R import example")
-    if includes_word_text:
-        contents.notes.append(
-            "Word-measure tables include the recorded stimulus words. Figure text masking applies to figures only."
+            self.add(path, artifact, row, headers.get(artifact, ()))
+
+    def add_tables(self) -> None:
+        for artifact, columns in self.combined.items():
+            for fmt in self.options.table_formats():
+                self.add(f"aggregate/all_{artifact}.{fmt}", artifact, columns=columns)
+        for grain in Grain:
+            frame = _rows_in_scope(
+                self.metadata[grain], pairs=self.pairs, texts=self.texts, grain=grain
+            )
+            if frame is not None:
+                for fmt in self.options.table_formats():
+                    self.add(
+                        f"metadata/{grain.plural}.{fmt}",
+                        f"{grain.title()} metadata · {_plural(len(frame), 'row')}",
+                        columns=frame.columns,
+                    )
+                self.wrote_table = True
+
+    def add_notes(self) -> None:
+        notes = (
+            _annotations_in_scope(
+                self.units, self.options.screens, self.request.annotation_records
+            )
+            if self.options.include_annotations
+            else []
         )
-    if options.needs_figure() and settings.get("show_stimulus_image"):
-        contents.notes.append(
-            "Figures can include the stimulus image where an image is available and permitted."
-        )
-    if options.separable_layers:
-        contents.notes.append(
-            "The figure's visible layers determine the additional layer files. Their final paths appear in index.csv."
-        )
-    if options.include_analysis_family:
-        add("run_config.json", "Analysis settings")
-        contents.notes.append(
-            "Computed tables depend on each reading. The finished index lists them, and the column dictionary describes the CSV fields."
-        )
-    return contents
+        if notes:
+            self.add("annotations.json", _plural(len(notes), "annotation record"))
+        if self.wrote_table and (
+            "csv" in self.options.table_formats()
+            or any(names.entries for names in self.maps.values())
+        ):
+            self.add("columns.json", "Column dictionary")
+        if self.wrote_table and "csv" in self.options.table_formats():
+            self.add("read_csv.R", "R import example")
+        if self.includes_word_text:
+            self.contents.notes.append(
+                "Word-measure tables include the recorded stimulus words. Figure text masking applies to figures only."
+            )
+        if self.options.needs_figure() and self.request.settings.get(
+            "show_stimulus_image"
+        ):
+            self.contents.notes.append(
+                "Figures can include the stimulus image where an image is available and permitted."
+            )
+        if self.options.separable_layers:
+            self.contents.notes.append(
+                "The figure's visible layers determine the additional layer files. Their final paths appear in index.csv."
+            )
+        if self.options.include_analysis_family:
+            self.add("run_config.json", "Analysis settings")
+            self.contents.notes.append(
+                "Computed tables depend on each reading. The finished index lists them, and the column dictionary describes the CSV fields."
+            )
 
 
 def _picked_metadata(
@@ -3374,120 +3431,210 @@ def write_bundle(
 ) -> tuple[bytes | None, ExportProgress]:
     """:func:`bulk_export`'s writer. ``retry`` narrows it to the failed files
     of an earlier bundle, which :mod:`export_retry` then merges back in."""
-    words, fixations, raw_gaze = request.words, request.fixations, request.raw_gaze
-    settings, x_field, y_field = request.settings, request.x_field, request.y_field
-    base_font_size, font_family = request.base_font_size, request.font_family
-    setup = request.setup.to_dict() if request.setup is not None else None
-    pattern_problem = path_structure_error(options.path_pattern)
-    if pattern_problem:
-        raise ValueError(pattern_problem)
-    color_categories = (
-        category_vocabulary(settings.get("color_by"), fixations)
-        if request.color_categories is None
-        else tuple(request.color_categories)
+
+    writer = _BundleWriter(
+        request,
+        options,
+        retry=retry,
+        progress_callback=progress_callback,
+        status_callback=status_callback,
     )
-    column_labels = table_figure_labels(
-        request.column_names or {},
-        {
-            table: frame.columns
+    return writer.write(sink)
+
+
+class _BundleWriter:
+    """One archive, including the shared name registry and the running inventory."""
+
+    def __init__(
+        self,
+        request: ExportRequest,
+        options: ExportOptions,
+        *,
+        retry: RetryPlan | None,
+        progress_callback: Callable[[ExportProgress], None] | None,
+        status_callback: StatusCallback | None,
+    ) -> None:
+        self.request = request
+        self.options = options
+        self.retry = retry
+        self.progress_callback = progress_callback
+        self.status_callback = status_callback
+        settings = request.settings
+        words, fixations, raw_gaze = request.words, request.fixations, request.raw_gaze
+        self.setup = request.setup.to_dict() if request.setup is not None else None
+        pattern_problem = path_structure_error(options.path_pattern)
+        if pattern_problem:
+            raise ValueError(pattern_problem)
+        self.color_categories = (
+            category_vocabulary(settings.get("color_by"), fixations)
+            if request.color_categories is None
+            else tuple(request.color_categories)
+        )
+        self.column_labels = table_figure_labels(
+            request.column_names or {},
+            {
+                table: frame.columns
+                for table, frame in (
+                    ("words", words),
+                    ("fixations", fixations),
+                    ("raw_gaze", raw_gaze),
+                )
+                if frame is not None
+            },
+        )
+        self.combos = scoped_trials(request.combos, options.scope)
+        self.units = export_units(
+            self.combos,
+            words,
+            fixations,
+            raw_gaze,
+            options.screens,
+            include_unassigned=options.any_table(),
+        )
+        if options.screens is not None:
+            # Only the trials that show a chosen screen are exported — for the
+            # annotations, the README and every per-trial table alike.
+            self.combos = _keep_unit_trials(self.combos, self.units)
+        if retry is not None:
+            self.units = retry.select_units(self.units)
+        # The annotations, cut to the exported trials once: the README says the
+        # file is there exactly when the writer below writes it.
+        self.annotations_kept = (
+            _annotations_in_scope(
+                self.units, options.screens, request.annotation_records
+            )
+            if options.include_annotations
+            else []
+        )
+        self.whole = self.prepare_columns()
+        self.progress = ExportProgress(total_trials=len(self.units))
+        self.started = perf_counter()
+        emit_status(
+            status_callback,
+            ExportStage.PREPARING,
+            "Preparing trials and export manifest…",
+            started_at=self.started,
+        )
+
+    def prepare_columns(self) -> dict[str, pd.DataFrame]:
+        request = self.request
+        words, fixations, raw_gaze = request.words, request.fixations, request.raw_gaze
+        self.maps = {
+            table: names
+            for table, names in (request.column_names or {}).items()
+            if names is not None and names.entries
+        }
+        self.every_table = across_tables(self.maps)
+        # Each table's columns as written, decided once from the whole table so
+        # every per-trial file of it has the same columns — and what `columns.json`
+        # and the README then describe.
+        whole = {
+            table: shareable_frame(frame, table=table)
             for table, frame in (
-                ("words", words),
                 ("fixations", fixations),
+                ("words", words),
                 ("raw_gaze", raw_gaze),
             )
-            if frame is not None
-        },
-    )
-    combos = scoped_trials(request.combos, options.scope)
-    units = export_units(
-        combos,
-        words,
-        fixations,
-        raw_gaze,
-        options.screens,
-        include_unassigned=options.any_table(),
-    )
-    if options.screens is not None:
-        # Only the trials that show a chosen screen are exported — for the
-        # annotations, the README and every per-trial table alike.
-        combos = _keep_unit_trials(combos, units)
-    if retry is not None:
-        units = retry.select_units(units)
-    # The annotations, cut to the exported trials once: the README says the
-    # file is there exactly when the writer below writes it.
-    annotations_kept = (
-        _annotations_in_scope(units, options.screens, request.annotation_records)
-        if options.include_annotations
-        else []
-    )
-    maps = {
-        table: names
-        for table, names in (request.column_names or {}).items()
-        if names is not None and names.entries
-    }
-    every_table = across_tables(maps)
-    # Each table's columns as written, decided once from the whole table so
-    # every per-trial file of it has the same columns — and what `columns.json`
-    # and the README then describe.
-    whole = {
-        table: shareable_frame(frame, table=table)
-        for table, frame in (
-            ("fixations", fixations),
-            ("words", words),
-            ("raw_gaze", raw_gaze),
+            if table in self.maps and frame is not None and not frame.empty
+        }
+        self.hidden = {
+            table: self.maps[table].redundant_aliases(frame)
+            for table, frame in whole.items()
+        }
+
+        return whole
+
+    def describe_tables(self, whole: dict[str, pd.DataFrame]) -> None:
+        options, words = self.options, self.request.words
+        # The export writes the reading measures the dataset
+        # brought and computes none — so with none, the word tables are left out
+        # and the README says why.
+        self.measures_wanted = (
+            options.include_measures or options.include_analysis_family
         )
-        if table in maps and frame is not None and not frame.empty
-    }
-    hidden = {
-        table: maps[table].redundant_aliases(frame) for table, frame in whole.items()
-    }
+        self.brought = brought_reading_measures(words)
+        # What the bundle's own tables are written as, for its README and its
+        # `columns.json`: only the tables it writes.
+        exported = {
+            "fixations": options.include_fixations or options.include_analysis_family,
+            "words": self.measures_wanted and bool(self.brought),
+            "raw_gaze": options.include_raw_gaze,
+        }
+        self.written = {
+            table: written_columns(frame, self.maps[table])
+            for table, frame in whole.items()
+            if exported[table]
+        }
 
-    def names_for(artifact: str) -> tuple[ColumnNames, set[str] | None]:
-        """The map an artifact is written with, and the aliases it leaves out:
-        its own table's for the three tables, only the ids for a derived one."""
-        table = _ARTIFACT_TABLE.get(artifact)
-        if table in maps:
-            return maps[table], hidden.get(table)
-        return every_table.identity(), None
+    def write(
+        self, sink: zipfile.ZipFile | None
+    ) -> tuple[bytes | None, ExportProgress]:
+        buf = None
+        if sink is None:
+            buf = io.BytesIO()
+            sink = zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED)
+        self.zf = sink
+        self.reserve_names()
+        self.describe_tables(self.whole)
+        self.write_preamble()
+        self.metadata = _picked_metadata(self.request, self.options)
+        self.write_readings()
+        self.write_aggregates()
+        self.write_metadata()
+        self.write_annotations()
+        self.finalize()
+        self.progress.files_written = len(self.zf.namelist())
+        self.zf.close()
+        result = buf.getvalue() if buf is not None else None
+        emit_status(
+            self.status_callback,
+            ExportStage.READY,
+            "Export archive is ready.",
+            started_at=self.started,
+            completed=self.progress.finished_trials,
+            total=self.progress.total_trials,
+        )
+        return result, self.progress
 
-    progress = ExportProgress(total_trials=len(units))
-    started = perf_counter()
-    emit_status(
-        status_callback,
-        ExportStage.PREPARING,
-        "Preparing trials and export manifest…",
-        started_at=started,
-    )
-    buf = io.BytesIO() if sink is None else None
-    zf = (
-        sink
-        if sink is not None
-        else zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED)
-    )
-    # Every member's name comes from one registry, with the bundle's own files
-    # reserved first. A trial's file the path pattern names like one of them, or
-    # like another trial's, gets a `-2` instead of a second member of that name —
-    # which would hide the README behind a plot config, and leave the inventory
-    # pointing at whichever one a reader happened to open.
-    reserved = set(bundle_member_names(options))
-    if retry is not None:
-        reserved.update(retry.reserved)
-    members = ArchiveNames(reserved)
-    # The bundle's inventory, written last as `index.csv`: every file in it at
-    # its actual path, and every requested file that failed, with the reading
-    # and screen it belongs to.
-    inventory: list[dict[str, Any]] = []
+    def reserve_names(self) -> None:
+        # Every member's name comes from one registry, with the bundle's own files
+        # reserved first. A trial's file the path pattern names like one of them, or
+        # like another trial's, gets a `-2` instead of a second member of that name —
+        # which would hide the README behind a plot config, and leave the inventory
+        # pointing at whichever one a reader happened to open.
+        reserved = set(bundle_member_names(self.options))
+        if self.retry is not None:
+            reserved.update(self.retry.reserved)
+        self.members = ArchiveNames(reserved)
+        # The bundle's inventory, written last as `index.csv`: every file in it at
+        # its actual path, and every requested file that failed, with the reading
+        # and screen it belongs to.
+        self.inventory: list[dict[str, Any]] = []
 
-    def _inventory(
+        # Each table's per-trial frames, stacked into `aggregate/all_<table>`
+        # when the tables are combined. The family's words + fixations are kept
+        # either way, for the reader summary, which only exists across trials.
+        self.combined: dict[str, list[pd.DataFrame]] = {}
+        self.family_words: list[pd.DataFrame] = []
+        self.family_fixations: list[pd.DataFrame] = []
+        # The readers, trials and texts the bundle actually holds — what its
+        # metadata tables are narrowed to at the end.
+        self.exported_pairs: set[tuple[str, str]] = set()
+        self.exported_texts: set[str] = set()
+        self.csv_dictionary = CsvDictionary()
+
+    def record(
+        self,
         path: str,
         artifact: str,
         status: str,
         unit: Mapping[str, object] | None = None,
         note: str = "",
+        *,
         fmt: str | None = None,
         dimensions: Mapping[str, object] | None = None,
     ) -> None:
-        inventory.append(
+        self.inventory.append(
             {
                 "path": path,
                 "artifact": artifact,
@@ -3503,134 +3650,135 @@ def write_bundle(
             }
         )
 
-    # Each table's per-trial frames, stacked into `aggregate/all_<table>`
-    # when the tables are combined. The family's words + fixations are kept
-    # either way, for the reader summary, which only exists across trials.
-    combined: dict[str, list[pd.DataFrame]] = {}
-    family_words: list[pd.DataFrame] = []
-    family_fixations: list[pd.DataFrame] = []
-    # The export writes the reading measures the dataset
-    # brought and computes none — so with none, the word tables are left out
-    # and the README says why.
-    measures_wanted = options.include_measures or options.include_analysis_family
-    brought = brought_reading_measures(words)
-    # What the bundle's own tables are written as, for its README and its
-    # `columns.json`: only the tables it writes.
-    exported = {
-        "fixations": options.include_fixations or options.include_analysis_family,
-        "words": measures_wanted and bool(brought),
-        "raw_gaze": options.include_raw_gaze,
-    }
-    written = {
-        table: written_columns(frame, maps[table])
-        for table, frame in whole.items()
-        if exported[table]
-    }
-
-    corpus = _bundle_corpus(settings, options.dataset_name)
-    refs = settings.get("dataset_references") or []
-    readme_lines = _bundle_readme_lines(
-        _ReadmeFacts(
-            options=options,
-            combos=combos,
-            units=units,
-            cite_lines=_bundle_cite_lines(refs, corpus),
-            has_annotations=bool(annotations_kept),
-            written=written,
-            maps=maps,
-            measures_wanted=measures_wanted,
-            brought=brought,
-        )
-    )
-    csv_dictionary = CsvDictionary()
-    readme_path = members.own("README.md")
-    _inventory(readme_path, "readme", "written")
-    path = members.own("CITATION.bib")
-    citations = (
-        dataset_credit.cited_text("bibtex", refs) if refs else cite("bibtex", corpus)
-    )
-    zf.writestr(path, citations + "\n")
-    _inventory(path, "citation", "written")
-    if options.include_analysis_family:
-        path = members.own("run_config.json")
-        zf.writestr(
-            path,
-            json.dumps(
-                {
-                    "generated_at": datetime.now(UTC).isoformat(),
-                    "settings": settings,
-                    "preprocessing": settings.get("preprocessing", {}),
-                },
-                indent=2,
-                default=str,
-            ),
-        )
-        _inventory(path, "run_config", "written")
-
-    # One warm Kaleido browser for every trial's figure (see _figure_renderer)
-    # instead of cold-starting Chrome on each render. HTML needs no browser, so
-    # only spin Kaleido up when a raster/vector format was requested (combined
-    # figure or the per-layer breakdown).
-    # A user pattern can map two trials to the same path (one that omits
-    # the trial id, say). Two zip entries at one name silently loses a file, so
-    # `resolve_export_path` disambiguates against `members` — every name given
-    # out so far, the bundle's own reserved among them.
-    # The readers, trials and texts the bundle actually holds — what its
-    # metadata tables are narrowed to at the end.
-    exported_pairs: set[tuple[str, str]] = set()
-    exported_texts: set[str] = set()
-    metadata = _picked_metadata(request, options)
-    text_metadata = metadata[Grain.TEXT]
-    needs_kaleido = options.needs_kaleido() if retry is None else retry.needs_kaleido()
-    emit_status(
-        status_callback,
-        (
-            ExportStage.STARTING_RENDERER
-            if needs_kaleido
-            else ExportStage.ENCODING_WRITING
-        ),
-        (
-            "Starting the browser that draws the figures…"
-            if needs_kaleido
-            else "Writing selected files…"
-        ),
-        started_at=started,
-    )
-    axes = (x_field, y_field)
-    if (options.separable_layers or options.include_analysis_family) and retry is None:
-        readings = [
-            (row, plan)
-            for row, plan, _frames in _readings_with_files(
-                units,
-                words,
-                fixations,
-                raw_gaze,
-                options,
-                settings,
-                axes,
-                every_table,
-                request.metadata_rows_for,
-                members,
+    def write_preamble(self) -> None:
+        settings = self.request.settings
+        corpus = _bundle_corpus(settings, self.options.dataset_name)
+        refs = settings.get("dataset_references") or []
+        self.readme_lines = _bundle_readme_lines(
+            _ReadmeFacts(
+                options=self.options,
+                combos=self.combos,
+                units=self.units,
+                cite_lines=_bundle_cite_lines(refs, corpus),
+                has_annotations=bool(self.annotations_kept),
+                written=self.written,
+                maps=self.maps,
+                measures_wanted=self.measures_wanted,
+                brought=self.brought,
             )
-        ]
-    else:
-        readings = (
+        )
+        self.readme_path = self.members.own("README.md")
+        self.record(self.readme_path, "readme", "written")
+        path = self.members.own("CITATION.bib")
+        citations = (
+            dataset_credit.cited_text("bibtex", refs)
+            if refs
+            else cite("bibtex", corpus)
+        )
+        self.zf.writestr(path, citations + "\n")
+        self.record(path, "citation", "written")
+        if self.options.include_analysis_family:
+            path = self.members.own("run_config.json")
+            self.zf.writestr(
+                path,
+                json.dumps(
+                    {
+                        "generated_at": datetime.now(UTC).isoformat(),
+                        "settings": settings,
+                        "preprocessing": settings.get("preprocessing", {}),
+                    },
+                    indent=2,
+                    default=str,
+                ),
+            )
+            self.record(path, "run_config", "written")
+
+    def write_readings(self) -> None:
+        options, retry, units = self.options, self.retry, self.units
+        needs_kaleido = (
+            options.needs_kaleido() if retry is None else retry.needs_kaleido()
+        )
+        emit_status(
+            self.status_callback,
+            (
+                ExportStage.STARTING_RENDERER
+                if needs_kaleido
+                else ExportStage.ENCODING_WRITING
+            ),
+            (
+                "Starting the browser that draws the figures…"
+                if needs_kaleido
+                else "Writing selected files…"
+            ),
+            started_at=self.started,
+        )
+        # One warm Kaleido browser for every trial's figure (see _figure_renderer)
+        # instead of cold-starting Chrome on each render. HTML needs no browser, so
+        # only spin Kaleido up when a raster/vector format was requested (combined
+        # figure or the per-layer breakdown).
+        readings = self.planned_readings()
+        with (
+            _figure_renderer(len(units) if needs_kaleido else 0) as render,
+            ThreadPoolExecutor(max_workers=1)
+            if needs_kaleido and len(units) > 1
+            else nullcontext(None) as worker,
+        ):
+            for reading, get_figure in _figures_for_readings(
+                self.reading_inputs(readings),
+                self.build_figure,
+                worker,
+                options,
+            ):
+                # Stop may have been pressed after this reading was prepared.
+                if worker is not None:
+                    self.checkpoint()
+                _ReadingWriter(self, reading, render).write(get_figure)
+
+    def planned_readings(self) -> Iterable[tuple[dict[str, Any], UnitFiles | None]]:
+        request, options, units = self.request, self.options, self.units
+        if (
+            options.separable_layers or options.include_analysis_family
+        ) and self.retry is None:
+            # Reserve all standard paths before the first layer or derived table can claim one.
+            return [
+                (row, plan)
+                for row, plan, _frames in _readings_with_files(
+                    units,
+                    request.words,
+                    request.fixations,
+                    request.raw_gaze,
+                    options,
+                    settings=request.settings,
+                    axes=request.axes,
+                    names=self.every_table,
+                    metadata_rows_for=request.metadata_rows_for,
+                    members=self.members,
+                )
+            ]
+        return (
             (dict(zip(units.columns, values, strict=True)), None)
             for values in units.itertuples(index=False, name=None)
         )
 
-    def checkpoint() -> None:
+    def checkpoint(self) -> None:
         try:
             report_progress(
-                progress.finished_trials, progress.total_trials, unit="screens"
+                self.progress.finished_trials,
+                self.progress.total_trials,
+                unit="screens",
             )
         except BaseException:
-            zf.close()
+            self.zf.close()
             raise
 
-    def reading_inputs() -> Iterator[_ExportReading]:
+    def reading_inputs(
+        self, readings: Iterable[tuple[dict[str, Any], UnitFiles | None]]
+    ) -> Iterator[_ExportReading]:
+        request = self.request
+        words, fixations, raw_gaze = request.words, request.fixations, request.raw_gaze
+        settings, x_field, y_field = request.settings, request.x_field, request.y_field
         for combo, layout in readings:
-            checkpoint()
+            self.checkpoint()
             participant, trial = combo["participant_id"], combo["trial_id"]
             screen_id = combo.get(SCREEN_ID)
             trial_words, trial_fix, trial_raw_gaze = _unit_frames(
@@ -3639,7 +3787,7 @@ def write_bundle(
                 screen_id,
                 words,
                 fixations,
-                raw_gaze,
+                raw_gaze=raw_gaze,
                 elapsed_axis=chart_axes.ELAPSED in (x_field, y_field),
                 unassigned=combo.get(_UNASSIGNED, False),
             )
@@ -3663,46 +3811,57 @@ def write_bundle(
             )
             unit_width = int(unit_canvas[0] if unit_canvas else request.canvas_width)
             unit_height = int(unit_canvas[1] if unit_canvas else request.canvas_height)
-
-            unit_settings = dict(settings)
-            if "show_stimulus_image" in settings and (
-                request.stimulus_image_resolver is not None
-                or not settings.get("background_image")
-            ):
-                resolver = request.stimulus_image_resolver or reading_stimulus_image
-                page = (
-                    resolver(trial_words, trial_fix)
-                    if settings.get("show_stimulus_image")
-                    and not settings.get("stimulus_image_upload_uri")
-                    else None
-                )
-                unit_settings.update(
-                    stimulus_image_settings(
-                        settings,
-                        (unit_width, unit_height),
-                        page,
-                    )
-                )
-                # The resolver has already allowed or refused this page.
-                # Never retry an app-refused server path in the builder.
-                unit_settings["show_stimulus_image"] = False
-            if "illustration_reasons" not in settings:
-                reasons = illustration_reasons(
-                    {**unit_settings, "x_field": x_field, "y_field": y_field},
-                    data_source=settings.get("data_source"),
-                    synthetic=bool(settings.get("synthetic_source")),
-                    static=True,
-                )
-                unit_settings["illustration_reasons"] = resolve_label_reasons(
-                    str(settings.get("illustration_label", "Auto")).title(),
-                    reasons,
-                )
-
+            unit_settings = self.reading_settings(frames, unit_width, unit_height)
             yield _ExportReading(
                 combo, layout, frames, unit_width, unit_height, unit_settings
             )
 
-    def build_figure(reading: _ExportReading) -> _BuiltFigure:
+    def reading_settings(
+        self, frames: _Frames, unit_width: int, unit_height: int
+    ) -> dict[str, Any]:
+        request = self.request
+        settings, x_field, y_field = request.settings, request.x_field, request.y_field
+        trial_words, trial_fix, _ = frames
+        unit_settings = dict(settings)
+        if "show_stimulus_image" in settings and (
+            request.stimulus_image_resolver is not None
+            or not settings.get("background_image")
+        ):
+            resolver = request.stimulus_image_resolver or reading_stimulus_image
+            page = (
+                resolver(trial_words, trial_fix)
+                if settings.get("show_stimulus_image")
+                and not settings.get("stimulus_image_upload_uri")
+                else None
+            )
+            unit_settings.update(
+                stimulus_image_settings(
+                    settings,
+                    (unit_width, unit_height),
+                    page,
+                )
+            )
+            # The resolver has already allowed or refused this page.
+            # Never retry an app-refused server path in the builder.
+            unit_settings["show_stimulus_image"] = False
+        if "illustration_reasons" not in settings:
+            reasons = illustration_reasons(
+                {**unit_settings, "x_field": x_field, "y_field": y_field},
+                data_source=settings.get("data_source"),
+                synthetic=bool(settings.get("synthetic_source")),
+                static=True,
+            )
+            unit_settings["illustration_reasons"] = resolve_label_reasons(
+                str(settings.get("illustration_label", "Auto")).title(),
+                reasons,
+            )
+
+        return unit_settings
+
+    def build_figure(self, reading: _ExportReading) -> _BuiltFigure:
+        request = self.request
+        settings, x_field, y_field = request.settings, request.x_field, request.y_field
+        base_font_size, font_family = request.base_font_size, request.font_family
         trial_words, trial_fix, trial_raw_gaze = reading.frames
         unit_settings = reading.settings
         unit_width, unit_height = reading.width, reading.height
@@ -3734,8 +3893,8 @@ def write_bundle(
             # colouring.
             color_by_line=bool(settings.get("color_by_line", False))
             or fig_fix is not trial_fix,
-            color_categories=color_categories,
-            column_labels=column_labels,
+            color_categories=self.color_categories,
+            column_labels=self.column_labels,
         )
         # The trial's own samples, as the live figure
         # gets them (the layer self-gates on `show_raw_gaze`).
@@ -3747,465 +3906,481 @@ def write_bundle(
         )
         return fig, render_settings
 
-    with (
-        _figure_renderer(len(units) if needs_kaleido else 0) as render,
-        ThreadPoolExecutor(max_workers=1)
-        if needs_kaleido and len(units) > 1
-        else nullcontext(None) as worker,
-    ):
-        for reading, get_figure in _figures_for_readings(
-            reading_inputs(),
-            build_figure,
-            worker,
-            options,
-        ):
-            combo, layout = reading.row, reading.layout
-            trial_words, trial_fix, trial_raw_gaze = reading.frames
-            unit_width, unit_height = reading.width, reading.height
-            unit_settings = reading.settings
-            # Stop may have been pressed after this reading was prepared.
-            if worker is not None:
-                checkpoint()
-            participant = combo["participant_id"]
-            trial = combo["trial_id"]
-            screen_id = combo.get(SCREEN_ID)
-            screen_slug = _screen_folder(combo)
-            slug = f"{_safe_id(participant)}__{_safe_id(trial)}"
-            if screen_slug:
-                slug += f"__{screen_slug}"
-            unit_ids = {
-                "participant_id": str(participant),
-                "trial_id": str(trial),
-                "screen_id": str(screen_id) if screen_slug else "",
-            }
-
-            # Skip only a genuinely empty trial (nothing to draw). The figure
-            # builder renders from fixations alone (words optional — boxes/labels)
-            # or from words alone (AOI layout), and the live view does too; so a
-            # words-that-don't-join / fixations-only trial must still export
-            # instead of being skipped with "empty data". And a trial recorded
-            # as raw gaze alone is drawn from its samples.
-            if trial_words.empty and trial_fix.empty and trial_raw_gaze.empty:
-                progress.finished_trials += 1
-                progress.trials_skipped += 1
-                progress.errors.append(f"{slug}: empty data, skipped")
-                _inventory("", "reading", "skipped", unit_ids, "no data", fmt="")
-                if progress_callback:
-                    progress_callback(progress)
-                continue
-
-            exported_pairs.add((str(participant), str(trial)))
-            if text_metadata is not None and not text_metadata.empty:
-                exported_texts.update(
-                    _unit_text_ids(combo, trial_words, trial_fix, trial_raw_gaze)
-                )
-
-            retry_unit = (
-                retry.units[(str(participant), str(trial), unit_ids["screen_id"])]
-                if retry is not None
-                else None
-            )
-            figure_formats = [
-                fmt
-                for fmt in options.figure_formats()
-                if not combo.get(_UNASSIGNED)
-                and (retry_unit is None or retry_unit.wants("figure", fmt))
-            ]
-            layer_formats = (
-                options.layer_formats()
-                if not combo.get(_UNASSIGNED)
-                and (retry_unit is None or retry_unit.layer_failures)
-                else []
-            )
-            if layout is None:
-                layout = _plan_unit(
-                    combo,
-                    (trial_words, trial_fix, trial_raw_gaze),
-                    options,
-                    settings,
-                    axes,
-                    every_table,
-                    request.metadata_rows_for,
-                    members,
-                    paths=retry_unit.paths if retry_unit is not None else None,
-                )
-            fields = layout.fields
-
-            def _path(
-                artifact: str,
-                ext: str,
-                _layout: UnitFiles = layout,
-                _slug: str = screen_slug,
-            ) -> str:
-                if (artifact, ext) in _layout.paths:
-                    return _layout.paths[artifact, ext]
-                if _slug:
-                    artifact = f"screens/{_slug}/{artifact}"
-                return resolve_export_path(
-                    options.path_pattern,
-                    _layout.fields,
-                    artifact=artifact,
-                    ext=ext,
-                    used=members,
-                )
-
-            title = (
-                render_pattern(options.title_pattern, fields)
-                if options.title_pattern
-                else ""
-            )
-            caption = (
-                render_pattern(options.caption_pattern, fields)
-                if options.caption_pattern
-                else ""
-            )
-
-            def record_failure(
-                path: str,
-                artifact: str,
-                fmt: str,
-                exc: BaseException,
-                unit: Mapping[str, object] = unit_ids,
-                name: str = slug,
-            ) -> None:
-                progress.figures_failed += 1
-                if not isinstance(exc, _SettingsFailure):
-                    progress.retryable_figures += 1
-                label = "layer" if artifact == "layers" else f"{fmt.upper()} {artifact}"
-                progress.errors.append(f"{name}: {label} export failed ({exc})")
-                _inventory(path, artifact, "failed", unit, str(exc), fmt=fmt)
-
-            def record_layer_set_failure(
-                exc: BaseException, retry: UnitRetry | None = retry_unit
-            ) -> None:
-                # Before a successful split we cannot know which layers exist.
-                # If only named layers were retried, keep those exact names.
-                failed = (
-                    retry.layer_failures if retry is not None else [("layers", "", "")]
-                )
-                for artifact, fmt, path in failed:
-                    record_failure(path, artifact, fmt, exc)
-
-            if figure_formats or layer_formats:
-                emit_status(
-                    status_callback,
-                    ExportStage.RASTERIZING,
-                    f"Rendering {progress.finished_trials + 1} of {progress.total_trials}…",
-                    started_at=started,
-                    completed=progress.finished_trials,
-                    total=progress.total_trials,
-                )
-                fig = None
-                try:
-                    fig, render_settings = get_figure()
-                    # Stamp the title/caption BEFORE measuring the output
-                    # size — the bands grow the figure, and rendering at the
-                    # pre-title size would crop them off.
-                    annotate_figure(
-                        fig,
-                        title=title,
-                        caption=caption,
-                        **figure_text_style(render_settings),
-                    )
-                except Exception as exc:
-                    fig = None
-                    for fmt in figure_formats:
-                        record_failure(_path("figure", fmt), "figure", fmt, exc)
-                    if layer_formats:
-                        record_layer_set_failure(exc)
-                # Each format on its own, so a missing browser costs the
-                # PNG/SVG/PDF and still leaves the trial's HTML in the zip.
-                if fig is not None:
-                    # Render at the figure's own fitted size (not the raw
-                    # monitor canvas) so the exported reading text matches the
-                    # on-screen scale.
-                    out_w = int(fig.layout.width or unit_width)
-                    out_h = int(fig.layout.height or unit_height)
-                    for fmt in figure_formats:
-                        try:
-                            if fmt == "html":
-                                # Browser-free + interactive; no Kaleido needed.
-                                data = stamp_html(
-                                    fig.to_html(
-                                        include_plotlyjs=html_plotlyjs(
-                                            options.html_self_contained
-                                        ),
-                                        full_html=True,
-                                        config={**PLOTLY_CONFIG},
-                                    )
-                                ).encode("utf-8")
-                            else:
-                                data = _bundle_image(
-                                    render, fig, fmt, out_w, out_h, options
-                                )
-                            path = _path("figure", fmt)
-                            _write_figure_file(zf, path, data, fmt)
-                        except Exception as exc:
-                            record_failure(_path("figure", fmt), "figure", fmt, exc)
-                            continue
-                        _inventory(
-                            path,
-                            "figure",
-                            "written",
-                            unit_ids,
-                            fmt=fmt,
-                            dimensions=_print_dimensions(options, fmt, out_w, out_h),
-                        )
-                        progress.figures_written += 1
-
-                if layer_formats and fig is not None:
-                    try:
-                        names = (
-                            retry_unit.layer_names if retry_unit is not None else None
-                        )
-                        layers = (
-                            split_scanpath_layers(fig)
-                            if names is None
-                            else split_scanpath_layers(fig, only=names)
-                        )
-                    except Exception as exc:
-                        record_layer_set_failure(exc)
-                    else:
-                        for layer_name, layer_fig in layers.items():
-                            artifact = f"layer:{layer_name}"
-                            for fmt in layer_formats:
-                                if retry_unit is not None and not retry_unit.wants(
-                                    artifact, fmt
-                                ):
-                                    continue
-                                # Claim the name even on failure. No later
-                                # layer can take the path offered for retry.
-                                path = _path(f"layers/{layer_name}", fmt)
-                                try:
-                                    data = _bundle_image(
-                                        render,
-                                        layer_fig,
-                                        fmt,
-                                        out_w,
-                                        out_h,
-                                        options,
-                                    )
-                                    _write_figure_file(zf, path, data, fmt)
-                                except Exception as exc:
-                                    record_failure(path, artifact, fmt, exc)
-                                    continue
-                                _inventory(
-                                    path,
-                                    artifact,
-                                    "written",
-                                    unit_ids,
-                                    fmt=fmt,
-                                    dimensions=_print_dimensions(
-                                        options, fmt, out_w, out_h
-                                    ),
-                                )
-                                progress.figures_written += 1
-
-            if options.include_plot_config and not combo.get(_UNASSIGNED):
-                # Same guard as _drift_corrected_for_figure: correction runs
-                # when an algorithm is set and the trial has both frames.
-                algorithm = settings.get("align_algorithm")
-                drift_applied = (
-                    bool(algorithm)
-                    and str(algorithm) != "Off"
-                    and not trial_fix.empty
-                    and not trial_words.empty
-                )
-                cfg = _plot_config_dict(
-                    participant,
-                    trial,
-                    unit_width,
-                    unit_height,
-                    x_field,
-                    y_field,
-                    unit_settings,
-                    screen_id=str(screen_id) if screen_slug else None,
-                    drift_applied=drift_applied,
-                    base_font_size=base_font_size,
-                    font_family=font_family,
-                    setup=setup,
-                )
-                # The title/caption are part of how the figure looked, so
-                # the manifest records them verbatim alongside the settings.
-                cfg["figure_text"] = {"title": title, "caption": caption}
-                if not trial_raw_gaze.empty:
-                    cfg["raw_gaze"].update(
-                        available=True,
-                        points=len(trial_raw_gaze),
-                    )
-                data = json.dumps(cfg, indent=2).encode("utf-8")
-                path = _path("plot_config", "json")
-                zf.writestr(path, data)
-                _inventory(path, "plot_config", "written", unit_ids)
-
-            # The word table *is* the measures table — it carries
-            # what the dataset brought, and nothing is computed. A trial with no
-            # words, or a dataset that brought no measures, writes none.
-            per_trial_measures = (
-                trial_words
-                if measures_wanted and brought and not trial_words.empty
-                else None
-            )
-            family = {}
-            if options.include_analysis_family and not combo.get(_UNASSIGNED):
-                derived = derived_tables(
-                    trial_words,
-                    trial_fix,
-                    raw_gaze=trial_raw_gaze,
-                    pixels_per_degree=settings.get("pixels_per_degree"),
-                    short_policy=(settings.get("preprocessing") or {}).get(
-                        "short_policy", "Off"
-                    ),
-                    reader_summary=False,
-                )
-                family = {
-                    "fixations": derived.pop("fixations"),
-                    "word_measures": per_trial_measures,
-                    **derived,
-                }
-
-            # The family's word-enriched fixations and its word_measures stand
-            # in for the plain Fixations / Word measures files (two members
-            # with one name, and a reader keeps only one of them).
-            tables = {
-                **_plain_tables(options, trial_words, trial_fix, trial_raw_gaze),
-                **{
-                    name: frame
-                    for name, frame in family.items()
-                    if frame is not None and not frame.empty
-                },
-            }
-            if options.combine_trials:
-                for artifact, table in tables.items():
-                    combined.setdefault(artifact, []).append(table)
-            else:
-                for fmt in options.table_formats():
-                    for artifact, table in tables.items():
-                        path = _path(artifact, fmt)
-                        _write_table(
-                            zf,
-                            path,
-                            table,
-                            fmt,
-                            *names_for(artifact),
-                            dictionary=csv_dictionary,
-                            table=_ARTIFACT_TABLE.get(artifact, "derived"),
-                        )
-                        _inventory(path, artifact, "written", unit_ids, fmt=fmt)
-            if family:
-                # The measured words `derived_tables` summarized: cached by
-                # fingerprint, so this is no second build.
-                family_words.append(
-                    compute_word_metrics(trial_words, trial_fix)
-                    if not trial_fix.empty and not trial_words.empty
-                    else trial_words
-                )
-                family_fixations.append(family["fixations"])
-
-            progress.finished_trials += 1
-            if progress_callback:
-                progress_callback(progress)
-            emit_status(
-                status_callback,
-                ExportStage.ENCODING_WRITING,
-                f"Wrote {progress.finished_trials} of {progress.total_trials}…",
-                started_at=started,
-                completed=progress.finished_trials,
-                total=progress.total_trials,
-            )
-
-    # A reader summary has no per-trial form, so it is written across the
-    # exported trials whether or not the tables are combined.
-    if options.include_analysis_family and family_words:
-        summary = reader_summary_table(
-            pd.concat(family_words, ignore_index=True),
-            pd.concat(family_fixations, ignore_index=True),
-        )
-        if not summary.empty:
-            combined["reader_summary"] = [summary]
-    stacked = {
-        artifact: pd.concat(frames, ignore_index=True)
-        for artifact, frames in combined.items()
-    }
-    for fmt in options.table_formats():
-        for artifact, table in stacked.items():
-            path = members.own(f"aggregate/all_{artifact}.{fmt}")
-            _write_table(
-                zf,
-                path,
-                table,
-                fmt,
-                *names_for(artifact),
-                dictionary=csv_dictionary,
-                table=_ARTIFACT_TABLE.get(artifact, "derived"),
-            )
-            _inventory(path, artifact, "written")
-    # Each attached metadata table travels as its own per-grain file rather
-    # than as columns smeared across the trial files — which keeps a reader's,
-    # a reading's or a text's attributes distinguishable from the per-fixation
-    # measurements on the way out, exactly as on the way in.
-    for grain in Grain:
-        frame = _rows_in_scope(
-            metadata[grain], pairs=exported_pairs, texts=exported_texts, grain=grain
-        )
-        if frame is None:
-            continue
-        for fmt in options.table_formats():
-            path = members.own(f"metadata/{grain.plural}.{fmt}")
-            _write_table(
-                zf, path, frame, fmt, dictionary=csv_dictionary, table="metadata"
-            )
-            _inventory(path, f"{grain}_metadata", "written")
-    # The exported trials' annotations, in the Data → Annotations file
-    # format, so the bundle's notes can be imported back into the app.
-    if annotations_kept:
-        from .annotations import records_to_store, serialize
-
-        data = serialize(
-            records_to_store(annotations_kept), dataset=request.annotation_dataset
-        ).encode("utf-8")
-        path = members.own("annotations.json")
-        zf.writestr(path, data)
-        _inventory(path, "annotations", "written")
-    emit_status(
-        status_callback,
-        ExportStage.FINALIZING,
-        "Compressing the zip archive…",
-        started_at=started,
-        completed=progress.finished_trials,
-        total=progress.total_trials,
-    )
-    if csv_dictionary.files:
-        path = members.own("read_csv.R")
-        zf.writestr(path, R_IMPORT)
-        _inventory(path, "r_import", "written")
-        readme_lines += [
-            "",
-            "## Reading CSV files in R",
-            "",
-            'From the extracted bundle folder, run `source("read_csv.R")` with jsonlite installed. '
-            "The example reads one table. Edit its path to read another. "
-            "`columns.json` records the written column types, measurement units where known, "
-            "and how to interpret missing values.",
-        ]
-    if any(written.values()) or csv_dictionary.files:
-        path = members.own("columns.json")
-        zf.writestr(
+    def write_table(
+        self, path: str, artifact: str, frame: pd.DataFrame, fmt: TableFileFormat
+    ) -> None:
+        table = _ARTIFACT_TABLE.get(artifact)
+        if table is not None and table in self.maps:
+            names, hidden = self.maps[table], self.hidden.get(table)
+        else:
+            names, hidden = self.every_table.identity(), None
+        _write_table(
+            self.zf,
             path,
-            json.dumps(columns_manifest(written) | csv_dictionary.manifest(), indent=2),
+            frame,
+            fmt,
+            names,
+            hidden=hidden,
+            dictionary=self.csv_dictionary,
+            table=_ARTIFACT_TABLE.get(artifact, "derived"),
         )
-        _inventory(path, "columns", "written")
-    zf.writestr(readme_path, "\n".join(readme_lines))
-    write_inventory(zf, inventory, members.own("index.csv"))
-    progress.files_written = len(zf.namelist())
-    zf.close()
-    result = buf.getvalue() if buf is not None else None
-    emit_status(
-        status_callback,
-        ExportStage.READY,
-        "Export archive is ready.",
-        started_at=started,
-        completed=progress.finished_trials,
-        total=progress.total_trials,
-    )
-    return result, progress
+
+    def write_aggregates(self) -> None:
+        # A reader summary has no per-trial form, so it is written across the
+        # exported trials whether or not the tables are combined.
+        if self.options.include_analysis_family and self.family_words:
+            summary = reader_summary_table(
+                pd.concat(self.family_words, ignore_index=True),
+                pd.concat(self.family_fixations, ignore_index=True),
+            )
+            if not summary.empty:
+                self.combined["reader_summary"] = [summary]
+        stacked = {
+            artifact: pd.concat(frames, ignore_index=True)
+            for artifact, frames in self.combined.items()
+        }
+        for fmt in self.options.table_formats():
+            for artifact, table in stacked.items():
+                path = self.members.own(f"aggregate/all_{artifact}.{fmt}")
+                self.write_table(path, artifact, table, fmt)
+                self.record(path, artifact, "written")
+
+    def write_metadata(self) -> None:
+        # Each attached metadata table travels as its own per-grain file rather
+        # than as columns smeared across the trial files — which keeps a reader's,
+        # a reading's or a text's attributes distinguishable from the per-fixation
+        # measurements on the way out, exactly as on the way in.
+        for grain in Grain:
+            frame = _rows_in_scope(
+                self.metadata[grain],
+                pairs=self.exported_pairs,
+                texts=self.exported_texts,
+                grain=grain,
+            )
+            if frame is None:
+                continue
+            for fmt in self.options.table_formats():
+                path = self.members.own(f"metadata/{grain.plural}.{fmt}")
+                _write_table(
+                    self.zf,
+                    path,
+                    frame,
+                    fmt,
+                    dictionary=self.csv_dictionary,
+                    table="metadata",
+                )
+                self.record(path, f"{grain}_metadata", "written")
+
+    def write_annotations(self) -> None:
+        # The exported trials' annotations, in the Data → Annotations file
+        # format, so the bundle's notes can be imported back into the app.
+        if self.annotations_kept:
+            from .annotations import records_to_store, serialize
+
+            data = serialize(
+                records_to_store(self.annotations_kept),
+                dataset=self.request.annotation_dataset,
+            ).encode("utf-8")
+            path = self.members.own("annotations.json")
+            self.zf.writestr(path, data)
+            self.record(path, "annotations", "written")
+
+    def finalize(self) -> None:
+        emit_status(
+            self.status_callback,
+            ExportStage.FINALIZING,
+            "Compressing the zip archive…",
+            started_at=self.started,
+            completed=self.progress.finished_trials,
+            total=self.progress.total_trials,
+        )
+        if self.csv_dictionary.files:
+            path = self.members.own("read_csv.R")
+            self.zf.writestr(path, R_IMPORT)
+            self.record(path, "r_import", "written")
+            self.readme_lines += [
+                "",
+                "## Reading CSV files in R",
+                "",
+                'From the extracted bundle folder, run `source("read_csv.R")` with jsonlite installed. '
+                "The example reads one table. Edit its path to read another. "
+                "`columns.json` records the written column types, measurement units where known, "
+                "and how to interpret missing values.",
+            ]
+        if any(self.written.values()) or self.csv_dictionary.files:
+            path = self.members.own("columns.json")
+            self.zf.writestr(
+                path,
+                json.dumps(
+                    columns_manifest(self.written) | self.csv_dictionary.manifest(),
+                    indent=2,
+                ),
+            )
+            self.record(path, "columns", "written")
+        self.zf.writestr(self.readme_path, "\n".join(self.readme_lines))
+        write_inventory(self.zf, self.inventory, self.members.own("index.csv"))
+
+
+class _ReadingWriter:
+    """Write one reading against its fixed layout, including partial retries."""
+
+    def __init__(
+        self, bundle: _BundleWriter, reading: _ExportReading, render: _Renderer
+    ) -> None:
+        self.bundle = bundle
+        self.options = bundle.options
+        self.reading = reading
+        self.render = render
+        combo = reading.row
+        participant = combo["participant_id"]
+        trial = combo["trial_id"]
+        screen_id = combo.get(SCREEN_ID)
+        self.screen_slug = _screen_folder(combo)
+        self.slug = f"{_safe_id(participant)}__{_safe_id(trial)}"
+        if self.screen_slug:
+            self.slug += f"__{self.screen_slug}"
+        self.unit_ids = {
+            "participant_id": str(participant),
+            "trial_id": str(trial),
+            "screen_id": str(screen_id) if self.screen_slug else "",
+        }
+
+    def write(self, get_figure: Callable[[], _BuiltFigure]) -> None:
+        progress = self.bundle.progress
+        # Fixations, words and samples can each be the only recording.
+        if all(frame.empty for frame in self.reading.frames):
+            progress.finished_trials += 1
+            progress.trials_skipped += 1
+            progress.errors.append(f"{self.slug}: empty data, skipped")
+            self.bundle.record(
+                "", "reading", "skipped", self.unit_ids, "no data", fmt=""
+            )
+            if self.bundle.progress_callback:
+                self.bundle.progress_callback(progress)
+            return
+        self.plan()
+        self.write_figures(get_figure)
+        if self.options.include_plot_config and not self.reading.row.get(_UNASSIGNED):
+            self.write_config()
+        self.write_tables()
+        progress.finished_trials += 1
+        if self.bundle.progress_callback:
+            self.bundle.progress_callback(progress)
+        emit_status(
+            self.bundle.status_callback,
+            ExportStage.ENCODING_WRITING,
+            f"Wrote {progress.finished_trials} of {progress.total_trials}…",
+            started_at=self.bundle.started,
+            completed=progress.finished_trials,
+            total=progress.total_trials,
+        )
+
+    def plan(self) -> None:
+        combo = self.reading.row
+        participant, trial = combo["participant_id"], combo["trial_id"]
+        request = self.bundle.request
+        text_metadata = self.bundle.metadata[Grain.TEXT]
+        retry = self.bundle.retry
+        self.bundle.exported_pairs.add((str(participant), str(trial)))
+        if text_metadata is not None and not text_metadata.empty:
+            self.bundle.exported_texts.update(
+                _unit_text_ids(combo, *self.reading.frames)
+            )
+
+        self.retry_unit: UnitRetry | None = (
+            retry.units[(str(participant), str(trial), self.unit_ids["screen_id"])]
+            if retry is not None
+            else None
+        )
+        self.layout = self.reading.layout or _plan_unit(
+            combo,
+            self.reading.frames,
+            self.options,
+            settings=request.settings,
+            axes=request.axes,
+            names=self.bundle.every_table,
+            metadata_rows_for=request.metadata_rows_for,
+            members=self.bundle.members,
+            paths=self.retry_unit.paths if self.retry_unit is not None else None,
+        )
+        fields = self.layout.fields
+        self.title = (
+            render_pattern(self.options.title_pattern, fields)
+            if self.options.title_pattern
+            else ""
+        )
+        self.caption = (
+            render_pattern(self.options.caption_pattern, fields)
+            if self.options.caption_pattern
+            else ""
+        )
+
+    def _path(self, artifact: str, ext: str) -> str:
+        if (artifact, ext) in self.layout.paths:
+            return self.layout.paths[artifact, ext]
+        if self.screen_slug:
+            artifact = f"screens/{self.screen_slug}/{artifact}"
+        return resolve_export_path(
+            self.options.path_pattern,
+            self.layout.fields,
+            artifact=artifact,
+            ext=ext,
+            used=self.bundle.members,
+        )
+
+    def record_failure(
+        self, path: str, artifact: str, fmt: str, exc: BaseException
+    ) -> None:
+        progress = self.bundle.progress
+        progress.figures_failed += 1
+        if not isinstance(exc, _SettingsFailure):
+            progress.retryable_figures += 1
+        label = "layer" if artifact == "layers" else f"{fmt.upper()} {artifact}"
+        progress.errors.append(f"{self.slug}: {label} export failed ({exc})")
+        self.bundle.record(path, artifact, "failed", self.unit_ids, str(exc), fmt=fmt)
+
+    def record_layer_set_failure(self, exc: BaseException) -> None:
+        retry = self.retry_unit
+        # Before a successful split we cannot know which layers exist.
+        # If only named layers were retried, keep those exact names.
+        failed = retry.layer_failures if retry is not None else [("layers", "", "")]
+        for artifact, fmt, path in failed:
+            self.record_failure(path, artifact, fmt, exc)
+
+    def write_figures(self, get_figure: Callable[[], _BuiltFigure]) -> None:
+        combo = self.reading.row
+        progress = self.bundle.progress
+        figure_formats = [
+            fmt
+            for fmt in self.options.figure_formats()
+            if not combo.get(_UNASSIGNED)
+            and (self.retry_unit is None or self.retry_unit.wants("figure", fmt))
+        ]
+        layer_formats = (
+            self.options.layer_formats()
+            if not combo.get(_UNASSIGNED)
+            and (self.retry_unit is None or self.retry_unit.layer_failures)
+            else []
+        )
+        if not (figure_formats or layer_formats):
+            return
+        emit_status(
+            self.bundle.status_callback,
+            ExportStage.RASTERIZING,
+            f"Rendering {progress.finished_trials + 1} of {progress.total_trials}…",
+            started_at=self.bundle.started,
+            completed=progress.finished_trials,
+            total=progress.total_trials,
+        )
+        try:
+            fig, render_settings = get_figure()
+            # Stamp the title/caption BEFORE measuring the output
+            # size — the bands grow the figure, and rendering at the
+            # pre-title size would crop them off.
+            annotate_figure(
+                fig,
+                title=self.title,
+                caption=self.caption,
+                **figure_text_style(render_settings),
+            )
+        except Exception as exc:
+            for fmt in figure_formats:
+                self.record_failure(self._path("figure", fmt), "figure", fmt, exc)
+            if layer_formats:
+                self.record_layer_set_failure(exc)
+            return
+        # Render at the figure's own fitted size (not the raw
+        # monitor canvas) so the exported reading text matches the
+        # on-screen scale.
+        out_w = int(fig.layout.width or self.reading.width)
+        out_h = int(fig.layout.height or self.reading.height)
+        for fmt in figure_formats:
+            self.write_image(fig, "figure", fmt, (out_w, out_h))
+        if layer_formats:
+            self.write_layers(fig, layer_formats, (out_w, out_h))
+
+    def write_layers(
+        self, fig: go.Figure, layer_formats: list[str], size: tuple[int, int]
+    ) -> None:
+        try:
+            names = self.retry_unit.layer_names if self.retry_unit is not None else None
+            layers = (
+                split_scanpath_layers(fig)
+                if names is None
+                else split_scanpath_layers(fig, only=names)
+            )
+        except Exception as exc:
+            self.record_layer_set_failure(exc)
+            return
+        for layer_name, layer_fig in layers.items():
+            artifact = f"layer:{layer_name}"
+            for fmt in layer_formats:
+                if self.retry_unit is not None and not self.retry_unit.wants(
+                    artifact, fmt
+                ):
+                    continue
+                self.write_image(layer_fig, artifact, fmt, size)
+
+    def write_image(
+        self, fig: go.Figure, artifact: str, fmt: str, size: tuple[int, int]
+    ) -> None:
+        # Layers reserve their path even on failure, so it stays available for retry.
+        layer = artifact.removeprefix("layer:")
+        path = self._path(f"layers/{layer}", fmt) if artifact != "figure" else None
+        out_w, out_h = size
+        try:
+            if fmt == "html":
+                # Browser-free + interactive; no Kaleido needed.
+                data = stamp_html(
+                    fig.to_html(
+                        include_plotlyjs=html_plotlyjs(
+                            self_contained=self.options.html_self_contained
+                        ),
+                        full_html=True,
+                        config={**PLOTLY_CONFIG},
+                    )
+                ).encode("utf-8")
+            else:
+                data = _bundle_image(
+                    self.render, fig, fmt, out_w, out_h, options=self.options
+                )
+            if path is None:
+                path = self._path("figure", fmt)
+            _write_figure_file(self.bundle.zf, path, data, fmt)
+        except Exception as exc:
+            self.record_failure(
+                path if path is not None else self._path("figure", fmt),
+                artifact,
+                fmt,
+                exc,
+            )
+            return
+        self.bundle.record(
+            path,
+            artifact,
+            "written",
+            self.unit_ids,
+            fmt=fmt,
+            dimensions=_print_dimensions(self.options, fmt, out_w, out_h),
+        )
+        self.bundle.progress.figures_written += 1
+
+    def write_config(self) -> None:
+        request = self.bundle.request
+        settings = request.settings
+        participant, trial = (
+            self.reading.row["participant_id"],
+            self.reading.row["trial_id"],
+        )
+        screen_id = self.reading.row.get(SCREEN_ID)
+        trial_words, trial_fix, trial_raw_gaze = self.reading.frames
+        unit_width, unit_height = self.reading.width, self.reading.height
+        x_field, y_field = request.axes
+        unit_settings = self.reading.settings
+        base_font_size, font_family = request.base_font_size, request.font_family
+        # Same guard as _drift_corrected_for_figure: correction runs
+        # when an algorithm is set and the trial has both frames.
+        algorithm = settings.get("align_algorithm")
+        drift_applied = (
+            bool(algorithm)
+            and str(algorithm) != "Off"
+            and not trial_fix.empty
+            and not trial_words.empty
+        )
+        cfg = _plot_config_dict(
+            participant,
+            trial,
+            unit_width,
+            unit_height,
+            x_field=x_field,
+            y_field=y_field,
+            settings=unit_settings,
+            screen_id=str(screen_id) if self.screen_slug else None,
+            drift_applied=drift_applied,
+            base_font_size=base_font_size,
+            font_family=font_family,
+            setup=self.bundle.setup,
+        )
+        # The title/caption are part of how the figure looked, so
+        # the manifest records them verbatim alongside the settings.
+        cfg["figure_text"] = {"title": self.title, "caption": self.caption}
+        if not trial_raw_gaze.empty:
+            cfg["raw_gaze"].update(
+                available=True,
+                points=len(trial_raw_gaze),
+            )
+        data = json.dumps(cfg, indent=2).encode("utf-8")
+        path = self._path("plot_config", "json")
+        self.bundle.zf.writestr(path, data)
+        self.bundle.record(path, "plot_config", "written", self.unit_ids)
+
+    def analysis_tables(self) -> dict[str, pd.DataFrame | None]:
+        if not self.options.include_analysis_family or self.reading.row.get(
+            _UNASSIGNED
+        ):
+            return {}
+        settings = self.bundle.request.settings
+        trial_words, trial_fix, trial_raw_gaze = self.reading.frames
+        # The word table *is* the measures table — it carries
+        # what the dataset brought, and nothing is computed. A trial with no
+        # words, or a dataset that brought no measures, writes none.
+        per_trial_measures = (
+            trial_words
+            if self.bundle.measures_wanted
+            and self.bundle.brought
+            and not trial_words.empty
+            else None
+        )
+        derived = derived_tables(
+            trial_words,
+            trial_fix,
+            raw_gaze=trial_raw_gaze,
+            pixels_per_degree=settings.get("pixels_per_degree"),
+            short_policy=(settings.get("preprocessing") or {}).get(
+                "short_policy", "Off"
+            ),
+            reader_summary=False,
+        )
+        family: dict[str, pd.DataFrame | None] = {
+            "fixations": derived.pop("fixations"),
+            "word_measures": per_trial_measures,
+            **derived,
+        }
+        return family
+
+    def write_tables(self) -> None:
+        trial_words, trial_fix, _ = self.reading.frames
+        family = self.analysis_tables()
+        # The family's word-enriched fixations and its word_measures stand
+        # in for the plain Fixations / Word measures files (two members
+        # with one name, and a reader keeps only one of them).
+        tables = {
+            **_plain_tables(self.options, *self.reading.frames),
+            **{
+                name: frame
+                for name, frame in family.items()
+                if frame is not None and not frame.empty
+            },
+        }
+        if self.options.combine_trials:
+            for artifact, table in tables.items():
+                self.bundle.combined.setdefault(artifact, []).append(table)
+        else:
+            for fmt in self.options.table_formats():
+                for artifact, table in tables.items():
+                    path = self._path(artifact, fmt)
+                    self.bundle.write_table(path, artifact, table, fmt)
+                    self.bundle.record(
+                        path, artifact, "written", self.unit_ids, fmt=fmt
+                    )
+        if family:
+            # The measured words `derived_tables` summarized: cached by
+            # fingerprint, so this is no second build.
+            self.bundle.family_words.append(
+                compute_word_metrics(trial_words, trial_fix)
+                if not trial_fix.empty and not trial_words.empty
+                else trial_words
+            )
+            self.bundle.family_fixations.append(
+                cast("pd.DataFrame", family["fixations"])
+            )

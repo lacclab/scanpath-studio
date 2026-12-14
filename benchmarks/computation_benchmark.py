@@ -283,7 +283,11 @@ def profile(
         raise SystemExit("normalization failed")
     harmonized = profiler.run(
         "harmonize_frames",
-        ["norm.stimulus_broadcast", "norm.aoi_center_placement"],
+        [
+            "norm.stimulus_broadcast",
+            "norm.reading_text_from_words",
+            "norm.aoi_center_placement",
+        ],
         lambda: data_module.harmonize_frames(words, fixations),
         rows_in=len(words) + len(fixations),
     )

@@ -4049,3 +4049,50 @@ def test_a_shared_trial_id_names_every_reader_in_the_compare_picker(pairs, text)
             assert f"{trial} [{participant}]" in label
         else:
             assert label.endswith(trial)
+
+
+@given(
+    st.lists(
+        st.tuples(
+            st.sampled_from(["p", "q"]),
+            st.sampled_from(["t1", "t2", "t3"]),
+            st.lists(st.sampled_from(["A", "B", "C"]), max_size=3),
+        ),
+        min_size=1,
+        max_size=6,
+        unique_by=lambda reading: reading[:2],
+    )
+)
+def test_texts_taken_from_the_words_go_back_to_their_fallback(readings):
+    """A fixations table with no Text ID takes each reading's (participant ×
+    trial) text from the Words table when every reading's words name exactly
+    one, else keeps every trial id; taking them twice takes the same, and
+    dropping them gives the fallback back (so ✏️ Edit dataset can take them
+    afresh)."""
+    fixations = pd.DataFrame(
+        {
+            "participant_id": [p for p, _, _ in readings],
+            "trial_id": [t for _, t, _ in readings],
+            "text_id": [t for _, t, _ in readings],
+            data.TEXT_ID_MAPPED: False,
+        }
+    )
+    words = pd.DataFrame(
+        [
+            {"participant_id": p, "trial_id": t, "text_id": text}
+            for p, t, texts in readings
+            for text in texts
+        ],
+        columns=["participant_id", "trial_id", "text_id"],
+    ).assign(**{data.TEXT_ID_MAPPED: True})
+    adopted, _ = data.adopt_reading_texts(words, fixations)
+    if all(len(set(texts)) == 1 for _, _, texts in readings):
+        expected = [texts[0] for _, _, texts in readings]
+    else:
+        expected = [t for _, t, _ in readings]
+    assert adopted["text_id"].tolist() == expected
+    again, _ = data.adopt_reading_texts(words, data._drop_adopted_texts(adopted))
+    pd.testing.assert_frame_equal(again, adopted)
+    restored = data._drop_adopted_texts(adopted)
+    assert restored["text_id"].tolist() == fixations["text_id"].tolist()
+    assert not restored[data.TEXT_ID_MAPPED].any()

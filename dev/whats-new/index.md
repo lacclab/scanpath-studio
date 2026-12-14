@@ -22,6 +22,7 @@
 - Find a setting now matches what you type as one piece of text, so "font" no longer lists unrelated settings; the Export tab's Current figure heading is a section heading rather than a page title; and Share's Copy link button looks like the app's other buttons.
 - The Gaze over time axis reads "Seconds since the trial's first fixation onset", which is what it counts on every screen of a trial.
 - Trial filters show “All values” when no category is excluded.
+- Current figure and Prepare figure now offer the same five formats. You can download a TIFF directly or save an edited figure as an offline HTML page.
 
 ### Fixed
 

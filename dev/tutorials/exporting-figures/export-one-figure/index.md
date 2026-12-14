@@ -12,13 +12,13 @@ Pick a trial in the **Scanpath View**. Choose a **Presets** tile, or set the lay
 
 Open the **Export** tab and find **Current figure**. Choose the **Download format**:
 
-| Output             | Format     |
-| ------------------ | ---------- |
-| Image              | PNG        |
-| Vector figure      | SVG or PDF |
-| Interactive figure | HTML       |
+| Output             | Format      |
+| ------------------ | ----------- |
+| Image              | PNG or TIFF |
+| Vector figure      | SVG or PDF  |
+| Interactive figure | HTML        |
 
-For a print PNG, set **Width** and **DPI**. For HTML that opens offline, tick **Self-contained HTML**.
+For a print PNG or TIFF, set **Width** and **DPI**. PDF and TIFF need Chrome, Chromium or Edge. For HTML that opens offline, tick **Self-contained HTML**.
 
 ## 3. Download
 

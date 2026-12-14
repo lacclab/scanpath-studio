@@ -279,6 +279,59 @@ def test_drawing_saved_under_a_sample_name_is_marked_saved(fake_st, requested):
     assert list(fake_st.session_state["_datasets"]) == [f"{requested} (saved)"]
 
 
+def _assert_full_viz_panel_query(parsed):
+    """Assert the share query carries every Visualization-panel setting."""
+    assert parsed["hollow_fixations"] == ["1"]
+    assert parsed["show_saccade_arrows"] == ["1"]
+    assert parsed["saccade_style"] == ["Dashed"]
+    assert parsed["saccade_color"] == ["#123456"]
+    assert parsed["saccade_width"] == ["4.5"]
+    assert parsed["saccade_color_mode"] == ["By type"]
+    assert parsed["saccade_color_regression"] == ["#010203"]
+    assert parsed["saccade_render_mode"] == ["Arc"]
+    assert parsed["fixation_snap_to_line"] == ["1"]
+    assert parsed["fixation_snap_position"] == ["0.25"]
+    assert parsed["autoplay"] == ["0"]
+    assert parsed["background_image_opacity"] == ["0.5"]
+    assert parsed["text_color"] == ["#0a0b0c"]
+    assert parsed["highlight_text_color"] == ["#fedcba"]
+    assert parsed["color_by"] == ["duration_ms"]
+    assert parsed["heatmap_style"] == ["Smoothed"]
+    assert parsed["heatmap_norm"] == ["Log"]
+    assert parsed["marker_size_range"] == ["10,30"]
+    assert parsed["order_font_size"] == ["18"]
+    assert parsed["order_label_position"] == ["inside"]
+    assert parsed["line_spacing"] == ["2.5"]
+    assert parsed["scale_text_to_boxes"] == ["0"]
+
+
+def _assert_full_viz_panel_restored(ss):
+    """Assert the session state restored from the full Visualization-panel link."""
+    assert ss["global_show_words"] is False
+    assert ss["global_hollow_fixations"] is True
+    assert ss["global_show_saccade_arrows"] is True
+    assert ss["global_saccade_style"] == "Dashed"
+    assert ss["global_saccade_color"] == "#123456"
+    assert ss["global_saccade_width"] == 4.5
+    assert ss["global_saccade_color_mode"] == "By type"
+    assert ss["global_saccade_color_regression"] == "#010203"
+    assert ss["global_saccade_render_mode"] == "Arc"
+    assert ss["global_fixation_snap_to_line"] is True
+    assert ss["global_fixation_snap_position"] == 0.25
+    assert ss["global_autoplay"] is False
+    assert ss["global_background_image_opacity"] == 0.5
+    assert ss["global_text_color"] == "#0a0b0c"
+    assert ss["global_highlight_text_color"] == "#fedcba"
+    assert ss["global_color_by"] == "duration_ms"
+    assert ss["global_heatmap_style"] == "Smoothed"
+    assert ss["global_heatmap_norm"] == "Log"
+    assert ss["global_marker_size_range"] == (10, 30)
+    assert ss["global_order_font_size"] == 18
+    assert ss["global_order_label_position"] == "inside"
+    assert ss["global_line_spacing"] == 2.5
+    assert ss["global_scale_text_to_boxes"] is False
+
+
 class TestBuildShareQuery:
     """The Share button's deep-link builder (inverse of the URL preset parser)."""
 
@@ -483,57 +536,14 @@ class TestBuildShareQuery:
         }
         query, _ = _build_share_query(DEMO_CHOICE)
         parsed = parse_qs(query)
-        assert parsed["hollow_fixations"] == ["1"]
-        assert parsed["show_saccade_arrows"] == ["1"]
-        assert parsed["saccade_style"] == ["Dashed"]
-        assert parsed["saccade_color"] == ["#123456"]
-        assert parsed["saccade_width"] == ["4.5"]
-        assert parsed["saccade_color_mode"] == ["By type"]
-        assert parsed["saccade_color_regression"] == ["#010203"]
-        assert parsed["saccade_render_mode"] == ["Arc"]
-        assert parsed["fixation_snap_to_line"] == ["1"]
-        assert parsed["fixation_snap_position"] == ["0.25"]
-        assert parsed["autoplay"] == ["0"]
-        assert parsed["background_image_opacity"] == ["0.5"]
-        assert parsed["text_color"] == ["#0a0b0c"]
-        assert parsed["highlight_text_color"] == ["#fedcba"]
-        assert parsed["color_by"] == ["duration_ms"]
-        assert parsed["heatmap_style"] == ["Smoothed"]
-        assert parsed["heatmap_norm"] == ["Log"]
-        assert parsed["marker_size_range"] == ["10,30"]
-        assert parsed["order_font_size"] == ["18"]
-        assert parsed["order_label_position"] == ["inside"]
-        assert parsed["line_spacing"] == ["2.5"]
-        assert parsed["scale_text_to_boxes"] == ["0"]
+        _assert_full_viz_panel_query(parsed)
 
         # Apply the same link into a fresh session → settings restored.
         fake_st.session_state = {}
         fake_st.query_params = {k: v[0] for k, v in parsed.items()}
         apply_url_preset()
         ss = fake_st.session_state
-        assert ss["global_show_words"] is False
-        assert ss["global_hollow_fixations"] is True
-        assert ss["global_show_saccade_arrows"] is True
-        assert ss["global_saccade_style"] == "Dashed"
-        assert ss["global_saccade_color"] == "#123456"
-        assert ss["global_saccade_width"] == 4.5
-        assert ss["global_saccade_color_mode"] == "By type"
-        assert ss["global_saccade_color_regression"] == "#010203"
-        assert ss["global_saccade_render_mode"] == "Arc"
-        assert ss["global_fixation_snap_to_line"] is True
-        assert ss["global_fixation_snap_position"] == 0.25
-        assert ss["global_autoplay"] is False
-        assert ss["global_background_image_opacity"] == 0.5
-        assert ss["global_text_color"] == "#0a0b0c"
-        assert ss["global_highlight_text_color"] == "#fedcba"
-        assert ss["global_color_by"] == "duration_ms"
-        assert ss["global_heatmap_style"] == "Smoothed"
-        assert ss["global_heatmap_norm"] == "Log"
-        assert ss["global_marker_size_range"] == (10, 30)
-        assert ss["global_order_font_size"] == 18
-        assert ss["global_order_label_position"] == "inside"
-        assert ss["global_line_spacing"] == 2.5
-        assert ss["global_scale_text_to_boxes"] is False
+        _assert_full_viz_panel_restored(ss)
 
     def test_links_skip_invalid_figure_values_and_clamp_widget_limits(self, fake_st):
         fake_st.query_params = {

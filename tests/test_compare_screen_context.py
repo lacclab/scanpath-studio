@@ -161,19 +161,15 @@ def _image_app(folder: str, scenario: str) -> None:
             words = words.assign(image_path=image)
         return words, fixations.assign(**common)
 
-    upload = None
-    if scenario == "different_text":
-        b = ("p", "t2", "text2", "page1", 1, blue)
-    elif scenario == "later_page":
-        b = ("p", "t1", "text1", "page2", 2, blue)
-    elif scenario == "b_without_image":
-        b = ("p", "t2", "text2", "page1", 1, None)
-    elif scenario == "upload_same_page":
-        b = ("q", "t1", "text1", "page1", 1, blue)
-        upload = source(blue)
-    else:  # upload_other_text
-        b = ("p", "t2", "text2", "page1", 1, blue)
-        upload = source(red)
+    # Each scenario's B reading, and the image uploaded over A's (or None).
+    scenarios = {
+        "different_text": (("p", "t2", "text2", "page1", 1, blue), None),
+        "later_page": (("p", "t1", "text1", "page2", 2, blue), None),
+        "b_without_image": (("p", "t2", "text2", "page1", 1, None), None),
+        "upload_same_page": (("q", "t1", "text1", "page1", 1, blue), source(blue)),
+    }
+    upload_other_text = (("p", "t2", "text2", "page1", 1, blue), source(red))
+    b, upload = scenarios.get(scenario, upload_other_text)
     wa, fa = reading("p", "t1", "text1", "page1", 1, red)
     wb, fb = reading(*b)
     combos = pd.concat([wa, wb])[

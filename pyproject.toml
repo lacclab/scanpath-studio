@@ -294,10 +294,7 @@ ignore = [
 # the rules it still breaks. Delete a file's entry, or a rule from it, as soon
 # as the file passes without it; never add one: a new file meets the limits
 # from its first commit.
-"benchmarks/computation_benchmark.py" = ["C901", "PLR0915"]
-"benchmarks/interaction_benchmark.py" = ["C901", "PLR0912", "PLR0915"]
 "desktop/desktop_update.py" = ["C901", "PLR0911", "PLR0912", "PLR0915"]
-"paper/paper_ui_screenshots.py" = ["PLR0915"]
 "scanpath_studio/aggregation.py" = ["C901", "PLR0912", "PLR0915"]
 "scanpath_studio/alignment.py" = ["ARG001", "C901", "PLR0912", "PLR0915"]
 "scanpath_studio/analysis_recipe.py" = ["C901", "PLR0911", "PLR0912", "PLR0915"]
@@ -313,23 +310,6 @@ ignore = [
 "scanpath_studio/tabs.py" = ["ARG001", "C901", "FBT001", "FBT002", "PLR0911", "PLR0912", "PLR0915", "PLR0917"]
 "scanpath_studio/trial_picker.py" = ["C901", "PLR0912", "PLR0915"]
 "scanpath_studio/wizard.py" = ["ARG001", "C901", "FBT001", "PLR0912", "PLR0915", "PLR0917"]
-"scripts/capture_docs_screenshots.py" = ["C901", "PLR0912", "PLR0915"]
-"scripts/record_app_demo.py" = ["PLR0915"]
-"tests/test_app.py" = ["PLR0915"]
-"tests/test_apptest_flows.py" = ["PLR0915"]
-"tests/test_browser_smoke.py" = ["PLR0915"]
-"tests/test_bulk_renderer.py" = ["PLR0915"]
-"tests/test_coanimation_styles.py" = ["PLR0915"]
-"tests/test_compare_screen_context.py" = ["C901", "PLR0915"]
-"tests/test_corpus_overview.py" = ["PLR0915"]
-"tests/test_export.py" = ["C901", "PLR0915"]
-"tests/test_popover_names.py" = ["PLR0911"]
-"tests/test_reading_charts.py" = ["PLR0915"]
-"tests/test_rerun_work.py" = ["C901"]
-"tests/test_share_private_dataset.py" = ["PLR0915"]
-"tests/test_ui_mode.py" = ["PLR0911"]
-"tests/test_url_garbage.py" = ["C901"]
-"tests/wire_golden.py" = ["PLR0911"]
 
 # Debt: the findings ty reported in the code written before it checked this
 # strictly, one entry each, matched by file, rule and columns rather than line

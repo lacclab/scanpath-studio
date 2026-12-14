@@ -463,6 +463,83 @@ class TestTrialFilterFlow:
         assert at.session_state["_trial_filters"] == TrialFilters()
 
 
+def _assert_whole_dataset_bundle(names_all):
+    """Assert the scope-All bundle holds both readers and two files per trial."""
+    exported = {
+        name.split("/")[1].split("__")[0]
+        for name in names_all
+        if name.startswith("per_trial/")
+    }
+    assert exported == {"l7_183", "l37_273"}
+    # README, citation, inventory, dictionary and R reader, then two files
+    # per trial.
+    assert len(names_all) == 5 + 2 * DEMO_TRIALS_IN_PICKER
+
+
+def _assert_one_reader_bundle(zip_bytes, pool):
+    """Assert the one-reader bundle's files, per-trial config and fixation tables."""
+    raw_fix = load_sample_data()[1]
+    paragraphs = raw_fix[raw_fix["part"] == "Paragraph"]
+    position = paragraphs.groupby("unique_trial_id")["screen_index"].first()
+
+    def folder(trial: str) -> str:
+        screen = f"screen-{int(position[trial]):03d}-Paragraph"
+        return f"per_trial/l7_183__{trial}/screens/{screen}"
+
+    expected = {
+        "README.md",
+        "CITATION.bib",
+        "index.csv",
+        "columns.json",
+        "read_csv.R",
+    }
+    for trial in pool:
+        expected.add(f"{folder(trial)}/fixations.csv")
+        expected.add(f"{folder(trial)}/plot_config.json")
+    assert TestBulkExportFlow._zip_names(zip_bytes) == expected
+
+    # The per-trial config identifies its own trial, and records the live
+    # word-box toggle in the file itself (not just in the call kwargs).
+    with zipfile.ZipFile(io.BytesIO(zip_bytes)) as zf:
+        cfg = json.loads(zf.read(f"{folder(pool[0])}/plot_config.json"))
+        fix_csv = pd.read_csv(io.BytesIO(zf.read(f"{folder(pool[0])}/fixations.csv")))
+    assert cfg["selection"]["participant_id"] == "l7_183"
+    assert cfg["selection"]["trial_id"] == pool[0]
+    assert cfg["settings"]["show_words"] is True
+
+    # Each per-trial table holds that trial's fixations on that screen and
+    # nothing else. Expectation comes from the bundled CSV, not from the
+    # app's own frames.
+    on_screen = (
+        (raw_fix["participant_id"] == "l7_183")
+        & (raw_fix["unique_trial_id"] == pool[0])
+        & (raw_fix["part"] == "Paragraph")
+    )
+    expected_rows = int(on_screen.sum())
+    assert expected_rows > 0
+    assert len(fix_csv) == expected_rows
+    assert set(fix_csv["participant_id"].unique()) == {"l7_183"}
+    # Under the demo's own names: its file calls the trial id
+    # `unique_trial_id` and the duration `CURRENT_FIX_DURATION`.
+    assert set(fix_csv["unique_trial_id"].unique()) == {pool[0]}
+    assert sorted(fix_csv["CURRENT_FIX_DURATION"]) == sorted(
+        raw_fix.loc[on_screen, "CURRENT_FIX_DURATION"]
+    )
+
+
+def _assert_one_filtered_export_built(calls, pool):
+    """Assert one export ran over the filtered pool with the live settings; return its zip."""
+    assert len(calls) == 1, "Build export should run exactly one export"
+    (_, request, options), zip_bytes, progress = calls[-1]
+    assert progress.errors == []
+    assert progress.finished_trials == len(pool)
+    assert request.settings["show_words"] is True
+    assert options.figure_formats() == []
+    assert options.include_fixations is True
+    assert options.export_unfiltered is False
+    return zip_bytes
+
+
 @pytest.mark.timeout(180)
 class TestBulkExportFlow:
     """The Export subtab, driven end to end: pick formats, press Build export,
@@ -622,68 +699,13 @@ class TestBulkExportFlow:
         at.run(timeout=120)
         _clean(at, "after building the export:")
 
-        assert len(calls) == 1, "Build export should run exactly one export"
-        (_, request, options), zip_bytes, progress = calls[-1]
-        assert progress.errors == []
-        assert progress.finished_trials == len(pool)
-        assert request.settings["show_words"] is True
-        assert options.figure_formats() == []
-        assert options.include_fixations is True
-        assert options.export_unfiltered is False
+        zip_bytes = _assert_one_filtered_export_built(calls, pool)
 
         # The demo's column-name map travels with its tables.
         # A screen's files sit in a folder named by its position in the trial
         # and its id. The Paragraph follows the title on an article's first
         # paragraph, and the question preview on every paragraph.
-        raw_fix = load_sample_data()[1]
-        paragraphs = raw_fix[raw_fix["part"] == "Paragraph"]
-        position = paragraphs.groupby("unique_trial_id")["screen_index"].first()
-
-        def folder(trial: str) -> str:
-            screen = f"screen-{int(position[trial]):03d}-Paragraph"
-            return f"per_trial/l7_183__{trial}/screens/{screen}"
-
-        expected = {
-            "README.md",
-            "CITATION.bib",
-            "index.csv",
-            "columns.json",
-            "read_csv.R",
-        }
-        for trial in pool:
-            expected.add(f"{folder(trial)}/fixations.csv")
-            expected.add(f"{folder(trial)}/plot_config.json")
-        assert self._zip_names(zip_bytes) == expected
-
-        # The per-trial config identifies its own trial, and records the live
-        # word-box toggle in the file itself (not just in the call kwargs).
-        with zipfile.ZipFile(io.BytesIO(zip_bytes)) as zf:
-            cfg = json.loads(zf.read(f"{folder(pool[0])}/plot_config.json"))
-            fix_csv = pd.read_csv(
-                io.BytesIO(zf.read(f"{folder(pool[0])}/fixations.csv"))
-            )
-        assert cfg["selection"]["participant_id"] == "l7_183"
-        assert cfg["selection"]["trial_id"] == pool[0]
-        assert cfg["settings"]["show_words"] is True
-
-        # Each per-trial table holds that trial's fixations on that screen and
-        # nothing else. Expectation comes from the bundled CSV, not from the
-        # app's own frames.
-        on_screen = (
-            (raw_fix["participant_id"] == "l7_183")
-            & (raw_fix["unique_trial_id"] == pool[0])
-            & (raw_fix["part"] == "Paragraph")
-        )
-        expected_rows = int(on_screen.sum())
-        assert expected_rows > 0
-        assert len(fix_csv) == expected_rows
-        assert set(fix_csv["participant_id"].unique()) == {"l7_183"}
-        # Under the demo's own names: its file calls the trial id
-        # `unique_trial_id` and the duration `CURRENT_FIX_DURATION`.
-        assert set(fix_csv["unique_trial_id"].unique()) == {pool[0]}
-        assert sorted(fix_csv["CURRENT_FIX_DURATION"]) == sorted(
-            raw_fix.loc[on_screen, "CURRENT_FIX_DURATION"]
-        )
+        _assert_one_reader_bundle(zip_bytes, pool)
 
         # The rendered download button is the real delivery path — and it is
         # drivable, so click it rather than only asserting it exists: that is
@@ -713,15 +735,7 @@ class TestBulkExportFlow:
         assert progress_all.errors == []
         assert progress_all.finished_trials == DEMO_TRIALS_IN_PICKER
         names_all = self._zip_names(zip_all)
-        exported = {
-            name.split("/")[1].split("__")[0]
-            for name in names_all
-            if name.startswith("per_trial/")
-        }
-        assert exported == {"l7_183", "l37_273"}
-        # README, citation, inventory, dictionary and R reader, then two files
-        # per trial.
-        assert len(names_all) == 5 + 2 * DEMO_TRIALS_IN_PICKER
+        _assert_whole_dataset_bundle(names_all)
 
     def test_stopping_a_layer_retry_keeps_the_partial_bundle(self, monkeypatch):
         from contextlib import contextmanager

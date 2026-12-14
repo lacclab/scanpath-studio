@@ -467,6 +467,46 @@ def test_phone_view_choices_stay_with_figure_in_both_modes(app_url, browser):
         assert abs(box("tour_grp_subtabs")["x"] - plot["x"]) < 1
 
 
+def _assert_rail_tile_layout(expected):
+    """Assert the view tiles sit inside the palette's column, in rows of two."""
+    x, _, width, _ = expected[-1]
+    for left, _, tile_width, height in expected[:-1]:
+        assert x <= left and left + tile_width <= x + width + 1
+        assert 44 <= height < 64
+    for left, right in zip(expected[:6:2], expected[1:6:2], strict=True):
+        assert left[1] == right[1] and left[0] + left[2] <= right[0]
+    assert expected[0][1] < expected[2][1] < expected[4][1] < expected[-1][1]
+
+
+def _assert_controls_hold_across_modes(page, positions, expected, tiles, contrast):
+    """Assert switching UI modes keeps the controls' positions and selection."""
+    for mode in ("Essentials", "Full"):
+        page.locator(".st-key-ui_mode_switch").get_by_text(mode, exact=True).click()
+        _settle(page)
+        actual = positions()
+        assert actual[:-1] == expected[:-1]
+        assert actual[-1][0] == expected[-1][0]
+        assert page.locator(".st-key-design_shell").is_visible() == (mode == "Full")
+        assert tiles[2].get_attribute("kind") == "primary"
+        assert contrast.get_attribute("kind") == "primary"
+        assert page.locator(".st-key-rail_compare").is_visible() == (mode == "Full")
+        assert page.locator(".st-key-adv_only_rail_animation").is_visible() == (
+            mode == "Full"
+        )
+
+
+def _assert_rail_section_order(page, grid, palette):
+    """Assert the rail stacks views, saved designs, palette, modes title, compare row."""
+    saved = page.locator(".st-key-design_shell").bounding_box()
+    assert grid.bounding_box()["y"] + grid.bounding_box()["height"] <= saved["y"]
+    assert saved["y"] + saved["height"] <= palette.bounding_box()["y"]
+    tiles_box = page.locator(".st-key-rail_palette_tiles").bounding_box()
+    modes_title = page.locator(".st-key-rail_modes_head").bounding_box()
+    compare_row = page.locator(".st-key-split_mode_compare").bounding_box()
+    assert tiles_box["y"] + tiles_box["height"] <= modes_title["y"]
+    assert modes_title["y"] + modes_title["height"] <= compare_row["y"]
+
+
 def test_shared_controls_keep_their_positions_and_selection(app_url, browser):
     page = _open(browser, f"{app_url}/?ui=full&source=demo&animate=0")
     try:
@@ -506,34 +546,9 @@ def test_shared_controls_keep_their_positions_and_selection(app_url, browser):
         contrast.click()
         _settle(page)
         expected = positions()
-        x, _, width, _ = expected[-1]
-        for left, _, tile_width, height in expected[:-1]:
-            assert x <= left and left + tile_width <= x + width + 1
-            assert 44 <= height < 64
-        for left, right in zip(expected[:6:2], expected[1:6:2], strict=True):
-            assert left[1] == right[1] and left[0] + left[2] <= right[0]
-        assert expected[0][1] < expected[2][1] < expected[4][1] < expected[-1][1]
-        for mode in ("Essentials", "Full"):
-            page.locator(".st-key-ui_mode_switch").get_by_text(mode, exact=True).click()
-            _settle(page)
-            actual = positions()
-            assert actual[:-1] == expected[:-1]
-            assert actual[-1][0] == expected[-1][0]
-            assert page.locator(".st-key-design_shell").is_visible() == (mode == "Full")
-            assert tiles[2].get_attribute("kind") == "primary"
-            assert contrast.get_attribute("kind") == "primary"
-            assert page.locator(".st-key-rail_compare").is_visible() == (mode == "Full")
-            assert page.locator(".st-key-adv_only_rail_animation").is_visible() == (
-                mode == "Full"
-            )
-        saved = page.locator(".st-key-design_shell").bounding_box()
-        assert grid.bounding_box()["y"] + grid.bounding_box()["height"] <= saved["y"]
-        assert saved["y"] + saved["height"] <= palette.bounding_box()["y"]
-        tiles_box = page.locator(".st-key-rail_palette_tiles").bounding_box()
-        modes_title = page.locator(".st-key-rail_modes_head").bounding_box()
-        compare_row = page.locator(".st-key-split_mode_compare").bounding_box()
-        assert tiles_box["y"] + tiles_box["height"] <= modes_title["y"]
-        assert modes_title["y"] + modes_title["height"] <= compare_row["y"]
+        _assert_rail_tile_layout(expected)
+        _assert_controls_hold_across_modes(page, positions, expected, tiles, contrast)
+        _assert_rail_section_order(page, grid, palette)
         animation_switch = page.locator(".st-key-single_animate input")
         # From Heatmap, Animation replays the Scanpath design, alone lit.
         replay_tile.click()
@@ -1078,6 +1093,59 @@ def test_no_script_error_reached_the_page(page):
     assert page.errors == []
 
 
+def _turn_order_labels_on_off_and_on(page, click, chart):
+    """Set elapsed-time axes, turn order labels on, undo, redo by hand; return the chart."""
+    editor = page.locator(".st-key-plot_editor_tabs")
+    editor.get_by_role("tab", name="Axes", exact=True).click()
+    _open_select(page, "Axis layout")
+    page.get_by_role("option", name="Elapsed time by fixation index").click()
+    _settle(page)
+    editor.get_by_role("tab", name="Layers", exact=True).click()
+    click("plot_menu_fix")
+    page.locator('[class*="st-key-_global_show_order_"] label').click()
+    _settle(page)
+    # Closing a layer menu reruns the app, which can redraw the figure's
+    # frame under a read of it.
+    page.keyboard.press("Escape")
+    _settle(page)
+    first = chart()
+    assert first["axes"] == ["Fixation order", "Seconds since first fixation onset"]
+    assert first["mode"] == "markers+text"
+    click("viz_undo")
+    assert chart()["mode"] == "markers"
+    click("plot_menu_fix")
+    page.locator('[class*="st-key-_global_show_order_"] label').click()
+    _settle(page)
+    page.keyboard.press("Escape")
+    _settle(page)
+    assert chart() == first
+    assert page.locator(".st-key-viz_redo button").first.is_disabled()
+    return first
+
+
+def _assert_reset_undoes_and_holds(click, switch, chart, first, default, second):
+    """Assert a reset undoes, redoes, holds across modes and views, and repeats."""
+    click("viz_undo")
+    assert chart() == first
+    click("viz_redo")
+    assert chart() == default
+    switch("Essentials")
+    assert chart() == default
+    click("viz_view_heatmap")
+    assert "heatmap colorbar" in chart()["layers"]
+    switch("Full")
+    click("viz_view_illustration")
+    click("single_next_trial")
+    click("reset_viz_settings_btn")
+    click("reset_viz_confirm")
+    reset_second = chart()
+    assert reset_second["layers"] == default["layers"]
+    assert len(reset_second["points"]) == len(second["points"])
+    click("reset_viz_settings_btn")
+    click("reset_viz_confirm")
+    assert chart() == reset_second
+
+
 def test_chart_controls_survive_navigation_presets_and_reset(app_url, browser):
     page = _open(browser, f"{app_url}/?ui=full")
 
@@ -1106,31 +1174,7 @@ def test_chart_controls_survive_navigation_presets_and_reset(app_url, browser):
 
     try:
         default = chart()
-        editor = page.locator(".st-key-plot_editor_tabs")
-        editor.get_by_role("tab", name="Axes", exact=True).click()
-        _open_select(page, "Axis layout")
-        page.get_by_role("option", name="Elapsed time by fixation index").click()
-        _settle(page)
-        editor.get_by_role("tab", name="Layers", exact=True).click()
-        click("plot_menu_fix")
-        page.locator('[class*="st-key-_global_show_order_"] label').click()
-        _settle(page)
-        # Closing a layer menu reruns the app, which can redraw the figure's
-        # frame under a read of it.
-        page.keyboard.press("Escape")
-        _settle(page)
-        first = chart()
-        assert first["axes"] == ["Fixation order", "Seconds since first fixation onset"]
-        assert first["mode"] == "markers+text"
-        click("viz_undo")
-        assert chart()["mode"] == "markers"
-        click("plot_menu_fix")
-        page.locator('[class*="st-key-_global_show_order_"] label').click()
-        _settle(page)
-        page.keyboard.press("Escape")
-        _settle(page)
-        assert chart() == first
-        assert page.locator(".st-key-viz_redo button").first.is_disabled()
+        first = _turn_order_labels_on_off_and_on(page, click, chart)
 
         switch("Essentials")
         assert chart() == first
@@ -1156,25 +1200,7 @@ def test_chart_controls_survive_navigation_presets_and_reset(app_url, browser):
         click("reset_viz_settings_btn")
         click("reset_viz_confirm")
         assert chart() == default
-        click("viz_undo")
-        assert chart() == first
-        click("viz_redo")
-        assert chart() == default
-        switch("Essentials")
-        assert chart() == default
-        click("viz_view_heatmap")
-        assert "heatmap colorbar" in chart()["layers"]
-        switch("Full")
-        click("viz_view_illustration")
-        click("single_next_trial")
-        click("reset_viz_settings_btn")
-        click("reset_viz_confirm")
-        reset_second = chart()
-        assert reset_second["layers"] == default["layers"]
-        assert len(reset_second["points"]) == len(second["points"])
-        click("reset_viz_settings_btn")
-        click("reset_viz_confirm")
-        assert chart() == reset_second
+        _assert_reset_undoes_and_holds(click, switch, chart, first, default, second)
         assert not page.locator('[data-testid="stException"]').count()
         assert page.errors == []
     finally:
@@ -1394,26 +1420,13 @@ def test_index_chart_announces_its_visible_fixations_and_axes(app_url, browser):
         page.context.close()
 
 
-@pytest.mark.parametrize("surface", ["api", "app"])
-def test_saved_replay_steps_and_scrubs_between_recorded_onsets(
-    browser, tmp_path, surface
-):
-    """Press the shared transport buttons on a real, self-contained HTML download."""
-    from functools import partial
-    from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
-    from threading import Thread
-
+def _save_replay_download(surface, words, fixations, target):
+    """Write the replay's self-contained HTML download through ``surface`` to
+    ``target``; return the replay figure."""
     from scanpath_studio import api, plots, tabs
-    from scanpath_studio.synthetic import PARTICIPANT, TRIAL, load_synthetic_data
+    from scanpath_studio.synthetic import PARTICIPANT, TRIAL
 
-    words, fixations = load_synthetic_data()
-    fixations = fixations.iloc[:4].assign(
-        timestamp_ms=[0, 30, 60, 220],
-        duration_ms=[10, 18, 100, 50],
-        word_id=[0, 0, 1, 2],
-    )
     options = dict(autoplay=False, anim_grid_step_ms=100)
-    target = tmp_path / "replay.html"
     if surface == "api":
         figure = api.animate_scanpath(words, fixations, PARTICIPANT, TRIAL, **options)
         api.save_figure(figure, target)
@@ -1433,6 +1446,28 @@ def test_saved_replay_steps_and_scrubs_between_recorded_onsets(
         target.write_text(
             tabs._replay_page_html(view, self_contained=True), encoding="utf-8"
         )
+    return figure
+
+
+@pytest.mark.parametrize("surface", ["api", "app"])
+def test_saved_replay_steps_and_scrubs_between_recorded_onsets(
+    browser, tmp_path, surface
+):
+    """Press the shared transport buttons on a real, self-contained HTML download."""
+    from functools import partial
+    from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+    from threading import Thread
+
+    from scanpath_studio.synthetic import load_synthetic_data
+
+    words, fixations = load_synthetic_data()
+    fixations = fixations.iloc[:4].assign(
+        timestamp_ms=[0, 30, 60, 220],
+        duration_ms=[10, 18, 100, 50],
+        word_id=[0, 0, 1, 2],
+    )
+    target = tmp_path / "replay.html"
+    figure = _save_replay_download(surface, words, fixations, target)
     group = figure.layout.meta["scanpath_fixation_steps"][0]
     current = int(figure.frames[0].traces[group["current"]])
     handler = partial(SimpleHTTPRequestHandler, directory=tmp_path)

@@ -39,6 +39,16 @@ _NAMED = "\x00named\x00"
 def _label_text(node) -> str | None:
     """The label's text as far as the source says, or ``None`` when it is
     computed at run time (a variable, a call) and so presumably words."""
+    if isinstance(node, ast.JoinedStr):
+        return _joined_label_text(node)
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        left, right = _label_text(node.left), _label_text(node.right)
+        return None if left is None or right is None else left + right
+    return _leaf_label_text(node)
+
+
+def _leaf_label_text(node) -> str | None:
+    """The text of a label that is a single constant, icon or `spoken` call."""
     if isinstance(node, ast.Constant) and isinstance(node.value, str):
         return node.value
     if isinstance(node, ast.Subscript) and getattr(node.value, "id", "") == "ICONS":
@@ -47,22 +57,18 @@ def _label_text(node) -> str | None:
         return ""  # an icon constant, e.g. `tabs._FILTER_ICON`
     if isinstance(node, ast.Call) and getattr(node.func, "id", "") == "spoken":
         return _NAMED
-    if isinstance(node, ast.JoinedStr):
-        parts = []
-        for part in node.values:
-            text = (
-                part.value
-                if isinstance(part, ast.Constant)
-                else _label_text(part.value)
-            )
-            if text is None:
-                return None
-            parts.append(text)
-        return "".join(parts)
-    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
-        left, right = _label_text(node.left), _label_text(node.right)
-        return None if left is None or right is None else left + right
     return None
+
+
+def _joined_label_text(node: ast.JoinedStr) -> str | None:
+    """The text of an f-string label, or ``None`` when a part is computed."""
+    parts = []
+    for part in node.values:
+        text = part.value if isinstance(part, ast.Constant) else _label_text(part.value)
+        if text is None:
+            return None
+        parts.append(text)
+    return "".join(parts)
 
 
 def _calls():

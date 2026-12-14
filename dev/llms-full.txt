@@ -5350,6 +5350,7 @@ Developed with AI assistance. Cross-check results before publishing.
 - A replay no longer starts playing by itself when the computer asks for reduced motion; press ▶ to play it.
 - The import wizard and the Sample data description describe their tables without naming an eye-tracker brand.
 - The Animation preset is now one choice among the presets, the only tile lit while the replay plays. Choosing it from Heatmap, Illustration or Gaze over time replays the Scanpath design, and choosing a static tile ends the replay. While a saved preset replays, choosing Animation again returns to it.
+- ✏️ Edit dataset shows the dataset's saved column mapping plainly instead of as amber suggestions to check; only a table added in the editor is marked as guessed.
 
 ### Fixed
 

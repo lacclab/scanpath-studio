@@ -937,7 +937,7 @@ def test_tiling_boxes_hold_each_point_exactly_once(widths, left, height, draw):
         )
     )
     hits = measures.word_box_contains(
-        np.array([[px]]), np.array([[py]]), x0, y0, x1, y1
+        np.array([[px]]), np.array([[py]]), (x0, y0, x1, y1)
     ).sum()
     on_line = (x0[0] <= px < x1[-1]) and (100.0 <= py < 100.0 + height)
     assert hits == (1 if on_line else 0)

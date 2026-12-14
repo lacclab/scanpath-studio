@@ -6488,7 +6488,7 @@ def _within_word_x(
             for c in ("_word_x0", "_word_y0", "_word_x1", "_word_y1", "_word_cy")
         )
         x = x0 + offset
-        usable = word_box_contains(x, cy, x0, y0, x1, y1)
+        usable = word_box_contains(x, cy, (x0, y0, x1, y1))
     else:
         return None
     return np.where(usable, x, np.nan), ~usable

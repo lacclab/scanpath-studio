@@ -412,23 +412,6 @@ def _measure_series(frame: pd.DataFrame, measure: Measure) -> pd.Series:
     return values.where(np.isfinite(values))
 
 
-def corpus_text_column(frame: pd.DataFrame) -> str | None:
-    """The text identifier shared by the corpus overview and the word profiles."""
-    return next(
-        (
-            c
-            for c in (
-                "unique_text_id",
-                "text_id",
-                "unique_paragraph_id",
-                "paragraph_id",
-            )
-            if c in frame
-        ),
-        None,
-    )
-
-
 def corpus_overview(
     words: pd.DataFrame, measure: Measure, group_by: str
 ) -> pd.DataFrame:
@@ -441,11 +424,17 @@ def corpus_overview(
     Text comparisons require recorded text IDs. Groups with only missing
     values keep their row and counts.
     """
-    from .data import AOI_TRIAL_ID, TEXT_ID_MAPPED
+    from .data import AOI_TRIAL_ID, TEXT_ID_MAPPED, text_column
 
     if group_by not in ("text", "participant"):
         raise ValueError("Choose text or participant for the corpus overview.")
-    field = corpus_text_column(words) if group_by == "text" else "participant_id"
+    # Rows without a mapped Text ID are left out below, with their own
+    # message when none is mapped.
+    field = (
+        text_column(words, trial_fallback=True)
+        if group_by == "text"
+        else "participant_id"
+    )
     keys = list(dict.fromkeys([field, "participant_id", "trial_id"]))
     if not measure.per_word or measure.column not in words:
         raise ValueError("The overview needs a mapped word-level measure.")

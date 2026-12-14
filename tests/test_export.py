@@ -2502,3 +2502,39 @@ def test_retry_layers_keeps_successful_files_and_retries_remaining_failures(
         progress.figures_failed,
         progress.retryable_figures,
     ) == (12, 0, 0)
+
+
+def test_export_by_text_is_refused_when_text_ids_are_only_trial_ids():
+    """Without a mapped Text ID each reading's ``text_id`` is its own trial id,
+    so *All trials of one text* would export one reading: it says why instead."""
+    from scanpath_studio import export
+    from scanpath_studio.data import TEXT_ID_MAPPED
+
+    shown: list[str] = []
+
+    class _Page:
+        def info(self, message: str) -> None:
+            shown.append(message)
+
+    combos = pd.DataFrame(
+        {
+            "participant_id": ["p1", "p2"],
+            "trial_id": ["t1", "t2"],
+            "text_id": ["t1", "t2"],
+            TEXT_ID_MAPPED: [False, False],
+        }
+    )
+    assert export._pick_text(_Page(), combos, "x") == OneText(None)
+    assert shown and "map no Text ID" in shown[0]
+
+
+def test_a_text_scope_covers_nothing_when_text_ids_are_only_trial_ids():
+    from scanpath_studio.data import TEXT_ID_MAPPED
+    from scanpath_studio.export import scoped_trials
+
+    combos = pd.DataFrame(
+        {"participant_id": ["p1"], "trial_id": ["t1"], "text_id": ["t1"]}
+    )
+    assert len(scoped_trials(combos, OneText("t1"))) == 1
+    unmapped = combos.assign(**{TEXT_ID_MAPPED: False})
+    assert scoped_trials(unmapped, OneText("t1")).empty

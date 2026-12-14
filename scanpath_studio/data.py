@@ -8665,6 +8665,26 @@ def carries_mapped_text(frame: pd.DataFrame) -> bool:
 #: The text columns a trial-id fallback can fill (see `carries_mapped_text`).
 _TEXT_COLUMNS = ("text_id", "unique_text_id")
 
+#: The columns that name the text a reading was of, most specific first.
+TEXT_ID_COLUMNS = ("unique_text_id", "text_id", "unique_paragraph_id", "paragraph_id")
+
+
+def text_column(frame: pd.DataFrame, *, trial_fallback: bool = False) -> str | None:
+    """The column naming the text each row of ``frame`` was read from, or
+    ``None`` when ``frame`` names no text.
+
+    The first of `TEXT_ID_COLUMNS` it carries, unless its ``text_id`` is
+    only the trial-id fallback (`carries_mapped_text`): then it names no
+    text, since readings that share that id may have read different texts. Every view that groups, matches, filters or exports
+    by text reads its column here. ``trial_fallback=True`` returns that
+    fallback column too, for a view that checks per selection whether its
+    readings share one text (the Corpus Analysis word views)."""
+    if not trial_fallback and not carries_mapped_text(frame):
+        # Unmapped, ``text_id`` is the fallback; and a kept paragraph column is
+        # an index within an article, which merges different texts.
+        return None
+    return next((c for c in TEXT_ID_COLUMNS if c in frame.columns), None)
+
 
 def _filter_owners(frames: list[pd.DataFrame], column: str) -> list[pd.DataFrame]:
     """The frames whose ``column`` decides a filter on it.

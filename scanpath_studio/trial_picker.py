@@ -21,10 +21,13 @@ from .annotations import get_entry, store_for_prefix
 from .column_names import COMPUTED_SUFFIX, active_all
 from .constants import SELECTOR_ROW_GRID, SELECTOR_ROW_TRIO, SELECTOR_SCREEN_TRACK
 from .data import (
+    TEXT_ID_COLUMNS,
+    TEXT_ID_MAPPED,
     assign_fingerprint,
     distinct_key_codes,
     frame_fingerprint,
     names_readings,
+    text_column,
 )
 from .fields import labeled
 from .icons import spoken
@@ -92,6 +95,7 @@ _COMBO_ID_COLUMNS = (
     "paragraph_id",
     "TRIAL_INDEX",
     "trial_index",
+    TEXT_ID_MAPPED,
 )
 
 
@@ -239,23 +243,19 @@ def _build_combo_options_cached(
     # which can also be a composite-trial component). Detect it via the same
     # priority list normalization uses, and *copy* it to text_id rather than
     # renaming so a shared composite component column survives for the picker.
-    text_col = next(
-        (
-            c
-            for c in (
-                "unique_text_id",
-                "text_id",
-                "unique_paragraph_id",
-                "paragraph_id",
-            )
-            if c in fixations.columns
-        ),
-        None,
-    )
+    text_col = next((c for c in TEXT_ID_COLUMNS if c in fixations.columns), None)
     combo_cols = ["participant_id", trial_col]
     if text_col is not None and text_col not in combo_cols:
         combo_cols.append(text_col)
-    for col in ["unique_trial_id", "unique_text_id", "TRIAL_INDEX", "trial_index"]:
+    # The text-mapped flag rides along, so a view reading texts off the
+    # combos (`data.text_column`) knows a trial-id fallback for what it is.
+    for col in [
+        "unique_trial_id",
+        "unique_text_id",
+        "TRIAL_INDEX",
+        "trial_index",
+        TEXT_ID_MAPPED,
+    ]:
         if col in fixations.columns and col not in combo_cols:
             combo_cols.append(col)
     # Carry the composite trial id's component columns through, so the pickers
@@ -1665,6 +1665,8 @@ def build_comparison_options(
     the question the Compare gate asks.
     """
     text_field = "unique_text_id" if "unique_text_id" in combos.columns else "text_id"
+    # A trial-id fallback is no text (`data.text_column`): nothing is 📄.
+    names_texts = text_column(combos) is not None
     uniq = combos.drop_duplicates(subset=["participant_id", "trial_id"])
 
     foreign_store = store_for_prefix("cmp") if cross_dataset else None
@@ -1678,7 +1680,9 @@ def build_comparison_options(
         ):
             continue
         text_id = getattr(row, text_field, "")
-        same_text = bool(primary_text and str(text_id) == str(primary_text))
+        same_text = bool(
+            names_texts and primary_text and str(text_id) == str(primary_text)
+        )
         same_participant = not cross_dataset and bool(
             str(row.participant_id) == str(primary_participant)
         )

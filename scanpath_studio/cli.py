@@ -4923,7 +4923,8 @@ def _open_parser() -> argparse.ArgumentParser:
         "--match",
         metavar="FIELD",
         help="Open the Comparisons subtab with this Match field: a column as the "
-        "dataset names it, or same_text / same_participant. Opens in Full.",
+        "dataset names it, or same_text / same_participant (when the fixations "
+        "map a Text ID). Opens in Full.",
     )
     parser.add_argument(
         "--match-view",

@@ -152,6 +152,7 @@ from scanpath_studio.data import (
     raw_gaze_trial_keys,
     select_trials_cached,
     set_digest,
+    text_column,
     trial_keys,
     user_columns,
     with_onset_provenance,
@@ -1277,6 +1278,14 @@ def _render_true_scale_plot(
     _embed_html_iframe(html, height=iframe_height, alt=alt, focusable=zoomable)
     # The next figure under this key holds its area at this size.
     loading.record_plot_size(key, width, iframe_height)
+
+
+def _named_text_id(fixations: pd.DataFrame, words: pd.DataFrame) -> str | None:
+    """`metadata.trial_text_id` of one reading, or ``None`` when neither table
+    names a text: a trial-id fallback is no text (`data.text_column`)."""
+    if text_column(fixations) is None and text_column(words) is None:
+        return None
+    return _metadata_mod.trial_text_id(fixations, words)
 
 
 def _different_texts_note(
@@ -5474,12 +5483,11 @@ def _build_compare_meta(
 
 def _first_text_id(words: pd.DataFrame) -> str | None:
     """The text id of a single-trial frame, for a trial A's combos can't answer for."""
-    for col in ("unique_text_id", "text_id"):
-        if col in words.columns and not words.empty:
-            value = words[col].iloc[0]
-            if pd.notna(value):
-                return str(value)
-    return None
+    col = text_column(words)
+    if col is None or words.empty:
+        return None
+    value = words[col].iloc[0]
+    return str(value) if pd.notna(value) else None
 
 
 # Default playback speed — real time, so the replay a user first sees runs at
@@ -8078,8 +8086,8 @@ def _replay_compare_note(readings: _ReplayReadings) -> None:
         # A co-replay is always one coordinate space (its layout is forced to
         # overlay), so the overlay wording applies.
         text_note = _different_texts_note(
-            _metadata_mod.trial_text_id(readings.fixations, readings.words),
-            _metadata_mod.trial_text_id(
+            _named_text_id(readings.fixations, readings.words),
+            _named_text_id(
                 readings.compare_meta["fixations"], readings.compare_meta["words"]
             ),
         )
@@ -11327,7 +11335,12 @@ def _render_comparison_figure(
     word_axis = "word_id" in fields
     overlaid = layout == "overlay" and (fields == ("x", "y") or word_axis)
     text_note = (
-        _different_texts_note(primary_text_id, compare_text_id, word_axis=word_axis)
+        _different_texts_note(
+            # A trial-id fallback names no text (`data.text_column`).
+            primary_text_id if text_column(combos) is not None else None,
+            compare_text_id,
+            word_axis=word_axis,
+        )
         if overlaid
         else None
     )

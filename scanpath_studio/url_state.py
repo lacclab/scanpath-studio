@@ -2081,12 +2081,12 @@ def _restore_legends(restore: _RestoreContext) -> None:
 
 
 def _restore_text_value(
-    restore: _RestoreContext, key: str, value: str, label: str
+    restore: _RestoreContext, key: str, value: object, label: str
 ) -> None:
     """``value`` read as a link reads ``key``'s text; one that doesn't read
     is skipped as ``label``."""
     try:
-        restore.put(key, read_text(key, value))
+        restore.put(key, read_text(key, value))  # ty: ignore[invalid-argument-type] -- a file's value of any type is read as a link's text, which refuses what doesn't read
     except (TypeError, ValueError):
         restore.skipped.append(label)
 

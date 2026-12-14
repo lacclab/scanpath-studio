@@ -9,7 +9,8 @@ writes for it (and on a copy with some fields made invalid),
 on the link that returns, and ``code_snippet.python_snippet`` /
 ``code_snippet.cli_snippet`` on the request, for every kind of source.
 
-Without ``SCANPATH_SNAPSHOT`` the test checks only that every case runs. With
+Without ``SCANPATH_SNAPSHOT`` the test checks that every case runs without
+raising. With
 it, each group of cases writes what it produced under that folder, so two
 checkouts can be compared when a change only restructures these functions (see
 ``tests/element_tree.py``). Run both with the same ``PYTHONHASHSEED``.
@@ -17,6 +18,7 @@ checkouts can be compared when a change only restructures these functions (see
 
 from __future__ import annotations
 
+import copy
 import json
 import random
 import re
@@ -350,10 +352,7 @@ class _Streamlit:
         self.said = []
         self.monkeypatch.setattr(url_state.st, "session_state", state)
         self.monkeypatch.setattr(url_state.st, "query_params", query or {})
-        try:
-            result = call()
-        except Exception as error:
-            result = f"raised {type(error).__name__}: {error}"
+        result = call()
         return {"result": _plain(result), "state": _plain(state), "said": self.said}
 
 
@@ -461,12 +460,9 @@ def _snippets(rng: random.Random, view: ViewRequest) -> list[object]:
             (cs.python_snippet, rng.choice(("", "out.png", "out.html"))),
             (cs.cli_snippet, rng.choice(("scanpath.png", "out.svg"))),
         ):
-            try:
-                result = writer(
-                    source, view, explicit=explicit, output=output, save_kwargs=save
-                )
-            except Exception as error:
-                result = f"raised {type(error).__name__}: {error}"
+            result = writer(
+                source, view, explicit=explicit, output=output, save_kwargs=save
+            )
             out.append(_plain(result))
     return out
 
@@ -476,7 +472,8 @@ _CHOICES = (DEMO_CHOICE, "My upload", "Other upload", "Not loaded")
 
 @pytest.mark.parametrize("block", range(4))
 def test_share_link_settings_file_and_snippets_pin(monkeypatch, block):
-    """Every seeded case runs; with ``SCANPATH_SNAPSHOT`` set, writes them.
+    """Every seeded case runs without raising; with ``SCANPATH_SNAPSHOT``
+    set, writes what each produced.
     Odd blocks run with the experimental features (drift correction) on."""
     if block % 2:
         monkeypatch.setenv("SCANPATH_EXPERIMENTAL", "1")
@@ -492,10 +489,16 @@ def test_share_link_settings_file_and_snippets_pin(monkeypatch, block):
         sender = _session(rng, view)
         config = _config(rng, view, sender)
         fixations = _FIXATIONS if rng.random() < 0.8 else _FIXATIONS.drop(columns="x")
-        for doc in (config, _spoil(rng, config)):
+        # Onto an empty session, and onto the sender's own, where what a
+        # reader clears shows as a key gone.
+        for doc, onto in (
+            (config, {}),
+            (_spoil(rng, config), {}),
+            (config, copy.deepcopy(sender)),
+        ):
             restored.append(
                 streamlit.run(
-                    {},
+                    onto,
                     lambda doc=doc, fixations=fixations: url_state._restore_plot_config(
                         doc, combos, fixations
                     ),
@@ -528,7 +531,6 @@ def test_share_link_settings_file_and_snippets_pin(monkeypatch, block):
                     lambda choice=choice: url_state._snippet_source(choice),
                 )["result"]
             )
-    assert len(restored) == 2 * per_block
     for name, cases in (
         ("restore", restored),
         ("share", shared),

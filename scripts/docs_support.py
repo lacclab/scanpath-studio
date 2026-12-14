@@ -653,6 +653,25 @@ def _default_cell(value: object) -> str:
     return f"`{text}`"
 
 
+_TWO_SCANPATH_NOTES = {
+    "marker_size_range": " Each scanpath uses this range unless its style supplies one.",
+    "raw_gaze_color": " In Compare, set `raw_gaze_color` in `style_a` or `style_b`.",
+    "label_a": " In Python, pass `labels=(a, b)` to `compare_scanpaths`.",
+    "label_b": " In Python, pass `labels=(a, b)` to `compare_scanpaths`.",
+    "fixation_flags_b": (
+        " In Python, pass `style_b={'fixation_flags': flags}` to `compare_scanpaths`."
+    ),
+}
+
+
+def _two_scanpath_note(name: str) -> str:
+    """How an option is set for each scanpath of two, or ``""``."""
+    if name in STYLE_KEYS_FOR_TWO_SCANPATHS:
+        key = STYLE_KEYS_FOR_TWO_SCANPATHS[name]
+        return f" For two scanpaths, set `{key}` in `style_a` or `style_b`."
+    return _TWO_SCANPATH_NOTES.get(name, "")
+
+
 def figure_options_reference(*, heading: str = "##") -> str:
     """Every figure keyword, by section: its default, its ``render`` flag, what
     it does, the values it takes, and the views where it affects the figure.
@@ -698,25 +717,7 @@ def figure_options_reference(*, heading: str = "##") -> str:
             if values_of:
                 values = ", ".join(f"`{c!r}`" for c in values_of)
                 description += f" One of {values}."
-            if name in STYLE_KEYS_FOR_TWO_SCANPATHS:
-                key = STYLE_KEYS_FOR_TWO_SCANPATHS[name]
-                description += (
-                    f" For two scanpaths, set `{key}` in `style_a` or `style_b`."
-                )
-            elif name == "marker_size_range":
-                description += (
-                    " Each scanpath uses this range unless its style supplies one."
-                )
-            elif name == "raw_gaze_color":
-                description += (
-                    " In Compare, set `raw_gaze_color` in `style_a` or `style_b`."
-                )
-            elif name in ("label_a", "label_b"):
-                description += (
-                    " In Python, pass `labels=(a, b)` to `compare_scanpaths`."
-                )
-            elif name == "fixation_flags_b":
-                description += " In Python, pass `style_b={'fixation_flags': flags}` to `compare_scanpaths`."
+            description += _two_scanpath_note(name)
             active = [view for view, options in views.items() if name in options]
             if not active:
                 raise RuntimeError(f"{name} has no render view")

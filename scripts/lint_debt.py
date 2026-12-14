@@ -64,7 +64,13 @@ LINE_RULES = ("ANN", "FBT", "ARG")
 # Rules a whole function breaks, reported on its `def` line: a function the
 # branch adds meets them, and so does an old one it grows past a cap. An old
 # function already over a cap may grow without being split first.
-FUNCTION_RULES = ("C901", "PLR0911", "PLR0912", "PLR0913", "PLR0915")
+FUNCTION_RULES = ("C901", "PLR0911", "PLR0912", "PLR0915", "PLR0917")
+# A selected rule the project replaced with another, and the one replacing it:
+# the argument cap counts positional parameters only (PLR0917), since a
+# keyword-only parameter is named at every call. Dropping the old rule for the
+# new one is no widening, and where an entry let the old rule pass, the new
+# one may pass too.
+REPLACED_RULES = {"PLR0913": "PLR0917"}
 
 # One ty baseline entry, without its file: the rule and where on its line it
 # falls. ty matches entries without line numbers, so code moving up or down a
@@ -326,8 +332,12 @@ def widened(head: Mapping, base: Mapping, renames: Mapping[str, str]) -> list[st
     name."""
     before = allowances(base)
     problems = []
+    replaced_by = {new: old for old, new in REPLACED_RULES.items()}
     for where, rule in sorted(allowances(head) - before):
         if (renames.get(where), rule) in before:
+            continue
+        old = replaced_by.get(rule)
+        if old and {(where, old), (renames.get(where), old)} & before:
             continue
         if where == "exclude":
             problems.append(f"Ruff now skips {rule}.")
@@ -337,6 +347,7 @@ def widened(head: Mapping, base: Mapping, renames: Mapping[str, str]) -> list[st
     problems += [
         f"Ruff no longer selects {rule}."
         for rule in sorted(_selected(base) - _selected(head))
+        if REPLACED_RULES.get(rule) not in _selected(head)
     ]
     problems += unread_changes(head, base)
     # The branch that brings the baseline replaces ty's per-module debt
@@ -769,6 +780,7 @@ def base_findings(
         rules = base_debt.get(old) or debt.get(path, ())
         if not rules:
             continue
+        rules = [*rules, *(REPLACED_RULES[r] for r in rules if r in REPLACED_RULES)]
         scope = scopes(text)
         for finding in ruff_source(text, old):
             if not hidden_by_debt(finding, rules):

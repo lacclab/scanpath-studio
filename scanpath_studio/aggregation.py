@@ -1882,6 +1882,7 @@ def _shared_version(
     text_id: object,
     screen_id: object,
     version: object,
+    *,
     specs: tuple[GroupSpec, GroupSpec],
 ) -> object:
     """The one word version both cohorts of a word comparison describe,
@@ -1939,9 +1940,9 @@ def group_word_difference(
     text_col: str,
     text_id: object,
     measure: Measure,
+    *,
     spec_a: GroupSpec,
     spec_b: GroupSpec,
-    *,
     agg: str = "mean",
     min_readers: int = 1,
     screen_id: object = None,
@@ -1956,7 +1957,7 @@ def group_word_difference(
     cols = ["word_id", "a", "b", "diff", "n_a", "n_b", "enough", "word_text"]
     screen_id = _shared_screen(words, text_col, text_id, screen_id)
     version = _shared_version(
-        words, text_col, text_id, screen_id, version, (spec_a, spec_b)
+        words, text_col, text_id, screen_id, version, specs=(spec_a, spec_b)
     )
     pa = cohort_word_profile(
         apply_group(words, spec_a),
@@ -2007,9 +2008,9 @@ def two_group_word_profiles(
     text_col: str,
     text_id: object,
     measure: Measure,
+    *,
     spec_a: GroupSpec,
     spec_b: GroupSpec,
-    *,
     agg: str = "mean",
     label_a: str = "Group A",
     label_b: str = "Group B",
@@ -2023,7 +2024,7 @@ def two_group_word_profiles(
     label_a, label_b = distinct_group_labels(label_a, label_b)
     screen_id = _shared_screen(words, text_col, text_id, screen_id)
     version = _shared_version(
-        words, text_col, text_id, screen_id, version, (spec_a, spec_b)
+        words, text_col, text_id, screen_id, version, specs=(spec_a, spec_b)
     )
     frames = []
     for spec, label in ((spec_a, label_a), (spec_b, label_b)):

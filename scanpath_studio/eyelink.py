@@ -920,6 +920,7 @@ def _session_file(
     session: Path | None,
     root: Path | None,
     trial_id: str,
+    *,
     lacks: str,
     notes: list[str],
 ) -> Path | None:
@@ -961,7 +962,9 @@ def _trial_displays(
         if parts[:2] == ["!V", "DRAW_LIST"] and len(parts) > 2:
             name = text.split(None, 2)[2].strip()
             lacks = "has no stimulus for that draw list"
-            path = _session_file(name, session, root, trial.trial_id, lacks, notes)
+            path = _session_file(
+                name, session, root, trial.trial_id, lacks=lacks, notes=notes
+            )
             if path is None:
                 displays.append((time, None))
                 continue
@@ -974,7 +977,9 @@ def _trial_displays(
         elif parts[:3] == ["!V", "IAREA", "FILE"] and len(parts) > 3:
             name = text.split(None, 3)[3].strip()
             lacks = "has no words from it"
-            path = _session_file(name, session, root, trial.trial_id, lacks, notes)
+            path = _session_file(
+                name, session, root, trial.trial_id, lacks=lacks, notes=notes
+            )
             if path is None:
                 continue
             boxes = parse_ias(path)

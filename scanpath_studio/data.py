@@ -16,7 +16,15 @@ import warnings
 import weakref
 import zipfile
 from collections import OrderedDict
-from collections.abc import Callable, Generator, Hashable, Iterable, Mapping, Sequence
+from collections.abc import (
+    Callable,
+    Collection,
+    Generator,
+    Hashable,
+    Iterable,
+    Mapping,
+    Sequence,
+)
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -8964,7 +8972,8 @@ def _resolve_trial_filters(
 def select_trials(
     words: pd.DataFrame,
     fixations: pd.DataFrame,
-    participants: list[Any] | None = None,
+    *,
+    participants: Collection[Any] | None = None,
     metadata: dict[str, set[Any]] | None = None,
     ranges: dict[str, tuple[float, float]] | None = None,
     drop_unknown: Iterable[str] | None = None,
@@ -9038,7 +9047,8 @@ def _selection_of_readers(
 def filter_trials(
     words: pd.DataFrame,
     fixations: pd.DataFrame,
-    participants: list[Any] | None = None,
+    *,
+    participants: Collection[Any] | None = None,
     metadata: dict[str, set[Any]] | None = None,
     ranges: dict[str, tuple[float, float]] | None = None,
     drop_unknown: Iterable[str] | None = None,

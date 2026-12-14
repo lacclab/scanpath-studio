@@ -2801,6 +2801,7 @@ def _held_table(held: dict[str, Any] | None, table: str) -> dict[str, Any] | Non
 def prepare_data(
     words_df: pd.DataFrame,
     fixations_df: pd.DataFrame,
+    *,
     allow_override: bool,
     mapping_host: DeltaGenerator | None = None,
     declared_word_schema: dict[str, Any] | None = None,
@@ -6775,6 +6776,7 @@ def _rail_text_rows(
 def render_canvas_controls(
     words_filtered: pd.DataFrame,
     fixations_filtered: pd.DataFrame,
+    *,
     data_choice: str | None = None,
     slot: DeltaGenerator | None = None,
     text_host: DeltaGenerator | None = None,
@@ -8917,7 +8919,7 @@ class _ViewCanvas:
         render_canvas_controls(
             self.words,
             self.geometry_frame,
-            self.choice,
+            data_choice=self.choice,
             slot=slot,
             text_host=text_host,
             render_text=render_text,

@@ -204,7 +204,7 @@ include = ["scanpath_studio", "scanpath_studio.*"]
 # at the end of `per-file-ignores`, each with the rules it still breaks.
 extend-select = [
     "E402", "E712", "N802",
-    "C901", "PLR0911", "PLR0912", "PLR0913", "PLR0915",
+    "C901", "PLR0911", "PLR0912", "PLR0915", "PLR0917",
     "ANN", "FBT001", "FBT002",
     "PGH003", "F403", "F405", "PLW0603", "PLR1714", "PLR5501",
     "ARG001", "ARG002", "TRY400", "PT011", "PT012", "UP", "TID251",
@@ -275,13 +275,13 @@ ignore = [
 # edit under a different number.
 #
 # A test's parameters are the fixtures pytest injects by name, and a test
-# returns nothing, so annotating them (ANN) or capping them (PLR0913, FBT)
+# returns nothing, so annotating them (ANN) or capping them (PLR0917, FBT)
 # restates conftest without checking anything. A fixture asked for only for
 # what it sets up, and a fake's method matching the real signature, are unused
 # arguments by design (ARG).
 "tests/*" = [
     "RUF012", "B018", "PLR0124", "PLW0177", "PLW1510", "SIM117", "SIM401",
-    "RUF019", "ANN", "FBT001", "FBT002", "PLR0913", "ARG001", "ARG002",
+    "RUF019", "ANN", "FBT001", "FBT002", "PLR0917", "ARG001", "ARG002",
 ]
 # One-off scripts, run by hand and read top to bottom: the closures they define
 # inside loops are called in the same iteration, and their subprocess calls have
@@ -294,48 +294,30 @@ ignore = [
 # the rules it still breaks. Delete a file's entry, or a rule from it, as soon
 # as the file passes without it; never add one: a new file meets the limits
 # from its first commit.
-"benchmarks/computation_benchmark.py" = ["C901", "PLR0913", "PLR0915"]
+"benchmarks/computation_benchmark.py" = ["C901", "PLR0915"]
 "benchmarks/interaction_benchmark.py" = ["C901", "PLR0912", "PLR0915"]
-"desktop/desktop_update.py" = ["C901", "PLR0911", "PLR0912", "PLR0913", "PLR0915"]
-"paper/paper_fig_architecture.py" = ["PLR0913"]
+"desktop/desktop_update.py" = ["C901", "PLR0911", "PLR0912", "PLR0915"]
 "paper/paper_ui_screenshots.py" = ["PLR0915"]
-"scanpath_studio/aggregation.py" = ["C901", "PLR0912", "PLR0913", "PLR0915"]
-"scanpath_studio/alignment.py" = ["ARG001", "C901", "PLR0912", "PLR0913", "PLR0915"]
-"scanpath_studio/analysis_recipe.py" = ["C901", "PLR0911", "PLR0912", "PLR0913", "PLR0915"]
-"scanpath_studio/animation_export.py" = ["PLR0913"]
-"scanpath_studio/annotations.py" = ["PLR0913"]
-"scanpath_studio/api.py" = ["C901", "FBT001", "FBT002", "PLR0912", "PLR0913", "PLR0915"]
-"scanpath_studio/app.py" = ["ARG001", "C901", "FBT001", "FBT002", "PLR0912", "PLR0913", "PLR0915"]
-"scanpath_studio/authoring.py" = ["PLR0913"]
-"scanpath_studio/authoring_component.py" = ["PLR0913"]
-"scanpath_studio/cli.py" = ["C901", "PLR0911", "PLR0912", "PLR0913", "PLR0915"]
-"scanpath_studio/code_snippet.py" = ["ARG001", "C901", "FBT001", "PLR0911", "PLR0912", "PLR0913", "PLR0915"]
-"scanpath_studio/controls.py" = ["ARG001", "C901", "FBT001", "PLR0911", "PLR0912", "PLR0913", "PLR0915"]
-"scanpath_studio/corpus_figures.py" = ["PLR0913"]
-"scanpath_studio/corpus_overview.py" = ["PLR0913"]
-"scanpath_studio/data.py" = ["ARG001", "C901", "FBT001", "PLR0911", "PLR0912", "PLR0913", "PLR0915"]
-"scanpath_studio/datasets.py" = ["PLR0913"]
-"scanpath_studio/export.py" = ["C901", "FBT001", "PLR0912", "PLR0913", "PLR0915"]
-"scanpath_studio/export_status.py" = ["PLR0913"]
-"scanpath_studio/eyelink.py" = ["ARG002", "C901", "FBT001", "PLR0912", "PLR0913", "PLR0915"]
-"scanpath_studio/fields.py" = ["PLR0913"]
-"scanpath_studio/illustration.py" = ["PLR0913"]
-"scanpath_studio/loading.py" = ["PLR0913"]
-"scanpath_studio/measures.py" = ["PLR0913"]
-"scanpath_studio/model_scanpaths.py" = ["PLR0913"]
-"scanpath_studio/persistence.py" = ["C901", "PLR0912", "PLR0913", "PLR0915"]
-"scanpath_studio/plot_config.py" = ["PLR0913"]
-"scanpath_studio/plots.py" = ["C901", "FBT001", "FBT002", "PLR0911", "PLR0912", "PLR0913", "PLR0915"]
-"scanpath_studio/publication.py" = ["PLR0913"]
-"scanpath_studio/publication_ui.py" = ["PLR0913"]
-"scanpath_studio/replay_frames.py" = ["PLR0913"]
-"scanpath_studio/tabs.py" = ["ARG001", "C901", "FBT001", "FBT002", "PLR0911", "PLR0912", "PLR0913", "PLR0915"]
-"scanpath_studio/trial_picker.py" = ["C901", "PLR0912", "PLR0913", "PLR0915"]
+"scanpath_studio/aggregation.py" = ["C901", "PLR0912", "PLR0915"]
+"scanpath_studio/alignment.py" = ["ARG001", "C901", "PLR0912", "PLR0915"]
+"scanpath_studio/analysis_recipe.py" = ["C901", "PLR0911", "PLR0912", "PLR0915"]
+"scanpath_studio/api.py" = ["C901", "FBT001", "FBT002", "PLR0912", "PLR0915", "PLR0917"]
+"scanpath_studio/app.py" = ["ARG001", "C901", "FBT001", "FBT002", "PLR0912", "PLR0915"]
+"scanpath_studio/cli.py" = ["C901", "PLR0911", "PLR0912", "PLR0915", "PLR0917"]
+"scanpath_studio/code_snippet.py" = ["ARG001", "C901", "FBT001", "PLR0911", "PLR0912", "PLR0915"]
+"scanpath_studio/controls.py" = ["ARG001", "C901", "FBT001", "PLR0911", "PLR0912", "PLR0915"]
+"scanpath_studio/data.py" = ["ARG001", "C901", "FBT001", "PLR0911", "PLR0912", "PLR0915"]
+"scanpath_studio/export.py" = ["C901", "FBT001", "PLR0912", "PLR0915", "PLR0917"]
+"scanpath_studio/eyelink.py" = ["ARG002", "C901", "FBT001", "PLR0912", "PLR0915"]
+"scanpath_studio/measures.py" = ["PLR0917"]
+"scanpath_studio/persistence.py" = ["C901", "PLR0912", "PLR0915"]
+"scanpath_studio/plots.py" = ["C901", "FBT001", "FBT002", "PLR0911", "PLR0912", "PLR0915", "PLR0917"]
+"scanpath_studio/tabs.py" = ["ARG001", "C901", "FBT001", "FBT002", "PLR0911", "PLR0912", "PLR0915", "PLR0917"]
+"scanpath_studio/trial_picker.py" = ["C901", "PLR0912", "PLR0915"]
 "scanpath_studio/url_state.py" = ["C901", "FBT001", "PLR0911", "PLR0912", "PLR0915"]
-"scanpath_studio/wizard.py" = ["ARG001", "C901", "FBT001", "PLR0912", "PLR0913", "PLR0915"]
+"scanpath_studio/wizard.py" = ["ARG001", "C901", "FBT001", "PLR0912", "PLR0915", "PLR0917"]
 "scripts/capture_docs_screenshots.py" = ["C901", "PLR0912", "PLR0915"]
 "scripts/record_app_demo.py" = ["PLR0915"]
-"scripts/record_workflow_demos.py" = ["PLR0913"]
 "tests/test_app.py" = ["PLR0915"]
 "tests/test_apptest_flows.py" = ["PLR0915"]
 "tests/test_browser_smoke.py" = ["PLR0915"]

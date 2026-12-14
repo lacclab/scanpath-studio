@@ -148,7 +148,7 @@ class Form:
         row_label(_HERE, title, self.grey(False, help)[1])
         return self
 
-    def check(  # noqa: PLR0913 — a row's title and help, and its options by keyword
+    def check(
         self,
         title: str,
         help: str | None = None,

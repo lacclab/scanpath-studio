@@ -1270,7 +1270,12 @@ class TestGroupComparison:
 
     def test_group_word_difference(self):
         out = group_word_difference(
-            _tidy_words(), "text_id", "A", MEASURES["tfd"], self._SPEC_A, self._SPEC_B
+            _tidy_words(),
+            "text_id",
+            "A",
+            MEASURES["tfd"],
+            spec_a=self._SPEC_A,
+            spec_b=self._SPEC_B,
         )
         assert list(out["word_id"]) == [0, 1, 2]
         assert list(out["a"]) == pytest.approx([100.0, 300.0, np.nan], nan_ok=True)
@@ -1288,8 +1293,8 @@ class TestGroupComparison:
             "text_id",
             "A",
             MEASURES["tfd"],
-            self._SPEC_A,
-            self._SPEC_B,
+            spec_a=self._SPEC_A,
+            spec_b=self._SPEC_B,
             min_readers=2,
         )
         assert not out["enough"].any()  # one reader per group, guard wants two
@@ -1300,8 +1305,8 @@ class TestGroupComparison:
             "text_id",
             "A",
             MEASURES["tfd"],
-            {"participant_id": ["nobody"]},
-            {"participant_id": ["also-nobody"]},
+            spec_a={"participant_id": ["nobody"]},
+            spec_b={"participant_id": ["also-nobody"]},
         )
         assert out.empty
         assert list(out.columns) == [
@@ -1321,8 +1326,8 @@ class TestGroupComparison:
             "text_id",
             "A",
             MEASURES["tfd"],
-            self._SPEC_A,
-            self._SPEC_B,
+            spec_a=self._SPEC_A,
+            spec_b=self._SPEC_B,
             label_a="P1",
             label_b="P2",
         )
@@ -1337,8 +1342,8 @@ class TestGroupComparison:
             "text_id",
             "A",
             MEASURES["tfd"],
-            {"participant_id": ["nobody"]},
-            {"participant_id": ["also-nobody"]},
+            spec_a={"participant_id": ["nobody"]},
+            spec_b={"participant_id": ["also-nobody"]},
         )
         assert out.empty and list(out.columns) == ["group", "word_id", "value"]
 
@@ -1642,17 +1647,17 @@ def test_cohort_word_comparisons_share_one_screen():
     )
     tfd = agg.MEASURES["tfd"]
     a, b = {"participant_id": ["p1"]}, {"participant_id": ["p2"]}
-    page1 = agg.group_word_difference(words, "text_id", "text", tfd, a, b)
+    page1 = agg.group_word_difference(words, "text_id", "text", tfd, spec_a=a, spec_b=b)
     assert page1[["a", "b", "diff"]].to_dict("records") == [
         {"a": 100.0, "b": 300.0, "diff": -200.0}
     ]
     # On page 2 only B read: A is missing, never borrowed from page 1.
     page2 = agg.group_word_difference(
-        words, "text_id", "text", tfd, a, b, screen_id="page2"
+        words, "text_id", "text", tfd, spec_a=a, spec_b=b, screen_id="page2"
     )
     assert page2["n_a"].tolist() == [0] and page2["b"].tolist() == [700.0]
     profiles = agg.two_group_word_profiles(
-        words, "text_id", "text", tfd, a, b, screen_id="page2"
+        words, "text_id", "text", tfd, spec_a=a, spec_b=b, screen_id="page2"
     )
     assert profiles[["group", "value"]].values.tolist() == [["Group B", 700.0]]
 
@@ -1871,7 +1876,7 @@ def test_difference_preserves_one_sided_and_conflicting_word_labels():
     a, b = ({"participant_id": [reader]} for reader in ["A", "B"])
     for left, right in [(a, b), (b, a)]:
         rows = group_word_difference(
-            words, "text_id", "page", MEASURES["tfd"], left, right
+            words, "text_id", "page", MEASURES["tfd"], spec_a=left, spec_b=right
         ).set_index("word_id")
         assert rows.loc[2, "word_text"] == "extra" and pd.isna(rows.loc[2, "diff"])
         assert {rows.loc[1, "word_text"], rows.loc[1, "word_text_b"]} == {
@@ -1931,8 +1936,8 @@ def test_group_word_difference_compares_one_shared_word_version():
         "text_id",
         "story",
         MEASURES["tfd"],
-        {"group": ["a"]},
-        {"group": ["b"]},
+        spec_a={"group": ["a"]},
+        spec_b={"group": ["b"]},
     ).set_index("word_id")
     # Group b's "no" reader saw the other version, so b is p2 alone.
     assert diff.loc[1, ["a", "b", "n_b", "word_text"]].tolist() == [100, 200, 1, "yes"]

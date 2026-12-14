@@ -4138,8 +4138,8 @@ def _render_screen_choice(
 
     A comparison is one figure of two readings; --all-screens writes one figure
     per child screen of a multipart trial. There is no defined pairing between
-    the two, and without this guard the compare branch would have no figures
-    to write and die on an error instead of saying so. --screens is
+    the two, and without this guard a static comparison would quietly ignore
+    --all-screens. --screens is
     --all-screens cut to the screens named."""
     chosen_screens = _parse_screen_list(args.screens)
     if chosen_screens is not None:

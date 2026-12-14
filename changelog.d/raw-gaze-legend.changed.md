@@ -1,1 +1,0 @@
-The raw gaze samples no longer get a legend entry unless you turn on Raw gaze → Legend (`--show-raw-gaze-legend`, `show_raw_gaze_legend=True`); once on, the entry stays in the replay through blinks and tracking loss.

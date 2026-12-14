@@ -1,1 +1,0 @@
-Controls above the plot and in the plot-controls rail line up: + beside the dataset picker, the sort, filter, data-panel and edit buttons beside the ◀ ▶ arrows, the Screen picker beside the trial picker (its label no longer wraps), the Compare readings and Playback switches, and the palette tiles, whose Colorblind-safe label is no longer cut off.

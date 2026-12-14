@@ -1,1 +1,0 @@
-A built-in Example study of generated readings by six fictional readers (two groups, two conditions, three English texts and one Hebrew one, with 500 Hz raw gaze), opened from the dataset list, a link with `?source=example`, `--example` in the CLI or `load_example_data()` in Python.

@@ -1,1 +1,0 @@
-A comparison built directly with the plotting module (make_comparison_figure) accepts its layout in any spelling ("Side by side", " STACKED ") and refuses an unknown one with a ValueError, instead of drawing an overlay on screen axes and side by side on chart axes.

@@ -1,1 +1,0 @@
-The Scanpath view no longer shakes back and forth at some window sizes in browsers whose scrollbars take room (Windows, Linux, a Mac set to always show scroll bars): the page keeps its scrollbar's room, so the figure's fit no longer flips as the scrollbar comes and goes.

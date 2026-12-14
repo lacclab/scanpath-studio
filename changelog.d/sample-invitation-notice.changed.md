@@ -1,1 +1,0 @@
-The first-visit welcome beside the sample reading is now a light notice whose buttons are no longer cut off under the header, and its Replay this reading button is now Take a quick tour, which names the guided tour it starts.

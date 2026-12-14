@@ -1,1 +1,0 @@
-`api.CANONICAL_FIGURE_DEFAULTS` now holds every figure option, the replay's included, so passing it whole to `compare_scanpaths` raises `TypeError`; pass `figure_options("comparison")` (or `"static"`, `"animation"`) for the builder you call.

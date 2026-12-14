@@ -137,7 +137,7 @@ def _onestop_reports(root, regime: str) -> list:
     from scanpath_studio import datasets
 
     return [
-        _write(datasets._onestop_report_path(root, kind, regime, part), 10)
+        _write(datasets.onestop_report_path(root, kind, regime, part), 10)
         for part in datasets.onestop_regime_parts(regime)
         for kind in ("ia", "fixations")
     ]

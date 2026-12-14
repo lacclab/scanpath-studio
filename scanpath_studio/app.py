@@ -97,8 +97,6 @@ from scanpath_studio.column_names import (
 )
 from scanpath_studio.column_names import active as active_names
 from scanpath_studio.constants import (
-    _VIEW_CORPUS,
-    _VIEW_SCANPATH,
     AUTHOR_CHOICE,
     BUILTIN_SHOWN_NAMES,
     CITATION,
@@ -136,7 +134,9 @@ from scanpath_studio.constants import (
     SYNTHETIC_CHOICE,
     TRIAL_IDENTITY_FULL_KEY,
     UPLOAD_CHOICE,
+    VIEW_CORPUS,
     VIEW_DATA,
+    VIEW_SCANPATH,
     WIZARD_FOOTER_DIVIDER_GAP,
     WIZARD_STAY_KEY,
     data_checks_enabled,
@@ -146,9 +146,9 @@ from scanpath_studio.constants import (
 )
 from scanpath_studio.controls import (
     BG_CHOICES,
-    _pin,
-    _shadow_key_missing,
     render_plot_background,
+    seed_default,
+    shadow_key_missing,
     shadow_widget_key,
     viz_settings_from_state,
 )
@@ -213,17 +213,17 @@ from scanpath_studio.data_page import (
     render_dataset_summary,
 )
 from scanpath_studio.dataset_editor import (
-    _EDITOR_KEY_NOISE,
-    _REMAP_DIRTY_KEY,
-    _TABLE_LABELS,
+    EDITOR_KEY_NOISE,
     EDITOR_NAME_FIELD_KEY,
+    REMAP_DIRTY_KEY,
     REMAP_SAVE_KEY,
     STIMULUS_JOIN_NOTICE_KEY,
-    _render_column_mapping_section,
+    TABLE_LABELS,
     commit_builtin_setup,
     dataset_editor_is_dirty,
     discard_editor_widgets,
     forget_kept_reads,
+    render_column_mapping_section,
     render_dataset_editor_footer,
     render_trial_identity_section,
     request_remap_save,
@@ -272,7 +272,7 @@ from scanpath_studio.dataset_table import (
     DatasetRow,
 )
 from scanpath_studio.debug_log import (
-    _debug_dialog,
+    debug_dialog,
     debug_enabled,
     install_log_capture,
     log_state_change,
@@ -298,7 +298,7 @@ from scanpath_studio.experimental_setup import (
     font_size_px,
     stimulus_font_css,
 )
-from scanpath_studio.feedback import _feedback_dialog
+from scanpath_studio.feedback import feedback_dialog
 from scanpath_studio.fields import row_label
 from scanpath_studio.figure_style import (
     DEFAULT_BACKGROUND_COLOR,
@@ -405,15 +405,15 @@ from scanpath_studio.url_state import (
     AUTHORING_LINK_SOURCES,
     BUILTIN_LINK_SOURCES,
     CORPUS_SOURCE_TOKEN,
-    _apply_pending_trial_selection,
-    _apply_uploaded_plot_config,
     _apply_url_preset,
-    _apply_url_trial_selection,
-    _go_data,
-    _go_scanpath,
     _render_share_body,
     apply_pending_preprocessing,
+    apply_pending_trial_selection,
+    apply_uploaded_plot_config,
+    apply_url_trial_selection,
     corpus_choice_for_slug,
+    go_data,
+    go_scanpath,
     link_dataset_notice,
     link_sets,
     link_setup_keys_for,
@@ -1494,9 +1494,9 @@ def _show_page_dialog(app_url: str) -> None:
             st.session_state.pop(_UPDATE_CHECK_KEY, None)
             _about_dialog()
         case dialogs.Feedback():
-            _feedback_dialog()
+            feedback_dialog()
         case dialogs.Debug():
-            _debug_dialog()
+            debug_dialog()
         case dialogs.DeleteDownload(choice=choice):
             _delete_download_dialog(choice)
         case dialogs.ClearSaved():
@@ -2482,7 +2482,7 @@ BUILTIN_MAPPING_RESTORE_KEY = "_builtin_mapping_restore"
 #: The panels a built-in source draws (`prepare_data`). Only their field
 #: values are held: not the per-cell confirm buttons (`*_cell_confirm`, whose
 #: value Streamlit refuses to have set), the add wizard's `*_upload` files or
-#: its stashed `*_header` — the scaffolding `dataset_editor._EDITOR_KEY_NOISE` names.
+#: its stashed `*_header` — the scaffolding `dataset_editor.EDITOR_KEY_NOISE` names.
 _BUILTIN_PANEL_PREFIXES = ("col_map_words_", "col_map_fix_")
 
 
@@ -2490,7 +2490,7 @@ def _is_builtin_panel_key(key) -> bool:
     return (
         isinstance(key, str)
         and key.startswith(_BUILTIN_PANEL_PREFIXES)
-        and not any(noise in key for noise in _EDITOR_KEY_NOISE)
+        and not any(noise in key for noise in EDITOR_KEY_NOISE)
     )
 
 
@@ -2583,7 +2583,7 @@ def _save_builtin_mapping(mapping: bool = True) -> None:
     commit_builtin_setup()
     saved = str(st.session_state.get("data_source_choice") or "")
     commit_editor_staging(saved)
-    _close_dataset_editor()
+    close_dataset_editor()
     st.session_state[BUILTIN_MAPPING_SAVED_KEY] = saved
 
 
@@ -2598,7 +2598,7 @@ def _render_builtin_editor_footer(host, *, mapping: bool = True) -> None:
     ``mapping=False``: a source with no mapping panels, whose Save holds the
     name, description and metadata tables.
     """
-    from scanpath_studio.wizard import _FOOTER_ROW_W
+    from scanpath_studio.wizard import FOOTER_ROW_W
 
     source = str(st.session_state.get("data_source_choice") or "")
     if st.session_state.pop(REMAP_SAVE_KEY, None) == source:
@@ -2607,12 +2607,12 @@ def _render_builtin_editor_footer(host, *, mapping: bool = True) -> None:
     box = host.container()
     box.divider(gap=WIZARD_FOOTER_DIVIDER_GAP)
     for table_key, messages in (st.session_state.get("_remap_problems") or {}).items():
-        label = _TABLE_LABELS.get(table_key, table_key)
+        label = TABLE_LABELS.get(table_key, table_key)
         for message in messages:
             box.error(f"**{label}**: {message}", icon=ICONS["error"])
     row = box.container(key="wizard_footer_row_edit")
     _setup_col, apply_col, _rest = row.columns(
-        _FOOTER_ROW_W, gap="small", vertical_alignment="center"
+        FOOTER_ROW_W, gap="small", vertical_alignment="center"
     )
     apply_col.button(
         f"{ICONS['confirm']} Save changes",
@@ -2986,7 +2986,7 @@ def _render_dataset_load_failure(name: str, problems: list[Any]) -> None:
         edit.button(
             f"{ICONS['edit']} Edit dataset",
             key="dataset_load_failure_edit",
-            on_click=_open_mapping_editor,
+            on_click=open_mapping_editor,
             type="primary",
             width="stretch",
         )
@@ -3044,7 +3044,7 @@ def _render_offpage_setup_notice(data_view: bool) -> None:
     finish, demo = st.columns(2)
     finish.button(
         f"{ICONS['view_data']} Go to Data Management",
-        on_click=_go_data,
+        on_click=go_data,
         type="primary",
         width="stretch",
         key="offpage_go_to_setup",
@@ -3510,7 +3510,7 @@ def _stored_authoring(name: str) -> str | None:
 def _edit_authored_scanpath(token: str) -> None:
     """Open an authored dataset on its drawing canvas."""
     st.session_state[_AUTHOR_EDITING_KEY] = token
-    st.session_state["main_nav"] = _VIEW_SCANPATH
+    st.session_state["main_nav"] = VIEW_SCANPATH
 
 
 def _cancel_authoring() -> None:
@@ -3518,12 +3518,12 @@ def _cancel_authoring() -> None:
         if _stored_authoring(source):
             _forget_author_draft(source)
         st.session_state.pop(_AUTHOR_EDITING_KEY, None)
-        st.session_state["main_nav"] = _VIEW_SCANPATH
+        st.session_state["main_nav"] = VIEW_SCANPATH
         return
     st.session_state["_pending_source_choice"] = (
         st.session_state.get("_author_return_source") or fallback_source()
     )
-    st.session_state["main_nav"] = _VIEW_SCANPATH
+    st.session_state["main_nav"] = VIEW_SCANPATH
 
 
 #: ``{source: {fixation_id: (word_id, word)}}`` — target words a stimulus edit
@@ -3613,7 +3613,7 @@ def _save_authored_dataset(
     requested: str, payload: dict[str, Any], *, as_copy: bool = False
 ) -> None:
     from scanpath_studio.authoring import canvas_size, parse_authoring_document
-    from scanpath_studio.wizard import _new_dataset_token, _safe_dataset_name
+    from scanpath_studio.wizard import new_dataset_token, safe_dataset_name
 
     requested = (requested or "My saved scanpath").strip()
     if requested in (
@@ -3641,7 +3641,7 @@ def _save_authored_dataset(
                     changes["setup"] = payload["setup"]
         stored[name] = {**previous, **changes}
     else:
-        name = _new_dataset_token(_safe_dataset_name(requested))
+        name = new_dataset_token(safe_dataset_name(requested))
         stored[name] = payload
     dataset_share_id(st.session_state, name)
     if source in MANUAL_SAMPLE_CHOICES:
@@ -3661,7 +3661,7 @@ def _save_authored_dataset(
         _annotations.rename_dataset(st.session_state, AUTHOR_CHOICE, name)
         _metadata.rename_dataset(st.session_state, AUTHOR_CHOICE, name)
     st.session_state["_pending_source_choice"] = name
-    st.session_state["main_nav"] = _VIEW_SCANPATH
+    st.session_state["main_nav"] = VIEW_SCANPATH
     st.session_state["setup_complete"] = True
 
 
@@ -3719,7 +3719,7 @@ def enter_manual_dataset() -> None:
         hidden.remove(AUTHOR_CHOICE)
         st.session_state[HIDDEN_DATASETS_KEY] = hidden
     st.session_state["_pending_source_choice"] = AUTHOR_CHOICE
-    st.session_state["main_nav"] = _VIEW_SCANPATH
+    st.session_state["main_nav"] = VIEW_SCANPATH
 
 
 def leave_add_data_wizard() -> None:
@@ -3764,7 +3764,7 @@ def discard_and_leave_wizard(destination: str) -> None:
     Analysis, click Keep setting up, then Cancel, and the nav is still on
     Corpus Analysis throughout; closing the wizard alone would leave it there
     instead of on Data as promised. Requesting the recorded destination
-    through the same ``main_nav`` seam :func:`url_state._go_data` and friends
+    through the same ``main_nav`` seam :func:`url_state.go_data` and friends
     use is a no-op for the nav-triggered case (the router is already sitting
     on it, so this just re-affirms the same value) and is what actually moves
     it for Cancel's fixed one.
@@ -4191,9 +4191,9 @@ def _delete_confirmation_dialog(
         if owned:
             # Local import, like `enter_add_data_wizard` above: `wizard`
             # imports `app` back, so it cannot be imported at module load.
-            from scanpath_studio.wizard import _remove_dataset
+            from scanpath_studio.wizard import remove_dataset
 
-            _remove_dataset(token)
+            remove_dataset(token)
         else:
             hidden = set(st.session_state.get(HIDDEN_DATASETS_KEY) or [])
             hidden.add(token)
@@ -4686,7 +4686,7 @@ def render_dataset_inspection_head(token: str) -> None:
             "Open in Scanpath View",
             icon=ICONS["view_scanpath"],
             key="data_open_in_scanpath",
-            on_click=_go_scanpath,
+            on_click=go_scanpath,
             help=f"Show **{md_literal(name)}** in the Scanpath View.",
         )
         _render_dataset_overview(token, registry=registry)
@@ -4794,7 +4794,7 @@ def _apply_builtin_name(token: str) -> None:
 
 def _editor_owner() -> tuple[Any, ...]:
     state = st.session_state
-    return state.get("data_source_choice"), (state.get(_EDITOR_SNAPSHOT_KEY) or {}).get(
+    return state.get("data_source_choice"), (state.get(EDITOR_SNAPSHOT_KEY) or {}).get(
         "token"
     )
 
@@ -4823,7 +4823,7 @@ def render_name_field(host, token: str) -> None:
     )
 
 
-def _open_mapping_editor() -> None:
+def open_mapping_editor() -> None:
     """Raise ✏️ Edit dataset on the open dataset, focused on its mapping."""
     token = str(st.session_state.get("data_source_choice") or "")
     if token:
@@ -4912,7 +4912,7 @@ def _trial_identity_alert_dialog(asked_by: str, warning: str) -> None:
         width="stretch",
         help=f"Open {ICONS['edit']} Edit dataset at the Trial ID mapping.",
     ):
-        _open_mapping_editor()
+        open_mapping_editor()
         st.rerun(scope="app")
     if keep_col.button(
         "Keep it as is",
@@ -4950,7 +4950,7 @@ def _dataset_added_dialog(message: str) -> None:
         width="stretch",
         help="Show the new dataset's first trial in the Scanpath View.",
     ):
-        _go_scanpath()
+        go_scanpath()
         st.rerun(scope="app")
     if again_col.button(
         f"{ICONS['add']} Add another",
@@ -5029,7 +5029,7 @@ _SCROLL_TO_EDITOR_SCRIPT = _scroll_to_section_script("data_dataset_editor")
 #: file is read — so rather than stage them, the editor notes what was attached
 #: when it opened, ✕ Cancel puts that back, and ✅ Save changes keeps what is
 #: there. Taken by `hold_editor_staging` on the editor's first run.
-_EDITOR_SNAPSHOT_KEY = "_dataset_editor_snapshot"
+EDITOR_SNAPSHOT_KEY = "_dataset_editor_snapshot"
 #: ✕ Cancel's metadata restore, parked for the next run to apply before the
 #: metadata sections draw (`apply_editor_restore`) — the Leave confirmation is
 #: a dialog, whose click runs after the page's widgets.
@@ -5076,10 +5076,10 @@ def _metadata_grains_changed(snapshot: dict[str, Any]) -> list[metadata_mod.Grai
 
 def hold_editor_staging(token: str) -> None:
     """Note the metadata tables as this edit finds them (once per edit)."""
-    held = st.session_state.get(_EDITOR_SNAPSHOT_KEY)
+    held = st.session_state.get(EDITOR_SNAPSHOT_KEY)
     if isinstance(held, dict) and held.get("token") == token:
         return
-    st.session_state[_EDITOR_SNAPSHOT_KEY] = {
+    st.session_state[EDITOR_SNAPSHOT_KEY] = {
         "token": token,
         "owner": st.session_state.get(metadata_mod.OWNER_KEY),
         "grains": {grain: _metadata_grain_state(grain) for grain in metadata_mod.Grain},
@@ -5090,7 +5090,7 @@ def editor_staging_dirty() -> bool:
     """Whether the open editor's name, description, stimulus images or
     metadata tables differ from what it opened on — the part of an edit
     `dataset_editor.dataset_editor_is_dirty` does not see."""
-    snapshot = st.session_state.get(_EDITOR_SNAPSHOT_KEY)
+    snapshot = st.session_state.get(EDITOR_SNAPSHOT_KEY)
     if not isinstance(snapshot, dict):
         return False
     token = str(snapshot.get("token") or "")
@@ -5131,7 +5131,7 @@ def commit_editor_staging(token: str) -> None:
         _apply_builtin_name(token)
     _drop_editor_drafts()
     # Kept, not restored: what is attached now is what was saved.
-    st.session_state.pop(_EDITOR_SNAPSHOT_KEY, None)
+    st.session_state.pop(EDITOR_SNAPSHOT_KEY, None)
 
 
 def _drop_editor_drafts() -> None:
@@ -5176,7 +5176,7 @@ def apply_editor_restore() -> None:
             st.session_state[grain.name_key] = before["name"]
 
 
-def _close_dataset_editor() -> None:
+def close_dataset_editor() -> None:
     """``on_click`` for the editor's way out — back to the current dataset."""
     st.session_state.pop(DATASET_EDITOR_OPEN_KEY, None)
     st.session_state.pop(FOCUS_MAPPING_KEY, None)
@@ -5204,7 +5204,7 @@ def _close_dataset_editor() -> None:
 def _discard_editor_staging() -> None:
     """Drop the editor's drafts; park its metadata restore."""
     _drop_editor_drafts()
-    snapshot = st.session_state.pop(_EDITOR_SNAPSHOT_KEY, None)
+    snapshot = st.session_state.pop(EDITOR_SNAPSHOT_KEY, None)
     if isinstance(snapshot, dict) and _metadata_grains_changed(snapshot):
         st.session_state[_EDITOR_RESTORE_KEY] = snapshot
 
@@ -5219,19 +5219,19 @@ def _ask_leave_dataset_editor() -> None:
     recording setup and the uploads are all exactly as the editor opened.
     """
     if not _editor_is_dirty():
-        _close_dataset_editor()
+        close_dataset_editor()
         return
     dialogs.arm(dialogs.LeaveEditor())
 
 
 def open_dataset_panel(panel: str) -> None:
     """Open an inspection panel, confirming first if it would discard an editor draft."""
-    _go_data()
+    go_data()
     if st.session_state.get(DATASET_EDITOR_OPEN_KEY):
         if _editor_is_dirty():
             dialogs.arm(dialogs.LeaveEditor(panel=panel))
             return
-        _close_dataset_editor()
+        close_dataset_editor()
     st.session_state[DATA_INSPECTION_KEY] = panel
 
 
@@ -5243,7 +5243,7 @@ def _dismiss_leave_dataset_editor() -> None:
 def _leave_dataset_editor(leave: dialogs.LeaveEditor) -> None:
     """✕ Leave: drop the edit, then open the panel or the dataset ``leave``
     asked for, if any — with its editor raised when the row's ✏️ asked."""
-    _close_dataset_editor()
+    close_dataset_editor()
     if leave.panel:
         st.session_state[DATA_INSPECTION_KEY] = leave.panel
     if leave.target:
@@ -5692,7 +5692,7 @@ def _open_dataset_row(token: str) -> None:
         if _editor_is_dirty():
             dialogs.arm(dialogs.LeaveEditor(target=token))
             return
-        _close_dataset_editor()
+        close_dataset_editor()
     _select_dataset(token)
     st.session_state[DATA_WORKSPACE_REQUEST] = DATA_CURRENT
     st.session_state[DATA_INSPECTION_KEY] = "Overview"
@@ -6204,7 +6204,7 @@ def seed_canvas_state(
     # branch scans every row of both to *estimate* a canvas from data extents —
     # tens of milliseconds per rerun on a full corpus — and a source that needs
     # estimating is by definition not authoritative, so the number it returns
-    # reaches only `defaults` below, where `_pin` is a setdefault and `_resolved`
+    # reaches only `defaults` below, where `seed_default` is a setdefault and `_resolved`
     # prefers the stored key. First run derives it; every rerun after that would
     # pay for a value it throws away. `tabs._compare_setups` withholds the same
     # scan from B's side for the same reason.
@@ -6372,7 +6372,7 @@ def seed_canvas_state(
     ss = st.session_state
     if ss.get("global_bg_choice") not in BG_CHOICES:
         ss.pop("global_bg_choice", None)
-    # One table drives both the pin and the read-back. `_pin` swallows the
+    # One table drives both the pin and the read-back. `seed_default` swallows the
     # StreamlitAPIException raised when a key's widget was already built earlier
     # in the run, so a pinned key is *not* guaranteed to land — every read below
     # therefore goes through `_resolved`, never `ss[...]`, or a swallowed write
@@ -6388,9 +6388,9 @@ def seed_canvas_state(
         return ss.get(key, defaults[key])
 
     for key, default in defaults.items():
-        _pin(key, default)
+        seed_default(key, default)
     # Derived from the two above it, so it is pinned after them.
-    _pin(
+    seed_default(
         "global_display_dpi",
         round(
             float(_resolved("global_canvas_width"))
@@ -6447,7 +6447,7 @@ _FONT_SEEDED_FROM_KEY = "_rail_font_seeded_from"
 def _apply_font_choice(widget_key: str) -> None:
     """A font picked in the list becomes the text's font; *Other font…* waits for
     the font to be typed in the box beside it."""
-    if _shadow_key_missing(widget_key):
+    if shadow_key_missing(widget_key):
         return
     choice = st.session_state[widget_key]
     st.session_state[_FONT_OTHER_OPEN_KEY] = choice == OTHER_FONT
@@ -6458,7 +6458,7 @@ def _apply_font_choice(widget_key: str) -> None:
 def _apply_font_other(widget_key: str) -> None:
     """A font typed under *Other font…*: a name (drawn with a monospace fallback)
     or a whole CSS font stack."""
-    if _shadow_key_missing(widget_key):
+    if shadow_key_missing(widget_key):
         return
     st.session_state["global_font_family"] = stimulus_font_css(
         st.session_state[widget_key]
@@ -6786,7 +6786,7 @@ def _render_example_reading_starter(source: str) -> None:
     )
 
 
-def _render_authoring_source() -> tuple[pd.DataFrame, pd.DataFrame]:
+def render_authoring_source() -> tuple[pd.DataFrame, pd.DataFrame]:
     """Standalone editor whose result joins the ordinary plot/export pipeline."""
     from scanpath_studio.authoring import (
         DEFAULT_LAYOUT,
@@ -7524,7 +7524,7 @@ def _render_backup_reminder(host, active_view: str) -> None:
             "Go to Data Management",
             key="sps_backup_reminder_go",
             icon=ICONS["view_data"],
-            on_click=_go_data,
+            on_click=go_data,
         )
     row.button(
         "Dismiss",
@@ -7655,7 +7655,7 @@ def _render_without_dataset(
     it closes.
     """
     if st.session_state.get(DATASET_EDITOR_OPEN_KEY):
-        _close_dataset_editor()
+        close_dataset_editor()
     panel = render_open_recordings
     if _sample_data_missing(str(st.session_state.get("data_source_choice"))):
         _offer_sample_data()
@@ -7668,7 +7668,7 @@ def _render_without_dataset(
                 # The rail's presets and palette compare these, which a
                 # dataset's canvas seeds (`seed_canvas_state`) once one opens.
                 for key, default in _FIGURE_TEXT_DEFAULTS.items():
-                    _pin(key, default)
+                    seed_default(key, default)
                 render_scanpath_view_without_data(
                     data_source_renderer=render_data_source_picker,
                     figure_renderer=panel,
@@ -8149,7 +8149,7 @@ def _load_builtin_source(
     )
     if mapping_editor_rendered:
         if load.editing:
-            st.session_state[_REMAP_DIRTY_KEY] = builtin_mapping_is_dirty(source_key)
+            st.session_state[REMAP_DIRTY_KEY] = builtin_mapping_is_dirty(source_key)
         else:
             hold_builtin_mapping(source_key)
     return _BuiltinTables(
@@ -8197,9 +8197,9 @@ def _render_editor_metadata(metadata_keys: pd.DataFrame | None) -> None:
     # Share the import wizard's metadata controls and validate attachments
     # against the whole dataset, regardless of the trial filters.
     from scanpath_studio.fields import row_label
-    from scanpath_studio.wizard import _META_ROW_W
+    from scanpath_studio.wizard import META_ROW_W
 
-    meta_heading_row = st.columns([_META_ROW_W[0], 1 - _META_ROW_W[0]], gap="small")
+    meta_heading_row = st.columns([META_ROW_W[0], 1 - META_ROW_W[0]], gap="small")
     row_label(
         meta_heading_row[0].container(key="wiz_map_meta_heading_edit"),
         "Metadata",
@@ -8210,7 +8210,7 @@ def _render_editor_metadata(metadata_keys: pd.DataFrame | None) -> None:
     )
     for grain in metadata_mod.Grain:
         block = st.container(key=f"wiz_map_block_meta_{grain}_edit")
-        row = block.columns(_META_ROW_W, gap="small")
+        row = block.columns(META_ROW_W, gap="small")
         render_metadata_section(
             grain,
             metadata_keys,
@@ -8404,7 +8404,7 @@ def _reserve_data_page(
     setup_metadata_slot = editor_page.container(key="tutorial_participant_metadata")
     # Recording setup is the add screen's part 3, so it is the editor's
     # own numbered part too rather than a `##### ` heading buried at the end of
-    # the mapping form. Filled from `dataset_editor._render_column_mapping_section`, which
+    # the mapping form. Filled from `dataset_editor.render_column_mapping_section`, which
     # is handed this slot: it is the same renderer either way, only re-hosted.
     setup_recording_slot = editor_page.container(key="tutorial_recording_setup")
     # Local stimulus-image paths: the add screen's part 4, so the editor's
@@ -8883,7 +8883,7 @@ class _AppRun:
         view = self._view_inputs(dataset, pool)
         if self.data_view:
             self._draw_data_page(dataset, pool, view)
-        elif self.active_view == _VIEW_CORPUS:
+        elif self.active_view == VIEW_CORPUS:
             with self.view_area:
                 _render_corpus_view(view)
         else:
@@ -9207,7 +9207,7 @@ class _AppRun:
             view="data"
             if self.data_view
             else "corpus"
-            if self.active_view == _VIEW_CORPUS
+            if self.active_view == VIEW_CORPUS
             else "scanpath",
             plot_height=loading.recorded_plot_height("single", 480),
         )
@@ -9298,7 +9298,7 @@ class _AppRun:
         slots = self.slots
         _render_without_dataset(
             None if self.data_view else self.view_area,
-            corpus=self.active_view == _VIEW_CORPUS,
+            corpus=self.active_view == VIEW_CORPUS,
             current=slots.setup_body_slot
             if self.workspace_open and _tab_open(slots.current_page)
             else None,
@@ -9470,7 +9470,7 @@ class _AppRun:
         canvas is the screen's visualization, and the run ends there."""
         with self.view_notices:
             words_df, fixations_df = source.load()
-        if self.active_view == _VIEW_SCANPATH:
+        if self.active_view == VIEW_SCANPATH:
             # The authoring canvas is this screen's visualization.
             self._finish_page(self.tutorial_context)
             self._end_loading()
@@ -9876,7 +9876,7 @@ class _AppRun:
         )
         if (
             self.data_choice == AUTHOR_CHOICE
-            and self.active_view == _VIEW_CORPUS
+            and self.active_view == VIEW_CORPUS
             and words_all.empty
             and fixations_all.empty
         ):
@@ -9937,25 +9937,25 @@ class _AppRun:
         )
 
         # Land a shared/deep link on its exact `?trial_id=` (once) now that combos
-        # exist — see _apply_url_trial_selection. Runs before the rail/tab widgets
+        # exist — see apply_url_trial_selection. Runs before the rail/tab widgets
         # render so the seeded selection is picked up as their initial value.
         # A link the pool cannot answer — its reader filtered out, or a trial id
         # several readers share with none named — is reported, and not retried.
-        if missed_link := _apply_url_trial_selection(combos):
+        if missed_link := apply_url_trial_selection(combos):
             self.notices.warning(missed_link, icon=ICONS["warning"])
         # Same hop, from inside the app: a "go to this trial" button in a Corpus
         # Analysis table parks its request in a callback (before combos exist) and
         # it is applied here — see url_state.request_trial.
         # A reading the pool cannot answer — its reader filtered out, say — is
         # reported, never replaced by another reader's trial of the same name.
-        if missed := _apply_pending_trial_selection(combos):
+        if missed := apply_pending_trial_selection(combos):
             self.notices.warning(missed, icon=ICONS["warning"])
 
         # Restore settings from an uploaded settings file BEFORE the rail widgets
         # render, so they pick up the saved values (see _apply_url_preset for the
         # same preset-then-render mechanism). The uploader is 🔗 Share → Settings file's; its
         # file persists across reruns.
-        _apply_uploaded_plot_config(combos, pool.fixations, pool.raw_gaze)
+        apply_uploaded_plot_config(combos, pool.fixations, pool.raw_gaze)
         return combos
 
     def _view_inputs(self, ds: _Dataset, pool: _Pool) -> _ViewInputs:
@@ -10046,7 +10046,7 @@ class _AppRun:
                 self.tutorial_context["unfiltered"] = build_tutorial_context(
                     ds.words_all, ds.fixations_all, combos_all
                 )
-        if self.active_view != _VIEW_SCANPATH:
+        if self.active_view != VIEW_SCANPATH:
             sample_requested = (
                 isinstance(dialogs.armed(), dialogs.TaskGuides)
                 or st.session_state.get("tour_mode") == "spotlight"
@@ -10113,7 +10113,7 @@ class _AppRun:
         # trailing the mapping form. Same renderer, same state, different host.
         recording_body = self._editor_part(slots.setup_recording_slot, "edit_setup")
         with slots.mapping_body_slot:
-            _render_column_mapping_section(
+            render_column_mapping_section(
                 editor_rendered=self.mapping_editor_rendered,
                 uploads_host=slots.editor_uploads_slot,
                 setup_host=recording_body,

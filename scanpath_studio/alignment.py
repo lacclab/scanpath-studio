@@ -31,7 +31,7 @@ import numpy as np
 import pandas as pd
 
 from .measures import cluster_word_lines, word_box_bounds
-from .model_scanpaths import _ordered_word_rows
+from .model_scanpaths import ordered_word_rows
 
 NOTICE = (
     "Vertical drift-correction algorithms (alignment.py) adapted from "
@@ -675,7 +675,7 @@ def assign_lines(
     return np.clip(np.asarray(assignment, dtype=int), 0, len(line_Y) - 1)
 
 
-def _line_centers(words: pd.DataFrame) -> np.ndarray:
+def line_centers(words: pd.DataFrame) -> np.ndarray:
     """Sorted-ascending line center y-coordinates from a single-trial words frame."""
     lines = cluster_word_lines(words)
     y_center = (
@@ -688,7 +688,7 @@ def _line_centers(words: pd.DataFrame) -> np.ndarray:
 
 def _word_centers_reading_order(words: pd.DataFrame) -> np.ndarray:
     """Word-box centers ``(x_center, y_center)`` in reading order, NaN-geometry dropped."""
-    ordered = _ordered_word_rows(words)
+    ordered = ordered_word_rows(words)
     # The interest-area centres, from the experiment's own boxes — the same
     # rectangles the fixations are assigned against.
     x0, y0, x1, y1 = word_box_bounds(ordered)
@@ -725,7 +725,7 @@ def correct(
     if fixations.empty or words is None or words.empty:
         return corrected, assigned
 
-    line_Y = _line_centers(words)
+    line_Y = line_centers(words)
     if len(line_Y) < 2:
         return corrected, assigned
 

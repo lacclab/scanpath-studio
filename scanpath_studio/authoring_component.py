@@ -272,13 +272,13 @@ def render_authoring_canvas(
     right_to_left: bool,
 ) -> Mapping[str, Any] | None:
     """Mount the editor and return its compact ``result.event`` trigger value."""
-    from .plots import _compute_marker_sizes
+    from .plots import compute_marker_sizes
 
     word_fields = ["word_id", "text", "line_idx", "x", "y", "width", "height"]
     event_fields = ["fixation_id", "order_in_trial", "x", "y", "duration_ms", "word_id"]
     rows = events[event_fields].copy()
     rows["diameter"] = (
-        _compute_marker_sizes(rows["duration_ms"], size_range=(20, 38))
+        compute_marker_sizes(rows["duration_ms"], size_range=(20, 38))
         if not rows.empty
         else []
     )

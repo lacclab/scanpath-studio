@@ -225,10 +225,10 @@ class TestRasterFrameAnnotations:
     def test_only_the_control_band_is_trimmed(self, monkeypatch, finished_fig):
         # A title above, a caption below and the grid / colour-bar reserves at
         # the sides keep their margins; only the transport band goes.
-        from scanpath_studio.plots import _CONTROLS_MARGIN_PX
+        from scanpath_studio.plots import CONTROLS_MARGIN_PX
 
         margin = finished_fig.layout.margin
-        trim = _CONTROLS_MARGIN_PX - ae._STATIC_TOP_MARGIN_PX
+        trim = CONTROLS_MARGIN_PX - ae._STATIC_TOP_MARGIN_PX
         layout = _frames_sent_to_kaleido(monkeypatch, finished_fig)[0]
         assert layout.margin.t == margin.t - trim
         assert (layout.margin.l, layout.margin.r, layout.margin.b) == (

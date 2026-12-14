@@ -9,7 +9,7 @@ from streamlit.testing.v1 import AppTest
 from scanpath_studio import session_keys as sk
 from scanpath_studio import tabs, ui_mode
 from scanpath_studio.code_snippet import SNIPPET_STATE_KEY
-from scanpath_studio.constants import _VIEW_CORPUS, _VIEW_SCANPATH, VIEW_DATA
+from scanpath_studio.constants import VIEW_CORPUS, VIEW_DATA, VIEW_SCANPATH
 from scanpath_studio.figure_mode import Mode
 from tests.conftest import (
     APP_SCRIPT,
@@ -155,7 +155,7 @@ def test_mode_css_hides_the_other_mode():
 
 
 def _boot(
-    view: str = _VIEW_SCANPATH, mode: str | None = "essentials", *, menus=()
+    view: str = VIEW_SCANPATH, mode: str | None = "essentials", *, menus=()
 ) -> AppTest:
     at = AppTest.from_file(APP_SCRIPT, default_timeout=120)
     if mode is None:
@@ -221,14 +221,14 @@ def _switch_style(at: AppTest) -> str:
     )
 
 
-@pytest.mark.parametrize("view", [_VIEW_SCANPATH, _VIEW_CORPUS, VIEW_DATA])
+@pytest.mark.parametrize("view", [VIEW_SCANPATH, VIEW_CORPUS, VIEW_DATA])
 def test_switch_is_drawn_on_every_view_but_shown_on_scanpath(view):
     at = _boot(view)
     # Drawn on every run, so nothing above a view shifts with the view.
     assert at.segmented_control(key=editor_key(at, SWITCH)).value == "essentials"
     style = _switch_style(at)
-    assert ("position: fixed" in style) == (view == _VIEW_SCANPATH)
-    assert ("display: none !important" in style) == (view != _VIEW_SCANPATH)
+    assert ("position: fixed" in style) == (view == VIEW_SCANPATH)
+    assert ("display: none !important" in style) == (view != VIEW_SCANPATH)
 
 
 def test_switch_css_lifts_the_switch_into_the_top_bar():
@@ -471,7 +471,7 @@ def test_simple_single_trial_dataset_does_not_crash():
     at = AppTest.from_file(APP_SCRIPT, default_timeout=120)
     at.query_params["ui"] = "essentials"
     at.session_state["data_source_choice"] = SYNTHETIC_SOURCE
-    pin_view(at, _VIEW_SCANPATH)
+    pin_view(at, VIEW_SCANPATH)
     at.run()
     assert not at.exception
     assert "iconpop_more_picker" in {p.key for p in at.get("popover")}
@@ -720,7 +720,7 @@ def test_mode_only_parts_sit_in_the_containers_mode_css_hides(mode):
 def _open_gaze_dataset(words, fixations, gaze, *, mode: str = "essentials") -> AppTest:
     at = AppTest.from_file(APP_SCRIPT, default_timeout=180)
     at.query_params["ui"] = mode
-    pin_view(at, _VIEW_SCANPATH)
+    pin_view(at, VIEW_SCANPATH)
     at.session_state["_datasets"] = {
         "Gaze": {
             "words": words,
@@ -1132,7 +1132,7 @@ def test_shared_link_with_a_filter_shows_the_note():
         at = AppTest.from_file(APP_SCRIPT, default_timeout=120)
         at.query_params["ui"] = mode
         at.query_params["show_raw_gaze"] = "1"
-        pin_view(at, _VIEW_SCANPATH)
+        pin_view(at, VIEW_SCANPATH)
         at.run()
         at.session_state["filter_participants"] = ["l7_183"]
         # The panel publishes the filter on one run, `app.main` applies it on
@@ -1164,7 +1164,7 @@ def test_simple_compare_from_link_keeps_b_picker():
     at = AppTest.from_file(APP_SCRIPT, default_timeout=120)
     at.query_params["ui"] = "essentials"
     at.query_params["compare"] = "l37_273:l37_273_2_2_1_Adv"
-    pin_view(at, _VIEW_SCANPATH)
+    pin_view(at, VIEW_SCANPATH)
     at.run()
     assert not at.exception
     assert at.session_state["single_compare_toggle"] is True
@@ -1177,7 +1177,7 @@ def test_hidden_note_button_switches_to_advanced():
     at = AppTest.from_file(APP_SCRIPT, default_timeout=120)
     at.query_params["ui"] = "essentials"
     at.query_params["show_raw_gaze"] = "1"
-    pin_view(at, _VIEW_SCANPATH)
+    pin_view(at, VIEW_SCANPATH)
     at.run()
     at.button(key="hidden_note_to_advanced").click().run()
     assert not at.exception

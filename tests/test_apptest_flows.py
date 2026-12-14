@@ -32,11 +32,11 @@ import pandas as pd
 import pytest
 
 from scanpath_studio.constants import (
-    _VIEW_SCANPATH,
     AUTHOR_CHOICE,
     HEBREW_SAMPLE_CHOICE,
     MANUAL_SAMPLE_CHOICES,
     SAMPLE_DATA_NAME,
+    VIEW_SCANPATH,
 )
 from scanpath_studio.data import load_sample_data
 from scanpath_studio.data_fields import TableKind
@@ -318,7 +318,7 @@ class TestColumnMappingOverrideFlow:
 
         edit_builtin_mapping(at, {"col_map_words_word_id": "IA_ID"})
         _clean(at, "after restoring the mapping:")
-        pin_view(at, _VIEW_SCANPATH)
+        pin_view(at, VIEW_SCANPATH)
         at.run(timeout=60)
         assert [w.value for w in at.warning] == []
         assert len(_trial_ids(at)) == DEMO_TRIALS_IN_PICKER
@@ -361,7 +361,7 @@ class TestTrialFilterFlow:
         assert graded, "no rendered frame carries difficulty_level"
         for frame in graded:
             assert set(frame["difficulty_level"].dropna().unique()) == {"Adv"}
-        _rerun(at, view=_VIEW_SCANPATH)
+        _rerun(at, view=VIEW_SCANPATH)
         _clean(at, "back on Scanpath:")
         assert len(_trial_ids(at)) == DEMO_ADV_TRIALS_IN_PICKER
 
@@ -1207,7 +1207,7 @@ class TestAddDatasetMenu:
 
         at = _boot(synthetic=True)
         _open_hand_drawn_sample(at, MANUAL_SAMPLE_CHOICE)
-        pin_view(at, _VIEW_SCANPATH)
+        pin_view(at, VIEW_SCANPATH)
         at.run(timeout=60)
         _clean(at)
         # Opening the sample *shows* it; only its Edit button opens the editor.
@@ -1244,7 +1244,7 @@ class TestAddDatasetMenu:
         assert "Hand-drawn sample (Hebrew)" not in _dataset_names(at)
         at.button(key="create_manual_scanpath_btn").click().run(timeout=60)
         _clean(at)
-        assert at.session_state["main_nav"] == _VIEW_SCANPATH
+        assert at.session_state["main_nav"] == VIEW_SCANPATH
         _open_hand_drawn_sample(at, MANUAL_SAMPLE_CHOICE)
         pin_view(at, "Corpus Analysis")
         at.run(timeout=60)

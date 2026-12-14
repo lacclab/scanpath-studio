@@ -159,7 +159,7 @@ from scanpath_studio.data_page import (
     column_label_config,
 )
 from scanpath_studio.dataset_editor import (
-    _active_stored_dataset,
+    active_stored_dataset,
 )
 from scanpath_studio.figure_fields import (
     COLORBAR_DEFAULTS,
@@ -188,7 +188,7 @@ from scanpath_studio.session_keys import (
     CorpusSection,
 )
 from scanpath_studio.tabs import (
-    _figure_alt,
+    figure_alt,
     panel_figure,
     render_true_scale_chart,
 )
@@ -1729,7 +1729,7 @@ def _corpus_unavailable_notice(
     A dataset with **no Words table at all** — raw gaze only, or fixations
     only — has nowhere to map a measure, so it is told that instead, and a
     raw-gaze one is told that the samples carry no measures either."""
-    stored = _active_stored_dataset() is not None
+    stored = active_stored_dataset() is not None
     can_map_measures = has_aoi_table and (stored or can_remap_builtin)
     if not has_aoi_table:
         where = (
@@ -1775,11 +1775,11 @@ def _corpus_unavailable_notice(
 
 def _open_measure_mapping() -> None:
     """Take the user to ✏️ Edit dataset, where the measures are mapped."""
-    from scanpath_studio.app import _open_mapping_editor
-    from scanpath_studio.url_state import _go_data
+    from scanpath_studio.app import open_mapping_editor
+    from scanpath_studio.url_state import go_data
 
-    _open_mapping_editor()
-    _go_data()
+    open_mapping_editor()
+    go_data()
 
 
 #: What every Corpus Analysis table's recipe shares: the dataset, the
@@ -2087,11 +2087,11 @@ def _chart(fig: go.Figure) -> None:
         fig,
         width="stretch",
         config={**PLOTLY_CONFIG},
-        alt=_figure_alt(fig, "Corpus analysis chart"),
+        alt=figure_alt(fig, "Corpus analysis chart"),
     )
     from . import publication_ui
 
-    title = _figure_alt(fig, "Corpus chart")
+    title = figure_alt(fig, "Corpus chart")
     publication_ui.render(
         fig, title=title, kind="chart", key=publication_ui.chart_key(fig)
     )

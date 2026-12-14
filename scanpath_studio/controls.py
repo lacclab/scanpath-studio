@@ -240,7 +240,7 @@ def _shadow_stem(widget_key: str) -> str:
     return widget_key
 
 
-def _shadow_key_missing(*keys: str) -> bool:
+def shadow_key_missing(*keys: str) -> bool:
     """True when a number box's shadow key is not in session state.
 
     An ``on_change`` callback runs *before* the script that would (re)create the
@@ -330,7 +330,7 @@ def _numeric_slider(
 
         def _from(widget_key: str):
             def call() -> None:
-                if _shadow_key_missing(widget_key):
+                if shadow_key_missing(widget_key):
                     return
                 if on_change is not None:
                     on_change(st.session_state[widget_key])
@@ -436,7 +436,7 @@ def _range_slider(
         }
 
         def slider_change() -> None:
-            if _shadow_key_missing(key):
+            if shadow_key_missing(key):
                 return
             if on_change is not None:
                 on_change(tuple(st.session_state[key]))
@@ -2889,7 +2889,7 @@ def _render_color_range(
             ss[state_key] = (float(min(view)), float(max(view)))
 
     def _toggle_auto() -> None:
-        if _shadow_key_missing(auto_key):
+        if shadow_key_missing(auto_key):
             return
         if ss[auto_key]:
             forget_color_range(state_key)
@@ -2953,7 +2953,7 @@ def _colorscale_picker(
                 st.session_state.get("global_heatmap_colorscale")
                 or DEFAULT_HEATMAP_COLORSCALE
             )
-        if disabled or _shadow_key_missing(pick_key) or live != shown:
+        if disabled or shadow_key_missing(pick_key) or live != shown:
             return
         picked = st.session_state[pick_key]
         if picked != displayed:
@@ -3220,7 +3220,7 @@ def render_pattern_input(
     return value
 
 
-def _pin(key: str, default) -> None:
+def seed_default(key: str, default) -> None:
     """Seed ``key``'s default if it has none yet. Never overwrites.
 
     Controls read the model when they mount. A link, settings file or history
@@ -3314,7 +3314,7 @@ def _seed_compare_styles() -> None:
     palette = str(st.session_state.get("global_palette") or DEFAULT_PALETTE)
     for key, value in palette_state(palette, include_compare=True).items():
         if key.startswith(("cmp2_", "cmp3_")):
-            _pin(key, value)
+            seed_default(key, value)
     for key, default in compare_style_defaults().items():
         if not key.endswith(
             (
@@ -3326,7 +3326,7 @@ def _seed_compare_styles() -> None:
                 "_heatmap_colorscale",
             )
         ):
-            _pin(key, default)
+            seed_default(key, default)
 
 
 def _render_compare_fix_styles(*, uniform: bool = True) -> None:
@@ -3485,7 +3485,7 @@ def _render_heatmap_blur_row(
     from this trial (`plots.interpolated_sigma_px`, greyed); off, the fixed
     one, ``global_heatmap_sigma_px``. It is a shadow of that key, so Auto's
     value is never written over the user's own."""
-    from scanpath_studio.plots import _compute_axis_ranges, interpolated_sigma_px
+    from scanpath_studio.plots import compute_axis_ranges, interpolated_sigma_px
 
     auto, rest = current_form().check(
         "Blur",
@@ -3506,7 +3506,7 @@ def _render_heatmap_blur_row(
             if words is not None and fixations is not None
             else None
         )
-        *_, x_min, x_max, y_min, y_max = _compute_axis_ranges(
+        *_, x_min, x_max, y_min, y_max = compute_axis_ranges(
             1,
             1,
             (fixations, "x", "y"),
@@ -3528,7 +3528,7 @@ def _render_heatmap_blur_row(
     st.session_state[view_key] = round(float(shown), 1)
 
     def _apply() -> None:
-        if _shadow_key_missing(view_key):
+        if shadow_key_missing(view_key):
             return
         st.session_state["global_heatmap_sigma_px"] = float(st.session_state[view_key])
 
@@ -3755,7 +3755,7 @@ def _compare_follow_color_picker(
     pick_key = shadow_widget_key(f"{key}_pick", shown, seed=False)
 
     def _apply() -> None:
-        if _shadow_key_missing(pick_key):
+        if shadow_key_missing(pick_key):
             return
         picked = st.session_state[pick_key]
         st.session_state[key] = "" if picked.lower() == follow.lower() else picked
@@ -3954,7 +3954,7 @@ def _compare_raw_gaze_color_row(idx: int, *, disabled: bool) -> None:
     )
 
 
-def _collect_compare_styles() -> tuple[dict[str, Any], dict[str, Any]]:
+def collect_compare_styles() -> tuple[dict[str, Any], dict[str, Any]]:
     """Build the ``(style_a, style_b)`` dicts the comparison figure consumes from
     the ``cmp{idx}_*`` session keys (rendered under each layer's popover)."""
     style_a, style_b = _compare_style(0), _compare_style(1)
@@ -3966,7 +3966,7 @@ def _collect_compare_styles() -> tuple[dict[str, Any], dict[str, Any]]:
 
 def collect_extra_compare_styles(count: int) -> tuple[dict[str, Any], ...]:
     """The styles of the first ``count`` scanpaths after B (C, then D), as
-    `_collect_compare_styles` builds B's: each under its own filters."""
+    `collect_compare_styles` builds B's: each under its own filters."""
     return tuple(
         {**_compare_style(idx), **compare_filters(idx)} for idx in range(2, 2 + count)
     )
@@ -4395,7 +4395,7 @@ def _seed_viz_state(
     ``(color_fields, numeric_fields, highlight_options)`` for the caller to reuse.
     """
     for _key, _default in _VIZ_WIDGET_DEFAULTS.items():
-        _pin(_key, _default)
+        seed_default(_key, _default)
     _seed_compare_styles()
 
     # Column choices the current data lacks, set aside at the end of seeding.
@@ -4403,7 +4403,7 @@ def _seed_viz_state(
     color_fields = color_field_options(trial_fixations)
     _hold_unavailable("global_color_by", color_fields, held)
     # One flat colour by default — see `color_field_options`.
-    _pin("global_color_by", UNIFORM_COLOR_FIELD)
+    seed_default("global_color_by", UNIFORM_COLOR_FIELD)
 
     numeric_fields = numeric_field_options(trial_fixations, raw_gaze)
     if numeric_fields:
@@ -4429,8 +4429,8 @@ def _seed_viz_state(
             if "y" in numeric_fields
             else numeric_fields[min(1, len(numeric_fields) - 1)]
         )
-        _pin("global_x_field", x_default)
-        _pin("global_y_field", y_default)
+        seed_default("global_x_field", x_default)
+        seed_default("global_y_field", y_default)
 
     # Highlight-column default + stale-clear run every time (even when the Text
     # styling popover isn't rendered this run) so a restored config on data with
@@ -4455,7 +4455,7 @@ def _seed_viz_state(
     if seeded is not None:
         if "global_highlight_column" not in ss:
             ss[_HIGHLIGHT_SEEDED_KEY] = seeded
-        _pin("global_highlight_column", seeded)
+        seed_default("global_highlight_column", seeded)
 
     # Arbitrary multi-field word/fixation hover. The older one-measure
     # key remains as a fallback for old links/configs, but new surfaces write the
@@ -4471,12 +4471,12 @@ def _seed_viz_state(
             "global_word_hover_measure", DEFAULT_WORD_HOVER_MEASURE
         )
         default_word_hover = default_word_hover_fields(legacy)
-        _pin(
+        seed_default(
             "global_word_hover_fields",
             [field for field in default_word_hover if field in word_hover_options],
         )
     if "global_fixation_hover_fields" not in st.session_state:
-        _pin(
+        seed_default(
             "global_fixation_hover_fields",
             [
                 field
@@ -4677,7 +4677,7 @@ def _apply_background_swatch(widget_key: str) -> None:
 
     A colour that is a preset's selects that preset; any other is stored as
     the custom colour and selects *Custom…* in the preset control beside it."""
-    if _shadow_key_missing(widget_key):
+    if shadow_key_missing(widget_key):
         return
     picked = str(st.session_state[widget_key])
     preset = next(
@@ -7733,7 +7733,7 @@ def _draw_screen_menu(
         )
 
         def _apply_crop() -> None:
-            if _shadow_key_missing(crop_key):
+            if shadow_key_missing(crop_key):
                 return
             st.session_state["global_fit_to_monitor"] = not st.session_state[crop_key]
 
@@ -8026,7 +8026,7 @@ def render_plot_controls(
     carry screen IDs), so a greyed control says what *this screen* lacks rather
     than the trial.
     """
-    # Seed every widget's default before any widget renders (see `_pin`).
+    # Seed every widget's default before any widget renders (see `seed_default`).
     begin_widget_render(
         "plot_menu_grid", "plot_menu_labels", "plot_menu_legends", "plot_menu_hover"
     )
@@ -8248,7 +8248,7 @@ def render_plot_controls(
     # popover (Fixation / Saccade) above; here we just collect it from the keys.
     if st.session_state.get("single_compare_toggle"):
         settings["compare_style_a"], settings["compare_style_b"] = (
-            _collect_compare_styles()
+            collect_compare_styles()
         )
         settings["compare_styles_extra"] = collect_extra_compare_styles(
             len(shown_compare_scanpaths()) - 2

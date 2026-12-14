@@ -10,11 +10,11 @@ import pytest
 from scanpath_studio import persistence
 from scanpath_studio.annotations import ANNOTATIONS_STATE_KEY
 from scanpath_studio.constants import (
-    _VIEW_CORPUS,
-    _VIEW_SCANPATH,
     DATASET_ALIASES_KEY,
     DATASET_DESCRIPTIONS_KEY,
     GUIDE_RETURN_KEY,
+    VIEW_CORPUS,
+    VIEW_SCANPATH,
 )
 from scanpath_studio.data_fields import TableKind
 from scanpath_studio.persistence import (
@@ -177,7 +177,7 @@ def test_round_trip_datasets_settings_mappings_and_annotations(tmp_path):
 
 def test_closing_during_a_guide_restores_original_view_and_keeps_user_edits(tmp_path):
     original = {
-        "main_nav": _VIEW_CORPUS,
+        "main_nav": VIEW_CORPUS,
         "single_animate": False,
         SINGLE_COMPARE_TOGGLE: True,
         "global_autoplay": False,
@@ -187,7 +187,7 @@ def test_closing_during_a_guide_restores_original_view_and_keeps_user_edits(tmp_
     session.update(
         {
             GUIDE_RETURN_KEY: original,
-            "main_nav": _VIEW_SCANPATH,
+            "main_nav": VIEW_SCANPATH,
             "single_animate": True,
             SINGLE_COMPARE_TOGGLE: False,
             "global_autoplay": True,
@@ -202,7 +202,7 @@ def test_closing_during_a_guide_restores_original_view_and_keeps_user_edits(tmp_
     assert {key: restored[key] for key in original} == original
     assert restored["single_trial_id"] == "second reading"
     assert GUIDE_RETURN_KEY not in restored
-    assert session["main_nav"] == _VIEW_SCANPATH
+    assert session["main_nav"] == VIEW_SCANPATH
 
 
 class TestADatasetWithoutRawGaze:

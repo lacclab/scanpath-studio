@@ -112,7 +112,7 @@ def _onestop_structure_md(regime: str) -> str:
     from scanpath_studio import datasets
 
     listing = "\n".join(
-        f"├─ {datasets._onestop_report_path(Path('<dir>'), kind, regime, part).name}"
+        f"├─ {datasets.onestop_report_path(Path('<dir>'), kind, regime, part).name}"
         for part in datasets.onestop_regime_parts(regime)
         for kind in ("ia", "fixations")
     )

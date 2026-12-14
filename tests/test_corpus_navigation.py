@@ -12,7 +12,7 @@ from streamlit.util import calc_hash
 
 from scanpath_studio import api, corpus_tab, dialogs
 from scanpath_studio.aggregation import MEASURES
-from scanpath_studio.constants import _VIEW_CORPUS
+from scanpath_studio.constants import VIEW_CORPUS
 from scanpath_studio.data import TEXT_ID_MAPPED
 from tests.conftest import APP_SCRIPT, editor_key, pin_view
 
@@ -431,7 +431,7 @@ def test_per_text_rates_on_a_dataset_without_flags(tmp_path, monkeypatch, experi
     monkeypatch.setattr(corpus_tab, "partial", recording_partial)
 
     at = AppTest.from_file(APP_SCRIPT, default_timeout=180)
-    pin_view(at, _VIEW_CORPUS)
+    pin_view(at, VIEW_CORPUS)
     at.session_state["corpus_subtab"] = "Per text"
     at.session_state["ptext_view"] = "Skip / regression rate"
     at.run()

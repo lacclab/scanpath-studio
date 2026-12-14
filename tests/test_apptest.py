@@ -394,7 +394,7 @@ class TestAppLaunches:
 
     def test_compare_styles_collected_from_popover_keys(self):
         # Per-scanpath comparison styling lives inside the Fixation/Saccade
-        # popovers. With Compare on, controls._collect_compare_styles reads the
+        # popovers. With Compare on, controls.collect_compare_styles reads the
         # cmp{idx}_* widget keys and threads them into the comparison figure (it
         # runs whenever single_compare_toggle is truthy, even single-trial). The
         # seeded values must survive (no inline default reset) and build cleanly.
@@ -643,7 +643,7 @@ class TestDataInspectionTab:
         # Top-level navigation is Streamlit's own top nav — `st.navigation(
         # position="top")` — not a radio. `main_nav` is the mirror every other
         # reader (the tour, persistence) consults.
-        from scanpath_studio.constants import _VIEW_CORPUS, _VIEW_SCANPATH
+        from scanpath_studio.constants import VIEW_CORPUS, VIEW_SCANPATH
 
         at = _make_apptest(synthetic=True)
         at.run(timeout=60)
@@ -653,15 +653,15 @@ class TestDataInspectionTab:
             "top-level nav should not be a radio"
         )
         # The router lands on the default page, and `main_nav` mirrors it.
-        assert at.session_state["main_nav"] == _VIEW_SCANPATH
+        assert at.session_state["main_nav"] == VIEW_SCANPATH
 
-        # A view *requested* by writing `main_nav` (what `url_state._go_scanpath` and the
+        # A view *requested* by writing `main_nav` (what `url_state.go_scanpath` and the
         # tour do from `on_click` callbacks, where `st.switch_page` is illegal)
         # is honoured: `render_nav` reconciles the router to it.
-        at.session_state["main_nav"] = _VIEW_CORPUS
+        at.session_state["main_nav"] = VIEW_CORPUS
         at.run(timeout=60)
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
-        assert at.session_state["main_nav"] == _VIEW_CORPUS
+        assert at.session_state["main_nav"] == VIEW_CORPUS
 
     def test_nav_click_is_not_bounced_back_by_the_reconciler(self):
         """Clicking the nav must stick — it must not read as "go back".
@@ -674,18 +674,18 @@ class TestDataInspectionTab:
         and the nav would bounce straight back. The reconciler compares against
         what it last mirrored itself; this pins it.
         """
-        from scanpath_studio.constants import _VIEW_CORPUS, _VIEW_SCANPATH
+        from scanpath_studio.constants import VIEW_CORPUS, VIEW_SCANPATH
         from scanpath_studio.menu import _MIRROR_KEY, _NAV_PAGES, render_nav
 
         class _FakePage:
             def __init__(self, title):
                 self.title = title
 
-        state = {"main_nav": _VIEW_SCANPATH, _MIRROR_KEY: _VIEW_SCANPATH}
+        state = {"main_nav": VIEW_SCANPATH, _MIRROR_KEY: VIEW_SCANPATH}
         switched: list[str] = []
 
         # Stand in for the router: the user just clicked "Corpus Analysis".
-        clicked = _FakePage(_NAV_PAGES[_VIEW_CORPUS][0])
+        clicked = _FakePage(_NAV_PAGES[VIEW_CORPUS][0])
         with (
             mock.patch.object(menu_mod.st, "session_state", state),
             mock.patch.object(
@@ -698,9 +698,9 @@ class TestDataInspectionTab:
             ):
                 active = render_nav()
 
-        assert active == _VIEW_CORPUS, "the click must land on Corpus Analysis"
+        assert active == VIEW_CORPUS, "the click must land on Corpus Analysis"
         assert switched == [], f"the click was bounced back to {switched}"
-        assert state["main_nav"] == _VIEW_CORPUS
+        assert state["main_nav"] == VIEW_CORPUS
 
     def test_nav_pages_cover_every_view(self):
         """The nav offers every top-level entry, in order.
@@ -715,15 +715,15 @@ class TestDataInspectionTab:
         navigates to one and stays.
         """
         from scanpath_studio.constants import (
-            _VIEW_CORPUS,
-            _VIEW_SCANPATH,
+            VIEW_CORPUS,
             VIEW_DATA,
+            VIEW_SCANPATH,
         )
         from scanpath_studio.menu import _HELP_PAGES, _NAV_PAGES
 
         assert list(_NAV_PAGES) == [
-            _VIEW_SCANPATH,
-            _VIEW_CORPUS,
+            VIEW_SCANPATH,
+            VIEW_CORPUS,
             VIEW_DATA,
         ]
         assert list(_HELP_PAGES) == [
@@ -768,13 +768,13 @@ class TestLeavingTheWizard:
         widget `persist_state` cannot save) would lose its files before the
         question could be asked. The nav highlight is therefore allowed to sit on
         the view the user clicked while the page under it asks."""
-        from scanpath_studio.constants import _VIEW_SCANPATH
+        from scanpath_studio.constants import VIEW_SCANPATH
 
         at = self._in_wizard()
-        at.session_state["main_nav"] = _VIEW_SCANPATH
+        at.session_state["main_nav"] = VIEW_SCANPATH
         at.run(timeout=60)
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
-        assert armed_dialog(at) == dialogs.LeaveSetup(_VIEW_SCANPATH)
+        assert armed_dialog(at) == dialogs.LeaveSetup(VIEW_SCANPATH)
         assert at.session_state["_show_upload_wizard"] is True
         keys = {b.key for b in at.button}
         assert {"wizard_leave_stay", "wizard_leave_discard"} <= keys
@@ -1490,7 +1490,7 @@ class TestDatasetRename:
         _session[DATASET_DESCRIPTIONS_KEY] = {self.NAME: "A pilot."}
         wizard.rename_dataset(self.NAME, "Pilot")
         assert _session[DATASET_DESCRIPTIONS_KEY] == {self.NAME: "A pilot."}
-        wizard._remove_dataset(self.NAME)
+        wizard.remove_dataset(self.NAME)
         assert _session[DATASET_DESCRIPTIONS_KEY] == {}
         # Persisted as a session key, so it survives a restart without making
         # the recovery cache rewrite any stored frames.
@@ -1513,12 +1513,12 @@ class TestDatasetRename:
         annotations_mod.activate_dataset(_session, "Other")
         _session[ANNOTATIONS_STATE_KEY][("p1", "t1")] = dict(note)
         assert len(wizard.upload_annotations(self.NAME)) == 2
-        wizard._remove_dataset(self.NAME)
+        wizard.remove_dataset(self.NAME)
         assert set(_session[ANNOTATIONS_STATE_KEY]) == {("p1", "t1")}
         assert annotations_mod.store_for(_session, self.NAME) == {}
 
         # Removing the *selected* upload empties the store it leaves behind.
-        wizard._remove_dataset("Other")
+        wizard.remove_dataset("Other")
         assert _session[ANNOTATIONS_STATE_KEY] == {}
 
     def test_a_renamed_upload_keeps_its_annotations(self, _session):
@@ -1564,7 +1564,7 @@ class TestDatasetRename:
         labels = choices | set(dataset_registry.public_dataset_registry())
         assert labels <= app.reserved_source_names()
         for label in sorted(labels):
-            assert wizard._safe_dataset_name(label) != label, label
+            assert wizard.safe_dataset_name(label) != label, label
 
     def test_a_name_holding_another_datasets_annotations_is_taken(self, _session):
         """A stale store under a name must never be inherited."""
@@ -1574,7 +1574,7 @@ class TestDatasetRename:
         _session[annotations_mod.DATASET_STORE_KEY] = {
             "Pilot": {("p1", "t1"): {"star": True, "tags": [], "note": ""}}
         }
-        assert wizard._safe_dataset_name("Pilot") == "Pilot (2)"
+        assert wizard.safe_dataset_name("Pilot") == "Pilot (2)"
         self._store(_session, self.NAME)
         assert wizard.rename_dataset(self.NAME, "Pilot") == "Pilot (2)"
 
@@ -1643,7 +1643,7 @@ class TestDatasetRename:
         self._store(_session, self.NAME)
         original_id = dataset_share_id(_session, self.NAME)
         assert wizard.rename_dataset(self.NAME, "Pilot") == "Pilot"
-        token = wizard._new_dataset_token(wizard._safe_dataset_name(self.NAME))
+        token = wizard.new_dataset_token(wizard.safe_dataset_name(self.NAME))
         assert token != self.NAME
         _session["_datasets"][token] = {"words": "Another dataset"}
         assert dataset_share_id(_session, token) != original_id
@@ -2619,16 +2619,16 @@ class TestSampleReading:
 
     @pytest.mark.parametrize("start", ["data", "corpus"])
     def test_replaying_a_sample_from_another_view_returns_to_that_view(self, start):
-        from scanpath_studio.constants import _VIEW_CORPUS, _VIEW_SCANPATH, VIEW_DATA
+        from scanpath_studio.constants import VIEW_CORPUS, VIEW_DATA, VIEW_SCANPATH
 
-        view = VIEW_DATA if start == "data" else _VIEW_CORPUS
+        view = VIEW_DATA if start == "data" else VIEW_CORPUS
         at = _make_apptest()
         pin_view(at, view)
         at.run(timeout=45)
         assert not at.exception, at.exception
         assert not any(b.key == "sample_invitation_replay" for b in at.button)
         _replay_tour(at)
-        assert at.session_state["main_nav"] == _VIEW_SCANPATH
+        assert at.session_state["main_nav"] == VIEW_SCANPATH
         assert at.session_state["single_animate"]
         at.button(key="tour_sp_close").click().run(timeout=45)
         assert not at.exception, at.exception
@@ -2708,7 +2708,7 @@ class TestSampleReading:
         import pandas as pd
 
         from scanpath_studio import app, data, data_source
-        from scanpath_studio.constants import _VIEW_CORPUS, _VIEW_SCANPATH
+        from scanpath_studio.constants import VIEW_CORPUS, VIEW_SCANPATH
         from scanpath_studio.readings import reading_key
         from tests.conftest import edit_builtin_mapping
 
@@ -2726,7 +2726,7 @@ class TestSampleReading:
         selection = at.session_state["_share_selection"]
         original = reading_key(selection["participant_id"], selection["trial_id"])
         edit_builtin_mapping(at, {"col_map_fix_participant": "difficulty_level"})
-        pin_view(at, _VIEW_SCANPATH)
+        pin_view(at, VIEW_SCANPATH)
         at.run(timeout=45)
         picker = at.selectbox(key=editor_key(at, "single_trial_id"))
         replayable = next(
@@ -2745,7 +2745,7 @@ class TestSampleReading:
         assert not at.session_state["_tutorial_context"]["selected_has_fixations"]
         assert not any(b.key == "tour_sp_next" for b in at.button)
 
-        for view in (_VIEW_SCANPATH, _VIEW_CORPUS):
+        for view in (VIEW_SCANPATH, VIEW_CORPUS):
             pin_view(at, view)
             at.session_state[dialogs.OPEN_DIALOG_KEY] = dialogs.TaskGuides()
             at.run(timeout=45)
@@ -4605,7 +4605,7 @@ class TestOpenTrialFromCorpusTable:
 
     The click arrives as a *callback*, before `main` rebuilds the trial pool, so
     it cannot seed the picker itself — `url_state.request_trial` parks it and
-    `_apply_pending_trial_selection` applies it once `combos` exists (the same
+    `apply_pending_trial_selection` applies it once `combos` exists (the same
     hop a `?trial_id=` deep link takes). This pins the whole hop, since the two
     halves live in different modules and neither is meaningful alone.
     """
@@ -4853,7 +4853,7 @@ class TestAnimationExportRasterBranch:
 class TestPendingTrialRequestDoesNotLinger:
     """A request the pool has answered "no" must not fire later.
 
-    `_apply_pending_trial_selection` holds a request over while `combos` is
+    `apply_pending_trial_selection` holds a request over while `combos` is
     *empty* (still loading), because dropping it there would lose the click. Once
     the pool exists the answer is final either way: leaving an unmatched request
     parked would silently re-point the trial picker the moment an unrelated
@@ -4867,14 +4867,14 @@ class TestPendingTrialRequestDoesNotLinger:
 
             from scanpath_studio.url_state import (
                 PENDING_TRIAL_KEY,
-                _apply_pending_trial_selection,
+                apply_pending_trial_selection,
             )
 
             st.session_state[PENDING_TRIAL_KEY] = {
                 "participant_id": None,
                 "trial_id": "nope",
             }
-            _apply_pending_trial_selection(pd.DataFrame())
+            apply_pending_trial_selection(pd.DataFrame())
             st.write("kept")
 
         from scanpath_studio.url_state import PENDING_TRIAL_KEY
@@ -4891,7 +4891,7 @@ class TestPendingTrialRequestDoesNotLinger:
 
             from scanpath_studio.url_state import (
                 PENDING_TRIAL_KEY,
-                _apply_pending_trial_selection,
+                apply_pending_trial_selection,
             )
 
             st.session_state[PENDING_TRIAL_KEY] = {
@@ -4901,7 +4901,7 @@ class TestPendingTrialRequestDoesNotLinger:
             combos = pd.DataFrame(
                 {"participant_id": ["p1"], "trial_id": ["t1"], "text_id": ["x"]}
             )
-            _apply_pending_trial_selection(combos)
+            apply_pending_trial_selection(combos)
             st.write(PENDING_TRIAL_KEY in st.session_state)
 
         from scanpath_studio.url_state import PENDING_TRIAL_KEY
@@ -4918,7 +4918,7 @@ class TestDeepLinkToAFilteredOutReader:
 
     It says why it could not land, is consumed rather than retried every rerun,
     and so does not jump the picker later when that reader re-enters the pool —
-    the same contract as the in-app Open (`_apply_pending_trial_selection`).
+    the same contract as the in-app Open (`apply_pending_trial_selection`).
     """
 
     def test_reports_once_and_does_not_fire_when_the_reader_returns(self):

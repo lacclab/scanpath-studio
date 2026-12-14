@@ -59,7 +59,7 @@ class Edf2AscError(RuntimeError):
     """``edf2asc`` could not be run, or failed to convert a recording."""
 
 
-def _require_enabled(entry: str) -> None:
+def require_enabled(entry: str) -> None:
     """Raise unless the experimental EyeLink import is switched on."""
     if not constants.eyelink_import_enabled():
         raise ValueError(
@@ -96,7 +96,7 @@ def convert_edf(edf: Path, out_dir: Path, *, samples: bool = False) -> Path:
 
     Events only unless ``samples`` is set, which keeps the raw gaze samples.
     """
-    _require_enabled("convert_edf")
+    require_enabled("convert_edf")
     edf, out_dir = Path(edf), Path(out_dir)
     exe = find_edf2asc()
     args = [str(exe), str(edf), "-t", "-c", "-y", "-utf8"]
@@ -502,7 +502,7 @@ def read_asc(path: Path, *, samples: bool = False) -> AscRecording:
     samples.
 
     Raises ``ValueError`` for an event line it cannot read (`_scan_lines`)."""
-    _require_enabled("read_asc")
+    require_enabled("read_asc")
     path = Path(path)
     lines = _asc_lines(path, samples=samples)
     gaze = _parse_asc(lines, str(path))
@@ -1544,7 +1544,7 @@ def session_tables(
     ``raw_gaze`` also reads the recorded samples (`_raw_gaze_table`); an
     ``.edf`` is then converted with them.
     """
-    _require_enabled("session_tables")
+    require_enabled("session_tables")
     source = Path(source)
     if _recording_suffix(source) == ".edf":
         if asc_dir is None:
@@ -1700,7 +1700,7 @@ def study_sources(paths: str | Path | Iterable[str | Path]) -> list[Path]:
     converted beside its ``.edf``).  A recording's stem is its participant, so
     two recordings with one stem raise ``ValueError``.
     """
-    _require_enabled("study_sources")
+    require_enabled("study_sources")
     if isinstance(paths, (str, os.PathLike)):
         paths = [paths]
     sources: list[Path] = []
@@ -2061,7 +2061,7 @@ def import_eyelink(
     ``keep_asc`` keeps the ASC converted from an ``.edf`` in ``asc/``.  ``progress(done, total, participant)`` is called
     as each session to read finishes.
     """
-    _require_enabled("import_eyelink")
+    require_enabled("import_eyelink")
     sources = study_sources(paths)
     if session_dir is not None and len(sources) != 1:
         raise ValueError(
@@ -2237,7 +2237,7 @@ def load_eyelink(
         data = load_eyelink("study", participants=["p01"])
         words, fixations = load_scanpath_data(data.words, data.fixations)
     """
-    _require_enabled("load_eyelink")
+    require_enabled("load_eyelink")
     study_dir = Path(study_dir).resolve()
     if not (study_dir / _MANIFEST).is_file():
         raise FileNotFoundError(
@@ -2254,7 +2254,7 @@ def study_participants(study_dir: str | Path, *, trial: str | None = None) -> li
     with ``trial``, only the first of them whose fixations have that trial
     (an empty list when none has), found by reading each one's ``trial_id``
     column in turn, never the whole study."""
-    _require_enabled("study_participants")
+    require_enabled("study_participants")
     study_dir = Path(study_dir).resolve()
     if not (study_dir / _MANIFEST).is_file():
         raise FileNotFoundError(
@@ -2304,7 +2304,7 @@ def shared_screens(
     (a study without word boxes loads its fixations alone).  A frame nothing
     is left out of is returned as it is, not copied.
     """
-    _require_enabled("shared_screens")
+    require_enabled("shared_screens")
     if words.empty or fixations.empty:
         return SharedScreens(words, fixations, raw_gaze, 0, 0)
     word_keys, fix_keys = _screen_index(words), _screen_index(fixations)

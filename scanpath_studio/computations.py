@@ -1535,7 +1535,7 @@ REGISTER: tuple[Computation, ...] = (
             "one figure. **Display only** — "
             "never a recorded value."
         ),
-        code="scanpath_studio/plots.py:_compute_marker_sizes",
+        code="scanpath_studio/plots.py:compute_marker_sizes",
         unit="px (marker diameter)",
         missing="A missing duration is treated as 0 ms: the smallest marker.",
         precedence=(
@@ -1562,7 +1562,7 @@ REGISTER: tuple[Computation, ...] = (
             "matches the display; ranges come from the canvas, not the data, "
             "when a canvas size is known."
         ),
-        code="scanpath_studio/plots.py:_compute_axis_ranges",
+        code="scanpath_studio/plots.py:compute_axis_ranges",
         unit="px",
         tiers="C, D",
         status=STATUS_CONVENTION,

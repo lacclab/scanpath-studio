@@ -3,7 +3,7 @@
 This is **placeholder data**: a reading-like scanpath per "model", standing in
 for the predictions of real scanpath models so a real reading can be laid out
 beside them and scored for similarity. Nothing in the app renders them;
-``alignment.py`` reuses :func:`_ordered_word_rows` for its warp / compare
+``alignment.py`` reuses :func:`ordered_word_rows` for its warp / compare
 line-assignment algorithms.
 
 Design goals:
@@ -113,7 +113,7 @@ def _empty_fix_frame() -> pd.DataFrame:
     return pd.DataFrame({col: [] for col in _FIX_COLUMNS})
 
 
-def _ordered_word_rows(words: pd.DataFrame) -> pd.DataFrame:
+def ordered_word_rows(words: pd.DataFrame) -> pd.DataFrame:
     """Words in reading order: by ``word_id`` when usable, else line-then-x.
 
     ``word_id`` is reading order in OneStop. When it's missing or has gaps we
@@ -180,7 +180,7 @@ def generate_model_scanpath(
         return _empty_fix_frame()
 
     rng = np.random.default_rng(_seed(reference_trial_id, model_index, nonce))
-    ordered = _ordered_word_rows(words)
+    ordered = ordered_word_rows(words)
     # Drop words whose box geometry failed to export (NaN x/y/width/height) so
     # generated fixations always land at finite coordinates — np.maximum(nan, 1)
     # is nan, so the jitter floor wouldn't otherwise sanitize them.

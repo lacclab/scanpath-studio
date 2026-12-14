@@ -1827,7 +1827,7 @@ def get_app_css() -> str:
         font-size: 0.8rem;
         font-weight: 700;
     }
-    /* `_FOOTER_ROW_W`'s compact desktop ratio (1.4 : 1.4 : 8 rest,
+    /* `FOOTER_ROW_W`'s compact desktop ratio (1.4 : 1.4 : 8 rest,
        matching the ✕ Cancel width elsewhere) gives each button column too few
        pixels to keep "Download setup file" / "Add dataset" on one line, at any width
        (not only a mobile one — the ratio itself is the problem). Streamlit
@@ -1942,7 +1942,7 @@ def get_app_css() -> str:
         top: 0;
         bottom: 0;
         left: 0;
-        /* A little narrower than the row's first cell (`_MAP_ROW_W` in
+        /* A little narrower than the row's first cell (`MAP_ROW_W` in
            wizard.py), which leaves the divider room on the picker side, and wide
            enough for the Browse-files button. */
         width: 13.5%;

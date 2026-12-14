@@ -362,7 +362,7 @@ def test_compare_link_value_round_trips(participant, trial):
     assert url_state.parse_compare_value(value) == (participant, trial)
 
 
-@given(st.sampled_from(sorted(url_state._SHAREABLE_SOURCES.items())))
+@given(st.sampled_from(sorted(url_state.SHAREABLE_SOURCES.items())))
 def test_a_shared_source_token_opens_the_dataset_it_was_written_for(item):
     """Every ``?source=`` token Share writes reads back as its dataset, as B's
     ``cmp_source`` and, for a dataset every build ships, as A's ``source``."""
@@ -376,7 +376,7 @@ def test_a_shared_source_token_opens_the_dataset_it_was_written_for(item):
 
 
 def test_no_two_shared_datasets_share_a_token():
-    tokens = list(url_state._SHAREABLE_SOURCES.values())
+    tokens = list(url_state.SHAREABLE_SOURCES.values())
     assert len(tokens) == len(set(tokens))
 
 

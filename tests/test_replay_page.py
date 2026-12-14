@@ -18,8 +18,8 @@ from plotly.io.json import to_json_plotly
 
 from scanpath_studio import api, data, tabs
 from scanpath_studio.plots import (
-    _CONTROLS_MARGIN_PX,
     _CONTROLS_SAFETY_PX,
+    CONTROLS_MARGIN_PX,
     REPLAY_TOOLBAR_PX,
     _packed_frames_script,
     animation_player_post_script,
@@ -462,7 +462,7 @@ class TestThePageDrawsTheToolbarAboveTheFigure:
         assert replay_page_box(fig.to_dict()) == replay_page_box(fig)
         # The figure itself keeps its controls and its band, for fig.show().
         assert fig.layout.height == static.layout.height + (
-            _CONTROLS_MARGIN_PX + _CONTROLS_SAFETY_PX
+            CONTROLS_MARGIN_PX + _CONTROLS_SAFETY_PX
         )
         assert fig.layout.updatemenus[0].visible is not False
         assert "scanpath_toolbar" not in fig.layout.meta
@@ -473,9 +473,9 @@ class TestThePageDrawsTheToolbarAboveTheFigure:
         page, _script = replay_page(fig)
         layout = page["layout"]
         assert layout["title"]["text"] == "A title"
-        assert layout["margin"]["t"] == fig.layout.margin.t - _CONTROLS_MARGIN_PX > 0
+        assert layout["margin"]["t"] == fig.layout.margin.t - CONTROLS_MARGIN_PX > 0
         assert layout["height"] == fig.layout.height - (
-            _CONTROLS_MARGIN_PX + _CONTROLS_SAFETY_PX
+            CONTROLS_MARGIN_PX + _CONTROLS_SAFETY_PX
         )
 
     def test_a_legend_above_the_plot_keeps_its_own_room(self):

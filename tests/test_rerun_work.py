@@ -51,15 +51,15 @@ from scanpath_studio import (
 )
 from scanpath_studio import metadata as md
 from scanpath_studio.constants import (
-    _VIEW_CORPUS,
-    _VIEW_SCANPATH,
     DATA_INSPECTION_KEY,
     DATA_LIBRARY,
     DATASET_EDITOR_OPEN_KEY,
     DEMO_CHOICE,
     DOWNLOAD_DIR_ENV,
     EXAMPLE_CHOICE,
+    VIEW_CORPUS,
     VIEW_DATA,
+    VIEW_SCANPATH,
 )
 from scanpath_studio.session_keys import (
     COMPARE_EXTRA_COUNT,
@@ -151,37 +151,37 @@ def _subtab(name: str) -> str:
 _READING = _demo_reading()
 
 VIEWS = {
-    "scanpath": (_VIEW_SCANPATH, {}),
+    "scanpath": (VIEW_SCANPATH, {}),
     **{
-        f"scanpath · {name}": (_VIEW_SCANPATH, {"single_subtab": _subtab(name)})
+        f"scanpath · {name}": (VIEW_SCANPATH, {"single_subtab": _subtab(name)})
         for name in ("Stimulus & context", "Comparisons", "Export", "Share")
     },
     "scanpath · filtered": (
-        _VIEW_SCANPATH,
+        VIEW_SCANPATH,
         {"trial_annotations": {_READING: _STAR}},
         # Filters are seeded on the first run, so they are set after it.
         {"filter_participants": [_READING[0]], "filter_favorites": True},
     ),
     "scanpath · trial metadata filter": (
-        _VIEW_SCANPATH,
+        VIEW_SCANPATH,
         {md.TRIAL_SESSION_KEY: _trial_halves()},
         {metadata_filter_key("half", grain="trial"): ["x"]},
     ),
-    "scanpath · fixations panel": (_VIEW_SCANPATH, {"single_data_panel": "Fixations"}),
-    "scanpath · AOIs panel": (_VIEW_SCANPATH, {"single_data_panel": "AOIs"}),
+    "scanpath · fixations panel": (VIEW_SCANPATH, {"single_data_panel": "Fixations"}),
+    "scanpath · AOIs panel": (VIEW_SCANPATH, {"single_data_panel": "AOIs"}),
     "scanpath · panel closed, last AOIs": (
-        _VIEW_SCANPATH,
+        VIEW_SCANPATH,
         {"_data_panel_last_table": "AOIs"},
     ),
-    "replay": (_VIEW_SCANPATH, {"single_animate": True}),
-    "compare": (_VIEW_SCANPATH, {"single_compare_toggle": True}),
+    "replay": (VIEW_SCANPATH, {"single_animate": True}),
+    "compare": (VIEW_SCANPATH, {"single_compare_toggle": True}),
     "compare · raw gaze": (
-        _VIEW_SCANPATH,
+        VIEW_SCANPATH,
         {"single_compare_toggle": True, "global_show_raw_gaze": True},
     ),
     # C and D's rows in the chip table count their own samples.
     "compare · C and D · raw gaze": (
-        _VIEW_SCANPATH,
+        VIEW_SCANPATH,
         {
             "single_compare_toggle": True,
             COMPARE_EXTRA_COUNT: 2,
@@ -190,7 +190,7 @@ VIEWS = {
         },
     ),
     "compare · B filtered": (
-        _VIEW_SCANPATH,
+        VIEW_SCANPATH,
         {
             "single_compare_toggle": True,
             "trial_annotations": {_READING: _STAR, _demo_reading(1): _STAR},
@@ -199,7 +199,7 @@ VIEWS = {
     ),
     # B's samples are narrowed with its pool (`tabs._narrow_secondary`).
     "compare · B filtered · raw gaze": (
-        _VIEW_SCANPATH,
+        VIEW_SCANPATH,
         {
             "single_compare_toggle": True,
             "global_show_raw_gaze": True,
@@ -208,12 +208,12 @@ VIEWS = {
         {"cmpfilter_participants": [_READING[0]], "cmpfilter_favorites": True},
     ),
     **{
-        f"corpus · {name}": (_VIEW_CORPUS, {CORPUS_SUBTAB: name})
+        f"corpus · {name}": (VIEW_CORPUS, {CORPUS_SUBTAB: name})
         for name in ("Overview", "Per text", "Per participant", "Groups")
     },
     **{
         f"corpus · Per participant · {name}": (
-            _VIEW_CORPUS,
+            VIEW_CORPUS,
             {CORPUS_SUBTAB: "Per participant"},
             {"prdr_view": name},
         )
@@ -222,7 +222,7 @@ VIEWS = {
     },
     **{
         f"corpus · Per text · {name}": (
-            _VIEW_CORPUS,
+            VIEW_CORPUS,
             {CORPUS_SUBTAB: "Per text"},
             {"ptext_view": name},
         )
@@ -231,7 +231,7 @@ VIEWS = {
     },
     **{
         f"corpus · Compare groups · {name}": (
-            _VIEW_CORPUS,
+            VIEW_CORPUS,
             {CORPUS_SUBTAB: "Groups"},
             {"cmp_view": name},
         )
@@ -241,7 +241,7 @@ VIEWS = {
     # Compare two groups off: the one-group views.
     **{
         f"corpus · One group · {name}": (
-            _VIEW_CORPUS,
+            VIEW_CORPUS,
             {CORPUS_SUBTAB: "Groups"},
             {"groups_compare": False, "pgrp_view": name},
         )
@@ -253,15 +253,15 @@ VIEWS = {
     },
     # The example study: its own samples, its design's groups, and as B.
     "example · scanpath · raw gaze": (
-        _VIEW_SCANPATH,
+        VIEW_SCANPATH,
         {"data_source_choice": EXAMPLE_CHOICE, "global_show_raw_gaze": True},
     ),
     "example · corpus · Groups": (
-        _VIEW_CORPUS,
+        VIEW_CORPUS,
         {"data_source_choice": EXAMPLE_CHOICE, CORPUS_SUBTAB: "Groups"},
     ),
     "compare · raw gaze · B the example": (
-        _VIEW_SCANPATH,
+        VIEW_SCANPATH,
         {
             "single_compare_toggle": True,
             "global_show_raw_gaze": True,
@@ -471,7 +471,7 @@ def test_a_rerun_in_an_installed_copy_does_no_work(view, installed, work):
 
 
 @pytest.mark.timeout(300)
-@pytest.mark.parametrize("view", [_VIEW_SCANPATH, _VIEW_CORPUS, VIEW_DATA])
+@pytest.mark.parametrize("view", [VIEW_SCANPATH, VIEW_CORPUS, VIEW_DATA])
 def test_no_dataset_open_reads_nothing_and_a_rerun_does_no_work(
     view, work, monkeypatch
 ):
@@ -538,7 +538,7 @@ def test_a_rerun_of_computed_per_text_rates_does_no_work(tmp_path, monkeypatch, 
     )
     api.add_dataset("No flags", words, fixations)
     at = _drawn(
-        _VIEW_CORPUS,
+        VIEW_CORPUS,
         {CORPUS_SUBTAB: "Per text", "ptext_view": "Skip / regression rate"},
     )
     assert at.session_state["data_source_choice"] == "No flags"
@@ -677,7 +677,7 @@ def test_counts_are_let_go_when_the_editor_leaves_the_page(counted_edit, monkeyp
     force are kept, so counting again does not make them again."""
     from tests.test_remap import _held_conversions
 
-    pin_view(counted_edit, _VIEW_SCANPATH)
+    pin_view(counted_edit, VIEW_SCANPATH)
     counted_edit.run()
     assert not counted_edit.exception, counted_edit.exception
     assert dataset_editor._PREVIEW_CENSUS_KEY not in counted_edit.session_state
@@ -719,7 +719,7 @@ def test_the_counts_of_a_dataset_without_a_copy_stay_asked_for(tmp_path, monkeyp
     stored frames: leaving the 🗂️ Data page keeps them asked for, until the
     edit ends."""
     at = _edited_with_counts(monkeypatch, tmp_path / "cache", _WORDS, _FIXATIONS, x="y")
-    pin_view(at, _VIEW_SCANPATH)
+    pin_view(at, VIEW_SCANPATH)
     at.run()
     pin_data_view(at)
     at.run()

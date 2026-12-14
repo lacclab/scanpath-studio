@@ -1017,7 +1017,7 @@ class TestDatasetTable:
         assert "add_data_btn" in keys
         assert "data_open_public_dataset_btn" in keys
         # Marked Beta, with as many corpora as the library has rows.
-        from scanpath_studio.app import public_catalogue
+        from scanpath_studio.dataset_registry import public_catalogue
 
         corpora = f"{len(public_catalogue())} corpora so far"
         assert any(corpora in caption.value for caption in at.caption)
@@ -1551,14 +1551,14 @@ class TestDatasetRename:
     def test_every_built_in_source_label_is_reserved(self, _session):
         """Derived from the picker's own tokens and the corpus registry, not a
         hand list: a new built-in must not be nameable by an upload either."""
-        from scanpath_studio import app, constants, wizard
+        from scanpath_studio import app, constants, dataset_registry, wizard
 
         choices = {
             value
             for name, value in vars(constants).items()
             if name.endswith("_CHOICE") and isinstance(value, str)
         }
-        labels = choices | set(app.public_dataset_registry())
+        labels = choices | set(dataset_registry.public_dataset_registry())
         assert labels <= app.reserved_source_names()
         for label in sorted(labels):
             assert wizard._safe_dataset_name(label) != label, label
@@ -1581,7 +1581,7 @@ class TestDatasetRename:
         """When a corpus isn't on disk the demo is shown in its place,
         so a star made there is on the demo's trials and filed as the demo's."""
         import scanpath_studio.annotations as annotations_mod
-        from scanpath_studio import app
+        from scanpath_studio import app, dataset_registry
 
         corpus = "Some corpus"
         annotations_mod.activate_dataset(_session, app.DEMO_CHOICE)
@@ -1593,7 +1593,7 @@ class TestDatasetRename:
         # A run opening the missing corpus: activated by its name, then the
         # loader reports the stand-in.
         annotations_mod.activate_dataset(_session, app.annotations_owner(corpus))
-        _session[app._PLACEHOLDER_SHOWN_KEY] = True
+        _session[dataset_registry.PLACEHOLDER_SHOWN_KEY] = True
         app._file_annotations_under_shown_dataset(corpus)
         assert _session[annotations_mod.OWNER_KEY] == app.DEMO_CHOICE
         assert set(_session[annotations_mod.ANNOTATIONS_STATE_KEY]) == {("p1", "t1")}
@@ -1603,7 +1603,7 @@ class TestDatasetRename:
             _session, app.annotations_owner(corpus)
         )
         # Once the corpus is there, it gets its own (empty) store.
-        _session[app._PLACEHOLDER_SHOWN_KEY] = False
+        _session[dataset_registry.PLACEHOLDER_SHOWN_KEY] = False
         app._file_annotations_under_shown_dataset(corpus)
         assert _session[annotations_mod.OWNER_KEY] == corpus
         assert _session[annotations_mod.ANNOTATIONS_STATE_KEY] == {}
@@ -1616,7 +1616,7 @@ class TestDatasetRename:
         what is shown: a corpus that isn't there is shown as the demo, so the
         demo takes them, not the corpus' name."""
         import scanpath_studio.annotations as annotations_mod
-        from scanpath_studio import app
+        from scanpath_studio import app, dataset_registry
 
         corpus = "Some corpus"
         orphans = [{"participant_id": "p1", "trial_id": "t1", "star": True}]
@@ -1626,7 +1626,7 @@ class TestDatasetRename:
             _session, app.annotations_owner(corpus), adopt=False
         )
         # … then the loader reports the stand-in.
-        _session[app._PLACEHOLDER_SHOWN_KEY] = True
+        _session[dataset_registry.PLACEHOLDER_SHOWN_KEY] = True
         app._file_annotations_under_shown_dataset(corpus)
         assert _session[annotations_mod.OWNER_KEY] == app.DEMO_CHOICE
         assert set(_session[annotations_mod.ANNOTATIONS_STATE_KEY]) == {("p1", "t1")}
@@ -1963,7 +1963,7 @@ class TestUnmappedRawDataView:
         """A public corpus whose files are here is offered in the flat source
         picker like any other dataset (its own tagged entry); one that isn't
         is not, and is found in the Dataset library instead."""
-        from scanpath_studio import app, datasets
+        from scanpath_studio import dataset_registry, datasets
 
         monkeypatch.delenv("SCANPATH_PUBLIC_DATASETS", raising=False)
         monkeypatch.setattr(datasets, "potec_present", lambda root: True)
@@ -1976,21 +1976,24 @@ class TestUnmappedRawDataView:
         assert "🌐 PoTeC" in source[0].options
         onestop = [
             spec["short"]
-            for label, spec in app.public_dataset_registry().items()
-            if label != app.POTEC_CHOICE
+            for label, spec in dataset_registry.public_dataset_registry().items()
+            if label != dataset_registry.POTEC_CHOICE
         ]
         assert not any(any(s in o for s in onestop) for o in source[0].options)
 
     def test_public_datasets_hidden_when_disabled(self, monkeypatch):
         """Setting SCANPATH_PUBLIC_DATASETS=0 hides the public corpora."""
-        from scanpath_studio import app
+        from scanpath_studio import dataset_registry
 
         monkeypatch.setenv("SCANPATH_PUBLIC_DATASETS", "0")
         at = _make_apptest(synthetic=True)
         at.run(timeout=30)
         source = [s for s in at.selectbox if s.key == "data_source_picker"]
         assert source, "data source picker not found"
-        shorts = [spec["short"] for spec in app.public_dataset_registry().values()]
+        shorts = [
+            spec["short"]
+            for spec in dataset_registry.public_dataset_registry().values()
+        ]
         assert not any(any(s in o for s in shorts) for o in source[0].options)
 
     def test_potec_source_renders(self, monkeypatch):
@@ -2000,7 +2003,7 @@ class TestUnmappedRawDataView:
         on the default."""
         import pandas as pd
 
-        from scanpath_studio import app, datasets
+        from scanpath_studio import dataset_registry, datasets
 
         monkeypatch.setenv("SCANPATH_PUBLIC_DATASETS", "1")
         words = pd.DataFrame(
@@ -2036,7 +2039,9 @@ class TestUnmappedRawDataView:
         at = _make_apptest()
         # Each public corpus is a first-class entry in the flat source picker
         # — select PoTeC by its registry label (the option token).
-        potec_key = next(k for k in app.PUBLIC_DATASET_REGISTRY if "PoTeC" in k)
+        potec_key = next(
+            k for k in dataset_registry.PUBLIC_DATASET_REGISTRY if "PoTeC" in k
+        )
         at.session_state["data_source_choice"] = potec_key
         at.run(timeout=60)
 
@@ -2058,7 +2063,7 @@ class TestUnmappedRawDataView:
         """
         import pandas as pd
 
-        from scanpath_studio import app, datasets
+        from scanpath_studio import app, dataset_registry, datasets
 
         monkeypatch.setenv("SCANPATH_PUBLIC_DATASETS", "1")
         words = pd.DataFrame(
@@ -2100,7 +2105,9 @@ class TestUnmappedRawDataView:
         monkeypatch.setattr(app, "_normalize_pair", _reject_potec)
 
         at = _make_apptest()
-        potec_key = next(k for k in app.PUBLIC_DATASET_REGISTRY if "PoTeC" in k)
+        potec_key = next(
+            k for k in dataset_registry.PUBLIC_DATASET_REGISTRY if "PoTeC" in k
+        )
         at.session_state["data_source_choice"] = potec_key
         pin_data_view(at)
         at.run(timeout=60)
@@ -2114,7 +2121,7 @@ class TestUnmappedRawDataView:
                 yield from _errors_under(child, key, here)
 
         shown = list(_errors_under(at._tree, "data_overview"))
-        name = app.dataset_display_name(potec_key)
+        name = dataset_registry.dataset_display_name(potec_key)
         assert any(name in e and message in e for e in shown), shown
 
         # The way back still works: the demo loads and the error is gone.
@@ -2131,7 +2138,7 @@ class TestUnmappedRawDataView:
         and a found/missing status (Download for the downloadable corpora), then
         a graceful fall back to the demo. Exercises the real loaders (not the
         monkeypatched ones the other tests use)."""
-        from scanpath_studio import app
+        from scanpath_studio import app, dataset_registry
 
         monkeypatch.setenv("SCANPATH_PUBLIC_DATASETS", "1")
         # Point every corpus' default data directory at an empty tmp path so the
@@ -2143,8 +2150,8 @@ class TestUnmappedRawDataView:
             "ONESTOP_PUBLIC_DEFAULT_DIR",
             "POTEC_DEFAULT_DIR",
         ):
-            monkeypatch.setattr(app, const, str(tmp_path / const.lower()))
-        for label in app.public_dataset_registry():
+            monkeypatch.setattr(dataset_registry, const, str(tmp_path / const.lower()))
+        for label in dataset_registry.public_dataset_registry():
             at = _make_apptest()
             at.session_state["data_source_choice"] = app.PUBLIC_DATASETS_CHOICE
             at.session_state["public_dataset_choice"] = label
@@ -2159,7 +2166,7 @@ class TestUnmappedRawDataView:
         at = _make_apptest()
         at.session_state["data_source_choice"] = app.PUBLIC_DATASETS_CHOICE
         at.session_state["public_dataset_choice"] = next(
-            k for k in app.public_dataset_registry() if "PoTeC" in k
+            k for k in dataset_registry.public_dataset_registry() if "PoTeC" in k
         )
         at.run(timeout=60)
         assert any("Download" in b.label for b in at.button), (
@@ -2172,7 +2179,7 @@ class TestUnmappedRawDataView:
         not survive a switch to a different one."""
         import pandas as pd
 
-        from scanpath_studio import app
+        from scanpath_studio import app, dataset_registry
 
         monkeypatch.setenv("SCANPATH_PUBLIC_DATASETS", "1")
         words = pd.DataFrame(
@@ -2197,17 +2204,21 @@ class TestUnmappedRawDataView:
                 "word_idx": [0, 1, 0, 1],
             }
         )
-        potec_key = next(k for k in app.PUBLIC_DATASET_REGISTRY if "PoTeC" in k)
-        onestop_key = app.ONESTOP_REGIME_CHOICES["ordinary"]
+        potec_key = next(
+            k for k in dataset_registry.PUBLIC_DATASET_REGISTRY if "PoTeC" in k
+        )
+        onestop_key = dataset_registry.ONESTOP_REGIME_CHOICES["ordinary"]
         for key in (potec_key, onestop_key):
             monkeypatch.setitem(
-                app.PUBLIC_DATASET_REGISTRY[key],
+                dataset_registry.PUBLIC_DATASET_REGISTRY[key],
                 "loader",
                 lambda *_slots: (words, fixations),
             )
             # These stand-in frames are not PoTeC's, so its schema can't map them.
             monkeypatch.delitem(
-                app.PUBLIC_DATASET_REGISTRY[key], "declared_schemas", raising=False
+                dataset_registry.PUBLIC_DATASET_REGISTRY[key],
+                "declared_schemas",
+                raising=False,
             )
 
         at = _make_apptest()
@@ -2245,7 +2256,7 @@ class TestUnmappedRawDataView:
         the scanpath would render off-scale."""
         import pandas as pd
 
-        from scanpath_studio import app
+        from scanpath_studio import app, dataset_registry
 
         monkeypatch.setenv("SCANPATH_PUBLIC_DATASETS", "1")
         words = pd.DataFrame(
@@ -2271,16 +2282,20 @@ class TestUnmappedRawDataView:
                 "word_idx": [0, 1],
             }
         )
-        potec_key = next(k for k in app.PUBLIC_DATASET_REGISTRY if "PoTeC" in k)
+        potec_key = next(
+            k for k in dataset_registry.PUBLIC_DATASET_REGISTRY if "PoTeC" in k
+        )
         monkeypatch.setitem(
-            app.PUBLIC_DATASET_REGISTRY[potec_key],
+            dataset_registry.PUBLIC_DATASET_REGISTRY[potec_key],
             "loader",
             # Loaders take the location_host sub-slot.
             lambda *_slots: (words, fixations),
         )
         # These stand-in frames are not PoTeC's, so its schema can't map them.
-        monkeypatch.delitem(app.PUBLIC_DATASET_REGISTRY[potec_key], "declared_schemas")
-        monitor = app.PUBLIC_DATASET_REGISTRY[potec_key]["monitor"]
+        monkeypatch.delitem(
+            dataset_registry.PUBLIC_DATASET_REGISTRY[potec_key], "declared_schemas"
+        )
+        monitor = dataset_registry.PUBLIC_DATASET_REGISTRY[potec_key]["monitor"]
 
         at = _make_apptest()
         # Simulate a returning session: a stale canvas seeded by a *different* source.
@@ -2307,7 +2322,7 @@ class TestUnmappedRawDataView:
         into one stimulus-level trial."""
         import pandas as pd
 
-        from scanpath_studio import app
+        from scanpath_studio import dataset_registry
 
         monkeypatch.setenv("SCANPATH_PUBLIC_DATASETS", "1")
         # PoTeC-shaped frames: trial == text_id (so its auto-mapping picks text_id).
@@ -2359,15 +2374,17 @@ class TestUnmappedRawDataView:
                 "word_idx": [0, 0],
             }
         )
-        potec_key = next(k for k in app.PUBLIC_DATASET_REGISTRY if "PoTeC" in k)
-        onestop_key = app.ONESTOP_REGIME_CHOICES["ordinary"]
+        potec_key = next(
+            k for k in dataset_registry.PUBLIC_DATASET_REGISTRY if "PoTeC" in k
+        )
+        onestop_key = dataset_registry.ONESTOP_REGIME_CHOICES["ordinary"]
         monkeypatch.setitem(
-            app.PUBLIC_DATASET_REGISTRY[potec_key],
+            dataset_registry.PUBLIC_DATASET_REGISTRY[potec_key],
             "loader",
             lambda *_slots: (potec_w, potec_f),
         )
         monkeypatch.setitem(
-            app.PUBLIC_DATASET_REGISTRY[onestop_key],
+            dataset_registry.PUBLIC_DATASET_REGISTRY[onestop_key],
             "loader",
             lambda *_slots: (paged_w, paged_f),
         )
@@ -2689,7 +2706,7 @@ class TestSampleReading:
 
         from scanpath_studio import app, data, data_source
         from scanpath_studio.constants import _VIEW_CORPUS, _VIEW_SCANPATH
-        from scanpath_studio.trial_picker import reading_key
+        from scanpath_studio.readings import reading_key
         from tests.conftest import edit_builtin_mapping
 
         screen_columns = ["part", "screen_index"]
@@ -2999,7 +3016,7 @@ class TestSetupWizard:
 
         from scanpath_studio import app
         from scanpath_studio.constants import DATASET_EDITOR_OPEN_KEY
-        from scanpath_studio.trial_picker import extract_trial
+        from scanpath_studio.readings import extract_trial
 
         raw_words = pd.DataFrame(
             {

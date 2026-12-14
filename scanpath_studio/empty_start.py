@@ -53,7 +53,7 @@ def opens_empty() -> bool:
 
     ``SCANPATH_OPEN_EMPTY`` decides when set. Otherwise a copy running on the
     user's own computer does: one whose server listens on loopback alone and
-    keeps its folder controls (`app.local_filesystem_enabled`). A server
+    keeps its folder controls (`dataset_registry.local_filesystem_enabled`). A server
     behind a proxy on loopback turns those off with ``SCANPATH_LOCAL_FS=0``,
     and so opens the default dataset as any hosted copy does. Reads an option
     and the environment, never the disk, so it is free on every rerun.
@@ -64,7 +64,7 @@ def opens_empty() -> bool:
     if raw in _OFF:
         return False
     from . import persistence
-    from .app import local_filesystem_enabled
+    from .dataset_registry import local_filesystem_enabled
 
     return persistence.server_bound_to_loopback() and local_filesystem_enabled()
 
@@ -111,12 +111,12 @@ def _open_all_datasets() -> None:
 def _open_dataset_library() -> None:
     """The Dataset library: every dataset once the user has their own, else
     its public datasets where they are offered."""
-    from . import app
+    from . import app, dataset_registry
 
     if (
         not _your_datasets()
-        and app.public_datasets_enabled()
-        and app.public_dataset_registry()
+        and dataset_registry.public_datasets_enabled()
+        and dataset_registry.public_dataset_registry()
     ):
         app.open_public_dataset_library()
         return
@@ -126,7 +126,7 @@ def _open_dataset_library() -> None:
 def _render_your_datasets(host: DeltaGenerator, tokens: list[str]) -> None:
     """**Your datasets**: the first few of the user's own, one click each to
     open, then **All datasets** for the rest."""
-    from . import app
+    from . import dataset_registry
 
     row = host.container(horizontal=True, vertical_alignment="center", gap="xsmall")
     row.caption("Your datasets:", width="content")
@@ -134,7 +134,7 @@ def _render_your_datasets(host: DeltaGenerator, tokens: list[str]) -> None:
     for index, token in enumerate(tokens[:YOUR_DATASETS_SHOWN]):
         drawn = bool((stored.get(token) or {}).get("authoring"))
         row.button(
-            app.dataset_display_name(token),
+            dataset_registry.dataset_display_name(token),
             icon=ICONS["author" if drawn else "private"],
             key=f"open_recordings_yours_{index}",
             on_click=_open_dataset,
@@ -160,7 +160,7 @@ def render_open_recordings(host: DeltaGenerator) -> None:
     drawing lead; the user's own datasets, when there are any, and then the
     bundled datasets and the Dataset library sit on quiet lines under them.
     ``host`` is the frame; the panel draws no border of its own."""
-    from . import app
+    from . import app, dataset_registry
     from .wizard import enter_add_data_wizard
 
     with host.container(key="open_recordings_panel", width=PANEL_WIDTH):
@@ -169,7 +169,7 @@ def render_open_recordings(host: DeltaGenerator) -> None:
         # server forced to open empty (`OPEN_EMPTY_ENV`) receives them.
         local = (
             " The files stay on this computer."
-            if app.local_filesystem_enabled()
+            if dataset_registry.local_filesystem_enabled()
             else ""
         )
         st.markdown(

@@ -54,6 +54,7 @@ from scanpath_studio.plots import (
     make_readings_overlay_figure,
     overlay_reading_color,
 )
+from scanpath_studio.readings import trial_id_shown
 from scanpath_studio.session_keys import (
     MATCH_LINK_STATE_KEY,
     MATCH_SHARE_STATE_KEY,
@@ -77,7 +78,6 @@ from scanpath_studio.tabs import (
     render_matches_chip_table,
     render_true_scale_chart,
 )
-from scanpath_studio.trial_picker import trial_id_shown
 from scanpath_studio.widget_model import ModelMenu, dataset_owner, edit_model
 
 if TYPE_CHECKING:

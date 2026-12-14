@@ -641,13 +641,15 @@ def test_the_app_maps_potec_trials_as_reader_and_text(potec_root, monkeypatch):
     Trial ID is the reader + text the headless loader uses, not the text alone."""
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio import app
+    from scanpath_studio import app, dataset_registry
     from tests.conftest import APP_SCRIPT, pin_data_view
 
-    label = next(k for k in app.PUBLIC_DATASET_REGISTRY if "PoTeC" in k)
+    label = next(k for k in dataset_registry.PUBLIC_DATASET_REGISTRY if "PoTeC" in k)
     frames = datasets_module.potec_raw_frames(potec_root, texts=["b0"])
     monkeypatch.setitem(
-        app.PUBLIC_DATASET_REGISTRY[label], "loader", lambda *_slots: frames
+        dataset_registry.PUBLIC_DATASET_REGISTRY[label],
+        "loader",
+        lambda *_slots: frames,
     )
     at = AppTest.from_file(APP_SCRIPT, default_timeout=90)
     at.session_state["data_source_choice"] = app.PUBLIC_DATASETS_CHOICE

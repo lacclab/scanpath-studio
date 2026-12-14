@@ -4,7 +4,7 @@ Many datasets give every reader the same Trial IDs (`1`, `2`, … per session).
 A picker with one row per Trial ID would offer only the first reader's reading
 of each — and a link that named the second reader would match, then open the
 first reader's scanpath under it. So its options and its state are readings
-(``trial_picker.reading_key``); a Trial ID several readers share is
+(``readings.reading_key``); a Trial ID several readers share is
 labelled with the reader, and a link or saved selection that names the id
 alone says it is ambiguous instead of picking one.
 """
@@ -14,8 +14,8 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
+from scanpath_studio.readings import reading_key
 from scanpath_studio.synthetic import make_synthetic_fixations, make_synthetic_words
-from scanpath_studio.trial_picker import reading_key
 from tests.conftest import APP_SCRIPT, editor_key
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")

@@ -106,10 +106,10 @@ def _public_dataset_row(entry: CatalogueEntry) -> list[str]:
 def public_datasets_table() -> str:
     """Every public corpus the app opens, one row each and the same columns.
 
-    Read from the app's own catalogue (`app.public_catalogue`), the list the
+    Read from the app's own catalogue (`dataset_registry.public_catalogue`), the list the
     Dataset library draws its rows from, so a corpus added there is listed here.
     """
-    from scanpath_studio.app import public_catalogue
+    from scanpath_studio.dataset_registry import public_catalogue
 
     lines = [
         "| " + " | ".join(_PUBLIC_DATASET_COLUMNS) + " |",

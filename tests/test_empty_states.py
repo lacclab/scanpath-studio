@@ -288,10 +288,10 @@ class TestDatasetUnavailableState:
     def test_missing_download_corpus_offers_the_download_inline(self):
         import streamlit as st
 
-        from scanpath_studio import app
+        from scanpath_studio import dataset_registry
 
-        st.session_state.pop(app._UNAVAILABLE_KEY, None)
-        ready = app._dataset_access_status(
+        st.session_state.pop(dataset_registry.UNAVAILABLE_KEY, None)
+        ready = dataset_registry._dataset_access_status(
             st,
             root="/nowhere",
             present=False,
@@ -300,7 +300,7 @@ class TestDatasetUnavailableState:
             key_prefix="potec",
             label="PoTeC",
         )
-        note = st.session_state[app._UNAVAILABLE_KEY]
+        note = st.session_state[dataset_registry.UNAVAILABLE_KEY]
         assert ready is False
         assert note["label"] == "PoTeC"
         assert note["size_hint"] == "~45 MB"
@@ -309,16 +309,16 @@ class TestDatasetUnavailableState:
     def test_a_present_corpus_records_nothing(self):
         import streamlit as st
 
-        from scanpath_studio import app
+        from scanpath_studio import dataset_registry
 
-        st.session_state.pop(app._UNAVAILABLE_KEY, None)
+        st.session_state.pop(dataset_registry.UNAVAILABLE_KEY, None)
         assert (
-            app._dataset_access_status(
+            dataset_registry._dataset_access_status(
                 st, root="/here", present=True, download=lambda root: None
             )
             is True
         )
-        assert app._UNAVAILABLE_KEY not in st.session_state
+        assert dataset_registry.UNAVAILABLE_KEY not in st.session_state
 
     @pytest.mark.timeout(240)
     def test_the_note_does_not_outlive_a_run_that_stops_at_a_mapping(self, tmp_path):
@@ -328,7 +328,7 @@ class TestDatasetUnavailableState:
         demo."""
         from streamlit.testing.v1 import AppTest
 
-        from scanpath_studio import app
+        from scanpath_studio import app, dataset_registry
         from tests.conftest import APP_SCRIPT
 
         def missing_note(at) -> bool:
@@ -352,7 +352,7 @@ class TestDatasetUnavailableState:
         at.run()
         assert not at.exception, at.exception
         assert not missing_note(at)
-        assert app._UNAVAILABLE_KEY not in at.session_state
+        assert dataset_registry.UNAVAILABLE_KEY not in at.session_state
 
 
 @pytest.mark.timeout(180)
@@ -390,12 +390,12 @@ def test_a_relative_data_directory_names_the_folder_it_downloads_to():
     `%LOCALAPPDATA%`), and unnamed, the finished download would look lost."""
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio import app
+    from scanpath_studio import app, dataset_registry
     from scanpath_studio.constants import VIEW_DATA
     from tests.conftest import APP_SCRIPT, pin_view
 
     relative = "no_such_dir_ux184/PoTeC"
-    full = app._resolve_data_dir(relative)
+    full = dataset_registry.resolve_data_dir(relative)
     at = AppTest.from_file(APP_SCRIPT, default_timeout=120)
     at.session_state["data_source_choice"] = app.PUBLIC_DATASETS_CHOICE
     at.session_state["public_dataset_choice"] = "PoTeC — Potsdam Textbook Corpus"
@@ -422,12 +422,12 @@ class TestAMissingCorpusShownAsTheDemo:
     def _open_missing_potec(self, monkeypatch, tmp_path, *, local_fs: bool):
         from streamlit.testing.v1 import AppTest
 
-        from scanpath_studio import app
+        from scanpath_studio import app, dataset_registry
         from tests.conftest import APP_SCRIPT
 
-        monkeypatch.setenv(app.LOCAL_FS_ENV, "1" if local_fs else "0")
+        monkeypatch.setenv(dataset_registry.LOCAL_FS_ENV, "1" if local_fs else "0")
         # A server reads the corpus from its configured root, not the box.
-        monkeypatch.setenv(app.DATA_ROOT_ENV, str(tmp_path))
+        monkeypatch.setenv(dataset_registry.DATA_ROOT_ENV, str(tmp_path))
         at = AppTest.from_file(APP_SCRIPT, default_timeout=120)
         at.session_state["data_source_choice"] = app.PUBLIC_DATASETS_CHOICE
         at.session_state["public_dataset_choice"] = POTEC_LABEL
@@ -476,11 +476,11 @@ class TestAMissingCorpusShownAsTheDemo:
         assert not self._notice(at)
 
     def test_the_notice_goes_with_the_demo(self, monkeypatch, tmp_path):
-        from scanpath_studio import app
+        from scanpath_studio import dataset_registry
 
         at = self._open_missing_potec(monkeypatch, tmp_path, local_fs=False)
         assert self._notice(at)
-        at.session_state["data_source_choice"] = app.MANUAL_SAMPLE_CHOICE
+        at.session_state["data_source_choice"] = dataset_registry.MANUAL_SAMPLE_CHOICE
         at.run()
         assert not at.exception, at.exception
         assert not self._notice(at)

@@ -2900,7 +2900,10 @@ def figure_from_settings(
     object. The file supplies the reading, screen, fixation windows, view mode
     and figure options. Keyword overrides take precedence over saved values.
     For a comparison with another dataset, pass its tables as `words_b` and
-    `fixations_b`. Pass the raw gaze tables to replay samples from either reading.
+    `fixations_b`. A saved comparison's scanpaths C and D are drawn with their
+    own windows, styles and legend names when they come from A's dataset; one
+    from another dataset is left out with a warning, and `extra_scanpaths`
+    replaces them. Pass the raw gaze tables to replay samples from either reading.
 
     Examples:
         ```python
@@ -3013,6 +3016,12 @@ def _draw_saved_view(
         if words_b is not None or fixations_b is not None:
             options.update(words_b=words_b, fixations_b=fixations_b)
         target = (other.participant, other.trial)
+        from .saved_view import drawable_extras, extra_scanpaths
+
+        if "extra_scanpaths" not in options and (extras := drawable_extras(other)):
+            options["extra_scanpaths"] = extra_scanpaths(
+                extras, animates=view.mode.animates
+            )
         if view.mode is Mode.COMPARISON:
             options.setdefault("layout", other.layout)
             options.setdefault("labels", other.labels)
@@ -3667,7 +3676,7 @@ def animate_scanpath(
     if dataset_b is not None:
         # As `compare_scanpaths` and the app do: B's readers carry their
         # dataset's name, so a hover says whose reader it is.
-        from .trial_picker import qualify_for_compare
+        from .readings import qualify_for_compare
 
         words_b, fixations_b = (
             None if frame is None else qualify_for_compare(frame, dataset_b)
@@ -3854,7 +3863,7 @@ def _second_reading(
 
     def one_reading(frame: pd.DataFrame | None, label: str) -> pd.DataFrame | None:
         # `extract_part` masks afresh, as `_select_trial` slices A. Not
-        # `trial_picker.extract_trial`: it hashes the caller's whole table to check
+        # `readings.extract_trial`: it hashes the caller's whole table to check
         # its position index, which one reading does not repay.
         if frame is None or frame.empty:
             return frame
@@ -4135,7 +4144,7 @@ def _windowed_extra(
         pid, tid = (str(value) for value in extra.trial)
         fixations = _apply_fix_index_range(fixations, window, pid, tid)
     if qualify and extra.dataset is not None:
-        from .trial_picker import qualify_for_compare
+        from .readings import qualify_for_compare
 
         fixations = qualify_for_compare(fixations, extra.dataset)
         if words is not None:
@@ -4562,7 +4571,7 @@ def compare_scanpaths(
         TypeError: An unknown keyword. The message names the closest valid ones.
     """
     _check_canvas_size(canvas_size)
-    from .trial_picker import align_compare_frames
+    from .readings import align_compare_frames
 
     # Any spelling the app, a link or `render --compare-layout` takes.
     resolved_layout = parse("layout", layout)
@@ -5102,7 +5111,7 @@ def _finish_compare_reading(
 ) -> None:
     """Namespace, window, drift-correct and place ``reading``'s frames as the
     figure draws them."""
-    from .trial_picker import qualified_participant, qualify_for_compare
+    from .readings import qualified_participant, qualify_for_compare
 
     if reading.cross:
         dataset = cast("str", reading.dataset)
@@ -5174,7 +5183,7 @@ def _separate_repeated_readings(
     copy. The renamed id is for slicing only, so when one is renamed the
     default legend names are resolved here, from the real ids; returns the
     labels to draw."""
-    from .trial_picker import self_compare_participant, separate_self_compare
+    from .readings import self_compare_participant, separate_self_compare
 
     defaults = [
         _resolve_trial_display_name(r.figure_pid, r.tid, r.trial_words, None, idx)

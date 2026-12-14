@@ -42,7 +42,8 @@ from scanpath_studio.data import (
 from scanpath_studio.data_fields import TableKind
 from scanpath_studio.figure_mode import Mode
 from scanpath_studio.illustration import illustration_reasons
-from scanpath_studio.trial_picker import combo_source, reading_key
+from scanpath_studio.readings import reading_key
+from scanpath_studio.trial_picker import combo_source
 from tests.conftest import APP_SCRIPT, editor_key
 
 LAYER = "global_show_raw_gaze"

@@ -57,6 +57,7 @@ from scanpath_studio.column_names import (
     ColumnNames,
     encode_field_list,
 )
+from scanpath_studio.compared_readings import ComparedReading
 from scanpath_studio.constants import RESERVED_SOURCE_NAMES
 from scanpath_studio.data_fields import (
     BOX_ROW,
@@ -71,6 +72,7 @@ from scanpath_studio.figure_style import (
     LEGEND_POSITIONS,
     PLAYBACK_SPEED_OPTIONS,
 )
+from scanpath_studio.readings import extract_trial
 from scanpath_studio.trial_filters import (
     Filter,
     Membership,
@@ -79,7 +81,6 @@ from scanpath_studio.trial_filters import (
     Readings,
     TrialFilters,
 )
-from scanpath_studio.trial_picker import extract_trial
 
 # Ids as they arrive from a user's file: any text, with the two characters the
 # composite-id escaping cares about made common rather than rare.
@@ -404,8 +405,10 @@ def test_compare_extras_link_round_trips(extras):
         "_share_selection": {
             "compare": {"participant_id": "b", "trial_id": "t"},
             "compare_extras": [
-                {"participant_id": pid, "trial_id": tid, "screen_id": screen}
-                for pid, tid, screen in extras
+                ComparedReading(pid, tid, screen, slot=slot)
+                for slot, (pid, tid, screen) in zip(
+                    COMPARE_EXTRA_SLOTS, extras, strict=False
+                )
             ],
         }
     }
@@ -420,6 +423,68 @@ def test_compare_extras_link_round_trips(extras):
         value = recipient[compare_extra_key(slot, "trial")]
         assert url_state.parse_compare_value(value) == (pid, tid)
         assert recipient.get(compare_extra_key(slot, "screen_id")) == screen
+
+
+_ID = st.text(min_size=1, max_size=12)
+_WINDOW = st.tuples(st.integers(1, 500), st.integers(0, 50)).map(
+    lambda pair: (pair[0], pair[0] + pair[1])
+)
+_COMPARED = st.builds(
+    ComparedReading,
+    participant=_ID,
+    trial=_ID,
+    screen=st.one_of(st.none(), _ID),
+    dataset=st.one_of(st.none(), _ID),
+    dataset_id=st.one_of(st.none(), _ID),
+    canvas=st.one_of(st.none(), st.tuples(st.integers(1, 9999), st.integers(1, 9999))),
+    window=st.one_of(st.none(), _WINDOW),
+    slot=st.integers(1, 3),
+)
+
+
+@given(st.lists(_COMPARED, min_size=1, max_size=3))
+def test_compared_readings_round_trip_through_a_settings_file(readings):
+    """B, C and D written to a settings file read back as the readings,
+    screens, datasets, canvases and windows they were, numbered by position."""
+    from dataclasses import replace
+
+    from scanpath_studio.compared_readings import compared_entries, read_compared
+
+    document = json.loads(json.dumps({"compared": compared_entries(readings)}))
+    assert read_compared(document) == tuple(
+        replace(reading, slot=slot) for slot, reading in enumerate(readings, start=1)
+    )
+
+
+_V11_READING = st.fixed_dictionaries(
+    {"participant_id": _ID, "trial_id": _ID},
+    optional={
+        "screen_id": st.one_of(st.none(), _ID),
+        "source": st.one_of(st.none(), _ID),
+        "fixation_window": st.one_of(st.none(), _WINDOW.map(list)),
+    },
+)
+
+
+@given(_V11_READING, st.lists(_V11_READING, max_size=2))
+def test_a_schema_11_comparison_migrates_to_the_same_readings(second, extras):
+    """A schema 11 file's ``compare`` and ``compare_extras`` read as one
+    ``compared`` list, B first, and migrating twice changes nothing more."""
+    from scanpath_studio.compared_readings import join_compared, read_compared
+    from scanpath_studio.settings_document import read_document
+
+    selection = {"participant_id": "a", "trial_id": "t", "compare": second}
+    if extras:
+        selection["compare_extras"] = extras
+    migrated = read_document({"schema": 11, "selection": selection})
+    assert "compare" not in migrated["selection"]
+    assert "compare_extras" not in migrated["selection"]
+    assert read_compared(migrated["selection"]) == tuple(
+        ComparedReading.from_entry(entry, slot)
+        for slot, entry in enumerate([second, *extras], start=1)
+    )
+    once = join_compared({"selection": selection})
+    assert join_compared(once) == once
 
 
 @given(*(st.text(min_size=1, max_size=20) for _ in range(3)))
@@ -459,7 +524,7 @@ def test_compare_upload_link_recovers_display_name_and_reading(
 
 @given(st.from_regex(r"[A-Za-z][A-Za-z0-9_-]{0,25}", fullmatch=True))
 def test_shared_public_b_survives_a_catalogue_label_change(short):
-    from scanpath_studio import app, data_source
+    from scanpath_studio import data_source, dataset_registry
     from scanpath_studio.constants import DEMO_CHOICE
 
     state = {
@@ -469,14 +534,18 @@ def test_shared_public_b_survives_a_catalogue_label_change(short):
     }
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(url_state.st, "session_state", state)
-        patch.setattr(app, "public_datasets_enabled", lambda: True)
+        patch.setattr(dataset_registry, "public_datasets_enabled", lambda: True)
         patch.setattr(
-            app, "public_dataset_registry", lambda: {"Old label": {"short": short}}
+            dataset_registry,
+            "public_dataset_registry",
+            lambda: {"Old label": {"short": short}},
         )
         query, _ = url_state._build_share_query(DEMO_CHOICE)
         patch.setattr(url_state.st, "query_params", dict(parse_qsl(query)))
         patch.setattr(
-            app, "public_dataset_registry", lambda: {"New label": {"short": short}}
+            dataset_registry,
+            "public_dataset_registry",
+            lambda: {"New label": {"short": short}},
         )
         patch.setattr(
             data_source,
@@ -1127,10 +1196,8 @@ def test_the_stimuli_table_shows_each_screen_as_each_reader_saw_it(seen, seed):
     nothing."""
     import uuid
 
-    from scanpath_studio.tabs import (
-        STIMULUS_VERSIONS_COLUMN,
-        _build_stimuli_table_cached,
-    )
+    from scanpath_studio.dataset_overview import STIMULUS_VERSIONS_COLUMN
+    from scanpath_studio.tabs import _build_stimuli_table_cached
 
     words = pd.DataFrame(
         [
@@ -2247,12 +2314,12 @@ def _sample_data_names() -> st.SearchStrategy[str]:
     """Every name a settings file can carry for the sample data: its token, as
     files saved under that shown name hold it, and the name the app shows now,
     in any case."""
-    from scanpath_studio import app
+    from scanpath_studio import dataset_registry
     from scanpath_studio.constants import DEMO_CHOICE
 
-    return st.sampled_from([DEMO_CHOICE, app.picker_name_for(DEMO_CHOICE)]).flatmap(
-        _any_case
-    )
+    return st.sampled_from(
+        [DEMO_CHOICE, dataset_registry.picker_name_for(DEMO_CHOICE)]
+    ).flatmap(_any_case)
 
 
 @settings(max_examples=40, suppress_health_check=[HealthCheck.too_slow])

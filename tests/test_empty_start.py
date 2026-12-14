@@ -9,7 +9,15 @@ import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from scanpath_studio import api, app, dialogs, persistence, sample_store, ui_mode
+from scanpath_studio import (
+    api,
+    app,
+    dataset_registry,
+    dialogs,
+    persistence,
+    sample_store,
+    ui_mode,
+)
 from scanpath_studio.constants import (
     _VIEW_CORPUS,
     _VIEW_SCANPATH,
@@ -401,7 +409,10 @@ class TestYourDatasets:
 
     def test_the_dataset_library_lists_every_dataset_once_you_have_one(self, forced):
         # Where public datasets are offered, which is when it would show them alone.
-        assert app.public_datasets_enabled() and app.public_dataset_registry()
+        assert (
+            dataset_registry.public_datasets_enabled()
+            and dataset_registry.public_dataset_registry()
+        )
         at = _with_datasets("Pilot A")
         at.button(key="open_recordings_library").click()
         _run(at)

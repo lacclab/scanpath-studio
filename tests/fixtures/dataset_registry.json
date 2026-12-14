@@ -1,0 +1,434 @@
+{
+ "catalogue": [
+  {
+   "counts": {
+    "Fixations": 404420,
+    "Participants": 75,
+    "Texts": 12,
+    "Trials": 900,
+    "Words": 142125
+   },
+   "counts_source": "PoTeC's README for participants, texts and trials. Words and fixations were measured from the released corpus.",
+   "download_size": "~45 MB",
+   "language": "German",
+   "license": "",
+   "link": "https://github.com/DiLi-Lab/PoTeC",
+   "members": [
+    "PoTeC — Potsdam Textbook Corpus"
+   ],
+   "name": "PoTeC — Potsdam Textbook Corpus",
+   "provides": "Fixations and word boxes. Fixation positions are reconstructed from the character each fixation landed on.",
+   "screen": [
+    1680,
+    1050
+   ],
+   "short": "PoTeC",
+   "token": "PoTeC — Potsdam Textbook Corpus",
+   "variant_kind": "",
+   "variants": []
+  },
+  {
+   "counts": {
+    "Fixations": 4585962,
+    "Participants": 360,
+    "Screens": 136931,
+    "Texts": 330,
+    "Trials": 24046,
+    "Words": 5104431
+   },
+   "counts_source": "Participants from the OneStop paper (Berzak et al. 2025). Texts are the 330 each first-reading regime covers. Trials and fixations add up the four reading regimes' own counts.",
+   "download_size": "1.4 GB",
+   "language": "English (L1)",
+   "license": "CC BY 4.0 (texts: CC BY-SA 4.0)",
+   "link": "https://github.com/lacclab/OneStop-Eye-Movements",
+   "members": [
+    "OneStop — Ordinary reading",
+    "OneStop — Information seeking",
+    "OneStop — Repeated reading",
+    "OneStop — Information seeking (repeated)"
+   ],
+   "name": "OneStop Eye Movements",
+   "provides": "Fixations, word boxes, per-word reading measures and linguistic annotations, for every screen of a trial. One dataset per reading regime: Ordinary reading, Information seeking, Repeated reading, Information seeking (repeated).",
+   "screen": [
+    2560,
+    1440
+   ],
+   "short": "OneStop",
+   "token": "\u0000corpus:onestop",
+   "variant_kind": "reading regime",
+   "variants": [
+    "Ordinary reading",
+    "Information seeking",
+    "Repeated reading",
+    "Information seeking (repeated)"
+   ]
+  }
+ ],
+ "datasets": {
+  "Bundled demo": {
+   "about": {
+    "description": "24 readings by 2 native English speakers of the same 12 paragraphs from 2 Guardian articles, with fixations, word boxes, stimulus images and 1,000 Hz raw gaze for every screen, a subset of OneStop Eye Movements.",
+    "language": "English (L1)",
+    "link": "https://github.com/lacclab/OneStop-Eye-Movements",
+    "published_counts": {
+     "Fixations": 3020,
+     "Gaze points": 640441,
+     "Participants": 2,
+     "Screens": 124,
+     "Texts": 12,
+     "Trials": 24,
+     "Words": 4004
+    },
+    "published_counts_source": "Counted from the files bundled with this release of the package.",
+    "reading_note": "Each reading keeps every screen the reader saw, from the article's title to the answer feedback, each with the experiment's own stimulus image. Raw gaze comes from the EyeLink recordings for every screen. Gaps mark samples without a recorded position."
+   },
+   "display_name": "Sample data",
+   "picker_name": "Sample data"
+  },
+  "Hand-drawn sample": {
+   "about": {
+    "description": "A scanpath drawn by hand over a short English text, yours to edit.",
+    "language": "English"
+   },
+   "display_name": "Hand-drawn sample (English)",
+   "picker_name": "Hand-drawn sample (English)"
+  },
+  "My scanpath": {
+   "about": {
+    "description": "Type a text and place fixations on it yourself, for figures that illustrate a pattern rather than report a recording."
+   },
+   "display_name": "My scanpath",
+   "picker_name": "My scanpath"
+  },
+  "OneStop (local export)": {
+   "about": {
+    "description": "OneStop Eye Movements (native English speakers reading Guardian articles), read from the lab export at `$ONESTOP_DATA_DIR`.",
+    "language": "English (L1)",
+    "link": "https://github.com/lacclab/OneStop-Eye-Movements",
+    "published_counts": {
+     "Participants": 360
+    },
+    "published_counts_source": "The public release's figure (Berzak et al. 2025). A lab export can hold more, such as the L2 cohort, which is not in the public release. Treat this as a minimum."
+   },
+   "display_name": "OneStop (local export)",
+   "picker_name": "OneStop (local export)"
+  },
+  "OneStop — Information seeking": {
+   "about": {
+    "description": "OneStop Eye Movements, information seeking: native English speakers reading Guardian articles after seeing the question they will answer.",
+    "language": "English (L1)",
+    "link": "https://github.com/lacclab/OneStop-Eye-Movements",
+    "published_counts": {
+     "Fixations": 1944158,
+     "Participants": 180,
+     "Screens": 62459,
+     "Texts": 330,
+     "Trials": 10080,
+     "Words": 2191989
+    },
+    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load of every part of the regime."
+   },
+   "display_name": "OneStop · Information seeking",
+   "picker_name": "OneStop · Information seeking"
+  },
+  "OneStop — Information seeking (repeated)": {
+   "about": {
+    "description": "OneStop Eye Movements, information seeking (repeated): native English speakers reading a paragraph for the second time, after seeing the question.",
+    "language": "English (L1)",
+    "link": "https://github.com/lacclab/OneStop-Eye-Movements",
+    "published_counts": {
+     "Fixations": 260190,
+     "Participants": 180,
+     "Screens": 12023,
+     "Texts": 324,
+     "Trials": 1944,
+     "Words": 416956
+    },
+    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load of every part of the regime."
+   },
+   "display_name": "OneStop · Information seeking (repeated)",
+   "picker_name": "OneStop · Information seeking (repeated)"
+  },
+  "OneStop — Ordinary reading": {
+   "about": {
+    "description": "OneStop Eye Movements, ordinary reading: native English speakers reading Guardian articles for comprehension, without seeing the question first.",
+    "language": "English (L1)",
+    "link": "https://github.com/lacclab/OneStop-Eye-Movements",
+    "published_counts": {
+     "Fixations": 2085412,
+     "Participants": 180,
+     "Screens": 52369,
+     "Texts": 330,
+     "Trials": 10078,
+     "Words": 2096092
+    },
+    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load of every part of the regime."
+   },
+   "display_name": "OneStop · Ordinary reading",
+   "picker_name": "OneStop · Ordinary reading"
+  },
+  "OneStop — Repeated reading": {
+   "about": {
+    "description": "OneStop Eye Movements, repeated reading: native English speakers reading a paragraph for the second time, without seeing the question first.",
+    "language": "English (L1)",
+    "link": "https://github.com/lacclab/OneStop-Eye-Movements",
+    "published_counts": {
+     "Fixations": 296202,
+     "Participants": 180,
+     "Screens": 10080,
+     "Texts": 324,
+     "Trials": 1944,
+     "Words": 399394
+    },
+    "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load of every part of the regime."
+   },
+   "display_name": "OneStop · Repeated reading",
+   "picker_name": "OneStop · Repeated reading"
+  },
+  "PoTeC — Potsdam Textbook Corpus": {
+   "about": {
+    "description": "Potsdam Textbook Corpus: German experts and novices reading biology and physics textbook passages.",
+    "language": "German",
+    "link": "https://github.com/DiLi-Lab/PoTeC",
+    "published_counts": {
+     "Fixations": 404420,
+     "Participants": 75,
+     "Texts": 12,
+     "Trials": 900,
+     "Words": 142125
+    },
+    "published_counts_source": "PoTeC's README for participants, texts and trials. Words and fixations were measured from the released corpus.",
+    "reading_note": "Fixation positions are reconstructed, not recorded: PoTeC's release keeps no screen coordinates, so each fixation is drawn at the center of the character it landed on."
+   },
+   "display_name": "PoTeC",
+   "picker_name": "PoTeC"
+  },
+  "Synthetic test trial": {
+   "about": {
+    "description": "A hand-built six-word English trial, for checking what a plot option does.",
+    "language": "English",
+    "published_counts": {
+     "Fixations": 9,
+     "Participants": 1,
+     "Texts": 1,
+     "Trials": 1,
+     "Words": 6
+    },
+    "published_counts_source": "Set by how the trial is built: six words on two lines and nine fixations, one of them outside the text."
+   },
+   "display_name": "Synthetic test trial",
+   "picker_name": "Synthetic test trial"
+  },
+  "builtin:example_study": {
+   "about": {
+    "description": "Generated readings by six fictional readers, three with English as their first language (L1) and three with English as their second (L2), of three short English texts and one Hebrew text, read for comprehension or skimmed.",
+    "language": "English, Hebrew",
+    "published_counts": {
+     "Fixations": 1247,
+     "Gaze points": 152314,
+     "Participants": 6,
+     "Screens": 48,
+     "Texts": 4,
+     "Trials": 24,
+     "Words": 1434
+    },
+    "published_counts_source": "Counted from the files bundled with this release of the package.",
+    "reading_note": "Nothing in it was recorded: the app generates every fixation and gaze sample, for trying the app out, so it shows no real person's eye movements. Every trial has a passage screen and a question screen, with gaze sampled at 500 Hz; one reading (p01, ferry) has a blink and one (p05, maps) drifts down the screen."
+   },
+   "display_name": "Example study",
+   "picker_name": "Example study"
+  },
+  "builtin:manual_sample_he": {
+   "about": {
+    "description": "An editable right-to-left scanpath over a short Hebrew text.",
+    "language": "Hebrew"
+   },
+   "display_name": "Hand-drawn sample (Hebrew)",
+   "picker_name": "Hand-drawn sample (Hebrew)"
+  }
+ },
+ "regime_tokens": {
+  "onestop_information_seeking": "OneStop — Information seeking",
+  "onestop_information_seeking_repeated": "OneStop — Information seeking (repeated)",
+  "onestop_ordinary": "OneStop — Ordinary reading",
+  "onestop_repeated": "OneStop — Repeated reading"
+ },
+ "registry": {
+  "OneStop — Information seeking": {
+   "callables": [
+    "download_files",
+    "files_present",
+    "folder",
+    "loader"
+   ],
+   "description": "OneStop Eye Movements, information seeking: native English speakers reading Guardian articles after seeing the question they will answer.",
+   "downloadable": true,
+   "family": "onestop",
+   "language": "English (L1)",
+   "link": "https://github.com/lacclab/OneStop-Eye-Movements",
+   "monitor": [
+    2560,
+    1440
+   ],
+   "onestop_regime": "information_seeking",
+   "published_counts": {
+    "Fixations": 1944158,
+    "Participants": 180,
+    "Screens": 62459,
+    "Texts": 330,
+    "Trials": 10080,
+    "Words": 2191989
+   },
+   "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load of every part of the regime.",
+   "short": "OneStop · Information seeking",
+   "size": "Information seeking · all screens, from the OSF release",
+   "variant": "Information seeking"
+  },
+  "OneStop — Information seeking (repeated)": {
+   "callables": [
+    "download_files",
+    "files_present",
+    "folder",
+    "loader"
+   ],
+   "description": "OneStop Eye Movements, information seeking (repeated): native English speakers reading a paragraph for the second time, after seeing the question.",
+   "downloadable": true,
+   "family": "onestop",
+   "language": "English (L1)",
+   "link": "https://github.com/lacclab/OneStop-Eye-Movements",
+   "monitor": [
+    2560,
+    1440
+   ],
+   "onestop_regime": "information_seeking_repeated",
+   "published_counts": {
+    "Fixations": 260190,
+    "Participants": 180,
+    "Screens": 12023,
+    "Texts": 324,
+    "Trials": 1944,
+    "Words": 416956
+   },
+   "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load of every part of the regime.",
+   "short": "OneStop · Information seeking (repeated)",
+   "size": "Information seeking (repeated) · all screens, from the OSF release",
+   "variant": "Information seeking (repeated)"
+  },
+  "OneStop — Ordinary reading": {
+   "callables": [
+    "download_files",
+    "files_present",
+    "folder",
+    "loader"
+   ],
+   "description": "OneStop Eye Movements, ordinary reading: native English speakers reading Guardian articles for comprehension, without seeing the question first.",
+   "downloadable": true,
+   "family": "onestop",
+   "language": "English (L1)",
+   "link": "https://github.com/lacclab/OneStop-Eye-Movements",
+   "monitor": [
+    2560,
+    1440
+   ],
+   "onestop_regime": "ordinary",
+   "published_counts": {
+    "Fixations": 2085412,
+    "Participants": 180,
+    "Screens": 52369,
+    "Texts": 330,
+    "Trials": 10078,
+    "Words": 2096092
+   },
+   "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load of every part of the regime.",
+   "short": "OneStop · Ordinary reading",
+   "size": "Ordinary reading · all screens, from the OSF release",
+   "variant": "Ordinary reading"
+  },
+  "OneStop — Repeated reading": {
+   "callables": [
+    "download_files",
+    "files_present",
+    "folder",
+    "loader"
+   ],
+   "description": "OneStop Eye Movements, repeated reading: native English speakers reading a paragraph for the second time, without seeing the question first.",
+   "downloadable": true,
+   "family": "onestop",
+   "language": "English (L1)",
+   "link": "https://github.com/lacclab/OneStop-Eye-Movements",
+   "monitor": [
+    2560,
+    1440
+   ],
+   "onestop_regime": "repeated",
+   "published_counts": {
+    "Fixations": 296202,
+    "Participants": 180,
+    "Screens": 10080,
+    "Texts": 324,
+    "Trials": 1944,
+    "Words": 399394
+   },
+   "published_counts_source": "Counted from the OSF reports at the version this release pins, by this app's own load of every part of the regime.",
+   "short": "OneStop · Repeated reading",
+   "size": "Repeated reading · all screens, from the OSF release",
+   "variant": "Repeated reading"
+  },
+  "PoTeC — Potsdam Textbook Corpus": {
+   "callables": [
+    "download_files",
+    "files_present",
+    "folder",
+    "loader"
+   ],
+   "declared_schemas": [
+    {
+     "bottom": "end_y",
+     "left": "start_x",
+     "line": "line",
+     "participant": null,
+     "right": "end_x",
+     "text": "word",
+     "text_id": "text_id",
+     "top": "start_y",
+     "trial": "text_id",
+     "word_id": "aoi"
+    },
+    {
+     "duration": "fixation_duration",
+     "fixation_id": "fixation_index",
+     "participant": "reader_id",
+     "text_id": "text_id",
+     "trial": [
+      "reader_id",
+      "text_id"
+     ],
+     "word_id": "word_index_in_text",
+     "x": "x",
+     "y": "y"
+    }
+   ],
+   "description": "Potsdam Textbook Corpus: German experts and novices reading biology and physics textbook passages.",
+   "download_size": "~45 MB",
+   "downloadable": true,
+   "language": "German",
+   "link": "https://github.com/DiLi-Lab/PoTeC",
+   "monitor": [
+    1680,
+    1050
+   ],
+   "provides": "Fixations and word boxes. Fixation positions are reconstructed from the character each fixation landed on.",
+   "published_counts": {
+    "Fixations": 404420,
+    "Participants": 75,
+    "Texts": 12,
+    "Trials": 900,
+    "Words": 142125
+   },
+   "published_counts_source": "PoTeC's README for participants, texts and trials. Words and fixations were measured from the released corpus.",
+   "reading_note": "Fixation positions are reconstructed, not recorded: PoTeC's release keeps no screen coordinates, so each fixation is drawn at the center of the character it landed on.",
+   "short": "PoTeC",
+   "size": "75 participants · 12 texts"
+  }
+ }
+}

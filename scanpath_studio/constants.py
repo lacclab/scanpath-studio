@@ -71,7 +71,7 @@ WORD_KEY = "word_key"
 # **visibility gate, not a removal**: the modules behind them stay where they
 # are and stay importable.
 #
-# Polarity is the opposite of `app.public_datasets_enabled`: these default
+# Polarity is the opposite of `dataset_registry.public_datasets_enabled`: these default
 # **off** and the env var turns them on. Read at *call time*, which is both what
 # lets a test toggle them and what stops a stale import-time read from making
 # one surface disagree with another.

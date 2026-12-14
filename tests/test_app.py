@@ -7,18 +7,15 @@ import pandas as pd
 import pytest
 
 from scanpath_studio import app as app_module
+from scanpath_studio import dataset_registry
 from scanpath_studio.app import (
     DEMO_CHOICE,
     UPLOAD_CHOICE,
 )
 from scanpath_studio.constants import HEBREW_SAMPLE_CHOICE
 from scanpath_studio.data import compute_canvas_size
-from scanpath_studio.trial_picker import (
-    build_combo_options,
-    build_comparison_options,
-    compute_trial_stats,
-    reading_key,
-)
+from scanpath_studio.readings import compute_trial_stats, reading_key
+from scanpath_studio.trial_picker import build_combo_options, build_comparison_options
 from scanpath_studio.url_state import (
     _apply_url_preset,
     _apply_url_trial_selection,
@@ -223,10 +220,12 @@ class _FakeSt:
 def fake_st(monkeypatch):
     fake = _FakeSt()
     # The share/deep-link helpers live in url_state; patch its module-level
-    # `st` (and app's, for any app-side callers) so the link logic runs headless.
+    # `st` (and app's and the dataset registry's, for the callers there) so the
+    # link logic runs headless.
     from scanpath_studio import url_state as url_state_module
 
     monkeypatch.setattr(app_module, "st", fake)
+    monkeypatch.setattr(dataset_registry, "st", fake)
     monkeypatch.setattr(url_state_module, "st", fake)
     return fake
 
@@ -287,6 +286,7 @@ class TestBuildShareQuery:
     def test_print_comparison_round_trips_both_readers_styles(
         self, fake_st, use_palette_styles
     ):
+        from scanpath_studio.compared_readings import ComparedReading
         from scanpath_studio.controls import compare_style_defaults
         from scanpath_studio.presets import palette_state
 
@@ -301,8 +301,8 @@ class TestBuildShareQuery:
             "compare": {"participant_id": "b", "trial_id": "2"},
             # C and D too, whose styles ride beside the readings they name.
             "compare_extras": [
-                {"participant_id": "c", "trial_id": "3"},
-                {"participant_id": "d", "trial_id": "4"},
+                ComparedReading("c", "3", slot=2),
+                ComparedReading("d", "4", slot=3),
             ],
         }
         expected = {k: fake_st.session_state[k] for k in styles if k.startswith("cmp")}
@@ -844,12 +844,12 @@ class TestStimulusFontInstallHint:
 
 
 class TestResolveDataDir:
-    """`_resolve_data_dir` anchors relative data dirs to the project root so the
+    """`resolve_data_dir` anchors relative data dirs to the project root so the
     found/download status is correct regardless of the process cwd."""
 
     def test_relative_path_anchored_to_project_root(self):
-        resolved = app_module._resolve_data_dir("data/OneStop")
-        root = app_module._project_root()
+        resolved = dataset_registry.resolve_data_dir("data/OneStop")
+        root = dataset_registry._project_root()
         assert resolved == str((root / "data/OneStop").resolve())
         # Independent of cwd — same result no matter where we're called from.
         import os
@@ -857,13 +857,13 @@ class TestResolveDataDir:
         cwd = os.getcwd()
         try:
             os.chdir(os.path.dirname(cwd))
-            assert app_module._resolve_data_dir("data/OneStop") == resolved
+            assert dataset_registry.resolve_data_dir("data/OneStop") == resolved
         finally:
             os.chdir(cwd)
 
     def test_absolute_path_used_verbatim(self, tmp_path):
         p = str(tmp_path)
-        assert app_module._resolve_data_dir(p) == p
+        assert dataset_registry.resolve_data_dir(p) == p
 
     def test_an_installed_copy_anchors_to_a_user_data_home(self, monkeypatch, tmp_path):
         """Installed, the folder above the package is `site-packages`, so data
@@ -872,33 +872,37 @@ class TestResolveDataDir:
         `pyproject.toml` beside the package."""
         package = tmp_path / "site-packages" / "scanpath_studio"
         package.mkdir(parents=True)
-        monkeypatch.setattr(app_module, "__file__", str(package / "app.py"))
+        monkeypatch.setattr(
+            dataset_registry, "__file__", str(package / "dataset_registry.py")
+        )
         monkeypatch.setenv("SCANPATH_STUDIO_DATA_HOME", str(tmp_path / "home"))
-        assert app_module._resolve_data_dir("data/OneStop") == str(
+        assert dataset_registry.resolve_data_dir("data/OneStop") == str(
             (tmp_path / "home" / "data/OneStop").resolve()
         )
         monkeypatch.delenv("SCANPATH_STUDIO_DATA_HOME")
         monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg"))
-        if app_module.os.name != "nt":
-            assert app_module._project_root() == tmp_path / "xdg" / "scanpath-studio"
-        assert "site-packages" not in str(app_module._project_root())
+        if dataset_registry.os.name != "nt":
+            assert (
+                dataset_registry._project_root() == tmp_path / "xdg" / "scanpath-studio"
+            )
+        assert "site-packages" not in str(dataset_registry._project_root())
 
     def test_a_source_checkout_still_anchors_to_the_repo(self):
         from pathlib import Path
 
         repo = Path(app_module.__file__).resolve().parent.parent
         assert (repo / "pyproject.toml").is_file()
-        assert app_module._project_root() == repo
+        assert dataset_registry._project_root() == repo
 
     def test_blank_stays_blank(self):
-        assert app_module._resolve_data_dir("") == ""
-        assert app_module._resolve_data_dir("  ") == ""
+        assert dataset_registry.resolve_data_dir("") == ""
+        assert dataset_registry.resolve_data_dir("  ") == ""
 
     def test_user_expansion(self):
         # A leading ~ expands to the home dir (absolute → used verbatim after that).
         from pathlib import Path
 
-        resolved = app_module._resolve_data_dir("~/somewhere")
+        resolved = dataset_registry.resolve_data_dir("~/somewhere")
         assert resolved == str(Path("~/somewhere").expanduser())
 
 

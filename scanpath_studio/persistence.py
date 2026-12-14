@@ -2486,7 +2486,7 @@ def _stored_dataset(manifest: dict[str, Any], label: str) -> tuple[str, str]:
 
 #: The built-in and public datasets that keep annotations, by the key the app
 #: files them under (the dataset list's choice) → the name the list shows by
-#: default (`app.picker_name_for`: a public corpus' ``short``, a built-in
+#: default (`dataset_registry.picker_name_for`: a public corpus' ``short``, a built-in
 #: source's `BUILTIN_SHOWN_NAMES` entry). A name is matched by either.
 BUILTIN_ANNOTATION_DATASETS: dict[str, str] = {
     DEMO_CHOICE: BUILTIN_SHOWN_NAMES[DEMO_CHOICE],

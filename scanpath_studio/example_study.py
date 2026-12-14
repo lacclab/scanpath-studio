@@ -40,7 +40,7 @@ measures, regenerate the files and check what changed::
     git diff --stat scanpath_studio/sample_data/example_study
 
 then update the counts its dataset card publishes
-(`app._BUILTIN_DATASET_ABOUT`, checked by
+(`dataset_registry._BUILTIN_DATASET_ABOUT`, checked by
 `tests/test_dataset_published_counts.py`) and the words
 `tests/test_example_study.py` measures by hand.
 """

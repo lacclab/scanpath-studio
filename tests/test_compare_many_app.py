@@ -9,6 +9,7 @@ from streamlit.testing.v1 import AppTest
 
 from scanpath_studio import plot_config, tabs, url_state
 from scanpath_studio.code_snippet import SNIPPET_STATE_KEY
+from scanpath_studio.compared_readings import ComparedReading, read_compared
 from scanpath_studio.session_keys import (
     COMPARE_EXTRA_COUNT,
     compare_extra_key,
@@ -56,12 +57,15 @@ def test_a_link_draws_c_and_d_in_the_comparison(monkeypatch):
     assert at.session_state[COMPARE_EXTRA_COUNT] == 2
     assert [tuple(trial) for trial in calls[-1]] == [C, D]
     extras = at.session_state["_share_selection"]["compare_extras"]
-    assert [(e["participant_id"], e["trial_id"], e["screen_id"]) for e in extras] == [
+    assert [(*e.ids, e.screen, e.slot) for e in extras] == [
+        (*C, "Paragraph", 2),
+        (*D, "Paragraph", 3),
+    ]
+    compare = at.session_state[SNIPPET_STATE_KEY].compare
+    assert [(*e.ids, e.screen) for e in compare.extras] == [
         (*C, "Paragraph"),
         (*D, "Paragraph"),
     ]
-    compare = at.session_state[SNIPPET_STATE_KEY].compare
-    assert compare.extras == ((*C, "Paragraph"), (*D, "Paragraph"))
 
 
 def test_the_co_animation_replays_c_and_d(monkeypatch):
@@ -96,10 +100,7 @@ def test_add_and_remove_a_slot():
 def test_the_settings_file_keeps_c_and_d(monkeypatch):
     from scanpath_studio.view_request import CompareTarget, Mode, ViewRequest
 
-    extras = [
-        {"participant_id": C[0], "trial_id": C[1], "source": None, "screen_id": "P"},
-        {"participant_id": D[0], "trial_id": D[1], "source": None, "screen_id": None},
-    ]
+    extras = [ComparedReading(*C, "P", slot=2), ComparedReading(*D, slot=3)]
     view = ViewRequest(
         mode=Mode.COMPARISON,
         participant=A[0],
@@ -116,13 +117,29 @@ def test_the_settings_file_keeps_c_and_d(monkeypatch):
         compare_styles=None,
     )
     selection = document["selection"]
-    assert selection["compare_extras"] == extras
+    assert selection["compared"][1:] == [
+        {
+            "participant_id": C[0],
+            "trial_id": C[1],
+            "source": None,
+            "screen_id": "P",
+            "fixation_window": None,
+        },
+        {
+            "participant_id": D[0],
+            "trial_id": D[1],
+            "source": None,
+            "screen_id": None,
+            "fixation_window": None,
+        },
+    ]
+    readings = read_compared(selection)
 
     state: dict = {}
     monkeypatch.setattr(url_state.st, "session_state", state)
     combos = pd.DataFrame([A, B, C, D], columns=["participant_id", "trial_id"])
     skipped: list[str] = []
-    url_state._restore_compare_extras(selection, combos, state.__setitem__, skipped)
+    url_state._restore_compare_extras(readings[1:], combos, state.__setitem__, skipped)
     assert skipped == []
     assert state[COMPARE_EXTRA_COUNT] == 2
     assert url_state.parse_compare_value(state[compare_extra_key(2, "trial")]) == C
@@ -134,14 +151,9 @@ def test_a_settings_file_stops_at_a_reading_it_cannot_name(monkeypatch):
     state: dict = {compare_extra_key(3, "trial"): "stale"}
     monkeypatch.setattr(url_state.st, "session_state", state)
     combos = pd.DataFrame([A, B, C], columns=["participant_id", "trial_id"])
-    selection = {
-        "compare_extras": [
-            {"participant_id": "nobody", "trial_id": "t"},
-            {"participant_id": C[0], "trial_id": C[1]},
-        ]
-    }
+    extras = [ComparedReading("nobody", "t", slot=2), ComparedReading(*C, slot=3)]
     skipped: list[str] = []
-    url_state._restore_compare_extras(selection, combos, state.__setitem__, skipped)
+    url_state._restore_compare_extras(extras, combos, state.__setitem__, skipped)
     assert state[COMPARE_EXTRA_COUNT] == 0
     assert compare_extra_key(3, "trial") not in state
     assert [note.split(" (")[0] for note in skipped] == ["scanpath C"]
@@ -157,7 +169,10 @@ def test_the_snippet_names_the_palette_c_and_d_wear(palette):
         participant=A[0],
         trial=A[1],
         compare=CompareTarget(
-            participant=B[0], trial=B[1], extras=((*C, None),), palette=palette
+            participant=B[0],
+            trial=B[1],
+            extras=(ComparedReading(*C, slot=2),),
+            palette=palette,
         ),
     )
     demo = cs.SnippetSource(kind=cs.SOURCE_DEMO, label="Bundled demo")
@@ -206,7 +221,7 @@ def test_a_slot_from_a_dataset_not_set_up_draws_nothing(monkeypatch):
     assert not at.exception, [e.value for e in at.exception]
     assert any("isn't set up" in c.value for c in at.caption)
     extras = at.session_state["_share_selection"]["compare_extras"]
-    assert [(e["participant_id"], e["trial_id"]) for e in extras] == [D]
+    assert [(e.ids, e.slot) for e in extras] == [(D, 3)]
 
 
 def test_c_and_d_wear_their_own_styles_and_names(monkeypatch):
@@ -237,7 +252,8 @@ def test_c_and_d_wear_their_own_styles_and_names(monkeypatch):
     assert settings.trial_labels[2] == f"Third {C[1]}"
 
     state = at.session_state[SNIPPET_STATE_KEY]
-    assert state.compare.extra_styles[0]["fix_color"] == "#112233"
+    assert state.compare.extras[0].style["fix_color"] == "#112233"
+    assert state.compare.extras[0].label == f"Third {C[1]}"
     from scanpath_studio import code_snippet as cs
 
     demo = cs.SnippetSource(kind=cs.SOURCE_DEMO, label="Bundled demo")
@@ -301,7 +317,7 @@ def test_c_and_d_have_their_own_filters_and_window(monkeypatch):
     tabs._cached_comparison_figure.clear()
     # A screen's indices continue its trial's, so the window starts at C's.
     first = _open(FOUR).session_state["_share_selection"]["compare_extras"][0]
-    lo = first["full_fix_range"][0] + 1
+    lo = first.full_window[0] + 1
     window = (lo, lo + 2)
     at = _open(
         {
@@ -326,7 +342,7 @@ def test_c_and_d_have_their_own_filters_and_window(monkeypatch):
     )
 
     state = at.session_state[SNIPPET_STATE_KEY]
-    assert state.compare.extra_windows == (window, None)
+    assert [extra.window for extra in state.compare.extras] == [window, None]
     from scanpath_studio import code_snippet as cs
 
     demo = cs.SnippetSource(kind=cs.SOURCE_DEMO, label="Bundled demo")
@@ -365,8 +381,8 @@ def test_the_settings_file_keeps_c_and_ds_window_and_filters(monkeypatch):
     state: dict = {
         "_share_selection": {
             "compare_extras": [
-                {"participant_id": C[0], "trial_id": C[1], "full_fix_range": (1, 9)},
-                {"participant_id": D[0], "trial_id": D[1], "full_fix_range": (1, 9)},
+                ComparedReading(*C, full_window=(1, 9), slot=2),
+                ComparedReading(*D, full_window=(1, 9), slot=3),
             ]
         },
         COMPARE_EXTRA_FIX_RANGES[2]: (2, 5),
@@ -375,7 +391,7 @@ def test_the_settings_file_keeps_c_and_ds_window_and_filters(monkeypatch):
         COMPARE_EXTRA_FIX_RANGES[3]: (1, 9),
     }
     saved = plot_config._saved_extras(state)
-    assert [extra["fixation_window"] for extra in saved] == [[2, 5], None]
+    assert [extra.entry()["fixation_window"] for extra in saved] == [[2, 5], None]
 
 
 def test_the_settings_file_gives_a_lone_d_its_own_window():
@@ -384,19 +400,15 @@ def test_the_settings_file_gives_a_lone_d_its_own_window():
     from scanpath_studio.session_keys import COMPARE_EXTRA_FIX_RANGES
 
     state: dict = {
-        "_share_selection": {
-            "compare_extras": [
-                {"participant_id": D[0], "trial_id": D[1], "slot": 3},
-            ]
-        },
+        "_share_selection": {"compare_extras": [ComparedReading(*D, slot=3)]},
         COMPARE_EXTRA_FIX_RANGES[2]: (2, 5),
         f"{COMPARE_EXTRA_FIX_RANGES[2]}_user_set": True,
         COMPARE_EXTRA_FIX_RANGES[3]: (4, 7),
         f"{COMPARE_EXTRA_FIX_RANGES[3]}_user_set": True,
     }
     (saved,) = plot_config._saved_extras(state)
-    assert saved["fixation_window"] == [4, 7]
-    assert "slot" not in saved
+    assert saved.entry()["fixation_window"] == [4, 7]
+    assert "slot" not in saved.entry()
 
 
 def test_removing_c_moves_ds_own_settings_up():

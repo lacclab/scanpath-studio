@@ -10,8 +10,8 @@ import pandas as pd
 from streamlit.testing.v1 import AppTest
 
 from scanpath_studio.export import ExportOptions, ExportRequest, bulk_export
+from scanpath_studio.readings import reading_key
 from scanpath_studio.tabs import _raw_gaze_missing_note
-from scanpath_studio.trial_picker import reading_key
 from tests.conftest import APP_SCRIPT
 
 

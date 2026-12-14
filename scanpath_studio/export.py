@@ -2422,7 +2422,7 @@ def render_export_options(
                 f"**{ICONS['figure']} Figure** → **Title & labels**."
             )
 
-    from .controls import current_dataset_name
+    from .data_source import current_dataset_name
 
     options = ExportOptions(
         include_png=include_png,

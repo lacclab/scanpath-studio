@@ -79,7 +79,6 @@ from .constants import (
     upload_identity,
 )
 from .controls import (
-    _AUTO_REPLAY_FIXATIONS,
     claim_mapping,
     clear_replay_layer_restore,
     color_field_options,
@@ -100,6 +99,8 @@ from .figure_style import (
     COLORSCALES,
     COMPARE_SIDE_LETTERS,
     CUSTOM_PALETTE,
+    DEFAULT_FIXATION_HOVER_FIELDS,
+    DEFAULT_WORD_HOVER_MEASURE,
     FIXATION_DURATION_FLAGS,
     FIXATION_FLAG_CATEGORIES,
     FIXATION_FLAG_MARKERS,
@@ -110,10 +111,12 @@ from .figure_style import (
     SACCADE_CLASS_EDITABLE,
     SACCADE_CLASS_ORDER,
     UNIFORM_COLOR_FIELD,
+    default_word_hover_fields,
 )
 from .icons import ICONS, md_literal
 from .presets import palette_state
 from .session_keys import (
+    AUTO_REPLAY_FIXATIONS,
     COMPARE_CORPUS_PARAM,
     COMPARE_DATASET_DIGEST_PARAM,
     COMPARE_DATASET_ID_PARAM,
@@ -802,7 +805,7 @@ def _apply_url_preset() -> str | None:
             # The replay draws the fixations, and leaving it returns to the
             # static figure without them, as the switch's own replay does.
             st.session_state[GLOBAL_SHOW_FIXATIONS] = True
-            st.session_state[_AUTO_REPLAY_FIXATIONS] = True
+            st.session_state[AUTO_REPLAY_FIXATIONS] = True
     if qp.get("screen") not in (None, ""):
         st.session_state.setdefault("single_screen_id", str(qp["screen"]))
     # `?match=` waits for the Comparisons subtab, the only place that knows the
@@ -1790,7 +1793,7 @@ def _restore_plot_config(
         if cfg_key in layers:
             put(state_key, bool(layers[cfg_key]))
     if section("mode").get(REPLAY_ONLY_FIXATIONS) is True:
-        st.session_state[_AUTO_REPLAY_FIXATIONS] = True
+        st.session_state[AUTO_REPLAY_FIXATIONS] = True
 
     for name in ("illustration", "preprocessing"):
         restore.put_plain(name, section(name))
@@ -2029,7 +2032,7 @@ def _restore_plot_config(
     restore.put_plain("text", text)
     if isinstance(text.get("font_family"), str) and text["font_family"].strip():
         put("global_font_family", text["font_family"])
-    measure = text.get("word_hover_measure", "total_fixation_duration_ms")
+    measure = text.get("word_hover_measure", DEFAULT_WORD_HOVER_MEASURE)
     has_measure = "word_hover_measure" in text and (
         measure is None or isinstance(measure, str)
     )
@@ -2037,16 +2040,16 @@ def _restore_plot_config(
         put("global_word_hover_measure", measure)
     word_hover_fields = text.get("word_hover_fields")
     if word_hover_fields is None and (has_measure or "word_hover_fields" in text):
-        word_hover_fields = ["text", "word_id", "line_idx"]
-        if isinstance(measure, str) and measure:
-            word_hover_fields.append(measure)
+        word_hover_fields = default_word_hover_fields(
+            measure if isinstance(measure, str) else None
+        )
     if isinstance(word_hover_fields, list) and all(
         isinstance(field, str) for field in word_hover_fields
     ):
         put("global_word_hover_fields", word_hover_fields)
     fixation_hover_fields = text.get("fixation_hover_fields")
     if fixation_hover_fields is None and "fixation_hover_fields" in text:
-        fixation_hover_fields = ["order_in_trial", "duration_ms", "word_id"]
+        fixation_hover_fields = list(DEFAULT_FIXATION_HOVER_FIELDS)
     if isinstance(fixation_hover_fields, list) and all(
         isinstance(field, str) for field in fixation_hover_fields
     ):
@@ -2786,7 +2789,7 @@ def _build_share_query(
     if st.session_state.get("single_animate"):
         params["tab"] = "animation"
         # Preserve both layers when replay turned fixations on temporarily.
-        if st.session_state.get(_AUTO_REPLAY_FIXATIONS):
+        if st.session_state.get(AUTO_REPLAY_FIXATIONS):
             params["show_fixations"] = "0"
             params[REPLAY_FIXATIONS_PARAM] = "1"
         elif params.get("show_fixations") == "0":

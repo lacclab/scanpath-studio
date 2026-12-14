@@ -177,6 +177,7 @@ def test_package_import_spellings(source):
         ("data", {"datasets"}),
         ("measures", {"preprocessing"}),
         ("metadata_editor", {"app", "tabs", "wizard"}),
+        ("settings_kinds", {"tabs", "controls"}),
         ("wizard", {"tabs"}),
     ],
 )
@@ -194,6 +195,7 @@ def test_module_dependencies_are_one_way(module, forbidden):
         ("data", {"datasets"}),
         ("measures", {"preprocessing"}),
         ("metadata_editor", {"app", "tabs", "wizard"}),
+        ("settings_kinds", {"tabs", "controls"}),
     ],
 )
 def test_module_dependencies_stay_one_way_through_other_modules(module, forbidden):
@@ -524,13 +526,11 @@ PRIVATE_REFERENCES: dict[tuple[str, str], set[str]] = {
         "_geometry_key",
         "_wizard_setup_step",
     },
-    ("settings_kinds", "tabs"): {"_ANIM_SPEED_OPTIONS"},
     ("tour", "constants"): {"_VIEW_CORPUS", "_VIEW_SCANPATH"},
     ("tour", "tabs"): {"_part_catalog_for_display"},
     ("update_sample_data", "datasets"): {"_ONESTOP_PARTS", "_onestop_parts_as_screens"},
     ("url_state", "app"): {"_download_target"},
     ("url_state", "constants"): {"_VIEW_SCANPATH"},
-    ("url_state", "controls"): {"_AUTO_REPLAY_FIXATIONS"},
     ("url_state", "plots"): {"_legend_is_moved"},
     ("view_links", "plots"): {"_legend_is_moved"},
     ("view_links", "url_state"): {

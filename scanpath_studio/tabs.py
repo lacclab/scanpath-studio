@@ -140,7 +140,6 @@ from scanpath_studio.controls import (
     compare_b_filters,
     compare_filters,
     compare_window_keys,
-    current_dataset_name,
     field_help,
     has_active_trial_filters,
     leave_animation,
@@ -234,6 +233,7 @@ from scanpath_studio.data_source import (
     COMPARE_SOURCE_RESOLVED_KEY,
     THIS_DATASET,
     SecondaryDataset,
+    current_dataset_name,
     load_secondary_dataset,
     secondary_dataset_options,
     snapshot_for,
@@ -304,6 +304,7 @@ from scanpath_studio.figure_style import (
     DEFAULT_SACCADE_WIDTH,
     DEFAULT_SNAP_POSITION,
     FIXATION_GLYPH_SYMBOLS,
+    PLAYBACK_SPEED_OPTIONS,
     PLOTLY_CONFIG,
     SACCADE_CLASS_COLORS,
     SACCADE_DASH_OPTIONS,
@@ -5605,20 +5606,6 @@ def _first_text_id(words: pd.DataFrame) -> str | None:
     return None
 
 
-# Playback-speed options shared by the animation control.
-_ANIM_SPEED_OPTIONS = [0.25, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 6.0, 8.0]
-_ANIM_SPEED_LABELS = [
-    "×0.25",
-    "×0.5",
-    "×1",
-    "×1.5",
-    "×2",
-    "×2.5",
-    "×3",
-    "×4",
-    "×6",
-    "×8",
-]
 # Default playback speed — real time, so the replay a user first sees runs at
 # the pace the reading was actually recorded at, and matches what the headless
 # API / CLI produce by default (`api.animate_scanpath(playback_speed=1.0)`).
@@ -7376,8 +7363,8 @@ def _render_playback_settings(
             "select_slider",
             "Playback speed",
             display="Speed",
-            options=_ANIM_SPEED_OPTIONS,
-            format_func=lambda x: _ANIM_SPEED_LABELS[_ANIM_SPEED_OPTIONS.index(x)],
+            options=PLAYBACK_SPEED_OPTIONS,
+            format_func=lambda x: f"×{x:g}",
             key="single_playback_speed",
             editor=ModelMenu(),
             disabled=anim_disabled,

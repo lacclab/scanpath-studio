@@ -262,10 +262,10 @@ def test_the_replay_key_ignores_what_no_frame_draws():
             fixations,
             None,
             None,
-            "p",
-            "t",
-            None,
-            None,
+            selected_participant="p",
+            selected_trial="t",
+            compare_participant=None,
+            compare_trial=None,
             settings=plots.FigureSettings.from_mapping(
                 figure, canvas_width=800, canvas_height=600, base_font_size=16
             ),

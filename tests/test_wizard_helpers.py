@@ -358,7 +358,7 @@ def _empty_wizard_setup_app():
         st.container(),
         pd.DataFrame(),
         pd.DataFrame(),
-        False,
+        has_boxes=False,
         estimate=lambda: (2560, 1440),
         has_data=False,
     )
@@ -404,7 +404,7 @@ def _restore_then_words_app():
         st.container(),
         pd.DataFrame(),
         pd.DataFrame(),
-        bool(st.session_state.get("_has_words")),
+        has_boxes=bool(st.session_state.get("_has_words")),
         estimate=lambda: (800, 600),
         has_data=bool(st.session_state.get("_has_words")),
     )

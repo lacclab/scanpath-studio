@@ -287,7 +287,7 @@ def without_word_keys(frame: pd.DataFrame | None) -> pd.DataFrame | None:
     return frame.drop(columns=WORD_KEY)
 
 
-def _compute_axis_ranges(
+def compute_axis_ranges(
     canvas_width: int,
     canvas_height: int,
     *frames_with_xy: tuple[pd.DataFrame | None, str, str],
@@ -537,7 +537,7 @@ _DISPLAY_MAX_HEIGHT = 690
 _DISPLAY_MAX_WIDTH = 960
 
 
-def _fit_display_size(
+def fit_display_size(
     canvas_width: int,
     canvas_height: int,
     x_range: list[Any],
@@ -583,7 +583,7 @@ TEXT_STYLE_FIELDS = (
 # right-side colorbar or a top legend. Without this, Plotly's automargin shrinks
 # the scaleanchor'd plot domain to fit them — and because the word labels are
 # sized for the full fitted_w x fitted_h plot region, a shrunken plot leaves the
-# text overflowing the boxes. Mirroring the _CONTROLS_MARGIN_PX trick the
+# text overflowing the boxes. Mirroring the CONTROLS_MARGIN_PX trick the
 # animation uses for its transport controls, we instead grow the figure by
 # the reserve and pin it as an explicit margin, so the plot region stays exactly
 # fitted_w x fitted_h whether or not a colorbar/legend is shown.
@@ -1742,7 +1742,7 @@ def _scale_transform(scale: str):
         ) from None
 
 
-def _compute_marker_sizes(
+def compute_marker_sizes(
     durations: pd.Series,
     size_range: tuple[int, int] = DEFAULT_MARKER_SIZE_RANGE,
     scale: str = DEFAULT_MARKER_SIZE_SCALE,
@@ -1786,7 +1786,7 @@ def _compute_marker_sizes(
 
 
 def _settings_size_scale(settings: FigureSettings) -> dict[str, Any]:
-    """The duration-scale keywords of :func:`_compute_marker_sizes`."""
+    """The duration-scale keywords of :func:`compute_marker_sizes`."""
     return {
         "scale": settings.marker_size_scale,
         "duration_range": settings.marker_duration_range,
@@ -1977,7 +1977,7 @@ def legend_spec_text(spec: Mapping[str, Any]) -> str:
     return ",".join(parts)
 
 
-def _legend_is_moved(spec: Mapping[str, Any]) -> bool:
+def legend_is_moved(spec: Mapping[str, Any]) -> bool:
     return (
         spec["position"] != "auto"
         or spec["arrangement"] != "auto"
@@ -2449,7 +2449,7 @@ def apply_legend_layout(
     moved = {
         kind
         for kind in ("compare", "saccades", "colors")
-        if _legend_is_moved(specs[kind])
+        if legend_is_moved(specs[kind])
     }
     names: dict[str, Any] = {kind: [] for kind in moved}
     titled: set[Any] = set()
@@ -2569,7 +2569,7 @@ def _add_duration_size_key(
     refs = _duration_key_references(duration_range)
     sizes = [
         float(v)
-        for v in _compute_marker_sizes(
+        for v in compute_marker_sizes(
             pd.Series([d for d, _ in refs]), size_range, scale, duration_range
         )
     ]
@@ -3454,7 +3454,7 @@ def _hover_label(field: str, table: str | None = None) -> str:
     )
 
 
-def _plotly_literal(value: str) -> str:
+def plotly_literal(value: str) -> str:
     """``value`` as Plotly text that draws its own characters.
 
     Plotly reads a text or hover string as its pseudo-HTML, so a stimulus
@@ -3469,12 +3469,12 @@ def _plotly_literal(value: str) -> str:
 
 
 def _plotly_literal_values(series: pd.Series) -> pd.Series:
-    """A hover column with its strings made literal (:func:`_plotly_literal`);
+    """A hover column with its strings made literal (:func:`plotly_literal`);
     numbers, missing values and anything else pass through untouched."""
     if pd.api.types.is_numeric_dtype(series) or pd.api.types.is_bool_dtype(series):
         return series
     return series.map(
-        lambda value: _plotly_literal(value) if isinstance(value, str) else value,
+        lambda value: plotly_literal(value) if isinstance(value, str) else value,
         na_action="ignore",
     )
 
@@ -3577,12 +3577,12 @@ def _fixation_hover_head(
                 text = word_text.get(float(value))
                 name = word_name.get(float(value))
                 word = (
-                    _plotly_literal(name)
+                    plotly_literal(name)
                     if name is not None
                     else f"word {_hover_number(value)}"
                 )
                 parts.append(
-                    f"on “{_plotly_literal(text)}” ({word})" if text else f"on {word}"
+                    f"on “{plotly_literal(text)}” ({word})" if text else f"on {word}"
                 )
         lines.append(" · ".join(parts))
     return pd.Series(lines, index=frame.index, dtype=object)
@@ -3682,7 +3682,7 @@ def _add_highlight_key(
     note = HIGHLIGHT_NOTES.get(str(column))
     text = (
         f'<span style="color:{color}">{swatch}</span> Highlighted: '
-        f"{_plotly_literal(_column_name(column))}" + (f" ({note})" if note else "")
+        f"{plotly_literal(_column_name(column))}" + (f" ({note})" if note else "")
     )
     fig.add_annotation(
         x=0,
@@ -3973,7 +3973,7 @@ def _word_label_traces(
     # escaped before the direction isolates wrap it; the hover's `%{text}`
     # reads this same string, so it shows the word literally too.
     label_text = [
-        f"\u2067{_plotly_literal(value)}\u2069" if is_rtl else _plotly_literal(value)
+        f"\u2067{plotly_literal(value)}\u2069" if is_rtl else plotly_literal(value)
         for value, is_rtl in zip(
             words["text"].astype(str).map(_keep_punctuation_width), rtl
         )
@@ -4128,7 +4128,7 @@ def _image_to_data_uri(src: str | None) -> str | None:
     return f"data:{mime};base64," + base64.b64encode(raw).decode("ascii")
 
 
-def _png_pixel_size(src: str | None) -> tuple[int, int] | None:
+def png_pixel_size(src: str | None) -> tuple[int, int] | None:
     """(width, height) of a PNG from its header, without Pillow; None otherwise."""
     if not src:
         return None
@@ -4213,7 +4213,7 @@ def reading_stimulus_image(
     )
     if allow is not None:
         path = allow(path)
-    size = _png_pixel_size(path) if path and Path(path).exists() else None
+    size = png_pixel_size(path) if path and Path(path).exists() else None
     if size is None:
         return None
     # Coalesce on presence, not truthiness — 0 is a real origin, and `or`
@@ -4797,8 +4797,8 @@ def _add_raw_gaze_layer(
                 showscale=False,
             ),
             hovertemplate=(
-                f"Raw gaze<br>{_plotly_literal(_column_title(fields[0], 'raw_gaze'))}: %{{x:.2f}}"
-                f"<br>{_plotly_literal(_column_title(fields[1], 'raw_gaze'))}: %{{y:.2f}}"
+                f"Raw gaze<br>{plotly_literal(_column_title(fields[0], 'raw_gaze'))}: %{{x:.2f}}"
+                f"<br>{plotly_literal(_column_title(fields[1], 'raw_gaze'))}: %{{y:.2f}}"
                 + when
                 + "<extra></extra>"
             ),
@@ -4867,7 +4867,7 @@ def _fixation_flag_masks(
     return masks
 
 
-def _discard_flagged_fixations(
+def discard_flagged_fixations(
     fixations: pd.DataFrame,
     words: pd.DataFrame,
     flags: dict[str, Any] | None,
@@ -5114,12 +5114,12 @@ def _static_ranges(
     raw_gaze: pd.DataFrame | None,
     settings: FigureSettings,
 ) -> tuple[list[Any], list[Any], tuple[float | None, ...]]:
-    """The axis ranges and the data's own extent (`_compute_axis_ranges`) on
+    """The axis ranges and the data's own extent (`compute_axis_ranges`) on
     screen axes. A chart takes the canvas's, and no extent: its axes are set
     from what was drawn (`_chart_axis_layout`)."""
     if (settings.x_field, settings.y_field) != ("x", "y"):
         return [0, settings.canvas_width], [settings.canvas_height, 0], (None,) * 4
-    x_range, y_range, *extent = _compute_axis_ranges(
+    x_range, y_range, *extent = compute_axis_ranges(
         settings.canvas_width,
         settings.canvas_height,
         (fixations, "x", "y"),
@@ -5211,7 +5211,7 @@ def _static_view(
     spatial = fields == ("x", "y")
     if spatial and settings.show_saccades and settings.saccade_render_mode == "Arc":
         y_range = _arc_headroom(drawn, fields, y_range)
-    fitted = _fit_display_size(
+    fitted = fit_display_size(
         settings.canvas_width, settings.canvas_height, x_range, y_range, spatial
     )
     scale = _display_scale(x_range, y_range, *fitted) if spatial else 1.0
@@ -5276,7 +5276,7 @@ def _add_words_only_heatmap(
         return False, []
     column = settings.word_heatmap_col
     if column is not None and column in words.columns:
-        measure = _WordMeasure(_plotly_literal(settings.word_heatmap_title or "Value"))
+        measure = _WordMeasure(plotly_literal(settings.word_heatmap_title or "Value"))
     else:
         measure = _word_measure(settings)
         column = (
@@ -5485,7 +5485,7 @@ def _fixation_marker(
         settings.fixation_color,
         _color_vocabulary(settings, settings.color_by, settings.color_by_line),
     )
-    sizes = _compute_marker_sizes(
+    sizes = compute_marker_sizes(
         rows["duration_ms"],
         settings.marker_size_range,
         **_settings_size_scale(settings),
@@ -5636,8 +5636,8 @@ def _add_flag_highlights(
                 name=flag.label,
                 showlegend=True,
                 hovertemplate=(
-                    f"{flag.label} fixation<br>{_plotly_literal(_column_title(x_field))}: %{{x:.5g}}"
-                    f"<br>{_plotly_literal(_column_title(y_field))}: %{{y:.5g}}"
+                    f"{flag.label} fixation<br>{plotly_literal(_column_title(x_field))}: %{{x:.5g}}"
+                    f"<br>{plotly_literal(_column_title(y_field))}: %{{y:.5g}}"
                     "<extra></extra>"
                 ),
             )
@@ -5853,7 +5853,7 @@ def add_illustration_label(
         yref="paper",
         xanchor="right",
         yanchor="bottom",
-        text=_plotly_literal(str(text).strip())
+        text=plotly_literal(str(text).strip())
         # A label the user switched on with nothing detected says
         # "Illustration" alone; "· manual label" would tell a reader nothing.
         or (
@@ -6408,7 +6408,7 @@ _ANIM_MAX_FRAMES = 360
 # to shrink the equal-aspect plot to fit them — which would make the word boxes
 # smaller than the true-to-scale label font computed for fitted_h. Keeps the
 # animation plot the SAME size as the static one.
-_CONTROLS_MARGIN_PX = 116
+CONTROLS_MARGIN_PX = 116
 _CONTROLS_SAFETY_PX = 24
 # On an HTML page (`replay_page`) those controls are hidden and their band
 # taken back, and the player draws its own one-row toolbar of this height
@@ -6438,7 +6438,7 @@ def _transport_band(layout: Mapping[str, Any] | None) -> tuple[float, float]:
     if not has_play:
         return 0.0, 0.0
     top = float(get(get(layout, "margin"), "t") or 0)
-    band = min(top, float(_CONTROLS_MARGIN_PX))
+    band = min(top, float(CONTROLS_MARGIN_PX))
     return band, band + _CONTROLS_SAFETY_PX
 
 
@@ -6499,7 +6499,7 @@ def _scanpath_anim_specs(
         # Each duration's place on the shared scale, 0..1, then sized in its
         # own scanpath's range — identical to sizing the combined durations in
         # one range whenever the two ranges agree.
-        fractions = _compute_marker_sizes(
+        fractions = compute_marker_sizes(
             pd.concat(recorded, ignore_index=True),
             (0.0, 1.0),
             scale,
@@ -6688,7 +6688,8 @@ def animation_player_post_script(fig) -> str | None:
     switched off with ``execute: false``, Plotly's hook for exactly this, and the
     click still arrives as ``plotly_buttonclicked``); Pause, Restart and the time
     slider keep their own commands, and any of them stops the clock. Autoplay
-    starts it on load, from the first frame.
+    starts it on load, from the first frame, unless the page asks for reduced
+    motion (``prefers-reduced-motion``).
 
     On a page :func:`replay_page` wrote, the figure's own controls are hidden
     and the player draws a one-row toolbar (``REPLAY_TOOLBAR_PX`` tall) above
@@ -7557,7 +7558,7 @@ def _render_scanpath_animation(
         *(_extra_entry(words_extra, idx) for idx in range(2, count)),
     ]
     labels = tuple(
-        _plotly_literal(label)
+        plotly_literal(label)
         for label in (
             settings.label_a,
             settings.label_b,
@@ -7578,7 +7579,7 @@ def _render_scanpath_animation(
     fixations = cast("pd.DataFrame", all_fixations[0])
 
     word_frames = [w for w in all_words if w is not None and not w.empty]
-    x_range, y_range, *_ = _compute_axis_ranges(
+    x_range, y_range, *_ = compute_axis_ranges(
         settings.canvas_width,
         settings.canvas_height,
         *((frame, "x", "y") for frame in all_fixations),
@@ -7590,7 +7591,7 @@ def _render_scanpath_animation(
 
     # Fix the display size first so word labels are sized in the data->screen
     # scale (true-to-scale text); the same fitted_w/fitted_h drive the layout.
-    fitted_w, fitted_h = _fit_display_size(
+    fitted_w, fitted_h = fit_display_size(
         settings.canvas_width,
         settings.canvas_height,
         x_range,
@@ -7642,7 +7643,7 @@ def _render_scanpath_animation(
             given = override.get("fixation_flags")
         entry_flags.append(flags if given is None else (given or {}))
     all_fixations = [
-        _discard_flagged_fixations(frame, entry_words[idx], entry_flags[idx])
+        discard_flagged_fixations(frame, entry_words[idx], entry_flags[idx])
         if entry_flags[idx] and frame is not None
         else frame
         for idx, frame in enumerate(all_fixations)
@@ -7650,7 +7651,7 @@ def _render_scanpath_animation(
     fixations = cast("pd.DataFrame", all_fixations[0])
 
     # The co-animation draws each scanpath in its own style, exactly as the
-    # static comparison resolves it (`_comparison_scanpath_style`: the rail's
+    # static comparison resolves it (`comparison_scanpath_style`: the rail's
     # per-scanpath colour, size range, opacity, hollow and saccade line). A lone
     # scanpath keeps the figure-wide settings below.
     dual = (
@@ -7661,7 +7662,7 @@ def _render_scanpath_animation(
         > 1
     )
     styles = [
-        _comparison_scanpath_style(
+        comparison_scanpath_style(
             idx, style, default_marker_size_range=settings.marker_size_range
         )
         for idx, style in enumerate(style_overrides)
@@ -7896,7 +7897,7 @@ def _render_scanpath_animation(
     # Plotly's automargin reserves space for those controls — otherwise the
     # equal-aspect (`scaleanchor`) plot would shrink to fit the leftover height,
     # making the word boxes smaller than the true-to-scale label font computed
-    # for fitted_h. _CONTROLS_MARGIN_PX is that reserve.
+    # for fitted_h. CONTROLS_MARGIN_PX is that reserve.
     # A single-replay numeric colorbar gets the same treatment on the right
     # (the dual-overlay legend overlays the plot, so it needs no reserve).
     # A HORIZONTAL colorbar stays below the plot, so it takes bottom
@@ -7909,7 +7910,7 @@ def _render_scanpath_animation(
     right_reserve = (
         _COLORBAR_RESERVE_PX if (anim_colorbar and not horizontal_colorbar) else 0
     )
-    top_reserve = _CONTROLS_MARGIN_PX
+    top_reserve = CONTROLS_MARGIN_PX
     bottom_reserve = _COLORBAR_BOTTOM_PX if horizontal_colorbar else 0
     grid_left, grid_bottom = _grid_reserves(
         settings.show_coordinate_grid, settings.coordinate_grid_font_size
@@ -7995,7 +7996,7 @@ def _render_scanpath_animation(
     return fig, frame_step_ms
 
 
-def _resolve_trial_display_name(
+def resolve_trial_display_name(
     participant: str,
     trial_id: str,
     trial_words: pd.DataFrame,
@@ -8003,7 +8004,7 @@ def _resolve_trial_display_name(
     idx: int,
 ) -> str:
     """Scanpath ``idx``'s name as written; the builders make it literal
-    (:func:`_plotly_literal`) where they draw it."""
+    (:func:`plotly_literal`) where they draw it."""
     if trial_labels is not None and len(trial_labels) > idx:
         return trial_labels[idx]
     text_id = None
@@ -8021,7 +8022,7 @@ def _resolve_trial_display_name(
     return f"{trial_str} · {participant}"
 
 
-def _comparison_scanpath_style(
+def comparison_scanpath_style(
     idx: int,
     override: dict[str, Any] | None = None,
     *,
@@ -8078,7 +8079,7 @@ class SideStyle:
     """One scanpath's look and filters in a comparison.
 
     Each value is the scanpath's style entry (``style_a`` / ``style_b``), else
-    its side's palette default (:func:`_comparison_scanpath_style`), else the
+    its side's palette default (:func:`comparison_scanpath_style`), else the
     figure's own setting: the word boxes' outline and the raw gaze take the
     scanpath's colour, their fill, opacities and the heatmap scale the figure's.
     ``opacity`` is kept as given and read as a number only where markers are
@@ -8105,7 +8106,7 @@ class SideStyle:
     def resolve(
         cls, idx: int, override: dict[str, Any] | None, settings: FigureSettings
     ) -> SideStyle:
-        style = _comparison_scanpath_style(
+        style = comparison_scanpath_style(
             idx, override, default_marker_size_range=settings.marker_size_range
         )
         color = style["fix_color"]
@@ -8141,7 +8142,7 @@ class Track:
 
     ``side`` is ``"A"`` / ``"B"`` (``""`` in the readings overlay) and ``name``
     the label its traces carry, drawn as given: every builder escapes it with
-    :func:`_plotly_literal`. ``category_colors`` is one colour per fixation
+    :func:`plotly_literal`. ``category_colors`` is one colour per fixation
     from the figure's shared category mapping, or ``None`` when the fixations
     are not coloured by a category.
     """
@@ -8165,7 +8166,7 @@ class Track:
         flags = _active_flags(self.style)
         if not flags or fixations.empty:
             return fixations
-        return _discard_flagged_fixations(fixations, self.words, flags)
+        return discard_flagged_fixations(fixations, self.words, flags)
 
     def word_boxes(self) -> list[dict[str, Any]]:
         """This reading's word boxes, outlined and filled in its style."""
@@ -8181,7 +8182,7 @@ class Track:
 @dataclass(frozen=True, eq=False)
 class TrackScales:
     """What every track of one figure shares, so a value draws alike on each:
-    the duration→size scale (:func:`_compute_marker_sizes`' keywords), the
+    the duration→size scale (:func:`compute_marker_sizes`' keywords), the
     fixation colour range, and the fixations' colour-bar style with the index
     of the one track that draws it (``None``: no track does)."""
 
@@ -8295,8 +8296,8 @@ def _add_comparison_raw_gaze_trace(
             opacity=settings.raw_gaze_opacity,
         ),
         hovertemplate=(
-            f"Raw gaze · {display_name}<br>{_plotly_literal(_column_title(fields[0], 'raw_gaze'))}: %{{x:.2f}}"
-            f"<br>{_plotly_literal(_column_title(fields[1], 'raw_gaze'))}: %{{y:.2f}}"
+            f"Raw gaze · {display_name}<br>{plotly_literal(_column_title(fields[0], 'raw_gaze'))}: %{{x:.2f}}"
+            f"<br>{plotly_literal(_column_title(fields[1], 'raw_gaze'))}: %{{y:.2f}}"
             + when
             + "<extra></extra>"
         ),
@@ -8531,7 +8532,7 @@ def _add_comparison_fixation_trace(
             fig.add_trace(line, row=cell.row, col=cell.col)
     if not show_fixations:
         return
-    sizes = _compute_marker_sizes(
+    sizes = compute_marker_sizes(
         trial_fix["duration_ms"], style.marker_size_range, **scales.duration
     )
     # Metric colouring ("Color fixations by") when a numeric column is chosen:
@@ -8666,8 +8667,8 @@ def _add_comparison_fixation_trace(
                 showlegend=settings.show_legend,
                 hovertemplate=(
                     f"{display_name} · {name} fixation<br>"
-                    f"{_plotly_literal(_chart_axis_title(fields[0]))}: %{{x:.2f}}<br>"
-                    f"{_plotly_literal(_chart_axis_title(fields[1]))}: %{{y:.2f}}<extra></extra>"
+                    f"{plotly_literal(_chart_axis_title(fields[0]))}: %{{x:.2f}}<br>"
+                    f"{plotly_literal(_chart_axis_title(fields[1]))}: %{{y:.2f}}<extra></extra>"
                 ),
             ),
             row=cell.row,
@@ -8980,13 +8981,13 @@ def _comparison_tracks(
                 )
             else:
                 trial_fix = trial_fix.iloc[:0]
-        name = _resolve_trial_display_name(
+        name = resolve_trial_display_name(
             participant, trial_id, trial_words, settings.trial_labels, idx
         )
         tracks.append(
             Track(
                 side=COMPARE_SIDE_LETTERS[idx],
-                name=_plotly_literal(name),
+                name=plotly_literal(name),
                 words=trial_words,
                 fixations=trial_fix,
                 raw_gaze=samples,
@@ -9342,7 +9343,7 @@ def _split_geometry(
     panel_ranges = []
     panel_fits = []
     for track, (panel_cw, panel_ch) in zip(tracks, panel_canvas):
-        x_range, y_range, *_ = _compute_axis_ranges(
+        x_range, y_range, *_ = compute_axis_ranges(
             panel_cw,
             panel_ch,
             (track.fixations, "x", "y"),
@@ -9353,7 +9354,7 @@ def _split_geometry(
         )
         panel_ranges.append((x_range, y_range))
         panel_fits.append(
-            _fit_display_size(
+            fit_display_size(
                 panel_cw if is_stacked else panel_cw // count,
                 panel_ch,
                 x_range,
@@ -9503,7 +9504,7 @@ def _overlay_comparison(cmp: _Comparison, settings: FigureSettings) -> go.Figure
     # figure does: each addition re-validates every shape already there.
     layout_shapes = _add_overlay_heatmap(fig, cmp, settings)
 
-    x_range, y_range, *_ = _compute_axis_ranges(
+    x_range, y_range, *_ = compute_axis_ranges(
         settings.canvas_width,
         settings.canvas_height,
         *((track.fixations, "x", "y") for track in tracks),
@@ -9514,7 +9515,7 @@ def _overlay_comparison(cmp: _Comparison, settings: FigureSettings) -> go.Figure
     )
     # Both trials are overlaid on one shared canvas, so one display scale sizes
     # every word label true-to-scale (geometry is identical across the readings).
-    fitted_w, fitted_h = _fit_display_size(
+    fitted_w, fitted_h = fit_display_size(
         settings.canvas_width,
         settings.canvas_height,
         x_range,
@@ -9735,7 +9736,7 @@ def make_scanpath_figure(
         show_highlight=resolved.show_highlight_legend,
     )
     if resolved.show_fixations:
-        _maybe_add_duration_key(fig, resolved, resolved.marker_size_range, fixations)
+        maybe_add_duration_key(fig, resolved, resolved.marker_size_range, fixations)
     return fig
 
 
@@ -9864,7 +9865,7 @@ def build_scanpath_replay(
         resolved, fixations, fixations_b, fixations_extra=fixations_extra
     )
     if size_range is not None:
-        _maybe_add_duration_key(fig, resolved, size_range, *all_fixations)
+        maybe_add_duration_key(fig, resolved, size_range, *all_fixations)
     return fig, frame_step_ms
 
 
@@ -9889,7 +9890,7 @@ def replay_size_key_range(
     styles = _scanpath_styles(settings, len(all_fixations))
     ranges = {
         tuple(
-            _comparison_scanpath_style(
+            comparison_scanpath_style(
                 idx, style, default_marker_size_range=settings.marker_size_range
             )["marker_size_range"]
         )
@@ -9906,7 +9907,7 @@ def _comparison_size_range(
     their ranges differ (Compare's own per-scanpath Size)."""
     ranges = {
         tuple(
-            _comparison_scanpath_style(
+            comparison_scanpath_style(
                 idx, style, default_marker_size_range=settings.marker_size_range
             )["marker_size_range"]
         )
@@ -10033,7 +10034,7 @@ def make_readings_overlay_figure(
     tracks = [
         Track(
             side="",
-            name=_plotly_literal(name),
+            name=plotly_literal(name),
             words=words,
             fixations=_finite_for_plotting(fix, fields),
             style=SideStyle.resolve(
@@ -10182,11 +10183,11 @@ def make_comparison_figure(
             )
         )
     ):
-        _maybe_add_duration_key(fig, resolved, size_range, fixations)
+        maybe_add_duration_key(fig, resolved, size_range, fixations)
     return fig
 
 
-def _maybe_add_duration_key(
+def maybe_add_duration_key(
     fig: go.Figure,
     settings: FigureSettings,
     size_range: tuple[int, int],

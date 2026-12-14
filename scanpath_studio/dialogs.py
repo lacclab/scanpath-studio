@@ -56,6 +56,11 @@ class About:
 
 
 @dataclass(frozen=True)
+class Shortcuts:
+    """❓ Help → Keyboard shortcuts."""
+
+
+@dataclass(frozen=True)
 class Feedback:
     """❓ Help → Troubleshooting & feedback, or About's link to it."""
 
@@ -156,7 +161,7 @@ class LeaveSetup:
     destination: str
 
 
-PageDialog = About | Feedback | Debug | DeleteDownload | ClearSaved
+PageDialog = About | Shortcuts | Feedback | Debug | DeleteDownload | ClearSaved
 LoadedDialog = DatasetAdded | MappingSaved
 TableDialog = RemoveDataset | UnreachableDataset | ChooseVariant
 PresetDialog = SavePreset | DeletePreset

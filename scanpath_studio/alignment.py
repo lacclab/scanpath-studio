@@ -31,7 +31,7 @@ import numpy as np
 import pandas as pd
 
 from .measures import cluster_word_lines, word_box_bounds
-from .model_scanpaths import _ordered_word_rows
+from .model_scanpaths import ordered_word_rows
 
 NOTICE = (
     "Vertical drift-correction algorithms (alignment.py) adapted from "
@@ -175,14 +175,16 @@ def _nearest_line_indices(fixation_Y: np.ndarray, line_Y: np.ndarray) -> np.ndar
 # ---------------------------------------------------------------------------
 
 
-def _attach(fixation_XY: np.ndarray, line_Y: np.ndarray, word_XY) -> np.ndarray:
+def _attach(
+    fixation_XY: np.ndarray, line_Y: np.ndarray, word_XY: np.ndarray | None
+) -> np.ndarray:
     return _nearest_line_indices(fixation_XY[:, 1], line_Y)
 
 
 def _chain(
     fixation_XY: np.ndarray,
     line_Y: np.ndarray,
-    word_XY,
+    word_XY: np.ndarray | None,
     *,
     x_thresh: float = 192,
     y_thresh: float = 32,
@@ -202,7 +204,9 @@ def _chain(
     return assignment
 
 
-def _cluster(fixation_XY: np.ndarray, line_Y: np.ndarray, word_XY) -> np.ndarray:
+def _cluster(
+    fixation_XY: np.ndarray, line_Y: np.ndarray, word_XY: np.ndarray | None
+) -> np.ndarray:
     # scipy is imported where it is used, never at module import — `controls`
     # imports this module on every app run, and Windows Smart App Control can
     # block scipy's compiled extensions in the desktop bundle.
@@ -224,7 +228,9 @@ def _cluster(fixation_XY: np.ndarray, line_Y: np.ndarray, word_XY) -> np.ndarray
     return line_for_cluster[labels.astype(int)][:n]
 
 
-def _segment(fixation_XY: np.ndarray, line_Y: np.ndarray, word_XY) -> np.ndarray:
+def _segment(
+    fixation_XY: np.ndarray, line_Y: np.ndarray, word_XY: np.ndarray | None
+) -> np.ndarray:
     n = len(fixation_XY)
     m = len(line_Y)
     assignment = np.zeros(n, dtype=int)
@@ -239,7 +245,9 @@ def _segment(fixation_XY: np.ndarray, line_Y: np.ndarray, word_XY) -> np.ndarray
     return assignment
 
 
-def _split(fixation_XY: np.ndarray, line_Y: np.ndarray, word_XY) -> np.ndarray:
+def _split(
+    fixation_XY: np.ndarray, line_Y: np.ndarray, word_XY: np.ndarray | None
+) -> np.ndarray:
     from scipy.cluster.vq import kmeans2
 
     n = len(fixation_XY)
@@ -269,7 +277,7 @@ def _split(fixation_XY: np.ndarray, line_Y: np.ndarray, word_XY) -> np.ndarray:
 def _merge(
     fixation_XY: np.ndarray,
     line_Y: np.ndarray,
-    word_XY,
+    word_XY: np.ndarray | None,
     *,
     y_thresh: float = 32,
     gradient_thresh: float = 0.1,
@@ -334,7 +342,7 @@ def _merge(
 def _regress(
     fixation_XY: np.ndarray,
     line_Y: np.ndarray,
-    word_XY,
+    word_XY: np.ndarray | None,
     *,
     slope_bounds: tuple[float, float] = (-0.1, 0.1),
     offset_bounds: tuple[float, float] = (-50, 50),
@@ -349,7 +357,9 @@ def _regress(
     fixation_Y = fixation_XY[:, 1]
     density = np.zeros((n, m))
 
-    def fit_lines(params, return_assignment=False):
+    def fit_lines(
+        params: np.ndarray, *, return_assignment: bool = False
+    ) -> np.ndarray | float:
         k = slope_bounds[0] + (slope_bounds[1] - slope_bounds[0]) * norm.cdf(params[0])
         o = offset_bounds[0] + (offset_bounds[1] - offset_bounds[0]) * norm.cdf(
             params[1]
@@ -369,7 +379,7 @@ def _regress(
 def _stretch(
     fixation_XY: np.ndarray,
     line_Y: np.ndarray,
-    word_XY,
+    word_XY: np.ndarray | None,
     *,
     scale_bounds: tuple[float, float] = (0.9, 1.1),
     offset_bounds: tuple[float, float] = (-50, 50),
@@ -378,7 +388,9 @@ def _stretch(
 
     fixation_Y = fixation_XY[:, 1]
 
-    def fit_lines(params, return_assignment=False):
+    def fit_lines(
+        params: np.ndarray, *, return_assignment: bool = False
+    ) -> np.ndarray | float:
         candidate_Y = fixation_Y * params[0] + params[1]
         nearest = _nearest_line_indices(candidate_Y, line_Y)
         if return_assignment:
@@ -394,7 +406,9 @@ def _stretch(
     return np.asarray(fit_lines(best_fit.x, return_assignment=True), dtype=int)
 
 
-def _warp(fixation_XY: np.ndarray, line_Y: np.ndarray, word_XY) -> np.ndarray:
+def _warp(
+    fixation_XY: np.ndarray, line_Y: np.ndarray, word_XY: np.ndarray | None
+) -> np.ndarray:
     if word_XY is None or len(word_XY) == 0:
         return _attach(fixation_XY, line_Y, word_XY)
     n = len(fixation_XY)
@@ -410,7 +424,7 @@ def _warp(fixation_XY: np.ndarray, line_Y: np.ndarray, word_XY) -> np.ndarray:
 def _compare(
     fixation_XY: np.ndarray,
     line_Y: np.ndarray,
-    word_XY,
+    word_XY: np.ndarray | None,
     *,
     x_thresh: float = 512,
     n_nearest_lines: int = 3,
@@ -444,7 +458,7 @@ def _compare(
 def _slice(
     fixation_XY: np.ndarray,
     line_Y: np.ndarray,
-    word_XY,
+    word_XY: np.ndarray | None,
     *,
     run_y_factor: float = 0.65,
     run_x_factor: float = 0.60,
@@ -661,7 +675,7 @@ def assign_lines(
     return np.clip(np.asarray(assignment, dtype=int), 0, len(line_Y) - 1)
 
 
-def _line_centers(words: pd.DataFrame) -> np.ndarray:
+def line_centers(words: pd.DataFrame) -> np.ndarray:
     """Sorted-ascending line center y-coordinates from a single-trial words frame."""
     lines = cluster_word_lines(words)
     y_center = (
@@ -674,7 +688,7 @@ def _line_centers(words: pd.DataFrame) -> np.ndarray:
 
 def _word_centers_reading_order(words: pd.DataFrame) -> np.ndarray:
     """Word-box centers ``(x_center, y_center)`` in reading order, NaN-geometry dropped."""
-    ordered = _ordered_word_rows(words)
+    ordered = ordered_word_rows(words)
     # The interest-area centres, from the experiment's own boxes — the same
     # rectangles the fixations are assigned against.
     x0, y0, x1, y1 = word_box_bounds(ordered)
@@ -711,7 +725,7 @@ def correct(
     if fixations.empty or words is None or words.empty:
         return corrected, assigned
 
-    line_Y = _line_centers(words)
+    line_Y = line_centers(words)
     if len(line_Y) < 2:
         return corrected, assigned
 

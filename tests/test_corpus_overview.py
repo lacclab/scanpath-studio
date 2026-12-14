@@ -423,12 +423,17 @@ def test_excluding_trial_fallbacks_preserves_distinct_large_numeric_text_ids():
 
 
 @pytest.mark.parametrize(
-    ("value", "lo", "hi"),
-    [(2.0, np.nan, 4.0), (2, 3, 4), (np.inf, 0, 3), (1, 0, "bad")],
+    ("value", "lo", "hi", "message"),
+    [
+        (2.0, np.nan, 4.0, "needs a finite mean"),
+        (2, 3, 4, "must fall between"),
+        (np.inf, 0, 3, "needs a finite mean"),
+        (1, 0, "bad", "Unable to parse string"),
+    ],
 )
-def test_overview_rejects_invalid_ranges(value, lo, hi):
+def test_overview_rejects_invalid_ranges(value, lo, hi, message):
     table = pd.DataFrame({"series": ["p1"], "value": [value], "lo": [lo], "hi": [hi]})
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=message):
         api.plot_corpus_figure(table, kind="overview")
 
 

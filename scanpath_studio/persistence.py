@@ -1503,7 +1503,8 @@ def _read_dataset(root: Path, entry: Any) -> dict[str, Any]:
     """One stored dataset's payload, frames read and named by the files they
     were read from (:func:`_stored_versions`) — or the exception that stopped it.
     """
-    from .data import assign_fingerprint
+    from .column_names import ColumnNames
+    from .data import adopt_reading_texts, assign_fingerprint, note_reading_texts
 
     entry = _as_mapping(entry)
     payload = dict(_as_mapping(entry.get("metadata", {})))
@@ -1517,6 +1518,20 @@ def _read_dataset(root: Path, entry: Any) -> dict[str, Any]:
     fixations = payload["fixations"]
     if _drops_screen_clock(payload) and "screen_timestamp_ms" in fixations:
         payload["fixations"] = fixations.drop(columns="screen_timestamp_ms")
+    # Older imports left a fixation report's texts as its trial ids beside a
+    # Words table that names them; the stored frames are already broadcast,
+    # so each reading's text is a lookup by participant and trial.
+    payload["fixations"], adopted = adopt_reading_texts(
+        payload["words"], payload["fixations"]
+    )
+    names = payload.get("column_names")
+    if adopted and isinstance(names, dict) and "fixations" in names:
+        payload["column_names"] = {
+            **names,
+            "fixations": note_reading_texts(
+                ColumnNames.from_payload(names["fixations"]), payload["fixations"]
+            ).to_payload(),
+        }
     for frame_key, version in versions.items():
         assign_fingerprint(payload[frame_key], version)
     return payload
@@ -2230,7 +2245,7 @@ def store_dataset(
 
 
 #: Session keys holding one entry per dataset, keyed by its store key: a
-#: removed dataset's entry goes with it, as ``wizard._remove_dataset`` drops
+#: removed dataset's entry goes with it, as ``wizard.remove_session_dataset`` drops
 #: it (which leaves an emptied table as ``{}``; `_manifest_base` reads that as
 #: no table).
 _PER_DATASET_SESSION_KEYS = (

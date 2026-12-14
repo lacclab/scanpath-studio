@@ -45,6 +45,25 @@ function choice(name, items, value, change) {
   el.onchange = () => change(el.value);
   return field(name, el);
 }
+// A few short options, all in view: one press picks, like the app's own
+// segmented controls, where a select would hide them behind a click.
+function segmented(name, items, value, change) {
+  const group = node("div", null, "segmented");
+  group.setAttribute("role", "group");
+  group.setAttribute("aria-label", name);
+  for (const [v, label] of items) {
+    const b = button(label, () => change(v));
+    // Named in full so the repaint after a press can put focus back on it.
+    b.setAttribute("aria-label", `${name}: ${label}`);
+    b.setAttribute("aria-pressed", String(v === value));
+    group.append(b);
+  }
+  const l = node("div", null, "field");
+  const caption = node("span", name);
+  caption.setAttribute("aria-hidden", "true");
+  l.append(caption, group);
+  return l;
+}
 function entry(name, value, change, options = {}) {
   const el = node(options.multi ? "textarea" : "input");
   if (options.multi) el.rows = options.rows || 3;
@@ -288,7 +307,7 @@ function paintControls() {
   }
   section(
     "Download figure",
-    choice(
+    segmented(
       "File format",
       Object.keys(formats).map((k) => [k, k.toUpperCase()]),
       format,

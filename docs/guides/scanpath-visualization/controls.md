@@ -79,8 +79,10 @@ If you switch to Essentials while comparing readings, the comparison switch stay
 
 <a class="sps-ctl sps-ctl--menu" href="../../../assets/screenshots/controls/animate.webp" title="Open full size"><img src="../../../assets/screenshots/controls/animate.webp" alt="Playback settings" loading="lazy"></a>
 
-Turn on the **Animation** tile, or the **Playback** switch under **Modes**, to replay the reading. Use the play and pause buttons and
-the time slider above the plot. Switch **Animation** off to return to your figure.
+Choose the **Animation** tile to replay the scanpath, or turn on the **Playback** switch under **Modes** to replay whatever
+layers are on. Use the play and pause buttons and the time slider above the plot. To return to the still figure, choose
+your design's tile (**Scanpath**, **Custom**, …) or turn **Playback** off. While a saved preset replays, choose
+**Animation** again to return to it.
 For a saccades-only replay, open **Full**, leave **Saccades** on, and turn
 **Fixations** off. Each line appears when the reading reaches its next fixation.
 Turn on **Raw gaze** to replay timestamped samples, either alongside fixations or on their own. The default shows the latest measured point. Use the arrows above the figure to inspect individual samples at their recorded times, including samples between frames. A timestamped row without a usable position is labelled **Tracking lost**, even when the whole selected window falls inside a blink. If the reading also has fixations, choose **Gaze samples** or **Fixations** beside the arrows. In a comparison, choose the reading whose samples you want to step through. When fixation onsets are missing, fixations play back to back from the first sample. Their alignment with the samples is approximate. A shortened fixation window shows only samples between the selected fixations’ first recorded onset and last recorded end. If those times are missing, the window shows fixations alone. **Heatmap** is available in static views. For playback and frame stepping from the
@@ -89,7 +91,7 @@ keyboard, see [Keyboard shortcuts](index.md#keyboard-shortcuts). Open **Playback
 | Control | What it does |
 | --- | --- |
 | **Speed** | How fast the video plays, from ×0.25 to ×8: ×1 is the participant's recorded pace, ×2 twice as fast, ×0.5 half as fast. |
-| **Autoplay** | Start playing the animation as soon as the plot is shown. Otherwise it starts when you click play. |
+| **Autoplay** | Start playing the animation as soon as the plot is shown. Otherwise it starts when you click play. A computer set to reduce motion always waits for play. |
 | **Gaze history** | **Current point** shows the latest position. **Trail** shows the samples from the past 250 ms by default. **Full history** keeps every position reached so far. |
 | **Hold last point** | For **Current point**, the marker normally disappears at an invalid position or after three median sampling intervals without a new sample. Turn this on to keep the last position until the next measurement. |
 | **Trail length (ms)** | Set the trail in recording time, from 1 to 60,000 ms. Its length is independent of speed and frame interval. |
@@ -324,7 +326,7 @@ Open **Screen & framing**, **Title & labels**, **Hover fields**, or **Legends**.
 
 <a class="sps-ctl sps-ctl--menu" href="../../../assets/screenshots/controls/reset.webp" title="Open full size"><img src="../../../assets/screenshots/controls/reset.webp" alt="Undo and Redo arrows beside Reset" loading="lazy"></a>
 
-At the foot of **Full** plot controls, use the arrows beside **Reset** to step through your last 30 plot changes. Presets and a confirmed reset each count as one change.
+At the foot of the plot controls, in **Essentials** and **Full**, use the arrows beside **Reset** (or ++ctrl+z++ / ++cmd+z++ and ++shift+ctrl+z++ / ++shift+cmd+z++) to step through your last 30 plot changes. Presets and a confirmed reset each count as one change.
 
 | Control | What it does |
 | --- | --- |

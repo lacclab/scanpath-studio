@@ -185,13 +185,13 @@ def _fix_index_range(value: object) -> dict[str, Any]:
 def _legend_layout(value: Mapping[str, Any] | None) -> dict[str, Any]:
     """The legends moved off *Auto*; a link says nothing of the others, as
     Share writes it."""
-    from .plots import _legend_is_moved, normalize_legend_layout
-    from .url_state import _legend_state
+    from .plots import legend_is_moved, normalize_legend_layout
+    from .url_state import legend_state
 
     state = {}
     for kind, spec in normalize_legend_layout(value).items():
-        if _legend_is_moved(spec):
-            state.update(_legend_state(kind, spec))
+        if legend_is_moved(spec):
+            state.update(legend_state(kind, spec))
     return state
 
 
@@ -350,7 +350,7 @@ def _check_link_values(params: Mapping[str, str]) -> None:
         MAX_LINK_VALUE_CHARS,
         read_link_value,
     )
-    from .url_state import _shown_link_value
+    from .url_state import shown_link_value
 
     for param, raw in params.items():
         name = LINK_ALIASES.get(param, param)
@@ -365,7 +365,7 @@ def _check_link_values(params: Mapping[str, str]) -> None:
             state_key, value, clamped = read_link_value(param, raw)
         except (ValueError, TypeError, OverflowError) as exc:
             raise ValueError(
-                f"The app can't read {name}={_shown_link_value(raw)}: {exc}"
+                f"The app can't read {name}={shown_link_value(raw)}: {exc}"
             ) from exc
         if clamped != value:
             lo, hi = BOUNDS[state_key]
@@ -475,9 +475,9 @@ def builtin_source_params(
     """
     from .dataset_registry import picker_name_for, public_dataset_registry
     from .url_state import (
-        _SHAREABLE_SOURCES,
         CORPUS_SOURCE_TOKEN,
         PARAM_CORPUS,
+        SHAREABLE_SOURCES,
         registry_corpus_slugs,
     )
 
@@ -492,7 +492,7 @@ def builtin_source_params(
         )
         return any(str(n).casefold() == wanted for n in shown if n)
 
-    for choice, token in _SHAREABLE_SOURCES.items():
+    for choice, token in SHAREABLE_SOURCES.items():
         if named(choice):
             return {"source": token}
     for label, slug in registry_corpus_slugs().items():

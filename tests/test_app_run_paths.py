@@ -18,12 +18,12 @@ import pytest
 
 from scanpath_studio.app import DATASET_TASK_KEY
 from scanpath_studio.constants import (
-    _VIEW_CORPUS,
-    _VIEW_SCANPATH,
     AUTHOR_CHOICE,
     MANUAL_SAMPLE_CHOICE,
     NO_DATASET_CHOICE,
+    VIEW_CORPUS,
     VIEW_DATA,
+    VIEW_SCANPATH,
 )
 from scanpath_studio.empty_start import OPEN_EMPTY_ENV
 from tests.conftest import (
@@ -100,7 +100,7 @@ def _wizard(_: AppTest | None) -> AppTest:
 
 def _wizard_left(_: AppTest | None) -> AppTest:
     """The wizard keeps the page when the nav goes elsewhere, and asks."""
-    return _on(_wizard(None), _VIEW_SCANPATH)
+    return _on(_wizard(None), VIEW_SCANPATH)
 
 
 def _source_on(source: str, view: str) -> Callable[[AppTest | None], AppTest]:
@@ -143,7 +143,7 @@ def _broken_mapping(view: str) -> Callable[[AppTest | None], AppTest]:
 
 
 def _broken_mapping_editor(_: AppTest | None) -> AppTest:
-    at = _broken_mapping(_VIEW_SCANPATH)(None)
+    at = _broken_mapping(VIEW_SCANPATH)(None)
     return _ok(open_dataset_editor(at, timeout=TIMEOUT))
 
 
@@ -202,45 +202,45 @@ def _offers_the_footer(at: AppTest) -> None:
 
 
 CASES: dict[str, tuple[Callable[[AppTest | None], AppTest], Callable]] = {
-    "empty_scanpath": (_empty(_VIEW_SCANPATH), _says("Open your recordings")),
-    "empty_corpus": (_empty(_VIEW_CORPUS), _draws_no_trial),
+    "empty_scanpath": (_empty(VIEW_SCANPATH), _says("Open your recordings")),
+    "empty_corpus": (_empty(VIEW_CORPUS), _draws_no_trial),
     "empty_data": (_empty(VIEW_DATA), _says("No dataset open")),
     "wizard": (_wizard, _shows_the_wizard),
     "wizard_left": (_wizard_left, _shows_the_wizard),
     "author_scanpath": (
-        _source_on(AUTHOR_CHOICE, _VIEW_SCANPATH),
+        _source_on(AUTHOR_CHOICE, VIEW_SCANPATH),
         _draws_the_author_editor,
     ),
     "author_corpus": (
-        _source_on(AUTHOR_CHOICE, _VIEW_CORPUS),
+        _source_on(AUTHOR_CHOICE, VIEW_CORPUS),
         _says("The drawing is empty."),
     ),
     "author_data": (_source_on(AUTHOR_CHOICE, VIEW_DATA), _draws_the_data_page),
     "manual_sample_scanpath": (
-        _source_on(MANUAL_SAMPLE_CHOICE, _VIEW_SCANPATH),
+        _source_on(MANUAL_SAMPLE_CHOICE, VIEW_SCANPATH),
         _draws_a_trial,
     ),
     "manual_sample_corpus": (
-        _source_on(MANUAL_SAMPLE_CHOICE, _VIEW_CORPUS),
+        _source_on(MANUAL_SAMPLE_CHOICE, VIEW_CORPUS),
         _draws_the_corpus_view,
     ),
     "synthetic_corpus": (
-        _source_on(SYNTHETIC_SOURCE, _VIEW_CORPUS),
+        _source_on(SYNTHETIC_SOURCE, VIEW_CORPUS),
         _draws_the_corpus_view,
     ),
-    "no_trials_scanpath": (_no_trials_left(_VIEW_SCANPATH), _draws_no_trial),
-    "no_trials_corpus": (_no_trials_left(_VIEW_CORPUS), _draws_no_trial),
+    "no_trials_scanpath": (_no_trials_left(VIEW_SCANPATH), _draws_no_trial),
+    "no_trials_corpus": (_no_trials_left(VIEW_CORPUS), _draws_no_trial),
     "no_trials_data": (_no_trials_left(VIEW_DATA), _draws_the_data_page),
     "help_no_trials": (
-        _task_help(_no_trials_left(_VIEW_SCANPATH), _VIEW_SCANPATH),
+        _task_help(_no_trials_left(VIEW_SCANPATH), VIEW_SCANPATH),
         _counts_the_whole_dataset,
     ),
     "help_corpus": (
-        _task_help(_source_on(SYNTHETIC_SOURCE, _VIEW_SCANPATH), _VIEW_CORPUS),
+        _task_help(_source_on(SYNTHETIC_SOURCE, VIEW_SCANPATH), VIEW_CORPUS),
         _draws_the_corpus_view,
     ),
     "broken_mapping_scanpath": (
-        _broken_mapping(_VIEW_SCANPATH),
+        _broken_mapping(VIEW_SCANPATH),
         _says("isn't set up yet"),
     ),
     "broken_mapping_data": (_broken_mapping(VIEW_DATA), _says("Screen ID")),

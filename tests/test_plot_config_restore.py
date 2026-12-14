@@ -1,6 +1,6 @@
 """Restoring an uploaded plot config seeds the visualization widgets' state.
 
-Exercises ``app._restore_plot_config`` / ``_apply_uploaded_plot_config`` — the
+Exercises ``app._restore_plot_config`` / ``apply_uploaded_plot_config`` — the
 inverse of the config written by ``tabs._render_plot_config_expander`` — covering
 the round-trip mapping, data-dependent validation, clamping, and tolerance of a
 hand-edited / malformed upload (it should skip bad fields, never crash).
@@ -50,12 +50,12 @@ def _restore_app():
 
 
 def _apply_app():
-    """Drive ``_apply_uploaded_plot_config`` through a fake uploaded file."""
+    """Drive ``apply_uploaded_plot_config`` through a fake uploaded file."""
     import pandas as pd
     import streamlit as st
 
     from scanpath_studio.trial_picker import build_combo_options
-    from scanpath_studio.url_state import _apply_uploaded_plot_config
+    from scanpath_studio.url_state import apply_uploaded_plot_config
 
     class _FakeUpload:
         def __init__(self, data: bytes):
@@ -69,7 +69,7 @@ def _apply_app():
     fixations = pd.DataFrame(st.session_state["_fix"])
     combos, _, _ = build_combo_options(fixations)
     st.session_state["plot_config_upload"] = _FakeUpload(st.session_state["_bytes"])
-    _apply_uploaded_plot_config(combos, fixations)
+    apply_uploaded_plot_config(combos, fixations)
 
 
 def _reupload_app():
@@ -79,7 +79,7 @@ def _reupload_app():
     import streamlit as st
 
     from scanpath_studio.trial_picker import build_combo_options
-    from scanpath_studio.url_state import _apply_uploaded_plot_config
+    from scanpath_studio.url_state import apply_uploaded_plot_config
 
     class _FakeUpload:
         def __init__(self, data: bytes, file_id: str):
@@ -97,7 +97,7 @@ def _reupload_app():
     st.session_state["plot_config_upload"] = (
         None if data is None else _FakeUpload(data, st.session_state["_file_id"])
     )
-    _apply_uploaded_plot_config(combos, fixations)
+    apply_uploaded_plot_config(combos, fixations)
 
 
 def _run(app, **state):

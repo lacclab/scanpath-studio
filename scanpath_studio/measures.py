@@ -40,7 +40,7 @@ from .data_fields import UNFIXATED_BLANK_MEASURES
 from .multipart import grouping_columns
 
 
-def _assign_word_ids_single(
+def assign_word_ids_single(
     fix_chunk: pd.DataFrame,
     word_chunk: pd.DataFrame,
 ) -> np.ndarray:
@@ -347,7 +347,7 @@ def assign_fixations_to_words(
             continue
         if wchunk.empty:
             continue
-        assignments.loc[fix_chunk.index] = _assign_word_ids_single(fix_chunk, wchunk)
+        assignments.loc[fix_chunk.index] = assign_word_ids_single(fix_chunk, wchunk)
 
     out.loc[need_idx, "word_id"] = assignments
     return out

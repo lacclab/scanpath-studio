@@ -402,6 +402,100 @@ class TestConfirmingAnAutoDetectedField:
         assert at.session_state["_m"]["left"] == "IA_LEFT"
 
 
+class TestASavedMapping:
+    """✏️ Edit dataset opens on the dataset's saved mapping, which is a decision
+    already made: its fields draw plain, with no ✨ to confirm, and the lead-in
+    calls it the current mapping rather than suggestions to check."""
+
+    @staticmethod
+    def _app():
+        import pandas as pd
+        import streamlit as st
+
+        from scanpath_studio.mapping_ui import WORD_FIELD_SPECS, column_mapping_ui
+
+        df = pd.DataFrame(
+            {
+                "participant_id": ["p1"],
+                "trial": ["t1"],
+                "IA_ID": [1],
+                "word": ["a"],
+                "IA_LEFT": [0],
+                "IA_RIGHT": [10],
+                "IA_TOP": [0],
+                "IA_BOTTOM": [10],
+            }
+        )
+        saved = {
+            "trial": ["trial"],
+            "word_id": "IA_ID",
+            "left": "IA_LEFT",
+            "right": "IA_RIGHT",
+            "top": "IA_TOP",
+            "bottom": "IA_BOTTOM",
+        }
+        st.session_state["_m"] = column_mapping_ui(
+            df,
+            table_label="Words",
+            state_key_prefix="col_map_words",
+            field_specs=WORD_FIELD_SPECS,
+            proposed=saved,
+            use_expander=False,
+            columns_per_row=4,
+            saved_mapping=saved if st.session_state.get("_saved", True) else None,
+        )
+
+    def _run(self, *, saved: bool = True) -> AppTest:
+        at = AppTest.from_function(self._app)
+        at.session_state["_saved"] = saved
+        at.run(timeout=30)
+        assert not at.exception, at.exception
+        return at
+
+    def test_saved_fields_are_plain(self):
+        at = self._run()
+        confirms = [b.key for b in at.button if str(b.key).endswith("_confirm")]
+        assert confirms == [], f"a saved field offered a ✨ confirm: {confirms}"
+        assert not TestConfirmingAnAutoDetectedField._amber(at), (
+            "a saved field was tinted as a fresh guess"
+        )
+        assert at.session_state["_m"]["left"] == "IA_LEFT"
+
+    def test_the_lead_in_calls_it_the_current_mapping(self):
+        captions = [str(c.value) for c in self._run().caption]
+        assert any("current mapping" in c for c in captions), captions
+        assert not any("Suggested from" in c for c in captions), captions
+
+    def test_a_guessed_proposal_is_still_amber(self):
+        at = self._run(saved=False)
+        assert "col_map_words_left_cell_confirm" in {b.key for b in at.button}
+        captions = [str(c.value) for c in at.caption]
+        assert any("Suggested from" in c for c in captions), captions
+
+
+@pytest.mark.parametrize(
+    ("chosen", "touched", "expected"),
+    [
+        ("IA_LEFT", False, ("user", "")),
+        ("IA_LEFT", True, ("user", "")),
+        ("LEFT_EDGE", True, ("user", "currently mapped `IA_LEFT` · changed")),
+        (None, True, ("", "currently mapped `IA_LEFT` · not used")),
+    ],
+)
+def test_a_saved_default_is_never_amber(chosen, touched, expected):
+    from scanpath_studio.mapping_ui import _field_state, _FieldClaim
+
+    claim = _FieldClaim(
+        chosen=chosen,
+        default="IA_LEFT",
+        is_required=True,
+        attempted=False,
+        touched=touched,
+        saved=True,
+    )
+    assert _field_state(claim, "currently mapped") == expected
+
+
 class TestValuePreview:
     """A mapped column's first values, and what the app reads them as — so a
     plausible column name that holds the wrong thing shows it before saving."""

@@ -18,14 +18,15 @@ _HTML = """
     <button class="edit" type="button">Select &amp; move</button>
   </div>
   <button class="preview" type="button">Play preview</button>
-  <label>Zoom <select class="zoom">
-    <option value="fit">Fit</option><option value="1">100%</option>
-    <option value="1.5">150%</option><option value="2">200%</option>
-  </select></label>
+  <div class="zoom" role="group" aria-label="Zoom">
+    <span aria-hidden="true">Zoom</span>
+    <button type="button" data-zoom="fit">Fit</button><button type="button" data-zoom="1">100%</button><button type="button" data-zoom="1.5">150%</button><button type="button" data-zoom="2">200%</button>
+  </div>
 </div>
 <p class="hint"></p>
-<div class="viewport" tabindex="0" aria-label="Drawing area">
+<div class="viewport" role="region" tabindex="0" aria-label="Drawing area">
   <svg class="authoring-canvas" role="group" aria-label="Interactive fixation authoring canvas"></svg>
+  <p class="empty" id="authoring-empty" hidden>Type or paste a passage above, or start from an example study reading.</p>
 </div>
 <div class="tools selection">
   <label>Fixation <select class="visits"></select></label>
@@ -44,7 +45,10 @@ button,select {cursor:pointer}
 button[aria-pressed=true] {background:var(--st-primary-color,#176bad);color:white}
 button:disabled,input:disabled,select:disabled {opacity:.55}
 .hint {margin:.35rem 0;font-size:.88rem}
-.viewport {overflow:auto;max-height:62vh;background:white;border:1px solid #adb5bd;border-radius:.45rem}
+.viewport {position:relative;overflow:auto;max-height:62vh;background:white;border:1px solid #adb5bd;border-radius:.45rem}
+.empty {position:absolute;inset:0;margin:0;display:flex;align-items:center;justify-content:center;
+  padding:1rem;text-align:center;color:#4a5260;font-size:.95rem;pointer-events:none}
+.empty[hidden] {display:none}
 .authoring-canvas {display:block;user-select:none;cursor:crosshair}
 .authoring-canvas.edit-mode {cursor:default}
 .edit-mode .fixation {cursor:grab;touch-action:none}
@@ -95,15 +99,17 @@ export default function (component) {
     const width = data.canvas_width, height = data.canvas_height;
     svg.replaceChildren();
     svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
-    const zoom = get('.zoom');
-    const resize = () => {
-        state.zoom = zoom.value;
-        svg.style.width = state.zoom === 'fit' ? '100%' : `${width * Number(state.zoom)}px`;
+    const zoomButtons = [...parentElement.querySelectorAll('.zoom button')];
+    const resize = value => {
+        state.zoom = value;
+        for (const button of zoomButtons)
+            button.setAttribute('aria-pressed', button.dataset.zoom === value);
+        svg.style.width = value === 'fit' ? '100%' : `${width * Number(value)}px`;
         svg.style.aspectRatio = `${width} / ${height}`;
     };
-    zoom.value = state.zoom;
-    zoom.onchange = resize;
-    resize();
+    for (const button of zoomButtons)
+        button.onclick = () => resize(button.dataset.zoom);
+    resize(state.zoom);
     const viewport = get('.viewport');
     if (data.right_to_left && !state.wasRTL)
         viewport.scrollLeft = viewport.scrollWidth;
@@ -113,9 +119,20 @@ export default function (component) {
         get('.draw').setAttribute('aria-pressed', value === 'draw');
         get('.edit').setAttribute('aria-pressed', value === 'edit');
         svg.classList.toggle('edit-mode', value === 'edit');
-        get('.hint').textContent = value === 'draw' ? 'Click each landing point in reading order. Click a word again to revisit it.' :
-            'Select a fixation or drag it. Use the fixation list to reach overlapping visits.';
+        // With no passage there is nothing to land on, so the clicking hint
+        // waits for the words.
+        get('.hint').textContent = value === 'draw'
+            ? (words.length ? 'Click each landing point in reading order. Click a word again to revisit it.' : '')
+            : 'Select a fixation or drag it. Use the fixation list to reach overlapping visits.';
     };
+    // An empty canvas says what comes first; fixations kept after the text
+    // was cleared are content, and the message would sit on top of them.
+    const blank = !words.length && !events.length;
+    get('.empty').hidden = !blank;
+    if (blank)
+        viewport.setAttribute('aria-describedby', 'authoring-empty');
+    else
+        viewport.removeAttribute('aria-describedby');
     get('.draw').onclick = () => mode('draw');
     get('.edit').onclick = () => mode('edit');
     mode(state.mode);
@@ -272,13 +289,13 @@ def render_authoring_canvas(
     right_to_left: bool,
 ) -> Mapping[str, Any] | None:
     """Mount the editor and return its compact ``result.event`` trigger value."""
-    from .plots import _compute_marker_sizes
+    from .plots import compute_marker_sizes
 
     word_fields = ["word_id", "text", "line_idx", "x", "y", "width", "height"]
     event_fields = ["fixation_id", "order_in_trial", "x", "y", "duration_ms", "word_id"]
     rows = events[event_fields].copy()
     rows["diameter"] = (
-        _compute_marker_sizes(rows["duration_ms"], size_range=(20, 38))
+        compute_marker_sizes(rows["duration_ms"], size_range=(20, 38))
         if not rows.empty
         else []
     )

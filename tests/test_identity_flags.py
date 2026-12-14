@@ -4,7 +4,8 @@ Trial, Participant and Text ID are multiselects (several columns can compose an
 id), not selects, so they need their own path to the selects' amber tint and ✨
 confirm button — without it an auto-detected id reads exactly like one somebody
 has checked. An auto-detected id is amber with a ✨ button until it is confirmed
-or changed, on the add screen and in the ✏️ Edit dataset grid alike.
+or changed; a saved one in ✏️ Edit dataset draws plain, like a saved select
+(`tests/test_column_mapping.py`).
 """
 
 from __future__ import annotations

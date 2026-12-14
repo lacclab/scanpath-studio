@@ -55,7 +55,7 @@ class TestTheLayoutValue:
     def test_auto_everywhere_is_the_default(self):
         layout = normalize_legend_layout(None)
         assert set(layout) == set(plots.LEGEND_KINDS)
-        assert all(not plots._legend_is_moved(spec) for spec in layout.values())
+        assert all(not plots.legend_is_moved(spec) for spec in layout.values())
 
     @pytest.mark.parametrize(
         "bad",
@@ -68,7 +68,10 @@ class TestTheLayoutValue:
         ],
     )
     def test_a_typo_raises_rather_than_drawing_the_default(self, bad):
-        with pytest.raises(ValueError):
+        with pytest.raises(
+            ValueError,
+            match="Legend arrangement|Legend position|Legend size|Unknown legend",
+        ):
             normalize_legend_layout(bad)
 
     def test_the_spec_text_round_trips(self):
@@ -513,14 +516,14 @@ def test_a_linked_legend_counts_as_a_departure_from_the_design(monkeypatch):
     from copy import deepcopy
 
     from scanpath_studio import controls, presets
-    from scanpath_studio.url_state import _legend_state
+    from scanpath_studio.url_state import legend_state
 
     store = deepcopy(controls._VIZ_WIDGET_DEFAULTS)
     store.update(presets.palette_state(controls.DEFAULT_PALETTE, include_compare=True))
     monkeypatch.setattr(controls.st, "session_state", store)
     stock = controls._capture_quick_view_state()
     assert controls._initial_plot_design(stock) == "scanpath"
-    store.update(_legend_state("saccades", parse_legend_spec("right-outside")))
+    store.update(legend_state("saccades", parse_legend_spec("right-outside")))
     linked = controls._capture_quick_view_state()
     assert controls._initial_plot_design(linked) == controls._CUSTOM_VIEW
 

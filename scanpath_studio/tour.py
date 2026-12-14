@@ -33,8 +33,6 @@ from scanpath_studio.session_keys import (
 )
 
 from .constants import (
-    _VIEW_CORPUS,
-    _VIEW_SCANPATH,
     DATA_CURRENT,
     DATA_INSPECTION_KEY,
     DATA_LIBRARY,
@@ -47,7 +45,9 @@ from .constants import (
     SUBTAB_ANNOTATIONS,
     SUBTAB_EXPORT,
     SUBTAB_SHARE,
+    VIEW_CORPUS,
     VIEW_DATA,
+    VIEW_SCANPATH,
     preprocessing_enabled,
 )
 from .icons import ICONS, spoken
@@ -99,7 +99,7 @@ class Surface:
     """The view, tab and panel a step's target is drawn in, opened before the
     step points at it."""
 
-    view: str = _VIEW_SCANPATH
+    view: str = VIEW_SCANPATH
     subtab: str | None = None
     #: The published Corpus section, plus the summary unit when the step
     #: targets Texts or Participants in Overview.
@@ -315,7 +315,7 @@ TUTORIALS = (
                 "such as first fixation duration. The view uses the trials in your current selection.",
                 ".st-key-tutorial_corpus_subtabs",
                 Surface(
-                    _VIEW_CORPUS,
+                    VIEW_CORPUS,
                     corpus_subtab=CorpusSection.OVERVIEW,
                     corpus_group_by="Text",
                 ),
@@ -325,14 +325,14 @@ TUTORIALS = (
                 "Open **Chart settings** and choose **Cohort profile**. Set **Aggregate** "
                 "to how you want to combine the readings and check how many participants contributed.",
                 ".st-key-tutorial_corpus_analysis",
-                Surface(_VIEW_CORPUS, corpus_subtab=CorpusSection.PER_TEXT),
+                Surface(VIEW_CORPUS, corpus_subtab=CorpusSection.PER_TEXT),
             ),
             GuideStep(
                 "Save the table and recipe",
                 "Open **Download results**. Save the **CSV** for the values and the **JSON recipe** for the analysis choices. "
                 "Keep the original dataset with them.",
                 ".st-key-tutorial_corpus_analysis",
-                Surface(_VIEW_CORPUS, corpus_subtab=CorpusSection.PER_TEXT),
+                Surface(VIEW_CORPUS, corpus_subtab=CorpusSection.PER_TEXT),
             ),
         ),
         docs_url=f"{DOCS_TUTORIALS_URL}corpus-analysis/analyze-one-text/",
@@ -1534,10 +1534,10 @@ def _arm_tour() -> None:
     state = st.session_state
     if state.get("tutorial_active"):
         _restore_tutorial_return()
-    view = state.get("main_nav", _VIEW_SCANPATH)
+    view = state.get("main_nav", VIEW_SCANPATH)
     if state.get("tour_mode") != "spotlight":
         original = {"main_nav": view}
-        if view == _VIEW_CORPUS and CORPUS_SUBTAB in state:
+        if view == VIEW_CORPUS and CORPUS_SUBTAB in state:
             original.update(_corpus_location())
         elif view == VIEW_DATA:
             original.update(_data_location())
@@ -1557,7 +1557,7 @@ def _arm_tour() -> None:
             state[key] = value
     if state.get("_sample_invitation"):
         _dismiss_invitation()
-    state["main_nav"] = _VIEW_SCANPATH
+    state["main_nav"] = VIEW_SCANPATH
     state["tour_seen"] = True
     state["_sample_restart"] = True
     _arm(SAMPLE_GUIDE, 0)
@@ -1580,7 +1580,7 @@ def maybe_show_welcome_tour(
     from .persistence import session_was_restored
 
     state = st.session_state
-    view = active_view or state.get("main_nav", _VIEW_SCANPATH)
+    view = active_view or state.get("main_nav", VIEW_SCANPATH)
     if state.pop("_write_invitation_cookie", False):
         embed_html_iframe(
             f'<script>window.parent.document.cookie = "{TOUR_OPTOUT_COOKIE}=1; '
@@ -1598,7 +1598,7 @@ def maybe_show_welcome_tour(
     ):
         state["tour_seen"] = True
         if (
-            view == _VIEW_SCANPATH
+            view == VIEW_SCANPATH
             and not st.context.is_embedded
             and not ui_mode.has_link_params(st.query_params)
             and not session_was_restored(state)
@@ -1607,7 +1607,7 @@ def maybe_show_welcome_tour(
             and sample_reading_available()
         ):
             state["_sample_invitation"] = True
-    if view != _VIEW_SCANPATH or not sample_reading_available():
+    if view != VIEW_SCANPATH or not sample_reading_available():
         state.pop("_sample_invitation", None)
         if state.get("tour_mode") == "spotlight":
             _request_sample_exit(return_to_view=False)
@@ -1748,7 +1748,7 @@ def _start_use_case(tutorial_id: str) -> None:
     if state.get("tutorial_active"):
         _restore_tutorial_return()
     state[GUIDE_RETURN_KEY] = {
-        "main_nav": state.get("main_nav", _VIEW_SCANPATH),
+        "main_nav": state.get("main_nav", VIEW_SCANPATH),
         "single_subtab": _current_subtab(),
         **_corpus_location(),
         **_data_location(),
@@ -1809,7 +1809,7 @@ def _open_surface(surface: Surface) -> None:
         state[DATA_WORKSPACE_REQUEST] = surface.data_section
 
 
-_KNOWN_VIEWS = (_VIEW_SCANPATH, _VIEW_CORPUS, VIEW_DATA)
+_KNOWN_VIEWS = (VIEW_SCANPATH, VIEW_CORPUS, VIEW_DATA)
 
 
 def _surface_is_open(surface: Surface) -> bool:
@@ -1822,9 +1822,9 @@ def _surface_is_open(surface: Surface) -> bool:
     spotlight.
     """
     state = st.session_state
-    current_view = state.get("main_nav", _VIEW_SCANPATH)
+    current_view = state.get("main_nav", VIEW_SCANPATH)
     if current_view not in _KNOWN_VIEWS:
-        current_view = _VIEW_SCANPATH
+        current_view = VIEW_SCANPATH
     if current_view != surface.view:
         return False
     if surface.view == VIEW_DATA and (

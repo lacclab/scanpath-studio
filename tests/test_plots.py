@@ -19,7 +19,6 @@ from scanpath_studio.plots import (
     _latin_advance,
     _line_pitch,
     _padded_monospace_font,
-    _png_pixel_size,
     _saccade_arrow_markers,
     _width_fit_font,
     _word_label_font_px,
@@ -30,11 +29,12 @@ from scanpath_studio.plots import (
     make_comparison_figure,
     make_scanpath_animation,
     make_scanpath_figure,
+    png_pixel_size,
     split_scanpath_layers,
     word_font_weights,
 )
 
-# A valid 1x1 RGBA PNG — header lets _png_pixel_size + base64 encoding work.
+# A valid 1x1 RGBA PNG — header lets png_pixel_size + base64 encoding work.
 _PNG_1x1 = bytes.fromhex(
     "89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4"
     "890000000d49444154789c6360000002000100052301e20000000049454e44ae"
@@ -882,7 +882,7 @@ class TestMakeScanpathFigure:
             heatmap_range=None,
         )
         assert isinstance(fig, go.Figure)
-        # The figure shrinks to the data's aspect ratio (see _fit_display_size);
+        # The figure shrinks to the data's aspect ratio (see fit_display_size);
         # dimensions are capped at the requested canvas, not pinned to it.
         assert 0 < fig.layout.width <= 800
         assert 0 < fig.layout.height <= 600
@@ -3066,8 +3066,8 @@ class TestBackgroundImageLayer:
     def test_png_size_and_data_uri(self, tmp_path):
         p = tmp_path / "stim.png"
         p.write_bytes(_PNG_1x1)
-        assert _png_pixel_size(str(p)) == (1, 1)
-        assert _png_pixel_size(str(tmp_path / "missing.png")) is None
+        assert png_pixel_size(str(p)) == (1, 1)
+        assert png_pixel_size(str(tmp_path / "missing.png")) is None
         uri = _image_to_data_uri(str(p))
         assert uri.startswith("data:image/png;base64,")
         assert _image_to_data_uri(str(tmp_path / "missing.png")) is None

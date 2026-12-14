@@ -305,33 +305,47 @@ class Work(Counter):
         )
 
 
-@pytest.fixture()
-def work(monkeypatch) -> Work:
-    calls = Work()
-    drawing: list[bool] = []
+def _frame_rows(args, kwargs) -> int:
+    """The most rows any DataFrame among a call's arguments holds."""
+    frames = [a for a in (*args, *kwargs.values()) if isinstance(a, pd.DataFrame)]
+    return max((len(frame) for frame in frames), default=0)
 
-    def rows(args, kwargs) -> int:
-        frames = [a for a in (*args, *kwargs.values()) if isinstance(a, pd.DataFrame)]
-        return max((len(frame) for frame in frames), default=0)
 
-    def record(name: str, args=(), kwargs=None) -> None:
-        if drawing:
-            calls["drawing"] += 1
-            calls.drawn_rows = max(calls.drawn_rows, rows(args, kwargs or {}))
+class _WorkRecorder:
+    """Counts work into a `Work`; what runs inside a figure builder counts as
+    that figure's drawing."""
+
+    def __init__(self, calls: Work) -> None:
+        self.calls = calls
+        self.drawing: list[bool] = []
+
+    def record(self, name: str, args=(), kwargs=None) -> None:
+        if self.drawing:
+            self.calls["drawing"] += 1
+            self.calls.drawn_rows = max(
+                self.calls.drawn_rows, _frame_rows(args, kwargs or {})
+            )
         else:
-            calls[name] += 1
+            self.calls[name] += 1
 
-    def wrap(name, original, *, builder):
+    def _record_builder(self, name: str, args, kwargs) -> None:
+        """Count a figure builder's call and the size of what it was handed."""
+        calls = self.calls
+        calls[name] += 1
+        samples = kwargs.get("raw_gaze")
+        tables = {k: v for k, v in kwargs.items() if k != "raw_gaze"}
+        calls.drawn_rows = max(calls.drawn_rows, _frame_rows(args, tables))
+        if isinstance(samples, pd.DataFrame):
+            calls.drawn_samples = max(calls.drawn_samples, len(samples))
+
+    def wrap(self, name, original, *, builder):
+        drawing = self.drawing
+
         def counting(*args, **kwargs):
             if not builder:
-                record(name, args, kwargs)
+                self.record(name, args, kwargs)
             else:
-                calls[name] += 1
-                samples = kwargs.get("raw_gaze")
-                tables = {k: v for k, v in kwargs.items() if k != "raw_gaze"}
-                calls.drawn_rows = max(calls.drawn_rows, rows(args, tables))
-                if isinstance(samples, pd.DataFrame):
-                    calls.drawn_samples = max(calls.drawn_samples, len(samples))
+                self._record_builder(name, args, kwargs)
             drawing.append(builder)
             try:
                 return original(*args, **kwargs)
@@ -341,47 +355,74 @@ def work(monkeypatch) -> Work:
         counting.__wrapped__ = original
         return counting
 
+
+def _count_expensive_functions(monkeypatch, recorder: _WorkRecorder) -> None:
+    """Patch every import of the data and figure functions to count calls."""
     for module, name in DATA_WORK + FIGURE_WORK:
         original = getattr(module, name)
-        counting = wrap(name, original, builder=(module, name) in FIGURE_WORK)
+        counting = recorder.wrap(name, original, builder=(module, name) in FIGURE_WORK)
         for loaded in list(sys.modules.values()):
             if getattr(loaded, name, None) is original:
                 monkeypatch.setattr(loaded, name, counting)
 
-    # The sample data's presence check is its registry entry's, which the
-    # resolver asks on every run through the session's memo.
-    sample = scanpath_studio.dataset_registry.BUILTIN_DATASET_FILES[DEMO_CHOICE]
-    checked = wrap("sample_data_present", sample["files_present"], builder=False)
-    monkeypatch.setitem(sample, "files_present", checked)
 
+def _count_cache_misses(monkeypatch, recorder: _WorkRecorder) -> None:
+    """Patch Streamlit's cache-miss handler to count each miss by function."""
     real_miss = cache_utils.CachedFunc._handle_cache_miss
 
     def miss(self, cache, value_key, func_args, func_kwargs, *rest):
-        record(f"miss in {self._info.func.__qualname__}", func_args, func_kwargs)
+        recorder.record(
+            f"miss in {self._info.func.__qualname__}", func_args, func_kwargs
+        )
         return real_miss(self, cache, value_key, func_args, func_kwargs, *rest)
 
     monkeypatch.setattr(cache_utils.CachedFunc, "_handle_cache_miss", miss)
 
+
+def _count_shared_builds(monkeypatch, recorder: _WorkRecorder) -> None:
+    """Patch `data._shared_build` to count each frame-cache build by slot."""
     real_shared_build = data._shared_build
 
     def shared_build(ident, build, **kwargs):
         def counted_build():
-            record(f"build {ident[1]}")
+            recorder.record(f"build {ident[1]}")
             return build()
 
         return real_shared_build(ident, counted_build, **kwargs)
 
     monkeypatch.setattr(data, "_shared_build", shared_build)
 
+
+def _count_progress_reports(monkeypatch, recorder: _WorkRecorder) -> None:
+    """Patch every import of `progress.report` to count calls by caller."""
     real_report = progress.report
 
     def report(*args, **kwargs):
-        record(f"report in {sys._getframe(1).f_code.co_name}")
+        recorder.record(f"report in {sys._getframe(1).f_code.co_name}")
         return real_report(*args, **kwargs)
 
     for loaded in list(sys.modules.values()):
         if getattr(loaded, "report", None) is real_report:
             monkeypatch.setattr(loaded, "report", report)
+
+
+@pytest.fixture()
+def work(monkeypatch) -> Work:
+    calls = Work()
+    recorder = _WorkRecorder(calls)
+    _count_expensive_functions(monkeypatch, recorder)
+
+    # The sample data's presence check is its registry entry's, which the
+    # resolver asks on every run through the session's memo.
+    sample = scanpath_studio.dataset_registry.BUILTIN_DATASET_FILES[DEMO_CHOICE]
+    checked = recorder.wrap(
+        "sample_data_present", sample["files_present"], builder=False
+    )
+    monkeypatch.setitem(sample, "files_present", checked)
+
+    _count_cache_misses(monkeypatch, recorder)
+    _count_shared_builds(monkeypatch, recorder)
+    _count_progress_reports(monkeypatch, recorder)
     return calls
 
 

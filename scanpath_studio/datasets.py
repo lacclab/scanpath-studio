@@ -670,6 +670,12 @@ POTEC_FIX_SCHEMA = dict(
 # plot_scanpath for true-to-scale rendering.
 POTEC_MONITOR = (1680, 1050)
 
+#: OneStop's presentation monitor, which the sample data (a OneStop subset)
+#: shares: Berzak et al. 2025, Sci Data 12:1995, Methods → Apparatus, a Dell
+#: U2715H at 2560 px × 1440 px over a 597 mm × 336 mm display area. Every
+#: lookup of a OneStop-derived source's screen reads it from here.
+ONESTOP_MONITOR = (2560, 1440)
+
 
 def potec_raw_frames(
     root,
@@ -1408,8 +1414,8 @@ def load_onestop(
 ) -> ScanpathData:
     """Load OneStop as normalized ``(words, fixations)`` frames, ready to plot.
 
-    OneStop's presentation monitor was 2560×1440 px (Dell U2715H; Berzak et al. 2025,
-    Methods → Apparatus). Pass that as ``canvas_size`` to
+    OneStop's presentation monitor was 2560×1440 px (``ONESTOP_MONITOR`` in this
+    module, where the source is cited). Pass that as ``canvas_size`` to
     [`plot_scanpath`][scanpath_studio.api.plot_scanpath] for true-to-scale rendering.
     The reports already match the bundled demo's schema, so they load through the same
     auto-detection as any other data.

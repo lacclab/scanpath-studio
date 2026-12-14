@@ -176,11 +176,10 @@ def source_canvas(kind: str) -> tuple[int, int] | None:
     too, rather than estimate a screen from the data extents. ``None`` means
     the screen is read off the data."""
     if kind in (SOURCE_DEMO, SOURCE_ONESTOP):
-        # OneStop's Dell U2715H (Berzak et al. 2025); the demo is a subset of
-        # OneStop.
-        from .figure_style import DEFAULT_FIGURE_SIZE
+        # The demo is a subset of OneStop, so it shares OneStop's monitor.
+        from .datasets import ONESTOP_MONITOR
 
-        return tuple(DEFAULT_FIGURE_SIZE)
+        return ONESTOP_MONITOR
     if kind == SOURCE_EXAMPLE:
         from .example_study import SCREEN_SIZE
 

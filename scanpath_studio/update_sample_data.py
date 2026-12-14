@@ -39,6 +39,7 @@ from PIL import Image
 
 from .datasets import (
     _ONESTOP_PARTS,
+    ONESTOP_MONITOR,
     _onestop_parts_as_screens,
 )
 
@@ -57,7 +58,7 @@ DEMO_PARTS = tuple(part for part in _ONESTOP_PARTS if part != "QA")
 
 #: OneStop's display (``DISPLAY_COORDS 0 0 2559 1439``), the surface every draw
 #: list is drawn on.
-SCREEN_SIZE = (2560, 1440)
+SCREEN_SIZE = ONESTOP_MONITOR
 
 #: How far, in ms, a screen's onset in its draw list may sit from its part's
 #: interest-period start in the report. The two agree to a few ms; a trial's

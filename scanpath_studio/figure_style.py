@@ -17,9 +17,11 @@ from typing import Any
 # font name or stack if you want the exact experiment font.
 FONT_FAMILY = "monospace"
 
-# The demo corpus' own presentation monitor, so a figure with no declared
-# canvas still renders true-to-scale. Sourced from Berzak et al. 2025, Sci Data
-# 12:1995 — Dell U2715H, 2560 px × 1440 px over 597 mm × 336 mm.
+# The canvas a figure falls back to when its source declares no screen and none
+# is estimated from the data: an upload before its Recording-setup step, or data
+# with no extent. It is a common 1440p monitor, the same size as OneStop's
+# (`datasets.ONESTOP_MONITOR`, where that monitor is cited); a source's own
+# screen is looked up in `app.resolve_source_monitor`.
 DEFAULT_FIGURE_SIZE = (2560, 1440)
 
 # Reading text is drawn true-to-scale: one line of text fills ``1/line_spacing``

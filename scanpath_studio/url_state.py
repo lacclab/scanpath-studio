@@ -1227,21 +1227,16 @@ def _match(
     if combos is None or combos.empty:
         return None, "no trials pass the current filters", False
     tid = str(tid)
-    if pid not in (None, ""):
-        pid = str(pid)
-        match = combos[
-            (combos["participant_id"].astype(str) == pid)
-            & (combos["trial_id"].astype(str) == tid)
-        ]
-        if match.empty:
-            return None, *_missing_reason(pid, tid, everything)
-        return match.iloc[0], "", False
+    pid = None if pid in (None, "") else str(pid)
     match = combos[combos["trial_id"].astype(str) == tid]
+    if pid is not None:
+        match = match[match["participant_id"].astype(str) == pid]
     if match.empty:
-        return None, *_missing_reason(None, tid, everything)
-    readers = match["participant_id"].astype(str).unique()
-    if len(readers) > 1:
-        return None, _ambiguous(tid, len(readers)), False
+        return None, *_missing_reason(pid, tid, everything)
+    # Several readers only when the request named none.
+    readers = match["participant_id"].astype(str).nunique()
+    if readers > 1:
+        return None, _ambiguous(tid, readers), False
     return match.iloc[0], "", False
 
 

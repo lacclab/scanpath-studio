@@ -1171,8 +1171,81 @@ def _migrate_plot_config(config: dict[str, Any]) -> tuple[dict[str, Any], str | 
     )
 
 
+#: Every trial of the open dataset, before the trial filters, built on demand:
+#: only a reading the filtered pool can't answer needs it.
+AllTrials = Callable[[], pd.DataFrame]
+
+
+@dataclass(frozen=True)
+class TrialMiss:
+    """Why a link's or an in-app request's reading couldn't be opened."""
+
+    message: str
+    #: The reading, when it is in the dataset and only the trial filters hide
+    #: it: clearing them opens it.
+    hidden: dict[str, Any] | None = None
+
+
+def _readers_of(trials: pd.DataFrame, pid: str | None, tid: str) -> int:
+    """How many readers ``trials`` holds trial ``tid`` for (only ``pid``, if given)."""
+    if trials is None or trials.empty:
+        return 0
+    found = trials[trials["trial_id"].astype(str) == tid]
+    if pid is not None:
+        found = found[found["participant_id"].astype(str) == pid]
+    return int(found["participant_id"].astype(str).nunique())
+
+
+def _missing_reason(
+    pid: str | None, tid: str, everything: AllTrials | None
+) -> tuple[str, bool]:
+    """Why trial ``tid`` (of ``pid``) isn't in the filtered pool, and whether
+    only the trial filters hide it (rather than the dataset lacking it)."""
+    named = f"participant {pid}'s trial {tid}" if pid is not None else f"trial {tid}"
+    if everything is None:
+        return f"{named} isn't in the filtered trials", False
+    readers = _readers_of(everything(), pid, tid)
+    if readers > 1:
+        return _ambiguous(tid, readers), False
+    if readers:
+        return f"{named} is hidden by the trial filters", True
+    if pid is not None:
+        return f"this dataset has no trial {tid} for participant {pid}", False
+    return f"this dataset has no trial {tid}", False
+
+
+def _ambiguous(tid: str, readers: int) -> str:
+    return f"trial {tid} belongs to {readers} participants and no participant is given"
+
+
+def _match(
+    selection: dict[str, Any], combos: pd.DataFrame, everything: AllTrials | None
+) -> tuple[pd.Series | None, str, bool]:
+    """`_match_selection`, with whether only the trial filters hide the reading."""
+    pid = selection.get("participant_id")
+    tid = selection.get("trial_id")
+    if tid in (None, ""):
+        return None, "no trial is given", False
+    if combos is None or combos.empty:
+        return None, "no trials pass the current filters", False
+    tid = str(tid)
+    pid = None if pid in (None, "") else str(pid)
+    match = combos[combos["trial_id"].astype(str) == tid]
+    if pid is not None:
+        match = match[match["participant_id"].astype(str) == pid]
+    if match.empty:
+        return None, *_missing_reason(pid, tid, everything)
+    # Several readers only when the request named none.
+    readers = match["participant_id"].astype(str).nunique()
+    if readers > 1:
+        return None, _ambiguous(tid, readers), False
+    return match.iloc[0], "", False
+
+
 def _match_selection(
-    selection: dict[str, Any], combos: pd.DataFrame
+    selection: dict[str, Any],
+    combos: pd.DataFrame,
+    everything: AllTrials | None = None,
 ) -> tuple[pd.Series | None, str]:
     """Find the one reading ``selection`` names in ``combos``, or say why not.
 
@@ -1184,35 +1257,38 @@ def _match_selection(
     the participant (a trial-only link, `_build_share_query(include_participant=
     False)`) is looked up by trial id alone — and then only a unique match is
     taken; a trial id several readers share is reported as ambiguous.
+    ``everything`` (the dataset's trials before the filters) tells a reading the
+    filters hide from one the dataset doesn't have.
     """
-    pid = selection.get("participant_id")
-    tid = selection.get("trial_id")
-    if tid in (None, ""):
-        return None, "no trial is given"
-    if combos is None or combos.empty:
-        return None, "no trials pass the current filters"
-    tid = str(tid)
-    if pid not in (None, ""):
-        pid = str(pid)
-        match = combos[
-            (combos["participant_id"].astype(str) == pid)
-            & (combos["trial_id"].astype(str) == tid)
-        ]
-        if match.empty:
-            return None, (
-                f"participant {pid}'s trial {tid} isn't in the filtered trials"
-            )
-        return match.iloc[0], ""
-    match = combos[combos["trial_id"].astype(str) == tid]
-    if match.empty:
-        return None, f"trial {tid} isn't in the filtered trials"
-    readers = match["participant_id"].astype(str).unique()
-    if len(readers) > 1:
-        return None, (
-            f"trial {tid} belongs to {len(readers)} participants and no "
-            "participant is given"
-        )
-    return match.iloc[0], ""
+    row, reason, _hidden = _match(selection, combos, everything)
+    return row, reason
+
+
+def _trial_miss(
+    text: str,
+    selection: dict[str, Any],
+    combos: pd.DataFrame,
+    everything: AllTrials | None,
+) -> TrialMiss | None:
+    """``None`` when ``selection`` is in ``combos``, else why not, offering the
+    reading when only the trial filters hide it."""
+    _row, reason, hidden = _match(selection, combos, everything)
+    if not reason:
+        return None
+    return TrialMiss(f"{text}: {reason}.", selection if hidden else None)
+
+
+def clear_filters_and_open(selection: dict[str, Any]) -> None:
+    """A miss notice's button: reset the trial filters, then open the reading
+    they hid (a button ``on_click``)."""
+    from .trial_filters_ui import clear_trial_filters
+
+    clear_trial_filters()
+    request_trial(
+        selection.get("participant_id"),
+        selection.get("trial_id"),
+        screen_id=selection.get("screen_id"),
+    )
 
 
 #: The screen a bundled-demo link or settings file opens when it names none.
@@ -1332,7 +1408,9 @@ def _restore_selection(
     return True
 
 
-def apply_url_trial_selection(combos: pd.DataFrame) -> str | None:
+def apply_url_trial_selection(
+    combos: pd.DataFrame, everything: AllTrials | None = None
+) -> TrialMiss | None:
     """Apply a ``?trial_id=`` deep link to the trial picker — exactly once.
 
     ``?trial_id=`` carries the canonical trial id, so it lands on the exact
@@ -1349,9 +1427,10 @@ def apply_url_trial_selection(combos: pd.DataFrame) -> str | None:
     brings the named reader back into the pool.
 
     Returns ``None`` when nothing was waiting or the reading opened, and
-    otherwise a sentence saying why the link could not land (its reader filtered
-    out, a trial id several readers share with no reader named, …) for the
-    caller to show in the page notices.
+    otherwise a `TrialMiss` saying why the link could not land (its reading
+    hidden by the trial filters or not in the dataset, a trial id several
+    readers share with no reader named, …) for the caller to show in the page
+    notices.
 
     A scanpath B in the bundled demo that waits for the sample data
     (`_seed_demo_compare_screen`) is seeded on the first run that finds it.
@@ -1378,9 +1457,10 @@ def apply_url_trial_selection(combos: pd.DataFrame) -> str | None:
             "screen_id": qp.get("screen"),
         }
     )
-    _row, reason = _match_selection(selection, combos)
-    if reason:
-        return f"The link's trial couldn't be opened: {reason}."
+    if miss := _trial_miss(
+        "The link's trial couldn't be opened", selection, combos, everything
+    ):
+        return miss
     _shift_linked_window(shift, qp.get(FIX_RANGE_PARAM), SINGLE_FIX_RANGE)
     _seed_demo_compare_screen(qp)
     for prefix in _SELECTION_PREFIXES:
@@ -1431,7 +1511,9 @@ def request_trial(
     go_scanpath()
 
 
-def apply_pending_trial_selection(combos: pd.DataFrame) -> str | None:
+def apply_pending_trial_selection(
+    combos: pd.DataFrame, everything: AllTrials | None = None
+) -> TrialMiss | None:
     """Consume a :func:`request_trial` hop, if one is waiting.
 
     Held over only while the pool cannot answer — an *empty* ``combos`` means
@@ -1444,17 +1526,16 @@ def apply_pending_trial_selection(combos: pd.DataFrame) -> str | None:
     each click is its own request, and the key *is* the flag.
 
     Returns ``None`` when nothing was waiting or the reading opened, and
-    otherwise a sentence saying why it could not — a reader filtered out of the
-    pool is never swapped for another reader's same-named trial — for the
+    otherwise a `TrialMiss` saying why it could not — a reader filtered out of
+    the pool is never swapped for another reader's same-named trial — for the
     caller to show where the Open click lands.
     """
     selection = st.session_state.get(PENDING_TRIAL_KEY)
     if not selection or combos is None or combos.empty:
         return None
     st.session_state.pop(PENDING_TRIAL_KEY, None)
-    _row, reason = _match_selection(selection, combos)
-    if reason:
-        return f"Couldn't open that trial: {reason}."
+    if miss := _trial_miss("Couldn't open that trial", selection, combos, everything):
+        return miss
     for prefix in _SELECTION_PREFIXES:
         _restore_selection(selection, combos, key_prefix=prefix)
     return None

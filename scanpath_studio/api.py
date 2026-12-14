@@ -490,6 +490,7 @@ def _schema_error(
     frame: pd.DataFrame,
     schema: dict[str, Any],
     problems: list[str],
+    *,
     explicit: bool = False,
 ) -> SchemaError:
     """Build the ``ValueError`` for a table whose canonical fields don't resolve.
@@ -847,83 +848,28 @@ def load_scanpath_data(
         if (found := _cn.frame_names(frame)) is not None
     }
 
-    if words is not None:
-        # A word spelled "None" or "NA" is a word, not a missing cell.
-        words_df = _as_dataframe(
-            words,
-            "words",
-            plan_for=_text_plan(TableKind.WORDS, word_schema),
-            kind="words",
+    options = _LoadOptions(
+        keep_columns=keep_columns,
+        include_source_cells=include_source_cells,
+        trial_parts_manifest=trial_parts_manifest,
+    )
+    loaded = {
+        name: _load_table(name, table, schema, options, row_counts=_row_counts)
+        for name, table, schema in (
+            ("words", words, word_schema),
+            ("fixations", fixations, fix_schema),
         )
-        explicit = word_schema is not None
-        word_schema = word_schema or _data.propose_word_schema(words_df)
-        _check_mapped_columns("words", words_df, word_schema)
-        problems = _data.validate_word_schema(word_schema)
-        if problems:
-            raise _schema_error("words", words_df, word_schema, problems, explicit)
-        words_norm = _data.normalize(
-            TableKind.WORDS,
-            words_df,
-            word_schema,
-            keep_columns=_with_optional_fields(
-                keep_columns, _data.WORD_OPTIONAL_FIELDS
-            ),
-        )
-        if _row_counts is not None:
-            _row_counts["words"] = _data.input_row_counts(
-                words_df, word_schema, len(words_norm.frame)
-            )
-        if trial_parts_manifest is not None:
-            words_norm = words_norm._replace(
-                frame=apply_trial_parts_manifest(
-                    words_norm.frame, words_df, trial_parts_manifest, kind="words"
-                )
-            )
-    else:
-        words_norm = None
-
-    if fixations is not None:
-        fixations_df = _as_dataframe(
-            fixations,
-            "fixations",
-            plan_for=_text_plan(TableKind.FIXATIONS, fix_schema),
-            kind="fixations",
-        )
-        explicit = fix_schema is not None
-        fix_schema = fix_schema or _data.propose_fix_schema(fixations_df)
-        _check_mapped_columns("fixations", fixations_df, fix_schema)
-        problems = _data.validate_fix_schema(fix_schema)
-        if problems:
-            raise _schema_error(
-                "fixations", fixations_df, fix_schema, problems, explicit
-            )
-        fixations_norm = _data.normalize(
-            TableKind.FIXATIONS,
-            fixations_df,
-            fix_schema,
-            keep_columns=_with_optional_fields(keep_columns, _data.FIX_OPTIONAL_FIELDS),
-            keep_source_cells=include_source_cells,
-        )
-        if _row_counts is not None:
-            _row_counts["fixations"] = _data.input_row_counts(
-                fixations_df, fix_schema, len(fixations_norm.frame)
-            )
-        if trial_parts_manifest is not None:
-            fixations_norm = fixations_norm._replace(
-                frame=apply_trial_parts_manifest(
-                    fixations_norm.frame,
-                    fixations_df,
-                    trial_parts_manifest,
-                    kind="fixations",
-                )
-            )
-    else:
-        fixations_norm = None
-
+        if table is not None
+    }
     if _schemas is not None:
-        _schemas["words"] = word_schema if words is not None else None
-        _schemas["fixations"] = fix_schema if fixations is not None else None
-    pair = _data.harmonize_pair(words_norm, fixations_norm)
+        for name in ("words", "fixations"):
+            _schemas[name] = loaded[name][1] if name in loaded else None
+    pair = _data.harmonize_pair(
+        *(
+            loaded[name][0] if name in loaded else None
+            for name in ("words", "fixations")
+        )
+    )
     words_frame, fixations_frame = pair.words, pair.fixations
     if image_root is not None:
         words_frame = _data.resolve_stimulus_image_paths(
@@ -948,6 +894,65 @@ def load_scanpath_data(
             fixations_frame, "fixations", maps.get("fixations")
         )
     return ScanpathData(words_frame, fixations_frame, maps)
+
+
+@dataclass(frozen=True)
+class _LoadOptions:
+    """The ``load_scanpath_data`` arguments its tables are each read under."""
+
+    keep_columns: Iterable[str] | None
+    include_source_cells: bool
+    trial_parts_manifest: dict[str, Any] | None
+
+
+def _load_table(
+    name: TableName,
+    table: TablesLike,
+    schema: dict[str, Any] | None,
+    options: _LoadOptions,
+    *,
+    row_counts: dict[str, Any] | None,
+) -> tuple[_data.Normalized, dict[str, Any]]:
+    """One of ``load_scanpath_data``'s tables, ``"words"`` or ``"fixations"``,
+    read, mapped (``schema``, else auto-detected), checked and normalized, with
+    the schema it was read under. Only fixations keep their source cells."""
+    kind = TableKind(name)
+    words = kind is TableKind.WORDS
+    # The text plan reads the words verbatim: a word spelled "None" or "NA" is
+    # a word, not a missing cell.
+    frame = _as_dataframe(table, name, plan_for=_text_plan(kind, schema), kind=name)
+    explicit = schema is not None
+    if words:
+        schema = schema or _data.propose_word_schema(frame)
+    else:
+        schema = schema or _data.propose_fix_schema(frame)
+    _check_mapped_columns(name, frame, schema)
+    problems = (
+        _data.validate_word_schema(schema)
+        if words
+        else _data.validate_fix_schema(schema)
+    )
+    if problems:
+        raise _schema_error(name, frame, schema, problems, explicit=explicit)
+    normalized = _data.normalize(
+        kind,
+        frame,
+        schema,
+        keep_columns=_with_optional_fields(
+            options.keep_columns,
+            _data.WORD_OPTIONAL_FIELDS if words else _data.FIX_OPTIONAL_FIELDS,
+        ),
+        keep_source_cells=options.include_source_cells and not words,
+    )
+    if row_counts is not None:
+        row_counts[name] = _data.input_row_counts(frame, schema, len(normalized.frame))
+    if options.trial_parts_manifest is not None:
+        normalized = normalized._replace(
+            frame=apply_trial_parts_manifest(
+                normalized.frame, frame, options.trial_parts_manifest, kind=name
+            )
+        )
+    return normalized, schema
 
 
 def _require_image_folder(image_root: str | Path) -> None:
@@ -1323,7 +1328,7 @@ def load_raw_gaze(
     _check_mapped_columns("raw_gaze", frame, schema)
     problems = _data.validate_raw_gaze_schema(schema)
     if problems:
-        raise _schema_error("raw_gaze", frame, schema, problems, explicit)
+        raise _schema_error("raw_gaze", frame, schema, problems, explicit=explicit)
     normalized, names_map = _data.normalize(TableKind.RAW_GAZE, frame, schema)
     if _row_counts is not None:
         _row_counts["raw_gaze"] = _data.input_row_counts(frame, schema, len(normalized))
@@ -2125,18 +2130,24 @@ def _canonical_options(
         for option in _COLUMN_LIST_OPTIONS:
             if out.get(option) is not None and not isinstance(out[option], str):
                 out[option] = [canonical(option, value) for value in out[option]]
-    metric = out.get("heatmap_metric")
-    if metric not in (None, "duration_ms", "counts"):
-        duration = (
-            names.label("duration_ms")
-            if names is not None and names.source("duration_ms")
-            else "duration_ms"
-        )
-        raise ValueError(
-            f"heatmap_metric={metric!r} (--heatmap-metric on the CLI) must be "
-            f"the fixation duration ({duration!r}) or 'counts'."
-        )
+    _check_heatmap_metric(out.get("heatmap_metric"), names)
     return out
+
+
+def _check_heatmap_metric(metric: object, names: ColumnNames | None) -> None:
+    """Refuse a ``heatmap_metric`` other than the fixation duration or
+    ``"counts"``, naming the duration in the dataset's own names."""
+    if metric in (None, "duration_ms", "counts"):
+        return
+    duration = (
+        names.label("duration_ms")
+        if names is not None and names.source("duration_ms")
+        else "duration_ms"
+    )
+    raise ValueError(
+        f"heatmap_metric={metric!r} (--heatmap-metric on the CLI) must be "
+        f"the fixation duration ({duration!r}) or 'counts'."
+    )
 
 
 def _column_labels(
@@ -2202,6 +2213,7 @@ def _apply_drift_correction(
     trial_words: pd.DataFrame,
     trial_fixations: pd.DataFrame,
     settings: dict[str, Any],
+    *,
     method: str | None,
     connectors: bool,
     explicit: dict[str, Any],
@@ -2502,58 +2514,11 @@ def _draw_saved_view(
     other = view.compare
     reading = (view.participant or None, view.trial or None)
     if other is not None:
-        if (
-            other.b.dataset
-            and words_b is None
-            and fixations_b is None
-            and not (view.mode.animates and raw_gaze_b is not None)
-        ):
-            raise ValueError(
-                f"Pass the tables for scanpath B's dataset {other.b.dataset!r} as words_b and fixations_b."
-            )
-        options.setdefault("compare_stimulus", other.compare_stimulus)
-        if other.b.dataset:
-            options.setdefault("dataset_b", other.b.dataset)
-        elif (
-            view.editor_canvas
-            and words_b is None
-            and fixations_b is None
-            and raw_gaze_b is None
-        ):
-            # The selected canvas states A's size. B can have another screen
-            # in this dataset, with the dataset editor's size as its fallback.
-            canvas_a = options.get("canvas_size")
-            if canvas_a and not isinstance(canvas_a, DatasetCanvas):
-                options.setdefault("setup", SetupSnapshot.from_canvas(canvas_a))
-            options["canvas_size"] = view.editor_canvas
-        saved_canvas_b = (
-            other.b.canvas
-            if options.get("screen_b", other.b.screen) == other.b.screen
-            else None
+        _saved_b_options(
+            view, other, options, (words_b, fixations_b, raw_gaze_b), setup_b
         )
-        options.setdefault(
-            "setup_b", setup_b or SetupSnapshot.from_canvas(saved_canvas_b)
-        )
-        if words_b is not None or fixations_b is not None:
-            options.update(words_b=words_b, fixations_b=fixations_b)
         target = (other.b.participant, other.b.trial)
-        from .saved_view import drawable_extras, extra_scanpaths
-
-        _check_extra_tables(other, extra_tables)
-        extras = (
-            ()
-            if "extra_scanpaths" in options
-            else drawable_extras(other, with_tables=frozenset(extra_tables))
-        )
-        if extras:
-            options["extra_scanpaths"] = [
-                _with_saved_tables(reading, scanpath, extra_tables.get(reading.letter))
-                for reading, scanpath in zip(
-                    extras,
-                    extra_scanpaths(extras, animates=view.mode.animates),
-                    strict=True,
-                )
-            ]
+        _saved_extra_options(view, other, options, extra_tables)
         if view.mode is Mode.COMPARISON:
             options.setdefault("layout", other.layout)
             options.setdefault("labels", other.labels)
@@ -2579,6 +2544,79 @@ def _draw_saved_view(
             **options,
         )
     return plot_scanpath(words, fixations, *reading, raw_gaze=raw_gaze, **options)
+
+
+def _saved_b_options(
+    view: SavedView,
+    compare: Comparison,
+    options: dict[str, Any],
+    tables_b: tuple[pd.DataFrame | None, pd.DataFrame | None, pd.DataFrame | None],
+    setup_b: SetupSnapshot | None,
+) -> None:
+    """Add a saved comparison's scanpath B to ``options``: its dataset, its
+    screen, and the tables its dataset was given (``tables_b``: ``words_b``,
+    ``fixations_b``, ``raw_gaze_b``), which a B from another dataset needs."""
+    words_b, fixations_b, raw_gaze_b = tables_b
+    if (
+        compare.b.dataset
+        and words_b is None
+        and fixations_b is None
+        and not (view.mode.animates and raw_gaze_b is not None)
+    ):
+        raise ValueError(
+            f"Pass the tables for scanpath B's dataset {compare.b.dataset!r} as words_b and fixations_b."
+        )
+    options.setdefault("compare_stimulus", compare.compare_stimulus)
+    if compare.b.dataset:
+        options.setdefault("dataset_b", compare.b.dataset)
+    elif (
+        view.editor_canvas
+        and words_b is None
+        and fixations_b is None
+        and raw_gaze_b is None
+    ):
+        # The selected canvas states A's size. B can have another screen
+        # in this dataset, with the dataset editor's size as its fallback.
+        canvas_a = options.get("canvas_size")
+        if canvas_a and not isinstance(canvas_a, DatasetCanvas):
+            options.setdefault("setup", SetupSnapshot.from_canvas(canvas_a))
+        options["canvas_size"] = view.editor_canvas
+    saved_canvas_b = (
+        compare.b.canvas
+        if options.get("screen_b", compare.b.screen) == compare.b.screen
+        else None
+    )
+    options.setdefault("setup_b", setup_b or SetupSnapshot.from_canvas(saved_canvas_b))
+    if words_b is not None or fixations_b is not None:
+        options.update(words_b=words_b, fixations_b=fixations_b)
+
+
+def _saved_extra_options(
+    view: SavedView,
+    compare: Comparison,
+    options: dict[str, Any],
+    extra_tables: Mapping[str, Mapping[str, Any]],
+) -> None:
+    """Add a saved comparison's scanpaths C and D to ``options``, each on the
+    tables its dataset was given (``extra_tables``, by letter), unless the
+    caller passed ``extra_scanpaths``."""
+    from .saved_view import drawable_extras, extra_scanpaths
+
+    _check_extra_tables(compare, extra_tables)
+    extras = (
+        ()
+        if "extra_scanpaths" in options
+        else drawable_extras(compare, with_tables=frozenset(extra_tables))
+    )
+    if extras:
+        options["extra_scanpaths"] = [
+            _with_saved_tables(reading, scanpath, extra_tables.get(reading.letter))
+            for reading, scanpath in zip(
+                extras,
+                extra_scanpaths(extras, animates=view.mode.animates),
+                strict=True,
+            )
+        ]
 
 
 def plot_scanpath(
@@ -2698,9 +2736,7 @@ def plot_scanpath(
     _check_canvas_size(canvas_size)
     words, word_names = named_in(words, "words", optional=True)
     fixations, fix_names = named_in(fixations, "fixations", optional=True)
-    gaze_names = None
-    if raw_gaze is not None:
-        raw_gaze, gaze_names = named_in(raw_gaze, "raw_gaze")
+    raw_gaze, gaze_names = _named_samples(raw_gaze)
     names = call_names(
         column_names, fixations=fix_names, words=word_names, raw_gaze=gaze_names
     )
@@ -2730,49 +2766,30 @@ def plot_scanpath(
         canvas_size = canvas_size.for_screen(
             selected_screen, trial_words, trial_fixations, raw_gaze
         )
-    full_fix_range = None
-    if not trial_fixations.empty and "order_in_trial" in trial_fixations.columns:
-        order = pd.to_numeric(
-            trial_fixations["order_in_trial"], errors="coerce"
-        ).dropna()
-        if not order.empty:
-            full_fix_range = (int(order.min()), int(order.max()))
+    full_fix_range = _fixation_range(trial_fixations)
     if canvas_size is None:
-        canvas_size = screen_canvas_size(trial_words)
-        if canvas_size is None:
-            canvas_size = screen_canvas_size(trial_fixations)
-        if canvas_size is None and raw_gaze is not None:
-            canvas_size = screen_canvas_size(raw_gaze)
-        if canvas_size is None:
-            canvas_size = _recorded_screen(words, fixations, raw_gaze)
-        if canvas_size is None:
-            # A trial with no fixations is sized from its samples, as the
-            # app sizes a raw-gaze-only dataset's canvas.
-            canvas_size = _data.compute_canvas_size(
-                trial_words,
-                trial_fixations
-                if not trial_fixations.empty or raw_gaze is None
-                else raw_gaze,
-            )
+        canvas_size = _estimated_canvas(
+            trial_words, trial_fixations, raw_gaze, frames=(words, fixations)
+        )
     # Window first, correct second — the app's order (tabs._slice_fix_range runs
     # before alignment.correct), so a windowed correction sees only the kept
     # fixations.
     fix_index_range = _requested_window(fix_index_range)
     trial_fixations = _apply_fix_index_range(trial_fixations, fix_index_range, pid, tid)
     settings = _figure_kwargs(figure_overrides)
-    label_mode = str(illustration_label).capitalize()
-    if label_mode not in {"Auto", "Show", "Hide"}:
-        raise ValueError("illustration_label must be 'auto', 'show', or 'hide'.")
+    label_mode = _label_mode(illustration_label)
     if "illustration_reasons" not in figure_overrides:
         from .illustration import illustration_reasons, resolve_label_reasons
 
-        reasons = illustration_reasons(
-            settings,
-            synthetic=_made_up(words, fixations, raw_gaze),
-            fix_index_range=fix_index_range,
-            full_fixation_range=full_fix_range,
+        settings["illustration_reasons"] = resolve_label_reasons(
+            label_mode,
+            illustration_reasons(
+                settings,
+                synthetic=_made_up(words, fixations, raw_gaze),
+                fix_index_range=fix_index_range,
+                full_fixation_range=full_fix_range,
+            ),
         )
-        settings["illustration_reasons"] = resolve_label_reasons(label_mode, reasons)
     # Spatial fields are explicit kwargs of make_scanpath_figure, so they can't
     # ride along in **settings without a "multiple values" TypeError.
     x_field = settings.pop("x_field", "x")
@@ -2781,9 +2798,9 @@ def plot_scanpath(
         trial_words,
         trial_fixations,
         settings,
-        drift_correction,
-        drift_connectors,
-        figure_overrides,
+        method=drift_correction,
+        connectors=drift_connectors,
+        explicit=figure_overrides,
     )
     if raw_gaze is not None:
         settings.setdefault(
@@ -2821,6 +2838,69 @@ def plot_scanpath(
         fig, title=title, caption=caption, **figure_text_style(render_settings)
     )
     return fig
+
+
+def _label_mode(illustration_label: str) -> str:
+    """``illustration_label`` as the Illustration label's mode: ``"Auto"``,
+    ``"Show"`` or ``"Hide"``."""
+    label_mode = str(illustration_label).capitalize()
+    if label_mode not in {"Auto", "Show", "Hide"}:
+        raise ValueError("illustration_label must be 'auto', 'show', or 'hide'.")
+    return label_mode
+
+
+def _named_samples(
+    raw_gaze: pd.DataFrame | None,
+) -> tuple[pd.DataFrame | None, ColumnNames | None]:
+    """``named_in`` for a raw-gaze table a call may leave out: ``None`` stays
+    ``None``, and one that is given must be normalized."""
+    if raw_gaze is None:
+        return None, None
+    return named_in(raw_gaze, "raw_gaze")
+
+
+def _fixation_range(fixations: pd.DataFrame | None) -> tuple[int, int] | None:
+    """The first and last ``order_in_trial`` of a reading's fixations, the
+    whole range a fixation window is compared with; ``None`` without any."""
+    if (
+        fixations is None
+        or fixations.empty
+        or "order_in_trial" not in fixations.columns
+    ):
+        return None
+    order = pd.to_numeric(fixations["order_in_trial"], errors="coerce").dropna()
+    if order.empty:
+        return None
+    return (int(order.min()), int(order.max()))
+
+
+def _estimated_canvas(
+    trial_words: pd.DataFrame,
+    trial_fixations: pd.DataFrame,
+    raw_gaze: pd.DataFrame | None,
+    *,
+    frames: tuple[pd.DataFrame | None, pd.DataFrame | None],
+) -> tuple[int, int]:
+    """The canvas of a trial drawn without a stated size: its screen's own
+    canvas columns (words, then fixations, then samples), else the screen the
+    whole ``frames`` recorded, else the extent of its data."""
+    canvas_size = screen_canvas_size(trial_words)
+    if canvas_size is None:
+        canvas_size = screen_canvas_size(trial_fixations)
+    if canvas_size is None and raw_gaze is not None:
+        canvas_size = screen_canvas_size(raw_gaze)
+    if canvas_size is None:
+        canvas_size = _recorded_screen(*frames, raw_gaze)
+    if canvas_size is None:
+        # A trial with no fixations is sized from its samples, as the
+        # app sizes a raw-gaze-only dataset's canvas.
+        canvas_size = _data.compute_canvas_size(
+            trial_words,
+            trial_fixations
+            if not trial_fixations.empty or raw_gaze is None
+            else raw_gaze,
+        )
+    return canvas_size
 
 
 def animate_scanpath(
@@ -2974,56 +3054,20 @@ def animate_scanpath(
         raise ValueError(
             "This dataset has no fixations to replay. Pass timestamped raw_gaze samples."
         )
-    valid = set(ANIMATION_FIGURE_PARAMS)
-    explicit = set(animation_overrides) - {"palette"}
     extras = _compare_scanpaths(extra_scanpaths, "A co-animation replays")
     styles_extra = _extra_styles(extras, animation_overrides.get("palette"))
-    animation_overrides = expand_palette(
+    animation_overrides, named = _replay_options(
         animation_overrides,
         comparing=trial_b is not None
         or raw_gaze_b is not None
         or animation_overrides.get("fixations_b") is not None,
+        styles_extra=styles_extra,
     )
-    # Only the keys the caller named are held to the "is this supported?" rule;
-    # a palette's extras (heatmap colorscale, highlight text colour, …) that the
-    # animation has no parameter for are simply dropped.
-    animation_overrides = {
-        k: v for k, v in animation_overrides.items() if k in valid or k in explicit
-    }
-    unknown = explicit - valid
-    if unknown:
-        raise ValueError(
-            f"animate_scanpath() does not support: {', '.join(sorted(unknown))}. "
-            "figure_options('animation') lists the options it takes."
-        )
-    styles = [
-        ("style_a", animation_overrides.get("style_a")),
-        ("style_b", animation_overrides.get("style_b")),
-        *(
-            (f"extra_scanpaths[{position}].style", style)
-            for position, style in enumerate(styles_extra)
-        ),
-    ]
-    for side, style in styles:
-        if isinstance(style, dict) and style.get("saccade_classes") is not None:
-            raise ValueError(
-                f"{side}['saccade_classes'] filters a comparison figure's "
-                "saccades; the co-animation has no saccade-class filter. Drop "
-                "it, or draw the pair with compare_scanpaths."
-            )
-    named = {k: v for k, v in animation_overrides.items() if k in explicit}
-    # Same defaults as the static figure for every option both builders share, so
-    # `plot_scanpath` and `animate_scanpath` don't render the same trial
-    # differently (the app feeds both from one settings dict).
-    animation_overrides = {**animation_defaults(), **animation_overrides}
     animation_overrides.setdefault(
         "show_raw_gaze", raw_gaze is not None or raw_gaze_b is not None
     )
-    gaze_names = None
-    if raw_gaze is not None:
-        raw_gaze, gaze_names = named_in(raw_gaze, "raw_gaze")
-    if raw_gaze_b is not None:
-        raw_gaze_b, _ = named_in(raw_gaze_b, "raw_gaze")
+    raw_gaze, gaze_names = _named_samples(raw_gaze)
+    raw_gaze_b, _ = _named_samples(raw_gaze_b)
     words, word_names = named_in(words, "words", optional=True)
     fixations, fix_names = named_in(fixations, "fixations", optional=True)
     names = call_names(
@@ -3037,202 +3081,57 @@ def animate_scanpath(
     show_events = animation_overrides.get(
         "show_fixations", True
     ) or animation_overrides.get("show_saccades", True)
-    trial_words, trial_fixations, pid, tid, selected_screen = select_part(
-        words,
-        fixations,
-        participant,
-        trial,
-        screen,
-        raw_gaze=raw_gaze,
+    reading_a = _select_replay_a(
+        _ReplayRequestA(
+            participant=participant,
+            trial=trial,
+            screen=screen,
+            window=fix_index_range,
+            setup=setup,
+            canvas_size=canvas_size,
+        ),
+        (words, fixations, raw_gaze),
+        named=named,
         positions_needed=show_events,
     )
-    trial_samples = _compare_raw_gaze(raw_gaze, pid, tid, selected_screen)
-    _check_column_options(named, words=trial_words, fixations=trial_fixations)
-    dataset_canvas = canvas_size if isinstance(canvas_size, DatasetCanvas) else None
-    if isinstance(canvas_size, DatasetCanvas):
-        canvas_size = canvas_size.for_screen(
-            selected_screen, trial_words, trial_fixations, trial_samples
-        )
-    full_fix_range = None
-    if not trial_fixations.empty and "order_in_trial" in trial_fixations.columns:
-        full_order = pd.to_numeric(
-            trial_fixations["order_in_trial"], errors="coerce"
-        ).dropna()
-        if not full_order.empty:
-            full_fix_range = (int(full_order.min()), int(full_order.max()))
-    fix_index_range = _requested_window(fix_index_range)
-    trial_fixations = _apply_fix_index_range(trial_fixations, fix_index_range, pid, tid)
-    if (
-        fix_index_range is not None
-        and full_fix_range is not None
-        and tuple(fix_index_range) != full_fix_range
-    ):
-        trial_samples = samples_in_fixation_window(trial_samples, trial_fixations)
-    # A's screen: a stated `setup`, else `canvas_size`, else read off the data —
-    # the order `compare_scanpaths` resolves it in, and what the screen gate
-    # below reads.
-    #
-    # Only a reading with fixations has its samples windowed, which can leave
-    # `None`; a reading without fixations still holds its samples frame.
-    extent_a = (
-        trial_fixations
-        if not trial_fixations.empty or trial_samples is None
-        else trial_samples
+    request_b = _ReplayRequestB(
+        trial=trial_b,
+        words=animation_overrides.pop("words_b", None),
+        fixations=animation_overrides.pop("fixations_b", None),
+        raw_gaze=raw_gaze_b,
+        screen=screen_b,
+        dataset=dataset_b,
+        setup=setup_b,
+        window=fix_index_range_b,
     )
-    setup_a = _compare_setup(setup, canvas_size, trial_words, extent_a, side="setup")
-    passed_b = (
-        animation_overrides.pop("words_b", None),
-        animation_overrides.pop("fixations_b", None),
-    )
-    second_dataset = dataset_b is not None or setup_b is not None
-    if second_dataset and all(f is None for f in (*passed_b, raw_gaze_b)):
-        raise ValueError(
-            "dataset_b / setup_b describe scanpath B's own dataset, but neither "
-            "words_b nor fixations_b nor raw_gaze_b was passed. Pass B's frames too."
-        )
-    if (
-        screen_b is not None
-        and trial_b is None
-        and all(f is None for f in (*passed_b, raw_gaze_b))
-    ):
-        raise ValueError(
-            "screen_b= picks scanpath B's screen, but there is no scanpath B."
-        )
-    other_data = second_dataset or raw_gaze_b is not None
-    b_samples = raw_gaze_b if other_data else raw_gaze
-    wants_b = trial_b is not None or any(f is not None for f in (*passed_b, raw_gaze_b))
-    words_b, fixations_b, trial_samples_b = _second_reading(
-        None if other_data else words,
-        None if other_data else fixations,
-        *passed_b,
-        trial_b,
-        screen_b=screen_b,
-        raw_gaze=b_samples if wants_b else None,
-    )
-    extent_b = (
-        fixations_b
-        if fixations_b is not None and not fixations_b.empty
-        else trial_samples_b
-    )
-    if second_dataset and extent_b is not None and not extent_b.empty:
-        _refuse_co_animation_across_screens(
-            setup_a,
-            setup_b,
-            (words_b, extent_b),
-            a_inferred=setup is None and canvas_size is None,
-        )
-    elif extent_b is not None and not extent_b.empty:
-        # One dataset, two screen sizes it knows of: refused as the app and
-        # `compare_scanpaths`' overlay refuse them.
-        if dataset_canvas is not None and setup_b is None:
-            b_size = (
-                screen_canvas_size(words_b)
-                or screen_canvas_size(fixations_b)
-                or screen_canvas_size(trial_samples_b)
-                or dataset_canvas
-            )
-            setup_b = SetupSnapshot.from_canvas(b_size)
-        same_b = _same_dataset_setup_b(
-            setup_a,
-            setup_b,
-            a_known=setup is not None or canvas_size is not None,
-            words_a=trial_words,
-            fixations_a=extent_a,
-            words_b=words_b,
-            fixations_b=extent_b,
-        )
-        if same_b is not None:
-            _refuse_co_animation_across_screens(
-                setup_a, same_b, (words_b, extent_b), a_inferred=False
-            )
-    full_fix_range_b = None
-    if (
-        fixations_b is not None
-        and not fixations_b.empty
-        and "order_in_trial" in fixations_b.columns
-    ):
-        order_b = pd.to_numeric(fixations_b["order_in_trial"], errors="coerce").dropna()
-        if not order_b.empty:
-            full_fix_range_b = (int(order_b.min()), int(order_b.max()))
-    requested_b = (
-        comparison_window(fix_index_range_b) if fixations_b is not None else None
-    )
-    fix_index_range_b = None if requested_b == "all" else requested_b
-    if fix_index_range_b is not None and fixations_b is not None:
-        pid_b, tid_b = (str(v) for v in (trial_b or ("B", "B")))
-        fixations_b = _apply_fix_index_range(
-            fixations_b, fix_index_range_b, pid_b, tid_b
-        )
-        if (
-            full_fix_range_b is not None
-            and tuple(fix_index_range_b) != full_fix_range_b
-        ):
-            trial_samples_b = samples_in_fixation_window(trial_samples_b, fixations_b)
+    reading_b = _select_replay_b(request_b, reading_a, (words, fixations, raw_gaze))
     show_samples = animation_overrides["show_raw_gaze"]
-    timed_a = timed_samples(trial_samples) if show_samples else None
-    timed_b = timed_samples(trial_samples_b) if show_samples else None
-    if trial_fixations.empty and timed_a is None:
-        # The substring "no fixations to replay" is what
-        # `_leave_out_empty_replay` matches on.
-        where = (
-            f"Screen {selected_screen!r} of trial {tid!r} (participant {pid!r})"
-            if selected_screen is not None
-            else f"participant={pid!r}, trial={tid!r}"
-        )
-        raise ValueError(
-            f"{where} has no fixations to replay. "
-            "Enable raw gaze with recorded timestamps and screen positions."
-        )
-    if wants_b and (fixations_b is None or fixations_b.empty) and timed_b is None:
-        # As the app does: a B with nothing to replay leaves A's replay alone,
-        # with a warning rather than an error, so a batch over pairs runs on.
-        warnings.warn(
-            "Scanpath B has no fixations or visible timed samples here, so only "
-            "scanpath A is replayed. Pass raw_gaze with recorded timestamps and "
-            "screen positions to replay B's samples.",
-            stacklevel=2,
-        )
-        words_b = fixations_b = trial_samples_b = None
-    if not show_events and timed_a is None and timed_b is None:
-        raise ValueError(
-            "show_fixations=False and show_saccades=False leave nothing to replay without timestamped raw gaze."
-        )
+    timed_a = timed_samples(reading_a.samples) if show_samples else None
+    timed_b = timed_samples(reading_b.samples) if show_samples else None
+    reading_b = _check_replay_content(
+        reading_a,
+        reading_b,
+        timed=(timed_a, timed_b),
+        wants_b=request_b.wanted,
+        show_events=show_events,
+    )
     if trial_b is not None:
-        from .saved_view import ReplayLabel
-
-        for key, ids, tables, page, window in (
-            (
-                "label_a",
-                (pid, tid),
-                (trial_words, trial_fixations),
-                screen,
-                fix_index_range,
-            ),
-            ("label_b", trial_b, (words_b, fixations_b), screen_b, fix_index_range_b),
-        ):
-            label = animation_overrides.get(key)
-            if isinstance(label, ReplayLabel):
-                animation_overrides[key] = label.render(
-                    ids,
-                    tables,
-                    screen=page,
-                    window=window,
-                    dataset=(dataset_b if key == "label_b" else None) or label.dataset,
-                )
+        _render_replay_labels(
+            animation_overrides,
+            (reading_a, reading_b),
+            trial_b,
+            screens=(screen, screen_b),
+            dataset_b=dataset_b,
+        )
     if dataset_b is not None:
         # As `compare_scanpaths` and the app do: B's readers carry their
         # dataset's name, so a hover says whose reader it is.
-        from .readings import qualify_for_compare
-
-        words_b, fixations_b = (
-            None if frame is None else qualify_for_compare(frame, dataset_b)
-            for frame in (words_b, fixations_b)
-        )
+        reading_b = reading_b.qualified(dataset_b)
     if "compare_stimulus" in animation_overrides:
         animation_overrides["compare_stimulus"] = _compare_stimulus(
             animation_overrides["compare_stimulus"], 2 + len(extras)
         )
-    if extras and not wants_b:
+    if extras and not request_b.wanted:
         raise ValueError(
             "extra_scanpaths co-animates scanpaths after B, but there is no "
             "scanpath B. Pass trial_b=(participant, trial) too."
@@ -3240,73 +3139,53 @@ def animate_scanpath(
     extra_readings = _co_animated_extras(
         extras,
         (words, fixations),
-        _ScreenA(
-            setup=setup_a,
-            known=setup is not None or canvas_size is not None,
-            inferred=setup is None and canvas_size is None,
-            dataset_canvas=dataset_canvas,
-        ),
-        (trial_words, extent_a),
+        reading_a.screen_a,
+        (reading_a.words, reading_a.extent),
     )
-    label_mode = str(illustration_label).capitalize()
-    if label_mode not in {"Auto", "Show", "Hide"}:
-        raise ValueError("illustration_label must be 'auto', 'show', or 'hide'.")
+    label_mode = _label_mode(illustration_label)
     if "illustration_reasons" not in animation_overrides:
-        from .illustration import illustration_reasons, resolve_label_reasons
-
-        reasons = illustration_reasons(
+        animation_overrides["illustration_reasons"] = _replay_illustration_reasons(
             {**animation_overrides, "playback_speed": playback_speed},
-            synthetic=_made_up(
+            label_mode,
+            (reading_a, reading_b),
+            extra_readings=extra_readings,
+            frames=(
                 words,
                 fixations,
                 raw_gaze,
                 raw_gaze_b,
-                *passed_b,
+                request_b.words,
+                request_b.fixations,
                 *(
                     frame
                     for extra in extras
                     for frame in (extra.words, extra.fixations, extra.raw_gaze)
                 ),
             ),
-            # The replay draws neither the snap nor the arcs.
-            static=False,
-            fix_index_range=fix_index_range,
-            full_fixation_range=full_fix_range,
-            # B's own flags and window, when it co-animates.
-            fixation_flags_b=animation_overrides.get("fixation_flags_b")
-            if fixations_b is not None
-            else None,
-            fix_index_range_b=fix_index_range_b,
-            full_fixation_range_b=full_fix_range_b,
-            extra_filters=[
-                (extra.fixation_flags, reading.window, reading.full_range)
-                for extra, reading in extra_readings
-            ],
-        )
-        animation_overrides["illustration_reasons"] = resolve_label_reasons(
-            label_mode, reasons
         )
     render_settings = FigureSettings.from_mapping(
         animation_overrides,
-        canvas_width=int(setup_a.canvas_width),
-        canvas_height=int(setup_a.canvas_height),
+        canvas_width=int(reading_a.screen_a.setup.canvas_width),
+        canvas_height=int(reading_a.screen_a.setup.canvas_height),
         base_font_size=int(base_font_size),
-        font_family=_declared_font_family(trial_words, font_family),
+        font_family=_declared_font_family(reading_a.words, font_family),
         playback_speed=playback_speed,
         autoplay=autoplay,
         column_labels=_column_labels(
             names,
-            trial_words,
-            trial_fixations,
+            reading_a.words,
+            reading_a.fixations,
             words=word_side,
-            raw_gaze=trial_samples,
+            raw_gaze=reading_a.samples,
             sample_names=_table_names(column_names, "raw_gaze", gaze_names),
         ),
         # A's whole frames and B's own, as the app colours a co-animation.
         color_categories=category_vocabulary(
             animation_overrides.get("color_by"),
             fixations,
-            None if passed_b[1] is None else _cn.to_canonical_frame(passed_b[1]),
+            None
+            if request_b.fixations is None
+            else _cn.to_canonical_frame(request_b.fixations),
             *(
                 _cn.to_canonical_frame(extra.fixations)
                 for extra in extras
@@ -3325,14 +3204,14 @@ def animate_scanpath(
         ),
     )
     fig = make_scanpath_animation(
-        trial_words,
-        trial_fixations,
+        reading_a.words,
+        reading_a.fixations,
         settings=render_settings,
         compact=compact,
         raw_gaze=timed_a,
         raw_gaze_b=timed_b,
-        fixations_b=fixations_b,
-        words_b=words_b,
+        fixations_b=reading_b.fixations,
+        words_b=reading_b.words,
         fixations_extra=[reading.fixations for _extra, reading in extra_readings],
         words_extra=[reading.words for _extra, reading in extra_readings],
     )
@@ -3345,6 +3224,431 @@ def animate_scanpath(
         fig, title=title, caption=caption, **figure_text_style(render_settings)
     )
     return fig
+
+
+def _replay_options(
+    overrides: dict[str, Any],
+    *,
+    comparing: bool,
+    styles_extra: Sequence[object],
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """``animate_scanpath``'s figure options, checked: its ``palette`` spelled
+    out, and an option the replay does not take, or a style naming saccade
+    classes, refused. Returns the options over the static figure's defaults,
+    and the ones the caller named."""
+    valid = set(ANIMATION_FIGURE_PARAMS)
+    explicit = set(overrides) - {"palette"}
+    overrides = expand_palette(overrides, comparing=comparing)
+    # Only the keys the caller named are held to the "is this supported?" rule;
+    # a palette's extras (heatmap colorscale, highlight text colour, …) that the
+    # animation has no parameter for are simply dropped.
+    overrides = {k: v for k, v in overrides.items() if k in valid or k in explicit}
+    unknown = explicit - valid
+    if unknown:
+        raise ValueError(
+            f"animate_scanpath() does not support: {', '.join(sorted(unknown))}. "
+            "figure_options('animation') lists the options it takes."
+        )
+    styles = [
+        ("style_a", overrides.get("style_a")),
+        ("style_b", overrides.get("style_b")),
+        *(
+            (f"extra_scanpaths[{position}].style", style)
+            for position, style in enumerate(styles_extra)
+        ),
+    ]
+    for side, style in styles:
+        if isinstance(style, dict) and style.get("saccade_classes") is not None:
+            raise ValueError(
+                f"{side}['saccade_classes'] filters a comparison figure's "
+                "saccades; the co-animation has no saccade-class filter. Drop "
+                "it, or draw the pair with compare_scanpaths."
+            )
+    named = {k: v for k, v in overrides.items() if k in explicit}
+    # Same defaults as the static figure for every option both builders share, so
+    # `plot_scanpath` and `animate_scanpath` don't render the same trial
+    # differently (the app feeds both from one settings dict).
+    return {**animation_defaults(), **overrides}, named
+
+
+@dataclass(frozen=True, eq=False)
+class _ReplayA:
+    """Scanpath A of `animate_scanpath`: its trial's frames on the selected
+    screen and in its window, the whole reading's fixation range, the extent
+    its screen is read off, and that screen, which every co-animated reading
+    is held to."""
+
+    pid: str
+    tid: str
+    selected_screen: str | None
+    words: pd.DataFrame
+    fixations: pd.DataFrame
+    samples: pd.DataFrame | None
+    window: tuple[int, int] | None
+    full_range: tuple[int, int] | None
+    extent: pd.DataFrame
+    screen_a: _ScreenA
+
+
+@dataclass(frozen=True)
+class _ReplayRequestA:
+    """The scanpath A ``animate_scanpath`` was asked to replay: its
+    ``participant``, ``trial`` and ``screen``, its ``fix_index_range``, and
+    the ``setup`` / ``canvas_size`` that state its screen."""
+
+    participant: str | None
+    trial: str | None
+    screen: str | None
+    window: tuple[int, int] | None
+    setup: SetupSnapshot | None
+    canvas_size: tuple[int, int] | None
+
+
+def _select_replay_a(
+    request: _ReplayRequestA,
+    tables: tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame | None],
+    *,
+    named: dict[str, Any],
+    positions_needed: bool,
+) -> _ReplayA:
+    """A's reading for `animate_scanpath`, looked up in its whole ``(words,
+    fixations, raw_gaze)``: the options the caller ``named`` checked against
+    it, cut to its window, and its screen."""
+    words, fixations, raw_gaze = tables
+    setup, canvas_size = request.setup, request.canvas_size
+    trial_words, trial_fixations, pid, tid, selected_screen = select_part(
+        words,
+        fixations,
+        request.participant,
+        request.trial,
+        request.screen,
+        raw_gaze=raw_gaze,
+        positions_needed=positions_needed,
+    )
+    trial_samples = _compare_raw_gaze(raw_gaze, pid, tid, selected_screen)
+    _check_column_options(named, words=trial_words, fixations=trial_fixations)
+    dataset_canvas = canvas_size if isinstance(canvas_size, DatasetCanvas) else None
+    if isinstance(canvas_size, DatasetCanvas):
+        canvas_size = canvas_size.for_screen(
+            selected_screen, trial_words, trial_fixations, trial_samples
+        )
+    full_fix_range = _fixation_range(trial_fixations)
+    window = _requested_window(request.window)
+    trial_fixations = _apply_fix_index_range(trial_fixations, window, pid, tid)
+    trial_samples = _samples_in_window(
+        trial_samples, trial_fixations, window, full_fix_range
+    )
+    # A's screen: a stated `setup`, else `canvas_size`, else read off the data —
+    # the order `compare_scanpaths` resolves it in, and what the screen gate
+    # reads.
+    #
+    # Only a reading with fixations has its samples windowed, which can leave
+    # `None`; a reading without fixations still holds its samples frame.
+    extent = (
+        trial_fixations
+        if not trial_fixations.empty or trial_samples is None
+        else trial_samples
+    )
+    return _ReplayA(
+        pid=pid,
+        tid=tid,
+        selected_screen=selected_screen,
+        words=trial_words,
+        fixations=trial_fixations,
+        samples=trial_samples,
+        window=window,
+        full_range=full_fix_range,
+        extent=extent,
+        screen_a=_ScreenA(
+            setup=_compare_setup(setup, canvas_size, trial_words, extent, side="setup"),
+            known=setup is not None or canvas_size is not None,
+            inferred=setup is None and canvas_size is None,
+            dataset_canvas=dataset_canvas,
+        ),
+    )
+
+
+def _samples_in_window(
+    samples: pd.DataFrame | None,
+    fixations: pd.DataFrame,
+    window: tuple[int, int] | None,
+    full_range: tuple[int, int] | None,
+) -> pd.DataFrame | None:
+    """A reading's samples cut to its windowed ``fixations``, when its window
+    is narrower than the whole reading's ``full_range``."""
+    if window is None or full_range is None or tuple(window) == full_range:
+        return samples
+    return samples_in_fixation_window(samples, fixations)
+
+
+@dataclass(frozen=True, eq=False)
+class _ReplayRequestB:
+    """The scanpath B ``animate_scanpath`` was asked to co-animate: its
+    ``trial_b``, ``words_b`` / ``fixations_b`` / ``raw_gaze_b``, ``screen_b``,
+    ``dataset_b``, ``setup_b`` and ``fix_index_range_b``."""
+
+    trial: tuple[str, str] | None
+    words: pd.DataFrame | None
+    fixations: pd.DataFrame | None
+    raw_gaze: pd.DataFrame | None
+    screen: str | None
+    dataset: str | None
+    setup: SetupSnapshot | None
+    window: ComparisonWindow | None
+
+    @property
+    def frames_given(self) -> bool:
+        """Whether B came with frames of its own."""
+        return any(f is not None for f in (self.words, self.fixations, self.raw_gaze))
+
+    @property
+    def second_dataset(self) -> bool:
+        """Whether B is named as another dataset's, by its name or its screen."""
+        return self.dataset is not None or self.setup is not None
+
+    @property
+    def wanted(self) -> bool:
+        """Whether there is a scanpath B at all."""
+        return self.trial is not None or self.frames_given
+
+
+@dataclass(frozen=True, eq=False)
+class _ReplayB:
+    """Scanpath B of a co-animation, cut to one reading, screen and window,
+    with the whole reading's fixation range; ``None`` frames when there is no
+    B to replay."""
+
+    words: pd.DataFrame | None
+    fixations: pd.DataFrame | None
+    samples: pd.DataFrame | None
+    window: tuple[int, int] | None
+    full_range: tuple[int, int] | None
+
+    def qualified(self, dataset: str) -> Self:
+        """B with its participant IDs prefixed by its ``dataset``'s name."""
+        from .readings import qualify_for_compare
+
+        words, fixations = (
+            None if frame is None else qualify_for_compare(frame, dataset)
+            for frame in (self.words, self.fixations)
+        )
+        return replace(self, words=words, fixations=fixations)
+
+
+def _select_replay_b(
+    request: _ReplayRequestB,
+    reading_a: _ReplayA,
+    tables_a: tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame | None],
+) -> _ReplayB:
+    """B's reading for `animate_scanpath`: looked up in its own frames, else
+    in A's whole ``tables_a``, held to A's screen, and cut to its window."""
+    if request.second_dataset and not request.frames_given:
+        raise ValueError(
+            "dataset_b / setup_b describe scanpath B's own dataset, but neither "
+            "words_b nor fixations_b nor raw_gaze_b was passed. Pass B's frames too."
+        )
+    if (
+        request.screen is not None
+        and request.trial is None
+        and not request.frames_given
+    ):
+        raise ValueError(
+            "screen_b= picks scanpath B's screen, but there is no scanpath B."
+        )
+    words, fixations, raw_gaze = tables_a
+    other_data = request.second_dataset or request.raw_gaze is not None
+    b_samples = request.raw_gaze if other_data else raw_gaze
+    words_b, fixations_b, samples_b = _second_reading(
+        None if other_data else words,
+        None if other_data else fixations,
+        request.words,
+        request.fixations,
+        request.trial,
+        screen_b=request.screen,
+        raw_gaze=b_samples if request.wanted else None,
+    )
+    extent_b = (
+        fixations_b if fixations_b is not None and not fixations_b.empty else samples_b
+    )
+    if extent_b is not None and not extent_b.empty:
+        _check_replay_b_screen(
+            request, reading_a, (words_b, fixations_b, samples_b), extent_b
+        )
+    full_range = _fixation_range(fixations_b)
+    requested = comparison_window(request.window) if fixations_b is not None else None
+    window = None if requested == "all" else requested
+    if window is not None and fixations_b is not None:
+        pid_b, tid_b = (str(v) for v in (request.trial or ("B", "B")))
+        fixations_b = _apply_fix_index_range(fixations_b, window, pid_b, tid_b)
+        samples_b = _samples_in_window(samples_b, fixations_b, window, full_range)
+    return _ReplayB(words_b, fixations_b, samples_b, window, full_range)
+
+
+def _check_replay_b_screen(
+    request: _ReplayRequestB,
+    reading_a: _ReplayA,
+    frames_b: tuple[pd.DataFrame | None, pd.DataFrame | None, pd.DataFrame | None],
+    extent_b: pd.DataFrame,
+) -> None:
+    """Refuse a co-animated B on another screen than A's: another dataset's
+    held to the overlay gate, A's own only when both screens are known and
+    differ. ``frames_b`` is B's words, fixations and samples, ``extent_b`` what
+    its screen is read off."""
+    screen_a = reading_a.screen_a
+    words_b, fixations_b, samples_b = frames_b
+    if request.second_dataset:
+        _refuse_co_animation_across_screens(
+            screen_a.setup,
+            request.setup,
+            (words_b, extent_b),
+            a_inferred=screen_a.inferred,
+        )
+        return
+    # One dataset, two screen sizes it knows of: refused as the app and
+    # `compare_scanpaths`' overlay refuse them.
+    setup_b = request.setup
+    if screen_a.dataset_canvas is not None and setup_b is None:
+        b_size = (
+            screen_canvas_size(words_b)
+            or screen_canvas_size(fixations_b)
+            or screen_canvas_size(samples_b)
+            or screen_a.dataset_canvas
+        )
+        setup_b = SetupSnapshot.from_canvas(b_size)
+    same_b = _same_dataset_setup_b(
+        screen_a.setup,
+        setup_b,
+        a_known=screen_a.known,
+        words_a=reading_a.words,
+        fixations_a=reading_a.extent,
+        words_b=words_b,
+        fixations_b=extent_b,
+    )
+    if same_b is not None:
+        _refuse_co_animation_across_screens(
+            screen_a.setup, same_b, (words_b, extent_b), a_inferred=False
+        )
+
+
+def _check_replay_content(
+    reading_a: _ReplayA,
+    reading_b: _ReplayB,
+    *,
+    timed: tuple[pd.DataFrame | None, pd.DataFrame | None],
+    wants_b: bool,
+    show_events: bool,
+) -> _ReplayB:
+    """Refuse a replay with nothing to draw, and leave out a B with nothing to
+    replay, with a warning. ``timed`` is A's and B's timestamped samples."""
+    timed_a, timed_b = timed
+    if reading_a.fixations.empty and timed_a is None:
+        # The substring "no fixations to replay" is what
+        # `_leave_out_empty_replay` matches on.
+        where = (
+            f"Screen {reading_a.selected_screen!r} of trial {reading_a.tid!r} "
+            f"(participant {reading_a.pid!r})"
+            if reading_a.selected_screen is not None
+            else f"participant={reading_a.pid!r}, trial={reading_a.tid!r}"
+        )
+        raise ValueError(
+            f"{where} has no fixations to replay. "
+            "Enable raw gaze with recorded timestamps and screen positions."
+        )
+    if (
+        wants_b
+        and (reading_b.fixations is None or reading_b.fixations.empty)
+        and timed_b is None
+    ):
+        # As the app does: a B with nothing to replay leaves A's replay alone,
+        # with a warning rather than an error, so a batch over pairs runs on.
+        warnings.warn(
+            "Scanpath B has no fixations or visible timed samples here, so only "
+            "scanpath A is replayed. Pass raw_gaze with recorded timestamps and "
+            "screen positions to replay B's samples.",
+            stacklevel=3,
+        )
+        reading_b = replace(reading_b, words=None, fixations=None, samples=None)
+    if not show_events and timed_a is None and timed_b is None:
+        raise ValueError(
+            "show_fixations=False and show_saccades=False leave nothing to replay without timestamped raw gaze."
+        )
+    return reading_b
+
+
+def _render_replay_labels(
+    options: dict[str, Any],
+    readings: tuple[_ReplayA, _ReplayB],
+    trial_b: tuple[str, str],
+    *,
+    screens: tuple[str | None, str | None],
+    dataset_b: str | None,
+) -> None:
+    """Fill in a saved `ReplayLabel` (``label_a`` / ``label_b``) for the
+    reading it labels as drawn: its ids, frames, requested screen and
+    window."""
+    from .saved_view import ReplayLabel
+
+    reading_a, reading_b = readings
+    for key, ids, tables, page, window in (
+        (
+            "label_a",
+            (reading_a.pid, reading_a.tid),
+            (reading_a.words, reading_a.fixations),
+            screens[0],
+            reading_a.window,
+        ),
+        (
+            "label_b",
+            trial_b,
+            (reading_b.words, reading_b.fixations),
+            screens[1],
+            reading_b.window,
+        ),
+    ):
+        label = options.get(key)
+        if isinstance(label, ReplayLabel):
+            options[key] = label.render(
+                ids,
+                tables,
+                screen=page,
+                window=window,
+                dataset=(dataset_b if key == "label_b" else None) or label.dataset,
+            )
+
+
+def _replay_illustration_reasons(
+    settings: dict[str, Any],
+    label_mode: str,
+    readings: tuple[_ReplayA, _ReplayB],
+    *,
+    extra_readings: Sequence[tuple[CompareScanpath, _ExtraReplay]],
+    frames: Sequence[pd.DataFrame | None],
+) -> list[str]:
+    """The co-animation's Illustration label reasons under ``label_mode``:
+    each reading's flags and window against its whole range, and whether any
+    of ``frames`` is made up."""
+    from .illustration import illustration_reasons, resolve_label_reasons
+
+    reading_a, reading_b = readings
+    reasons = illustration_reasons(
+        settings,
+        synthetic=_made_up(*frames),
+        # The replay draws neither the snap nor the arcs.
+        static=False,
+        fix_index_range=reading_a.window,
+        full_fixation_range=reading_a.full_range,
+        # B's own flags and window, when it co-animates.
+        fixation_flags_b=settings.get("fixation_flags_b")
+        if reading_b.fixations is not None
+        else None,
+        fix_index_range_b=reading_b.window,
+        full_fixation_range_b=reading_b.full_range,
+        extra_filters=[
+            (extra.fixation_flags, reading.window, reading.full_range)
+            for extra, reading in extra_readings
+        ],
+    )
+    return resolve_label_reasons(label_mode, reasons)
 
 
 def _second_reading(
@@ -4117,8 +4421,6 @@ def compare_scanpaths(
         TypeError: An unknown keyword. The message names the closest valid ones.
     """
     _check_canvas_size(canvas_size)
-    from .readings import align_compare_frames
-
     # Any spelling the app, a link or `render --compare-layout` takes.
     resolved_layout = parse("layout", layout)
     _reject_unknown_options(
@@ -4134,20 +4436,12 @@ def compare_scanpaths(
             "plot_scanpath(..., raw_gaze=...)."
         )
     extras = _compare_scanpaths(extra_scanpaths, "A comparison draws")
-    # A's names name the figure's text and its options; every frame, A's or a
-    # later reading's, is processed under the internal names.
-    carried = {
-        table: found[1]
-        for table, frame in (
-            ("fixations", fixations),
-            ("words", words),
-            ("raw_gaze", raw_gaze if raw_gaze is not None else raw_gaze_b),
-        )
-        if (found := _cn.frame_names(frame)) is not None
-    }
-    names = call_names(column_names, **carried)
-    word_side = _table_names(column_names, "words", carried.get("words"))
-    sample_side = _table_names(column_names, "raw_gaze", carried.get("raw_gaze"))
+    names, word_side, sample_side = _compare_call_names(
+        column_names,
+        fixations,
+        words,
+        raw_gaze if raw_gaze is not None else raw_gaze_b,
+    )
     figure_overrides = _canonical_options(
         figure_overrides, names, words=word_side, raw_gaze=sample_side
     )
@@ -4192,24 +4486,7 @@ def compare_scanpaths(
     # across pages and all.
     for reading in readings:
         _select_compare_reading(reading, fields)
-    if first.trial_fix.empty:
-        raise ValueError(
-            f"No fixations for participant={first.pid!r}, trial={first.tid!r}: "
-            "scanpath A needs fixations to compare. list_trials() also lists the "
-            "trials only the words or the raw gaze has; draw one of those with "
-            "plot_scanpath(), or pass it as trial_b."
-        )
-    for reading in readings[1:]:
-        if reading.trial_fix.empty:
-            # It is listed because its words or samples have it (`list_trials`),
-            # so it is drawn without a scanpath, as the app draws it.
-            logging.getLogger(__name__).warning(
-                "compare_scanpaths: scanpath %s (participant=%r, trial=%r) has no "
-                "fixations, so only its word boxes and samples are drawn.",
-                reading.letter,
-                reading.pid,
-                reading.tid,
-            )
+    _check_compare_fixations(readings)
     # Any reading may carry the column (two corpora need not share them), so
     # it is looked for across all of them.
     _check_column_options(
@@ -4218,21 +4495,7 @@ def compare_scanpaths(
         fixations=pd.concat([r.trial_fix for r in readings], ignore_index=True),
     )
 
-    dataset_canvas = canvas_size if isinstance(canvas_size, DatasetCanvas) else None
-    if dataset_canvas is not None and first.selected is not None:
-        canvas_size = first.own or canvas_size
-    screen_a = _ScreenA(
-        setup=_compare_setup(
-            setup,
-            canvas_size or first.own,
-            first.trial_words,
-            first.trial_fix,
-            side="setup",
-        ),
-        known=setup is not None or canvas_size is not None or first.own is not None,
-        inferred=setup is None and canvas_size is None,
-        dataset_canvas=dataset_canvas,
-    )
+    screen_a = _compare_screen_a(setup, canvas_size, first)
     first.resolved = screen_a.setup
     gate_overlay = resolved_layout == "overlay" and chart_axes.in_screen_pixels(fields)
     for reading in readings[1:]:
@@ -4247,36 +4510,14 @@ def compare_scanpaths(
     labels = _separate_repeated_readings(
         readings, _with_extra_labels(readings, labels, extras)
     )
-    merged_words, _ = align_compare_frames(*(r.trial_words for r in readings))
-    merged_fix, _ = align_compare_frames(*(r.trial_fix for r in readings))
-    raws = [r.trial_raw for r in readings]
-    merged_raw = None
-    if not all(raw.empty for raw in raws):
-        merged_raw = pd.concat(align_compare_frames(*raws)[0])
+    merged_words, merged_fix, merged_raw = _merged_compare_frames(readings)
     settings = _figure_kwargs(
         dict(figure_overrides, style_a=style_a, style_b=style_b), comparing=True
     )
-    from .illustration import illustration_reasons, resolve_label_reasons
-
-    label_mode = str(illustration_label).capitalize()
-    if label_mode not in {"Auto", "Show", "Hide"}:
-        raise ValueError("illustration_label must be 'auto', 'show', or 'hide'.")
+    label_mode = _label_mode(illustration_label)
     reasons = settings.pop("illustration_reasons", None)
     if reasons is None:
-        reasons = resolve_label_reasons(
-            label_mode,
-            illustration_reasons(
-                settings,
-                static=False,
-                synthetic=_made_up(
-                    *(
-                        frame
-                        for r in readings
-                        for frame in (r.words, r.fixations, r.raw_gaze)
-                    )
-                ),
-            ),
-        )
+        reasons = _compare_illustration_reasons(settings, label_mode, readings)
     if any(r.raw_gaze is not None for r in readings):
         settings.setdefault("show_raw_gaze", True)
     render_settings = FigureSettings.from_mapping(
@@ -4325,6 +4566,120 @@ def compare_scanpaths(
     )
     add_illustration_label(fig, reasons, text=render_settings.illustration_text)
     return fig
+
+
+def _compare_call_names(
+    column_names: dict[str, Any] | None,
+    fixations: pd.DataFrame,
+    words: pd.DataFrame,
+    raw_gaze: pd.DataFrame | None,
+) -> tuple[ColumnNames | None, ColumnNames | None, ColumnNames | None]:
+    """A comparison's column maps: the merged one, the words table's and the
+    samples', from ``column_names`` or what A's frames carry."""
+    # A's names name the figure's text and its options; every frame, A's or a
+    # later reading's, is processed under the internal names.
+    carried = {
+        table: found[1]
+        for table, frame in (
+            ("fixations", fixations),
+            ("words", words),
+            ("raw_gaze", raw_gaze),
+        )
+        if (found := _cn.frame_names(frame)) is not None
+    }
+    return (
+        call_names(column_names, **carried),
+        _table_names(column_names, "words", carried.get("words")),
+        _table_names(column_names, "raw_gaze", carried.get("raw_gaze")),
+    )
+
+
+def _check_compare_fixations(readings: Sequence[_CompareReading]) -> None:
+    """Refuse a comparison whose scanpath A has no fixations, and log each
+    later reading drawn without any."""
+    first = readings[0]
+    if first.trial_fix.empty:
+        raise ValueError(
+            f"No fixations for participant={first.pid!r}, trial={first.tid!r}: "
+            "scanpath A needs fixations to compare. list_trials() also lists the "
+            "trials only the words or the raw gaze has; draw one of those with "
+            "plot_scanpath(), or pass it as trial_b."
+        )
+    for reading in readings[1:]:
+        if reading.trial_fix.empty:
+            # It is listed because its words or samples have it (`list_trials`),
+            # so it is drawn without a scanpath, as the app draws it.
+            logging.getLogger(__name__).warning(
+                "compare_scanpaths: scanpath %s (participant=%r, trial=%r) has no "
+                "fixations, so only its word boxes and samples are drawn.",
+                reading.letter,
+                reading.pid,
+                reading.tid,
+            )
+
+
+def _compare_screen_a(
+    setup: SetupSnapshot | None,
+    canvas_size: tuple[int, int] | None,
+    first: _CompareReading,
+) -> _ScreenA:
+    """Scanpath A's screen in a comparison: a stated ``setup``, else
+    ``canvas_size`` (a dataset canvas yields to the selected screen's own),
+    else read off A's trial."""
+    dataset_canvas = canvas_size if isinstance(canvas_size, DatasetCanvas) else None
+    if dataset_canvas is not None and first.selected is not None:
+        canvas_size = first.own or canvas_size
+    return _ScreenA(
+        setup=_compare_setup(
+            setup,
+            canvas_size or first.own,
+            first.trial_words,
+            first.trial_fix,
+            side="setup",
+        ),
+        known=setup is not None or canvas_size is not None or first.own is not None,
+        inferred=setup is None and canvas_size is None,
+        dataset_canvas=dataset_canvas,
+    )
+
+
+def _merged_compare_frames(
+    readings: Sequence[_CompareReading],
+) -> tuple[list[pd.DataFrame], list[pd.DataFrame], pd.DataFrame | None]:
+    """Every reading's trial words and fixations aligned on one set of
+    columns, and their samples in one frame, ``None`` when none has any."""
+    from .readings import align_compare_frames
+
+    merged_words, _ = align_compare_frames(*(r.trial_words for r in readings))
+    merged_fix, _ = align_compare_frames(*(r.trial_fix for r in readings))
+    raws = [r.trial_raw for r in readings]
+    merged_raw = None
+    if not all(raw.empty for raw in raws):
+        merged_raw = pd.concat(align_compare_frames(*raws)[0])
+    return merged_words, merged_fix, merged_raw
+
+
+def _compare_illustration_reasons(
+    settings: dict[str, Any], label_mode: str, readings: Sequence[_CompareReading]
+) -> list[str]:
+    """A comparison's Illustration label reasons under ``label_mode``, made
+    up when any reading's frames are."""
+    from .illustration import illustration_reasons, resolve_label_reasons
+
+    return resolve_label_reasons(
+        label_mode,
+        illustration_reasons(
+            settings,
+            static=False,
+            synthetic=_made_up(
+                *(
+                    frame
+                    for r in readings
+                    for frame in (r.words, r.fixations, r.raw_gaze)
+                )
+            ),
+        ),
+    )
 
 
 def _compare_scanpaths(
@@ -5209,33 +5564,16 @@ def export_bundle(
         ```
     """
     options = _bundle_options(options, annotations)
-    path = Path(path)
-    if path.suffix.lower() != ".zip":
-        raise ValueError(f"An export bundle is a .zip file, not {path.name!r}.")
-    if not path.parent.is_dir():
-        raise FileNotFoundError(
-            f"Can't write {path}: the folder {path.parent} does not exist."
-        )
-    if illustration:
-        figure_overrides = {**ILLUSTRATION_PRESET, **figure_overrides}
-    _reject_unknown_options(
-        figure_overrides, STATIC_FIGURE_PARAMS | {"palette"}, "export_bundle"
+    path = _bundle_path(path)
+    figure_overrides = _bundle_figure_overrides(
+        figure_overrides, illustration=illustration
     )
-    if {"show_connectors", "connector_y"} & figure_overrides.keys():
-        raise ValueError(
-            "show_connectors and connector_y describe one reading's fixations. "
-            "Use plot_scanpath for a figure with explicit drift connectors."
-        )
     _check_canvas_size(canvas_size)
-    label_mode = str(illustration_label).capitalize()
-    if label_mode not in {"Auto", "Show", "Hide"}:
-        raise ValueError("illustration_label must be 'auto', 'show', or 'hide'.")
+    label_mode = _label_mode(illustration_label)
     records = _bundle_annotations(annotations) if options.include_annotations else None
     words, word_names = named_in(words, "words", optional=True)
     fixations, fix_names = named_in(fixations, "fixations", optional=True)
-    gaze_names = None
-    if raw_gaze is not None:
-        raw_gaze, gaze_names = named_in(raw_gaze, "raw_gaze")
+    raw_gaze, gaze_names = _named_samples(raw_gaze)
     names = call_names(
         column_names, fixations=fix_names, words=word_names, raw_gaze=gaze_names
     )
@@ -5300,25 +5638,7 @@ def export_bundle(
             annotation_records=records,
             annotation_dataset=options.dataset_name or None,
         )
-        if (
-            isinstance(options.scope, _export.OneText)
-            and _data.text_column(request.combos) is None
-        ):
-            raise ValueError(
-                "These trials map no Text ID (their text ids are "
-                "only trial ids), so the bundle can't be scoped by text."
-            )
-        if _export.scoped_trials(request.combos, options.scope).empty:
-            raise ValueError(f"No trial matches the bundle's scope, {options.scope}.")
-        with TemporaryDirectory(dir=path.parent, prefix=".scanpath-bundle-") as stage:
-            staged = Path(stage) / path.name
-            with zipfile.ZipFile(staged, "w", zipfile.ZIP_DEFLATED) as archive:
-                _, progress = _export.bulk_export(request, options, sink=archive)
-            if not progress.total_trials:
-                raise ValueError(
-                    f"No trial shows the screens the bundle asks for, {options.screens}."
-                )
-            staged.replace(path)
+        progress = _write_bundle(request, options, path)
     summary = _export.summarize_export(progress, path.stat().st_size)
     if progress.errors:
         listed = "; ".join(progress.errors[:3])
@@ -5330,6 +5650,64 @@ def export_bundle(
             stacklevel=2,
         )
     return path
+
+
+def _bundle_path(path: str | Path) -> Path:
+    """``path`` as a bundle's: a ``.zip`` file in a folder that exists."""
+    path = Path(path)
+    if path.suffix.lower() != ".zip":
+        raise ValueError(f"An export bundle is a .zip file, not {path.name!r}.")
+    if not path.parent.is_dir():
+        raise FileNotFoundError(
+            f"Can't write {path}: the folder {path.parent} does not exist."
+        )
+    return path
+
+
+def _bundle_figure_overrides(
+    figure_overrides: dict[str, Any], *, illustration: bool
+) -> dict[str, Any]:
+    """A bundle's figure options, over the Illustration design when asked
+    for, refusing an unknown one and the one-reading drift connectors."""
+    if illustration:
+        figure_overrides = {**ILLUSTRATION_PRESET, **figure_overrides}
+    _reject_unknown_options(
+        figure_overrides, STATIC_FIGURE_PARAMS | {"palette"}, "export_bundle"
+    )
+    if {"show_connectors", "connector_y"} & figure_overrides.keys():
+        raise ValueError(
+            "show_connectors and connector_y describe one reading's fixations. "
+            "Use plot_scanpath for a figure with explicit drift connectors."
+        )
+    return figure_overrides
+
+
+def _write_bundle(
+    request: _export.ExportRequest, options: ExportOptions, path: Path
+) -> _export.ExportProgress:
+    """Write ``request``'s bundle to ``path``, refusing a scope or screens no
+    trial matches. It is staged beside ``path`` and moved there whole, so a
+    failed bundle leaves no partial file."""
+    if (
+        isinstance(options.scope, _export.OneText)
+        and _data.text_column(request.combos) is None
+    ):
+        raise ValueError(
+            "These trials map no Text ID (their text ids are "
+            "only trial ids), so the bundle can't be scoped by text."
+        )
+    if _export.scoped_trials(request.combos, options.scope).empty:
+        raise ValueError(f"No trial matches the bundle's scope, {options.scope}.")
+    with TemporaryDirectory(dir=path.parent, prefix=".scanpath-bundle-") as stage:
+        staged = Path(stage) / path.name
+        with zipfile.ZipFile(staged, "w", zipfile.ZIP_DEFLATED) as archive:
+            _, progress = _export.bulk_export(request, options, sink=archive)
+        if not progress.total_trials:
+            raise ValueError(
+                f"No trial shows the screens the bundle asks for, {options.screens}."
+            )
+        staged.replace(path)
+    return progress
 
 
 class _BundleFailureWarning(UserWarning):
@@ -5344,6 +5722,33 @@ def _bundle_options(
     has no trial filters)."""
     if options is None:
         options = ExportOptions(include_annotations=annotations is not None)
+    _check_bundle_option_values(options)
+    if options.include_annotations and annotations is None:
+        raise ValueError(
+            "options.include_annotations writes annotations.json: pass "
+            "annotations= too."
+        )
+    if not (
+        options.needs_figure()
+        or options.include_plot_config
+        or options.include_annotations
+        or options.any_table()
+    ):
+        raise ValueError(
+            "The options ask for no figure, settings file, table or annotations: "
+            "the bundle would be empty."
+        )
+    if options.include_analysis_family:
+        _require_computed_measures("options.include_analysis_family")
+    if options.scope == _export.AllTrials():
+        options = replace(options, scope=_export.AllTrials(ignore_filters=True))
+    return options
+
+
+def _check_bundle_option_values(options: ExportOptions) -> None:
+    """Refuse a value of ``options`` the app's panel would not offer: a scope
+    that is not one, a string for a tuple of names, an unknown table format,
+    or a scale, resolution or print width out of range."""
     if not isinstance(options.scope, _export.Scope):
         raise TypeError(
             "options.scope is AllTrials(), OneTrial(participant, trial), "
@@ -5372,26 +5777,6 @@ def _bundle_options(
     ):
         if value is not None and not low <= value <= high:
             raise ValueError(f"options.{name} is {low} to {high}; got {value}.")
-    if options.include_annotations and annotations is None:
-        raise ValueError(
-            "options.include_annotations writes annotations.json: pass "
-            "annotations= too."
-        )
-    if not (
-        options.needs_figure()
-        or options.include_plot_config
-        or options.include_annotations
-        or options.any_table()
-    ):
-        raise ValueError(
-            "The options ask for no figure, settings file, table or annotations: "
-            "the bundle would be empty."
-        )
-    if options.include_analysis_family:
-        _require_computed_measures("options.include_analysis_family")
-    if options.scope == _export.AllTrials():
-        options = replace(options, scope=_export.AllTrials(ignore_filters=True))
-    return options
 
 
 def _bundle_annotations(annotations: object) -> list[dict[str, Any]] | None:

@@ -181,6 +181,7 @@ from .figure_style import (
     palette_tile_key,
 )
 from .icons import ICONS, icon_html, icons_to_html, md_literal, spoken
+from .keyword_check import check_keywords
 from .measures import has_durations
 from .plot_navigation import detail_section, render_setting_finder
 from .session_keys import (
@@ -2696,17 +2697,28 @@ RAW_GAZE_FIELD_SPECS: list[dict[str, Any]] = [
 ]
 
 
+class _Picks(NamedTuple):
+    """How a mapping's choices are made: drawn as widgets, or read from state.
+
+    ``pick(field_key, label, help)`` chooses one column, ``box_format(spec)``
+    the word box's coordinate format, ``multi(spec, default, label)`` the
+    columns of a multi-column field, and ``unit(field_key)`` a mapped time
+    column's declared unit.
+    """
+
+    pick: Callable[[str, str, str | None], str | None]
+    box_format: Callable[[dict[str, Any]], str]
+    multi: Callable[[dict[str, Any], object, str], list[str]]
+    unit: Callable[[str], str | None]
+
+
 def _assemble_mapping(
     field_specs: list[dict[str, Any]],
     proposed: dict[str, str | None],
     only_keys: list[str] | None,
-    *,
-    pick: Callable[..., str | None],
-    pick_box_format: Callable[[dict[str, Any]], str],
-    pick_multi: Callable[..., list[str]],
-    pick_unit: Callable[[str], str | None],
+    picks: _Picks,
 ) -> dict[str, str | None]:
-    """Build the schema dict, deferring every *choice* to the caller.
+    """Build the schema dict, deferring every *choice* to ``picks``.
 
     The **shape** of a mapping — which keys exist, that a ``kind: "box"`` field
     expands into all eight box keys with the inactive four set to ``None``, that
@@ -2728,7 +2740,7 @@ def _assemble_mapping(
             continue
         label = spec["label"] + (" *" if spec.get("required") else "")
         if spec.get("kind") == "box":
-            fmt = pick_box_format(spec)
+            fmt = picks.box_format(spec)
             # Always emit all eight box keys; only the active format's four
             # get a column, the rest stay None.
             mapping.update({box_key: None for box_key in _ALL_BOX_KEYS})
@@ -2738,10 +2750,10 @@ def _assemble_mapping(
                 # heading alone would read as one optional-looking row
                 # of four beneath a required title.
                 sub_star = " *" if spec.get("required") else ""
-                mapping[sub_key] = pick(sub_key, sub_label + sub_star, None)
+                mapping[sub_key] = picks.pick(sub_key, sub_label + sub_star, None)
             continue
         if spec.get("multi"):
-            chosen_cols = pick_multi(spec, default, label)
+            chosen_cols = picks.multi(spec, default, label)
             if not chosen_cols:
                 mapping[key] = None
             elif len(chosen_cols) == 1:
@@ -2749,11 +2761,11 @@ def _assemble_mapping(
             else:
                 mapping[key] = list(chosen_cols)
             continue
-        mapping[key] = pick(key, label, spec.get("help"))
+        mapping[key] = picks.pick(key, label, spec.get("help"))
         if mapping[key] and unit_key(key) in ALL_UNIT_KEYS:
             # A mapped time column's declared unit — None reads it from the
             # header — returned even when None, so clearing a saved one clears it.
-            mapping[unit_key(key)] = pick_unit(key)
+            mapping[unit_key(key)] = picks.unit(key)
     return mapping
 
 
@@ -2796,15 +2808,18 @@ def _mark_field_touched(state_key: str) -> None:
     st.session_state.setdefault(TOUCHED_FIELDS_KEY, set()).add(state_key)
 
 
-def _field_state(
-    *,
-    chosen,
-    default,
-    is_required: bool,
-    attempted: bool,
-    touched: bool,
-    detected_label: str,
-) -> tuple[str, str]:
+class _FieldClaim(NamedTuple):
+    """What one mapping row's state is decided from: the column chosen, the
+    one detection proposed, and who has acted on the row."""
+
+    chosen: object
+    default: object
+    is_required: bool
+    attempted: bool
+    touched: bool
+
+
+def _field_state(claim: _FieldClaim, detected_label: str) -> tuple[str, str]:
     """``(state, hover)`` for one mapping row.
 
     ``state`` keys `_FIELD_TINT`: **user** they chose it, **auto** detection
@@ -2827,14 +2842,24 @@ def _field_state(
     name is written: inline, the name would run past the width of the control
     it annotates, and it is looked at once.
     """
-    unmapped = chosen in (None, NONE_OPTION)
-    if unmapped:
-        if is_required and attempted:
-            return "missing", "required — pick a column"
-        if default:
-            return "", f"{detected_label} `{default}` · not used"
-        return "", ""
-    if touched:
+    if claim.chosen in (None, NONE_OPTION):
+        return _unmapped_field_state(claim, detected_label)
+    return _mapped_field_state(claim, detected_label)
+
+
+def _unmapped_field_state(claim: _FieldClaim, detected_label: str) -> tuple[str, str]:
+    """`_field_state` for a row with no column."""
+    if claim.is_required and claim.attempted:
+        return "missing", "required — pick a column"
+    if claim.default:
+        return "", f"{detected_label} `{claim.default}` · not used"
+    return "", ""
+
+
+def _mapped_field_state(claim: _FieldClaim, detected_label: str) -> tuple[str, str]:
+    """`_field_state` for a row holding a column."""
+    chosen, default = claim.chosen, claim.default
+    if claim.touched:
         if default and chosen != default:
             return "user", f"{detected_label} `{default}` · overridden"
         return "user", f"{detected_label} `{default}` · confirmed" if default else ""
@@ -3042,7 +3067,7 @@ def _seed_unit_key(state_key: str, default: object) -> None:
     _seed_select_key(state_key, default, list(_UNIT_OPTIONS))
 
 
-def _seed_select_key(state_key: str, default, options: list[Any]) -> None:
+def _seed_select_key(state_key: str, default: object, options: list[Any]) -> None:
     """Settle one single-column field's key before it is read.
 
     Absent key -> seed from auto-detection. Present but holding something this
@@ -3071,7 +3096,7 @@ def _seed_box_format_key(fmt_key: str, proposed: dict[str, Any]) -> None:
         st.session_state[fmt_key] = next(iter(_BOX_SUBFIELDS))
 
 
-def _seed_multi_key(state_key: str, default, df: pd.DataFrame) -> list[str]:
+def _seed_multi_key(state_key: str, default: object, df: pd.DataFrame) -> list[str]:
     """Settle a multi-column field's key; returns the auto-detected columns.
 
     A source may *declare* a composite id (PoTeC's reader + text). Seeded via
@@ -3112,7 +3137,7 @@ def column_mapping_from_state(
     forget_mapping_for_other_table(df, state_key_prefix, field_specs, dataset=dataset)
     options = _mapping_options(df, state_key_prefix)
 
-    def _pick(field_key: str, _label: str, _help=None) -> str | None:
+    def _pick(field_key: str, _label: str, _help: str | None) -> str | None:
         state_key = f"{state_key_prefix}_{field_key}"
         _seed_select_key(state_key, proposed.get(field_key), options)
         chosen = st.session_state[state_key]
@@ -3123,7 +3148,7 @@ def column_mapping_from_state(
         _seed_box_format_key(fmt_key, proposed)
         return st.session_state[fmt_key]
 
-    def _pick_multi(spec: dict[str, Any], default, _label: str) -> list[str]:
+    def _pick_multi(spec: dict[str, Any], default: object, _label: str) -> list[str]:
         state_key = f"{state_key_prefix}_{spec['key']}"
         _seed_multi_key(state_key, default, df)
         return list(st.session_state[state_key])
@@ -3138,10 +3163,7 @@ def column_mapping_from_state(
         field_specs,
         proposed,
         None,
-        pick=_pick,
-        pick_box_format=_pick_box_format,
-        pick_multi=_pick_multi,
-        pick_unit=_pick_unit,
+        _Picks(_pick, _pick_box_format, _pick_multi, _pick_unit),
     )
 
 
@@ -3156,7 +3178,7 @@ def column_mapping_in_state(
     their keys themselves."""
     session = st.session_state
 
-    def _pick(field_key: str, _label: str, _help=None) -> str | None:
+    def _pick(field_key: str, _label: str, _help: str | None) -> str | None:
         chosen = session.get(f"{state_key_prefix}_{field_key}", proposed.get(field_key))
         return None if chosen in (None, NONE_OPTION, "") else chosen
 
@@ -3164,7 +3186,7 @@ def column_mapping_in_state(
         chosen = session.get(f"{state_key_prefix}_box_format")
         return chosen if chosen in _BOX_SUBFIELDS else _default_box_format(proposed)
 
-    def _pick_multi(spec: dict[str, Any], default, _label: str) -> list[str]:
+    def _pick_multi(spec: dict[str, Any], default: object, _label: str) -> list[str]:
         chosen = session.get(f"{state_key_prefix}_{spec['key']}", default)
         parts = chosen if isinstance(chosen, (list, tuple)) else [chosen]
         return [c for c in parts if c not in (None, NONE_OPTION, "")]
@@ -3179,31 +3201,57 @@ def column_mapping_in_state(
         field_specs,
         proposed,
         None,
-        pick=_pick,
-        pick_box_format=_pick_box_format,
-        pick_multi=_pick_multi,
-        pick_unit=_pick_unit,
+        _Picks(_pick, _pick_box_format, _pick_multi, _pick_unit),
     )
 
 
+class MappingForm(TypedDict, total=False):
+    """The keywords of :func:`column_mapping_ui` after the frame."""
+
+    table_label: Required[str]
+    #: Prefix of every session key the form writes.
+    state_key_prefix: Required[str]
+    field_specs: Required[list[dict[str, Any]]]
+    #: Auto-detection's pick per field (or, when editing, the saved mapping).
+    proposed: Required[dict[str, str | None]]
+    #: Open the expander when there are ``problems`` (default on).
+    expand_on_problem: bool
+    #: What blocks this table, said above the fields.
+    problems: list[str] | None
+    container: DeltaGenerator | None
+    #: Draw inside an expander (default on).
+    use_expander: bool
+    #: Draw just these fields, in the caller's own grouping.
+    only_keys: list[str] | None
+    #: Draw the form's title and lead-in (default on).
+    header: bool
+    #: What the ✨ hover calls the proposed column (default "auto-detected").
+    detected_label: str
+    columns_per_row: int
+    stack_labels: bool | None
+    dataset: object
+    #: Display names for the offered columns.
+    option_labels: dict[str, Any] | None
+    box_format_lock: str | None
+
+
+_MAPPING_FORM_REQUIRED = ("table_label", "state_key_prefix", "field_specs", "proposed")
+
+#: What each word-box sub-field holds, for the note under an empty one.
+_BOX_COORDINATE = {
+    "x": "horizontal position",
+    "y": "vertical position",
+    "width": "width",
+    "height": "height",
+    "left": "left edge",
+    "right": "right edge",
+    "top": "top edge",
+    "bottom": "bottom edge",
+}
+
+
 def column_mapping_ui(
-    df: pd.DataFrame,
-    table_label: str,
-    state_key_prefix: str,
-    field_specs: list[dict[str, Any]],
-    proposed: dict[str, str | None],
-    expand_on_problem: bool = True,
-    problems: list[str] | None = None,
-    container=None,
-    use_expander: bool = True,
-    only_keys: list[str] | None = None,
-    header: bool = True,
-    detected_label: str = "auto-detected",
-    columns_per_row: int = 1,
-    stack_labels: bool | None = None,
-    dataset: object = None,
-    option_labels: dict[str, Any] | None = None,
-    box_format_lock: str | None = None,
+    df: pd.DataFrame, **form: Unpack[MappingForm]
 ) -> dict[str, str | None]:
     """Render a column-mapping expander letting users override the inferred mapping.
 
@@ -3241,76 +3289,231 @@ def column_mapping_ui(
     disabled with the reason beneath it, and the box maps as origin + size
     whatever it holds; its stored value is never rewritten.
     """
-    forget_mapping_for_other_table(df, state_key_prefix, field_specs, dataset=dataset)
-    options = _mapping_options(df, state_key_prefix)
+    check_keywords(form, MappingForm, _MAPPING_FORM_REQUIRED, "column_mapping_ui")
+    return _MappingFormRun(df, form).render()
 
-    # ✏️ Edit dataset offers the stored *canonical* columns; the caller
-    # passes the dataset's own names for them. The values stay canonical.
-    labels = {column: (option_labels or {}).get(column, column) for column in options}
-    vocabulary = tuple(labels.items())
-    editor = mapping_editor(state_key_prefix)
 
-    expanded = bool(expand_on_problem and problems)
-    # Field colour: which rows *must* be filled, and whether the user has
-    # already tried to add the dataset (before that, empty is not an error).
-    required_keys = {spec["key"] for spec in field_specs if spec.get("required")}
-    # A `kind="box"` spec is required under its own key ("box"), but what
-    # the user actually fills are its four coordinate sub-fields — which are not
-    # in `field_specs` at all, so without this `_field_state` would see them as
-    # optional and leave them neutral after a failed add. Only the active
-    # format's four ever render, so naming all eight here is safe and needs no
-    # format resolution.
+def _required_mapping_keys(field_specs: list[dict[str, Any]]) -> set[str]:
+    """The fields that *must* be filled, for the row colour.
+
+    A `kind="box"` spec is required under its own key ("box"), but what the
+    user actually fills are its four coordinate sub-fields — which are not in
+    `field_specs` at all, so without them here `_field_state` would see them as
+    optional and leave them neutral after a failed add. Only the active
+    format's four ever render, so naming all eight is safe and needs no format
+    resolution.
+    """
+    required = {str(spec["key"]) for spec in field_specs if spec.get("required")}
     if any(spec.get("kind") == "box" and spec.get("required") for spec in field_specs):
-        required_keys.update(_ALL_BOX_KEYS)
-    add_attempted = bool(st.session_state.get(ADD_ATTEMPTED_KEY))
-    # Only the Words table has a word box; its x / y are a box's corner.
-    words_table = any(spec.get("kind") == "box" for spec in field_specs)
-    stacked = columns_per_row > 1 if stack_labels is None else stack_labels
-    #: state -> the keyed cells in that state, filled as rows render and emitted
-    #: as ONE <style> block at the end. Per-row style tags would be one extra
-    #: element per field on a page whose whole problem is length.
-    tint_cells: dict[str, list[str]] = {}
-    #: Each time field's declared unit, picked under its column (`_time_unit`).
-    units: dict[str, str | None] = {}
-    # Every row is `label | field`, and the multipart fields and the reading
-    # measures sit in groups of their own after the ordinary rows: they are all
-    # optional, and meaningless for most datasets. The groups are skipped when
-    # the caller asks for a subset (`only_keys`) — that is the wizard, which
-    # already groups these fields into its own ordered steps.
-    group_advanced = only_keys is None
-    hosts: dict[str, DeltaGenerator] = {}
+        required.update(_ALL_BOX_KEYS)
+    return required
 
-    def _host_for(field_key: str):
+
+def _stacked_head(
+    cell: DeltaGenerator, field_label: str, help_text: str | None
+) -> DeltaGenerator:
+    """A grid cell's title line; returns the flag slot beside the title."""
+    head = cell.container()
+    label_col, flag_col = head.columns(
+        _GRID_LABEL_W, gap=None, vertical_alignment="center"
+    )
+    row_label(label_col, field_label, help_text)
+    return flag_col
+
+
+def _duration_samples(
+    field_col: DeltaGenerator, df: pd.DataFrame, column: str, declared: str | None
+) -> None:
+    """A couple of the duration column's values, read as milliseconds."""
+    samples = (
+        time_value_preview(df, column, declared, limit=2)
+        if declared
+        else mapping_value_preview(
+            df, "duration", column, limit=2, show_time_input=True
+        )
+    )
+    if samples:
+        field_col.caption(samples)
+
+
+class _MappingFormRun:
+    """One draw of :func:`column_mapping_ui`.
+
+    Holds the form's settings and what its rows fill in as they render: the
+    hosts the field groups draw into, the grid cursors, each time field's
+    declared unit, and the cells to tint.
+    """
+
+    def __init__(self, df: pd.DataFrame, form: MappingForm) -> None:
+        self.df = df
+        self.form = form
+        self.prefix = form["state_key_prefix"]
+        self.field_specs = form["field_specs"]
+        self.proposed = form["proposed"]
+        self.detected_label = form.get("detected_label", "auto-detected")
+        self.option_labels = form.get("option_labels")
+        self.columns_per_row = form.get("columns_per_row", 1)
+        forget_mapping_for_other_table(
+            df, self.prefix, self.field_specs, dataset=form.get("dataset")
+        )
+        self.options = _mapping_options(df, self.prefix)
+        # ✏️ Edit dataset offers the stored *canonical* columns; the caller
+        # passes the dataset's own names for them. The values stay canonical.
+        self.labels = {
+            column: (self.option_labels or {}).get(column, column)
+            for column in self.options
+        }
+        self.vocabulary = tuple(self.labels.items())
+        self.editor = mapping_editor(self.prefix)
+        # Field colour: which rows *must* be filled, and whether the user has
+        # already tried to add the dataset (before that, empty is not an error).
+        self.required_keys = _required_mapping_keys(self.field_specs)
+        self.add_attempted = bool(st.session_state.get(ADD_ATTEMPTED_KEY))
+        # Only the Words table has a word box; its x / y are a box's corner.
+        self.words_table = any(spec.get("kind") == "box" for spec in self.field_specs)
+        stack_labels = form.get("stack_labels")
+        self.stacked = (
+            self.columns_per_row > 1 if stack_labels is None else stack_labels
+        )
+        #: state -> the keyed cells in that state, filled as rows render and
+        #: emitted as ONE <style> block at the end. Per-row style tags would be
+        #: one extra element per field on a page whose whole problem is length.
+        self.tint_cells: dict[str, list[str]] = {}
+        #: Each time field's declared unit, picked under its column (`_time_unit`).
+        self.units: dict[str, str | None] = {}
+        # Every row is `label | field`, and the multipart fields and the reading
+        # measures sit in groups of their own after the ordinary rows: they are
+        # all optional, and meaningless for most datasets. The groups are
+        # skipped when the caller asks for a subset (`only_keys`) — that is the
+        # wizard, which already groups these fields into its own ordered steps.
+        self.group_advanced = form.get("only_keys") is None
+        self.hosts: dict[str, DeltaGenerator] = {}
+        #: Grid cursor for `columns_per_row > 1`: the current row's columns and
+        #: how many of them are used. Reset whenever the host changes, so the
+        #: Advanced group never continues a row started by the main one.
+        self.grid_cols: Sequence[DeltaGenerator] = []
+        self.grid_used = 0
+        self.grid_host: DeltaGenerator | None = None
+        #: The word box's own row. Reserved by `box_format` and drained by the
+        #: four sub-field picks that follow it — a separate cursor from the
+        #: grid, because the box is *one* top-level spec that expands into
+        #: four, so it cannot borrow the group's `columns_per_row` without
+        #: pulling the format radio into a cell meant for a select.
+        self.box_cells: list[DeltaGenerator] = []
+        self.box_used = 0
+
+    def render(self) -> dict[str, str | None]:
+        """Draw the form; return the mapping it holds."""
+        form = self.form
+        problems = form.get("problems")
+        use_expander = form.get("use_expander", True)
+        header = form.get("header", True)
+        container = form.get("container")
+        host = container if container is not None else st.container()
+        # Render inside an expander by default; ``use_expander=False`` renders
+        # inline, for a caller that already sits in an expander (the collapsed
+        # wizard panel) — Streamlit does not nest them.
+        section = (
+            host.expander(
+                f"Column mapping — {form['table_label']}",
+                expanded=bool(form.get("expand_on_problem", True) and problems),
+            )
+            if use_expander
+            else host.container()
+        )
+        with section:
+            if not use_expander and header:
+                st.markdown(f"**Column mapping — {form['table_label']}**")
+            if header:
+                st.caption(
+                    "Suggested from your file's column names. Check the "
+                    "suggestions and change any that need correcting."
+                )
+            if problems:
+                st.warning(
+                    "Fix these before the app can use this table: "
+                    + "; ".join(problems)
+                )
+            self._reserve_hosts()
+            mapping = _assemble_mapping(
+                self.field_specs,
+                self.proposed,
+                form.get("only_keys"),
+                _Picks(
+                    self.pick,
+                    self.box_format,
+                    self.multi,
+                    lambda field_key: self.units.get(unit_key(field_key)),
+                ),
+            )
+            _emit_field_tints(self.tint_cells)
+        return mapping
+
+    def _reserve_hosts(self) -> None:
+        """The main rows' host, then the measures and advanced groups'.
+
+        The hosts are reserved up front, so the two groups sit *after* every
+        ordinary row no matter where its fields fall in the spec order
+        (Streamlit lays containers out in creation order, and
+        `_assemble_mapping` interleaves them).
+        """
+        self.hosts["main"] = st.container()
+        measures_slot = st.container()
+        advanced_slot = st.container()
+        keys = {spec["key"] for spec in self.field_specs}
+        if self.group_advanced and keys & _MEASURE_MAPPING_KEYS:
+            self.hosts["measures"] = measures_slot.expander(
+                f"{ICONS['settings']} Reading measures",
+                expanded=any(self.proposed.get(key) for key in _MEASURE_MAPPING_KEYS),
+            )
+            self.hosts["measures"].caption(
+                "Reading measures from your interest-area report (FFD, TFD, …). "
+                "Corpus Analysis uses these values; the app does not compute them."
+            )
+        if self.group_advanced and keys & _ADVANCED_MAPPING_KEYS:
+            # Open when the dataset actually uses one of them, so a multipart
+            # corpus does not hide its screen mapping behind a fold.
+            in_use = any(self._mapped(key) for key in _ADVANCED_MAPPING_KEYS)
+            self.hosts["advanced"] = advanced_slot.expander(
+                f"{ICONS['settings']} Screens & AOI blocks — advanced",
+                expanded=bool(in_use),
+            )
+            self.hosts["advanced"].caption(
+                "Only for trials that span several screens, or word boxes "
+                "numbered in blocks. Leave empty otherwise."
+            )
+
+    def _mapped(self, key: str) -> bool:
+        """Whether an advanced field is proposed or already holds a column."""
+        # `NONE_OPTION` is the literal string the selectbox holds for "not
+        # mapped" — truthy, so a bare `or` would keep the group open forever
+        # once the widgets had rendered once.
+        stored = st.session_state.get(f"{self.prefix}_{key}")
+        if stored in (None, NONE_OPTION, ""):
+            stored = None
+        return bool(self.proposed.get(key) or stored)
+
+    def _host_for(self, field_key: str) -> DeltaGenerator:
         """The container a field's row renders into (main, or Advanced)."""
-        if group_advanced and field_key in _ADVANCED_MAPPING_KEYS:
-            return hosts.get("advanced") or hosts["main"]
-        if group_advanced and field_key in _MEASURE_MAPPING_KEYS:
-            return hosts.get("measures") or hosts["main"]
-        return hosts["main"]
+        if self.group_advanced and field_key in _ADVANCED_MAPPING_KEYS:
+            return self.hosts.get("advanced") or self.hosts["main"]
+        if self.group_advanced and field_key in _MEASURE_MAPPING_KEYS:
+            return self.hosts.get("measures") or self.hosts["main"]
+        return self.hosts["main"]
 
-    #: Grid cursor for `columns_per_row > 1`: the current row's columns and how
-    #: many of them are used. Reset whenever the host changes, so the Advanced
-    #: group never continues a row started by the main one.
-    grid: dict[str, Any] = {"cols": [], "used": 0, "host": None}
-
-    #: The word box's own row. Reserved by `_render_box_format` and
-    #: drained by the four sub-field picks that follow it — a separate cursor
-    #: from `grid`, because the box is *one* top-level spec that expands into
-    #: four, so it cannot borrow the group's `columns_per_row` without pulling
-    #: the format radio into a cell meant for a select.
-    box_grid: dict[str, Any] = {"cells": [], "used": 0}
-
-    def _grid_cell(host):
+    def _grid_cell(self, host: DeltaGenerator) -> DeltaGenerator:
         """The next free cell in a `columns_per_row`-wide grid."""
-        if grid["host"] is not host or grid["used"] >= columns_per_row:
-            grid["cols"] = host.columns(columns_per_row, gap=LABEL_GAP)
-            grid["used"] = 0
-            grid["host"] = host
-        cell = grid["cols"][grid["used"]]
-        grid["used"] += 1
+        if self.grid_host is not host or self.grid_used >= self.columns_per_row:
+            self.grid_cols = host.columns(self.columns_per_row, gap=LABEL_GAP)
+            self.grid_used = 0
+            self.grid_host = host
+        cell = self.grid_cols[self.grid_used]
+        self.grid_used += 1
         return cell
 
-    def _row(field_key: str, field_label: str, help_text):
+    def _row(
+        self, field_key: str, field_label: str, help_text: str | None
+    ) -> tuple[DeltaGenerator, DeltaGenerator]:
         """Where one field's control and its ✨ flag render.
 
         Two shapes. **One per row** (the default, and what the 🗂️ Data page's
@@ -3324,19 +3527,14 @@ def column_mapping_ui(
         value the select returns, and a Streamlit container can be filled after
         later elements are written, which is what makes the order work.
         """
-        host = _host_for(field_key)
-        if field_key in _ALL_BOX_KEYS and box_grid["used"] < len(box_grid["cells"]):
+        host = self._host_for(field_key)
+        if field_key in _ALL_BOX_KEYS and self.box_used < len(self.box_cells):
             # A box sub-field takes the next cell of the row the box reserved,
             # so the four sit side by side under one heading.
-            cell = box_grid["cells"][box_grid["used"]]
-            box_grid["used"] += 1
-            head = cell.container()
-            label_col, flag_col = head.columns(
-                _GRID_LABEL_W, gap=None, vertical_alignment="center"
-            )
-            row_label(label_col, field_label, help_text)
-            return cell, flag_col
-        if stacked:
+            cell = self.box_cells[self.box_used]
+            self.box_used += 1
+            return cell, _stacked_head(cell, field_label, help_text)
+        if self.stacked:
             # Label over field. Each cell writes its title first and
             # its select second, so across the row the titles line up on one
             # line and the controls on the next — and the select gets the cell's
@@ -3346,13 +3544,10 @@ def column_mapping_ui(
             # `host` itself is the cell when the caller supplied one (a single
             # field dropped into a row it laid out); only a multi-field group
             # cuts its own grid.
-            cell = _grid_cell(host) if columns_per_row > 1 else host.container()
-            head = cell.container()
-            label_col, flag_col = head.columns(
-                _GRID_LABEL_W, gap=None, vertical_alignment="center"
+            cell = (
+                self._grid_cell(host) if self.columns_per_row > 1 else host.container()
             )
-            row_label(label_col, field_label, help_text)
-            return cell, flag_col
+            return cell, _stacked_head(cell, field_label, help_text)
         label_col, field_col, note_col = host.columns(
             _MAPPING_ROW_W, gap=LABEL_GAP, vertical_alignment="center"
         )
@@ -3360,18 +3555,17 @@ def column_mapping_ui(
         return field_col, note_col
 
     def _time_unit(
-        field_col: DeltaGenerator, field_key: str, column: str
+        self, field_col: DeltaGenerator, field_key: str, column: str
     ) -> str | None:
         """The unit picked for a time column: ``None`` reads it from the
         header (or the vendor's documented unit), the default."""
-        state_key = f"{state_key_prefix}_{unit_key(field_key)}"
-        choices = list(_UNIT_OPTIONS)
-        _seed_unit_key(state_key, proposed.get(unit_key(field_key)))
+        state_key = f"{self.prefix}_{unit_key(field_key)}"
+        _seed_unit_key(state_key, self.proposed.get(unit_key(field_key)))
         detected = _TIME_UNIT_NAMES.get(time_unit_ms(column), "milliseconds")
-        return editor.draw(
+        return self.editor.draw(
             field_col.selectbox,
             "Unit",
-            options=choices,
+            options=list(_UNIT_OPTIONS),
             format_func=lambda unit: (
                 f"In {detected} (from the header)"
                 if unit is None
@@ -3384,28 +3578,30 @@ def column_mapping_ui(
             label_visibility="collapsed",
         )
 
-    def _selectbox(field_key: str, field_label: str, help_text=None) -> str | None:
-        default = proposed.get(field_key)
-        field_col, note_col = _row(field_key, field_label, help_text)
+    def pick(
+        self, field_key: str, field_label: str, help_text: str | None
+    ) -> str | None:
+        """One single-column field: its select, notes and ✨ flag."""
+        field_col, note_col = self._row(field_key, field_label, help_text)
         # The select goes in its own keyed container so the state tint has
-        # something to attach to: Streamlit stamps `.st-key-<key>` on it, and the
-        # one <style> block emitted at the end of this mapping lists the cells
-        # per state (see `tint_cells`).
-        cell_key = f"{state_key_prefix}_{field_key}_cell"
+        # something to attach to: Streamlit stamps `.st-key-<key>` on it, and
+        # the one <style> block emitted at the end of this mapping lists the
+        # cells per state (see `tint_cells`).
+        cell_key = f"{self.prefix}_{field_key}_cell"
         field_col = field_col.container(key=cell_key)
-        state_key = f"{state_key_prefix}_{field_key}"
+        state_key = f"{self.prefix}_{field_key}"
         # The value lives in the KEY and `index` is always None, which
         # is precisely what turns Streamlit's own clear (✕) on — its selectbox
         # sets `clearable=(index is None)`. So the empty state is a real `None`
         # rather than a `"(none)"` sentinel option, and the ✕ sits *inside*
         # the control instead of beside it.
-        _seed_select_key(state_key, default, options)
-        selected = editor.draw(
+        _seed_select_key(state_key, self.proposed.get(field_key), self.options)
+        selected = self.editor.draw(
             field_col.selectbox,
             field_label,
-            options=options,
-            format_func=labels.__getitem__,
-            vocabulary=vocabulary,
+            options=self.options,
+            format_func=self.labels.__getitem__,
+            vocabulary=self.vocabulary,
             index=None,
             placeholder=_UNMAPPED_PLACEHOLDER,
             key=state_key,
@@ -3416,62 +3612,20 @@ def column_mapping_ui(
             on_change=partial(_mark_field_touched, state_key),
         )
         # A mapping can only reference a column offered by this table's header.
-        chosen = selected if selected in labels else None
-        # Surface what auto-detection found for this field, flag when the
-        # user has overridden it, and carry the row's colour so its state is
-        # readable without parsing the sentence. `(none)` gets its own
-        # wording, so a field detection found but the widget is not using
-        # does not read like one it is.
-        state, hover = _field_state(
-            chosen=chosen,
-            default=default if default in df.columns else None,
-            is_required=field_key in required_keys,
-            attempted=add_attempted,
-            touched=state_key in st.session_state.get(TOUCHED_FIELDS_KEY, ()),
-            detected_label=detected_label,
-        )
-        if option_labels and default and hover:
-            # "currently mapped `duration_ms`" names the user's column.
-            hover = hover.replace(
-                f"`{default}`", f"`{option_labels.get(default, default)}`"
-            )
+        chosen = selected if selected in self.labels else None
+        state, hover = self._flag_state(field_key, chosen, state_key)
         # A numeric field mapped to a column of words is the one mapping
         # mistake that still loads: say so at the field, in red, as well as
         # above ✅ Add dataset.
         wrong_column = wrong_column_caption(
-            df, field_key, chosen, fixations=not words_table
+            self.df, field_key, chosen, fixations=not self.words_table
         )
-        if words_table and field_key in _ALL_BOX_KEYS and not chosen:
-            coordinate = {
-                "x": "horizontal position",
-                "y": "vertical position",
-                "width": "width",
-                "height": "height",
-                "left": "left edge",
-                "right": "right edge",
-                "top": "top edge",
-                "bottom": "bottom edge",
-            }[field_key]
-            field_col.caption(f"Choose the {coordinate} column for the Words table.")
-        declared = None
-        if chosen and unit_key(field_key) in ALL_UNIT_KEYS:
-            declared = _time_unit(field_col, field_key, chosen)
-            units[unit_key(field_key)] = declared
-        if field_key == "duration" and chosen:
-            samples = (
-                time_value_preview(df, chosen, declared, limit=2)
-                if declared
-                else mapping_value_preview(
-                    df, field_key, chosen, limit=2, show_time_input=True
-                )
-            )
-            if samples:
-                field_col.caption(samples)
+        declared = self._field_notes(field_col, field_key, chosen)
         if wrong_column:
             state = "invalid"
             field_col.caption(f"{ICONS['warning']} {wrong_column}")
         if state:
-            tint_cells.setdefault(state, []).append(cell_key)
+            self.tint_cells.setdefault(state, []).append(cell_key)
         # The ✨ is a **button** while the row is amber, and pressing it
         # is the approval the select cannot report.
         #
@@ -3485,242 +3639,238 @@ def column_mapping_ui(
         # chose this" for that case.
         _render_field_flag(
             note_col,
-            state=state,
-            hover=hover,
-            preview=value_preview_tip(df, field_key, chosen, declared),
-            confirm_label=f"Confirm the detected {field_label} column",
-            confirm_help=f"{hover}. Click to confirm this column and clear the mark.",
-            cell_key=cell_key,
-            state_key=state_key,
+            _FieldFlag(
+                state=state,
+                hover=hover,
+                preview=value_preview_tip(self.df, field_key, chosen, declared),
+                confirm_label=f"Confirm the detected {field_label} column",
+                confirm_help=f"{hover}. Click to confirm this column and clear "
+                "the mark.",
+                cell_key=cell_key,
+                state_key=state_key,
+            ),
         )
         # `NONE_OPTION` is still tolerated on the way out: a config restored
         # before this run could have seeded it.
         return None if chosen in (None, NONE_OPTION) else chosen
 
-    host = container if container is not None else st.container()
-    # Render inside an expander by default; ``use_expander=False`` renders inline,
-    # for a caller that already sits in an expander (the collapsed wizard panel) —
-    # Streamlit does not nest them.
-    section = (
-        host.expander(f"Column mapping — {table_label}", expanded=expanded)
-        if use_expander
-        else host.container()
-    )
-    with section:
-        if not use_expander and header:
-            st.markdown(f"**Column mapping — {table_label}**")
-        if header:
-            st.caption(
-                "Suggested from your file's column names. Check the suggestions and "
-                "change any that need correcting."
-            )
-        if problems:
-            st.warning(
-                "Fix these before the app can use this table: " + "; ".join(problems)
-            )
-        # The hosts are reserved up front, so the two groups sit *after*
-        # every ordinary row no matter where its fields fall in the spec order
-        # (Streamlit lays containers out in creation order, and
-        # `_assemble_mapping` interleaves them).
-        hosts["main"] = st.container()
-        measures_slot = st.container()
-        advanced_slot = st.container()
-        if group_advanced and any(
-            spec["key"] in _MEASURE_MAPPING_KEYS for spec in field_specs
-        ):
-            hosts["measures"] = measures_slot.expander(
-                f"{ICONS['settings']} Reading measures",
-                expanded=any(proposed.get(key) for key in _MEASURE_MAPPING_KEYS),
-            )
-            hosts["measures"].caption(
-                "Reading measures from your interest-area report (FFD, TFD, …). "
-                "Corpus Analysis uses these values; the app does not compute them."
-            )
-        if group_advanced and any(
-            spec["key"] in _ADVANCED_MAPPING_KEYS for spec in field_specs
-        ):
-            # Open when the dataset actually uses one of them, so a multipart
-            # corpus does not hide its screen mapping behind a fold.
-            def _mapped(key: str) -> bool:
-                # `NONE_OPTION` is the literal string the selectbox holds for
-                # "not mapped" — truthy, so a bare `or` would keep the group
-                # open forever once the widgets had rendered once.
-                stored = st.session_state.get(f"{state_key_prefix}_{key}")
-                if stored in (None, NONE_OPTION, ""):
-                    stored = None
-                return bool(proposed.get(key) or stored)
+    def _flag_state(
+        self, field_key: str, chosen: str | None, state_key: str
+    ) -> tuple[str, str]:
+        """`_field_state` for one select, its hover naming the user's column.
 
-            in_use = any(_mapped(key) for key in _ADVANCED_MAPPING_KEYS)
-            hosts["advanced"] = advanced_slot.expander(
-                f"{ICONS['settings']} Screens & AOI blocks — advanced",
-                expanded=bool(in_use),
-            )
-            hosts["advanced"].caption(
-                "Only for trials that span several screens, or word boxes "
-                "numbered in blocks. Leave empty otherwise."
-            )
-
-        def _render_box_format(spec: dict[str, Any]) -> str:
-            """The box's heading, its format radio, and the row its four
-            sub-fields will render into.
-
-            The description sits on the heading's hover, like every other
-            explanation on this page, and the row is reserved *here*
-            because `_assemble_mapping` calls this immediately before picking
-            the four sub-fields — so by the time they ask `_row` for a cell,
-            there is one waiting.
-            """
-            fmt_key = f"{state_key_prefix}_box_format"
-            _seed_box_format_key(fmt_key, proposed)
-            star = " *" if spec.get("required") else ""
-            box_host = hosts["main"]
-            title = html.escape(plain(spec["label"]) + star)
-            # Title, format radio and the four coordinate selects on **one**
-            # line: stacked, they would cost three lines for one field, and the
-            # radio would look like a heading for the row beneath rather than
-            # the switch that chooses what it holds.
-            #
-            # The row can be sized before the radio returns because every format
-            # in `_BOX_SUBFIELDS` has exactly four sub-fields; only their
-            # *names* differ. `_BOX_ROW_W` gives the head enough room for
-            # "Word box *" plus both radio options on one line.
-            head = box_host
-            if stacked:
-                cells = box_host.columns(_BOX_ROW_W, gap=LABEL_GAP)
-                head = cells[0]
-                box_grid["cells"] = list(cells[1:])
-                box_grid["used"] = 0
-            if spec.get("help"):
-                tip = tooltip(spec["label"], spec["help"])
-                head.markdown(
-                    f'<div class="sps-box-title"><span class="sps-fhelp" '
-                    f'data-tip="{tip}" aria-label="{tip}">{title}</span></div>',
-                    unsafe_allow_html=True,
-                )
-            else:
-                head.markdown(
-                    f'<div class="sps-box-title">{title}</div>',
-                    unsafe_allow_html=True,
-                )
-            # `st.radio` cannot disable one option, so a locked format
-            # disables the whole radio and says why under it.
-            chosen = editor.draw(
-                head.radio,
-                "Coordinate format",
-                options=list(_BOX_SUBFIELDS),
-                key=fmt_key,
-                horizontal=True,
-                label_visibility="collapsed",
-                disabled=box_format_lock is not None,
-                help=box_format_lock,
-            )
-            if box_format_lock is not None:
-                head.caption(box_format_lock)
-                return BOX_FORMAT_ORIGIN
-            # A radio with options and no ``index=None`` always has one chosen.
-            assert chosen is not None
-            return chosen
-
-        def _render_multi(spec: dict[str, Any], default, label: str) -> list[str]:
-            state_key = f"{state_key_prefix}_{spec['key']}"
-            proposed_default = _seed_multi_key(state_key, default, df)
-            field_col, note_col = _row(spec["key"], label, spec.get("help"))
-            # A keyed cell, like `_selectbox`'s, so `_emit_field_tints`
-            # has something to colour when this required field is left empty.
-            cell_key = f"{state_key_prefix}_{spec['key']}_cell"
-            field_col = field_col.container(key=cell_key)
-            chosen_cols = editor.draw(
-                field_col.multiselect,
-                label,
-                # The same widened list `_selectbox` uses (`options`,
-                # closed over from the outer scope), not `df.columns` again:
-                # Trial ID is the one field every dataset composes, and it is a
-                # `multi: True` field precisely so several raw columns can be
-                # joined into one id — the composable columns are exactly the
-                # ones a narrowed parse is most likely to have left out.
-                options=options,
-                format_func=labels.__getitem__,
-                vocabulary=vocabulary,
-                key=state_key,
-                help=spec.get("help"),
-                label_visibility="collapsed",
-                select_all=False,  # an id is a few columns, never all
-                on_change=partial(_mark_field_touched, state_key),
-            )
-            # The same amber / ✨-confirm / red rule the selects get
-            # (red when required and empty after an add was attempted).
-            state = multi_field_flag(
-                note_col,
-                state_key=state_key,
-                cell_key=cell_key,
-                chosen=list(chosen_cols),
-                default=proposed_default,
-                required=spec["key"] in required_keys,
-                detected_label=detected_label,
-                preview=value_preview_tip(df, spec["key"], list(chosen_cols)),
-            )
-            if state:
-                tint_cells.setdefault(state, []).append(cell_key)
-            return list(chosen_cols)
-
-        mapping = _assemble_mapping(
-            field_specs,
-            proposed,
-            only_keys,
-            pick=_selectbox,
-            pick_box_format=_render_box_format,
-            pick_multi=_render_multi,
-            pick_unit=lambda field_key: units.get(unit_key(field_key)),
+        Surfaces what auto-detection found for this field, flags when the user
+        has overridden it, and carries the row's colour so its state is
+        readable without parsing the sentence. `(none)` gets its own wording,
+        so a field detection found but the widget is not using does not read
+        like one it is.
+        """
+        default = self.proposed.get(field_key)
+        claim = _FieldClaim(
+            chosen=chosen,
+            default=default if default in self.df.columns else None,
+            is_required=field_key in self.required_keys,
+            attempted=self.add_attempted,
+            touched=state_key in st.session_state.get(TOUCHED_FIELDS_KEY, ()),
         )
-        _emit_field_tints(tint_cells)
-    return mapping
+        state, hover = _field_state(claim, self.detected_label)
+        if self.option_labels and default and hover:
+            # "currently mapped `duration_ms`" names the user's column.
+            hover = hover.replace(
+                f"`{default}`", f"`{self.option_labels.get(default, default)}`"
+            )
+        return state, hover
+
+    def _field_notes(
+        self, field_col: DeltaGenerator, field_key: str, chosen: str | None
+    ) -> str | None:
+        """What a select draws under itself; returns a time column's unit."""
+        if self.words_table and field_key in _ALL_BOX_KEYS and not chosen:
+            field_col.caption(
+                f"Choose the {_BOX_COORDINATE[field_key]} column for the Words table."
+            )
+        declared = None
+        if chosen and unit_key(field_key) in ALL_UNIT_KEYS:
+            declared = self._time_unit(field_col, field_key, chosen)
+            self.units[unit_key(field_key)] = declared
+        if field_key == "duration" and chosen:
+            _duration_samples(field_col, self.df, chosen, declared)
+        return declared
+
+    def box_format(self, spec: dict[str, Any]) -> str:
+        """The box's heading, its format radio, and the row its four
+        sub-fields will render into.
+
+        The description sits on the heading's hover, like every other
+        explanation on this page, and the row is reserved *here*
+        because `_assemble_mapping` calls this immediately before picking
+        the four sub-fields — so by the time they ask `_row` for a cell,
+        there is one waiting.
+        """
+        fmt_key = f"{self.prefix}_box_format"
+        _seed_box_format_key(fmt_key, self.proposed)
+        box_host = self.hosts["main"]
+        # Title, format radio and the four coordinate selects on **one**
+        # line: stacked, they would cost three lines for one field, and the
+        # radio would look like a heading for the row beneath rather than
+        # the switch that chooses what it holds.
+        #
+        # The row can be sized before the radio returns because every format
+        # in `_BOX_SUBFIELDS` has exactly four sub-fields; only their
+        # *names* differ. `_BOX_ROW_W` gives the head enough room for
+        # "Word box *" plus both radio options on one line.
+        head = box_host
+        if self.stacked:
+            cells = box_host.columns(_BOX_ROW_W, gap=LABEL_GAP)
+            head = cells[0]
+            self.box_cells = list(cells[1:])
+            self.box_used = 0
+        _box_title(head, spec)
+        # `st.radio` cannot disable one option, so a locked format
+        # disables the whole radio and says why under it.
+        lock = self.form.get("box_format_lock")
+        chosen = self.editor.draw(
+            head.radio,
+            "Coordinate format",
+            options=list(_BOX_SUBFIELDS),
+            key=fmt_key,
+            horizontal=True,
+            label_visibility="collapsed",
+            disabled=lock is not None,
+            help=lock,
+        )
+        if lock is not None:
+            head.caption(lock)
+            return BOX_FORMAT_ORIGIN
+        # A radio with options and no ``index=None`` always has one chosen.
+        assert chosen is not None
+        return chosen
+
+    def multi(self, spec: dict[str, Any], default: object, label: str) -> list[str]:
+        """One multi-column field (an id built from several columns)."""
+        state_key = f"{self.prefix}_{spec['key']}"
+        proposed_default = _seed_multi_key(state_key, default, self.df)
+        field_col, note_col = self._row(spec["key"], label, spec.get("help"))
+        # A keyed cell, like `pick`'s, so `_emit_field_tints`
+        # has something to colour when this required field is left empty.
+        cell_key = f"{self.prefix}_{spec['key']}_cell"
+        field_col = field_col.container(key=cell_key)
+        chosen_cols = self.editor.draw(
+            field_col.multiselect,
+            label,
+            # The same widened list `pick` uses (`self.options`), not
+            # `df.columns` again: Trial ID is the one field every dataset
+            # composes, and it is a `multi: True` field precisely so several
+            # raw columns can be joined into one id — the composable columns
+            # are exactly the ones a narrowed parse is most likely to have
+            # left out.
+            options=self.options,
+            format_func=self.labels.__getitem__,
+            vocabulary=self.vocabulary,
+            key=state_key,
+            help=spec.get("help"),
+            label_visibility="collapsed",
+            select_all=False,  # an id is a few columns, never all
+            on_change=partial(_mark_field_touched, state_key),
+        )
+        # The same amber / ✨-confirm / red rule the selects get
+        # (red when required and empty after an add was attempted).
+        state = multi_field_flag(
+            note_col,
+            state_key=state_key,
+            cell_key=cell_key,
+            chosen=list(chosen_cols),
+            default=proposed_default,
+            required=spec["key"] in self.required_keys,
+            detected_label=self.detected_label,
+            preview=value_preview_tip(self.df, spec["key"], list(chosen_cols)),
+        )
+        if state:
+            self.tint_cells.setdefault(state, []).append(cell_key)
+        return list(chosen_cols)
 
 
-def multi_field_flag(
-    flag_host,
-    *,
-    state_key: str,
-    cell_key: str,
-    chosen: list[Any],
-    default: list[Any],
-    required: bool,
-    detected_label: str = "auto-detected",
-    preview: str = "",
-) -> str:
+def _box_title(head: DeltaGenerator, spec: dict[str, Any]) -> None:
+    """The word box's heading, its description on hover."""
+    star = " *" if spec.get("required") else ""
+    title = html.escape(plain(spec["label"]) + star)
+    if spec.get("help"):
+        tip = tooltip(spec["label"], spec["help"])
+        head.markdown(
+            f'<div class="sps-box-title"><span class="sps-fhelp" '
+            f'data-tip="{tip}" aria-label="{tip}">{title}</span></div>',
+            unsafe_allow_html=True,
+        )
+    else:
+        head.markdown(
+            f'<div class="sps-box-title">{title}</div>',
+            unsafe_allow_html=True,
+        )
+
+
+class MultiFieldFlag(TypedDict, total=False):
+    """The keywords of :func:`multi_field_flag` after its host."""
+
+    #: The multiselect's session key, which a confirm marks touched.
+    state_key: Required[str]
+    #: The key of the cell the multiselect sits in, which the tint targets.
+    cell_key: Required[str]
+    chosen: Required[list[Any]]
+    #: The columns detection proposed.
+    default: Required[list[Any]]
+    required: Required[bool]
+    detected_label: str
+    #: The picked columns' value preview (`value_preview_tip`).
+    preview: str
+
+
+_MULTI_FIELD_FLAG_REQUIRED = ("state_key", "cell_key", "chosen", "default", "required")
+
+
+def multi_field_flag(flag_host: DeltaGenerator, **field: Unpack[MultiFieldFlag]) -> str:
     """The ✨ flag of a *multi-column* picker, and its tint state.
 
     The identity pickers (Trial / Participant / Text ID) are multiselects, not
-    `_selectbox`es; this gives them the same rule, so an auto-detected id does
+    single selects (`_MappingFormRun.pick`); this gives them the same rule, so an auto-detected id does
     not read like one somebody has checked: the columns detection proposed,
     untouched, are amber with a ✨ **button** that approves them; picking clears
     the amber; clearing goes neutral (or red once an add is attempted, for a
     required one). Returns the
-    `_FIELD_TINT` state for the caller to paint (`mark_cells`). ``preview``
-    is the picked columns' value preview (`value_preview_tip`)."""
-    joined = " + ".join(chosen) if chosen else None
-    proposed = " + ".join(default) if default else None
-    state, hover = _field_state(
-        chosen=joined,
-        default=proposed,
-        is_required=required,
+    `_FIELD_TINT` state for the caller to paint (`mark_cells`)."""
+    check_keywords(
+        field,
+        MultiFieldFlag,
+        _MULTI_FIELD_FLAG_REQUIRED,
+        "multi_field_flag",
+    )
+    chosen, default = field["chosen"], field["default"]
+    state_key = field["state_key"]
+    claim = _FieldClaim(
+        chosen=" + ".join(chosen) if chosen else None,
+        default=" + ".join(default) if default else None,
+        is_required=field["required"],
         attempted=bool(st.session_state.get(ADD_ATTEMPTED_KEY)),
         touched=state_key in st.session_state.get(TOUCHED_FIELDS_KEY, ()),
-        detected_label=detected_label,
     )
+    state, hover = _field_state(claim, field.get("detected_label", "auto-detected"))
     _render_field_flag(
         flag_host,
-        state=state,
-        hover=hover,
-        preview=preview,
-        confirm_label="Confirm the detected columns",
-        confirm_help=f"{hover}. Click to confirm and clear the mark.",
-        cell_key=cell_key,
-        state_key=state_key,
+        _FieldFlag(
+            state=state,
+            hover=hover,
+            preview=field.get("preview", ""),
+            confirm_label="Confirm the detected columns",
+            confirm_help=f"{hover}. Click to confirm and clear the mark.",
+            cell_key=field["cell_key"],
+            state_key=state_key,
+        ),
     )
     return state
 
 
-def wrong_column_caption(df, field_key: str, column, *, fixations: bool) -> str:
+def wrong_column_caption(
+    df: pd.DataFrame, field_key: str, column: object, *, fixations: bool
+) -> str:
     """The note drawn under a numeric field whose column is mostly not numbers.
 
     The same count and advice as the warning above ✅ Add dataset
@@ -3743,7 +3893,10 @@ def wrong_column_caption(df, field_key: str, column, *, fixations: bool) -> str:
 
 
 def value_preview_tip(
-    df: pd.DataFrame | None, field_key: str, column, declared: str | None = None
+    df: pd.DataFrame | None,
+    field_key: str,
+    column: str | list[str] | None,
+    declared: str | None = None,
 ) -> str:
     """`data.mapping_value_preview` for a picked column, as a tooltip line;
     ``declared`` is a time column's declared unit."""
@@ -3751,23 +3904,27 @@ def value_preview_tip(
         return ""
     preview = (
         time_value_preview(df, column, declared)
-        if declared
+        if declared and isinstance(column, str)
         else mapping_value_preview(df, field_key, column)
     )
     return f"Values: {preview}" if preview else ""
 
 
-def _render_field_flag(
-    host,
-    *,
-    state: str,
-    hover: str,
-    preview: str,
-    confirm_label: str,
-    confirm_help: str,
-    cell_key: str,
-    state_key: str,
-) -> None:
+class _FieldFlag(NamedTuple):
+    """One mapping row's ✨ flag: its state and hover (`_field_state`), the
+    value preview, the confirm button's label and help, and the keys of the
+    row's cell and its value."""
+
+    state: str
+    hover: str
+    preview: str
+    confirm_label: str
+    confirm_help: str
+    cell_key: str
+    state_key: str
+
+
+def _render_field_flag(host: DeltaGenerator, flag: _FieldFlag) -> None:
     """A mapping row's ✨ flag and its value preview, in the slot beside it.
 
     The ✨ is a **button** while the row is amber and an icon whose
@@ -3777,15 +3934,17 @@ def _render_field_flag(
     row it rides on the confirm button's tooltip instead, which is where the
     eye already is, and keeps the slot one line tall.
     """
-    if state == "auto":
+    hover, preview = flag.hover, flag.preview
+    cell_key = flag.cell_key
+    if flag.state == "auto":
         host.button(
             # Named for screen readers; only the ✨ shows.
-            f"{ICONS['auto_detected']} {spoken(confirm_label)}",
+            f"{ICONS['auto_detected']} {spoken(flag.confirm_label)}",
             wrap=True,
             key=f"{cell_key}_confirm",
-            help=confirm_help + (f"\n\n{preview}" if preview else ""),
+            help=flag.confirm_help + (f"\n\n{preview}" if preview else ""),
             on_click=_mark_field_touched,
-            args=(state_key,),
+            args=(flag.state_key,),
         )
         return
     # Icons only, on the rail's CSS hover (`.sps-fhelp`, 120 ms) rather than

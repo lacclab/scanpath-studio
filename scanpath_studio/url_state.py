@@ -86,7 +86,6 @@ from .constants import (
     upload_identity,
 )
 from .controls import (
-    claim_mapping,
     clear_replay_layer_restore,
     color_field_options,
     forget_color_range,
@@ -122,6 +121,7 @@ from .figure_style import (
     default_word_hover_fields,
 )
 from .icons import ICONS, md_literal
+from .mapping_ui import claim_mapping
 from .presets import palette_state
 from .readings import reading_key
 from .session_keys import (
@@ -1479,7 +1479,7 @@ def _seed_column_mapping(
     The mapping is scoped to a dataset, so a caller restoring keys *for*
     a dataset whose table has not been read yet names it as ``dataset`` — the
     wizard's *Start from* — and the keys are claimed for it
-    (``controls.claim_mapping``): its first table keeps them, another dataset
+    (``mapping_ui.claim_mapping``): its first table keeps them, another dataset
     meeting them first drops them. Without ``dataset`` the keys describe
     whatever those prefixes already map, and the marker is left alone."""
     if not isinstance(mapping, dict):

@@ -67,7 +67,8 @@ scanpath_studio/
 │  ├─ corpus_navigation.py the Corpus Analysis destinations and published summary/profile bookmarks
 │  ├─ data_panel.py      the data panel left of the Scanpath plot: the trial's Fixations / AOIs tables,
 │  │                     linked both ways to the figure by a view-only overlay component
-│  ├─ controls.py        the Scanpath rail, the column-mapping UI and the trial filters
+│  ├─ controls.py        the Scanpath rail and the trial filters
+│  ├─ mapping_ui.py      the column-mapping form (`column_mapping_ui`), its field specs and row tints
 │  ├─ presets.py         stock views, palettes and the saved-design file used by the rail and recovery
 │  ├─ trial_filters.py   the trial filters a pool is narrowed by (`TrialFilters`): one `Filter` per
 │  │                     constraint, carrying the widget keys that set it

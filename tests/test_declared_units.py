@@ -152,7 +152,7 @@ def _mapping_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.controls import FIX_FIELD_SPECS, column_mapping_ui
+    from scanpath_studio.mapping_ui import FIX_FIELD_SPECS, column_mapping_ui
 
     df = pd.DataFrame(
         {
@@ -221,7 +221,7 @@ def _saved_unit_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.controls import FIX_FIELD_SPECS, column_mapping_ui
+    from scanpath_studio.mapping_ui import FIX_FIELD_SPECS, column_mapping_ui
 
     df = pd.DataFrame({"trial": [1, 1], "x": [1.0, 2.0], "dur": [0.12, 0.3]})
     st.session_state["_m"] = column_mapping_ui(
@@ -256,7 +256,7 @@ def _grown_frame_app() -> None:
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.controls import (
+    from scanpath_studio.mapping_ui import (
         FIX_FIELD_SPECS,
         forget_mapping_for_other_table,
     )

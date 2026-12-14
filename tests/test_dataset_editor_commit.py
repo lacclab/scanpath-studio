@@ -200,7 +200,7 @@ class TestCancelledMappingDoesNotReturn:
         assert not at.session_state["_remap_dirty"]
 
     def test_touch_marks_from_a_cancelled_edit_are_dropped(self):
-        from scanpath_studio.controls import TOUCHED_FIELDS_KEY
+        from scanpath_studio.mapping_ui import TOUCHED_FIELDS_KEY
 
         at = AppTest.from_function(_editor_app).run()
         at.selectbox(key=editor_key(at, "remap_Probe_fixations_x")).set_value(

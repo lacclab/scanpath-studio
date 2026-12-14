@@ -186,6 +186,10 @@ def test_package_import_spellings(source):
             {"app", "controls", "dataset_editor", "tabs", "url_state", "wizard"},
         ),
         ("figure_defaults", {"api", "app", "controls", "tabs"}),
+        (
+            "mapping_ui",
+            {"app", "controls", "dataset_editor", "tabs", "url_state", "wizard"},
+        ),
         ("metadata_editor", {"app", "tabs", "wizard"}),
         ("rail_settings", {"app", "controls", "tabs"}),
         ("readings", {"trial_picker"}),
@@ -219,6 +223,10 @@ def test_module_dependencies_are_one_way(module, forbidden):
             {"app", "controls", "dataset_editor", "tabs", "url_state", "wizard"},
         ),
         ("figure_defaults", {"api", "app", "cli", "controls", "plots", "tabs"}),
+        (
+            "mapping_ui",
+            {"app", "controls", "dataset_editor", "tabs", "url_state", "wizard"},
+        ),
         ("metadata_editor", {"app", "tabs", "wizard"}),
         ("rail_settings", {"app", "controls", "tabs"}),
         ("saved_view", {"api", "app", "cli", "controls", "tabs"}),
@@ -567,7 +575,7 @@ PRIVATE_REFERENCES: dict[tuple[str, str], set[str]] = {
     ("data_source", "app"): {"_render_authoring_source"},
     ("data_source", "datasets"): {"_normalize_potec"},
     ("data_source", "wizard"): {"_UploadResult", "_render_data_setup"},
-    ("dataset_editor", "controls"): {"_HIDDEN_MAPPING_KEYS"},
+    ("dataset_editor", "mapping_ui"): {"_HIDDEN_MAPPING_KEYS"},
     ("dataset_editor", "wizard"): {
         "_FIX_GEOMETRY_FIELDS",
         "_FOOTER_ROW_W",
@@ -604,7 +612,6 @@ PRIVATE_REFERENCES: dict[tuple[str, str], set[str]] = {
         "_shown_link_value",
     },
     ("wizard", "app"): {"_EDITOR_SNAPSHOT_KEY", "_close_dataset_editor"},
-    ("wizard", "controls"): {"_GRID_LABEL_W", "_mark_field_touched"},
     ("wizard", "url_state"): {"_seed_column_mapping"},
     ("wizard_watch", "wizard"): {"_default_dataset_name"},
 }

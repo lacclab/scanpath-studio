@@ -45,7 +45,7 @@ def test_an_auto_detected_id_offers_a_confirm_button(monkeypatch):
 
 @pytest.mark.timeout(240)
 def test_confirming_it_clears_the_mark(monkeypatch):
-    from scanpath_studio.controls import TOUCHED_FIELDS_KEY
+    from scanpath_studio.mapping_ui import TOUCHED_FIELDS_KEY
 
     at = _boot(monkeypatch)
     at.button(key="col_map_words_trial_cell_confirm").click().run(timeout=90)

@@ -2255,11 +2255,11 @@ def test_the_files_are_read_for_the_mapping_the_fields_hold():
     spelled as ✅ Save changes saves it, so Save finds that read."""
     import streamlit as st
 
-    from scanpath_studio.controls import NONE_OPTION
     from scanpath_studio.dataset_editor import (
         _edited_schemas,
         _editor_read_schema,
     )
+    from scanpath_studio.mapping_ui import NONE_OPTION
 
     Kept = TestEditingADatasetThatKeptItsUpload
     raw_w, raw_f = Kept._raw()
@@ -2435,12 +2435,12 @@ def _setup_file_restore_app():
     real ``column_mapping_ui`` for each table, its mapping in ``restored``."""
     import streamlit as st
 
-    from scanpath_studio.controls import (
+    from scanpath_studio.data import propose_fix_schema, propose_word_schema
+    from scanpath_studio.mapping_ui import (
         FIX_FIELD_SPECS,
         WORD_FIELD_SPECS,
         column_mapping_ui,
     )
-    from scanpath_studio.data import propose_fix_schema, propose_word_schema
     from scanpath_studio.url_state import _seed_column_mapping
     from tests.test_remap import _setup_file_raw_tables
 

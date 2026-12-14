@@ -2538,8 +2538,8 @@ def _box_mapping_script():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.controls import WORD_FIELD_SPECS, column_mapping_ui
     from scanpath_studio.data import propose_word_schema
+    from scanpath_studio.mapping_ui import WORD_FIELD_SPECS, column_mapping_ui
 
     df = pd.DataFrame(
         {
@@ -2566,7 +2566,7 @@ class TestColumnMappingBoxWidget:
     still returns all eight box keys (the inactive four set to None)."""
 
     def test_edges_default_and_full_mapping(self):
-        from scanpath_studio.controls import BOX_FORMAT_EDGES
+        from scanpath_studio.mapping_ui import BOX_FORMAT_EDGES
 
         at = AppTest.from_function(_box_mapping_script).run(timeout=30)
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
@@ -2586,7 +2586,7 @@ class TestColumnMappingBoxWidget:
         assert mapping["width"] is None and mapping["height"] is None
 
     def test_switching_to_origin_drops_edge_columns(self):
-        from scanpath_studio.controls import BOX_FORMAT_ORIGIN
+        from scanpath_studio.mapping_ui import BOX_FORMAT_ORIGIN
 
         at = AppTest.from_function(_box_mapping_script).run(timeout=30)
         box_radio = next(
@@ -3454,7 +3454,7 @@ class TestSetupWizard:
         """
         import pandas as pd
 
-        from scanpath_studio import app, controls
+        from scanpath_studio import app, mapping_ui
 
         # No participant/trial/x/y the schema can auto-detect.
         raw_gaze = pd.DataFrame({"foo": [1, 2, 3], "bar": [4, 5, 6]})
@@ -3491,7 +3491,7 @@ class TestSetupWizard:
             at.session_state["_datasets"] if "_datasets" in at.session_state else {}
         )
         assert not stored, stored
-        assert at.session_state[controls.ADD_ATTEMPTED_KEY] is True
+        assert at.session_state[mapping_ui.ADD_ATTEMPTED_KEY] is True
         assert [b for b in at.button if b.key == "wizard_finalize"]
 
     def test_composite_trial_dataset_restores_picker_on_switch_back(self, monkeypatch):

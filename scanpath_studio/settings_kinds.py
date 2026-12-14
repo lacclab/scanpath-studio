@@ -44,6 +44,7 @@ from .figure_style import (
     NO_SACCADE_TYPES,
     ORDER_FONT_SIZE_BOUNDS,
     PALETTES,
+    PLAYBACK_SPEED_OPTIONS,
     PRINT_DPI_BOUNDS,
     PRINT_WIDTH_BOUNDS,
     SACCADE_CLASS_EDITABLE,
@@ -216,16 +217,12 @@ def parse_playback_speed(v: object) -> float:
 
     It is an `st.select_slider`, which raises on a value outside its options,
     so ``?playback_speed=3.3`` is rejected here (the "Ignored the link's invalid …"
-    warning) rather than wedging the popover. The options belong to `tabs`,
-    which imports this module through `url_state` — hence the import at call
-    time.
+    warning) rather than wedging the popover.
     """
-    from scanpath_studio.tabs import _ANIM_SPEED_OPTIONS
-
     if not isinstance(v, (int, float, str)):
         raise TypeError(f"not a playback speed: {v!r}")
     speed = _float(v)
-    for option in _ANIM_SPEED_OPTIONS:
+    for option in PLAYBACK_SPEED_OPTIONS:
         if math.isclose(speed, option):
             return option
     raise ValueError(f"not a playback speed the slider offers: {v!r}")

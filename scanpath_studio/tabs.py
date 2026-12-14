@@ -6421,7 +6421,7 @@ def _render_export_panel(
     the HTML/GIF/MP4 animation when animating) so the on-screen view — including
     a comparison or animation — round-trips exactly; the bulk section rebuilds
     static figures across many trials."""
-    st.markdown("## Current figure")
+    st.markdown("#### Current figure")
     if viz_settings.get("redact_text"):
         selected = selected_hover_text(
             words_filtered,

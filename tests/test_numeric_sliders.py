@@ -15,10 +15,10 @@ AppTest = streamlit_testing.AppTest
 def _scalar_app():
     import streamlit as st
 
-    from scanpath_studio.controls import _numeric_slider
+    from scanpath_studio.controls import numeric_slider
 
     st.session_state.setdefault("global_fixation_opacity", 0.7)
-    _numeric_slider(
+    numeric_slider(
         st,
         "Opacity",
         key="global_fixation_opacity",
@@ -70,10 +70,10 @@ def _float_range_with_int_format_app():
 def _float_scalar_with_int_format_app():
     import streamlit as st
 
-    from scanpath_studio.controls import _numeric_slider
+    from scanpath_studio.controls import numeric_slider
 
     st.session_state.setdefault("some_float_setting", 12.0)
-    _numeric_slider(
+    numeric_slider(
         st,
         "Whole number",
         key="some_float_setting",

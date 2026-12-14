@@ -56,7 +56,7 @@ def _rail_figure(query: dict, monkeypatch) -> tuple[dict, dict, dict]:
     state: dict = {}
     monkeypatch.setattr(st, "session_state", state)
     monkeypatch.setattr(st, "query_params", query)
-    url_state._apply_url_preset()
+    url_state.apply_url_preset()
     viz = controls._collect_viz_settings(fixations[mask], words)
     figure = rail_settings.snippet_settings_at_api_defaults(
         rail_settings.build_figure_settings(

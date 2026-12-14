@@ -7,7 +7,7 @@ module is the translation, figure keyword → the session keys the rail would
 hold for it (:func:`options_state`), after which the Share → Link writer's own
 sweep (`url_state.settings_params`) spells the params. So a link written here
 and one copied from 🔗 Share are the same link for the same view, and the reader
-(`url_state._apply_url_preset`) needs nothing new.
+(`url_state.apply_url_preset`) needs nothing new.
 
 The way back — session keys → figure keywords — is the app's own
 (`controls._collect_viz_settings` → `rail_settings.build_figure_settings`).

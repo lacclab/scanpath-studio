@@ -61,7 +61,7 @@ def test_single_box_commits_its_value() -> None:
     key = "test_bug18_single"
     st.session_state[key] = 5.0
     callbacks = _render(
-        controls._numeric_slider, key, min_value=0.0, max_value=10.0, step=0.5
+        controls.numeric_slider, key, min_value=0.0, max_value=10.0, step=0.5
     )
     (number,) = callbacks
     st.session_state[number] = 7.5
@@ -73,7 +73,7 @@ def test_single_box_callback_is_a_no_op_without_its_key() -> None:
     key = "test_bug18_single_pruned"
     st.session_state[key] = 5.0
     callbacks = _render(
-        controls._numeric_slider, key, min_value=0.0, max_value=10.0, step=0.5
+        controls.numeric_slider, key, min_value=0.0, max_value=10.0, step=0.5
     )
     (number,) = callbacks
     del st.session_state[number]  # end-of-run pruning
@@ -122,7 +122,7 @@ def test_a_no_op_callback_does_not_run_the_caller_s_on_change() -> None:
     calls: list[int] = []
     st.session_state[key] = 5.0
     callbacks = _render(
-        controls._numeric_slider,
+        controls.numeric_slider,
         key,
         min_value=0.0,
         max_value=10.0,

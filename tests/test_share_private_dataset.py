@@ -47,11 +47,11 @@ def test_the_link_names_the_added_dataset():
 def _upload_share_panel():
     import streamlit as st
 
-    from scanpath_studio.url_state import _render_share_body
+    from scanpath_studio.url_state import render_share_body
 
     st.session_state["_datasets"] = {"Lab reading": {}}
     if st.checkbox("Show Share", value=True):
-        _render_share_body("Lab reading")
+        render_share_body("Lab reading")
 
 
 def test_share_choices_name_the_recipient_task_and_needed_inputs():

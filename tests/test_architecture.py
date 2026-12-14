@@ -525,15 +525,12 @@ def _private_references(source: str) -> set[tuple[str, str]]:
 #: except that renaming a listed name renames its entry.
 PRIVATE_REFERENCES: dict[tuple[str, str], set[str]] = {
     ("analysis_recipe", "api"): {"_as_dataframe"},
-    ("app", "url_state"): {"_apply_url_preset", "_render_share_body"},
     ("cli", "api"): {
         "_BundleFailureWarning",
         "_health_findings",
         "_recorded_screen",
         "_render_parent_trial",
     },
-    ("data_source", "wizard"): {"_render_data_setup"},
-    ("tabs", "controls"): {"_numeric_slider"},
 }
 
 

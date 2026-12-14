@@ -220,7 +220,7 @@ def read_link(query: str) -> dict[str, Any]:
         fake.query_params = {
             k: v[0] for k, v in parse_qs(query, keep_blank_values=True).items()
         }
-        url_state._apply_url_preset()
+        url_state.apply_url_preset()
         return snapshot(fake.session_state)
 
 

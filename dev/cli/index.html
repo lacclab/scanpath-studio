@@ -3855,7 +3855,7 @@ scanpath's default.</p>
 </tr>
 <tr>
 <td><code>hollow</code></td>
-<td><code>true</code> or <code>false</code></td>
+<td><code>on</code> or <code>off</code> (or <code>true</code> / <code>false</code>)</td>
 <td>that scanpath's default</td>
 </tr>
 </tbody>
@@ -5401,25 +5401,25 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td><code>--style-a</code></td>
 <td><code>SPEC</code></td>
 <td>—</td>
-<td>Style for scanpath A, repeatable: KEY=VALUE[,...]. Colors (#RRGGBB): fix_color, saccade_color, box_color (word-box outline; default fix_color), box_fill_color (default <code>--word-box-fill-color</code>), raw_gaze_color (default fix_color). Also heatmap_colorscale (default <code>--heatmap-colorscale</code>, on the shared range), saccade_style (solid|dash|dot|dashdot), saccade_width (px), marker_size_range (MIN:MAX), opacity (0–1), box_line_opacity / box_fill_opacity (0–1; default <code>--word-box-line-opacity</code> / <code>--word-box-fill-opacity</code>), hollow (true|false). E.g. <code>--style-a</code> fix_color=#D55E00,opacity=0.5. A replay uses the fixation and saccade styles.</td>
+<td>Style for scanpath A, repeatable: KEY=VALUE[,...]. Colors (#RRGGBB): fix_color, saccade_color, box_color (word-box outline; default fix_color), box_fill_color (default <code>--word-box-fill-color</code>), raw_gaze_color (default fix_color). Also heatmap_colorscale (default <code>--heatmap-colorscale</code>, on the shared range), saccade_style (solid|dash|dot|dashdot), saccade_width (px), marker_size_range (MIN:MAX), opacity (0–1), box_line_opacity / box_fill_opacity (0–1; default <code>--word-box-line-opacity</code> / <code>--word-box-fill-opacity</code>), hollow (on|off). E.g. <code>--style-a</code> fix_color=#D55E00,opacity=0.5. A replay uses the fixation and saccade styles.</td>
 </tr>
 <tr>
 <td><code>--style-b</code></td>
 <td><code>SPEC</code></td>
 <td>—</td>
-<td>Style for scanpath B, repeatable: KEY=VALUE[,...]. Colors (#RRGGBB): fix_color, saccade_color, box_color (word-box outline; default fix_color), box_fill_color (default <code>--word-box-fill-color</code>), raw_gaze_color (default fix_color). Also heatmap_colorscale (default <code>--heatmap-colorscale</code>, on the shared range), saccade_style (solid|dash|dot|dashdot), saccade_width (px), marker_size_range (MIN:MAX), opacity (0–1), box_line_opacity / box_fill_opacity (0–1; default <code>--word-box-line-opacity</code> / <code>--word-box-fill-opacity</code>), hollow (true|false). E.g. <code>--style-b</code> fix_color=#D55E00,opacity=0.5. A replay uses the fixation and saccade styles.</td>
+<td>Style for scanpath B, repeatable: KEY=VALUE[,...]. Colors (#RRGGBB): fix_color, saccade_color, box_color (word-box outline; default fix_color), box_fill_color (default <code>--word-box-fill-color</code>), raw_gaze_color (default fix_color). Also heatmap_colorscale (default <code>--heatmap-colorscale</code>, on the shared range), saccade_style (solid|dash|dot|dashdot), saccade_width (px), marker_size_range (MIN:MAX), opacity (0–1), box_line_opacity / box_fill_opacity (0–1; default <code>--word-box-line-opacity</code> / <code>--word-box-fill-opacity</code>), hollow (on|off). E.g. <code>--style-b</code> fix_color=#D55E00,opacity=0.5. A replay uses the fixation and saccade styles.</td>
 </tr>
 <tr>
 <td><code>--style-c</code></td>
 <td><code>SPEC</code></td>
 <td>—</td>
-<td>Style for scanpath C, repeatable: KEY=VALUE[,...]. Colors (#RRGGBB): fix_color, saccade_color, box_color (word-box outline; default fix_color), box_fill_color (default <code>--word-box-fill-color</code>), raw_gaze_color (default fix_color). Also heatmap_colorscale (default <code>--heatmap-colorscale</code>, on the shared range), saccade_style (solid|dash|dot|dashdot), saccade_width (px), marker_size_range (MIN:MAX), opacity (0–1), box_line_opacity / box_fill_opacity (0–1; default <code>--word-box-line-opacity</code> / <code>--word-box-fill-opacity</code>), hollow (true|false). E.g. <code>--style-c</code> fix_color=#D55E00,opacity=0.5. A replay uses the fixation and saccade styles. Needs a scanpath C (<code>--compare-extra</code>).</td>
+<td>Style for scanpath C, repeatable: KEY=VALUE[,...]. Colors (#RRGGBB): fix_color, saccade_color, box_color (word-box outline; default fix_color), box_fill_color (default <code>--word-box-fill-color</code>), raw_gaze_color (default fix_color). Also heatmap_colorscale (default <code>--heatmap-colorscale</code>, on the shared range), saccade_style (solid|dash|dot|dashdot), saccade_width (px), marker_size_range (MIN:MAX), opacity (0–1), box_line_opacity / box_fill_opacity (0–1; default <code>--word-box-line-opacity</code> / <code>--word-box-fill-opacity</code>), hollow (on|off). E.g. <code>--style-c</code> fix_color=#D55E00,opacity=0.5. A replay uses the fixation and saccade styles. Needs a scanpath C (<code>--compare-extra</code>).</td>
 </tr>
 <tr>
 <td><code>--style-d</code></td>
 <td><code>SPEC</code></td>
 <td>—</td>
-<td>Style for scanpath D, repeatable: KEY=VALUE[,...]. Colors (#RRGGBB): fix_color, saccade_color, box_color (word-box outline; default fix_color), box_fill_color (default <code>--word-box-fill-color</code>), raw_gaze_color (default fix_color). Also heatmap_colorscale (default <code>--heatmap-colorscale</code>, on the shared range), saccade_style (solid|dash|dot|dashdot), saccade_width (px), marker_size_range (MIN:MAX), opacity (0–1), box_line_opacity / box_fill_opacity (0–1; default <code>--word-box-line-opacity</code> / <code>--word-box-fill-opacity</code>), hollow (true|false). E.g. <code>--style-d</code> fix_color=#D55E00,opacity=0.5. A replay uses the fixation and saccade styles. Needs a scanpath D (<code>--compare-extra</code>).</td>
+<td>Style for scanpath D, repeatable: KEY=VALUE[,...]. Colors (#RRGGBB): fix_color, saccade_color, box_color (word-box outline; default fix_color), box_fill_color (default <code>--word-box-fill-color</code>), raw_gaze_color (default fix_color). Also heatmap_colorscale (default <code>--heatmap-colorscale</code>, on the shared range), saccade_style (solid|dash|dot|dashdot), saccade_width (px), marker_size_range (MIN:MAX), opacity (0–1), box_line_opacity / box_fill_opacity (0–1; default <code>--word-box-line-opacity</code> / <code>--word-box-fill-opacity</code>), hollow (on|off). E.g. <code>--style-d</code> fix_color=#D55E00,opacity=0.5. A replay uses the fixation and saccade styles. Needs a scanpath D (<code>--compare-extra</code>).</td>
 </tr>
 <tr>
 <td><code>--compare-fixation-flag</code><br><code>--fixation-flags-b</code></td>
@@ -6682,7 +6682,10 @@ writes carries it in its file metadata. The same entries are
 <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;cite&lt;/span&gt;" href="../api/#scanpath_studio.api.cite"><code>cite</code></a> in Python.</p>
 <h2 id="environment-variables">Environment variables<a class="headerlink" href="#environment-variables" title="Permanent link">&para;</a></h2>
 <p>These change how an installed or self-hosted copy behaves. Set them before
-starting the app, for example <code>SCANPATH_STUDIO_PERSIST=0 scanpath-studio</code>.</p>
+starting the app, for example <code>SCANPATH_STUDIO_PERSIST=0 scanpath-studio</code>.
+An on/off variable reads <code>1</code>, <code>true</code>, <code>yes</code> or <code>on</code> as on and <code>0</code>, <code>false</code>,
+<code>no</code> or <code>off</code> as off, in any case; the same spellings work for a link's on/off
+params and for <code>hollow</code> in <code>--style-a</code> / <code>--style-b</code>.</p>
 <table>
 <thead>
 <tr>

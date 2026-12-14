@@ -191,7 +191,7 @@ scanpath-studio render --words ia.csv --fixations fix.csv -p p1 -t t1 \
 | `saccade_width`                        | px                                                                                          | that scanpath's default                              |
 | `marker_size_range`                    | `MIN:MAX`                                                                                   | that scanpath's default                              |
 | `opacity`                              | 0–1                                                                                         | that scanpath's default                              |
-| `hollow`                               | `true` or `false`                                                                           | that scanpath's default                              |
+| `hollow`                               | `on` or `off` (or `true` / `false`)                                                         | that scanpath's default                              |
 
 The `--animate` replay draws one set of word boxes and ignores the per-reading `box_*` keys. It uses each reading’s `raw_gaze_color` for its samples.
 
@@ -915,7 +915,7 @@ You don't have to add the citation to your files by hand: every figure `render` 
 
 ## Environment variables
 
-These change how an installed or self-hosted copy behaves. Set them before starting the app, for example `SCANPATH_STUDIO_PERSIST=0 scanpath-studio`.
+These change how an installed or self-hosted copy behaves. Set them before starting the app, for example `SCANPATH_STUDIO_PERSIST=0 scanpath-studio`. An on/off variable reads `1`, `true`, `yes` or `on` as on and `0`, `false`, `no` or `off` as off, in any case; the same spellings work for a link's on/off params and for `hollow` in `--style-a` / `--style-b`.
 
 | Variable                       | What it does                                                                                                                            |
 | ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |

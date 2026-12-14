@@ -87,6 +87,7 @@
 - Buttons that read as plain text now look clickable: Figure style in Corpus Analysis is a bordered pill, Add scanpath, Back to texts, Clear filters, Edit in Full, Switch to Full, Undo, Re-estimate, Go to Data Management and Dismiss on the backup reminder, the Annotations pointer and the About dialog's Troubleshooting and Debug are bordered buttons, and dataset names in the Dataset library are drawn as links.
 - Any Example study reading opens as a drawing to edit: **Draw this reading** in Data Management, or **Start from an Example study reading** in the drawing editor, and `example_reading_draft` in Python. The two hand-drawn samples leave the Dataset library; old links to them still open.
 - Settings files now list scanpaths B, C and D together under `selection.compared` (schema 12). Files saved by earlier versions still open; a file saved now opens in an earlier version without its comparison.
+- Every on/off switch (the `SCANPATH_*` environment variables, a link's on/off params such as `?debug=`, and `hollow` in `--style-a` / `--style-b`) now reads `1`/`true`/`yes`/`on` as on and `0`/`false`/`no`/`off` as off, in any case; `SCANPATH_PUBLIC_DATASETS=off` now hides the public datasets.
 
 ### Removed
 

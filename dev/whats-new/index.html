@@ -2761,6 +2761,7 @@
 <li>Buttons that read as plain text now look clickable: Figure style in Corpus Analysis is a bordered pill, Add scanpath, Back to texts, Clear filters, Edit in Full, Switch to Full, Undo, Re-estimate, Go to Data Management and Dismiss on the backup reminder, the Annotations pointer and the About dialog's Troubleshooting and Debug are bordered buttons, and dataset names in the Dataset library are drawn as links.</li>
 <li>Any Example study reading opens as a drawing to edit: <strong>Draw this reading</strong> in Data Management, or <strong>Start from an Example study reading</strong> in the drawing editor, and <code>example_reading_draft</code> in Python. The two hand-drawn samples leave the Dataset library; old links to them still open.</li>
 <li>Settings files now list scanpaths B, C and D together under <code>selection.compared</code> (schema 12). Files saved by earlier versions still open; a file saved now opens in an earlier version without its comparison.</li>
+<li>Every on/off switch (the <code>SCANPATH_*</code> environment variables, a link's on/off params such as <code>?debug=</code>, and <code>hollow</code> in <code>--style-a</code> / <code>--style-b</code>) now reads <code>1</code>/<code>true</code>/<code>yes</code>/<code>on</code> as on and <code>0</code>/<code>false</code>/<code>no</code>/<code>off</code> as off, in any case; <code>SCANPATH_PUBLIC_DATASETS=off</code> now hides the public datasets.</li>
 </ul>
 <h3 id="exec-19--removed">Removed<a class="headerlink" href="#exec-19--removed" title="Permanent link">&para;</a></h3>
 <ul>

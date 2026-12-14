@@ -624,7 +624,7 @@ def test_finding_a_setting_opens_its_editor_and_keeps_the_chart(app_url, browser
             )
 
         expected = [
-            "Seconds since first fixation onset",
+            "Seconds since the trial's first fixation onset",
             "Horizontal screen position (px)",
         ]
         assert axes() == expected
@@ -1120,7 +1120,10 @@ def test_chart_controls_survive_navigation_presets_and_reset(app_url, browser):
         page.keyboard.press("Escape")
         _settle(page)
         first = chart()
-        assert first["axes"] == ["Fixation order", "Seconds since first fixation onset"]
+        assert first["axes"] == [
+            "Fixation order",
+            "Seconds since the trial's first fixation onset",
+        ]
         assert first["mode"] == "markers+text"
         click("viz_undo")
         assert chart()["mode"] == "markers"

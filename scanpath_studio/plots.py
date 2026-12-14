@@ -3488,7 +3488,7 @@ def _column_name(column: str) -> str:
 #: Axis titles for the recorded fields whose names don't say what they measure
 #: or in what unit: the title for a generic name, and what a dataset's own name
 #: is followed by. A recorded timestamp is on the dataset's own clock, unlike
-#: the fixation charts' seconds since the first fixation onset.
+#: the fixation charts' seconds since the trial's first fixation onset.
 _RECORDED_AXIS_TITLES = {
     "timestamp_ms": ("Recorded time (ms)", "recorded time, ms"),
     "pupil_area": ("Pupil area (tracker units)", "pupil area, tracker units"),

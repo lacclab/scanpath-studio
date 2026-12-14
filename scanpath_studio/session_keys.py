@@ -165,7 +165,7 @@ EXPORT_FIGURE_DPI = "export_figure_dpi"
 # `_SELECTION_PREFIXES` in url_state is ("single",); these are that prefix's
 # widget keys, seeded before the picker renders.
 SINGLE_SELECT_TRIAL_MODE = "single_select_trial_mode"
-#: The picked reading — ``trial_picker.reading_key(participant, trial)``.
+#: The picked reading — ``readings.reading_key(participant, trial)``.
 SINGLE_TRIAL_ID = "single_trial_id"
 #: One-shot: the trial a link or settings file chose, so the per-dataset
 #: trial memory never takes it for one carried over (`trial_picker.select_trial`).

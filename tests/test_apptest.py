@@ -2705,7 +2705,7 @@ class TestSampleReading:
 
         from scanpath_studio import app, data, data_source
         from scanpath_studio.constants import _VIEW_CORPUS, _VIEW_SCANPATH
-        from scanpath_studio.trial_picker import reading_key
+        from scanpath_studio.readings import reading_key
         from tests.conftest import edit_builtin_mapping
 
         screen_columns = ["part", "screen_index"]
@@ -3015,7 +3015,7 @@ class TestSetupWizard:
 
         from scanpath_studio import app
         from scanpath_studio.constants import DATASET_EDITOR_OPEN_KEY
-        from scanpath_studio.trial_picker import extract_trial
+        from scanpath_studio.readings import extract_trial
 
         raw_words = pd.DataFrame(
             {

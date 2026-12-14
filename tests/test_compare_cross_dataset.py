@@ -818,7 +818,7 @@ def test_a_cross_dataset_b_counts_its_own_gaze_samples(_synthetic_vs_demo):
 def test_b_qualified_for_compare_is_named_by_its_source_and_dataset():
     """B's namespaced copy is new every rerun: it is named, not hashed."""
     from scanpath_studio.data import Assigned, frame_fingerprint, vouch_for_frames
-    from scanpath_studio.trial_picker import qualify_for_compare
+    from scanpath_studio.readings import qualify_for_compare
 
     reading = pd.DataFrame({"participant_id": ["p1"] * 3, "trial_id": ["t1"] * 3})
     vouch_for_frames(reading)

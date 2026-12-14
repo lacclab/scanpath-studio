@@ -14,12 +14,8 @@ from scanpath_studio.app import (
 )
 from scanpath_studio.constants import HEBREW_SAMPLE_CHOICE
 from scanpath_studio.data import compute_canvas_size
-from scanpath_studio.trial_picker import (
-    build_combo_options,
-    build_comparison_options,
-    compute_trial_stats,
-    reading_key,
-)
+from scanpath_studio.readings import compute_trial_stats, reading_key
+from scanpath_studio.trial_picker import build_combo_options, build_comparison_options
 from scanpath_studio.url_state import (
     _apply_url_preset,
     _apply_url_trial_selection,

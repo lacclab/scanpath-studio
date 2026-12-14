@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import pytest
 
-from scanpath_studio.trial_picker import reading_key
+from scanpath_studio.readings import reading_key
 from tests.conftest import APP_SCRIPT, editor_key
 
 pytestmark = pytest.mark.timeout(180)

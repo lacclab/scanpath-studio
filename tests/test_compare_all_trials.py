@@ -10,7 +10,7 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from scanpath_studio import trial_picker
+from scanpath_studio import readings, trial_picker
 from tests.conftest import editor_key
 
 _COMBOS = pd.DataFrame(
@@ -34,8 +34,8 @@ class TestThePoolIncludesTheSelectedTrial:
     def test_the_selected_trial_keeps_its_relation_markers(self):
         options = trial_picker.build_comparison_options(_COMBOS, "p1", "t1", "x")
         markers = {(o[0], o[1]): o[3] for o in options}
-        assert trial_picker.SAME_TEXT_MARKER in markers[("p1", "t1")]
-        assert trial_picker.SAME_PARTICIPANT_MARKER in markers[("p1", "t1")]
+        assert readings.SAME_TEXT_MARKER in markers[("p1", "t1")]
+        assert readings.SAME_PARTICIPANT_MARKER in markers[("p1", "t1")]
 
     def test_include_primary_false_answers_is_there_anything_else(self):
         """The Compare gate's question — one trial compared with itself is not a

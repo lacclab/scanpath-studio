@@ -436,6 +436,26 @@ from scanpath_studio.plots import (
     stimulus_image_settings,
 )
 from scanpath_studio.preprocessing import annotate_report, report_row
+from scanpath_studio.readings import (
+    COMPARE_DATASET_SEP,
+    SAME_PARTICIPANT_MARKER,
+    SAME_TEXT_MARKER,
+    align_compare_columns,
+    align_compare_frames,
+    compute_trial_stats,
+    extract_trial,
+    friendly_trial_label,
+    qualified_participant,
+    qualify_for_compare,
+    reading_key,
+    safe_summary,
+    self_compare_participant,
+    separate_self_compare,
+    split_reading_key,
+    trial_id_help,
+    trial_id_layout,
+    trial_id_shown,
+)
 from scanpath_studio.session_keys import (
     COMPARE_EXTRA_COUNT,
     COMPARE_EXTRA_FIX_RANGES,
@@ -501,41 +521,23 @@ from scanpath_studio.source_tables import (
 from scanpath_studio.styles import mapping_menu_css, widen_menu
 from scanpath_studio.trial_filters import TrialFilters
 from scanpath_studio.trial_picker import (
-    COMPARE_DATASET_SEP,
     COMPARE_OPTIONS_SNAPSHOT_KEY,
     COMPARE_STEP_LINK_KEY,
-    SAME_PARTICIPANT_MARKER,
-    SAME_TEXT_MARKER,
     TRIAL_SORT_DATA_ORDER,
     TRIAL_SORT_DEFAULT,
-    align_compare_columns,
-    align_compare_frames,
     at_list_end,
     build_combo_options_for,
     build_comparison_options,
     combo_source,
     commit_trial_choices,
     compare_step_linked,
-    compute_trial_stats,
-    extract_trial,
-    friendly_trial_label,
-    qualified_participant,
-    qualify_for_compare,
-    reading_key,
     reading_owner,
     remember_compare_identity,
     render_empty_trial_row,
     row_tail,
-    safe_summary,
     select_trial,
-    self_compare_participant,
-    separate_self_compare,
     sort_trial_options,
-    split_reading_key,
     step_within,
-    trial_id_help,
-    trial_id_layout,
-    trial_id_shown,
     trial_options_snapshot_key,
     trial_sort_is_set,
     trial_sort_keys,
@@ -5461,7 +5463,7 @@ def render_settings_file(
 #: Separator between a dataset name and a participant id in the *throwaway*
 #: compare frames. Chosen to be visible in a label and absent from real ids;
 #: it never reaches an annotation key, an export slug or a deep link.
-#: Defined in `trial_picker.py`; aliased here for this module's call sites.
+#: Defined in `readings.py`; aliased here for this module's call sites.
 _COMPARE_DATASET_SEP = COMPARE_DATASET_SEP
 
 #: Metric names that are safe across any two corpora: canonical
@@ -5537,7 +5539,7 @@ def _compare_setups(
     return setups_comparable(setup_a, setup_b)
 
 
-# These three live in `trial_picker.py`: the app, `api.compare_scanpaths` and
+# These three live in `readings.py`: the app, `api.compare_scanpaths` and
 # `cli.render --compare-*` all build cross-dataset comparison frames, and the
 # participant-namespacing rule must have exactly one definition. The private
 # names are aliases for this module's call sites and its tests.
@@ -7240,7 +7242,7 @@ class ChipReading:
     words: pd.DataFrame
     fixations: pd.DataFrame
     participant: str | None
-    # `trial_picker.trial_id_shown` — the id as the pickers show it; Compare's table
+    # `readings.trial_id_shown` — the id as the pickers show it; Compare's table
     # leads with it, the Comparisons subtab's rows are named instead.
     trial_shown: str = ""
     raw_gaze: pd.DataFrame | None = None

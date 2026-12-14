@@ -119,7 +119,7 @@ from .plots import (
     stimulus_image_settings,
 )
 from .progress import report as report_progress
-from .trial_picker import extract_trial
+from .readings import extract_trial
 
 if TYPE_CHECKING:
     from .experimental_setup import SetupSnapshot

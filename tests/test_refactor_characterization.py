@@ -15,7 +15,7 @@ import pandas as pd
 import pytest
 
 from scanpath_studio import api, tabs
-from scanpath_studio.trial_picker import extract_trial
+from scanpath_studio.readings import extract_trial
 from tests.test_shape_matrix import SHAPES
 
 #: Shapes with words and fixations, the tables both slices read.

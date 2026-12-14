@@ -315,7 +315,8 @@ the grain, so a caller loops over `Grain` instead of keeping three copies.
 **Never broadcast a metadata table onto the word/fixation frames.** A
 participant-grain constraint becomes a set of reader ids for the existing
 participant filter (`metadata.matching`), and the only join is
-`metadata.project` onto the small per-trial `combos` frame in `app.main`.
+`metadata.joined_trials` onto the small per-trial `combos` frame in
+`app._AppRun._trial_combos`.
 Duplicate rows that *disagree* are dropped and reported, never resolved by
 taking the first. The tables belong to a dataset: the session keys hold the
 selected dataset's, and `metadata.activate_dataset` swaps them when the

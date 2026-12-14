@@ -971,7 +971,7 @@ class TestSavedStateCoverage:
                 DATASET_ALIASES_KEY: {"store-key": "Renamed study", "other": "Study"},
             },
         )
-        saved = at.session_state["_config"]["selection"]["compare"]
+        saved = at.session_state["_config"]["selection"]["compared"][0]
         assert saved["source"] == "Study"
         assert saved["source_id"] == identifier
         assert at.session_state["cmp_dataset"] == "store-key"

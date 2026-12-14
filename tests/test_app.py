@@ -286,6 +286,7 @@ class TestBuildShareQuery:
     def test_print_comparison_round_trips_both_readers_styles(
         self, fake_st, use_palette_styles
     ):
+        from scanpath_studio.compared_readings import ComparedReading
         from scanpath_studio.controls import compare_style_defaults
         from scanpath_studio.presets import palette_state
 
@@ -300,8 +301,8 @@ class TestBuildShareQuery:
             "compare": {"participant_id": "b", "trial_id": "2"},
             # C and D too, whose styles ride beside the readings they name.
             "compare_extras": [
-                {"participant_id": "c", "trial_id": "3"},
-                {"participant_id": "d", "trial_id": "4"},
+                ComparedReading("c", "3", slot=2),
+                ComparedReading("d", "4", slot=3),
             ],
         }
         expected = {k: fake_st.session_state[k] for k in styles if k.startswith("cmp")}

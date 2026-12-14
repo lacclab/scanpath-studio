@@ -57,6 +57,7 @@ from scanpath_studio.column_names import (
     ColumnNames,
     encode_field_list,
 )
+from scanpath_studio.compared_readings import ComparedReading
 from scanpath_studio.constants import RESERVED_SOURCE_NAMES
 from scanpath_studio.data_fields import (
     BOX_ROW,
@@ -404,8 +405,10 @@ def test_compare_extras_link_round_trips(extras):
         "_share_selection": {
             "compare": {"participant_id": "b", "trial_id": "t"},
             "compare_extras": [
-                {"participant_id": pid, "trial_id": tid, "screen_id": screen}
-                for pid, tid, screen in extras
+                ComparedReading(pid, tid, screen, slot=slot)
+                for slot, (pid, tid, screen) in zip(
+                    COMPARE_EXTRA_SLOTS, extras, strict=False
+                )
             ],
         }
     }
@@ -420,6 +423,68 @@ def test_compare_extras_link_round_trips(extras):
         value = recipient[compare_extra_key(slot, "trial")]
         assert url_state.parse_compare_value(value) == (pid, tid)
         assert recipient.get(compare_extra_key(slot, "screen_id")) == screen
+
+
+_ID = st.text(min_size=1, max_size=12)
+_WINDOW = st.tuples(st.integers(1, 500), st.integers(0, 50)).map(
+    lambda pair: (pair[0], pair[0] + pair[1])
+)
+_COMPARED = st.builds(
+    ComparedReading,
+    participant=_ID,
+    trial=_ID,
+    screen=st.one_of(st.none(), _ID),
+    dataset=st.one_of(st.none(), _ID),
+    dataset_id=st.one_of(st.none(), _ID),
+    canvas=st.one_of(st.none(), st.tuples(st.integers(1, 9999), st.integers(1, 9999))),
+    window=st.one_of(st.none(), _WINDOW),
+    slot=st.integers(1, 3),
+)
+
+
+@given(st.lists(_COMPARED, min_size=1, max_size=3))
+def test_compared_readings_round_trip_through_a_settings_file(readings):
+    """B, C and D written to a settings file read back as the readings,
+    screens, datasets, canvases and windows they were, numbered by position."""
+    from dataclasses import replace
+
+    from scanpath_studio.compared_readings import compared_entries, read_compared
+
+    document = json.loads(json.dumps({"compared": compared_entries(readings)}))
+    assert read_compared(document) == tuple(
+        replace(reading, slot=slot) for slot, reading in enumerate(readings, start=1)
+    )
+
+
+_V11_READING = st.fixed_dictionaries(
+    {"participant_id": _ID, "trial_id": _ID},
+    optional={
+        "screen_id": st.one_of(st.none(), _ID),
+        "source": st.one_of(st.none(), _ID),
+        "fixation_window": st.one_of(st.none(), _WINDOW.map(list)),
+    },
+)
+
+
+@given(_V11_READING, st.lists(_V11_READING, max_size=2))
+def test_a_schema_11_comparison_migrates_to_the_same_readings(second, extras):
+    """A schema 11 file's ``compare`` and ``compare_extras`` read as one
+    ``compared`` list, B first, and migrating twice changes nothing more."""
+    from scanpath_studio.compared_readings import join_compared, read_compared
+    from scanpath_studio.settings_document import read_document
+
+    selection = {"participant_id": "a", "trial_id": "t", "compare": second}
+    if extras:
+        selection["compare_extras"] = extras
+    migrated = read_document({"schema": 11, "selection": selection})
+    assert "compare" not in migrated["selection"]
+    assert "compare_extras" not in migrated["selection"]
+    assert read_compared(migrated["selection"]) == tuple(
+        ComparedReading.from_entry(entry, slot)
+        for slot, entry in enumerate([second, *extras], start=1)
+    )
+    once = join_compared({"selection": selection})
+    assert join_compared(once) == once
 
 
 @given(*(st.text(min_size=1, max_size=20) for _ in range(3)))

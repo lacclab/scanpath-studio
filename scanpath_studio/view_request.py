@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import urlencode
 
+from .compared_readings import ComparedReading
 from .figure_fields import ComparisonWindow
 from .figure_mode import Mode
 from .link_names import LINK_ALIASES
@@ -81,27 +82,24 @@ class CompareTarget:
     #: B is a reading of A's own dataset that only its samples have, so the
     #: recipe loads A's samples to find B even with the raw-gaze layer off.
     found_in_samples: bool = False
-    #: Scanpaths C and D, readings of A's own dataset:
-    #: ``(participant, trial, screen)`` each, ``screen`` ``None`` for a
-    #: single-screen trial.
-    extras: tuple[tuple[str, str, str | None], ...] = ()
-    #: C's and D's legend names as the figure drew them, aligned with
-    #: ``extras``; ``None`` keeps a reading's default name.
-    extra_labels: tuple[str | None, ...] = ()
-    #: C's and D's own styles as the figure drew them, aligned with
-    #: ``extras``: ``compare_scanpaths``'s style keys, the filters among
-    #: them. ``None`` or ``{}`` draws a reading in its palette's colours.
-    extra_styles: tuple[Mapping[str, object] | None, ...] = ()
-    #: C's and D's own fixation windows, aligned with ``extras``; ``None``
-    #: draws every fixation.
-    extra_windows: tuple[tuple[int, int] | None, ...] = ()
-    #: C or D read from another dataset, which ``extras`` leaves out:
-    #: ``(letter, dataset)`` each, so the snippet's notes can say so.
-    omitted_extras: tuple[tuple[str, str], ...] = ()
+    #: Scanpaths C and D, each with its own screen, window, legend name and
+    #: style as the figure drew them. A reading with a ``dataset`` of its own
+    #: is not loaded by a recipe, whose notes name it as left out.
+    extras: tuple[ComparedReading, ...] = ()
     #: The palette C and D take their colours from, when it is not the default:
-    #: a recipe names it, and spells out only what ``extra_styles`` changes
+    #: a recipe names it, and spells out only what each of ``extras``' styles changes
     #: from it.
     palette: str | None = None
+
+    @property
+    def recipe_extras(self) -> tuple[ComparedReading, ...]:
+        """C and D as a recipe draws them: the readings of A's own dataset."""
+        return tuple(reading for reading in self.extras if not reading.dataset)
+
+    @property
+    def omitted_extras(self) -> tuple[ComparedReading, ...]:
+        """C and D from another dataset, which a recipe leaves out."""
+        return tuple(reading for reading in self.extras if reading.dataset)
 
 
 @dataclass(frozen=True)

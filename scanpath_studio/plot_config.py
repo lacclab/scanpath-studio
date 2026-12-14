@@ -3,9 +3,18 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from typing import Any
 
 from .analysis_recipe import jsonable
+from .compared_readings import (
+    B_SLOT,
+    COMPARED,
+    ComparedReading,
+    compared_entries,
+    shared_extras,
+    window_pair,
+)
 from .constants import drift_correction_enabled
 from .documents import envelope
 from .figure_fields import COLORBAR_DEFAULTS
@@ -24,7 +33,6 @@ from .preprocessing import DEFAULT_PREPROCESSING
 from .session_keys import (
     AUTO_REPLAY_FIXATIONS,
     COMPARE_EXTRA_FIX_RANGES,
-    COMPARE_EXTRA_SLOTS,
     DESIGN_COLOR_PARAMS,
     DESIGN_FLOAT_PARAMS,
     DESIGN_INT_PARAMS,
@@ -58,28 +66,23 @@ def _saved_window(
     )
 
 
-def _saved_extras(state: Mapping[str, Any]) -> list[dict[str, Any]]:
-    """C and D as the selection names them, each with its own window when one
-    was chosen (`_saved_window`'s rule, against that reading's full range)."""
-    extras = (state.get("_share_selection") or {}).get("compare_extras") or ()
-    saved = []
-    for position, extra in enumerate(extras[: len(COMPARE_EXTRA_SLOTS)]):
-        entry = dict(extra)
-        slot = entry.pop("slot", None)
-        if slot not in COMPARE_EXTRA_SLOTS:
-            slot = COMPARE_EXTRA_SLOTS[position]
-        key = COMPARE_EXTRA_FIX_RANGES[slot]
+def _saved_extras(state: Mapping[str, Any]) -> list[ComparedReading]:
+    """C and D as Share's selection names them, each with its own window when
+    one was chosen (`_saved_window`'s rule, against that reading's full range)."""
+    saved: list[ComparedReading] = []
+    for reading in shared_extras(state):
+        key = COMPARE_EXTRA_FIX_RANGES[reading.slot]
         bounds = state.get(key)
-        full = extra.get("full_fix_range")
-        window = (
-            list(map(int, bounds))
+        chosen = (
+            window_pair(list(map(int, bounds)))
             if state.get(f"{key}_user_set")
             and isinstance(bounds, (list, tuple))
             and len(bounds) == 2
-            and (full is None or tuple(bounds) != tuple(full))
             else None
         )
-        saved.append({**entry, "fixation_window": window})
+        if chosen is not None and chosen == reading.full_window:
+            chosen = None
+        saved.append(replace(reading, window=chosen))
     return saved
 
 
@@ -295,7 +298,7 @@ def _view_document(
     app_version: str,
     comparison: Mapping[str, Any] | None,
     compare_styles: list[Any] | None,
-    comparison_extras: Sequence[Mapping[str, Any]] = (),
+    comparison_extras: Sequence[ComparedReading] = (),
     gaze_points: int = 0,
     window: list[int] | None = None,
     window_b: list[int] | None = None,
@@ -315,37 +318,19 @@ def _view_document(
         and isinstance(comparison, Mapping)
         and comparison.get("trial_id") not in (None, "")
     ):
-        screen = comparison.get("screen_id")
-        selection["compare"] = {
-            "participant_id": str(comparison["participant_id"]),
-            "trial_id": str(comparison["trial_id"]),
-            "source": comparison.get("source_name") or comparison.get("source") or None,
-            "screen_id": str(screen) if screen not in (None, "") else None,
-            "fixation_window": window_b,
-            **{
-                key: comparison[key]
-                for key in ("source_id", "canvas_px")
-                if comparison.get(key)
-            },
-        }
-        if comparison_extras:
-            selection["compare_extras"] = [
+        # Share's B names its dataset by the choice it is open under and the
+        # name it is listed as; the file keeps the name.
+        second = replace(
+            ComparedReading.from_entry(
                 {
-                    "participant_id": str(extra["participant_id"]),
-                    "trial_id": str(extra["trial_id"]),
-                    "source": extra.get("source") or None,
-                    "screen_id": str(extra["screen_id"])
-                    if extra.get("screen_id") not in (None, "")
-                    else None,
-                    # Its own window, only when one was chosen.
-                    **(
-                        {"fixation_window": extra["fixation_window"]}
-                        if extra.get("fixation_window")
-                        else {}
-                    ),
-                }
-                for extra in comparison_extras
-            ]
+                    **comparison,
+                    "source": comparison.get("source_name") or comparison.get("source"),
+                },
+                B_SLOT,
+            ),
+            window=window_pair(window_b),
+        )
+        selection[COMPARED] = compared_entries([second, *comparison_extras])
     return envelope(
         SETTINGS_FILE,
         {

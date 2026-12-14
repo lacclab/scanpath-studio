@@ -230,6 +230,7 @@ STREAMLIT_FREE = frozenset(
         "code_snippet",
         "cohort_audit",
         "column_names",
+        "compared_readings",
         "computations",
         "constants",
         "corpus_figures",

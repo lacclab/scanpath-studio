@@ -1280,6 +1280,14 @@ def _render_true_scale_plot(
     loading.record_plot_size(key, width, iframe_height)
 
 
+def _named_text_id(fixations: pd.DataFrame, words: pd.DataFrame) -> str | None:
+    """`metadata.trial_text_id` of one reading, or ``None`` when neither table
+    names a text: a trial-id fallback is no text (`data.text_column`)."""
+    if text_column(fixations) is None and text_column(words) is None:
+        return None
+    return _metadata_mod.trial_text_id(fixations, words)
+
+
 def _different_texts_note(
     text_a: str | None, text_b: str | None, *, word_axis: bool = False
 ) -> str | None:
@@ -8078,8 +8086,8 @@ def _replay_compare_note(readings: _ReplayReadings) -> None:
         # A co-replay is always one coordinate space (its layout is forced to
         # overlay), so the overlay wording applies.
         text_note = _different_texts_note(
-            _metadata_mod.trial_text_id(readings.fixations, readings.words),
-            _metadata_mod.trial_text_id(
+            _named_text_id(readings.fixations, readings.words),
+            _named_text_id(
                 readings.compare_meta["fixations"], readings.compare_meta["words"]
             ),
         )
@@ -11327,7 +11335,12 @@ def _render_comparison_figure(
     word_axis = "word_id" in fields
     overlaid = layout == "overlay" and (fields == ("x", "y") or word_axis)
     text_note = (
-        _different_texts_note(primary_text_id, compare_text_id, word_axis=word_axis)
+        _different_texts_note(
+            # A trial-id fallback names no text (`data.text_column`).
+            primary_text_id if text_column(combos) is not None else None,
+            compare_text_id,
+            word_axis=word_axis,
+        )
         if overlaid
         else None
     )

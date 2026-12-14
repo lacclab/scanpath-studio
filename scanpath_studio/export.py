@@ -1682,8 +1682,8 @@ def _pick_text(st, active: pd.DataFrame, key_prefix: str) -> OneText:
         return OneText(None)
     if text_col is None:
         st.info(
-            "This dataset maps no Text ID, so it can't be exported by text. "
-            "Map one in the dataset's Words table to export a text's readings."
+            "These trials' fixations map no Text ID (their text IDs are only "
+            "trial IDs), so they can't be exported by text."
         )
         return OneText(None)
     texts = sorted(active[text_col].dropna().astype(str).unique())

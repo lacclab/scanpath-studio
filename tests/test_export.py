@@ -2525,7 +2525,7 @@ def test_export_by_text_is_refused_when_text_ids_are_only_trial_ids():
         }
     )
     assert export._pick_text(_Page(), combos, "x") == OneText(None)
-    assert shown and "maps no Text ID" in shown[0]
+    assert shown and "map no Text ID" in shown[0]
 
 
 def test_a_text_scope_covers_nothing_when_text_ids_are_only_trial_ids():

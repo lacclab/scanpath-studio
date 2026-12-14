@@ -545,6 +545,6 @@ def test_a_bundle_by_text_is_refused_when_text_ids_are_only_trial_ids(tmp_path):
     unmapped = [frame.assign(**{TEXT_ID_MAPPED: False}) for frame in (words, fixations)]
     trial = str(fixations["trial_id"].iloc[0])
     options = replace(_HTML_AND_FIXATIONS, scope=sps.OneText(trial))
-    with pytest.raises(ValueError, match="maps no Text ID"):
+    with pytest.raises(ValueError, match="map no Text ID"):
         sps.export_bundle(*unmapped, tmp_path / "b.zip", options=options)
     assert list(tmp_path.iterdir()) == []

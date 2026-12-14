@@ -502,7 +502,8 @@ dataset you added opens only where it was added. A link carries no file: `render
 input, output and `--stimulus-image` flags are refused, and
 `--show-stimulus-image` draws the dataset's own pages. `--match FIELD` opens the
 **Comparisons** tab on that match field, in Full: a column as the dataset names
-it, or `same_text` / `same_participant`; `--match-view overlay` opens it
+it, or `same_text` / `same_participant` (offered when the fixations map a Text
+ID); `--match-view overlay` opens it
 with every match on one figure. In Python, use
 [`app_link`][scanpath_studio.api.app_link].
 

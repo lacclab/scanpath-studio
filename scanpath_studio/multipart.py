@@ -238,7 +238,7 @@ def _merge_screen_order(
 
 
 #: Per-screen fields that every table recording them must agree on.
-_CATALOG_METADATA = [SCREEN_INDEX, CANVAS_WIDTH, CANVAS_HEIGHT, "text_id"]
+_CATALOG_METADATA = (SCREEN_INDEX, CANVAS_WIDTH, CANVAS_HEIGHT, "text_id")
 
 
 def _catalog_candidate(frame: pd.DataFrame | None, source: int) -> pd.DataFrame | None:
@@ -340,14 +340,13 @@ def part_catalog(*frames: pd.DataFrame | None) -> pd.DataFrame:
     Recorded metadata must agree across tables. A derived screen order or
     fallback text ID fills a gap when no table recorded that field.
     """
-    metadata = _CATALOG_METADATA
     rows = [
         candidate
         for source, frame in enumerate(frames)
         if (candidate := _catalog_candidate(frame, source)) is not None
     ]
     if not rows:
-        return pd.DataFrame(columns=[*PART_KEY, *metadata])
+        return pd.DataFrame(columns=[*PART_KEY, *_CATALOG_METADATA])
 
     combined = pd.concat(rows, ignore_index=True)
     _check_catalog_agrees(combined)
@@ -370,7 +369,7 @@ def part_catalog(*frames: pd.DataFrame | None) -> pd.DataFrame:
     ambiguous = catalog.duplicated(ordinal, keep=False) | different_hints
     if ambiguous.any():
         _renumber_ambiguous_parents(catalog, combined, ambiguous, inferred)
-    return catalog[[*PART_KEY, *metadata]].sort_values(
+    return catalog[[*PART_KEY, *_CATALOG_METADATA]].sort_values(
         [*PARENT_KEY, SCREEN_INDEX, SCREEN_ID], kind="stable", ignore_index=True
     )
 

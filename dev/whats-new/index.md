@@ -177,6 +177,8 @@
 - In Full mode, the Layers, Axes and Figure menus open with every setting already in place, instead of filling in a moment after they open.
 - A Words table whose word boxes are x and width no longer has its right_to_left column proposed as the boxes' left and right edges.
 - Sample data that isn't downloaded yet now opens in the normal Scanpath View, with the dataset picker and its download where the figure goes, and the first dataset opened after an empty start gets the same hover fields and defaults as a fresh session.
+- A highlighted span's outline now follows the same visual lines as Color by line, so a taller word on a highlighted line no longer gets an outline of its own.
+- Second-pass time, run counts and rereading flags are now right for fixations whose Word IDs load as a nullable integer column, where a fixation outside every word used to merge two visits.
 
 ## Release v0.50.0
 

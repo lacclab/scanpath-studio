@@ -963,12 +963,6 @@
         "lineCount": 1
       },
       {
-        "rule": "unsound-return",
-        "startColumn": 15,
-        "endColumn": 47,
-        "lineCount": 1
-      },
-      {
         "rule": "invalid-argument-type",
         "startColumn": 59,
         "endColumn": 63,
@@ -2375,12 +2369,6 @@
     ],
     "scanpath_studio/url_state.py": [
       {
-        "rule": "unsound-return",
-        "startColumn": 15,
-        "endColumn": 33,
-        "lineCount": 1
-      },
-      {
         "rule": "invalid-argument-type",
         "startColumn": 58,
         "endColumn": 75,
@@ -2408,18 +2396,6 @@
         "rule": "invalid-argument-type",
         "startColumn": 18,
         "endColumn": 24,
-        "lineCount": 1
-      },
-      {
-        "rule": "unsound-return",
-        "startColumn": 15,
-        "endColumn": 63,
-        "lineCount": 1
-      },
-      {
-        "rule": "unsound-return",
-        "startColumn": 15,
-        "endColumn": 31,
         "lineCount": 1
       },
       {

@@ -69,3 +69,38 @@ def test_each_filter_panel_draws(case):
     if case == "range_set" and at.session_state["_numeric"]:
         assert at.session_state["_filters"].filters, "a set range narrows the pool"
     write_snapshot(f"filters-{case}", snapshot(at))
+
+
+@pytest.mark.parametrize(
+    ("case", "prefix"), [("scanpath_a", ""), ("scanpath_b", "cmp")]
+)
+def test_unrestricted_categories_display_no_chips(case, prefix):
+    at = AppTest.from_function(_filters_app, args=(case,))
+    difficulty = f"{prefix}filter_difficulty_level"
+    correct = f"{prefix}filter_is_correct"
+    at.session_state[difficulty] = ["Ele", "Adv"]
+    at.session_state[f"{prefix}_trial_filters_raw"] = {
+        correct: ["Correct", "Incorrect"]
+    }
+    at.run(timeout=60)
+    assert not at.exception, at.exception
+
+    def picker(key):
+        return next(w for w in at.multiselect if w.key.startswith(f"_{key}_"))
+
+    for key in (difficulty, correct):
+        assert picker(key).value == []
+        assert picker(key).proto.placeholder == "All values"
+        assert at.session_state[f"{prefix}_trial_filters_raw"][key] == []
+    assert not at.session_state["_filters"].filters
+    picker(difficulty).select("Adv").run()
+    assert picker(difficulty).value == ["Adv"]
+    assert difficulty in at.session_state["_filters"].widget_keys
+    picker(difficulty).select("Ele").run()
+    assert not at.exception, at.exception
+    assert picker(difficulty).value == []
+    assert not at.session_state["_filters"].filters
+    picker(correct).select("Correct").run()
+    assert correct in at.session_state["_filters"].widget_keys
+    picker(correct).unselect("Correct").run()
+    assert not at.session_state["_filters"].filters

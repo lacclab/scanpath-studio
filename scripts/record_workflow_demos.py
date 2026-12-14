@@ -795,11 +795,7 @@ def trial_filtering(d: Demo) -> None:
         wait=False,
         hold=0.5,
     )
-    d.click(
-        page.get_by_role("button", name="Remove Adv", exact=True),
-        "Ele texts only",
-        hold=0.6,
-    )
+    d.choose("difficulty_level", "Ele", "Ele texts only")
     d.open(page.get_by_role("combobox", name="Participant", exact=True))
     d.click(_option(page, "l7_183"), "one participant", hold=0.6)
     d.close_popover()

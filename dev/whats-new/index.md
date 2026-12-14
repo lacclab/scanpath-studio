@@ -88,6 +88,7 @@
 - Any Example study reading opens as a drawing to edit: **Draw this reading** in Data Management, or **Start from an Example study reading** in the drawing editor, and `example_reading_draft` in Python. The two hand-drawn samples leave the Dataset library; old links to them still open.
 - Settings files now list scanpaths B, C and D together under `selection.compared` (schema 12). Files saved by earlier versions still open; a file saved now opens in an earlier version without its comparison.
 - Every on/off switch (the `SCANPATH_*` environment variables, a link's on/off params such as `?debug=`, and `hollow` in `--style-a` / `--style-b`) now reads `1`/`true`/`yes`/`on` as on and `0`/`false`/`no`/`off` as off, in any case; `SCANPATH_PUBLIC_DATASETS=off` now hides the public datasets.
+- Without a mapped Text ID, trial IDs are no longer treated as texts: Comparisons no longer offers Same text or Same participant (other texts) and a link asking for them opens on the default field, Export's All trials of one text, `export --text` and the API's `OneText` say a Text ID must be mapped, and the Narrow by text filter, Scanpath Compare's same-text marker and Corpus Analysis' groups no longer use trial IDs as texts.
 
 ### Removed
 

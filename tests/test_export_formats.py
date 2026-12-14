@@ -46,5 +46,7 @@ def test_the_cli_offers_the_same_choices(tmp_path, capsys):
             + ["--table-format", "xlsx"]
         )
     assert raised.value.code == 2
-    assert "choose from csv, parquet, both" in capsys.readouterr().err
+    # Python versions differ on whether argparse quotes each choice.
+    err = capsys.readouterr().err.replace("'", "")
+    assert "choose from csv, parquet, both" in err
     assert list(tmp_path.iterdir()) == []

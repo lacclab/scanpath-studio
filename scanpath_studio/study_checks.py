@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import Any
 
 import pandas as pd
@@ -13,8 +13,19 @@ from .data_fields import column_fields
 _READING = ["participant_id", "trial_id"]
 
 
+#: ``(label, decide, widget keys)``: one trial filter applied on its own.
+_Step = tuple[
+    str,
+    Callable[[pd.DataFrame, pd.DataFrame], tuple[pd.DataFrame, pd.DataFrame]],
+    object,
+]
+
+
 def inclusion_report(
-    words, fixations, kept, steps
+    words: pd.DataFrame,
+    fixations: pd.DataFrame,
+    kept: set[Any],
+    steps: Iterable[_Step],
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Count the actual pool once, and evaluate each individual rule on the full study."""
     all_keys = trial_keys(words) | trial_keys(fixations)
@@ -123,12 +134,12 @@ def reconcile_run_sheet(
 
 
 def compare_file_mapping(
-    filename, header, mapping: dict[str, Any]
+    filename: str, header: Sequence[object], mapping: dict[str, Any]
 ) -> list[dict[str, Any]]:
     """Report mapped input names missing from this file, including time-unit changes."""
     import re
 
-    def base(name):
+    def base(name: str) -> str:
         return re.sub(r"\s*[\[(][^\[\]()]*[\])]\s*$", "", name).strip().casefold()
 
     rows = []

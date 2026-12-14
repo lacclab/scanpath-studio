@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Hashable, Sequence
 from functools import partial
-from typing import TypeVar, cast
+from typing import TYPE_CHECKING, TypeVar, cast
 
 import streamlit as st
 
@@ -13,6 +13,9 @@ from .constants import sentence_analysis_enabled
 from .menu import ARRIVED_KEY
 from .session_keys import CORPUS_GROUP_BY, CORPUS_MEASURE, CORPUS_SUBTAB, CorpusSection
 from .widget_model import ModelMenu, commit_pending_choice, dataset_owner
+
+if TYPE_CHECKING:
+    from streamlit.delta_generator import DeltaGenerator
 
 DESTINATION_KEY = "corpus_destination"
 _KEYS = (CORPUS_SUBTAB, CORPUS_GROUP_BY, CORPUS_MEASURE)
@@ -145,7 +148,7 @@ def request_route() -> None:
 
 
 def render_chooser(
-    host, *, has_text: bool, measures: list[Measure]
+    host: DeltaGenerator, *, has_text: bool, measures: list[Measure]
 ) -> tuple[CorpusSection, str]:
     """Draw one destination control and return its section and summary unit.
 
@@ -252,7 +255,7 @@ def update_bookmark(*, has_text: bool, measures: list[Measure]) -> None:
     state[_LAST_ROUTE] = (address, tuple(state[k] for k in _KEYS))
 
 
-def back_to_summary(host, section: str, *, has_text: bool) -> None:
+def back_to_summary(host: DeltaGenerator, section: str, *, has_text: bool) -> None:
     if section == CorpusSection.PER_PARTICIPANT or (
         section == CorpusSection.PER_TEXT and has_text
     ):

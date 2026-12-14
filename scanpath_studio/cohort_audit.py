@@ -23,7 +23,7 @@ COHORT_SNAPSHOT = DocumentFormat(
 _KEYS = ("participant_id", "trial_id", "screen_id", "word_id")
 
 
-def _cell(value):
+def _cell(value: object) -> object:
     if pd.isna(value):
         return None
     if isinstance(value, (float, np.floating)) and not np.isfinite(value):
@@ -31,7 +31,7 @@ def _cell(value):
     return jsonable(value)
 
 
-def _records(table):
+def _records(table: pd.DataFrame) -> list[dict[str, object]]:
     return [
         {column: _cell(value) for column, value in zip(table.columns, row)}
         for row in table.itertuples(index=False, name=None)
@@ -56,14 +56,16 @@ def compare_profiles(
 ) -> tuple[pd.DataFrame, str]:
     """Compare observations at their recorded grain, ignoring source row order."""
 
-    def group(snapshot):
+    def group(
+        snapshot: dict[str, Any],
+    ) -> dict[tuple[Any, ...], list[dict[str, Any]]]:
         snapshot = decode(COHORT_SNAPSHOT, snapshot)
         rows = snapshot.get("observations")
         if not isinstance(rows, list) or not isinstance(snapshot.get("profile"), list):
             raise ValueError(
                 "The snapshot is missing its observation or profile table."
             )
-        values = {}
+        values: dict[tuple[Any, ...], list[dict[str, Any]]] = {}
         for row in rows:
             if (
                 not isinstance(row, dict)

@@ -35,7 +35,7 @@ class Design:
     drifted_from: tuple[Any, ...] | None = None
 
     def without_window(self, window: str) -> Design:
-        def prune(settings):
+        def prune(settings: dict[str, Any] | None) -> dict[str, Any] | None:
             if not settings or window not in settings:
                 return settings
             if window == SINGLE_FIX_RANGE and settings.get(

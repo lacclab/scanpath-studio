@@ -87,7 +87,7 @@ class Task:
     field sits behind one lock and readers take a :class:`Snapshot`.
     """
 
-    def __init__(self, key: Hashable, *, title: str, steps: Sequence[str] = ()):
+    def __init__(self, key: Hashable, *, title: str, steps: Sequence[str] = ()) -> None:
         self.key = key
         self._lock = threading.Lock()
         self._title = title

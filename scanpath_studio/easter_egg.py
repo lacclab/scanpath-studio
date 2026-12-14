@@ -37,6 +37,8 @@ Four details that are load-bearing rather than decorative:
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
+from typing import Any
 
 import streamlit as st
 
@@ -255,7 +257,10 @@ def egg_script() -> str:
     return f"<script>{body}</script>"
 
 
-def egg_suppressed(query_params, session_state=None) -> bool:
+def egg_suppressed(
+    query_params: Mapping[str, str],
+    session_state: Mapping[Any, Any] | None = None,
+) -> bool:
     """True when this session shouldn't arm the egg.
 
     An embed owns its surrounding chrome. An active guide uses the screen

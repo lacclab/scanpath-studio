@@ -43,6 +43,7 @@ def _shard_one(
     csv_path: Path,
     out_dir: Path,
     kind: str,
+    *,
     rebuild: bool,
 ) -> tuple[int, int, int]:
     """Read one big CSV.zip, write one Parquet per participant_id.

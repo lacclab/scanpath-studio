@@ -6,7 +6,7 @@ Compare reads the same dataset without drawing controls or starting a download.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, MutableMapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
@@ -228,7 +228,7 @@ COMPARE_SOURCE_KEY = COMPARE_SOURCE_STATE_KEY
 COMPARE_SOURCE_RESOLVED_KEY = "_compare_source_resolved"
 
 
-def forget_compare_dataset(session, token: str) -> None:
+def forget_compare_dataset(session: MutableMapping[Any, Any], token: str) -> None:
     """Let go of ``token`` as scanpath B's dataset once it is removed: the pick,
     what the last run resolved, B's remembered reading, and B's entry in the
     share selection. Until the Compare row draws again they would name a

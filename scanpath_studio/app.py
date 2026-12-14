@@ -9177,7 +9177,7 @@ class _AppRun:
         and after the dataset exists.
         """
         step = self.editor_parts[step_id]
-        return cast("DeltaGenerator", wizard_shell.part(host, step, note=step.caption))
+        return wizard_shell.part(host, step, note=step.caption)
 
     # --- 4. The dataset pipeline ---------------------------------------------
 

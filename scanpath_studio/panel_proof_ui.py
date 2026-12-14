@@ -4,16 +4,21 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import streamlit as st
 
 from . import panel_proof
 from .widget_model import edit_model
 
+if TYPE_CHECKING:
+    import plotly.graph_objects as go
+
 
 def render(
-    figure, print_size: dict[str, Any], settings_for: Callable[[], dict[str, Any]]
+    figure: go.Figure,
+    print_size: dict[str, Any],
+    settings_for: Callable[[], dict[str, Any]],
 ) -> None:
     """Offer a vector file and the standard restorable settings for its two panels."""
     group = st.expander("Manuscript panel proof", on_change="rerun")

@@ -181,7 +181,6 @@ from .persistence import (  # noqa: E402, F401
 from .plots import (  # noqa: E402
     SCANPATH_LAYER_ORDER,
     FigureSettings,
-    _resolve_trial_display_name,
     add_illustration_label,
     animation_clip_frame_ms,
     category_vocabulary,
@@ -189,6 +188,7 @@ from .plots import (  # noqa: E402
     make_scanpath_animation,
     make_scanpath_figure,
     replay_page,
+    resolve_trial_display_name,
     split_scanpath_layers,
 )
 from .replay_frames import samples_in_fixation_window, timed_samples  # noqa: E402
@@ -3048,7 +3048,14 @@ def animate_scanpath(
     # A's screen: a stated `setup`, else `canvas_size`, else read off the data —
     # the order `compare_scanpaths` resolves it in, and what the screen gate
     # below reads.
-    extent_a = trial_samples if trial_fixations.empty else trial_fixations
+    #
+    # Only a reading with fixations has its samples windowed, which can leave
+    # `None`; a reading without fixations still holds its samples frame.
+    extent_a = (
+        trial_fixations
+        if not trial_fixations.empty or trial_samples is None
+        else trial_samples
+    )
     setup_a = _compare_setup(setup, canvas_size, trial_words, extent_a, side="setup")
     passed_b = (
         animation_overrides.pop("words_b", None),
@@ -4639,7 +4646,7 @@ def _with_extra_labels(
         return labels
     given = list(labels or ())
     names = [
-        _resolve_trial_display_name(r.figure_pid, r.tid, r.trial_words, None, idx)
+        resolve_trial_display_name(r.figure_pid, r.tid, r.trial_words, None, idx)
         for idx, r in enumerate(readings)
     ]
     names[: len(given)] = given
@@ -4660,7 +4667,7 @@ def _separate_repeated_readings(
     from .readings import self_compare_participant, separate_self_compare
 
     defaults = [
-        _resolve_trial_display_name(r.figure_pid, r.tid, r.trial_words, None, idx)
+        resolve_trial_display_name(r.figure_pid, r.tid, r.trial_words, None, idx)
         for idx, r in enumerate(readings)
     ]
     seen: set[tuple[str, str]] = set()
@@ -5275,7 +5282,7 @@ def export_bundle(
             and _data.text_column(request.combos) is None
         ):
             raise ValueError(
-                "These trials' fixations map no Text ID (their text ids are "
+                "These trials map no Text ID (their text ids are "
                 "only trial ids), so the bundle can't be scoped by text."
             )
         if _export.scoped_trials(request.combos, options.scope).empty:
@@ -6134,7 +6141,7 @@ def add_eyelink_dataset(
     """
     from . import eyelink as _eyelink
 
-    _eyelink._require_enabled("add_eyelink_dataset")
+    _eyelink.require_enabled("add_eyelink_dataset")
     study_dir = Path(study_dir).resolve()
     wanted = {str(p) for p in raw_gaze_participants or ()}
     # Raw gaze is large: only the named participants' is read.
@@ -6279,7 +6286,7 @@ def _annotation_entries(annotations: Any) -> dict[Any, Any]:
                 encoding="utf-8-sig",
             )
             return _annotations.frame_entries(table)
-        document = _annotations._json_document(path.read_bytes())
+        document = _annotations.json_document(path.read_bytes())
         return _annotations.record_entries(document)
     if isinstance(annotations, dict):
         return _annotations.record_entries(annotations)
@@ -6513,7 +6520,7 @@ def app_link(
             column as the dataset names it (one kept with ``add_dataset``'s
             ``keep_columns``, say), or ``"same_text"`` / ``"same_participant"``
             for the two choices before the columns, which a dataset offers
-            when its fixations map a Text ID. The link opens in Full,
+            when it maps a Text ID. The link opens in Full,
             the only mode with that subtab. A field the dataset doesn't offer
             is ignored with a notice.
         match_view: The Comparisons subtab's *View* for ``match``: ``"grid"``

@@ -534,7 +534,9 @@ def test_time_view_replay_and_custom_restore():
         at.segmented_control(key=editor_key(at, "ui_mode_switch")).set_value(mode).run()
         at.toggle(key=editor_key(at, "single_animate")).set_value(animate).run()
         assert not at.exception
-        assert at.button(key="viz_view_gaze_over_time").proto.type == "primary"
+        lit = "animation" if animate else "gaze_over_time"
+        assert at.button(key=f"viz_view_{lit}").proto.type == "primary"
+        assert at.session_state["_quick_view_selection"] == "gaze_over_time"
         assert (
             at.session_state["global_x_field"],
             at.session_state["global_y_field"],

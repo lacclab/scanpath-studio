@@ -354,21 +354,6 @@ class SetupSnapshot:
         if not isinstance(payload, Mapping):
             return base
 
-        def _num(
-            key: str, current: _Kept, cast: Callable[[Any], _Number]
-        ) -> _Number | _Kept:
-            try:
-                value = payload[key]
-            except (KeyError, TypeError):
-                return current
-            if value is None or isinstance(value, bool):
-                return current
-            try:
-                number = cast(value)
-                return number if math.isfinite(number) and number > 0 else current
-            except (TypeError, ValueError, OverflowError):
-                return current
-
         raw_prov = payload.get("provenance")
         prov = dict(base.provenance)
         if isinstance(raw_prov, Mapping):
@@ -378,8 +363,8 @@ class SetupSnapshot:
                     prov[group] = parsed
 
         scale = payload.get("scale_text_to_boxes")
-        width = _num("monitor_width_mm", None, float)
-        distance = _num("viewing_distance_mm", None, float)
+        width = _positive_number(payload, "monitor_width_mm", None, float)
+        distance = _positive_number(payload, "viewing_distance_mm", None, float)
         if (
             width is None
             and isinstance(raw_prov, Mapping)
@@ -392,14 +377,22 @@ class SetupSnapshot:
                 Provenance.ASSUMED if payload else base.viewing_distance_provenance
             )
         return cls(
-            canvas_width=_num("canvas_width", base.canvas_width, int),
-            canvas_height=_num("canvas_height", base.canvas_height, int),
+            canvas_width=_positive_number(
+                payload, "canvas_width", base.canvas_width, int
+            ),
+            canvas_height=_positive_number(
+                payload, "canvas_height", base.canvas_height, int
+            ),
             monitor_width_mm=width or base.monitor_width_mm,
             viewing_distance_mm=distance or base.viewing_distance_mm,
             viewing_distance_provenance=distance_source,
-            base_font_size=_num("base_font_size", base.base_font_size, int),
+            base_font_size=_positive_number(
+                payload, "base_font_size", base.base_font_size, int
+            ),
             font_family=str(payload.get("font_family") or base.font_family),
-            line_spacing=_num("line_spacing", base.line_spacing, float),
+            line_spacing=_positive_number(
+                payload, "line_spacing", base.line_spacing, float
+            ),
             scale_text_to_boxes=(
                 bool(scale) if isinstance(scale, bool) else base.scale_text_to_boxes
             ),
@@ -407,6 +400,23 @@ class SetupSnapshot:
             geometry_provenance=prov["geometry"],
             text_provenance=prov["text"],
         )
+
+
+def _positive_number(
+    payload: Mapping[str, Any], key: str, current: _Kept, cast: Callable[[Any], _Number]
+) -> _Number | _Kept:
+    """``payload[key]`` as a finite positive number, else ``current``."""
+    try:
+        value = payload[key]
+    except (KeyError, TypeError):
+        return current
+    if value is None or isinstance(value, bool):
+        return current
+    try:
+        number = cast(value)
+        return number if math.isfinite(number) and number > 0 else current
+    except (TypeError, ValueError, OverflowError):
+        return current
 
 
 def _coerce_provenance(value: object) -> Provenance | None:

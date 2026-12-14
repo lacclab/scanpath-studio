@@ -151,7 +151,7 @@ def serialize(store: dict[Key, Entry], *, dataset: str | None = None) -> str:
     return json.dumps(documents.envelope(_FORMAT, body), indent=2)
 
 
-def _json_document(text: str | bytes) -> object:
+def json_document(text: str | bytes) -> object:
     """Accept exported bytes or text a caller has already decoded.
 
     Raises ``ValueError`` for anything that is not JSON, nesting too deep for
@@ -167,7 +167,7 @@ def _json_document(text: str | bytes) -> object:
 def file_dataset(text: str | bytes) -> str | None:
     """The ``dataset`` an annotations file names, if any (schema 3+)."""
     try:
-        data = _json_document(text)
+        data = json_document(text)
     except ValueError:
         return None
     name = data.get("dataset") if isinstance(data, dict) else None
@@ -219,7 +219,7 @@ def deserialize(
     importing nothing or failing half-way. Invalid JSON raises ``ValueError``
     from :func:`json.loads`.
     """
-    records = document_records(_json_document(text), notes=notes)
+    records = document_records(json_document(text), notes=notes)
     seen: dict[Key, tuple[int, Entry]] = {}
     for index, record in enumerate(records):
         key = _record_key(record)
@@ -419,6 +419,26 @@ def _key_text(value: object) -> str:
     return str(value).strip()
 
 
+def _frame_ids(frame: pd.DataFrame) -> dict[str, pd.Series]:
+    """The id columns a table states, as key text per row (``None`` where a
+    ``screen_id`` cell is blank); a row without a participant or trial id
+    raises."""
+    ids = {}
+    for column in ("participant_id", "trial_id", "screen_id"):
+        if column not in frame.columns:
+            continue
+        values = frame[column]
+        present = ~values.map(_missing) & (values.astype(str).str.strip() != "")
+        if column != "screen_id" and not present.all():
+            row = int((~present).to_numpy().argmax()) + 1
+            raise AnnotationsFileError(f"row {row} has no {column}")
+        text = pd.Series([None] * len(frame), index=frame.index, dtype=object)
+        if present.any():
+            text[present] = values[present].map(_key_text)
+        ids[column] = text
+    return ids
+
+
 def frame_entries(frame: pd.DataFrame) -> dict[Key, Given]:
     """The readings a table annotates, each with the fields it states.
 
@@ -452,19 +472,7 @@ def frame_entries(frame: pd.DataFrame) -> dict[Key, Given]:
         )
     if frame.empty:
         return {}
-    ids = {}
-    for column in ("participant_id", "trial_id", "screen_id"):
-        if column not in frame.columns:
-            continue
-        values = frame[column]
-        present = ~values.map(_missing) & (values.astype(str).str.strip() != "")
-        if column != "screen_id" and not present.all():
-            row = int((~present).to_numpy().argmax()) + 1
-            raise AnnotationsFileError(f"row {row} has no {column}")
-        text = pd.Series([None] * len(frame), index=frame.index, dtype=object)
-        if present.any():
-            text[present] = values[present].map(_key_text)
-        ids[column] = text
+    ids = _frame_ids(frame)
     entries: dict[Key, Given] = {}
     for position, index in enumerate(frame.index):
         where = f"row {position + 1}"
@@ -893,6 +901,17 @@ def _valid_records(records: object) -> list[dict[str, Any]]:
     ]
 
 
+def _payload_parts(payload: object) -> tuple[dict[object, object], object]:
+    """A cached ``annotations`` value's per-dataset records and its
+    ``unassigned`` records; empty for a value of any other shape."""
+    if not isinstance(payload, dict):
+        return {}, []
+    found = payload.get("datasets")
+    datasets = cast("dict[object, object]", found if isinstance(found, dict) else {})
+    unassigned: object = payload.get("unassigned") or []
+    return datasets, unassigned
+
+
 def restore_payload(session: Session, payload: object) -> int:
     """Put back what :func:`cache_payload` wrote; how many annotations landed.
 
@@ -909,12 +928,7 @@ def restore_payload(session: Session, payload: object) -> int:
     unless a link names another. Nothing is dropped, and the next save writes
     everything back per dataset.
     """
-    if isinstance(payload, dict):
-        datasets = payload.get("datasets")
-        datasets = datasets if isinstance(datasets, dict) else {}
-        unassigned = payload.get("unassigned") or []
-    else:
-        datasets, unassigned = {}, []
+    datasets, unassigned = _payload_parts(payload)
     live = _live(session)
     owner = STORE.owner(session)
     store = STORE.stored(session)

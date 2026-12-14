@@ -242,10 +242,10 @@ def test_an_unreadable_metadata_file_says_what_to_do(cache_dir, study):
     persistence._metadata_path(cache_dir, manifest["metadata"]).write_text(
         "{not json", encoding="utf-8"
     )
-    with pytest.raises(ValueError) as saving:
+    with pytest.raises(ValueError, match="The saved metadata tables at") as saving:
         sps.add_eyelink_dataset("Pilot EDF", study, replace=True)
     assert "nothing was saved. Open the app and attach the table" in str(saving.value)
-    with pytest.raises(ValueError) as removing:
+    with pytest.raises(ValueError, match="The saved metadata tables at") as removing:
         sps.remove_dataset("Pilot EDF")
     assert "nothing was removed. Open the app and remove the dataset" in str(
         removing.value

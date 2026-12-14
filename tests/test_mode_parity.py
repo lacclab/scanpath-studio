@@ -691,7 +691,7 @@ class TestDriftCorrectionReachesEveryPath:
 
     @staticmethod
     def _assert_snapped(words: pd.DataFrame, ys: np.ndarray) -> None:
-        centers = set(np.round(alignment._line_centers(words), 6))
+        centers = set(np.round(alignment.line_centers(words), 6))
         assert centers, "the trial has no text lines to snap to"
         assert set(np.round(ys, 6)) <= centers
 

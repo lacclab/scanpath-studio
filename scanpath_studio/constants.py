@@ -513,8 +513,8 @@ def onestop_regime_for_choice(choice: str | None) -> str | None:
     return next((r for r, c in ONESTOP_REGIME_CHOICES.items() if c == choice), None)
 
 
-_VIEW_SCANPATH = "Scanpath Visualization"
-_VIEW_CORPUS = "Corpus Analysis"
+VIEW_SCANPATH = "Scanpath Visualization"
+VIEW_CORPUS = "Corpus Analysis"
 # The third top-level view — everything about the dataset *itself* (source,
 # location, column mapping, contents, recording setup, preprocessing).
 VIEW_DATA = "Data"
@@ -670,15 +670,16 @@ SELECTOR_ROW_GRID = [2.6, 2.3, 5.1, 1.0]
 
 #: The minimum width of each `SELECTOR_ROW_GRID` track, in rem. `None` is no
 #: floor (the scrubber). The actions floor fits A's ◀ ▶ ⇅ 🔎 ✏️ — five pills,
-#: about 15rem with their gaps. The dataset floor fits the dataset dropdown
-#: beside its + menu, and the trial floor fits a OneStop trial id.
+#: about 15rem with their gaps. The dataset floor fits "Sample data" in the
+#: dataset dropdown beside its + menu and table button, and the trial floor
+#: fits a OneStop trial id.
 #: `styles.py` caps the two picker floors at a share of the row
 #: (`SELECTOR_ROW_FLOOR_CAPS`), so a narrow window still has room for the
 #: scrubber.
-SELECTOR_ROW_FLOORS_REM = (15.75, 12.5, None, 15.0)
+SELECTOR_ROW_FLOORS_REM = (17.75, 12.5, None, 15.0)
 
 #: The share of the row that caps each picker floor, as a percentage.
-SELECTOR_ROW_FLOOR_CAPS = (25, 20, None, None)
+SELECTOR_ROW_FLOOR_CAPS = (27, 20, None, None)
 
 #: The three-track shape, for a selector row with no scrubber — a one-trial
 #: pool, A's or Compare's B. Built by merging the trial and scrub tracks, so its
@@ -709,6 +710,11 @@ SELECTOR_SCREEN_FLOOR_REM = 28.75
 #: taking the difference would make B's navigator wider than A's, right under
 #: it.
 SELECTOR_SCREEN_PICKER_REM = 13.75
+
+#: The screen navigator's width once its row wraps, in rem. The screen tail
+#: then has a line to itself, so the dropdown shows a whole value
+#: ("3/6 · Paragraph") instead of the width it shares with ⇅ 🔎 ✏️ on one line.
+SELECTOR_SCREEN_PICKER_WRAPPED_REM = 17.0
 
 #: With a screen track, the actions track keeps only ◀ ▶: its floor, in rem.
 SELECTOR_STEPS_FLOOR_REM = 5.2

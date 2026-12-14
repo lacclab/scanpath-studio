@@ -51,40 +51,39 @@ def profile_snapshot(
     return envelope(COHORT_SNAPSHOT, body)
 
 
+def _observations_by_key(
+    snapshot: dict[str, Any],
+) -> dict[tuple[Any, ...], list[dict[str, Any]]]:
+    """A snapshot's observations by reading and word, in a stable order."""
+    snapshot = decode(COHORT_SNAPSHOT, snapshot)
+    rows = snapshot.get("observations")
+    if not isinstance(rows, list) or not isinstance(snapshot.get("profile"), list):
+        raise ValueError("The snapshot is missing its observation or profile table.")
+    values: dict[tuple[Any, ...], list[dict[str, Any]]] = {}
+    for row in rows:
+        if (
+            not isinstance(row, dict)
+            or not {"participant_id", "word_id", "value"} <= row.keys()
+        ):
+            raise ValueError(
+                "A snapshot observation is missing its reader, word or value."
+            )
+        key = tuple(row.get(k) for k in _KEYS)
+        if any(type(part) not in (str, int, float, type(None)) for part in key):
+            raise ValueError("A snapshot reading or word has an invalid ID.")
+        values.setdefault(key, []).append(
+            {k: v for k, v in row.items() if k not in _KEYS}
+        )
+    for observations in values.values():
+        observations.sort(key=lambda row: json.dumps(row, sort_keys=True))
+    return values
+
+
 def compare_profiles(
     before: dict[str, Any], after: dict[str, Any]
 ) -> tuple[pd.DataFrame, str]:
     """Compare observations at their recorded grain, ignoring source row order."""
-
-    def group(
-        snapshot: dict[str, Any],
-    ) -> dict[tuple[Any, ...], list[dict[str, Any]]]:
-        snapshot = decode(COHORT_SNAPSHOT, snapshot)
-        rows = snapshot.get("observations")
-        if not isinstance(rows, list) or not isinstance(snapshot.get("profile"), list):
-            raise ValueError(
-                "The snapshot is missing its observation or profile table."
-            )
-        values: dict[tuple[Any, ...], list[dict[str, Any]]] = {}
-        for row in rows:
-            if (
-                not isinstance(row, dict)
-                or not {"participant_id", "word_id", "value"} <= row.keys()
-            ):
-                raise ValueError(
-                    "A snapshot observation is missing its reader, word or value."
-                )
-            key = tuple(row.get(k) for k in _KEYS)
-            if any(type(part) not in (str, int, float, type(None)) for part in key):
-                raise ValueError("A snapshot reading or word has an invalid ID.")
-            values.setdefault(key, []).append(
-                {k: v for k, v in row.items() if k not in _KEYS}
-            )
-        for observations in values.values():
-            observations.sort(key=lambda row: json.dumps(row, sort_keys=True))
-        return values
-
-    old, new = group(before), group(after)
+    old, new = _observations_by_key(before), _observations_by_key(after)
     changes = []
     for key in sorted(old.keys() | new.keys(), key=str):
         left, right = old.get(key), new.get(key)

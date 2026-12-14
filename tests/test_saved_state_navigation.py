@@ -32,14 +32,14 @@ import pytest
 
 from scanpath_studio import controls, session_keys, tabs
 from scanpath_studio.constants import (
-    _VIEW_CORPUS,
-    _VIEW_SCANPATH,
     DATA_CURRENT,
     DATA_INSPECTION_KEY,
     DATA_LIBRARY,
     DATA_STORAGE,
     DATA_WORKSPACE_KEY,
+    VIEW_CORPUS,
     VIEW_DATA,
+    VIEW_SCANPATH,
     data_checks_enabled,
     drift_correction_enabled,
     sentence_analysis_enabled,
@@ -278,11 +278,11 @@ def _itinerary(ui: str) -> list[_Stop]:
         ),
     ]
     twice = [
-        *(_Stop(" / ".join(picks.values()), _VIEW_CORPUS, picks) for picks in corpus),
+        *(_Stop(" / ".join(picks.values()), VIEW_CORPUS, picks) for picks in corpus),
         *(_Stop(" / ".join(picks.values()), VIEW_DATA, picks) for picks in data),
     ]
     return [
-        *(_Stop(subtab, _VIEW_SCANPATH, {SUBTAB_KEY: subtab}) for subtab in subtabs),
+        *(_Stop(subtab, VIEW_SCANPATH, {SUBTAB_KEY: subtab}) for subtab in subtabs),
         *(stop for stop in twice for _ in range(2)),
     ]
 
@@ -390,11 +390,11 @@ def test_visiting_every_view_keeps_the_settings_a_link_restored(ui):
     for stop in _itinerary(ui):
         visit.go(stop)
         assert not (changed := _same(moved, _restored(at))), (stop.name, changed)
-    pin_view(at, _VIEW_SCANPATH)
-    visit.run(_VIEW_SCANPATH, **{NAV_KEY: _VIEW_SCANPATH})
+    pin_view(at, VIEW_SCANPATH)
+    visit.run(VIEW_SCANPATH, **{NAV_KEY: VIEW_SCANPATH})
 
     assert not visit.bound, f"Keyed elements holding saved keys: {visit.bound}"
-    for view in (_VIEW_SCANPATH, _VIEW_CORPUS, VIEW_DATA):
+    for view in (VIEW_SCANPATH, VIEW_CORPUS, VIEW_DATA):
         pages = [page for (seen, _), page in visit.pages.items() if seen == view]
         assert len(set(pages)) == len(pages), f"{view}: two parts drew the same page"
     assert not (changed := _same(moved, _restored(at))), changed

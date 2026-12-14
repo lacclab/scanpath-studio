@@ -13,7 +13,7 @@ import math
 import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from typing import Any
+from typing import Any, SupportsFloat, cast
 
 import pandas as pd
 import streamlit as st
@@ -62,7 +62,6 @@ from .compared_readings import (
     window_pair,
 )
 from .constants import (
-    _VIEW_SCANPATH,
     AUTHOR_CHOICE,
     DATA_CURRENT,
     DATA_WORKSPACE_REQUEST,
@@ -78,6 +77,7 @@ from .constants import (
     SETUP_OVERRIDE_SESSION_KEYS,
     SYNTHETIC_CHOICE,
     VIEW_DATA,
+    VIEW_SCANPATH,
     builtin_token,
     drift_correction_enabled,
     onestop_regime_for_choice,
@@ -232,7 +232,7 @@ _NOTICE_VALUE_CHARS = 80
 _COMPARE_ESCAPE = re.compile(r"\\([\\:])")
 
 
-def compare_value(participant, trial) -> str:
+def compare_value(participant: object, trial: object) -> str:
     """``?compare=``'s value for scanpath B: ``<participant>:<trial>``.
 
     A colon or backslash inside the participant is written ``\\:`` / ``\\\\``,
@@ -243,7 +243,7 @@ def compare_value(participant, trial) -> str:
     return f"{escaped}:{trial}"
 
 
-def parse_compare_value(raw) -> tuple[str, str] | None:
+def parse_compare_value(raw: object) -> tuple[str, str] | None:
     """:func:`compare_value` read back: ``(participant, trial)``, or ``None``
     when either is empty or there is no separator."""
     text = str(raw or "")
@@ -314,7 +314,7 @@ _SOURCE_SNAPPED_KEYS = frozenset(
 )
 
 
-def _shown_link_value(raw) -> str:
+def shown_link_value(raw: object) -> str:
     """A link value as the reader's notice echoes it, cut to a readable length."""
     text = str(raw)
     if len(text) > _NOTICE_VALUE_CHARS:
@@ -336,13 +336,13 @@ def _incoming_param(param: str) -> str:
     return param
 
 
-def _warn_invalid_link_param(param: str, raw) -> None:
+def warn_invalid_link_param(param: str, raw: object) -> None:
     st.warning(
-        f"Ignored the link's invalid {_incoming_param(param)}={_shown_link_value(raw)}."
+        f"Ignored the link's invalid {_incoming_param(param)}={shown_link_value(raw)}."
     )
 
 
-def _link_replay_draws_fixations(qp) -> bool:
+def _link_replay_draws_fixations(qp: Mapping[str, str]) -> bool:
     """Whether a link that opens a replay with ``show_fixations=0`` draws them.
 
     Released links without a replay switch always drew fixations. Version 2
@@ -353,7 +353,7 @@ def _link_replay_draws_fixations(qp) -> bool:
     try:
         return coerce_bool(raw)
     except (ValueError, TypeError):
-        _warn_invalid_link_param(REPLAY_FIXATIONS_PARAM, raw)
+        warn_invalid_link_param(REPLAY_FIXATIONS_PARAM, raw)
         return True
 
 
@@ -373,7 +373,7 @@ BUILTIN_LINK_SOURCES = {
     "example": EXAMPLE_CHOICE,
     "synthetic": SYNTHETIC_CHOICE,
 }
-_SHAREABLE_SOURCES = {
+SHAREABLE_SOURCES = {
     **{choice: token for token, choice in AUTHORING_LINK_SOURCES.items()},
     **{choice: token for token, choice in BUILTIN_LINK_SOURCES.items()},
     ONESTOP_CHOICE: "onestop",
@@ -402,7 +402,7 @@ def _extra_link_params(
     for reading in extras:
         if not reading.named:
             continue
-        token = _SHAREABLE_SOURCES.get(reading.dataset) if reading.dataset else None
+        token = SHAREABLE_SOURCES.get(reading.dataset) if reading.dataset else None
         if reading.dataset and not token:
             caveats.append(
                 f"Scanpath {reading.letter} comes from a dataset a link can't "
@@ -483,8 +483,8 @@ def _seed_linked_extras(qp: Mapping[str, str]) -> None:
     state.setdefault(COMPARE_EXTRA_COUNT, count)
 
 
-def _source_choice_for_param(value) -> str | None:
-    """Invert `_SHAREABLE_SOURCES`: a ``?source=``-style token → the data choice.
+def _source_choice_for_param(value: object) -> str | None:
+    """Invert `SHAREABLE_SOURCES`: a ``?source=``-style token → the data choice.
 
     Used by `cmp_source`, which names scanpath **B's** corpus in the
     same vocabulary. An unknown token falls back to a same-dataset comparison.
@@ -492,7 +492,7 @@ def _source_choice_for_param(value) -> str | None:
     if not value:
         return None
     token = str(value).lower()
-    for choice, param in _SHAREABLE_SOURCES.items():
+    for choice, param in SHAREABLE_SOURCES.items():
         if param == token:
             return choice
     return None
@@ -501,7 +501,7 @@ def _source_choice_for_param(value) -> str | None:
 # ---------------------------------------------------------------------------
 # Every public corpus on the link — `?source=corpus&corpus=…`
 #
-# `_SHAREABLE_SOURCES` above works for sources whose *identity is the token*.
+# `SHAREABLE_SOURCES` above works for sources whose *identity is the token*.
 # The public corpora can't: `dataset_registry.public_dataset_registry()` is a catalogue that
 # varies per machine, so there is no fixed token per corpus to freeze. One
 # generic token names the kind and a second param names the corpus.
@@ -517,7 +517,7 @@ def _slugify_corpus(value: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", str(value).strip().lower()).strip("-")
 
 
-def corpus_slug(label: str, spec) -> str:
+def corpus_slug(label: str, spec: Mapping[str, Any]) -> str:
     """The ``?corpus=`` slug for one `public_dataset_registry()` entry, or ``""``.
 
     Empty for an identifier with nothing sluggable in it (one written in a
@@ -549,7 +549,7 @@ def registry_corpus_slugs() -> dict[str, str]:
     return {labels[0]: slug for slug, labels in claimed.items() if len(labels) == 1}
 
 
-def corpus_choice_for_slug(value) -> str | None:
+def corpus_choice_for_slug(value: str | None) -> str | None:
     """A ``?corpus=`` slug → its registry label, or ``None``.
 
     ``None`` covers an unknown slug (a corpus this app does not offer) and a
@@ -589,7 +589,7 @@ def _selected_corpus(data_choice: str) -> tuple[str, dict[str, Any]]:
     return "", {}
 
 
-def _legend_state(kind: str, spec: dict[str, Any]) -> dict[str, Any]:
+def legend_state(kind: str, spec: dict[str, Any]) -> dict[str, Any]:
     """One legend's three session keys, from a parsed spec."""
     return {
         f"global_legend_{kind}_position": spec.get("position", "auto"),
@@ -598,7 +598,7 @@ def _legend_state(kind: str, spec: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _apply_url_legends(qp) -> None:
+def _apply_url_legends(qp: Mapping[str, str]) -> None:
     """Seed each ``legend_<kind>=SPEC`` param's three Legends keys.
 
     One param per legend rather than three generic ones, written only for a
@@ -613,17 +613,17 @@ def _apply_url_legends(qp) -> None:
         try:
             spec = parse_legend_spec(qp[param])
         except ValueError:
-            _warn_invalid_link_param(param, qp[param])
+            warn_invalid_link_param(param, qp[param])
             continue
         if spec.get("size") is not None:
             spec["size"] = legend_size(spec["size"])
-        for key, value in _legend_state(kind, spec).items():
+        for key, value in legend_state(kind, spec).items():
             st.session_state.setdefault(key, value)
 
 
 def _legend_query(params: dict[str, Any], state: Mapping[str, Any]) -> None:
     """Write ``legend_<kind>`` for each legend moved off Auto (the inverse)."""
-    from .plots import _legend_is_moved, legend_spec_text, normalize_legend_layout
+    from .plots import legend_is_moved, legend_spec_text, normalize_legend_layout
 
     layout = {
         kind: {
@@ -638,11 +638,11 @@ def _legend_query(params: dict[str, Any], state: Mapping[str, Any]) -> None:
     except (ValueError, TypeError):
         return
     for param, kind in LEGEND_PARAMS.items():
-        if _legend_is_moved(layout[kind]):
+        if legend_is_moved(layout[kind]):
             params[param] = legend_spec_text(layout[kind])
 
 
-def _apply_url_palette(qp) -> None:
+def _apply_url_palette(qp: Mapping[str, str]) -> None:
     """Expand a ``?palette=<name>`` deep link into its colour session keys.
 
     A palette is a preset over the ordinary colour keys, so it must be applied
@@ -678,7 +678,7 @@ def _apply_url_preset() -> str | None:
         &participant=p001        → preselect participant (Participant mode)
         &trial_id=p001_3_Adv     → land on this exact trial id, any picker mode
                                    (applied after combos build — see
-                                   _apply_url_trial_selection; emitted by Share)
+                                   apply_url_trial_selection; emitted by Share)
         &screen=intro            → open this child screen of a multipart trial
         &compare=p002:t37        → compare with this participant and trial
         &cmp_dataset=Study&cmp_dataset_id=…
@@ -739,7 +739,7 @@ def _apply_url_preset() -> str | None:
         try:
             state_key, value, clamped = read_link_value(url_key, raw)
         except (ValueError, TypeError, OverflowError):
-            _warn_invalid_link_param(url_key, raw)
+            warn_invalid_link_param(url_key, raw)
             continue
         # A bounded widget's value is clamped so a hand-crafted out-of-range
         # link can't crash the slider / number_input on render, and the reader
@@ -751,7 +751,7 @@ def _apply_url_preset() -> str | None:
                 else str(clamped)
             )
             st.warning(
-                f"The link's {_incoming_param(url_key)}={_shown_link_value(raw)} is outside the "
+                f"The link's {_incoming_param(url_key)}={shown_link_value(raw)} is outside the "
                 f"control's range; used {shown}."
             )
         if state_key in _SOURCE_SNAPPED_KEYS and state_key not in st.session_state:
@@ -809,7 +809,7 @@ def _apply_url_preset() -> str | None:
         if raw_view not in (None, ""):
             view = MATCH_VIEW_LINK_VALUES.get(str(raw_view).strip().lower())
             if view is None:
-                _warn_invalid_link_param(PARAM_MATCH_VIEW, raw_view)
+                warn_invalid_link_param(PARAM_MATCH_VIEW, raw_view)
             else:
                 st.session_state.setdefault(MULTI_VIEW, view)
 
@@ -997,7 +997,7 @@ def link_dataset_notice(current: str | None) -> str | None:
     return str(held.get("message") or "") or None
 
 
-def _linked_compare_source_kind(params) -> str | None:
+def _linked_compare_source_kind(params: Mapping[str, str]) -> str | None:
     if COMPARE_DATASET_PARAM in params or COMPARE_DATASET_ID_PARAM in params:
         return "upload"
     source = str(params.get(COMPARE_SOURCE_PARAM) or "").lower()
@@ -1010,7 +1010,9 @@ def _linked_compare_source_kind(params) -> str | None:
     return None
 
 
-def _linked_public_comparison(source, slug) -> tuple[str | None, str | None]:
+def _linked_public_comparison(
+    source: str, slug: str | None
+) -> tuple[str | None, str | None]:
     """Check B against this installation's catalogue and files, without downloading."""
     from .data_source import public_dataset_readiness
     from .dataset_registry import public_dataset_registry, public_datasets_enabled
@@ -1317,7 +1319,7 @@ def _shift_linked_window(shift: int, raw: str | None, key: str) -> None:
 #: Set while a link's scanpath B waits for the sample data: B is in the
 #: bundled demo and the link names no screen for it, but the demo's files are
 #: not on this computer yet, so the shift to its paragraph can't be counted.
-#: `_apply_url_trial_selection` seeds B once they are.
+#: `apply_url_trial_selection` seeds B once they are.
 _DEMO_COMPARE_WAITING_KEY = "_url_demo_compare_waiting"
 
 
@@ -1406,7 +1408,7 @@ def _restore_selection(
     return True
 
 
-def _apply_url_trial_selection(
+def apply_url_trial_selection(
     combos: pd.DataFrame, everything: AllTrials | None = None
 ) -> TrialMiss | None:
     """Apply a ``?trial_id=`` deep link to the trial picker — exactly once.
@@ -1418,7 +1420,7 @@ def _apply_url_trial_selection(
     trial too (mirrors the ``_SELECTION_PREFIXES`` loop in ``_apply_url_preset``).
     The Share button emits this param; see ``_build_share_query``.
 
-    Resolved like its in-app twin, :func:`_apply_pending_trial_selection`: held
+    Resolved like its in-app twin, :func:`apply_pending_trial_selection`: held
     over only while ``combos`` is *empty* (still loading — the OneStop shard, a
     big upload), and consumed once the pool can answer, hit or miss. A miss must
     not retry on every rerun and then jump the picker the moment a filter change
@@ -1495,7 +1497,7 @@ def request_trial(
     Called from a *callback* — the reader/trial tables in Corpus Analysis have a
     "go to this trial" button — which runs before the script, so the trial pool
     it needs (``combos``) does not exist yet. The request is therefore parked and
-    applied by :func:`_apply_pending_trial_selection` once ``main`` has built the
+    applied by :func:`apply_pending_trial_selection` once ``main`` has built the
     pool, which is the same shape as the ``?trial_id=`` deep link and reuses the
     same seeding.
     """
@@ -1506,10 +1508,10 @@ def request_trial(
         "trial_id": str(trial_id),
         "screen_id": str(screen_id) if screen_id not in (None, "") else None,
     }
-    _go_scanpath()
+    go_scanpath()
 
 
-def _apply_pending_trial_selection(
+def apply_pending_trial_selection(
     combos: pd.DataFrame, everything: AllTrials | None = None
 ) -> TrialMiss | None:
     """Consume a :func:`request_trial` hop, if one is waiting.
@@ -1539,8 +1541,8 @@ def _apply_pending_trial_selection(
     return None
 
 
-def _seed_column_mapping(
-    mapping, *, overwrite: bool = False, dataset: object = None
+def seed_column_mapping(
+    mapping: object, *, overwrite: bool = False, dataset: object = None
 ) -> None:
     """Seed the ``col_map_*`` session keys from a setup file's ``column_mapping``
     so a restored setup pre-fills the wizard mapping + kept-field choices (and
@@ -1713,14 +1715,15 @@ class _RestoreContext:
         return value if isinstance(value, dict) else {}
 
     @staticmethod
-    def number(value) -> float | None:
+    def number(value: object) -> float | None:
         try:
-            number = float(value)
+            # A value that is no number raises, and reads as None.
+            number = float(cast("SupportsFloat | str", value))
             return number if math.isfinite(number) else None
         except (TypeError, ValueError, OverflowError):
             return None
 
-    def put(self, key: str, value) -> None:
+    def put(self, key: str, value: object) -> None:
         # A number on a clamped key is held to its control's range whichever
         # section wrote it: past it, Streamlit resets the control to its
         # minimum without a word.
@@ -1739,7 +1742,7 @@ class _RestoreContext:
             st.session_state[key] = value
         self.applied += 1
 
-    def put_valid(self, valid: bool, key: str, value, skip_label: str) -> None:
+    def put_valid(self, valid: bool, key: str, value: object, skip_label: str) -> None:
         if valid:
             self.put(key, value)
         else:
@@ -1786,7 +1789,7 @@ class _RestoreContext:
             if name in values and (values[name] is not None or key not in _NULL_KEEPS):
                 self.put_setting(key, values[name], label)
 
-    def put_number(self, value, key: str, skip_label: str) -> None:
+    def put_number(self, value: object, key: str, skip_label: str) -> None:
         """A number for the bounded control ``key``, held to its range (a
         whole number for a whole-number control); one that is no number is
         skipped."""
@@ -1842,7 +1845,7 @@ def _restore_plot_config(
     ``skipped`` lists human-readable labels that didn't fit the current data.
 
     Inverse of the config built by ``plot_config.build_plot_config``. Runs
-    before any widget renders (see ``_apply_uploaded_plot_config``); data-
+    before any widget renders (see ``apply_uploaded_plot_config``); data-
     dependent fields are validated against the loaded data and skipped when they
     don't apply, so a config shared with a different dataset degrades gracefully."""
     # Upgrade a schema-10 (or flag a newer) saved config to the current
@@ -2002,7 +2005,7 @@ def _restore_plot_config(
                 continue
             if spec["size"] is not None:
                 spec["size"] = legend_size(spec["size"])
-            for key, value in _legend_state(kind, spec).items():
+            for key, value in legend_state(kind, spec).items():
                 put(key, value)
 
     # The animation frame grid.
@@ -2385,7 +2388,7 @@ def _restore_figure_mode(
     config: dict[str, Any],
     compared: Sequence[ComparedReading],
     combos: pd.DataFrame,
-    put,
+    put: Callable[[str, object], None],
     skipped: list[Any],
 ) -> None:
     """Put the figure back in the mode it was saved in.
@@ -2471,7 +2474,7 @@ def _restore_extra_windows(
         )
 
 
-def _apply_uploaded_plot_config(
+def apply_uploaded_plot_config(
     combos: pd.DataFrame, fixations: pd.DataFrame, raw_gaze: pd.DataFrame | None = None
 ) -> None:
     """Restore settings from a freshly uploaded plot-config JSON, once per file.
@@ -2531,7 +2534,7 @@ def _apply_uploaded_plot_config(
     if restaged:
         # Preprocessing reshapes the frames this run already filtered and drew,
         # so run again with the restored values in place (the toast is replayed
-        # by the next run's `_apply_uploaded_plot_config`).
+        # by the next run's `apply_uploaded_plot_config`).
         st.session_state[_PLOT_CONFIG_TOAST_KEY] = (applied, bool(skipped))
         st.rerun()
     st.session_state.pop(PENDING_PREPROC_RESTORE_KEY, None)
@@ -2585,7 +2588,7 @@ def _build_share_query(
 
     Reads the resolved trial selection and visualization settings back out of
     ``st.session_state`` and encodes them with the same URL schema
-    ``_apply_url_preset`` / ``_apply_url_trial_selection`` parse, so opening the
+    ``_apply_url_preset`` / ``apply_url_trial_selection`` parse, so opening the
     link reopens the app on this trial with these settings.
 
     ``include_participant`` / ``include_trial`` let the caller leave the
@@ -2611,7 +2614,7 @@ def _build_share_query(
     caveats: list[Any] = []
     extra_slots: dict[int, int] = {}
 
-    source = _SHAREABLE_SOURCES.get(data_choice)
+    source = SHAREABLE_SOURCES.get(data_choice)
     # Which public corpus this is, if any. Resolved only when
     # the choice isn't already a token of its own, so the ordinary sources never
     # pay for a registry lookup. `corpus_label` is the *registry label*, which is
@@ -2620,7 +2623,7 @@ def _build_share_query(
     if corpus_label and not source:
         # A corpus reachable by both tokens emits its own: OneStop's regimes
         # (`onestop_<regime>`). The generic token is additive.
-        source = _SHAREABLE_SOURCES.get(corpus_label)
+        source = SHAREABLE_SOURCES.get(corpus_label)
     # Read through `registry_corpus_slugs`, not `corpus_slug` directly, so a slug
     # another entry would also answer to is never emitted: the reader refuses it,
     # and a link the recipient cannot resolve is worse than no link at all.
@@ -2728,7 +2731,7 @@ def _build_share_query(
             )
         source_b = compare.get("source")
         if source_b and COMPARE_PARAM in params:
-            token = _SHAREABLE_SOURCES.get(source_b)
+            token = SHAREABLE_SOURCES.get(source_b)
             if token:
                 params[COMPARE_SOURCE_PARAM] = token
             else:
@@ -3043,7 +3046,7 @@ def _link_defaults(data_choice: str) -> dict[str, Any]:
     return defaults
 
 
-def _same_setting(value, default) -> bool:
+def _same_setting(value: object, default: object) -> bool:
     """Whether a session value restates ``default`` (the link's elision test).
 
     Colours compare case-blind (the pickers hand back lowercase hex, the
@@ -3058,7 +3061,13 @@ def _same_setting(value, default) -> bool:
             _same_setting(a, b) for a, b in zip(value, default, strict=True)
         )
     try:
-        return math.isclose(float(value), float(default), rel_tol=0.0, abs_tol=1e-9)
+        # A pair that is not two numbers raises, and compares by equality.
+        return math.isclose(
+            float(cast("SupportsFloat | str", value)),
+            float(cast("SupportsFloat | str", default)),
+            rel_tol=0.0,
+            abs_tol=1e-9,
+        )
     except (TypeError, ValueError):
         return value == default
 
@@ -3358,14 +3367,14 @@ def second_dataset_load(
     return schemas, tuple(upload_caveats(recipe))
 
 
-def _has_rows(frame) -> bool:
+def _has_rows(frame: object) -> bool:
     return frame is not None and not getattr(frame, "empty", True)
 
 
 def _samples_only(stored: dict[str, Any]) -> bool:
     """A stored dataset whose only table is raw gaze."""
 
-    def empty(frame) -> bool:
+    def empty(frame: object) -> bool:
         return frame is None or getattr(frame, "empty", True)
 
     return (
@@ -3481,7 +3490,10 @@ SHARE_SECTION_KEY = "share_section"
 
 
 def _render_share_body(
-    data_choice: str, settings_file=None, *, visible: bool = True
+    data_choice: str,
+    settings_file: Callable[[], None] | None = None,
+    *,
+    visible: bool = True,
 ) -> None:
     """Render the **Share** subtab: **Link · Code · Settings file**, one at a time.
 
@@ -3517,7 +3529,7 @@ def _render_share_body(
     stored = st.session_state.get("_datasets", {}).get(data_choice, {})
     if (
         visible
-        and data_choice not in _SHAREABLE_SOURCES
+        and data_choice not in SHAREABLE_SOURCES
         and not _selected_corpus(data_choice)[0]
         and not stored.get("authoring")
         and data_choice not in (AUTHOR_CHOICE, *MANUAL_SAMPLE_CHOICES)
@@ -3598,10 +3610,10 @@ def _render_share_body(
 # Streamlit forbids `st.switch_page` — hence the request-then-reconcile split
 # rather than navigating directly (`menu.switch_to_view` is the direct form, for
 # top-level script code).
-def _go_scanpath() -> None:
-    st.session_state["main_nav"] = _VIEW_SCANPATH
+def go_scanpath() -> None:
+    st.session_state["main_nav"] = VIEW_SCANPATH
 
 
-def _go_data() -> None:
+def go_data() -> None:
     st.session_state[DATA_WORKSPACE_REQUEST] = DATA_CURRENT
     st.session_state["main_nav"] = VIEW_DATA

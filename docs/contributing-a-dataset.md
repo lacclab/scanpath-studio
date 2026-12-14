@@ -204,7 +204,7 @@ on every surface applies. The library row is one of four:
   returns, by a slug made from the entry's `short`. Check that your `short`
   gives a slug no other entry has. A slug that two entries share is dropped
   from both, so neither can be shared by link. Register the source in
-  `_SHAREABLE_SOURCES` only if it needs its **own** token, and add any
+  `SHAREABLE_SOURCES` only if it needs its **own** token, and add any
   per-corpus options to `_apply_url_preset` / `_build_share_query`.
 
 ## Licensing

@@ -138,9 +138,9 @@ def test_the_size_box_caps_its_card_at_the_figures_width():
 def test_a_card_key_that_is_not_a_plain_name_is_refused():
     """The key goes into a raw `<style>` selector: anything but a plain name
     would make the rule invalid — the card unstyled — so it fails loudly."""
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="must be a plain name"):
         loading.size_box_html(960, 702, card_key="single anim")
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="must be a plain name"):
         loading.size_box_html(960, 702, card_key="x}body{display:none")
 
 

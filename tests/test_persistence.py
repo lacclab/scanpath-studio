@@ -10,11 +10,11 @@ import pytest
 from scanpath_studio import persistence
 from scanpath_studio.annotations import ANNOTATIONS_STATE_KEY
 from scanpath_studio.constants import (
-    _VIEW_CORPUS,
-    _VIEW_SCANPATH,
     DATASET_ALIASES_KEY,
     DATASET_DESCRIPTIONS_KEY,
     GUIDE_RETURN_KEY,
+    VIEW_CORPUS,
+    VIEW_SCANPATH,
 )
 from scanpath_studio.data_fields import TableKind
 from scanpath_studio.persistence import (
@@ -177,7 +177,7 @@ def test_round_trip_datasets_settings_mappings_and_annotations(tmp_path):
 
 def test_closing_during_a_guide_restores_original_view_and_keeps_user_edits(tmp_path):
     original = {
-        "main_nav": _VIEW_CORPUS,
+        "main_nav": VIEW_CORPUS,
         "single_animate": False,
         SINGLE_COMPARE_TOGGLE: True,
         "global_autoplay": False,
@@ -187,7 +187,7 @@ def test_closing_during_a_guide_restores_original_view_and_keeps_user_edits(tmp_
     session.update(
         {
             GUIDE_RETURN_KEY: original,
-            "main_nav": _VIEW_SCANPATH,
+            "main_nav": VIEW_SCANPATH,
             "single_animate": True,
             SINGLE_COMPARE_TOGGLE: False,
             "global_autoplay": True,
@@ -202,7 +202,7 @@ def test_closing_during_a_guide_restores_original_view_and_keeps_user_edits(tmp_
     assert {key: restored[key] for key in original} == original
     assert restored["single_trial_id"] == "second reading"
     assert GUIDE_RETURN_KEY not in restored
-    assert session["main_nav"] == _VIEW_SCANPATH
+    assert session["main_nav"] == VIEW_SCANPATH
 
 
 class TestADatasetWithoutRawGaze:
@@ -3355,3 +3355,26 @@ class TestASaveIsAllOrNothing:
         assert not (tmp_path / "datasets").exists()
         assert not list(tmp_path.glob("metadata*.json"))
         assert cache_status(tmp_path, environ={})["bytes"] == 0
+
+
+def test_an_older_dataset_takes_its_texts_from_the_words_on_restore(tmp_path):
+    """A dataset stored before the fixations took their texts from the Words
+    table: its fixations' trial-id texts are replaced as it is restored."""
+    from scanpath_studio import data
+
+    ids = {"participant_id": ["r1", "r2"], "trial_id": ["t1", "t2"]}
+    stored = {
+        **_dataset(),
+        "words": pd.DataFrame(
+            {**ids, "text_id": ["A", "A"], data.TEXT_ID_MAPPED: True}
+        ),
+        "fixations": pd.DataFrame(
+            {**ids, "text_id": ["t1", "t2"], data.TEXT_ID_MAPPED: False}
+        ),
+    }
+    assert save_state({"_datasets": {"Corpus": stored}}, tmp_path)
+    restored = {}
+    assert restore_state(restored, tmp_path)
+    fixations = restored["_datasets"]["Corpus"]["fixations"]
+    assert fixations["text_id"].tolist() == ["A", "A"]
+    assert data.text_column(fixations) == "text_id"

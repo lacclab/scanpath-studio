@@ -112,7 +112,7 @@ def _onestop_structure_md(regime: str) -> str:
     from scanpath_studio import datasets
 
     listing = "\n".join(
-        f"├─ {datasets._onestop_report_path(Path('<dir>'), kind, regime, part).name}"
+        f"├─ {datasets.onestop_report_path(Path('<dir>'), kind, regime, part).name}"
         for part in datasets.onestop_regime_parts(regime)
         for kind in ("ia", "fixations")
     )
@@ -1024,7 +1024,7 @@ _BUILTIN_DATASET_ABOUT: dict[str, dict[str, Any]] = {
         ),
         reading_note="Each reading keeps every screen the reader saw, from the "
         "article's title to the answer feedback, each with the experiment's own "
-        "stimulus image. Raw gaze comes from the EyeLink recordings for every "
+        "stimulus image. Raw gaze comes from the original recordings for every "
         "screen. Gaps mark samples without a recorded position.",
     ),
     EXAMPLE_CHOICE: dict(

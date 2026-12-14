@@ -535,6 +535,27 @@ def trial_corpus_map(root: Path, names: list[str]) -> dict[str, str]:
     return mapping
 
 
+def _check_inputs(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
+    """Stop with a usage error unless every input folder the run reads exists."""
+    needed = ("eyegenbench", "matrix") if args.report else tuple(PATH_SETTINGS)
+    missing = [
+        f"--{name.replace('_', '-')} (or ${PATH_SETTINGS[name]})"
+        for name in needed
+        if getattr(args, name) is None
+    ]
+    if missing:
+        parser.error("say where the inputs are: " + ", ".join(missing))
+    absent = [
+        f"{name.replace('_', '-')} {getattr(args, name)}"
+        for name in needed
+        if not getattr(args, name).is_dir()
+    ]
+    if not (args.eyegenbench / "code" / "data").is_dir():
+        absent.append(f"eyegenbench {args.eyegenbench} (no code/data)")
+    if absent:
+        parser.error("not a folder: " + "; ".join(absent))
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--corpus", action="append", default=[], help="Repeatable.")
@@ -560,23 +581,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--report", action="store_true", help="List corpora and runs.")
     args = parser.parse_args(argv)
-    needed = ("eyegenbench", "matrix") if args.report else tuple(PATH_SETTINGS)
-    missing = [
-        f"--{name.replace('_', '-')} (or ${PATH_SETTINGS[name]})"
-        for name in needed
-        if getattr(args, name) is None
-    ]
-    if missing:
-        parser.error("say where the inputs are: " + ", ".join(missing))
-    absent = [
-        f"{name.replace('_', '-')} {getattr(args, name)}"
-        for name in needed
-        if not getattr(args, name).is_dir()
-    ]
-    if not (args.eyegenbench / "code" / "data").is_dir():
-        absent.append(f"eyegenbench {args.eyegenbench} (no code/data)")
-    if absent:
-        parser.error("not a folder: " + "; ".join(absent))
+    _check_inputs(parser, args)
 
     available = corpora(args.eyegenbench)
     if args.report:

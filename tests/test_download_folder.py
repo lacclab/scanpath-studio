@@ -137,7 +137,7 @@ def _onestop_reports(root, regime: str) -> list:
     from scanpath_studio import datasets
 
     return [
-        _write(datasets._onestop_report_path(root, kind, regime, part), 10)
+        _write(datasets.onestop_report_path(root, kind, regime, part), 10)
         for part in datasets.onestop_regime_parts(regime)
         for kind in ("ia", "fixations")
     ]
@@ -213,7 +213,7 @@ def test_removing_files_stays_inside_the_folder(tmp_path):
     root = tmp_path / "PoTeC"
     tsv = _write(root / "eyetracking_data" / "scanpaths" / "reader1.tsv", 7)
     mine = _write(root / "stimuli" / "my_notes.txt", 3)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="is not a file"):
         datasets.remove_downloaded_files(root, [tsv, tmp_path / "elsewhere.tsv"])
     assert tsv.is_file(), "nothing goes when one path is outside"
 

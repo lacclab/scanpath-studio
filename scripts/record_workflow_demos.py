@@ -282,7 +282,7 @@ WORKFLOWS: dict[str, Workflow] = {}
 
 
 def workflow(
-    name: str, goal: str, ui: str = "full", default: bool = True
+    name: str, goal: str, ui: str = "full", *, default: bool = True
 ) -> Callable[[Callable[[Demo], None]], None]:
     def register(fn: Callable[[Demo], None]) -> None:
         WORKFLOWS[name] = Workflow(name, goal, fn, ui, default)

@@ -169,7 +169,7 @@ scanpath_studio/
 │  ├─ preprocessing.py   soft exclusion / merge pipeline and derived tables (experimental)
 │  ├─ alignment.py       line assignment: a port of Carr et al.'s algorithms (experimental)
 │  ├─ similarity.py      scanpath similarity (NLD) for Comparisons (experimental)
-│  ├─ model_scanpaths.py synthetic scanpaths over a text; `_ordered_word_rows` is used by alignment
+│  ├─ model_scanpaths.py synthetic scanpaths over a text; `ordered_word_rows` is used by alignment
 │  └─ illustration.py    which views must carry the automatic *Illustration* label
 ├─ Figures & export
 │  ├─ figure_mode.py     the four modes for drawing or replaying one or two readings
@@ -473,7 +473,7 @@ badge are published with the docs site for each release tag.
   Word boxes + the word-level heatmap use `layout.shapes`. Saccades are a SINGLE
   trace with `None` separators (never one trace per saccade).
 - Centralized palette / sizing in `figure_style.py`. Marker sizes come from
-  `plots._compute_marker_sizes` so single-trial and comparison figures render
+  `plots.compute_marker_sizes` so single-trial and comparison figures render
   identically.
 - Icons drawn as chrome (labels, `icon=`, headings, alerts) come from
   `icons.ICONS` — Material Symbols, keyed by concept; inside raw HTML use
@@ -540,7 +540,7 @@ it (see *Experimental features*).
 ## Adding a new figure type
 
 1. Add a `make_*_figure` function in `plots.py` using the helpers
-   `_compute_axis_ranges`, `_compute_marker_sizes`, `_saccade_segments`,
+   `compute_axis_ranges`, `compute_marker_sizes`, `_saccade_segments`,
    `_add_word_labels` — or, for a Corpus Analysis chart over many
    readings, in `corpus_figures.py`.
 2. Wire it into a view in `tabs.py`, or `corpus_tab.py` for Corpus

@@ -153,7 +153,7 @@ def test_designs_keep_their_names_when_a_new_tile_shares_one():
     ],
 )
 def test_anything_else_is_refused(payload):
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="not a Scanpath Studio presets file"):
         presets.designs_from_json(json.dumps(payload))
 
 

@@ -1136,11 +1136,11 @@ class TestScanpathView:
         assert recipient.session_state[LAYER] is False
 
     def test_corpus_analysis_says_what_it_needs(self, raw_gaze):
-        from scanpath_studio.constants import _VIEW_CORPUS
+        from scanpath_studio.constants import VIEW_CORPUS
         from tests.conftest import pin_view
 
         at = self._open(raw_gaze, demo_first=False)
-        pin_view(at, _VIEW_CORPUS)
+        pin_view(at, VIEW_CORPUS)
         at.run()
         assert not at.exception, at.exception
         text = " ".join(i.value for i in at.info)

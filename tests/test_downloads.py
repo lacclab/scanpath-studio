@@ -5,6 +5,7 @@ from __future__ import annotations
 import http.client
 import io
 import zipfile
+from functools import partial
 from pathlib import Path
 
 import pytest
@@ -241,11 +242,16 @@ def test_a_chunked_body_cut_short_is_a_connection_error(monkeypatch, tmp_path, f
         _serving(_Response(b"x" * 10, length=False, fail=cut)),
     )
     dest = tmp_path / "report.csv.zip"
+    if fetch == "to_file":
+        call = partial(
+            datasets._fetch_to_file, "https://example.invalid/r", dest, detail="IA"
+        )
+    else:
+        call = partial(
+            datasets._fetch_bytes, "https://example.invalid/r", detail="archive"
+        )
     with pytest.raises(ConnectionError) as raised:
-        if fetch == "to_file":
-            datasets._fetch_to_file("https://example.invalid/r", dest, detail="IA")
-        else:
-            datasets._fetch_bytes("https://example.invalid/r", detail="archive")
+        call()
     assert raised.value.__cause__ is cut
     assert list(tmp_path.iterdir()) == []
 

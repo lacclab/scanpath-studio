@@ -70,7 +70,7 @@ GRID_LABEL_W = (0.85, 0.15)
 #: Shown in a select with nothing chosen. The select has a real empty state
 #: rather than a `"(none)"` *option*, so this is placeholder text, not a value
 #: anyone can pick.
-_UNMAPPED_PLACEHOLDER = "Not mapped"
+UNMAPPED_PLACEHOLDER = "Not mapped"
 
 
 # Word-box geometry is one rectangle in two interchangeable encodings. The
@@ -108,7 +108,7 @@ def _default_box_format(proposed: dict[str, str | None]) -> str:
 # per-screen fields it resolves from auto-detection without drawing a row.
 _ADVANCED_MAPPING_KEYS = keys_placed(Place.ADVANCED)
 _MEASURE_MAPPING_KEYS = keys_placed(Place.MEASURE)
-_HIDDEN_MAPPING_KEYS = keys_placed(Place.RESOLVED)
+HIDDEN_MAPPING_KEYS = keys_placed(Place.RESOLVED)
 
 
 def _form_spec(table: TableKind, key: str) -> dict[str, Any]:
@@ -180,7 +180,7 @@ def _assemble_mapping(
             continue
         default = proposed.get(key)
         # Resolved from auto-detection, never offered as a row.
-        if key in _HIDDEN_MAPPING_KEYS:
+        if key in HIDDEN_MAPPING_KEYS:
             mapping[key] = default
             continue
         label = spec["label"] + (" *" if spec.get("required") else "")
@@ -262,17 +262,19 @@ class _FieldClaim(NamedTuple):
     is_required: bool
     attempted: bool
     touched: bool
+    #: ``default`` is the dataset's saved mapping, not a guess.
+    saved: bool = False
 
 
 def _field_state(claim: _FieldClaim, detected_label: str) -> tuple[str, str]:
     """``(state, hover)`` for one mapping row.
 
-    ``state`` keys `_FIELD_TINT`: **user** they chose it, **auto** detection
-    found it and nobody has touched it, **missing** it is required and still
-    empty *after* an add was attempted (before that, empty is simply not filled
-    in yet). ``""`` is the neutral, untinted row.
+    ``state`` keys `_FIELD_TINT`: **user** they chose it or it is saved,
+    **auto** detection found it and nobody has touched it, **missing** it is
+    required and still empty *after* an add was attempted (before that, empty
+    is simply not filled in yet). ``""`` is the neutral, untinted row.
 
-    Two rules, both about who decided:
+    The rules are about who decided:
 
     * **Choosing a value is an approval**, even when it is the value detection
       already proposed — so a touched field leaves amber. Amber means "nobody
@@ -282,6 +284,8 @@ def _field_state(claim: _FieldClaim, detected_label: str) -> tuple[str, str]:
       flagging a suggestion the user has just rejected. It stays red only when
       the field is required and an add has been attempted, because then it is
       genuinely blocking.
+    * **A saved default is a decision already made**, not a suggestion: a row
+      holding it is plain, with no ✨, and a row moved off it says what it was.
 
     ``hover`` is the ✨ icon's tooltip, and the only place the detected column
     name is written: inline, the name would run past the width of the control
@@ -304,6 +308,8 @@ def _unmapped_field_state(claim: _FieldClaim, detected_label: str) -> tuple[str,
 def _mapped_field_state(claim: _FieldClaim, detected_label: str) -> tuple[str, str]:
     """`_field_state` for a row holding a column."""
     chosen, default = claim.chosen, claim.default
+    if claim.saved:
+        return _saved_field_state(claim, detected_label)
     if claim.touched:
         if default and chosen != default:
             return "user", f"{detected_label} `{default}` · overridden"
@@ -312,6 +318,13 @@ def _mapped_field_state(claim: _FieldClaim, detected_label: str) -> tuple[str, s
         return "auto", f"{detected_label} `{default}`"
     if default:
         return "user", f"{detected_label} `{default}` · overridden"
+    return "user", ""
+
+
+def _saved_field_state(claim: _FieldClaim, detected_label: str) -> tuple[str, str]:
+    """`_field_state` for a row holding a column, over a saved mapping."""
+    if claim.default and claim.chosen != claim.default:
+        return "user", f"{detected_label} `{claim.default}` · changed"
     return "user", ""
 
 
@@ -400,7 +413,7 @@ def forget_mapping_for_other_table(
     while different headers mean this mapping was never about this table. The
     first sighting of a prefix only *records* the signature — it must not clear,
     or it would wipe the ``col_map_*`` keys a deep link or a restored config
-    seeds before any widget renders (``url_state._seed_column_mapping``).
+    seeds before any widget renders (``url_state.seed_column_mapping``).
 
     Even then it clears only what has gone stale — a pick naming a column the new
     table still has survives. That is not tidiness: the wizard *grows* its own
@@ -680,6 +693,10 @@ class MappingForm(TypedDict, total=False):
     header: bool
     #: What the ✨ hover calls the proposed column (default "auto-detected").
     detected_label: str
+    #: The dataset's saved mapping. Fields are measured against it instead of
+    #: ``proposed``, which still seeds a field with no pick: a field holding it
+    #: draws plain rather than amber, and the lead-in says so.
+    saved_mapping: dict[str, Any] | None
     columns_per_row: int
     stack_labels: bool | None
     dataset: object
@@ -803,7 +820,14 @@ class _MappingFormRun:
         self.prefix = form["state_key_prefix"]
         self.field_specs = form["field_specs"]
         self.proposed = form["proposed"]
-        self.detected_label = form.get("detected_label", "auto-detected")
+        saved = form.get("saved_mapping")
+        self.proposal_saved = saved is not None
+        #: What each field's flag compares the pick with.
+        self.baseline = saved if saved is not None else self.proposed
+        self.detected_label = form.get(
+            "detected_label",
+            "currently mapped" if saved is not None else "auto-detected",
+        )
         self.option_labels = form.get("option_labels")
         self.columns_per_row = form.get("columns_per_row", 1)
         forget_mapping_for_other_table(
@@ -879,7 +903,10 @@ class _MappingFormRun:
                 st.markdown(f"**Column mapping — {form['table_label']}**")
             if header:
                 st.caption(
-                    "Suggested from your file's column names. Check the "
+                    "This dataset's current mapping. Change any column that "
+                    "needs correcting."
+                    if self.proposal_saved
+                    else "Suggested from your file's column names. Check the "
                     "suggestions and change any that need correcting."
                 )
             if problems:
@@ -1056,7 +1083,7 @@ class _MappingFormRun:
             format_func=self.labels.__getitem__,
             vocabulary=self.vocabulary,
             index=None,
-            placeholder=_UNMAPPED_PLACEHOLDER,
+            placeholder=UNMAPPED_PLACEHOLDER,
             key=state_key,
             help=help_text,
             label_visibility="collapsed",
@@ -1118,13 +1145,14 @@ class _MappingFormRun:
         so a field detection found but the widget is not using does not read
         like one it is.
         """
-        default = self.proposed.get(field_key)
+        default = self.baseline.get(field_key)
         claim = _FieldClaim(
             chosen=chosen,
             default=default if default in self.df.columns else None,
             is_required=field_key in self.required_keys,
             attempted=self.add_attempted,
             touched=state_key in st.session_state.get(TOUCHED_FIELDS_KEY, ()),
+            saved=self.proposal_saved,
         )
         state, hover = _field_state(claim, self.detected_label)
         if self.option_labels and default and hover:
@@ -1223,6 +1251,8 @@ class _MappingFormRun:
             key=state_key,
             help=spec.get("help"),
             label_visibility="collapsed",
+            # The single-column fields beside it read "Not mapped" when empty.
+            placeholder=UNMAPPED_PLACEHOLDER,
             select_all=False,  # an id is a few columns, never all
             on_change=partial(mark_field_touched, state_key),
         )
@@ -1233,14 +1263,23 @@ class _MappingFormRun:
             state_key=state_key,
             cell_key=cell_key,
             chosen=list(chosen_cols),
-            default=proposed_default,
+            default=self._flag_default(spec["key"], proposed_default),
             required=spec["key"] in self.required_keys,
             detected_label=self.detected_label,
+            saved=self.proposal_saved,
             preview=value_preview_tip(self.df, spec["key"], list(chosen_cols)),
         )
         if state:
             self.tint_cells.setdefault(state, []).append(cell_key)
         return list(chosen_cols)
+
+    def _flag_default(self, field_key: str, proposed_default: list[str]) -> list[str]:
+        """The columns a multi-column field's flag compares the pick with."""
+        if not self.proposal_saved:
+            return proposed_default
+        saved = self.baseline.get(field_key)
+        parts = saved if isinstance(saved, (list, tuple)) else [saved]
+        return [c for c in parts if c is not None and c in self.df.columns]
 
 
 def _box_title(head: DeltaGenerator, spec: dict[str, Any]) -> None:
@@ -1273,6 +1312,8 @@ class MultiFieldFlag(TypedDict, total=False):
     default: Required[list[Any]]
     required: Required[bool]
     detected_label: str
+    #: ``default`` is the dataset's saved mapping, not a guess.
+    saved: bool
     #: The picked columns' value preview (`value_preview_tip`).
     preview: str
 
@@ -1304,6 +1345,7 @@ def multi_field_flag(flag_host: DeltaGenerator, **field: Unpack[MultiFieldFlag])
         is_required=field["required"],
         attempted=bool(st.session_state.get(ADD_ATTEMPTED_KEY)),
         touched=state_key in st.session_state.get(TOUCHED_FIELDS_KEY, ()),
+        saved=field.get("saved", False),
     )
     state, hover = _field_state(claim, field.get("detected_label", "auto-detected"))
     _render_field_flag(

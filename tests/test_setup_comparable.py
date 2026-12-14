@@ -1,6 +1,6 @@
 """When may two datasets' readings share one set of pixel coordinates?
 
-The overlay layout pools both trials into ONE `_compute_axis_ranges`. Across two
+The overlay layout pools both trials into ONE `compute_axis_ranges`. Across two
 monitors that is the union of two unrelated pixel spaces, so a cross-dataset
 pair is not overlaid unless `setups_comparable` allows it: two corpora recorded
 on the same screen, where the pixels already mean the same thing and nothing

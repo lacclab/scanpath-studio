@@ -71,7 +71,8 @@ time**, use the Fixations table.
 
 ## Compare groups
 
-Choose **Groups** to see the two group means and their difference. Open
+Choose **Groups** to see the two group means and their difference, with the
+same dot-and-range chart as Texts and Participants, one row per group. Open
 **Edit groups** to change which readings belong to A and B. **Split a field**
 uses the values of a column. **Independent filter sets** lets you choose
 participants, texts or conditions separately for each group. To examine the

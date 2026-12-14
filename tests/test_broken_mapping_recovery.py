@@ -18,7 +18,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from scanpath_studio import uploads
-from scanpath_studio.constants import _VIEW_SCANPATH
+from scanpath_studio.constants import VIEW_SCANPATH
 from scanpath_studio.icons import ICONS
 from scanpath_studio.session_keys import SINGLE_ANIMATE
 from tests.conftest import (
@@ -49,7 +49,7 @@ def _boot() -> AppTest:
 def _remap(at: AppTest, picks: dict) -> AppTest:
     """Save ``picks`` in ✏️ Edit dataset, then go back to the Scanpath view."""
     edit_builtin_mapping(at, picks, timeout=180)
-    pin_view(at, _VIEW_SCANPATH)
+    pin_view(at, VIEW_SCANPATH)
     return at.run(timeout=180)
 
 
@@ -239,7 +239,7 @@ def test_the_wizard_adds_a_dataset_whose_screen_has_no_fixations(monkeypatch):
     # Added, the screen is one step of the trial, drawn with no fixations.
     finalize[0].click().run(timeout=180)
     assert not at.exception
-    pin_view(at, _VIEW_SCANPATH)
+    pin_view(at, VIEW_SCANPATH)
     at.run(timeout=180)
     assert not at.exception
     assert len(at.selectbox(key=editor_key(at, "single_screen_id")).options) == 2

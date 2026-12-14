@@ -50,7 +50,7 @@ import zipfile
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 import pandas as pd
 import truststore
@@ -134,7 +134,7 @@ _POTEC_RAW_URL = (
 )
 
 
-def _read_potec_tsv(path) -> pd.DataFrame:
+def _read_potec_tsv(path: Path) -> pd.DataFrame:
     return pd.read_csv(
         path, sep="\t", keep_default_na=False, na_values=_POTEC_NA_VALUES
     )
@@ -152,7 +152,7 @@ _DOWNLOAD_CHUNK = 1 << 20
 _DOWNLOAD_TIMEOUT_S = 60
 
 
-def _content_length(response) -> int | None:
+def _content_length(response: http.client.HTTPResponse) -> int | None:
     value = response.headers.get("Content-Length")
     return int(value) if value and str(value).isdigit() else None
 
@@ -162,7 +162,7 @@ class _WrongSizeError(OSError):
 
 
 def _read_body(
-    response,
+    response: http.client.HTTPResponse,
     write: Callable[[bytes], object],
     *,
     detail: str,
@@ -208,7 +208,7 @@ def _read_body(
         raise _WrongSizeError(f"{done:,} bytes, expected {size:,}")
 
 
-def _open_url(url: str):
+def _open_url(url: str) -> http.client.HTTPResponse:
     """Open ``url`` for a download, trusting what the operating system trusts.
 
     Python's own `ssl` defaults read OpenSSL's CA list, which a python.org
@@ -220,7 +220,10 @@ def _open_url(url: str):
     browser does.
     """
     context = truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-    return urllib.request.urlopen(url, timeout=_DOWNLOAD_TIMEOUT_S, context=context)
+    return cast(
+        "http.client.HTTPResponse",
+        urllib.request.urlopen(url, timeout=_DOWNLOAD_TIMEOUT_S, context=context),
+    )
 
 
 def _fetch_bytes(url: str, *, detail: str) -> bytes:
@@ -402,7 +405,7 @@ def _move_into_place(staging: Path, folder: Path) -> None:
             raise
 
 
-def download_potec(root, *, fixation_source: str = "scanpaths") -> Path:
+def download_potec(root: str | Path, *, fixation_source: str = "scanpaths") -> Path:
     """Download the PoTeC files :func:`load_potec` needs into ``root``.
 
     Fetches the per-trial eye-tracking archive (~10 MB zip) from PoTeC's OSF
@@ -487,7 +490,7 @@ def download_potec(root, *, fixation_source: str = "scanpaths") -> Path:
     return root
 
 
-def potec_present(root) -> bool:
+def potec_present(root: str | Path) -> bool:
     """True when ``root`` already holds the full PoTeC corpus a load needs.
 
     The app loads *every* text, so this requires the per-text word + character
@@ -513,7 +516,7 @@ def potec_present(root) -> bool:
     return has_fixations and has_all_aoi
 
 
-def potec_files(root) -> list[Path]:
+def potec_files(root: str | Path) -> list[Path]:
     """The files of PoTeC's that :func:`download_potec` writes, as ``root`` holds them now.
 
     The per-trial eye-tracking files of either fixation source and the per-text
@@ -674,7 +677,7 @@ ONESTOP_MONITOR = (2560, 1440)
 
 
 def potec_raw_frames(
-    root,
+    root: str | Path,
     *,
     readers: Iterable[Any] | None = None,
     texts: Iterable[str] | None = None,
@@ -745,10 +748,10 @@ def load_potec(
         root, readers=readers, texts=texts, download=download
     )
 
-    return _normalize_potec(words_raw, fixations_raw, names=names)
+    return normalize_potec(words_raw, fixations_raw, names=names)
 
 
-def _normalize_potec(
+def normalize_potec(
     words_raw: pd.DataFrame, fixations_raw: pd.DataFrame, *, names: str
 ) -> ScanpathData:
     from . import api
@@ -833,7 +836,7 @@ _ONESTOP_OSF_SIZES = {
 # fixations are theirs again. All share the Paragraph report schema
 # (IA_LEFT/RIGHT/TOP/BOTTOM boxes, IA_LABEL word text, per-word reading measures),
 # so every part renders as a scanpath. Keep the display order = presentation order.
-_ONESTOP_PARTS: tuple[str, ...] = (
+ONESTOP_PARTS: tuple[str, ...] = (
     "Title",
     "Question_Preview",
     "Paragraph",
@@ -916,7 +919,7 @@ def onestop_regime_parts(regime: str) -> list[str]:
         )
     preview, _ = _ONESTOP_REGIME_FLAGS[regime]
     return [
-        p for p in _ONESTOP_PARTS if p != "QA" and (preview or p != "Question_Preview")
+        p for p in ONESTOP_PARTS if p != "QA" and (preview or p != "Question_Preview")
     ]
 
 
@@ -948,7 +951,7 @@ def _onestop_osf_resource(kind: str, part: str, regime: str) -> str | None:
     return _ONESTOP_FULL_OSF.get(kind, {}).get(part)
 
 
-def _onestop_report_path(
+def onestop_report_path(
     root: Path, kind: str, regime: str, part: str = "Paragraph"
 ) -> Path:
     """Local path of a public-variant OneStop report CSV.zip.
@@ -976,7 +979,7 @@ def _onestop_part_paths(
     """Dispatch to the public or lacclab path convention for one report."""
     if variant == "lacclab":
         return _onestop_lacclab_report_path(root, kind, part)
-    return _onestop_report_path(root, kind, regime, part)
+    return onestop_report_path(root, kind, regime, part)
 
 
 #: What the download progress calls each OneStop report kind.
@@ -988,17 +991,17 @@ def _normalize_onestop_parts(parts: Iterable[str] | None) -> list[str]:
     if not parts:
         return list(ONESTOP_DEFAULT_PARTS)
     requested = {str(p) for p in parts}
-    unknown = sorted(requested - set(_ONESTOP_PARTS))
+    unknown = sorted(requested - set(ONESTOP_PARTS))
     if unknown:
         raise ValueError(
-            f"Unknown OneStop parts: {unknown} (valid: {list(_ONESTOP_PARTS)})"
+            f"Unknown OneStop parts: {unknown} (valid: {list(ONESTOP_PARTS)})"
         )
     # Keep presentation order regardless of how they were passed.
-    return [p for p in _ONESTOP_PARTS if p in requested]
+    return [p for p in ONESTOP_PARTS if p in requested]
 
 
 def onestop_present(
-    root,
+    root: str | Path,
     *,
     regime: str = "ordinary",
     parts: Iterable[str] | None = None,
@@ -1017,7 +1020,7 @@ def onestop_present(
 
 
 def onestop_files(
-    root, *, regime: str = "ordinary", parts: Iterable[str] | None = None
+    root: str | Path, *, regime: str = "ordinary", parts: Iterable[str] | None = None
 ) -> list[Path]:
     """The OSF reports of a regime and its parts that ``root`` holds now.
 
@@ -1031,7 +1034,7 @@ def onestop_files(
         path
         for part in _normalize_onestop_parts(parts)
         for kind in ("ia", "fixations")
-        if (path := _onestop_report_path(root, kind, regime, part)).is_file()
+        if (path := onestop_report_path(root, kind, regime, part)).is_file()
     ]
 
 
@@ -1048,7 +1051,7 @@ def onestop_download_bytes(regimes: Iterable[str]) -> int:
     return sum(_ONESTOP_OSF_SIZES[resource] for resource in resources)
 
 
-def remove_downloaded_files(root, files: Iterable[Path]) -> int:
+def remove_downloaded_files(root: str | Path, files: Iterable[Path]) -> int:
     """Delete ``files`` from ``root``, and then the folders under it they emptied.
 
     Returns the bytes freed. A path outside ``root`` raises ``ValueError``
@@ -1076,7 +1079,7 @@ def remove_downloaded_files(root, files: Iterable[Path]) -> int:
 
 
 def download_onestop(
-    root,
+    root: str | Path,
     *,
     regime: str = "ordinary",
     parts: Iterable[str] | None = None,
@@ -1105,7 +1108,7 @@ def download_onestop(
     root.mkdir(parents=True, exist_ok=True)
     for part in _normalize_onestop_parts(parts):
         for kind in ("ia", "fixations"):
-            dest = _onestop_report_path(root, kind, regime, part)
+            dest = onestop_report_path(root, kind, regime, part)
             if dest.is_file():
                 continue
             resource = _onestop_osf_resource(kind, part, regime)
@@ -1252,7 +1255,7 @@ def _read_onestop_part(
     return frame
 
 
-def _onestop_parts_as_screens(
+def onestop_parts_as_screens(
     words: pd.DataFrame, fixations: pd.DataFrame
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Make each part a *screen* of its trial, in presentation order.
@@ -1261,7 +1264,7 @@ def _onestop_parts_as_screens(
     passage and the question screens are one trial, shown one after another —
     so the trial is left whole and the part is its screen: the ``part`` column
     is auto-detected as ``screen_id`` (`data_fields.SCREEN_ID_CANDIDATES`), and
-    ``screen_index`` numbers the screens a trial *has* 1..N in `_ONESTOP_PARTS`
+    ``screen_index`` numbers the screens a trial *has* 1..N in `ONESTOP_PARTS`
     order. Per trial, because the Screen picker reads it as "n of N": not every
     reading has every part (only an article's first paragraph has a title
     screen, only the information-seeking regimes a question preview), and a
@@ -1275,7 +1278,7 @@ def _onestop_parts_as_screens(
     needed = {*keys, "part"}
     if words.empty or not needed <= set(words.columns):
         return words, fixations
-    order = {part: index for index, part in enumerate(_ONESTOP_PARTS)}
+    order = {part: index for index, part in enumerate(ONESTOP_PARTS)}
     screens = words[[*keys, "part"]].drop_duplicates().astype(str)
     screens["_order"] = screens["part"].map(order)
     screens = screens.sort_values([*keys, "_order"], kind="stable")
@@ -1295,7 +1298,7 @@ def _onestop_parts_as_screens(
 
 
 def onestop_raw_frames(
-    root,
+    root: str | Path,
     *,
     regime: str = "ordinary",
     parts: Iterable[str] | None = None,
@@ -1351,7 +1354,7 @@ def onestop_raw_frames(
 
     words = with_stimulus_font(words, ONESTOP_FONT_PX, ONESTOP_FONT_FAMILY)
     words = with_onestop_title_weight(words)
-    return _onestop_parts_as_screens(words, fixations)
+    return onestop_parts_as_screens(words, fixations)
 
 
 def _onestop_drop_unmatched_screens(
@@ -1558,7 +1561,7 @@ class MultiplEYEScreen:
 _CONFIG_NUMBER_RE = re.compile(r"-?[0-9]+(?:\.[0-9]+)?")
 
 
-def _config_numbers(value) -> list[float]:
+def _config_numbers(value: object) -> list[float]:
     """Every number in a config value: ``(1920, 1080)``, ``"60"``, ``[54.2, 30.5]``."""
     if value is None:
         return []
@@ -1575,12 +1578,14 @@ def _config_assignment(text: str, name: str) -> str | None:
     return match.group(1) if match else None
 
 
-def _config_pair(value, cast=float) -> tuple[Any, ...] | None:
+def _config_pair(
+    value: object, convert: Callable[[float], float] = float
+) -> tuple[Any, ...] | None:
     numbers = _config_numbers(value)
-    return (cast(numbers[0]), cast(numbers[1])) if len(numbers) >= 2 else None
+    return (convert(numbers[0]), convert(numbers[1])) if len(numbers) >= 2 else None
 
 
-def _config_scalar(value) -> float | None:
+def _config_scalar(value: object) -> float | None:
     numbers = _config_numbers(value)
     return numbers[0] if numbers else None
 
@@ -1628,7 +1633,7 @@ def multipleye_screen_from_texts(
     )
 
 
-def multipleye_screen(root) -> MultiplEYEScreen:
+def multipleye_screen(root: str | Path) -> MultiplEYEScreen:
     """The `MultiplEYEScreen` a session set's own config files describe.
 
     Looks for ``stimuli_*/config/config_*.py`` and
@@ -1710,7 +1715,7 @@ def _multipleye_place_on_screen(
     return out[0], out[1]
 
 
-def _multipleye_screen_kind(page) -> str:
+def _multipleye_screen_kind(page: object) -> str:
     """``"reading"`` / ``"question"`` for a corpus ``page`` value, else ``""``.
 
     The empty string is what excludes a screen from the load — the rating and
@@ -1724,7 +1729,7 @@ def _multipleye_screen_kind(page) -> str:
     return ""
 
 
-def _multipleye_page_number(page) -> int | None:
+def _multipleye_page_number(page: object) -> int | None:
     """The 1-based page number of a ``page_N`` screen, or None."""
     text = str(page)
     return int(text[5:]) if text.startswith("page_") and text[5:].isdigit() else None
@@ -1737,7 +1742,7 @@ def _multipleye_page_number(page) -> int | None:
 _MULTIPLEYE_QUESTION_RE = re.compile(r"question_(?P<qid>\d+)(?:_(?P<block>.+))?$")
 
 
-def _multipleye_question_parts(page) -> tuple[int, str] | None:
+def _multipleye_question_parts(page: object) -> tuple[int, str] | None:
     """``(question_id, aoi_block)`` for a question screen / AOI page, or None.
 
     ``question_4111`` → ``(4111, "stem")`` (the fixations' name and the AOI's
@@ -1754,7 +1759,7 @@ def _multipleye_question_screen_id(question_id: int) -> str:
     return f"question_{question_id}"
 
 
-def _multipleye_bare_pid(participant_id) -> int | None:
+def _multipleye_bare_pid(participant_id: object) -> int | None:
     """The integer pid inside a session string (``001_ZH_CH_1_ET1`` → 1)."""
     head = str(participant_id).split("_", 1)[0]
     return int(head) if head.isdigit() else None
@@ -2103,8 +2108,7 @@ def _multipleye_fixations(
     # (or an unparseable name) was always going to skip.
     reading = [
         (path, info)
-        for session_dir in sorted(p for p in base.iterdir() if p.is_dir())
-        if session_filter is None or session_dir.name in session_filter
+        for session_dir in _multipleye_session_dirs(base, session_filter)
         for path in sorted(session_dir.glob(f"*_{suffix}.csv"))
         if (info := _wanted(path)) is not None
     ]
@@ -2123,19 +2127,38 @@ def _multipleye_fixations(
             f"(sessions={sessions}, stimuli={stimuli})."
         )
     if want_questions and source != "fixations":
-        for session_dir in sorted(p for p in raw_base.iterdir() if p.is_dir()):
-            if session_filter is not None and session_dir.name not in session_filter:
-                continue
-            for path in sorted(session_dir.glob("*_fixation.csv")):
-                info = _wanted(path)
-                if info is None:
-                    continue
-                stamped = _stamp_multipleye_fixations(
-                    pd.read_csv(path), info, kinds=("question",)
-                )
-                if not stamped.empty:
-                    frames.append(stamped)
+        frames.extend(_multipleye_question_fixations(raw_base, session_filter, _wanted))
     return pd.concat(frames, ignore_index=True, sort=False)
+
+
+def _multipleye_session_dirs(base: Path, session_filter: set[str] | None) -> list[Path]:
+    """The session folders under ``base`` that ``session_filter`` keeps, sorted."""
+    return sorted(
+        path
+        for path in base.iterdir()
+        if path.is_dir() and (session_filter is None or path.name in session_filter)
+    )
+
+
+def _multipleye_question_fixations(
+    raw_base: Path,
+    session_filter: set[str] | None,
+    wanted: Callable[[Path], dict[str, Any] | None],
+) -> list[pd.DataFrame]:
+    """The question-screen fixations under ``raw_base`` (the ``fixations/``
+    export), one stamped frame per file ``wanted`` keeps that has any."""
+    frames = []
+    for session_dir in _multipleye_session_dirs(raw_base, session_filter):
+        for path in sorted(session_dir.glob("*_fixation.csv")):
+            info = wanted(path)
+            if info is None:
+                continue
+            stamped = _stamp_multipleye_fixations(
+                pd.read_csv(path), info, kinds=("question",)
+            )
+            if not stamped.empty:
+                frames.append(stamped)
+    return frames
 
 
 # --- Screen ordering: the reader's own onsets, never the screen name ----------
@@ -2601,7 +2624,9 @@ def _multipleye_words_per_reader(
 
 
 def _multipleye_question_word_boxes(
-    aoi_source, fixations: pd.DataFrame, versions: dict[int, int]
+    aoi_source: Path | dict[str, pd.DataFrame],
+    fixations: pd.DataFrame,
+    versions: dict[int, int],
 ) -> pd.DataFrame:
     """Per-(reader, stimulus) question-screen word boxes.
 
@@ -2668,7 +2693,9 @@ def _multipleye_question_word_boxes(
     )
 
 
-def _multipleye_question_aoi_frame(aoi_source, stimulus: str) -> pd.DataFrame | None:
+def _multipleye_question_aoi_frame(
+    aoi_source: Path | dict[str, pd.DataFrame], stimulus: str
+) -> pd.DataFrame | None:
     """One stimulus' question-AOI rows, from a directory or an uploaded map."""
     if isinstance(aoi_source, dict):
         return aoi_source.get(stimulus.lower())
@@ -2831,7 +2858,7 @@ def _multipleye_stamp_font(
 
 
 def multipleye_inventory(
-    root, *, fixation_source: str = "scanpaths"
+    root: str | Path, *, fixation_source: str = "scanpaths"
 ) -> tuple[tuple[str, ...], tuple[str, ...]]:
     """(sessions, stimuli) available under a MultiplEYE ``root``.
 
@@ -2858,7 +2885,7 @@ def multipleye_inventory(
 
 
 def multipleye_raw_frames(
-    root,
+    root: str | Path,
     *,
     sessions: Iterable[str] | None = None,
     stimuli: Iterable[str] | None = None,
@@ -2981,7 +3008,7 @@ def multipleye_raw_frames(
 
 
 def load_multipleye(
-    root,
+    root: str | Path,
     *,
     sessions: Iterable[str] | None = None,
     stimuli: Iterable[str] | None = None,

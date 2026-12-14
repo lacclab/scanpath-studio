@@ -90,12 +90,12 @@ INSTALL_COMMAND = "pip install scanpath-studio"
 def cite_comment(python: bool) -> str:
     """The comment heading a snippet in Share → Code: what to cite, and the call
     or command that prints the full entry."""
-    from .citation import _release
+    from .citation import package_release
     from .constants import CITATION
 
     how = "sps.cite()" if python else "scanpath-studio cite"
     return (
-        f"# Made with {CITATION['title']} {_release()}. Please cite "
+        f"# Made with {CITATION['title']} {package_release()}. Please cite "
         f"https://doi.org/{CITATION['doi']} (BibTeX: {how})"
     )
 
@@ -1117,19 +1117,19 @@ def compare_style_delta(style, idx: int, marker_size_range) -> dict[str, Any] | 
     """What a per-scanpath style changes, or ``None`` when it changes nothing.
 
     Measured against the style the comparison builder would draw *without* it
-    (`plots._comparison_scanpath_style`), whose marker range is the figure's own
+    (`plots.comparison_scanpath_style`), whose marker range is the figure's own
     ``marker_size_range`` — so a scanpath at the stock range under a changed
     global one still says so. Values the builder drops (``None`` / ``""`` /
     ``False``) are dropped here too, which is what keeps the reduced dict
     drawing exactly the same figure as the full one."""
     if not isinstance(style, dict) or not style:
         return None
-    from .plots import _comparison_scanpath_style
+    from .plots import comparison_scanpath_style
 
     msr = tuple(marker_size_range) if marker_size_range else None
     kwargs = {} if msr is None else {"default_marker_size_range": msr}
-    base = _comparison_scanpath_style(idx, None, **kwargs)
-    drawn = _comparison_scanpath_style(idx, style, **kwargs)
+    base = comparison_scanpath_style(idx, None, **kwargs)
+    drawn = comparison_scanpath_style(idx, style, **kwargs)
     delta = {
         key: drawn[key]
         for key in drawn
@@ -1248,11 +1248,11 @@ def _legend_layout(value):
 
     A legend left on *auto* throughout is the default and is not written.
     """
-    from .plots import _legend_is_moved, legend_spec_text, normalize_legend_layout
+    from .plots import legend_is_moved, legend_spec_text, normalize_legend_layout
 
     argv: list[str] = []
     for kind, spec in normalize_legend_layout(value).items():
-        if _legend_is_moved(spec):
+        if legend_is_moved(spec):
             argv += [
                 "--legend-layout",
                 f"{kind.replace('_', '-')}={legend_spec_text(spec)}",
@@ -2225,7 +2225,7 @@ def _extra_style_delta(
     if not style:
         return None
     from .figure_style import DEFAULT_PALETTE, comparison_palette_style
-    from .plots import _comparison_scanpath_style, normalize_palette
+    from .plots import comparison_scanpath_style, normalize_palette
 
     compare = state.compare or Comparison()
     palette = (
@@ -2236,8 +2236,8 @@ def _extra_style_delta(
     msr = state.settings.get("marker_size_range")
     kwargs = {"default_marker_size_range": tuple(msr)} if msr else {}
     baseline = comparison_palette_style(palette, idx) if palette else None
-    base = _comparison_scanpath_style(idx, baseline, **kwargs)
-    drawn = _comparison_scanpath_style(idx, style, **kwargs)
+    base = comparison_scanpath_style(idx, baseline, **kwargs)
+    drawn = comparison_scanpath_style(idx, style, **kwargs)
     delta = {
         key: drawn[key]
         for key in drawn

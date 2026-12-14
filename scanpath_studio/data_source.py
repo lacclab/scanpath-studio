@@ -45,7 +45,7 @@ from .session_keys import (
 )
 
 if TYPE_CHECKING:
-    from .wizard import _UploadResult
+    from .wizard import UploadResult
 
 Frames = tuple[pd.DataFrame, pd.DataFrame]
 
@@ -127,14 +127,14 @@ class ManualSample:
 @dataclass(frozen=True)
 class Authored:
     def load(self) -> Frames:
-        from .app import _render_authoring_source
+        from .app import render_authoring_source
 
-        return _render_authoring_source()
+        return render_authoring_source()
 
 
 @dataclass(frozen=True)
 class Upload:
-    def load(self, *, active: bool) -> _UploadResult:
+    def load(self, *, active: bool) -> UploadResult:
         from .wizard import _render_data_setup
 
         return _render_data_setup(active=active)
@@ -412,7 +412,7 @@ def _comparison_frames(
     if isinstance(source, Public):
         words, fixations = source.load(root)
         if not onestop_regime_for_choice(source.label):
-            loaded = datasets._normalize_potec(words, fixations, names="canonical")
+            loaded = datasets.normalize_potec(words, fixations, names="canonical")
         else:
             loaded = api.load_scanpath_data(words, fixations, names="canonical")
     else:

@@ -102,7 +102,7 @@ def _mapping_app():
 
     from scanpath_studio.data import propose_fix_schema
     from scanpath_studio.mapping_ui import FIX_FIELD_SPECS, column_mapping_ui
-    from scanpath_studio.url_state import _seed_column_mapping
+    from scanpath_studio.url_state import seed_column_mapping
 
     columns = {
         "participant_id": ["p1"],
@@ -117,7 +117,7 @@ def _mapping_app():
     df = pd.DataFrame(columns)
     restore = st.session_state.pop("_restore", None)
     if restore is not None:
-        _seed_column_mapping(
+        seed_column_mapping(
             restore, overwrite=True, dataset=st.session_state.pop("_restore_for")
         )
     st.session_state["_mapping"] = column_mapping_ui(

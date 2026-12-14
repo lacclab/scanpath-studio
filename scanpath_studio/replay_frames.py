@@ -4,13 +4,16 @@ from __future__ import annotations
 
 import hashlib
 from bisect import bisect_right
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import pandas as pd
 
 from . import js_assets
 from .figure_style import DEFAULT_FADE_OPACITY, DEFAULT_GROW_START, DRAWABLE_PX_LIMIT
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 # Private layout keys shared by the player, publication editor and movie exports.
 READINGS = "scanpath_fixation_steps"
@@ -56,7 +59,9 @@ def timed_samples(samples: pd.DataFrame | None) -> pd.DataFrame | None:
     return result
 
 
-def _set_missing_steps(samples, indices, times):
+def _set_missing_steps(
+    samples: pd.DataFrame, indices: np.ndarray, times: np.ndarray
+) -> None:
     """Keep the blink rows for stepping and a small identity for the replay cache."""
     if not len(indices):
         samples.attrs.pop("_gaze_missing_steps", None)
@@ -78,7 +83,9 @@ def missing_steps(samples: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
     )
 
 
-def samples_in_fixation_window(samples, fixations):
+def samples_in_fixation_window(
+    samples: pd.DataFrame | None, fixations: pd.DataFrame
+) -> pd.DataFrame | None:
     """Samples inside the selected fixations' recorded time span."""
     from .data import timestamps_synthesized
 
@@ -105,7 +112,12 @@ def samples_in_fixation_window(samples, fixations):
     return timed_samples(window)
 
 
-def sample_clocks(specs, samples_by_side, *, bounds_only=False):
+def sample_clocks(
+    specs: list[dict[str, Any]],
+    samples_by_side: Sequence[pd.DataFrame | None],
+    *,
+    bounds_only: bool = False,
+) -> list[dict[str, Any]]:
     """Align each reading's samples and recorded fixations to one local origin.
 
     Fixations whose onsets were estimated keep their duration-based clock.
@@ -246,7 +258,13 @@ def _restyle_trail(
     return {**trace, "marker": {**marker, **changes}}
 
 
-def _style_reached_fixations(data, terminal, run, count, time_ms):
+def _style_reached_fixations(
+    data: list[dict[str, Any]],
+    terminal: dict[str, Any],
+    run: dict[str, Any],
+    count: int,
+    time_ms: float,
+) -> None:
     """Style the revealed trail and move the current-fixation marker."""
     frac = growth(run, count - 1, time_ms) if run.get("grow") else 1.0
     for slot in run.get("trails", ()):
@@ -279,7 +297,7 @@ def _style_reached_fixations(data, terminal, run, count, time_ms):
     }
 
 
-def _sample_frame(run, time_ms):
+def _sample_frame(run: dict[str, Any], time_ms: float) -> dict[str, Any]:
     times = run["sample_times"]
     end = bisect_right(times, time_ms)
     mode = run.get("history", "interval")
@@ -318,7 +336,7 @@ def at_time(
         return {**terminal, "name": name}
     data = terminal["data"].copy()
 
-    def reveal(slot, count):
+    def reveal(slot: int, count: int) -> None:
         trace = data[slot]
         data[slot] = {
             **trace,

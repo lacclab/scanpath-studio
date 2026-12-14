@@ -5,7 +5,7 @@ from __future__ import annotations
 from streamlit.testing.v1 import AppTest
 
 from scanpath_studio.code_snippet import SNIPPET_STATE_KEY
-from scanpath_studio.constants import _VIEW_CORPUS
+from scanpath_studio.constants import VIEW_CORPUS
 from tests.conftest import APP_SCRIPT, editor_key, pin_view, widget_named
 
 
@@ -97,7 +97,7 @@ def test_screen_background_is_available_without_stimulus_text():
     background.set_value("Black").run()
     assert not at.exception
     assert at.session_state[SNIPPET_STATE_KEY].settings["background_color"] == "#000000"
-    pin_view(at, _VIEW_CORPUS)
+    pin_view(at, VIEW_CORPUS)
     at.run()
     assert not at.exception
     assert at.selectbox(key=editor_key(at, "global_bg_choice")).value == "Black"

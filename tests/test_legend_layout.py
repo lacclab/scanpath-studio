@@ -499,9 +499,9 @@ class TestStoredValues:
             "t1",
             800,
             600,
-            "x",
-            "y",
-            {"legend_layout": {"saccades": {"position": "right-outside"}}},
+            x_field="x",
+            y_field="y",
+            settings={"legend_layout": {"saccades": {"position": "right-outside"}}},
         )
         legends = record["settings"]["legend_layout"]
         assert set(legends) == set(plots.LEGEND_KINDS)

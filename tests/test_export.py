@@ -1205,10 +1205,10 @@ class TestMissingBrowserNote:
         from scanpath_studio.export import missing_browser_note
 
         monkeypatch.setattr(anim, "chrome_available", lambda: False)
-        assert "HTML" in missing_browser_note(True)
-        assert missing_browser_note(False) == ""
+        assert "HTML" in missing_browser_note(static_formats=True)
+        assert missing_browser_note(static_formats=False) == ""
         monkeypatch.setattr(anim, "chrome_available", lambda: True)
-        assert missing_browser_note(True) == ""
+        assert missing_browser_note(static_formats=True) == ""
 
 
 class TestInventory:

@@ -1822,6 +1822,14 @@ def test_prepare_figure_picks_a_file_format_in_one_press(app_url, browser):
         editor = page.frame_locator('iframe[title="Publication figure workspace"]')
         editor.locator("#sheet > svg").wait_for()
         assert not editor.locator("select[aria-label='File format']").count()
+        formats = editor.get_by_role("group", name="File format", exact=True)
+        assert formats.get_by_role("button").all_text_contents() == [
+            "PNG",
+            "SVG",
+            "PDF",
+            "TIFF",
+            "HTML",
+        ]
         svg = editor.get_by_role("button", name="File format: SVG", exact=True)
         svg.click()
         editor.get_by_role("button", name="Download SVG", exact=True).wait_for()

@@ -256,8 +256,10 @@ class TestAppLaunches:
         at.session_state["single_animate"] = True
         at.session_state[SUBTAB_KEY] = SUBTAB_EXPORT  # open it to load it
         at.run(timeout=30)
-        fmt_radios = [r for r in at.radio if list(r.options) == ["HTML", "GIF", "MP4"]]
-        assert fmt_radios, "animation export-format radio not found"
+        assert any(
+            list(widget.options) == ["HTML", "GIF", "MP4"]
+            for widget in at.segmented_control
+        )
         at.session_state["anim_export_format"] = "MP4"
         # Re-pin the subtab: the tab bar is itself a widget, so any *other*
         # programmatic change lets it fall back to its default and the panel

@@ -266,6 +266,9 @@ const formats = {
   svg: "Editable vector artwork that stays sharp at any size.",
   pdf: "Vector artwork for manuscripts and print.",
   tiff: "A high-resolution image for journal submissions.",
+  ...(input.session && {
+    html: "The figure and its plotted data in an editable offline page.",
+  }),
 };
 function disclosure(name, render) {
   const summary = button(name, () => {
@@ -879,12 +882,7 @@ async function savedControls() {
       ),
       note("The editable file includes the plotted data and embedded images."),
       input.session &&
-        button("Download offline editor", () =>
-          window.parent.postMessage(
-            { key: input.session, action: "html", value: snapshot() },
-            "*"
-          )
-        ),
+        button("Download offline editor", () => downloadArt("html")),
       doc.panels.length === 1 &&
         sNow().settings &&
         button("Download source settings", () =>
@@ -1021,17 +1019,21 @@ window.publicationPrint = async () => {
   document.body.append(sheet);
 };
 async function downloadArt(f) {
+  if (f === "html" || (f === "pdf" && input.session)) {
+    window.parent.postMessage(
+      { key: input.session, action: f, value: snapshot() },
+      "*"
+    );
+    message(
+      f === "html"
+        ? "Preparing the HTML file. Choose Save offline editor below."
+        : "Preparing the PDF. Its download appears below the editor."
+    );
+    return;
+  }
   if (f === "pdf") {
-    if (input.session) {
-      window.parent.postMessage(
-        { key: input.session, action: "pdf", value: snapshot() },
-        "*"
-      );
-      message("Preparing the PDF. Its download appears below the editor.");
-    } else {
-      await publicationPrint();
-      window.print();
-    }
+    await publicationPrint();
+    window.print();
     return;
   }
   file(f, await bytes(await artwork(), f));

@@ -2218,6 +2218,43 @@ class _SettingsFailure(ValueError):
     settings, so it would fail the same way and is not offered for this file."""
 
 
+MAX_RASTER_PIXELS = 64_000_000
+
+
+def _print_raster(data: bytes, fmt: str, dpi: int | None) -> bytes:
+    """Encode one rendered PNG as a cited print PNG or compressed TIFF."""
+    from PIL import Image
+
+    from .citation import file_metadata
+    from .file_citation import stamp
+
+    with Image.open(io.BytesIO(data)) as im:
+        out = io.BytesIO()
+        args = {"dpi": (dpi, dpi)} if dpi is not None else {}
+        if fmt == "tiff":
+            im.save(
+                out,
+                format="TIFF",
+                compression="tiff_lzw",
+                tiffinfo={270: file_metadata()["Comment"]},
+                **args,
+            )
+        else:
+            im.save(out, format="PNG", **args)
+        return stamp(out.getvalue(), fmt)
+
+
+def render_tiff(
+    figure: go.Figure, *, width: int, height: int, scale: float, dpi: int | None
+) -> bytes:
+    """Write a single TIFF at the pixel size previewed in the export panel."""
+    if width * height * scale**2 > MAX_RASTER_PIXELS:
+        raise ValueError("Use a smaller raster width or DPI, or export as SVG.")
+    with _figure_renderer(1) as render:
+        data = render(figure, "png", width, height, scale)
+    return _print_raster(data, "tiff", dpi)
+
+
 def _bundle_image(
     renderer: _Renderer,
     figure: go.Figure,
@@ -2228,35 +2265,18 @@ def _bundle_image(
     options: ExportOptions,
 ) -> bytes:
     """Set physical size without changing the layout of source text and markers."""
-    from PIL import Image
-
-    from .citation import file_metadata
-    from .file_citation import stamp
     from .panel_proof import size_svg
 
     mm = options.print_width_mm
     raster = fmt in {"png", "tiff"}
     scale = options.image_scale(fmt, width)
-    if raster and width * height * scale**2 > 64_000_000:
+    if raster and width * height * scale**2 > MAX_RASTER_PIXELS:
         raise _SettingsFailure("Use a smaller raster width or DPI, or export as SVG.")
     data = renderer(figure, "png" if fmt == "tiff" else fmt, width, height, scale)
     if fmt == "svg" and mm is not None:
         return size_svg(data, width, height, mm)
     if fmt == "tiff" or fmt == "png" and mm is not None:
-        with Image.open(io.BytesIO(data)) as im:
-            out = io.BytesIO()
-            args = {"dpi": (options.print_dpi,) * 2} if mm is not None else {}
-            if fmt == "tiff":
-                im.save(
-                    out,
-                    format="TIFF",
-                    compression="tiff_lzw",
-                    tiffinfo={270: file_metadata()["Comment"]},
-                    **args,
-                )
-            else:
-                im.save(out, format="PNG", **args)
-            data = stamp(out.getvalue(), fmt)
+        data = _print_raster(data, fmt, options.print_dpi if mm is not None else None)
     return compact_png(data) if fmt == "png" and options.compact_pngs else data
 
 

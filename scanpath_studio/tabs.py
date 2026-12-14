@@ -161,6 +161,7 @@ from scanpath_studio.debug_log import timed
 from scanpath_studio.export import (
     DEFAULT_PRINT_DPI,
     HTML_SELF_CONTAINED_KEY,
+    MAX_RASTER_PIXELS,
     BundleContents,
     ExportOptions,
     ExportRequest,
@@ -181,6 +182,7 @@ from scanpath_studio.export import (
     render_export_options,
     render_pattern,
     render_static_figure_bytes,
+    render_tiff,
     scoped_trials,
     screen_choices,
     summarize_export,
@@ -1353,6 +1355,7 @@ _MIME_FOR_FORMAT = {
     "PNG": "image/png",
     "SVG": "image/svg+xml",
     "PDF": "application/pdf",
+    "TIFF": "image/tiff",
     "HTML": "text/html",
 }
 
@@ -1529,7 +1532,7 @@ def _png_scale(figure_width: int) -> float:
 
 
 def _render_print_size(fig_width: int, fig_height: int) -> None:
-    """Width (mm or in) + DPI for the PNG. A blank width writes the figure at
+    """Width (mm or in) + DPI for PNG or TIFF. A blank width writes the figure at
     three times its screen size."""
     ss = st.session_state
     ss.setdefault(EXPORT_FIGURE_WIDTH, None)
@@ -1539,7 +1542,7 @@ def _render_print_size(fig_width: int, fig_height: int) -> None:
         [PANEL_LABEL_W, 1.0 - PANEL_LABEL_W], gap=LABEL_GAP, vertical_alignment="center"
     )
     width_help = (
-        "The PNG's print width. Leave it blank for three times the size on screen."
+        "The image's print width. Leave it blank for three times the size on screen."
     )
     row_label(label_col, "Width", width_help)
     width_col, unit_col = field_col.columns([3, 2], vertical_alignment="center")
@@ -1573,7 +1576,7 @@ def _render_print_size(fig_width: int, fig_height: int) -> None:
         step=50,
         model_key=EXPORT_FIGURE_DPI,
         disabled=not ss.get(EXPORT_FIGURE_WIDTH),
-        help="Pixels per inch of the print width; written into the PNG.",
+        help="Pixels per inch of the print width; written into the image.",
     )
     scale = _png_scale(fig_width)
     st.caption(f"{round(fig_width * scale):,} × {round(fig_height * scale):,} px")
@@ -1597,7 +1600,7 @@ def _render_save_plot_button(
     see; it can differ from Kaleido's (the API, the CLI and the bundles) wherever
     the fonts differ, or the browser is not Chromium-based.
 
-    PDF and HTML are a `st.download_button` whose ``data`` is a callable
+    PDF, TIFF and HTML use a `st.download_button` whose ``data`` is a callable
     (`_figure_download_data`), which Streamlit runs only when the button is
     pressed — on a worker thread, with a spinner on the button — rather than on
     every rerun.
@@ -1611,23 +1614,23 @@ def _render_save_plot_button(
     # the label column.
     fmt = panel_field(
         st,
-        "radio",
+        "segmented_control",
         "Download format",
-        options=["PNG", "SVG", "PDF", "HTML"],
-        index=0,
-        horizontal=True,
+        options=["PNG", "SVG", "PDF", "TIFF", "HTML"],
+        default="PNG",
+        required=True,
         model_key=f"{key_prefix}_save_format",
         help="PNG and SVG are saved by your browser from the figure on screen. "
-        "PDF is drawn with Chrome, Chromium or Edge. HTML is interactive and "
+        "PDF and TIFF use Chrome, Chromium or Edge. HTML is interactive and "
         "doesn't need Chrome.",
     )
 
+    fig_width = int(fig.layout.width or canvas_width)
+    fig_height = int(fig.layout.height or canvas_height)
+    if fmt in ("PNG", "TIFF"):
+        with st.expander("Print size and resolution"):
+            _render_print_size(fig_width, fig_height)
     if fmt in _BROWSER_IMAGE_FORMATS:
-        fig_width = int(fig.layout.width or canvas_width)
-        fig_height = int(fig.layout.height or canvas_height)
-        if fmt == "PNG":
-            with st.expander("Print size and resolution"):
-                _render_print_size(fig_width, fig_height)
         _image_download_component()(
             key=f"{key_prefix}_save_image",
             data={
@@ -1659,10 +1662,19 @@ def _render_save_plot_button(
     # said up front, with the fix and the browser-free HTML fallback.
     if fmt == "HTML":
         _render_html_files_choice()
-    no_browser = fmt == "PDF" and not chrome_available()
+    if (
+        fmt == "TIFF"
+        and fig_width * fig_height * _png_scale(fig_width) ** 2 > MAX_RASTER_PIXELS
+    ):
+        st.warning(
+            "Use a smaller print width or DPI for TIFF, or choose SVG.",
+            icon=ICONS["warning"],
+        )
+        return
+    no_browser = fmt in ("PDF", "TIFF") and not chrome_available()
     if no_browser:
         st.warning(
-            "PDF export needs Chrome, Chromium or Edge, and none was found. "
+            f"{fmt} export needs Chrome, Chromium or Edge, and none was found. "
             "Choose **PNG**, **SVG** or **HTML** instead; they don't need it.",
             icon=ICONS["warning"],
         )
@@ -1683,7 +1695,7 @@ def _render_save_plot_button(
         disabled=no_browser,
         help=None
         if fmt == "HTML"
-        else "Draws the PDF with Chrome when you click (the first export can "
+        else f"Draws the {fmt} with Chrome when you click (the first export can "
         "take a few seconds). If it fails, choose **PNG**, **SVG** or **HTML**.",
     )
 
@@ -1736,6 +1748,18 @@ def _figure_download_data(
             )
 
         return page
+    if fmt == "TIFF":
+        # The download worker has no session. Capture the print settings now.
+        size = _print_size_setting()
+        width = int(fig.layout.width or canvas_width)
+        return partial(
+            render_tiff,
+            fig,
+            width=width,
+            height=int(fig.layout.height or canvas_height),
+            scale=_png_scale(width),
+            dpi=size["dpi"] if size["width"] else None,
+        )
     return partial(
         render_static_figure_bytes,
         fig,
@@ -1949,11 +1973,11 @@ def _render_animation_export(replay: _ReplayView, *, file_stem: str) -> None:
     n_frames = replay.n_frames
     fmt = panel_field(
         st,
-        "radio",
+        "segmented_control",
         "Download format",
         options=["HTML", "GIF", "MP4"],
-        index=0,
-        horizontal=True,
+        default="HTML",
+        required=True,
         model_key="anim_export_format",
         help=(
             "HTML opens in your browser with interactive playback controls. GIF and "
@@ -6963,7 +6987,7 @@ def _render_export_panel(
     """Consolidated Export subtab: the currently-viewed figure on top, then a
     bulk multi-trial export below (left out when ``include_bundle`` is false).
 
-    "Current figure" exports the live figure (static PNG/SVG/PDF/HTML, or
+    "Current figure" exports the live figure (PNG/SVG/PDF/TIFF/HTML, or
     the HTML/GIF/MP4 animation when animating) so the on-screen view — including
     a comparison or animation — round-trips exactly; the bulk section rebuilds
     static figures across many trials."""

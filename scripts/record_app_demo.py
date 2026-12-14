@@ -513,7 +513,11 @@ def _export_and_share(s: Session) -> None:
     s.scroll(700, 1100)
     s.wait(400)
     for fmt in ("SVG", "PDF"):
-        s.glide(page.locator('[data-testid="stRadio"] label', has_text=fmt))
+        s.glide(
+            page.get_by_role("radiogroup", name="Download format").get_by_text(
+                fmt, exact=True
+            )
+        )
         s.idle()
         s.wait(400)
     s.glide(page.locator('[data-testid="stDownloadButton"] button'), click=False)

@@ -195,6 +195,23 @@ def source_for(token: str, *, authoring: bool = False) -> DataSource | None:
     return Public(token) if token in registry else None
 
 
+def current_dataset_name() -> str:
+    """The name the dataset picker shows for the source now loaded.
+
+    Returns ``""`` rather than a placeholder when there is no session (headless
+    render, import time): ``{dataset_name}`` then renders empty, which is the
+    same thing an unnamed CLI render produces, instead of inventing a label
+    that would disagree with the app.
+    """
+    try:
+        from .app import dataset_display_name
+
+        token = st.session_state.get("data_source_choice")
+        return dataset_display_name(token) if token else ""
+    except Exception:  # no ScriptRunContext — headless import, tests, docs
+        return ""
+
+
 #: The picker's "stay in this dataset" entry — B out of A's own pool, the
 #: default.
 THIS_DATASET = SAME_DATASET

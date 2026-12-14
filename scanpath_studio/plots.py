@@ -46,6 +46,7 @@ from .figure_style import (
     CURRENT_FIX_OUTLINE,
     DEFAULT_COLORBAR_THICKNESS,
     DEFAULT_FIXATION_COLOR,
+    DEFAULT_FIXATION_HOVER_FIELDS,
     DEFAULT_FIXATION_OPACITY,
     DEFAULT_FIXATION_OUTLINE_COLOR,
     DEFAULT_FIXATION_OUTLINE_WIDTH,
@@ -3153,18 +3154,12 @@ def build_critical_span_overlay(
     mask = words[column].fillna(False).astype(bool)
     if not mask.any():
         return []
+    from .measures import cluster_word_lines, word_box_bounds
+
+    # The visual lines are those colour-by-line draws, clustered over the
+    # whole text: `line_idx` is often a constant in IA exports.
     span = words[mask].copy()
-
-    # Cluster words into visual lines by y. `line_idx` upstream is often a
-    # constant (no real per-word line numbers in OneStop IA exports), so we
-    # group by y with a tolerance of ~half a word-height: rows whose y jumps
-    # by more than that are on a new line.
-    typical_h = float(span["height"].median() or 1.0)
-    y_sorted = span["y"].sort_values()
-    line_ids = (y_sorted.diff().fillna(0) > typical_h * 0.5).cumsum()
-    span["_line_id"] = line_ids.reindex(span.index)
-
-    from .measures import word_box_bounds
+    span["_line_id"] = cluster_word_lines(words)[mask]
 
     span_x0, _, span_x1, _ = word_box_bounds(span)
     span["_box_x0"], span["_box_x1"] = span_x0, span_x1
@@ -3508,9 +3503,10 @@ def _fixation_order_labels(ordered: pd.DataFrame) -> list[str]:
     return [str(j + 1) for j in range(n)]
 
 
-#: The fixation hover's lead line is written from these, in this
-#: order, as "Fixation 41 · 336 ms · on “Droppings!” (word 27)".
-_FIXATION_HEAD_FIELDS = ("order_in_trial", "duration_ms", "word_id")
+#: The fields the fixation hover's lead line can write, in its order:
+#: "Fixation 41 · 336 ms · on “Droppings!” (word 27)". Any other chosen
+#: field follows as a ``Label: value`` row.
+FIXATION_HEAD_FIELDS = ("order_in_trial", "duration_ms", "word_id")
 
 
 def _hover_number(value) -> str:
@@ -3637,7 +3633,7 @@ def _hover_payload(
     values: list[pd.Series] = []
     rows: list[str] = []
     if fixation:
-        head = [field for field in _FIXATION_HEAD_FIELDS if field in valid]
+        head = [field for field in FIXATION_HEAD_FIELDS if field in valid]
         if head:
             values.append(_fixation_hover_head(frame, head, words))
             rows.append("%{customdata[0]}")
@@ -5524,8 +5520,10 @@ def _fixation_hover_fields(
     onset when the rows carry a clock; a custom selection keeps exactly the
     fields the reader asked for."""
     chosen = settings.fixation_hover_fields
-    fields = list(_FIXATION_HEAD_FIELDS) if chosen is None else list(chosen)
-    if view.spatial or (chosen is not None and tuple(fields) != _FIXATION_HEAD_FIELDS):
+    fields = list(DEFAULT_FIXATION_HOVER_FIELDS) if chosen is None else list(chosen)
+    if view.spatial or (
+        chosen is not None and tuple(fields) != DEFAULT_FIXATION_HOVER_FIELDS
+    ):
         return fields
     fields = list(dict.fromkeys([*fields, *view.fields, "x", "y"]))
     if chart_axes.has_clock(rows):
@@ -7319,7 +7317,7 @@ def _add_replay_trail(
     fields = settings.fixation_hover_fields
     customdata, hover = _hover_payload(
         spec["ordered"],
-        ["order_in_trial", "duration_ms"] if fields is None else list(fields),
+        list(DEFAULT_FIXATION_HOVER_FIELDS) if fields is None else list(fields),
         fixation=True,
         words=spec["words"],
     )
@@ -8571,7 +8569,7 @@ def _add_comparison_fixation_trace(
     # comparing. Same fallback list the static + animation builders use
     # when nothing is explicitly chosen, so the three render paths agree.
     hover_fields = (
-        ["order_in_trial", "duration_ms", "word_id"]
+        list(DEFAULT_FIXATION_HOVER_FIELDS)
         if settings.fixation_hover_fields is None
         else list(settings.fixation_hover_fields)
     )

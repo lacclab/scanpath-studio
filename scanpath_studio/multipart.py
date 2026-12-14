@@ -365,7 +365,8 @@ def part_catalog(*frames: pd.DataFrame | None) -> pd.DataFrame:
         raise ValueError(
             "Within a trial, two Screen IDs share one recorded `screen_index`."
         )
-    different_hints = grouped["_order_hint"].nunique()["_order_hint"].gt(1)
+    hint_counts = cast("pd.DataFrame", grouped["_order_hint"].nunique())
+    different_hints = hint_counts["_order_hint"].gt(1)
     ambiguous = catalog.duplicated(ordinal, keep=False) | different_hints
     if ambiguous.any():
         _renumber_ambiguous_parents(catalog, combined, ambiguous, inferred)

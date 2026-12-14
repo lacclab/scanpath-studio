@@ -28,6 +28,7 @@ import re
 import struct
 import zlib
 from html import escape
+from typing import cast
 
 from scanpath_studio.citation import file_metadata
 
@@ -159,7 +160,7 @@ def _stamp_pdf(data: bytes, meta: dict[str, str]) -> bytes:
     if size_entry is None or root_entry is None:
         raise ValueError("trailer without /Size or /Root")
     size = int(size_entry.group(1))
-    root = root_entry.group(1)
+    root = cast("bytes", root_entry.group(1))
 
     kept = b""
     info_ref = re.search(rb"/Info\s+(\d+)\s+(\d+)\s+R", trailer)

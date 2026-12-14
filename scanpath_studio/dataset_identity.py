@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, MutableMapping
-from typing import Any
+from typing import Any, cast
 from uuid import uuid4
 
 from .constants import DATASET_ALIASES_KEY
@@ -19,7 +19,7 @@ def dataset_share_id(session: MutableMapping[Any, Any], token: str) -> str | Non
     if token not in ids:
         ids = {**ids, token: uuid4().hex}
         session[DATASET_IDS_KEY] = ids
-    return ids[token]
+    return cast("str", ids[token])
 
 
 def resolve_dataset_reference(
@@ -34,7 +34,9 @@ def resolve_dataset_reference(
             if identifier == share_id
         ]
         if matches:
-            return matches[0] if len(matches) == 1 and matches[0] in uploads else None
+            if len(matches) == 1 and matches[0] in uploads:
+                return cast("str", matches[0])
+            return None
     elif name in uploads:
         return name
     return dataset_key_for_display_name(session, name)
@@ -55,7 +57,7 @@ def dataset_key_for_display_name(session: Mapping[Any, Any], name: str) -> str |
     uploads = session.get("_datasets") or {}
     aliases = session.get(DATASET_ALIASES_KEY) or {}
     matches = [token for token in uploads if aliases.get(token, token) == name]
-    return matches[0] if len(matches) == 1 else None
+    return cast("str", matches[0]) if len(matches) == 1 else None
 
 
 def unique_name(requested: str, taken: Iterable[str], *, max_chars: int) -> str:

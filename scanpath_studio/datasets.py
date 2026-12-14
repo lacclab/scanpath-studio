@@ -50,7 +50,7 @@ import zipfile
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, SupportsInt, cast
 
 import pandas as pd
 import truststore
@@ -1575,7 +1575,7 @@ def _config_assignment(text: str, name: str) -> str | None:
     match = re.search(
         rf"^\s*{re.escape(name)}\s*=\s*(.+?)\s*(?:#.*)?$", text, re.MULTILINE
     )
-    return match.group(1) if match else None
+    return cast("str", match.group(1)) if match else None
 
 
 def _config_pair(
@@ -1751,7 +1751,8 @@ def _multipleye_question_parts(page: object) -> tuple[int, str] | None:
     match = _MULTIPLEYE_QUESTION_RE.search(str(page))
     if match is None:
         return None
-    return int(match.group("qid")), (match.group("block") or "stem")
+    block = cast("str | None", match.group("block"))
+    return int(match.group("qid")), (block or "stem")
 
 
 def _multipleye_question_screen_id(question_id: int) -> str:
@@ -2243,7 +2244,7 @@ def multipleye_fix_schema(fixations: pd.DataFrame) -> dict[str, Any]:
     (`MultiplEYEScreen.placed`); a field whose column is absent is left
     unmapped."""
     columns = set(getattr(fixations, "columns", ()))
-    schema = dict(MULTIPLEYE_FIX_SCHEMA)
+    schema: dict[str, Any] = dict(MULTIPLEYE_FIX_SCHEMA)
     for field, column in (
         ("word_id", "word_idx"),
         ("canvas_width", "canvas_width"),
@@ -2377,7 +2378,9 @@ def _multipleye_questions_from_frame(qs: pd.DataFrame) -> dict[str, Any]:
                     ),
                 }
             )
-        out[f"{name}_{int(sid)}"] = json.dumps(items, ensure_ascii=False)
+        out[f"{name}_{int(cast('SupportsInt', sid))}"] = json.dumps(
+            items, ensure_ascii=False
+        )
     return out
 
 
@@ -2686,7 +2689,7 @@ def _multipleye_question_word_boxes(
             continue
         seen = set(group["page"].astype(str))
         boxes = boxes[boxes["page"].isin(seen)].copy()
-        boxes["participant_id"] = reader
+        boxes["participant_id"] = cast("str", reader)
         frames.append(boxes)
     return (
         pd.concat(frames, ignore_index=True, sort=False) if frames else pd.DataFrame()
@@ -3128,7 +3131,7 @@ def _multipleye_fixations_from_frame(
     groups: dict[Any, Any] = {}
     for stem, group in fixations_df.groupby(SOURCE_FILE_COLUMN, sort=False):
         # A shared file name is qualified in its label (`data.source_labels`).
-        info = _multipleye_parse_filename(source_file_name(stem))
+        info = _multipleye_parse_filename(source_file_name(cast("str", stem)))
         if info is None:
             continue
         key = (info["session"], info["trial_num"], info["stimulus"])
@@ -3220,7 +3223,7 @@ def multipleye_frames_from_uploads(
     question_aoi: dict[str, Any] = {}
     versions = _multipleye_layout_versions(versions_df)
     for stem, group in aoi_df.groupby(SOURCE_FILE_COLUMN, sort=False):
-        stem = source_file_name(stem)
+        stem = source_file_name(cast("str", stem))
         if _multipleye_is_versions_upload(str(stem), group):
             versions = versions or _multipleye_layout_versions(group)
             continue

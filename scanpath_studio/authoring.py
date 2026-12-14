@@ -8,7 +8,7 @@ import math
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import pandas as pd
@@ -303,9 +303,14 @@ def _number(value: Any) -> float | None:  # noqa: ANN401 — float() needs a con
 
 def _positive_int(value: object) -> int | None:
     number = _number(value)
-    if number is None or number <= 0 or not number.is_integer():
+    if number is None or number <= 0 or not float(number).is_integer():
         return None
     return int(number)
+
+
+def _event_records(events: pd.DataFrame) -> list[dict[str, Any]]:
+    """The rows of ``events`` as dicts keyed by column name."""
+    return cast("list[dict[str, Any]]", events.to_dict("records"))
 
 
 def event_target_word(event: Mapping[str, Any]) -> int | None:
@@ -546,7 +551,7 @@ def stale_target_words(
         return {}
     before, after = _target_keys(old_words), _target_keys(new_words)
     stale: dict[int, tuple[int, str]] = {}
-    for event in normalize_event_table(events).to_dict("records"):
+    for event in _event_records(normalize_event_table(events)):
         word_id = event_target_word(event)
         fixation_id = _positive_int(event.get("fixation_id"))
         if word_id is None or fixation_id is None or word_id not in before:
@@ -568,7 +573,7 @@ def unresolved_targets(
     current = _target_keys(words)
     targets = {
         _positive_int(event.get("fixation_id")): event_target_word(event)
-        for event in normalize_event_table(events).to_dict("records")
+        for event in _event_records(normalize_event_table(events))
     }
     return {
         fixation_id: word_id
@@ -587,7 +592,7 @@ def unusable_event_rows(words: pd.DataFrame, events: pd.DataFrame) -> list[int]:
         else set()
     )
     unusable: list[int] = []
-    for number, event in enumerate(events.to_dict("records"), start=1):
+    for number, event in enumerate(_event_records(events), start=1):
         has_xy = (
             _number(event.get("x")) is not None and _number(event.get("y")) is not None
         )
@@ -627,11 +632,16 @@ def authored_fixations(words: pd.DataFrame, events: pd.DataFrame) -> pd.DataFram
     ).sort_values(["_order", "_row"], kind="stable")
     rows: list[dict[str, Any]] = []
     timestamp = 0.0
-    for event in frame.to_dict("records"):
+    for event in _event_records(frame):
         word_id = event_target_word(event)
         x, y = _number(event.get("x")), _number(event.get("y"))
-        if (x is None or y is None) and word_id in centers.index:
-            x, y = float(centers.loc[word_id, "x"]), float(centers.loc[word_id, "y"])
+        if (
+            (x is None or y is None)
+            and word_id is not None
+            and word_id in centers.index
+        ):
+            x = float(cast("float", centers.loc[word_id, "x"]))
+            y = float(cast("float", centers.loc[word_id, "y"]))
         if x is None or y is None:
             continue
         duration = _number(event.get("duration_ms"))

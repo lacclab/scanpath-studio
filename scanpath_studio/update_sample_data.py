@@ -593,9 +593,10 @@ def stimulus_images(
     if periods.duplicated([*keys, "part"]).any():
         raise ValueError("A demo screen has more than one interest period.")
     shown = []
-    for (participant, trial, paragraph, index), screens in periods.groupby(
+    for (reader, reading, paragraph, index), screens in periods.groupby(
         keys, sort=True
     ):
+        participant, trial = cast("str", reader), cast("str", reading)
         runtime = projects[participant]
         drawn = read_draw_list(
             runtime / "dataviewer" / participant / "graphics" / f"VC_{index}.vcl"
@@ -642,7 +643,7 @@ def stimulus_images(
     one_file = shared.all(axis=1)
     owner = table["unique_paragraph_id"].where(one_file, table["unique_trial_id"])
     table["image_path"] = "images/" + owner + "__" + table["part"].str.lower() + ".png"
-    files = dict(zip(table["image_path"], table["png"]))
+    files: dict[str, bytes] = dict(zip(table["image_path"], table["png"]))
     columns = ["participant_id", "unique_trial_id", "part", "image_path"]
     manifest = table[
         [*columns, "image_x", "image_y", "width", "height"]
@@ -881,7 +882,8 @@ def extract_raw_gaze(fixations: pd.DataFrame, asc_dir: Path) -> pd.DataFrame:
         )
     files = {path.name.lower(): path for path in asc_dir.iterdir() if path.is_file()}
     samples = []
-    for participant, readings in trials.groupby("participant_id", sort=False):
+    for reader, readings in trials.groupby("participant_id", sort=False):
+        participant = cast("str", reader)
         stem = participant.lower()
         path = files.get(f"{stem}_clean.asc") or files.get(f"{stem}.asc")
         if path is None:
@@ -889,7 +891,8 @@ def extract_raw_gaze(fixations: pd.DataFrame, asc_dir: Path) -> pd.DataFrame:
                 f"No OneStop ASC recording for {participant} in {asc_dir}"
             )
         mine = periods[periods["participant_id"].eq(participant)]
-        pending = {r.TRIAL_START_TIME: r for r in readings.itertuples(index=False)}
+        rows = cast("Iterable[_Reading]", readings.itertuples(index=False))
+        pending = {r.TRIAL_START_TIME: r for r in rows}
         with path.open("rb") as asc:
             for line in asc:
                 if line.startswith(b"START"):
@@ -898,9 +901,7 @@ def extract_raw_gaze(fixations: pd.DataFrame, asc_dir: Path) -> pd.DataFrame:
                         screens = mine[
                             mine["unique_trial_id"].eq(trial.unique_trial_id)
                         ]
-                        samples.append(
-                            _trial_samples(asc, cast("_Reading", trial), screens)
-                        )
+                        samples.append(_trial_samples(asc, trial, screens))
                         if not pending:
                             break
         if pending:

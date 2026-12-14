@@ -150,8 +150,10 @@ class PlotHistory:
                                     param = _WINDOW_QUERY[window]
                                     side.pop(f"?{param}", None)
                                     side.pop(f"?{LINK_ALIASES.get(param, param)}", None)
-                            edit.designs = tuple(
-                                d.without_window(window) for d in edit.designs
+                            before, after = edit.designs
+                            edit.designs = (
+                                before.without_window(window),
+                                after.without_window(window),
                             )
                         stack[:] = [edit for edit in stack if edit.before or edit.after]
         elif (

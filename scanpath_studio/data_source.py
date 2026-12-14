@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, MutableMapping
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 import pandas as pd
 import streamlit as st
@@ -86,7 +86,7 @@ class Public:
         from .dataset_registry import public_dataset_registry
 
         folder = (public_dataset_registry().get(self.label) or {}).get("folder")
-        return folder() if folder else ""
+        return cast("str", folder()) if folder else ""
 
     def load(self, root: str) -> Frames:
         """Read the corpus without rendering or downloading."""

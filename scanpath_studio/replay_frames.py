@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import hashlib
 from bisect import bisect_right
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 import numpy as np
 import pandas as pd
@@ -46,7 +46,7 @@ def timed_samples(samples: pd.DataFrame | None) -> pd.DataFrame | None:
     lifetime = 3 * float(np.median(periods)) if len(periods) else 0.0
     expiry = times + lifetime if lifetime else np.nextafter(times, np.inf)
     until = np.minimum(np.r_[times[1:], np.inf], expiry)
-    valid = np.isfinite(values[["x", "y"]]).all(axis=1) & (
+    valid = cast("pd.DataFrame", np.isfinite(values[["x", "y"]])).all(axis=1) & (
         values[["x", "y"]].abs() <= DRAWABLE_PX_LIMIT
     ).all(axis=1)
     result = values.assign(_valid_until_ms=until).loc[valid]

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping, MutableMapping
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from .citation import CORPORA, bibtex_text, cite, corpus_for
 from .constants import DATASET_ALIASES_KEY
@@ -27,7 +27,7 @@ def clean_credit(value: object) -> dict[str, str]:
     """Retain supplied fields only. An empty form has no citation."""
     if not isinstance(value, Mapping):
         return {}
-    credit = {
+    credit: dict[str, str] = {
         key: text.strip()
         for key in FIELDS
         if isinstance(text := value.get(key), str) and text.strip()
@@ -112,9 +112,9 @@ def _bib_value(value: str) -> str:
 
 def reference_text(ref: dict[str, Any], format: str) -> str:
     if ref.get("corpus") in CORPORA:
-        return getattr(CORPORA[ref["corpus"]], format)()
+        return cast("str", getattr(CORPORA[ref["corpus"]], format)())
     fields = clean_credit(ref.get("fields"))
-    title = fields.get("title") or ref["name"]
+    title = fields.get("title") or cast("str", ref["name"])
     authors = (fields.get("authors") or "").splitlines()
     version, doi, preferred = (fields.get(key) for key in ("version", "doi", "credit"))
     if format == "bibtex":

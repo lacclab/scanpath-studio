@@ -428,7 +428,7 @@ def _schema_columns(schema: dict[str, Any]) -> list[tuple[str, str]]:
 
     Multi-column (composite) mappings — the trial / participant / text id may be
     a list, see :func:`data.trial_id_series` — expand to one pair per column."""
-    pairs: list[Any] = []
+    pairs: list[tuple[str, str]] = []
     for key, value in column_fields(schema).items():
         if value is None:
             continue
@@ -4062,7 +4062,7 @@ def render_parent_trial(
     )
 
 
-def _fixated_screens(fixations: pd.DataFrame, pid: str, tid: str) -> set[str]:
+def _fixated_screens(fixations: pd.DataFrame | None, pid: str, tid: str) -> set[str]:
     """The screens of one reading that have at least one fixation."""
     frame = _cn.to_canonical_frame(fixations)
     if frame is None or frame.empty or SCREEN_ID not in frame:
@@ -4122,8 +4122,8 @@ def _time_transition(previous: go.Figure, fig: go.Figure) -> None:
 
 
 def _render_parent_trial(
-    words: pd.DataFrame,
-    fixations: pd.DataFrame,
+    words: pd.DataFrame | None,
+    fixations: pd.DataFrame | None,
     participant: str | None,
     trial: str | None,
     *,

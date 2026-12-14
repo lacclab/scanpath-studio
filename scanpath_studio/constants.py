@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import os
 from collections.abc import Callable, Iterable, Mapping
-from typing import TYPE_CHECKING, Protocol, TypeVar
+from typing import TYPE_CHECKING, Protocol, TypedDict, TypeVar, cast
 
 from .build_info import DOCS_ROOT
 from .icons import ICONS
@@ -334,7 +334,7 @@ def upload_identity(uploaded: HasBytes) -> tuple[str | None, str]:
     import hashlib
 
     digest = hashlib.sha256(uploaded.getvalue()).hexdigest()
-    return getattr(uploaded, "file_id", None), digest
+    return cast("str | None", getattr(uploaded, "file_id", None)), digest
 
 
 #: The software's authors as ``(given names, family names)``, in citation order.
@@ -353,7 +353,25 @@ CITATION_AUTHORS = (
     ("Yevgeni", "Berzak"),
 )
 
-CITATION = {
+
+class Citation(TypedDict):
+    """The package's own citation fields; every value but ``year`` is text."""
+
+    authors: str
+    title: str
+    doi: str
+    license: str
+    year: int
+    url: str
+    docs_url: str
+    questions_url: str
+    bug_report_url: str
+    ideas_url: str
+    desktop_url: str
+    lab_url: str
+
+
+CITATION: Citation = {
     "authors": ", ".join(f"{given} {family}" for given, family in CITATION_AUTHORS),
     # Title, DOI, license and year are CITATION.cff's `title`, `doi`, `license`
     # and the year of `date-released`, kept equal by tests/test_citation.py.

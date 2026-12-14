@@ -235,7 +235,7 @@ def _elapsed_labels(fig: go.Figure, n_frames: int) -> list[str]:
     """
     sliders = fig.layout.sliders
     if sliders and sliders[0].steps:
-        labels = [step.label or "" for step in sliders[0].steps]
+        labels = cast("list[str]", [step.label or "" for step in sliders[0].steps])
         if len(labels) >= n_frames:
             return list(labels[:n_frames])
         return list(labels) + [""] * (n_frames - len(labels))

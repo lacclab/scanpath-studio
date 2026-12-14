@@ -40,7 +40,7 @@ from collections.abc import (
     Sequence,
 )
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 import streamlit as st
 from streamlit.runtime.scriptrunner import (
@@ -303,7 +303,7 @@ def estimate_plot_size(
 def _session() -> MutableMapping[str, Any]:
     """Session state, or a throwaway dict outside a script run."""
     try:
-        return st.session_state
+        return cast("MutableMapping[str, Any]", st.session_state)
     except Exception:
         return {}
 

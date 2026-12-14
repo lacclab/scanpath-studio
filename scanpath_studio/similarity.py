@@ -354,7 +354,8 @@ def nld_by_time(
     if len(times) > max_points:
         picks = np.linspace(0, len(times) - 1, max_points)
         times = sorted({times[round(i)] for i in picks})
-    xs, nlds = [], []
+    xs: list[float] = []
+    nlds: list[float] = []
     for t in times:
         ref_seq = [int(w) for w, o in zip(ref_w, ref_on) if o <= t and pd.notna(w)]
         mod_seq = [int(w) for w, o in zip(mod_w, mod_on) if o <= t and pd.notna(w)]

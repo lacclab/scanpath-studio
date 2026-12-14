@@ -1105,7 +1105,7 @@ def resolve_link_compare_source(primary: str | None) -> str | None:
         ):
             state["_linked_compare_source"] = {**previous, "notice": None}
             return None
-        return previous["notice"]
+        return cast("str | None", previous["notice"])
     notice = None
     if kind == "public":
         token, notice = _linked_public_comparison(source, slug)
@@ -1337,7 +1337,7 @@ def _with_demo_screen(
     from .settings_document import with_demo_screen
 
     if demo is None:
-        demo = st.session_state.get(DATA_SOURCE_CHOICE) == DEMO_CHOICE
+        demo = bool(st.session_state.get(DATA_SOURCE_CHOICE) == DEMO_CHOICE)
     return with_demo_screen(selection, demo=demo)
 
 
@@ -3296,7 +3296,8 @@ def _link_defaults(data_choice: str) -> dict[str, Any]:
         lo, hi = BOUNDS["global_canvas_width"]
         defaults["global_canvas_width"] = min(max(int(width), lo), hi)
         defaults["global_canvas_height"] = min(max(int(height), lo), hi)
-    canvas = st.session_state.get("global_canvas_width")
+    # Any session value: one ``float()`` cannot read is skipped below.
+    canvas: Any = st.session_state.get("global_canvas_width")
     monitor_mm = st.session_state.get(
         "global_monitor_width_mm", SETUP_DEFAULTS["global_monitor_width_mm"]
     )
@@ -3667,7 +3668,7 @@ def _samples_only(stored: dict[str, Any]) -> bool:
     """A stored dataset whose only table is raw gaze."""
 
     def empty(frame: object) -> bool:
-        return frame is None or getattr(frame, "empty", True)
+        return frame is None or bool(getattr(frame, "empty", True))
 
     return (
         empty(stored.get("words"))

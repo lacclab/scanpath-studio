@@ -3469,9 +3469,11 @@ class TestSetupWizard:
         # Finalize is shown and pressable; the blocking problem mentions raw gaze.
         finalize = [b for b in at.button if b.key == "wizard_finalize"]
         assert finalize and not finalize[0].disabled
-        # The page says nothing about what is missing until the
-        # user tries — so on arrival there is no blocker text to find yet.
+        # Before a click, one quiet line under the button names the blocker;
+        # nothing is red yet.
         assert not [e for e in at.error if "Raw gaze" in e.value]
+        (needed,) = [c.value for c in at.caption if "Still needed:" in c.value]
+        assert "Raw gaze" in needed
 
         # The guarantee: pressing it stores no dataset, and the wizard stays up.
         finalize[0].click()
@@ -3489,6 +3491,64 @@ class TestSetupWizard:
         assert not stored, stored
         assert at.session_state[mapping_ui.ADD_ATTEMPTED_KEY] is True
         assert [b for b in at.button if b.key == "wizard_finalize"]
+        # The red list replaces the quiet line.
+        assert not [c for c in at.caption if "Still needed:" in c.value]
+
+    @pytest.mark.parametrize(
+        ("uploaded", "expected"),
+        [
+            pytest.param((), None, id="nothing-uploaded"),
+            pytest.param(
+                ("col_map_words", "col_map_fix"),
+                ["Still needed: Recording setup: Screen"],
+                id="mapped-setup-unanswered",
+            ),
+            pytest.param(
+                ("col_map_raw_gaze",),
+                ["Raw gaze", " · Recording setup: Screen"],
+                id="mapping-and-setup",
+            ),
+        ],
+    )
+    def test_still_needed_line_names_every_blocker(
+        self, monkeypatch, uploaded, expected
+    ):
+        """The quiet line under ✅ Add dataset names the mapping problems and
+        the unanswered Recording-setup groups, and is absent when nothing is
+        uploaded (there is nothing to add yet, not something missing)."""
+        import pandas as pd
+
+        from scanpath_studio import app
+
+        sample_words, sample_fix = app.load_sample_data()
+        frames = {
+            "col_map_words": sample_words,
+            "col_map_fix": sample_fix,
+            "col_map_raw_gaze": pd.DataFrame({"foo": [1, 2, 3], "bar": [4, 5, 6]}),
+        }
+        monkeypatch.setattr(
+            uploads,
+            "read_uploaded_frame",
+            lambda **kw: (
+                frames[kw["state_prefix"]]
+                if kw["state_prefix"] in uploaded
+                else pd.DataFrame()
+            ),
+        )
+        at = _make_apptest()
+        at.session_state["data_source_choice"] = app.UPLOAD_CHOICE
+        # Every setup line starts answered; deselecting one leaves it open.
+        at.session_state[_SETUP_MODE_KEYS["screen"]] = None
+        at.run(timeout=60)
+        assert not at.exception, f"Streamlit exceptions: {at.exception}"
+
+        lines = [c.value for c in at.caption if "Still needed:" in c.value]
+        if expected is None:
+            assert not lines, lines
+            return
+        (line,) = lines
+        for part in expected:
+            assert part in line, line
 
     def test_composite_trial_dataset_restores_picker_on_switch_back(self, monkeypatch):
         """A stored dataset whose trial id is composite must restore

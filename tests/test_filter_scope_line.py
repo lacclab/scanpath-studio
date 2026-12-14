@@ -16,10 +16,10 @@ def _scope(at) -> list[str]:
 
 
 def test_funnel_css_marks_only_an_active_filter():
-    assert "iconpop_filter_trials" in _funnel_state_css(True)
-    assert "::after" in _funnel_state_css(True)
+    assert "iconpop_filter_trials" in _funnel_state_css(active=True)
+    assert "::after" in _funnel_state_css(active=True)
     # Still a style block when off, so the funnel's cell keeps its elements.
-    assert _funnel_state_css(False) == "<style></style>"
+    assert _funnel_state_css(active=False) == "<style></style>"
 
 
 @pytest.mark.timeout(240)

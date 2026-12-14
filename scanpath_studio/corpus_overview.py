@@ -285,8 +285,6 @@ def render_corpus_overview(
                 table,
                 name=f"overview_by_{group_by}_{key}.csv",
                 key="dl_corpus_overview",
-                label="Download summary (CSV)",
-                in_panel=True,
                 recipe=dict(
                     view=OVERVIEW_VIEW,
                     group_by=group_by,

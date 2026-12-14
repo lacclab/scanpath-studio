@@ -17,13 +17,29 @@ import re
 import warnings
 import zlib
 from collections import Counter
-from collections.abc import Callable, Hashable, Mapping, Sequence
+from collections.abc import (
+    Callable,
+    Generator,
+    Hashable,
+    Iterable,
+    Mapping,
+    Sequence,
+)
 from contextvars import ContextVar
 from copy import deepcopy
 from dataclasses import dataclass, replace
 from dataclasses import fields as dataclass_fields
 from functools import partial
-from typing import TYPE_CHECKING, Any, Generic, NamedTuple, TypeVar, assert_never, cast
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    Generic,
+    Literal,
+    NamedTuple,
+    TypeVar,
+    assert_never,
+    cast,
+)
 
 import numpy as np
 import pandas as pd
@@ -49,6 +65,7 @@ from scanpath_studio.aggregation import (
     RATE_SERIES,
     READING_TIME_ESTIMATED,
     GroupResolution,
+    GroupSpec,
     Measure,
     apply_group,
     available_features,
@@ -532,6 +549,7 @@ from scanpath_studio.widget_model import (
 
 if TYPE_CHECKING:
     from contextlib import AbstractContextManager
+    from types import ModuleType
 
     import plotly.graph_objects as go
     from streamlit.delta_generator import DeltaGenerator
@@ -8486,7 +8504,7 @@ def _render_trial_filters(
     )
     _render_pool_filters(box, words_all, fixations_all, raw_gaze_all)
     # After the filters, so the dot reflects this run's edits.
-    funnel.html(_funnel_state_css(has_active_trial_filters()))
+    funnel.html(_funnel_state_css(active=has_active_trial_filters()))
     data_panel.render_toggle(host)
     # The chips' menu closes A's cluster (◀ ▶ ⇅ 🔎 ✏️), so the chip
     # table below has the plot's whole width, and hiding it
@@ -11643,96 +11661,129 @@ def _render_comparison_figure(
 # Each wraps a pure ``aggregation`` helper with ``@st.cache_data`` keyed on a
 # cheap frame *fingerprint* (``fkey``) + hashable scalars (the measure key,
 # aggregation/spread, flags), mirroring the existing cached-aggregation pattern.
-# Frames pass un-hashed (underscore args). Group views feed a pre-filtered frame, so its
+# The Per text tables take theirs as two tuples: where the table is read
+# (`_TextKey`) and how it combines the measure (`_MeasureKey`). Frames pass
+# un-hashed (underscore args). Group views feed a pre-filtered frame, so its
 # fingerprint keys a separate cache entry automatically.
+
+
+#: The readings of one word version: each ``(participant_id, trial_id)``.
+_Readings = tuple[tuple[Hashable, ...], ...]
+
+
+class _TextKey(NamedTuple):
+    """Where a Per text table is read, as its cache key: the text (its column
+    and id), the words' fingerprint, the screen, and the word version's index
+    (its readings pass unhashed beside it)."""
+
+    text_col: str
+    text_id: Hashable
+    fkey: object
+    screen: Hashable | None = None
+    version_index: int | None = None
+
+
+class _MeasureKey(NamedTuple):
+    """How a Per text table combines its measure, as its cache key: the
+    measure's key in `MEASURES`, the aggregate, the z-scoring and the
+    spread."""
+
+    mkey: str
+    agg: str
+    normalize: bool = False
+    spread: str = "SD"
+
+
+@dataclass(frozen=True)
+class _MeasureChoice:
+    """A view's measure and how its values combine."""
+
+    measure: Measure
+    agg: str
+    normalize: bool = False
+
+    def choices(self) -> dict[str, Any]:
+        return {
+            "measure": self.measure,
+            "aggregation": self.agg,
+            "normalize": self.normalize,
+        }
+
+    def key(self, spread: str = "SD") -> _MeasureKey:
+        """These choices, and ``spread``, as a cached table's key."""
+        return _MeasureKey(self.measure.key, self.agg, self.normalize, spread)
 
 
 @st.cache_data(show_spinner=False)
 def _c_per_reader_word(
-    _words,
-    text_col,
-    text_id,
-    mkey,
-    agg,
-    normalize,
-    fkey,
-    screen=None,
-    version_index=None,
-    _version=None,
-):
+    _words: pd.DataFrame,
+    where: _TextKey,
+    how: _MeasureKey,
+    _version: _Readings | None = None,
+) -> pd.DataFrame:
     return per_reader_word_measure(
         _words,
-        text_col,
-        text_id,
-        MEASURES[mkey],
-        agg=agg,
-        normalize=normalize,
-        screen_id=screen,
+        where.text_col,
+        where.text_id,
+        MEASURES[how.mkey],
+        agg=how.agg,
+        normalize=how.normalize,
+        screen_id=where.screen,
         version=_version,
     )
 
 
 @st.cache_data(show_spinner=False)
 def _c_cohort_profile(
-    _words,
-    text_col,
-    text_id,
-    mkey,
-    agg,
-    spread,
-    normalize,
-    min_readers,
-    fkey,
-    screen=None,
-    version_index=None,
-    _version=None,
-):
+    _words: pd.DataFrame,
+    where: _TextKey,
+    how: _MeasureKey,
+    min_readers: int,
+    _version: _Readings | None = None,
+) -> pd.DataFrame:
     return cohort_word_profile(
         _words,
-        text_col,
-        text_id,
-        MEASURES[mkey],
-        agg=agg,
-        spread=spread,
-        normalize=normalize,
+        where.text_col,
+        where.text_id,
+        MEASURES[how.mkey],
+        agg=how.agg,
+        spread=how.spread,
+        normalize=how.normalize,
         min_readers=min_readers,
-        screen_id=screen,
+        screen_id=where.screen,
         version=_version,
     )
 
 
 @st.cache_data(show_spinner=False)
 def _c_stimulus_revisions(
-    _words, text_col, text_id, fkey, screen=None, version_index=None, _version=None
-):
-    return stimulus_revisions(_words, text_col, text_id, screen, _version)
+    _words: pd.DataFrame, where: _TextKey, _version: _Readings | None = None
+) -> dict[Hashable, list[Hashable]]:
+    return stimulus_revisions(
+        _words, where.text_col, where.text_id, where.screen, _version
+    )
 
 
 @st.cache_data(show_spinner=False)
-def _c_word_versions(_words, text_col, text_id, fkey, screen=None):
-    return word_versions(_words, text_col, text_id, screen)
+def _c_word_versions(_words: pd.DataFrame, where: _TextKey) -> list[_Readings]:
+    return word_versions(_words, where.text_col, where.text_id, where.screen)
 
 
 @st.cache_data(show_spinner=False)
 def _c_word_box_aggregate(
-    _words,
-    text_col,
-    text_id,
-    mkey,
-    agg,
-    fkey,
-    screen=None,
-    readings=None,
-    version_index=None,
-    _version=None,
-):
+    _words: pd.DataFrame,
+    where: _TextKey,
+    how: _MeasureKey,
+    readings: tuple[Hashable, ...] | None = None,
+    _version: _Readings | None = None,
+) -> pd.DataFrame:
     return word_box_aggregate(
         _words,
-        text_col,
-        text_id,
-        MEASURES[mkey],
-        agg=agg,
-        screen_id=screen,
+        where.text_col,
+        where.text_id,
+        MEASURES[how.mkey],
+        agg=how.agg,
+        screen_id=where.screen,
         readings=readings,
         version=_version,
     )
@@ -11740,48 +11791,38 @@ def _c_word_box_aggregate(
 
 @st.cache_data(show_spinner=False)
 def _c_word_feature(
-    _words,
-    text_col,
-    text_id,
-    mkey,
-    feature_col,
-    agg,
-    normalize,
-    fkey,
-    screen=None,
-    version_index=None,
-    _version=None,
-):
+    _words: pd.DataFrame,
+    where: _TextKey,
+    how: _MeasureKey,
+    feature_col: str,
+    _version: _Readings | None = None,
+) -> pd.DataFrame:
     return word_measure_vs_feature(
         _words,
-        text_col,
-        text_id,
-        MEASURES[mkey],
+        where.text_col,
+        where.text_id,
+        MEASURES[how.mkey],
         feature_col,
-        agg=agg,
-        normalize=normalize,
-        screen_id=screen,
+        agg=how.agg,
+        normalize=how.normalize,
+        screen_id=where.screen,
         version=_version,
     )
 
 
 @st.cache_data(show_spinner=False)
 def _c_word_rate(
-    _words,
-    text_col,
-    text_id,
-    min_readers,
-    fkey,
-    screen=None,
-    version_index=None,
-    _version=None,
-):
+    _words: pd.DataFrame,
+    where: _TextKey,
+    min_readers: int,
+    _version: _Readings | None = None,
+) -> pd.DataFrame:
     return word_rate_profile(
         _words,
-        text_col,
-        text_id,
+        where.text_col,
+        where.text_id,
         min_readers=min_readers,
-        screen_id=screen,
+        screen_id=where.screen,
         version=_version,
     )
 
@@ -11885,32 +11926,50 @@ def _corpus_summary_tables(
 
 
 @st.cache_data(show_spinner=False, max_entries=32)
-def _c_metric_over_time(_fix, ffkey, mkey, pid, by):
+def _c_metric_over_time(
+    _fix: pd.DataFrame, ffkey: FrameKey, mkey: str, pid: Hashable, by: str
+) -> pd.DataFrame:
+    del ffkey  # the cache's key for the frame, not read
     return metric_over_time(_fix, MEASURES[mkey], participant_id=pid, by=by)
 
 
 @st.cache_data(show_spinner=False, max_entries=32)
-def _c_saccade_vs_duration(_fix, ffkey, pid):
+def _c_saccade_vs_duration(
+    _fix: pd.DataFrame, ffkey: FrameKey, pid: Hashable
+) -> pd.DataFrame:
+    del ffkey  # the cache's key for the frame, not read
     return saccade_vs_duration(_fix, participant_id=pid)
 
 
 @st.cache_data(show_spinner=False, max_entries=32)
-def _c_progression(_fix, ffkey, pid):
+def _c_progression(_fix: pd.DataFrame, ffkey: FrameKey, pid: Hashable) -> pd.DataFrame:
+    del ffkey  # the cache's key for the frame, not read
     return progressive_regressive_counts(_fix, participant_id=pid)
 
 
 @st.cache_data(show_spinner=False, max_entries=32)
-def _c_landing_positions(_words, _fix, fwkey, ffkey, pid):
+def _c_landing_positions(
+    _words: pd.DataFrame,
+    _fix: pd.DataFrame,
+    fwkey: FrameKey,
+    ffkey: FrameKey,
+    pid: Hashable,
+) -> np.ndarray:
+    del fwkey, ffkey  # the cache's key for the frames, not read
     return landing_positions(_words, _fix, participant_id=pid)
 
 
 @st.cache_data(show_spinner=False, max_entries=32)
-def _c_participant_rows(_frame, fkey, pid):
+def _c_participant_rows(
+    _frame: pd.DataFrame, fkey: FrameKey, pid: Hashable
+) -> pd.DataFrame:
+    del fkey  # the cache's key for the frame, not read
     return _frame[_frame["participant_id"].astype(str) == str(pid)]
 
 
 @st.cache_data(show_spinner=False, max_entries=4)
-def _c_enrich_fix(_fix, ffkey):
+def _c_enrich_fix(_fix: pd.DataFrame, ffkey: FrameKey) -> pd.DataFrame:
+    del ffkey  # the cache's key for the frame, not read
     return ensure_fixation_enrichment(_fix)
 
 
@@ -11923,14 +11982,21 @@ def _enriched_corpus_fixations(
 
 
 @st.cache_data(show_spinner=False)
-def _c_trial_keys(_frame, fkey):
+def _c_trial_keys(_frame: pd.DataFrame, fkey: FrameKey) -> set[Any]:
     """`data.trial_keys`, cached per frame — a trial-metadata group
     needs the loaded readings on every rerun, once per group per frame."""
+    del fkey  # the cache's key for the frame, not read
     return trial_keys(_frame)
 
 
 @st.cache_data(show_spinner=False, max_entries=16)
-def _c_group_means(_frame, mkey, _readings, _specs, key):
+def _c_group_means(
+    _frame: pd.DataFrame,
+    mkey: str,
+    _readings: Sequence[pd.MultiIndex],
+    _specs: Sequence[GroupSpec],
+    key: tuple[object, ...],
+) -> tuple[np.ndarray, ...]:
     """Group means' two value arrays: one mean per participant, or every value
     when the frame names no participants.
 
@@ -11938,6 +12004,7 @@ def _c_group_means(_frame, mkey, _readings, _specs, key):
     readings, or its spec on a frame without the reading key
     (:func:`_group_means_key`).
     """
+    del key  # the cache's key for the frame and the groups, not read
     measure = MEASURES[mkey]
     if not _frame.empty and set(_TRIAL_KEY_COLUMNS) <= set(_frame):
         # Each row's already-resolved reading, looked up on the frame's codes.
@@ -11947,10 +12014,17 @@ def _c_group_means(_frame, mkey, _readings, _specs, key):
         masks = [group_mask(_frame, spec) for spec in _specs]
     values = reader_means if "participant_id" in _frame else measure_values
     columns = _frame.columns.intersection(["participant_id", measure.column])
-    return tuple(values(_frame.loc[mask, columns], measure) for mask in masks)
+    # `reader_means` is ``None`` only for a frame that names no participants.
+    return tuple(
+        cast("np.ndarray", values(_frame.loc[mask, columns], measure)) for mask in masks
+    )
 
 
-def _group_means_key(frame, readings, specs) -> tuple[Any, ...]:
+def _group_means_key(
+    frame: pd.DataFrame,
+    readings: Sequence[pd.MultiIndex],
+    specs: Sequence[GroupSpec],
+) -> tuple[object, ...]:
     """`_c_group_means`'s key: the readings as exact, order-free digests
     (`data.set_digest`), or the specs when the frame has no reading key to
     look them up by."""
@@ -11962,7 +12036,15 @@ def _group_means_key(frame, readings, specs) -> tuple[Any, ...]:
 
 
 @st.cache_data(show_spinner=False, max_entries=4)
-def _c_reader_vs_cohort(_frame, participant_id, mkey, normalize, fkey):
+def _c_reader_vs_cohort(
+    _frame: pd.DataFrame,
+    participant_id: Hashable,
+    mkey: str,
+    fkey: FrameKey,
+    *,
+    normalize: bool,
+) -> dict[str, np.ndarray]:
+    del fkey  # the cache's key for the frame, not read
     return reader_vs_cohort_values(
         _frame, participant_id, MEASURES[mkey], normalize=normalize
     )
@@ -12001,23 +12083,24 @@ def _pretty_col(col: str) -> str:
     return active_all(st.session_state).field_label(col)
 
 
-def _measure_picker(
-    words,
-    fixations,
-    *,
-    key,
-    host=None,
-    per_word_only=False,
-    fixation_only=False,
-    label="Measure",
-) -> Measure | None:
-    """The shared measure picker — TFD default, only present columns.
+#: Which measures a picker offers: every one, the per-word ones, or the
+#: per-fixation ones (for a view that plots fixations one by one).
+_MeasureOffer = Literal["any", "per word", "fixation"]
 
-    ``fixation_only`` offers just the per-fixation measures, for a view that
-    plots fixations one by one."""
+
+def _measure_picker(
+    host: DeltaGenerator | ModuleType | None,
+    words: pd.DataFrame,
+    fixations: pd.DataFrame | None,
+    *,
+    key: str,
+    offer: _MeasureOffer = "any",
+) -> Measure | None:
+    """The shared measure picker — TFD default, only present columns, the
+    measures ``offer`` names."""
     host = host or st
-    ms = available_measures(words, fixations, per_word_only=per_word_only)
-    if fixation_only:
+    ms = available_measures(words, fixations, per_word_only=offer == "per word")
+    if offer == "fixation":
         ms = [m for m in ms if m.frame == "fixations"]
     if not ms:
         host.info("No aggregatable measures found in this dataset.")
@@ -12035,7 +12118,7 @@ def _measure_picker(
     _drop_stale(key, options)
     default = "Total fixation duration — TFD"
     index = options.index(default) if default in options else 0
-    measure = MEASURES[labels[st.session_state.get(key) or options[index]]]
+    measure = MEASURES[labels[str(st.session_state.get(key) or options[index])]]
     entry = measure_entry(measure.column)
     unit = (entry.unit if entry else "") or measure.unit or "count"
     about = f"{measure_description(measure.column)} Unit: {unit}."
@@ -12043,21 +12126,21 @@ def _measure_picker(
         about += " Words the reader never fixated have no value."
     chosen = corpus_navigation.edit_corpus_option(
         host.selectbox,
-        label,
+        "Measure",
         options=options,
         index=index,
         key=key,
         help=about,
     )
-    return MEASURES[labels[chosen]]
+    return MEASURES[labels[cast("str", chosen)]]
 
 
-def _chart_settings(host):
+def _chart_settings(host: DeltaGenerator) -> DeltaGenerator:
     """The chart choice and options for the current detailed analysis."""
     return host.popover("Chart settings", icon=ICONS["settings"], on_change="rerun")
 
 
-def _plot_kind_select(host: Any, *, key: str) -> str:
+def _plot_kind_select(host: DeltaGenerator, *, key: str) -> str:
     """A distribution view's choice of violin or box."""
     return corpus_navigation.edit_corpus_option(
         host.selectbox,
@@ -12068,7 +12151,7 @@ def _plot_kind_select(host: Any, *, key: str) -> str:
     )
 
 
-def _aggregate_select(host: Any, *, key: str, help_text: str) -> str:
+def _aggregate_select(host: DeltaGenerator, *, key: str, help_text: str) -> str:
     """An Aggregate choice; ``help_text`` says which values it combines."""
     return corpus_navigation.edit_corpus_option(
         host.selectbox,
@@ -12094,19 +12177,19 @@ def _measure_frame(
 
 def _trial_order_trend(
     sub: pd.DataFrame,
-    measure: Measure,
-    agg: str,
+    choice: _MeasureChoice,
     *,
     of: object,
     fonts: dict[str, Any],
     readers: bool = False,
 ) -> tuple[pd.DataFrame, Any]:
-    """``measure`` per trial position in ``sub`` and its trend figure, titled
-    for whom (``of``) it describes; ``readers`` draws a faint line per
-    participant over it.
+    """``choice``'s measure per trial position in ``sub``, combined by its
+    aggregate, and its trend figure, titled for whom (``of``) it describes;
+    ``readers`` draws a faint line per participant over it.
 
     Says so when the trial order is inferred rather than recorded.
     """
+    measure, agg = choice.measure, choice.agg
     if not has_explicit_trial_index(sub):
         st.caption(
             f"{ICONS['info']} The data has no trial-order column, so this "
@@ -12157,7 +12240,7 @@ def _identity_table(frame: pd.DataFrame) -> None:
 _Z_NOTE = " Values are in standard deviations from each participant’s mean."
 
 
-def _observation(measure: Measure, normalize: bool = False) -> str:
+def _observation(measure: Measure, *, normalize: bool = False) -> str:
     """What one value of a raw-value view (a distribution) is."""
     one = (
         "Each value is one fixation."
@@ -12178,7 +12261,7 @@ _SPREAD_NOTES = {
 }
 
 
-def _spread_note(host, spread: str, agg: str | None = None) -> None:
+def _spread_note(host: DeltaGenerator, spread: str, agg: str | None = None) -> None:
     """One caption under an error-bar selector saying what the choice shows.
 
     With Aggregate = sum, SD, SEM and IQR are drawn as a bootstrap interval of
@@ -12193,7 +12276,9 @@ def _spread_note(host, spread: str, agg: str | None = None) -> None:
         host.caption(note)
 
 
-def _normalize_toggle(host, *, key, disabled=False):
+def _normalize_toggle(
+    host: DeltaGenerator, *, key: str, disabled: bool = False
+) -> bool:
     """Z-score-per-participant toggle."""
     enabled = corpus_navigation.edit_corpus_option(
         host.toggle,
@@ -12206,7 +12291,13 @@ def _normalize_toggle(host, *, key, disabled=False):
     return enabled and not disabled
 
 
-def _min_readers_input(host, *, key, label="Min participants per word", default=1):
+def _min_readers_input(
+    host: DeltaGenerator,
+    *,
+    key: str,
+    label: str = "Min participants per word",
+    default: int = 1,
+) -> int:
     """Min-observations guard."""
     return int(
         corpus_navigation.edit_corpus_option(
@@ -12222,10 +12313,55 @@ def _min_readers_input(host, *, key, label="Min participants per word", default=
     )
 
 
+class _TidyTable(NamedTuple):
+    """A tidy table's download: its file name, widget key and button label."""
+
+    name: str
+    key: str
+    label: str = "Download table (CSV)"
+
+
 def _download_tidy(
-    host, df, *, name, key, label="Download table (CSV)", recipe=None, in_panel=False
-):
-    """Per-view tidy-table download, with its recipe beside it.
+    host: DeltaGenerator | ModuleType,
+    df: pd.DataFrame | None,
+    *,
+    name: str,
+    key: str,
+    recipe: Mapping[str, Any] | None = None,
+) -> None:
+    """Per-view tidy-table download, with its recipe beside it, in a Download
+    results popover (`_render_tidy_downloads`)."""
+    if df is None or getattr(df, "empty", True):
+        return
+    downloads = host.popover(
+        "Download results", icon=ICONS["download"], key=f"{key}_downloads"
+    )
+    _render_tidy_downloads(downloads, df, _TidyTable(name, key), recipe)
+
+
+def _download_summary(
+    host: DeltaGenerator | ModuleType,
+    df: pd.DataFrame | None,
+    *,
+    name: str,
+    key: str,
+    recipe: Mapping[str, Any] | None = None,
+) -> None:
+    """The Overview's summary table download, drawn in place: the panel it
+    is drawn in already holds the table."""
+    if df is None or getattr(df, "empty", True):
+        return
+    table = _TidyTable(name, key, "Download summary (CSV)")
+    _render_tidy_downloads(host, df, table, recipe)
+
+
+def _render_tidy_downloads(
+    downloads: DeltaGenerator | ModuleType,
+    df: pd.DataFrame,
+    table: _TidyTable,
+    recipe: Mapping[str, Any] | None,
+) -> None:
+    """A tidy table's CSV download, with its recipe beside it.
 
     ``recipe`` is the view's own choices — the keyword arguments of
     `analysis_recipe.analysis_choices`, plus ``counts`` for what the view
@@ -12233,20 +12369,16 @@ def _download_tidy(
     (`_RECIPE_CONTEXT`); outside the page, or with no ``recipe``, the CSV
     downloads alone.
     """
-    if df is None or getattr(df, "empty", True):
-        return
-    downloads = host
-    if not in_panel:
-        downloads = host.popover(
-            "Download results", icon=ICONS["download"], key=f"{key}_downloads"
-        )
+    name, key, label = table
     context = _RECIPE_CONTEXT.get()
     # Written on click, not on every rerun: a words × readers table on a full
     # corpus takes most of a second to serialize. Under the dataset's own
     # names, as on screen — the map is read here, where the session is.
     names = active_all(st.session_state).identity()
     csv = partial(_tidy_csv, df, names)
-    button = dict(data=csv, file_name=name, mime="text/csv", key=key, on_click="ignore")
+    button: dict[str, Any] = dict(
+        data=csv, file_name=name, mime="text/csv", key=key, on_click="ignore"
+    )
     if recipe is None or context is None:
         downloads.download_button(label, **button)
         return
@@ -12331,7 +12463,7 @@ def _recipe_json(
     recipe: dict[str, Any],
     name: str,
     counts: dict[str, Any],
-    result_csv=None,
+    result_csv: Callable[[], bytes] | None = None,
 ) -> str:
     """The recipe file's text, built when the button is clicked.
 
@@ -12435,7 +12567,9 @@ def _render_trials_with_open_button(
     )
 
 
-def _apply_min_readers(host, df, min_readers):
+def _apply_min_readers(
+    host: DeltaGenerator | ModuleType, df: pd.DataFrame, min_readers: int
+) -> pd.DataFrame:
     """Drop under-supported word rows and caption the count."""
     if df is None or df.empty or "enough" not in df.columns or min_readers <= 1:
         return df
@@ -12456,7 +12590,9 @@ def _apply_min_readers(host, df, min_readers):
 _RATE_NAMES = {"skip_rate": "skip rate", "regression_in_rate": "regression-in rate"}
 
 
-def _apply_rate_min_readers(host, df, min_readers):
+def _apply_rate_min_readers(
+    host: DeltaGenerator | ModuleType, df: pd.DataFrame, min_readers: int
+) -> pd.DataFrame:
     """The min-readers guard for the per-word rates, one series at a time.
 
     Each rate has its own readers (`aggregation.word_rate_profile`): a word can
@@ -12543,7 +12679,7 @@ _META_GRAIN_MARKS = {
 _TRIAL_KEY_COLUMNS = ("participant_id", "trial_id")
 
 
-def _meta_field(option) -> tuple[_metadata_mod.Grain, str] | None:
+def _meta_field(option: object) -> tuple[_metadata_mod.Grain, str] | None:
     """``(grain, field)`` behind a metadata picker option, ``None`` for a column."""
     if not isinstance(option, str):
         return None
@@ -12578,16 +12714,18 @@ def _metadata_group_fields() -> list[str]:
     return out
 
 
-def _both_frame_values(words, fixations, col):
+def _both_frame_values(
+    words: pd.DataFrame | None, fixations: pd.DataFrame | None, col: str
+) -> list[str]:
     """Distinct values of ``col`` — a frame column, or a metadata field."""
     meta = _meta_field(col)
     if meta is not None:
         return _meta_options(*meta)
-    frames = [f for f in (fixations, words) if col in getattr(f, "columns", [])]
+    frames = [f for f in (fixations, words) if f is not None and col in f.columns]
     if not frames:
         return []
 
-    def choices():
+    def choices() -> list[str]:
         vals = set()
         for frame in frames:
             vals.update(frame[col].dropna().astype(str).unique())
@@ -12600,7 +12738,9 @@ def _both_frame_values(words, fixations, col):
     )
 
 
-def _group_text_column(words, fixations) -> str:
+def _group_text_column(
+    words: pd.DataFrame | None, fixations: pd.DataFrame | None
+) -> str:
     """The frame column a text-grain cohort narrows — the *By text* filter's.
 
     `controls._text_field_and_frame`'s order (``unique_text_id`` before
@@ -12612,10 +12752,15 @@ def _group_text_column(words, fixations) -> str:
         words if words is not None else empty,
         fixations if fixations is not None else empty,
     )
-    return field or "text_id"
+    return cast("str | None", field) or "text_id"
 
 
-def _group_spec(col: str, values, words=None, fixations=None) -> dict[Any, Any]:
+def _group_spec(
+    col: str,
+    values: Sequence[Hashable],
+    words: pd.DataFrame | None = None,
+    fixations: pd.DataFrame | None = None,
+) -> dict[Any, Any]:
     """One ``{column: values}`` group spec — the metadata translation lives here.
 
     The rule is that a participant-grain constraint **is** a participant
@@ -12668,14 +12813,16 @@ def _group_spec(col: str, values, words=None, fixations=None) -> dict[Any, Any]:
     return {column: sorted(ids) or [_no_match(column)]}
 
 
-def _no_match(column):
+def _no_match(column: str | tuple[str, ...]) -> str | tuple[str, ...]:
     """A value no dataset can hold in ``column`` — see `_group_spec`."""
     if isinstance(column, tuple):
         return tuple(_NO_SUCH_PARTICIPANT for _ in column)
     return _NO_SUCH_PARTICIPANT
 
 
-def _merge_spec(spec: dict[Any, Any], column, values) -> None:
+def _merge_spec(
+    spec: dict[Any, Any], column: str | tuple[str, ...], values: Sequence[Hashable]
+) -> None:
     """Add one ``column: values`` constraint to ``spec``, intersecting a repeat.
 
     Two metadata fields (or a metadata field and an explicit pick) can land on
@@ -12689,8 +12836,10 @@ def _merge_spec(spec: dict[Any, Any], column, values) -> None:
         spec[column] = values
         return
 
-    def _norm(value):
-        return tuple(map(str, value)) if isinstance(column, tuple) else str(value)
+    def _norm(value: Hashable) -> str | tuple[str, ...]:
+        if isinstance(column, tuple):
+            return tuple(map(str, cast("tuple[Hashable, ...]", value)))
+        return str(value)
 
     merged = {_norm(v) for v in spec[column]} & {_norm(v) for v in values}
     spec[column] = sorted(merged) or [_no_match(column)]
@@ -12701,7 +12850,7 @@ def _merge_spec(spec: dict[Any, Any], column, values) -> None:
 _NO_SUCH_PARTICIPANT = "\x00__no_such_participant__"
 
 
-def _group_split_columns(words, fixations):
+def _group_split_columns(words: pd.DataFrame, fixations: pd.DataFrame) -> list[str]:
     """Categorical fields with 2…60 values in either table or its metadata."""
     text_col = corpus_text_column(words) or corpus_text_column(fixations)
     candidates = list(_GROUP_SPLIT_CANDIDATES) + ([text_col] if text_col else [])
@@ -12713,21 +12862,28 @@ def _group_split_columns(words, fixations):
     return out + _metadata_group_fields()
 
 
-def _join_label(values):
+def _join_label(values: Sequence[Hashable] | None) -> str:
     vals = [str(v) for v in (values or [])]
     if not vals:
         return ""
     return vals[0] if len(vals) == 1 else f"{vals[0]} +{len(vals) - 1}"
 
 
-def _group_name(col, values) -> str:
+def _group_name(col: str, values: Sequence[Hashable]) -> str:
     """A split group's name: its field and values (a bare ``True`` or ``2``
     names nothing in a legend)."""
     joined = _join_label(values)
     return f"{_pretty_col(col)} = {joined}" if joined else ""
 
 
-def _render_filter_set(words, fixations, *, key, default_label, host):
+def _render_filter_set(
+    words: pd.DataFrame,
+    fixations: pd.DataFrame,
+    *,
+    key: str,
+    default_label: str,
+    host: DeltaGenerator | ModuleType,
+) -> tuple[dict[Any, Any], str]:
     """One independent group's filter-set picker → ``(spec, label)``."""
     spec = {}
     label = edit_model(
@@ -12766,7 +12922,9 @@ def _render_filter_set(words, fixations, *, key, default_label, host):
 
 
 def _cohort_reading_keys(
-    fixations: pd.DataFrame | None, words: pd.DataFrame | None, spec=None
+    fixations: pd.DataFrame | None,
+    words: pd.DataFrame | None,
+    spec: GroupSpec | None = None,
 ) -> pd.MultiIndex:
     """The readings in the cohort, in either table.
 
@@ -12796,16 +12954,23 @@ def _cohort_reading_keys(
                 level = readings.get_level_values(column)
                 mask &= level.isin({str(v) for v in values})
         readings = readings[mask]
-    return readings
+    # A union of two tables' reading keys is still a (participant, trial) index.
+    return cast("pd.MultiIndex", readings)
 
 
-def _cohort_reader_ids(fixations, words, spec=None) -> set[str]:
+def _cohort_reader_ids(
+    fixations: pd.DataFrame | None,
+    words: pd.DataFrame | None,
+    spec: GroupSpec | None = None,
+) -> set[str]:
     readings = _cohort_reading_keys(fixations, words, spec)
     return set(readings.get_level_values("participant_id"))
 
 
 def _cohort_readers(
-    fixations: pd.DataFrame | None, words: pd.DataFrame | None, spec=None
+    fixations: pd.DataFrame | None,
+    words: pd.DataFrame | None,
+    spec: GroupSpec | None = None,
 ) -> int:
     """How many readers a cohort holds (see ``_cohort_reader_ids``)."""
     return len(_cohort_reader_ids(fixations, words, spec))
@@ -12815,13 +12980,19 @@ def _n_readers(count: int) -> str:
     return plural(count, "participant")
 
 
-def _render_group_definition(words, fixations, *, key, two_groups, host=None):
+def _render_group_definition(
+    words: pd.DataFrame,
+    fixations: pd.DataFrame,
+    *,
+    key: str,
+    two_groups: bool,
+    host: DeltaGenerator | ModuleType | None = None,
+) -> tuple[Any, ...]:
     """Return each group's spec and label. An incomplete split has no spec.
 
     An empty filter set is a complete definition covering all selected trials.
     """
     host = host or st
-    editor = "Edit groups" if two_groups else "Edit group"
     mode = edit_model(
         host.radio,
         "Define groups by",
@@ -12832,77 +13003,9 @@ def _render_group_definition(words, fixations, *, key, two_groups, host=None):
         "a participant, text or condition filter.",
     )
     if mode == "Split a field":
-        cols = _group_split_columns(words, fixations)
-        if not cols:
-            st.info(
-                f"No field is available to split for these trials. Open **{editor}** and choose "
-                "**Independent filter sets** to define a group using filters."
-            )
-            return (None, None, "Group A", "Group B") if two_groups else (None, "Group")
-        # Detaching a metadata table removes its `meta:` options; without
-        # this Streamlit falls back to the first option silently and the cohort
-        # on screen changes with no notice (`controls._drop_stale`'s job).
-        _drop_stale(f"{key}_field", cols)
-        picked = st.session_state.get(f"{key}_field")
-        col = edit_model(
-            host.selectbox,
-            "Field",
-            options=cols,
-            vocabulary=tuple((c, _pretty_col(c)) for c in cols),
-            key=f"{key}_field",
-            format_func=_pretty_col,
-            help=field_help(
-                picked if picked in cols else cols[0], active_all(st.session_state)
-            )
-            or None,
+        return _render_field_split(
+            words, fixations, key=key, two_groups=two_groups, host=host
         )
-        vals = _both_frame_values(words, fixations, col)
-        if two_groups:
-            _drop_stale_multi(f"{key}_a", vals)
-            a = edit_model(
-                host.multiselect,
-                f"Group A — {_pretty_col(col)}",
-                options=vals,
-                vocabulary=(col, tuple(vals)),
-                default=None if f"{key}_a" in st.session_state else vals[:1],
-                key=f"{key}_a",
-            )
-            rest = [v for v in vals if v not in a]
-            _drop_stale_multi(f"{key}_b", vals)
-            b = edit_model(
-                host.multiselect,
-                f"Group B — {_pretty_col(col)}",
-                options=vals,
-                vocabulary=(col, tuple(vals)),
-                default=None if f"{key}_b" in st.session_state else rest[:1],
-                key=f"{key}_b",
-            )
-            if not a or not b:
-                st.info(
-                    "Open **Edit groups** and choose at least one value for each group to see the comparison."
-                )
-                return None, None, "Group A", "Group B"
-            return (
-                _group_spec(col, a, words, fixations),
-                _group_spec(col, b, words, fixations),
-                _group_name(col, a),
-                _group_name(col, b),
-            )
-        _drop_stale_multi(f"{key}_g", vals)
-        sel = edit_model(
-            host.multiselect,
-            f"Values for {_pretty_col(col)}",
-            options=vals,
-            vocabulary=(col, tuple(vals)),
-            default=None if f"{key}_g" in st.session_state else vals[:1],
-            key=f"{key}_g",
-        )
-        if not sel:
-            st.info(
-                "Open **Edit group** and choose at least one value to see its results."
-            )
-            return None, "Group"
-        return _group_spec(col, sel, words, fixations), _group_name(col, sel)
     # Independent filter sets.
     host.caption("A group with no filters includes all selected trials.")
     if two_groups:
@@ -12920,7 +13023,94 @@ def _render_group_definition(words, fixations, *, key, two_groups, host=None):
     return spec, label
 
 
-def _resolve_cohort(spec, words, fixations) -> GroupResolution:
+def _render_field_split(
+    words: pd.DataFrame,
+    fixations: pd.DataFrame,
+    *,
+    key: str,
+    two_groups: bool,
+    host: DeltaGenerator | ModuleType,
+) -> tuple[Any, ...]:
+    """`_render_group_definition`'s *Split a field*: groups by the values of
+    one field."""
+    editor = "Edit groups" if two_groups else "Edit group"
+    cols = _group_split_columns(words, fixations)
+    if not cols:
+        st.info(
+            f"No field is available to split for these trials. Open **{editor}** and choose "
+            "**Independent filter sets** to define a group using filters."
+        )
+        return (None, None, "Group A", "Group B") if two_groups else (None, "Group")
+    # Detaching a metadata table removes its `meta:` options; without
+    # this Streamlit falls back to the first option silently and the cohort
+    # on screen changes with no notice (`controls._drop_stale`'s job).
+    _drop_stale(f"{key}_field", cols)
+    picked = st.session_state.get(f"{key}_field")
+    col = edit_model(
+        host.selectbox,
+        "Field",
+        options=cols,
+        vocabulary=tuple((c, _pretty_col(c)) for c in cols),
+        key=f"{key}_field",
+        format_func=_pretty_col,
+        help=field_help(
+            cast("str", picked) if picked in cols else cols[0],
+            active_all(st.session_state),
+        )
+        or None,
+    )
+    vals = _both_frame_values(words, fixations, col)
+    if two_groups:
+        _drop_stale_multi(f"{key}_a", vals)
+        a = edit_model(
+            host.multiselect,
+            f"Group A — {_pretty_col(col)}",
+            options=vals,
+            vocabulary=(col, tuple(vals)),
+            default=None if f"{key}_a" in st.session_state else vals[:1],
+            key=f"{key}_a",
+        )
+        rest = [v for v in vals if v not in a]
+        _drop_stale_multi(f"{key}_b", vals)
+        b = edit_model(
+            host.multiselect,
+            f"Group B — {_pretty_col(col)}",
+            options=vals,
+            vocabulary=(col, tuple(vals)),
+            default=None if f"{key}_b" in st.session_state else rest[:1],
+            key=f"{key}_b",
+        )
+        if not a or not b:
+            st.info(
+                "Open **Edit groups** and choose at least one value for each group to see the comparison."
+            )
+            return None, None, "Group A", "Group B"
+        return (
+            _group_spec(col, a, words, fixations),
+            _group_spec(col, b, words, fixations),
+            _group_name(col, a),
+            _group_name(col, b),
+        )
+    _drop_stale_multi(f"{key}_g", vals)
+    sel = edit_model(
+        host.multiselect,
+        f"Values for {_pretty_col(col)}",
+        options=vals,
+        vocabulary=(col, tuple(vals)),
+        default=None if f"{key}_g" in st.session_state else vals[:1],
+        key=f"{key}_g",
+    )
+    if not sel:
+        st.info("Open **Edit group** and choose at least one value to see its results.")
+        return None, "Group"
+    return _group_spec(col, sel, words, fixations), _group_name(col, sel)
+
+
+def _resolve_cohort(
+    spec: GroupSpec | None,
+    words: pd.DataFrame | None,
+    fixations: pd.DataFrame | None,
+) -> GroupResolution:
     """``spec`` resolved to readings (`aggregation.resolve_group_spec`).
 
     Resolved to readings, a field on the Words table constrains the fixation
@@ -12943,7 +13133,10 @@ def _resolve_cohort(spec, words, fixations) -> GroupResolution:
     return frame_cache("cohort_readings", key, _build, keep=3)
 
 
-def _cohort_unavailable(host, cohorts) -> bool:
+def _cohort_unavailable(
+    host: DeltaGenerator | ModuleType,
+    cohorts: Iterable[tuple[str, GroupResolution]],
+) -> bool:
     """Say why a group cannot be formed, and what it leaves out; ``True`` = stop.
 
     ``cohorts`` are ``(label, GroupResolution)`` pairs. A field neither table
@@ -12963,7 +13156,7 @@ def _cohort_unavailable(host, cohorts) -> bool:
         if cohort.conflicts:
             host.warning(
                 trial_filter_conflict_note(
-                    cohort.conflicts, names.label, subject=f"**{label}**"
+                    dict(cohort.conflicts), names.label, subject=f"**{label}**"
                 )
             )
     return blocked
@@ -13035,7 +13228,7 @@ def _open_measure_mapping() -> None:
     _go_data()
 
 
-def _funnel_state_css(active: bool) -> str:
+def _funnel_state_css(*, active: bool) -> str:
     """The Scanpath funnel's *filters on* look: an accent outline and a dot.
 
     A style-only block, which Streamlit places outside the layout. CSS rather
@@ -13076,7 +13269,7 @@ def filter_scope_line(
 
 
 def _render_filter_scope(
-    host,
+    host: DeltaGenerator,
     combos: pd.DataFrame,
     combos_all: pd.DataFrame,
     words_all: pd.DataFrame,
@@ -13102,7 +13295,7 @@ def _render_filter_scope(
 
 
 def _render_pool_filters(
-    host,
+    host: DeltaGenerator,
     words_all: pd.DataFrame,
     fixations_all: pd.DataFrame,
     raw_gaze_all: pd.DataFrame | None,
@@ -13191,33 +13384,43 @@ def render_data_scope(text: str | None, *, key: str) -> None:
         st.container(key=key).caption(f"{ICONS['trial_filter']} {text}")
 
 
+@dataclass(frozen=True, eq=False)
+class AnalysisPool:
+    """The dataset's tables before the trial filters, and the readings in and
+    before the pool: the trial picker's pool (``combos``) against the Export
+    subtab's *All* (``combos_all``)."""
+
+    words_all: pd.DataFrame
+    fixations_all: pd.DataFrame
+    raw_gaze_all: pd.DataFrame | None
+    combos: pd.DataFrame
+    combos_all: pd.DataFrame
+
+
 def render_analysis_pool_bar(
-    host,
+    host: DeltaGenerator,
+    source: AnalysisPool,
     *,
-    words_all: pd.DataFrame,
-    fixations_all: pd.DataFrame,
-    raw_gaze_all: pd.DataFrame | None,
-    combos: pd.DataFrame,
-    combos_all: pd.DataFrame,
     show_inclusion: Callable[[], None] | None = None,
 ) -> dict[str, Any]:
     """The pool Corpus Analysis reads, on one line, with its filters.
 
     Filters set on the Scanpath view narrow this page too, so it says so —
     otherwise a reader filtered out there would simply be missing here. The
-    counts are the trial picker's pool (``combos``) against the Export subtab's *All*
-    (``combos_all``), so all three views count the same trials, and **Edit
-    filters** opens the Scanpath funnel's own panel.
+    counts are ``source``'s pool against its *All*, so all three views count
+    the same trials, and **Edit filters** opens the Scanpath funnel's own
+    panel.
 
     Returns what it showed — the filters and the counts — for the table recipes,
     so the file and the line on screen cannot disagree.
     """
     active = has_active_trial_filters()
+    words_all, fixations_all = source.words_all, source.fixations_all
     pool = {
-        "trials": len(combos),
-        "trials_in_dataset": len(combos_all),
-        "readers": _n_unique_readers(combos),
-        "readers_in_dataset": _n_unique_readers(combos_all),
+        "trials": len(source.combos),
+        "trials_in_dataset": len(source.combos_all),
+        "readers": _n_unique_readers(source.combos),
+        "readers_in_dataset": _n_unique_readers(source.combos_all),
     }
     counts = pool_count_text(
         pool["trials"],
@@ -13251,7 +13454,7 @@ def render_analysis_pool_bar(
             pop.container(key="corpus_pool_filters"),
             words_all,
             fixations_all,
-            raw_gaze_all,
+            source.raw_gaze_all,
         )
         if show_inclusion is not None:
             with pop:
@@ -13284,14 +13487,14 @@ def _clear_pool_filters() -> None:
 #: What every Corpus Analysis table's recipe shares: the dataset, the
 #: trial filters and the pool (set by `render_corpus_analysis_tab`), plus the
 #: section being drawn (`_recipe_section`). ``None`` outside the page, where
-#: `_download_tidy` draws the CSV alone.
+#: `_render_tidy_downloads` draws the CSV alone.
 _RECIPE_CONTEXT: ContextVar[dict[str, Any] | None] = ContextVar(
     "corpus_recipe_context", default=None
 )
 
 
 @contextlib.contextmanager
-def _recipe_section(section: str):
+def _recipe_section(section: str) -> Generator[None]:
     """Name the Corpus Analysis subtab the recipes drawn inside belong to."""
     base = _RECIPE_CONTEXT.get()
     token = _RECIPE_CONTEXT.set(None if base is None else {**base, "section": section})
@@ -13337,71 +13540,51 @@ class CorpusContext:
     @property
     def colors(self) -> tuple[str, str]:
         """The palette's primary and secondary colours, for one or two series."""
-        return (
-            self.viz_settings.get("fixation_color", DEFAULT_FIXATION_COLOR),
-            self.viz_settings.get("saccade_color", SACCADE_COLOR),
+        settings = self.viz_settings
+        return cast(
+            "tuple[str, str]",
+            (
+                settings.get("fixation_color", DEFAULT_FIXATION_COLOR),
+                settings.get("saccade_color", SACCADE_COLOR),
+            ),
         )
 
 
-def render_corpus_analysis_tab(
-    words_filtered: pd.DataFrame,
-    fixations_filtered: pd.DataFrame,
-    *,
-    canvas_width: int,
-    canvas_height: int,
-    base_font_size: int,
-    font_family: str,
-    viz_settings: dict[str, Any],
-    line_spacing: float = DEFAULT_LINE_SPACING,
-    scale_text_to_boxes: bool = True,
-    canvas_renderer: Callable[[Any], None] | None = None,
-    has_raw_gaze: bool = False,
-    raw_gaze: pd.DataFrame | None = None,
-    recipe_context: dict[str, Any] | None = None,
-    dataset_words: pd.DataFrame | None = None,
-    can_remap_builtin: bool = False,
-) -> None:
-    """Compare the filtered corpus, then inspect a text, participant or group.
+@dataclass(frozen=True, eq=False)
+class CorpusPage:
+    """What the Corpus Analysis page reads beside the pool it analyzes.
 
-    ``recipe_context`` — the dataset, trial filters and pool — is what each
-    table's recipe records beside the view's own choices; without it the
-    tables download as CSV alone.
+    ``dataset_words`` is the Words table before the trial filters (the pool's
+    words when ``None``), so an empty pool is told apart from a dataset with no
+    word measures. ``recipe_context`` — the dataset, trial filters and pool —
+    is what each table's recipe records beside the view's own choices; without
+    it the tables download as CSV alone. ``canvas_renderer`` draws the canvas
+    and typography panel the chart settings host.
     """
+
+    dataset_words: pd.DataFrame | None = None
+    raw_gaze: pd.DataFrame | None = None
+    has_raw_gaze: bool = False
+    canvas_renderer: Callable[[Any], None] | None = None
+    recipe_context: dict[str, Any] | None = None
+    can_remap_builtin: bool = False
+
+
+def render_corpus_analysis_tab(ctx: CorpusContext, page: CorpusPage) -> None:
+    """Compare the filtered corpus (``ctx``), then inspect a text, participant
+    or group."""
+    recipe_context = page.recipe_context
     token = _RECIPE_CONTEXT.set(dict(recipe_context) if recipe_context else None)
     try:
-        _render_corpus_analysis_body(
-            CorpusContext(
-                words_filtered,
-                fixations_filtered,
-                viz_settings,
-                canvas_width,
-                canvas_height,
-                base_font_size,
-                font_family,
-                line_spacing,
-                scale_text_to_boxes,
-            ),
-            canvas_renderer=canvas_renderer,
-            has_raw_gaze=has_raw_gaze,
-            dataset_words=words_filtered if dataset_words is None else dataset_words,
-            can_remap_builtin=can_remap_builtin,
-            raw_gaze=raw_gaze,
-        )
+        _render_corpus_analysis_body(ctx, page)
     finally:
         _RECIPE_CONTEXT.reset(token)
 
 
-def _render_corpus_analysis_body(
-    ctx: CorpusContext,
-    *,
-    canvas_renderer: Callable[[Any], None] | None,
-    has_raw_gaze: bool,
-    dataset_words: pd.DataFrame,
-    can_remap_builtin: bool,
-    raw_gaze: pd.DataFrame | None,
-) -> None:
+def _render_corpus_analysis_body(ctx: CorpusContext, page: CorpusPage) -> None:
     """The body of :func:`render_corpus_analysis_tab`."""
     words = ctx.words
+    dataset_words = words if page.dataset_words is None else page.dataset_words
     # The page shows the reading measures the dataset *brought* and computes
     # none. Without one there is nothing to show.
     if words.empty and available_measures(dataset_words, None, per_word_only=True):
@@ -13413,8 +13596,8 @@ def _render_corpus_analysis_body(
     if not measures:
         _corpus_unavailable_notice(
             has_aoi_table=not dataset_words.empty,
-            has_raw_gaze=has_raw_gaze,
-            can_remap_builtin=can_remap_builtin,
+            has_raw_gaze=page.has_raw_gaze,
+            can_remap_builtin=page.can_remap_builtin,
         )
         return
     has_text = corpus_text_column(words) is not None and carries_mapped_text(words)
@@ -13440,11 +13623,11 @@ def _render_corpus_analysis_body(
         ctx.fixations,
         words=words,
         host=figure_controls,
-        raw_gaze=raw_gaze,
+        raw_gaze=page.raw_gaze,
         # This view renders true-to-scale stimulus figures from the
         # canvas / typography settings, so it hosts that panel too — the rail
         # (its other home) doesn't exist here.
-        canvas_renderer=canvas_renderer,
+        canvas_renderer=page.canvas_renderer,
     )
     corpus_navigation.back_to_summary(destinations, section, has_text=has_text)
     if not overview and AOI_TRIAL_ID in words and words[AOI_TRIAL_ID].notna().any():
@@ -13472,7 +13655,7 @@ def _render_overview(ctx: CorpusContext) -> None:
         group_by=ctx.group_by,
         profile_host=ctx.profile_host,
         measure_host=ctx.measure_host,
-        download=_download_tidy,
+        download=_download_summary,
         colors=ctx.colors,
         **ctx.fonts,
     )
@@ -13481,7 +13664,9 @@ def _render_overview(ctx: CorpusContext) -> None:
 @st.cache_data(
     show_spinner="Computing sentence measures…", show_time=True, max_entries=4
 )
-def _c_sentence_measures(_words, _fix, fwkey, ffkey):
+def _c_sentence_measures(
+    _words: pd.DataFrame, _fix: pd.DataFrame, fwkey: FrameKey, ffkey: FrameKey
+) -> pd.DataFrame:
     from scanpath_studio.aggregation import summary_inputs
     from scanpath_studio.preprocessing import sentence_measures
 
@@ -13543,13 +13728,16 @@ def _render_per_sentence_tab(ctx: CorpusContext) -> None:
         controls = st.columns(2)
         _drop_stale("sentence_measure", numeric)
         editor = ModelMenu(owner=dataset_owner)
-        metric = editor.draw(
-            controls[0].selectbox,
-            "Sentence measure",
-            options=numeric,
-            vocabulary=tuple(numeric),
-            format_func=_SENTENCE_MEASURE_LABELS.get,
-            key="sentence_measure",
+        metric = cast(
+            "str",
+            editor.draw(
+                controls[0].selectbox,
+                "Sentence measure",
+                options=numeric,
+                vocabulary=tuple(numeric),
+                format_func=_SENTENCE_MEASURE_LABELS.get,
+                key="sentence_measure",
+            ),
         )
         aggregate = editor.draw(
             controls[1].selectbox,
@@ -13595,7 +13783,7 @@ def _render_per_sentence_tab(ctx: CorpusContext) -> None:
 # -----------------------------------------------------------------------------
 
 
-def _chart(fig) -> None:
+def _chart(fig: go.Figure) -> None:
     """Render a non-spatial Plotly figure stretched to the column width."""
     st.plotly_chart(  # noqa: TID251 — a chart, no screen coordinates
         fig,
@@ -13615,7 +13803,7 @@ def _chart(fig) -> None:
 _PTEXT_SEEDED_FROM = "_ptext_seeded_from"
 
 
-def _scanpath_trial_text(words: pd.DataFrame, text_col: str):
+def _scanpath_trial_text(words: pd.DataFrame, text_col: str) -> Hashable | None:
     """The text of the trial the Scanpath view shows, while it is new to Per
     text — ``None`` once Per text has opened on it (so a text picked here is
     kept) or when the pool does not hold it."""
@@ -13644,19 +13832,25 @@ def _scanpath_trial_text(words: pd.DataFrame, text_col: str):
             if len(texts):
                 # A trial id alone that several participants share can name
                 # different texts: then it is ambiguous here, so don't guess.
-                return texts[0] if len(texts) == 1 else None
+                return cast("Hashable", texts[0]) if len(texts) == 1 else None
     return None
+
+
+_NO_TEXT_IDS = (
+    "These word rows have no text IDs. Map a Text ID or choose another dataset."
+)
 
 
 def _text_picker(
     words: pd.DataFrame,
     *,
     key: str,
-    host=None,
+    host: DeltaGenerator | ModuleType | None = None,
     label: str = "Text",
     follow_scanpath: bool = False,
-):
-    """Pick one text that the readings in scope can identify in common.
+) -> tuple[str, Hashable] | None:
+    """Pick one text that the readings in scope can identify in common:
+    ``(text_col, text_id)``, or ``None`` after saying why there is none.
 
     ``follow_scanpath`` opens on the text of the trial last viewed in Scanpath,
     when the pool holds it."""
@@ -13664,25 +13858,22 @@ def _text_picker(
     text_col = corpus_text_column(words)
     if words.empty or "word_id" not in words.columns:
         st.info("These readings have no word rows with word IDs.")
-        return None, None
+        return None
     if not carries_mapped_text(words):
         host.caption(
             "These IDs come from Trial ID. Map a Text ID in the Words table to match passages across readers."
         )
+    if text_col is None:
+        st.info(_NO_TEXT_IDS)
+        return None
     counts = text_read_counts(words, text_col)
     if not counts.empty:
         labels = {
-            f"{row.text}  ({plural(row.n_participants, 'participant')})": row.text
+            f"{row.text}  ({plural(cast('int', row.n_participants), 'participant')})": row.text
             for row in counts.itertuples()
         }
-        current = None
         if follow_scanpath:
-            current = _scanpath_trial_text(words, text_col)
-            current = st.session_state.pop(corpus_overview.PENDING_TEXT, current)
-        if current is not None:
-            wanted = next((k for k, v in labels.items() if v == current), None)
-            if wanted is not None:
-                st.session_state[key] = wanted
+            _follow_scanpath_text(words, text_col, labels, key=key)
         _drop_stale(key, list(labels))
         chosen = corpus_navigation.edit_corpus_option(
             host.selectbox,
@@ -13691,14 +13882,12 @@ def _text_picker(
             key=key,
             owner=corpus_navigation.section_owner,
         )
-        text_id = labels[chosen]
+        text_id = labels[cast("str", chosen)]
     else:
-        vals = sorted(words[text_col].dropna().astype(str).unique()) if text_col else []
+        vals = sorted(words[text_col].dropna().astype(str).unique())
         if not vals:
-            st.info(
-                "These word rows have no text IDs. Map a Text ID or choose another dataset."
-            )
-            return None, None
+            st.info(_NO_TEXT_IDS)
+            return None
         _drop_stale(key, vals)
         text_id = corpus_navigation.edit_corpus_option(
             host.selectbox,
@@ -13707,24 +13896,55 @@ def _text_picker(
             key=key,
             owner=corpus_navigation.section_owner,
         )
-    if TEXT_ID_MAPPED in words and not words[TEXT_ID_MAPPED].fillna(False).all():
-        readings = words.loc[
-            words[text_col].eq(text_id),
-            words.columns.intersection([*_TRIAL_KEY_COLUMNS, TEXT_ID_MAPPED]),
-        ]
-        if (
-            not readings[TEXT_ID_MAPPED].fillna(False).all()
-            and len(trial_keys(readings)) != 1
-        ):
-            st.info(
-                "These readings share an ID, but their Words table does not identify a common text. "
-                "Use **Edit filters** to isolate one reading, or map a **Text ID** to compare readings."
-            )
-            return None, None
-    return text_col, text_id
+    if text_id is None or not _names_a_common_text(words, text_col, text_id):
+        return None
+    return text_col, cast("Hashable", text_id)
 
 
-def _screen_picker(words, text_col, text_id, *, key: str, text_key: str, host=None):
+def _follow_scanpath_text(
+    words: pd.DataFrame, text_col: str, labels: Mapping[str, object], *, key: str
+) -> None:
+    """Open `_text_picker` (its options ``labels``) on the text of the trial the
+    Scanpath view shows, or on the text an Overview link asked for."""
+    current = _scanpath_trial_text(words, text_col)
+    current = st.session_state.pop(corpus_overview.PENDING_TEXT, current)
+    if current is not None:
+        wanted = next((k for k, v in labels.items() if v == current), None)
+        if wanted is not None:
+            st.session_state[key] = wanted
+
+
+def _names_a_common_text(words: pd.DataFrame, text_col: str, text_id: object) -> bool:
+    """Whether ``text_id`` names one text, saying why not when it doesn't.
+
+    An ID that falls back to the trial ID names a text only for one reading;
+    readings sharing it may have read different texts."""
+    if TEXT_ID_MAPPED not in words or words[TEXT_ID_MAPPED].fillna(False).all():
+        return True
+    readings = words.loc[
+        words[text_col] == text_id,
+        words.columns.intersection([*_TRIAL_KEY_COLUMNS, TEXT_ID_MAPPED]),
+    ]
+    if (
+        not readings[TEXT_ID_MAPPED].fillna(False).all()
+        and len(trial_keys(readings)) != 1
+    ):
+        st.info(
+            "These readings share an ID, but their Words table does not identify a common text. "
+            "Use **Edit filters** to isolate one reading, or map a **Text ID** to compare readings."
+        )
+        return False
+    return True
+
+
+def _screen_picker(
+    words: pd.DataFrame,
+    text: tuple[str, Hashable],
+    *,
+    key: str,
+    text_key: str,
+    host: DeltaGenerator | ModuleType | None = None,
+) -> Hashable | None:
     """Pick which screen of a multipart text the per-text views describe.
 
     Returns the chosen ``screen_id``, or ``None`` when the text is a single
@@ -13734,8 +13954,9 @@ def _screen_picker(words, text_col, text_id, *, key: str, text_key: str, host=No
     It has to be a *pick*, not a pooled "all screens": a ``word_id`` is unique
     only within a screen, and the stimulus view draws word **boxes**, which are
     measured against their own screen's origin. Pooling would stack two canvases.
+    ``text`` is the ``(text_col, text_id)`` pair `_text_picker` returns.
     """
-    options = text_screen_options(words, text_col, text_id)
+    options = text_screen_options(words, *text)
     if len(options) < 2:
         return options[0] if options else None
     host = host or st
@@ -13753,9 +13974,10 @@ def _screen_picker(words, text_col, text_id, *, key: str, text_key: str, host=No
 
 
 def _word_version_picker(
-    words, text_col, text_id, screen_id, fkey, *, key: str, parents: tuple[str, ...]
+    words: pd.DataFrame, where: _TextKey, *, key: str, parents: tuple[str, ...]
 ) -> tuple[int | None, tuple[tuple[Hashable, ...], ...] | None]:
-    """Pick which word version of a text's screen the per-text views pool.
+    """Pick which word version of a text's screen (``where``) the per-text
+    views pool.
 
     Returns ``(index, readings)`` of the chosen :func:`word_versions` entry, or
     ``(None, None)`` when every reading saw the same words, where no control
@@ -13763,18 +13985,14 @@ def _word_version_picker(
     (an answer order drawn per reader, feedback on the reader's own answer),
     so the views pool one version at a time, the most-read one first.
     """
-    # The cache decorator hides the function's return type.
-    versions = cast(
-        "list[tuple[tuple[Hashable, ...], ...]]",
-        _c_word_versions(words, text_col, text_id, fkey, screen_id),
-    )
+    versions = _c_word_versions(words, where)
     if len(versions) < 2:
         return None, None
     # A version is named by its text, screen and first reading, not by its
     # place in the list: another screen's, or a re-ranked list's, second
     # version is other readers.
     options = [
-        json.dumps([str(text_id), str(screen_id), *map(str, readings[0])])
+        json.dumps([str(where.text_id), str(where.screen), *map(str, readings[0])])
         for readings in versions
     ]
 
@@ -13803,7 +14021,14 @@ def _word_version_picker(
     return index, versions[index]
 
 
-def _participant_picker(words, fixations, *, key, host=None, label="Participant"):
+def _participant_picker(
+    words: pd.DataFrame,
+    fixations: pd.DataFrame,
+    *,
+    key: str,
+    host: DeltaGenerator | ModuleType | None = None,
+    label: str = "Participant",
+) -> str | None:
     host = host or st
     options = sorted(_cohort_reader_ids(fixations, words))
     if not options:
@@ -13819,7 +14044,7 @@ def _participant_picker(words, fixations, *, key, host=None, label="Participant"
 
 
 def _percentile_among_others(
-    cohort: pd.DataFrame, participant_id, column: str, value
+    cohort: pd.DataFrame | None, participant_id: Hashable, column: str, value: object
 ) -> tuple[float | None, int]:
     """Where ``value`` falls among the *other* readers' values of ``column``.
 
@@ -13872,7 +14097,7 @@ class CorpusView(Generic[_Scope]):
 
 
 def _view_menu(
-    host, views: tuple[CorpusView[_Scope], ...], *, key: str
+    host: DeltaGenerator, views: tuple[CorpusView[_Scope], ...], *, key: str
 ) -> CorpusView[_Scope]:
     """Draw a tab's View menu over the views this build offers; return the chosen one."""
     shown = {v.name: v for v in views if computed_measures_enabled() or not v.computed}
@@ -13885,23 +14110,7 @@ def _view_menu(
         key=key,
         format_func=lambda option: shown[option].title or option,
     )
-    return shown[name]
-
-
-@dataclass(frozen=True)
-class _TextMeasure:
-    """Per text's measure and how its values combine."""
-
-    measure: Measure
-    agg: str
-    normalize: bool
-
-    def choices(self) -> dict[str, Any]:
-        return {
-            "measure": self.measure,
-            "aggregation": self.agg,
-            "normalize": self.normalize,
-        }
+    return shown[cast("str", name)]
 
 
 @dataclass(frozen=True, eq=False)
@@ -13923,11 +14132,13 @@ class _TextScope:
     version: tuple[tuple[Hashable, ...], ...] | None = None
 
     @property
-    def versioned(self) -> dict[str, Any]:
-        """The cached aggregations' word-version arguments."""
-        return {"version_index": self.version_index, "_version": self.version}
+    def where(self) -> _TextKey:
+        """The cached tables' key for the text, screen and word version."""
+        return _TextKey(
+            self.text_col, self.text_id, self.fkey, self.screen_id, self.version_index
+        )
 
-    def recipe(self, **choices: Any) -> dict[str, Any]:
+    def recipe(self, **choices: object) -> dict[str, Any]:
         """A table's recipe: the view, the text and screen, the word version
         (by a reading that saw it) where readers saw different words, and
         ``choices``."""
@@ -13939,44 +14150,17 @@ class _TextScope:
             **choices,
         }
 
-    def per_reader_word(self, m: _TextMeasure) -> pd.DataFrame:
-        # The cache decorator hides the function's return type.
-        return cast(
-            "pd.DataFrame",
-            _c_per_reader_word(
-                self.ctx.words,
-                self.text_col,
-                self.text_id,
-                m.measure.key,
-                m.agg,
-                m.normalize,
-                self.fkey,
-                self.screen_id,
-                **self.versioned,
-            ),
-        )
+    def per_reader_word(self, m: _MeasureChoice) -> pd.DataFrame:
+        return _c_per_reader_word(self.ctx.words, self.where, m.key(), self.version)
 
     def cohort_profile(
-        self, m: _TextMeasure, spread: str, min_readers: int
+        self, m: _MeasureChoice, spread: str, min_readers: int
     ) -> pd.DataFrame:
-        return cast(
-            "pd.DataFrame",
-            _c_cohort_profile(
-                self.ctx.words,
-                self.text_col,
-                self.text_id,
-                m.measure.key,
-                m.agg,
-                spread,
-                m.normalize,
-                min_readers,
-                self.fkey,
-                self.screen_id,
-                **self.versioned,
-            ),
+        return _c_cohort_profile(
+            self.ctx.words, self.where, m.key(spread), min_readers, self.version
         )
 
-    def contributions(self, m: _TextMeasure) -> pd.DataFrame:
+    def contributions(self, m: _MeasureChoice) -> pd.DataFrame:
         return reading_word_contributions(
             self.ctx.words,
             self.text_col,
@@ -13990,7 +14174,7 @@ class _TextScope:
 
 def _text_measure(
     t: _TextScope, *, per_reader: bool = False, normalizes: bool = True
-) -> _TextMeasure | None:
+) -> _MeasureChoice | None:
     """Per text's measure, aggregate and z-score choices, under a caption
     saying what one plotted value is.
 
@@ -13999,11 +14183,7 @@ def _text_measure(
     (``normalizes=False``) disables the toggle rather than show an inert control.
     """
     measure = _measure_picker(
-        t.ctx.words,
-        t.ctx.fixations,
-        key="ptext_measure",
-        host=t.top[1],
-        per_word_only=True,
+        t.top[1], t.ctx.words, t.ctx.fixations, key="ptext_measure", offer="per word"
     )
     if measure is None:
         return None
@@ -14026,7 +14206,7 @@ def _text_measure(
         )
         + (_Z_NOTE if normalize else ""),
     )
-    return _TextMeasure(measure, agg, normalize)
+    return _MeasureChoice(measure, agg, normalize)
 
 
 def _render_text_rates(t: _TextScope) -> None:
@@ -14064,15 +14244,7 @@ def _render_text_rates(t: _TextScope) -> None:
     ]
     t.top[1].markdown(" · ".join(rates))
     min_readers = _min_readers_input(t.options, key="ptext6_min")
-    rate = _c_word_rate(
-        words,
-        t.text_col,
-        t.text_id,
-        min_readers,
-        fkey,
-        t.screen_id,
-        **t.versioned,
-    )
+    rate = _c_word_rate(words, t.where._replace(fkey=fkey), min_readers, t.version)
     if computed:
         st.caption(
             "Computed from the fixations: the dataset brings no skip or "
@@ -14214,7 +14386,7 @@ def _render_text_cohort_profile(t: _TextScope) -> None:
 
 
 def _render_profile_readings(
-    t: _TextScope, m: _TextMeasure, prof: pd.DataFrame
+    t: _TextScope, m: _MeasureChoice, prof: pd.DataFrame
 ) -> None:
     """The cohort profile's "Readings behind a word": one word's source values."""
     detail = st.expander(
@@ -14232,9 +14404,9 @@ def _render_profile_readings(
         key="ptext3_inspect_word",
     )
     contributions = t.contributions(m)
-    rows = contributions[contributions["word_id"].eq(word)].copy()
+    rows = contributions[contributions["word_id"] == word].copy()
     reader_values = t.per_reader_word(m)
-    reader_values = reader_values[reader_values["word_id"].eq(word)].set_index(
+    reader_values = reader_values[reader_values["word_id"] == word].set_index(
         "participant_id"
     )["value"]
     rows["reader_value"] = rows["participant_id"].map(reader_values)
@@ -14245,7 +14417,7 @@ def _render_profile_readings(
 
 
 def _render_profile_revisions(
-    t: _TextScope, m: _TextMeasure, supported: pd.DataFrame, choices: dict[str, Any]
+    t: _TextScope, m: _MeasureChoice, supported: pd.DataFrame, choices: dict[str, Any]
 ) -> None:
     """The cohort profile's snapshot, and its comparison with an earlier one."""
     audit = st.expander(
@@ -14306,9 +14478,7 @@ def _render_text_stimulus(t: _TextScope) -> None:
         return
     ctx, measure = t.ctx, m.measure
     viz_settings = ctx.viz_settings
-    revisions = _c_stimulus_revisions(
-        ctx.words, t.text_col, t.text_id, t.fkey, t.screen_id, **t.versioned
-    )
+    revisions = _c_stimulus_revisions(ctx.words, t.where, t.version)
     chosen = None
     if len(revisions) > 1:
         st.warning(
@@ -14330,14 +14500,10 @@ def _render_text_stimulus(t: _TextScope) -> None:
             return
     agg_words = _c_word_box_aggregate(
         ctx.words,
-        t.text_col,
-        t.text_id,
-        measure.key,
-        m.agg,
-        t.fkey,
-        t.screen_id,
+        t.where,
+        _MeasureKey(measure.key, m.agg),
         tuple(revisions[chosen]) if chosen else None,
-        **t.versioned,
+        t.version,
     )
     if agg_words.empty:
         st.info("This text has no word geometry to tint.")
@@ -14442,18 +14608,7 @@ def _render_text_feature(t: _TextScope) -> None:
         st.selectbox, "Feature", options=list(feats), key="ptext5_feat"
     ) or next(iter(feats))
     feature_col, categorical = feats[feat_label]
-    df = _c_word_feature(
-        t.ctx.words,
-        t.text_col,
-        t.text_id,
-        m.measure.key,
-        feature_col,
-        m.agg,
-        m.normalize,
-        t.fkey,
-        t.screen_id,
-        **t.versioned,
-    )
+    df = _c_word_feature(t.ctx.words, t.where, m.key(), feature_col, t.version)
     _chart(
         make_feature_scatter_figure(
             df,
@@ -14494,29 +14649,20 @@ def render_per_text_tab(ctx: CorpusContext) -> None:
     top = st.columns(
         [2, 3, 1, 2] if multipart else [2, 3, 2], vertical_alignment="bottom"
     )
-    text_col, text_id = _text_picker(
-        words, key="ptext_text", host=top[0], follow_scanpath=True
-    )
-    if text_id is None:
+    text = _text_picker(words, key="ptext_text", host=top[0], follow_scanpath=True)
+    if text is None:
         return
+    text_col, text_id = text
     screen_id = (
         _screen_picker(
-            words,
-            text_col,
-            text_id,
-            key="ptext_screen",
-            text_key="ptext_text",
-            host=top[2],
+            words, text, key="ptext_screen", text_key="ptext_text", host=top[2]
         )
         if multipart
         else None
     )
     version_index, version = _word_version_picker(
         words,
-        text_col,
-        text_id,
-        screen_id,
-        fkey,
+        _TextKey(text_col, text_id, fkey, screen_id),
         key="ptext_word_version",
         parents=("ptext_text", "ptext_screen"),
     )
@@ -14554,7 +14700,7 @@ class _ReaderScope:
         """The pool's fixations with the measures the app derives from them."""
         return _enriched_corpus_fixations(self.ctx.fixations, self.ctx.words)
 
-    def recipe(self, **choices: Any) -> dict[str, Any]:
+    def recipe(self, **choices: object) -> dict[str, Any]:
         """A table's recipe: the view, the participant and ``choices``."""
         return {"view": self.view, "reader": self.pid, **choices}
 
@@ -14570,11 +14716,12 @@ def _render_reader_comparison(r: _ReaderScope) -> None:
     """Compare with other participants: this participant's values beside the rest."""
     words, settings = r.ctx.words, r.settings
     measure = _measure_picker(
-        words, r.ctx.fixations, key="prdr_measure", host=r.measure_host
+        r.measure_host, words, r.ctx.fixations, key="prdr_measure"
     )
     if measure is None:
         return
-    normalize = False
+    # A rate is shown as metrics, so the plot kind is read only for a distribution.
+    normalize, kind = False, "violin"
     if measure.is_rate:
         st.caption(
             "Each measured word counts once here. The participant summary gives each reading equal weight."
@@ -14589,7 +14736,7 @@ def _render_reader_comparison(r: _ReaderScope) -> None:
         )
     frame = r.fixations if measure.frame == "fixations" else words
     groups = _c_reader_vs_cohort(
-        frame, r.pid, measure.key, normalize, frame_fingerprint(frame)
+        frame, r.pid, measure.key, frame_fingerprint(frame), normalize=normalize
     )
     participant = f"Participant {r.pid}"
     if not groups:
@@ -14615,7 +14762,7 @@ def _render_reader_comparison(r: _ReaderScope) -> None:
                 f"{int(np.count_nonzero(values)):,} of {len(values):,} word observations"
             )
         return
-    note = _observation(measure, normalize)
+    note = _observation(measure, normalize=normalize)
     if "Cohort" in groups:
         note += " Other participants’ values are pooled across their selected readings."
     st.caption(note)
@@ -14724,7 +14871,7 @@ def _render_duration_over_time(r: _ReaderScope) -> None:
         return
     fix_e = r.fixations
     measure = _measure_picker(
-        r.ctx.words, fix_e, key="prdr9_measure", host=r.measure_host, fixation_only=True
+        r.measure_host, r.ctx.words, fix_e, key="prdr9_measure", offer="fixation"
     )
     if measure is None:
         return
@@ -14818,7 +14965,7 @@ def _render_landing_curve(r: _ReaderScope) -> None:
 def _render_reader_trend(r: _ReaderScope) -> None:
     """Per-trial trend: one value per trial, in the order the trials were read."""
     words, fix_e = r.ctx.words, r.fixations
-    measure = _measure_picker(words, fix_e, key="prdr_measure", host=r.measure_host)
+    measure = _measure_picker(r.measure_host, words, fix_e, key="prdr_measure")
     if measure is None:
         return
     agg = _aggregate_select(r.settings, key="prdr13_agg", help_text=_TREND_AGG_HELP)
@@ -14828,7 +14975,9 @@ def _render_reader_trend(r: _ReaderScope) -> None:
     )
     frame = _measure_frame(measure, words, fix_e)
     sub = _c_participant_rows(frame, frame_fingerprint(frame), r.pid)
-    df, fig = _trial_order_trend(sub, measure, agg, of=r.pid, fonts=r.ctx.fonts)
+    df, fig = _trial_order_trend(
+        sub, _MeasureChoice(measure, agg), of=r.pid, fonts=r.ctx.fonts
+    )
     _chart(fig)
     _download_tidy(
         st,
@@ -14883,7 +15032,7 @@ def render_groups_tab(ctx: CorpusContext) -> None:
         render_per_group_tab(ctx, toolbar)
 
 
-def _groups_compare_toggle(host=None) -> bool:
+def _groups_compare_toggle(host: DeltaGenerator | None = None) -> bool:
     """Keep the chosen group workflow when visiting another destination."""
     return corpus_navigation.edit_corpus_option(
         (host or st).toggle,
@@ -14916,7 +15065,7 @@ class _GroupScope:
     #: which the summary tables derive their own way (`_c_summary_tables`).
     fixations_as_loaded: pd.DataFrame
 
-    def recipe(self, **choices: Any) -> dict[str, Any]:
+    def recipe(self, **choices: object) -> dict[str, Any]:
         """A table's recipe: the view, the group, ``choices`` and its counts."""
         return {
             "view": self.view,
@@ -14931,16 +15080,14 @@ class _GroupScope:
 
 def _render_group_distribution(g: _GroupScope) -> None:
     """Distributions: the group's values of one measure."""
-    measure = _measure_picker(
-        g.words, g.fixations, key="pgrp_measure", host=g.measure_host
-    )
+    measure = _measure_picker(g.measure_host, g.words, g.fixations, key="pgrp_measure")
     if measure is None:
         return
     kind = _plot_kind_select(g.settings, key="pgrp14_kind")
     normalize = _normalize_toggle(
         g.settings, key="pgrp14_norm", disabled=measure.is_rate
     )
-    st.caption(_observation(measure, normalize))
+    st.caption(_observation(measure, normalize=normalize))
     frame = _measure_frame(measure, g.words, g.fixations)
     _chart(
         make_distribution_figure(
@@ -14956,11 +15103,12 @@ def _render_group_distribution(g: _GroupScope) -> None:
 def _render_group_word_profile(g: _GroupScope) -> None:
     """Word profile: the group's value at each word of one text."""
     words, settings = g.words, g.settings
-    text_col, text_id = _text_picker(words, key="pgrp_text")
-    if text_id is None:
+    text = _text_picker(words, key="pgrp_text")
+    if text is None:
         return
+    text_col, text_id = text
     measure = _measure_picker(
-        words, g.fixations, key="pgrp_measure", host=g.measure_host, per_word_only=True
+        g.measure_host, words, g.fixations, key="pgrp_measure", offer="per word"
     )
     if measure is None:
         return
@@ -14989,15 +15137,9 @@ def _render_group_word_profile(g: _GroupScope) -> None:
     screen = screens[0] if screens else None
     prof = _c_cohort_profile(
         words,
-        text_col,
-        text_id,
-        measure.key,
-        agg,
-        spread,
-        False,
+        _TextKey(text_col, text_id, frame_fingerprint(words), screen),
+        _MeasureKey(measure.key, agg, spread=spread),
         min_readers,
-        frame_fingerprint(words),
-        screen,
     )
     if len(screens) > 1:
         st.caption(
@@ -15057,9 +15199,7 @@ def _render_group_summary_table(g: _GroupScope) -> None:
 def _render_group_trend(g: _GroupScope) -> None:
     """Group trend: the group's value at each trial position, and optionally
     each participant's."""
-    measure = _measure_picker(
-        g.words, g.fixations, key="pgrp_measure", host=g.measure_host
-    )
+    measure = _measure_picker(g.measure_host, g.words, g.fixations, key="pgrp_measure")
     if measure is None:
         return
     agg = _aggregate_select(g.settings, key="pgrp17_agg", help_text=_TREND_AGG_HELP)
@@ -15076,8 +15216,7 @@ def _render_group_trend(g: _GroupScope) -> None:
     )
     df, fig = _trial_order_trend(
         _measure_frame(measure, g.words, g.fixations),
-        measure,
-        agg,
+        _MeasureChoice(measure, agg),
         of=g.label,
         fonts=g.ctx.fonts,
         readers=show_readers,
@@ -15101,7 +15240,9 @@ _GROUP_VIEWS: tuple[CorpusView[_GroupScope], ...] = (
 )
 
 
-def render_per_group_tab(ctx: CorpusContext, toolbar: Any = None) -> None:
+def render_per_group_tab(
+    ctx: CorpusContext, toolbar: DeltaGenerator | None = None
+) -> None:
     """*What does this group look like?* — a cohort by the active filter.
 
     The one-group case of the Groups tab (wrapped by ``render_groups_tab``)."""
@@ -15160,14 +15301,16 @@ def render_per_group_tab(ctx: CorpusContext, toolbar: Any = None) -> None:
     )
 
 
-def _fmt_stat(value, digits: int = 2) -> str:
+def _fmt_stat(value: float | None, digits: int = 2) -> str:
     """A summary number, or an em dash when there is none (NaN / None)."""
     if value is None or (isinstance(value, float) and np.isnan(value)):
         return "—"
     return f"{value:.{digits}f}"
 
 
-def _group_difference_metric(host, label: str, value, measure: Measure) -> None:
+def _group_difference_metric(
+    host: DeltaGenerator | ModuleType, label: str, value: float, measure: Measure
+) -> None:
     if measure.is_rate:
         host.metric(f"{label} in percentage points", _fmt_stat(value * 100, digits=1))
     else:
@@ -15210,7 +15353,7 @@ class _GroupsScope:
         return {"group_a_readers": len(self.ids_a), "group_b_readers": len(self.ids_b)}
 
     def recipe(
-        self, *, counts: dict[str, int] | None = None, **choices: Any
+        self, *, counts: dict[str, int] | None = None, **choices: object
     ) -> dict[str, Any]:
         """A table's recipe: the view, both groups, ``choices`` and ``counts``
         (each group's participants unless given)."""
@@ -15264,7 +15407,7 @@ def _two_group_words(g: _GroupsScope) -> pd.DataFrame | None:
     included = word_readings.isin(g.readings_a.union(g.readings_b, sort=False))
     if included.all():
         return words
-    scoped = words.loc[included[codes]]
+    scoped = cast("pd.DataFrame", words.loc[included[codes]])
     assign_derived(scoped, "corpus_group_texts", words, (g.use_a, g.use_b))
     return scoped
 
@@ -15274,29 +15417,21 @@ def _two_group_text(g: _GroupsScope) -> _GroupsText | None:
     words = _two_group_words(g)
     if words is None:
         return None
-    text_col, text_id = _text_picker(words, key="cmp_text")
-    if text_id is None:
+    text = _text_picker(words, key="cmp_text")
+    if text is None:
         return None
+    text_col, text_id = text
     # One screen for both groups, chosen before they are split.
-    screen_id = _screen_picker(
-        words, text_col, text_id, key="cmp_screen", text_key="cmp_text"
-    )
+    screen_id = _screen_picker(words, text, key="cmp_screen", text_key="cmp_text")
     # One word version for both groups, as for the screen.
     _index, version = _word_version_picker(
         words,
-        text_col,
-        text_id,
-        screen_id,
-        frame_fingerprint(words),
+        _TextKey(text_col, text_id, frame_fingerprint(words), screen_id),
         key="cmp_word_version",
         parents=("cmp_text", "cmp_screen"),
     )
     measure = _measure_picker(
-        words,
-        g.ctx.fixations,
-        key="cmp_measure",
-        host=g.measure_host,
-        per_word_only=True,
+        g.measure_host, words, g.ctx.fixations, key="cmp_measure", offer="per word"
     )
     if measure is None:
         return None
@@ -15306,7 +15441,7 @@ def _two_group_text(g: _GroupsScope) -> _GroupsText | None:
 def _two_group_measure(g: _GroupsScope) -> Measure | None:
     """The measure picker of a two-group view of the whole pool."""
     return _measure_picker(
-        g.ctx.words, g.ctx.fixations, key="cmp_measure", host=g.measure_host
+        g.measure_host, g.ctx.words, g.ctx.fixations, key="cmp_measure"
     )
 
 
@@ -15319,7 +15454,7 @@ def _render_overlaid_distributions(g: _GroupsScope) -> None:
     normalize = _normalize_toggle(
         g.settings, key="cmp18_norm", disabled=measure.is_rate
     )
-    st.caption(f"**{g.view}** · {_observation(measure, normalize)}")
+    st.caption(f"**{g.view}** · {_observation(measure, normalize=normalize)}")
     groups = two_group_values(
         _measure_frame(measure, g.ctx.words, g.ctx.fixations),
         measure,
@@ -15520,7 +15655,8 @@ def _render_group_means(g: _GroupsScope) -> None:
         if by_reader
         else f"Participant IDs are missing, so the means pool all measured {observations}."
     )
-    res = group_mean_difference(a, b)
+    # Every value is a number: the means and Cohen's d floats, the counts ints.
+    res = cast("dict[str, Any]", group_mean_difference(a, b))
     missing = [
         md_literal(label)
         for label, n in ((g.label_a, res["n_a"]), (g.label_b, res["n_b"]))
@@ -15534,7 +15670,7 @@ def _render_group_means(g: _GroupsScope) -> None:
     n_word = "participant" if by_reader else "observation"
     counted = " with a value" if by_reader else ""
 
-    def _stat(value) -> str:
+    def _stat(value: float) -> str:
         if measure.is_rate:
             return f"{value:.1%}" if pd.notna(value) else "—"
         text = _fmt_stat(value)
@@ -15640,7 +15776,9 @@ _GROUPS_VIEWS: tuple[CorpusView[_GroupsScope], ...] = (
 )
 
 
-def render_group_comparison_tab(ctx: CorpusContext, toolbar: Any = None) -> None:
+def render_group_comparison_tab(
+    ctx: CorpusContext, toolbar: DeltaGenerator | None = None
+) -> None:
     """*How do two groups differ?* — two cohorts side by side."""
     words_filtered, fixations_filtered = ctx.words, ctx.fixations
     if fixations_filtered.empty and words_filtered.empty:

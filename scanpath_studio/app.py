@@ -357,6 +357,9 @@ from scanpath_studio.tabs import (
     EDITOR_NAME_FIELD_KEY,
     REMAP_SAVE_KEY,
     STIMULUS_JOIN_NOTICE_KEY,
+    AnalysisPool,
+    CorpusContext,
+    CorpusPage,
     _render_column_mapping_section,
     build_figure_settings,
     commit_builtin_setup,
@@ -10248,11 +10251,13 @@ def _render_corpus_view(view: _ViewInputs) -> None:
     # beside the dataset, where Scanpath keeps its own filter funnel.
     pool = render_analysis_pool_bar(
         dataset_row,
-        words_all=view.words_all,
-        fixations_all=view.fixations_all,
-        raw_gaze_all=view.raw_gaze_all,
-        combos=view.combos,
-        combos_all=view.combos_all,
+        AnalysisPool(
+            view.words_all,
+            view.fixations_all,
+            view.raw_gaze_all,
+            view.combos,
+            view.combos_all,
+        ),
         show_inclusion=lambda: _render_inclusion_report(
             view.words_all,
             view.fixations_all,
@@ -10273,21 +10278,25 @@ def _render_corpus_view(view: _ViewInputs) -> None:
     }
     with st.container(key="tutorial_corpus_analysis"):
         render_corpus_analysis_tab(
-            view.words_filtered,
-            view.fixations_filtered,
-            canvas_width=view.canvas_width,
-            canvas_height=view.canvas_height,
-            base_font_size=view.base_font_size,
-            font_family=view.font_family,
-            viz_settings=view.viz_settings,
-            line_spacing=view.line_spacing,
-            scale_text_to_boxes=view.scale_text_to_boxes,
-            canvas_renderer=view.canvas_renderer,
-            has_raw_gaze=not view.raw_gaze_filtered.empty,
-            raw_gaze=view.raw_gaze_filtered,
-            recipe_context=recipe_context,
-            can_remap_builtin=view.mapping_editor_rendered,
-            dataset_words=view.words_all,
+            CorpusContext(
+                view.words_filtered,
+                view.fixations_filtered,
+                view.viz_settings,
+                view.canvas_width,
+                view.canvas_height,
+                view.base_font_size,
+                view.font_family,
+                view.line_spacing,
+                view.scale_text_to_boxes,
+            ),
+            CorpusPage(
+                dataset_words=view.words_all,
+                raw_gaze=view.raw_gaze_filtered,
+                has_raw_gaze=not view.raw_gaze_filtered.empty,
+                canvas_renderer=view.canvas_renderer,
+                recipe_context=recipe_context,
+                can_remap_builtin=view.mapping_editor_rendered,
+            ),
         )
 
 

@@ -191,7 +191,7 @@ class TestTrendFigures:
             fx = fx.assign(trial_index=derive_trial_index(fx))
         columns = list(fx.columns)
         df, fig = tabs._trial_order_trend(
-            fx, _FIX_DUR, "mean", of="All", fonts=_FW, readers=True
+            fx, tabs._MeasureChoice(_FIX_DUR, "mean"), of="All", fonts=_FW, readers=True
         )
         assert list(fx.columns) == columns
         assert len(captions) == (0 if ordered else 1)

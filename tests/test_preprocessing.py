@@ -413,7 +413,7 @@ def test_an_off_text_fixation_is_in_no_sentence_beside_a_word_with_no_id():
 def test_sensitivity_is_trial_scoped():
     words = pd.DataFrame(
         {
-            "participant_id": ["p"] * 4,
+            "participant_id": [17] * 4,
             "trial_id": ["a", "a", "b", "b"],
             "word_id": [1, 2, 1, 2],
             "text": ["a", "b", "a", "b"],
@@ -426,7 +426,7 @@ def test_sensitivity_is_trial_scoped():
     )
     fixations = pd.DataFrame(
         {
-            "participant_id": ["p"] * 4,
+            "participant_id": [17] * 4,
             "trial_id": ["a", "a", "b", "b"],
             "timestamp_ms": [0.0, 100.0, 0.0, 100.0],
             "duration_ms": [80.0] * 4,
@@ -437,6 +437,7 @@ def test_sensitivity_is_trial_scoped():
     )
     _, report = measure_sensitivity(words, fixations, methods=("attach", "slice"))
     assert len(report) == 4
+    assert set(report["participant_id"]) == {17}
     assert set(report["trial_id"]) == {"a", "b"}
 
 

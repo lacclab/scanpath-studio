@@ -7,7 +7,7 @@ import math
 from collections.abc import Callable, Generator
 from concurrent.futures import CancelledError
 from contextlib import contextmanager, suppress
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from anyio.from_thread import start_blocking_portal
 from kaleido import Kaleido
@@ -17,6 +17,7 @@ from .animation_export import RendererStoppedError
 from .export_png import MAX_RGBA_PIXELS
 
 if TYPE_CHECKING:
+    from kaleido import LayoutOpts
     from kaleido._kaleido_tab import _KaleidoTab
 
 _MAX_PAGE_FIGURES = 16
@@ -27,7 +28,7 @@ _BROWSER_TIMEOUT = 90
 
 def _page_pixels(fig: Figure, opts: dict[str, Any]) -> int:
     """Charge an embedded image, a dense plot or a WebGL scene a whole page."""
-    pixels = math.ceil(opts["width"] * opts["height"] * opts["scale"] ** 2)
+    pixels = cast("int", math.ceil(opts["width"] * opts["height"] * opts["scale"] ** 2))
     if pixels >= MAX_RGBA_PIXELS or fig.layout.images:
         return MAX_RGBA_PIXELS
     marks = len(fig.layout.shapes) + len(fig.layout.annotations)
@@ -79,7 +80,7 @@ class _BulkBrowser(Kaleido):
             else:
                 self._tab.js_logger.reset()
         try:
-            data = await self.calc_fig(fig, opts=opts)
+            data = await self.calc_fig(fig, opts=cast("LayoutOpts", opts))
         except BaseException:
             # The next trial cannot inherit a partially drawn figure.
             self._pixels = MAX_RGBA_PIXELS

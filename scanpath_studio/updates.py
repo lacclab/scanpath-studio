@@ -122,7 +122,7 @@ def _ssl_context() -> ssl.SSLContext:
     Windows certificate store or the system bundle instead, as the browser
     does — the same trust ``datasets._open_url`` uses for downloads.
     """
-    return truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    return cast("ssl.SSLContext", truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT))
 
 
 def _urlopen(

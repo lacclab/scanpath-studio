@@ -165,7 +165,7 @@ def _is_this_project(root: Path) -> bool:
             project = tomllib.load(handle).get("project")
     except (OSError, ValueError):  # unreadable, not UTF-8, or not TOML
         return False
-    return isinstance(project, dict) and project.get("name") == DIST_NAME
+    return isinstance(project, dict) and bool(project.get("name") == DIST_NAME)
 
 
 def is_checkout(root: Path = _PACKAGE_DIR.parent) -> bool:
@@ -296,7 +296,8 @@ def read_stamp(path: Path = _PACKAGE_DIR / STAMP_NAME) -> BuildInfo | None:
     """The build a desktop bundle was made from, as its spec stamped it."""
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-        info = BuildInfo(**{**data, "source": "stamp"})
+        fields: dict[str, Any] = {**data, "source": "stamp"}
+        info = BuildInfo(**fields)
         Version(info.version)
         Version(info.release)
         if not isinstance(info.ref, str):

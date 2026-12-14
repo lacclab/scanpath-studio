@@ -78,7 +78,7 @@ def _choose_destination(*, has_text: bool) -> None:
         _open_summary("Text" if destination == "Texts" else "Participant")
 
 
-def _detail_prefix(section: str) -> str | None:
+def _detail_prefix(section: str | None) -> str | None:
     if section == CorpusSection.GROUPS:
         return "cmp" if st.session_state.get("groups_compare", True) else "pgrp"
     return {CorpusSection.PER_TEXT: "ptext", CorpusSection.PER_PARTICIPANT: "prdr"}.get(
@@ -86,7 +86,7 @@ def _detail_prefix(section: str) -> str | None:
     )
 
 
-def _detail_measure_key(section: str) -> str | None:
+def _detail_measure_key(section: str | None) -> str | None:
     prefix = _detail_prefix(section)
     return f"{prefix}_measure" if prefix else None
 

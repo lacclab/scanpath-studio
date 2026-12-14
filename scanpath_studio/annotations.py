@@ -26,8 +26,9 @@ from __future__ import annotations
 import json
 import warnings
 from collections.abc import Iterable
-from typing import Any, TypedDict, cast
+from typing import Any, Protocol, TypedDict, cast
 
+import numpy as np
 import pandas as pd
 
 from . import documents
@@ -243,7 +244,8 @@ def _trial_of(key: Key) -> tuple[str, str]:
 
 def trial_set(trials: Iterable[tuple[object, object]]) -> frozenset[tuple[str, str]]:
     if isinstance(trials, frozenset):
-        return trials  # already built by the caller, as strings
+        # Already built by the caller, as strings.
+        return cast("frozenset[tuple[str, str]]", trials)
     return frozenset((str(pid), str(tid)) for pid, tid in trials)
 
 
@@ -311,6 +313,18 @@ _FALSE_TEXT = frozenset({"false", "0", "no", "n", "f"})
 Given = dict[str, object]
 
 
+class _HasItem(Protocol):
+    """A numpy or pandas scalar: ``item()`` gives the plain Python value."""
+
+    def item(self) -> object: ...
+
+
+class _HasToList(Protocol):
+    """An array or series: ``tolist()`` gives its values as a list."""
+
+    def tolist(self) -> Iterable[object]: ...
+
+
 def store_to_frame(store: dict[Key, Entry], *, screens: bool = False) -> pd.DataFrame:
     """One row per annotated reading, in :data:`FRAME_COLUMNS` order.
 
@@ -352,7 +366,7 @@ def _given_favorite(value: object, where: str) -> bool | None:
     if isinstance(value, (bool, int, float)) and value in (0, 1):
         return bool(value)
     if hasattr(value, "item") and not isinstance(value, str):
-        return _given_favorite(value.item(), where)
+        return _given_favorite(cast("_HasItem", value).item(), where)
     text = str(value).strip().casefold()
     if not text:
         return None
@@ -370,8 +384,10 @@ def _given_tags(value: object, where: str) -> list[str]:
         return []
     if isinstance(value, str):
         parts = value.split(TAG_SEPARATOR)
-    elif isinstance(value, (list, tuple, set, frozenset)) or hasattr(value, "tolist"):
-        parts = list(value.tolist() if hasattr(value, "tolist") else value)
+    elif hasattr(value, "tolist"):
+        parts = list(cast("_HasToList", value).tolist())
+    elif isinstance(value, (list, tuple, set, frozenset)):
+        parts = list(value)
     else:
         parts = [value]
     parts = [t for t in parts if not _missing(t)]
@@ -404,7 +420,12 @@ def _combine(entries: dict[Key, Given], key: Key, given: Given, where: str) -> N
     entries[key] = {
         **first,
         **given,
-        "tags": sorted({*first.get("tags", []), *given.get("tags", [])}),
+        "tags": sorted(
+            {
+                *cast("list[str]", first.get("tags", [])),
+                *cast("list[str]", given.get("tags", [])),
+            }
+        ),
     }
 
 
@@ -413,7 +434,7 @@ def _key_text(value: object) -> str:
     (``3.0``) is ``3``, as `data.stable_id` casts it; text stays as written,
     so ``"t.0"`` is not ``"t"``."""
     if hasattr(value, "item") and not isinstance(value, str):
-        value = value.item()
+        value = cast("_HasItem", value).item()
     if isinstance(value, float) and value.is_integer():
         return str(int(value))
     return str(value).strip()
@@ -430,7 +451,7 @@ def _frame_ids(frame: pd.DataFrame) -> dict[str, pd.Series]:
         values = frame[column]
         present = ~values.map(_missing) & (values.astype(str).str.strip() != "")
         if column != "screen_id" and not present.all():
-            row = int((~present).to_numpy().argmax()) + 1
+            row = int(np.argmax((~present).to_numpy())) + 1
             raise AnnotationsFileError(f"row {row} has no {column}")
         text = pd.Series([None] * len(frame), index=frame.index, dtype=object)
         if present.any():
@@ -476,10 +497,13 @@ def frame_entries(frame: pd.DataFrame) -> dict[Key, Given]:
     entries: dict[Key, Given] = {}
     for position, index in enumerate(frame.index):
         where = f"row {position + 1}"
-        key: Key = (ids["participant_id"][index], ids["trial_id"][index])
+        key: Key = (
+            cast("str", ids["participant_id"][index]),
+            cast("str", ids["trial_id"][index]),
+        )
         screen = ids["screen_id"][index] if "screen_id" in ids else None
         if screen is not None:
-            key = (*key, screen)
+            key = (*key, cast("str", screen))
         row = frame.loc[index]
         given = _given_entry(
             row.get(favorite_column), row.get("tags"), row.get("note"), where
@@ -569,7 +593,7 @@ def apply_entries(
         old = result.get(key) or default_entry()
         entry = _normalize_entry(
             given.get("star", old["star"]),
-            [*old["tags"], *given.get("tags", [])],
+            [*old["tags"], *cast("list[str]", given.get("tags", []))],
             given.get("note") or old["note"],
         )
         if is_empty_entry(entry):

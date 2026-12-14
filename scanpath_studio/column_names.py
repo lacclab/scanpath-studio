@@ -18,7 +18,7 @@ import json
 import re
 from collections.abc import Container, Iterable, Mapping
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, overload
+from typing import TYPE_CHECKING, Any, cast, overload
 
 from .constants import SAMPLE_INDEX, WORD_KEY
 from .data_fields import (
@@ -45,7 +45,7 @@ def json_field_list(value: str) -> list[str]:
         isinstance(name, str) for name in fields
     ):
         raise ValueError("Expected a JSON array of column names.")
-    return fields
+    return cast("list[str]", fields)
 
 
 def encode_field_list(fields: Iterable[str]) -> tuple[str, bool]:

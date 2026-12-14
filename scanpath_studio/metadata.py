@@ -42,7 +42,7 @@ import hashlib
 from collections.abc import Callable, Iterable, Mapping, MutableMapping, Sequence
 from dataclasses import dataclass, replace
 from enum import StrEnum
-from typing import Any, Final, assert_never
+from typing import Any, Final, assert_never, cast
 
 import numpy as np
 import pandas as pd
@@ -525,7 +525,7 @@ def _rows_with_ids(frame: pd.DataFrame, columns: Sequence[str]) -> pd.DataFrame:
     """
     ids = frame[list(columns)]
     missing = ids.isna() | ids.apply(lambda c: c.astype(str).str.strip() == "")
-    return frame.loc[~missing.any(axis=1)].copy()
+    return cast("pd.DataFrame", frame.loc[~missing.any(axis=1)].copy())
 
 
 def _merge_duplicates(
@@ -1121,7 +1121,7 @@ def active(grain: Grain, prefix: str = "") -> MetadataTable | None:
         return None
     other = STORE.compare_dataset(session, prefix)
     if other is None:
-        return live
+        return cast("MetadataTable | None", live)
     payload = (STORE.stored(session).get(other) or {}).get(grain)
     if not isinstance(payload, dict):
         return None
@@ -1139,7 +1139,7 @@ def active(grain: Grain, prefix: str = "") -> MetadataTable | None:
             if isinstance(k, tuple) and k[-1] == revision
         }
         session[_BUILT_KEY] = built = {**kept, cache_key: table}
-    return built[cache_key]
+    return cast("MetadataTable | None", built[cache_key])
 
 
 def session_payloads(session: Session) -> dict[str, dict[str, Any]]:

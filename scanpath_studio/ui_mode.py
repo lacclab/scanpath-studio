@@ -10,7 +10,7 @@ that decide take plain mappings, so they need no Streamlit runtime.
 from __future__ import annotations
 
 from collections.abc import Mapping, MutableMapping
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from scanpath_studio.icons import ICONS
 from scanpath_studio.session_keys import (
@@ -22,6 +22,8 @@ from scanpath_studio.session_keys import (
 )
 
 if TYPE_CHECKING:
+    from types import ModuleType
+
     from streamlit.delta_generator import DeltaGenerator
 
 #: The session flag that is set once the viewer has used the switch: only then
@@ -175,10 +177,9 @@ def seed_mode(
     linked = parse_mode(query_params.get(PARAM_UI))
     if linked is None and query_params.get(PARAM_MATCH) not in (None, ""):
         linked = ADVANCED
-    session[UI_MODE] = parse_mode(session.get(UI_MODE)) or resolve_mode(
-        linked, remembered
-    )
-    return session[UI_MODE]
+    mode = parse_mode(session.get(UI_MODE)) or resolve_mode(linked, remembered)
+    session[UI_MODE] = mode
+    return mode
 
 
 def seed_simple_start(
@@ -210,7 +211,7 @@ def current_mode() -> str:
     """The session's mode (Essentials before it is seeded)."""
     import streamlit as st
 
-    return st.session_state.get(UI_MODE, SIMPLE)
+    return cast("str", st.session_state.get(UI_MODE, SIMPLE))
 
 
 def cookie_mode() -> str:
@@ -607,7 +608,7 @@ def render_export_pointer(host: DeltaGenerator) -> None:
     )
 
 
-def render_switch(host: DeltaGenerator, *, visible: bool = True) -> None:
+def render_switch(host: DeltaGenerator | ModuleType, *, visible: bool = True) -> None:
     """Draw the Essentials | Full switch in ``host``.
 
     The widget's value is re-written from the session's mode on every run, so

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import cast
+
 import numpy as np
 import pandas as pd
 
@@ -55,8 +57,10 @@ def has_clock(fixations: pd.DataFrame) -> bool:
 
 def origin_ms(fixations: pd.DataFrame) -> float:
     if _ORIGIN in fixations.attrs:
-        return fixations.attrs[_ORIGIN]
-    return recorded_onsets(fixations).min() if "timestamp_ms" in fixations else np.nan
+        return cast("float", fixations.attrs[_ORIGIN])
+    if "timestamp_ms" not in fixations:
+        return np.nan
+    return cast("float", recorded_onsets(fixations).min())
 
 
 def with_origin(fixations: pd.DataFrame) -> pd.DataFrame:

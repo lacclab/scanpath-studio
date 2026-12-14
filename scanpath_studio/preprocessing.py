@@ -9,8 +9,8 @@ from __future__ import annotations
 
 import itertools
 import math
-from collections.abc import Hashable, Mapping, Sequence
-from typing import Any, NamedTuple, cast
+from collections.abc import Callable, Hashable, Iterable, Mapping, Sequence
+from typing import Any, NamedTuple, Protocol, cast
 
 import numpy as np
 import pandas as pd
@@ -77,7 +77,8 @@ def _character_width(words: pd.DataFrame, word_id: float) -> float:
     """
     from .measures import word_char_advance
 
-    match = words[pd.to_numeric(words.get("word_id"), errors="coerce") == word_id]
+    word_ids = cast("pd.Series", words.get("word_id"))
+    match = words[pd.to_numeric(word_ids, errors="coerce") == word_id]
     if match.empty:
         return 1.0
     # `layout=words`: tiling is a property of the whole line, and a one-row
@@ -157,7 +158,9 @@ def merge_short_fixations(
         indices = list(indices)
         for position, index in enumerate(indices):
             duration = float(
-                pd.to_numeric(out.at[index, "duration_ms"], errors="coerce")
+                pd.to_numeric(
+                    cast("str | float", out.at[index, "duration_ms"]), errors="coerce"
+                )
             )
             if (
                 not np.isfinite(duration)
@@ -178,7 +181,7 @@ def merge_short_fixations(
 
                 merge_sources(out, target, index)
                 out.at[target, "duration_ms"] = (
-                    float(out.at[target, "duration_ms"]) + duration
+                    float(cast("float", out.at[target, "duration_ms"])) + duration
                 )
                 excluded.at[index] = True
                 reasons.at[index] = "merged_short"
@@ -459,7 +462,7 @@ def sentence_measures(
             trial_mask &= analysis_fix[column] == selected[column]
         trial_sequence = analysis_fix[trial_mask].sort_values("timestamp_ms")
         sentence_sequence = pd.to_numeric(
-            trial_sequence.get("sentence_id"), errors="coerce"
+            cast("pd.Series", trial_sequence.get("sentence_id")), errors="coerce"
         )
         transitions = sentence_sequence.diff()
         reg_in = bool(((sentence_sequence == sentence_id) & transitions.lt(0)).any())
@@ -561,6 +564,17 @@ _SENTENCE_TIMES = (
 )
 
 
+class _WordRow(Protocol):
+    """One row of a words frame, as ``itertuples`` yields it."""
+
+    Index: Hashable
+    word_id: object
+    x: float
+    y: float
+    width: float
+    height: float
+
+
 def character_grid(words: pd.DataFrame) -> pd.DataFrame:
     """Expand word AOIs to comparable letter-position geometry."""
     rows = []
@@ -584,7 +598,7 @@ def character_grid(words: pd.DataFrame) -> pd.DataFrame:
         from .measures import word_char_advance
 
         advances = dict(zip(trial.index, word_char_advance(trial, layout=words)))
-        for word in trial.itertuples():
+        for word in cast("Iterable[_WordRow]", trial.itertuples()):
             text = str(getattr(word, "text", ""))
             if not text:
                 continue
@@ -694,7 +708,7 @@ def _letter_position_in_word(
 ) -> float:
     """Which character of its word a fixation landed on, 1-based."""
     word_id = event.get("word_id")
-    if not geometry or pd.isna(word_id):
+    if not geometry or word_id is None or pd.isna(word_id):
         return np.nan
     found = geometry.get(identity + (float(word_id),))
     if found is None:  # a words frame without the identity columns
@@ -766,7 +780,8 @@ def _peak_sample_speed(
     last = int(times.searchsorted(next_onset, side="right")) - 1
     if last <= first or broken[last] > broken[first]:
         return np.nan
-    return float(np.fmax.reduce(speeds[first:last]))
+    peak = cast("Callable[[np.ndarray], np.floating]", np.fmax.reduce)
+    return float(peak(speeds[first:last]))
 
 
 #: One eye's samples for :func:`_peak_sample_speed`: times, speeds, gap counts.
@@ -973,7 +988,9 @@ def measure_sensitivity(
             trial_fixations, trial_words, methods
         )
         for key, value in zip(trial_keys, identity):
-            trial_report[key] = value
+            trial_report[key] = cast(
+                "str | int | float | np.integer | np.floating", value
+            )
         combined_parts.append(trial_combined)
         report_parts.append(trial_report)
     combined = (
@@ -1022,10 +1039,10 @@ def report_row(
         (report["participant_id"].astype(str) == str(participant))
         & (report["trial_id"].astype(str) == str(trial))
     ]
-    return None if row.empty else row.iloc[0].to_dict()
+    return None if row.empty else cast("dict[str, object]", row.iloc[0].to_dict())
 
 
-def annotate_report(fig: go.Figure, item: Mapping[str, object] | None) -> None:
+def annotate_report(fig: go.Figure, item: Mapping[str, Any] | None) -> None:
     """Stamp one trial's cleaning report on the figure and in its metadata on ``fig``."""
     if item is None:
         return

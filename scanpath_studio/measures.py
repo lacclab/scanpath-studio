@@ -32,7 +32,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import pandas as pd
@@ -461,7 +461,10 @@ def enrich_fixations(fixations: pd.DataFrame) -> pd.DataFrame:
     out["angle_outgoing"] = g["angle_incoming"].shift(-1)
 
     next_word = g["word_id"].shift(-1)
-    out["progression"] = np.sign(next_word - out["word_id"]).fillna(0).astype(int)
+    # np.sign of a Series is a Series (a ufunc keeps the index).
+    out["progression"] = (
+        cast("pd.Series", np.sign(next_word - out["word_id"])).fillna(0).astype(int)
+    )
 
     running_max = g["word_id"].cummax()
     out["is_regression"] = (out["word_id"] < running_max).fillna(False).astype(bool)

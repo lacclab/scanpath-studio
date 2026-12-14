@@ -639,7 +639,7 @@ For a PNG at print size, pass `width_mm` and `dpi` to `save_figure`, or `--width
 
 ## Batch export
 
-In the app, **Export bundle** → **Trials to include** picks the trials: **This trial**, **All filtered trials**, **All trials of one participant**, **All trials of one text** or **All trials, ignoring filters**. **All trials of one text** needs a mapped Text ID: without one, each reading's text ID is its own trial ID. Open **Preview bundle contents** to see the selected readings, their filenames and the columns in their tables. A word-measures CSV can contain the original stimulus words even when the figure masks them. When you select specific screens, the bundle includes notes on those screens and their parent trials.
+In the app, **Export bundle** → **Trials to include** picks the trials: **This trial**, **All filtered trials**, **All trials of one participant**, **All trials of one text** or **All trials, ignoring filters**. **All trials of one text** needs a Text ID mapped on the fixations or the Words table: without one, each reading's text ID is its own trial ID. Open **Preview bundle contents** to see the selected readings, their filenames and the columns in their tables. A word-measures CSV can contain the original stimulus words even when the figure masks them. When you select specific screens, the bundle includes notes on those screens and their parent trials.
 
 When you export all screens, rows with no Screen ID are included once in the trial’s tables. Selecting specific screens includes only rows assigned to those screens. A screen with raw gaze alone has its own sample table.
 
@@ -3427,7 +3427,7 @@ Parameters:
 - **`screen`** (`str | None`, default: `None` ) – The screen ID of a trial recorded over several screens.
 - **`port`** (`int`, default: `8501` ) – The port the app listens on.
 - **`animate`** (`bool`, default: `False` ) – Open the replay instead of the static figure.
-- **`match`** (`str | None`, default: `None` ) – Open the Comparisons subtab with this Match field: a column as the dataset names it (one kept with add_dataset's keep_columns, say), or "same_text" / "same_participant" for the two choices before the columns, which a dataset offers when its fixations map a Text ID. The link opens in Full, the only mode with that subtab. A field the dataset doesn't offer is ignored with a notice.
+- **`match`** (`str | None`, default: `None` ) – Open the Comparisons subtab with this Match field: a column as the dataset names it (one kept with add_dataset's keep_columns, say), or "same_text" / "same_participant" for the two choices before the columns, which a dataset offers when it maps a Text ID. The link opens in Full, the only mode with that subtab. A field the dataset doesn't offer is ignored with a notice.
 - **`match_view`** (`str | None`, default: `None` ) – The Comparisons subtab's View for match: "grid" (the default) or "overlay", every match on one figure.
 - **`illustration`** (`bool`, default: `False` ) – The Illustration design, as plot_scanpath takes it; an option given beside it wins.
 - **`**figure_options`** (`Any`, default: `{}` ) – Figure options, as plot_scanpath takes them, with its fix_index_range and illustration_label, plus palette and the replay's anim_grid_step_ms, anim_max_frames, grow_fixations, fade_fixations, grow_start, fade_opacity, playback_speed and autoplay. None leaves the app's own value, except where it is a choice of its own (heatmap_metric counts fixations, fixation_flags turns them off). A link carries no file, so background_image and its size and origin are refused (show_stimulus_image=True draws the dataset's own pages), and no title or caption, which the app writes from its own patterns.
@@ -4519,7 +4519,7 @@ scanpath-studio open "Pilot 3" -p p07 -t t12
 scanpath-studio open "Pilot 3" -p p07 -t t12 --heatmap --saccade-style dash --print
 ```
 
-The link is the one **Share** → **Link** writes for the same view. Settings it leaves out keep the values the app has. It names the dataset, so a dataset you added opens only where it was added. A link carries no file: `render`'s input, output and `--stimulus-image` flags are refused, and `--show-stimulus-image` draws the dataset's own pages. `--match FIELD` opens the **Comparisons** tab on that match field, in Full: a column as the dataset names it, or `same_text` / `same_participant` (offered when the fixations map a Text ID); `--match-view overlay` opens it with every match on one figure. In Python, use app_link.
+The link is the one **Share** → **Link** writes for the same view. Settings it leaves out keep the values the app has. It names the dataset, so a dataset you added opens only where it was added. A link carries no file: `render`'s input, output and `--stimulus-image` flags are refused, and `--show-stimulus-image` draws the dataset's own pages. `--match FIELD` opens the **Comparisons** tab on that match field, in Full: a column as the dataset names it, or `same_text` / `same_participant` (offered when the dataset maps a Text ID); `--match-view overlay` opens it with every match on one figure. In Python, use app_link.
 
 **Positional arguments**
 
@@ -4529,16 +4529,16 @@ The link is the one **Share** → **Link** writes for the same view. Settings it
 
 **Options**
 
-| Option               | Value             | Default | Description                                                                                                                                                             |
-| -------------------- | ----------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `-p` `--participant` | `PARTICIPANT`     | —       | Participant ID.                                                                                                                                                         |
-| `-t` `--trial`       | `TRIAL`           | —       | Trial ID (without it, the participant's first trial).                                                                                                                   |
-| `--screen`           | `SCREEN`          | —       | Screen ID within a trial recorded over several screens.                                                                                                                 |
-| `--animate`          | switch            | —       | Open the replay of the reading.                                                                                                                                         |
-| `--match`            | `FIELD`           | —       | Open the Comparisons subtab with this Match field: a column as the dataset names it, or same_text / same_participant (when the fixations map a Text ID). Opens in Full. |
-| `--match-view`       | `grid`, `overlay` | —       | The Comparisons subtab's View for `--match`: one panel per match (grid, the default) or every match on one figure (overlay).                                            |
-| `--port`             | `PORT`            | `8501`  | The port the app listens on, or is started on (default: 8501).                                                                                                          |
-| `--print`            | switch            | —       | Print the link and exit, without opening or starting anything.                                                                                                          |
+| Option               | Value             | Default | Description                                                                                                                                                            |
+| -------------------- | ----------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `-p` `--participant` | `PARTICIPANT`     | —       | Participant ID.                                                                                                                                                        |
+| `-t` `--trial`       | `TRIAL`           | —       | Trial ID (without it, the participant's first trial).                                                                                                                  |
+| `--screen`           | `SCREEN`          | —       | Screen ID within a trial recorded over several screens.                                                                                                                |
+| `--animate`          | switch            | —       | Open the replay of the reading.                                                                                                                                        |
+| `--match`            | `FIELD`           | —       | Open the Comparisons subtab with this Match field: a column as the dataset names it, or same_text / same_participant (when the dataset maps a Text ID). Opens in Full. |
+| `--match-view`       | `grid`, `overlay` | —       | The Comparisons subtab's View for `--match`: one panel per match (grid, the default) or every match on one figure (overlay).                                           |
+| `--port`             | `PORT`            | `8501`  | The port the app listens on, or is started on (default: 8501).                                                                                                         |
+| `--print`            | switch            | —       | Print the link and exit, without opening or starting anything.                                                                                                         |
 
 ## annotations
 
@@ -5343,6 +5343,7 @@ Developed with AI assistance. Cross-check results before publishing.
 ### Fixed
 
 - Corpus Analysis → Groups with Compare two groups off no longer regroups the group's words and fixations on every widget change, so its views respond faster on a large corpus.
+- A fixation report that maps no Text ID beside a Words table that does now takes each reading's text from the Words table (saved datasets too, when they open), so Comparisons' Same text, Export by text (`export --text`, the API's `OneText`) and Scanpath Compare's same-text marker see the same texts as Narrow by text and Corpus Analysis.
 - Compare's Trial B, C and D pickers name the participant on every reading of a trial ID several readers share, the first one included, instead of leaving one of them as the bare trial ID.
 - Compare's summary table above the plot has a row for scanpaths C and D, in their colours, as it has for A and B.
 - The data panel's Word column names the word box a fixation falls in when the data gives the fixation no Word ID, as the reading measures do, instead of leaving it blank.

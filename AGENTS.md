@@ -100,6 +100,8 @@ scanpath_studio/
 │  ├─ readings.py        Streamlit-free: one reading sliced out of a frame (`extract_trial`), reading keys,
 │  │                     trial id display and labels, per-trial statistics, cross-dataset comparison frames
 │  ├─ plot_navigation.py the rail's *Find a setting…*: which plot editor owns a setting
+│  ├─ rail_settings.py   Streamlit-free: the rail's settings as the figure builders' keywords
+│  │                     (`build_figure_settings`), normalized for Share → Code
 │  ├─ widget_model.py    binds temporary plot controls to settings shared with history, files and links
 │  ├─ viz_history.py     session-local undo and redo of plot edits
 │  ├─ page_scripts.py    the browser-only listeners (keyboard shortcuts, the trial-change card, tooltip

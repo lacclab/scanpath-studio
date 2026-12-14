@@ -168,7 +168,7 @@ def _figure_settings_app():
     import streamlit as st
 
     from scanpath_studio.controls import _collect_viz_settings
-    from scanpath_studio.tabs import build_figure_settings
+    from scanpath_studio.rail_settings import build_figure_settings
 
     fixations = pd.DataFrame({"x": [1.0], "y": [2.0], "duration_ms": [100.0]})
     out = []
@@ -177,7 +177,9 @@ def _figure_settings_app():
         st.session_state["global_crop_margin_auto"] = auto
         st.session_state["global_crop_margin"] = 30.0
         viz = _collect_viz_settings(fixations, None, highlight_options=[])
-        out.append(build_figure_settings(viz, False)["crop_margin"])
+        out.append(
+            build_figure_settings(viz, effective_show_raw_gaze=False)["crop_margin"]
+        )
     st.session_state["_margins"] = out
 
 

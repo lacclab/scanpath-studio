@@ -22,7 +22,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from scanpath_studio import alignment, plots, tabs
+from scanpath_studio import alignment, plots, rail_settings, tabs
 from scanpath_studio.figure_style import DEFAULT_FIXATION_SYMBOL, WORD_LABEL_COLOR
 from tests.conftest import APP_SCRIPT
 
@@ -147,7 +147,7 @@ def _viz(**overrides) -> dict:
 
 def _figure_settings(viz: dict, **overrides) -> plots.FigureSettings:
     """Build the same shared render contract the Scanpath view constructs."""
-    values = tabs.build_figure_settings(viz, effective_show_raw_gaze=False)
+    values = rail_settings.build_figure_settings(viz, effective_show_raw_gaze=False)
     values.update(line_spacing=1.0, scale_text_to_boxes=True)
     values.update(overrides)
     return plots.FigureSettings.from_mapping(

@@ -20,7 +20,7 @@ import pandas as pd
 import pytest
 
 import scanpath_studio as sps
-from scanpath_studio import api, cli, plots, tabs
+from scanpath_studio import api, cli, plots, rail_settings, tabs
 from scanpath_studio import code_snippet as cs
 from scanpath_studio.figure_mode import Mode
 from scanpath_studio.plots import _image_to_data_uri, _png_pixel_size
@@ -70,7 +70,9 @@ class TestTheOptionIsAFigureOption:
         server may read; a builder resolving `image_path` for it would read an
         uploaded dataset's path on a shared deployment."""
         viz = collections.defaultdict(lambda: None, show_stimulus_image=True)
-        assert not tabs.build_figure_settings(viz, False).get("show_stimulus_image")
+        assert not rail_settings.build_figure_settings(
+            viz, effective_show_raw_gaze=False
+        ).get("show_stimulus_image")
 
 
 class TestPlotScanpath:

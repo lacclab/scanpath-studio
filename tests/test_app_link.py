@@ -46,7 +46,7 @@ def _rail_figure(query: dict, monkeypatch) -> tuple[dict, dict, dict]:
     view turns them into the builder's keywords."""
     import streamlit as st
 
-    from scanpath_studio import controls, tabs
+    from scanpath_studio import controls, rail_settings
 
     words, fixations = sps.load_sample_data(names="canonical")
     first = fixations.iloc[0]
@@ -58,8 +58,10 @@ def _rail_figure(query: dict, monkeypatch) -> tuple[dict, dict, dict]:
     monkeypatch.setattr(st, "query_params", query)
     url_state._apply_url_preset()
     viz = controls._collect_viz_settings(fixations[mask], words)
-    figure = tabs._snippet_settings_at_api_defaults(
-        tabs.build_figure_settings(viz, viz["show_raw_gaze"])
+    figure = rail_settings.snippet_settings_at_api_defaults(
+        rail_settings.build_figure_settings(
+            viz, effective_show_raw_gaze=viz["show_raw_gaze"]
+        )
     )
     return figure, viz, state
 

@@ -216,9 +216,6 @@ from scanpath_studio.fields import (
     row_label,
 )
 from scanpath_studio.figure_fields import (
-    BY_NAME,
-    COLORBAR_DEFAULTS,
-    INDEX_LABEL_OPTIONS,
     STATIC_COMPARISON_LAYER_STYLES,
     accepted,
 )
@@ -230,7 +227,6 @@ from scanpath_studio.figure_style import (
     DEFAULT_FADE_OPACITY,
     DEFAULT_GROW_START,
     DEFAULT_LINE_SPACING,
-    DEFAULT_MARKER_DURATION_RANGE,
     DEFAULT_MARKER_SIZE_RANGE,
     DEFAULT_PALETTE,
     DEFAULT_SACCADE_WIDTH,
@@ -238,8 +234,6 @@ from scanpath_studio.figure_style import (
     FIXATION_GLYPH_SYMBOLS,
     PLAYBACK_SPEED_OPTIONS,
     PLOTLY_CONFIG,
-    SACCADE_CLASS_COLORS,
-    SACCADE_DASH_OPTIONS,
     UNIFORM_COLOR_FIELD,
     compare_palette_color,
 )
@@ -279,6 +273,10 @@ from scanpath_studio.plots import (
     stimulus_image_settings,
 )
 from scanpath_studio.preprocessing import annotate_report, report_row
+from scanpath_studio.rail_settings import (
+    build_figure_settings,
+    snippet_settings_at_api_defaults,
+)
 from scanpath_studio.readings import (
     COMPARE_DATASET_SEP,
     SAME_PARTICIPANT_MARKER,
@@ -302,10 +300,6 @@ from scanpath_studio.session_keys import (
     COMPARE_EXTRA_FIX_RANGES,
     COMPARE_EXTRA_SLOTS,
     COMPARE_IDENTITY_STATE_KEY,
-    DESIGN_COLOR_PARAMS,
-    DESIGN_FLOAT_PARAMS,
-    DESIGN_INT_PARAMS,
-    DESIGN_TOGGLE_PARAMS,
     EMPTY_VIEW_SEEDED_KEY,
     EXPORT_FIGURE_DPI,
     EXPORT_FIGURE_WIDTH,
@@ -2060,149 +2054,6 @@ def _drift_corrected(
     return corrected
 
 
-#: The rail's design choices that set a figure field of the same name,
-#: outside the colour bars' (`COLORBAR_DEFAULTS`).
-_DESIGN_CHOICE_FIELDS = tuple(
-    param
-    for group in (
-        DESIGN_TOGGLE_PARAMS,
-        DESIGN_COLOR_PARAMS,
-        DESIGN_INT_PARAMS,
-        DESIGN_FLOAT_PARAMS,
-    )
-    for param in group
-    if param in BY_NAME and param not in COLORBAR_DEFAULTS
-)
-
-
-#: Figure fields the rail's settings hold under the field's own name and
-#: spelling: each is read as it is, or the builders' default when absent.
-_VIZ_FIELDS = (
-    "show_words",
-    "show_order",
-    "show_saccades",
-    "show_saccade_arrows",
-    "show_heatmap",
-    "heatmap_style",
-    "heatmap_norm",
-    "heatmap_sigma_px",
-    "crop_margin",
-    "show_coordinate_grid",
-    "coordinate_grid_spacing",
-    "raw_gaze_color",
-    "raw_gaze_marker_size",
-    "raw_gaze_opacity",
-    "show_raw_gaze_legend",
-    "word_box_color",
-    "word_box_line_opacity",
-    "word_box_fill_color",
-    "word_box_fill_opacity",
-    "color_by",
-    "marker_size_range",
-    "marker_size_scale",
-    "duration_size_legend",
-    "legend_layout",
-    *INDEX_LABEL_OPTIONS,
-    *COLORBAR_DEFAULTS,
-    "fixation_color_range",
-    "heatmap_range",
-    "fixation_colorscale",
-    "heatmap_colorscale",
-    "critical_span_style",
-    "highlight_column",
-    "saccade_color",
-    "saccade_width",
-    "saccade_opacity",
-    "saccade_color_mode",
-    "saccade_class_colors",
-    "saccade_type_legend",
-    "show_color_legend",
-    "show_highlight_legend",
-    "saccade_classes",
-    "saccade_render_mode",
-    "saccade_source",
-    "fixation_snap_to_line",
-    "fixation_snap_position",
-    "hollow_fixations",
-    "fixation_opacity",
-    "fixation_color",
-    "fixation_symbol",
-    "text_color",
-    "highlight_text_color",
-    "redact_text",
-    "color_by_line",
-    "fixation_flags",
-    "span_border_color",
-    "background_color",
-    "word_hover_measure",
-    "word_hover_fields",
-    "fixation_hover_fields",
-)
-_VIZ_DEFAULTS = FigureSettings.defaults(_VIZ_FIELDS)
-
-
-def build_figure_settings(
-    viz_settings: dict[str, Any], effective_show_raw_gaze: bool
-) -> dict[str, Any]:
-    """The figure keywords for the rail's ``viz_settings``."""
-    metric = viz_settings.get("heatmap_metric")
-    return {
-        **{name: viz_settings.get(name, _VIZ_DEFAULTS[name]) for name in _VIZ_FIELDS},
-        # Under the rail's own names or spellings.
-        "show_word_labels": viz_settings["show_labels"],
-        "show_fixations": viz_settings["show_fix"],
-        "show_raw_gaze": effective_show_raw_gaze,
-        "heatmap_metric": None if metric == "counts" else metric,
-        "saccade_style": SACCADE_DASH_OPTIONS.get(
-            viz_settings.get("saccade_style", "Solid"), "solid"
-        ),
-        "marker_duration_range": tuple(
-            viz_settings.get("marker_duration_range", DEFAULT_MARKER_DURATION_RANGE)
-        ),
-        "illustration_text": str(viz_settings.get("illustration_text", "")),
-        "reverse_x_axis": bool(viz_settings.get("reverse_x_axis", False)),
-        "reverse_y_axis": bool(viz_settings.get("reverse_y_axis", False)),
-        # The app opens on the full monitor; the builders crop to the data.
-        "fit_to_monitor": viz_settings.get("fit_to_monitor", True),
-        # Optional design choices: unset, each is the builder's own default.
-        **{
-            key: viz_settings[key]
-            for key in _DESIGN_CHOICE_FIELDS
-            if key in viz_settings
-        },
-    }
-
-
-def _snippet_settings_at_api_defaults(settings: dict[str, Any]) -> dict[str, Any]:
-    """Settings the rail materializes in full, normalized to the API's default.
-
-    ``api.figure_options`` reports ``None`` for ``fixation_flags`` and
-    ``saccade_class_colors``, while ``controls._collect_viz_settings`` always
-    builds the full dict — four categories at *Off*, the stock class palette. The
-    snippet diffs against the API's defaults, so without this an **untouched**
-    figure would look changed in both, and the snippet would write two dicts
-    nobody had asked for.
-
-    Normalized here, at the snippet's own seam, rather than in
-    ``_collect_viz_settings``: the builders read ``fixation_flags or {}`` and
-    fall back to ``SACCADE_CLASS_COLORS``, so the two spellings draw the same
-    figure — but only the snippet has a reason to prefer one.
-    """
-    out = dict(settings)
-    flags = out.get("fixation_flags")
-    if isinstance(flags, dict) and all(
-        str((spec or {}).get("mode", "Off")) == "Off" for spec in flags.values()
-    ):
-        out["fixation_flags"] = None
-    colors = out.get("saccade_class_colors")
-    if isinstance(colors, dict) and all(
-        str(colors.get(name, default)).lower() == str(default).lower()
-        for name, default in SACCADE_CLASS_COLORS.items()
-    ):
-        out["saccade_class_colors"] = None
-    return out
-
-
 def _publish_snippet_state(
     mode: Mode,
     figure_settings: dict[str, Any],
@@ -2246,7 +2097,7 @@ def _publish_snippet_state(
         window = None
     st.session_state[SNIPPET_STATE_KEY] = ViewRequest(
         mode=mode,
-        settings=_snippet_settings_at_api_defaults(figure_settings),
+        settings=snippet_settings_at_api_defaults(figure_settings),
         participant=str(participant),
         trial=str(trial),
         screen=None if screen is None else str(screen),
@@ -2307,7 +2158,7 @@ def _amend_snippet_settings(settings) -> None:
     without it every rerun of a two-reading animation would park two full trial
     frames in session state.
 
-    The merge is normalized through :func:`_snippet_settings_at_api_defaults`
+    The merge is normalized through :func:`snippet_settings_at_api_defaults`
     for the same reason the publish is — the built ``FigureSettings`` carries
     the *materialized* `fixation_flags` / `saccade_class_colors`, so without it
     this step would put straight back what the publish had just normalized away.
@@ -2335,7 +2186,7 @@ def _amend_snippet_settings(settings) -> None:
         }
     )
     st.session_state[SNIPPET_STATE_KEY] = replace(
-        state, settings=_snippet_settings_at_api_defaults(merged)
+        state, settings=snippet_settings_at_api_defaults(merged)
     )
 
 
@@ -6554,7 +6405,8 @@ def _render_export_panel(
             viz_settings.get("x_field", "x"),
             viz_settings.get("y_field", "y"),
             build_figure_settings(
-                viz_settings, bool(viz_settings.get("show_raw_gaze"))
+                viz_settings,
+                effective_show_raw_gaze=bool(viz_settings.get("show_raw_gaze")),
             ),
             viz_settings,
             base_font_size,
@@ -6617,7 +6469,7 @@ def _render_export_panel(
     # raw-gaze-only dataset would export blank figures. Each trial's own
     # samples are handed to its figure inside `bulk_export`.
     bulk_settings = build_figure_settings(
-        viz_settings, bool(viz_settings.get("show_raw_gaze"))
+        viz_settings, effective_show_raw_gaze=bool(viz_settings.get("show_raw_gaze"))
     )
     bulk_settings["line_spacing"] = line_spacing
     bulk_settings["scale_text_to_boxes"] = scale_text_to_boxes
@@ -9695,7 +9547,9 @@ def render_single_trial_tab(
         if animate
         else chart_axes.raw_axes_available(fields, trial_raw_gaze)
     )
-    figure_settings = build_figure_settings(viz_settings, effective_show_raw_gaze)
+    figure_settings = build_figure_settings(
+        viz_settings, effective_show_raw_gaze=effective_show_raw_gaze
+    )
     figure_raw_gaze = trial_raw_gaze if trial_has_raw_gaze else None
     figure_settings.update(
         stimulus_image_settings(

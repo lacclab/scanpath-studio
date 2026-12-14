@@ -16,7 +16,7 @@ from scanpath_studio import (
     controls,
     figure_style,
     plots,
-    tabs,
+    rail_settings,
 )
 from scanpath_studio import data as data_module
 from tests.synthetic_data import (
@@ -810,7 +810,9 @@ def _app_figure_defaults(words, fixations, monkeypatch):
     streamlit.session_state["data_source_choice"] = constants.DEMO_CHOICE
     controls._seed_viz_state(fixations, words)
     viz = controls._collect_viz_settings(fixations, words)
-    settings = tabs.build_figure_settings(viz, viz["show_raw_gaze"])
+    settings = rail_settings.build_figure_settings(
+        viz, effective_show_raw_gaze=viz["show_raw_gaze"]
+    )
     # tabs.py passes these four outside build_figure_settings: the axis fields
     # from viz_settings, and the text-sizing pair from the Experimental-setup
     # canvas controls (app.render_canvas_controls, which needs a widget
@@ -829,7 +831,7 @@ def test_the_rail_carries_every_figure_field_it_hands_on(sample, monkeypatch):
     monkeypatch.setattr(streamlit, "session_state", {})
     controls._seed_viz_state(fixations, words)
     viz = controls._collect_viz_settings(fixations, words)
-    assert set(tabs._VIZ_FIELDS) <= set(viz)
+    assert set(rail_settings.VIZ_FIELDS) <= set(viz)
 
 
 def test_headless_defaults_match_the_app_for_every_non_layer_option(

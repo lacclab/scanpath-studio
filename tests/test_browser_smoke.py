@@ -27,6 +27,8 @@ from pathlib import Path
 
 import pytest
 
+from scanpath_studio.constants import SELECTOR_ROW_FLOORS_REM
+
 sync_api = pytest.importorskip("playwright.sync_api")
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -1074,6 +1076,83 @@ def test_chart_controls_survive_navigation_presets_and_reset(app_url, browser):
         click("reset_viz_confirm")
         assert chart() == reset_second
         assert not page.locator('[data-testid="stException"]').count()
+        assert page.errors == []
+    finally:
+        page.context.close()
+
+
+@pytest.mark.parametrize(
+    ("width", "query", "most_lines"),
+    [
+        (768, "", 3),
+        (900, "", 3),
+        (1000, "", 2),
+        (1280, "", 2),
+        # One-trial rows of three tracks: A's and Compare's B.
+        (1000, "&source=synthetic&compare=synthetic:synthetic_2line_demo", 2),
+    ],
+)
+def test_a_narrow_full_window_gives_the_pickers_their_width(
+    app_url, browser, width, query, most_lines
+):
+    """Full mode in a window whose rail leaves the selector row too narrow for
+    one line: the row wraps, and the dataset and trial pickers keep their
+    floors (`SELECTOR_ROW_FLOORS_REM`) rather than shrinking to a sliver, so
+    the dataset's name shows and "Select dataset" stays on one line. The
+    scrubber gives way first, so a row takes no more lines than it must."""
+    page = _open(browser, f"{app_url}/?ui=full{query}")
+    try:
+        page.set_viewport_size({"width": width, "height": 900})
+        _next_frame(page)
+        boxes = page.evaluate(
+            """() => {
+            const box = (el) => el && el.getBoundingClientRect();
+            const picker = (key) => box(document.querySelector(
+                `.st-key-${key} [data-testid="stSelectbox"] [role="group"]`));
+            const label = [...document.querySelectorAll('label')]
+                .find((l) => l.textContent.trim() === 'Select dataset');
+            const rail = document.querySelector('.st-key-scanpath_rail');
+            const rows = [...document.querySelectorAll(
+                '[data-testid="stHorizontalBlock"]')].filter((row) =>
+                row.querySelector(':scope > [data-testid="stColumn"] > '
+                    + '[data-testid="stVerticalBlock"] > '
+                    + '[data-testid="stLayoutWrapper"] > [class*="st-key-railbtn_"]'));
+            const column = (key) => {
+                const cell = document.querySelector(`.st-key-${key}`);
+                const col = cell && cell.closest('[data-testid="stColumn"]');
+                return col && {
+                    width: col.getBoundingClientRect().width,
+                    row: col.parentElement.getBoundingClientRect().width,
+                };
+            };
+            return {
+                dataset: picker('data_source_picker'),
+                trial: picker('single_trial_id'),
+                datasetColumn: column('data_source_picker'),
+                trialColumn: column('single_trial_id'),
+                label: box(label),
+                rem: parseFloat(getComputedStyle(document.documentElement).fontSize),
+                rail: rail && box(rail.closest('[data-testid="stColumn"]')).left,
+                lines: rows.map((row) => new Set([...row.children].map(
+                    (col) => Math.round(col.getBoundingClientRect().top))).size),
+            };
+        }"""
+        )
+        for name in ("dataset", "trial", "label", "rail", "datasetColumn"):
+            assert boxes[name], f"no {name} on the page: {boxes}"
+        rem = boxes["rem"]
+        # A one-line label, and each picker track at its whole floor (or the
+        # whole row, when the row is narrower than that).
+        assert boxes["label"]["height"] < 2 * rem, boxes
+        for column, floor in (
+            ("datasetColumn", SELECTOR_ROW_FLOORS_REM[0]),
+            ("trialColumn", SELECTOR_ROW_FLOORS_REM[1]),
+        ):
+            width, row = boxes[column]["width"], boxes[column]["row"]
+            assert width >= min(floor * rem, row) - 1, (column, boxes)
+        for key in ("dataset", "trial"):
+            assert boxes[key]["right"] <= boxes["rail"], boxes
+        assert boxes["lines"] and max(boxes["lines"]) <= most_lines, boxes
         assert page.errors == []
     finally:
         page.context.close()

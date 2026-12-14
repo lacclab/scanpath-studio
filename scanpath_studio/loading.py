@@ -235,7 +235,9 @@ def selector_row_tracks() -> str:
     """The skeleton's `grid-template-columns` for the selector row.
 
     Each track takes the real row's weight and the floor `styles.py` gives it
-    so the skeleton draws the row the page is about to show.
+    on one line, so the skeleton draws the row the page is about to show in a
+    window wide enough for that. A grid can't wrap, so in a narrower window,
+    where the page's row wraps onto more lines, the skeleton stays one line.
     """
     return " ".join(
         f"minmax({selector_track_floor(i)}, {w}fr)"

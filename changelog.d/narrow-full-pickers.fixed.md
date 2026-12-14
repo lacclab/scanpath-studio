@@ -1,0 +1,1 @@
+In a window about 700 to 1000 px wide, the dataset and trial pickers keep their width when the trial row wraps, the dataset picker taking a line of its own if it must, instead of shrinking to a sliver.

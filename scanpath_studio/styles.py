@@ -10,6 +10,7 @@ from scanpath_studio.constants import (
     SELECTOR_ROW_WRAP_REM,
     SELECTOR_SCREEN_FLOOR_REM,
     SELECTOR_SCREEN_PICKER_REM,
+    SELECTOR_SCRUB_MIN_REM,
     SELECTOR_STEPS_FLOOR_REM,
 )
 from scanpath_studio.figure_style import PALETTES, palette_tile_key
@@ -1464,6 +1465,44 @@ def get_app_css() -> str:
                 flex-wrap: wrap !important;
                 row-gap: 0.5rem;
             }
+            /* Wrapped, the picker tracks keep their whole floors, uncapped:
+               the cap (`SELECTOR_ROW_FLOOR_CAPS`) is for the loading
+               skeleton's grid, which can't wrap. The scrubber (or the
+               three-track row's trial + scrubber column) starts from its own
+               minimum and takes most of what is left, so the line breaks only
+               when the floors themselves don't fit: in a narrow window the
+               dataset picker gets a line to itself rather than a sliver of
+               one, and in a wider one the scrubber stays beside the trial.
+               Matched without `:where()`, to outrank the capped floors below.
+               The ◀ ▶ and screen-tail tracks keep the sizes the rules above
+               give them. */
+            [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]
+                > [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"]
+                > [class*="st-key-railbtn_"]):has(> [data-testid="stColumn"]:nth-child(3))
+                > [data-testid="stColumn"]:first-child {
+                min-width: min(__SELECTOR_WHOLE_FLOOR_0__, 100%);
+            }
+            [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]
+                > [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"]
+                > [class*="st-key-railbtn_"]):has(> [data-testid="stColumn"]:nth-child(4))
+                > [data-testid="stColumn"]:nth-child(2) {
+                min-width: min(__SELECTOR_WHOLE_FLOOR_1__, 100%);
+            }
+            [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]
+                > [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"]
+                > [class*="st-key-railbtn_"]):has(> [data-testid="stColumn"]:nth-child(4))
+                > [data-testid="stColumn"]:nth-child(3) {
+                flex: 6 1 __SELECTOR_SCRUB_MIN__ !important;
+                min-width: __SELECTOR_SCRUB_MIN__;
+            }
+            /* The three-track row's middle column is trial + scrubber. */
+            [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]
+                > [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"]
+                > [class*="st-key-railbtn_"]):has(> [data-testid="stColumn"]:nth-child(3):last-child)
+                > [data-testid="stColumn"]:nth-child(2) {
+                flex: 6 1 min(__SELECTOR_WHOLE_FLOOR_1__, 100%) !important;
+                min-width: min(__SELECTOR_WHOLE_FLOOR_1__, 100%);
+            }
         }
         :where([data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]
             > [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"]
@@ -2911,6 +2950,11 @@ def get_app_css() -> str:
     """
     for i in (0, 1, 3):
         css = css.replace(f"__SELECTOR_FLOOR_{i}__", selector_track_floor(i))
+    for i in (0, 1):
+        css = css.replace(
+            f"__SELECTOR_WHOLE_FLOOR_{i}__", f"{SELECTOR_ROW_FLOORS_REM[i]}rem"
+        )
+    css = css.replace("__SELECTOR_SCRUB_MIN__", f"{SELECTOR_SCRUB_MIN_REM:g}rem")
     css = (
         css.replace("__SELECTOR_SCREEN_FLOOR__", f"{SELECTOR_SCREEN_FLOOR_REM}rem")
         .replace("__SELECTOR_STEPS_FLOOR__", f"{SELECTOR_STEPS_FLOOR_REM}rem")
@@ -3005,7 +3049,9 @@ def selector_track_floor(index: int) -> str:
     """The CSS `min-width` of one `SELECTOR_ROW_GRID` track.
 
     Shared by the app's rule and the loading skeleton's grid, so the skeleton
-    draws the row the page is about to show.
+    draws the row the page is about to show on one line. A row narrow enough
+    to wrap drops the cap and keeps the whole floor; the skeleton's grid
+    can't wrap, so it keeps the cap.
     """
     floor = SELECTOR_ROW_FLOORS_REM[index]
     cap = SELECTOR_ROW_FLOOR_CAPS[index]

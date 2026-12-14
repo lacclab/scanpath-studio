@@ -3048,8 +3048,9 @@ def animate_scanpath(
     # A's screen: a stated `setup`, else `canvas_size`, else read off the data —
     # the order `compare_scanpaths` resolves it in, and what the screen gate
     # below reads.
+    #
     # Only a reading with fixations has its samples windowed, which can leave
-    # none; a reading without fixations still holds its samples frame.
+    # `None`; a reading without fixations still holds its samples frame.
     extent_a = (
         trial_fixations
         if not trial_fixations.empty or trial_samples is None

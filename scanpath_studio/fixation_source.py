@@ -118,7 +118,7 @@ def merge_sources(frame: pd.DataFrame, target: Hashable, donor: Hashable) -> Non
             # The column is string-typed, so a present cell holds JSON text.
             refs.extend(json.loads(cast("str", existing)))
         else:
-            # Preprocessing labels are unique, so the label selects one row.
+            # The caller reached this row through `.at`, so the label names one row.
             refs.append(source_location(cast("pd.Series", frame.xs(index))))
     frame.at[target, MERGED_ROWS] = json.dumps(refs, ensure_ascii=False)
 

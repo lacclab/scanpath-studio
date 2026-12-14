@@ -1109,7 +1109,10 @@ def _turn_order_labels_on_off_and_on(page, click, chart):
     page.keyboard.press("Escape")
     _settle(page)
     first = chart()
-    assert first["axes"] == ["Fixation order", "Seconds since first fixation onset"]
+    assert first["axes"] == [
+        "Fixation order",
+        "Seconds since the trial's first fixation onset",
+    ]
     assert first["mode"] == "markers+text"
     click("viz_undo")
     assert chart()["mode"] == "markers"
@@ -1174,38 +1177,7 @@ def test_chart_controls_survive_navigation_presets_and_reset(app_url, browser):
 
     try:
         default = chart()
-<<<<<<< HEAD
         first = _turn_order_labels_on_off_and_on(page, click, chart)
-=======
-        editor = page.locator(".st-key-plot_editor_tabs")
-        editor.get_by_role("tab", name="Axes", exact=True).click()
-        _open_select(page, "Axis layout")
-        page.get_by_role("option", name="Elapsed time by fixation index").click()
-        _settle(page)
-        editor.get_by_role("tab", name="Layers", exact=True).click()
-        click("plot_menu_fix")
-        page.locator('[class*="st-key-_global_show_order_"] label').click()
-        _settle(page)
-        # Closing a layer menu reruns the app, which can redraw the figure's
-        # frame under a read of it.
-        page.keyboard.press("Escape")
-        _settle(page)
-        first = chart()
-        assert first["axes"] == [
-            "Fixation order",
-            "Seconds since the trial's first fixation onset",
-        ]
-        assert first["mode"] == "markers+text"
-        click("viz_undo")
-        assert chart()["mode"] == "markers"
-        click("plot_menu_fix")
-        page.locator('[class*="st-key-_global_show_order_"] label').click()
-        _settle(page)
-        page.keyboard.press("Escape")
-        _settle(page)
-        assert chart() == first
-        assert page.locator(".st-key-viz_redo button").first.is_disabled()
->>>>>>> origin/main
 
         switch("Essentials")
         assert chart() == first

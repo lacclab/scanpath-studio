@@ -452,17 +452,20 @@ def compare_option_label(
     trial_id: str,
     markers: str,
     used_labels: set[str],
+    *,
+    shared: bool = False,
 ) -> str:
     """Selectbox label for a comparison option: ``"<markers> <trial_id>"``.
 
-    De-duplicates on ``trial_id`` (two participants can share one) by appending
-    the participant in brackets — and a counter when even that is taken — so the
-    label stays a unique selectbox option / dict key in
-    ``tabs._render_compare_selector``."""
+    A trial id that several participants share (``shared``) always names the
+    participant in brackets, so no one reader of it goes unnamed. Any label
+    still taken gets the participant, then a counter, so it stays a unique
+    selectbox option / dict key in ``tabs._render_compare_selector``."""
     trial_str = str(trial_id) if trial_id is not None else ""
     prefix = f"{markers} " if markers else ""
+    qualified = f"{prefix}{trial_str} [{participant_id}]"
     return allocate_label(
-        f"{prefix}{trial_str}", f"{prefix}{trial_str} [{participant_id}]", used_labels
+        qualified if shared else f"{prefix}{trial_str}", qualified, used_labels
     )
 
 

@@ -62,7 +62,11 @@ from scanpath_studio.constants import (
     VIEW_DATA,
 )
 from scanpath_studio.controls import metadata_filter_key
-from scanpath_studio.session_keys import COMPARE_SOURCE_STATE_KEY, CORPUS_SUBTAB
+from scanpath_studio.session_keys import (
+    COMPARE_EXTRA_COUNT,
+    COMPARE_SOURCE_STATE_KEY,
+    CORPUS_SUBTAB,
+)
 from tests.conftest import APP_SCRIPT, editor_key, pin_data_view, pin_view
 
 #: The data work a rerun must not redo outside a cache.
@@ -174,6 +178,16 @@ VIEWS = {
     "compare · raw gaze": (
         _VIEW_SCANPATH,
         {"single_compare_toggle": True, "global_show_raw_gaze": True},
+    ),
+    # C and D's rows in the chip table count their own samples.
+    "compare · C and D · raw gaze": (
+        _VIEW_SCANPATH,
+        {
+            "single_compare_toggle": True,
+            COMPARE_EXTRA_COUNT: 2,
+            "global_show_raw_gaze": True,
+            "trial_chip_fields": ["@gaze_sample_count", "@reading_time_s"],
+        },
     ),
     "compare · B filtered": (
         _VIEW_SCANPATH,

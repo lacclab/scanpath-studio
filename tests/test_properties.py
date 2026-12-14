@@ -4021,3 +4021,30 @@ def test_every_switch_reads_one_on_off_vocabulary(monkeypatch, tmp_path, raw):
     else:
         assert coerce_bool(raw) is flag
         assert _parse_style_spec([f"hollow={raw}"], "--style-a") == {"hollow": flag}
+
+
+@given(
+    st.lists(
+        st.tuples(st.sampled_from(["p1", "p2", "p3"]), st.sampled_from(["t1", "t2"])),
+        min_size=1,
+        max_size=6,
+        unique=True,
+    ),
+    st.sampled_from(["x", "y"]),
+)
+def test_a_shared_trial_id_names_every_reader_in_the_compare_picker(pairs, text):
+    """Each option is its own label, and a trial id listed for several readers
+    names each of them, the first included, so no reader of it goes unnamed."""
+    from scanpath_studio.trial_picker import build_comparison_options
+
+    combos = pd.DataFrame(pairs, columns=["participant_id", "trial_id"])
+    combos["text_id"] = text
+    options = build_comparison_options(combos, "p1", "t1", "x")
+    labels = [label for *_ids, label, _markers in options]
+    assert len(set(labels)) == len(options) == len(pairs)
+    readers = combos.groupby("trial_id")["participant_id"].nunique()
+    for participant, trial, label, _markers in options:
+        if readers[trial] > 1:
+            assert f"{trial} [{participant}]" in label
+        else:
+            assert label.endswith(trial)

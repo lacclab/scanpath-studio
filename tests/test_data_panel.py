@@ -197,3 +197,32 @@ def test_onsets_are_rounded_not_truncated():
     fix = _fixations().assign(timestamp_ms=[1300.06, 1000.0, 1600.0])
     table = data_panel.fixation_table(fix, _words())
     assert math.isclose(table["Onset (ms)"][1], 300.1)
+
+
+def test_a_fixation_the_data_gives_no_word_is_placed_in_its_word_box():
+    """Fixations with x/y and no Word ID name the word box they fall in, as
+    the reading measures place them; one outside every box names none."""
+    ids = {"participant_id": "p1", "trial_id": "t1"}
+    fix = _fixations().drop(columns="word_id").assign(**ids)
+    table = data_panel.fixation_table(fix, _words().assign(**ids))
+    assert list(table["Word"][:2]) == ["the", "cat"]
+    assert list(table["Word ID"][:2]) == [1, 2]
+    assert pd.isna(table["Word"][2])
+
+
+@pytest.mark.parametrize(
+    ("fixation_ids", "word_ids"),
+    [
+        ({}, {}),
+        (
+            {"participant_id": "p1", "trial_id": "t1", "screen_id": "s1"},
+            {"participant_id": "p1", "trial_id": "t1"},
+        ),
+    ],
+    ids=["no ids", "screen id in one table"],
+)
+def test_frames_that_cannot_be_matched_up_leave_the_word_blank(fixation_ids, word_ids):
+    fix = _fixations().drop(columns="word_id").assign(**fixation_ids)
+    table = data_panel.fixation_table(fix, _words().assign(**word_ids))
+    assert len(table) == 3
+    assert table["Word"].isna().all()

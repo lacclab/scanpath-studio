@@ -59,7 +59,7 @@ if TYPE_CHECKING:
     from .api import ScanpathData
 
 
-from . import progress
+from . import atomic_write, progress
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -235,26 +235,22 @@ def _fetch_bytes(url: str, *, detail: str) -> bytes:
 def _fetch_to_file(
     url: str, dest: Path, *, detail: str, size: int | None = None
 ) -> None:
-    """Stream ``url`` into ``dest`` through a ``.part`` file.
+    """Stream ``url`` into ``dest`` through a temporary file of this fetch's
+    own (`atomic_write.replace_file`).
 
-    The ``.part`` → final rename keeps an interrupted fetch from passing for a
-    complete file, and it happens only once the whole body has arrived
-    (`_read_body`, which also holds it to ``size`` when given); a cancel (or
-    any failure) deletes the partial file — and a cleanup that fails in turn
-    never masks the error that caused it.
+    The rename keeps an interrupted fetch from passing for a complete file,
+    and it happens only once the whole body has arrived (`_read_body`, which
+    also holds it to ``size`` when given); a cancel (or any failure) deletes
+    the partial file. Two processes fetching the same file never write into
+    one temporary; the ones a killed fetch left are swept first.
     """
-    tmp = dest.with_name(dest.name + ".part")
-    try:
-        with (
-            _open_url(url) as response,
-            tmp.open("wb") as out,
-        ):
+    atomic_write.remove_stale_temporaries(dest, _STALE_DOWNLOAD_S)
+
+    def fetch(temporary: Path) -> None:
+        with _open_url(url) as response, temporary.open("wb") as out:
             _read_body(response, out.write, detail=detail, size=size)
-        tmp.replace(dest)
-    except BaseException:
-        with contextlib.suppress(OSError):
-            tmp.unlink(missing_ok=True)
-        raise
+
+    atomic_write.replace_file(dest, fetch)
 
 
 _ISSUES_URL = "https://github.com/lacclab/scanpath-studio/issues"
@@ -669,6 +665,12 @@ POTEC_FIX_SCHEMA = dict(
 # PoTeC presentation monitor (DELL P2210, 60 Hz). Pass as ``canvas_size`` to
 # plot_scanpath for true-to-scale rendering.
 POTEC_MONITOR = (1680, 1050)
+
+#: OneStop's presentation monitor, which the sample data (a OneStop subset)
+#: shares: Berzak et al. 2025, Sci Data 12:1995, Methods → Apparatus, a Dell
+#: U2715H at 2560 px × 1440 px over a 597 mm × 336 mm display area. Every
+#: lookup of a OneStop-derived source's screen reads it from here.
+ONESTOP_MONITOR = (2560, 1440)
 
 
 def potec_raw_frames(
@@ -1408,8 +1410,8 @@ def load_onestop(
 ) -> ScanpathData:
     """Load OneStop as normalized ``(words, fixations)`` frames, ready to plot.
 
-    OneStop's presentation monitor was 2560×1440 px (Dell U2715H; Berzak et al. 2025,
-    Methods → Apparatus). Pass that as ``canvas_size`` to
+    OneStop's presentation monitor was 2560×1440 px (``ONESTOP_MONITOR`` in this
+    module, where the source is cited). Pass that as ``canvas_size`` to
     [`plot_scanpath`][scanpath_studio.api.plot_scanpath] for true-to-scale rendering.
     The reports already match the bundled demo's schema, so they load through the same
     auto-detection as any other data.

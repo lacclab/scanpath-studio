@@ -16,7 +16,7 @@ from typing import Any, TypeGuard
 
 import plotly.io as pio
 
-from . import file_citation
+from . import atomic_write, file_citation
 from .citation import file_metadata
 
 SCHEMA = "scanpath-studio/publication/1"
@@ -445,9 +445,5 @@ def replay_poster(doc: dict[str, Any]) -> bytes:
 def save(doc: dict[str, Any], path: str | Path) -> Path:
     """Atomically write a rendered publication project."""
     path = Path(path)
-    data = render(doc, path.suffix)
-    with TemporaryDirectory(dir=path.parent) as stage:
-        target = Path(stage) / path.name
-        target.write_bytes(data)
-        target.replace(path)
+    atomic_write.write_bytes(path, render(doc, path.suffix))
     return path

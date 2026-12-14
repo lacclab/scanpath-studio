@@ -12,6 +12,7 @@ from typing import Any
 import streamlit as st
 
 from . import dataset_credit, loading, publication, ui_mode
+from .constants import parse_switch
 from .crash_report import guarded
 from .html_embed import plotlyjs_src
 
@@ -250,7 +251,7 @@ def apply_pending() -> None:
     from .tabs import SUBTAB_EXPORT
 
     ss = st.session_state
-    if st.query_params.get(PARAM_PREPARE) == "1" and not ss.get(
+    if parse_switch(st.query_params.get(PARAM_PREPARE)) and not ss.get(
         "_publication_link_read"
     ):
         ss["_publication_link_read"] = True

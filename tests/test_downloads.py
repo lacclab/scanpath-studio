@@ -104,7 +104,7 @@ def test_a_download_reports_bytes_and_lands_atomically(monkeypatch, tmp_path):
     with progress.task(("t", "dl"), title="Downloading") as task:
         datasets._fetch_to_file("https://example.invalid/r", dest, detail="IA report")
     assert dest.read_bytes() == b"x" * 10
-    assert not dest.with_name(dest.name + ".part").exists()
+    assert sorted(tmp_path.iterdir()) == [dest]
     snap = task.snapshot()
     assert (snap.done, snap.total, snap.unit, snap.detail) == (
         10,
@@ -128,8 +128,7 @@ def test_cancelling_mid_download_leaves_no_file_behind(monkeypatch, tmp_path):
             datasets._fetch_to_file(
                 "https://example.invalid/r", dest, detail="IA report"
             )
-    assert not dest.exists()
-    assert not dest.with_name(dest.name + ".part").exists()
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_fetch_bytes_without_a_length_still_reports(monkeypatch):
@@ -217,8 +216,7 @@ def test_a_download_that_ends_early_is_an_error_and_leaves_no_file(
     dest = tmp_path / "report.csv.zip"
     with pytest.raises(OSError, match="stopped at 100 of 200 bytes"):
         datasets._fetch_to_file("https://example.invalid/r", dest, detail="IA report")
-    assert not dest.exists()
-    assert not dest.with_name(dest.name + ".part").exists()
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_an_archive_that_ends_early_is_an_error(monkeypatch):
@@ -249,8 +247,7 @@ def test_a_chunked_body_cut_short_is_a_connection_error(monkeypatch, tmp_path, f
         else:
             datasets._fetch_bytes("https://example.invalid/r", detail="archive")
     assert raised.value.__cause__ is cut
-    assert not dest.exists()
-    assert not dest.with_name(dest.name + ".part").exists()
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_an_archive_that_is_not_a_zip_is_a_value_error(monkeypatch, tmp_path):
@@ -269,12 +266,12 @@ def test_an_archive_that_is_not_a_zip_is_a_value_error(monkeypatch, tmp_path):
 
 
 def test_a_cleanup_that_fails_never_masks_the_original_error(monkeypatch, tmp_path):
-    """The ``.part`` cleanup runs while another error is on its way out; if it
+    """The partial file's cleanup runs while another error is on its way out; if it
     fails in turn, the caller must still see *that* error, not the cleanup's."""
     real_unlink = Path.unlink
 
     def unlink(self, missing_ok=False):
-        if self.name.endswith(".part"):
+        if self.name.endswith(".partial"):
             raise PermissionError(f"{self.name} is locked")
         return real_unlink(self, missing_ok=missing_ok)
 

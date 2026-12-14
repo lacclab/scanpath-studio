@@ -50,6 +50,7 @@ from .constants import (
     drift_correction_enabled,
     eyelink_import_enabled,
     multipleye_format_enabled,
+    parse_switch,
 )
 from .export_formats import TABLE_FORMATS
 from .figure_fields import BY_NAME as FIELDS_BY_NAME
@@ -98,6 +99,7 @@ from .figure_style import (
     palette_settings,
 )
 from .multipart import DatasetCanvas
+from .settings_kinds import HEX_COLOR
 
 if TYPE_CHECKING:
     from .api import CompareScanpath
@@ -1685,7 +1687,7 @@ def _render_parser() -> argparse.ArgumentParser:
             "saccade_width (px), marker_size_range (MIN:MAX), opacity (0–1), "
             "box_line_opacity / box_fill_opacity (0–1; default "
             "--word-box-line-opacity / --word-box-fill-opacity), "
-            f"hollow (true|false). E.g. --style-{side} fix_color=#D55E00,opacity=0.5. "
+            f"hollow (on|off). E.g. --style-{side} fix_color=#D55E00,opacity=0.5. "
             "A replay uses the fixation and saccade styles."
             + (f" Needs a scanpath {which} (--compare-extra)." if side in "cd" else ""),
         )
@@ -1909,7 +1911,7 @@ def _parse_style_spec(specs: list[str] | None, flag: str) -> dict[str, Any] | No
                     "box_fill_color",
                     "raw_gaze_color",
                 ):
-                    if not re.fullmatch(r"#[0-9A-Fa-f]{6}", raw):
+                    if not HEX_COLOR.fullmatch(raw):
                         raise ValueError
                     style[name] = raw
                 elif name == "heatmap_colorscale":
@@ -1925,9 +1927,9 @@ def _parse_style_spec(specs: list[str] | None, flag: str) -> dict[str, Any] | No
                     lo, hi = (int(part) for part in raw.split(":"))
                     style[name] = (min(lo, hi), max(lo, hi))
                 elif name == "hollow":
-                    if raw.lower() not in ("1", "0", "true", "false", "yes", "no"):
+                    if (hollow := parse_switch(raw)) is None:
                         raise ValueError
-                    style[name] = raw.lower() in ("1", "true", "yes")
+                    style[name] = hollow
                 elif name in STYLE_KEY_FIELDS:
                     style[name] = parse_field(STYLE_KEY_FIELDS[name], raw)
                 else:  # saccade_width
@@ -1938,7 +1940,7 @@ def _parse_style_spec(specs: list[str] | None, flag: str) -> dict[str, Any] | No
                     f"one of {', '.join(_STYLE_KEYS)} — colors as #RRGGBB, "
                     "heatmap_colorscale a Plotly color scale, "
                     f"saccade_style one of {', '.join(dashes)}, marker_size_range "
-                    "as MIN:MAX, hollow as true/false."
+                    "as MIN:MAX, hollow as on/off (or true/false)."
                 )
     return style
 
@@ -2543,7 +2545,7 @@ def _parse_fixation_flags(specs: list[str]) -> dict[str, Any]:
                     )
             elif name == "symbol" and raw in FIXATION_FLAG_MARKERS:
                 entry["symbol"] = raw
-            elif name == "color" and re.fullmatch(r"#[0-9A-Fa-f]{6}", raw):
+            elif name == "color" and HEX_COLOR.fullmatch(raw):
                 entry["color"] = raw
             else:
                 raise SystemExit(

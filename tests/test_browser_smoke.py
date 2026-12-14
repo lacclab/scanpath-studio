@@ -1493,6 +1493,10 @@ def test_upload_blocker_focuses_its_field_and_a_time_shows_its_conversions(
         field.wait_for()
         _settle(page)
         page.get_by_role("button", name="Add dataset", exact=True).click()
+        # The blocker can show before the rerun that drew it ends; a later
+        # delta of that rerun redraws the combobox and closes a menu the
+        # keyboard opened, so follow the link only once the app is idle.
+        _settle(page)
         blocker = page.get_by_role("link", name="missing Trial ID")
         blocker.focus()
         blocker.press("Enter")

@@ -6967,10 +6967,12 @@ def resolve_source_monitor(
         override := dataset_setup_override(setup_override_token(data_choice))
     ):
         return override.canvas_width, override.canvas_height, True
-    # OneStop local export + bundled demo share the same experimental setup
-    # (Dell U2715H, 2560x1440) — cited once at `figure_style.DEFAULT_FIGURE_SIZE`.
+    # OneStop local export + bundled demo share the same experimental setup,
+    # cited once at `datasets.ONESTOP_MONITOR`.
     if data_choice in (ONESTOP_CHOICE, DEMO_CHOICE):
-        return 2560, 1440, True
+        from .datasets import ONESTOP_MONITOR
+
+        return ONESTOP_MONITOR[0], ONESTOP_MONITOR[1], True
     if data_choice == EXAMPLE_CHOICE:
         from .example_study import SCREEN_SIZE
 
@@ -7376,7 +7378,7 @@ def seed_canvas_state(
         text true-to-scale: see `plots._word_label_font_px`.
     """
     # OneStop local export + bundled demo share the same experimental setup
-    # (Dell U2715H, 2560x1440 — cited at `figure_style.DEFAULT_FIGURE_SIZE`).
+    # (`datasets.ONESTOP_MONITOR`).
     # Data-derived extents undershoot — text only fills part of the screen — so
     # hard-default to the real monitor here.
     # ``monitor_is_authoritative`` = the source declares a real presentation

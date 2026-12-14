@@ -52,6 +52,7 @@ from scanpath_studio.constants import (
     POTEC_CHOICE,
     POTEC_DEFAULT_DIR,
     SYNTHETIC_CHOICE,
+    env_switch,
 )
 from scanpath_studio.data import (
     load_sample_data,
@@ -60,6 +61,7 @@ from scanpath_studio.dataset_table import (
     CatalogueEntry,
 )
 from scanpath_studio.datasets import (
+    ONESTOP_MONITOR,
     POTEC_FIX_SCHEMA,
     POTEC_MONITOR,
     POTEC_WORD_SCHEMA,
@@ -82,10 +84,9 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
 def public_datasets_enabled() -> bool:
     """Whether the "Public datasets" source (PoTeC, OneStop) is offered.
 
-    Enabled by default; set ``SCANPATH_PUBLIC_DATASETS=0`` (or ``false`` / ``no``)
-    to hide it. Read at call time so tests can toggle the env var."""
-    raw = os.environ.get("SCANPATH_PUBLIC_DATASETS", "").strip().lower()
-    return raw not in ("0", "false", "no")
+    Enabled unless ``SCANPATH_PUBLIC_DATASETS`` is off (`constants.SWITCH_OFF`).
+    Read at call time so tests can toggle the env var."""
+    return env_switch("SCANPATH_PUBLIC_DATASETS") is not False
 
 
 _POTEC_STRUCTURE_MD = """\
@@ -199,29 +200,20 @@ def download_target(default_dir: str) -> str:
 LOCAL_FS_ENV = "SCANPATH_LOCAL_FS"
 
 
-_LOCAL_FS_ON = frozenset({"1", "true", "yes", "on"})
-
-
-_LOCAL_FS_OFF = frozenset({"0", "false", "no", "off"})
-
-
 DATA_ROOT_ENV = "SCANPATH_DATA_ROOT"
 
 
 def local_filesystem_enabled() -> bool:
     """Whether the user may point the app at an arbitrary local directory.
 
-    ``SCANPATH_LOCAL_FS`` set to ``1``/``true``/``yes``/``on`` or
-    ``0``/``false``/``no``/``off`` decides. Otherwise, inside a Streamlit server,
-    it is on only when that server listens on loopback alone
+    ``SCANPATH_LOCAL_FS`` set on or off (`constants.parse_switch`) decides.
+    Otherwise, inside a Streamlit server, it is on only when that server
+    listens on loopback alone
     (:func:`persistence.server_bound_to_loopback`) — so a hosted
     deployment is safe without remembering to set anything — and outside one
     (the API, the CLI) it is on. Read at call time so tests can toggle it."""
-    raw = os.environ.get(LOCAL_FS_ENV, "").strip().lower()
-    if raw in _LOCAL_FS_ON:
-        return True
-    if raw in _LOCAL_FS_OFF:
-        return False
+    if (flag := env_switch(LOCAL_FS_ENV)) is not None:
+        return flag
     return server_bound_to_loopback() if runtime.exists() else True
 
 
@@ -901,11 +893,8 @@ def _onestop_regime_entry(regime: str) -> dict[str, Any]:
         folder=_onestop_public_folder,
         download_files=partial(_onestop_download_files, regime),
         downloadable=True,
-        # OneStop presentation monitor (full-screen px coords). Sourced from
-        # Berzak et al. 2025, Sci Data 12:1995, Methods → Apparatus, which
-        # states the Dell U2715H at 2560 px × 1440 px over a 597 mm × 336 mm
-        # display area.
-        monitor=(2560, 1440),
+        # OneStop presentation monitor (full-screen px coords).
+        monitor=ONESTOP_MONITOR,
         # Distinct per regime: `short` is the stable identifier a Share link's
         # corpus slug and the code snippet are derived from.
         short=f"OneStop · {label}",

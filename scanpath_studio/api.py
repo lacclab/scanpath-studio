@@ -64,7 +64,7 @@ for _name in (
 ):
     logging.getLogger(_name).addFilter(_streamlit_message)
 
-from . import chart_axes  # noqa: E402
+from . import atomic_write, chart_axes  # noqa: E402
 from . import column_names as _cn  # noqa: E402
 from . import data as _data  # noqa: E402
 from . import export as _export  # noqa: E402
@@ -5286,10 +5286,7 @@ def save_panel_proof(fig: go.Figure, path: str | Path, *, width_mm: float) -> Pa
         raise ValueError("A manuscript panel proof writes an .svg file.")
     payload = svg(fig, width_mm)
     path.parent.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(dir=path.parent, prefix=".scanpath-proof-") as stage:
-        ready = Path(stage) / path.name
-        ready.write_bytes(payload)
-        ready.replace(path)
+    atomic_write.write_bytes(path, payload)
     return path
 
 

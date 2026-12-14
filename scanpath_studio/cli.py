@@ -54,6 +54,7 @@ from .constants import (
     parse_switch,
 )
 from .export_formats import TABLE_FORMATS
+from .figure_defaults import expand_palette, figure_options, resolve_palette
 from .figure_fields import BY_NAME as FIELDS_BY_NAME
 from .figure_fields import (
     REPLAY,
@@ -103,7 +104,7 @@ from .multipart import DatasetCanvas
 from .settings_kinds import HEX_COLOR
 
 if TYPE_CHECKING:
-    from .api import CompareScanpath
+    from .compared_readings import CompareScanpath
     from .export import ExportOptions
     from .saved_view import SavedView
 
@@ -197,8 +198,6 @@ def _drift_algorithm(value: str) -> str:
 
 def _palette_name(value: str) -> str:
     """``--palette``: a short name (``print``) or the app's."""
-    from .api import resolve_palette
-
     try:
         return resolve_palette(value)
     except ValueError as exc:
@@ -2872,7 +2871,6 @@ def _files_snippet_source(args: argparse.Namespace) -> SnippetSource:
 
 
 def _print_reproduction_code(
-    api,
     args,
     mode: Mode,
     overrides: dict[str, Any],
@@ -2893,8 +2891,8 @@ def _print_reproduction_code(
     from . import code_snippet as cs
 
     settings = {
-        **api.figure_options(mode.builder),
-        **api._expand_palette(overrides, comparing=mode.compares),
+        **figure_options(mode.builder),
+        **expand_palette(overrides, comparing=mode.compares),
     }
     # `plot_scanpath` turns the raw-gaze layer on for the frame it is handed,
     # so `overrides` holds the layer only when it is off (`--no-raw-gaze`, or
@@ -3211,8 +3209,8 @@ def _figure_overrides(args: argparse.Namespace) -> dict[str, Any]:
     for key in ("word_hover_fields", "fixation_hover_fields"):
         if (fields := getattr(args, key)) is not None:
             overrides[key] = fields
-    # The palette rides along as an override; api._expand_palette turns
-    # it into colour kwargs and lets any explicit --*-color below win.
+    # The palette rides along as an override; `expand_palette` turns it into
+    # colour kwargs and lets any explicit --*-color below win.
     if args.palette:
         overrides["palette"] = args.palette
     if args.heatmap_metric:
@@ -3222,7 +3220,7 @@ def _figure_overrides(args: argparse.Namespace) -> dict[str, Any]:
         overrides["saccade_color_mode"] = "By type"
     if args.saccade_type_colors:
         # Over the palette's class colours when one is named: the explicit dict
-        # wins over `--palette` wholesale in `api._expand_palette`, so starting
+        # wins over `--palette` wholesale in `expand_palette`, so starting
         # from the stock set would put back every class the flags left alone —
         # and a printed recipe restates only the classes the palette got wrong.
         class_colors = dict(
@@ -4101,7 +4099,6 @@ def render(argv: list[str]) -> None:
 
     if args.print_code:
         _print_reproduction_code(
-            api,
             args,
             mode,
             overrides,
@@ -4120,7 +4117,7 @@ def render(argv: list[str]) -> None:
             # app would draw a different figure. `palette` is not an option but
             # `animate_scanpath` expands it, keeping only the colours the replay
             # can draw.
-            animation_options = api.figure_options("animation")
+            animation_options = figure_options("animation")
             anim_kwargs = {
                 key: value
                 for key, value in overrides.items()
@@ -4128,7 +4125,7 @@ def render(argv: list[str]) -> None:
             }
             # A key the replay can't take is only worth a warning when it moves
             # the static figure off its default — `--heatmap`, not the bare run.
-            static_defaults = api.figure_options("static")
+            static_defaults = figure_options("static")
             ignored = [
                 key
                 for key, value in overrides.items()

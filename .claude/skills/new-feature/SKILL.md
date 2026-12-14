@@ -59,7 +59,7 @@ Optional passthrough columns go through the `WORD_OPTIONAL_FIELDS` /
    pattern).
 4. **Headless API** — a parameter on the relevant `api.py` builder
    (`plot_scanpath` / `animate_scanpath` / `compare_scanpaths`).
-   `CANONICAL_FIGURE_DEFAULTS` gives every figure option its builders'
+   `figure_defaults.CANONICAL_FIGURE_DEFAULTS` gives every figure option its builders'
    default; add an entry there only when the app opens on another, so
    headless output matches the app.
 

@@ -16,9 +16,15 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from .figure_style import COMPARE_SIDE_LETTERS, MAX_COMPARE_SCANPATHS
+
+if TYPE_CHECKING:
+    import pandas as pd
+
+    from .experimental_setup import SetupSnapshot
+    from .figure_fields import ComparisonWindow
 
 #: B's slot. C's and D's follow it (`session_keys.COMPARE_EXTRA_SLOTS`).
 B_SLOT = 1
@@ -224,3 +230,45 @@ def join_compared(config: Mapping[str, Any]) -> dict[str, Any]:
         selection[COMPARED] = [second, *(extras if isinstance(extras, list) else ())]
     document["selection"] = selection
     return document
+
+
+@dataclass(frozen=True)
+class CompareScanpath:
+    """A scanpath after B in
+    [`compare_scanpaths`][scanpath_studio.api.compare_scanpaths] and
+    [`animate_scanpath`][scanpath_studio.api.animate_scanpath]: C or D.
+
+    Each field reads as B's counterpart does. Without ``words``, ``fixations``
+    and ``raw_gaze`` the reading is looked up in A's frames; with any of them it
+    is another dataset's, its participant IDs prefixed with ``dataset`` inside
+    the figure, and a table of that dataset left out is empty, never A's.
+
+    Attributes:
+        trial: The reading's ``(participant, trial)``.
+        words: Its dataset's words frame, when it is not A's dataset.
+        fixations: Its dataset's fixations frame, likewise.
+        dataset: The name its participant IDs are prefixed with across datasets;
+            ``"Dataset C"`` / ``"Dataset D"`` when left out.
+        screen: Its screen of a multipart trial, looked up in its own frames.
+        raw_gaze: Its samples, across datasets (one dataset's are ``raw_gaze``).
+            A co-animation does not replay them.
+        setup: Its `experimental_setup.SetupSnapshot`.
+        style: Its style, with the keys ``compare_scanpaths`` lists.
+        label: Its legend name, when not the default. In ``compare_scanpaths``
+            a name ``labels`` gives for its position wins.
+        fix_index_range: Its own ``(start, end)`` fixation window. Left out,
+            every fixation is drawn, whatever window A and B have.
+        fixation_flags: Its own fixation flags in a co-animation.
+    """
+
+    trial: tuple[str, str]
+    words: pd.DataFrame | None = None
+    fixations: pd.DataFrame | None = None
+    dataset: str | None = None
+    screen: str | None = None
+    raw_gaze: pd.DataFrame | None = None
+    setup: SetupSnapshot | None = None
+    style: dict[str, object] | None = None
+    label: str | None = None
+    fix_index_range: ComparisonWindow | None = None
+    fixation_flags: dict[str, object] | None = None

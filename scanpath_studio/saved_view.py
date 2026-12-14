@@ -8,12 +8,17 @@ from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from functools import cached_property
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, cast
+from typing import Any, cast
 
 import pandas as pd
 
 from . import documents
-from .compared_readings import COMPARED, ComparedReading, read_compared
+from .compared_readings import (
+    COMPARED,
+    ComparedReading,
+    CompareScanpath,
+    read_compared,
+)
 from .constants import (
     BUILTIN_SHOWN_NAMES,
     DEMO_CHOICE,
@@ -21,6 +26,8 @@ from .constants import (
     builtin_token,
     preprocessing_enabled,
 )
+from .figure_defaults import expand_palette
+from .figure_defaults import figure_options as builder_options
 from .figure_fields import (
     BY_NAME,
     Color,
@@ -38,9 +45,6 @@ from .figure_mode import Mode
 from .multipart import DatasetCanvas
 from .settings_document import PORTABLE_FIELDS, read_document, with_demo_screen
 from .view_request import Comparison, ViewRequest
-
-if TYPE_CHECKING:
-    from .api import CompareScanpath
 
 
 @dataclass(frozen=True)
@@ -99,10 +103,8 @@ class SavedView(ViewRequest):
 
     def figure_options(self, overrides: dict[str, Any], mode: Mode) -> dict[str, Any]:
         """Apply explicit settings over the saved view, including each side's own style."""
-        from . import api
-
-        expanded = api._expand_palette(overrides, comparing=mode.compares)
-        supported = api.figure_options(mode.builder).keys() | overrides.keys()
+        expanded = expand_palette(overrides, comparing=mode.compares)
+        supported = builder_options(mode.builder).keys() | overrides.keys()
         options = {
             **self.settings,
             **{key: value for key, value in expanded.items() if key in supported},
@@ -489,8 +491,6 @@ def extra_scanpaths(
     `api.animate_scanpath`: scanpaths C and D, looked up in A's dataset until
     a caller gives one its own dataset's tables. A co-animation takes each
     reading's fixation flags apart from its look."""
-    from .api import CompareScanpath
-
     scanpaths = []
     for reading in readings:
         style = dict(reading.style or {})
@@ -623,9 +623,7 @@ def _saved_field(name: str, value: object) -> object:
 def _saved_options(
     options: dict[str, Any], mode: Mode, styles: object
 ) -> dict[str, Any]:
-    from .api import figure_options
-
-    allowed = figure_options(mode.builder).keys() & PORTABLE_FIELDS
+    allowed = builder_options(mode.builder).keys() & PORTABLE_FIELDS
     result = {key: _saved_field(key, options[key]) for key in allowed if key in options}
     if "legend_layout" in options:
         result["legend_layout"] = options["legend_layout"]

@@ -174,6 +174,8 @@ def test_package_import_spellings(source):
 @pytest.mark.parametrize(
     ("module", "forbidden"),
     [
+        ("code_snippet", {"api", "app", "controls", "tabs"}),
+        ("compared_readings", {"api", "app", "cli", "controls", "tabs"}),
         ("data", {"datasets"}),
         ("measures", {"preprocessing"}),
         ("dataset_overview", {"controls", "tabs"}),
@@ -182,6 +184,7 @@ def test_package_import_spellings(source):
             "dataset_setup",
             {"app", "controls", "dataset_editor", "tabs", "url_state", "wizard"},
         ),
+        ("figure_defaults", {"api", "app", "controls", "tabs"}),
         ("metadata_editor", {"app", "tabs", "wizard"}),
         ("rail_settings", {"app", "controls", "tabs"}),
         ("readings", {"trial_picker"}),
@@ -201,6 +204,8 @@ def test_module_dependencies_are_one_way(module, forbidden):
 @pytest.mark.parametrize(
     ("module", "forbidden"),
     [
+        ("code_snippet", {"api", "app", "cli", "controls", "tabs"}),
+        ("compared_readings", {"api", "app", "cli", "controls", "tabs"}),
         ("data", {"datasets"}),
         ("measures", {"preprocessing"}),
         ("dataset_overview", {"controls", "tabs"}),
@@ -209,8 +214,10 @@ def test_module_dependencies_are_one_way(module, forbidden):
             "dataset_setup",
             {"app", "controls", "dataset_editor", "tabs", "url_state", "wizard"},
         ),
+        ("figure_defaults", {"api", "app", "cli", "controls", "plots", "tabs"}),
         ("metadata_editor", {"app", "tabs", "wizard"}),
         ("rail_settings", {"app", "controls", "tabs"}),
+        ("saved_view", {"api", "app", "cli", "controls", "tabs"}),
         ("settings_kinds", {"tabs", "controls"}),
     ],
 )
@@ -268,6 +275,7 @@ STREAMLIT_FREE = frozenset(
         "example_study",
         "eyelink",
         "fields",
+        "figure_defaults",
         "figure_fields",
         "figure_mode",
         "figure_output",
@@ -527,7 +535,6 @@ PRIVATE_REFERENCES: dict[tuple[str, str], set[str]] = {
     ("authoring_component", "plots"): {"_compute_marker_sizes"},
     ("cli", "api"): {
         "_BundleFailureWarning",
-        "_expand_palette",
         "_health_findings",
         "_matching_trials",
         "_recorded_screen",
@@ -536,7 +543,6 @@ PRIVATE_REFERENCES: dict[tuple[str, str], set[str]] = {
     },
     ("cli", "eyelink"): {"_require_enabled"},
     ("cli", "plots"): {"_png_pixel_size"},
-    ("code_snippet", "api"): {"_expand_palette"},
     ("code_snippet", "citation"): {"_release"},
     ("code_snippet", "plots"): {"_comparison_scanpath_style", "_legend_is_moved"},
     ("comparisons_tab", "alignment"): {"_line_centers"},
@@ -572,7 +578,7 @@ PRIVATE_REFERENCES: dict[tuple[str, str], set[str]] = {
     ("export_retry", "export"): {"_write_inventory"},
     ("loading", "plots"): {"_fit_display_size"},
     ("menu", "constants"): {"_VIEW_CORPUS", "_VIEW_SCANPATH"},
-    ("saved_view", "api"): {"_expand_palette", "_select_part"},
+    ("saved_view", "api"): {"_select_part"},
     ("similarity", "measures"): {"_assign_word_ids_single"},
     ("tabs", "controls"): {
         "_SLIDER_W",

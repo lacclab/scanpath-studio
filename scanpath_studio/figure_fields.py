@@ -49,6 +49,7 @@ from .figure_style import (
     DEFAULT_SACCADE_WIDTH,
     DEFAULT_SNAP_POSITION,
     DEFAULT_TITLE_FONT_SIZE,
+    DEFAULT_WORD_HOVER_MEASURE,
     FIXATION_OUTLINE_WIDTH_BOUNDS,
     FIXATION_SYMBOLS,
     FONT_FAMILY,
@@ -252,7 +253,7 @@ class FigureSettings:
     coordinate_grid_font_size: int = DEFAULT_GRID_FONT_SIZE
     word_heatmap_col: str | None = None
     word_heatmap_title: str | None = None
-    word_hover_measure: str | None = "total_fixation_duration_ms"
+    word_hover_measure: str | None = DEFAULT_WORD_HOVER_MEASURE
     word_hover_fields: Sequence[str] | None = None
     fixation_hover_fields: Sequence[str] | None = None
     show_connectors: bool = False

@@ -104,6 +104,7 @@ from .figure_style import (
     DEFAULT_FADE_OPACITY,
     DEFAULT_FIXATION_COLOR,
     DEFAULT_FIXATION_COLORSCALE,
+    DEFAULT_FIXATION_HOVER_FIELDS,
     DEFAULT_FIXATION_OPACITY,
     DEFAULT_FIXATION_OUTLINE_COLOR,
     DEFAULT_FIXATION_OUTLINE_WIDTH,
@@ -123,6 +124,7 @@ from .figure_style import (
     DEFAULT_SACCADE_WIDTH,
     DEFAULT_SNAP_POSITION,
     DEFAULT_TITLE_FONT_SIZE,
+    DEFAULT_WORD_HOVER_MEASURE,
     FIXATION_FLAG_CATEGORIES,
     FIXATION_FLAG_MARKERS,
     FIXATION_FLAG_MODES,
@@ -166,6 +168,7 @@ from .figure_style import (
     WORD_LABEL_COLOR,
     canonical_legend_position,
     compare_palette_color,
+    default_word_hover_fields,
     palette_tile_key,
 )
 from .icons import ICONS, icon_html, icons_to_html, md_literal, spoken
@@ -1084,7 +1087,7 @@ _VIZ_WIDGET_DEFAULTS = {
     "global_show_legend": True,
     # Reading measure shown in the word hover tooltip. "Off" (None) hides
     # the measure line; any canonical measure column name shows it.
-    "global_word_hover_measure": "total_fixation_duration_ms",
+    "global_word_hover_measure": DEFAULT_WORD_HOVER_MEASURE,
     # Colour-bar styling, one set per bar (fixations, heatmap).
     **{
         f"global_{bar}_colorbar_{name}": default
@@ -3929,10 +3932,7 @@ def hover_field_options(
         return []
     preferred = (
         [
-            "text",
-            "word_id",
-            "line_idx",
-            "total_fixation_duration_ms",
+            *default_word_hover_fields(),
             "first_fixation_ms",
             "first_pass_gaze_duration_ms",
             "regression_path_duration_ms",
@@ -3940,9 +3940,7 @@ def hover_field_options(
         ]
         if words
         else [
-            "order_in_trial",
-            "duration_ms",
-            "word_id",
+            *DEFAULT_FIXATION_HOVER_FIELDS,
             "timestamp_ms",
             "pass_index",
             "eye",
@@ -5979,11 +5977,9 @@ def _seed_viz_state(
     )
     if "global_word_hover_fields" not in st.session_state:
         legacy = st.session_state.get(
-            "global_word_hover_measure", "total_fixation_duration_ms"
+            "global_word_hover_measure", DEFAULT_WORD_HOVER_MEASURE
         )
-        default_word_hover = ["text", "word_id", "line_idx"]
-        if legacy:
-            default_word_hover.append(legacy)
+        default_word_hover = default_word_hover_fields(legacy)
         _pin(
             "global_word_hover_fields",
             [field for field in default_word_hover if field in word_hover_options],
@@ -5993,7 +5989,7 @@ def _seed_viz_state(
             "global_fixation_hover_fields",
             [
                 field
-                for field in ("order_in_trial", "duration_ms", "word_id")
+                for field in DEFAULT_FIXATION_HOVER_FIELDS
                 if field in fix_hover_options
             ],
         )
@@ -6559,7 +6555,7 @@ def _collect_viz_settings(
         compare_style_a=None,
         compare_style_b=None,
         word_hover_measure=ss.get(
-            "global_word_hover_measure", "total_fixation_duration_ms"
+            "global_word_hover_measure", DEFAULT_WORD_HOVER_MEASURE
         ),
         word_hover_fields=list(ss.get("global_word_hover_fields") or []),
         fixation_hover_fields=list(ss.get("global_fixation_hover_fields") or []),

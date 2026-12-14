@@ -5127,6 +5127,19 @@ def render_settings_file(
         "data are skipped and listed here.",
         max_upload_size=upload_limit_mb(),
     )
+    render_settings_file_notes()
+
+
+def render_settings_file_notes() -> None:
+    """Under the Restore settings box: why the file wasn't applied, or which
+    of its settings were skipped."""
+    from scanpath_studio.url_state import PLOT_CONFIG_REJECTED_KEY
+
+    if rejected := st.session_state.get(PLOT_CONFIG_REJECTED_KEY):
+        st.warning(
+            f"{rejected} Remove the file or choose another.",
+            icon=ICONS["warning"],
+        )
     skipped = st.session_state.get("_plot_config_skipped")
     if skipped:
         st.caption(

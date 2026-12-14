@@ -779,7 +779,6 @@ def test_comparison_highlights_its_scanpath_and_remembers_the_illustration(
 #: ＋ More lists that stand in for them in Essentials.
 _MODE_ONLY_PARTS = {
     "single_animate": "adv_only_rail_animation",
-    "reset_viz_settings_btn": "adv_only_rail_reset",
     "design_shell": "adv_only_rail_designs",
     "plot_setting_finder": "adv_only_plot_editor",
     "iconpop_filter_trials": "adv_only_trial_filters",
@@ -804,6 +803,20 @@ def test_mode_only_parts_sit_in_the_containers_mode_css_hides(mode):
     assert f'[class*="st-key-{other}"] {{ display: none !important; }}' in (
         ui_mode.mode_css(mode)
     )
+
+
+@pytest.mark.parametrize("mode", ["essentials", "full"])
+def test_both_modes_show_undo_redo_and_reset(mode):
+    at = _boot(mode=mode)
+    for key in ("viz_undo", "viz_redo", "reset_viz_settings_btn"):
+        around = keys_around(at, key)
+        assert "plot_reset_footer" in around, key
+        assert not any(k.startswith(("adv_only_", "simple_only_")) for k in around)
+    at.button(key="viz_view_heatmap").click().run()
+    assert at.session_state["global_show_heatmap"] is True
+    at.button(key="viz_undo").click().run()
+    assert not at.exception
+    assert not at.session_state["global_show_heatmap"]
 
 
 def _open_gaze_dataset(words, fixations, gaze, *, mode: str = "essentials") -> AppTest:

@@ -5433,7 +5433,7 @@ def _step_plot_history(redo: bool) -> None:
 
 
 def render_viz_reset(host) -> None:
-    """Undo, redo, or reset the plot from the foot of the Full rail."""
+    """Undo, redo, or reset the plot from the foot of the rail."""
     history = _record_plot_edit()
     row = host.container(horizontal=True, gap="xsmall", key="plot_history_actions")
     for action, stack in (("Undo", history.past), ("Redo", history.future)):

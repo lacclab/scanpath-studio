@@ -249,7 +249,7 @@ def test_first_visit_respects_the_requested_page(app_url, browser, path):
             assert page.url.split("?")[0] == f"{app_url}/{path}"
 
 
-def test_help_menu_opens_four_destinations_over_the_current_view(app_url, browser):
+def test_help_menu_opens_five_destinations_over_the_current_view(app_url, browser):
     with browser.new_context() as context:
         page = context.new_page()
         page.goto(f"{app_url}/corpus-analysis")
@@ -259,6 +259,7 @@ def test_help_menu_opens_four_destinations_over_the_current_view(app_url, browse
         expected = [
             "Task guides",
             "Troubleshooting & feedback",
+            "Keyboard shortcuts",
             "Documentation ↗",
             "About & citation",
         ]
@@ -276,6 +277,10 @@ def test_help_menu_opens_four_destinations_over_the_current_view(app_url, browse
         sync_api.expect(dialog).to_have_count(0)
         sync_api.expect(trigger).to_be_focused()
         assert page.url.split("?")[0] == f"{app_url}/corpus-analysis"
+        trigger.click()
+        items.filter(has_text="Keyboard shortcuts").click()
+        shortcuts = page.get_by_role("dialog", name="Keyboard shortcuts")
+        sync_api.expect(shortcuts.get_by_role("table")).to_contain_text("Cmd/Ctrl + Z")
 
 
 def test_import_walkthrough_returns_to_the_data_tab_that_opened_help(app_url, browser):
@@ -809,6 +814,43 @@ def test_keyboard_steps_trials_from_the_page_and_plot(app_url, browser):
         next_trial.focus()
         page.keyboard.press("ArrowRight")
         sync_api.expect(previous).to_be_enabled(timeout=30_000)
+        assert page.errors == []
+    finally:
+        page.context.close()
+
+
+def test_keyboard_undoes_and_redoes_a_plot_change(app_url, browser):
+    page = _open(browser, f"{app_url}/?ui=essentials")
+    try:
+        heatmap = page.locator(".st-key-viz_view_heatmap button").first
+        heatmap.click()
+        _settle(page)
+        sync_api.expect(heatmap).to_have_attribute("kind", "primary")
+        page.evaluate("document.activeElement.blur()")
+        page.keyboard.press("ControlOrMeta+z")
+        sync_api.expect(heatmap).to_have_attribute("kind", "secondary", timeout=30_000)
+        _settle(page)
+        page.keyboard.press("ControlOrMeta+Shift+z")
+        sync_api.expect(heatmap).to_have_attribute("kind", "primary", timeout=30_000)
+        _settle(page)
+        # Right after a click on a control, as well as from the page.
+        heatmap.focus()
+        page.keyboard.press("ControlOrMeta+z")
+        sync_api.expect(heatmap).to_have_attribute("kind", "secondary", timeout=30_000)
+        _settle(page)
+        page.keyboard.press(
+            "ControlOrMeta+y" if sys.platform != "darwin" else "Meta+Shift+z"
+        )
+        sync_api.expect(heatmap).to_have_attribute("kind", "primary", timeout=30_000)
+        _settle(page)
+        # In a text field the browser's own undo keeps the key.
+        page.evaluate(
+            "document.querySelector('.st-key-viz_undo button').addEventListener("
+            "'click', () => { window.__undone = true; }, true)"
+        )
+        page.locator(".st-key-single_trial_id input").first.focus()
+        page.keyboard.press("ControlOrMeta+z")
+        assert not page.evaluate("!!window.__undone")
         assert page.errors == []
     finally:
         page.context.close()

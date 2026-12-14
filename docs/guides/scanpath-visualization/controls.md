@@ -326,7 +326,7 @@ Open **Screen & framing**, **Title & labels**, **Hover fields**, or **Legends**.
 
 <a class="sps-ctl sps-ctl--menu" href="../../../assets/screenshots/controls/reset.webp" title="Open full size"><img src="../../../assets/screenshots/controls/reset.webp" alt="Undo and Redo arrows beside Reset" loading="lazy"></a>
 
-At the foot of **Full** plot controls, use the arrows beside **Reset** to step through your last 30 plot changes. Presets and a confirmed reset each count as one change.
+At the foot of the plot controls, in **Essentials** and **Full**, use the arrows beside **Reset** (or ++ctrl+z++ / ++cmd+z++ and ++shift+ctrl+z++ / ++shift+cmd+z++) to step through your last 30 plot changes. Presets and a confirmed reset each count as one change.
 
 | Control | What it does |
 | --- | --- |

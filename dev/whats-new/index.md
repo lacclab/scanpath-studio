@@ -5,6 +5,7 @@
 ### Changed
 
 - Using the Python API (`import scanpath_studio.api`, or the first `sps.…` call) no longer loads Streamlit, so a script or notebook starts faster.
+- The README now leads with the released app and links to the Dev build from its pip install section.
 
 ### Fixed
 

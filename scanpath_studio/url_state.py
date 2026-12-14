@@ -3372,10 +3372,11 @@ def _render_share_link_widget(query: str) -> None:
           }}
           #sps-share-action {{
             flex: 0 0 auto; padding: 0.45rem 0.9rem; cursor: pointer;
-            border: 1px solid #1f77b4; border-radius: 8px; white-space: nowrap;
-            background: #1f77b4; color: #fff; font-weight: 600; font-size: 0.85rem;
+            border: 1px solid rgba(128, 128, 128, 0.35); border-radius: 8px;
+            white-space: nowrap; background: transparent; color: inherit;
+            font: inherit; font-size: 0.9rem;
           }}
-          #sps-share-action:hover {{ background: #185fa5; }}
+          #sps-share-action:hover {{ border-color: currentColor; }}
           .sps-share-status {{
             min-height: 1.1rem; margin-top: 0.35rem; font-size: 0.8rem;
             color: #2e7d32; font-weight: 600;

@@ -297,7 +297,6 @@ ignore = [
 "benchmarks/computation_benchmark.py" = ["C901", "PLR0915"]
 "benchmarks/interaction_benchmark.py" = ["C901", "PLR0912", "PLR0915"]
 "paper/paper_ui_screenshots.py" = ["PLR0915"]
-"scanpath_studio/api.py" = ["C901", "FBT001", "FBT002", "PLR0912", "PLR0915", "PLR0917"]
 "scanpath_studio/cli.py" = ["C901", "PLR0911", "PLR0912", "PLR0915", "PLR0917"]
 "scanpath_studio/export.py" = ["C901", "FBT001", "PLR0912", "PLR0915", "PLR0917"]
 "scanpath_studio/measures.py" = ["PLR0917"]

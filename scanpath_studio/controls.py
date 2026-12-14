@@ -1922,7 +1922,7 @@ def _active_quick_view() -> str:
     return str(selected)
 
 
-#: The static presets follow the Animation tile.
+#: The static presets, after the Animation tile.
 _VIEW_TILES = {
     "scanpath": (
         "Scanpath",
@@ -2005,8 +2005,25 @@ def on_animation_change() -> None:
         ss[AUTO_REPLAY_FIXATIONS] = True
 
 
-def _toggle_animation_from_tile() -> None:
-    st.session_state[SINGLE_ANIMATE] = not st.session_state.get(SINGLE_ANIMATE, False)
+#: Designs the replay can't draw (a heatmap, snapped arcs, a time axis): the
+#: Animation tile replays the Scanpath design instead.
+_STILL_ONLY_VIEWS = frozenset({"heatmap", "illustration", "gaze_over_time"})
+
+
+def _choose_animation(design: str | None) -> None:
+    """Replay the current design: the Scanpath one from a still-only tile,
+    otherwise (Scanpath, Custom, a saved preset) as it is, whatever its layers.
+
+    A saved design has no tile of its own in the grid, so while it replays the
+    lit Animation tile is the way back to its still figure. Any other lit
+    Animation tile stays on: a static tile ends the replay."""
+    if st.session_state.get(SINGLE_ANIMATE):
+        if selected_design_name() is not None:
+            leave_animation()
+        return
+    if design in _STILL_ONLY_VIEWS:
+        _choose_plot_view("scanpath", design)
+    st.session_state[SINGLE_ANIMATE] = True
     on_animation_change()
 
 
@@ -2034,20 +2051,25 @@ def _palette_keys() -> frozenset[str]:
 def _draw_view_grid(
     grid, *, design: str | None, has_time: bool, comparing: bool
 ) -> None:
-    """Keep the selected static design visible alongside the Animation tile."""
-    current = design
-    if comparing and static_plot_view() == "illustration":
-        current = static_plot_view(comparing=True)
-    row = grid.columns(2, gap="small", wrap=False)
+    """Draw the preset tiles, one of them lit: Animation while the replay is on,
+    otherwise the static design."""
     replay_on = bool(st.session_state.get(SINGLE_ANIMATE))
+    current = None if replay_on else design
+    if comparing and not replay_on and static_plot_view() == "illustration":
+        current = static_plot_view(comparing=True)
+    saved = selected_design_name()
+    row = grid.columns(2, gap="small", wrap=False)
     row[0].button(
-        f"Animation {spoken('on' if replay_on else 'off')}",
+        "Animation",
         icon=ICONS["animate"],
         key="viz_view_animation",
         type="primary" if replay_on else "secondary",
         width="stretch",
-        help="Switch between the replay and the current static view.",
-        on_click=_toggle_animation_from_tile,
+        help=f"Return to the still {saved} preset."
+        if replay_on and saved
+        else "Replay the reading fixation by fixation.",
+        on_click=_choose_animation,
+        args=(design,),
     )
     for index, (name, (label, icon, help_text)) in enumerate(_VIEW_TILES.items(), 1):
         if index % 2 == 0:
@@ -2188,14 +2210,15 @@ def rail_section(host, name: str, title: str, current: str = ""):
 
 def _folded_preset_label(design: str | None) -> str:
     """What the folded Presets line names: a saved preset by its own name, a
-    built-in tile by its label, and ``+ Animation`` while the replay is on."""
+    built-in tile by its label, and *Animation* while the replay is on (with
+    the design's name when it isn't the Scanpath one)."""
     label = (
         selected_design_name()
         or _VIEW_TILES.get(design or _CUSTOM_VIEW, ("Custom",))[0]
     )
-    if st.session_state.get(SINGLE_ANIMATE):
-        label = f"{label} + Animation"
-    return label
+    if not st.session_state.get(SINGLE_ANIMATE):
+        return label
+    return "Animation" if design == "scanpath" else f"{label} + Animation"
 
 
 def modes_summary() -> str:

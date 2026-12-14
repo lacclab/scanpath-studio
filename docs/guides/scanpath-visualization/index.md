@@ -89,13 +89,13 @@ plot, including framing, titles and legends.
 
 **Gaze over time** plots elapsed seconds along the horizontal axis and horizontal
 screen position in pixels on the vertical axis. The length of each horizontal
-bar shows how long the fixation lasted. Turn **Animation** on to replay the
-reading on the text, then off to return to the same chart. **Custom** brings
+bar shows how long the fixation lasted. Choose **Animation** to replay the
+reading on the text, and **Gaze over time** to come back to the chart. **Custom** brings
 back your last hand-edited figure.
 
 | Section | What it controls |
 | --- | --- |
-| **Presets** | switch **Animation** on or off, or choose **Scanpath**, **Heatmap**, **Illustration**, **Gaze over time** or **Custom** |
+| **Presets** | choose one: **Animation** (the replay), **Scanpath**, **Heatmap**, **Illustration**, **Gaze over time** or **Custom** |
 | :material/palette: **My presets** | save a named preset, apply it to another reading, or share it |
 | **Palette** | choose **Colorblind-safe**, **Grayscale**, or **High contrast** |
 | :material/compare: **Compare trials** | add a second reading over this one, beside it, or below it |

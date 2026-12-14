@@ -458,9 +458,7 @@ def test_shared_controls_keep_their_positions_and_selection(app_url, browser):
     page = _open(browser, f"{app_url}/?ui=full&source=demo&animate=0")
     try:
         grid = page.locator(".st-key-tour_grp_views")
-        replay_tile = grid.get_by_role(
-            "button", name=re.compile(r"^Animation (on|off)$")
-        )
+        replay_tile = grid.get_by_role("button", name="Animation", exact=True)
         tiles = [
             replay_tile,
             *(
@@ -524,13 +522,18 @@ def test_shared_controls_keep_their_positions_and_selection(app_url, browser):
         assert tiles_box["y"] + tiles_box["height"] <= modes_title["y"]
         assert modes_title["y"] + modes_title["height"] <= compare_row["y"]
         animation_switch = page.locator(".st-key-single_animate input")
+        # From Heatmap, Animation replays the Scanpath design, alone lit.
         replay_tile.click()
         _settle(page)
         assert animation_switch.is_checked()
+        assert [tile.get_attribute("kind") for tile in tiles] == [
+            "primary",
+            *["secondary"] * 5,
+        ]
         page.locator(".st-key-single_animate label").click()
         _settle(page)
         assert replay_tile.get_attribute("kind") == "secondary"
-        assert tiles[2].get_attribute("kind") == "primary"
+        assert tiles[1].get_attribute("kind") == "primary"
         compare = page.locator(".st-key-single_compare_toggle")
         compare.locator("label").click()
         _settle(page)
@@ -543,7 +546,7 @@ def test_shared_controls_keep_their_positions_and_selection(app_url, browser):
         compare.locator("label").click()
         _settle(page)
         assert not compare.is_visible()
-        assert tiles[2].get_attribute("kind") == "primary"
+        assert tiles[1].get_attribute("kind") == "primary"
         assert not page.locator('[data-testid="stException"]').count()
         assert page.errors == []
     finally:

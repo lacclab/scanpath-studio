@@ -367,6 +367,7 @@ from scanpath_studio.persistence import (
     server_bound_to_loopback,
     session_was_restored,
 )
+from scanpath_studio.rail_settings import build_figure_settings
 from scanpath_studio.readings import (
     extract_trial,
     reading_key,
@@ -394,7 +395,6 @@ from scanpath_studio.source_tables import (
 )
 from scanpath_studio.styles import compact_css, get_app_css, widen_menu
 from scanpath_studio.tabs import (
-    build_figure_settings,
     forget_empty_view_defaults,
     render_scanpath_view_without_data,
     render_settings_file,
@@ -9160,7 +9160,9 @@ def _render_share_settings_file(view: _ViewInputs) -> None:
         else pd.DataFrame()
     )
     trial_raw_gaze = screen_rows(trial_raw_gaze, screen)
-    figure_settings = build_figure_settings(live, not trial_raw_gaze.empty)
+    figure_settings = build_figure_settings(
+        live, effective_show_raw_gaze=not trial_raw_gaze.empty
+    )
     figure_settings["raw_gaze"] = trial_raw_gaze if not trial_raw_gaze.empty else None
     figure_settings["line_spacing"] = view.line_spacing
     figure_settings["scale_text_to_boxes"] = view.scale_text_to_boxes

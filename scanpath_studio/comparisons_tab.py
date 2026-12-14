@@ -55,6 +55,7 @@ from scanpath_studio.plots import (
     make_readings_overlay_figure,
     overlay_reading_color,
 )
+from scanpath_studio.rail_settings import build_figure_settings
 from scanpath_studio.readings import trial_id_shown
 from scanpath_studio.session_keys import (
     MATCH_LINK_STATE_KEY,
@@ -73,7 +74,6 @@ from scanpath_studio.similarity import (
 from scanpath_studio.tabs import (
     ChipReading,
     _figure_alt,
-    build_figure_settings,
     match_gaze_samples,
     panel_figure,
     render_matches_chip_table,
@@ -168,7 +168,7 @@ def _comparison_base_settings(
     viz_settings: dict[str, Any], screen: PanelScreen
 ) -> dict[str, Any]:
     """The rail's figure settings for a grid panel, without raw gaze."""
-    base_settings = build_figure_settings(viz_settings, False)
+    base_settings = build_figure_settings(viz_settings, effective_show_raw_gaze=False)
     base_settings["raw_gaze"] = None
     base_settings["line_spacing"] = screen.line_spacing
     base_settings["scale_text_to_boxes"] = screen.scale_text_to_boxes

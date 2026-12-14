@@ -9,7 +9,7 @@ This is the **third** rendering of one state, after the deep link
 (``url_state._build_share_query``) and the settings file (🔗 Share → Settings file) —
 so it is deliberately *not* a fourth reading of ``session_state``. All three
 take the same input: the settings dict the figure was built from
-(``controls._collect_viz_settings`` → ``tabs.build_figure_settings``). The app
+(``controls._collect_viz_settings`` → ``rail_settings.build_figure_settings``). The app
 publishes that dict, plus the trial identity and the render context, as a
 :class:`ViewRequest` at the point the figure is built (``_snippet_state``), and
 this module is a pure serializer over it with two back ends. Nothing here knows

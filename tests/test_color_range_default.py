@@ -20,7 +20,7 @@ import pandas as pd
 import pytest
 
 import scanpath_studio as sps
-from scanpath_studio import plots, tabs
+from scanpath_studio import plots, rail_settings, tabs
 from tests.conftest import editor_key
 
 AppTest = pytest.importorskip("streamlit.testing.v1").AppTest
@@ -138,7 +138,7 @@ def _rerun(at: AppTest) -> AppTest:
 
 def _app_settings(viz: dict) -> plots.FigureSettings:
     """The render contract the Scanpath view builds from the rail's dict."""
-    values = tabs.build_figure_settings(viz, False)
+    values = rail_settings.build_figure_settings(viz, effective_show_raw_gaze=False)
     values.update(x_field=viz["x_field"], y_field=viz["y_field"])
     return plots.FigureSettings.from_mapping(
         values,
@@ -461,7 +461,9 @@ class TestTheSavedConfig:
             canvas_height=CANVAS[1],
             x_field="x",
             y_field="y",
-            figure_settings=tabs.build_figure_settings(viz, False),
+            figure_settings=rail_settings.build_figure_settings(
+                viz, effective_show_raw_gaze=False
+            ),
             viz_settings=viz,
             base_font_size=16,
             trial_raw_gaze=pd.DataFrame(),

@@ -179,6 +179,7 @@ def test_package_import_spellings(source):
         ("dataset_overview", {"controls", "tabs"}),
         ("dataset_registry", {"app", "controls", "tabs", "url_state", "wizard"}),
         ("metadata_editor", {"app", "tabs", "wizard"}),
+        ("rail_settings", {"app", "controls", "tabs"}),
         ("readings", {"trial_picker"}),
         ("settings_kinds", {"tabs", "controls"}),
         ("view_links", {"app"}),
@@ -201,6 +202,7 @@ def test_module_dependencies_are_one_way(module, forbidden):
         ("dataset_overview", {"controls", "tabs"}),
         ("dataset_registry", {"app", "controls", "tabs", "url_state", "wizard"}),
         ("metadata_editor", {"app", "tabs", "wizard"}),
+        ("rail_settings", {"app", "controls", "tabs"}),
         ("settings_kinds", {"tabs", "controls"}),
     ],
 )
@@ -280,6 +282,7 @@ STREAMLIT_FREE = frozenset(
         "presets",
         "progress",
         "publication",
+        "rail_settings",
         "readings",
         "replay_frames",
         "sample_store",

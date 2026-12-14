@@ -2479,9 +2479,9 @@ def test_the_materialized_rail_dicts_normalize_to_the_api_defaults():
     untouched figure looks *changed* in both, and the CLI half carries a
     permanent "no flag for fixation_flags" warning about a setting nobody set."""
     from scanpath_studio.figure_style import SACCADE_CLASS_COLORS
-    from scanpath_studio.tabs import _snippet_settings_at_api_defaults
+    from scanpath_studio.rail_settings import snippet_settings_at_api_defaults
 
-    stock = _snippet_settings_at_api_defaults(
+    stock = snippet_settings_at_api_defaults(
         {
             "fixation_flags": {
                 "short": {"mode": "Off", "threshold_ms": 80.0},
@@ -2496,9 +2496,9 @@ def test_the_materialized_rail_dicts_normalize_to_the_api_defaults():
 
 def test_a_real_choice_survives_the_normalization():
     from scanpath_studio.figure_style import SACCADE_CLASS_COLORS
-    from scanpath_studio.tabs import _snippet_settings_at_api_defaults
+    from scanpath_studio.rail_settings import snippet_settings_at_api_defaults
 
-    touched = _snippet_settings_at_api_defaults(
+    touched = snippet_settings_at_api_defaults(
         {
             "fixation_flags": {"short": {"mode": "Hide", "threshold_ms": 80.0}},
             "saccade_class_colors": {**SACCADE_CLASS_COLORS, "regression": "#000000"},

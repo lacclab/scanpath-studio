@@ -5,6 +5,7 @@ paths:
   - "scanpath_studio/comparisons_tab.py"
   - "scanpath_studio/corpus_tab.py"
   - "scanpath_studio/tabs.py"
+  - "scanpath_studio/rail_settings.py"
   - "scanpath_studio/html_embed.py"
   - "scanpath_studio/export.py"
   - "scanpath_studio/export_*.py"

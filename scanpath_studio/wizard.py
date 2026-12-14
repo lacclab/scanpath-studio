@@ -31,6 +31,7 @@ from . import (
     app,
     dataset_credit,
     dataset_registry,
+    dataset_setup,
     dialogs,
     loading,
     progress,
@@ -656,7 +657,7 @@ def _finalize_wizard_dataset() -> None:
     # added dataset's is (`app.seed_canvas_state`), and leaving it puts back
     # what the figure held before. What that is excludes the answers this
     # screen published while it was open: those are this dataset's.
-    app.restore_setup_before_wizard()
+    dataset_setup.restore_setup_before_wizard()
     # The tables just attached are this dataset's, not a session-wide slot —
     # hand them over before the switch, so the next run has nothing to swap
     # (and so the dataset this wizard was opened over keeps its own).
@@ -869,7 +870,7 @@ def enter_add_data_wizard() -> None:
         st.session_state.get("data_source_choice") or app.fallback_source()
     )
     if not st.session_state.get("_show_upload_wizard"):
-        app.remember_setup_before_wizard()
+        dataset_setup.remember_setup_before_wizard()
     st.session_state["_show_upload_wizard"] = True
     st.session_state["setup_complete"] = False
     # A new dataset starts with no metadata tables — not the ones of the
@@ -3437,9 +3438,9 @@ def _wizard_setup_step(
     # A line the screen answered itself writes nothing to the figure's
     # settings: those keys are shared. Leaving the screen, by adding the
     # dataset or by cancelling, puts back what they held when it opened
-    # (`app.restore_setup_before_wizard`), so the dataset you came from never
+    # (`dataset_setup.restore_setup_before_wizard`), so the dataset you came from never
     # keeps this one's answers; the new dataset gets its whole recorded setup
-    # each time it is opened (`app.upload_setup_values`).
+    # each time it is opened (`dataset_setup.upload_setup_values`).
     auto = st.session_state.get(_SETUP_AUTO_KEY) or {}
 
     def _chosen(group: str) -> bool:

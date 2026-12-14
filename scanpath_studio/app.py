@@ -118,7 +118,6 @@ from scanpath_studio.constants import (
     DATASET_DESCRIPTIONS_KEY,
     DATASET_EDITOR_OPEN_KEY,
     DATASET_NAME_MAX_CHARS,
-    DATASET_SETUP_OVERRIDES_KEY,
     DATASET_STIMULUS_IMAGES_KEY,
     DEFAULT_STIMULUS_IMAGE_PATTERN,
     DEMO_CHOICE,
@@ -133,8 +132,6 @@ from scanpath_studio.constants import (
     RAW_GAZE_SEEDED_FOR_KEY,
     RAW_GAZE_SNAP_RESTORE_KEY,
     SETUP_OVERRIDE_FOR_KEY,
-    SETUP_OVERRIDE_RESTORE_KEY,
-    SETUP_OVERRIDE_SESSION_KEYS,
     SYNTHETIC_CHOICE,
     TRIAL_IDENTITY_FULL_KEY,
     UPLOAD_CHOICE,
@@ -180,14 +177,12 @@ from scanpath_studio.data import (
     PLACEHOLDER_PARTICIPANTS,
     TRIAL_IDENTITY_SAMPLE,
     WORD_OPTIONAL_FIELDS,
-    FrameKey,
     NormalizedPair,
     ReadPlan,
     adopt_source,
     assign_derived,
     assign_new,
     clear_frame_cache,
-    compute_canvas_size,
     count_trials,
     dataset_part_catalog,
     default_filters,
@@ -286,6 +281,19 @@ from scanpath_studio.dataset_registry import (
     public_dataset_registry,
     public_datasets_enabled,
 )
+from scanpath_studio.dataset_setup import (
+    SETUP_DEFAULTS,
+    active_setup_snapshot,
+    apply_dataset_values,
+    apply_setup_override,
+    dataset_setup_override,
+    manual_sample_frames,
+    resolve_source_monitor,
+    restore_setup_before_wizard,
+    restore_setup_override_stash,
+    setup_override_token,
+    upload_setup_values,
+)
 from scanpath_studio.dataset_table import (
     CORPUS_ROW_PREFIX,
     DATASET_COUNT_FIELDS,
@@ -324,7 +332,6 @@ from scanpath_studio.feedback import _feedback_dialog
 from scanpath_studio.fields import row_label
 from scanpath_studio.figure_style import (
     DEFAULT_BACKGROUND_COLOR,
-    DEFAULT_FIGURE_SIZE,
     DEFAULT_LINE_SPACING,
     FONT_FAMILY,
     WORD_LABEL_COLOR,
@@ -2044,33 +2051,6 @@ def _load_public_dataset(
         desc.markdown(f"[Home page ↗]({spec['link']})")
     return spec["loader"](location_host)
 
-
-def _public_dataset_monitor(data_choice: str) -> tuple[int, int] | None:
-    """The selected public corpus' real monitor size, or None.
-
-    None when another data source is active, or when the selected dataset
-    doesn't declare a monitor (canvas then defaults to data extents)."""
-    if data_choice != PUBLIC_DATASETS_CHOICE:
-        return None
-    spec = public_dataset_registry().get(
-        st.session_state.get("public_dataset_choice", "")
-    )
-    return spec.get("monitor") if spec else None
-
-
-#: The recording-setup values a fresh session pins before anything declares
-#: otherwise (`seed_canvas_state`'s `defaults`). The canvas is absent because it
-#: is the source's own (`resolve_source_monitor`), and the DPI because it is
-#: derived from the canvas and the physical width. The share link reads the
-#: same table to leave a setting off while it still equals it
-#: (`url_state._link_defaults`).
-SETUP_DEFAULTS = {
-    "global_monitor_width_mm": 597.0,
-    "global_viewing_distance_mm": 800.0,
-    "global_base_font_size": 16,
-    "global_stimulus_font_pt": 12.0,
-    "global_use_stimulus_font_pt": False,
-}
 
 #: The font controls a declared stimulus typeface overwrites, and where
 #: `seed_canvas_state` parks their pre-snap values so leaving that corpus can put
@@ -4250,45 +4230,6 @@ def _edit_authored_scanpath(token: str) -> None:
     st.session_state["main_nav"] = _VIEW_SCANPATH
 
 
-def _manual_sample_document(
-    source: str,
-) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, Any]]:
-    """The synthetic sample's ``(words, events, layout)``, drawn from its draft.
-
-    The seed text until it has been edited, the draft afterwards — the same
-    document the editor shows, so viewing the sample never needs the editor.
-    """
-    from scanpath_studio.authoring import DEFAULT_LAYOUT, layout_text, sample_draft
-
-    draft = st.session_state.get("_manual_scanpath_drafts", {}).get(source)
-    if draft is None:
-        draft = sample_draft(source)
-    text, layout, events = draft
-    layout = {**DEFAULT_LAYOUT, **layout}
-    return layout_text(text, **layout), events, layout
-
-
-def _manual_sample_frames(source: str) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """The synthetic sample's words and fixations (see `_manual_sample_document`)."""
-    from scanpath_studio.authoring import authored_fixations
-
-    words, events, _layout = _manual_sample_document(source)
-    return words, authored_fixations(words, events)
-
-
-def _manual_sample_canvas(source: str) -> tuple[int, int]:
-    """The canvas the authoring editor draws the sample on, as a figure size.
-
-    The sample declares its own screen: without it the figure inherits the
-    previous source's (the demo's 2560 × 1440) and six words sit in a corner.
-    """
-    from scanpath_studio.authoring import canvas_size
-
-    words, _events, layout = _manual_sample_document(source)
-
-    return canvas_size(words, layout)
-
-
 def _cancel_authoring() -> None:
     if source := st.session_state.get(_AUTHOR_EDITING_KEY):
         if _stored_authoring(source):
@@ -6264,7 +6205,7 @@ def _row_frames(
         # cheap to count as to open — and nothing else would ever count it
         # on a server with no recovery cache. Its frames change with each
         # edit, so it publishes no figures and is counted here instead.
-        return (*_manual_sample_frames(token), None)
+        return (*manual_sample_frames(token), None)
     return None, None, None
 
 
@@ -6932,416 +6873,6 @@ def _open_table_dialog(tokens: list[str], uploaded: set[str]) -> None:
             dialogs.close()
 
 
-def resolve_source_monitor(
-    data_choice: str | None,
-    words: pd.DataFrame | None,
-    fixations: pd.DataFrame | None,
-    *,
-    own_setup: bool = True,
-) -> tuple[int, int, bool]:
-    """The presentation monitor for a data source: ``(width, height, authoritative)``.
-
-    The one source → monitor table, shared by `seed_canvas_state` and the setup
-    snapshots. `authoritative` means the source declares a real presentation
-    monitor, so the canvas should snap to it rather than to data-derived extents
-    (which undershoot, because text rarely fills the screen).
-
-    A **stored upload** answers for itself when it recorded a setup snapshot;
-    otherwise switching to one would leave the canvas on the *previous*
-    source's monitor.
-
-    ``words`` / ``fixations`` are read by the **last** branch alone, which
-    estimates a canvas from data extents when nothing else declared one. Pass
-    ``None`` for both to say "don't estimate": the answer degrades to
-    `DEFAULT_FIGURE_SIZE`, still non-authoritative, and the row scan is skipped.
-    Only a caller that will discard a non-authoritative size may do that.
-
-    A built-in or public dataset whose recording setup the user saved on
-    ✏️ Edit dataset answers with that screen, authoritatively — it is this
-    dataset's setup now (`dataset_setup_override`). ``own_setup=False`` asks
-    for what the source itself declares instead: the share link's elision
-    (`url_state._link_defaults`) needs what a *recipient* resolves, and the
-    recipient has no override.
-    """
-    if own_setup and (
-        override := dataset_setup_override(setup_override_token(data_choice))
-    ):
-        return override.canvas_width, override.canvas_height, True
-    # OneStop local export + bundled demo share the same experimental setup,
-    # cited once at `datasets.ONESTOP_MONITOR`.
-    if data_choice in (ONESTOP_CHOICE, DEMO_CHOICE):
-        from .datasets import ONESTOP_MONITOR
-
-        return ONESTOP_MONITOR[0], ONESTOP_MONITOR[1], True
-    if data_choice == EXAMPLE_CHOICE:
-        from .example_study import SCREEN_SIZE
-
-        return SCREEN_SIZE[0], SCREEN_SIZE[1], True
-    if data_choice in MANUAL_SAMPLE_CHOICES:
-        return (*_manual_sample_canvas(data_choice), True)
-    if (monitor := _public_dataset_monitor(data_choice)) is not None:
-        return monitor[0], monitor[1], True
-    # A public corpus reached by its own registry *label* rather than through the
-    # `Public datasets` picker still declares a monitor — `_public_dataset_monitor`
-    # only answers for `PUBLIC_DATASETS_CHOICE`, but `data_source_choice` holds the
-    # label (the flat picker) and `data_source` names B by label too.
-    # `active_setup_snapshot` compensates the same way; without this fallback a
-    # public corpus would fall through to `compute_canvas_size` and report its
-    # rounded data extents as an ESTIMATED canvas — which `setups_comparable`,
-    # gating the overlay on the canvas, would refuse to overlay with its own
-    # declared screen, and which would scan the whole corpus per rerun.
-    if declared := (public_dataset_registry().get(data_choice) or {}).get("monitor"):
-        return int(declared[0]), int(declared[1]), True
-    stored = (st.session_state.get("_datasets") or {}).get(data_choice)
-    if isinstance(stored, dict) and isinstance(stored.get("setup"), dict):
-        snapshot = SetupSnapshot.from_dict(stored["setup"], fallback=SetupSnapshot())
-        # Authoritative only when the screen was actually *known*: an assumed or
-        # estimated canvas must not snap over a canvas the user has since tuned.
-        return (
-            snapshot.canvas_width,
-            snapshot.canvas_height,
-            snapshot.screen_provenance is Provenance.MEASURED,
-        )
-    if data_choice is None or data_choice == UPLOAD_CHOICE:
-        # Uploaded data (the setup wizard passes data_choice=None) defaults to a
-        # common 1440p monitor until the Recording-setup step says otherwise.
-        return DEFAULT_FIGURE_SIZE[0], DEFAULT_FIGURE_SIZE[1], False
-    derived_w, derived_h = compute_canvas_size(words, fixations)
-    return derived_w, derived_h, False
-
-
-def capture_setup_snapshot(
-    provenance: Mapping[str, Provenance] | None = None,
-) -> SetupSnapshot:
-    """The resolved ``global_*`` geometry as a `SetupSnapshot`.
-
-    Reads the same keys `seed_canvas_state` resolves, so there is no second list
-    of key names to keep in sync. ``provenance`` overrides the per-group
-    provenance — the wizard passes what the user answered; a built-in corpus that
-    declares its own monitor passes ``MEASURED``.
-    """
-    ss = st.session_state
-    base = SetupSnapshot()
-    groups = dict(base.provenance)
-    groups.update(provenance or {})
-    return SetupSnapshot(
-        canvas_width=int(ss.get("global_canvas_width", base.canvas_width)),
-        canvas_height=int(ss.get("global_canvas_height", base.canvas_height)),
-        monitor_width_mm=float(
-            ss.get("global_monitor_width_mm", base.monitor_width_mm)
-        ),
-        viewing_distance_mm=float(
-            ss.get("global_viewing_distance_mm", base.viewing_distance_mm)
-        ),
-        base_font_size=int(ss.get("global_base_font_size", base.base_font_size)),
-        font_family=str(ss.get("global_font_family", base.font_family)),
-        line_spacing=float(ss.get("global_line_spacing", base.line_spacing)),
-        scale_text_to_boxes=bool(
-            ss.get("global_scale_text_to_boxes", base.scale_text_to_boxes)
-        ),
-        screen_provenance=groups["screen"],
-        geometry_provenance=groups["geometry"],
-        text_provenance=groups["text"],
-    )
-
-
-def setup_override_token(data_choice: str | None) -> str | None:
-    """The dataset a recording-setup override is filed under: the public
-    corpus' label behind ``PUBLIC_DATASETS_CHOICE``, else the choice itself."""
-    if data_choice == PUBLIC_DATASETS_CHOICE:
-        return st.session_state.get("public_dataset_choice") or None
-    return data_choice
-
-
-def dataset_setup_override(token: str | None) -> SetupSnapshot | None:
-    """The recording setup the user saved for a built-in or public dataset, or
-    ``None`` when they saved none (the corpus' own declaration stands).
-
-    An upload's setup lives on its own ``_datasets`` entry, so a name that is an
-    upload never answers here, even if an override was once filed under it.
-    """
-    if not token or token in (st.session_state.get("_datasets") or {}):
-        return None
-    payload = (st.session_state.get(DATASET_SETUP_OVERRIDES_KEY) or {}).get(token)
-    if not isinstance(payload, dict):
-        return None
-    return SetupSnapshot.from_dict(payload, fallback=SetupSnapshot())
-
-
-def setup_override_session_values(snapshot: SetupSnapshot) -> dict[str, Any]:
-    """The ``global_*`` values a saved setup puts on the figure — the keys the
-    add flow publishes, plus the DPI those imply."""
-    return {
-        "global_canvas_width": int(snapshot.canvas_width),
-        "global_canvas_height": int(snapshot.canvas_height),
-        "global_monitor_width_mm": float(snapshot.monitor_width_mm),
-        "global_viewing_distance_mm": float(snapshot.viewing_distance_mm),
-        "global_display_dpi": round(
-            float(snapshot.canvas_width) / (float(snapshot.monitor_width_mm) / 25.4),
-            2,
-        ),
-        "global_base_font_size": int(snapshot.base_font_size),
-        # The setup's size is in px, so the figure's point size is off.
-        "global_use_stimulus_font_pt": False,
-        "global_font_family": str(snapshot.font_family),
-        "global_line_spacing": float(snapshot.line_spacing),
-        "global_scale_text_to_boxes": bool(snapshot.scale_text_to_boxes),
-    }
-
-
-def _restore_setup_override_stash() -> None:
-    """Put back what the ``global_*`` keys held before an override was applied."""
-    st.session_state.pop(SETUP_OVERRIDE_FOR_KEY, None)
-    stashed = st.session_state.pop(SETUP_OVERRIDE_RESTORE_KEY, None)
-    for key, value in (stashed or {}).items():
-        if value is None:
-            st.session_state.pop(key, None)
-        else:
-            st.session_state[key] = value
-
-
-def _apply_setup_override(
-    token: str, snapshot: SetupSnapshot, skip: frozenset[Any] = frozenset()
-) -> None:
-    """Write ``snapshot`` onto the figure as ``token``'s setup, remembering what
-    it replaced. ``skip`` — keys a share link just seeded, which win."""
-    _apply_dataset_values(token, setup_override_session_values(snapshot), skip)
-
-
-def _apply_dataset_values(
-    token: str, values: Mapping[str, Any], skip: frozenset[Any] = frozenset()
-) -> None:
-    """Write ``values`` (``global_*`` setup keys) onto the figure as dataset
-    ``token``'s own, remembering what they replaced so leaving it puts that
-    back (`_restore_setup_override_stash`)."""
-    if st.session_state.get(SETUP_OVERRIDE_FOR_KEY) != token:
-        # The first override of a run of them keeps the pre-override state.
-        st.session_state.setdefault(
-            SETUP_OVERRIDE_RESTORE_KEY,
-            {key: None if key in skip else st.session_state.get(key) for key in values},
-        )
-    for key, value in values.items():
-        if key not in skip:
-            st.session_state[key] = value
-    st.session_state[SETUP_OVERRIDE_FOR_KEY] = token
-
-
-def upload_setup_values(name: str | None) -> dict[str, Any] | None:
-    """The ``global_*`` values an added dataset's recording setup puts on the
-    figure, or ``None`` when ``name`` is no added dataset.
-
-    Only what its setup records: the screen, the physical size (unless it was
-    skipped) and the text sizing each when stored. The typeface always — one
-    set up before the add screen's *Font* question, or answered *I don't know*,
-    has the default font.
-    """
-    stored = (st.session_state.get("_datasets") or {}).get(name) if name else None
-    if not isinstance(stored, dict):
-        return None
-    setup = stored.get("setup") if isinstance(stored.get("setup"), dict) else {}
-    snapshot = SetupSnapshot.from_dict(setup, fallback=SetupSnapshot())
-    keys = {"global_font_family"}
-    if {"canvas_width", "canvas_height"} <= setup.keys():
-        keys |= {"global_canvas_width", "global_canvas_height"}
-    if {"monitor_width_mm", "viewing_distance_mm"} <= setup.keys() and (
-        snapshot.geometry_provenance is not Provenance.SKIPPED
-    ):
-        keys |= {
-            "global_monitor_width_mm",
-            "global_viewing_distance_mm",
-            "global_display_dpi",
-        }
-    if {"base_font_size", "line_spacing", "scale_text_to_boxes"} & setup.keys():
-        keys |= {
-            "global_base_font_size",
-            "global_use_stimulus_font_pt",
-            "global_line_spacing",
-            "global_scale_text_to_boxes",
-        }
-    return {
-        key: value
-        for key, value in setup_override_session_values(snapshot).items()
-        if key in keys
-    }
-
-
-#: What the figure's setup keys held when ➕ Add dataset was opened. The add
-#: screen publishes the answers the user chooses onto those shared keys as they
-#: are given; leaving it — adding the dataset or cancelling — puts these back,
-#: so the answers stay with the new dataset and never reach the one it was
-#: opened over.
-WIZARD_SETUP_BEFORE_KEY = "_wizard_setup_before"
-
-
-def remember_setup_before_wizard() -> None:
-    """Note the figure's setup keys as ➕ Add dataset opens."""
-    st.session_state[WIZARD_SETUP_BEFORE_KEY] = {
-        key: st.session_state.get(key) for key in SETUP_OVERRIDE_SESSION_KEYS
-    }
-
-
-def restore_setup_before_wizard() -> None:
-    """Put back the setup keys the add screen found (`remember_setup_before_wizard`)."""
-    before = st.session_state.pop(WIZARD_SETUP_BEFORE_KEY, None)
-    for key, value in (before or {}).items():
-        if value is None:
-            st.session_state.pop(key, None)
-        else:
-            st.session_state[key] = value
-
-
-def save_dataset_setup_override(token: str, payload: dict[str, Any] | None) -> None:
-    """✅ Save changes for a built-in or public dataset's Recording setup.
-
-    ``payload`` (a ``SetupSnapshot.to_dict()``) becomes the dataset's own setup
-    and applies to the figure at once, as an upload's saved setup does;
-    ``None`` drops it — *Reset to the corpus's setup* — and puts back what the figure
-    showed before it, so the corpus' declared screen snaps in again. Only this
-    dataset's entry changes: another dataset's override is never touched.
-    """
-    overrides = dict(st.session_state.get(DATASET_SETUP_OVERRIDES_KEY) or {})
-    if payload is None:
-        overrides.pop(token, None)
-        st.session_state[DATASET_SETUP_OVERRIDES_KEY] = overrides
-        if st.session_state.get(SETUP_OVERRIDE_FOR_KEY) == token:
-            _restore_setup_override_stash()
-        # Re-snap the canvas to what the source itself declares.
-        st.session_state.pop("_canvas_seeded_for", None)
-        return
-    snapshot = SetupSnapshot.from_dict(payload, fallback=SetupSnapshot())
-    overrides[token] = snapshot.to_dict()
-    st.session_state[DATASET_SETUP_OVERRIDES_KEY] = overrides
-    _apply_setup_override(token, snapshot)
-
-
-def _declared_setup_snapshot(choice: str | None) -> SetupSnapshot | None:
-    """What a built-in source itself declares (``active_setup_snapshot``'s
-    answer without an override), or ``None`` when it declares nothing."""
-    declared = (
-        choice in (ONESTOP_CHOICE, DEMO_CHOICE, EXAMPLE_CHOICE)
-        or _public_dataset_monitor(choice) is not None
-        # A public corpus reached by its own label rather than through the
-        # `Public datasets` picker still declares a monitor in the registry.
-        or bool((public_dataset_registry().get(choice) or {}).get("monitor"))
-    )
-    if not declared:
-        return None
-    snapshot = capture_setup_snapshot(
-        {
-            # The corpus declares its presentation monitor, so the screen is
-            # measured. The physical size / viewing distance are *not* — no
-            # registry entry records them, so they stay honestly "assumed".
-            "screen": Provenance.MEASURED,
-            "geometry": Provenance.ASSUMED,
-            "text": Provenance.MEASURED,
-        }
-    )
-    token = setup_override_token(choice)
-    if token and st.session_state.get(SETUP_OVERRIDE_FOR_KEY) == token:
-        # The live keys hold this dataset's override: the source's own values
-        # are the ones it replaced, and its screen the one it declares.
-        stashed = st.session_state.get(SETUP_OVERRIDE_RESTORE_KEY) or {}
-        width, height, _ = resolve_source_monitor(choice, None, None, own_setup=False)
-        fields = {"canvas_width": int(width), "canvas_height": int(height)}
-        for key, name, cast in (
-            ("global_monitor_width_mm", "monitor_width_mm", float),
-            ("global_viewing_distance_mm", "viewing_distance_mm", float),
-            ("global_base_font_size", "base_font_size", int),
-            ("global_font_family", "font_family", str),
-            ("global_line_spacing", "line_spacing", float),
-            ("global_scale_text_to_boxes", "scale_text_to_boxes", bool),
-        ):
-            value = stashed.get(key)
-            fields[name] = (
-                cast(value) if value is not None else getattr(SetupSnapshot(), name)
-            )
-        snapshot = replace(snapshot, **fields)
-    return snapshot
-
-
-@st.cache_data(show_spinner=False, max_entries=8)
-def _c_canvas_size(
-    _words, _fixations, fingerprints: tuple[FrameKey, ...]
-) -> tuple[int, int]:
-    """`compute_canvas_size`, cached on the frames' fingerprints."""
-    return compute_canvas_size(_words, _fixations)
-
-
-def cached_canvas_size(
-    words: pd.DataFrame | None, fixations: pd.DataFrame | None
-) -> tuple[int, int]:
-    """The data-extent screen estimate, without rescanning every row per rerun
-    — ✏️ Edit dataset asks it on every render while its form is open."""
-    return _c_canvas_size(
-        words, fixations, (frame_fingerprint(words), frame_fingerprint(fixations))
-    )
-
-
-def source_setup_snapshot(
-    data_choice: str | None,
-    words: pd.DataFrame | None = None,
-    fixations: pd.DataFrame | None = None,
-) -> SetupSnapshot:
-    """A built-in or public dataset's setup **as its source states it** — what
-    ✏️ Edit dataset's *Reset to the corpus's setup* returns to.
-
-    A corpus that declares its monitor reports it as measured; one that does
-    not gets the extent of its data, estimated, as `data_source.snapshot_for`
-    does.
-    """
-    declared = _declared_setup_snapshot(data_choice)
-    if declared is not None:
-        return declared
-    width, height, authoritative = resolve_source_monitor(
-        data_choice, None, None, own_setup=False
-    )
-    if not authoritative and (words is not None or fixations is not None):
-        width, height = cached_canvas_size(words, fixations)
-    return SetupSnapshot(
-        canvas_width=int(width),
-        canvas_height=int(height),
-        screen_provenance=(
-            Provenance.MEASURED if authoritative else Provenance.ESTIMATED
-        ),
-        geometry_provenance=Provenance.ASSUMED,
-        text_provenance=Provenance.ASSUMED,
-    )
-
-
-def active_setup_snapshot(
-    data_choice: str | None = None,
-) -> SetupSnapshot | None:
-    """A source's recorded setup, or ``None`` when it has none.
-
-    A stored upload carries the snapshot the wizard captured; a built-in or
-    public dataset whose setup the user saved on ✏️ Edit dataset reports that
-    (`dataset_setup_override`); a built-in corpus that declares a monitor
-    reports it as ``MEASURED``; anything else has nothing to say, and saying
-    nothing is the honest answer (a caller must not print "assumed 2560x1440"
-    for a corpus that never claimed one).
-
-    ``data_choice`` defaults to the active source, but callers that already know
-    which source they are describing — `_build_share_query` is handed one —
-    should pass it rather than re-reading session state.
-    """
-    choice = (
-        data_choice
-        if data_choice is not None
-        else st.session_state.get("data_source_choice")
-    )
-    stored = (st.session_state.get("_datasets") or {}).get(choice)
-    if isinstance(stored, dict) and isinstance(stored.get("setup"), dict):
-        return SetupSnapshot.from_dict(stored["setup"], fallback=SetupSnapshot())
-    if (override := dataset_setup_override(setup_override_token(choice))) is not None:
-        return override
-    if (declared := _declared_setup_snapshot(choice)) is not None:
-        return declared
-    payload = st.session_state.get("_wizard_setup_snapshot")
-    if isinstance(payload, dict):
-        return SetupSnapshot.from_dict(payload, fallback=SetupSnapshot())
-    return None
-
-
 #: The figure's text and background defaults: constants, unlike the canvas
 #: size and the screen `seed_canvas_state` resolves from the dataset.
 _FIGURE_TEXT_DEFAULTS: dict[str, Any] = {
@@ -7444,7 +6975,7 @@ def seed_canvas_state(
     override_token = setup_override_token(data_choice)
     applied_for = st.session_state.get(SETUP_OVERRIDE_FOR_KEY)
     if applied_for is not None and applied_for != override_token:
-        _restore_setup_override_stash()
+        restore_setup_override_stash()
     if monitor_is_authoritative and st.session_state.get("_canvas_seeded_for") != (
         source_key
     ):
@@ -7540,7 +7071,7 @@ def seed_canvas_state(
         and st.session_state.get(SETUP_OVERRIDE_FOR_KEY) != override_token
         and (override := dataset_setup_override(override_token)) is not None
     ):
-        _apply_setup_override(override_token, override, frozenset(from_link))
+        apply_setup_override(override_token, override, frozenset(from_link))
     # An added dataset's recording setup is its own in the same way: entering
     # it draws it on the screen, and with the text, it was set up with, and
     # leaving it puts back what the figure had — or every dataset opened after
@@ -7550,7 +7081,7 @@ def seed_canvas_state(
         and st.session_state.get(SETUP_OVERRIDE_FOR_KEY) != override_token
         and (values := upload_setup_values(override_token)) is not None
     ):
-        _apply_dataset_values(override_token, values, frozenset(from_link))
+        apply_dataset_values(override_token, values, frozenset(from_link))
 
     # The figure also needs these defaults when its settings panel is closed.
     # Typography controls edit the plain values below; navigating between

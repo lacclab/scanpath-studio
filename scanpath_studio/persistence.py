@@ -2701,7 +2701,7 @@ def _leave_dataset_values(values: dict[str, Any], token: str) -> None:
     """What leaving ``token`` does to the figure, done to the saved session
     since the app will not open it again: its recording setup comes off the
     ``global_*`` keys, which get back what they held before it
-    (`app._restore_setup_override_stash`), and its raw-gaze default is no
+    (`dataset_setup.restore_setup_override_stash`), and its raw-gaze default is no
     longer the one decided (`app.seed_raw_gaze_default`)."""
     if values.get(SETUP_OVERRIDE_FOR_KEY) == token:
         values.pop(SETUP_OVERRIDE_FOR_KEY, None)

@@ -4859,7 +4859,7 @@ def _build_studio_config(
     compare_styles: list[Any] | None = None,
 ) -> dict[str, Any]:
     """Build Share's settings file using the bundle's serializer."""
-    from scanpath_studio.app import active_setup_snapshot
+    from scanpath_studio.dataset_setup import active_setup_snapshot
     from scanpath_studio.plot_config import build_plot_config
 
     snapshot = active_setup_snapshot()
@@ -10624,8 +10624,8 @@ def _render_bulk_export(
     )
     # The file names the dataset its annotations were made on, as the
     # one 🗂️ Data → Annotations exports does.
-    from scanpath_studio.app import active_setup_snapshot
     from scanpath_studio.dataset_registry import dataset_display_name
+    from scanpath_studio.dataset_setup import active_setup_snapshot
 
     annotation_owner = _annotations_mod.current_dataset(st.session_state)
     annotation_dataset = None

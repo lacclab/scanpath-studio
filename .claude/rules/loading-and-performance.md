@@ -10,6 +10,7 @@ paths:
   - "scanpath_studio/dataset_editor.py"
   - "scanpath_studio/dataset_overview.py"
   - "scanpath_studio/app.py"
+  - "scanpath_studio/dataset_setup.py"
   - "scanpath_studio/dataset_registry.py"
   - "scanpath_studio/datasets.py"
   - "scanpath_studio/eyelink.py"

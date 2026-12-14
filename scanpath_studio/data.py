@@ -9611,7 +9611,7 @@ def filter_raw_gaze(
 
 
 def compute_canvas_size(
-    words: pd.DataFrame, fixations: pd.DataFrame
+    words: pd.DataFrame | None, fixations: pd.DataFrame | None
 ) -> tuple[int, int]:
     """Estimate canvas size from word boxes and fixation extents.
 

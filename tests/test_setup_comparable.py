@@ -151,7 +151,7 @@ def test_a_refusal_leaves_what_happens_next_to_the_surface():
 def test_a_public_corpus_reports_its_declared_monitor_not_its_data_extents():
     """The gate allows the public-corpus pairs it exists to allow.
 
-    `app.resolve_source_monitor` must recognise a public corpus by its registry
+    `dataset_setup.resolve_source_monitor` must recognise a public corpus by its registry
     *label*, not only via `PUBLIC_DATASETS_CHOICE`: `data_source_choice` holds
     the label (the flat picker) and `data_source` names B by label too.
     Otherwise a public corpus falls through to `compute_canvas_size` and reports
@@ -160,7 +160,7 @@ def test_a_public_corpus_reports_its_declared_monitor_not_its_data_extents():
     """
     import pandas as pd
 
-    from scanpath_studio import app, dataset_registry
+    from scanpath_studio import dataset_registry, dataset_setup
 
     words = pd.DataFrame(
         {
@@ -180,7 +180,7 @@ def test_a_public_corpus_reports_its_declared_monitor_not_its_data_extents():
     }
     assert declared, "no public corpus declares a monitor — test is vacuous"
     for label, monitor in declared.items():
-        width, height, authoritative = app.resolve_source_monitor(
+        width, height, authoritative = dataset_setup.resolve_source_monitor(
             label, words, fixations
         )
         assert (width, height) == tuple(monitor), label
@@ -189,13 +189,13 @@ def test_a_public_corpus_reports_its_declared_monitor_not_its_data_extents():
 
 def test_the_app_and_its_snippets_frame_each_built_in_source_on_one_screen():
     """The screen a built-in source is drawn on has two lookups: the app's
-    (`app.resolve_source_monitor`, by picker token) and the one ``render``
+    (`dataset_setup.resolve_source_monitor`, by picker token) and the one ``render``
     and the Python snippet use (`code_snippet.source_canvas`, by snippet
     kind). Wherever both answer, they name the same screen, so a figure
     reproduced from Share → Code frames the reading as the app did."""
     import pandas as pd
 
-    from scanpath_studio import app, dataset_registry, url_state
+    from scanpath_studio import dataset_registry, dataset_setup, url_state
     from scanpath_studio.code_snippet import source_canvas
     from scanpath_studio.constants import DEMO_CHOICE, EXAMPLE_CHOICE, ONESTOP_CHOICE
 
@@ -217,7 +217,7 @@ def test_the_app_and_its_snippets_frame_each_built_in_source_on_one_screen():
         assert (screen is not None) == (kind in publishes_screen), token
         if screen is None:
             continue
-        width, height, authoritative = app.resolve_source_monitor(
+        width, height, authoritative = dataset_setup.resolve_source_monitor(
             token, words, fixations, own_setup=False
         )
         assert (width, height) == tuple(screen), token

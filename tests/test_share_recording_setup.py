@@ -230,8 +230,8 @@ def _defaults_app():
     """Seed the setup + styles exactly as a fresh demo session does, then link."""
     import streamlit as st
 
-    from scanpath_studio.app import SETUP_DEFAULTS
     from scanpath_studio.controls import compare_style_defaults
+    from scanpath_studio.dataset_setup import SETUP_DEFAULTS
     from scanpath_studio.url_state import _build_share_query
 
     for key, value in {**SETUP_DEFAULTS, **compare_style_defaults()}.items():
@@ -278,8 +278,11 @@ def _own_setup_app():
     """The demo with a recording setup the sender saved for it, applied."""
     import streamlit as st
 
-    from scanpath_studio.app import _apply_setup_override, save_dataset_setup_override
     from scanpath_studio.constants import DEMO_CHOICE
+    from scanpath_studio.dataset_setup import (
+        apply_setup_override,
+        save_dataset_setup_override,
+    )
     from scanpath_studio.experimental_setup import Provenance, SetupSnapshot
     from scanpath_studio.url_state import _build_share_query
 
@@ -290,7 +293,7 @@ def _own_setup_app():
         geometry_provenance=Provenance.MEASURED,
     )
     save_dataset_setup_override(DEMO_CHOICE, own.to_dict())
-    _apply_setup_override(DEMO_CHOICE, own)
+    apply_setup_override(DEMO_CHOICE, own)
     st.session_state["_share_selection"] = {"participant_id": "p1"}
     st.session_state["_query"] = _build_share_query(DEMO_CHOICE)[0]
 

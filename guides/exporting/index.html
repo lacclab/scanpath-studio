@@ -115,7 +115,7 @@
             
   <nav class="sps-docs-channel" aria-label="Documentation edition">
     
-      <strong>Stable documentation &middot; v0.50.0</strong>
+      <strong>Stable documentation &middot; v0.51.0</strong>
       <a href="https://lacclab.github.io/scanpath-studio/dev/">Dev docs home &rarr;</a>
     
   </nav>
@@ -1453,9 +1453,32 @@
   
   
   
-    <li class="md-nav__item">
-      <a href="../loading-data/" class="md-nav__link">
+    
+    
+      
         
+          
+        
+      
+        
+      
+    
+    
+    
+      
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_3" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../loading-data/" class="md-nav__link ">
+              
   
   
   <span class="md-ellipsis">
@@ -1469,7 +1492,59 @@
   
   
 
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4_3" id="__nav_4_3_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Data Management
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../loading-data/public-datasets/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Public datasets
+  
+
+    
+  </span>
+  
+  
+
       </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
     </li>
   
 
@@ -2649,7 +2724,7 @@ Essentials offers <strong>Current figure</strong> for the figure or replay on sc
 <li>For a replay, <strong>Replay clip</strong> lets you choose the interval, speed and poster frame. <strong>Prepare MP4 and poster</strong> produces a ZIP with the clip, poster and editable file. Rendering PDF or video in the app requires Chromium on the server.</li>
 <li>When a journal specifies dimensions, open <strong>Print settings</strong> to set the width, resolution or minimum text size. In Full mode on the Scanpath View, <strong>Use this size for batch export</strong> prints each bundle figure at the prepared artwork’s width and resolution; the crop, labels and caption stay with the prepared figure.</li>
 </ul>
-<p>Under <strong>Save or open</strong>, save a copy on this device or download an editable file for a coauthor. The file includes the plotted data, tooltip fields and embedded images. Open it here, under <strong>Data Management → Saved work → Saved figures</strong>, or via <strong>Share → Settings file</strong>. A Share link opens the editor on the source view. An editable file also restores your crop, labels and caption. Older files containing several figures open with their saved layout.</p>
+<p>Under <strong>Save or open</strong>, save a copy on this device or download an editable file for a coauthor. The file includes the plotted data, tooltip fields and embedded images. Open it here, under <strong>Data Management → Saved work → Saved figures</strong>, or via <strong>Share → Settings file</strong>. A Share link opens the editor on the source view. An editable file also restores your crop, labels and caption. A file that holds several figures opens with its saved layout.</p>
 <h2 id="reproduce-a-coauthors-results">Reproduce a coauthor's results<a class="headerlink" href="#reproduce-a-coauthors-results" title="Permanent link">&para;</a></h2>
 <p>The installed package includes a fictional three-reader study, its raw tables,
 recording setup, one tagged exclusion, figure settings and a cohort recipe.
@@ -2665,7 +2740,7 @@ To add a visible credit to the figure, use <strong>Figure</strong> → <strong>T
 <li><span class="sps-icon" data-icon="format_quote" aria-hidden="true"></span> <strong>Cite</strong>, under each download and in
   <span class="sps-icon" data-icon="share" aria-hidden="true"></span> <strong>Share</strong> → <strong>Code</strong>, gives a one-line figure credit, the
   APA reference and BibTeX, and <code>.bib</code> and <code>.ris</code> files for Zotero, Mendeley or
-  EndNote. For the bundled demo, OneStop or PoTeC, it cites the corpus too.</li>
+  EndNote. For the sample data, OneStop or PoTeC, it cites the corpus too.</li>
 <li>Each export bundle includes <code>CITATION.bib</code> and citation instructions in <code>README.md</code>.</li>
 <li><strong>Figure</strong> → <strong>Title &amp; labels</strong> → <strong>Credit</strong> adds a small <em>Made with Scanpath Studio</em>
   line under the plot, for a figure shared without its caption. In code, pass
@@ -2682,7 +2757,7 @@ To add a visible credit to the figure, use <strong>Figure</strong> → <strong>T
 <p>A link can find an imported dataset on the same computer after you rename it.
 On another computer, import the sender’s data under the name in the link.
 The link checks that the recording tables match, including those for a second
-imported dataset in a comparison. Older links can open without checking the tables.
+imported dataset in a comparison. A link that carries no table check opens without one.
 <a href="../scanpath-visualization/controls/#under-the-plot">All controls → Under the plot</a>
 says what the recipient needs.</p>
 <h2 id="from-the-app-to-a-script">Reproduce a figure<a class="headerlink" href="#from-the-app-to-a-script" title="Permanent link">&para;</a></h2>
@@ -2701,7 +2776,9 @@ save each layer to a separate file with <code>save_figure_layers</code> or
 <h2 id="batch-pattern">Batch export<a class="headerlink" href="#batch-pattern" title="Permanent link">&para;</a></h2>
 <p>In the app, <strong>Export bundle</strong> → <strong>Trials to include</strong> picks the trials:
 <strong>This trial</strong>, <strong>All filtered trials</strong>, <strong>All trials of one participant</strong>,
-<strong>All trials of one text</strong> or <strong>All trials, ignoring filters</strong>. Open <strong>Preview
+<strong>All trials of one text</strong> or <strong>All trials, ignoring filters</strong>. <strong>All trials
+of one text</strong> needs a mapped Text ID: without one, each reading's text ID is its
+own trial ID. Open <strong>Preview
 bundle contents</strong> to see the selected readings, their filenames and the columns
 in their tables. A word-measures CSV can contain the original stimulus words
 even when the figure masks them. When you select specific screens, the bundle
@@ -2718,7 +2795,9 @@ Stopping a retry leaves the previous download available.</p>
 the working directory to the extracted bundle and run <code>source("read_csv.R")</code>
 with the jsonlite package installed. The example preserves reader IDs such as
 <code>01</code> and <code>1</code> as text. A blank measurement becomes <code>NA</code> and zero stays zero.</p>
-<p>For a scripted batch, loop over the trial list.</p>
+<p>From a script, <a href="../../api/#export-bundles"><code>export_bundle</code></a> writes the same
+bundle, and from the command line <a href="../../cli/#export"><code>scanpath-studio export</code></a>
+does. To save figures one at a time instead, loop over the trial list.</p>
 <details class="example">
 <summary>Python: one HTML figure per trial</summary>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
@@ -2739,27 +2818,25 @@ for your own files. The CLI's <code>render</code> writes one trial per run.</p>
 </details>
 <h2 id="replays-as-gif-or-mp4">Replay export<a class="headerlink" href="#replays-as-gif-or-mp4" title="Permanent link">&para;</a></h2>
 <p>With <span class="sps-icon" data-icon="movie" aria-hidden="true"></span> <strong>Animation</strong> selected, <strong>Export</strong> → <strong>Current figure</strong> saves the
-replay as HTML, GIF or MP4. In a saved HTML replay, <strong>Previous fixation</strong> and
-<strong>Next fixation</strong> move to individual onsets and show the fixation’s duration and
-assigned word when available. The time slider scrubs through the whole reading.
-Each frame of a GIF or MP4 shows the state reached at that frame’s start, and the
-last frame shows the complete scanpath. With a low frame cap, a fixation that
-begins between two frames first shows in the later one.</p>
-<p>The CLI’s <code>render --animate</code> saves interactive HTML. For a GIF or MP4 in Python:</p>
+replay as HTML, GIF or MP4. HTML preserves the player, including sample and fixation stepping. Choose the step source beside the arrows to inspect a gaze sample’s coordinates and recorded timestamp, a tracking-loss row, or a fixation’s duration and assigned word.</p>
+<p>GIF and MP4 capture the gaze display selected in Playback settings. A frame contains the current point, the chosen trail, or all samples reached by its recording time. A frame cap can skip short-lived positions between frames. <strong>Sampled preview</strong> affects only interactive drawing. Movies use every visible sample at each exported time, and a saved HTML replay opens at full detail. The raw gaze table in a bundle retains the recorded rows, including tracking loss.</p>
+<p>From Python, <code>save_figure</code> writes a replay to a <code>.gif</code> or <code>.mp4</code> path; from the
+CLI, <code>render --animate -o replay.mp4</code> does. Both take the app's <strong>Resolution</strong>
+as <code>scale</code> / <code>--scale</code> (1, the on-screen size, by default) and its <strong>Frame cap</strong>
+as <code>frame_cap</code> / <code>--frame-cap</code>. The app caps a replay longer than 250 frames
+at 250 unless you untick it; Python and the CLI render every frame unless given a
+cap, so pass <code>frame_cap=250</code> for the app's file.</p>
 <details class="example">
 <summary>Python: save a GIF or MP4</summary>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">scanpath_studio</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">sps</span>
 <a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="kn">import</span><span class="w"> </span><span class="nn">scanpath_studio</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">sps</span>
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="kn">from</span><span class="w"> </span><span class="nn">scanpath_studio.animation_export</span><span class="w"> </span><span class="kn">import</span> <span class="n">export_animation</span>
-<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>
-<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="n">words</span><span class="p">,</span> <span class="n">fixations</span> <span class="o">=</span> <span class="n">sps</span><span class="o">.</span><span class="n">load_sample_data</span><span class="p">()</span>
-<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="n">replay</span> <span class="o">=</span> <span class="n">sps</span><span class="o">.</span><span class="n">animate_scanpath</span><span class="p">(</span>
-<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a>    <span class="n">words</span><span class="p">,</span> <span class="n">fixations</span><span class="p">,</span> <span class="s2">"l37_273"</span><span class="p">,</span> <span class="s2">"l37_273_2_1_1_Ele"</span><span class="p">,</span> <span class="n">screen</span><span class="o">=</span><span class="s2">"Paragraph"</span>
-<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="p">)</span>
-<a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a><span class="n">Path</span><span class="p">(</span><span class="s2">"replay.mp4"</span><span class="p">)</span><span class="o">.</span><span class="n">write_bytes</span><span class="p">(</span><span class="n">export_animation</span><span class="p">(</span><span class="n">replay</span><span class="p">,</span> <span class="n">fmt</span><span class="o">=</span><span class="s2">"mp4"</span><span class="p">))</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="n">words</span><span class="p">,</span> <span class="n">fixations</span> <span class="o">=</span> <span class="n">sps</span><span class="o">.</span><span class="n">load_sample_data</span><span class="p">()</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="n">replay</span> <span class="o">=</span> <span class="n">sps</span><span class="o">.</span><span class="n">animate_scanpath</span><span class="p">(</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>    <span class="n">words</span><span class="p">,</span> <span class="n">fixations</span><span class="p">,</span> <span class="s2">"l37_273"</span><span class="p">,</span> <span class="s2">"l37_273_2_1_1_Ele"</span><span class="p">,</span> <span class="n">screen</span><span class="o">=</span><span class="s2">"Paragraph"</span>
+<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="p">)</span>
+<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="n">sps</span><span class="o">.</span><span class="n">save_figure</span><span class="p">(</span><span class="n">replay</span><span class="p">,</span> <span class="s2">"replay.mp4"</span><span class="p">)</span>
 </code></pre></div>
-<p>Use <code>fmt="gif"</code> and a <code>.gif</code> filename for GIF output.</p>
+<p>Use a <code>.gif</code> filename for GIF output.</p>
 </details>
 <p><a href="../../faq/#export-fails">Export setup and troubleshooting</a> ·
 <a href="../../api/#save">Python save options</a> · <a href="../../cli/#common-tasks">CLI options</a></p>
@@ -2771,7 +2848,7 @@ label sizes in points and the numeric color limits shared by the two panels.
 Use the Fixations or Heatmap controls to choose your own limits.</p>
 <p><strong>Prepare manuscript SVG</strong> provides the lettered vector panels at that
 physical width. <strong>Save panel settings</strong> preserves their order, styles, width
-and selected limits. Open the settings file in <strong>Share → File</strong>, replace
+and selected limits. Open the settings file in <strong>Share → Settings file</strong>, replace
 one reading and prepare the revised SVG.</p>
 
 

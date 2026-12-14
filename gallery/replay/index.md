@@ -4,10 +4,10 @@ Replay a reading in fixation order. Press **▶ Play** above the text to start t
 
 1. Open your data in the **Scanpath View** and pick a trial in **Select trial**.
 1. Choose **Animation**. To replay part of the reading, set **Filters & highlights** ▾ → **Fixations** → **Index range**, here 1 to 40.
-1. In **Animation settings** → **Replay** → **Speed**, choose **×2**, then press **▶ Play** above the plot. Use **⏸ Pause** or the time slider to inspect the reading.
+1. In **Playback settings** → **Speed**, choose **×2**, then press **▶ Play** above the plot. Use **⏸ Pause** or the time slider to inspect the reading.
 1. Save the replay from **Export** → **Current figure**.
 
-[Open the demo](https://scanpath-studio.streamlit.app) · [All controls](https://lacclab.github.io/scanpath-studio/guides/scanpath-visualization/controls/index.md)
+[Try it online](https://scanpath-studio.streamlit.app) · [All controls](https://lacclab.github.io/scanpath-studio/guides/scanpath-visualization/controls/index.md)
 
 ```
 scanpath-studio render --sample \

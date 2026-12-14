@@ -4,7 +4,7 @@ Each guide explains one part of the app, with Python and CLI examples where they
 
 - **[Scanpath visualization](https://lacclab.github.io/scanpath-studio/guides/scanpath-visualization/index.md)**
 
-  Explore layers and filters, replay a reading, or compare readings from one or two datasets.
+  Explore layers and filters, replay a reading, or compare trials from one or two datasets.
 
 - **[Data Management](https://lacclab.github.io/scanpath-studio/guides/loading-data/index.md)**
 

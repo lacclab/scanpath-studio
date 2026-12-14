@@ -1,16 +1,19 @@
 # Data Management
 
-Load your own data, open a public dataset, or try the bundled demo.
+Load your own data, open a public dataset, or try the sample data.
 
 ## Choose a dataset
 
 Pick a dataset in **Select dataset** above the plot or open **Dataset library** on the **Data Management** page.
 
-- **Bundled demo** includes 24 readings by two L1 English readers of 12 OneStop texts. Each reading keeps every screen the reader saw: the article's title (first paragraph only), the question preview, the paragraph, the question, the answers and the feedback. Each screen shows the experiment's own stimulus image, placed where the experiment drew it. The 1,000 Hz EyeLink samples cover each screen from its onset to the response that ended it. Each sample keeps its timestamp, screen coordinates, pupil area in tracker units and tracked eye. During tracking loss the coordinates and the pupil area are blank.
-- **Hand-drawn sample**: a scanpath drawn by hand over a short English text, which you can edit.
-- Public datasets: OneStop and PoTeC. In the desktop app or a pip install, each downloads the first time you open it.
+An installed copy (the desktop app or `scanpath-studio`) starts with no dataset open. The Scanpath View shows its usual page with **Select dataset** reading *No dataset open*, and **Open your recordings** where the scanpath would be: **Import files** opens the steps under [Add your own data](#add-your-own-data), **Draw a scanpath** opens the drawing canvas, and the line under them opens **Example study**, **Sample data** or **Dataset library**. Once you have datasets of your own, **Your datasets** names them there, one click each, and **Dataset library** lists every dataset, not only the public ones. Once you open a dataset, the app reopens it the next time it starts. A link opens the dataset it names, and the online app opens the sample data.
+
+- **Example study** is generated data by six fictional readers. No real person's eye movements are in it; the app makes it up, the same way every time, so you can try every page on a small complete study. Three readers have English as their first language (L1) and three as their second (L2). Each reads four short texts, three in English and one in Hebrew that reads right to left, either for comprehension or skimming. Each reading is a passage screen followed by a question screen on a 1920×1080 screen, with 500 Hz gaze samples. One reading has a blink and another drifts slowly down the screen. The columns `reader_group`, `condition`, `text_title` and `text_language` carry the design, and the Words table brings its own reading measures. A link opens it with `?source=example`, the CLI with `--example` and Python with load_example_data.
+- **Sample data** includes 24 readings by two L1 English readers of the same 12 paragraphs, from [OneStop](https://lacclab.github.io/scanpath-studio/guides/loading-data/public-datasets/index.md). Each reading keeps every screen the reader saw: the article's title (first paragraph only), the question preview, the paragraph, the question, the answers and the feedback. Each screen shows the experiment's own stimulus image, placed where the experiment drew it. The 1,000 Hz EyeLink samples cover each screen from its onset to the response that ended it. Each sample keeps its timestamp, screen coordinates, pupil area in tracker units and tracked eye. During tracking loss the coordinates and the pupil area are blank. An installed copy downloads it (about 7 MB) from **Dataset library** the first time it is opened; **Select dataset** lists it once it is on your computer.
+- Any **Example study** reading also opens as a drawing you can edit. With Example study open, go to **Data Management** and click **Draw this reading** beside its name: the drawing editor opens on the reading selected in the Scanpath View, its passage laid out as the reader saw it, with their fixations. You can change the text, move a fixation or add a visit, and **Save dataset** saves your version as a dataset of its own. In the drawing editor, **Start from an Example study reading** loads any other reading; **Undo** brings back the draft it replaced. In Python, example_reading_draft gives the same draft as JSON, which the CLI's `--authoring` renders.
 - **+** → **Import files**: your own tables.
 - **+** → **Draw a scanpath**: write a text and place its fixations by hand.
+- **+** → **Open a public dataset**: a published eye-tracking corpus, listed in **Dataset library**. See [Public datasets](https://lacclab.github.io/scanpath-studio/guides/loading-data/public-datasets/index.md) for what each one holds.
 
 ### Draw a scanpath
 
@@ -20,24 +23,20 @@ Use **Select & move** to drag a marker. The **Fixation** list lets you select vi
 
 **Save dataset** opens the figure. To revise it, go to **Data Management** and click **Edit drawing** beside its name. **Save changes** updates the drawing, and **Save as copy** keeps a separate version. For another computer, download the editable draft from **Share** and open it with **Load a saved draft** in the drawing editor.
 
-### OneStop
-
-The bundled demo comes from [OneStop Eye Movements](https://github.com/lacclab/OneStop-Eye-Movements) (Berzak et al., 2025), an English corpus with 360 participants. The full corpus is available as four public datasets: **OneStop · Ordinary reading**, **OneStop · Information seeking**, **OneStop · Repeated reading** and **OneStop · Information seeking (repeated)**. Each downloads once from [OSF](https://osf.io/2prdq/).
-
 ## What your data needs
 
 Start with a Fixations, Words or Raw gaze table. You can add the other tables whenever you need them.
 
-To try a right-to-left passage, import the bundled `sample_data/mixed_script_words.csv` and `sample_data/mixed_script_fixations.csv`. The two synthetic lines combine Hebrew, Arabic, English, digits and punctuation. Use an 800 × 250 px canvas to see the recorded layout. The tenth fixation revisits the Arabic word on the second line.
+For a separate example of importing mixed-script tables, use the bundled `sample_data/mixed_script_words.csv` and `sample_data/mixed_script_fixations.csv`. The two synthetic lines combine Hebrew, Arabic, English, digits and punctuation. Use an 800 × 250 px canvas to see the recorded layout. The tenth fixation revisits the Arabic word on the second line.
 
-| Table                  | Contents                                                       |
-| ---------------------- | -------------------------------------------------------------- |
-| Fixations              | One row per fixation: trial ID, duration, and x/y or a word ID |
-| Words (interest areas) | One row per word: trial ID, word ID and word box               |
-| Raw gaze               | One row per gaze sample: trial ID, x and y                     |
-| Participants           | One row per participant, with metadata                         |
-| Trials                 | One row per trial, with metadata                               |
-| Texts                  | One row per text, with metadata                                |
+| Table                  | Contents                                                                    |
+| ---------------------- | --------------------------------------------------------------------------- |
+| Fixations              | One row per fixation: trial ID, x/y or a word ID, and optionally a duration |
+| Words (interest areas) | One row per word: trial ID, word ID and word box                            |
+| Raw gaze               | One row per gaze sample: trial ID, x and y                                  |
+| Participants           | One row per participant, with metadata                                      |
+| Trials                 | One row per trial, with metadata                                            |
+| Texts                  | One row per text, with metadata                                             |
 
 The app recognizes column names from common eye-tracker exports. Check the mapping when you import. To keep condition labels and other columns, pick them under **Extra fields to keep**. You can filter, sort and group trials by any metadata field.
 
@@ -45,12 +44,15 @@ The app recognizes column names from common eye-tracker exports. Check the mappi
 
 - CSV, TSV, TXT, Parquet, Feather, Excel, or a ZIP of these files
 - Positions in pixels
-- Times in milliseconds. A time column whose header names its unit, such as `[s]`, `[μs]` or `[ns]`, is converted.
+- Times in milliseconds. A time column whose header names its unit, such as `[s]`, `[μs]` or `[ns]`, is converted. For a column whose header doesn't, pick its unit in the box under the column on the import screen, such as **In seconds**. The unit is saved with the dataset.
+- Fixations without durations, such as a model's predicted scanpath: leave **Duration (ms)** empty. Fixations then draw at one size, the heatmap counts fixations, and the replay gives each fixation 250 ms. Duration measures are left empty, while counts, skips, regressions and landing positions are still computed.
+- Fixations with a word ID and no x/y are drawn at the center of their word. To place each one where it landed in the word, map **Landing letter** (1 is the word's first letter) or **Landing offset (px)** (from the word box's left edge). A blank or out-of-word value uses the center, and the import says how many did.
 - Word boxes as `x/y/width/height` or EyeLink's `IA_LEFT/RIGHT/TOP/BOTTOM`
 - Word IDs as numbers, or as text such as `w1`. Text IDs must match exactly in the Fixations and Words tables. With text IDs, the order of the rows in the Words table sets the word order.
 - Several files for one table, such as one file per trial, are stacked into one table, with each file's name in a `source_file` column. When an ID is only in the file name, use **Derive columns from text** to extract it into a column you can map. When you click **Apply**, a derived column named like an ID, such as `participant`, `trial` or `stimulus`, fills that ID field if it is empty.
 - Trial and Text IDs are matched exactly, so spell them the same way in both tables, including upper and lower case. The import screen says when they differ only in case.
-- Words tables with one box per character, as in Chinese or Japanese: turn on **Merge character boxes into word boxes**. The import screen suggests it when a word's rows are at different positions.
+- The typeface the text was shown in, as Words columns, makes the word labels match a stimulus image: `stimulus_font_px` (the font size in screen pixels), `stimulus_font_family` (a CSS font family) and `stimulus_font_weight` (a CSS weight such as `700`, or `bold` / `normal`). The weight is read per word, so one bold screen, such as OneStop's article title, is labelled in bold.
+- Words tables with one box per character, as in Chinese or Japanese: turn on **Merge character boxes into word boxes**. The import screen suggests it when a word's rows are at different positions. On a dataset that kept a copy of its files, **Edit dataset** can turn it on or off.
 
 ### Trials over several screens
 
@@ -91,7 +93,6 @@ print(sps.list_trials(words, fixations))
 
 ```
 scanpath-studio render --words ia.csv --fixations fixations.csv --list-trials
-scanpath-studio check --words ia.csv --fixations fixations.csv
 ```
 
 For raw gaze, metadata and explicit column mappings, see the [loaders](https://lacclab.github.io/scanpath-studio/api/#load-your-data) and [CLI input options](https://lacclab.github.io/scanpath-studio/cli/#flags-input).
@@ -154,23 +155,32 @@ scanpath-studio annotations import "Pilot 3" flags.csv
 scanpath-studio annotations export "Pilot 3" -o annotations.csv
 ```
 
-The table has one row per reading: `participant_id`, `trial_id`, `screen_id` for one screen of a trial recorded over several, and any of `favorite`, `tags` and `note`. In a CSV file, separate tags with `;`. The app's exported `annotations.json` works too. Writing adds a reading's tags to the ones it has, and a favorite or note you give replaces its own. Pass `mode="replace"` (`--replace`) to make the dataset's annotations exactly the ones given; it is refused when none of the given readings is in the dataset. A reading the dataset does not have is left out and listed. An app already open shows the new annotations once its browser tab is reloaded. See write_annotations for every option.
+The table has one row per reading: `participant_id`, `trial_id`, `screen_id` for one screen of a trial recorded over several, and any of `favorite`, `tags` and `note`. In a CSV file, separate tags with `;`. The app's exported `annotations.json` works too. If the file uses a newer format, the import preview shows a notice and scripts issue a warning. Both read the annotation fields they recognize. Writing adds a reading's tags to the ones it has, and a favorite or note you give replaces its own. Pass `mode="replace"` (`--replace`) to make the dataset's annotations exactly the ones given; it is refused when none of the given readings is in the dataset. A reading the dataset does not have is left out and listed. An app already open shows the new annotations once its browser tab is reloaded. See write_annotations for every option.
 
 ## Manage datasets
 
-**Current dataset** opens on **Overview**. It shows how many participants, trials and texts are in your selection and the average number of trials per participant. Fixation and word averages count trials that contain those rows. **Eye-tracking data** shows the row and trial counts for each table. Scanpath trial filters apply to these counts.
+**Current dataset** opens on **Overview**. It shows how many participants, trials and texts are in your selection and the average number of trials per participant. If your data has no participant column, the participant count reads **Unknown** and the per-participant average is left out. Fixation and word averages count trials that contain those rows. **Eye-tracking data** shows the row and trial counts for each table. Scanpath trial filters apply to these counts.
 
 Click a table name to jump to its rows. **Tables** shows fixations, words, raw gaze samples, participants, trials and texts on one page. When you attach a participant, trial or text metadata file, that table shows the complete file.
 
-**Data checks** looks for unusable values in the whole dataset, including trials outside the filters. **Annotations** lets you review, import and export the dataset’s favorites, tags and notes. A script can read and write them too; see [Annotations from a script](#annotations-from-a-script).
+**Annotations** lets you review, import and export the dataset’s favorites, tags and notes. A script can read and write them too; see [Annotations from a script](#annotations-from-a-script).
 
-To switch datasets, open **Dataset library**. Search by name or filter by source, then click a dataset to open its overview. **Saved work** shows what will reopen next time. On a local install, **Dataset downloads** lists the public datasets on disk and lets you choose where future downloads go.
+To switch datasets, open **Dataset library**. Search by name or filter by source, then click a dataset to open its overview. **Select dataset** lists the datasets on this computer; the library also lists the [public datasets](https://lacclab.github.io/scanpath-studio/guides/loading-data/public-datasets/index.md) not downloaded yet. **Saved work** shows what will reopen next time. On a local install, **Dataset downloads** lists the public datasets on disk and lets you choose where future downloads go.
 
 Use **Edit dataset** to change its name, column mapping, recording setup or metadata, then click **Save changes**. **Download setup file** saves the mapping, recording setup and character-box merge, so you can apply them to similar data.
 
-The editor offers only the columns kept when the dataset was added. To use a column that isn't listed, remove the dataset and add it again from its files, mapping the column or keeping it under **Extra fields to keep**.
+A dataset keeps a copy of the files it was added from, whether it was added in the app, with `add_dataset` or with `scanpath-studio add`. So the editor offers every column in them, including those not kept when it was added, and saving reads them again as they were read when the dataset was added, under the new mapping. The copy never leaves the app: exports, Share links, Share → Code and setup files never include it. The app on your computer saves it with the dataset, compressed; the hosted app holds it only while your session lasts.
 
-Under **Data checks**, **Compare with planned trials (optional)** accepts a CSV with `participant_id` and `trial_id`. Add `screen_id` to check an individual screen. Enter a reason in `planned_omission` for readings you intended to omit and leave it blank for the rest. The report distinguishes missing readings, unscheduled recordings, and readings with raw gaze alone. **Review affected readings** shows all the rows behind a finding, one reading at a time, while your trial filters stay in place.
+These datasets have no copy, so their editor offers only the columns kept when they were added:
+
+- datasets added with an earlier version of the app
+- every dataset, once an earlier version of the app has saved your work on this computer: it removes the copies it does not know
+- MultiplEYE session sets and drawn scanpaths
+- datasets added from a script with any table given as a data frame, or with a trial parts manifest, and EyeLink imports
+- a dataset whose copy could not be saved: one added in the app once the page is reloaded, and until then its editor says so; one added with `add_dataset` or `scanpath-studio add` from the start
+- a dataset whose copy was removed from the app's saved data, or whose copy the editor found damaged and dropped
+
+To use another column in one of them, remove the dataset and add it again from its files.
 
 Excel imports use the first worksheet and show its name. ID columns preserve literal labels such as `01` and `NA`. Leave a cell empty for a missing ID. On restoring a pilot setup, the wizard names files whose headers or time units differ from the saved mapping.
 

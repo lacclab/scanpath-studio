@@ -115,7 +115,7 @@
             
   <nav class="sps-docs-channel" aria-label="Documentation edition">
     
-      <strong>Stable documentation &middot; v0.50.0</strong>
+      <strong>Stable documentation &middot; v0.51.0</strong>
       <a href="https://lacclab.github.io/scanpath-studio/dev/">Dev docs home &rarr;</a>
     
   </nav>
@@ -1448,9 +1448,32 @@
   
   
   
-    <li class="md-nav__item">
-      <a href="../guides/loading-data/" class="md-nav__link">
+    
+    
+      
         
+          
+        
+      
+        
+      
+    
+    
+    
+      
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_3" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../guides/loading-data/" class="md-nav__link ">
+              
   
   
   <span class="md-ellipsis">
@@ -1464,7 +1487,59 @@
   
   
 
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4_3" id="__nav_4_3_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Data Management
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guides/loading-data/public-datasets/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Public datasets
+  
+
+    
+  </span>
+  
+  
+
       </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
     </li>
   
 
@@ -2592,6 +2667,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#export" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        export
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#corpus" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2614,10 +2700,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#check" class="md-nav__link">
+  <a href="#draft" class="md-nav__link">
     <span class="md-ellipsis">
       
-        check
+        draft
       
     </span>
   </a>
@@ -2723,6 +2809,17 @@
     <span class="md-ellipsis">
       
         cite
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#environment-variables" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Environment variables
       
     </span>
   </a>
@@ -3152,6 +3249,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#export" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        export
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#corpus" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3174,10 +3282,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#check" class="md-nav__link">
+  <a href="#draft" class="md-nav__link">
     <span class="md-ellipsis">
       
-        check
+        draft
       
     </span>
   </a>
@@ -3289,6 +3397,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#environment-variables" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Environment variables
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -3358,8 +3477,8 @@
 
 
 <h1 id="cli-reference">CLI reference<a class="headerlink" href="#cli-reference" title="Permanent link">&para;</a></h1>
-<p><code>scanpath-studio</code> launches the app. Use these commands to create figures,
-check data and manage saved work without opening the app:</p>
+<p><code>scanpath-studio</code> launches the app. Use these commands to create figures
+and manage saved work without opening the app:</p>
 <table>
 <thead>
 <tr>
@@ -3377,6 +3496,10 @@ check data and manage saved work without opening the app:</p>
 <td>Write one trial's scanpath, heatmap or replay to a file</td>
 </tr>
 <tr>
+<td><a href="#export"><code>export</code></a></td>
+<td>Write many trials' figures and tables to one ZIP, as the app's Export bundle</td>
+</tr>
+<tr>
 <td><a href="#publication"><code>publication</code></a></td>
 <td>Export a saved figure recipe or open it as an offline editor</td>
 </tr>
@@ -3387,10 +3510,6 @@ check data and manage saved work without opening the app:</p>
 <tr>
 <td><a href="#recipe"><code>recipe</code></a></td>
 <td>Recreate a cohort profile CSV from its saved recipe</td>
-</tr>
-<tr>
-<td><a href="#check"><code>check</code></a></td>
-<td>Run the Data checks on your tables</td>
 </tr>
 <tr>
 <td><a href="#add"><code>add</code></a></td>
@@ -3458,24 +3577,34 @@ sets the format: <code>.html</code> opens as an interactive figure in your brows
 once; see the <a href="../faq/#export-fails">FAQ</a>). The figure is the app's Scanpath
 design unless a flag changes it, and every <a href="../api/#figure-options">figure option</a>
 has a flag.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="c1"># List the trials to pick from</span>
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--sample<span class="w"> </span>--list-trials
-<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>
-<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="c1"># The bundled demo: each reading has several screens, so name the one to draw</span>
-<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--sample<span class="w"> </span>--screen<span class="w"> </span>Paragraph<span class="w"> </span>-o<span class="w"> </span>scanpath.html
-<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a>
-<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="c1"># Your own data (replace p1 / t3 with IDs from --list-trials)</span>
-<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a><span class="w">  </span>--words<span class="w"> </span>ia.csv<span class="w"> </span>--fixations<span class="w"> </span>fixations.csv<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a><span class="w">  </span>--participant<span class="w"> </span>p1<span class="w"> </span>--trial<span class="w"> </span>t3<span class="w"> </span>--output<span class="w"> </span>scanpath.svg
-<a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a>
-<a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a><span class="c1"># A draft file saved from the app's Draw a scanpath screen</span>
-<a id="__codelineno-3-13" name="__codelineno-3-13" href="#__codelineno-3-13"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--authoring<span class="w"> </span>authored-scanpath.json<span class="w"> </span>-o<span class="w"> </span>authored.html
-<a id="__codelineno-3-14" name="__codelineno-3-14" href="#__codelineno-3-14"></a>
-<a id="__codelineno-3-15" name="__codelineno-3-15" href="#__codelineno-3-15"></a><span class="c1"># A public dataset, loaded as the app loads it (downloaded on first use)</span>
-<a id="__codelineno-3-16" name="__codelineno-3-16" href="#__codelineno-3-16"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--potec<span class="w"> </span>./potec<span class="w"> </span>--list-trials
-<a id="__codelineno-3-17" name="__codelineno-3-17" href="#__codelineno-3-17"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--onestop<span class="w"> </span>./onestop<span class="w"> </span>--onestop-variant<span class="w"> </span>public<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-3-18" name="__codelineno-3-18" href="#__codelineno-3-18"></a><span class="w">  </span>--onestop-regime<span class="w"> </span>ordinary<span class="w"> </span>--onestop-part<span class="w"> </span>Paragraph<span class="w"> </span>--list-trials
+<p>Figure flags use the Python option name with hyphens. For example, <code>show_word_labels=False</code> is <code>--no-show-word-labels</code>. Both switch positions can override a saved setting. Existing commands using spellings such as <code>--no-text</code> and <code>--word-boxes</code> still work.</p>
+<p>To draw the reading saved with <strong>Share → Settings file</strong>, supply the settings file and the dataset it describes. The same command reads a bundle’s <code>plot_config.json</code>. Explicit flags override saved choices.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--sample<span class="w"> </span>--settings<span class="w"> </span>scanpath_studio_settings.json<span class="w"> </span>-o<span class="w"> </span>reading.html
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--words<span class="w"> </span>words.csv<span class="w"> </span>--fixations<span class="w"> </span>fixations.csv<span class="w"> </span>--settings<span class="w"> </span>plot_config.json<span class="w"> </span>-o<span class="w"> </span>reading.svg
+</code></pre></div>
+<p>A file saved from the sample data can also be rendered with just <code>--settings</code> and <code>-o</code>, unless one of your own datasets on this computer is also named Sample data: the file then means yours. The CLI loads the sample data’s raw gaze when the saved view shows it. A saved comparison draws its scanpaths C and D too, with their own windows and styles; <code>--style-c</code>, <code>--fix-index-range-c</code> and their D counterparts change them. For a comparison across datasets, give B’s tables with <code>--compare-words</code> and <code>--compare-fixations</code>, and those of a C or D from another dataset with <code>--compare-words-c</code> and <code>--compare-fixations-c</code> (<code>-d</code> for D); without them, that reading is left out with a warning. Add <code>--raw-gaze samples.csv</code> for recorded samples or <code>--sample-raw-gaze</code> for the sample data.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="c1"># List the trials to pick from</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--sample<span class="w"> </span>--list-trials
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="c1"># The sample data: each reading has several screens, so name the one to draw</span>
+<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--sample<span class="w"> </span>--screen<span class="w"> </span>Paragraph<span class="w"> </span>-o<span class="w"> </span>scanpath.html
+<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a>
+<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="c1"># The example study: generated readings by fictional readers, a passage and</span>
+<a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a><span class="c1"># a question screen each</span>
+<a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--example<span class="w"> </span>-p<span class="w"> </span>p04<span class="w"> </span>-t<span class="w"> </span>fisherman<span class="w"> </span>--screen<span class="w"> </span>passage<span class="w"> </span>-o<span class="w"> </span>hebrew.html
+<a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a>
+<a id="__codelineno-4-11" name="__codelineno-4-11" href="#__codelineno-4-11"></a><span class="c1"># Your own data (replace p1 / t3 with IDs from --list-trials)</span>
+<a id="__codelineno-4-12" name="__codelineno-4-12" href="#__codelineno-4-12"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-4-13" name="__codelineno-4-13" href="#__codelineno-4-13"></a><span class="w">  </span>--words<span class="w"> </span>ia.csv<span class="w"> </span>--fixations<span class="w"> </span>fixations.csv<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-4-14" name="__codelineno-4-14" href="#__codelineno-4-14"></a><span class="w">  </span>--participant<span class="w"> </span>p1<span class="w"> </span>--trial<span class="w"> </span>t3<span class="w"> </span>--output<span class="w"> </span>scanpath.svg
+<a id="__codelineno-4-15" name="__codelineno-4-15" href="#__codelineno-4-15"></a>
+<a id="__codelineno-4-16" name="__codelineno-4-16" href="#__codelineno-4-16"></a><span class="c1"># A draft file saved from the app's Draw a scanpath screen</span>
+<a id="__codelineno-4-17" name="__codelineno-4-17" href="#__codelineno-4-17"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--authoring<span class="w"> </span>authored-scanpath.json<span class="w"> </span>-o<span class="w"> </span>authored.html
+<a id="__codelineno-4-18" name="__codelineno-4-18" href="#__codelineno-4-18"></a>
+<a id="__codelineno-4-19" name="__codelineno-4-19" href="#__codelineno-4-19"></a><span class="c1"># A public dataset, loaded as the app loads it (downloaded on first use)</span>
+<a id="__codelineno-4-20" name="__codelineno-4-20" href="#__codelineno-4-20"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--potec<span class="w"> </span>./potec<span class="w"> </span>--list-trials
+<a id="__codelineno-4-21" name="__codelineno-4-21" href="#__codelineno-4-21"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--onestop<span class="w"> </span>./onestop<span class="w"> </span>--onestop-variant<span class="w"> </span>public<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-4-22" name="__codelineno-4-22" href="#__codelineno-4-22"></a><span class="w">  </span>--onestop-regime<span class="w"> </span>ordinary<span class="w"> </span>--onestop-part<span class="w"> </span>Paragraph<span class="w"> </span>--list-trials
 </code></pre></div>
 <p>The Python API loads the same datasets with
 <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;load_potec&lt;/span&gt;" href="../api/#scanpath_studio.datasets.load_potec"><code>load_potec</code></a> and
@@ -3499,7 +3628,7 @@ has a flag.</p>
 </tr>
 <tr>
 <td>animate</td>
-<td><code>--animate</code>, optionally <code>--playback-speed X</code>. The replay uses every styling flag it can draw and names the rest in a warning</td>
+<td><code>--animate</code>, optionally <code>--playback-speed X</code>; <code>-o</code> a <code>.html</code>, <code>.gif</code> or <code>.mp4</code>. The replay uses every styling flag it can draw and names the rest in a warning</td>
 </tr>
 <tr>
 <td>set the screen size</td>
@@ -3515,7 +3644,7 @@ has a flag.</p>
 </tr>
 <tr>
 <td>draw only part of a trial</td>
-<td><code>--fix-index-range START:END</code> (1-based, both inclusive; <code>--animate</code> and <code>--compare-with</code> honor it too)</td>
+<td><code>--fix-index-range START:END</code> (1-based, both inclusive; <code>--animate</code> and comparisons honor it too)</td>
 </tr>
 <tr>
 <td>draw the stimulus</td>
@@ -3554,36 +3683,41 @@ Use <code>--fixation-hover-fields-json '[]'</code> to clear that selection. The 
 layer accepts <code>--word-hover-fields-json</code> in the same way.</p>
 <h3 id="compare-two-scanpaths">Compare two scanpaths<a class="headerlink" href="#compare-two-scanpaths" title="Permanent link">&para;</a></h3>
 <p><code>--compare-participant ID --compare-trial ID</code> selects the second reading, B.
-For example, <code>--compare-participant B --compare-trial 'round:2'</code> preserves the
-colon in the trial ID. The shorthand <code>--compare-with PARTICIPANT:TRIAL</code> splits
-at the last colon.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="c1"># Two participants on the same paragraph, overlaid</span>
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--sample<span class="w"> </span>-p<span class="w"> </span>l37_273<span class="w"> </span>-t<span class="w"> </span>l37_273_2_1_1_Ele<span class="w"> </span>--screen<span class="w"> </span>Paragraph<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="w">  </span>--compare-with<span class="w"> </span>l7_183:l7_183_2_1_1_Ele<span class="w"> </span>--compare-screen<span class="w"> </span>Paragraph<span class="w"> </span>-o<span class="w"> </span>compare.html
-<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a>
-<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="c1"># The same overlay, drawing only B's word boxes and text</span>
-<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--sample<span class="w"> </span>-p<span class="w"> </span>l37_273<span class="w"> </span>-t<span class="w"> </span>l37_273_2_1_1_Ele<span class="w"> </span>--screen<span class="w"> </span>Paragraph<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="w">  </span>--compare-with<span class="w"> </span>l7_183:l7_183_2_1_1_Ele<span class="w"> </span>--compare-screen<span class="w"> </span>Paragraph<span class="w"> </span>--compare-stimulus<span class="w"> </span>b<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a><span class="w">  </span>-o<span class="w"> </span>compare_b.html
-<a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a>
-<a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a><span class="c1"># Side by side: each panel draws its trial's stimulus</span>
-<a id="__codelineno-4-11" name="__codelineno-4-11" href="#__codelineno-4-11"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--sample<span class="w"> </span>-p<span class="w"> </span>l37_273<span class="w"> </span>-t<span class="w"> </span>l37_273_2_1_1_Ele<span class="w"> </span>--screen<span class="w"> </span>Paragraph<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-4-12" name="__codelineno-4-12" href="#__codelineno-4-12"></a><span class="w">  </span>--compare-with<span class="w"> </span>l7_183:l7_183_2_1_1_Ele<span class="w"> </span>--compare-screen<span class="w"> </span>Paragraph<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-4-13" name="__codelineno-4-13" href="#__codelineno-4-13"></a><span class="w">  </span>--compare-layout<span class="w"> </span>side-by-side<span class="w"> </span>-o<span class="w"> </span>compare.svg
-<a id="__codelineno-4-14" name="__codelineno-4-14" href="#__codelineno-4-14"></a>
-<a id="__codelineno-4-15" name="__codelineno-4-15" href="#__codelineno-4-15"></a><span class="c1"># A style for each scanpath</span>
-<a id="__codelineno-4-16" name="__codelineno-4-16" href="#__codelineno-4-16"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--sample<span class="w"> </span>-p<span class="w"> </span>l37_273<span class="w"> </span>-t<span class="w"> </span>l37_273_2_1_1_Ele<span class="w"> </span>--screen<span class="w"> </span>Paragraph<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-4-17" name="__codelineno-4-17" href="#__codelineno-4-17"></a><span class="w">  </span>--compare-with<span class="w"> </span>l7_183:l7_183_2_1_1_Ele<span class="w"> </span>--compare-screen<span class="w"> </span>Paragraph<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-4-18" name="__codelineno-4-18" href="#__codelineno-4-18"></a><span class="w">  </span>--style-a<span class="w"> </span><span class="nv">fix_color</span><span class="o">=</span><span class="c1">#D55E00,opacity=0.5 --style-b saccade_style=dash \</span>
-<a id="__codelineno-4-19" name="__codelineno-4-19" href="#__codelineno-4-19"></a><span class="w">  </span>-o<span class="w"> </span>compare_styled.html
-<a id="__codelineno-4-20" name="__codelineno-4-20" href="#__codelineno-4-20"></a>
-<a id="__codelineno-4-21" name="__codelineno-4-21" href="#__codelineno-4-21"></a><span class="c1"># B from a second dataset</span>
-<a id="__codelineno-4-22" name="__codelineno-4-22" href="#__codelineno-4-22"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--words<span class="w"> </span>ia.csv<span class="w"> </span>--fixations<span class="w"> </span>fix.csv<span class="w"> </span>-p<span class="w"> </span>p1<span class="w"> </span>-t<span class="w"> </span>t1<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-4-23" name="__codelineno-4-23" href="#__codelineno-4-23"></a><span class="w">  </span>--compare-with<span class="w"> </span>p1:t1<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-4-24" name="__codelineno-4-24" href="#__codelineno-4-24"></a><span class="w">  </span>--compare-words<span class="w"> </span>other/ia.csv<span class="w"> </span>--compare-fixations<span class="w"> </span>other/fix.csv<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-4-25" name="__codelineno-4-25" href="#__codelineno-4-25"></a><span class="w">  </span>--compare-dataset-name<span class="w"> </span><span class="s2">"Our lab"</span><span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-4-26" name="__codelineno-4-26" href="#__codelineno-4-26"></a><span class="w">  </span>--canvas<span class="w"> </span>1680x1050<span class="w"> </span>--compare-canvas<span class="w"> </span>1680x1050<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-4-27" name="__codelineno-4-27" href="#__codelineno-4-27"></a><span class="w">  </span>-o<span class="w"> </span>cross.html
+Each ID is its own flag, so a colon in a trial ID needs no escaping:
+<code>--compare-participant B --compare-trial 'round:2'</code>.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="c1"># Two participants on the same paragraph, overlaid</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--sample<span class="w"> </span>-p<span class="w"> </span>l37_273<span class="w"> </span>-t<span class="w"> </span>l37_273_2_1_1_Ele<span class="w"> </span>--screen<span class="w"> </span>Paragraph<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="w">  </span>--compare-participant<span class="w"> </span>l7_183<span class="w"> </span>--compare-trial<span class="w"> </span>l7_183_2_1_1_Ele<span class="w"> </span>--compare-screen<span class="w"> </span>Paragraph<span class="w"> </span>-o<span class="w"> </span>compare.html
+<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a>
+<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="c1"># The same overlay, drawing only B's word boxes and text</span>
+<a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--sample<span class="w"> </span>-p<span class="w"> </span>l37_273<span class="w"> </span>-t<span class="w"> </span>l37_273_2_1_1_Ele<span class="w"> </span>--screen<span class="w"> </span>Paragraph<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a><span class="w">  </span>--compare-participant<span class="w"> </span>l7_183<span class="w"> </span>--compare-trial<span class="w"> </span>l7_183_2_1_1_Ele<span class="w"> </span>--compare-screen<span class="w"> </span>Paragraph<span class="w"> </span>--compare-stimulus<span class="w"> </span>b<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a><span class="w">  </span>-o<span class="w"> </span>compare_b.html
+<a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a>
+<a id="__codelineno-5-10" name="__codelineno-5-10" href="#__codelineno-5-10"></a><span class="c1"># Side by side: each panel draws its trial's stimulus</span>
+<a id="__codelineno-5-11" name="__codelineno-5-11" href="#__codelineno-5-11"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--sample<span class="w"> </span>-p<span class="w"> </span>l37_273<span class="w"> </span>-t<span class="w"> </span>l37_273_2_1_1_Ele<span class="w"> </span>--screen<span class="w"> </span>Paragraph<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-5-12" name="__codelineno-5-12" href="#__codelineno-5-12"></a><span class="w">  </span>--compare-participant<span class="w"> </span>l7_183<span class="w"> </span>--compare-trial<span class="w"> </span>l7_183_2_1_1_Ele<span class="w"> </span>--compare-screen<span class="w"> </span>Paragraph<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-5-13" name="__codelineno-5-13" href="#__codelineno-5-13"></a><span class="w">  </span>--compare-layout<span class="w"> </span>side-by-side<span class="w"> </span>-o<span class="w"> </span>compare.svg
+<a id="__codelineno-5-14" name="__codelineno-5-14" href="#__codelineno-5-14"></a>
+<a id="__codelineno-5-15" name="__codelineno-5-15" href="#__codelineno-5-15"></a><span class="c1"># A style for each scanpath</span>
+<a id="__codelineno-5-16" name="__codelineno-5-16" href="#__codelineno-5-16"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--sample<span class="w"> </span>-p<span class="w"> </span>l37_273<span class="w"> </span>-t<span class="w"> </span>l37_273_2_1_1_Ele<span class="w"> </span>--screen<span class="w"> </span>Paragraph<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-5-17" name="__codelineno-5-17" href="#__codelineno-5-17"></a><span class="w">  </span>--compare-participant<span class="w"> </span>l7_183<span class="w"> </span>--compare-trial<span class="w"> </span>l7_183_2_1_1_Ele<span class="w"> </span>--compare-screen<span class="w"> </span>Paragraph<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-5-18" name="__codelineno-5-18" href="#__codelineno-5-18"></a><span class="w">  </span>--style-a<span class="w"> </span><span class="nv">fix_color</span><span class="o">=</span><span class="c1">#D55E00,opacity=0.5 --style-b saccade_style=dash \</span>
+<a id="__codelineno-5-19" name="__codelineno-5-19" href="#__codelineno-5-19"></a><span class="w">  </span>-o<span class="w"> </span>compare_styled.html
+<a id="__codelineno-5-20" name="__codelineno-5-20" href="#__codelineno-5-20"></a>
+<a id="__codelineno-5-21" name="__codelineno-5-21" href="#__codelineno-5-21"></a><span class="c1"># Four scanpaths: B, then C and D from the loaded dataset</span>
+<a id="__codelineno-5-22" name="__codelineno-5-22" href="#__codelineno-5-22"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--sample<span class="w"> </span>-p<span class="w"> </span>l37_273<span class="w"> </span>-t<span class="w"> </span>l37_273_2_1_1_Ele<span class="w"> </span>--screen<span class="w"> </span>Paragraph<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-5-23" name="__codelineno-5-23" href="#__codelineno-5-23"></a><span class="w">  </span>--compare-participant<span class="w"> </span>l7_183<span class="w"> </span>--compare-trial<span class="w"> </span>l7_183_2_1_1_Ele<span class="w"> </span>--compare-screen<span class="w"> </span>Paragraph<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-5-24" name="__codelineno-5-24" href="#__codelineno-5-24"></a><span class="w">  </span>--compare-extra<span class="w"> </span>l37_273:l37_273_2_1_2_Ele<span class="w"> </span>--compare-extra<span class="w"> </span>l7_183:l7_183_2_1_2_Ele<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-5-25" name="__codelineno-5-25" href="#__codelineno-5-25"></a><span class="w">  </span>--compare-layout<span class="w"> </span>side-by-side<span class="w"> </span>-o<span class="w"> </span>compare_four.html
+<a id="__codelineno-5-26" name="__codelineno-5-26" href="#__codelineno-5-26"></a>
+<a id="__codelineno-5-27" name="__codelineno-5-27" href="#__codelineno-5-27"></a><span class="c1"># B from a second dataset</span>
+<a id="__codelineno-5-28" name="__codelineno-5-28" href="#__codelineno-5-28"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--words<span class="w"> </span>ia.csv<span class="w"> </span>--fixations<span class="w"> </span>fix.csv<span class="w"> </span>-p<span class="w"> </span>p1<span class="w"> </span>-t<span class="w"> </span>t1<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-5-29" name="__codelineno-5-29" href="#__codelineno-5-29"></a><span class="w">  </span>--compare-participant<span class="w"> </span>p1<span class="w"> </span>--compare-trial<span class="w"> </span>t1<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-5-30" name="__codelineno-5-30" href="#__codelineno-5-30"></a><span class="w">  </span>--compare-words<span class="w"> </span>other/ia.csv<span class="w"> </span>--compare-fixations<span class="w"> </span>other/fix.csv<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-5-31" name="__codelineno-5-31" href="#__codelineno-5-31"></a><span class="w">  </span>--compare-dataset-name<span class="w"> </span><span class="s2">"Our lab"</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-5-32" name="__codelineno-5-32" href="#__codelineno-5-32"></a><span class="w">  </span>--canvas<span class="w"> </span>1680x1050<span class="w"> </span>--compare-canvas<span class="w"> </span>1680x1050<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-5-33" name="__codelineno-5-33" href="#__codelineno-5-33"></a><span class="w">  </span>-o<span class="w"> </span>cross.html
 </code></pre></div>
 <table>
 <thead>
@@ -3598,8 +3732,20 @@ at the last colon.</p>
 <td><code>--compare-participant ID --compare-trial ID</code></td>
 </tr>
 <tr>
+<td>add scanpaths C and D (up to four in all)</td>
+<td><code>--compare-extra PARTICIPANT:TRIAL</code>, once for C and again for D, from the loaded dataset unless its own tables are given (see "take C or D from another dataset"); a colon inside the participant is written <code>\:</code>. C and D take their colours from <code>--palette</code> and keep every fixation unless given their own flags (next row)</td>
+</tr>
+<tr>
+<td>style, filter or window C and D</td>
+<td><code>--style-c SPEC</code> / <code>--style-d SPEC</code> (<a href="#style-keys">keys below</a>), <code>--fixation-flags-c SPEC</code> (as <code>--fixation-flag</code>), <code>--saccade-classes-c CLASSES</code>, <code>--fix-index-range-c START:END</code>, and the same with <code>-d</code>; each needs its <code>--compare-extra</code></td>
+</tr>
+<tr>
+<td>name C and D in the legend</td>
+<td><code>--compare-extra-label LABEL</code>, C's then D's; an empty one keeps that reading's default name</td>
+</tr>
+<tr>
 <td>pick each screen of a multipart trial</td>
-<td><code>--screen ID</code> (A), <code>--compare-screen ID</code> (B); each defaults to its trial's first screen</td>
+<td><code>--screen ID</code> (A), <code>--compare-screen ID</code> (B), <code>--compare-extra-screen ID</code> (C, then D); each defaults to its trial's first screen</td>
 </tr>
 <tr>
 <td>arrange the panels</td>
@@ -3607,7 +3753,7 @@ at the last colon.</p>
 </tr>
 <tr>
 <td>choose whose stimulus an overlay draws</td>
-<td><code>--compare-stimulus {both,a,b}</code> (default <code>both</code>)</td>
+<td><code>--compare-stimulus {both,a,b,c,d}</code> (default <code>both</code>)</td>
 </tr>
 <tr>
 <td>name the two scanpaths</td>
@@ -3615,7 +3761,7 @@ at the last colon.</p>
 </tr>
 <tr>
 <td>style each scanpath</td>
-<td><code>--style-a SPEC</code>, <code>--style-b SPEC</code> (<a href="#style-keys">keys below</a>)</td>
+<td><code>--style-a SPEC</code>, <code>--style-b SPEC</code>, <code>--style-c SPEC</code>, <code>--style-d SPEC</code> (<a href="#style-keys">keys below</a>)</td>
 </tr>
 <tr>
 <td>leave out the A/B legend</td>
@@ -3630,6 +3776,10 @@ at the last colon.</p>
 <td><code>--compare-words PATH… --compare-fixations PATH…</code>, plus <code>--compare-raw-gaze PATH…</code> and <code>--compare-dataset-name NAME</code></td>
 </tr>
 <tr>
+<td>take C or D from another dataset</td>
+<td><code>--compare-words-c PATH… --compare-fixations-c PATH…</code>, plus <code>--compare-raw-gaze-c</code>, <code>--compare-word-schema-c</code> / <code>--compare-fix-schema-c</code> / <code>--compare-raw-gaze-schema-c</code>, <code>--compare-dataset-name-c</code> and <code>--compare-canvas-c</code>, read as B's are; the same with <code>-d</code> for D</td>
+</tr>
+<tr>
 <td>map B's columns yourself</td>
 <td><code>--compare-word-schema JSON</code>, <code>--compare-fix-schema JSON</code>, <code>--compare-raw-gaze-schema JSON</code>, as <code>--word-schema</code> and its siblings map A's</td>
 </tr>
@@ -3639,16 +3789,16 @@ at the last colon.</p>
 </tr>
 <tr>
 <td>replay both on one clock</td>
-<td>add <code>--animate</code> (HTML output)</td>
+<td>add <code>--animate</code> (an <code>.html</code>, <code>.gif</code> or <code>.mp4</code> output)</td>
 </tr>
 </tbody>
 </table>
 <p><code>--label-a</code> / <code>--label-b</code> and <code>--style-a</code> / <code>--style-b</code> apply to the
 <code>--animate</code> replay too.</p>
 <h4 id="style-keys">Style keys<a class="headerlink" href="#style-keys" title="Permanent link">&para;</a></h4>
-<p><code>--style-a</code> and <code>--style-b</code> take a comma-separated <code>KEY=VALUE</code> list and can be
-repeated. They are the app's <em>Scanpath A</em> / <em>Scanpath B</em> rows and
-<code>compare_scanpaths</code>'s <code>style_a</code> / <code>style_b</code>. A key left out keeps that
+<p><code>--style-a</code> to <code>--style-d</code> take a comma-separated <code>KEY=VALUE</code> list and can be
+repeated. They are the app's <em>Scanpath A</em> to <em>Scanpath D</em> rows,
+<code>compare_scanpaths</code>'s <code>style_a</code> / <code>style_b</code> and <code>CompareScanpath</code>'s <code>style</code>. A key left out keeps that
 scanpath's default.</p>
 <table>
 <thead>
@@ -3716,17 +3866,16 @@ scanpath's default.</p>
 </tr>
 <tr>
 <td><code>hollow</code></td>
-<td><code>true</code> or <code>false</code></td>
+<td><code>on</code> or <code>off</code> (or <code>true</code> / <code>false</code>)</td>
 <td>that scanpath's default</td>
 </tr>
 </tbody>
 </table>
-<p>The <code>--animate</code> replay draws one set of word boxes and no raw gaze, so it
-ignores the <code>box_*</code> keys and <code>raw_gaze_color</code>.</p>
+<p>The <code>--animate</code> replay draws one set of word boxes and ignores the per-reading <code>box_*</code> keys. It uses each reading’s <code>raw_gaze_color</code> for its samples.</p>
 <h4 id="what-a-comparison-cant-combine">What a comparison can't combine<a class="headerlink" href="#what-a-comparison-cant-combine" title="Permanent link">&para;</a></h4>
 <ul>
-<li><code>--compare-with</code> cannot be combined with <code>--all-screens</code> or <code>--screens</code>. A
-  comparison is one figure of two trials, each drawn from one screen. B's
+<li>A comparison cannot be combined with <code>--all-screens</code> or <code>--screens</code>: it is
+  one figure of two trials, each drawn from one screen. B's
   <code>--compare-screen</code> is looked up in B's trial, so it can be a later screen,
   or a screen of the second dataset.</li>
 <li><strong>An overlay of two datasets needs matching canvases.</strong> On two different
@@ -3746,39 +3895,40 @@ ignores the <code>box_*</code> keys and <code>raw_gaze_color</code>.</p>
 <h3 id="raw-gaze">Raw gaze<a class="headerlink" href="#raw-gaze" title="Permanent link">&para;</a></h3>
 <p><code>--raw-gaze PATH…</code> reads a Raw gaze table, with its columns auto-detected like
 <code>--fixations</code>, and draws the plotted trial's samples under the fixations. With
-<code>--compare-with</code> it covers both scanpaths, each in its scanpath's color.
+a comparison it covers both scanpaths, each in its scanpath's color.
 <code>--compare-raw-gaze PATH…</code> gives B's samples when B comes from another
-dataset. With the bundled demo, <code>--sample-raw-gaze</code> draws the recorded samples
-for the selected reading. <code>--animate</code> ignores raw gaze with a warning.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--sample<span class="w"> </span>-p<span class="w"> </span>l37_273<span class="w"> </span>-t<span class="w"> </span>l37_273_2_2_2_Adv<span class="w"> </span>--screen<span class="w"> </span>Paragraph<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="w">  </span>--sample-raw-gaze<span class="w"> </span>--raw-gaze-opacity<span class="w"> </span><span class="m">0</span>.4<span class="w"> </span>-o<span class="w"> </span>raw_gaze.html
+dataset. With the sample data, <code>--sample-raw-gaze</code> draws the recorded samples
+for the selected reading, and with the example study, <code>--example-raw-gaze</code> its
+generated 500 Hz samples. Add <code>--animate</code> to replay timestamped screen positions.
+The current point disappears during tracking loss unless you pass <code>--gaze-hold</code>.
+<code>--show-raw-gaze-legend</code> names the samples in the legend, which they leave out by default. For a trail, use <code>--gaze-history trail --gaze-trail-ms 250</code>. For every position
+reached so far, use <code>--gaze-history all</code>. Either history can use <code>--gaze-fade</code>.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--sample<span class="w"> </span>-p<span class="w"> </span>l37_273<span class="w"> </span>-t<span class="w"> </span>l37_273_2_2_2_Adv<span class="w"> </span>--screen<span class="w"> </span>Paragraph<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="w">  </span>--sample-raw-gaze<span class="w"> </span>--raw-gaze-opacity<span class="w"> </span><span class="m">0</span>.4<span class="w"> </span>-o<span class="w"> </span>raw_gaze.html
+<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--example<span class="w"> </span>-p<span class="w"> </span>p01<span class="w"> </span>-t<span class="w"> </span>ferry<span class="w"> </span>--screen<span class="w"> </span>passage<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="w">  </span>--example-raw-gaze<span class="w"> </span>--raw-gaze-opacity<span class="w"> </span><span class="m">0</span>.4<span class="w"> </span>-o<span class="w"> </span>example_raw_gaze.html
 </code></pre></div>
 <p>To plot the same reading's pupil area over its recorded clock, use
-<code>--x-field timestamp_ms --y-field pupil_area</code> with <code>--sample-raw-gaze</code>.
-<code>scanpath-studio check --sample</code> includes the raw table and reports how many
-samples have missing positions.</p>
+<code>--x-field timestamp_ms --y-field pupil_area</code> with <code>--sample-raw-gaze</code>.</p>
 <p>When <code>--raw-gaze</code> is the only input, it is the dataset. <code>--list-trials</code> lists
-its trials, and <code>render</code> draws the chosen trial's samples as recorded. No
-fixations are detected from them, so <code>--animate</code> and <code>--compare-with</code> exit
-with an error that says so.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--raw-gaze<span class="w"> </span>gaze_samples.csv<span class="w"> </span>--list-trials
-<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--raw-gaze<span class="w"> </span>gaze_samples.csv<span class="w"> </span>-t<span class="w"> </span>t3<span class="w"> </span>-o<span class="w"> </span>samples.png
+its trials, and <code>render</code> draws the chosen trial's samples as recorded. Use <code>--animate</code> for timestamped samples or choose a static plot to inspect samples recorded without timestamps.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--raw-gaze<span class="w"> </span>gaze_samples.csv<span class="w"> </span>--list-trials
+<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--raw-gaze<span class="w"> </span>gaze_samples.csv<span class="w"> </span>-t<span class="w"> </span>t3<span class="w"> </span>-o<span class="w"> </span>samples.png
 </code></pre></div>
 <h3 id="multipart-trials-and-many-trials">Multipart trials and many trials<a class="headerlink" href="#multipart-trials-and-many-trials" title="Permanent link">&para;</a></h3>
-<p><code>render</code> writes one trial per run. For many figures, use the
-<a href="../guides/exporting/#batch-pattern">Python batch recipe</a> or the
-<strong>Export bundle</strong> on the app's <span class="sps-icon" data-icon="file_export" aria-hidden="true"></span> <strong>Export</strong> tab.</p>
+<p><code>render</code> writes one trial per run. For many figures, use <a href="#export"><code>export</code></a>,
+which writes the app's <span class="sps-icon" data-icon="file_export" aria-hidden="true"></span> <strong>Export</strong> → <strong>Export bundle</strong>.</p>
 <p>A multipart trial is the exception. <code>--all-screens</code> writes one
 <code>__screen-001-&lt;id&gt;</code> file per screen of the selected trial, and
 <code>--screens Title,Paragraph</code> writes only the screens named, each still numbered
 by its place in the trial. When your tables have no screen column,
 <code>--trial-parts-manifest manifest.json</code> assigns source rows to screens.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--words<span class="w"> </span>ia.csv<span class="w"> </span>--fixations<span class="w"> </span>fix.csv<span class="w"> </span>--list-parts
-<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--words<span class="w"> </span>ia.csv<span class="w"> </span>--fixations<span class="w"> </span>fix.csv<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="w">  </span>-p<span class="w"> </span>p1<span class="w"> </span>-t<span class="w"> </span>t3<span class="w"> </span>--screen<span class="w"> </span>question<span class="w"> </span>-o<span class="w"> </span>question.svg
-<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--words<span class="w"> </span>ia.csv<span class="w"> </span>--fixations<span class="w"> </span>fix.csv<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="w">  </span>-p<span class="w"> </span>p1<span class="w"> </span>-t<span class="w"> </span>t3<span class="w"> </span>--all-screens<span class="w"> </span>--animate<span class="w"> </span>--screen-transition<span class="w"> </span>recorded<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a><span class="w">  </span>-o<span class="w"> </span>replay.html
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--words<span class="w"> </span>ia.csv<span class="w"> </span>--fixations<span class="w"> </span>fix.csv<span class="w"> </span>--list-parts
+<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--words<span class="w"> </span>ia.csv<span class="w"> </span>--fixations<span class="w"> </span>fix.csv<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="w">  </span>-p<span class="w"> </span>p1<span class="w"> </span>-t<span class="w"> </span>t3<span class="w"> </span>--screen<span class="w"> </span>question<span class="w"> </span>-o<span class="w"> </span>question.svg
+<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--words<span class="w"> </span>ia.csv<span class="w"> </span>--fixations<span class="w"> </span>fix.csv<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a><span class="w">  </span>-p<span class="w"> </span>p1<span class="w"> </span>-t<span class="w"> </span>t3<span class="w"> </span>--all-screens<span class="w"> </span>--animate<span class="w"> </span>--screen-transition<span class="w"> </span>recorded<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a><span class="w">  </span>-o<span class="w"> </span>replay.html
 </code></pre></div>
 <h3 id="when-a-column-isnt-recognized">When a column isn't recognized<a class="headerlink" href="#when-a-column-isnt-recognized" title="Permanent link">&para;</a></h3>
 <p>Column names are auto-detected (EyeLink, Tobii, SMI, Pupil Labs, Gazepoint and
@@ -3786,17 +3936,22 @@ snake_case spellings). When one isn't, <code>render</code> stops and prints whic
 could not find, the names it looked for, the columns your table has, and a
 mapping to start from. Pass that mapping back as JSON, inline or as a path to
 a <code>.json</code> file, with <code>--word-schema</code> (the <code>--words</code> table) and/or
-<code>--fix-schema</code> (the <code>--fixations</code> table). <code>check</code> takes the same two flags.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--words<span class="w"> </span>ia.csv<span class="w"> </span>--fixations<span class="w"> </span>fix.csv<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="w">  </span>--word-schema<span class="w"> </span><span class="s1">'{"trial": "TRIAL_LABEL", "word_id": "IA_ID", "text": "IA_LABEL",</span>
-<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="s1">                  "left": "IA_LEFT", "right": "IA_RIGHT", "top": "IA_TOP", "bottom": "IA_BOTTOM"}'</span><span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="w">  </span>--fix-schema<span class="w"> </span>fix_schema.json<span class="w"> </span>-o<span class="w"> </span>scanpath.html
+<code>--fix-schema</code> (the <code>--fixations</code> table).</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--words<span class="w"> </span>ia.csv<span class="w"> </span>--fixations<span class="w"> </span>fix.csv<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="w">  </span>--word-schema<span class="w"> </span><span class="s1">'{"trial": "TRIAL_LABEL", "word_id": "IA_ID", "text": "IA_LABEL",</span>
+<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="s1">                  "left": "IA_LEFT", "right": "IA_RIGHT", "top": "IA_TOP", "bottom": "IA_BOTTOM"}'</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a><span class="w">  </span>--fix-schema<span class="w"> </span>fix_schema.json<span class="w"> </span>-o<span class="w"> </span>scanpath.html
 </code></pre></div>
 <p>A mapping replaces auto-detection for that table, so it has to name every
 required field, not only the one that failed. It is the same dict
 <code>load_scanpath_data(word_schema=…, fix_schema=…)</code> takes in Python. A second
 dataset's tables in a comparison take theirs as <code>--compare-word-schema</code>,
 <code>--compare-fix-schema</code> and <code>--compare-raw-gaze-schema</code>.</p>
+<p>A time column whose header does not name its unit can declare it in the
+mapping, beside the column: <code>"duration": "dur", "duration_unit": "s"</code> reads
+<code>dur</code> as seconds. The units are <code>ms</code>, <code>s</code>, <code>us</code> and <code>ns</code>, for <code>duration</code>,
+<code>timestamp</code> and <code>screen_timestamp</code> (<code>timestamp</code> on raw gaze). Without one, the
+header's unit (<code>dur [s]</code>) or milliseconds is used.</p>
 <h2 id="render-flags">render flags<a class="headerlink" href="#render-flags" title="Permanent link">&para;</a></h2>
 <p>Every <code>render</code> flag, generated from the command's parser, with the defaults
 and help that <code>--help</code> prints. The figure flags are grouped like the
@@ -3813,6 +3968,12 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 </tr>
 </thead>
 <tbody>
+<tr>
+<td><code>--settings</code></td>
+<td><code>FILE</code></td>
+<td>—</td>
+<td>Draw the view saved by Share → Settings file or plot_config.json in an export bundle. Explicit flags override the saved view.</td>
+</tr>
 <tr>
 <td><code>-p</code><br><code>--participant</code></td>
 <td><code>PARTICIPANT</code></td>
@@ -3865,13 +4026,13 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td><code>-o</code><br><code>--output</code></td>
 <td><code>PATH</code></td>
 <td>—</td>
-<td>Output file. Its extension sets the format: .html, .png, .svg or .pdf.</td>
+<td>Output file. Its extension sets the format: .html, .png, .svg or .pdf, or .gif or .mp4 for an <code>--animate</code> replay.</td>
 </tr>
 <tr>
 <td><code>--animate</code></td>
 <td>switch</td>
 <td>—</td>
-<td>Create a replay as interactive HTML or an editable publication project.</td>
+<td>Create a replay: interactive HTML, a GIF or MP4, or an editable publication project.</td>
 </tr>
 </tbody>
 </table>
@@ -3892,13 +4053,19 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td><code>--sample</code></td>
 <td>switch</td>
 <td>—</td>
-<td>Use the bundled demo, from OneStop: 2 participants, 12 trials each, every screen of a trial from title to feedback (<code>--list-trials</code> shows them; <code>--screen</code> picks one).</td>
+<td>Use the sample data, from OneStop: 2 participants, 12 trials each, every screen of a trial from title to feedback (<code>--list-trials</code> shows them; <code>--screen</code> picks one). The first use downloads it (about 7 MB).</td>
+</tr>
+<tr>
+<td><code>--example</code></td>
+<td>switch</td>
+<td>—</td>
+<td>Use the example study: generated readings by 6 fictional readers of 4 short texts (one in Hebrew), each a passage screen and a question screen (<code>--list-trials</code> shows them; <code>--screen</code> picks one).</td>
 </tr>
 <tr>
 <td><code>--authoring</code></td>
 <td><code>PATH</code></td>
 <td>—</td>
-<td>A draft file from the app's Draw a scanpath screen.</td>
+<td>A draft file from the app's Draw a scanpath screen, or from <code>scanpath-studio draft</code>.</td>
 </tr>
 <tr>
 <td><code>--words</code></td>
@@ -4018,31 +4185,37 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 </thead>
 <tbody>
 <tr>
+<td><code>--show-fixations</code><br><code>--no-show-fixations</code></td>
+<td>switch</td>
+<td>—</td>
+<td>Draw the fixations.</td>
+</tr>
+<tr>
 <td><code>--no-fixations</code></td>
 <td>switch</td>
 <td>—</td>
-<td>Hide the fixations.</td>
+<td>Alias for <code>--no-show-fixations</code>.</td>
 </tr>
 <tr>
-<td><code>--fixation-index</code></td>
+<td><code>--show-order</code><br><code>--no-show-order</code><br><code>--fixation-index</code><br><code>--no-fixation-index</code></td>
 <td>switch</td>
 <td>—</td>
-<td>Number the fixations in order (the app's Fixation index).</td>
+<td>Number the fixations in reading order.</td>
 </tr>
 <tr>
-<td><code>--no-fixation-index</code><br><code>--no-order</code></td>
+<td><code>--no-order</code></td>
 <td>switch</td>
 <td>—</td>
-<td>Hide the fixation numbers (the default).</td>
+<td>Alias for <code>--no-show-order</code>.</td>
 </tr>
 <tr>
-<td><code>--snap-fixations</code></td>
+<td><code>--fixation-snap-to-line</code><br><code>--no-fixation-snap-to-line</code><br><code>--snap-fixations</code><br><code>--no-snap-fixations</code></td>
 <td>switch</td>
 <td>—</td>
-<td>Move each fixation up or down onto its text line: its word's line, else the nearest. Its x stays. <code>--snap-position</code> sets where on the line.</td>
+<td>Move each fixation vertically to its word's line, or the nearest line. The snap position sets its height on that line.</td>
 </tr>
 <tr>
-<td><code>--snap-position</code></td>
+<td><code>--snap-position</code><br><code>--fixation-snap-position</code></td>
 <td><code>LINES</code></td>
 <td>—</td>
 <td>Where on its line a snapped fixation sits, in line heights from the line's middle: 0 centers it, -0.5 is the top edge, 0.5 the bottom edge (default: -0.5). Used with <code>--snap-fixations</code>.</td>
@@ -4114,13 +4287,13 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td>Color of that outline (default: #111111).</td>
 </tr>
 <tr>
-<td><code>--hollow-fixations</code></td>
+<td><code>--hollow-fixations</code><br><code>--no-hollow-fixations</code></td>
 <td>switch</td>
 <td>—</td>
 <td>Draw the fixations as outlines instead of filled markers.</td>
 </tr>
 <tr>
-<td><code>--color-by-line</code></td>
+<td><code>--color-by-line</code><br><code>--no-color-by-line</code></td>
 <td>switch</td>
 <td>—</td>
 <td>Color each fixation by the text line it lands on, with the lines found from the word boxes. Overrides <code>--color-by</code>. Same as <code>--color-by</code> line.</td>
@@ -4150,10 +4323,16 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td>Where each fixation index number sits on its fixation (default: above).</td>
 </tr>
 <tr>
+<td><code>--show-fixation-colorbar</code><br><code>--no-show-fixation-colorbar</code></td>
+<td>switch</td>
+<td>—</td>
+<td>Draw the color bar for numeric fixation colors.</td>
+</tr>
+<tr>
 <td><code>--no-fixation-colorbar</code></td>
 <td>switch</td>
 <td>—</td>
-<td>Leave out <code>--color-by</code>'s color bar.</td>
+<td>Alias for <code>--no-show-fixation-colorbar</code>.</td>
 </tr>
 <tr>
 <td><code>--fixation-colorbar-orientation</code></td>
@@ -4201,16 +4380,22 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 </thead>
 <tbody>
 <tr>
+<td><code>--show-saccades</code><br><code>--no-show-saccades</code></td>
+<td>switch</td>
+<td>—</td>
+<td>Draw the saccades.</td>
+</tr>
+<tr>
 <td><code>--no-saccades</code></td>
 <td>switch</td>
 <td>—</td>
-<td>Hide the saccades.</td>
+<td>Alias for <code>--no-show-saccades</code>.</td>
 </tr>
 <tr>
-<td><code>--saccade-arrows</code></td>
+<td><code>--show-saccade-arrows</code><br><code>--no-show-saccade-arrows</code><br><code>--saccade-arrows</code><br><code>--no-saccade-arrows</code></td>
 <td>switch</td>
 <td>—</td>
-<td>Draw an arrowhead on each saccade (the app's Direction arrows).</td>
+<td>Draw an arrowhead on each saccade.</td>
 </tr>
 <tr>
 <td><code>--saccade-color</code></td>
@@ -4237,6 +4422,12 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td>Size of the <code>--saccade-arrows</code> arrowheads, 4–40 px (default: 12).</td>
 </tr>
 <tr>
+<td><code>--saccade-color-mode</code></td>
+<td><code>one-color</code>, <code>forward-regression</code>, <code>by-type</code></td>
+<td>—</td>
+<td>Color saccades uniformly, by direction, or by reading type.</td>
+</tr>
+<tr>
 <td><code>--saccade-color-by-type</code></td>
 <td>switch</td>
 <td>—</td>
@@ -4249,16 +4440,28 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td>Color each saccade as forward or regression (the app's Forward / regression).</td>
 </tr>
 <tr>
-<td><code>--saccade-type-color</code></td>
+<td><code>--saccade-type-color</code><br><code>--saccade-class-colors</code></td>
 <td><code>CLASS=COLOR</code></td>
 <td>—</td>
 <td>Set one saccade type's color, e.g. <code>--saccade-type-color</code> regression=#000000. Repeatable. Types: forward, skip, refixation, return_sweep, regression. Implies <code>--saccade-color-by-type</code>. With <code>--saccade-color-by-direction</code>, it sets the forward and regression colors instead.</td>
+</tr>
+<tr>
+<td><code>--saccade-render-mode</code></td>
+<td><code>straight</code>, <code>arc</code></td>
+<td>—</td>
+<td>Draw saccades as straight segments or upward arcs.</td>
 </tr>
 <tr>
 <td><code>--saccade-arcs</code></td>
 <td>switch</td>
 <td>—</td>
 <td>Draw saccades as upward arcs instead of straight lines (the app's Shape: Arc).</td>
+</tr>
+<tr>
+<td><code>--saccade-source</code></td>
+<td><code>derived</code>, <code>recorded</code></td>
+<td>—</td>
+<td>Draw each saccade between consecutive fixations (Derived, the default), or the tracker's recorded saccades, from their recorded start to end point, when the fixations carry them (Recorded).</td>
 </tr>
 <tr>
 <td><code>--saccade-opacity</code></td>
@@ -4282,10 +4485,16 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 </thead>
 <tbody>
 <tr>
+<td><code>--show-word-labels</code><br><code>--no-show-word-labels</code></td>
+<td>switch</td>
+<td>—</td>
+<td>Draw the stimulus text.</td>
+</tr>
+<tr>
 <td><code>--no-text</code><br><code>--no-labels</code></td>
 <td>switch</td>
 <td>—</td>
-<td>Hide the stimulus text.</td>
+<td>Alias for <code>--no-show-word-labels</code>.</td>
 </tr>
 <tr>
 <td><code>--highlight-column</code></td>
@@ -4300,31 +4509,31 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td>How the <code>--highlight-column</code> words are marked: mark-text recolors them, mark-border outlines their boxes, underline underlines each word, none hides the marks (default: mark-text).</td>
 </tr>
 <tr>
-<td><code>--stimulus-image</code></td>
+<td><code>--stimulus-image</code><br><code>--background-image</code></td>
 <td><code>PATH</code></td>
 <td>—</td>
 <td>Draw an image (PNG or JPG) under the scanpath as the stimulus. It is sized to the PNG's pixel size, else to the canvas. Use <code>--stimulus-image-size</code> and <code>--stimulus-image-origin</code> to place a cropped image in fixation coordinates.</td>
 </tr>
 <tr>
-<td><code>--stimulus-image-size</code></td>
+<td><code>--stimulus-image-size</code><br><code>--background-image-size</code></td>
 <td><code>WxH</code></td>
 <td>—</td>
 <td>Stimulus image size in px, e.g. 1310x991 (default: the PNG's pixel size, else the canvas). Use with <code>--stimulus-image</code>.</td>
 </tr>
 <tr>
-<td><code>--stimulus-image-origin</code></td>
+<td><code>--stimulus-image-origin</code><br><code>--background-image-origin</code></td>
 <td><code>X,Y</code></td>
 <td>—</td>
 <td>Top-left corner of the stimulus image in screen px, e.g. 305,44 (default: 0,0). Use with <code>--stimulus-image</code> to line a centered crop up with the fixations.</td>
 </tr>
 <tr>
-<td><code>--stimulus-image-opacity</code></td>
+<td><code>--stimulus-image-opacity</code><br><code>--background-image-opacity</code></td>
 <td><code>O</code></td>
 <td>—</td>
 <td>Stimulus image opacity, 0.1–1.0 (default: 1.0 = opaque). Lower it so the fixations, saccades and word boxes stand out on a busy image.</td>
 </tr>
 <tr>
-<td><code>--show-stimulus-image</code></td>
+<td><code>--show-stimulus-image</code><br><code>--no-show-stimulus-image</code></td>
 <td>switch</td>
 <td>—</td>
 <td>Draw each trial's stimulus image under the scanpath, from the image_path column of its rows, placed at image_x / image_y. <code>--image-root</code> fills that column, and <code>--sample</code> ships its images. <code>--stimulus-image</code> takes precedence.</td>
@@ -4336,7 +4545,7 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td>Stimulus text color (default: #000000).</td>
 </tr>
 <tr>
-<td><code>--redact-text</code></td>
+<td><code>--redact-text</code><br><code>--no-redact-text</code></td>
 <td>switch</td>
 <td>—</td>
 <td>Replace each word with a rounded block in the text color and hide its text in tooltips. Preserves the text layout while concealing the words (the app's Text → Redact).</td>
@@ -4360,13 +4569,13 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td>Line spacing, in font sizes: the text's font size is the distance between lines ÷ N (default: 3, a blank line above and below).</td>
 </tr>
 <tr>
-<td><code>--no-scale-text-to-boxes</code></td>
+<td><code>--scale-text-to-boxes</code><br><code>--no-scale-text-to-boxes</code></td>
 <td>switch</td>
 <td>—</td>
-<td>Draw the text at <code>--font-size</code> instead of fitting it to the word boxes (the app's Fit to word boxes).</td>
+<td>Scale the stimulus text to its recorded word boxes. Turn this off to draw it at the base font size.</td>
 </tr>
 <tr>
-<td><code>--font-size</code></td>
+<td><code>--font-size</code><br><code>--base-font-size</code></td>
 <td><code>PX</code></td>
 <td><code>16</code></td>
 <td>Base figure font size (default: 16).</td>
@@ -4393,16 +4602,16 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 </thead>
 <tbody>
 <tr>
-<td><code>--word-boxes</code></td>
+<td><code>--show-words</code><br><code>--no-show-words</code><br><code>--word-boxes</code><br><code>--no-word-boxes</code></td>
 <td>switch</td>
 <td>—</td>
 <td>Draw the word boxes.</td>
 </tr>
 <tr>
-<td><code>--no-word-boxes</code><br><code>--no-words</code></td>
+<td><code>--no-words</code></td>
 <td>switch</td>
 <td>—</td>
-<td>Hide the word boxes (the default).</td>
+<td>Alias for <code>--no-show-words</code>.</td>
 </tr>
 <tr>
 <td><code>--word-box-color</code></td>
@@ -4444,16 +4653,10 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 </thead>
 <tbody>
 <tr>
-<td><code>--heatmap</code></td>
+<td><code>--show-heatmap</code><br><code>--no-show-heatmap</code><br><code>--heatmap</code><br><code>--no-heatmap</code></td>
 <td>switch</td>
 <td>—</td>
 <td>Draw the heatmap.</td>
-</tr>
-<tr>
-<td><code>--no-heatmap</code></td>
-<td>switch</td>
-<td>—</td>
-<td>Hide the heatmap (the default).</td>
 </tr>
 <tr>
 <td><code>--heatmap-metric</code></td>
@@ -4468,7 +4671,7 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td>Heatmap style: word-boxes tints each word box, smoothed blurs the fixations (default: word-boxes).</td>
 </tr>
 <tr>
-<td><code>--heatmap-sigma</code></td>
+<td><code>--heatmap-sigma</code><br><code>--heatmap-sigma-px</code></td>
 <td><code>PX</code></td>
 <td>—</td>
 <td>Blur of <code>--heatmap-style</code> smoothed, as a Gaussian σ in px (default: 2% of the data's larger span, at least 8 px).</td>
@@ -4510,10 +4713,16 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td>Color-bar title for <code>--word-heatmap-col</code> (default: Value).</td>
 </tr>
 <tr>
+<td><code>--show-heatmap-colorbar</code><br><code>--no-show-heatmap-colorbar</code></td>
+<td>switch</td>
+<td>—</td>
+<td>Draw the heatmap color bar.</td>
+</tr>
+<tr>
 <td><code>--no-heatmap-colorbar</code></td>
 <td>switch</td>
 <td>—</td>
-<td>Leave out the heatmap's color bar.</td>
+<td>Alias for <code>--no-show-heatmap-colorbar</code>.</td>
 </tr>
 <tr>
 <td><code>--heatmap-colorbar-orientation</code></td>
@@ -4564,19 +4773,31 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td><code>--raw-gaze</code></td>
 <td><code>PATH [PATH ...]</code></td>
 <td>—</td>
-<td>The Raw gaze table to draw under the fixations, in the formats <code>--fixations</code> reads and auto-detected the same way. Several paths, or a quoted glob, are stacked into one table. Drawn on static figures and <code>--compare-with</code> comparisons, where each scanpath's samples take its color, but not with <code>--animate</code>. As the only input it is the dataset: its trials are listed and drawn as recorded, and no fixations are detected from the samples.</td>
+<td>The Raw gaze table to draw under the fixations, in the formats <code>--fixations</code> reads and auto-detected the same way. Several paths, or a quoted glob, are stacked into one table. Drawn on static figures and comparisons. With <code>--animate</code>, samples with recorded timestamps play on the reading clock. As the only input it is the dataset: its trials are listed and drawn as recorded, and no fixations are detected from the samples.</td>
+</tr>
+<tr>
+<td><code>--show-raw-gaze</code><br><code>--no-show-raw-gaze</code></td>
+<td>switch</td>
+<td>—</td>
+<td>Draw the raw gaze samples supplied with <code>--raw-gaze</code>, <code>--sample-raw-gaze</code> or <code>--example-raw-gaze</code>.</td>
 </tr>
 <tr>
 <td><code>--no-raw-gaze</code></td>
 <td>switch</td>
 <td>—</td>
-<td>Load the <code>--raw-gaze</code> table but hide its layer, like turning off the app's Raw gaze switch. With raw gaze as the only input, the figure then shows no gaze.</td>
+<td>Alias for <code>--no-show-raw-gaze</code>.</td>
 </tr>
 <tr>
 <td><code>--sample-raw-gaze</code></td>
 <td>switch</td>
 <td>—</td>
 <td>With <code>--sample</code>, draw the recorded EyeLink gaze samples for the selected reading.</td>
+</tr>
+<tr>
+<td><code>--example-raw-gaze</code></td>
+<td>switch</td>
+<td>—</td>
+<td>With <code>--example</code>, draw the generated 500 Hz gaze samples for the selected reading.</td>
 </tr>
 <tr>
 <td><code>--raw-gaze-schema</code></td>
@@ -4602,6 +4823,12 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td>—</td>
 <td>Raw gaze sample opacity, 0.1–1.0 (default: 0.6).</td>
 </tr>
+<tr>
+<td><code>--show-raw-gaze-legend</code><br><code>--no-show-raw-gaze-legend</code></td>
+<td>switch</td>
+<td>—</td>
+<td>Name the raw gaze samples in the legend (default: off).</td>
+</tr>
 </tbody>
 </table>
 </div>
@@ -4621,10 +4848,10 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td><code>--fix-index-range</code></td>
 <td><code>START:END</code></td>
 <td>—</td>
-<td>Draw only fixations START to END, counting from 1, both included, e.g. <code>--fix-index-range</code> 1:40. <code>--animate</code> then replays only that range. With <code>--compare-with</code> it applies to both scanpaths, unless <code>--compare-fix-index-range</code> sets B's.</td>
+<td>Draw only fixations START to END, counting from 1, both included, e.g. <code>--fix-index-range</code> 1:40. <code>--animate</code> then replays only that range. A saved comparison keeps B’s own window. In a new comparison this range also applies to B unless you set <code>--compare-fix-index-range</code>.</td>
 </tr>
 <tr>
-<td><code>--fixation-flag</code></td>
+<td><code>--fixation-flag</code><br><code>--fixation-flags</code></td>
 <td><code>SPEC</code></td>
 <td>—</td>
 <td>Highlight or hide one kind of fixation, like the app's Filters &amp; highlights. Repeatable. SPEC is CATEGORY=MODE[,threshold_ms=N][,symbol=S][,color=#RRGGBB]. CATEGORY is short, long, oob (outside every word box) or blink. MODE is off, highlight or hide. threshold_ms applies to short and long only. hide removes the fixations from the figure only; measures and exports keep them. E.g. <code>--fixation-flag</code> short=hide,threshold_ms=80.</td>
@@ -4633,7 +4860,7 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td><code>--saccade-classes</code></td>
 <td><code>CLASSES</code></td>
 <td>—</td>
-<td>Draw only these saccade types, comma-separated, e.g. <code>--saccade-classes</code> regression,return_sweep. Types: forward, skip, refixation, return_sweep, regression, other (off the text). A hidden type loses its line and its arrow. Default: all.</td>
+<td>Draw only these saccade types, comma-separated, e.g. <code>--saccade-classes</code> regression,return_sweep. Types: forward, skip, refixation, return_sweep, regression, other (off the text). A hidden type loses its line and its arrow. Use none to hide every type. Default: all.</td>
 </tr>
 </tbody>
 </table>
@@ -4654,7 +4881,7 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td><code>--canvas</code></td>
 <td><code>WxH</code></td>
 <td>—</td>
-<td>Screen size in px, e.g. 2560x1440 (default: 2560x1440 for <code>--sample</code> and <code>--onestop</code>, 1680x1050 for <code>--potec</code>, 1200x800 for <code>--authoring</code>, otherwise estimated from the data).</td>
+<td>Screen size in px, e.g. 2560x1440 (default: the dataset's own screen size for <code>--sample</code>, <code>--example</code>, <code>--potec</code>, <code>--onestop</code> and <code>--authoring</code>, otherwise estimated from the data).</td>
 </tr>
 <tr>
 <td><code>--background-color</code></td>
@@ -4663,10 +4890,16 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td>Plot background color (default: #ffffff).</td>
 </tr>
 <tr>
+<td><code>--show-plot-frame</code><br><code>--no-show-plot-frame</code></td>
+<td>switch</td>
+<td>—</td>
+<td>Draw the border around the plot area.</td>
+</tr>
+<tr>
 <td><code>--no-plot-frame</code></td>
 <td>switch</td>
 <td>—</td>
-<td>Leave out the border around the plot area.</td>
+<td>Alias for <code>--no-show-plot-frame</code>.</td>
 </tr>
 <tr>
 <td><code>--plot-frame-color</code></td>
@@ -4675,10 +4908,16 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td>Color of the border around the plot area (default: #000000).</td>
 </tr>
 <tr>
+<td><code>--fit-to-monitor</code><br><code>--no-fit-to-monitor</code></td>
+<td>switch</td>
+<td>—</td>
+<td>Frame the plot on the full screen. Turn this off to crop to the data.</td>
+</tr>
+<tr>
 <td><code>--crop-to-data</code><br><code>--no-full-monitor</code></td>
 <td>switch</td>
 <td>—</td>
-<td>Frame the plot on the data instead of the whole <code>--canvas</code> screen (the app's Crop to data).</td>
+<td>Alias for <code>--no-fit-to-monitor</code>.</td>
 </tr>
 <tr>
 <td><code>--crop-margin</code></td>
@@ -4702,10 +4941,10 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 </thead>
 <tbody>
 <tr>
-<td><code>--coordinate-grid</code></td>
+<td><code>--show-coordinate-grid</code><br><code>--no-show-coordinate-grid</code><br><code>--coordinate-grid</code><br><code>--no-coordinate-grid</code></td>
 <td>switch</td>
 <td>—</td>
-<td>Draw a grid in screen pixels over the scanpath (the app's Axes &amp; grid → Grid).</td>
+<td>Draw a grid in screen pixels over the scanpath.</td>
 </tr>
 <tr>
 <td><code>--coordinate-grid-spacing</code></td>
@@ -4732,16 +4971,16 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td>Vertical axis of the static chart (default: y). Takes the same fields as <code>--x-field</code>.</td>
 </tr>
 <tr>
-<td><code>--reverse-x</code></td>
+<td><code>--reverse-x-axis</code><br><code>--no-reverse-x-axis</code><br><code>--reverse-x</code><br><code>--no-reverse-x</code></td>
 <td>switch</td>
 <td>—</td>
-<td>Run the static chart's horizontal axis right to left (charts only; the screen view keeps the stimulus as shown).</td>
+<td>Reverse the horizontal axis of a static chart.</td>
 </tr>
 <tr>
-<td><code>--reverse-y</code></td>
+<td><code>--reverse-y-axis</code><br><code>--no-reverse-y-axis</code><br><code>--reverse-y</code><br><code>--no-reverse-y</code></td>
 <td>switch</td>
 <td>—</td>
-<td>Flip the static chart's vertical axis, so the end at the bottom goes to the top (charts only; screen Y already runs top to bottom).</td>
+<td>Reverse the vertical axis of a static chart.</td>
 </tr>
 </tbody>
 </table>
@@ -4762,7 +5001,7 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td><code>--illustration</code></td>
 <td>switch</td>
 <td>—</td>
-<td>Apply the app's Illustration design: fixations snapped to their lines, arced saccades, one color for each, and no word boxes, heatmap, fixation index or arrows. A flag you give still wins.</td>
+<td>Apply the app's Illustration design: fixations snapped to their lines, arced saccades, one color for each, and no word boxes, heatmap, fixation index, arrows or raw gaze (kept when the data has no fixations). A flag you give still wins.</td>
 </tr>
 <tr>
 <td><code>--illustration-label</code></td>
@@ -4789,16 +5028,16 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td>A caption on the figure.</td>
 </tr>
 <tr>
-<td><code>--title-size</code></td>
+<td><code>--title-size</code><br><code>--title-font-size</code></td>
 <td><code>PX</code></td>
 <td>—</td>
-<td>Size of the <code>--title</code> text, 8–48 px (default: 20).</td>
+<td>Size of the title's text, 8–48 px (default: 20).</td>
 </tr>
 <tr>
-<td><code>--caption-size</code></td>
+<td><code>--caption-size</code><br><code>--caption-font-size</code></td>
 <td><code>PX</code></td>
 <td>—</td>
-<td>Size of the <code>--caption</code> text, 6–36 px (default: 13).</td>
+<td>Size of the caption's text, 6–36 px (default: 13).</td>
 </tr>
 <tr>
 <td><code>--caption-color</code></td>
@@ -4807,10 +5046,10 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td>Color of the <code>--caption</code> text (default: #555555).</td>
 </tr>
 <tr>
-<td><code>--credit</code></td>
+<td><code>--show-credit</code><br><code>--no-show-credit</code><br><code>--credit</code><br><code>--no-credit</code></td>
 <td>switch</td>
 <td>—</td>
-<td>A small 'Made with Scanpath Studio' line under the plot. The figure grows to fit it.</td>
+<td>Draw a small 'Made with Scanpath Studio' line below the plot.</td>
 </tr>
 </tbody>
 </table>
@@ -4873,25 +5112,37 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 </thead>
 <tbody>
 <tr>
+<td><code>--show-highlight-legend</code><br><code>--no-show-highlight-legend</code></td>
+<td>switch</td>
+<td>—</td>
+<td>Draw the legend naming the highlighted words.</td>
+</tr>
+<tr>
 <td><code>--no-highlight-legend</code></td>
 <td>switch</td>
 <td>—</td>
-<td>Hide the Text highlight legend, which names the highlighted words. The words stay marked. <code>--legend</code> highlight=SPEC places it.</td>
+<td>Alias for <code>--no-show-highlight-legend</code>.</td>
+</tr>
+<tr>
+<td><code>--show-color-legend</code><br><code>--no-show-color-legend</code></td>
+<td>switch</td>
+<td>—</td>
+<td>Draw the legend for categorical fixation colors and highlighted fixations.</td>
 </tr>
 <tr>
 <td><code>--no-color-legend</code></td>
 <td>switch</td>
 <td>—</td>
-<td>Hide the Fixation colors legend, which lists the categories of a categorical <code>--color-by</code> and the highlighted fixations. The markers still draw.</td>
+<td>Alias for <code>--no-show-color-legend</code>.</td>
 </tr>
 <tr>
-<td><code>--no-saccade-type-legend</code></td>
+<td><code>--saccade-type-legend</code><br><code>--no-saccade-type-legend</code></td>
 <td>switch</td>
 <td>—</td>
-<td>With <code>--saccade-color-by-type</code>: hide the Saccade types legend. The colored lines still draw.</td>
+<td>Draw the Saccade types legend when saccades are colored by reading type.</td>
 </tr>
 <tr>
-<td><code>--legend</code></td>
+<td><code>--legend</code><br><code>--legend-layout</code></td>
 <td><code>SPEC</code></td>
 <td>—</td>
 <td>Place one legend. Repeatable. SPEC is KIND=POSITION[,ARRANGEMENT][,SIZE]. KIND is compare (Compare (A/B)), saccades (Saccade types), colors (Fixation colors), size-key (Fixation sizes) or highlight (Text highlight). POSITION is auto, or SPOT-outside or SPOT-inside, with SPOT one of top-left, top-center, top-right, left, right, bottom-left, bottom-center, bottom-right. Outside grows the figure, and left and right run down the side. ARRANGEMENT is stacked or side-by-side, and SIZE the text size in px. E.g. <code>--legend</code> saccades=right-outside,stacked,14. Each legend's switch still decides whether it is drawn.</td>
@@ -4900,7 +5151,7 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td><code>--duration-size-legend</code><br><code>--no-duration-size-legend</code></td>
 <td>switch</td>
 <td>—</td>
-<td>Show reference circles labeled in milliseconds for the sqrt, linear or log fixation size scale (off by default).</td>
+<td>Draw reference circles labeled in milliseconds for the sqrt, linear or log fixation size scale.</td>
 </tr>
 </tbody>
 </table>
@@ -4924,19 +5175,43 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td>Animation speed multiplier for <code>--animate</code> (default: 1.0 = real time).</td>
 </tr>
 <tr>
-<td><code>--no-autoplay</code></td>
+<td><code>--autoplay</code><br><code>--no-autoplay</code></td>
 <td>switch</td>
 <td>—</td>
-<td>With <code>--animate</code>: start the replay paused. By default the HTML file starts playing when it opens.</td>
+<td>Start the replay when its HTML file opens.</td>
 </tr>
 <tr>
-<td><code>--grow-fixations</code></td>
+<td><code>--gaze-history</code></td>
+<td><code>current</code>, <code>trail</code>, <code>all</code></td>
+<td>—</td>
+<td>Raw gaze during replay: current point, timed trail, or all samples so far.</td>
+</tr>
+<tr>
+<td><code>--gaze-trail-ms</code></td>
+<td><code>MS</code></td>
+<td>—</td>
+<td>Length of the raw gaze trail in milliseconds of recording time.</td>
+</tr>
+<tr>
+<td><code>--gaze-hold</code><br><code>--no-gaze-hold</code></td>
+<td>switch</td>
+<td>—</td>
+<td>Hold the last current gaze point through missing samples.</td>
+</tr>
+<tr>
+<td><code>--gaze-fade</code><br><code>--no-gaze-fade</code></td>
+<td>switch</td>
+<td>—</td>
+<td>Fade older raw gaze samples in a trail or full history.</td>
+</tr>
+<tr>
+<td><code>--grow-fixations</code><br><code>--no-grow-fixations</code></td>
 <td>switch</td>
 <td>—</td>
 <td>With <code>--animate</code>: the current fixation starts small and reaches its full size when its duration has passed.</td>
 </tr>
 <tr>
-<td><code>--fade-fixations</code></td>
+<td><code>--fade-fixations</code><br><code>--no-fade-fixations</code></td>
 <td>switch</td>
 <td>—</td>
 <td>With <code>--animate</code>: draw the fixations before the current one, their numbers and the saccades faded.</td>
@@ -4995,8 +5270,8 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <tr>
 <td><code>--scale</code></td>
 <td><code>X</code></td>
-<td><code>2.0</code></td>
-<td>Pixel-density multiplier for PNG, SVG and PDF (default: 2.0).</td>
+<td>—</td>
+<td>Render scale: the pixel-density multiplier for PNG, SVG and PDF (default: 2), and the size of a GIF or MP4 against the screen (default: 1).</td>
 </tr>
 <tr>
 <td><code>--width-mm</code></td>
@@ -5027,6 +5302,12 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td>switch</td>
 <td>—</td>
 <td>Compress a .png output, and its <code>--separable-layers</code>, losslessly: the same pixels and metadata in a smaller file, for a little more time.</td>
+</tr>
+<tr>
+<td><code>--frame-cap</code></td>
+<td><code>N</code></td>
+<td>—</td>
+<td>Render a .gif or .mp4 replay from at most N images, for a faster render; the clip lasts as long.</td>
 </tr>
 <tr>
 <td><code>--separable-layers</code></td>
@@ -5062,16 +5343,10 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 </thead>
 <tbody>
 <tr>
-<td><code>--compare-with</code></td>
-<td><code>PARTICIPANT:TRIAL</code></td>
-<td>—</td>
-<td>The second scanpath, B, as PARTICIPANT:TRIAL. The last colon separates the IDs. Use <code>--compare-participant</code> and <code>--compare-trial</code> when the trial ID contains a colon. B comes from the loaded dataset unless <code>--compare-words</code> / <code>--compare-fixations</code> load a second one.</td>
-</tr>
-<tr>
 <td><code>--compare-participant</code></td>
 <td><code>ID</code></td>
 <td>—</td>
-<td>B's participant ID, paired with <code>--compare-trial</code>.</td>
+<td>The second scanpath, B: its participant ID, paired with <code>--compare-trial</code>. B comes from the loaded dataset unless <code>--compare-words</code> / <code>--compare-fixations</code> load a second one.</td>
 </tr>
 <tr>
 <td><code>--compare-trial</code></td>
@@ -5086,14 +5361,32 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td>B's screen in a multipart trial, looked up in B's trial (default: its first screen). <code>--screen</code> picks A's. Each scanpath is drawn from one screen.</td>
 </tr>
 <tr>
-<td><code>--compare-layout</code></td>
+<td><code>--compare-extra</code></td>
+<td><code>PARTICIPANT:TRIAL</code></td>
+<td>—</td>
+<td>A third scanpath, C, from the loaded dataset, as PARTICIPANT:TRIAL (a colon inside the participant written :); repeat it for a fourth, D. Needs <code>--compare-participant</code>/<code>--compare-trial</code>. Every layout and <code>--animate</code> draw it.</td>
+</tr>
+<tr>
+<td><code>--compare-extra-screen</code></td>
+<td><code>SCREEN_ID</code></td>
+<td>—</td>
+<td>C's screen in a multipart trial, then D's, in <code>--compare-extra</code>'s order; an empty one, or none, keeps that reading's first screen.</td>
+</tr>
+<tr>
+<td><code>--compare-extra-label</code></td>
+<td><code>LABEL</code></td>
+<td>—</td>
+<td>C's name in the legend, then D's, in <code>--compare-extra</code>'s order; an empty one, or none, keeps that reading's default name.</td>
+</tr>
+<tr>
+<td><code>--compare-layout</code><br><code>--layout</code></td>
 <td><code>overlay</code>, <code>side-by-side</code>, <code>stacked</code></td>
 <td><code>overlay</code></td>
 <td>How A and B are arranged (default: overlay). Across two datasets, an overlay with a screen-position axis (x or y) needs canvases of the same size; other <code>--x-field</code>/<code>--y-field</code> charts overlay on any. On those axes, different canvases are refused, so use side-by-side or stacked for them. Matching canvases that a dataset did not record still overlay, with a warning.</td>
 </tr>
 <tr>
 <td><code>--compare-stimulus</code></td>
-<td><code>both</code>, <code>a</code>, <code>b</code></td>
+<td><code>both</code>, <code>a</code>, <code>b</code>, <code>c</code>, <code>d</code></td>
 <td><code>both</code></td>
 <td>On an overlay, whose word boxes and text to draw (default: both). Two datasets' word boxes line up only when the text is the same. A two-scanpath replay shows B's text for 'b' and A's text for 'a' or 'both'.</td>
 </tr>
@@ -5101,7 +5394,7 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td><code>--label-a</code></td>
 <td><code>TEXT</code></td>
 <td>—</td>
-<td>Name of scanpath A in the legend and tooltips. Requires <code>--compare-with</code> and <code>--label-b</code>.</td>
+<td>Name of scanpath A in the legend and tooltips. Requires a comparison (<code>--compare-participant</code>/<code>--compare-trial</code>) and <code>--label-b</code>.</td>
 </tr>
 <tr>
 <td><code>--label-b</code></td>
@@ -5110,25 +5403,37 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td>Name of scanpath B in the legend and tooltips. Requires <code>--label-a</code>.</td>
 </tr>
 <tr>
-<td><code>--compare-legend</code><br><code>--no-compare-legend</code></td>
+<td><code>--show-legend</code><br><code>--no-show-legend</code><br><code>--compare-legend</code><br><code>--no-compare-legend</code></td>
 <td>switch</td>
 <td>—</td>
-<td>Draw the Compare (A/B) legend, which names the two scanpaths. On by default; <code>--no-compare-legend</code> hides it. Also applies to <code>--animate</code>.</td>
+<td>Draw the legend naming scanpaths A and B in a comparison or replay.</td>
 </tr>
 <tr>
 <td><code>--style-a</code></td>
 <td><code>SPEC</code></td>
 <td>—</td>
-<td>Style for scanpath A, repeatable: KEY=VALUE[,...]. Colors (#RRGGBB): fix_color, saccade_color, box_color (word-box outline; default fix_color), box_fill_color (default <code>--word-box-fill-color</code>), raw_gaze_color (default fix_color). Also heatmap_colorscale (default <code>--heatmap-colorscale</code>, on the shared range), saccade_style (solid|dash|dot|dashdot), saccade_width (px), marker_size_range (MIN:MAX), opacity (0–1), box_line_opacity / box_fill_opacity (0–1; default <code>--word-box-line-opacity</code> / <code>--word-box-fill-opacity</code>), hollow (true|false). E.g. <code>--style-a</code> fix_color=#D55E00,opacity=0.5. A two-scanpath replay uses the fixation and saccade styles.</td>
+<td>Style for scanpath A, repeatable: KEY=VALUE[,...]. Colors (#RRGGBB): fix_color, saccade_color, box_color (word-box outline; default fix_color), box_fill_color (default <code>--word-box-fill-color</code>), raw_gaze_color (default fix_color). Also heatmap_colorscale (default <code>--heatmap-colorscale</code>, on the shared range), saccade_style (solid|dash|dot|dashdot), saccade_width (px), marker_size_range (MIN:MAX), opacity (0–1), box_line_opacity / box_fill_opacity (0–1; default <code>--word-box-line-opacity</code> / <code>--word-box-fill-opacity</code>), hollow (on|off). E.g. <code>--style-a</code> fix_color=#D55E00,opacity=0.5. A replay uses the fixation and saccade styles.</td>
 </tr>
 <tr>
 <td><code>--style-b</code></td>
 <td><code>SPEC</code></td>
 <td>—</td>
-<td>Style for scanpath B, repeatable: KEY=VALUE[,...]. Colors (#RRGGBB): fix_color, saccade_color, box_color (word-box outline; default fix_color), box_fill_color (default <code>--word-box-fill-color</code>), raw_gaze_color (default fix_color). Also heatmap_colorscale (default <code>--heatmap-colorscale</code>, on the shared range), saccade_style (solid|dash|dot|dashdot), saccade_width (px), marker_size_range (MIN:MAX), opacity (0–1), box_line_opacity / box_fill_opacity (0–1; default <code>--word-box-line-opacity</code> / <code>--word-box-fill-opacity</code>), hollow (true|false). E.g. <code>--style-b</code> fix_color=#D55E00,opacity=0.5. A two-scanpath replay uses the fixation and saccade styles.</td>
+<td>Style for scanpath B, repeatable: KEY=VALUE[,...]. Colors (#RRGGBB): fix_color, saccade_color, box_color (word-box outline; default fix_color), box_fill_color (default <code>--word-box-fill-color</code>), raw_gaze_color (default fix_color). Also heatmap_colorscale (default <code>--heatmap-colorscale</code>, on the shared range), saccade_style (solid|dash|dot|dashdot), saccade_width (px), marker_size_range (MIN:MAX), opacity (0–1), box_line_opacity / box_fill_opacity (0–1; default <code>--word-box-line-opacity</code> / <code>--word-box-fill-opacity</code>), hollow (on|off). E.g. <code>--style-b</code> fix_color=#D55E00,opacity=0.5. A replay uses the fixation and saccade styles.</td>
 </tr>
 <tr>
-<td><code>--compare-fixation-flag</code></td>
+<td><code>--style-c</code></td>
+<td><code>SPEC</code></td>
+<td>—</td>
+<td>Style for scanpath C, repeatable: KEY=VALUE[,...]. Colors (#RRGGBB): fix_color, saccade_color, box_color (word-box outline; default fix_color), box_fill_color (default <code>--word-box-fill-color</code>), raw_gaze_color (default fix_color). Also heatmap_colorscale (default <code>--heatmap-colorscale</code>, on the shared range), saccade_style (solid|dash|dot|dashdot), saccade_width (px), marker_size_range (MIN:MAX), opacity (0–1), box_line_opacity / box_fill_opacity (0–1; default <code>--word-box-line-opacity</code> / <code>--word-box-fill-opacity</code>), hollow (on|off). E.g. <code>--style-c</code> fix_color=#D55E00,opacity=0.5. A replay uses the fixation and saccade styles. Needs a scanpath C (<code>--compare-extra</code>).</td>
+</tr>
+<tr>
+<td><code>--style-d</code></td>
+<td><code>SPEC</code></td>
+<td>—</td>
+<td>Style for scanpath D, repeatable: KEY=VALUE[,...]. Colors (#RRGGBB): fix_color, saccade_color, box_color (word-box outline; default fix_color), box_fill_color (default <code>--word-box-fill-color</code>), raw_gaze_color (default fix_color). Also heatmap_colorscale (default <code>--heatmap-colorscale</code>, on the shared range), saccade_style (solid|dash|dot|dashdot), saccade_width (px), marker_size_range (MIN:MAX), opacity (0–1), box_line_opacity / box_fill_opacity (0–1; default <code>--word-box-line-opacity</code> / <code>--word-box-fill-opacity</code>), hollow (on|off). E.g. <code>--style-d</code> fix_color=#D55E00,opacity=0.5. A replay uses the fixation and saccade styles. Needs a scanpath D (<code>--compare-extra</code>).</td>
+</tr>
+<tr>
+<td><code>--compare-fixation-flag</code><br><code>--fixation-flags-b</code></td>
 <td><code>SPEC</code></td>
 <td>—</td>
 <td>Filters &amp; highlights for scanpath B only. Repeatable. Same SPEC as <code>--fixation-flag</code>, e.g. <code>--compare-fixation-flag</code> short=hide,threshold_ms=80. Replaces <code>--fixation-flag</code> for B.</td>
@@ -5140,25 +5445,61 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td>The saccade types scanpath B draws, comma-separated, named as in <code>--saccade-classes</code>. Replaces <code>--saccade-classes</code> for B. Not with <code>--animate</code>, which draws every type.</td>
 </tr>
 <tr>
-<td><code>--compare-fix-index-range</code></td>
-<td><code>START:END</code></td>
+<td><code>--compare-fix-index-range</code><br><code>--fix-index-range-b</code></td>
+<td><code>START:END|all</code></td>
 <td>—</td>
-<td>Draw only fixations START to END of scanpath B, counting from 1, both included. Replaces <code>--fix-index-range</code> for B.</td>
+<td>Draw only fixations START to END of scanpath B, counting from 1, both included. Use all to keep B’s full reading when A has a window.</td>
 </tr>
 <tr>
-<td><code>--stimulus-image-b</code></td>
+<td><code>--fixation-flags-c</code></td>
+<td><code>SPEC</code></td>
+<td>—</td>
+<td>Filters &amp; highlights for scanpath C only. Repeatable. Same SPEC as <code>--fixation-flag</code>. Replaces <code>--fixation-flag</code> for C. Needs a scanpath C (<code>--compare-extra</code>).</td>
+</tr>
+<tr>
+<td><code>--saccade-classes-c</code></td>
+<td><code>CLASSES</code></td>
+<td>—</td>
+<td>The saccade types scanpath C draws, comma-separated, named as in <code>--saccade-classes</code>. Replaces <code>--saccade-classes</code> for C. Not with <code>--animate</code>. Needs a scanpath C (<code>--compare-extra</code>).</td>
+</tr>
+<tr>
+<td><code>--fix-index-range-c</code></td>
+<td><code>START:END</code></td>
+<td>—</td>
+<td>Draw only fixations START to END of scanpath C, counting from 1, both included. Without it, every fixation of C is drawn, whatever window A and B have; with <code>--settings</code>, its saved window. 'all' draws every fixation of C.</td>
+</tr>
+<tr>
+<td><code>--fixation-flags-d</code></td>
+<td><code>SPEC</code></td>
+<td>—</td>
+<td>Filters &amp; highlights for scanpath D only. Repeatable. Same SPEC as <code>--fixation-flag</code>. Replaces <code>--fixation-flag</code> for D. Needs a scanpath D (<code>--compare-extra</code>).</td>
+</tr>
+<tr>
+<td><code>--saccade-classes-d</code></td>
+<td><code>CLASSES</code></td>
+<td>—</td>
+<td>The saccade types scanpath D draws, comma-separated, named as in <code>--saccade-classes</code>. Replaces <code>--saccade-classes</code> for D. Not with <code>--animate</code>. Needs a scanpath D (<code>--compare-extra</code>).</td>
+</tr>
+<tr>
+<td><code>--fix-index-range-d</code></td>
+<td><code>START:END</code></td>
+<td>—</td>
+<td>Draw only fixations START to END of scanpath D, counting from 1, both included. Without it, every fixation of D is drawn, whatever window A and B have; with <code>--settings</code>, its saved window. 'all' draws every fixation of D.</td>
+</tr>
+<tr>
+<td><code>--stimulus-image-b</code><br><code>--background-image-b</code></td>
 <td><code>PATH</code></td>
 <td>—</td>
 <td>Scanpath B's stimulus image, for a side-by-side or stacked comparison across two datasets, where each panel draws its image. Sized and placed like <code>--stimulus-image</code>.</td>
 </tr>
 <tr>
-<td><code>--stimulus-image-size-b</code></td>
+<td><code>--stimulus-image-size-b</code><br><code>--background-image-size-b</code></td>
 <td><code>WxH</code></td>
 <td>—</td>
 <td>Size of <code>--stimulus-image-b</code> in px (default: the PNG's pixel size, else <code>--compare-canvas</code>, else <code>--canvas</code>).</td>
 </tr>
 <tr>
-<td><code>--stimulus-image-origin-b</code></td>
+<td><code>--stimulus-image-origin-b</code><br><code>--background-image-origin-b</code></td>
 <td><code>X,Y</code></td>
 <td>—</td>
 <td>Top-left corner of <code>--stimulus-image-b</code> in B's screen px (default: 0,0).</td>
@@ -5179,7 +5520,7 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td><code>--compare-raw-gaze</code></td>
 <td><code>PATH [PATH ...]</code></td>
 <td>—</td>
-<td>The Raw gaze table for the second dataset, drawn under B's scanpath. Same formats as <code>--raw-gaze</code>. With no second dataset, <code>--raw-gaze</code> already covers both scanpaths.</td>
+<td>The Raw gaze table for the second dataset, drawn under B's scanpath. Same formats as <code>--raw-gaze</code>. Alone, it is a samples-only second dataset; with no second dataset, <code>--raw-gaze</code> already covers both scanpaths.</td>
 </tr>
 <tr>
 <td><code>--compare-word-schema</code></td>
@@ -5206,26 +5547,479 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td>Name of the second dataset, used in the trace names (default: 'Dataset B').</td>
 </tr>
 <tr>
-<td><code>--compare-canvas</code></td>
+<td><code>--compare-canvas</code><br><code>--canvas-b</code></td>
 <td><code>WxH</code></td>
 <td>—</td>
 <td>The second dataset's screen size in px, e.g. 1680x1050. Estimated from its data when left out. An overlay, or <code>--animate</code> with both scanpaths, checks it against <code>--canvas</code>.</td>
+</tr>
+<tr>
+<td><code>--compare-words-c</code></td>
+<td><code>PATH [PATH ...]</code></td>
+<td>—</td>
+<td>Like <code>--compare-words</code>, for scanpath C's dataset when it is not A's.</td>
+</tr>
+<tr>
+<td><code>--compare-fixations-c</code></td>
+<td><code>PATH [PATH ...]</code></td>
+<td>—</td>
+<td>Like <code>--compare-fixations</code>, for scanpath C's dataset when it is not A's.</td>
+</tr>
+<tr>
+<td><code>--compare-raw-gaze-c</code></td>
+<td><code>PATH [PATH ...]</code></td>
+<td>—</td>
+<td>Like <code>--compare-raw-gaze</code>, for scanpath C's dataset when it is not A's.</td>
+</tr>
+<tr>
+<td><code>--compare-word-schema-c</code></td>
+<td><code>JSON</code></td>
+<td>—</td>
+<td>Like <code>--compare-word-schema</code>, for scanpath C's tables.</td>
+</tr>
+<tr>
+<td><code>--compare-fix-schema-c</code></td>
+<td><code>JSON</code></td>
+<td>—</td>
+<td>Like <code>--compare-fix-schema</code>, for scanpath C's tables.</td>
+</tr>
+<tr>
+<td><code>--compare-raw-gaze-schema-c</code></td>
+<td><code>JSON</code></td>
+<td>—</td>
+<td>Like <code>--compare-raw-gaze-schema</code>, for scanpath C's tables.</td>
+</tr>
+<tr>
+<td><code>--compare-dataset-name-c</code></td>
+<td><code>NAME</code></td>
+<td>—</td>
+<td>Name of scanpath C's dataset, used in the trace names (default: 'Dataset C').</td>
+</tr>
+<tr>
+<td><code>--compare-canvas-c</code></td>
+<td><code>WxH</code></td>
+<td>—</td>
+<td>Scanpath C's screen size in px, like <code>--compare-canvas</code>.</td>
+</tr>
+<tr>
+<td><code>--compare-words-d</code></td>
+<td><code>PATH [PATH ...]</code></td>
+<td>—</td>
+<td>Like <code>--compare-words</code>, for scanpath D's dataset when it is not A's.</td>
+</tr>
+<tr>
+<td><code>--compare-fixations-d</code></td>
+<td><code>PATH [PATH ...]</code></td>
+<td>—</td>
+<td>Like <code>--compare-fixations</code>, for scanpath D's dataset when it is not A's.</td>
+</tr>
+<tr>
+<td><code>--compare-raw-gaze-d</code></td>
+<td><code>PATH [PATH ...]</code></td>
+<td>—</td>
+<td>Like <code>--compare-raw-gaze</code>, for scanpath D's dataset when it is not A's.</td>
+</tr>
+<tr>
+<td><code>--compare-word-schema-d</code></td>
+<td><code>JSON</code></td>
+<td>—</td>
+<td>Like <code>--compare-word-schema</code>, for scanpath D's tables.</td>
+</tr>
+<tr>
+<td><code>--compare-fix-schema-d</code></td>
+<td><code>JSON</code></td>
+<td>—</td>
+<td>Like <code>--compare-fix-schema</code>, for scanpath D's tables.</td>
+</tr>
+<tr>
+<td><code>--compare-raw-gaze-schema-d</code></td>
+<td><code>JSON</code></td>
+<td>—</td>
+<td>Like <code>--compare-raw-gaze-schema</code>, for scanpath D's tables.</td>
+</tr>
+<tr>
+<td><code>--compare-dataset-name-d</code></td>
+<td><code>NAME</code></td>
+<td>—</td>
+<td>Name of scanpath D's dataset, used in the trace names (default: 'Dataset D').</td>
+</tr>
+<tr>
+<td><code>--compare-canvas-d</code></td>
+<td><code>WxH</code></td>
+<td>—</td>
+<td>Scanpath D's screen size in px, like <code>--compare-canvas</code>.</td>
 </tr>
 </tbody>
 </table>
 </div>
 </p>
+<h2 id="export">export<a class="headerlink" href="#export" title="Permanent link">&para;</a></h2>
+<p><code>export</code> writes many trials' figures and tables into one ZIP: the bundle the
+app's <span class="sps-icon" data-icon="file_export" aria-hidden="true"></span> <strong>Export</strong> → <strong>Export bundle</strong> builds from the same
+choices, with an <code>index.csv</code> of every file, a <code>README.md</code> and the citation. In
+Python, use <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;export_bundle&lt;/span&gt;" href="../api/#scanpath_studio.api.export_bundle"><code>export_bundle</code></a>.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>scanpath-studio<span class="w"> </span><span class="nb">export</span><span class="w"> </span>--sample<span class="w"> </span>-o<span class="w"> </span>bundle.zip<span class="w"> </span>--formats<span class="w"> </span>html<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="w">  </span>--tables<span class="w"> </span>fixations,word-measures<span class="w"> </span>--combine-trials<span class="w"> </span>-p<span class="w"> </span>l7_183<span class="w"> </span>--screens<span class="w"> </span>Paragraph
+<a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a>scanpath-studio<span class="w"> </span><span class="nb">export</span><span class="w"> </span>--example<span class="w"> </span>-o<span class="w"> </span>example.zip<span class="w"> </span>--formats<span class="w"> </span>html<span class="w"> </span>--screens<span class="w"> </span>passage
+<a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a>scanpath-studio<span class="w"> </span><span class="nb">export</span><span class="w"> </span>--words<span class="w"> </span>ia.csv<span class="w"> </span>--fixations<span class="w"> </span>fix.csv<span class="w"> </span>-o<span class="w"> </span>bundle.zip<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a><span class="w">  </span>--trial-metadata<span class="w"> </span>trials.csv<span class="w"> </span>--path-pattern<span class="w"> </span><span class="s1">'{trials.condition}/{trial_id}/{artifact}.{ext}'</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-10-6" name="__codelineno-10-6" href="#__codelineno-10-6"></a><span class="w">  </span>--heatmap
+</code></pre></div>
+<p>Every trial goes in unless <code>-p</code> (one participant's trials), <code>-p</code> with <code>-t</code>
+(one trial) or <code>--text</code> (one text's readings) narrows it. The figures take the
+figure flags <a href="#render-flags"><code>render</code></a> takes, spelled the same. HTML figures
+need nothing else; PNG, SVG, PDF and TIFF need Chrome, Chromium or Edge. A
+figure that fails is listed in <code>index.csv</code>, the rest of the bundle is written,
+and the command exits with an error that names it.</p>
+<p><strong>Options</strong></p>
+<div class="sps-reference-table sps-flag-table">
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Value</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>-o</code><br><code>--output</code></td>
+<td><code>PATH</code></td>
+<td>required</td>
+<td>The .zip to write.</td>
+</tr>
+<tr>
+<td><code>--formats</code></td>
+<td><code>LIST</code></td>
+<td><code>png,svg</code></td>
+<td>The figure formats, comma-separated: png, tiff, svg, pdf, html, or none (default: png,svg).</td>
+</tr>
+<tr>
+<td><code>--tables</code></td>
+<td><code>LIST</code></td>
+<td>—</td>
+<td>The tables, comma-separated: fixations, raw-gaze, word-measures (default: none).</td>
+</tr>
+<tr>
+<td><code>--table-format</code></td>
+<td><code>csv</code>, <code>parquet</code>, <code>both</code></td>
+<td><code>csv</code></td>
+<td>The tables' file format (default: csv).</td>
+</tr>
+<tr>
+<td><code>--combine-trials</code></td>
+<td>switch</td>
+<td>—</td>
+<td>Write each table once under aggregate/, every trial in it, instead of one file per trial.</td>
+</tr>
+<tr>
+<td><code>--separable-layers</code></td>
+<td>switch</td>
+<td>—</td>
+<td>Also write each figure's layers as separate files under layers/.</td>
+</tr>
+<tr>
+<td><code>--no-settings-file</code></td>
+<td>switch</td>
+<td>—</td>
+<td>Leave out each figure's settings file, plot_config.json.</td>
+</tr>
+<tr>
+<td><code>--annotations</code></td>
+<td><code>FILE</code></td>
+<td>—</td>
+<td>An annotations.json (or CSV) of favorites, tags and notes to write into the bundle, for the exported trials.</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p><strong>Trials (every trial by default; the app's Trials to include)</strong></p>
+<div class="sps-reference-table sps-flag-table">
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Value</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>-p</code><br><code>--participant</code></td>
+<td><code>PARTICIPANT</code></td>
+<td>—</td>
+<td>Only this participant's trials.</td>
+</tr>
+<tr>
+<td><code>-t</code><br><code>--trial</code></td>
+<td><code>TRIAL</code></td>
+<td>—</td>
+<td>Only this trial of the participant -p names.</td>
+</tr>
+<tr>
+<td><code>--text</code></td>
+<td><code>TEXT</code></td>
+<td>—</td>
+<td>Only the readings of this text.</td>
+</tr>
+<tr>
+<td><code>--screens</code></td>
+<td><code>LIST</code></td>
+<td>—</td>
+<td>Only these screens of a multipart trial, comma-separated screen IDs (e.g. Paragraph).</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p><strong>File names, title and caption</strong></p>
+<div class="sps-reference-table sps-flag-table">
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Value</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--path-pattern</code></td>
+<td><code>PATH_PATTERN</code></td>
+<td><code>per_trial/{participant_id}__{trial_id}/{artifact}.{ext}</code></td>
+<td>Where each file goes in the ZIP, with {artifact}.{ext} and the trial's fields (default: per_trial/{participant_id}__{trial_id}/{artifact}.{ext}).</td>
+</tr>
+<tr>
+<td><code>--title-pattern</code></td>
+<td><code>TITLE_PATTERN</code></td>
+<td>``</td>
+<td>A title drawn on each figure, e.g. '{participant_id} · {trial_id}'.</td>
+</tr>
+<tr>
+<td><code>--caption-pattern</code></td>
+<td><code>CAPTION_PATTERN</code></td>
+<td>``</td>
+<td>A caption, likewise.</td>
+</tr>
+<tr>
+<td><code>--dataset-name</code></td>
+<td><code>DATASET_NAME</code></td>
+<td>—</td>
+<td>What {dataset_name} stands for, and the dataset README.md names (default: with <code>--sample</code>, 'Sample data', which also cites its corpus; with <code>--example</code>, 'Example study').</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p><strong>Image files</strong></p>
+<div class="sps-reference-table sps-flag-table">
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Value</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--png-scale</code></td>
+<td><code>1</code>, <code>2</code>, <code>3</code>, <code>4</code></td>
+<td><code>2</code></td>
+<td>The PNG and TIFF scale factor, 1 to 4 (default: 2).</td>
+</tr>
+<tr>
+<td><code>--width-mm</code></td>
+<td><code>MM</code></td>
+<td>—</td>
+<td>Size every figure to this print width, in place of <code>--png-scale</code>.</td>
+</tr>
+<tr>
+<td><code>--dpi</code></td>
+<td><code>N</code></td>
+<td><code>300</code></td>
+<td>The PNG and TIFF resolution at <code>--width-mm</code> (default: 300).</td>
+</tr>
+<tr>
+<td><code>--compact-png</code></td>
+<td>switch</td>
+<td>—</td>
+<td>Compress PNG files losslessly: smaller files, a slower build.</td>
+</tr>
+<tr>
+<td><code>--html-self-contained</code></td>
+<td>switch</td>
+<td>—</td>
+<td>Embed the plotting library in each HTML figure, so it opens offline (about 4.8 MB more each).</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p><strong>Input (the sample data, the example study or your own tables, as for render)</strong></p>
+<div class="sps-reference-table sps-flag-table">
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Value</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--sample</code></td>
+<td>switch</td>
+<td>—</td>
+<td>Use the sample data.</td>
+</tr>
+<tr>
+<td><code>--example</code></td>
+<td>switch</td>
+<td>—</td>
+<td>Use the example study: generated readings by 6 fictional readers of 4 short texts (one in Hebrew), each a passage screen and a question screen.</td>
+</tr>
+<tr>
+<td><code>--words</code></td>
+<td><code>PATH [PATH ...]</code></td>
+<td>—</td>
+<td>The Words table(s), as for render.</td>
+</tr>
+<tr>
+<td><code>--fixations</code></td>
+<td><code>PATH [PATH ...]</code></td>
+<td>—</td>
+<td>The Fixations table(s), as for render.</td>
+</tr>
+<tr>
+<td><code>--word-schema</code></td>
+<td><code>JSON</code></td>
+<td>—</td>
+<td>Column mapping for the <code>--words</code> table, replacing auto-detection. A JSON object from each field to a column name, or the path of a JSON file holding one, e.g. '{"trial": "TRIAL_INDEX", "word_id": "IA_ID", ...}'. It is the dict api.load_scanpath_data takes. Needed only when a column isn't recognized, and the error then prints a mapping to start from.</td>
+</tr>
+<tr>
+<td><code>--fix-schema</code></td>
+<td><code>JSON</code></td>
+<td>—</td>
+<td>Column mapping for the <code>--fixations</code> table, replacing auto-detection. A JSON object from each field to a column name, or the path of a JSON file holding one, e.g. '{"trial": "TRIAL_INDEX", "word_id": "IA_ID", ...}'. It is the dict api.load_scanpath_data takes. Needed only when a column isn't recognized, and the error then prints a mapping to start from.</td>
+</tr>
+<tr>
+<td><code>--keep-columns</code></td>
+<td><code>COLUMN [COLUMN ...]</code></td>
+<td>—</td>
+<td>More columns to keep through loading, under the names they have in your files (e.g. a pupil size), from whichever table has them. Without it, loading keeps only the mapped and recognized fields. A kept fixation column can be used by <code>--color-by</code>, an axis or a hover. Same as keep_columns= in api.load_scanpath_data.</td>
+</tr>
+<tr>
+<td><code>--participant-metadata</code></td>
+<td><code>FILE [FILE ...]</code></td>
+<td>—</td>
+<td>A participant metadata table, one row per participant, written under metadata/. Its fields can be named in the patterns, as {participants.FIELD}.</td>
+</tr>
+<tr>
+<td><code>--participant-metadata-fields</code></td>
+<td><code>LIST</code></td>
+<td>—</td>
+<td>The <code>--participant-metadata</code> fields to write, comma-separated (default: all of them; '' for none).</td>
+</tr>
+<tr>
+<td><code>--trial-metadata</code></td>
+<td><code>FILE [FILE ...]</code></td>
+<td>—</td>
+<td>A trial metadata table, one row per trial, written under metadata/. Its fields can be named in the patterns, as {trials.FIELD}.</td>
+</tr>
+<tr>
+<td><code>--trial-metadata-fields</code></td>
+<td><code>LIST</code></td>
+<td>—</td>
+<td>The <code>--trial-metadata</code> fields to write, comma-separated (default: all of them; '' for none).</td>
+</tr>
+<tr>
+<td><code>--text-metadata</code></td>
+<td><code>FILE [FILE ...]</code></td>
+<td>—</td>
+<td>A text metadata table, one row per text, written under metadata/. Its fields can be named in the patterns, as {texts.FIELD}.</td>
+</tr>
+<tr>
+<td><code>--text-metadata-fields</code></td>
+<td><code>LIST</code></td>
+<td>—</td>
+<td>The <code>--text-metadata</code> fields to write, comma-separated (default: all of them; '' for none).</td>
+</tr>
+<tr>
+<td><code>--trial-metadata-participant-column</code><br><code>--trial-metadata-reader-column</code></td>
+<td><code>COLUMN</code></td>
+<td>—</td>
+<td>Key the <code>--trial-metadata</code> table by participant and trial, with this column as the participant ID, as for render.</td>
+</tr>
+<tr>
+<td><code>--image-root</code></td>
+<td><code>DIR</code></td>
+<td>—</td>
+<td>A folder of stimulus images. Each row's image is found with <code>--image-pattern</code> and stored in its image_path column. Add <code>--show-stimulus-image</code> to draw them. Works with every input, including <code>--sample</code> and the public datasets.</td>
+</tr>
+<tr>
+<td><code>--image-pattern</code></td>
+<td><code>PATTERN</code></td>
+<td><code>{text_id}.png</code></td>
+<td>File name pattern inside <code>--image-root</code>, with column placeholders, e.g. '{text_id}.png' or '{participant_id}/{trial_id}.png'.</td>
+</tr>
+<tr>
+<td><code>--canvas</code></td>
+<td><code>WxH</code></td>
+<td>—</td>
+<td>Screen size in px, e.g. 2560x1440 (default: the dataset's own screen size for <code>--sample</code>, <code>--example</code>, <code>--potec</code>, <code>--onestop</code> and <code>--authoring</code>, otherwise estimated from the data).</td>
+</tr>
+<tr>
+<td><code>--raw-gaze</code></td>
+<td><code>PATH [PATH ...]</code></td>
+<td>—</td>
+<td>The Raw gaze table to draw under the fixations, in the formats <code>--fixations</code> reads and auto-detected the same way. Several paths, or a quoted glob, are stacked into one table. Drawn on static figures and comparisons. With <code>--animate</code>, samples with recorded timestamps play on the reading clock. As the only input it is the dataset: its trials are listed and drawn as recorded, and no fixations are detected from the samples.</td>
+</tr>
+<tr>
+<td><code>--sample-raw-gaze</code></td>
+<td>switch</td>
+<td>—</td>
+<td>With <code>--sample</code>, draw the recorded EyeLink gaze samples for the selected reading.</td>
+</tr>
+<tr>
+<td><code>--example-raw-gaze</code></td>
+<td>switch</td>
+<td>—</td>
+<td>With <code>--example</code>, draw the generated 500 Hz gaze samples for the selected reading.</td>
+</tr>
+<tr>
+<td><code>--raw-gaze-schema</code></td>
+<td><code>JSON</code></td>
+<td>—</td>
+<td>Column mapping for the <code>--raw-gaze</code> table, replacing auto-detection, in the form <code>--fix-schema</code> takes. Needed only when a column isn't recognized.</td>
+</tr>
+<tr>
+<td><code>--font-size</code><br><code>--base-font-size</code></td>
+<td><code>PX</code></td>
+<td><code>16</code></td>
+<td>Base figure font size (default: 16).</td>
+</tr>
+<tr>
+<td><code>--font-family</code></td>
+<td><code>NAME</code></td>
+<td>—</td>
+<td>Font for all figure text (default: the font the data declares for its stimulus, else monospace).</td>
+</tr>
+</tbody>
+</table>
+</div>
 <h2 id="corpus">corpus<a class="headerlink" href="#corpus" title="Permanent link">&para;</a></h2>
 <p><code>corpus</code> renders a styled corpus figure from a tidy CSV you already have, as
 <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;plot_corpus_figure&lt;/span&gt;" href="../api/#scanpath_studio.api.plot_corpus_figure"><code>plot_corpus_figure</code></a> does. For
 <code>--kind profile</code> the CSV needs <code>word_id</code> and <code>value</code> columns.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>scanpath-studio<span class="w"> </span>corpus<span class="w"> </span>--input<span class="w"> </span>profile.csv<span class="w"> </span>--kind<span class="w"> </span>profile<span class="w"> </span>--output<span class="w"> </span>profile.svg
+<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>scanpath-studio<span class="w"> </span>corpus<span class="w"> </span>--input<span class="w"> </span>profile.csv<span class="w"> </span>--kind<span class="w"> </span>profile<span class="w"> </span>--output<span class="w"> </span>profile.svg
 </code></pre></div>
 <p>To draw an overview CSV, pass its grouping column with <code>--series-col</code>. For
 example, this draws participant means and their observed ranges from a summary
 whose ID column is named <code>reader</code>.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>scanpath-studio<span class="w"> </span>corpus<span class="w"> </span>--input<span class="w"> </span>overview.csv<span class="w"> </span>--kind<span class="w"> </span>overview<span class="w"> </span>--series-col<span class="w"> </span>reader<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="w">  </span>--measure-label<span class="w"> </span><span class="s2">"Total fixation duration (ms)"</span><span class="w"> </span>-o<span class="w"> </span>overview.html
+<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a>scanpath-studio<span class="w"> </span>corpus<span class="w"> </span>--input<span class="w"> </span>overview.csv<span class="w"> </span>--kind<span class="w"> </span>overview<span class="w"> </span>--series-col<span class="w"> </span>reader<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a><span class="w">  </span>--measure-label<span class="w"> </span><span class="s2">"Total fixation duration (ms)"</span><span class="w"> </span>-o<span class="w"> </span>overview.html
 </code></pre></div>
 <div class="sps-reference-table sps-flag-table">
 <table>
@@ -5254,7 +6048,7 @@ whose ID column is named <code>reader</code>.</p>
 <td><code>-o</code><br><code>--output</code></td>
 <td><code>PATH</code></td>
 <td>required</td>
-<td>Output file; any extension save_figure writes (.html, .png, .svg, .pdf).</td>
+<td>Output file: .html, .png, .svg or .pdf.</td>
 </tr>
 <tr>
 <td><code>--measure-label</code></td>
@@ -5301,7 +6095,8 @@ from its downloaded JSON recipe and source tables. Recipes include the original 
 supplied the text IDs used by a metadata filter, pass its files with <code>--raw-gaze</code>.
 The command identifies any missing metadata or annotation input and verifies
 the regenerated CSV against the checksum in the recipe when available.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>scanpath-studio<span class="w"> </span>recipe<span class="w"> </span>profile.recipe.json<span class="w"> </span>--words<span class="w"> </span>words.csv<span class="w"> </span>--fixations<span class="w"> </span>fixations.csv<span class="w"> </span>-o<span class="w"> </span>profile.csv
+<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a>scanpath-studio<span class="w"> </span>recipe<span class="w"> </span>profile.recipe.json<span class="w"> </span>--words<span class="w"> </span>words.csv<span class="w"> </span>--fixations<span class="w"> </span>fixations.csv<span class="w"> </span>-o<span class="w"> </span>profile.csv
+<a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a>scanpath-studio<span class="w"> </span>recipe<span class="w"> </span>profile.recipe.json<span class="w"> </span>--example<span class="w"> </span>-o<span class="w"> </span>profile.csv
 </code></pre></div>
 <p><strong>Positional arguments</strong></p>
 <div class="sps-reference-table sps-flag-table">
@@ -5340,7 +6135,13 @@ the regenerated CSV against the checksum in the recipe when available.</p>
 <td><code>--sample</code></td>
 <td>switch</td>
 <td>—</td>
-<td>Use the bundled demo.</td>
+<td>Use the sample data.</td>
+</tr>
+<tr>
+<td><code>--example</code></td>
+<td>switch</td>
+<td>—</td>
+<td>Use the example study.</td>
 </tr>
 <tr>
 <td><code>--words</code></td>
@@ -5417,29 +6218,13 @@ the regenerated CSV against the checksum in the recipe when available.</p>
 </tbody>
 </table>
 </div>
-<h2 id="check">check<a class="headerlink" href="#check" title="Permanent link">&para;</a></h2>
-<p><code>check</code> runs the <strong><span class="sps-icon" data-icon="database" aria-hidden="true"></span> Data Management</strong> page's <strong>Data checks</strong>
-on your tables without opening the app. It looks for:</p>
-<ul>
-<li>fixations lasting 0 ms or less, or with an infinite duration or onset;</li>
-<li>fixations and raw gaze samples with no finite position, or one more than a
-  million pixels off the screen;</li>
-<li>word boxes with no area, or no finite position or size within a million
-  pixels;</li>
-<li>screen sizes that are not finite and positive.</li>
-</ul>
-<p>Each finding gives the rows and trials affected, a few example rows, and what
-the app does with them. <code>check</code> changes nothing and exits 0 whatever it finds.
-<code>--json</code> prints the table
-<a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;check_data_health&lt;/span&gt;" href="../api/#scanpath_studio.api.check_data_health"><code>check_data_health</code></a> returns. In example rows,
-missing values are <code>null</code> and infinite values are the strings <code>"Infinity"</code> or
-<code>"-Infinity"</code>. To save a QC record, use <code>--json-report</code>. Its <code>tables</code> object
-counts the source rows read, the rows with usable identifiers, and the
-normalized rows checked. Stimulus words shared across readings can expand into
-more checked rows. The report distinguishes empty tables, blank rows and rows
-with missing participant or trial IDs. Its <code>findings</code> list matches <code>--json</code>.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a>scanpath-studio<span class="w"> </span>check<span class="w"> </span>--words<span class="w"> </span>ia.csv<span class="w"> </span>--fixations<span class="w"> </span>fixations.csv
-<a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a>scanpath-studio<span class="w"> </span>check<span class="w"> </span>--raw-gaze<span class="w"> </span>gaze_samples.csv<span class="w"> </span>--json
+<h2 id="draft">draft<a class="headerlink" href="#draft" title="Permanent link">&para;</a></h2>
+<p>Write an <a href="../guides/loading-data/">Example study</a> reading as a drawing
+draft: its passage in the study's own lines and its fixations, the JSON the
+app's <strong>Draw a scanpath</strong> editor saves. Edit it, render it with
+<code>render --authoring</code>, or open it in the app with <strong>Load a saved draft</strong>.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a>scanpath-studio<span class="w"> </span>draft<span class="w"> </span>--example<span class="w"> </span>p02<span class="w"> </span>bees<span class="w"> </span>-o<span class="w"> </span>bees.json
+<a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--authoring<span class="w"> </span>bees.json<span class="w"> </span>-o<span class="w"> </span>bees.png
 </code></pre></div>
 <div class="sps-reference-table sps-flag-table">
 <table>
@@ -5453,70 +6238,16 @@ with missing participant or trial IDs. Its <code>findings</code> list matches <c
 </thead>
 <tbody>
 <tr>
-<td><code>--sample</code></td>
-<td>switch</td>
-<td>—</td>
-<td>Check the bundled demo instead of your own tables.</td>
+<td><code>--example</code></td>
+<td><code>PARTICIPANT TRIAL</code></td>
+<td>required</td>
+<td>The Example study reading: a reader p01 to p06 and a text (ferry, bees, maps or fisherman).</td>
 </tr>
 <tr>
-<td><code>--words</code></td>
-<td><code>PATH [PATH ...]</code></td>
+<td><code>-o</code><br><code>--output</code></td>
+<td><code>FILE</code></td>
 <td>—</td>
-<td>Words table(s), as for render.</td>
-</tr>
-<tr>
-<td><code>--fixations</code></td>
-<td><code>PATH [PATH ...]</code></td>
-<td>—</td>
-<td>Fixations table(s), as for render.</td>
-</tr>
-<tr>
-<td><code>--raw-gaze</code></td>
-<td><code>PATH [PATH ...]</code></td>
-<td>—</td>
-<td>The Raw gaze table, as for render.</td>
-</tr>
-<tr>
-<td><code>--raw-gaze-schema</code></td>
-<td><code>JSON</code></td>
-<td>—</td>
-<td>Column mapping for the <code>--raw-gaze</code> table, replacing auto-detection, in the form <code>--fix-schema</code> takes.</td>
-</tr>
-<tr>
-<td><code>--trial-parts-manifest</code></td>
-<td><code>PATH</code></td>
-<td>—</td>
-<td>JSON manifest assigning source rows to ordered screens.</td>
-</tr>
-<tr>
-<td><code>--json</code></td>
-<td>switch</td>
-<td>—</td>
-<td>Print the findings as JSON (the rows api.check_data_health returns).</td>
-</tr>
-<tr>
-<td><code>--json-report</code></td>
-<td>switch</td>
-<td>—</td>
-<td>Include input, eligible and checked row counts beside the findings as JSON.</td>
-</tr>
-<tr>
-<td><code>--word-schema</code></td>
-<td><code>JSON</code></td>
-<td>—</td>
-<td>Column mapping for the <code>--words</code> table, replacing auto-detection. A JSON object from each field to a column name, or the path of a JSON file holding one, e.g. '{"trial": "TRIAL_INDEX", "word_id": "IA_ID", ...}'. It is the dict api.load_scanpath_data takes. Needed only when a column isn't recognized, and the error then prints a mapping to start from.</td>
-</tr>
-<tr>
-<td><code>--fix-schema</code></td>
-<td><code>JSON</code></td>
-<td>—</td>
-<td>Column mapping for the <code>--fixations</code> table, replacing auto-detection. A JSON object from each field to a column name, or the path of a JSON file holding one, e.g. '{"trial": "TRIAL_INDEX", "word_id": "IA_ID", ...}'. It is the dict api.load_scanpath_data takes. Needed only when a column isn't recognized, and the error then prints a mapping to start from.</td>
-</tr>
-<tr>
-<td><code>--keep-columns</code></td>
-<td><code>COLUMN [COLUMN ...]</code></td>
-<td>—</td>
-<td>More columns to keep through loading, under the names they have in your files (e.g. a pupil size), from whichever table has them. Without it, loading keeps only the mapped and recognized fields. A kept fixation column can be used by <code>--color-by</code>, an axis or a hover. Same as keep_columns= in api.load_scanpath_data.</td>
+<td>Write the draft to FILE instead of printing it.</td>
 </tr>
 </tbody>
 </table>
@@ -5527,8 +6258,8 @@ without opening the app. Run <code>scanpath-studio</code> afterwards and the app
 the new dataset. If the app is already open, reload its browser tab right away:
 changes you make in it before the reload are not saved. It works for an app on
 your own computer, not a hosted one.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a>scanpath-studio<span class="w"> </span>add<span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>--words<span class="w"> </span>ia.csv<span class="w"> </span>--fixations<span class="w"> </span>fixations.csv<span class="w"> </span>--canvas<span class="w"> </span>1920x1080
-<a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a>scanpath-studio<span class="w"> </span>add<span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>--fixations<span class="w"> </span>fixations_v2.csv<span class="w"> </span>--replace
+<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a>scanpath-studio<span class="w"> </span>add<span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>--words<span class="w"> </span>ia.csv<span class="w"> </span>--fixations<span class="w"> </span>fixations.csv<span class="w"> </span>--canvas<span class="w"> </span>1920x1080
+<a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a>scanpath-studio<span class="w"> </span>add<span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>--fixations<span class="w"> </span>fixations_v2.csv<span class="w"> </span>--replace
 </code></pre></div>
 <p>A name that is already saved is an error unless you pass <code>--replace</code>, which
 swaps the dataset's tables and keeps its annotations, metadata tables, share
@@ -5536,6 +6267,11 @@ links, description and recording setup (unless you give a new description or
 <code>--canvas</code>). Without <code>--canvas</code>, the app uses a screen the data records, or
 estimates one from the extent of the data. In Python, use
 <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;add_dataset&lt;/span&gt;" href="../api/#scanpath_studio.api.add_dataset"><code>add_dataset</code></a>.</p>
+<p>Like <strong>Add dataset</strong>, <code>add</code> saves a compressed copy of your files with the
+dataset, so <strong>Edit dataset</strong> can read them again under another mapping. The
+copy takes space in the cache folder and never leaves the app: exports, Share
+links and setup files never include it. A dataset added with
+<code>--trial-parts-manifest</code> keeps no copy.</p>
 <p><strong>Positional arguments</strong></p>
 <div class="sps-reference-table sps-flag-table">
 <table>
@@ -5597,7 +6333,7 @@ estimates one from the extent of the data. In Python, use
 <td><code>--trial-parts-manifest</code></td>
 <td><code>PATH</code></td>
 <td>—</td>
-<td>JSON manifest assigning source rows to ordered screens.</td>
+<td>JSON manifest assigning source rows to ordered screens. The dataset then keeps no copy of its files.</td>
 </tr>
 <tr>
 <td><code>--canvas</code></td>
@@ -5650,8 +6386,8 @@ dataset list. Its annotations, metadata tables and description go with it, as
 its <strong>Remove</strong> on the <strong><span class="sps-icon" data-icon="database" aria-hidden="true"></span> Data Management</strong> page does. Built-in
 and public datasets can't be removed. If the app last had it open, it next
 opens on its default dataset.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a>scanpath-studio<span class="w"> </span>remove<span class="w"> </span><span class="s2">"Pilot 3"</span>
-<a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a>scanpath-studio<span class="w"> </span>remove<span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>--missing-ok<span class="w">   </span><span class="c1"># no error if it isn't there</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a>scanpath-studio<span class="w"> </span>remove<span class="w"> </span><span class="s2">"Pilot 3"</span>
+<a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a>scanpath-studio<span class="w"> </span>remove<span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>--missing-ok<span class="w">   </span><span class="c1"># no error if it isn't there</span>
 </code></pre></div>
 <p>In Python, use <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;remove_dataset&lt;/span&gt;" href="../api/#scanpath_studio.api.remove_dataset"><code>remove_dataset</code></a>.</p>
 <p><strong>Positional arguments</strong></p>
@@ -5698,12 +6434,12 @@ opens on its default dataset.</p>
 </div>
 <h2 id="open">open<a class="headerlink" href="#open" title="Permanent link">&para;</a></h2>
 <p><code>open</code> opens the app on a dataset you added, or one the app has itself (the
-bundled demo, a public corpus), at one reading, with the figure set
+sample data, a public corpus), at one reading, with the figure set
 by the same flags <a href="#render-flags"><code>render</code></a> takes. If the app is running on this
 computer, the link opens in your browser. Otherwise <code>open</code> starts the app and
 opens the link once it is up. <code>--print</code> prints the link instead.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a>scanpath-studio<span class="w"> </span>open<span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>-p<span class="w"> </span>p07<span class="w"> </span>-t<span class="w"> </span>t12
-<a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a>scanpath-studio<span class="w"> </span>open<span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>-p<span class="w"> </span>p07<span class="w"> </span>-t<span class="w"> </span>t12<span class="w"> </span>--heatmap<span class="w"> </span>--saccade-style<span class="w"> </span>dash<span class="w"> </span>--print
+<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a>scanpath-studio<span class="w"> </span>open<span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>-p<span class="w"> </span>p07<span class="w"> </span>-t<span class="w"> </span>t12
+<a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a>scanpath-studio<span class="w"> </span>open<span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>-p<span class="w"> </span>p07<span class="w"> </span>-t<span class="w"> </span>t12<span class="w"> </span>--heatmap<span class="w"> </span>--saccade-style<span class="w"> </span>dash<span class="w"> </span>--print
 </code></pre></div>
 <p>The link is the one <span class="sps-icon" data-icon="share" aria-hidden="true"></span> <strong>Share</strong> → <strong>Link</strong> writes for the same view.
 Settings it leaves out keep the values the app has. It names the dataset, so a
@@ -5711,7 +6447,8 @@ dataset you added opens only where it was added. A link carries no file: <code>r
 input, output and <code>--stimulus-image</code> flags are refused, and
 <code>--show-stimulus-image</code> draws the dataset's own pages. <code>--match FIELD</code> opens the
 <strong>Comparisons</strong> tab on that match field, in Full: a column as the dataset names
-it, or <code>same_text</code> / <code>same_participant</code>; <code>--match-view overlay</code> opens it
+it, or <code>same_text</code> / <code>same_participant</code> (offered when the fixations map a Text
+ID); <code>--match-view overlay</code> opens it
 with every match on one figure. In Python, use
 <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;app_link&lt;/span&gt;" href="../api/#scanpath_studio.api.app_link"><code>app_link</code></a>.</p>
 <p><strong>Positional arguments</strong></p>
@@ -5775,7 +6512,7 @@ with every match on one figure. In Python, use
 <td><code>--match</code></td>
 <td><code>FIELD</code></td>
 <td>—</td>
-<td>Open the Comparisons subtab with this Match field: a column as the dataset names it, or same_text / same_participant. Opens in Full.</td>
+<td>Open the Comparisons subtab with this Match field: a column as the dataset names it, or same_text / same_participant (when the fixations map a Text ID). Opens in Full.</td>
 </tr>
 <tr>
 <td><code>--match-view</code></td>
@@ -5799,8 +6536,8 @@ with every match on one figure. In Python, use
 </table>
 </div>
 <h2 id="annotations">annotations<a class="headerlink" href="#annotations" title="Permanent link">&para;</a></h2>
-<p><code>annotations</code> reads and writes the favorites, tags and notes on a dataset you
-added. <code>export</code> writes the same <code>annotations.json</code> as <strong>Data Management →
+<p><code>annotations</code> reads and writes the favorites, tags and notes on a dataset: one you
+added, or a built-in or public one such as <code>"Sample data"</code>. <code>export</code> writes the same <code>annotations.json</code> as <strong>Data Management →
 Annotations → Export</strong>, or a CSV table with one row per annotated reading. <code>import</code> reads either: a CSV needs <code>participant_id</code> and
 <code>trial_id</code>, optionally <code>screen_id</code>, and any of <code>favorite</code>, <code>tags</code> (separated by
 <code>;</code>, so a tag can't contain one in a CSV) and <code>note</code>. Importing adds a reading's tags to the ones it has, and a
@@ -5808,9 +6545,10 @@ favorite or note in the file replaces its own; a blank stays as it was. This
 differs from the app's <strong>Import</strong>, which keeps or swaps a reading's whole entry.
 <code>--replace</code> makes the dataset's annotations exactly the file's, and is refused
 when none of the file's readings is in the dataset. Readings the dataset does not have are listed
-and left out. If the app is open, reload its browser tab to see the new ones.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a>scanpath-studio<span class="w"> </span>annotations<span class="w"> </span>import<span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>qc_flags.csv
-<a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a>scanpath-studio<span class="w"> </span>annotations<span class="w"> </span><span class="nb">export</span><span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>-o<span class="w"> </span>annotations.json
+and left out; on a public corpus or a hand-drawn sample, which are not loaded to
+check, every reading in the file is saved. If the app is open, reload its browser tab to see the new ones.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a>scanpath-studio<span class="w"> </span>annotations<span class="w"> </span>import<span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>qc_flags.csv
+<a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a>scanpath-studio<span class="w"> </span>annotations<span class="w"> </span><span class="nb">export</span><span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>-o<span class="w"> </span>annotations.json
 </code></pre></div>
 <p>In Python, use <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;write_annotations&lt;/span&gt;" href="../api/#scanpath_studio.api.write_annotations"><code>write_annotations</code></a> and
 <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;read_annotations&lt;/span&gt;" href="../api/#scanpath_studio.api.read_annotations"><code>read_annotations</code></a>.</p>
@@ -5908,13 +6646,15 @@ and left out. If the app is open, reload its browser tab to see the new ones.</p
 </div>
 <h2 id="cache">cache<a class="headerlink" href="#cache" title="Permanent link">&para;</a></h2>
 <p>A local or desktop run saves your session on your computer, so a refresh or a
-restart resumes where you left off. It saves uploaded datasets, column
+restart resumes where you left off. It saves uploaded datasets, with a
+compressed copy of the files a dataset was added from where it keeps one
+(<a href="../guides/loading-data/#manage-datasets">which keep one</a>), column
 mappings, view settings, saved designs, metadata tables and annotations.
 <code>cache</code> shows what is stored and can delete it.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a>scanpath-studio<span class="w"> </span>cache<span class="w">            </span><span class="c1"># datasets, rows, size, folder, last written</span>
-<a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a>scanpath-studio<span class="w"> </span>cache<span class="w"> </span>--path<span class="w">     </span><span class="c1"># just the folder</span>
-<a id="__codelineno-17-3" name="__codelineno-17-3" href="#__codelineno-17-3"></a>scanpath-studio<span class="w"> </span>cache<span class="w"> </span>--json<span class="w">     </span><span class="c1"># the same status as JSON</span>
-<a id="__codelineno-17-4" name="__codelineno-17-4" href="#__codelineno-17-4"></a>scanpath-studio<span class="w"> </span>cache<span class="w"> </span>--clear<span class="w">    </span><span class="c1"># delete the recovery cache</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a>scanpath-studio<span class="w"> </span>cache<span class="w">            </span><span class="c1"># datasets, rows, size, folder, last written</span>
+<a id="__codelineno-19-2" name="__codelineno-19-2" href="#__codelineno-19-2"></a>scanpath-studio<span class="w"> </span>cache<span class="w"> </span>--path<span class="w">     </span><span class="c1"># just the folder</span>
+<a id="__codelineno-19-3" name="__codelineno-19-3" href="#__codelineno-19-3"></a>scanpath-studio<span class="w"> </span>cache<span class="w"> </span>--json<span class="w">     </span><span class="c1"># the same status as JSON</span>
+<a id="__codelineno-19-4" name="__codelineno-19-4" href="#__codelineno-19-4"></a>scanpath-studio<span class="w"> </span>cache<span class="w"> </span>--clear<span class="w">    </span><span class="c1"># delete the recovery cache</span>
 </code></pre></div>
 <div class="sps-reference-table sps-flag-table">
 <table>
@@ -5978,8 +6718,8 @@ app closed.</p>
 <p><code>version</code> says which build this is and how it was installed. <code>--check</code> also
 asks GitHub whether a newer release is out and says how to update your install.
 Only <code>--check</code> uses the network.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a>scanpath-studio<span class="w"> </span>version<span class="w">           </span><span class="c1"># the build, and how it was installed</span>
-<a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a>scanpath-studio<span class="w"> </span>version<span class="w"> </span>--check<span class="w">   </span><span class="c1"># …and whether a newer release is out</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a>scanpath-studio<span class="w"> </span>version<span class="w">           </span><span class="c1"># the build, and how it was installed</span>
+<a id="__codelineno-20-2" name="__codelineno-20-2" href="#__codelineno-20-2"></a>scanpath-studio<span class="w"> </span>version<span class="w"> </span>--check<span class="w">   </span><span class="c1"># …and whether a newer release is out</span>
 </code></pre></div>
 <div class="sps-reference-table sps-flag-table">
 <table>
@@ -6015,9 +6755,9 @@ app, open <strong><span class="sps-icon" data-icon="help" aria-hidden="true"></s
 <h2 id="cite">cite<a class="headerlink" href="#cite" title="Permanent link">&para;</a></h2>
 <p><code>cite</code> prints how to cite Scanpath Studio. <code>--corpus</code> adds the citation of the
 public corpus you used.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a>scanpath-studio<span class="w"> </span>cite<span class="w">                           </span><span class="c1"># BibTeX</span>
-<a id="__codelineno-19-2" name="__codelineno-19-2" href="#__codelineno-19-2"></a>scanpath-studio<span class="w"> </span>cite<span class="w"> </span>--format<span class="w"> </span>apa<span class="w"> </span>--corpus<span class="w"> </span>onestop
-<a id="__codelineno-19-3" name="__codelineno-19-3" href="#__codelineno-19-3"></a>scanpath-studio<span class="w"> </span>cite<span class="w"> </span>--format<span class="w"> </span>credit<span class="w">           </span><span class="c1"># one sentence for a figure caption</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a>scanpath-studio<span class="w"> </span>cite<span class="w">                           </span><span class="c1"># BibTeX</span>
+<a id="__codelineno-21-2" name="__codelineno-21-2" href="#__codelineno-21-2"></a>scanpath-studio<span class="w"> </span>cite<span class="w"> </span>--format<span class="w"> </span>apa<span class="w"> </span>--corpus<span class="w"> </span>onestop
+<a id="__codelineno-21-3" name="__codelineno-21-3" href="#__codelineno-21-3"></a>scanpath-studio<span class="w"> </span>cite<span class="w"> </span>--format<span class="w"> </span>credit<span class="w">           </span><span class="c1"># one sentence for a figure caption</span>
 </code></pre></div>
 <div class="sps-reference-table sps-flag-table">
 <table>
@@ -6048,6 +6788,70 @@ public corpus you used.</p>
 <p>You don't have to add the citation to your files by hand: every figure <code>render</code>
 writes carries it in its file metadata. The same entries are
 <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;cite&lt;/span&gt;" href="../api/#scanpath_studio.api.cite"><code>cite</code></a> in Python.</p>
+<h2 id="environment-variables">Environment variables<a class="headerlink" href="#environment-variables" title="Permanent link">&para;</a></h2>
+<p>These change how an installed or self-hosted copy behaves. Set them before
+starting the app, for example <code>SCANPATH_STUDIO_PERSIST=0 scanpath-studio</code>.
+An on/off variable reads <code>1</code>, <code>true</code>, <code>yes</code> or <code>on</code> as on and <code>0</code>, <code>false</code>,
+<code>no</code> or <code>off</code> as off, in any case; the same spellings work for a link's on/off
+params and for <code>hollow</code> in <code>--style-a</code> / <code>--style-b</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Variable</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>SCANPATH_STUDIO_PERSIST</code></td>
+<td><code>0</code> turns off the on-device recovery cache (<a href="#cache">cache</a>)</td>
+</tr>
+<tr>
+<td><code>SCANPATH_STUDIO_STATE_DIR</code></td>
+<td>moves the recovery cache's folder</td>
+</tr>
+<tr>
+<td><code>SCANPATH_STUDIO_DOWNLOAD_DIR</code></td>
+<td>the folder public corpora download into, unless one is chosen on the Data page; the sample data always downloads here</td>
+</tr>
+<tr>
+<td><code>SCANPATH_STUDIO_DATA_HOME</code></td>
+<td>the per-user data folder an installed copy uses</td>
+</tr>
+<tr>
+<td><code>SCANPATH_LOCAL_FS</code></td>
+<td><code>1</code> keeps the folder controls on when the app is served on a network, <code>0</code> turns them off everywhere (<a href="#launch-the-app">Launch the app</a>)</td>
+</tr>
+<tr>
+<td><code>SCANPATH_DATA_ROOT</code></td>
+<td>keeps every folder path inside this one</td>
+</tr>
+<tr>
+<td><code>SCANPATH_OPEN_EMPTY</code></td>
+<td><code>1</code> starts a session with no dataset open, as an installed copy does; <code>0</code> opens the default dataset, as the online app does</td>
+</tr>
+<tr>
+<td><code>SCANPATH_PUBLIC_DATASETS</code></td>
+<td><code>0</code> hides the Public datasets source</td>
+</tr>
+<tr>
+<td><code>SCANPATH_MAX_UPLOAD_MB</code></td>
+<td>a lower per-file upload limit, in MB</td>
+</tr>
+<tr>
+<td><code>SCANPATH_ZIP_MAX_MEMBER_GB</code></td>
+<td>the largest file a zip may unpack to (default 32)</td>
+</tr>
+<tr>
+<td><code>SCANPATH_ZIP_MAX_TOTAL_GB</code></td>
+<td>the most a whole zip may unpack to (default 64)</td>
+</tr>
+<tr>
+<td><code>SCANPATH_ZIP_MAX_RATIO</code></td>
+<td>how far a large zip may expand before it is refused (default 200×)</td>
+</tr>
+</tbody>
+</table>
 
 
 

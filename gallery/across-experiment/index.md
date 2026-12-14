@@ -1,6 +1,6 @@
 # Across the experiment
 
-Mean total fixation duration per paragraph word across one participant’s trials in the bundled demo. Each point is one trial. The bundled demo holds only part of the session.
+Mean total fixation duration per paragraph word across one participant’s trials in the sample data. Each point is one trial. The sample data holds only part of the session.
 
 1. Open your data in the **Corpus Analysis** view and select **Participants**.
 1. Choose a participant and select **Open participant profile**. In **Chart settings**, set **View** to **Per-trial trend**.
@@ -20,8 +20,8 @@ This uses the app’s aggregation and trend builder.
 import scanpath_studio as sps
 
 from scanpath_studio.aggregation import metric_by_trial_index
+from scanpath_studio.corpus_figures import make_trend_figure
 from scanpath_studio.data import derive_trial_index
-from scanpath_studio.plots import make_trend_figure
 
 words, fixations = sps.load_sample_data(names="canonical")
 reader = words[

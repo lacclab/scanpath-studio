@@ -13,7 +13,7 @@
         <link rel="canonical" href="https://lacclab.github.io/scanpath-studio/guides/corpus-workspace/">
       
       
-        <link rel="prev" href="../loading-data/">
+        <link rel="prev" href="../loading-data/public-datasets/">
       
       
         <link rel="next" href="../exporting/">
@@ -115,7 +115,7 @@
             
   <nav class="sps-docs-channel" aria-label="Documentation edition">
     
-      <strong>Stable documentation &middot; v0.50.0</strong>
+      <strong>Stable documentation &middot; v0.51.0</strong>
       <a href="https://lacclab.github.io/scanpath-studio/dev/">Dev docs home &rarr;</a>
     
   </nav>
@@ -1453,9 +1453,32 @@
   
   
   
-    <li class="md-nav__item">
-      <a href="../loading-data/" class="md-nav__link">
+    
+    
+      
         
+          
+        
+      
+        
+      
+    
+    
+    
+      
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_3" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../loading-data/" class="md-nav__link ">
+              
   
   
   <span class="md-ellipsis">
@@ -1469,7 +1492,59 @@
   
   
 
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4_3" id="__nav_4_3_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Data Management
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../loading-data/public-datasets/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Public datasets
+  
+
+    
+  </span>
+  
+  
+
       </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
     </li>
   
 
@@ -2527,8 +2602,8 @@ includes every group with the required IDs, even those with no recorded values.
 Rates appear as percentages on screen and as proportions from 0 to 1 in the CSV.</p>
 <p>Text summaries use the Text ID mapped in the Words table. Without one,
 <strong>Participants</strong> opens first and <strong>Texts</strong> lets you inspect a single reading.
-The summary excludes shared stimulus values copied across readers. Older saved
-datasets that predate this mapping information use their stored text IDs.</p>
+The summary excludes shared stimulus values copied across readers. A saved
+dataset without this mapping information uses its stored text IDs.</p>
 <h2 id="choose-a-view">Choose a view<a class="headerlink" href="#choose-a-view" title="Permanent link">&para;</a></h2>
 <p>Beside <strong>Texts</strong>, choose <strong>Open word profile</strong> to see where in a passage the
 measure changes. Beside <strong>Participants</strong>, <strong>Open participant profile</strong> compares
@@ -2587,14 +2662,15 @@ New recipes save the column mappings, filename-derived columns and character-box
 merges used at import. Supply the original files to reproduce the CSV.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>scanpath-studio<span class="w"> </span>recipe<span class="w"> </span>profile.recipe.json<span class="w"> </span>--words<span class="w"> </span>words.csv<span class="w"> </span>--fixations<span class="w"> </span>fixations.csv<span class="w"> </span>-o<span class="w"> </span>profile.csv
 </code></pre></div>
-<p>For the bundled demo, use <code>--sample</code> in place of the table paths. If you
+<p>For the sample data, use <code>--sample</code> in place of the table paths, and for the
+example study <code>--example</code>. If you
 filtered by participant, trial or text metadata, supply the original table with
 <code>--participant-metadata</code>, <code>--trial-metadata</code> or <code>--text-metadata</code>. For a star
 or tag filter, supply the dataset’s exported annotations with <code>--annotations</code>.
-New recipes also record a checksum of the CSV. If the rows or values differ,
-the command reports the mismatch before writing the output. Older recipes
-have no checksum. Supply their original mappings if needed, and download a
-fresh recipe when one of their filter labels is ambiguous. In Python, pass
+A recipe also records a checksum of the CSV. If the rows or values differ,
+the command reports the mismatch before writing the output. A recipe
+without a checksum skips this check. Supply its original mappings if needed, and download a
+fresh recipe when one of its filter labels is ambiguous. In Python, pass
 the decoded recipe or its path and the normalized frames to
 <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;run_analysis_recipe&lt;/span&gt;" href="../../api/#scanpath_studio.api.run_analysis_recipe"><code>run_analysis_recipe</code></a>.</p>
 <h2 id="plot-a-summary-in-code">Plot a summary in code<a class="headerlink" href="#plot-a-summary-in-code" title="Permanent link">&para;</a></h2>
@@ -2671,7 +2747,7 @@ For a trend over trial order, see <a href="../../gallery/across-experiment/">Acr
       <nav class="md-footer__inner md-grid" aria-label="Footer" >
         
           
-          <a href="../loading-data/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Data Management">
+          <a href="../loading-data/public-datasets/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Public datasets">
             <div class="md-footer__button md-icon">
               
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
@@ -2681,7 +2757,7 @@ For a trend over trial order, see <a href="../../gallery/across-experiment/">Acr
                 Previous
               </span>
               <div class="md-ellipsis">
-                Data Management
+                Public datasets
               </div>
             </div>
           </a>

@@ -25,7 +25,7 @@ Open **Scanpath → Export → Prepare figure for export**. The preview shows th
 - For a replay, **Replay clip** lets you choose the interval, speed and poster frame. **Prepare MP4 and poster** produces a ZIP with the clip, poster and editable file. Rendering PDF or video in the app requires Chromium on the server.
 - When a journal specifies dimensions, open **Print settings** to set the width, resolution or minimum text size. In Full mode on the Scanpath View, **Use this size for batch export** prints each bundle figure at the prepared artwork’s width and resolution; the crop, labels and caption stay with the prepared figure.
 
-Under **Save or open**, save a copy on this device or download an editable file for a coauthor. The file includes the plotted data, tooltip fields and embedded images. Open it here, under **Data Management → Saved work → Saved figures**, or via **Share → Settings file**. A Share link opens the editor on the source view. An editable file also restores your crop, labels and caption. Older files containing several figures open with their saved layout.
+Under **Save or open**, save a copy on this device or download an editable file for a coauthor. The file includes the plotted data, tooltip fields and embedded images. Open it here, under **Data Management → Saved work → Saved figures**, or via **Share → Settings file**. A Share link opens the editor on the source view. An editable file also restores your crop, labels and caption. A file that holds several figures opens with its saved layout.
 
 ## Reproduce a coauthor's results
 
@@ -41,7 +41,7 @@ The commands recreate a figure and a two-word results table. A checksum from the
 
 Files saved through **Export** include citation information in their metadata. To add a visible credit to the figure, use **Figure** → **Title & labels** → **Credit**.
 
-- **Cite**, under each download and in **Share** → **Code**, gives a one-line figure credit, the APA reference and BibTeX, and `.bib` and `.ris` files for Zotero, Mendeley or EndNote. For the bundled demo, OneStop or PoTeC, it cites the corpus too.
+- **Cite**, under each download and in **Share** → **Code**, gives a one-line figure credit, the APA reference and BibTeX, and `.bib` and `.ris` files for Zotero, Mendeley or EndNote. For the sample data, OneStop or PoTeC, it cites the corpus too.
 - Each export bundle includes `CITATION.bib` and citation instructions in `README.md`.
 - **Figure** → **Title & labels** → **Credit** adds a small *Made with Scanpath Studio* line under the plot, for a figure shared without its caption. In code, pass `show_credit=True`, or `--credit` to `render`.
 - In code, cite and `scanpath-studio cite` print the citation.
@@ -50,7 +50,7 @@ Files saved through **Export** include citation information in their metadata. T
 
 \](../../assets/workflows/share-link_poster.webp)\](../../assets/workflows/share-link.mp4)
 
-A link can find an imported dataset on the same computer after you rename it. On another computer, import the sender’s data under the name in the link. The link checks that the recording tables match, including those for a second imported dataset in a comparison. Older links can open without checking the tables. [All controls → Under the plot](https://lacclab.github.io/scanpath-studio/guides/scanpath-visualization/controls/#under-the-plot) says what the recipient needs.
+A link can find an imported dataset on the same computer after you rename it. On another computer, import the sender’s data under the name in the link. The link checks that the recording tables match, including those for a second imported dataset in a comparison. A link that carries no table check opens without one. [All controls → Under the plot](https://lacclab.github.io/scanpath-studio/guides/scanpath-visualization/controls/#under-the-plot) says what the recipient needs.
 
 ## Reproduce a figure
 
@@ -60,7 +60,7 @@ For a PNG at print size, pass `width_mm` and `dpi` to `save_figure`, or `--width
 
 ## Batch export
 
-In the app, **Export bundle** → **Trials to include** picks the trials: **This trial**, **All filtered trials**, **All trials of one participant**, **All trials of one text** or **All trials, ignoring filters**. Open **Preview bundle contents** to see the selected readings, their filenames and the columns in their tables. A word-measures CSV can contain the original stimulus words even when the figure masks them. When you select specific screens, the bundle includes notes on those screens and their parent trials.
+In the app, **Export bundle** → **Trials to include** picks the trials: **This trial**, **All filtered trials**, **All trials of one participant**, **All trials of one text** or **All trials, ignoring filters**. **All trials of one text** needs a mapped Text ID: without one, each reading's text ID is its own trial ID. Open **Preview bundle contents** to see the selected readings, their filenames and the columns in their tables. A word-measures CSV can contain the original stimulus words even when the figure masks them. When you select specific screens, the bundle includes notes on those screens and their parent trials.
 
 When you export all screens, rows with no Screen ID are included once in the trial’s tables. Selecting specific screens includes only rows assigned to those screens. A screen with raw gaze alone has its own sample table.
 
@@ -68,7 +68,7 @@ If a figure fails, the download includes the files that succeeded. With the same
 
 CSV bundles include `columns.json` and an editable `read_csv.R`. In R, set the working directory to the extracted bundle and run `source("read_csv.R")` with the jsonlite package installed. The example preserves reader IDs such as `01` and `1` as text. A blank measurement becomes `NA` and zero stays zero.
 
-For a scripted batch, loop over the trial list.
+From a script, [`export_bundle`](https://lacclab.github.io/scanpath-studio/api/#export-bundles) writes the same bundle, and from the command line [`scanpath-studio export`](https://lacclab.github.io/scanpath-studio/cli/#export) does. To save figures one at a time instead, loop over the trial list.
 
 Python: one HTML figure per trial
 
@@ -91,26 +91,25 @@ Use the [data loaders](https://lacclab.github.io/scanpath-studio/guides/loading-
 
 ## Replay export
 
-With **Animation** selected, **Export** → **Current figure** saves the replay as HTML, GIF or MP4. In a saved HTML replay, **Previous fixation** and **Next fixation** move to individual onsets and show the fixation’s duration and assigned word when available. The time slider scrubs through the whole reading. Each frame of a GIF or MP4 shows the state reached at that frame’s start, and the last frame shows the complete scanpath. With a low frame cap, a fixation that begins between two frames first shows in the later one.
+With **Animation** selected, **Export** → **Current figure** saves the replay as HTML, GIF or MP4. HTML preserves the player, including sample and fixation stepping. Choose the step source beside the arrows to inspect a gaze sample’s coordinates and recorded timestamp, a tracking-loss row, or a fixation’s duration and assigned word.
 
-The CLI’s `render --animate` saves interactive HTML. For a GIF or MP4 in Python:
+GIF and MP4 capture the gaze display selected in Playback settings. A frame contains the current point, the chosen trail, or all samples reached by its recording time. A frame cap can skip short-lived positions between frames. **Sampled preview** affects only interactive drawing. Movies use every visible sample at each exported time, and a saved HTML replay opens at full detail. The raw gaze table in a bundle retains the recorded rows, including tracking loss.
+
+From Python, `save_figure` writes a replay to a `.gif` or `.mp4` path; from the CLI, `render --animate -o replay.mp4` does. Both take the app's **Resolution** as `scale` / `--scale` (1, the on-screen size, by default) and its **Frame cap** as `frame_cap` / `--frame-cap`. The app caps a replay longer than 250 frames at 250 unless you untick it; Python and the CLI render every frame unless given a cap, so pass `frame_cap=250` for the app's file.
 
 Python: save a GIF or MP4
 
 ```
-from pathlib import Path
-
 import scanpath_studio as sps
-from scanpath_studio.animation_export import export_animation
 
 words, fixations = sps.load_sample_data()
 replay = sps.animate_scanpath(
     words, fixations, "l37_273", "l37_273_2_1_1_Ele", screen="Paragraph"
 )
-Path("replay.mp4").write_bytes(export_animation(replay, fmt="mp4"))
+sps.save_figure(replay, "replay.mp4")
 ```
 
-Use `fmt="gif"` and a `.gif` filename for GIF output.
+Use a `.gif` filename for GIF output.
 
 [Export setup and troubleshooting](https://lacclab.github.io/scanpath-studio/faq/#export-fails) · [Python save options](https://lacclab.github.io/scanpath-studio/api/#save) · [CLI options](https://lacclab.github.io/scanpath-studio/cli/#common-tasks)
 
@@ -118,4 +117,4 @@ Use `fmt="gif"` and a `.gif` filename for GIF output.
 
 In **Compare**, choose two readings with the same screen dimensions and a side-by-side or stacked layout. In **Export → Current figure → Manuscript panel proof**, enter the total print width. The proof shows the resulting label sizes in points and the numeric color limits shared by the two panels. Use the Fixations or Heatmap controls to choose your own limits.
 
-**Prepare manuscript SVG** provides the lettered vector panels at that physical width. **Save panel settings** preserves their order, styles, width and selected limits. Open the settings file in **Share → File**, replace one reading and prepare the revised SVG.
+**Prepare manuscript SVG** provides the lettered vector panels at that physical width. **Save panel settings** preserves their order, styles, width and selected limits. Open the settings file in **Share → Settings file**, replace one reading and prepare the revised SVG.

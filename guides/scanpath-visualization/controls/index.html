@@ -115,7 +115,7 @@
             
   <nav class="sps-docs-channel" aria-label="Documentation edition">
     
-      <strong>Stable documentation &middot; v0.50.0</strong>
+      <strong>Stable documentation &middot; v0.51.0</strong>
       <a href="https://lacclab.github.io/scanpath-studio/dev/">Dev docs home &rarr;</a>
     
   </nav>
@@ -1695,9 +1695,32 @@
   
   
   
-    <li class="md-nav__item">
-      <a href="../../loading-data/" class="md-nav__link">
+    
+    
+      
         
+          
+        
+      
+        
+      
+    
+    
+    
+      
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_3" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../loading-data/" class="md-nav__link ">
+              
   
   
   <span class="md-ellipsis">
@@ -1711,7 +1734,59 @@
   
   
 
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4_3" id="__nav_4_3_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Data Management
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../loading-data/public-datasets/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Public datasets
+  
+
+    
+  </span>
+  
+  
+
       </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
     </li>
   
 
@@ -2848,7 +2923,7 @@ appears on screen. Search this page (<span class="keys"><kbd class="key-control"
   each layer of the figure, its colors and sizes, and the figure as a whole.</li>
 </ul>
 <p>Use the tabs under the plot to annotate the current trial, read its context,
-compare readings, export a figure or share the view. For how the parts fit
+compare trials, export a figure or share the view. For how the parts fit
 together, see the <a href="../">Scanpath visualization</a> guide.</p>
 <p>For the corresponding Python keywords and CLI flags, use the
 <a href="../../../api/#figure-options">figure options table</a>.</p>
@@ -2951,6 +3026,10 @@ pencil (<span class="sps-icon" data-icon="edit" aria-hidden="true"></span>), whi
 <td><strong>Screen</strong> and its <strong>◀ ▶</strong></td>
 <td>On a trial recorded over several screens: the screen to show.</td>
 </tr>
+<tr>
+<td><span class="sps-icon" data-icon="left_panel_open" aria-hidden="true"></span> <strong>Data panel</strong></td>
+<td>Open a panel left of the plot with the trial's <strong>Fixations</strong> (onset, duration, position, word) or <strong><abbr title="Areas of interest: here, the words' bounding boxes">AOIs</abbr></strong> (each word box: ID, word, line, rectangle). Click a row to ring its fixation or word box in the figure; click a fixation or word box in the figure to select its row and scroll to it. The figure toolbar's <strong>Box select</strong> and <strong>Lasso select</strong> pick every fixation or word box inside the shape you draw (opening the panel if it is closed), and the line above the table sums them up: how many, total and mean duration, and the words they cover. The link works in the static figure, without Animate or Compare, and the ring never appears in exports. A link carries it as <code>data_panel=Fixations</code> or <code>data_panel=AOIs</code>.</td>
+</tr>
 </tbody>
 </table>
 <h2 id="plot-controls">Plot controls<a class="headerlink" href="#plot-controls" title="Permanent link">&para;</a></h2>
@@ -2969,7 +3048,7 @@ pencil (<span class="sps-icon" data-icon="edit" aria-hidden="true"></span>), whi
 the time slider above the plot. Switch <strong>Animation</strong> off to return to your figure.
 For a saccades-only replay, open <strong>Full</strong>, leave <strong>Saccades</strong> on, and turn
 <strong>Fixations</strong> off. Each line appears when the reading reaches its next fixation.
-<strong>Heatmap</strong> and <strong>Raw gaze</strong> are available in static views. For playback and frame stepping from the
+Turn on <strong>Raw gaze</strong> to replay timestamped samples, either alongside fixations or on their own. The default shows the latest measured point. Use the arrows above the figure to inspect individual samples at their recorded times, including samples between frames. A timestamped row without a usable position is labelled <strong>Tracking lost</strong>, even when the whole selected window falls inside a blink. If the reading also has fixations, choose <strong>Gaze samples</strong> or <strong>Fixations</strong> beside the arrows. In a comparison, choose the reading whose samples you want to step through. When fixation onsets are missing, fixations play back to back from the first sample. Their alignment with the samples is approximate. A shortened fixation window shows only samples between the selected fixations’ first recorded onset and last recorded end. If those times are missing, the window shows fixations alone. <strong>Heatmap</strong> is available in static views. For playback and frame stepping from the
 keyboard, see <a href="../#keyboard-shortcuts">Keyboard shortcuts</a>. Open <strong>Playback settings</strong> in Full for these controls:</p>
 <table>
 <thead>
@@ -2988,20 +3067,36 @@ keyboard, see <a href="../#keyboard-shortcuts">Keyboard shortcuts</a>. Open <str
 <td>Start playing the animation as soon as the plot is shown. Otherwise it starts when you click play.</td>
 </tr>
 <tr>
+<td><strong>Gaze history</strong></td>
+<td><strong>Current point</strong> shows the latest position. <strong>Trail</strong> shows the samples from the past 250 ms by default. <strong>Full history</strong> keeps every position reached so far.</td>
+</tr>
+<tr>
+<td><strong>Hold last point</strong></td>
+<td>For <strong>Current point</strong>, the marker normally disappears at an invalid position or after three median sampling intervals without a new sample. Turn this on to keep the last position until the next measurement.</td>
+</tr>
+<tr>
+<td><strong>Trail length (ms)</strong></td>
+<td>Set the trail in recording time, from 1 to 60,000 ms. Its length is independent of speed and frame interval.</td>
+</tr>
+<tr>
+<td><strong>Fade by age</strong></td>
+<td>Trail and Full history initially keep the layer opacity. Turn on fading to draw older points more faintly.</td>
+</tr>
+<tr>
 <td><strong>Current fixation</strong> → <strong>Grow over its duration</strong></td>
-<td>The current fixation starts small and reaches its full size when its duration has passed, so a long fixation visibly takes longer. Link: <code>anim_grow_fixations=1</code>; command line: <code>--grow-fixations</code>; Python: <code>grow_fixations=True</code>.</td>
+<td>The current fixation starts small and reaches its full size when its duration has passed, so a long fixation visibly takes longer. Link: <code>v=2&amp;grow_fixations=1</code>; command line: <code>--grow-fixations</code>; Python: <code>grow_fixations=True</code>.</td>
 </tr>
 <tr>
 <td><strong>Start size</strong></td>
-<td>How small a growing fixation starts, as a share of its full size: 0.15 (the default) starts at 15 %. Link: <code>anim_grow_start=0.3</code>; command line: <code>--grow-start 0.3</code>; Python: <code>grow_start=0.3</code>.</td>
+<td>How small a growing fixation starts, as a share of its full size: 0.15 (the default) starts at 15 %. Link: <code>v=2&amp;grow_start=0.3</code>; command line: <code>--grow-start 0.3</code>; Python: <code>grow_start=0.3</code>.</td>
 </tr>
 <tr>
 <td><strong>Earlier fixations</strong> → <strong>Fade</strong></td>
-<td>Draw the fixations before the current one, their numbers and the saccades faded, so the current fixation stands out. Link: <code>anim_fade_fixations=1</code>; command line: <code>--fade-fixations</code>; Python: <code>fade_fixations=True</code>.</td>
+<td>Draw the fixations before the current one, their numbers and the saccades faded, so the current fixation stands out. Link: <code>v=2&amp;fade_fixations=1</code>; command line: <code>--fade-fixations</code>; Python: <code>fade_fixations=True</code>.</td>
 </tr>
 <tr>
 <td><strong>Faded opacity</strong></td>
-<td>How much of its opacity what has faded keeps: 0.3 by default, 0 hides it, 1 leaves it as it is. Link: <code>anim_fade_opacity=0.5</code>; command line: <code>--fade-opacity 0.5</code>; Python: <code>fade_opacity=0.5</code>.</td>
+<td>How much of its opacity what has faded keeps: 0.3 by default, 0 hides it, 1 leaves it as it is. Link: <code>v=2&amp;fade_opacity=0.5</code>; command line: <code>--fade-opacity 0.5</code>; Python: <code>fade_opacity=0.5</code>.</td>
 </tr>
 <tr>
 <td><strong>Duration</strong></td>
@@ -3025,9 +3120,10 @@ keyboard, see <a href="../#keyboard-shortcuts">Keyboard shortcuts</a>. Open <str
 </tr>
 </tbody>
 </table>
+<p>For a trail or full history with more than 2,000 usable samples in one reading, <strong>Sampled preview</strong> appears above the plot. It draws up to 2,000 points from each reading’s visible history, spaced by sample order, including the first and last. Turn it off to see every point. HTML opens in exact mode, movie frames use every visible sample, and raw-data downloads include the original rows.</p>
 <h3 id="compare"><span class="sps-icon" data-icon="compare" aria-hidden="true"></span> Compare<a class="headerlink" href="#compare" title="Permanent link">&para;</a></h3>
 <p><a class="sps-ctl sps-ctl--menu" href="../../../assets/screenshots/controls/compare-menu.webp" title="Open full size"><img src="../../../assets/screenshots/controls/compare-menu.webp" alt="The Compare menu" loading="lazy"></a></p>
-<p><strong>Compare readings</strong> shows a second scanpath, B, beside or over this one.
+<p><strong>Compare trials</strong> shows a second scanpath, B, beside or over this one.
 To find everyone who read the same text, open the <strong>Comparisons</strong> tab and match on text.
 Pick B in the <a href="#trial-control-bar">trial control bar</a>, above the plot. Its
 <strong>▾</strong> holds:</p>
@@ -3216,6 +3312,10 @@ saved:</p>
 <td>Set the saccade line and arrow opacity. Lower it to bring the fixations forward.</td>
 </tr>
 <tr>
+<td><strong>Source</strong></td>
+<td>Shown when the fixations carry the tracker's recorded saccades (EyeLink Data Viewer's <code>NEXT_SAC_START_X</code> / <code>_Y</code>, <code>NEXT_SAC_END_X</code> / <code>_Y</code> columns). <strong>Derived</strong>, the default, draws each saccade from one fixation to the next. <strong>Recorded</strong> draws the tracker's own saccades, from their recorded start to their recorded end point, in the type of the fixation they leave; a reading without recorded saccades keeps the derived ones. Link: <code>saccade_source=Recorded</code>; command line: <code>--saccade-source recorded</code>; Python: <code>saccade_source="Recorded"</code>.</td>
+</tr>
+<tr>
 <td><strong>Line and arrow appearance</strong> → <strong>Shape</strong></td>
 <td>Choose the saccade shape. <strong>Straight</strong> draws lines. <strong>Arc</strong> draws arcs over the text, a schematic labeled <em>Illustration</em>.</td>
 </tr>
@@ -3400,10 +3500,14 @@ Recording setup. Click <strong>Stimulus</strong> to adjust the text or image for
 <td><strong>Opacity</strong></td>
 <td>Set the raw gaze sample opacity.</td>
 </tr>
+<tr>
+<td><strong>Legend</strong> → <strong>Show</strong></td>
+<td>Name the samples in the plot's legend. Off by default. In playback the entry stays through blinks and tracking loss.</td>
+</tr>
 </tbody>
 </table>
 <p>To inspect samples from one reading, open <strong>Axes → Axis layout</strong>. Choose <strong>Horizontal gaze position over recorded time</strong>, <strong>Vertical gaze position over recorded time</strong>, or a recorded pupil measurement. These presets turn on <strong>Raw gaze</strong>. A recording without timestamps offers sample number on the horizontal axis.</p>
-<p>In the OneStop demo, the clock starts at trial onset and each screen's samples start when the reader sees that screen. A sample with missing gaze coordinates has no pupil area either, so the pupil chart shows a gap there. The raw table and its exports keep those samples.</p>
+<p>In the sample data, the clock starts at trial onset and each screen's samples start when the reader sees that screen. A sample with missing gaze coordinates has no pupil area either, so the pupil chart shows a gap there. The raw table and its exports keep those samples.</p>
 <h3 id="filters-highlights"><span class="sps-icon" data-icon="filter_list" aria-hidden="true"></span> Filters &amp; highlights<a class="headerlink" href="#filters-highlights" title="Permanent link">&para;</a></h3>
 <p><a class="sps-ctl sps-ctl--menu" href="../../../assets/screenshots/controls/filters.webp" title="Open full size"><img src="../../../assets/screenshots/controls/filters.webp" alt="The Filters & highlights menu" loading="lazy"></a></p>
 <p>An <strong>Active</strong> label appears beside <strong>Filters &amp; highlights</strong> when either reading has a fixation window, highlight or filter in effect. The trial-list filter selects whole readings.</p>
@@ -3478,7 +3582,7 @@ Recording setup. Click <strong>Stimulus</strong> to adjust the text or image for
 </tr>
 </tbody>
 </table>
-<p><img alt="Vertical screen position by elapsed time for a bundled demo reading" src="../../../assets/screenshots/elapsed-reading-chart.jpg" /></p>
+<p><img alt="Vertical screen position by elapsed time for a sample-data reading" src="../../../assets/screenshots/elapsed-reading-chart.jpg" /></p>
 <p>Each dot is a fixation. The clusters step down as the reader looks lower on the screen. Around 39 seconds, the reader looks back near the top.</p>
 <h3 id="figure-canvas">Figure<a class="headerlink" href="#figure-canvas" title="Permanent link">&para;</a></h3>
 <p><a class="sps-ctl sps-ctl--menu" href="../../../assets/screenshots/controls/figure-canvas.webp" title="Open full size"><img src="../../../assets/screenshots/controls/figure-canvas.webp" alt="The Figure tab and its four settings menus" loading="lazy"></a></p>
@@ -3589,7 +3693,7 @@ several menus split into a <strong>Scanpath A</strong> and a <strong>Scanpath B<
 <tbody>
 <tr>
 <td><strong>Dataset B</strong></td>
-<td>Choose the dataset scanpath B comes from. To reopen a shared comparison with PoTeC or OneStop, the recipient needs the corpus on their computer. If the link opens only A, open the named corpus as the main dataset to locate or download its files, then reopen the link.</td>
+<td>Choose the dataset scanpath B comes from. A public dataset is listed once its files are on this computer, as in <strong>Select dataset</strong>. To reopen a shared comparison with PoTeC or OneStop, the recipient needs the corpus on their computer. If the link opens only A, open the named corpus as the main dataset to locate or download its files, then reopen the link.</td>
 </tr>
 <tr>
 <td><strong>Trial B</strong>, slider, <strong>◀ ▶</strong></td>
@@ -3598,6 +3702,10 @@ several menus split into a <strong>Scanpath A</strong> and a <strong>Scanpath B<
 <tr>
 <td><strong>Screen B</strong></td>
 <td>On a trial recorded over several screens: B's screen to show.</td>
+</tr>
+<tr>
+<td><strong>Add scanpath C</strong>, then <strong>D</strong></td>
+<td>Compare up to four scanpaths. Each added row picks its own dataset, trial and screen; <strong>✕</strong> removes it. C and D take the palette's third and fourth colors and keep every fixation, with no filters or styles of their own. A Share link and a settings file keep them.</td>
 </tr>
 <tr>
 <td><strong>⇅</strong> on B's row</td>
@@ -3674,7 +3782,7 @@ several menus split into a <strong>Scanpath A</strong> and a <strong>Scanpath B<
 <tr>
 <td><span class="sps-icon" data-icon="difference" aria-hidden="true"></span> <strong>Comparisons</strong></td>
 <td><strong>Match field</strong></td>
-<td>Compare with other trials: show the trials that share this trial's value of a field, such as the same text. A Share link copied after opening this tab reopens it on the same field (<code>match=same_text</code>, <code>match=same_participant</code> or a column name). The panels use the plot's axes; on a reading chart they share one horizontal range.</td>
+<td>Compare with other trials: show the trials that share this trial's value of a field, such as the same text (offered when the dataset maps a Text ID). A Share link copied after opening this tab reopens it on the same field (<code>match=same_text</code>, <code>match=same_participant</code> or a column name). The panels use the plot's axes; on a reading chart they share one horizontal range.</td>
 </tr>
 <tr>
 <td></td>
@@ -3729,7 +3837,7 @@ several menus split into a <strong>Scanpath A</strong> and a <strong>Scanpath B<
 <tr>
 <td><span class="sps-icon" data-icon="share" aria-hidden="true"></span> <strong>Share</strong></td>
 <td><strong>Link</strong></td>
-<td>Copy a link that reopens this trial and its settings. The bundled demo works anywhere. A public dataset has to be downloaded on the recipient's side. For each dataset you imported, send its data files and setup file (<strong>Current dataset</strong> → <span class="sps-icon" data-icon="edit" aria-hidden="true"></span> <strong>Edit dataset</strong> → <strong>Download setup file</strong>) so they can add it under the same name. If they have A but still need B for a comparison, the link opens A and names the dataset to add. On your own computer the link still works after either dataset is renamed. A <code>localhost</code> link opens where the app runs at the same address.</td>
+<td>Copy a link that reopens this trial and its settings. The sample data works anywhere. A public dataset has to be downloaded on the recipient's side. For each dataset you imported, send its data files and setup file (<strong>Current dataset</strong> → <span class="sps-icon" data-icon="edit" aria-hidden="true"></span> <strong>Edit dataset</strong> → <strong>Download setup file</strong>) so they can add it under the same name. If they have A but still need B for a comparison, the link opens A and names the dataset to add. On your own computer the link still works after either dataset is renamed. A <code>localhost</code> link opens where the app runs at the same address.</td>
 </tr>
 <tr>
 <td></td>
@@ -3800,13 +3908,13 @@ several menus split into a <strong>Scanpath A</strong> and a <strong>Scanpath B<
         
         
           
-          <a href="../../loading-data/" class="md-footer__link md-footer__link--next" aria-label="Next: Data Management">
+          <a href="../../loading-data/" class="md-footer__link md-footer__link--next" aria-label="Next: Load eye-tracking data">
             <div class="md-footer__title">
               <span class="md-footer__direction">
                 Next
               </span>
               <div class="md-ellipsis">
-                Data Management
+                Load eye-tracking data
               </div>
             </div>
             <div class="md-footer__button md-icon">

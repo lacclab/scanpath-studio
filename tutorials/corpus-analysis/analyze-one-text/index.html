@@ -115,7 +115,7 @@
             
   <nav class="sps-docs-channel" aria-label="Documentation edition">
     
-      <strong>Stable documentation &middot; v0.50.0</strong>
+      <strong>Stable documentation &middot; v0.51.0</strong>
       <a href="https://lacclab.github.io/scanpath-studio/dev/">Dev docs home &rarr;</a>
     
   </nav>
@@ -1465,9 +1465,32 @@
   
   
   
-    <li class="md-nav__item">
-      <a href="../../../guides/loading-data/" class="md-nav__link">
+    
+    
+      
         
+          
+        
+      
+        
+      
+    
+    
+    
+      
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_3" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../guides/loading-data/" class="md-nav__link ">
+              
   
   
   <span class="md-ellipsis">
@@ -1481,7 +1504,59 @@
   
   
 
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4_3" id="__nav_4_3_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Data Management
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guides/loading-data/public-datasets/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Public datasets
+  
+
+    
+  </span>
+  
+  
+
       </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
     </li>
   
 
@@ -2408,7 +2483,7 @@
 <ol>
 <li><a href="../#before-you-start">Select the trials</a>, then open
    <span class="sps-icon" data-icon="bar_chart" aria-hidden="true"></span> <strong>Corpus Analysis</strong> and choose a <strong>Reading measure</strong>.
-   In the bundled demo, try <strong>Total fixation duration — <abbr title="Total fixation duration: every fixation on a word, rereadings included">TFD</abbr></strong>.</li>
+   In the sample data, try <strong>Total fixation duration — <abbr title="Total fixation duration: every fixation on a word, rereadings included">TFD</abbr></strong>.</li>
 <li>In <strong>Texts</strong>, select a dot or use <strong>Find a text</strong>, then choose <strong>Open
    word profile</strong>. The <strong>Cohort profile</strong> shows a point for each word with
    enough observations. Hover over a point to read the word and its value.</li>
@@ -2422,6 +2497,11 @@
    reading measure with a feature in the Words table, such as surprisal.</li>
 <li><a href="../#keep-the-result">Download the table and recipe</a>.</li>
 </ol>
+<p>When participants saw different words under the same word IDs, for example
+answers shown in a different order for each participant, a <strong>Word version</strong>
+menu appears. The views combine only participants who saw the same words.
+They start with the version that most readings saw. Choose another version
+to view the other participants.</p>
 <p>If your data has no mapped <strong>Text ID</strong>, open <strong>Texts</strong> to inspect a
 single reading by its trial ID. To compare several readings, map the Words
 column that identifies the same passage across participants. If the page

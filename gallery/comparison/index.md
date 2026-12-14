@@ -8,12 +8,12 @@ Two complete readings of a shorter text, labeled Participant A and Participant B
 1. In **Figure** → **Screen & framing**, tick **Crop to data**. Under **Margins and border color**, untick the automatic margin and enter 50 px.
 1. Under **Legends** → **Legend position and style**, set **Compare (A/B)** to **Top center, outside** and **Side by side**, with text size 24.
 
-[Open the demo](https://scanpath-studio.streamlit.app) · [All controls](https://lacclab.github.io/scanpath-studio/guides/scanpath-visualization/controls/index.md)
+[Try it online](https://scanpath-studio.streamlit.app) · [All controls](https://lacclab.github.io/scanpath-studio/guides/scanpath-visualization/controls/index.md)
 
 ```
 scanpath-studio render --sample \
   -p l37_273 -t l37_273_2_2_4_Ele --screen Paragraph \
-  --compare-with l7_183:l7_183_2_2_4_Ele --compare-screen Paragraph \
+  --compare-participant l7_183 --compare-trial l7_183_2_2_4_Ele --compare-screen Paragraph \
   --compare-legend --label-a "Participant A" --label-b "Participant B" \
   --legend compare=top-center-outside,side-by-side,24 \
   --crop-to-data --crop-margin 50 \

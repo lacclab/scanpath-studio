@@ -6,7 +6,7 @@ Highlight a selected text span alongside its fixations.
 1. In **Stimulus** ▾, tick **Highlight words** and choose that column.
 1. Under **Style**, keep **Mark text** and pick the highlight color in the box beside it. To show only the highlighted text and the fixations, turn off **Saccades**.
 
-[Open the demo](https://scanpath-studio.streamlit.app) · [All controls](https://lacclab.github.io/scanpath-studio/guides/scanpath-visualization/controls/index.md)
+[Try it online](https://scanpath-studio.streamlit.app) · [All controls](https://lacclab.github.io/scanpath-studio/guides/scanpath-visualization/controls/index.md)
 
 ```
 scanpath-studio render --sample \

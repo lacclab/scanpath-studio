@@ -13,14 +13,15 @@
   - macOS 14+, Apple silicon: open the DMG, drag to Applications, then launch. If blocked: System Settings → Privacy & Security → Open Anyway. Intel Mac or older macOS? Use Python below.
   - Windows: run the installer, then launch from Start. If SmartScreen warns: More info → Run anyway. A [portable ZIP](https://github.com/lacclab/scanpath-studio/releases/latest/download/ScanpathStudio-windows-x86_64.zip) is also available.
   - Linux: extract, then run `./ScanpathStudio/ScanpathStudio`.
+  - Each release lists its downloads' checksums in `SHA256SUMS-desktop`.
 
   [All downloads](https://github.com/lacclab/scanpath-studio/releases/latest)
 
 - **Try online**
 
-  Explore the bundled demo without installing anything.
+  Explore the sample data without installing anything.
 
-  [Launch demo](https://scanpath-studio.streamlit.app)
+  [Open online](https://scanpath-studio.streamlit.app)
 
 - **Install with Python**
 
@@ -44,15 +45,17 @@ scanpath-studio
 
 For a Git installation, the update command keeps your repository, requested ref and package subdirectory. An install from an official release tag follows the Stable channel for updates. If you selected a commit hash, choose the new revision in your original install command when you are ready to move.
 
-## Replay a sample reading
+## Take a quick tour
 
-On your first visit, the app opens a reading from the [OneStop demo](https://lacclab.github.io/scanpath-studio/guides/loading-data/#onestop). Choose **Replay this reading** to follow the reader’s fixations over the text. Press **Pause**, then **Next fixation** to step through the recording. You can return to the sample walkthrough from **Help → Task guides**.
+The online app opens a reading from the [sample data](https://lacclab.github.io/scanpath-studio/guides/loading-data/#choose-a-dataset) on your first visit. An installed copy (the desktop app or `scanpath-studio`) opens with no dataset, and the Scanpath View shows **Open your recordings** where the scanpath would be: choose **Import files** to add your own tables or **Draw a scanpath** to place fixations by hand. To look around first, choose **Example study**, **Sample data** (downloaded once, about 7 MB) or **Dataset library** on the line below them. After that, the app reopens the dataset you last had open.
+
+With the sample data open, choose **Take a quick tour** for six short cards: the replay and its fixations, picking another reading, the presets, Export and Share, and the Essentials and Full modes. Press **Pause**, then **Next fixation** to step through the recording. You can take the tour again from **Help → Task guides**.
 
 To work with your own recording, choose **Import my data** or follow [Add your own data](https://lacclab.github.io/scanpath-studio/guides/loading-data/#add-your-own-data).
 
 ## Your first figure
 
-Choose a reading in the demo to explore and save as an interactive figure.
+Choose a reading in the sample data to explore and save as an interactive figure.
 
 \[!\[
 
@@ -60,7 +63,7 @@ Choose a reading in the demo to explore and save as an interactive figure.
 
 - **1 · Open a reading**
 
-  In the **Scanpath View**, choose **Bundled demo** in **Select dataset**. Then choose a reading in **Select trial**.
+  In the **Scanpath View**, choose **Example study** in **Select dataset** (or on **Open your recordings** in an installed copy), or open **Sample data** from **Data Management** → **Dataset library** (an installed copy downloads it the first time, about 7 MB). Then choose a reading in **Select trial**.
 
 - **2 · Choose a view**
 

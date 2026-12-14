@@ -780,6 +780,15 @@ def get_app_css() -> str:
         .stApp { --sps-code-fg: #8fc7f5; }
     }
 
+    /* Streamlit draws a selected segment's label in the theme's primary blue
+       on a 10% tint of that blue: 4.2:1 on the light theme, under WCAG AA's
+       4.5:1. A darker shade of the same blue reads 5.1:1; the dark theme
+       keeps its own primary, and a disabled segment keeps Streamlit's faded
+       look. */
+    [data-variant="segmented_control"][data-selected="true"]:not([data-disabled]) p {
+        color: light-dark(#1a6aa0, #5aa9e6);
+    }
+
     /* The "Stopped loading X · Try again" notice (`app._render_cancelled_load_notice`):
        a light blue banner, since it reports what the user just did rather
        than something going wrong. Try again is a small bordered button; the

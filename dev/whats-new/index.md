@@ -30,6 +30,7 @@
 - The selected option of a segmented control (such as Essentials | Full) now has enough contrast to meet WCAG AA.
 - The dataset and Screen pickers show their whole value, such as Sample data or 3/6 · Paragraph, instead of cutting it off.
 - A link or Open button whose trial the dataset doesn't have now says so, instead of blaming the trial filters; when the filters do hide it, a Clear filters and open button opens it.
+- In a window about 700 to 1000 px wide, the dataset and trial pickers keep their width when the trial row wraps, the dataset picker taking a line of its own if it must, instead of shrinking to a sliver.
 - In the dark theme, primary buttons and blue text on the page (links, the Data page's table names, a selected tab) are now readable at WCAG AA contrast, and keyboard focus in the header shows a ring instead of looking like the current page.
 
 ## Release v0.51.0

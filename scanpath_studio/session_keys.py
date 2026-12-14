@@ -450,8 +450,8 @@ MATCH_LINK_STATE_KEY = "_match_link"
 #: Set while that subtab is drawn and dropped when another one (Share aside)
 #: opens, so a link carries ``match=`` only when shared from Comparisons.
 MATCH_SHARE_STATE_KEY = "_match_share"
-#: B's own screen navigator, seeded by `cmp_screen=` and by a settings file's
-#: `selection.compare.screen_id` (schema 6).
+#: B's own screen navigator, seeded by `cmp_screen=` and by the ``screen_id``
+#: of a settings file's first ``selection.compared`` reading.
 SINGLE_COMPARE_SCREEN_ID = "single_compare_screen_id"
 #: Scanpath A's screen of a multipart trial (`tabs._render_screen_navigator`).
 SINGLE_SCREEN_ID = "single_screen_id"
@@ -717,7 +717,7 @@ URL_SEEDED_STATE_KEYS = frozenset(
 # The JSON schema version stamped by both writers and understood by the reader.
 # Bumping it in url_state without registering a migration (or without updating
 # this constant) is the failure the contract test catches.
-PLOT_CONFIG_SCHEMA_VERSION = 11
+PLOT_CONFIG_SCHEMA_VERSION = 12
 
 # A released link's single hover measure migrates to the ordered field list.
 # Files save that list; legend placement uses three editor controls per legend.
@@ -751,7 +751,7 @@ PLOT_CONFIG_OTHER_STATE_KEYS = frozenset(
         # D's from its third and fourth.
         *COMPARE_B_FILTER_STATE_KEYS,
         *COMPARE_EXTRA_FILTER_STATE_KEYS,
-        # C's and D's windows, from the selection's `compare_extras`.
+        # C's and D's windows, from the selection's `compared` readings.
         *COMPARE_EXTRA_FIX_RANGES.values(),
         *(f"{key}_user_set" for key in COMPARE_EXTRA_FIX_RANGES.values()),
         # Schema 6 — the figure mode, and scanpath B by identity: its dataset,
@@ -762,7 +762,7 @@ PLOT_CONFIG_OTHER_STATE_KEYS = frozenset(
         COMPARE_SOURCE_STATE_KEY,
         PENDING_COMPARE_STATE_KEY,
         SINGLE_COMPARE_SCREEN_ID,
-        # Scanpaths C and D, from the selection's `compare_extras`.
+        # Scanpaths C and D, from the selection's `compared` readings.
         *COMPARE_EXTRA_STATE_KEYS,
         # The config's `export` section.
         EXPORT_FIGURE_WIDTH,

@@ -2900,7 +2900,10 @@ def figure_from_settings(
     object. The file supplies the reading, screen, fixation windows, view mode
     and figure options. Keyword overrides take precedence over saved values.
     For a comparison with another dataset, pass its tables as `words_b` and
-    `fixations_b`. Pass the raw gaze tables to replay samples from either reading.
+    `fixations_b`. A saved comparison's scanpaths C and D are drawn with their
+    own windows, styles and legend names when they come from A's dataset; one
+    from another dataset is left out with a warning, and `extra_scanpaths`
+    replaces them. Pass the raw gaze tables to replay samples from either reading.
 
     Examples:
         ```python
@@ -3013,6 +3016,12 @@ def _draw_saved_view(
         if words_b is not None or fixations_b is not None:
             options.update(words_b=words_b, fixations_b=fixations_b)
         target = (other.participant, other.trial)
+        from .saved_view import drawable_extras, extra_scanpaths
+
+        if "extra_scanpaths" not in options and (extras := drawable_extras(other)):
+            options["extra_scanpaths"] = extra_scanpaths(
+                extras, animates=view.mode.animates
+            )
         if view.mode is Mode.COMPARISON:
             options.setdefault("layout", other.layout)
             options.setdefault("labels", other.labels)

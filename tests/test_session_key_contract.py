@@ -751,14 +751,14 @@ def _restore_config_app():
             "trial_id": "t1",
             "fixation_window": [2, 4],
             "window_all_trials": False,
-            "compare": {
-                "participant_id": "p2",
-                "trial_id": "t1",
-                "screen_id": "2",
-                "fixation_window": [3, 5],
-            },
-            # Scanpaths C and D, each with a screen.
-            "compare_extras": [
+            # Scanpaths B, C and D, each with a screen.
+            "compared": [
+                {
+                    "participant_id": "p2",
+                    "trial_id": "t1",
+                    "screen_id": "2",
+                    "fixation_window": [3, 5],
+                },
                 {
                     "participant_id": "p1",
                     "trial_id": "t2",

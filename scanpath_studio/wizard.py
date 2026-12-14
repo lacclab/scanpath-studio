@@ -137,6 +137,7 @@ from .mapping_ui import (
     GRID_LABEL_W,
     RAW_GAZE_FIELD_SPECS,
     TOUCHED_FIELDS_KEY,
+    UNMAPPED_PLACEHOLDER,
     WORD_FIELD_SPECS,
     claim_mapping,
     column_mapping_ui,
@@ -1321,6 +1322,8 @@ def _render_identity_field(
             key=key,
             help=help_text,
             label_visibility="collapsed",
+            # Empty, it reads like the single-column fields beside it.
+            placeholder=UNMAPPED_PLACEHOLDER,
             # An id is one column or a few, never every column.
             select_all=False,
             on_change=partial(mark_field_touched, key),

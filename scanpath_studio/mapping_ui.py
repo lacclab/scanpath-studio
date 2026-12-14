@@ -70,7 +70,7 @@ GRID_LABEL_W = (0.85, 0.15)
 #: Shown in a select with nothing chosen. The select has a real empty state
 #: rather than a `"(none)"` *option*, so this is placeholder text, not a value
 #: anyone can pick.
-_UNMAPPED_PLACEHOLDER = "Not mapped"
+UNMAPPED_PLACEHOLDER = "Not mapped"
 
 
 # Word-box geometry is one rectangle in two interchangeable encodings. The
@@ -1056,7 +1056,7 @@ class _MappingFormRun:
             format_func=self.labels.__getitem__,
             vocabulary=self.vocabulary,
             index=None,
-            placeholder=_UNMAPPED_PLACEHOLDER,
+            placeholder=UNMAPPED_PLACEHOLDER,
             key=state_key,
             help=help_text,
             label_visibility="collapsed",
@@ -1223,6 +1223,8 @@ class _MappingFormRun:
             key=state_key,
             help=spec.get("help"),
             label_visibility="collapsed",
+            # The single-column fields beside it read "Not mapped" when empty.
+            placeholder=UNMAPPED_PLACEHOLDER,
             select_all=False,  # an id is a few columns, never all
             on_change=partial(mark_field_touched, state_key),
         )

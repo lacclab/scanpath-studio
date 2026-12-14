@@ -1021,13 +1021,13 @@ def _subtab_labels(at: AppTest) -> list[str]:
 
 
 def test_subtab_labels_for_simple():
-    assert tabs.subtab_labels_for(True, line_assignment=False) == [
+    assert tabs.subtab_labels_for(simple=True, line_assignment=False) == [
         tabs.SUBTAB_EXPORT,
         tabs.SUBTAB_SHARE,
         tabs.SUBTAB_MORE,
     ]
     # Line assignment is Full-only, so the gate changes nothing here.
-    assert tabs.subtab_labels_for(True, line_assignment=True) == [
+    assert tabs.subtab_labels_for(simple=True, line_assignment=True) == [
         tabs.SUBTAB_EXPORT,
         tabs.SUBTAB_SHARE,
         tabs.SUBTAB_MORE,
@@ -1037,8 +1037,8 @@ def test_subtab_labels_for_simple():
 def test_subtab_labels_for_advanced():
     base = [tabs.SUBTAB_ANNOTATIONS, tabs.SUBTAB_STIMULUS, tabs.SUBTAB_COMPARISONS]
     ends = [tabs.SUBTAB_EXPORT, tabs.SUBTAB_SHARE]
-    assert tabs.subtab_labels_for(False, line_assignment=False) == base + ends
-    assert tabs.subtab_labels_for(False, line_assignment=True) == (
+    assert tabs.subtab_labels_for(simple=False, line_assignment=False) == base + ends
+    assert tabs.subtab_labels_for(simple=False, line_assignment=True) == (
         base + [tabs.SUBTAB_LINE_ASSIGNMENT] + ends
     )
 

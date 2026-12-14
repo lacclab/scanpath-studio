@@ -40,7 +40,7 @@ def _comparison_app(width_a: int, width_b: int, layout: str) -> None:
         "p",
         "t1",
         "p",
-        "t2",
+        compare_trial="t2",
         compare_screen="page2",
         dataset_canvas=(1920, 1080),
     )
@@ -61,16 +61,16 @@ def _comparison_app(width_a: int, width_b: int, layout: str) -> None:
             fixes,
             "p",
             "t1",
-            "text1",
-            "p",
-            "t2",
-            FigureSettings(
+            selected_text="text1",
+            compare_participant="p",
+            compare_trial="t2",
+            settings=FigureSettings(
                 canvas_width=width_a,
                 canvas_height=900,
                 base_font_size=16,
                 fit_to_monitor=True,
             ),
-            {},
+            viz_settings={},
             layout=layout,
             compare_meta=meta,
         )
@@ -118,12 +118,24 @@ def test_b_on_a_screen_without_its_own_canvas_takes_its_datasets():
     words = words.assign(participant_id="p", trial_id="t2")
     fixations = fixations.assign(participant_id="p", trial_id="t2")
     meta = tabs._build_compare_meta(
-        words, fixations, "p", "t1", "p", "t2", dataset_canvas=(1280, 1024)
+        words,
+        fixations,
+        "p",
+        "t1",
+        "p",
+        compare_trial="t2",
+        dataset_canvas=(1280, 1024),
     )
     assert meta["canvas"] == (1280, 1024)
     with_screen = words.assign(canvas_width=640, canvas_height=480)
     meta = tabs._build_compare_meta(
-        with_screen, fixations, "p", "t1", "p", "t2", dataset_canvas=(1280, 1024)
+        with_screen,
+        fixations,
+        "p",
+        "t1",
+        "p",
+        compare_trial="t2",
+        dataset_canvas=(1280, 1024),
     )
     assert meta["canvas"] == (640, 480)
 
@@ -185,7 +197,7 @@ def _image_app(folder: str, scenario: str) -> None:
         "p",
         "t1",
         b[0],
-        b[1],
+        compare_trial=b[1],
         compare_screen=b[3],
     )
     figure_b = None
@@ -212,10 +224,10 @@ def _image_app(folder: str, scenario: str) -> None:
             pd.concat([fa, fig_fb]),
             "p",
             "t1",
-            "text1",
-            b[0],
-            b[1],
-            FigureSettings(
+            selected_text="text1",
+            compare_participant=b[0],
+            compare_trial=b[1],
+            settings=FigureSettings(
                 canvas_width=800,
                 canvas_height=900,
                 base_font_size=16,
@@ -223,7 +235,7 @@ def _image_app(folder: str, scenario: str) -> None:
                 background_image_size=(800.0, 900.0),
                 background_image_origin=(0.0, 0.0),
             ),
-            viz,
+            viz_settings=viz,
             layout="side_by_side",
             compare_meta=meta,
             figure_participant_b=figure_b,

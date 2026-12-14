@@ -445,8 +445,8 @@ def test_direct_comparison_selects_the_matching_screen_only():
         "synthetic",
         "multipart_demo",
         "other",
-        "other_trial",
-        "question",
+        compare_trial="other_trial",
+        compare_screen="question",
     )
     assert meta is not None
     assert meta["words"][SCREEN_ID].unique().tolist() == ["question"]
@@ -470,8 +470,8 @@ def test_comparison_lets_b_choose_its_own_screen_independent_of_a():
         "synthetic",
         "multipart_demo",
         "other",
-        "other_trial",
-        "intro",
+        compare_trial="other_trial",
+        compare_screen="intro",
     )
     assert meta is not None
     assert meta["words"][SCREEN_ID].unique().tolist() == ["intro"]
@@ -501,8 +501,8 @@ def test_cross_dataset_comparison_scopes_b_to_its_own_chosen_screen():
         "synthetic",
         "multipart_demo",
         "synthetic",
-        "multipart_demo",
-        "question",
+        compare_trial="multipart_demo",
+        compare_screen="question",
         source=source,
     )
     assert meta is not None

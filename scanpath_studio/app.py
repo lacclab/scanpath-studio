@@ -8297,12 +8297,12 @@ def _render_share_settings_file(view: _ViewInputs) -> None:
         trial,
         view.canvas_width,
         view.canvas_height,
-        live["x_field"],
-        live["y_field"],
-        figure_settings,
-        live,
-        view.base_font_size,
-        trial_raw_gaze,
+        x_field=live["x_field"],
+        y_field=live["y_field"],
+        figure_settings=figure_settings,
+        viz_settings=live,
+        base_font_size=view.base_font_size,
+        trial_raw_gaze=trial_raw_gaze,
         font_family=view.font_family,
     )
 

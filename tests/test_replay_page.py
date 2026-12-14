@@ -16,7 +16,7 @@ import pandas as pd
 import pytest
 from plotly.io.json import to_json_plotly
 
-from scanpath_studio import api, data, tabs
+from scanpath_studio import api, data, plots, tabs
 from scanpath_studio.plots import (
     _CONTROLS_SAFETY_PX,
     CONTROLS_MARGIN_PX,
@@ -355,6 +355,52 @@ class TestValuesTheEncoderMustNotMisjudge:
     def test_a_null_data_key_is_kept(self):
         packed = pack_replay_frames([{"name": "0", "data": None}])
         assert packed == [{"name": "0", "data": None}]
+
+    def test_the_value_comparison_follows_json_not_python_equality(self):
+        class _RaisingEq:
+            def __eq__(self, other: object) -> bool:
+                raise ValueError
+
+        cases = [
+            # Scalars: the type decides first, then `==`, then a zero's sign.
+            (1, 1.0, False),
+            (True, 1, False),
+            ("a", "a", True),
+            ("a", "b", False),
+            (None, None, True),
+            (1.5, 1.5, True),
+            (0.0, 0.0, True),
+            (0.0, -0.0, False),
+            (pd.NA, pd.NA, False),
+            (_RaisingEq(), _RaisingEq(), False),
+            # Arrays: dtype, shape, then bytes, or elements for an object array.
+            (np.array([1, 2]), np.array([1, 2]), True),
+            (np.array([1, 2]), np.array([1.0, 2.0]), False),
+            (np.array([1, 2]), np.array([[1, 2]]), False),
+            (np.array([0.0]), np.array([-0.0]), False),
+            (np.array([1, "a"], dtype=object), np.array([1, "a"], dtype=object), True),
+            (np.array([1, "a"], dtype=object), np.array([1, "b"], dtype=object), False),
+            # Mappings: the same keys, each value the same.
+            ({"a": 1, "b": [2]}, {"a": 1, "b": [2]}, True),
+            ({"a": 1}, {"b": 1}, False),
+            ({"a": 0.0}, {"a": -0.0}, False),
+            # Sequences: length, `==`, each element's type, nesting, zero signs.
+            ([1, 2], [1, 2, 3], False),
+            ([1, 2], [1, 3], False),
+            ((1, "a"), (1, "a"), True),
+            ([1, 2.0], [1.0, 2], False),
+            ([None], [pd.NA], False),
+            ([1], [pd.NA], False),
+            ([np.array([1, 2])], [np.array([1, 2])], True),
+            ([np.array([1, 2])], [np.array([1, 3])], False),
+            ([[1], (2,), {"k": 3}], [[1], (2,), {"k": 3}], True),
+            ([{"a": 0.0}], [{"a": -0.0}], False),
+            ([0.0, 1.0], [0.0, 1.0], True),
+            ([0.0, 1.0], [-0.0, 1.0], False),
+            ([1.5, 2.5], [1.5, 2.5], True),
+        ]
+        for a, b, same in cases:
+            assert plots._same_value(a, b) is same, (a, b)
 
     @pytest.mark.parametrize(
         "custom", [{"traces": {"dtype": "i1", "bdata": "AQI="}}, {"baseframe": "0"}]

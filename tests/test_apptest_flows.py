@@ -1624,7 +1624,7 @@ class TestCrossDatasetCompareFlow:
         figures = {}
         monkeypatch.setattr(
             tabs,
-            "_render_true_scale_chart",
+            "render_true_scale_chart",
             lambda fig, *, key, **kwargs: figures.update({key: fig}),
         )
         fixations = make_synthetic_fixations()

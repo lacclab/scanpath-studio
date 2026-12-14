@@ -2785,7 +2785,7 @@ def get_app_css() -> str:
        and plot column would crowd or overlap. These target ≥1280px down to
        ~1024px.
 
-       The scanpath plot itself needs nothing here: `tabs._render_true_scale_chart`
+       The scanpath plot itself needs nothing here: `tabs.render_true_scale_chart`
        renders at the figure's exact pixel size and CSS-scales the whole block
        *uniformly* to the column, capped at 1×. It only ever shrinks, and a
        uniform transform can't distort — so the true-to-scale guarantee holds at

@@ -3,7 +3,7 @@
  * `docs_support.embed` writes each figure's Plotly JSON into the page, as the
  * host's `data-figure` attribute — never an inline script, which Material's
  * instant navigation re-runs as JavaScript. This draws it the way the app
- * does (`tabs._render_true_scale_chart`): at the figure's exact pixel size,
+ * does (`tabs.render_true_scale_chart`): at the figure's exact pixel size,
  * then scaled uniformly to the column with a CSS transform, so the word labels
  * keep the size they were fitted to — a Plotly re-layout would leave the fonts
  * and markers at their pixel sizes instead.

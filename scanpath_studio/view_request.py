@@ -106,7 +106,7 @@ class CompareTarget:
 class ViewRequest:
     """Everything a snippet needs about the figure that is on screen.
 
-    ``settings`` is the ``tabs._build_figure_settings`` dict — the same mapping
+    ``settings`` is the ``tabs.build_figure_settings`` dict — the same mapping
     the builders consume — so the snippet is a serializer over the figure's own
     input rather than a second reading of the widgets.
     """

@@ -4,7 +4,9 @@ A test that drives a view through its cases can write each case's tree when
 ``SCANPATH_SNAPSHOT`` names a folder; the folders two checkouts write diff to
 nothing when a change only moves code. Run both with the same
 ``PYTHONHASHSEED``: which of two settings changed in one run an Undo names
-follows set order.
+follows set order. And run them in one process (``-p no:xdist``), in the same
+order: whether a chart's HTML carries Plotly's whole template depends on what
+the process drew before it.
 """
 
 from __future__ import annotations
@@ -25,6 +27,8 @@ _HASH_SUFFIX = re.compile(r"_(?:choice_)?-?(?:\d{12,}|[0-9a-f]{10,16})\b")
 _HEX_ID = re.compile(r"\b[0-9a-f]{32}\b")
 #: The page names the commit it was built from.
 _COMMIT = re.compile(r"(--sps-commit: \\\")[0-9a-f]+")
+#: A styled table's CSS ids carry the Styler's random uuid.
+_STYLER_UUID = re.compile(r"(T_|\"uuid\": \")[0-9a-f]{5}(?![0-9a-f])")
 
 
 def nodes(node) -> list:
@@ -46,6 +50,7 @@ def snapshot(at) -> str:
         line = f"{type(node).__name__} {json.dumps(fields, sort_keys=True)}"
         line = _HEX_ID.sub("#", _WIDGET_ID.sub("", line))
         line = _COMMIT.sub(r"\1#", _HASH_SUFFIX.sub("_#", line))
+        line = _STYLER_UUID.sub(r"\1#", line)
         lines.append(_KEY_SUFFIX.sub("_#", line))
     return "\n".join(lines) + "\n"
 

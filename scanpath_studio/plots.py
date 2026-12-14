@@ -528,7 +528,7 @@ def _apply_coordinate_grid_axes(
 
 
 # Cap the *fixed* render size so the true-to-scale plot (rendered at exactly
-# these pixels via tabs._render_true_scale_chart) fits a typical research display
+# these pixels via tabs.render_true_scale_chart) fits a typical research display
 # without horizontal scrolling. Aspect ratio is preserved when shrinking — both
 # dims scale together, so boxes/text/fixations keep one true scale. A wider
 # monitor just leaves margin (the plot is "narrower than the column", never

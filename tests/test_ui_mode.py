@@ -425,7 +425,7 @@ def test_heatmap_range_and_position_preview_follow_the_selected_reading(monkeypa
     def chart(fig, *, key, **kwargs):
         charts[key] = fig
 
-    monkeypatch.setattr(tabs, "_render_true_scale_chart", chart)
+    monkeypatch.setattr(tabs, "render_true_scale_chart", chart)
     at = _boot(mode="full", menus=("fix", "heatmap"))
     at.checkbox(key=editor_key(at, "global_fixation_snap_to_line")).check().run()
     # Compare two cached figures: Plotly discards empty axis-title dictionaries

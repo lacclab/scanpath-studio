@@ -50,13 +50,13 @@ def test_comparison_labels_preview_and_title_split_panels_with_the_legend_hidden
     monkeypatch, layout
 ):
     figures = []
-    render_chart = tabs._render_true_scale_chart
+    render_chart = tabs.render_true_scale_chart
 
     def capture_chart(fig, **kwargs):
         figures.append(fig)
         return render_chart(fig, **kwargs)
 
-    monkeypatch.setattr(tabs, "_render_true_scale_chart", capture_chart)
+    monkeypatch.setattr(tabs, "render_true_scale_chart", capture_chart)
     at = AppTest.from_file(APP_SCRIPT, default_timeout=90).run()
     at.toggle(key=editor_key(at, "single_compare_toggle")).set_value(True).run()
     at.session_state["plot_menu_legends"] = True

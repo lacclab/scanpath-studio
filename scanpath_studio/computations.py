@@ -1560,7 +1560,7 @@ REGISTER: tuple[Computation, ...] = (
             "(`plots._padded_monospace_font`), over the font's advance. The "
             "figure is drawn at its exact pixel size and scaled as one block."
         ),
-        code="scanpath_studio/tabs.py:_render_true_scale_chart",
+        code="scanpath_studio/tabs.py:render_true_scale_chart",
         # The spatial plot must stay on this path: `st.plotly_chart` loses the
         # scale guarantee (a developer rule, so not published).
         tiers="D",

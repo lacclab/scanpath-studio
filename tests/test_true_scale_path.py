@@ -2,7 +2,7 @@
 
 `st.plotly_chart` pins the chart's width to its column but keeps the layout's
 height, which mis-scales the pixel-sized word labels; spatial figures go
-through `tabs._render_true_scale_chart` (and the replay through the same
+through `tabs.render_true_scale_chart` (and the replay through the same
 embed, `_render_true_scale_plot`), which draws the figure's HTML at its
 exact size and scales it with CSS (`.claude/rules/figures.md`). Here the Scanpath view
 is drawn in each figure mode, and Corpus Analysis's *Measure on the stimulus*
@@ -58,7 +58,7 @@ def test_the_scanpath_view_draws_at_true_scale(mode, kind, monkeypatch):
     assert at.session_state[SNIPPET_STATE_KEY].mode.builder == kind
     assert not at.get("plotly_chart"), (
         "the Scanpath view drew a figure through st.plotly_chart, which "
-        "mis-scales its word labels; use tabs._render_true_scale_chart"
+        "mis-scales its word labels; use tabs.render_true_scale_chart"
     )
 
 
@@ -82,5 +82,5 @@ def test_the_corpus_measure_on_the_stimulus_draws_at_true_scale(monkeypatch):
     )
     assert not at.get("plotly_chart"), (
         "Measure on the stimulus drew a figure through st.plotly_chart, which "
-        "mis-scales its word labels; use tabs._render_true_scale_chart"
+        "mis-scales its word labels; use tabs.render_true_scale_chart"
     )

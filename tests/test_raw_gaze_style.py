@@ -1,6 +1,6 @@
 """Raw gaze's colour, marker size and opacity reach the figure — and last.
 
-The 🔵 Raw gaze layer's style controls go through `tabs._build_figure_settings`,
+The 🔵 Raw gaze layer's style controls go through `tabs.build_figure_settings`,
 as the headless API's three settings do, so an app figure draws what the rail
 says rather than the builder's ``#888888`` / 4 / 0.6. They are also in the
 saved config, and so in the recovery cache, which saves exactly the keys the
@@ -14,7 +14,7 @@ import pytest
 
 from scanpath_studio import persistence, session_keys
 from scanpath_studio.plots import FigureSettings, make_scanpath_figure
-from scanpath_studio.tabs import _build_figure_settings
+from scanpath_studio.tabs import build_figure_settings
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest
@@ -51,7 +51,7 @@ def _viz_settings(**extra) -> dict:
 
 
 def test_the_figure_settings_carry_the_rails_raw_gaze_style():
-    settings = _build_figure_settings(_viz_settings(**_STYLE), True)
+    settings = build_figure_settings(_viz_settings(**_STYLE), True)
     for key, value in _STYLE.items():
         assert settings[key] == value, key
 
@@ -69,7 +69,7 @@ def test_the_raw_gaze_trace_is_drawn_in_that_style(
     )
     settings = FigureSettings.from_mapping(
         {
-            **_build_figure_settings(_viz_settings(**_STYLE), True),
+            **build_figure_settings(_viz_settings(**_STYLE), True),
             "canvas_width": 800,
             "canvas_height": 600,
             "base_font_size": 12,
@@ -99,7 +99,7 @@ def test_the_raw_gaze_legend_entry_follows_its_switch(
     extra = {} if not shown else {"show_raw_gaze_legend": True}
     settings = FigureSettings.from_mapping(
         {
-            **_build_figure_settings(_viz_settings(**extra), True),
+            **build_figure_settings(_viz_settings(**extra), True),
             "canvas_width": 800,
             "canvas_height": 600,
             "base_font_size": 12,

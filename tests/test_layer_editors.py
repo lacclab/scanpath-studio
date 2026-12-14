@@ -294,13 +294,13 @@ def test_compare_heatmap_scales_inherit_the_palette_until_a_reading_gets_its_own
 
 def test_heatmap_scale_updates_the_palette_view_and_figure_in_one_rerun(monkeypatch):
     figures = []
-    render_chart = tabs._render_true_scale_chart
+    render_chart = tabs.render_true_scale_chart
 
     def capture_chart(fig, **kwargs):
         figures.append(fig)
         return render_chart(fig, **kwargs)
 
-    monkeypatch.setattr(tabs, "_render_true_scale_chart", capture_chart)
+    monkeypatch.setattr(tabs, "render_true_scale_chart", capture_chart)
     app = _app("demo")
     app.button(key="viz_view_heatmap").click().run()
     app.selectbox(key="plot_setting_finder").set_value(

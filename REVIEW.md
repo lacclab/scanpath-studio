@@ -105,7 +105,7 @@ cheaper than a reviewer and never forgets.
     **Why:** `tests/test_render_every_option.py`; the `surface-parity-reviewer`.
 16. **Trigger:** a spatial figure rendered outside the Scanpath view's plot
     (Corpus Analysis, a dialog).
-    **Check:** through `tabs._render_true_scale_chart`, never `st.plotly_chart`.
+    **Check:** through `tabs.render_true_scale_chart`, never `st.plotly_chart`.
 17. **Trigger:** a new code path that writes a file for the user.
     **Check:** the citation is stamped into it (`file_citation`).
 18. **Trigger:** a use of Kaleido.

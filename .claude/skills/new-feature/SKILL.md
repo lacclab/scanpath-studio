@@ -32,7 +32,7 @@ just the UI. Follow the matching recipe, then close out with the checklist.
    `_add_word_labels` — or, for a Corpus Analysis chart over many
    readings, in `corpus_figures.py`.
 2. Wire it into a view via `tabs.py` (spatial figures through
-   `tabs._render_true_scale_chart`).
+   `tabs.render_true_scale_chart`).
 3. Add a smoke test in `tests/test_smoke.py` building it against the bundled
    sample.
 
@@ -95,7 +95,7 @@ in `cli._FLAG_TYPES`.
 
 ## Gotchas
 
-- The spatial plot must stay on `tabs._render_true_scale_chart` (the cached
+- The spatial plot must stay on `tabs.render_true_scale_chart` (the cached
   replay on its two halves, `_true_scale_plot_html` + `_render_true_scale_plot`)
   — never switch it to `st.plotly_chart`.
 - Verify behavior headlessly with

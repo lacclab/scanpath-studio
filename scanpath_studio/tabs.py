@@ -8,7 +8,6 @@ import functools
 import hashlib
 import html
 import io
-import itertools
 import json
 import logging
 import os
@@ -114,7 +113,6 @@ from scanpath_studio.code_snippet import (
 )
 from scanpath_studio.column_names import EMPTY as EMPTY_NAMES
 from scanpath_studio.column_names import (
-    ROLE_LABELS,
     ColumnNames,
     across_tables,
     active_all,
@@ -161,7 +159,6 @@ from scanpath_studio.constants import (
     drift_correction_enabled,
     plural,
     preprocessing_enabled,
-    similarity_enabled,
     upload_limit_mb,
 )
 from scanpath_studio.controls import (
@@ -424,11 +421,8 @@ from scanpath_studio.plots import (
     build_scanpath_replay,
     category_vocabulary,
     make_comparison_figure,
-    make_metric_convergence_figure,
-    make_readings_overlay_figure,
     make_scanpath_figure,
     normalize_legend_layout,
-    overlay_reading_color,
     reading_stimulus_image,
     replay_figure,
     replay_page,
@@ -474,10 +468,6 @@ from scanpath_studio.session_keys import (
     EXPORT_FIGURE_WIDTH_UNIT,
     MATCH_LINK_STATE_KEY,
     MATCH_SHARE_STATE_KEY,
-    MULTI_VIEW,
-    MULTI_VIEW_GRID,
-    MULTI_VIEW_OVERLAY,
-    PARAM_MATCH,
     PENDING_COMPARE_STATE_KEY,
     PLOT_CONFIG_STATE_KEYS,
     SETUP_PROVENANCE_STATE_KEY,
@@ -491,12 +481,6 @@ from scanpath_studio.session_keys import (
     compare_extra_key,
     compare_filter_state_keys,
     compare_state_keys,
-)
-from scanpath_studio.similarity import (
-    METRICS,
-    compute_similarity_table,
-    nld_by_fixation_index,
-    nld_by_time,
 )
 from scanpath_studio.source_tables import (
     AGGREGATE_STEP,
@@ -561,6 +545,7 @@ if TYPE_CHECKING:
     import plotly.graph_objects as go
     from streamlit.delta_generator import DeltaGenerator
     from streamlit.elements.lib.mutable_tab_container import TabContainer
+
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -785,7 +770,7 @@ def _plain_title(title: str | None) -> str:
 # true to scale the moment you zoom. These modebar buttons are therefore
 # removed and `dragmode` is switched off (in the template below), and
 # magnification is done by scaling the whole rendered block instead, exactly
-# like the fit-to-column transform `_render_true_scale_chart` applies.
+# like the fit-to-column transform `render_true_scale_chart` applies.
 _NATIVE_ZOOM_BUTTONS = (
     "zoom2d",
     "pan2d",
@@ -1301,11 +1286,11 @@ _PNG_EXPORT_SCALE = 3
 
 
 def _true_scale_plot_id(key: str) -> str:
-    """The Plotly graph div's id inside a `_render_true_scale_chart` iframe."""
+    """The Plotly graph div's id inside a `render_true_scale_chart` iframe."""
     return f"truescale-{key}"
 
 
-def _render_true_scale_chart(
+def render_true_scale_chart(
     fig,
     *,
     key: str,
@@ -1385,7 +1370,7 @@ def _true_scale_plot_html(
     zoomable: bool = True,
     figure_dict: dict[str, Any] | None = None,
 ) -> str:
-    """The figure's own markup for `_render_true_scale_chart`: div, config, player.
+    """The figure's own markup for `render_true_scale_chart`: div, config, player.
 
     The figure the data panel links to (key `DATA_PANEL_PLOT_KEY`) keeps the
     modebar's box and lasso select, which `data_panel` turns into picked rows;
@@ -1573,7 +1558,7 @@ export default function (component) {
   button.textContent = data.label;
   note.textContent = '';
 
-  // `_render_true_scale_chart` draws the figure in a same-origin srcdoc
+  // `render_true_scale_chart` draws the figure in a same-origin srcdoc
   // iframe whose graph div has a known id, next to that iframe's own Plotly.
   const findPlot = () => {
     for (const frame of document.querySelectorAll('iframe')) {
@@ -1761,7 +1746,7 @@ def _render_save_plot_button(
     """Download the currently displayed figure in one click.
 
     PNG and SVG are saved by the browser from the plot already on screen
-    (``plot_key`` names its `_render_true_scale_chart`), the way the modebar's
+    (``plot_key`` names its `render_true_scale_chart`), the way the modebar's
     camera saves one — instantly, and with no Chrome needed on the server. The
     image is the reader's browser's own drawing of the figure, so it is what they
     see; it can differ from Kaleido's (the API, the CLI and the bundles) wherever
@@ -2332,7 +2317,7 @@ _VIZ_FIELDS = (
 _VIZ_DEFAULTS = FigureSettings.defaults(_VIZ_FIELDS)
 
 
-def _build_figure_settings(
+def build_figure_settings(
     viz_settings: dict[str, Any], effective_show_raw_gaze: bool
 ) -> dict[str, Any]:
     """The figure keywords for the rail's ``viz_settings``."""
@@ -2483,7 +2468,7 @@ def _amend_snippet_settings(settings) -> None:
     """Correct the published snippet's settings to the ones the figure used.
 
     `_publish_snippet_state` runs above the three render branches and carries
-    `_build_figure_settings`'s dict, but each branch then layers its own
+    `build_figure_settings`'s dict, but each branch then layers its own
     `with_overrides(...)` on top — the comparison's per-scanpath `style_a` /
     `style_b` / `show_legend` / `trial_labels`, the animation's frame budget —
     and *those* are what the figure is actually built from. `figure_kwargs`
@@ -2794,16 +2779,17 @@ def _cached_panel_figure(
         return make_scanpath_figure(_words, _fixations, **_options)
 
 
-def _panel_figure(
+def panel_figure(
     words: pd.DataFrame, fixations: pd.DataFrame, options: dict[str, Any]
-):
+) -> go.Figure:
     """A grid panel's static figure, keyed on its frames and every option."""
-    return _cached_panel_figure(
+    figure = _cached_panel_figure(
         words,
         fixations,
         options,
         fig_key=_figure_input_key(words, fixations, options),
     )
+    return cast("go.Figure", figure)
 
 
 @st.cache_data(show_spinner=False, max_entries=8)
@@ -5974,7 +5960,7 @@ def _apply_title_caption(
     the same two keys rather than keeping its own copy.
 
     Reads straight from `viz_settings` (`.get()`, tolerant of a minimal dict)
-    rather than `_build_figure_settings`'s translated figure keywords — the
+    rather than `build_figure_settings`'s translated figure keywords — the
     `{settings}` placeholder only needs a handful of them, and the
     animation/comparison call sites don't otherwise need a full figure-builder
     settings dict at all."""
@@ -6748,7 +6734,7 @@ def _render_export_panel(
             canvas_height,
             viz_settings.get("x_field", "x"),
             viz_settings.get("y_field", "y"),
-            _build_figure_settings(
+            build_figure_settings(
                 viz_settings, bool(viz_settings.get("show_raw_gaze"))
             ),
             viz_settings,
@@ -6811,7 +6797,7 @@ def _render_export_panel(
     # The batch draws raw gaze when the rail does — forced off, a
     # raw-gaze-only dataset would export blank figures. Each trial's own
     # samples are handed to its figure inside `bulk_export`.
-    bulk_settings = _build_figure_settings(
+    bulk_settings = build_figure_settings(
         viz_settings, bool(viz_settings.get("show_raw_gaze"))
     )
     bulk_settings["line_spacing"] = line_spacing
@@ -7284,7 +7270,7 @@ def _render_compare_chip_table(fields, *, a: ChipReading, b: ChipReading) -> Non
     )
 
 
-def _render_matches_chip_table(
+def render_matches_chip_table(
     fields,
     rows: list[tuple[str, ChipReading]],
     colors: list[str] | None = None,
@@ -7308,7 +7294,7 @@ def _render_matches_chip_table(
         )
 
 
-def _match_gaze_samples(raw_gaze: pd.DataFrame | None, fix: pd.DataFrame):
+def match_gaze_samples(raw_gaze: pd.DataFrame | None, fix: pd.DataFrame):
     """How many samples a Comparisons match has, on the screen it is drawn on
     — its gaze-sample chip, cached like Compare's B."""
     if raw_gaze is None or raw_gaze.empty or fix.empty:
@@ -7969,7 +7955,7 @@ def _render_static_scanpath(reading: _StaticReading, view: _StaticView) -> go.Fi
         with left:
             if preview_positions:
                 st.caption("Illustration · figure selected for export")
-            _render_true_scale_chart(
+            render_true_scale_chart(
                 displayed_fig,
                 key=DATA_PANEL_PLOT_KEY,
                 download_name=f"scanpath_{_safe_filename(view.save_slug)}",
@@ -8106,7 +8092,7 @@ def _render_unsnapped_preview(
         height=displayed_fig.layout.height,
     )
     st.caption("Trial coordinates before snapping")
-    _render_true_scale_chart(
+    render_true_scale_chart(
         preview,
         key="unsnapped_preview",
         fit_window=True,
@@ -9857,7 +9843,7 @@ def render_single_trial_tab(
         if animate
         else chart_axes.raw_axes_available(fields, trial_raw_gaze)
     )
-    figure_settings = _build_figure_settings(viz_settings, effective_show_raw_gaze)
+    figure_settings = build_figure_settings(viz_settings, effective_show_raw_gaze)
     figure_raw_gaze = trial_raw_gaze if trial_has_raw_gaze else None
     figure_settings.update(
         stimulus_image_settings(
@@ -10235,7 +10221,7 @@ def render_single_trial_tab(
         )
 
     displayed_fig = None
-    # Which `_render_true_scale_chart` drew it — the Export subtab's PNG
+    # Which `render_true_scale_chart` drew it — the Export subtab's PNG
     # and SVG are saved from that plot in the browser.
     displayed_plot_key = "single"
     save_slug = f"{selected_participant}__{selected_trial}"
@@ -10555,6 +10541,23 @@ def render_single_trial_tab(
         tab_export = by_label[SUBTAB_EXPORT]
         tab_share = by_label[SUBTAB_SHARE]
         tab_more = by_label.get(SUBTAB_MORE)
+    from scanpath_studio.comparisons_tab import (
+        ComparisonPool,
+        PanelScreen,
+        SelectedReading,
+        render_alignment_comparison_tab,
+        render_multiple_comparison_tab,
+    )
+
+    # The screen the Comparisons and Line assignment panels are drawn on.
+    panel_screen = PanelScreen(
+        canvas_width,
+        canvas_height,
+        base_font_size,
+        font_family,
+        line_spacing,
+        scale_text_to_boxes,
+    )
     # Annotations, Stimulus and Comparisons are absent entirely in Essentials mode.
     if tab_annot is not None:
         with tab_annot, st.container(key="tutorial_annotations"):
@@ -10584,21 +10587,16 @@ def render_single_trial_tab(
             # another field can intentionally cross texts.
             with st.container(key="tutorial_comparisons"):
                 render_multiple_comparison_tab(
-                    trial_words,
-                    trial_fixations,
-                    words_filtered,
-                    fixations_filtered,
-                    selected_participant=selected_participant,
-                    selected_trial=selected_trial,
-                    canvas_width=canvas_width,
-                    canvas_height=canvas_height,
-                    base_font_size=base_font_size,
-                    font_family=font_family,
+                    SelectedReading(
+                        selected_participant,
+                        selected_trial,
+                        trial_words,
+                        trial_fixations,
+                        trial_raw_gaze,
+                    ),
+                    ComparisonPool(words_filtered, fixations_filtered, raw_gaze),
+                    screen=panel_screen,
                     viz_settings=viz_settings,
-                    line_spacing=line_spacing,
-                    scale_text_to_boxes=scale_text_to_boxes,
-                    trial_raw_gaze=trial_raw_gaze,
-                    raw_gaze=raw_gaze,
                     color_categories=_dataset_color_categories(
                         viz_settings.get("color_by"), fixations_all
                     ),
@@ -10617,13 +10615,8 @@ def render_single_trial_tab(
             render_alignment_comparison_tab(
                 trial_words,
                 trial_fixations,
-                canvas_width=canvas_width,
-                canvas_height=canvas_height,
-                base_font_size=base_font_size,
-                font_family=font_family,
+                screen=panel_screen,
                 viz_settings=viz_settings,
-                line_spacing=line_spacing,
-                scale_text_to_boxes=scale_text_to_boxes,
             )
 
     with tab_export:
@@ -11510,7 +11503,7 @@ def _render_comparison_figure(
             "text_id": compare_text_id,
         },
     )
-    _render_true_scale_chart(
+    render_true_scale_chart(
         fig_compare, key="compare", download_name=download_name, fit_window=True
     )
     # Only where the figure is misleading (see the note's docstring): a split
@@ -14317,7 +14310,7 @@ def _render_text_stimulus(t: _TextScope) -> None:
         return
     # Cached as a grid panel is, keyed on the tinted words and every option,
     # so a rerun that changes neither reuses the figure.
-    fig = _panel_figure(
+    fig = panel_figure(
         agg_words,
         pd.DataFrame(),
         dict(
@@ -14374,7 +14367,7 @@ def _render_text_stimulus(t: _TextScope) -> None:
         st.caption(
             f"Stimulus layout from {md_literal(str(chosen[0]))} / {md_literal(str(chosen[1]))}."
         )
-    _render_true_scale_chart(fig, key="ptext_stimulus")
+    render_true_scale_chart(fig, key="ptext_stimulus")
     from . import publication_ui
 
     publication_ui.render(
@@ -15686,1427 +15679,6 @@ _SECTION_VIEWS: dict[CorpusSection, Callable[[CorpusContext], None]] = {
     CorpusSection.PER_PARTICIPANT: render_per_reader_tab,
     CorpusSection.GROUPS: render_groups_tab,
 }
-
-
-# -----------------------------------------------------------------------------
-# Comparisons Tab  (Scanpath view subtab)
-# -----------------------------------------------------------------------------
-
-
-def _best_model_indices(table: pd.DataFrame) -> dict[str, Any]:
-    """Row index of the best-scoring model per *real* metric column.
-
-    Min when the metric is lower-is-better, max otherwise. Placeholder metrics
-    (``fn is None``) and all-NaN columns are skipped, so they get no entry.
-    """
-    best_index: dict[str, object] = {}
-    for metric in METRICS:
-        if metric.fn is None or metric.label not in table.columns:
-            continue
-        col = pd.to_numeric(table[metric.label], errors="coerce")
-        if col.notna().any():
-            best_index[metric.label] = (
-                col.idxmin() if metric.lower_is_better else col.idxmax()
-            )
-    return best_index
-
-
-def _metric_arrow(metric) -> str:
-    """Direction arrow for a metric header: ↓ when lower is more similar, ↑ when
-    higher is."""
-    return "↓" if metric.lower_is_better else "↑"
-
-
-def _style_similarity_table(table: pd.DataFrame):
-    """Format the similarity table and highlight the best model per metric.
-
-    Each metric header gets a direction arrow (↓ lower-is-better / ↑
-    higher-is-better) so it's clear which way means *more similar*. Placeholder
-    metrics (all-NaN columns) render as "—"; for each real metric the
-    best-scoring model's cell is tinted green.
-    """
-    # Header relabelling: "NLD" -> "NLD ↓", etc. Keep the original-label
-    # best-index, then translate its keys to the arrowed headers for highlighting.
-    header_map = {
-        m.label: f"{m.label} {_metric_arrow(m)}"
-        for m in METRICS
-        if m.label in table.columns
-    }
-    best_index = _best_model_indices(table)
-    best_by_header = {
-        header_map[label]: idx
-        for label, idx in best_index.items()
-        if label in header_map
-    }
-
-    display = table.copy()
-    for label in header_map:
-        display[label] = display[label].map(
-            lambda v: f"{v:.3f}" if pd.notna(v) else "—"
-        )
-    display = display.rename(columns=header_map)
-
-    def _highlight(row: pd.Series) -> list[str]:
-        styles = []
-        for col in display.columns:
-            style = ""
-            if col in best_by_header and row.name == best_by_header[col]:
-                style = "background-color: #d4edda; font-weight: 600;"
-            styles.append(style)
-        return styles
-
-    return display.style.apply(_highlight, axis=1)
-
-
-def render_alignment_comparison_tab(
-    trial_words: pd.DataFrame,
-    trial_fixations: pd.DataFrame,
-    *,
-    canvas_width: int,
-    canvas_height: int,
-    base_font_size: int,
-    font_family: str,
-    viz_settings: dict[str, Any],
-    line_spacing: float,
-    scale_text_to_boxes: bool,
-) -> None:
-    """Side-by-side grid comparing the vertical drift-correction algorithms.
-
-    One panel per algorithm (plus the uncorrected original), each snapping
-    fixations to their assigned text line and colouring by line, so a researcher
-    can see how the ten Carr et al. (2021) algorithms assign fixations for this
-    trial. The in-place version (a single algorithm applied on the main plot)
-    lives in the Fixations popover; this subtab is the all-at-once comparison.
-    """
-    from scanpath_studio.measures import assign_fixation_lines
-
-    st.caption(
-        "Each panel moves fixations onto the text line a vertical "
-        "drift-correction algorithm assigns them to "
-        "([Carr et al., 2021](https://doi.org/10.3758/s13428-021-01554-0)) and "
-        "colors them by line. To use one on the main plot, pick it under "
-        "**Fixations** ▾ → **Drift correction**."
-    )
-    with st.expander("Algorithm citations", expanded=False):
-        st.markdown(
-            "Primary source: Carr et al. (2021), *Behavior Research Methods*, "
-            "[doi:10.3758/s13428-021-01554-0](https://doi.org/10.3758/s13428-021-01554-0)."
-        )
-        for method in alignment.ALGORITHMS:
-            st.markdown(
-                f"- **{alignment.method_label(method)}** — "
-                f"{alignment.METHOD_CITATIONS[method]}"
-            )
-
-    if trial_fixations.empty or trial_words.empty:
-        st.info("This trial has no fixations or no word boxes to align.")
-        return
-
-    # Building the 11-panel grid (each a true-scale Plotly figure) is
-    # expensive, so gate it behind a toggle the user opts into. The toggle
-    # state persists, so it stays on while browsing trials once enabled.
-    if not panel_field(
-        st,
-        "toggle",
-        "Show comparison grid",
-        key="align_grid_show",
-        help="Show all ten algorithms side by side for this trial, next to the "
-        "uncorrected scanpath. Off by default because the grid is slow to build.",
-    ):
-        st.caption(
-            "Turn on **Show comparison grid** to compare all ten algorithms side "
-            "by side, or apply one on the main plot under **Fixations** ▾ → "
-            "**Drift correction**."
-        )
-        return
-
-    # The text lines we snap to (shared with the per-algorithm panels). Fewer than
-    # two lines → nothing to correct, so just show the original.
-    line_centers = alignment._line_centers(trial_words)
-    single_line = len(line_centers) < 2
-    if single_line:
-        st.info(
-            "This trial has only one text line, so there is no vertical drift to "
-            "correct. Showing the original scanpath."
-        )
-
-    # Two `label | field` rows rather than two side-by-side stacks: the
-    # rows below the grid toggle read as one form with it.
-    n_cols = panel_field(
-        st,
-        "slider",
-        "Panels per row",
-        min_value=2,
-        max_value=3,
-        value=2,
-        key="align_grid_ncols",
-    )
-    show_connectors = panel_field(
-        st,
-        "checkbox",
-        "Show drift connectors",
-        key="align_grid_connectors",
-        help="Draw a faint line from each fixation's original position to its "
-        "corrected (snapped) position in every panel.",
-    )
-
-    # Clean, comparable spatial view: pin axes to x/y, drop the heatmap / raw gaze
-    # / labels / order numbers (illegible at grid scale), colour by line.
-    base_settings = _build_figure_settings(viz_settings, False)
-    base_settings["raw_gaze"] = None
-    base_settings["line_spacing"] = line_spacing
-    base_settings["scale_text_to_boxes"] = scale_text_to_boxes
-    panel_settings = {
-        **base_settings,
-        "show_heatmap": False,
-        "show_raw_gaze": False,
-        "show_word_labels": False,
-        "show_order": False,
-        "fixation_flags": None,
-        "color_by_line": True,
-    }
-
-    def _make_fig(fix: pd.DataFrame, *, connectors=None):
-        kwargs = dict(panel_settings)
-        if connectors is not None:
-            kwargs["show_connectors"] = True
-            kwargs["connector_y"] = tuple(pd.to_numeric(connectors, errors="coerce"))
-        return _panel_figure(
-            trial_words,
-            fix,
-            {
-                "canvas_width": int(canvas_width),
-                "canvas_height": int(canvas_height),
-                "base_font_size": int(base_font_size),
-                "font_family": font_family,
-                "x_field": "x",
-                "y_field": "y",
-                "column_labels": active_figure_labels(
-                    st.session_state, words=trial_words.columns, fixations=fix.columns
-                ),
-                **kwargs,
-            },
-        )
-
-    # Naive baseline (nearest-line) to count how many fixations each algorithm
-    # moves relative to the current "color by line" behaviour.
-    baseline = assign_fixation_lines(trial_fixations, trial_words)
-    _, sensitivity_report = alignment.correction_sensitivity(
-        trial_fixations, trial_words
-    )
-    st.dataframe(
-        sensitivity_report.assign(
-            algorithm=sensitivity_report["algorithm"].map(alignment.method_label)
-        ),
-        hide_index=True,
-        width="stretch",
-        column_config={
-            "algorithm": st.column_config.TextColumn("Algorithm"),
-            "average_y_correction": st.column_config.NumberColumn(
-                "Mean vertical correction", format="%.1f px"
-            ),
-            "max_y_correction": st.column_config.NumberColumn(
-                "Largest vertical correction", format="%.1f px"
-            ),
-        },
-    )
-    st.caption(
-        "Large mean corrections, or disagreement between methods, flag trials "
-        "worth checking by hand."
-    )
-
-    # Build the panel list: original first, then the 10 algorithms (skipped when
-    # there is only a single line, where they would all be no-ops).
-    panels = [("Original (uncorrected)", None)]
-    if not single_line:
-        panels += [(alignment.method_label(a), a) for a in alignment.ALGORITHMS]
-
-    # Estimate a uniform cell height so panels line up (mirrors the
-    # Comparisons grid).
-    probe = _make_fig(trial_fixations)
-    fig_w = float(probe.layout.width or 900)
-    fig_h = float(probe.layout.height or 600)
-    aspect = fig_h / fig_w if fig_w else 0.5
-    assumed_col_px = max(200, int(780 / max(1, n_cols)))
-    cell_h = max(150, int(assumed_col_px * aspect) + 16)
-
-    for start in range(0, len(panels), n_cols):
-        row = panels[start : start + n_cols]
-        grid_cols = st.columns(n_cols)
-        for cell, (label, method) in zip(grid_cols, row):
-            with cell:
-                if method is None:
-                    st.caption(
-                        f"**{label}** · {plural(len(trial_fixations), 'fixation')}"
-                    )
-                    fig = _make_fig(trial_fixations)
-                else:
-                    corrected, line = alignment.correct(
-                        trial_fixations, trial_words, method=method
-                    )
-                    n_lines_used = int(line.dropna().nunique())
-                    moved = (
-                        (line.fillna(-1) != baseline.fillna(-1)).sum()
-                        if len(baseline) == len(line)
-                        else 0
-                    )
-                    st.caption(
-                        f"**{label}** · {n_lines_used} lines · {int(moved)} moved · "
-                        f"mean |Δy| {corrected['y_correction'].abs().mean():.1f}px"
-                    )
-                    fig = _make_fig(
-                        corrected,
-                        connectors=trial_fixations["y"] if show_connectors else None,
-                    )
-                    moved_mask = corrected["y_correction"].abs().gt(0.5)
-                    if moved_mask.any():
-                        import plotly.graph_objects as go
-
-                        fig.add_trace(
-                            go.Scatter(
-                                x=corrected.loc[moved_mask, "x"],
-                                y=corrected.loc[moved_mask, "y"],
-                                mode="markers",
-                                marker=dict(
-                                    symbol="circle-open",
-                                    size=16,
-                                    color="#d62728",
-                                    line=dict(width=2, color="#d62728"),
-                                ),
-                                name="Moved by correction",
-                                customdata=corrected.loc[
-                                    moved_mask, "y_correction"
-                                ].to_numpy(),
-                                hovertemplate="Moved Δy %{customdata:.1f}px<extra></extra>",
-                            )
-                        )
-                _render_true_scale_chart(
-                    fig,
-                    key=f"align_{label.replace(' ', '_').replace('(', '').replace(')', '')}",
-                    max_height=cell_h,
-                )
-
-
-# Per-fixation continuous quantities cannot select whole comparison trials.
-_GEN_COL_EXCLUDE = {
-    "x",
-    "y",
-    "duration_ms",
-    "timestamp_ms",
-    "saccade_amplitude",
-    "order_in_trial",
-    "first_fix_x",
-    "first_fix_y",
-    "noise_flag",
-    # Per-fixation identifiers — grouping by these would make one "generation"
-    # per fixation / word, not per scanpath, so they're never generation columns.
-    "word_id",
-    "fixation_id",
-}
-#: The grid draws one page of matches at a time, and every match is a
-#: figure, so a page is also the most figures the subtab builds in one run —
-#: the hard bound, whatever the match count. 12 fills whole rows at 1–4
-#: columns. The pager reaches the rest.
-_GEN_PAGE_SIZE = 12
-#: The pager above the grid and the one below it; either moves both.
-_GEN_PAGE_KEY = "multi_gen_page"
-#: The match set the page number belongs to — another trial or field starts
-#: again at page 1.
-_GEN_PAGE_FOR_KEY = "_multi_gen_page_for"
-# Score at most this many matches (bounds the NLD cost for a high-cardinality
-# column like participant_id on a big corpus); the rest follow the ranked ones,
-# unranked. Dead while similarity is gated off — nothing is scored.
-_GEN_MAX_SCORE = 60
-
-
-def _generation_column_options(fixations: pd.DataFrame) -> list[Any]:
-    """Trial-level columns that can select a comparison set."""
-    if fixations is None or fixations.empty:
-        return []
-    hints = (
-        "generation",
-        "model",
-        "source",
-        "system",
-        "variant",
-        "condition",
-        "method",
-        "decoding",
-        "run",
-        "sample",
-    )
-    cols = []
-    for c in user_columns(fixations):
-        if c in _GEN_COL_EXCLUDE:
-            continue
-        try:
-            if fixations[c].nunique(dropna=True) < 2:
-                continue
-            # A comparison field selects whole trials. Per-fixation fields such
-            # as saccade type are invalid even when they escaped the explicit
-            # coordinate/id exclusions above.
-            if {"participant_id", "trial_id"} <= set(fixations.columns):
-                within_trial = fixations.groupby(
-                    ["participant_id", "trial_id"], dropna=False
-                )[c].nunique(dropna=True)
-                if not within_trial.empty and within_trial.max() > 1:
-                    continue
-            cols.append(c)
-        except TypeError:
-            # A column holding unhashable values (e.g. a list / JSON column like
-            # MultiplEYE's `comprehension_questions`) can't group scanpaths.
-            continue
-
-    def _rank(col: str) -> tuple[Any, ...]:
-        low = col.lower()
-        if any(h in low for h in hints):
-            return (0, col)
-        if col in ("participant_id", "trial_id"):
-            return (1, col)
-        return (2, col)
-
-    return sorted(cols, key=_rank)
-
-
-@st.cache_data(show_spinner=False, max_entries=8)
-def _c_generation_column_options(_fixations: pd.DataFrame, fixations_key) -> list[Any]:
-    """`_generation_column_options`, once per pool: it groups the whole pool
-    by reading for every field, so a rerun must not repeat it."""
-    return _generation_column_options(_fixations)
-
-
-#: The two Match choices that come before the dataset's fields.
-_MATCH_SAME_TEXT = "@same_text"
-_MATCH_SAME_PARTICIPANT = "@same_participant"
-_MATCH_LABELS = {
-    _MATCH_SAME_TEXT: "Same text — other participants",
-    _MATCH_SAME_PARTICIPANT: "Same participant — other texts",
-}
-#: How a link (``?match=``) spells the two choices above.
-_MATCH_LINK_SPELLINGS = {
-    _MATCH_SAME_TEXT: "same_text",
-    _MATCH_SAME_PARTICIPANT: "same_participant",
-}
-#: Ids and orderings the two choices above cover, or that select one trial:
-#: never offered as a condition field of their own.
-_MATCH_NOT_A_CONDITION = frozenset(
-    {*ROLE_LABELS, "unique_paragraph_id", "TRIAL_INDEX", "trial_index"}
-)
-
-
-def _match_text_column(fixations: pd.DataFrame) -> str | None:
-    """The column a trial's text is read from, for *Same text*."""
-    return next(
-        (
-            column
-            for column in ("unique_text_id", "text_id", "paragraph_id")
-            if column in fixations.columns
-        ),
-        None,
-    )
-
-
-def _match_options(fixations: pd.DataFrame, names: ColumnNames) -> list[str]:
-    """The Comparisons subtab's *Match* choices: *Same text — other
-    participants*, *Same participant — other texts*, then one entry per
-    condition field under the dataset's own name, none twice."""
-    options = []
-    if _match_text_column(fixations) and "participant_id" in fixations.columns:
-        options += [_MATCH_SAME_TEXT, _MATCH_SAME_PARTICIPANT]
-    seen: set[str] = set()
-    text_col = _match_text_column(fixations)
-    for column in _c_generation_column_options(fixations, frame_fingerprint(fixations)):
-        if column in _MATCH_NOT_A_CONDITION or column == text_col:
-            continue
-        label = names.field_label(column)
-        if label in seen:
-            continue
-        seen.add(label)
-        options.append(column)
-    return options
-
-
-def match_from_link(value: str, options: list[str], names: ColumnNames) -> str | None:
-    """The *Match* option a link's ``match=`` value names, or ``None``.
-
-    Tried in order: an option exactly (a column's canonical name, or
-    ``@same_text`` / ``@same_participant``), a column by the dataset's own name,
-    then ``same_text`` / ``same_participant``.
-    """
-    value = str(value)
-    if value in options:
-        return value
-    for option in options:
-        if option not in _MATCH_LINK_SPELLINGS and names.display(option) == value:
-            return option
-    for option, spelled in _MATCH_LINK_SPELLINGS.items():
-        if spelled == value and option in options:
-            return option
-    return None
-
-
-def match_link_value(choice: str, options: list[str], names: ColumnNames) -> str:
-    """How a link spells the *Match* ``choice``, one of ``options``.
-
-    A column by the dataset's own name and the two choices before them as
-    ``same_text`` / ``same_participant``, unless :func:`match_from_link` would
-    read that spelling as another option; then the option itself.
-    """
-    spelled = _MATCH_LINK_SPELLINGS.get(choice) or names.display(choice)
-    return spelled if match_from_link(spelled, options, names) == choice else choice
-
-
-def _check_match_link(options: list[str], names: ColumnNames) -> None:
-    """Apply a link's ``match=`` the first time the options are known, and keep
-    saying so while it named none of them."""
-    link = st.session_state.get(MATCH_LINK_STATE_KEY)
-    if not link:
-        return
-    if not link.get("done"):
-        link["done"] = True
-        choice = match_from_link(link["value"], options, names)
-        if choice is None:
-            link["rejected"] = True
-        else:
-            st.session_state["multi_gen_col"] = choice
-    if link.get("rejected"):
-        from scanpath_studio.url_state import _warn_invalid_link_param
-
-        _warn_invalid_link_param(PARAM_MATCH, link["value"])
-
-
-def _resolve_match(choice: str, fixations: pd.DataFrame) -> tuple[str, str | None]:
-    """``(column to match, column that must differ)`` for a *Match* choice."""
-    text_col = _match_text_column(fixations)
-    if choice == _MATCH_SAME_TEXT and text_col:
-        return text_col, "participant_id"
-    if choice == _MATCH_SAME_PARTICIPANT and text_col:
-        return "participant_id", text_col
-    return choice, None
-
-
-_Scores = TypeVar("_Scores")
-
-
-def _scores(
-    compute: Callable[
-        [
-            pd.DataFrame,
-            pd.DataFrame,
-            dict[Hashable, pd.DataFrame],
-            tuple[FrameKey, FrameKey],
-            tuple[tuple[Hashable, FrameKey], ...],
-        ],
-        _Scores,
-    ],
-    trial_fixations: pd.DataFrame,
-    trial_words: pd.DataFrame,
-    gens: dict[Hashable, pd.DataFrame],
-    *,
-    key: str,
-    title: str,
-) -> _Scores:
-    """``compute``'s scores of each match against the selected reading, cached
-    on every frame's fingerprint, under a card (``key``, ``title``) that shows
-    only while they are being worked out."""
-    with loading.card(st.empty(), key=key, title=title, reveal_on_work=True):
-        return compute(
-            trial_fixations,
-            trial_words,
-            gens,
-            (frame_fingerprint(trial_fixations), frame_fingerprint(trial_words)),
-            tuple((name, frame_fingerprint(gen)) for name, gen in gens.items()),
-        )
-
-
-@st.cache_data(show_spinner=False, max_entries=8)
-def _c_similarity_table(
-    _trial_fixations: pd.DataFrame,
-    _trial_words: pd.DataFrame,
-    _gens: dict[Hashable, pd.DataFrame],
-    fingerprints: tuple[FrameKey, FrameKey],
-    gen_keys: tuple[tuple[Hashable, FrameKey], ...],
-) -> pd.DataFrame:
-    """`compute_similarity_table`, cached on ``fingerprints`` and ``gen_keys``."""
-    progress.report()  # a miss is work: the scoring card may show
-    return compute_similarity_table(_trial_fixations, _gens, _trial_words)
-
-
-@st.cache_data(show_spinner=False, max_entries=8)
-def _c_convergence(
-    _trial_fixations: pd.DataFrame,
-    _trial_words: pd.DataFrame,
-    _gens: dict[Hashable, pd.DataFrame],
-    fingerprints: tuple[FrameKey, FrameKey],
-    gen_keys: tuple[tuple[Hashable, FrameKey], ...],
-) -> tuple[
-    dict[Hashable, tuple[list[int], list[float]]],
-    dict[Hashable, tuple[list[float], list[float]]],
-]:
-    """Each match's cumulative NLD against the selected reading, by fixation
-    index and by time, cached on ``fingerprints`` and ``gen_keys``."""
-    progress.report()  # a miss is work: the scoring card may show
-    return (
-        {
-            name: nld_by_fixation_index(_trial_fixations, gen, _trial_words)
-            for name, gen in _gens.items()
-        },
-        {
-            name: nld_by_time(_trial_fixations, gen, _trial_words)
-            for name, gen in _gens.items()
-        },
-    )
-
-
-def _collect_generations(
-    fixations_pool: pd.DataFrame,
-    trial_fixations: pd.DataFrame,
-    gen_col: str,
-    selected_participant,
-    selected_trial,
-    differ_col: str | None = None,
-) -> dict[tuple[Any, ...], pd.DataFrame]:
-    """Trials matching the selected trial's ``gen_col`` value.
-
-    The comparison column is a selector, not a grouping dimension: choosing
-    ``participant_id`` shows that reader's other trials, while choosing
-    ``text_id`` shows other readings of the same text. Each returned item is one
-    trial and the selected trial itself is always excluded. ``differ_col``
-    also drops every trial that shares the selected trial's value there —
-    *Same text — other participants* drops the participant's own rereading.
-
-    Keyed by the ``(participant_id, trial_id)`` pair, never by a label:
-    ids may contain the separator a label joins them with, so ``(p1, "t1 ·
-    t2")`` and ``("p1 · t1", t2)`` would read alike and one would replace the
-    other. Labels are made where they are shown (:func:`_reading_labels`).
-
-    Every match, in :func:`_reading_order` — the grid pages through them,
-    so nothing here is cut.
-    """
-    if (
-        gen_col not in fixations_pool.columns
-        or gen_col not in trial_fixations.columns
-        or fixations_pool.empty
-        or trial_fixations.empty
-    ):
-        return {}
-    pool = fixations_pool
-    if SCREEN_ID in trial_fixations.columns and not trial_fixations.empty:
-        if SCREEN_ID not in pool.columns:
-            return {}
-        active_screen = str(trial_fixations[SCREEN_ID].iloc[0])
-        pool = pool[pool[SCREEN_ID].astype(str) == active_screen]
-    selected_values = trial_fixations[gen_col].dropna().unique()
-    if len(selected_values) != 1:
-        return {}
-    pool = pool[pool[gen_col] == selected_values[0]]
-    if differ_col is not None and differ_col in trial_fixations.columns:
-        own = trial_fixations[differ_col].dropna().unique()
-        if differ_col in pool.columns and len(own):
-            pool = pool[~pool[differ_col].isin(own)]
-    if {"participant_id", "trial_id"} <= set(pool.columns):
-        pool = pool[
-            ~(
-                (pool["participant_id"] == selected_participant)
-                & (pool["trial_id"] == selected_trial)
-            )
-        ]
-    candidates: dict[tuple[Any, ...], pd.DataFrame] = {}
-    for reading, group in pool.groupby(
-        ["participant_id", "trial_id"], dropna=False, sort=False
-    ):
-        if group.empty:
-            continue
-        candidates[reading] = group
-    return dict(sorted(candidates.items(), key=lambda item: _reading_order(item[0])))
-
-
-_VIEW_GRID = MULTI_VIEW_GRID
-_VIEW_OVERLAY = MULTI_VIEW_OVERLAY
-#: The Comparisons subtab's *View* choices, the default first.
-_COMPARISON_VIEWS = (_VIEW_GRID, _VIEW_OVERLAY)
-
-
-def _overlay_refusal(axes, trial_fixations, frames, text_col) -> str | None:
-    """Why the Comparisons overlay cannot draw the selected trial with
-    ``frames``, else ``None``. On screen axes every reading is drawn over the
-    selected trial's word boxes, so each must read its text; a reading chart
-    has no boxes. On the session clock readings recorded apart would each take
-    a sliver of one long axis."""
-    if "timestamp_ms" in axes:
-        return (
-            "An overlay on the session clock puts readings recorded at different "
-            "times far apart on one axis. Showing the grid: choose Seconds since "
-            "first fixation onset to overlay them."
-        )
-    if axes == ("x", "y") and not _all_read_the_selected_text(
-        trial_fixations, frames, text_col
-    ):
-        return (
-            "An overlay on the screen draws every reading over the selected "
-            "trial's word boxes, so it needs readings of the same text. Showing "
-            "the grid: match on the text, or choose chart axes such as Fixation "
-            "order by Word ID."
-        )
-    return None
-
-
-def _render_comparison_overlay(
-    trial_words: pd.DataFrame,
-    trial_fixations: pd.DataFrame,
-    matches: list[tuple[tuple[Any, ...], pd.DataFrame]],
-    *,
-    captions: dict[Any, Any],
-    nld_by_gen: dict[Hashable, Any],
-    axes: tuple[str, str],
-    options: dict[str, Any],
-    text_col: str | None,
-) -> None:
-    """The Comparisons overlay: the selected trial and the page's matches on
-    one figure, each in its own colour (`overlay_reading_color`, the colours
-    the chip table names its rows in) and named in the legend as its panel
-    would be. A reading that cannot be placed on ``axes`` keeps its colour and
-    is said to be missing."""
-    readings = [("Selected", trial_fixations)]
-    missing = []
-    for name, fix in matches:
-        label = captions[name]
-        nld = nld_by_gen.get(name)
-        if nld is not None and pd.notna(nld):
-            label = f"{label} · NLD {nld:.2f}"
-        if chart_axes.drawable_fixations(axes, fix):
-            readings.append((label, fix))
-        else:
-            # An empty frame holds its place, so the colours stay the chips'.
-            readings.append((label, fix.iloc[:0]))
-            missing.append(captions[name])
-    if "word_id" in axes and not _all_read_the_selected_text(
-        trial_fixations, [fix for _name, fix in matches], text_col
-    ):
-        st.warning(
-            "These readings are of different texts. An overlay puts them on one "
-            "word axis, so word *n* of one text sits on word *n* of another. "
-            "Match on the text, or set **View** to **Grid**."
-        )
-    on_chart = axes != ("x", "y")
-    aspect = (
-        0.6 if on_chart else options["canvas_height"] / (options["canvas_width"] or 1)
-    )
-    _render_true_scale_chart(
-        # The overlay draws no raw gaze: its colours name readings.
-        make_readings_overlay_figure(
-            trial_words,
-            readings,
-            **{k: v for k, v in options.items() if k != "raw_gaze"},
-        ),
-        key="multi_overlay",
-        max_height=int(1200 * aspect) + 24,
-    )
-    if missing:
-        st.caption(
-            "Not drawn, without a value on both axes: " + ", ".join(missing) + "."
-        )
-
-
-def _all_read_the_selected_text(trial_fixations, frames, text_col) -> bool:
-    """Whether every match reads the selected trial's one text — what the
-    similarity scores need, since they compare word sequences."""
-    if text_col is None:
-        return False
-    own = trial_fixations[text_col].dropna().astype(str).unique()
-    return len(own) == 1 and all(
-        text_col in fix.columns
-        and fix[text_col].dropna().astype(str).nunique() == 1
-        and str(fix[text_col].dropna().astype(str).iloc[0]) == str(own[0])
-        for fix in frames
-    )
-
-
-def _gen_page_caption(first: int, last: int, total: int) -> str:
-    """What the grid shows, and how to see the rest."""
-    if total <= _GEN_PAGE_SIZE:
-        return f"{total} match." if total == 1 else f"{total} matches."
-    span = f"{first}–{last}" if last > first else f"{first}"
-    return f"Showing {span} of {total} matches. Pick a page to see more."
-
-
-def _render_gen_pager(
-    ranked: list[Any], *, top: bool, match_set: tuple[Any, ...] = (), note: str = ""
-) -> list[Any]:
-    """The Comparisons grid's page of ``ranked``, and its pager.
-
-    ``top`` draws the count line with a pager beside it and returns the page's
-    readings; the second call, under the grid, edits the same page. A new
-    ``match_set`` — another trial,
-    field or screen — starts again at page 1. One page needs no pager.
-    """
-    n_pages = max(1, -(-len(ranked) // _GEN_PAGE_SIZE))
-    if top:
-        match_set = (*dataset_owner(), *(str(part) for part in match_set))
-        if st.session_state.get(_GEN_PAGE_FOR_KEY) != match_set:
-            st.session_state[_GEN_PAGE_FOR_KEY] = match_set
-            st.session_state[_GEN_PAGE_KEY] = 1
-        st.session_state[_GEN_PAGE_KEY] = min(
-            st.session_state.get(_GEN_PAGE_KEY, 1), n_pages
-        )
-        count_col, pager_host = st.columns([3, 2], vertical_alignment="center")
-    elif n_pages == 1:
-        return ranked
-    else:
-        pager_host = st
-    page = 1
-    if n_pages > 1:
-        bar = pager_host.container(horizontal=True, horizontal_alignment="right")
-        editor = ModelMenu(owner=partial(dataset_owner, _GEN_PAGE_FOR_KEY))
-        page = editor.draw(
-            bar.pagination,
-            n_pages,
-            key=(_GEN_PAGE_KEY, "__top" if top else "__bottom"),
-            vocabulary=n_pages,
-        )
-    first = (page - 1) * _GEN_PAGE_SIZE
-    shown = ranked[first : first + _GEN_PAGE_SIZE]
-    if top:
-        count_col.caption(
-            _gen_page_caption(first + 1, first + len(shown), len(ranked)) + note
-        )
-    return shown
-
-
-_DIGIT_RUN = re.compile(r"([0-9]+)")
-
-
-def _reading_order(reading: tuple[Any, ...]) -> tuple[Any, ...]:
-    """A reading's place in the Comparisons grid: by participant, then trial,
-    as text with its numbers read as numbers — participant 2 before 10,
-    which matters once the grid pages. Ids of mixed types, or a missing one,
-    still sort, and the text itself breaks a tie (``7`` / ``007``)."""
-
-    return tuple(
-        key for part in map(str, reading) for key in (_natural_key(part), part)
-    )
-
-
-#: Ids longer than this are split afresh each time rather than remembered, so
-#: the process-wide memo below stays small whatever a dataset's ids look like.
-_NATURAL_KEY_MEMO_MAX_LEN = 128
-
-
-def _natural_key(text: str) -> tuple[Any, ...]:
-    """``text`` split into runs of digits (compared as numbers) and the rest.
-    Remembered for ordinary ids: the grid re-sorts every match on each rerun,
-    and the ids repeat."""
-    if len(text) <= _NATURAL_KEY_MEMO_MAX_LEN:
-        return _natural_key_memo(text)
-    return _split_natural(text)
-
-
-def _split_natural(text: str) -> tuple[Any, ...]:
-    return tuple(
-        (0, int(run), "") if run[0] in "0123456789" else (1, 0, run)
-        for run in _DIGIT_RUN.split(text)
-        if run
-    )
-
-
-_natural_key_memo = functools.lru_cache(maxsize=16384)(_split_natural)
-
-
-def _distinct_labels(
-    labels: dict[Hashable, str], qualify: Callable[[Hashable, str], str]
-) -> dict[Hashable, str]:
-    """``labels`` with each one that several readings share made unique —
-    ``qualify(reading, label)``, then a counter if even that is taken. A label
-    only one reading has is kept, and no qualified one lands on it."""
-    seen: dict[str, int] = {}
-    for label in labels.values():
-        seen[label] = seen.get(label, 0) + 1
-    used = {label for label, n in seen.items() if n == 1}
-    distinct = {}
-    for reading, label in labels.items():
-        if seen[label] > 1:
-            qualified = candidate = qualify(reading, label)
-            n = 2
-            while candidate in used:
-                candidate = f"{qualified} ({n})"
-                n += 1
-            label = candidate
-        used.add(label)
-        distinct[reading] = label
-    return distinct
-
-
-def _reading_labels(readings) -> dict[Any, Any]:
-    """``participant · trial`` for each ``(participant_id, trial_id)`` — the
-    similarity table's rows and the convergence lines. Two readings whose ids
-    join to the same text are spelled out instead."""
-    return _distinct_labels(
-        {reading: " · ".join(map(str, reading)) for reading in readings},
-        lambda reading, _label: f"participant {reading[0]}, trial {reading[1]}",
-    )
-
-
-def _comparison_trial_words(
-    words_pool: pd.DataFrame, trial_fixations: pd.DataFrame
-) -> pd.DataFrame:
-    """Word boxes for one comparison candidate, including its active screen."""
-    if words_pool.empty or trial_fixations.empty:
-        return words_pool.iloc[0:0]
-    row = trial_fixations.iloc[0]
-    screen = (
-        str(row[SCREEN_ID])
-        if SCREEN_ID in trial_fixations.columns and SCREEN_ID in words_pool.columns
-        else None
-    )
-    return extract_part(
-        words_pool,
-        row["participant_id"],
-        row["trial_id"],
-        screen,
-    )
-
-
-def _shared_chart_range(frames: list[pd.DataFrame], field: str) -> list[float] | None:
-    """One padded ``[min, max]`` of ``field`` over ``frames``, or ``None``.
-
-    ``None`` when no frame has a finite value there, so the caller keeps each
-    panel's own autorange."""
-    values = (
-        pd.concat(
-            [pd.to_numeric(f[field], errors="coerce") for f in frames if field in f],
-            ignore_index=True,
-        )
-        if any(field in f for f in frames)
-        else pd.Series(dtype=float)
-    )
-    values = values[np.isfinite(values)]
-    if values.empty:
-        return None
-    low, high = float(values.min()), float(values.max())
-    pad = max((high - low) * 0.02, 0.5)
-    return [low - pad, high + pad]
-
-
-def _comparison_panel_settings(base_settings: dict[str, Any]) -> dict[str, Any]:
-    """Comparable grid settings without hiding the main plot's stimulus text."""
-    settings = {
-        **base_settings,
-        "show_heatmap": False,
-        "show_raw_gaze": False,
-        "color_by_line": False,
-        "fixation_flags": None,
-        "show_order": False,
-    }
-    # The builders read `color_by="line"` as colour-by-line too, so the
-    # rail's "line" has to be neutralised here or the switch-off above is moot.
-    if settings.get("color_by") == "line":
-        settings["color_by"] = UNIFORM_COLOR_FIELD
-    return settings
-
-
-def _match_panel_caption(choice: str, fix: pd.DataFrame, text_col) -> str:
-    """A Comparisons panel's name: what tells it apart under the
-    *Match* choice — its participant for *Same text*, its text for *Same
-    participant* — else the trial as the trial picker writes it."""
-    first = fix.iloc[0]
-    if choice == _MATCH_SAME_TEXT:
-        return f"Participant {first['participant_id']}"
-    if choice == _MATCH_SAME_PARTICIPANT and text_col in fix.columns:
-        return f"Text {first[text_col]}"
-    return trial_id_shown(first["trial_id"], fix)
-
-
-def _panel_captions(
-    choice: str,
-    panels: dict[tuple[Any, ...], pd.DataFrame],
-    text_col,
-    reading_labels: dict[Any, Any],
-) -> dict[Hashable, str]:
-    """:func:`_match_panel_caption` for each grid panel, made unique: a
-    caption two panels share — one participant's two readings of a text, two
-    readers' trials of one id — names its reading as well."""
-    # A condition match whose panels are all one trial (several readers'
-    # readings filed under one trial id, matched on a field they share)
-    # would caption every panel with that same trial: name each by its
-    # participant, as *Same text* does, so the panels read apart.
-    trials = {reading[1] for reading in panels}
-    one_trial = choice not in (_MATCH_SAME_TEXT, _MATCH_SAME_PARTICIPANT) and (
-        len(panels) > 1 and len(trials) == 1
-    )
-    return _distinct_labels(
-        {
-            reading: (
-                _match_panel_caption(_MATCH_SAME_TEXT, fix, text_col)
-                if one_trial
-                else _match_panel_caption(choice, fix, text_col)
-            )
-            for reading, fix in panels.items()
-        },
-        lambda reading, caption: f"{caption} ({reading_labels[reading]})",
-    )
-
-
-def render_multiple_comparison_tab(
-    trial_words: pd.DataFrame,
-    trial_fixations: pd.DataFrame,
-    words_filtered: pd.DataFrame,
-    fixations_filtered: pd.DataFrame,
-    *,
-    selected_participant: str,
-    selected_trial: str,
-    canvas_width: int,
-    canvas_height: int,
-    base_font_size: int,
-    font_family: str,
-    viz_settings: dict[str, Any],
-    line_spacing: float = DEFAULT_LINE_SPACING,
-    scale_text_to_boxes: bool = True,
-    trial_raw_gaze: pd.DataFrame | None = None,
-    raw_gaze: pd.DataFrame | None = None,
-    color_categories: tuple[str, ...] | None = None,
-) -> None:
-    """Render the **Comparisons** subtab.
-
-    Shows other trials whose selected comparison-field value matches the main
-    trial. The field decides the set: text id yields other readings of the text,
-    participant id yields that reader's other texts, and so on.
-
-    ``trial_raw_gaze`` / ``raw_gaze`` are the selected trial's samples and the
-    filtered pool's, for the chip table's gaze-sample count.
-    ``color_categories`` is the dataset's `FigureSettings.color_categories`, so
-    each panel colours a category as the main figure does.
-    """
-    st.caption(
-        "Browse related readings by selecting a field they share with this trial."
-    )
-    # Written again below once a field is chosen, so an early return leaves
-    # Share no field from an earlier reading.
-    st.session_state.pop(MATCH_SHARE_STATE_KEY, None)
-    names = active_all(st.session_state)
-    match_options = _match_options(fixations_filtered, names)
-    _check_match_link(match_options, names)
-    # A reading chart places fixations by their own fields, so only the screen
-    # view needs the trial's word boxes.
-    axes = (viz_settings.get("x_field", "x"), viz_settings.get("y_field", "y"))
-    on_chart = axes != ("x", "y")
-    if trial_fixations.empty:
-        st.info("This trial has no fixations. Pick another trial.")
-        return
-    if trial_words.empty and not on_chart:
-        st.info(
-            "This trial has no word boxes. Pick another trial, or choose chart "
-            "axes such as Fixation order by Word ID."
-        )
-        return
-
-    if not match_options:
-        st.info("No field to match trials on.")
-        return
-    match_labels = {
-        **names.option_labels(match_options, roles=True),
-        **_MATCH_LABELS,
-    }
-    # A stored choice that is not among the options (an older session's
-    # `participant_id`) is dropped.
-    if st.session_state.get("multi_gen_col") not in match_options:
-        st.session_state.pop("multi_gen_col", None)
-
-    # One `label | field` row whose first label sits in the subtabs' own
-    # label column (`PANEL_LABEL_W`); what *Match field* does is its hover help,
-    # not a caption beside it repeating the same thing.
-    match_label_col, match_col, view_label_col, view_col, cols_label_col, cols_col = (
-        st.columns(
-            [PANEL_LABEL_W, 0.3, 0.06, 0.16, 0.08, 0.2],
-            gap=LABEL_GAP,
-            vertical_alignment="center",
-        )
-    )
-    match_help = "Shows the other trials that share the selected trial's value here."
-    row_label(match_label_col, "Match field", match_help)
-    choice = ModelMenu(owner=dataset_owner).draw(
-        match_col.selectbox,
-        "Match field",
-        vocabulary=tuple((value, match_labels[value]) for value in match_options),
-        options=match_options,
-        format_func=match_labels.__getitem__,
-        key="multi_gen_col",
-        help=match_help,
-        label_visibility="collapsed",
-    )
-    # A required selectbox always has a choice from this nonempty list.
-    if choice is None:
-        choice = match_options[0]
-    st.session_state[MATCH_SHARE_STATE_KEY] = match_link_value(
-        choice, match_options, names
-    )
-    view_help = (
-        "Grid draws each match in its own panel. Overlay draws the selected "
-        "trial and the page's matches on one figure, each in its own colour."
-    )
-    row_label(view_label_col, "View", view_help)
-    # A deselected segment (or no choice yet) is the grid.
-    if st.session_state.get(MULTI_VIEW) not in _COMPARISON_VIEWS:
-        st.session_state[MULTI_VIEW] = _VIEW_GRID
-    edit_model(
-        view_col.segmented_control,
-        "View",
-        options=list(_COMPARISON_VIEWS),
-        key=MULTI_VIEW,
-        help=view_help,
-        label_visibility="collapsed",
-    )
-    overlay_chosen = st.session_state.get(MULTI_VIEW) == _VIEW_OVERLAY
-    cols_help = "Panels per row, in the grid."
-    row_label(cols_label_col, "Columns", cols_help)
-    n_cols = edit_model(
-        cols_col.slider,
-        "Columns",
-        min_value=1,
-        max_value=4,
-        value=2,
-        key="multi_n_cols",
-        help=cols_help,
-        label_visibility="collapsed",
-    )
-    gen_col, differ_col = _resolve_match(choice, fixations_filtered)
-
-    # Masks and groups the whole pool, so the matches are kept until the pool,
-    # the selected reading or the Match choice changes.
-    def _matches() -> dict[Any, Any]:
-        found = _collect_generations(
-            fixations_filtered,
-            trial_fixations,
-            gen_col,
-            selected_participant,
-            selected_trial,
-            differ_col,
-        )
-        # Each match is named by its own rows, not by the pool it was cut
-        # from: a filter that keeps a reading keeps its scores (`_scores`).
-        vouch_for_frames(found)
-        return found
-
-    candidates = frame_cache(
-        "comparison_matches",
-        (
-            frame_fingerprint(fixations_filtered),
-            frame_fingerprint(trial_fixations),
-            gen_col,
-            str(selected_participant),
-            str(selected_trial),
-            differ_col,
-        ),
-        _matches,
-    )
-    if not candidates:
-        st.info(f"No other trial in the filters matches **{match_labels[choice]}**.")
-        return
-
-    # Reuse the user's viz toggles but force a clean, comparable view: turn off
-    # heatmap / raw gaze / by-line / flags (they group by (participant_id,
-    # trial_id) against trial_words and would mis-render). The axes follow the
-    # rail's, so a chart of fixation order x word id compares readings as the
-    # plot above draws one; a panel whose frame lacks either field falls back
-    # to screen x / y.
-    base_settings = _build_figure_settings(viz_settings, False)
-    base_settings["raw_gaze"] = None
-    base_settings["line_spacing"] = line_spacing
-    base_settings["scale_text_to_boxes"] = scale_text_to_boxes
-    panel_settings = _comparison_panel_settings(base_settings)
-
-    def _panel_options(
-        fields: tuple[str, str], settings: dict[str, Any] = panel_settings
-    ):
-        return {
-            "canvas_width": int(canvas_width),
-            "canvas_height": int(canvas_height),
-            "base_font_size": int(base_font_size),
-            "font_family": font_family,
-            "x_field": fields[0],
-            "y_field": fields[1],
-            "column_labels": active_figure_labels(
-                st.session_state,
-                words=words_filtered.columns,
-                fixations=fixations_filtered.columns,
-            ),
-            "color_categories": color_categories,
-            **settings,
-        }
-
-    def _make_fig(
-        words: pd.DataFrame,
-        fix: pd.DataFrame,
-        settings: dict[str, Any],
-        x_range: list[float] | None = None,
-    ):
-        # Computed axes (elapsed seconds) count as present when the frame
-        # has what they are computed from.
-        x_field, y_field = (
-            axes if chart_axes.drawable_fixations(axes, fix) else ("x", "y")
-        )
-        fig = _panel_figure(words, fix, _panel_options((x_field, y_field), settings))
-        if x_range is not None and (x_field, y_field) == axes:
-            fig.update_xaxes(range=x_range, autorange=False)
-        return fig
-
-    with st.container():
-        # Score the matches against the selected scanpath — at most
-        # `_GEN_MAX_SCORE` of them. The NLD annotates each grid panel and orders
-        # the grid and the table; the full table is shown beneath the grid.
-        #
-        # With similarity gated off (the experimental flag) nothing is scored,
-        # and the grid is in `_reading_order`.
-        text_col = next(
-            (
-                column
-                for column in ("unique_text_id", "text_id", "paragraph_id")
-                if column in trial_fixations.columns
-            ),
-            None,
-        )
-        # Scoring (experimental) only, and only the matches it would score:
-        # the check is a Python loop, so walking every match would cost a
-        # rerun seconds on a large corpus.
-        head = (
-            dict(itertools.islice(candidates.items(), _GEN_MAX_SCORE))
-            if similarity_enabled()
-            else {}
-        )
-        scoring = bool(head) and _all_read_the_selected_text(
-            trial_fixations, head.values(), text_col
-        )
-        table = (
-            _scores(
-                _c_similarity_table,
-                trial_fixations,
-                trial_words,
-                head,
-                key="comparison_scores",
-                title="Scoring the matches",
-            )
-            if scoring
-            else pd.DataFrame()
-        )
-        nld_by_gen = (
-            dict(zip(table["Model"], table["NLD"])) if "NLD" in table.columns else {}
-        )
-
-        # Rank by similarity (lowest NLD = most similar; unscored/NaN last).
-        # Every key here is a `(participant_id, trial_id)` reading; the
-        # labels below are only how it is written.
-        if scoring:
-            ranked = sorted(
-                candidates,
-                key=lambda n: (
-                    pd.isna(nld_by_gen.get(n)),
-                    nld_by_gen.get(n) if pd.notna(nld_by_gen.get(n)) else 0.0,
-                ),
-            )
-        else:
-            ranked = list(candidates)  # already in `_reading_order`
-        reading_labels = _reading_labels(candidates)
-
-        st.markdown("#### Matching trials")
-        # One page of matches at a time — each is a figure.
-        grid_names = _render_gen_pager(
-            ranked,
-            top=True,
-            match_set=(
-                selected_participant,
-                selected_trial,
-                trial_fixations[SCREEN_ID].iloc[0]
-                if SCREEN_ID in trial_fixations and not trial_fixations.empty
-                else None,
-                gen_col,
-                differ_col,
-            ),
-            note=(
-                f" The first {_GEN_MAX_SCORE} are ranked by NLD; the rest follow."
-                if scoring and len(candidates) > _GEN_MAX_SCORE
-                else ""
-            ),
-        )
-        captions = _panel_captions(
-            choice,
-            {name: candidates[name] for name in grid_names},
-            text_col,
-            reading_labels,
-        )
-        page_words = {
-            name: _comparison_trial_words(words_filtered, candidates[name])
-            for name in grid_names
-        }
-        refusal = (
-            _overlay_refusal(
-                axes,
-                trial_fixations,
-                [candidates[name] for name in grid_names],
-                text_col,
-            )
-            if overlay_chosen
-            else None
-        )
-        if refusal:
-            st.info(refusal)
-        overlay = overlay_chosen and refusal is None
-        # The chips above the plot, for the selected trial and the page's
-        # matches — one row each, so they compare down each column.
-        chip_fields = st.session_state.get("trial_chip_fields") or []
-        if chip_fields:
-            count_samples = "@gaze_sample_count" in chip_fields
-            _render_matches_chip_table(
-                chip_fields,
-                [
-                    (
-                        "Selected",
-                        ChipReading(
-                            trial_words,
-                            trial_fixations,
-                            selected_participant,
-                            raw_gaze=trial_raw_gaze,
-                        ),
-                    ),
-                    *(
-                        (
-                            captions[name],
-                            ChipReading(
-                                page_words[name],
-                                candidates[name],
-                                name[0],
-                                gaze_samples=(
-                                    _match_gaze_samples(raw_gaze, candidates[name])
-                                    if count_samples
-                                    else None
-                                ),
-                            ),
-                        )
-                        for name in grid_names
-                    ),
-                ],
-                colors=(
-                    [overlay_reading_color(i) for i in range(len(grid_names) + 1)]
-                    if overlay
-                    else None
-                ),
-            )
-        if overlay:
-            _render_comparison_overlay(
-                trial_words,
-                trial_fixations,
-                [(name, candidates[name]) for name in grid_names],
-                captions=captions,
-                nld_by_gen=nld_by_gen,
-                axes=axes,
-                options=_panel_options(axes),
-                text_col=text_col,
-            )
-        # On chart axes the page's panels share one X range, so a longer
-        # scanpath reads as longer rather than as the same width squeezed. Not
-        # on an absolute clock: readings recorded apart would each fill a sliver.
-        page_x_range = (
-            _shared_chart_range(
-                [candidates[name] for name in grid_names] + [trial_fixations],
-                axes[0],
-            )
-            if on_chart and axes[0] != "timestamp_ms"
-            else None
-        )
-        # Estimate a uniform cell height from the figure aspect + column count so
-        # panels line up and don't leave a tall whitespace band below each. A
-        # chart has no screen, so it takes a fixed landscape aspect.
-        aspect = 0.6 if on_chart else float(canvas_height) / float(canvas_width or 1)
-        assumed_col_px = max(360, int(1200 / max(1, n_cols)))
-        cell_h = max(280, int(assumed_col_px * aspect) + 24)
-
-        for start in range(0, 0 if overlay else len(grid_names), n_cols):
-            row_names = grid_names[start : start + n_cols]
-            grid_cols = st.columns(n_cols)
-            for offset, (cell, name) in enumerate(zip(grid_cols, row_names)):
-                with cell:
-                    fix = candidates[name]
-                    nld = nld_by_gen.get(name)
-                    trial_label = captions[name]
-                    if nld is not None and pd.notna(nld):
-                        st.caption(f"**{trial_label}** · NLD {nld:.2f}")
-                    else:
-                        st.caption(f"**{trial_label}**")
-                    words = page_words[name]
-                    # Key on the absolute panel index (dict order is stable), so two
-                    # labels differing only by spaces can't collide on the iframe key.
-                    _render_true_scale_chart(
-                        _make_fig(words, fix, panel_settings, page_x_range),
-                        key=f"multi_gen_{start + offset}",
-                        max_height=cell_h,
-                    )
-        _render_gen_pager(ranked, top=False)
-
-        # The scoring half of this panel — the similarity table (three of its
-        # four metrics still read "Not yet computed") and the convergence
-        # plots — is behind the experimental flag. The comparison grid above
-        # stays; only the scoring comes off it.
-        if not scoring:
-            return
-
-        st.markdown("#### Similarity")
-        shown = table.assign(Model=[reading_labels[name] for name in table["Model"]])
-        st.dataframe(
-            _style_similarity_table(shown.rename(columns={"Model": "Trial"})),
-            hide_index=True,
-            width="stretch",
-        )
-
-        # Cumulative NLD convergence over the full scanpaths, for the page on
-        # screen: it matches the grid and stays bounded on a high-cardinality
-        # column.
-        st.markdown("#### Convergence")
-        st.caption("Cumulative NLD by fixation and time. Lower is more similar.")
-        conv_gens = {name: candidates[name] for name in grid_names}
-        by_fixation, by_time = _scores(
-            _c_convergence,
-            trial_fixations,
-            trial_words,
-            conv_gens,
-            key="comparison_curves",
-            title="Drawing the convergence curves",
-        )
-        fix_curves = {
-            reading_labels[name]: curve for name, curve in by_fixation.items()
-        }
-        time_curves = {reading_labels[name]: curve for name, curve in by_time.items()}
-
-        conv_cols = st.columns(2)
-        with conv_cols[0]:
-            fig_idx = make_metric_convergence_figure(
-                fix_curves,
-                x_title="Cumulative fixation index",
-                y_title="NLD",
-                title="NLD vs fixation index",
-                canvas_width=520,
-                base_font_size=int(base_font_size),
-                font_family=font_family,
-            )
-            st.plotly_chart(  # noqa: TID251 — a chart, no screen coordinates
-                fig_idx,
-                width="stretch",
-                config={**PLOTLY_CONFIG, "responsive": True},
-                alt=_figure_alt(fig_idx, "NLD convergence chart"),
-            )
-        with conv_cols[1]:
-            fig_time = make_metric_convergence_figure(
-                time_curves,
-                x_title="Elapsed reading time (s)",
-                y_title="NLD",
-                title="NLD vs time",
-                canvas_width=520,
-                base_font_size=int(base_font_size),
-                font_family=font_family,
-            )
-            st.plotly_chart(  # noqa: TID251 — a chart, no screen coordinates
-                fig_time,
-                width="stretch",
-                config={**PLOTLY_CONFIG, "responsive": True},
-                alt=_figure_alt(fig_time, "NLD convergence chart"),
-            )
 
 
 # -----------------------------------------------------------------------------

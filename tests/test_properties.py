@@ -2425,7 +2425,7 @@ def test_a_match_field_a_link_writes_reads_back_as_itself(
     Match option reads back as that option, and only a value that names an
     option is accepted."""
     from scanpath_studio.column_names import ColumnNames, SourceName
-    from scanpath_studio.tabs import match_from_link, match_link_value
+    from scanpath_studio.comparisons_tab import match_from_link, match_link_value
 
     options = (["@same_text", "@same_participant"] if sentinels else []) + [
         c for c in columns if c not in ("@same_text", "@same_participant")

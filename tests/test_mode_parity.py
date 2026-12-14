@@ -147,7 +147,7 @@ def _viz(**overrides) -> dict:
 
 def _figure_settings(viz: dict, **overrides) -> plots.FigureSettings:
     """Build the same shared render contract the Scanpath view constructs."""
-    values = tabs._build_figure_settings(viz, effective_show_raw_gaze=False)
+    values = tabs.build_figure_settings(viz, effective_show_raw_gaze=False)
     values.update(line_spacing=1.0, scale_text_to_boxes=True)
     values.update(overrides)
     return plots.FigureSettings.from_mapping(
@@ -163,7 +163,7 @@ def _figure_settings(viz: dict, **overrides) -> plots.FigureSettings:
 def quiet_chart(monkeypatch):
     """Swallow the true-scale HTML embed, so the two render helpers can be called
     outside a running Streamlit script."""
-    monkeypatch.setattr(tabs, "_render_true_scale_chart", lambda *a, **k: None)
+    monkeypatch.setattr(tabs, "render_true_scale_chart", lambda *a, **k: None)
     # The replay embeds its cached markup directly.
     monkeypatch.setattr(tabs, "_render_true_scale_plot", lambda *a, **k: None)
 

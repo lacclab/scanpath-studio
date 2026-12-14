@@ -8,7 +8,7 @@ the figure's box and lasso select pick every fixation or box inside the shape
 view-only, like the figure's zoom: it draws over the embedded figure in the
 browser and never changes the figure, its exports or its settings.
 
-The figure lives in `tabs._render_true_scale_chart`'s same-origin iframe, so a
+The figure lives in `tabs.render_true_scale_chart`'s same-origin iframe, so a
 small v2 component on the page reaches its Plotly graph div by id, as the
 Export subtab's image button does. Fixations are found in the figure by the
 ``publication_order`` (their ``order_in_trial``) the builder stamps on each

@@ -906,13 +906,13 @@ def _stored(words, fixations, gaze) -> dict:
 def figures(monkeypatch):
     """Every spatial figure the Scanpath view draws, in order."""
     drawn: list = []
-    real = tabs._render_true_scale_chart
+    real = tabs.render_true_scale_chart
 
     def spy(fig, *args, **kwargs):
         drawn.append(fig)
         return real(fig, *args, **kwargs)
 
-    monkeypatch.setattr(tabs, "_render_true_scale_chart", spy)
+    monkeypatch.setattr(tabs, "render_true_scale_chart", spy)
     return drawn
 
 

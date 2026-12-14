@@ -467,7 +467,7 @@ def _true_scale_chart_app():
 
     fig = go.Figure(go.Scatter(x=[0, 1], y=[0, 1]))
     fig.update_layout(width=640, height=480)
-    tabs._render_true_scale_chart(fig, key="single", download_name="scanpath_p1__t1")
+    tabs.render_true_scale_chart(fig, key="single", download_name="scanpath_p1__t1")
 
 
 def test_the_plot_camera_saves_the_export_png(monkeypatch):
@@ -505,7 +505,7 @@ def _unnamed_true_scale_chart_app():
 
     fig = go.Figure(go.Scatter(x=[0, 1], y=[0, 1]))
     fig.update_layout(width=640, height=480)
-    tabs._render_true_scale_chart(fig, key="ptext_stimulus")
+    tabs.render_true_scale_chart(fig, key="ptext_stimulus")
 
 
 def test_an_unnamed_chart_keeps_plotlys_file_name(monkeypatch):

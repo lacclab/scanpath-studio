@@ -10,7 +10,7 @@ and one copied from 🔗 Share are the same link for the same view, and the read
 (`url_state._apply_url_preset`) needs nothing new.
 
 The way back — session keys → figure keywords — is the app's own
-(`controls._collect_viz_settings` → `tabs._build_figure_settings`).
+(`controls._collect_viz_settings` → `tabs.build_figure_settings`).
 `tests/test_app_link.py` holds the two to each other; `tests/test_properties.py`
 holds that every session key a link carries is the one the reader seeds.
 """

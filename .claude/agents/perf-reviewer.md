@@ -25,7 +25,7 @@ diff touches: they hold the area's gotchas, and you are judged against them.
 Expensive frame-consuming functions are cached with `@st.cache_data` where
 every DataFrame parameter is **underscore-prefixed** (un-hashed) and identity
 comes from an explicit **`data.frame_fingerprint(df)`** key argument (see the
-`_c_*` wrappers in `tabs.py` and `_cached_scanpath_figure`). Streamlit must
+`_c_*` wrappers in `tabs.py` and `corpus_tab.py`, and `_cached_scanpath_figure`). Streamlit must
 never hash a multi-million-row frame per rerun.
 
 ## Checks

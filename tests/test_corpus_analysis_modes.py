@@ -13,6 +13,8 @@ from typing import Any, NamedTuple
 
 import pytest
 
+from scanpath_studio import corpus_tab
+from scanpath_studio.corpus_tab import CorpusView
 from tests.conftest import APP_SCRIPT, editor_owners, pin_view
 from tests.element_tree import snapshot, write_snapshot
 
@@ -21,29 +23,19 @@ AppTest = pytest.importorskip("streamlit.testing.v1").AppTest
 #: The tiny two-line trial the app offers as a data source in tests.
 SYNTHETIC_SOURCE = "Synthetic test trial"
 
-PER_TEXT_VIEWS = (
-    "Cohort profile",
-    "Per-participant profiles",
-    "Word × participant heatmap",
-    "Measure on the stimulus",
-    "Measure vs feature",
-    "Skip / regression rate",
-)
+
+def _offered(views: tuple[CorpusView[Any], ...]) -> tuple[str, ...]:
+    """A registry's views this build offers: a ``computed`` one needs the
+    computed measures, which the demo app runs without."""
+    return tuple(view.name for view in views if not view.computed)
+
+
+PER_TEXT_VIEWS = _offered(corpus_tab._TEXT_VIEWS)
 #: Their stored values; the first is labelled *Compare with other participants*.
-PER_PARTICIPANT_VIEWS = (
-    "Distribution vs cohort",
-    "Fixation duration over time",
-    "Saccade vs fixation duration",
-    "Per-trial trend",
-)
-GROUP_VIEWS = (
-    "Group means & difference",
-    "Overlaid distributions",
-    "Difference word profile",
-    "Side-by-side summary bars",
-    "Within-participant contrast",
-    "Two-group word heatmap",
-)
+PER_PARTICIPANT_VIEWS = _offered(corpus_tab._READER_VIEWS)
+#: One group's views, drawn with *Compare two groups* off.
+ONE_GROUP_VIEWS = _offered(corpus_tab._GROUP_VIEWS)
+GROUP_VIEWS = _offered(corpus_tab._GROUPS_VIEWS)
 
 
 class Case(NamedTuple):
@@ -81,6 +73,12 @@ CASES: dict[str, Case] = {
         f"groups_{_slug(view)}": Case("Groups", {"cmp_view": view})
         for view in GROUP_VIEWS
     },
+    **{
+        f"groups_one_{_slug(view)}": Case(
+            "Groups", {"groups_compare": False, "pgrp_view": view}
+        )
+        for view in ONE_GROUP_VIEWS
+    },
     "groups_by_correctness": Case("Groups", {"cmp_field": "is_correct"}),
     "groups_filter_sets": Case("Groups", {"cmp_mode": "Independent filter sets"}),
 }
@@ -110,7 +108,7 @@ def test_the_page_draws_every_view(name):
     owners = editor_owners(at)
     shown = {
         owners.get(widget.key, widget.key): widget.value
-        for widget in [*at.selectbox, *at.radio]
+        for widget in [*at.selectbox, *at.radio, *at.toggle]
     }
     for key, value in CASES[name].state.items():
         assert shown.get(key) == value, (key, shown.get(key))

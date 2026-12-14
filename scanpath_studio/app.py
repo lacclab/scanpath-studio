@@ -10256,11 +10256,11 @@ def _render_corpus_view(view: _ViewInputs) -> None:
     pool = render_analysis_pool_bar(
         dataset_row,
         AnalysisPool(
-            view.words_all,
-            view.fixations_all,
-            view.raw_gaze_all,
-            view.combos,
-            view.combos_all,
+            words_all=view.words_all,
+            fixations_all=view.fixations_all,
+            raw_gaze_all=view.raw_gaze_all,
+            combos=view.combos,
+            combos_all=view.combos_all,
         ),
         show_inclusion=lambda: _render_inclusion_report(
             view.words_all,
@@ -10283,15 +10283,15 @@ def _render_corpus_view(view: _ViewInputs) -> None:
     with st.container(key="tutorial_corpus_analysis"):
         render_corpus_analysis_tab(
             CorpusContext(
-                view.words_filtered,
-                view.fixations_filtered,
-                view.viz_settings,
-                view.canvas_width,
-                view.canvas_height,
-                view.base_font_size,
-                view.font_family,
-                view.line_spacing,
-                view.scale_text_to_boxes,
+                words=view.words_filtered,
+                fixations=view.fixations_filtered,
+                viz_settings=view.viz_settings,
+                canvas_width=view.canvas_width,
+                canvas_height=view.canvas_height,
+                base_font_size=view.base_font_size,
+                font_family=view.font_family,
+                line_spacing=view.line_spacing,
+                scale_text_to_boxes=view.scale_text_to_boxes,
             ),
             CorpusPage(
                 dataset_words=view.words_all,

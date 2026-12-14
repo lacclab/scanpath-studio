@@ -215,13 +215,13 @@ VIEWS = {
         for name in (view.name for view in corpus_tab._TEXT_VIEWS[1:])
     },
     **{
-        f"corpus · Groups · {name}": (
+        f"corpus · Compare groups · {name}": (
             _VIEW_CORPUS,
             {CORPUS_SUBTAB: "Groups"},
-            {"pgrp_view": name},
+            {"cmp_view": name},
         )
         # The first view is the default "corpus · Groups" draws.
-        for name in (view.name for view in corpus_tab._GROUP_VIEWS[1:])
+        for name in (view.name for view in corpus_tab._GROUPS_VIEWS[1:])
     },
     **{
         f"data · {name}": (VIEW_DATA, {DATA_INSPECTION_KEY: name})

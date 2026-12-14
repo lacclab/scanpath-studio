@@ -224,8 +224,9 @@ _Readings = tuple[tuple[Hashable, ...], ...]
 
 class _TextKey(NamedTuple):
     """Where a Per text table is read, as its cache key: the text (its column
-    and id), the words' fingerprint, the screen, and the word version's index
-    (its readings pass unhashed beside it)."""
+    and id), the words' fingerprint, the screen, and the word version's index.
+    The version's readings pass unhashed beside it, so a key that names no
+    index goes with no readings (`_TextScope.where` builds both)."""
 
     text_col: str
     text_id: Hashable
@@ -237,7 +238,8 @@ class _TextKey(NamedTuple):
 class _MeasureKey(NamedTuple):
     """How a Per text table combines its measure, as its cache key: the
     measure's key in `MEASURES`, the aggregate, the z-scoring and the
-    spread."""
+    spread. A table that reads no spread (or no z-scoring) is passed the
+    default, so its cache does not split on a choice it ignores."""
 
     mkey: str
     agg: str

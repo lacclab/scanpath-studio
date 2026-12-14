@@ -178,10 +178,10 @@ class TestTrendFigures:
     def test_the_corpus_trend_leaves_its_frame_and_adds_a_line_per_reader(
         self, demo, monkeypatch, ordered
     ):
-        from scanpath_studio import corpus_tab, tabs
+        from scanpath_studio import corpus_tab
 
         captions = []
-        monkeypatch.setattr(tabs.st, "caption", captions.append)
+        monkeypatch.setattr(corpus_tab.st, "caption", captions.append)
         # The demo records its trial order; without those columns the order is
         # inferred, and the trend says so.
         fx = demo.fixations.drop(

@@ -2,9 +2,10 @@ name: CI
 
 # The whole suite runs once per change: on Python 3.12, split over four
 # machines, with coverage. That is what a PR waits for, unless it changes only
-# Markdown outside the package (the `scope` job). Every supported Python
-# (3.11–3.15) runs weekly and on each release tag: a failure on one version
-# only is rare, and five runs on every PR would cost more time than they catch.
+# Markdown outside the package and .github/ (the `scope` job). Every
+# supported Python (3.11–3.15) runs weekly and on each release tag: a failure
+# on one version only is rare, and five runs on every PR would cost more time
+# than they catch.
 on:
   pull_request:
     branches: [main]
@@ -38,13 +39,13 @@ concurrency:
 # Every job carries a `timeout-minutes` a few times its usual length, so a hang
 # fails in minutes instead of holding a runner for GitHub's six-hour default.
 jobs:
-  # A pull request that changes only Markdown outside the package (docs pages,
-  # AGENTS.md, REVIEW.md, changelog fragments) cannot change what the code does:
-  # it runs the tests that read Markdown on the first share, and skips the
-  # coverage, browser and Windows jobs. Lint and Docs build run in full, and
-  # main runs everything again after the merge. Every other event runs
-  # everything. `scripts/ci_scope.py` decides, from the merge commit's diff
-  # against its first parent, the base.
+  # A pull request that changes only Markdown outside the package and .github/
+  # (docs pages, AGENTS.md, REVIEW.md, changelog fragments) cannot change what
+  # the code does: it runs the tests that read Markdown on the first share, and
+  # skips the coverage, browser and Windows jobs. Lint and Docs build run in
+  # full, and main runs everything again after the merge. Every other event
+  # runs everything. `scripts/ci_scope.py` decides, from the merge commit's
+  # diff against its first parent, the base.
   scope:
     name: Scope
     runs-on: ubuntu-latest

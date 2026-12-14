@@ -64,13 +64,39 @@ def test_the_tests_that_read_markdown_are_run():
     assert all((ROOT / path).is_file() for path in tests)
 
 
+@pytest.mark.parametrize(
+    "source",
+    [
+        'ROOT / "docs" / "index.md"',
+        'ROOT / "docs" / page',
+        'sorted((ROOT / "changelog.d").glob("*"))',
+    ],
+)
+def test_a_test_that_reads_docs_by_any_of_its_names_is_run(tmp_path, source):
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "test_reads.py").write_text(f"PAGE = {source}\n")
+    (tmp_path / "tests" / "test_other.py").write_text("X = 1\n")
+    assert ci_scope.markdown_tests(tmp_path) == ["tests/test_reads.py"]
+
+
 def test_a_test_that_reads_no_markdown_is_left_out():
     assert "tests/test_measures.py" not in ci_scope.markdown_tests()
 
 
 def _git(root: Path, *args: str) -> None:
     subprocess.run(
-        ["git", "-c", "user.name=t", "-c", "user.email=t@t", *args],
+        [
+            "git",
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+            "-c",
+            "commit.gpgsign=false",
+            "-c",
+            "core.hooksPath=/dev/null",
+            *args,
+        ],
         cwd=root,
         check=True,
         capture_output=True,

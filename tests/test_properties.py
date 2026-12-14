@@ -1836,7 +1836,12 @@ def test_a_replayed_recipe_keeps_the_readings_the_app_keeps(
     ranges = {"score": (float(score[0]), float(score[1]))} if score else {}
     drop = ["score"] if score and drop_unknown else []
     kept = data.select_trials(
-        _POOL_WORDS, _POOL_FIXATIONS, participants, metadata, ranges, drop
+        _POOL_WORDS,
+        _POOL_FIXATIONS,
+        participants=participants,
+        metadata=metadata,
+        ranges=ranges,
+        drop_unknown=drop,
     ).words
     selection = {
         "conditions": {column: sorted(values) for column, values in metadata.items()},
@@ -1902,7 +1907,12 @@ def test_the_filter_diagnosis_steps_together_keep_what_the_filters_keep(
         words, fixations = apply(_POOL_WORDS, _POOL_FIXATIONS)
         stepped &= data.trial_keys(words) | data.trial_keys(fixations)
     kept = data.select_trials(
-        _POOL_WORDS, _POOL_FIXATIONS, participants, metadata, ranges, drop
+        _POOL_WORDS,
+        _POOL_FIXATIONS,
+        participants=participants,
+        metadata=metadata,
+        ranges=ranges,
+        drop_unknown=drop,
     )
     kept_words, kept_fixations = kept.words, kept.fixations
     if readings is not None:
@@ -2053,7 +2063,11 @@ def test_adding_a_trial_filter_never_widens_the_pool(
             {"score": tuple(map(float, chosen["score"]))} if chosen["score"] else {}
         )
         kept = data.select_trials(
-            _POOL_WORDS, _POOL_FIXATIONS, chosen["participants"], metadata, ranges
+            _POOL_WORDS,
+            _POOL_FIXATIONS,
+            participants=chosen["participants"],
+            metadata=metadata,
+            ranges=ranges,
         )
         return data.trial_keys(kept.words) | data.trial_keys(kept.fixations)
 

@@ -46,6 +46,7 @@ def box(
     cy: float,
     w: float,
     h: float,
+    *,
     text: str,
     edge: str,
     fill: str,
@@ -101,9 +102,9 @@ def main() -> None:
             row_y,
             w,
             h + (0.28 if "\n" in label and label.count("\n") > 1 else 0),
-            label,
-            BLUE_EDGE,
-            BLUE_FILL,
+            text=label,
+            edge=BLUE_EDGE,
+            fill=BLUE_FILL,
             fs=10.5,
         )
     for (cx1, w1, _), (cx2, w2, _) in itertools.pairwise(stages):
@@ -116,9 +117,9 @@ def main() -> None:
         app_y,
         3.5,
         0.62,
-        "Streamlit interactive app  (three views)",
-        ORANGE_EDGE,
-        ORANGE_FILL,
+        text="Streamlit interactive app  (three views)",
+        edge=ORANGE_EDGE,
+        fill=ORANGE_FILL,
     )
     box(
         ax,
@@ -126,9 +127,9 @@ def main() -> None:
         cli_y,
         3.3,
         0.62,
-        "Headless Python API  +  CLI",
-        ORANGE_EDGE,
-        ORANGE_FILL,
+        text="Headless Python API  +  CLI",
+        edge=ORANGE_EDGE,
+        fill=ORANGE_FILL,
     )
     arrow(ax, (3.6, app_y - 0.33), (3.6, row_y + 0.62))
     arrow(ax, (3.6, row_y - 0.62), (3.6, cli_y + 0.33))

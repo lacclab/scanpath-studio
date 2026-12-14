@@ -2248,7 +2248,9 @@ def store_dataset(
             descriptions[token] = description.strip()
         (root / "datasets").mkdir(exist_ok=True)
         if trial_metadata is not None:
-            _put_metadata_table(root, manifest, token, "trial", trial_metadata, written)
+            _put_metadata_table(
+                root, manifest, token, "trial", trial_metadata, written=written
+            )
         elif drop_trial_metadata and existing:
             _drop_metadata_table(root, manifest, token, "trial", written)
         datasets[token] = _write_dataset(payload, root / "datasets", written)
@@ -2338,6 +2340,7 @@ def _put_metadata_table(
     token: str,
     grain: str,
     table: dict[str, Any],
+    *,
     written: list[Path],
 ) -> None:
     """Store ``table`` as ``token``'s ``grain`` table, keeping its others and

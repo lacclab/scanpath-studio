@@ -338,6 +338,7 @@ def _metadata_matches(
     supplied: TablesLike | None,
     words: pd.DataFrame,
     fixations: pd.DataFrame,
+    *,
     raw_gaze: pd.DataFrame | None,
 ) -> set[Any]:
     from . import api, data
@@ -414,6 +415,7 @@ def _select_words(
     selection: Mapping[str, Any],
     metadata: Mapping[str, TablesLike | None],
     annotations: str | Path | None,
+    *,
     raw_gaze: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
     from pathlib import Path
@@ -455,7 +457,7 @@ def _select_words(
             raise ValueError(f"Unsupported metadata grain {grain!r}.")
         spec = _object(spec, grain)
         matches = _metadata_matches(
-            grain, spec, metadata[grain], words, fixations, raw_gaze
+            grain, spec, metadata[grain], words, fixations, raw_gaze=raw_gaze
         )
         if grain == "participant":
             participants = matches if participants is None else participants & matches
@@ -466,7 +468,12 @@ def _select_words(
             f"Missing trial filter field(s): {', '.join(sorted(missing))}."
         )
     words, _ = data.filter_trials(
-        words, fixations, participants, conditions, ranges, drop_unknown
+        words,
+        fixations,
+        participants=participants,
+        metadata=conditions,
+        ranges=ranges,
+        drop_unknown=drop_unknown,
     )
     if trial_keys is not None:
         words = data.filter_frame_to_keys(words, trial_keys)
@@ -564,7 +571,9 @@ def analysis_recipe_table(
             "from Corpus Analysis."
         )
     selection = _object(recipe["selection"], "selection")
-    words = _select_words(words, fixations, selection, metadata, annotations, raw_gaze)
+    words = _select_words(
+        words, fixations, selection, metadata, annotations, raw_gaze=raw_gaze
+    )
     if view == (CorpusSection.OVERVIEW, OVERVIEW_VIEW):
         if a.get("aggregation") != "mean" or set(a) - {
             "section",
@@ -686,8 +695,8 @@ def _profile_table(
             field,
             text_id,
             measure,
-            spec_a,
-            spec_b,
+            spec_a=spec_a,
+            spec_b=spec_b,
             agg=agg,
             min_readers=minimum,
             screen_id=screen,

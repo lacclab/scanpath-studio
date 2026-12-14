@@ -510,8 +510,8 @@ class TestGroupComparisonFigures:
             demo.text_col,
             demo.text_id,
             _TFD,
-            {"participant_id": [demo.readers[0]]},
-            {"participant_id": [demo.readers[1]]},
+            spec_a={"participant_id": [demo.readers[0]]},
+            spec_b={"participant_id": [demo.readers[1]]},
         )
         assert not diff.empty
         fig = corpus_figures.make_difference_profile_figure(
@@ -540,8 +540,8 @@ class TestGroupComparisonFigures:
             demo.text_col,
             demo.text_id,
             _TFD,
-            {"participant_id": [demo.readers[0]]},
-            {"participant_id": [demo.readers[1]]},
+            spec_a={"participant_id": [demo.readers[0]]},
+            spec_b={"participant_id": [demo.readers[1]]},
             label_a="Group A",
             label_b="Group B",
         )

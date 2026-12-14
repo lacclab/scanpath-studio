@@ -67,6 +67,20 @@ def test_removing_an_allowance_or_dropping_a_rule():
     ]
 
 
+def test_a_replaced_rule_passes_its_allowances_to_its_successor():
+    base = _lint({"a.py": ["PLR0913"], "old.py": ["PLR0913"]}, select=("PLR0913",))
+    head = _lint(
+        {"a.py": ["PLR0917"], "new.py": ["PLR0917"], "b.py": ["PLR0917"]},
+        select=("PLR0917",),
+    )
+    assert lint_debt.widened(head, base, {"new.py": "old.py"}) == [
+        "Ruff now lets PLR0917 pass in b.py."
+    ]
+    assert lint_debt.widened(_lint({}, select=()), base, {}) == [
+        "Ruff no longer selects PLR0913."
+    ]
+
+
 def test_a_debt_entry_that_suppresses_nothing_is_stale():
     debt = {"a.py": ["ANN", "C901"], "b.py": ["PLR0912"]}
     violations = [("a.py", "ANN001"), ("b.py", "PLR0912"), ("c.py", "C901")]
@@ -497,12 +511,16 @@ def test_renamed_and_changed_files_keep_their_names_as_written(tmp_path, monkeyp
 _FAKE_MAX_BRANCHES = 2
 
 
+_FAKE_MAX_POSITIONAL = 5
+
+
 def _fake_ruff(source: str, path: str) -> list[dict]:
     """The findings the debt check reads, from a few lines of AST: each
     unannotated argument (ANN001), unused argument (ARG001), missing return
-    annotation (ANN201 or ANN202) and function with more than two ``if``
-    (C901). The check's glue is under test here, not Ruff's rules, and the
-    test job installs no Ruff."""
+    annotation (ANN201 or ANN202), function with more than two ``if``
+    (C901) and function with more than five positional parameters
+    (PLR0917). The check's glue is under test here, not Ruff's rules, and
+    the test job installs no Ruff."""
     import ast
 
     findings = []
@@ -539,6 +557,17 @@ def _fake_ruff(source: str, path: str) -> list[dict]:
                     "code": "C901",
                     "message": f"`{node.name}` is too complex "
                     f"({branches} > {_FAKE_MAX_BRANCHES})",
+                    "location": {"row": node.lineno},
+                }
+            )
+        positional = len(node.args.posonlyargs) + len(node.args.args)
+        if positional > _FAKE_MAX_POSITIONAL:
+            findings.append(
+                {
+                    "filename": path,
+                    "code": "PLR0917",
+                    "message": "Too many positional arguments "
+                    f"({positional} > {_FAKE_MAX_POSITIONAL})",
                     "location": {"row": node.lineno},
                 }
             )
@@ -658,6 +687,28 @@ def test_code_moved_out_of_a_deleted_debt_file_is_not_new(repo):
     assert (
         _new_code({"a.py": ["ANN"]}, base, {"a.py": ["ANN"], "gone.py": ["ANN"]}) == []
     )
+
+
+_SIX = (
+    "def place(a: int, b: int, c: int, d: int, e: int, f: int) -> int:\n"
+    "    return a + b + c + d + e + f\n"
+)
+
+
+def test_a_replaced_rules_old_findings_are_not_new(repo):
+    base = repo({"a.py": _SIX + "\n\n" + _OTHER})
+    repo(
+        {"a.py": _SIX + "\n\n" + _OTHER + "\n\n" + _OTHER.replace("other", "more")},
+        commit=False,
+    )
+    # The base listed the old argument cap; its findings excuse the new one's.
+    assert _new_code({"a.py": ["PLR0917"]}, base, {"a.py": ["PLR0913"]}) == []
+    # A function the branch adds still meets the new cap.
+    repo({"a.py": _SIX + "\n\n" + _SIX.replace("place", "again")}, commit=False)
+    assert [
+        line.strip()
+        for line in _new_code({"a.py": ["PLR0917"]}, base, {"a.py": ["PLR0913"]})[1:]
+    ] == ["a.py:5: PLR0917 Too many positional arguments (6 > 5)"]
 
 
 def test_a_debt_entry_for_a_file_that_no_longer_exists_is_stale(repo):

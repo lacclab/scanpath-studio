@@ -582,7 +582,13 @@ def test_two_group_recipe_reproduces_signed_difference_and_one_sided_word():
     )
     recipe["result"]["rows"] = 2
     expected = group_word_difference(
-        words, "text_id", "story", MEASURES["tfd"], *groups, screen_id="second"
+        words,
+        "text_id",
+        "story",
+        MEASURES["tfd"],
+        spec_a=groups[0],
+        spec_b=groups[1],
+        screen_id="second",
     )
     pd.testing.assert_frame_equal(run_analysis_recipe(recipe, words), expected)
     assert expected.loc[0, "diff"] == 50 and expected.loc[1, "word_text"] == "end"

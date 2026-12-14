@@ -94,12 +94,6 @@
     "scanpath_studio/analysis_recipe.py": [
       {
         "rule": "invalid-argument-type",
-        "startColumn": 26,
-        "endColumn": 38,
-        "lineCount": 1
-      },
-      {
-        "rule": "invalid-argument-type",
         "startColumn": 48,
         "endColumn": 65,
         "lineCount": 1

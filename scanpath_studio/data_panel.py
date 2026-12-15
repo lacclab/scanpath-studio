@@ -26,12 +26,13 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 
+from . import chart_axes
 from .constants import WORD_KEY
 from .data import PER_TRIAL_CACHE_ENTRIES, FrameKey, frame_fingerprint
 from .icons import ICONS, spoken
 from .measures import assign_fixations_to_words, fixation_clock, word_box_bounds
-from .multipart import grouping_columns
-from .session_keys import SINGLE_DATA_PANEL
+from .multipart import SCREEN_ID, grouping_columns
+from .session_keys import SINGLE_COMPARE_TOGGLE, SINGLE_DATA_PANEL
 from .widget_model import edit_model
 
 if TYPE_CHECKING:
@@ -67,6 +68,14 @@ _COLUMN_WIDTHS = {
     "Word": st.column_config.TextColumn(width=96),
     "Onset (ms)": st.column_config.NumberColumn(
         "Onset", width=64, help="ms from the first fixation"
+    ),
+    "Screen (ms)": st.column_config.NumberColumn(
+        "Screen", width=72, help="Milliseconds since the first fixation on this screen"
+    ),
+    "Trial (ms)": st.column_config.NumberColumn(
+        "Trial",
+        width=64,
+        help="Milliseconds since the first fixation of the whole trial",
     ),
     "Duration (ms)": st.column_config.NumberColumn(
         "Dur.", width=52, help="Duration, ms"
@@ -173,7 +182,7 @@ def fixation_table(fixations: pd.DataFrame, words: pd.DataFrame) -> pd.DataFrame
     ordered = fixations.sort_values("timestamp_ms", kind="stable").reset_index(
         drop=True
     )
-    onsets, _recorded = fixation_clock(ordered)
+    onsets, recorded = fixation_clock(ordered)
     table = pd.DataFrame(
         {
             "#": pd.to_numeric(ordered["order_in_trial"], errors="coerce").astype(
@@ -185,6 +194,18 @@ def fixation_table(fixations: pd.DataFrame, words: pd.DataFrame) -> pd.DataFrame
             "Y": _rounded(ordered["y"], 1),
         }
     )
+    if recorded and SCREEN_ID in ordered:
+        table = table.rename(columns={"Onset (ms)": "Screen (ms)"})
+        columns[2] = "Screen (ms)"
+        stamp = chart_axes.recorded_onsets(ordered)
+        if chart_axes.SCREEN_START in ordered.attrs:
+            table["Screen (ms)"] = (
+                stamp - ordered.attrs[chart_axes.SCREEN_START]
+            ).round(1)
+        table["Trial (ms)"] = (stamp - chart_axes.origin_ms(ordered)).round(1)
+        table["Recorded timestamp (ms)"] = stamp
+        columns.insert(3, "Trial (ms)")
+        columns.append("Recorded timestamp (ms)")
     placed = _placed_on_words(ordered, words)
     if "word_id" in placed.columns:
         joined = placed[["word_id"]].merge(
@@ -353,8 +374,13 @@ def _detail(table: str, frame: pd.DataFrame, rows: list[int]) -> str:
 
     if table == PANEL_FIXATIONS:
         word = "" if pd.isna(rec["Word"]) else f" · on “{rec['Word']}”"
+        onset = (
+            f"{num(rec['Screen (ms)'], ' ms')} on this screen · {num(rec['Trial (ms)'], ' ms')} into the trial"
+            if "Screen (ms)" in rec
+            else f"onset {num(rec['Onset (ms)'], ' ms')}"
+        )
         return (
-            f"**Fixation {rec['#']}** · onset {num(rec['Onset (ms)'], ' ms')} · "
+            f"**Fixation {rec['#']}** · {onset} · "
             f"{num(rec['Duration (ms)'], ' ms')} · "
             f"({num(rec['X'])}, {num(rec['Y'])}){word}"
         )
@@ -666,6 +692,13 @@ class FigureLink(NamedTuple):
     note: str | None = None
 
 
+def _link_single_plot() -> None:
+    from .controls import leave_animation
+
+    leave_animation()
+    st.session_state[SINGLE_COMPARE_TOGGLE] = False
+
+
 def render_panel(
     host: DeltaGenerator,
     words: pd.DataFrame,
@@ -696,7 +729,21 @@ def render_panel(
             if table == PANEL_FIXATIONS
             else aoi_table(words)
         )
-        st.markdown(_detail(table, frame, _selected_rows(table, len(frame))))
+        rows = _selected_rows(table, len(frame))
+        linked = plot_id is not None and (spatial or table == PANEL_FIXATIONS)
+        if rows or (linked and not frame.empty):
+            st.markdown(_detail(table, frame, rows))
+        if not frame.empty and not linked:
+            if table == PANEL_AOIS and not spatial:
+                st.caption("Select rows here. Word boxes are linked on screen axes.")
+            elif unlinked_note:
+                st.caption(unlinked_note)
+                st.button(
+                    "Switch to a single static plot",
+                    key="data_panel_link_plot",
+                    on_click=_link_single_plot,
+                    help="Stop playback and close Compare. Keep the selected rows.",
+                )
         if frame.empty:
             st.caption(
                 "This reading has no fixations."
@@ -718,11 +765,7 @@ def render_panel(
         selected = _valid_rows(
             getattr(getattr(event, "selection", None), "rows", None), len(frame)
         )
-        if table == PANEL_AOIS and not spatial:
-            st.caption("Word boxes are found in the figure only on screen axes.")
         if plot_id is None:
-            if unlinked_note:
-                st.caption(unlinked_note)
             st.session_state.pop(_SCROLL_KEY, None)
             return
         fixations_shown = table == PANEL_FIXATIONS

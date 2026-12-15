@@ -785,7 +785,7 @@ def test_true_scale_html_carries_zoom_transform() -> None:
         max_height=None,
         zoomable=True,
     )
-    assert iframe_height == 612
+    assert iframe_height == 600 + 12 + 32  # Figure, padding and zoom toolbar.
     # One uniform scale for fit x zoom, so markers/labels/strokes magnify too.
     assert "base * zoom" in html
     assert 'id="zoombar-single"' in html

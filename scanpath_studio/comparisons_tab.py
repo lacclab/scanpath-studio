@@ -27,7 +27,7 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 
-from scanpath_studio import alignment, chart_axes, loading, progress
+from scanpath_studio import alignment, chart_axes, loading, overlay, progress
 from scanpath_studio.column_names import (
     ROLE_LABELS,
     ColumnNames,
@@ -795,8 +795,7 @@ def _overlay_refusal(
     if "timestamp_ms" in axes:
         return (
             "An overlay on the session clock puts readings recorded at different "
-            "times far apart on one axis. Showing the grid: choose Seconds since "
-            "first fixation onset to overlay them."
+            f"times far apart on one axis. Choose {chart_axes.ELAPSED_LABEL} to overlay them."
         )
     if axes == ("x", "y") and not _all_read_the_selected_text(
         trial_fixations, frames, text_col
@@ -1680,6 +1679,22 @@ def render_multiple_comparison_tab(
             if row.overlay_chosen
             else None
         )
+        if (
+            row.overlay_chosen
+            and not overlay_refusal
+            and (axes == ("x", "y") or "word_id" in axes)
+        ):
+            mismatch = overlay.mismatch(
+                [
+                    (reading.words, reading.fixations),
+                    *((page_words[name], candidates[name]) for name in grid_names),
+                ],
+                word_axis="word_id" in axes,
+            )
+            if mismatch:
+                overlay_refusal = (
+                    f"{mismatch}. The grid keeps each reading with its own words."
+                )
         if overlay_refusal:
             st.info(overlay_refusal)
         page = _MatchPage(

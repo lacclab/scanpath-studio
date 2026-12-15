@@ -509,8 +509,8 @@ class TestCohortWordProfile:
         sd0 = float(np.std([100.0, 200.0], ddof=1))  # 70.7107
         assert out.loc[0, "lo"] == pytest.approx(150.0 - sd0)
         assert out.loc[0, "hi"] == pytest.approx(150.0 + sd0)
-        # One contributing reader → a zero-width band, not NaN.
-        assert (out.loc[2, "lo"], out.loc[2, "hi"]) == (150.0, 150.0)
+        # One reader supplies the value but cannot establish between-reader spread.
+        assert out.loc[2, ["lo", "hi"]].isna().all()
 
     def test_min_readers_guard_is_per_word(self):
         out = cohort_word_profile(
@@ -562,8 +562,8 @@ class TestCohortWordProfile:
         # {100, 200} can only total 200 / 300 / 400.
         assert (out.loc[0, "lo"], out.loc[0, "hi"]) == (200.0, 400.0)
         assert (out.loc[1, "lo"], out.loc[1, "hi"]) == (600.0, 1000.0)
-        # One contributing reader can't be resampled → a point band.
-        assert (out.loc[2, "lo"], out.loc[2, "hi"]) == (150.0, 150.0)
+        # One reader supplies the value but cannot establish between-reader spread.
+        assert out.loc[2, ["lo", "hi"]].isna().all()
 
     def test_empty_returns_typed_columns(self):
         out = cohort_word_profile(_tidy_words(), "text_id", "nope", MEASURES["tfd"])

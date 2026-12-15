@@ -189,6 +189,7 @@ from scanpath_studio.data import (
     normalized_sample_raw_gaze,
     onestop_data_dir,
     onestop_full_bundle_exists,
+    position_summary,
     preprocess_fixation_stage,
     propose_fix_schema,
     propose_raw_gaze_schema,
@@ -588,7 +589,7 @@ _DILI = "https://www.cl.uzh.ch/en/research-groups/digital-linguistics/people"
 # Human labels for the trial-filter groups, used by the empty-pool report.
 _FILTER_GROUP_LABELS = {
     "participants": "Participant",
-    "favorites_only": "★ Favorites only",
+    "favorites_only": "★ Starred trials only",
     "required_tags": "With any of these tags",
     "excluded_tags": "Excluding tags",
 }
@@ -787,6 +788,12 @@ def _render_inclusion_report(
     )
 
 
+def _show_starred_screens(frames: tuple[Any, ...]) -> None:
+    clear_trial_filter("filter_favorites", frames=frames)
+    st.session_state["annotation_starred_screens"] = True
+    open_dataset_panel("Annotations")
+
+
 def _render_empty_after_filtering(
     words_all: pd.DataFrame,
     fixations_all: pd.DataFrame,
@@ -825,6 +832,24 @@ def _render_empty_after_filtering(
             f"#### No trials match your filters\n"
             f"**{plural(total, 'trial')}** before filtering; **0** after filtering."
         )
+        if any("filter_favorites" in row["keys"] for row in report):
+            from .annotations import current_records
+
+            stars = sum(
+                1
+                for r in current_records()
+                if r.get("screen_id") is not None and r["star"]
+            )
+            if stars:
+                st.caption(
+                    f"You starred {plural(stars, 'screen')}. This filter uses whole-trial stars."
+                )
+                st.button(
+                    "Clear the star filter and view starred screens",
+                    key="show_starred_screens",
+                    on_click=_show_starred_screens,
+                    args=(filter_frames,),
+                )
         rows = culprits or report
         if culprits:
             st.markdown(
@@ -5000,7 +5025,7 @@ def _show_loaded_dialog(
                 _trial_identity_alert_dialog("add", warning)
                 st.toast(message, icon=ICONS["success"])
             else:
-                _dataset_added_dialog(message)
+                _dataset_added_dialog(message, position_summary(fixations))
         case _:
             assert_never(dialog)
 
@@ -5057,7 +5082,7 @@ def _trial_identity_alert_dialog(asked_by: str, warning: str) -> None:
 
 @st.dialog(f"{ICONS['success']} Dataset added")
 @guarded()
-def _dataset_added_dialog(message: str) -> None:
+def _dataset_added_dialog(message: str, positions: str | None = None) -> None:
     """✅ Add dataset's next step: open the new dataset, or add another.
 
     Raised once by ``main`` on the run after ✅ Add dataset, once the new
@@ -5068,6 +5093,15 @@ def _dataset_added_dialog(message: str) -> None:
     ``_leave_dataset_editor_dialog``).
     """
     st.markdown(message)
+    if positions:
+        st.warning(positions + ". Rows without positions are available in Tables.")
+        review, tables = st.columns(2)
+        if review.button("Review X and Y mapping", key="added_review_positions"):
+            open_mapping_editor()
+            st.rerun(scope="app")
+        if tables.button("Open tables", key="added_open_tables"):
+            open_dataset_panel("Tables")
+            st.rerun(scope="app")
     open_col, again_col = st.columns(2, gap="small")
     if open_col.button(
         f"{ICONS['view_scanpath']} Open in Scanpath View",
@@ -6035,6 +6069,10 @@ def _render_dataset_table_row(grid: DeltaGenerator, row: DatasetRow) -> None:
     # a long one shortened in the help text (the cell clamps it with CSS and
     # carries the whole name as its tooltip).
     named = md_literal(row.name)
+    if row.token == EXAMPLE_CHOICE:
+        named += " · simulated readers"
+    elif row.token == DEMO_CHOICE:
+        named += " · recorded gaze"
     short = md_literal(dataset_table.short_name(row.name))
     line = grid.container(
         # The open row's key carries `current`, which is what the tint keys on.

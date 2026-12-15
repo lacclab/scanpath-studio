@@ -24,6 +24,7 @@ a row when a check here turned out to be wrong.
 
 | Feature | Where | Drive it by | Works when |
 | --- | --- | --- | --- |
+| Reading context | Sample data → Compare | Compare Paragraph with Questions of the same text, then open the saved replay | The caveat names the displayed layer. One action opens the two panels. The data panel retains fixation 23 and gives both the screen and trial offsets. Star just that screen and recover it from an empty Starred trials only filter. |
 | Prepare publication figure | Scanpath → Export → Prepare figure for export | `?prepare=1`, `render --sample -o reading.publication.json`, `publication_figure` | Current figure and Prepare figure each offer PNG/SVG/PDF/TIFF/HTML buttons. The prepared HTML opens the edited figure offline. Download the current PNG, then open Label events, pin a fixation, save and reopen the editable file. Under Print settings, choose 85 mm and 300 dpi. The PNG and TIFF are 1,004 px wide and the SVG declares 85 mm. |
 | Pick a reading | Above the plot | `single_participant`, `single_trial_id` | The plot, title and chips follow; a share link reopens the same reading |
 | Data panel | ◧ button at the end of the trial row | `single_data_panel` (`Off` / `Fixations` / `AOIs`), `?data_panel=fixations\|aois` | A row click rings its marker or word box in the static figure; a click on a marker or box selects and scrolls to its row; the modebar's box/lasso select picks every marker or box inside the shape (opening a closed panel) and the detail line sums them up. Animate / Compare show the table with a note, no ring. PNG/SVG exports never show the ring |
@@ -88,6 +89,7 @@ Annotations, Stimulus & context and Comparisons are absent in Essentials.
 
 | Feature | Works when |
 | --- | --- |
+| Screen and reader coverage | Pick a text, select a screen, then open the word profile. Check one reader against two identical readers. Only the second has a measured spread of zero. |
 | Corpus overview | Check the landing chart has no preselected record. Switch between Texts, Participants and Groups. Select a participant outside the top 12 and find their marked point. Open a skip-rate profile to see its percentage and word counts. Return with Back to participants. Open Table and downloads and check that the recipe reproduces the full summary CSV in its original units. |
 | Group comparisons | Open Groups to see both group means, the Reading measure picker beside Figure style, a dot-and-range chart with one row per group and a difference with a true minus sign. Turn comparison off, edit the first group, then turn it on and check that group A carries over. Clear either side of a field split to get a prompt, then choose a new value to restore the results. |
 | Measures from the dataset | Only the measures the dataset brought (`measure_*` fields); a notice and greyed sections without one |
@@ -99,6 +101,7 @@ Annotations, Stimulus & context and Comparisons are absent in Essentials.
 
 | Feature | Works when |
 | --- | --- |
+| Position coverage | Import unusable X coordinates without word IDs, then with matching word IDs. Check the warning, the table, and that playback needs something drawable. |
 | ➕ Add dataset wizard | Upload → map columns → validate → the dataset opens; `*` fields block only when missing; before a click, a "Still needed" line under ✅ Add dataset names every blocker |
 | Leaving the wizard | Before any upload it lists the accepted formats and size limit. Upload a Fixations table, then ✕ Cancel → Discard and leave: the prompt names the uploaded files and the sample data loads again, mapping included. With nothing uploaded the prompt says what you filled in won't be kept. |
 | Draw a scanpath | Before any text the canvas reads "Type or paste a passage above, or start from an example study reading" and the clicking hint is hidden. Draw word 1 → word 3 → word 1, change the last duration, preview, save and reopen by name. The draft and Share code reproduce the three visits. Zoom is four buttons; the header button is ✕ Close (✕ Cancel on a saved drawing). |

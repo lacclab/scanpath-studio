@@ -10,7 +10,13 @@ import pandas as pd
 import streamlit as st
 
 from . import corpus_navigation
-from .aggregation import MEASURES, Measure, available_measures, corpus_overview
+from .aggregation import (
+    MEASURES,
+    Measure,
+    available_measures,
+    corpus_overview,
+    text_screen_options,
+)
 from .analysis_recipe import OVERVIEW_VIEW
 from .column_names import active_all
 from .computations import measure_description
@@ -19,6 +25,7 @@ from .corpus_figures import OVERVIEW_VISIBLE_ROWS, make_corpus_overview_figure
 from .data import AOI_TRIAL_ID, frame_fingerprint
 from .figure_style import PLOTLY_CONFIG
 from .icons import ICONS
+from .multipart import SCREEN_ID
 from .rail_form import drop_stale
 from .session_keys import CORPUS_MEASURE
 from .widget_model import commit_pending_choice, live_editor_key
@@ -42,6 +49,16 @@ def _summary(
     return corpus_overview(_words, MEASURES[measure_key], group_by)
 
 
+@st.cache_data(show_spinner=False, max_entries=32)
+def profile_screens(
+    _words: pd.DataFrame,
+    words_key: FrameKey,  # noqa: ARG001 — the cache key
+    field: str,
+    selected: object,
+) -> list[str]:
+    return text_screen_options(_words, field, selected)
+
+
 def _open_profile(group_by: str) -> None:
     state = st.session_state
     selection_key = f"corpus_inspect_{group_by}"
@@ -53,6 +70,9 @@ def _open_profile(group_by: str) -> None:
     if group_by == "text":
         if identifier is not None:
             state[PENDING_TEXT] = identifier
+            if state.get("overview_screen_text") == identifier:
+                commit_pending_choice("overview_screen")
+                state["ptext_screen"] = state.get("overview_screen")
         state["ptext_view"] = "Cohort profile"
         state["ptext_measure"] = measure_label
     else:
@@ -106,6 +126,8 @@ def _selection_details(
         text = f"**{mean}** mean"
         if row["lo"] < row["hi"]:
             text += f" · {_format_value(row['lo'], measure)} to {_format_value(row['hi'], measure)}"
+        if group_by == "text" and row["n_participants"] == 1:
+            text += " · One participant, no between-reader range"
         host.markdown(text)
         counts = plural(int(row["n_readings"]), "reading")
         if group_by == "text":
@@ -186,6 +208,42 @@ def _visible_page(
     return start, measured.iloc[start : start + OVERVIEW_VISIBLE_ROWS]
 
 
+def _overview_detail(
+    lookup: DeltaGenerator,
+    words: pd.DataFrame,
+    table: pd.DataFrame,
+    selected: object,
+    *,
+    group_by: str,
+    measure: Measure,
+) -> None:
+    field = table.columns[0]
+    by_text = group_by == "text"
+    if selected is not None:
+        detail = lookup.container(key="corpus_overview_detail", width="stretch")
+        if by_text:
+            screens = profile_screens(words, frame_fingerprint(words), field, selected)
+            st.session_state["overview_screen_text"] = (
+                selected if len(screens) > 1 else None
+            )
+            if len(screens) > 1:
+                detail.caption(f"Mean per word across all {len(screens)} screens")
+                drop_stale("overview_screen", screens)
+                corpus_navigation.edit_corpus_option(
+                    detail.selectbox,
+                    "Screen for word profile",
+                    options=screens,
+                    key="overview_screen",
+                    help="This changes the profile you open. The summary still includes all screens.",
+                )
+        _selection_details(
+            detail,
+            table.loc[table[field] == selected].iloc[0],
+            group_by,
+            measure,
+        )
+
+
 def render_corpus_overview(
     words: pd.DataFrame,
     *,
@@ -248,14 +306,7 @@ def render_corpus_overview(
         on_click=_open_profile,
         args=(group_by,),
     )
-    if selected is not None:
-        detail = lookup.container(key="corpus_overview_detail", width="stretch")
-        _selection_details(
-            detail,
-            table.loc[table[field] == selected].iloc[0],
-            group_by,
-            measure,
-        )
+    _overview_detail(lookup, words, table, selected, group_by=group_by, measure=measure)
     measured = table.loc[table["value"].notna()]
     if measured.empty:
         chart.info("This measure has no recorded values in the selected readings.")
@@ -264,6 +315,11 @@ def render_corpus_overview(
             f"Dots show means, with each {contributors.removesuffix('s')} counting "
             f"equally. Lines show the range across {contributors}."
         )
+        explanation = (
+            "Each reading includes words from all screens. "
+            if SCREEN_ID in words
+            else ""
+        ) + explanation
         start, page = _visible_page(measured, field, selected)
         if len(measured) > OVERVIEW_VISIBLE_ROWS:
             explanation += f" Showing ranks {start + 1:,}–{start + len(page):,} of {len(measured):,}."

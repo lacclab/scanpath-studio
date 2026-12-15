@@ -48,7 +48,7 @@ pencil (:material/edit:), which are in Full.
 | :material/filter_alt: → **Text** / **Participant** | Keep only these texts or participants. Empty keeps all. |
 | :material/filter_alt: → *a field of your data* | Keep only trials with these values, or, for a number, in this range. |
 | :material/filter_alt: → **By participant** / **By trial** / **By text** | The same, for the columns of an attached metadata table. |
-| :material/filter_alt: → **Favorites only** | Keep only starred trials. |
+| :material/filter_alt: → **Starred trials only** | Keep readings starred under **Whole trial**. To find individual screens, open **Data Management → Annotations** and choose **Starred screens only**. |
 | :material/filter_alt: → **With any of these tags** | Keep only trials with any of these tags. |
 | :material/filter_alt: → **Excluding tags** | Hide trials with any of these tags, such as *To exclude*. |
 | :material/filter_alt: → **✕ Clear all filters** | Reset every filter in the panel. |
@@ -83,6 +83,16 @@ Choose the **Animation** tile to replay the scanpath, or turn on the **Playback*
 layers are on. Use the play and pause buttons and the time slider above the plot. To return to the still figure, choose
 your design's tile (**Scanpath**, **Custom**, …) or turn **Playback** off. While a saved preset replays, choose
 **Animation** again to return to it.
+On a multipart recording, **Screen time** starts at the first fixation on the
+selected screen. **Screen duration** covers that screen. The elapsed-time axis
+starts at the first fixation of the whole trial. Select a fixation in the data
+panel to see both offsets and find the recorded timestamp in the row. A shorter
+window starts its own clock. With raw gaze, the replay starts at the earlier
+of the first sample and the first recorded fixation.
+
+Use **Switch to a single static plot** in the data panel to highlight selected
+rows. It stops playback and closes Compare.
+
 For a saccades-only replay, open **Full**, leave **Saccades** on, and turn
 **Fixations** off. Each line appears when the reading reaches its next fixation.
 Turn on **Raw gaze** to replay timestamped samples, either alongside fixations or on their own. The default shows the latest measured point. Use the arrows above the figure to inspect individual samples at their recorded times, including samples between frames. A timestamped row without a usable position is labelled **Tracking lost**, even when the whole selected window falls inside a blink. If the reading also has fixations, choose **Gaze samples** or **Fixations** beside the arrows. In a comparison, choose the reading whose samples you want to step through. When fixation onsets are missing, fixations play back to back from the first sample. Their alignment with the samples is approximate. A shortened fixation window shows only samples between the selected fixations’ first recorded onset and last recorded end. If those times are missing, the window shows fixations alone. **Heatmap** is available in static views. For playback and frame stepping from the
@@ -120,7 +130,7 @@ Pick B in the [trial control bar](#trial-control-bar), above the plot. Its
 | Control | What it does |
 | --- | --- |
 | **Layout** | **Overlay** both scanpaths, or give each a panel, **Side by side** or **Top & bottom**. In **Animation**, the comparison is an overlay. |
-| **Overlay text** | In an overlay, whose word boxes and text are drawn: **Both**, **A** or **B**. |
+| **Overlay text** | Choose **Both**, **A** or **B**. During playback, **Both** uses A’s words. When screens, words or positions differ, the figure warns you. Choose **Stop playback and show side by side** to see each reading on its own stimulus. |
 | **Reading labels** → **Label A** / **Label B** | Each reading’s name in the comparison legend and above its panel in a split view, written with fields such as `{participant_id}`. Empty uses the automatic label. |
 | **Reading labels** → **Available fields** | The fields a label can use. |
 | **Trial arrows** | ◀ ▶ move both scanpaths at once. |
@@ -367,13 +377,13 @@ The tabs under the figure. Essentials has **Export**, for the current figure, an
 
 | Tab | Control | What it does |
 | --- | --- | --- |
-| :material/edit_note: **Annotations** | :material/star: **Favorite** | Star the trial as a favorite, to find it again with **Favorites only** in the trial filters. |
+| :material/edit_note: **Annotations** | :material/star: **Favorite** | Choose **Whole trial** or **This screen**, then star it. The trial filter uses whole-trial stars. **Open** in the dataset’s annotations returns to the exact saved screen. |
 | | **Tags** / **Add a tag** | Tag the trial, with an existing tag or a new one, such as `exclude`. Tags let you filter the trial list later: the :material/filter_alt: in the trial control bar keeps or hides trials by tag. |
 | | **Notes** | Write a free-text note on the trial. |
 | :material/article: **Stimulus & context** | :material/settings: **Fields** → **Context fields** | Choose the trial context to show, such as the text's title, a question or an answer. |
 | | :material/settings: **Fields** → **Highlighted spans** | Choose true/false word columns to highlight in the text, each with a summary line. |
 | :material/difference: **Comparisons** | **Match field** | Compare with other trials: show the trials that share this trial's value of a field, such as the same text (offered when the dataset maps a Text ID). A Share link copied after opening this tab reopens it on the same field (`match=same_text`, `match=same_participant` or a column name). The panels use the plot's axes; on a reading chart they share one horizontal range. |
-| | **View** | **Grid** draws each match in its own panel. **Overlay** draws the selected trial and the page's matches on one figure, each in its own colour, named in the legend and in the chip table. A Share link copied from Comparisons keeps it (`match_view=overlay`). On screen axes an overlay needs readings of the same text; on a reading chart it warns when a word axis lines up different texts. |
+| | **View** | **Grid** draws each match in its own panel. **Overlay** draws the selected trial and the page's matches on one figure, each in its own colour, named in the legend and in the chip table. A Share link copied from Comparisons keeps it (`match_view=overlay`). When the words or screen layout differ, the grid keeps the readings separate. A word-number axis also needs corresponding words. |
 | | **Columns** | Set how many comparison panels per row, from 1 to 4. |
 | :material/file_export: **Export** | **Download format** | Export (download) the figure on screen as PNG, SVG, PDF, TIFF or HTML, or the animation as an HTML, GIF or MP4 video. |
 | | **Width**, unit, **DPI** | Set the print width (mm or in) and resolution (DPI) for PNG or TIFF. A blank width writes the figure at three times its screen size. |

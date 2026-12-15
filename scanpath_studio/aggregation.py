@@ -611,7 +611,12 @@ def cohort_word_profile(
     for wid, grp in per.groupby("word_id"):
         vals = grp["value"].to_numpy()
         center = aggregate_value(vals, agg)
-        lo, hi = spread_bounds(vals, center, spread, agg=agg)
+        # A single reader supplies a value but no between-reader spread.
+        lo, hi = (
+            spread_bounds(vals, center, spread, agg=agg)
+            if np.isfinite(vals).sum() >= 2
+            else (np.nan, np.nan)
+        )
         rows.append(
             {
                 "word_id": wid,

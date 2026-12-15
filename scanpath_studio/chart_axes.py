@@ -13,8 +13,18 @@ from .figure_style import DRAWABLE_PX_LIMIT
 
 # This axis is computed on a complete reading, before selecting a screen or window.
 ELAPSED = "@elapsed_seconds"
-ELAPSED_LABEL = "Seconds since the trial's first fixation onset"
+ELAPSED_LABEL = "Time since first trial fixation (s)"
 GAZE_OVER_TIME = (ELAPSED, "x")
+AXIS_LAYOUTS = {
+    "Screen X and Y": ("x", "y"),
+    "Horizontal position over time": GAZE_OVER_TIME,
+    "Vertical position over time": (ELAPSED, "y"),
+    "Horizontal position by fixation index": ("order_in_trial", "x"),
+    "Vertical position by fixation index": ("order_in_trial", "y"),
+    "Duration by fixation index": ("order_in_trial", "duration_ms"),
+    "Elapsed time by fixation index": ("order_in_trial", ELAPSED),
+    "Fixation index by word number": ("word_id", "order_in_trial"),
+}
 POSITION_FIELDS = ("x", "y")
 CLOCK_FIELDS = ("timestamp_ms", ELAPSED)
 SAMPLE_FIELDS = (
@@ -41,6 +51,7 @@ COMPARISON_FIELDS = frozenset(
 
 
 _ORIGIN = "_sps_first_recorded_onset_ms"
+SCREEN_START = "_sps_screen_start_ms"
 
 
 def recorded_onsets(fixations: pd.DataFrame) -> pd.Series:
@@ -61,6 +72,16 @@ def origin_ms(fixations: pd.DataFrame) -> float:
     if "timestamp_ms" not in fixations:
         return np.nan
     return cast("float", recorded_onsets(fixations).min())
+
+
+def fixation_window(fixations: pd.DataFrame, lo: int, hi: int) -> pd.DataFrame:
+    """Keep the screen origin when a replay starts inside the reading."""
+    window = fixations[fixations["order_in_trial"].between(lo, hi)]
+    if len(window) < len(fixations) and "timestamp_ms" in fixations:
+        window.attrs[SCREEN_START] = recorded_onsets(fixations).min()
+        # The same rows can form a complete reading with a different clock.
+        assign_derived(window, "fixation_window", fixations, (lo, hi))
+    return window
 
 
 def with_origin(fixations: pd.DataFrame) -> pd.DataFrame:

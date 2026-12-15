@@ -86,7 +86,6 @@ from scanpath_studio.aggregation import (
     saccade_vs_duration,
     stimulus_revisions,
     text_read_counts,
-    text_screen_options,
     trial_summary_table,
     two_group_values,
     two_group_word_profiles,
@@ -2262,7 +2261,7 @@ def _screen_picker(
     measured against their own screen's origin. Pooling would stack two canvases.
     ``text`` is the ``(text_col, text_id)`` pair `_text_picker` returns.
     """
-    options = text_screen_options(words, *text)
+    options = corpus_overview.profile_screens(words, frame_fingerprint(words), *text)
     if len(options) < 2:
         return options[0] if options else None
     host = host or st
@@ -2648,6 +2647,12 @@ def _render_text_cohort_profile(t: _TextScope) -> None:
     _spread_note(t.options, spread, m.agg)
     min_readers = _min_readers_input(t.options, key="ptext3_min")
     prof = t.cohort_profile(m, spread, min_readers)
+    if t.screen_id is not None:
+        st.caption(f"{t.screen_id} · {len(prof):,} words on this screen")
+    if not prof.empty and prof["n"].eq(1).any():
+        st.caption(
+            "The band compares readers at each word. A word with only one reader has a value but no between-reader spread."
+        )
     supported = _apply_min_readers(st, prof, min_readers)
     if not supported.empty:
         supported = supported[supported["enough"]]
@@ -3441,7 +3446,9 @@ def _render_group_word_profile(g: _GroupScope) -> None:
     # reading order) stands and the caption names it — a profile pooled across
     # screens would be keyed on a `word_id` that means a different word per
     # screen.
-    screens = text_screen_options(words, text_col, text_id)
+    screens = corpus_overview.profile_screens(
+        words, frame_fingerprint(words), text_col, text_id
+    )
     screen = screens[0] if screens else None
     prof = _c_cohort_profile(
         words,

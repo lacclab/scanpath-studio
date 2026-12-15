@@ -83,6 +83,7 @@ DATA_WORK = [
     (measures, "enrich_fixations"),
     (measures, "assign_fixations_to_words"),
     (aggregation, "corpus_overview"),
+    (aggregation, "text_screen_options"),
     # The summary tables, each a pass over the pool.
     (aggregation, "summary_inputs"),
     (aggregation, "trial_summary_table"),
@@ -211,6 +212,11 @@ VIEWS = {
         f"corpus · {name}": (VIEW_CORPUS, {CORPUS_SUBTAB: name})
         for name in ("Overview", "Per text", "Per participant", "Groups")
     },
+    "corpus · Overview · selected text": (
+        VIEW_CORPUS,
+        {CORPUS_SUBTAB: "Overview"},
+        {"corpus_inspect_text": _WORDS["text_id"].iloc[0]},
+    ),
     **{
         f"corpus · Per participant · {name}": (
             VIEW_CORPUS,

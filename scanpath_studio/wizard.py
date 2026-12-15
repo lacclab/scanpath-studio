@@ -84,6 +84,7 @@ from .data import (
     mapping_blockers,
     normalization_issues,
     pick_column,
+    position_summary,
     propose_fix_schema,
     propose_raw_gaze_schema,
     propose_word_schema,
@@ -128,6 +129,7 @@ from .experimental_setup import (
 )
 from .fields import row_label, switch, tooltip
 from .figure_style import DEFAULT_FIGURE_SIZE, DEFAULT_LINE_SPACING, FONT_FAMILY
+from .html_embed import embed_html_iframe
 from .icons import ICONS, spoken
 from .mapping_ui import (
     ADD_ATTEMPTED_KEY,
@@ -1132,6 +1134,14 @@ def _c_aggregate_char_boxes(
     key: tuple[Any, ...],  # noqa: ARG001 — the cache key
 ) -> pd.DataFrame:
     return aggregate_char_boxes(_raw, _schema)
+
+
+@st.cache_data(show_spinner=False, max_entries=4)
+def _c_position_summary(
+    _fixations: pd.DataFrame,
+    fingerprint: FrameKey,  # noqa: ARG001 — the cache key
+) -> str | None:
+    return position_summary(_fixations, imported=False)
 
 
 @st.cache_data(show_spinner=False)
@@ -5819,8 +5829,6 @@ def _render_problems_footer(
     # has tried.
     attempted = bool(st.session_state.get(ADD_ATTEMPTED_KEY))
     if attempted:
-        from .html_embed import embed_html_iframe
-
         links, targets = _mapping_blocker_links(mapping.groups)
         for line in links:
             s6.error(line)
@@ -6040,6 +6048,22 @@ def _render_add_footer(
         s6.warning(
             f"{ICONS['warning']} **{ICONS['confirm']} Add dataset** is off: "
             + rowless_reason
+        )
+    if summary := _c_position_summary(
+        converted.fixations, frame_fingerprint(converted.fixations)
+    ):
+        s6.warning(
+            summary + ". Rows without positions stay in the tables. "
+            "[Review X mapping](#sps-map-col_map_fix-x) · [Review Y mapping](#sps-map-col_map_fix-y)"
+        )
+        embed_html_iframe(
+            _mapping_focus_script(
+                {
+                    f"sps-map-col_map_fix-{axis}": [f"col_map_fix_{axis}"]
+                    for axis in ("x", "y")
+                }
+            ),
+            height=0,
         )
     # The two things you can do with a finished setup share one row — save
     # it for next time, or add it — the same on all three endings.

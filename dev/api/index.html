@@ -4895,7 +4895,7 @@ columns of that opt-in fixation frame.</p>
     <ul>
         <li class="doc-section-item field-body">
             <b><code>words</code></b>
-              (<code><span title="scanpath_studio.api.TablesLike">TablesLike</span> | None</code>, default:
+              (<code><span title="scanpath_studio.caller_frames.TablesLike">TablesLike</span> | None</code>, default:
                   <code>None</code>
 )
           –
@@ -4909,7 +4909,7 @@ participant and/or text) are concatenated, with each file's stem in a
         </li>
         <li class="doc-section-item field-body">
             <b><code>fixations</code></b>
-              (<code><span title="scanpath_studio.api.TablesLike">TablesLike</span> | None</code>, default:
+              (<code><span title="scanpath_studio.caller_frames.TablesLike">TablesLike</span> | None</code>, default:
                   <code>None</code>
 )
           –
@@ -5164,7 +5164,7 @@ find one: edit the dict and pass it back as <code>word_schema=</code> or <code>f
     <ul>
         <li class="doc-section-item field-body">
             <b><code>table</code></b>
-              (<code><span title="scanpath_studio.api.TablesLike">TablesLike</span></code>)
+              (<code><span title="scanpath_studio.caller_frames.TablesLike">TablesLike</span></code>)
           –
           <div class="doc-md-description">
             <p>A raw, not yet normalized table: a DataFrame, a path, a glob or a list of
@@ -5349,7 +5349,7 @@ tracked eye, pupil area and pupil diameter in the recording's own units.
     <ul>
         <li class="doc-section-item field-body">
             <b><code>table</code></b>
-              (<code><span title="scanpath_studio.api.TablesLike">TablesLike</span></code>)
+              (<code><span title="scanpath_studio.caller_frames.TablesLike">TablesLike</span></code>)
           –
           <div class="doc-md-description">
             <p>A DataFrame, path, glob or list of paths, as
@@ -5427,7 +5427,7 @@ internal ones.</p>
     <ul>
         <li class="doc-section-item field-body">
             <b><code>table</code></b>
-              (<code><span title="scanpath_studio.api.TablesLike">TablesLike</span></code>)
+              (<code><span title="scanpath_studio.caller_frames.TablesLike">TablesLike</span></code>)
           –
           <div class="doc-md-description">
             <p>A DataFrame, or a path or glob to a CSV, TSV, Parquet or Excel file, or a
@@ -5515,7 +5515,7 @@ Nothing in a file says which a corpus is, so this is never inferred.</p>
     <ul>
         <li class="doc-section-item field-body">
             <b><code>table</code></b>
-              (<code><span title="scanpath_studio.api.TablesLike">TablesLike</span></code>)
+              (<code><span title="scanpath_studio.caller_frames.TablesLike">TablesLike</span></code>)
           –
           <div class="doc-md-description">
             <p>A DataFrame or file(s), as <code>load_participant_metadata</code> takes, stacked
@@ -5605,7 +5605,7 @@ keyed by participant. Nothing is broadcast onto the words or fixations frames.</
     <ul>
         <li class="doc-section-item field-body">
             <b><code>table</code></b>
-              (<code><span title="scanpath_studio.api.TablesLike">TablesLike</span></code>)
+              (<code><span title="scanpath_studio.caller_frames.TablesLike">TablesLike</span></code>)
           –
           <div class="doc-md-description">
             <p>A DataFrame or file(s), as <code>load_participant_metadata</code> takes, stacked
@@ -6660,7 +6660,7 @@ the tracker recorded samples and no fixations.</p>
         </li>
         <li class="doc-section-item field-body">
             <b><code>participant_metadata</code></b>
-              (<code><span title="scanpath_studio.api.TablesLike">TablesLike</span> | None</code>, default:
+              (<code><span title="scanpath_studio.caller_frames.TablesLike">TablesLike</span> | None</code>, default:
                   <code>None</code>
 )
           –
@@ -6670,7 +6670,7 @@ the tracker recorded samples and no fixations.</p>
         </li>
         <li class="doc-section-item field-body">
             <b><code>trial_metadata</code></b>
-              (<code><span title="scanpath_studio.api.TablesLike">TablesLike</span> | None</code>, default:
+              (<code><span title="scanpath_studio.caller_frames.TablesLike">TablesLike</span> | None</code>, default:
                   <code>None</code>
 )
           –
@@ -6680,7 +6680,7 @@ the tracker recorded samples and no fixations.</p>
         </li>
         <li class="doc-section-item field-body">
             <b><code>text_metadata</code></b>
-              (<code><span title="scanpath_studio.api.TablesLike">TablesLike</span> | None</code>, default:
+              (<code><span title="scanpath_studio.caller_frames.TablesLike">TablesLike</span> | None</code>, default:
                   <code>None</code>
 )
           –
@@ -11475,7 +11475,7 @@ the editor then offers only the columns the dataset kept.</p>
         </li>
         <li class="doc-section-item field-body">
             <b><code>words</code></b>
-              (<code><span title="scanpath_studio.api.TablesLike">TablesLike</span> | None</code>, default:
+              (<code><span title="scanpath_studio.caller_frames.TablesLike">TablesLike</span> | None</code>, default:
                   <code>None</code>
 )
           –
@@ -11485,7 +11485,7 @@ the editor then offers only the columns the dataset kept.</p>
         </li>
         <li class="doc-section-item field-body">
             <b><code>fixations</code></b>
-              (<code><span title="scanpath_studio.api.TablesLike">TablesLike</span> | None</code>, default:
+              (<code><span title="scanpath_studio.caller_frames.TablesLike">TablesLike</span> | None</code>, default:
                   <code>None</code>
 )
           –
@@ -11495,7 +11495,7 @@ the editor then offers only the columns the dataset kept.</p>
         </li>
         <li class="doc-section-item field-body">
             <b><code>raw_gaze</code></b>
-              (<code><span title="scanpath_studio.api.TablesLike">TablesLike</span> | None</code>, default:
+              (<code><span title="scanpath_studio.caller_frames.TablesLike">TablesLike</span> | None</code>, default:
                   <code>None</code>
 )
           –

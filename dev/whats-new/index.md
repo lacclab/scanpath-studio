@@ -41,6 +41,11 @@
 - In the dark theme, primary buttons and blue text on the page (links, the Data page's table names, a selected tab) are now readable at WCAG AA contrast, and keyboard focus in the header shows a ring instead of looking like the current page.
 - A settings file that can't be applied now says why under the Restore settings box, and keeps saying it until the file is removed, instead of only in a brief notice at the top of the page.
 - Bulk exports show progress and the result once and hide the previous download during a rebuild. Dataset loading and desktop updates show a single spinner beside the active step.
+- Scanpath B uses its own dataset’s filter fields and reports readings excluded because the tables disagree. Numeric filters and chips now check every reading in the current dataset.
+- Saved fixation windows use the same one-based indices for every reading in a comparison, including whole numbers written with a decimal point.
+- The open command checks for Streamlit’s ready response before using an existing server. A truncated response no longer interrupts startup in the CLI or desktop app.
+- The trial picker and export bundle count each reading once even when its text ID is missing on some rows or varies within the reading.
+- Highlight borders, text and underlines now interpret true and false strings in custom word columns consistently with the stimulus panel.
 
 ## Release v0.51.0
 

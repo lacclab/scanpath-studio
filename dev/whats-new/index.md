@@ -47,6 +47,7 @@
 - The trial picker and export bundle count each reading once even when its text ID is missing on some rows or varies within the reading.
 - Highlight borders, text and underlines now interpret true and false strings in custom word columns consistently with the stimulus panel.
 - Scanpath View warns about mismatched overlays in the app and saved figures, distinguishes screen and trial time, and keeps controls within reach on narrow screens. Imports flag missing positions, and Corpus Analysis clarifies which screens and readers contribute to each summary.
+- Export shows one trial count after screen selection and one Cite menu. The dataset editor distinguishes screens from trials. Trial selection, comparison tables, column mapping, annotations and word profiles repeat fewer labels.
 
 ## Release v0.51.0
 

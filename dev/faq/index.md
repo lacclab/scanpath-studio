@@ -92,4 +92,4 @@ Not necessarily. Until version 1.0, any release may change the app, its share li
 
 ### How do I cite Scanpath Studio?
 
-See [Cite Scanpath Studio](https://lacclab.github.io/scanpath-studio/dev/about/#cite-scanpath-studio) for BibTeX and APA entries, and [Sample data](https://lacclab.github.io/scanpath-studio/dev/about/#sample-data) for the sample data's source. In the app, **Cite** under each download gives the same entries, and every exported file carries the citation in its metadata ([Cite what you export](https://lacclab.github.io/scanpath-studio/dev/guides/exporting/#cite)).
+See [Cite Scanpath Studio](https://lacclab.github.io/scanpath-studio/dev/about/#cite-scanpath-studio) for BibTeX and APA entries, and [Sample data](https://lacclab.github.io/scanpath-studio/dev/about/#sample-data) for the sample data's source. In the app, **Cite** on the **Export** tab gives the same entries, and every exported file carries the citation in its metadata ([Cite what you export](https://lacclab.github.io/scanpath-studio/dev/guides/exporting/#cite)).

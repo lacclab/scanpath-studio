@@ -1867,36 +1867,25 @@ def _render_clip_note(
         )
 
 
-def _clip_status_callback(
-    status_box: StatusContainer, progress_slot: DeltaGenerator
-) -> Callable[[ExportStatus], None]:
-    """A clip render's status callback: the status box's label and state, and a
-    progress bar once the render counts its frames."""
-    bar = None
+@dataclass
+class _ClipProgress:
+    """Show one export step at a time and keep the total for the ready note."""
 
-    def _on_status(status: ExportStatus) -> None:
-        nonlocal bar
-        elapsed = f" · {status.elapsed_s:.1f}s" if status.elapsed_s else ""
-        state = (
-            "complete"
-            if status.stage == ExportStage.READY
-            else "error"
-            if status.stage == ExportStage.ERROR
-            else "running"
-        )
-        status_box.update(label=f"{status.message}{elapsed}", state=state)
-        if status.fraction is not None:
-            text = (
-                f"{status.completed}/{status.total} frames"
-                if status.stage == ExportStage.RASTERIZING
-                else status.message
+    slot: DeltaGenerator
+    elapsed_s: float = 0.0
+
+    def update(self, status: ExportStatus) -> None:
+        self.elapsed_s = status.elapsed_s
+        elapsed = f" · {self.elapsed_s:.1f}s" if self.elapsed_s else ""
+        if status.stage == ExportStage.RASTERIZING and status.fraction is not None:
+            self.slot.progress(
+                status.fraction,
+                text=f"Rendering frame {status.completed}/{status.total}{elapsed}",
             )
-            if bar is None:
-                bar = progress_slot.progress(status.fraction, text=text)
-            else:
-                bar.progress(status.fraction, text=text)
-
-    return _on_status
+        elif status.stage in (ExportStage.READY, ExportStage.ERROR):
+            self.slot.empty()
+        else:
+            self.slot.status(f"{status.message}{elapsed}")
 
 
 class _ClipRender(NamedTuple):
@@ -1909,11 +1898,12 @@ class _ClipRender(NamedTuple):
     sig: str
 
 
-def _render_clip(replay: _ReplayView, clip: _ClipRender) -> dict[str, Any] | None:
-    """Rasterize the clip under a status box; returns the session's clip cache
-    as the render leaves it (None when it failed)."""
-    status_box = st.status("Preparing animation export…", expanded=True)
-    progress_slot = st.empty()
+def _render_clip(
+    replay: _ReplayView, clip: _ClipRender, slot: DeltaGenerator
+) -> dict[str, Any] | None:
+    """Render and cache the clip, returning None if the export failed."""
+    slot.status("Preparing animation export…")
+    progress = _ClipProgress(slot)
     fmt = clip.fmt
     try:
         data = export_animation(
@@ -1922,13 +1912,12 @@ def _render_clip(replay: _ReplayView, clip: _ClipRender) -> dict[str, Any] | Non
             frame_duration_ms=clip.frame_ms,
             scale=float(clip.scale),
             max_frames=clip.max_frames,
-            status_callback=_clip_status_callback(status_box, progress_slot),
+            status_callback=progress.update,
         )
     except AnimationExportError as exc:
-        progress_slot.empty()
         # An over-budget GIF is refused before Chrome starts, and its
         # message already says what to change — the browser advice would not.
-        st.warning(
+        slot.warning(
             f"Could not render {fmt}: {exc}"
             if isinstance(exc, AnimationBudgetError)
             else f"Could not render {fmt}: {exc}\n\n"
@@ -1938,19 +1927,21 @@ def _render_clip(replay: _ReplayView, clip: _ClipRender) -> dict[str, Any] | Non
         )
         st.session_state.pop("_anim_export_cache", None)
         return None
-    progress_slot.empty()
-    cache = {"sig": clip.sig, "data": data}
+    cache = {"sig": clip.sig, "data": data, "elapsed_s": progress.elapsed_s}
     st.session_state["_anim_export_cache"] = cache
     return cache
 
 
-def _render_clip_download(data: bytes, *, fmt: str, file_stem: str) -> None:
+def _render_clip_download(
+    data: bytes, *, fmt: str, file_stem: str, elapsed_s: float
+) -> None:
     """The rendered clip's ready note and download button."""
     size = len(data)
     size_label = (
         f"{size / 1_048_576:.1f} MB" if size >= 1_048_576 else f"{size / 1024:.0f} KB"
     )
-    st.success(f"{fmt} ready · {size_label}")
+    elapsed = f" · exported in {elapsed_s:.1f}s" if elapsed_s else ""
+    st.success(f"{fmt} ready · {size_label}{elapsed}")
     st.download_button(
         f"⬇ Download {fmt} ({size_label})",
         data=data,
@@ -2056,17 +2047,26 @@ def _render_animation_export(replay: _ReplayView, *, file_stem: str) -> None:
         st.session_state.pop("_anim_export_cache", None)
         cache = None
 
-    if st.button(
+    render = st.button(
         f"Render {fmt}",
         key="anim_export_generate",
         help="Draws each frame with Chrome; the download appears once it's ready.",
-    ):
+    )
+    # A new render replaces the previous clip's ready note and download together.
+    slot = st.empty()
+    if render:
         cache = _render_clip(
-            replay, _ClipRender(fmt, frame_ms, float(scale), max_frames, sig)
+            replay, _ClipRender(fmt, frame_ms, float(scale), max_frames, sig), slot
         )
 
     if cache and cache.get("sig") == sig:
-        _render_clip_download(cache["data"], fmt=fmt, file_stem=file_stem)
+        with slot.container():
+            _render_clip_download(
+                cache["data"],
+                fmt=fmt,
+                file_stem=file_stem,
+                elapsed_s=cache.get("elapsed_s", 0.0),
+            )
 
 
 def _fix_window_note(

@@ -571,6 +571,36 @@ def test_a_replaced_disk_bundle_stays_downloadable_for_a_grace_period(monkeypatc
     assert not second.exists()
 
 
+def test_rebuild_failure_replaces_the_previous_bundle_and_clears_on_success(
+    monkeypatch,
+):
+    from streamlit.testing.v1 import AppTest
+
+    from scanpath_studio import tabs
+
+    def fail(*args, **kwargs):
+        raise OSError("No disk space")
+
+    at = AppTest.from_function(_real_bundle_panel).run()
+    at.pills(key=editor_key(at, "bulk_export_figfmts")).set_value(["HTML"]).run()
+
+    def build():
+        next(b for b in at.button if b.label == "Build export").click().run()
+        assert not at.exception and not at.status and not at.progress
+
+    build()
+    assert at.get("download_button")
+    with monkeypatch.context() as patch:
+        patch.setattr(tabs, "build_download", fail)
+        build()
+    assert not at.get("download_button") and not at.success
+    assert [note.value for note in at.warning] == [
+        "Couldn't build the export bundle: No disk space"
+    ]
+    build()
+    assert at.get("download_button") and not at.warning
+
+
 def test_partial_bundle_immediately_offers_retry_and_removes_it_after_repair(
     monkeypatch,
 ):
@@ -595,6 +625,8 @@ def test_partial_bundle_immediately_offers_retry_and_removes_it_after_repair(
     monkeypatch.setattr(export, "_figure_renderer", renderer)
     at = AppTest.from_function(_real_bundle_panel).run()
     next(b for b in at.button if b.label == "Build export").click().run()
+    assert not at.status and not at.progress
+    assert sum(note.value.startswith("Partly built ·") for note in at.warning) == 1
     retry = next(b for b in at.button if b.label == "Retry failed figure files")
     assert (
         len(calls) == 2
@@ -602,6 +634,9 @@ def test_partial_bundle_immediately_offers_retry_and_removes_it_after_repair(
     )
     retry.click().run()
     assert not at.exception
+    assert not at.status and not at.progress
+    assert not any(note.value.startswith("Partly built ·") for note in at.warning)
+    assert sum(note.value.startswith("Ready ·") for note in at.success) == 1
     assert len(calls) == 3
     assert at.session_state["_bulk_export_cache"]["progress"].retryable_figures == 0
     assert all(b.label != "Retry failed figure files" for b in at.button)

@@ -343,11 +343,14 @@ def reset_viz(page: Page) -> None:
         print("  ! no reset button", flush=True)
         return
     btns[0].click()
-    settle(page, quiet=2.0)
-    confirm = visible(page.locator('button:has-text("Reset it")'))
-    if confirm:
-        confirm[0].click()
-        settle(page, quiet=2.5)
+    # The button opens a confirmation dialog. On a slow dataset the app may
+    # not go idle before the dialog draws, so wait for the dialog itself
+    # rather than for a quiet spell, and for it to close after confirming.
+    confirm = page.get_by_role("button", name="Reset it")
+    confirm.wait_for(state="visible", timeout=180_000)
+    confirm.click()
+    confirm.wait_for(state="hidden", timeout=180_000)
+    settle(page, quiet=2.5)
 
 
 def set_fix_window(page: Page, lo: int, hi: int) -> None:

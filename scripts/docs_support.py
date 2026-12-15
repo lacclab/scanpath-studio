@@ -486,6 +486,7 @@ OPTION_TOPICS: dict[str, tuple[str, ...]] = {
         "duration_size_legend",
     ),
     "Animate": (
+        "highlight_current_word",
         "anim_grid_step_ms",
         "anim_max_frames",
         "gaze_history",
@@ -802,6 +803,36 @@ def saccade_class_legend() -> list[tuple[str, str]]:
     return [
         (SACCADE_CLASS_LABELS[c], SACCADE_CLASS_COLORS[c]) for c in SACCADE_CLASS_ORDER
     ]
+
+
+def first_sentence_replay() -> str:
+    """Show just the first sentence of the Example study on the home page."""
+    from scanpath_studio import api
+
+    words, fixations = api.load_example_data(names="canonical")
+    fig = api.animate_scanpath(
+        words,
+        fixations,
+        "p02",
+        "ferry",
+        screen="passage",
+        fix_index_range=(1, 6),
+        highlight_current_word=True,
+        show_plot_frame=False,
+        autoplay=False,
+    )
+    # Keep the sentence in view. Plotly's axis zoom would move the points
+    # apart without enlarging the text or fixation markers.
+    fig.update_layout(
+        width=660,
+        height=240,
+        xaxis_range=(200, 1040),
+        yaxis_range=(340, 220),
+        dragmode=False,
+        xaxis_fixedrange=True,
+        yaxis_fixedrange=True,
+    )
+    return embed(fig)
 
 
 def embed(

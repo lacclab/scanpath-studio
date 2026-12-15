@@ -303,7 +303,8 @@
 }
 
 @media (min-width: 60em) {
-  .sps-home-workflows .tabbed-block > p:first-child {
+  .sps-home-workflows .tabbed-block > p:first-child,
+  .sps-home-workflows .tabbed-block > .sps-figure:first-child {
     float: left;
     width: 73%;
     margin: 0 1.5rem 0 0;

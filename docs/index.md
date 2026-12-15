@@ -69,13 +69,13 @@ Load fixation, word and raw-gaze tables from any eye tracker.
 
 === "Inspect & replay"
 
-    <video class="sps-shot" controls muted loop playsinline preload="none"
-           poster="assets/workflows/home-replay_poster.webp" data-autoplay
-           aria-label="Follow a reading">
-      <source src="assets/workflows/home-replay.mp4" type="video/mp4">
-    </video>
+    ```python exec="true" html="true"
+    from docs_support import first_sentence_replay
 
-    **Follow a reading.** Inspect fixations, saccades and heatmaps. Replay the reading, fixation by fixation.
+    print(first_sentence_replay())
+    ```
+
+    **Follow a reading.** Press **Play** or drag the slider to see how one fictional reader moves through a sentence from the Example study.
 
     [Review a session :material-arrow-right:](tutorials/data-collection/check-a-session.md){ .md-button }
 

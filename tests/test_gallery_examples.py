@@ -42,6 +42,22 @@ def test_comparison_contains_every_fixation_for_both_readers():
         assert len(trace.x) == len(expected)
 
 
+def test_scanpath_example_uses_the_app_zoom_controls_and_local_plotly(tmp_path):
+    gallery._write_scanpath_page(tmp_path)
+    markup = gallery.gallery_figure("scanpath")
+    assert 'aria-label="Interactive scanpath"' in markup
+    src = re.search(r'<iframe src="([^"]+)"', markup).group(1)
+    for location in ("guides/scanpath-visualization", "gallery/scanpath"):
+        frame = (tmp_path / location / src).resolve()
+        page = frame.read_text(encoding="utf-8")
+        script = re.search(r'<script src="([^"]+)"', page).group(1)
+        source = (frame.parent / script).resolve()
+        assert source == tmp_path / "javascripts/plotly.min.js"
+        for action in ("Zoom in", "Zoom out", "Reset zoom"):
+            assert f'aria-label="{action}"' in page
+        assert 'id="truescale-example"' in page
+
+
 def test_replay_thumbnail_has_frames_and_uses_the_real_player():
     figure = gallery._build("replay")["fig"]
     assert len(figure.frames) > 1

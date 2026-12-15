@@ -567,3 +567,29 @@ def test_link_can_hide_every_saccade_type(monkeypatch):
         _query(sps.app_link("D", saccade_classes=[])), monkeypatch
     )
     assert list(figure["saccade_classes"]) == []
+
+
+@pytest.mark.parametrize(
+    ("status", "body", "ready"),
+    [
+        (200, b"ok", True),
+        (200, b"<html>", False),
+        (200, b"okay", False),
+        (503, b"ok", False),
+        (None, None, False),
+    ],
+)
+def test_ready_requires_streamlit_health_body(monkeypatch, status, body, ready):
+    import io
+
+    from scanpath_studio import cli
+
+    def reply(url, timeout):
+        if status is None:
+            raise TimeoutError
+        stream = io.BytesIO(body)
+        stream.status = status
+        return stream
+
+    monkeypatch.setattr("urllib.request.urlopen", reply)
+    assert cli._app_running(8123) is ready

@@ -5811,6 +5811,7 @@ def _open_parser() -> argparse.ArgumentParser:
 
 def _app_running(port: int, timeout: float = 1.0) -> bool:
     """Whether a Streamlit server answers on this computer's ``port``."""
+    from http.client import HTTPException
     from urllib.error import URLError
     from urllib.request import urlopen
 
@@ -5818,8 +5819,8 @@ def _app_running(port: int, timeout: float = 1.0) -> bool:
         with urlopen(
             f"http://{LOOPBACK_ADDRESS}:{port}/_stcore/health", timeout=timeout
         ) as reply:
-            return cast("bool", reply.status == 200)
-    except (URLError, OSError, ValueError):
+            return cast("bool", reply.status == 200 and reply.read(3) == b"ok")
+    except (HTTPException, URLError, OSError, ValueError):
         return False
 
 

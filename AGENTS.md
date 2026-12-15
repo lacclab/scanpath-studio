@@ -43,6 +43,7 @@ own (a test enforces it).
 ```text
 scanpath_studio/
 ├─ App shell
+│  ├─ comprehension.py  the structured questions in a stimulus table, parsed without the UI
 │  ├─ app.py             entry point: page config, data preparation (`prepare_data`),
 │  │                     trial filters, view dispatch, and the 🗂️ Data Management page
 │  │                     (Current dataset and its editor, Dataset library, Saved work)

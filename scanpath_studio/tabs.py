@@ -80,6 +80,7 @@ from scanpath_studio.compared_readings import (
     ReadingFiles,
     shared_extras,
 )
+from scanpath_studio.comprehension import parse_comprehension_questions
 from scanpath_studio.constants import (
     DEMO_CHOICE,
     GENERATED_SOURCES,
@@ -4446,81 +4447,6 @@ def _answer_mark(*, value: bool, yes: str, no: str) -> str:
     return f'<span style="color:{color};">{text}</span>'
 
 
-@dataclass(frozen=True)
-class _Question:
-    """One structured comprehension question, every field already text."""
-
-    number: str
-    condition: str
-    question: str
-    target: str
-    distractors: tuple[str, ...]
-
-
-def _question_text(value: object) -> str | None:
-    """A question field as text: ``""`` when absent, ``None`` when it is not a
-    scalar (a list or an object where text belongs)."""
-    if value is None:
-        return ""
-    if isinstance(value, float) and not np.isfinite(value):
-        return ""
-    if isinstance(value, (str, int, float, bool)):
-        return str(value).strip()
-    return None
-
-
-def _parse_comprehension_questions(raw: str) -> tuple[list[_Question], int]:
-    """``comprehension_questions`` JSON → ``(questions, records skipped)``.
-
-    The column is data, so its shape is checked rather than assumed (a JSON
-    *object* would iterate as its keys and crash every rerun of the trial).
-    The root must be a list; each record an object whose fields are
-    scalars and whose ``distractors`` is a list of scalars. A record that is
-    not is skipped and counted; a value that is not JSON at all counts as one.
-    """
-    try:
-        items = json.loads(raw)
-    except (ValueError, TypeError):
-        return [], 1
-    if items in (None, "", [], {}):
-        return [], 0
-    if not isinstance(items, list):
-        return [], 1
-    questions: list[_Question] = []
-    skipped = 0
-    for i, item in enumerate(items, 1):
-        if not isinstance(item, dict):
-            skipped += 1
-            continue
-        fields = {
-            key: _question_text(item.get(key))
-            for key in ("question_no", "condition", "question", "target")
-        }
-        distractors = item.get("distractors")
-        if distractors is None:
-            distractors = []
-        texts = (
-            [_question_text(d) for d in distractors]
-            if isinstance(distractors, list)
-            else [None]
-        )
-        if any(v is None for v in (*fields.values(), *texts)):
-            skipped += 1
-            continue
-        fields = cast("dict[str, str]", fields)
-        condition = fields["condition"]
-        questions.append(
-            _Question(
-                number=fields["question_no"] or str(i),
-                condition="" if condition.lower() == "nan" else condition,
-                question=fields["question"],
-                target=fields["target"],
-                distractors=tuple(t for t in texts if t),
-            )
-        )
-    return questions, skipped
-
-
 def _render_comprehension_questions(trial_words: pd.DataFrame) -> None:
     """Render structured comprehension questions for the trial's stimulus.
 
@@ -4529,11 +4455,11 @@ def _render_comprehension_questions(trial_words: pd.DataFrame) -> None:
     corpus records no per-reader answer, so the target is shown as the key only —
     not as a 'selected'/'correct' result. No-op when the column is absent or
     empty; records it cannot read are skipped with one warning
-    (:func:`_parse_comprehension_questions`)."""
+    (:func:`parse_comprehension_questions`)."""
     raw = _first_str(trial_words, "comprehension_questions")
     if not raw:
         return
-    questions, skipped = _parse_comprehension_questions(raw)
+    questions, skipped = parse_comprehension_questions(raw)
     if skipped:
         st.warning(
             f"{plural(skipped, 'comprehension question record')} in this trial's "

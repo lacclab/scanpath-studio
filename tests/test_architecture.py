@@ -281,6 +281,7 @@ STREAMLIT_FREE = frozenset(
         "cohort_audit",
         "column_names",
         "compared_readings",
+        "comprehension",
         "computations",
         "constants",
         "corpus_figures",

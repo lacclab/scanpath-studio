@@ -109,6 +109,7 @@
     "fixation_colorbar_length_auto": "global_fixation_colorbar_length_auto",
     "gaze_fade": "global_gaze_fade",
     "gaze_hold": "global_gaze_hold",
+    "highlight_current_word": "global_highlight_current_word",
     "heatmap_colorbar_length_auto": "global_heatmap_colorbar_length_auto",
     "heatmap_opacity_auto": "global_heatmap_opacity_auto",
     "heatmap_sigma_auto": "global_heatmap_sigma_auto",

@@ -20,6 +20,7 @@ from pathlib import Path
 
 import pandas as pd
 import pytest
+from plotly.io.json import to_json_plotly
 
 from scanpath_studio.plots import (
     REPLAY_TOOLBAR_PX,
@@ -96,6 +97,8 @@ def _run(fig, steps, tmp_path, *, reduce_motion: bool = False) -> dict:
         "steps": steps,
         "reduceMotion": reduce_motion,
     }
+    if fig.layout.meta.get("_scanpath_terminal_frame"):
+        config["terminal"] = json.loads(to_json_plotly(fig.frames[0]))
     path = tmp_path / "config.json"
     path.write_text(json.dumps(config), encoding="utf-8")
     done = subprocess.run(
@@ -128,6 +131,8 @@ def _run_page(
         "parent": parent,
         "queue": queue,
     }
+    if fig.layout.meta.get("_scanpath_terminal_frame"):
+        config["terminal"] = json.loads(to_json_plotly(fig.frames[0]))
     path = tmp_path / "config.json"
     path.write_text(json.dumps(config), encoding="utf-8")
     done = subprocess.run(
@@ -138,6 +143,57 @@ def _run_page(
         check=True,
     )
     return json.loads(done.stdout)
+
+
+def test_word_steps_select_the_announced_fixation_even_with_tied_onsets(tmp_path):
+    from scanpath_studio.plots import build_scanpath_replay
+
+    fig, _ = build_scanpath_replay(
+        _words(),
+        _fixations(n=3).assign(
+            word_id=[1, 2, 3],
+            timestamp_ms=[0, 190, 190],
+            duration_ms=[120, float("nan"), 100],
+        ),
+        canvas_width=800,
+        canvas_height=600,
+        base_font_size=12,
+        compact=True,
+        autoplay=False,
+        highlight_current_word=True,
+    )
+    log = _run_page(fig, [["toolbar", "next"]], tmp_path)
+    assert "word2" in log["toolbar"]["readout"]
+    assert log["words"][-1][1] == 200
+    log = _run_page(fig, [["toolbar", "next"], ["toolbar", "play"]], tmp_path)
+    assert log["words"][-1][1] == 300
+
+
+def test_gap_inside_one_grid_step_clears_on_next_display_tick(tmp_path):
+    from scanpath_studio.plots import build_scanpath_replay
+
+    fig, _ = build_scanpath_replay(
+        _words(),
+        _fixations(n=3, gap_ms=170).assign(
+            word_id=[1, 1, 2], duration_ms=[119, 80, 70]
+        ),
+        canvas_width=800,
+        canvas_height=600,
+        base_font_size=12,
+        anim_grid_step_ms=100,
+        compact=True,
+        autoplay=True,
+        highlight_current_word=True,
+    )
+    log = _run(fig, [["run_until", 350]], tmp_path)
+    assert not log["unhandled"]
+    gap = next(t for t, x in log["words"] if x is None)
+    back = next(t for t, x in log["words"] if t > gap and x == 100)
+    assert 119 <= gap < 119 + TICK_MS
+    assert 170 <= back < 170 + TICK_MS
+    bar = _run_page(fig, [["run_until", 190]], tmp_path)["toolbar"]
+    assert "Fixation 2 · Trial time 0.170 /" in bar["readout"]
+    assert bar["range"]["attributes"]["aria-valuetext"] == bar["readout"]
 
 
 def _times(fig) -> list[float]:

@@ -115,6 +115,7 @@ const gd = {
   _transitionData: {
     _frames: Array.from({ length: config.frames }, (_, k) => ({ name: String(k) })),
   },
+  _spsTerminal: config.terminal,
   on(event, fn) {
     (listeners[event] = listeners[event] || []).push(fn);
   },
@@ -176,7 +177,11 @@ global.document = {
 global.Plotly = {
   // Real Plotly draws the frame and then emits `plotly_animatingframe`.
   animate(target, names) {
-    const name = String(names[0]);
+    const name = String(names.name ?? names[0]);
+    if (config.terminal) {
+      const slot = config.meta.scanpath_fixation_steps[0].word_slot;
+      (log.words ||= []).push([now, names.data[slot].x[0]]);
+    }
     if (failNext) {
       const how = failNext;
       failNext = null;

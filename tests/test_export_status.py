@@ -250,7 +250,15 @@ def test_animation_adapts_frame_counts_then_reports_encoding_and_ready(monkeypat
     fig = go.Figure()
     fig.frames = [go.Frame(name="0"), go.Frame(name="1")]
 
-    def fake_frames(fig, *, scale, show_elapsed, frame_indices, progress_callback=None):
+    def fake_frames(
+        fig,
+        *,
+        scale,
+        show_elapsed,
+        frame_indices,
+        reading_times=None,
+        progress_callback=None,
+    ):
         progress_callback(1, 2)
         progress_callback(2, 2)
         return [b"a", b"b"], (10, 10)

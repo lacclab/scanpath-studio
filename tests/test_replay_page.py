@@ -204,6 +204,7 @@ class TestTheBrowserGetsTheSameFrames:
             anim_grid_step_ms=70,
             grow_fixations=grow_and_fade,
             fade_fixations=grow_and_fade,
+            highlight_current_word=grow_and_fade,
         )
         full, _ = plots.build_scanpath_replay(words, fixations, **kwargs)
         compact, _ = plots.build_scanpath_replay(

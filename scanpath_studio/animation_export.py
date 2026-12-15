@@ -244,6 +244,17 @@ def _elapsed_labels(fig: go.Figure, n_frames: int) -> list[str]:
     return [""] * n_frames
 
 
+def _movie_labels(
+    fig: go.Figure, n_frames: int, indices: list[int], reading_times: list[float] | None
+) -> list[str]:
+    """One readout per output image, even when two share a slider step."""
+    if reading_times is not None:
+        total = fig.layout.meta["scanpath_frame_times_ms"][-1] / 1000
+        return [f"{ms / 1000:.3f} / {total:.3f} s" for ms in reading_times]
+    labels = _elapsed_labels(fig, n_frames)
+    return [labels[k] for k in indices]
+
+
 def _static_base(fig: go.Figure) -> go.Figure:
     """A frameless deep copy of ``fig`` with interactive controls removed.
 
@@ -403,18 +414,23 @@ def _frame_count(fig: go.Figure) -> int:
 
 
 def _frame_updates(
-    fig: go.Figure, indices: Iterable[int]
+    fig: go.Figure, indices: Iterable[int], reading_times: list[float] | None = None
 ) -> Iterator[tuple[int, Iterable[tuple[int, Any]]]]:
     """Yield only the selected frames, expanding a compact history one frame at a time."""
     frames = fig.frames
     meta = fig.layout.meta
-    if isinstance(meta, dict) and meta.get(replay_frames.COMPACT):
-        terminal = frames[0].to_plotly_json()
-        for k in indices:
+    if reading_times is not None or (
+        isinstance(meta, dict) and meta.get(replay_frames.COMPACT)
+    ):
+        # Both compact and native replays end with all trace coordinates.
+        terminal = frames[-1].to_plotly_json()
+        for i, k in enumerate(indices):
             frame = replay_frames.at_time(
                 terminal,
                 meta[replay_frames.READINGS],
-                meta["scanpath_frame_times_ms"][k],
+                reading_times[i]
+                if reading_times is not None
+                else meta["scanpath_frame_times_ms"][k],
                 str(k),
             )
             yield k, zip(frame["traces"], frame["data"])
@@ -476,12 +492,14 @@ def render_png_frames(
     scale: float = 1.0,
     show_elapsed: bool = True,
     frame_indices: list[int] | None = None,
+    reading_times: list[float] | None = None,
     progress_callback: ProgressCallback | None = None,
 ) -> tuple[list[bytes], tuple[int, int]]:
     """Rasterize the animation's frames to PNG bytes via one persistent Kaleido browser.
 
     Returns ``(png_bytes_per_frame, (width, height))``. ``frame_indices`` selects a
-    subset (for downsampling); defaults to every frame. ``progress_callback`` is
+    subset (for downsampling) and ``reading_times`` supplies exact movie times
+    in ms for a replay with a moving word outline. ``progress_callback`` is
     called ``(done, total)`` after each frame so the UI can drive a progress bar.
 
     Raises :class:`AnimationExportError` if the figure has no frames, Kaleido is
@@ -492,6 +510,7 @@ def render_png_frames(
         scale=scale,
         show_elapsed=show_elapsed,
         frame_indices=frame_indices,
+        reading_times=reading_times,
         progress_callback=progress_callback,
     )
     with closing(frames):
@@ -504,6 +523,7 @@ def _iter_png_frames(
     scale: float,
     show_elapsed: bool,
     frame_indices: list[int] | None,
+    reading_times: list[float] | None = None,
     progress_callback: ProgressCallback | None,
 ) -> Generator[bytes]:
     """Keep a warm browser while the consumer takes frames. Close on early exit."""
@@ -517,7 +537,9 @@ def _iter_png_frames(
     base = _static_base(fig)
     width = int(fig.layout.width or 900)
     height = int(base.layout.height)
-    elapsed = _elapsed_labels(fig, n_frames) if show_elapsed else None
+    elapsed = (
+        _movie_labels(fig, n_frames, indices, reading_times) if show_elapsed else None
+    )
     elapsed_index = _add_elapsed_annotation(base) if elapsed is not None else None
 
     # A single warm browser renders every frame fast; if it won't start, fall back
@@ -536,13 +558,14 @@ def _iter_png_frames(
             cold_fallback = True
 
         try:
-            for done, (k, updates) in enumerate(_frame_updates(fig, indices), start=1):
+            frames = _frame_updates(fig, indices, reading_times)
+            for done, (k, updates) in enumerate(frames, start=1):
                 for trace_idx, change in updates:
                     base.data[trace_idx].update(change)
                 if elapsed_index is not None and elapsed is not None:
                     base.layout.annotations[
                         elapsed_index
-                    ].text = f"Elapsed: {elapsed[k]}"
+                    ].text = f"Elapsed: {elapsed[done - 1]}"
                 try:
                     png = _render_frame(base, options, cold_fallback=cold_fallback)
                 except Exception as exc:
@@ -704,6 +727,68 @@ def encode_mp4(pngs: Iterable[bytes], frame_duration_ms: float) -> bytes:
             pass
 
 
+def _clip_grid(
+    fig: go.Figure, fmt: str, frame_duration_ms: float, max_frames: int | None
+) -> tuple[list[int], float, list[float] | None]:
+    """Choose source frames at the encoder's resolution and preserve the duration."""
+    n_total = _frame_count(fig)
+    if frame_duration_ms <= 0 or not np.isfinite(frame_duration_ms):
+        raise ValueError("Frame duration must be a positive finite time in ms.")
+    count = clip_frame_count(n_total, frame_duration_ms, fmt, max_frames)
+    effective_duration = (
+        frame_duration_ms * n_total / count if count else frame_duration_ms
+    )
+    meta = fig.layout.meta if isinstance(fig.layout.meta, dict) else {}
+    times = meta.get("scanpath_frame_times_ms")
+    if times and len(times) == n_total and times[-1] > 0 and count:
+        # Each image holds until the next output slot. Pick the state that was
+        # already visible at its start, using the encoder's actual timebase.
+        # The last slot ends where the replay does, so its image is the final
+        # frame: the clip always ends on the complete scanpath.
+        tick = 10.0 if fmt == "gif" else 1000.0 / _MP4_FPS
+        hold = (
+            max(effective_duration, _GIF_MIN_FRAME_MS)
+            if fmt == "gif"
+            else effective_duration
+        )
+        slot_ms = np.rint(np.arange(count) * hold / tick) * tick
+        reading_times = slot_ms * times[-1] / (frame_duration_ms * n_total)
+        indices = cast(
+            "list[int]",
+            (np.searchsorted(times, reading_times, side="right") - 1)
+            .clip(0, n_total - 1)
+            .tolist(),
+        )
+        indices[-1] = n_total - 1
+        readings = meta.get(replay_frames.READINGS) or []
+        if any(isinstance(run, dict) and "word_slot" in run for run in readings):
+            # Sampling the preceding slider step a second time can show a word
+            # after its fixation ended. Draw all layers on the encoder's clock.
+            slots = cast("list[float]", reading_times.tolist())
+            words_only = not any(
+                run.get("points")
+                or run.get("saccades") is not None
+                or "sample_slot" in run
+                for run in readings
+            )
+            # Keep a word active during the last interval. Advance to the end
+            # only if the complete path would otherwise lose a point.
+            if not words_only and any(
+                "sample_slot" in run or (run["times"] and run["times"][-1] > slots[-1])
+                for run in readings
+            ):
+                slots[-1] = times[-1]
+            if words_only and not replay_frames.movie_shows_a_word(readings, slots):
+                raise AnimationExportError(
+                    "Every movie frame falls outside the highlighted words. "
+                    "Use a finer frame interval, allow more frames or export the HTML replay."
+                )
+            return indices, effective_duration, slots
+    else:
+        indices = _select_frames(n_total, count)
+    return indices, effective_duration, None
+
+
 def export_animation(
     fig: go.Figure,
     *,
@@ -758,36 +843,9 @@ def export_animation(
                 "make_scanpath_animation); pass frame_duration_ms."
             )
 
-    n_total = _frame_count(fig)
-    if frame_duration_ms <= 0 or not np.isfinite(frame_duration_ms):
-        raise ValueError("Frame duration must be a positive finite time in ms.")
-    count = clip_frame_count(n_total, frame_duration_ms, fmt, max_frames)
-    effective_duration = (
-        frame_duration_ms * n_total / count if count else frame_duration_ms
+    indices, effective_duration, reading_times = _clip_grid(
+        fig, fmt, frame_duration_ms, max_frames
     )
-    meta = fig.layout.meta if isinstance(fig.layout.meta, dict) else {}
-    times = meta.get("scanpath_frame_times_ms")
-    if times and len(times) == n_total and times[-1] > 0 and count:
-        # Each image holds until the next output slot. Pick the state that was
-        # already visible at its start, using the encoder's actual timebase.
-        # The last slot ends where the replay does, so its image is the final
-        # frame: the clip always ends on the complete scanpath.
-        tick = 10.0 if fmt == "gif" else 1000.0 / _MP4_FPS
-        hold = (
-            max(effective_duration, _GIF_MIN_FRAME_MS)
-            if fmt == "gif"
-            else effective_duration
-        )
-        slot_ms = np.rint(np.arange(count) * hold / tick) * tick
-        reading_times = slot_ms * times[-1] / (frame_duration_ms * n_total)
-        indices = (
-            (np.searchsorted(times, reading_times, side="right") - 1)
-            .clip(0, n_total - 1)
-            .tolist()
-        )
-        indices[-1] = n_total - 1
-    else:
-        indices = _select_frames(n_total, count)
 
     emit_status(
         status_callback,
@@ -834,6 +892,7 @@ def export_animation(
                 scale=scale,
                 show_elapsed=show_elapsed,
                 frame_indices=indices,
+                reading_times=reading_times,
                 progress_callback=_on_frame,
             )
             emit_status(
@@ -852,6 +911,7 @@ def export_animation(
                     scale=scale,
                     show_elapsed=show_elapsed,
                     frame_indices=indices,
+                    reading_times=reading_times,
                     progress_callback=_on_frame,
                 )
             ) as frames:

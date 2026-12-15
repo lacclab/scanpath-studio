@@ -130,6 +130,7 @@ def _editor_choices(viz: Mapping[str, Any], state: Mapping[str, Any]) -> dict[st
         "heatmap_metric": viz.get("heatmap_metric", "counts"),
         "grow_fixations": bool(viz.get("anim_grow_fixations", False)),
         "fade_fixations": bool(viz.get("anim_fade_fixations", False)),
+        "highlight_current_word": bool(viz.get("highlight_current_word", False)),
         "saccade_style": viz.get("saccade_style", "Solid"),
         "background_image_opacity": float(viz.get("stimulus_image_opacity", 1.0)),
         "layout": state.get(SINGLE_COMPARE_LAYOUT, "Overlay"),

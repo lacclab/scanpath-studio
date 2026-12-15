@@ -2657,7 +2657,7 @@ def _cached_replay_view(
     plot_key: str,
     download_name: str,
     _finished_figure: Callable[[], Any],
-) -> _ReplayView:
+) -> _ReplayView | str:
     """The replay's `_ReplayView`, keyed on everything in the figure.
 
     ``clip_inputs`` is all that goes into a GIF/MP4 of it — the replay cache's
@@ -2670,8 +2670,13 @@ def _cached_replay_view(
     Entries are small: the view is compressed. No spinner — the plot's loading
     card covers the build.
     """
+    try:
+        figure = _finished_figure()
+    except replay_frames.NoWordPlaybackError as exc:
+        # An unavailable words-only replay is as stable as a drawable one.
+        return str(exc)
     return _ReplayView.from_figure(
-        _finished_figure(),
+        figure,
         plot_key=plot_key,
         download_name=download_name,
         signature=hashlib.sha256(repr(clip_inputs).encode("utf-8")).hexdigest(),
@@ -6363,6 +6368,7 @@ def _plan_replay(
         gaze_trail_ms=viz_settings.get("gaze_trail_ms", 250),
         gaze_hold=viz_settings.get("gaze_hold", False),
         gaze_fade=viz_settings.get("gaze_fade", False),
+        highlight_current_word=bool(viz_settings.get("highlight_current_word")),
         grow_fixations=bool(viz_settings.get("anim_grow_fixations")),
         fade_fixations=bool(viz_settings.get("anim_fade_fixations")),
         grow_start=float(viz_settings.get("anim_grow_start", DEFAULT_GROW_START)),
@@ -6453,7 +6459,7 @@ def _build_and_render_animation(
     viz_settings: dict[str, Any],
     plan: _ReplayPlan,
     dataset_name_b: str = "",
-) -> tuple[_ReplayView, str, str]:
+) -> tuple[_ReplayView | None, str, str]:
     """Build + render the animation figure (single or dual co-animation) in the
     main column. Returns ``(view, save_slug, file_stem)`` — the replay's
     `_ReplayView`, whose ``figure()`` is the finished figure.
@@ -6589,6 +6595,9 @@ def _build_and_render_animation(
         download_name=download_name,
         _finished_figure=finished_figure,
     )
+    if isinstance(view, str):
+        st.info(view)
+        return None, save_slug, file_stem
     _amend_snippet_title_caption(title, caption, replay_frames=view.n_frames)
     _render_true_scale_plot(
         view.plot_html,
@@ -7219,6 +7228,7 @@ class _PlaybackFacts:
     raw_gaze_shown: bool
     #: Why the fixation marks can't grow or fade ("" when they can).
     marks_reason: str
+    word_reason: str = ""
 
 
 def _replay_marks_reason(
@@ -7272,6 +7282,17 @@ def _render_playback_settings(
         )
         if facts.has_gaze_clock:
             _playback_gaze_rows(form, facts)
+        form.check(
+            "Current word",
+            "Highlight the assigned word until the fixation ends. Gaps and "
+            "unassigned fixations have no highlight."
+            + (f" {facts.word_reason}" if facts.word_reason else ""),
+            label="Highlight",
+            split=_ANIM_CHECK_W,
+            key="global_highlight_current_word",
+            editor=ModelMenu(),
+            disabled=anim_disabled or bool(facts.word_reason),
+        )
         _playback_fixation_rows(form, facts)
         # The duration depends on both readings when comparing.
         anim_timing_slot = st.container() if facts.animate else None
@@ -8409,6 +8430,7 @@ class _ModesFacts:
     #: Compare is switched on, and B has resolved to a reading.
     compare_requested: bool
     comparing: bool
+    has_words: bool = False
     #: ``"screen"`` when the view shows one of the trial's screens, else ``"trial"``.
     where: str = "trial"
 
@@ -8422,6 +8444,24 @@ class _ModesRow(NamedTuple):
     anim_timing_slot: DeltaGenerator | None
     anim_frames_slot: DeltaGenerator | None
     compare_labels: ExpanderContainer
+
+
+def _word_playback_reason(facts: _ModesFacts) -> str:
+    """Explain why there is no word to highlight without clearing the choice."""
+    ss = st.session_state
+    if not facts.has_words:
+        return "This reading has no word boxes."
+    if not facts.has_fixations and not (
+        facts.compare_meta and not facts.compare_meta["fixations"].empty
+    ):
+        return "This replay has no fixations."
+    if ss.get("global_redact_text"):
+        return "Text is redacted."
+    if not ss.get("global_show_stimulus", True) or not ss.get(
+        "global_show_word_labels", True
+    ):
+        return "Turn on the stimulus and word labels."
+    return ""
 
 
 def _render_modes_section(modes: DeltaGenerator, facts: _ModesFacts) -> _ModesRow:
@@ -8465,6 +8505,7 @@ def _render_modes_section(modes: DeltaGenerator, facts: _ModesFacts) -> _ModesRo
             timed=facts.timed,
             has_gaze_clock=facts.has_raw_gaze or facts.b_has_clock,
             raw_gaze_shown=facts.raw_gaze_shown,
+            word_reason=_word_playback_reason(facts),
             marks_reason=_replay_marks_reason(
                 trial_has_fixations=facts.has_fixations,
                 compare_meta=facts.compare_meta,
@@ -9661,6 +9702,13 @@ def _render_view_rail(ctx: _ViewContext) -> _RailResult:
                     b_has_clock=cmp.window.b_has_clock,
                     raw_gaze_shown=trial.raw_shown,
                     has_fixations=trial.has_fixations,
+                    has_words=chart_axes.has_word_boxes(
+                        compare_meta["words"]
+                        if cmp.mode is Mode.CO_REPLAY
+                        and compare_meta is not None
+                        and st.session_state.get(SINGLE_COMPARE_STIMULUS) == "B"
+                        else trial_words
+                    ),
                     samples_play=trial.samples_play,
                     compare_meta=compare_meta,
                     compare_requested=cmp.compare_requested,
@@ -10535,7 +10583,13 @@ def _render_view_anim_info(
             raw_gaze_b=cmp.window.timed_b
             if trial.raw_shown and cmp.mode is Mode.CO_REPLAY
             else None,
-            show_events=figure.settings.show_fixations or figure.settings.show_saccades,
+            show_events=figure.settings.show_fixations
+            or figure.settings.show_saccades
+            or bool(
+                viz_settings.get("highlight_current_word")
+                and figure.settings.show_word_labels
+                and not figure.settings.redact_text
+            ),
         )
 
 

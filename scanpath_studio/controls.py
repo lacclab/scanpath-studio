@@ -708,6 +708,7 @@ _VIZ_WIDGET_DEFAULTS = {
     "global_gaze_trail_ms": 250,
     "global_gaze_hold": False,
     "global_gaze_fade": False,
+    "global_highlight_current_word": False,
     "global_grow_fixations": False,
     "global_fade_fixations": False,
     "global_grow_start": DEFAULT_GROW_START,
@@ -1697,6 +1698,7 @@ _VIEW_MODE_KEYS = frozenset(
         SINGLE_PLAYBACK_SPEED,
         # How the replay plays.
         "global_autoplay",
+        "global_highlight_current_word",
         "global_grow_fixations",
         "global_fade_fixations",
         "global_grow_start",
@@ -1988,6 +1990,7 @@ def on_animation_change() -> None:
         ss.get("global_show_fixations", True)
         or ss.get("global_show_saccades", True)
         or ss.get("global_show_raw_gaze")
+        or _word_replay_on()
     ):
         ss["global_show_fixations"] = True
         ss[AUTO_REPLAY_FIXATIONS] = True
@@ -5652,6 +5655,17 @@ def _raw_gaze_gate(facts: _RailFacts) -> _RawGazeGate:
     return _RawGazeGate(bool(raw_disabled), raw_reason, bool(raw_axis_off))
 
 
+def _word_replay_on() -> bool:
+    """A word highlight can carry playback on its own while text is visible."""
+    ss = st.session_state
+    return bool(
+        ss.get("global_highlight_current_word")
+        and ss.get("global_show_stimulus", True)
+        and ss.get("global_show_word_labels", True)
+        and not ss.get("global_redact_text")
+    )
+
+
 def _draw_layer_rows(
     layers: DeltaGenerator,
     facts: _RailFacts,
@@ -5660,16 +5674,10 @@ def _draw_layer_rows(
 ) -> _LayerRows:
     """The Layers tab's rows: each layer's menu beside its switch."""
     ss = st.session_state
-    last_replay_fix = (
-        facts.mode.animates
-        and not facts.gaze_on
-        and not ss.get("global_show_saccades", True)
-    )
-    last_replay_sac = (
-        facts.mode.animates
-        and not facts.gaze_on
-        and not ss.get("global_show_fixations", True)
-    )
+    word_on = facts.has_fixations and facts.has_words and _word_replay_on()
+    needs_path = facts.mode.animates and not facts.gaze_on and not word_on
+    last_replay_fix = needs_path and not ss.get("global_show_saccades", True)
+    last_replay_sac = needs_path and not ss.get("global_show_fixations", True)
     show_fix, fix_grp = _layer_row(
         layers,
         "Fixations",
@@ -5753,7 +5761,9 @@ def _draw_layer_rows(
         ),
     )
     last_replay_raw = bool(
-        facts.gaze_on and not (facts.has_fixations and (show_fix or show_saccades))
+        facts.gaze_on
+        and not word_on
+        and not (facts.has_fixations and (show_fix or show_saccades))
     )
     # The switch is one setting for every trial, so a trial with no samples of
     # its own keeps it live while the dataset has samples elsewhere: switched on
@@ -7737,6 +7747,7 @@ def _rail_facts(
         ss.get("global_show_fixations", True)
         or ss.get("global_show_saccades", True)
         or gaze_on
+        or (has_fixations and (primary_words or b_has_words) and _word_replay_on())
     ):
         ss["global_show_fixations"] = True
         ss[AUTO_REPLAY_FIXATIONS] = True

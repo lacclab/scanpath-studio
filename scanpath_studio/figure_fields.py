@@ -274,6 +274,8 @@ class FigureSettings:
     gaze_trail_ms: int = 250
     gaze_hold: bool = False
     gaze_fade: bool = False
+    #: Replay only. Follow the assigned word for the duration of each fixation.
+    highlight_current_word: bool = False
     #: Replay only: the current fixation's marker grows from small to its full
     #: duration size over the fixation's own duration.
     grow_fixations: bool = False
@@ -1090,6 +1092,12 @@ FIELDS: tuple[Field, ...] = (
         "gaze_fade",
         views=REPLAY,
         help="Fade older raw gaze samples in a trail or full history.",
+    ),
+    Switch(
+        "highlight_current_word",
+        views=REPLAY,
+        help="Highlight the word assigned to each fixation during playback. "
+        "The highlight clears when the fixation ends.",
     ),
     Switch(
         "grow_fixations",

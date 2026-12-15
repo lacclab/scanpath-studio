@@ -170,7 +170,7 @@ class TestReadingTheSliderBack:
                 trial_filters_ui._range_filter_key("comprehension_score", prefix)
             ] = chosen
         return trial_filters_ui._compute_trial_filters(
-            _words(), _fixations(), prefix=prefix
+            _words(), _fixations(), prefix=prefix, fields=["comprehension_score"]
         )
 
     def test_a_full_extent_slider_is_no_filter(self):
@@ -331,3 +331,16 @@ class TestUniqueFieldLabels:
 
     def test_a_repeated_column_keeps_its_first_label(self):
         assert trial_filters_ui.unique_field_labels(["a", "a"], str.upper) == {"a": "A"}
+
+
+def test_trial_level_columns_follow_values_across_datasets():
+    common = dict(participant_id="p", trial_id=["a", "a", "b", "b"])
+    for scores, expected in [
+        ([2, 2, 4, 4], True),
+        ([1, 2, 3, 4], False),
+        ([1, 1, 2, 3], False),
+        ([2, 2, 4, 4], True),
+    ]:
+        words = pd.DataFrame(dict(**common, score=scores))
+        fields = trial_filters_ui.cached_trial_level_columns(words, pd.DataFrame())
+        assert ("score" in fields) == expected

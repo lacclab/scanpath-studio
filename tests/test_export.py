@@ -2538,7 +2538,7 @@ def test_retry_layers_keeps_successful_files_and_retries_remaining_failures(
 def test_export_by_text_is_refused_when_text_ids_are_only_trial_ids():
     """Without a mapped Text ID each reading's ``text_id`` is its own trial id,
     so *All trials of one text* would export one reading: it says why instead."""
-    from scanpath_studio import export
+    from scanpath_studio import export_ui
     from scanpath_studio.data import TEXT_ID_MAPPED
 
     shown: list[str] = []
@@ -2555,7 +2555,7 @@ def test_export_by_text_is_refused_when_text_ids_are_only_trial_ids():
             TEXT_ID_MAPPED: [False, False],
         }
     )
-    assert export._pick_text(_Page(), combos, "x") == OneText(None)
+    assert export_ui._pick_text(_Page(), combos, "x") == OneText(None)
     assert shown and "map no Text ID" in shown[0]
 
 

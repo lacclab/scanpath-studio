@@ -2409,7 +2409,7 @@ def _extra_scanpaths_cli(state: ViewRequest) -> list[str]:
     and ``--compare-extra-label`` up to the last one given (an empty one keeps
     a reading's first screen, or its default name), then ``--style-c`` /
     ``--style-d`` for each whose style changes anything."""
-    from .url_state import compare_value
+    from .compared_readings import compare_value
 
     compare = state.compare or Comparison()
     argv: list[str] = []

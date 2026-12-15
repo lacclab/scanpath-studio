@@ -893,7 +893,7 @@ def _export_options_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.export import render_export_options
+    from scanpath_studio.export_ui import render_export_options
 
     combos = pd.DataFrame({"participant_id": ["p"], "trial_id": ["t"]})
     options = render_export_options(st, combos, screen_options=["intro", "question"])

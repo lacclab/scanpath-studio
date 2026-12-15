@@ -548,7 +548,7 @@ class TestBulkExportFlow:
     ``st.download_button`` is drivable from ``AppTest``, and the test clicks the
     real one — but the bytes it serves live in Streamlit's media-file manager,
     not in the element tree, so there is no way to *read* the zip back from the
-    click. The payload is therefore captured at the ``tabs.build_download`` seam by
+    click. The payload is therefore captured at the ``export_ui.build_download`` seam by
     a wrapper that calls the real function. Everything up to and including the
     button press — the options collected from the widgets, the scope, the trial
     pool, the figure settings — is the real UI path; only the *inspection* of
@@ -567,17 +567,17 @@ class TestBulkExportFlow:
     def test_combine_trials_toggle_replaces_the_mega_table(self, monkeypatch):
         """No *Mega-table* pill; a table choice reveals *Combine all
         trials into one file*, and the build then writes `aggregate/` only."""
-        from scanpath_studio import tabs
+        from scanpath_studio import export_ui
 
         calls: list = []
-        real_build_download = tabs.build_download
+        real_build_download = export_ui.build_download
 
         def capturing(*args, **kwargs):
             result = real_build_download(*args, **kwargs)
             calls.append((args, result[0]))
             return result
 
-        monkeypatch.setattr(tabs, "build_download", capturing)
+        monkeypatch.setattr(export_ui, "build_download", capturing)
 
         at = _boot(subtab=SUBTAB_EXPORT)
         tabular = at.pills(key=editor_key(at, "bulk_export_tabular"))
@@ -603,17 +603,17 @@ class TestBulkExportFlow:
         """`api.export_bundle` with the choices the panel collected writes the
         app's files and the same tables: one writer, two surfaces."""
         import scanpath_studio as sps
-        from scanpath_studio import tabs
+        from scanpath_studio import export_ui
 
         calls: list = []
-        real_build_download = tabs.build_download
+        real_build_download = export_ui.build_download
 
         def capturing(*args, **kwargs):
             result = real_build_download(*args, **kwargs)
             calls.append((args, result[0]))
             return result
 
-        monkeypatch.setattr(tabs, "build_download", capturing)
+        monkeypatch.setattr(export_ui, "build_download", capturing)
 
         at = _boot(subtab=SUBTAB_EXPORT)
         at.radio(key=editor_key(at, "bulk_export_scope")).set_value(
@@ -652,17 +652,17 @@ class TestBulkExportFlow:
     def test_build_export_zips_the_filtered_pool_and_honours_the_scope(
         self, monkeypatch
     ):
-        from scanpath_studio import tabs
+        from scanpath_studio import export_ui
 
         calls: list = []
-        real_build_download = tabs.build_download
+        real_build_download = export_ui.build_download
 
         def capturing(*args, **kwargs):
             result = real_build_download(*args, **kwargs)
             calls.append((args, result[0], result[1]))
             return result
 
-        monkeypatch.setattr(tabs, "build_download", capturing)
+        monkeypatch.setattr(export_ui, "build_download", capturing)
 
         at = _boot(subtab=SUBTAB_EXPORT)
         # No zip to download yet. The Current figure's "⬇ Download PNG" is always
@@ -740,7 +740,7 @@ class TestBulkExportFlow:
     def test_stopping_a_layer_retry_keeps_the_partial_bundle(self, monkeypatch):
         from contextlib import contextmanager
 
-        from scanpath_studio import export, tabs
+        from scanpath_studio import export, export_ui
 
         @contextmanager
         def unavailable(_enabled):
@@ -761,7 +761,7 @@ class TestBulkExportFlow:
 
         @contextmanager
         def stopped(_enabled):
-            tabs._stop_bulk_export(tabs._bulk_export_task_key(), retry=True)
+            export_ui._stop_bulk_export(export_ui._bulk_export_task_key(), retry=True)
             yield None  # The cancellation checkpoint fires before rendering.
 
         monkeypatch.setattr(export, "_figure_renderer", stopped)
@@ -778,16 +778,16 @@ class TestBulkExportFlow:
     def test_the_plan_is_said_and_a_stopped_build_offers_no_bundle(self, monkeypatch):
         """Before the build, the panel says what it will write; Stop mid-build
         ends it before the next screen, says so, and offers no zip."""
-        from scanpath_studio import tabs
+        from scanpath_studio import export_ui
 
-        real_bulk_export = tabs.bulk_export
+        real_bulk_export = export_ui.bulk_export
 
         def stopped_at_once(*args, **kwargs):
             # What a Stop click does, from inside the running build.
-            tabs._stop_bulk_export(tabs._bulk_export_task_key())
+            export_ui._stop_bulk_export(export_ui._bulk_export_task_key())
             return real_bulk_export(*args, **kwargs)
 
-        monkeypatch.setattr(tabs, "bulk_export", stopped_at_once)
+        monkeypatch.setattr(export_ui, "bulk_export", stopped_at_once)
         at = _boot(subtab=SUBTAB_EXPORT)
         at.radio(key=editor_key(at, "bulk_export_scope")).set_value("This trial")
         at.pills(key=editor_key(at, "bulk_export_figfmts")).set_value(["HTML", "SVG"])
@@ -868,16 +868,16 @@ class TestBulkExportFlow:
                 assert smaller[path] == fast[path] == b"<svg/>"
 
     def test_the_html_files_choice_reaches_the_bundle(self, monkeypatch):
-        from scanpath_studio import tabs
+        from scanpath_studio import export_ui
 
         calls: list = []
-        real_bulk_export = tabs.bulk_export
+        real_bulk_export = export_ui.bulk_export
 
         def capturing(request, options, **kwargs):
             calls.append(options)
             return real_bulk_export(request, options, **kwargs)
 
-        monkeypatch.setattr(tabs, "bulk_export", capturing)
+        monkeypatch.setattr(export_ui, "bulk_export", capturing)
         at = _boot(subtab=SUBTAB_EXPORT)
         at.radio(key=editor_key(at, "bulk_export_scope")).set_value("This trial")
         at.pills(key=editor_key(at, "bulk_export_figfmts")).set_value(["HTML"])

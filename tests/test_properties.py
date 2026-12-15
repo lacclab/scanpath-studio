@@ -50,6 +50,7 @@ from scanpath_studio import (
     settings_kinds,
     trial_filters_ui,
     url_state,
+    view_links,
 )
 from scanpath_studio import annotations as annotations_file
 from scanpath_studio import metadata as md
@@ -371,7 +372,7 @@ def test_a_shared_source_token_opens_the_dataset_it_was_written_for(item):
     choice, token = item
     assert url_state._source_choice_for_param(token) == choice
     assert url_state._source_choice_for_param(token.upper()) == choice
-    if token in {**url_state.BUILTIN_LINK_SOURCES, **url_state.AUTHORING_LINK_SOURCES}:
+    if token in {**view_links.BUILTIN_LINK_SOURCES, **url_state.AUTHORING_LINK_SOURCES}:
         assert app._source_token_choice(token) == choice
 
 
@@ -2015,7 +2016,9 @@ def test_clearing_one_trial_filter_leaves_the_others_as_they_were(prefix, widget
             expected[name] = "Annotation"
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(trial_filters_ui.st, "session_state", dict(session))
-        derived = trial_filters_ui._compute_trial_filters(*_TEXT_POOL, prefix=prefix)
+        derived = trial_filters_ui._compute_trial_filters(
+            *_TEXT_POOL, prefix=prefix, fields=session["wizard_filter_fields"]
+        )
         assert {
             key.removeprefix(f"{prefix}filter_"): type(f).__name__
             for f in derived.filters
@@ -2024,7 +2027,10 @@ def test_clearing_one_trial_filter_leaves_the_others_as_they_were(prefix, widget
         for cleared in derived.filters:
             patch.setattr(trial_filters_ui.st, "session_state", dict(session))
             trial_filters_ui.clear_trial_filter(
-                *cleared.widget_keys, prefix=prefix, frames=_TEXT_POOL
+                *cleared.widget_keys,
+                prefix=prefix,
+                frames=_TEXT_POOL,
+                fields=session["wizard_filter_fields"],
             )
             after = trial_filters_ui.read_trial_filters(prefix)
             assert after.filters == tuple(f for f in derived.filters if f != cleared)

@@ -38,7 +38,7 @@ from collections.abc import Callable, Generator, Iterable, Iterator, Mapping, Se
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, contextmanager, nullcontext, suppress
 from contextvars import copy_context
-from dataclasses import KW_ONLY, dataclass, field, replace
+from dataclasses import KW_ONLY, dataclass, field
 from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path, PurePosixPath
@@ -62,29 +62,23 @@ from .column_names import (
     table_figure_labels,
     written_columns,
 )
-from .constants import CITATION, builtin_token, computed_measures_enabled
+from .constants import CITATION, builtin_token
 from .data import (
     brought_reading_measures,
     compute_word_metrics,
-    frame_fingerprint,
     frames_held,
     shareable_frame,
     text_column,
-    vouch_for_frames,
     with_onset_provenance,
 )
 from .export_dictionary import R_IMPORT, CsvDictionary
 from .export_formats import (
-    TABLE_FORMAT_LABELS,
-    TABLE_FORMATS,
     ExportTableFormat,
     TableFileFormat,
     table_files,
 )
-from .export_formats import table_format as as_table_format
 from .export_png import MAX_RGBA_PIXELS, compact_png
 from .export_status import ExportStage, StatusCallback, emit_status
-from .fields import panel_field
 from .figure_fields import accepted
 from .figure_style import (
     DEFAULT_CAPTION_COLOR,
@@ -98,7 +92,6 @@ from .figure_style import (
 )
 from .file_citation import stamp as stamp_citation
 from .file_citation import stamp_html
-from .icons import ICONS
 from .illustration import illustration_reasons, resolve_label_reasons
 from .metadata import Grain
 from .multipart import (
@@ -124,15 +117,12 @@ from .readings import extract_trial
 
 if TYPE_CHECKING:
     from os import PathLike
-    from types import ModuleType
 
     import plotly.graph_objects as go
 
     from .experimental_setup import SetupSnapshot
     from .export_archive import DiskBundle
     from .export_retry import RetryPlan, UnitRetry
-    from .metadata import MetadataTable
-    from .widget_model import ModelMenu
 
     #: Draws one figure: ``(figure, format, width, height, scale) -> bytes``.
     _Renderer = Callable[[go.Figure, str, int, int, float], bytes]
@@ -599,7 +589,7 @@ def _safe_id(text: str) -> str:
 
 
 # Placeholders every pattern gets on top of the trial's own columns.
-_PATTERN_EXTRA_FIELDS = (
+PATTERN_EXTRA_FIELDS = (
     "artifact",
     "ext",
     "n_fixations",
@@ -861,7 +851,7 @@ def pattern_error(pattern: str, fields: dict[str, Any]) -> str | None:
     Validated up front (and shown live in the UI) rather than at export time —
     discovering a typo after a 200-trial render is the worst place to find it.
     """
-    known = set(fields) | set(_PATTERN_EXTRA_FIELDS)
+    known = set(fields) | set(PATTERN_EXTRA_FIELDS)
     unknown = [name for name in _PLACEHOLDER_RE.findall(pattern) if name not in known]
     if not unknown:
         return None
@@ -1532,198 +1522,6 @@ def _plot_config_dict(
     )
 
 
-#: The *Trials to include* radio's choices, in order. *All* is the whole dataset,
-#: ignoring the trial filters; *All filtered trials* the current selection.
-_SCOPE_CHOICES = (
-    "This trial",
-    "All",
-    "All filtered trials",
-    "All trials of one participant",
-    "All trials of one text",
-)
-
-
-def _bundle_editor(
-    st: ModuleType, grain: Grain | None = None, participant_key: str | None = None
-) -> ModelMenu:
-    """Retire a dataset's export controls when their source or parent changes."""
-    from .widget_model import ModelMenu, dataset_owner
-
-    def owner() -> tuple[Any, ...]:
-        state = st.session_state
-        source = dataset_owner()
-        if grain is not None:
-            attached = state.get(grain.session_key)
-            if attached is not None:
-                # Joining or replacing a stored table creates a new frame.
-                vouch_for_frames(attached.frame)
-                return (
-                    *source,
-                    attached.source_name,
-                    frame_fingerprint(attached.frame),
-                    attached.id_columns,
-                    attached.participant_column,
-                )
-        if participant_key is not None:
-            return (*source, state.get(participant_key))
-        return source
-
-    return ModelMenu(owner=owner)
-
-
-def _bundle_field(
-    st: ModuleType,
-    kind: str,
-    label: str,
-    *,
-    grain: Grain | None = None,
-    participant_key: str | None = None,
-    **options: Any,  # noqa: ANN401 — the widget's own arguments, passed through
-) -> Any:  # noqa: ANN401 — whatever the widget returns
-    return panel_field(
-        st, kind, label, editor=_bundle_editor(st, grain, participant_key), **options
-    )
-
-
-def _render_scope_picker(
-    st: ModuleType,
-    combos: pd.DataFrame,
-    key_prefix: str,
-    *,
-    combos_all: pd.DataFrame | None = None,
-    selected_participant: str | None = None,
-    selected_trial: str | None = None,
-) -> Scope:
-    """Render the scope radio + dependent selectors, and return the scope.
-
-    The whole-dataset choice lives inside the "Trials to include" radio (an
-    extra "All" option that ignores the trial filters) rather than as a
-    separate checkbox; both "All" choices are always offered, since they
-    coincide only when no filter is active.
-    """
-    label = _bundle_editor(st).draw(
-        st.radio,
-        "Trials to include",
-        options=list(_SCOPE_CHOICES),
-        # Default to the filtered subset (respect what the user narrowed to).
-        index=2,
-        key=f"{key_prefix}_scope",
-        format_func=lambda label: (
-            "All trials, ignoring filters" if label == "All" else label
-        ),
-        horizontal=True,
-        help="Pick the trials to export. *All trials, ignoring filters* also "
-        "includes trials the trial filters hide.",
-        label_visibility="collapsed",
-    )
-    active = combos_all if label == "All" and combos_all is not None else combos
-    # The plan beside Build export counts only trials that have a selected
-    # screen. A count here, before Screens, can promise files we won't write.
-    return _pick_scope(
-        st,
-        label,
-        active,
-        key_prefix,
-        selected_participant=selected_participant,
-        selected_trial=selected_trial,
-    )
-
-
-def _pick_scope(
-    st: ModuleType,
-    label: str,
-    active: pd.DataFrame,
-    key_prefix: str,
-    *,
-    selected_participant: str | None,
-    selected_trial: str | None,
-) -> Scope:
-    """The scope radio choice ``label`` names, with the selectors it needs."""
-    if label in ("All", "All filtered trials"):
-        return AllTrials(ignore_filters=label == "All")
-    if label == "This trial":
-        return _pick_trial(st, active, key_prefix, selected_participant, selected_trial)
-    if label == "All trials of one participant":
-        return OneParticipant(
-            None if active.empty else _pick_participant(st, active, key_prefix)
-        )
-    return _pick_text(st, active, key_prefix)
-
-
-def _scope_select(
-    st: ModuleType,
-    name: str,
-    options: list[str],
-    key: str,
-    *,
-    participant_key: str | None = None,
-) -> str | None:
-    if key in st.session_state and st.session_state[key] not in options:
-        st.session_state[key] = options[0] if options else None
-    return cast(
-        "str | None",
-        _bundle_field(
-            st,
-            "selectbox",
-            name,
-            options=options,
-            key=key,
-            vocabulary=tuple(options),
-            participant_key=participant_key,
-        ),
-    )
-
-
-def _pick_participant(
-    st: ModuleType, active: pd.DataFrame, key_prefix: str
-) -> str | None:
-    ids = sorted(active["participant_id"].dropna().astype(str).unique())
-    return _scope_select(st, "Participant", ids, f"{key_prefix}_scope_pid")
-
-
-def _pick_trial(
-    st: ModuleType,
-    active: pd.DataFrame,
-    key_prefix: str,
-    selected_participant: str | None,
-    selected_trial: str | None,
-) -> OneTrial:
-    """*This trial*: the one on screen, else a participant's trial picked here."""
-    if active.empty:
-        return OneTrial(None, None)
-    if selected_participant is not None and selected_trial is not None:
-        return OneTrial(str(selected_participant), str(selected_trial))
-    pid = _pick_participant(st, active, key_prefix)
-    trials = active.loc[
-        active["participant_id"].astype(str) == str(pid), "trial_id"
-    ].astype(str)
-    return OneTrial(
-        pid,
-        _scope_select(
-            st,
-            "Trial",
-            sorted(trials.unique()),
-            f"{key_prefix}_scope_trial",
-            participant_key=f"{key_prefix}_scope_pid",
-        ),
-    )
-
-
-def _pick_text(st: ModuleType, active: pd.DataFrame, key_prefix: str) -> OneText:
-    """*All trials of one text*, by the trials' text id."""
-    text_col = text_column(active)
-    if active.empty:
-        return OneText(None)
-    if text_col is None:
-        st.info(
-            "These trials map no Text ID (their text IDs are only "
-            "trial IDs), so they can't be exported by text."
-        )
-        return OneText(None)
-    texts = sorted(active[text_col].dropna().astype(str).unique())
-    return OneText(_scope_select(st, "Text", texts, f"{key_prefix}_scope_text"))
-
-
 @dataclass(frozen=True)
 class NamingExample:
     """One selected file, under the trial's pattern or at a fixed bundle path."""
@@ -2083,121 +1881,6 @@ def naming_example(
     return NamingExample(fields)
 
 
-def _metadata_fields(
-    attached: MetadataTable | None, key: str, grain: str
-) -> tuple[str, ...] | None:
-    """Keep an explicit publication selection when the attached table changes."""
-    import streamlit as st
-
-    if attached is None or not attached.fields:
-        return None
-    labels = {field.name: field.label for field in attached.fields}
-    names = list(labels)
-    state = st.session_state
-    selection_key = f"{key}_selection"
-    stored = state.get(key)
-    if selection_key not in state:
-        # A session from before explicit selections were tracked can already
-        # have a partial or cleared picker. Preserve that choice.
-        state[selection_key] = (
-            tuple(stored) if stored is not None and set(stored) != set(names) else None
-        )
-    selection = state[selection_key]
-    allowed = set(names if selection is None else selection)
-    current = [name for name in names if name in allowed]
-    if stored is None or list(stored) != current:
-        state[key] = current
-
-    def remember_selection() -> None:
-        state[selection_key] = tuple(state[key])
-
-    _bundle_field(
-        st,
-        "multiselect",
-        f"{grain.title()} fields to include",
-        options=names,
-        format_func=labels.__getitem__,
-        key=key,
-        vocabulary=tuple(labels.items()),
-        grain=Grain(grain),
-        on_change=remember_selection,
-        help=f"The {grain} ID is included with the fields you choose.",
-    )
-    if selection and not current:
-        st.caption(
-            f"The attached {grain} table has none of your selected fields. "
-            "Choose fields to include this table in the bundle."
-        )
-    return None if selection is None else tuple(current)
-
-
-#: Each grain's stem in its export field picker's widget key.
-_FIELD_PICKER_STEMS = {
-    "participant": "meta",
-    "trial": "trial_meta",
-    "text": "text_meta",
-}
-
-
-def _render_metadata_field_picker(
-    key_prefix: str, grain: str
-) -> tuple[str, ...] | None:
-    """The export's field picker for one grain's attached metadata table."""
-    from scanpath_studio import metadata as md
-
-    key = f"{key_prefix}_{_FIELD_PICKER_STEMS[grain]}_fields"
-    return _metadata_fields(md.active(md.Grain(grain)), key, grain)
-
-
-def _render_naming_options(
-    st: ModuleType, options: ExportOptions, example: NamingExample, key_prefix: str
-) -> str:
-    """Show the selected path and keep a mistyped pattern in the field for editing."""
-    fields = example.fields
-    available = ", ".join(
-        f"`{{{k}}}`" for k in sorted(set(fields) | set(_PATTERN_EXTRA_FIELDS))
-    )
-    heading, fields_slot = st.columns([4, 1], vertical_alignment="bottom")
-    heading.markdown("### File naming")
-    with fields_slot.popover(
-        "Placeholders", help="The `{…}` fields the path pattern can use."
-    ):
-        st.markdown(available)
-    path_pattern = _bundle_field(
-        st,
-        "text_input",
-        "File path pattern",
-        value=DEFAULT_PATH_PATTERN,
-        key=f"{key_prefix}_path_pattern",
-        help="Path inside the ZIP. Use `/` for folders and `{…}` placeholders.",
-    )
-    error = path_structure_error(path_pattern) or pattern_error(path_pattern, fields)
-    if error:
-        st.error(error)
-        return ""
-    if example.fixed_path:
-        st.caption(f"Example: `{example.fixed_path}` (fixed bundle path)")
-    elif example.artifact:
-        plain, path = (
-            resolve_export_path(
-                path_pattern,
-                fields,
-                artifact=example.artifact,
-                ext=example.ext,
-                used=ArchiveNames(names),
-            )
-            for names in ((), bundle_member_names(options))
-        )
-        clash = (
-            f" (`{plain}` is taken by another file in the bundle, so the next free "
-            "name is used)"
-            if path != plain
-            else ""
-        )
-        st.caption(f"Example: `{path}`{clash}")
-    return cast("str", path_pattern)
-
-
 def _print_dimensions(
     options: ExportOptions, fmt: str, width: float, height: float
 ) -> dict[str, object]:
@@ -2275,328 +1958,6 @@ def _bundle_image(
     if fmt == "tiff" or fmt == "png" and mm is not None:
         data = _print_raster(data, fmt, options.print_dpi if mm is not None else None)
     return compact_png(data) if fmt == "png" and options.compact_pngs else data
-
-
-def _render_bundle_figures(st: ModuleType, key_prefix: str) -> ExportOptions:
-    """Collect formats and print settings before the optional tables and layers."""
-    # Figures are the headline artifact, so they lead with a single
-    # multi-select of formats (pills) rather than a column of checkboxes.
-    st.markdown("### Figures")
-    fig_formats = (
-        _bundle_field(
-            st,
-            "pills",
-            "Formats",
-            options=["PDF", "SVG", "PNG", "TIFF", "HTML"],
-            selection_mode="multi",
-            default=["PDF"],
-            key=f"{key_prefix}_figfmts",
-            help=(
-                "PDF and SVG are vector images, PNG and TIFF are pixel images, and HTML is "
-                "interactive. Creating PDF, SVG, PNG or TIFF files requires Chrome, Chromium or"
-                " Edge. HTML needs no additional browser installation."
-            ),
-        )
-        or []
-    )
-    include_pdf = "PDF" in fig_formats
-    include_svg = "SVG" in fig_formats
-    include_png = "PNG" in fig_formats
-    include_html = "HTML" in fig_formats
-    # Asked only while HTML is picked, as for the current figure above.
-    html_self_contained = include_html and bool(
-        _bundle_field(
-            st,
-            "checkbox",
-            "Self-contained HTML (opens offline, larger file)",
-            display="Self-contained HTML",
-            value=False,
-            key=f"{key_prefix}_html_self_contained",
-            help=(
-                "Include the plotting library so the bundle's HTML figures open offline "
-                "(adds about 4.8 MB per figure). Otherwise, an internet connection is "
-                "needed when you open them."
-            ),
-        )
-    )
-    # The bundle's static figures need a browser on the server,
-    # which the current figure's PNG/SVG do not — said only when it is
-    # missing, and only while one of those formats is picked.
-    include_tiff = "TIFF" in fig_formats
-    if note := missing_browser_note(
-        static_formats=include_pdf or include_svg or include_png or include_tiff
-    ):
-        st.warning(note, icon=ICONS["warning"])
-    # Only surface the scale stepper when PNG is on, and keep it narrow
-    # with `width` (columns would nest inside the row's own): a 1–4 stepper
-    # stretched across the whole field column reads as a text box.
-    width_mm = None
-    dpi = DEFAULT_PRINT_DPI
-    if any(f in fig_formats for f in ("PDF", "SVG", "PNG", "TIFF")):
-        width_mm = _bundle_field(
-            st,
-            "number_input",
-            "Print width (mm)",
-            min_value=1.0,
-            max_value=1000.0,
-            value=None,
-            key=f"{key_prefix}_print_width",
-            help="Leave empty to keep each figure’s own size.",
-        )
-    if width_mm and (include_png or include_tiff):
-        dpi = _bundle_field(
-            st,
-            "number_input",
-            "Print resolution (dpi)",
-            min_value=50,
-            max_value=1200,
-            value=DEFAULT_PRINT_DPI,
-            key=f"{key_prefix}_print_dpi",
-        )
-    if (include_png or include_tiff) and not width_mm:
-        png_scale = _bundle_field(
-            st,
-            "number_input",
-            "Image scale" if include_tiff else "PNG scale",
-            min_value=1,
-            max_value=4,
-            value=2,
-            width=140,
-            key=f"{key_prefix}_scale",
-            help="Higher values give sharper images and larger files.",
-        )
-    else:
-        png_scale = int(st.session_state.get(f"{key_prefix}_scale", 2))
-    compact_pngs = include_png and _bundle_field(
-        st,
-        "toggle",
-        "Smaller PNG files",
-        key=f"{key_prefix}_compact_pngs",
-        help="Uses lossless compression to reduce file size. Building the ZIP takes longer.",
-    )
-
-    return ExportOptions(
-        include_png=include_png,
-        include_tiff=include_tiff,
-        print_width_mm=width_mm,
-        print_dpi=int(dpi),
-        include_svg=include_svg,
-        include_pdf=include_pdf,
-        include_html=include_html,
-        html_self_contained=html_self_contained,
-        png_scale=int(png_scale),
-        compact_pngs=compact_pngs,
-    )
-
-
-def render_export_options(
-    st_module: ModuleType,
-    combos: pd.DataFrame,
-    key_prefix: str = "export",
-    *,
-    combos_all: pd.DataFrame | None = None,
-    title_pattern: str = "",
-    caption_pattern: str = "",
-    selected_participant: str | None = None,
-    selected_trial: str | None = None,
-    screen_options: list[str] | None = None,
-    example_for: Callable[..., Any] = naming_example,
-) -> ExportOptions:
-    """Render the bulk-export options UI and return a populated ExportOptions.
-
-    ``screen_options`` are the dataset's screen ids (:func:`screen_choices`);
-    when there are any, a *Screens* picker narrows the bundle to some of them.
-
-    ``combos`` is the currently filtered trial pool; ``combos_all`` (when given)
-    is the whole loaded dataset. Picking the "All" scope switches the scope
-    picker — and the export itself — to ``combos_all`` so the trial filters
-    are ignored. ``title_pattern``/``caption_pattern`` come from the Scanpath
-    rail's **📐 Figure** → **Title & labels** — this panel has no
-    copy of that setting of its own.
-    """
-    st = st_module
-    # No expander — the options are always displayed.
-    with st.container():
-        st.markdown("### Trials to include")
-        # The whole-dataset choice lives inside the scope radio.
-        scope = _render_scope_picker(
-            st,
-            combos,
-            key_prefix,
-            combos_all=combos_all,
-            selected_participant=selected_participant,
-            selected_trial=selected_trial,
-        )
-        screens = _render_screen_picker(st, screen_options or [], key_prefix)
-
-        figures = _render_bundle_figures(st, key_prefix)
-        st.markdown("### Also include")
-        # Per-layer figure breakdown for publication editing.
-        separable_layers = _bundle_field(
-            st,
-            "toggle",
-            "Layers as separate files",
-            value=False,
-            key=f"{key_prefix}_layers",
-            help="Export each visual layer as a separate file.",
-        )
-        # Layers are static vectors/rasters — HTML can't be split. When no
-        # vector/raster format is picked, they fall back to SVG (which needs
-        # Kaleido/Chrome, unlike the browser-free HTML the user chose), so warn.
-        if separable_layers and not figures.raster_formats():
-            st.caption(
-                f"{ICONS['warning']} HTML figures can't be split, so the layers "
-                "export as **SVG**, which needs Chrome, Chromium or Edge. Pick SVG, "
-                "PDF, TIFF or PNG above to choose the layer format."
-            )
-        include_plot_config = _bundle_field(
-            st,
-            "toggle",
-            "Settings file (JSON)",
-            value=True,
-            key=f"{key_prefix}_cfg",
-            help="Include the figure's settings file.",
-        )
-        include_annotations = _bundle_field(
-            st,
-            "toggle",
-            "Annotations (JSON)",
-            value=False,
-            key=f"{key_prefix}_annotations",
-            help="Include the exported trials' favorites, tags and notes as "
-            "annotations.json. You can import it on "
-            f"{ICONS['view_data']} Data Management → Annotations.",
-        )
-        table_choices = ["Fixations", "Raw gaze", "Word measures"]
-        if computed_measures_enabled():
-            table_choices.append("Computed measures")
-        tabular = (
-            _bundle_field(
-                st,
-                "pills",
-                "Tabular data",
-                options=table_choices,
-                vocabulary=tuple(table_choices),
-                selection_mode="multi",
-                default=[],
-                key=f"{key_prefix}_tabular",
-                help=(
-                    "Choose the data tables to include. Word measures are the reading "
-                    "measures provided in your dataset; the app does not compute them."
-                ),
-            )
-            or []
-        )
-        include_fixations = "Fixations" in tabular
-        include_raw_gaze = "Raw gaze" in tabular
-        include_measures = "Word measures" in tabular
-        include_analysis_family = "Computed measures" in tabular
-        any_table = bool(tabular)
-        if any_table:
-            table_format = as_table_format(
-                _bundle_field(
-                    st,
-                    "segmented_control",
-                    "Table format",
-                    options=list(TABLE_FORMATS),
-                    format_func=TABLE_FORMAT_LABELS.__getitem__,
-                    default="csv",
-                    key=f"{key_prefix}_fmt",
-                )
-            )
-            combine_trials = _bundle_field(
-                st,
-                "toggle",
-                "Combine all trials into one file per table",
-                value=False,
-                key=f"{key_prefix}_combine",
-                help="Write each table once under aggregate/, with all exported "
-                "trials in it, instead of one file per trial.",
-            )
-        else:
-            table_format = as_table_format(st.session_state.get(f"{key_prefix}_fmt"))
-            combine_trials = bool(st.session_state.get(f"{key_prefix}_combine", False))
-
-        metadata_fields, trial_metadata_fields, text_metadata_fields = (
-            _render_metadata_field_picker(key_prefix, grain)
-            for grain in _FIELD_PICKER_STEMS
-        )
-        naming_slot = st.container()
-        if title_pattern or caption_pattern:
-            st.caption(
-                "The figures use the title and caption set in Plot controls under "
-                f"**{ICONS['figure']} Figure** → **Title & labels**."
-            )
-
-    from .data_source import current_dataset_name
-
-    options = replace(
-        figures,
-        include_plot_config=include_plot_config,
-        include_annotations=include_annotations,
-        include_fixations=include_fixations,
-        include_raw_gaze=include_raw_gaze,
-        include_measures=include_measures,
-        include_analysis_family=include_analysis_family,
-        combine_trials=combine_trials,
-        separable_layers=separable_layers,
-        table_format=table_format,
-        title_pattern=title_pattern,
-        caption_pattern=caption_pattern,
-        # This panel only runs inside the app, so the picker's label is
-        # available; `pattern_fields` itself stays session-free.
-        dataset_name=current_dataset_name(),
-        metadata_fields=metadata_fields,
-        trial_metadata_fields=trial_metadata_fields,
-        text_metadata_fields=text_metadata_fields,
-        scope=scope,
-        screens=screens,
-    )
-    pool = (
-        combos_all if options.export_unfiltered and combos_all is not None else combos
-    )
-    with naming_slot:
-        try:
-            example = example_for(options, scoped_trials(pool, scope))
-        except ValueError as error:
-            st.error(str(error))
-            options.path_pattern = ""
-        else:
-            options.path_pattern = _render_naming_options(
-                st, options, example, key_prefix
-            )
-    return options
-
-
-def _render_screen_picker(
-    st: ModuleType, screen_options: list[str], key_prefix: str
-) -> tuple[str, ...] | None:
-    """The *Screens* row: which screens of each multipart trial go in. Nothing
-    picked is every screen (``None``); drawn only for a dataset with screens."""
-    if not screen_options:
-        return None
-    key = f"{key_prefix}_screens"
-    # A pick from another dataset names screens this one does not have.
-    held = st.session_state.get(key)
-    if held is not None:
-        kept = [screen for screen in held if screen in screen_options]
-        if kept != list(held):
-            st.session_state[key] = kept
-    picked = (
-        _bundle_field(
-            st,
-            "multiselect",
-            "Screens",
-            options=screen_options,
-            key=key,
-            vocabulary=tuple(screen_options),
-            placeholder="All screens",
-            help="Export only these screens of each trial. Leave empty for all "
-            "screens. Trials that show none of the picked screens are left out.",
-        )
-        or []
-    )
-    return tuple(cast("list[str]", picked)) if picked else None
 
 
 def _selected_metadata(

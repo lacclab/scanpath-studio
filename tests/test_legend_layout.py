@@ -408,7 +408,8 @@ def _link_round_trip_app():
 
     import streamlit as st
 
-    from scanpath_studio.url_state import _apply_url_legends, _legend_query
+    from scanpath_studio.url_state import _apply_url_legends
+    from scanpath_studio.view_links import _legend_query
 
     for key, value in st.session_state["_given"].items():
         st.session_state[key] = value

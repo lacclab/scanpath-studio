@@ -134,7 +134,8 @@ class TestAmbiguousSlugsResolveToNeither:
     ):
         """`_slugify_corpus` is not injective."""
         from scanpath_studio import dataset_registry
-        from scanpath_studio.url_state import corpus_choice_for_slug, corpus_slug
+        from scanpath_studio.url_state import corpus_choice_for_slug
+        from scanpath_studio.view_links import corpus_slug
 
         both = {_add_builtin(monkeypatch, short) for short in ("ZuCo-1", "ZuCo 1")}
 
@@ -156,7 +157,7 @@ class TestAmbiguousSlugsResolveToNeither:
         else, and the link falls back to the "can't be rebuilt" caveat.
         """
         from scanpath_studio import dataset_registry
-        from scanpath_studio.url_state import corpus_slug
+        from scanpath_studio.view_links import corpus_slug
 
         labels = [
             _add_builtin(monkeypatch, short) for short in ("日本語コーパス", "Корпус")

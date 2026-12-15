@@ -271,7 +271,7 @@ def _wait_for_server(url: str, timeout_s: float = HEALTH_TIMEOUT_S) -> bool:
             with urllib.request.urlopen(url, timeout=2) as response:
                 if _server_is_ready(response):
                     return True
-        except OSError:
+        except (OSError, http.client.HTTPException):
             pass
         time.sleep(0.3)
     return False

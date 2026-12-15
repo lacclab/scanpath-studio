@@ -8,7 +8,8 @@ from __future__ import annotations
 
 from collections.abc import Mapping, MutableMapping
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, cast
+from pathlib import Path
+from typing import Any, NamedTuple, cast
 
 import pandas as pd
 import streamlit as st
@@ -17,6 +18,7 @@ from . import progress, sample_store
 from .column_names import ColumnNames
 from .constants import (
     AUTHOR_CHOICE,
+    DATASET_STIMULUS_IMAGES_KEY,
     DEMO_CHOICE,
     EXAMPLE_CHOICE,
     MANUAL_SAMPLE_CHOICES,
@@ -28,14 +30,19 @@ from .constants import (
 )
 from .data import (
     adopt_source,
+    assign_derived,
     empty_fixations_frame,
     empty_words_frame,
+    frame_cache,
+    frame_fingerprint,
     load_example_data,
     load_onestop_server_bundle,
     load_sample_data,
+    match_stimulus_images,
     normalized_example_raw_gaze,
     normalized_sample_raw_gaze,
     stamp_source,
+    stimulus_image_source,
 )
 from .experimental_setup import Provenance, SetupSnapshot
 from .session_keys import (
@@ -43,9 +50,6 @@ from .session_keys import (
     COMPARE_SOURCE_STATE_KEY,
     SAME_DATASET,
 )
-
-if TYPE_CHECKING:
-    from .wizard import UploadResult
 
 Frames = tuple[pd.DataFrame, pd.DataFrame]
 
@@ -126,18 +130,12 @@ class ManualSample:
 
 @dataclass(frozen=True)
 class Authored:
-    def load(self) -> Frames:
-        from .app import render_authoring_source
-
-        return render_authoring_source()
+    """Open the manual editor in the application shell."""
 
 
 @dataclass(frozen=True)
 class Upload:
-    def load(self, *, active: bool) -> UploadResult:
-        from .wizard import render_data_setup
-
-        return render_data_setup(active=active)
+    """Open the add-dataset wizard in the application shell."""
 
 
 @dataclass(frozen=True)
@@ -147,6 +145,15 @@ class Stored:
     def load(self) -> dict[str, Any]:
         """The saved tables of this dataset."""
         return st.session_state["_datasets"][self.name]
+
+
+def stored_filter_fields(entry: Mapping[str, Any]) -> tuple[str, ...] | None:
+    """None requests automatic choices. An empty list selects no conditions.
+
+    Older uploads without the field have always offered no conditions.
+    """
+    fields = cast("list[str] | tuple[str, ...] | None", entry.get("filter_fields", ()))
+    return None if fields is None else tuple(fields)
 
 
 DataSource = (
@@ -274,6 +281,9 @@ class SecondaryDataset:
     #: corpus' loader (or the demo's auto-detected schema) gives; empty when the
     #: source has none.
     column_names: Mapping[str, ColumnNames] = field(default_factory=dict)
+    #: None selects the built-in defaults. An empty tuple offers no conditions.
+    filter_fields: tuple[str, ...] | None = None
+    filter_conflicts: dict[str, Any] = field(default_factory=dict)
 
 
 def public_dataset_readiness(label: str, *, refresh: bool = False) -> tuple[bool, str]:
@@ -507,10 +517,12 @@ def load_secondary_dataset(name: str | None) -> SecondaryDataset | None:
     source = source_for(name)
     raw_gaze = None
     composite = ()
+    filter_fields = None
     if isinstance(source, Stored):
         entry = source.load()
         words, fixations = entry["words"], entry["fixations"]
         composite = tuple(entry.get("composite_trial_columns") or ())
+        filter_fields = stored_filter_fields(entry)
         raw_gaze = entry.get("raw_gaze")
         payloads = entry.get("column_names") or {}
     elif isinstance(source, (Demo, Example, Synthetic, Public)):
@@ -536,15 +548,10 @@ def load_secondary_dataset(name: str | None) -> SecondaryDataset | None:
     # and drawn without that layer, as A's are.
     if not has_fixations and (words is None or words.empty) and raw_gaze is None:
         return None
-    from scanpath_studio import app, dataset_registry
-
-    if dataset_registry.local_filesystem_enabled():
-        # B draws its own dataset's stimulus images, kept in a slot of
-        # their own so they and A's do not evict each other on every run.
-        images = app.with_dataset_stimulus_images(
-            name, words, fixations, slot="cmp_stimulus_images"
-        )
-        words, fixations = images.words, images.fixations
+    images = with_dataset_stimulus_images(
+        name, words, fixations, slot="cmp_stimulus_images"
+    )
+    words, fixations = images.words, images.fixations
     words = empty_words_frame() if words is None else words
     fixations = empty_fixations_frame() if fixations is None else fixations
     # Every reading any of B's tables has (`data.trial_pool`'s rule).
@@ -560,6 +567,161 @@ def load_secondary_dataset(name: str | None) -> SecondaryDataset | None:
             name, words, fixations if has_fixations or raw_gaze is None else raw_gaze
         ),
         composite_trial_columns=composite,
+        filter_fields=filter_fields,
         raw_gaze=raw_gaze,
         column_names=column_names,
+    )
+
+
+def dataset_stimulus_images(token: str | None) -> dict[str, str] | None:
+    """The folder of stimulus images ``token`` was pointed at, as
+    ``{"folder", "pattern"}``, or ``None`` when it has none.
+
+    Saved by the add screen and ✏️ Edit dataset (`DATASET_STIMULUS_IMAGES_KEY`)
+    for any kind of dataset, so opening a dataset brings its own images and
+    no other dataset's.
+    """
+    if not token:
+        return None
+    own = st.session_state.get(DATASET_STIMULUS_IMAGES_KEY) or {}
+    return stimulus_image_source(own.get(token))
+
+
+def active_stimulus_folder() -> tuple[str, str] | None:
+    """``(folder, pattern)``: the local folder the open dataset's stimulus pages
+    are matched from, or ``None``. The Share subtab's code snippet
+    hands it to `api.attach_stimulus_images`, so a snippet that writes
+    ``show_stimulus_image=True`` finds the same pages. The dataset is
+    the one `_AppRun._prepare` attaches images for — the demo while it stands in for a
+    missing corpus. A machine-local path, so ``None`` wherever local folders
+    are not the user's own."""
+    from .dataset_registry import PLACEHOLDER_SHOWN_KEY, local_filesystem_enabled
+
+    if not local_filesystem_enabled():
+        return None
+    owner = (
+        DEMO_CHOICE
+        if st.session_state.get(PLACEHOLDER_SHOWN_KEY)
+        else st.session_state.get("data_source_choice")
+    )
+    source = dataset_stimulus_images(owner)
+    return (source["folder"], source["pattern"]) if source else None
+
+
+class StimulusImages(NamedTuple):
+    """A dataset's frames with its stimulus images attached: how many
+    rows its folder found an image for, or why the pattern was refused."""
+
+    words: pd.DataFrame | None
+    fixations: pd.DataFrame | None
+    found: int = 0
+    problem: str | None = None
+
+
+def _attach_stimulus_images(
+    words: pd.DataFrame | None,
+    fixations: pd.DataFrame | None,
+    folder: str,
+    pattern: str,
+) -> StimulusImages:
+    """The frames with what ``folder`` + ``pattern`` find, or the frames
+    themselves when it finds nothing — so nothing downstream is rebuilt for a
+    folder that is empty, missing or unplugged — and why not, when the
+    pattern is refused."""
+    progress.report()  # a gated loading card shows for this build
+    try:
+        matches = [
+            match_stimulus_images(frame, folder, pattern)
+            for frame in (words, fixations)
+        ]
+    except ValueError as exc:
+        return StimulusImages(words, fixations, 0, str(exc))
+    found = sum(match.found for match in matches)
+    if not found:
+        return StimulusImages(words, fixations)
+    out = tuple(
+        match.apply(cast("pd.DataFrame", frame)) if match.found else frame
+        for frame, match in zip((words, fixations), matches, strict=True)
+    )
+    # Named by what was found, not by when the folder last changed: a stray
+    # file in it re-checks the folder without making every cache downstream
+    # miss, and two checks that find the same files give the same frames.
+    assign_derived(
+        out,
+        "stimulus_images",
+        (words, fixations),
+        (folder, pattern, tuple(match.signature for match in matches)),
+    )
+    return StimulusImages(*out, found, None)
+
+
+def _stimulus_folder_stamp(folder: str) -> int | None:
+    """When ``folder`` last changed, so a file added to it is found on the
+    next run (the resolution is cached by it)."""
+    try:
+        return Path(folder).expanduser().stat().st_mtime_ns
+    except OSError:
+        return None
+
+
+def cached_stimulus_images(
+    slot: str,
+    words: pd.DataFrame | None,
+    fixations: pd.DataFrame | None,
+    folder: str,
+    pattern: str,
+    *,
+    keep: int = 1,
+) -> StimulusImages:
+    """`_attach_stimulus_images`, kept per frames + folder + pattern.
+
+    The folder's own timestamp is in the key, so an image added to it is found
+    on the next run (one added inside a subfolder waits for a restart or
+    another change). A refused pattern is kept too, with its reason, rather
+    than tried again on every run.
+    """
+    key = (
+        frame_fingerprint(words),
+        frame_fingerprint(fixations),
+        folder,
+        pattern,
+        _stimulus_folder_stamp(folder),
+    )
+    return frame_cache(
+        slot,
+        key,
+        lambda: _attach_stimulus_images(words, fixations, folder, pattern),
+        keep=keep,
+    )
+
+
+def with_dataset_stimulus_images(
+    token: str | None,
+    words: pd.DataFrame | None,
+    fixations: pd.DataFrame | None,
+    *,
+    slot: str = "stimulus_images",
+) -> StimulusImages:
+    """``words`` and ``fixations`` with ``token``'s own stimulus images
+    attached, or as they are when it has none.
+
+    The open dataset's (`slot` ``"stimulus_images"``, two kept so switching
+    back is instant, as for the normalized frames) and Compare's B's
+    (``"cmp_stimulus_images"``) each have a slot of their own, or the two would
+    evict each other on every run.
+    """
+    from .dataset_registry import local_filesystem_enabled
+
+    if not local_filesystem_enabled():
+        return StimulusImages(words, fixations)
+    source = dataset_stimulus_images(token)
+    if source is None:
+        return StimulusImages(words, fixations)
+    return cached_stimulus_images(
+        slot,
+        words,
+        fixations,
+        source["folder"],
+        source["pattern"],
+        keep=2 if slot == "stimulus_images" else 1,
     )

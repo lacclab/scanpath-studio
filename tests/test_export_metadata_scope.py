@@ -160,7 +160,7 @@ def _picker_app():
     import streamlit as st
 
     from scanpath_studio import metadata as md
-    from scanpath_studio.export import (
+    from scanpath_studio.export_ui import (
         _render_metadata_field_picker,
     )
 

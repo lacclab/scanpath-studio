@@ -10,10 +10,9 @@ from __future__ import annotations
 
 import json
 import math
-import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from typing import Any, SupportsFloat, SupportsInt, TypeGuard, cast
+from typing import Any, SupportsFloat, TypeGuard, cast
 
 import pandas as pd
 import streamlit as st
@@ -57,6 +56,9 @@ from .column_names import (
 from .compared_readings import (
     COMPARED,
     ComparedReading,
+    chosen_window,
+    compare_value,
+    parse_compare_value,
     read_compared,
     shared_extras,
     window_pair,
@@ -67,11 +69,8 @@ from .constants import (
     DATA_WORKSPACE_REQUEST,
     DEMO_CHOICE,
     EXAMPLE_CHOICE,
-    HEBREW_SAMPLE_CHOICE,
-    MANUAL_SAMPLE_CHOICE,
     MANUAL_SAMPLE_CHOICES,
     ONESTOP_CHOICE,
-    ONESTOP_REGIME_CHOICES,
     ONESTOP_REGIME_SOURCE_TOKENS,
     PUBLIC_DATASETS_CHOICE,
     SETUP_OVERRIDE_SESSION_KEYS,
@@ -192,7 +191,6 @@ from .settings_document import (
 from .settings_kinds import (
     BOUNDS,
     HEX_COLOR,
-    LINK_FIELDS,
     LINK_PARAMS,
     SETTINGS,
     Bounded,
@@ -210,6 +208,17 @@ from .settings_kinds import (
     sanitize_session_value,
     strip_markup,
 )
+from .view_links import (
+    AUTHORING_LINK_SOURCES,
+    CORPUS_SOURCE_TOKEN,
+    GATED_URL_PARAMS,
+    SHAREABLE_SOURCES,
+    corpus_slugs,
+    legend_state,
+    settings_params,
+    shown_link_value,
+    slugify_corpus,
+)
 from .view_request import LINK_ALIASES, ViewRequest, encode_link, link_params
 from .widget_model import edit_model
 
@@ -223,41 +232,6 @@ from .widget_model import edit_model
 # `select_trial`, so there's no second picker to seed. Keep this list in sync
 # with the `key_prefix=` values passed to `select_trial` in tabs.py.
 _SELECTION_PREFIXES = ("single",)
-
-
-#: How much of a rejected value the reader's notice echoes back.
-_NOTICE_VALUE_CHARS = 80
-
-
-_COMPARE_ESCAPE = re.compile(r"\\([\\:])")
-
-
-def compare_value(participant: object, trial: object) -> str:
-    """``?compare=``'s value for scanpath B: ``<participant>:<trial>``.
-
-    A colon or backslash inside the participant is written ``\\:`` / ``\\\\``,
-    so the first unescaped colon is always the separator, whatever the ids
-    hold; everything after it is the trial, colons and all. An id
-    without either reads exactly as before, so older links still restore."""
-    escaped = str(participant).replace("\\", "\\\\").replace(":", "\\:")
-    return f"{escaped}:{trial}"
-
-
-def parse_compare_value(raw: object) -> tuple[str, str] | None:
-    """:func:`compare_value` read back: ``(participant, trial)``, or ``None``
-    when either is empty or there is no separator."""
-    text = str(raw or "")
-    index = 0
-    while index < len(text):
-        if text[index] == "\\":
-            index += 2
-            continue
-        if text[index] == ":":
-            participant = _COMPARE_ESCAPE.sub(r"\1", text[:index])
-            trial = text[index + 1 :]
-            return (participant, trial) if participant and trial else None
-        index += 1
-    return None
 
 
 #: The settings file's `design` section: the finer design choices, each
@@ -285,17 +259,6 @@ _DESIGN_PARAMS = (
 )
 
 
-#: URL params that belong to a gated feature. Each maps to the predicate
-#: that says whether it is exposed; while it isn't, the param is neither read nor
-#: emitted. Kept *in* the contract (`session_keys.py` still pins it, the parser
-#: still knows how to read it) — this is a visibility gate, not a wire-format
-#: change, so turning the flag on makes existing links work again.
-_GATED_URL_PARAMS = {
-    "align_algorithm": drift_correction_enabled,
-    "align_connectors": drift_correction_enabled,
-}
-
-
 #: The settings a source's own declared monitor or typeface overwrites
 #: the first time that source is seeded (`app.seed_canvas_state`: the canvas
 #: pair, and `app._FONT_SNAP_KEYS`). A link that carries one names it under
@@ -312,14 +275,6 @@ _SOURCE_SNAPPED_KEYS = frozenset(
         *SETUP_OVERRIDE_SESSION_KEYS,
     }
 )
-
-
-def shown_link_value(raw: object) -> str:
-    """A link value as the reader's notice echoes it, cut to a readable length."""
-    text = str(raw)
-    if len(text) > _NOTICE_VALUE_CHARS:
-        return f"{text[:_NOTICE_VALUE_CHARS]}… ({len(text):,} characters)"
-    return text
 
 
 def _current_link_params() -> Mapping[str, str]:
@@ -355,35 +310,6 @@ def _link_replay_draws_fixations(qp: Mapping[str, str]) -> bool:
     except (ValueError, TypeError):
         warn_invalid_link_param(REPLAY_FIXATIONS_PARAM, raw)
         return True
-
-
-# data_choice → ?source= value, for the built-in sources a URL can fully rebuild.
-# Private uploads travel by reference to files the recipient already holds.
-# Public corpora are covered by the generic `corpus` token below instead of
-# one entry each. Mirrors the `source` handling in `main()`.
-AUTHORING_LINK_SOURCES = {
-    "author": AUTHOR_CHOICE,
-    "manual_sample": MANUAL_SAMPLE_CHOICE,
-    "manual_sample_he": HEBREW_SAMPLE_CHOICE,
-}
-#: The datasets every build ships, by token: `app._source_token_choice` opens
-#: them from a link as they are, and Share writes the same tokens.
-BUILTIN_LINK_SOURCES = {
-    "demo": DEMO_CHOICE,
-    "example": EXAMPLE_CHOICE,
-    "synthetic": SYNTHETIC_CHOICE,
-}
-SHAREABLE_SOURCES = {
-    **{choice: token for token, choice in AUTHORING_LINK_SOURCES.items()},
-    **{choice: token for token, choice in BUILTIN_LINK_SOURCES.items()},
-    ONESTOP_CHOICE: "onestop",
-    # The public OneStop corpus (OSF download-on-demand) is shareable too: one
-    # dataset per regime, each its own token (`onestop_<regime>`).
-    **{
-        ONESTOP_REGIME_CHOICES[regime]: token
-        for regime, token in ONESTOP_REGIME_SOURCE_TOKENS.items()
-    },
-}
 
 
 def _extra_link_params(
@@ -505,34 +431,12 @@ def _source_choice_for_param(value: object) -> str | None:
 # The public corpora can't: `dataset_registry.public_dataset_registry()` is a catalogue that
 # varies per machine, so there is no fixed token per corpus to freeze. One
 # generic token names the kind and a second param names the corpus.
-CORPUS_SOURCE_TOKEN = "corpus"
-
-# What gets slugged is the entry's **stable identifier** — its registry `short`
-# — never its display label, which carries em-dashes and is the thing most
-# likely to be reworded. A link has to survive a rewording.
-
-
-def _slugify_corpus(value: str) -> str:
-    """Lowercase, ASCII-safe, hyphen-joined form of a corpus identifier."""
-    return re.sub(r"[^a-z0-9]+", "-", str(value).strip().lower()).strip("-")
-
-
-def corpus_slug(label: str, spec: Mapping[str, Any]) -> str:
-    """The ``?corpus=`` slug for one `public_dataset_registry()` entry, or ``""``.
-
-    Empty for an identifier with nothing sluggable in it (one written in a
-    non-Latin script): not shareable is honest, and is already a supported
-    state.
-    """
-    return _slugify_corpus(str(spec.get("short") or label))
-
-
 def registry_corpus_slugs() -> dict[str, str]:
     """``registry label -> slug`` for every corpus a link can name right now.
 
     A slug **two** entries would claim is dropped from both — so it is neither
     emitted nor resolvable, and the link degrades onto the existing "doesn't move
-    the picker" path: `_slugify_corpus` is not injective (``ZuCo-1`` and
+    the picker" path: `slugify_corpus` is not injective (``ZuCo-1`` and
     ``ZuCo 1`` slug alike). Refusing to answer costs the recipient one link.
     Picking a winner opens the wrong corpus, silently, which is the worst
     failure this feature can have.
@@ -542,11 +446,7 @@ def registry_corpus_slugs() -> dict[str, str]:
     """
     from scanpath_studio.dataset_registry import public_dataset_registry
 
-    claimed: dict[str, list[Any]] = {}
-    for label, spec in public_dataset_registry().items():
-        if slug := corpus_slug(label, spec):
-            claimed.setdefault(slug, []).append(str(label))
-    return {labels[0]: slug for slug, labels in claimed.items() if len(labels) == 1}
+    return corpus_slugs(public_dataset_registry())
 
 
 def corpus_choice_for_slug(value: str | None) -> str | None:
@@ -560,7 +460,7 @@ def corpus_choice_for_slug(value: str | None) -> str | None:
     """
     if not value:
         return None
-    slug = _slugify_corpus(value)
+    slug = slugify_corpus(value)
     for label, known in registry_corpus_slugs().items():
         if known == slug:
             return label
@@ -589,15 +489,6 @@ def _selected_corpus(data_choice: str) -> tuple[str, dict[str, Any]]:
     return "", {}
 
 
-def legend_state(kind: str, spec: dict[str, Any]) -> dict[str, Any]:
-    """One legend's three session keys, from a parsed spec."""
-    return {
-        f"global_legend_{kind}_position": spec.get("position", "auto"),
-        f"global_legend_{kind}_arrangement": spec.get("arrangement", "auto"),
-        f"global_legend_{kind}_size": spec.get("size"),
-    }
-
-
 def _apply_url_legends(qp: Mapping[str, str]) -> None:
     """Seed each ``legend_<kind>=SPEC`` param's three Legends keys.
 
@@ -619,27 +510,6 @@ def _apply_url_legends(qp: Mapping[str, str]) -> None:
             spec["size"] = legend_size(spec["size"])
         for key, value in legend_state(kind, spec).items():
             st.session_state.setdefault(key, value)
-
-
-def _legend_query(params: dict[str, Any], state: Mapping[str, Any]) -> None:
-    """Write ``legend_<kind>`` for each legend moved off Auto (the inverse)."""
-    from .plots import legend_is_moved, legend_spec_text, normalize_legend_layout
-
-    layout = {
-        kind: {
-            "position": state.get(f"global_legend_{kind}_position") or "auto",
-            "arrangement": state.get(f"global_legend_{kind}_arrangement") or "auto",
-            "size": state.get(f"global_legend_{kind}_size"),
-        }
-        for kind in LEGEND_PARAMS.values()
-    }
-    try:
-        layout = normalize_legend_layout(layout)
-    except (ValueError, TypeError):
-        return
-    for param, kind in LEGEND_PARAMS.items():
-        if legend_is_moved(layout[kind]):
-            params[param] = legend_spec_text(layout[kind])
 
 
 def _apply_url_palette(qp: Mapping[str, str]) -> None:
@@ -749,7 +619,7 @@ def _seed_link_settings(qp: Mapping[str, str]) -> None:
         # "unavailable in this build" warning. Only a session with the feature
         # on writes such a param; this only has to not crash, and not leave a
         # value the rail can't show but the Share writer would emit.
-        if url_key in _GATED_URL_PARAMS and not _GATED_URL_PARAMS[url_key]():
+        if url_key in GATED_URL_PARAMS and not GATED_URL_PARAMS[url_key]():
             continue
         read = _read_link_setting(url_key, qp[url_key])
         if read is None:
@@ -1846,10 +1716,11 @@ def _restore_window(
     if "fixation_window" not in selection:
         return
     window = selection["fixation_window"]
-    if window is not None and window_pair(window) is None:
+    parsed = window_pair(window)
+    if window is not None and parsed is None:
         restore.skipped.append("fixation index window")
         return
-    _put_window(window_pair(window), key, trial_key, restore)
+    _put_window(parsed, key, trial_key, restore)
 
 
 def _restore_reading_window(
@@ -2733,29 +2604,6 @@ def _toast_restored(applied: int, *, any_skipped: bool) -> None:
         _reject_settings_file("The settings file had no recognized settings.")
 
 
-def settings_params(state: Mapping[Any, Any]) -> dict[str, str]:
-    """The link params for the figure settings in ``state`` (session keys →
-    values), as Share → Link writes them.
-
-    The settings half of `_build_share_query`, with nothing in it that needs a
-    running app, so `view_links.link_query` writes a link from a script with
-    the same code. Settings a link carries only beside a comparison, a trial
-    or a source are pruned by the caller, which knows whether it has one.
-    """
-    params: dict[str, str] = {}
-    missing = object()
-    for option in LINK_FIELDS:
-        gate = _GATED_URL_PARAMS.get(option.released)
-        if gate is not None and not gate():
-            continue
-        value = state.get(option.state_key, missing)
-        if value is not missing and (encoded := option.encode(value)):
-            key, value = encoded
-            params[key] = value
-    _legend_query(params, state)
-    return params
-
-
 def _build_share_query(
     data_choice: str,
     *,
@@ -3052,68 +2900,26 @@ def _compare_source_link_params(
         )
 
 
-def _same_window(window: Sequence[SupportsInt], full: Sequence[SupportsInt]) -> bool:
-    """Whether a fixation window spans exactly a reading's full range."""
-    return tuple(int(v) for v in window) == tuple(int(v) for v in full)
-
-
 def _prune_window(params: dict[str, str], *, include_trial: bool) -> None:
-    """The fixation window travels only when it *is* a window.
-
-    `single_fix_range` is set to the trial's own full range the moment the
-    slider renders (and re-expanded on every trial change), so the generic
-    range sweep would stamp `fix_range` on every link ever copied. Two things
-    have to hold.
-
-    `single_fix_range_user_set` is the slider's own record of a deliberate
-    drag — the same flag that stops an untouched window following the user from
-    trial to trial — so an auto-default never ships.
-
-    And the window must differ from the trial's full range, which
-    `tabs.render_single_trial_tab` publishes as `full_fix_range`: dragging the
-    handles back out to both ends restores nothing, and a recipient whose copy
-    of the trial is longer would have it silently truncated to the sender's
-    length. When the trial has no `order_in_trial` there is no full range to
-    compare against, and the `user_set` flag alone decides.
-
-    It is also gated on `include_trial`, exactly as `trial_id`, `screen` and
-    `compare` are: an index window means nothing without the trial it
-    indexes into. On a link that withholds trial identity the recipient lands
-    on an arbitrary trial, and the slider clamps the window to *that* trial's
-    length — so a 509–540 window arriving at a 30-fixation trial silently
-    collapses to a single fixation. Only headless callers can reach this (the
-    UI has no identity-mode picker), which is what makes it worth stating.
-
-    A window kept across trials travels even when it spans this trial, as
-    the settings file keeps it: on a longer trial it still cuts. Its scope
-    travels as `fix_range_all_trials=1`, only while on."""
-    window = st.session_state.get("single_fix_range")
-    all_trials = bool(st.session_state.get(SINGLE_FIX_RANGE_ALL_TRIALS))
-    if not all_trials:
+    """Share a chosen window only alongside its reading, as in a settings file."""
+    if not st.session_state.get(SINGLE_FIX_RANGE_ALL_TRIALS):
         params.pop(FIX_RANGE_ALL_TRIALS_PARAM, None)
-    if not include_trial or not st.session_state.get("single_fix_range_user_set"):
+    if (
+        not include_trial
+        or chosen_window(st.session_state, SINGLE_FIX_RANGE, "full_fix_range") is None
+    ):
         params.pop(FIX_RANGE_PARAM, None)
-    elif isinstance(window, (list, tuple)) and len(window) == 2:
-        full = (st.session_state.get("_share_selection") or {}).get("full_fix_range")
-        if not all_trials and full is not None and _same_window(window, full):
-            params.pop(FIX_RANGE_PARAM, None)
 
 
 def _prune_compare_window(params: dict[str, str]) -> None:
-    """B's window on exactly the terms of A's, against B's own flag and
-    B's own full range (`compare_full_fix_range`), and only beside the
-    `compare=` that names the trial it indexes into."""
-    window_b = st.session_state.get("single_compare_fix_range")
-    if COMPARE_PARAM not in params or not st.session_state.get(
-        "single_compare_fix_range_user_set"
+    if (
+        COMPARE_PARAM not in params
+        or chosen_window(
+            st.session_state, SINGLE_COMPARE_FIX_RANGE, "compare_full_fix_range"
+        )
+        is None
     ):
         params.pop(COMPARE_FIX_RANGE_PARAM, None)
-    elif isinstance(window_b, (list, tuple)) and len(window_b) == 2:
-        full_b = (st.session_state.get("_share_selection") or {}).get(
-            "compare_full_fix_range"
-        )
-        if full_b is not None and _same_window(window_b, full_b):
-            params.pop(COMPARE_FIX_RANGE_PARAM, None)
 
 
 def _prune_restated(
@@ -3224,16 +3030,9 @@ def _prune_extra_windows(params: dict[str, Any], kept: Mapping[int, int]) -> Non
     for slot in COMPARE_EXTRA_SLOTS:
         param = COMPARE_EXTRA_FIX_RANGE_PARAMS[slot]
         key = COMPARE_EXTRA_FIX_RANGES[slot]
-        window = st.session_state.get(key)
-        full = fulls.get(slot)
         if (
             slot not in kept.values()
-            or not st.session_state.get(f"{key}_user_set")
-            or not isinstance(window, (list, tuple))
-            or (
-                full is not None
-                and tuple(int(v) for v in window) == tuple(int(v) for v in full)
-            )
+            or chosen_window(st.session_state, key, full=fulls.get(slot)) is None
         ):
             params.pop(param, None)
 
@@ -3476,7 +3275,7 @@ def _with_stimulus_folder(source: SnippetSource) -> SnippetSource:
     """``source`` with the local folder the app matched its stimulus pages
     from: the snippet then loads them with `attach_stimulus_images`, which it
     writes when the figure draws a page through ``show_stimulus_image``."""
-    from scanpath_studio.app import active_stimulus_folder
+    from .data_source import active_stimulus_folder
 
     folder = active_stimulus_folder()
     if folder is None:

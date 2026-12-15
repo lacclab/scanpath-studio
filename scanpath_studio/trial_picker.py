@@ -24,12 +24,8 @@ from .annotations import get_entry, store_for_prefix
 from .column_names import COMPUTED_SUFFIX, active_all
 from .constants import SELECTOR_ROW_GRID, SELECTOR_ROW_TRIO, SELECTOR_SCREEN_TRACK
 from .data import (
-    TEXT_ID_COLUMNS,
-    TEXT_ID_MAPPED,
     assign_fingerprint,
-    distinct_key_codes,
     frame_fingerprint,
-    names_readings,
     text_column,
 )
 from .fields import labeled
@@ -42,12 +38,16 @@ from .readings import (
     compare_option_label,
     reading_key,
     reading_order,
+    reading_rows,
+    reading_sources,
     readings_by_trial,
     resolve_reading,
+    single_valued_columns,
     split_reading_key,
     trial_display_label,
     trial_id_help,
     trial_id_layout,
+    union_readings,
 )
 from .session_keys import COMPARE_IDENTITY_STATE_KEY
 from .styles import widen_menu
@@ -56,7 +56,6 @@ from .widget_model import ModelMenu, commit_pending_choice, dataset_owner
 if TYPE_CHECKING:
     from types import ModuleType
 
-    from pandas.api.typing import DataFrameGroupBy
     from streamlit.delta_generator import DeltaGenerator
 
     from .annotations import Entry, Key
@@ -99,21 +98,6 @@ def annotation_markers(
 # Trial combo building
 # -----------------------------------------------------------------------------
 
-#: The identity columns `build_combo_options` reads off a frame (besides any
-#: composite-trial components) — all `combo_source` has to carry.
-_COMBO_ID_COLUMNS = (
-    "participant_id",
-    "trial_id",
-    "unique_trial_id",
-    "unique_text_id",
-    "text_id",
-    "unique_paragraph_id",
-    "paragraph_id",
-    "TRIAL_INDEX",
-    "trial_index",
-    TEXT_ID_MAPPED,
-)
-
 
 def combo_source(
     fixations: pd.DataFrame,
@@ -139,10 +123,10 @@ def combo_source(
     which is all `build_combo_options` reads. ``composite_cols`` are the
     composite trial id's component columns, the open dataset's when left out.
     """
-    tables = [f for f in (fixations, words, raw_gaze) if f is not None and not f.empty]
+    tables = reading_sources(fixations, words, raw_gaze)
     if not tables:
-        return raw_gaze if raw_gaze is not None else pd.DataFrame()
-    primary, others = tables[0], tuple(f for f in tables[1:] if names_readings(f))
+        return raw_gaze if raw_gaze is not None and raw_gaze.empty else pd.DataFrame()
+    primary, others = tables[0], tables[1:]
     if not others:
         return primary
     if composite_cols is None:
@@ -170,43 +154,7 @@ def _combo_source_union(
     trial."""
     del cache_key  # explicit hash input for the underscore-prefixed frames
     progress.report()
-    # The common answer — the other tables add nothing — is one lookup over
-    # each table's distinct readings (`distinct_key_codes`, remembered for the
-    # app's frames, so a table the filters or a group already keyed costs
-    # nothing).
-    # Only a table that does add trials is deduplicated on every identity
-    # column (three full scans at 5M samples cost ~0.8 s).
-    known = distinct_key_codes(_primary)[1]
-    adding = []
-    for other in _others:
-        extra = distinct_key_codes(other)[1].difference(known, sort=False)
-        if len(extra):
-            adding.append((other, set(extra)))
-            known = known.union(extra, sort=False)
-    if not adding:
-        return None
-    wanted = list(dict.fromkeys([*_COMBO_ID_COLUMNS, *composite_cols]))
-    rows = _primary[[c for c in wanted if c in _primary.columns]].drop_duplicates()
-    parts = [rows]
-    for other, extra in adding:
-        other_rows = other[[c for c in wanted if c in other.columns]].drop_duplicates()
-        index = pd.MultiIndex.from_arrays(
-            [
-                other_rows["participant_id"].astype(str),
-                other_rows["trial_id"].astype(str),
-            ]
-        )
-        other_rows = other_rows[index.isin(extra)].copy()
-        # The picker keys on the primary frame's trial and text columns; a row
-        # that lacks one takes its own trial id / text id, which is what those
-        # columns mean for a normalized frame (`data.normalize`).
-        if "unique_trial_id" in rows.columns and "unique_trial_id" not in other_rows:
-            other_rows["unique_trial_id"] = other_rows["trial_id"]
-        for text_col in ("unique_text_id", "text_id", "unique_paragraph_id"):
-            if text_col in rows.columns and text_col not in other_rows.columns:
-                other_rows[text_col] = other_rows.get("text_id", other_rows["trial_id"])
-        parts.append(other_rows)
-    return pd.concat(parts, ignore_index=True)
+    return union_readings(_primary, _others, composite_cols)
 
 
 def build_combo_options(
@@ -244,50 +192,6 @@ def build_combo_options_for(
     )
 
 
-def _combo_columns(
-    fixations: pd.DataFrame,
-    trial_col: str,
-    text_col: str | None,
-    composite_cols: tuple[str, ...],
-) -> list[str]:
-    """The columns that identify a reading and ride along with it: the
-    participant, the trial id, the text column, then the optional ones the
-    frame carries, each once."""
-    combo_cols = ["participant_id", trial_col]
-    if text_col is not None and text_col not in combo_cols:
-        combo_cols.append(text_col)
-    # The text-mapped flag rides along, so a view reading texts off the
-    # combos (`data.text_column`) knows a trial-id fallback for what it is.
-    for col in [
-        "unique_trial_id",
-        "unique_text_id",
-        "TRIAL_INDEX",
-        "trial_index",
-        TEXT_ID_MAPPED,
-    ]:
-        if col in fixations.columns and col not in combo_cols:
-            combo_cols.append(col)
-    # Carry the composite trial id's component columns through, so the pickers
-    # can spell a composite id out part by part (`trial_id_layout`).
-    for col in composite_cols:
-        if col in fixations.columns and col not in combo_cols:
-            combo_cols.append(col)
-    return combo_cols
-
-
-def _combo_sort_columns(combos: pd.DataFrame) -> list[str]:
-    """The combos' sort order: participant, then the trial index the frame
-    carries (``TRIAL_INDEX`` before ``trial_index``), then the trial id."""
-    sort_cols = ["participant_id"]
-    if "TRIAL_INDEX" in combos.columns:
-        sort_cols.append("TRIAL_INDEX")
-    elif "trial_index" in combos.columns:
-        sort_cols.append("trial_index")
-    sort_cols.append("trial_id")
-    return sort_cols
-
-
-# The dataset card lists this step.
 @st.cache_data(show_spinner=False)
 def _build_combo_options_cached(
     _fixations: pd.DataFrame,
@@ -296,36 +200,10 @@ def _build_combo_options_cached(
 ) -> tuple[pd.DataFrame, list[str], dict[str, tuple[str, str]]]:
     del cache_key  # explicit hash input for the underscore-prefixed frame
     progress.report()  # a miss: real work, so a gated card over it may show
-    fixations = _fixations
-    trial_col = (
-        "unique_trial_id" if "unique_trial_id" in fixations.columns else "trial_id"
-    )
-    # The text/passage column is optional. Normalized frames carry a text_id (it
-    # falls back to trial_id when no text is mapped), but a frame may arrive with
-    # only the source name (e.g. unique_paragraph_id — the text id's older name,
-    # which can also be a composite-trial component). Detect it via the same
-    # priority list normalization uses, and *copy* it to text_id rather than
-    # renaming so a shared composite component column survives for the picker.
-    text_col = next((c for c in TEXT_ID_COLUMNS if c in fixations.columns), None)
-    combo_cols = _combo_columns(fixations, trial_col, text_col, composite_cols)
-
-    # Preserve each trial's first appearance before the participant/id sort,
-    # so the ⇅ menu's data order reconstructs source-file order exactly.
-    combos = fixations[combo_cols].drop_duplicates().copy()
-    combos["_data_order"] = np.arange(len(combos), dtype=int)
-    combos = combos.rename(columns={trial_col: "trial_id"})
-    if "text_id" not in combos.columns:
-        combos["text_id"] = (
-            combos[text_col] if text_col is not None else combos["trial_id"]
-        )
-    if trial_col == "unique_trial_id" and "unique_trial_id" not in combos.columns:
-        combos["unique_trial_id"] = combos["trial_id"]
-    if text_col == "unique_text_id" and "unique_text_id" not in combos.columns:
-        combos["unique_text_id"] = combos["text_id"]
-    combos = combos.sort_values(_combo_sort_columns(combos))
-
+    combos = reading_rows(_fixations, composite_cols)
     combo_labels = [
-        f"{row.participant_id} / {row.trial_id} · {row.text_id}"
+        f"{row.participant_id} / {row.trial_id}"
+        + (f" · {row.text_id}" if pd.notna(row.text_id) else "")
         for row in combos.itertuples()
     ]
     label_to_combo = dict(
@@ -561,7 +439,7 @@ def _trial_level_columns_from_frame(
     if "participant_id" in scoped.columns and identity != "participant_id":
         group_cols.insert(0, "participant_id")
     grouped = scoped.groupby(group_cols, sort=False, dropna=False)
-    kept = _single_valued_columns(
+    kept = single_valued_columns(
         grouped,
         [
             col
@@ -583,29 +461,6 @@ def _trial_level_columns_from_frame(
             continue
         discovered[str(col)] = series
     return discovered
-
-
-def _single_valued_columns(
-    grouped: DataFrameGroupBy[Any, Any], columns: list[str]
-) -> list[str]:
-    """The ``columns`` with at most one value in every group, a missing cell
-    counting as a value. One pass over all of them; nested/list-like event
-    payloads fail it, and are then left out one column at a time."""
-    if not columns:
-        return []
-    try:
-        counts = grouped[columns].nunique(dropna=False)
-        return [col for col in columns if not (counts[col] > 1).any()]
-    except (TypeError, ValueError):
-        pass
-    kept = []
-    for col in columns:
-        try:
-            if not (grouped[col].nunique(dropna=False) > 1).any():
-                kept.append(col)
-        except (TypeError, ValueError):
-            continue
-    return kept
 
 
 def _merge_trial_level_sources(

@@ -356,3 +356,77 @@ class TestTheApp:
             str(o) for o in at.selectbox(key=editor_key(at, "single_trial_id")).options
         ]
         assert not any("adv" in o for o in options), options
+
+
+@pytest.mark.parametrize("primary_fields", [[], ["difficulty_level"]])
+def test_compare_uses_its_own_condition_fields(primary_fields):
+    from streamlit.testing.v1 import AppTest
+
+    from scanpath_studio.session_keys import COMPARE_SOURCE_STATE_KEY
+    from tests.conftest import rendered_keys
+
+    def dataset(fields, levels=None):
+        words, fixations = _loaded(LEVELS, levels)
+        return dict(
+            words=words,
+            fixations=fixations,
+            raw_gaze=pd.DataFrame(),
+            filter_fields=fields,
+            composite_trial_columns=[],
+        )
+
+    at = AppTest.from_file(APP_SCRIPT, default_timeout=90)
+    at.session_state["_datasets"] = {
+        "Alpha": dataset(primary_fields),
+        "Bravo": dataset(["difficulty_level"], ["Ele"] * 4),
+    }
+    at.session_state["data_source_choice"] = "Alpha"
+    at.session_state["single_compare_toggle"] = True
+    at.session_state[COMPARE_SOURCE_STATE_KEY] = "Bravo"
+    at.run()
+    assert not at.exception, at.exception
+    assert "cmpfilter_difficulty_level" in rendered_keys(at, at.multiselect)
+    at.multiselect(key=editor_key(at, "cmpfilter_difficulty_level")).select("Ele").run()
+    assert not at.exception, at.exception
+    assert at.session_state["cmp_trial_filters_raw"]["cmpfilter_difficulty_level"] == [
+        "Ele"
+    ]
+    assert any(
+        "p_adv · adv" in item.value and "Bravo" in item.value for item in at.warning
+    )
+    assert all(
+        "adv" not in name
+        for name in at.selectbox(key=editor_key(at, "single_compare_trial")).options
+    )
+    assert not at.session_state["_trial_filters"].filters
+
+
+@pytest.mark.parametrize("primary", ["Alpha", "Bravo"])
+@pytest.mark.parametrize("configured", [None, ["difficulty_level"]])
+def test_condition_choices_follow_the_dataset_on_either_side(primary, configured):
+    from streamlit.testing.v1 import AppTest
+
+    from scanpath_studio.session_keys import COMPARE_SOURCE_STATE_KEY
+    from tests.conftest import rendered_keys
+
+    words, fixations = _loaded(LEVELS)
+    other = "Bravo" if primary == "Alpha" else "Alpha"
+    at = AppTest.from_file(APP_SCRIPT, default_timeout=90)
+    at.session_state["_datasets"] = {
+        name: dict(
+            words=words,
+            fixations=fixations,
+            raw_gaze=pd.DataFrame(),
+            filter_fields=fields,
+            composite_trial_columns=[],
+        )
+        for name, fields in [("Alpha", []), ("Bravo", configured)]
+    }
+    at.session_state["data_source_choice"] = primary
+    at.session_state["single_compare_toggle"] = True
+    at.session_state[COMPARE_SOURCE_STATE_KEY] = other
+    at.run()
+    assert not at.exception, at.exception
+    keys = rendered_keys(at, at.multiselect)
+    assert ("filter_difficulty_level" in keys) == (primary == "Bravo")
+    assert ("cmpfilter_difficulty_level" in keys) == (other == "Bravo")

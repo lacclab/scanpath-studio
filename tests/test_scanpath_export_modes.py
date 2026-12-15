@@ -109,6 +109,42 @@ def test_the_bundle_builds_and_previews():
     write_snapshot("export-bundle-whole-dataset", _stable(snapshot(at)))
 
 
+def test_clip_progress_replaces_the_spinner_until_encoding():
+    def app(stage):
+        import streamlit as st
+
+        from scanpath_studio.export_status import ExportStage, ExportStatus
+        from scanpath_studio.tabs import _ClipProgress
+
+        report = _ClipProgress(st.empty()).update
+        report(ExportStatus(ExportStage.PREPARING, "Preparing…"))
+        report(ExportStatus(ExportStage.RASTERIZING, "Drawing", 1, 4, 2.3))
+        if stage != "drawing":
+            report(ExportStatus(ExportStage.RASTERIZING, "Drawing", 4, 4, 5.1))
+            report(ExportStatus(ExportStage.ENCODING_WRITING, "Encoding GIF…"))
+        if stage == "failed":
+            report(ExportStatus(ExportStage.ERROR, "Animation export failed."))
+
+    drawing = AppTest.from_function(app, args=("drawing",)).run(timeout=30)
+    assert not drawing.exception
+    assert not drawing.status
+    (bar,) = drawing.progress
+    assert bar.value == 25
+    assert bar.text == "Rendering frame 1/4 · 2.3s"
+
+    encoding = AppTest.from_function(app, args=("encoding",)).run(timeout=30)
+    assert not encoding.exception
+    assert not encoding.progress
+    (spinner,) = encoding.status
+    assert spinner.label == "Encoding GIF…"
+    assert spinner.state == "running"
+
+    failed = AppTest.from_function(app, args=("failed",)).run(timeout=30)
+    assert not failed.exception
+    assert not failed.status
+    assert not failed.progress
+
+
 def test_the_replay_clip_renders(monkeypatch):
     """The replay's GIF, rendered by a stand-in for Chrome: the progress, the
     cached clip and its download."""
@@ -118,7 +154,7 @@ def test_the_replay_clip_renders(monkeypatch):
     def render(fig, *, status_callback, **_options):
         status_callback(ExportStatus(ExportStage.RASTERIZING, "Drawing", 1, 4))
         status_callback(ExportStatus(ExportStage.RASTERIZING, "Drawing", 4, 4))
-        status_callback(ExportStatus(ExportStage.READY, "Done"))
+        status_callback(ExportStatus(ExportStage.READY, "Done", 4, 4, 6.7))
         return b"GIF89a" + bytes(2048)
 
     monkeypatch.setattr(tabs, "export_animation", render)
@@ -130,9 +166,14 @@ def test_the_replay_clip_renders(monkeypatch):
     next(b for b in at.button if b.label == "Render GIF").click()
     at.run()
     assert not at.exception, at.exception
+    assert not at.progress
+    assert not at.status
+    ready = "GIF ready · 2 KB · exported in 6.7s"
+    assert ready in [note.value for note in at.success]
     write_snapshot("export-replay-rendered", _stable(snapshot(at)))
     at.run()
     assert not at.exception, at.exception
+    assert ready in [note.value for note in at.success]
     write_snapshot("export-replay-cached", _stable(snapshot(at)))
 
 

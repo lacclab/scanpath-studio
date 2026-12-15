@@ -10,6 +10,28 @@ from benchmarks import computation_benchmark as bench
 from scripts import verify_change
 
 
+def test_setting_proof_detects_a_dropped_share_option(monkeypatch, tmp_path):
+    import json
+    from urllib.parse import parse_qsl, urlencode
+
+    from scanpath_studio import url_state
+
+    share = url_state._build_share_query
+
+    def without_opacity(*args, **kwargs):
+        query, notes = share(*args, **kwargs)
+        return urlencode(
+            [(k, v) for k, v in parse_qsl(query) if k != "fixation_opacity"]
+        ), notes
+
+    monkeypatch.setattr(url_state, "_build_share_query", without_opacity)
+    args = ["--prove-option", "fixation_opacity", "--out-dir", str(tmp_path)]
+    assert verify_change.main(args) == 1
+    proof = json.loads((tmp_path / "proof.json").read_text())
+    assert proof["observed"] == {"app": 0.55, "share": 0.7, "cli": 0.55, "api": 0.55}
+    assert proof["link_value"] is None
+
+
 def test_benchmark_reads_a_shared_cohort_in_each_files_format(tmp_path):
     words = tmp_path / "words.csv"
     words.write_text(

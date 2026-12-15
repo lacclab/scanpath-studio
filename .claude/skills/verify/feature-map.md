@@ -9,6 +9,12 @@ a row when a check here turned out to be wrong.
 
 ## Header and views
 
+For fixation opacity or current-word highlighting, run
+`uv run --extra test python scripts/verify_change.py --prove-option fixation_opacity --out-dir /tmp/sps-proof`
+or use `--prove-option highlight_current_word`. Inspect `proof.json` for the
+selected trial, revision, observed trace values and any unobserved paths.
+The check uses a real widget edit and a new app session to open its Share link.
+
 | Feature | Where | Drive it by | Works when |
 | --- | --- | --- | --- |
 | Three views | Header: Scanpath View · Corpus Analysis · Data Management | `main_nav` session key (`constants.VIEW_*`) | Each draws with no exception and no "this is a bug" note |

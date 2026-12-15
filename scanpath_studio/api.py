@@ -5838,10 +5838,9 @@ def _bundle_trials(
     """The trial list the app's bundle starts from: every trial any table has,
     in the trial picker's order, with the metadata fields joined on."""
     from . import metadata as _metadata
-    from .trial_picker import build_combo_options_for, combo_source
+    from .readings import bundle_readings
 
-    source = combo_source(fixations, words, raw_gaze, composite_cols=())
-    combos, _, _ = build_combo_options_for(source)
+    combos = bundle_readings(fixations, words, raw_gaze)
     readings = (
         _metadata.recording_keys(fixations, words, raw_gaze)
         if _metadata.Grain.TEXT in tables

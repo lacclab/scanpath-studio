@@ -548,3 +548,89 @@ def test_a_bundle_by_text_is_refused_when_text_ids_are_only_trial_ids(tmp_path):
     with pytest.raises(ValueError, match="map no Text ID"):
         sps.export_bundle(*unmapped, tmp_path / "b.zip", options=options)
     assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize("combine", [True, False])
+@pytest.mark.parametrize("multipart", [True, False])
+@pytest.mark.parametrize("second", ["s", "other", None])
+def test_each_input_fixation_is_exported_once(tmp_path, combine, multipart, second):
+    from collections import Counter
+
+    from scanpath_studio.trial_picker import build_combo_options_for
+
+    raw = pd.DataFrame(
+        dict(
+            participant_id="p",
+            trial_id="t",
+            text_id=["s", second, second],
+            x=[20, 110, 110],
+            y=30,
+            duration_ms=[130, 200, 200],
+            timestamp_ms=[0, 200, 200],
+        )
+    )
+    if multipart:
+        raw = raw.assign(screen_id=["A", "B", "B"], screen_index=[1, 2, 2])
+    words, fixations = api.load_scanpath_data(None, raw, names="canonical")
+    options = sps.ExportOptions(
+        include_png=False,
+        include_svg=False,
+        include_plot_config=False,
+        include_fixations=True,
+        combine_trials=combine,
+    )
+    path = api.export_bundle(words, fixations, tmp_path / "out.zip", options=options)
+    with zipfile.ZipFile(path) as bundle:
+        names = [
+            n for n in bundle.namelist() if "fixations" in n and n.endswith(".csv")
+        ]
+        actual = pd.concat([pd.read_csv(bundle.open(n)) for n in names])
+    columns = ["participant_id", "trial_id", "x", "y", "duration_ms", "timestamp_ms"]
+    if multipart:
+        columns.append("screen_id")
+    assert Counter(actual[columns].itertuples(index=False, name=None)) == Counter(
+        raw[columns].itertuples(index=False, name=None)
+    )
+    assert len(names) == (2 if multipart and not combine else 1)
+    combos, labels, _ = build_combo_options_for(fixations)
+    assert len(combos) == len(labels) == 1
+    if second == "other":
+        assert pd.isna(combos.text_id.iloc[0])
+        assert labels == ["p / t"]
+    else:
+        assert combos.text_id.iloc[0] == "s"
+
+
+@pytest.mark.parametrize("combine", [True, False])
+def test_repeated_readings_keep_their_own_fixations(tmp_path, combine):
+    raw = pd.DataFrame(
+        dict(
+            reader_id=7,
+            text_id="t1",
+            TRIAL_INDEX=[3, 1, 3, 1],
+            x=[100, 110, 120, 140],
+            y=75,
+            fixation_duration=200,
+        )
+    )
+    words, fixations = api.load_scanpath_data(None, raw, names="canonical")
+    options = sps.ExportOptions(
+        include_png=False,
+        include_svg=False,
+        include_fixations=True,
+        include_plot_config=False,
+        combine_trials=combine,
+    )
+    path = api.export_bundle(
+        words, fixations, tmp_path / "repeats.zip", options=options
+    )
+    with zipfile.ZipFile(path) as bundle:
+        names = [
+            n for n in bundle.namelist() if "fixations" in n and n.endswith(".csv")
+        ]
+        actual = pd.concat([pd.read_csv(bundle.open(n)) for n in names])
+    assert len(names) == (1 if combine else 2)
+    assert actual.groupby("trial_id").x.apply(sorted).to_dict() == {
+        "t1": [110, 140],
+        "t1_r2": [100, 120],
+    }

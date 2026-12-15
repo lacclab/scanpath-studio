@@ -113,14 +113,14 @@ def _choice_params() -> dict[str, str]:
     feature this build has off is ignored silently, by design, so it is left
     out."""
     from scanpath_studio.settings_kinds import LINK_PARAMS
-    from scanpath_studio.url_state import _GATED_URL_PARAMS
+    from scanpath_studio.view_links import GATED_URL_PARAMS
 
     checked = _checked_keys()
     return {
         url_key: state_key
         for url_key, state_key in LINK_PARAMS.items()
         if state_key in checked
-        and (url_key not in _GATED_URL_PARAMS or _GATED_URL_PARAMS[url_key]())
+        and (url_key not in GATED_URL_PARAMS or GATED_URL_PARAMS[url_key]())
     }
 
 

@@ -310,7 +310,7 @@ def _naming_panel():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.export import render_export_options
+    from scanpath_studio.export_ui import render_export_options
 
     combos = pd.DataFrame({"participant_id": ["p1"], "trial_id": ["t1"]})
     render_export_options(st, combos, key_prefix="bulk")
@@ -397,7 +397,7 @@ def _real_bundle_panel():
     import pandas as pd
 
     from scanpath_studio import api
-    from scanpath_studio.tabs import _render_bulk_export
+    from scanpath_studio.export_ui import BundleSpec, ExportPool, render_bulk_export
 
     combos = pd.DataFrame({"participant_id": ["p1", "p2"], "trial_id": ["t1", "t2"]})
     demo = api.build_authored_scanpath("Cat")
@@ -411,14 +411,8 @@ def _real_bundle_panel():
         )
         for frame in demo
     )
-    _render_bulk_export(
-        combos,
-        words,
-        fixations,
-        combos,
-        words,
-        fixations_all=fixations,
-        raw_gaze=pd.DataFrame(),
+    pool = ExportPool(combos, words, fixations, pd.DataFrame())
+    spec = BundleSpec(
         canvas_width=800,
         canvas_height=400,
         base_font_size=16,
@@ -426,9 +420,8 @@ def _real_bundle_panel():
         x_field="x",
         y_field="y",
         figure_settings={},
-        selected_participant="p2",
-        selected_trial="t2",
     )
+    render_bulk_export(pool, pool, spec, selected=("p2", "t2"))
 
 
 @pytest.mark.parametrize("disk_download", [True, False])
@@ -494,7 +487,7 @@ def test_invalid_pattern_disables_build_and_preview_matches_real_html_and_table_
 def test_the_contents_preview_is_planned_once_per_choice(monkeypatch):
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio import tabs
+    from scanpath_studio import export_ui
 
     planned = []
 
@@ -502,9 +495,9 @@ def test_the_contents_preview_is_planned_once_per_choice(monkeypatch):
         planned.append(options.path_pattern)
         return real(request, options)
 
-    real = tabs.bundle_contents
-    monkeypatch.setattr(tabs, "bundle_contents", plan)
-    tabs._c_bundle_contents.clear()
+    real = export_ui.bundle_contents
+    monkeypatch.setattr(export_ui, "bundle_contents", plan)
+    export_ui._c_bundle_contents.clear()
     at = AppTest.from_function(_real_bundle_panel)
     at.session_state["bulk_export_contents"] = True
     at.run()
@@ -576,7 +569,7 @@ def test_rebuild_failure_replaces_the_previous_bundle_and_clears_on_success(
 ):
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio import tabs
+    from scanpath_studio import export_ui
 
     def fail(*args, **kwargs):
         raise OSError("No disk space")
@@ -591,7 +584,7 @@ def test_rebuild_failure_replaces_the_previous_bundle_and_clears_on_success(
     build()
     assert at.get("download_button")
     with monkeypatch.context() as patch:
-        patch.setattr(tabs, "build_download", fail)
+        patch.setattr(export_ui, "build_download", fail)
         build()
     assert not at.get("download_button") and not at.success
     assert [note.value for note in at.warning] == [

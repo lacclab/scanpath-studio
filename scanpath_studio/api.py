@@ -74,6 +74,9 @@ from . import export_formats as _export_formats  # noqa: E402
 from .authoring import is_authored  # noqa: E402
 from .build_info import BuildInfo  # noqa: E402
 from .caller_frames import (  # noqa: E402
+    TableLike,  # noqa: F401 - public table input alias
+    TablesLike,
+    as_dataframe,
     call_names,
     column_preview,
     draws_positions,
@@ -191,6 +194,7 @@ from .plots import (  # noqa: E402
     resolve_trial_display_name,
     split_scanpath_layers,
 )
+from .readings import fixation_range  # noqa: E402
 from .replay_frames import samples_in_fixation_window, timed_samples  # noqa: E402
 from .source_tables import (  # noqa: E402
     KEPT_UPLOAD_KEY,
@@ -308,33 +312,6 @@ def load_authored_scanpath(
         document.events,
         **document.layout,
     )
-
-
-TableLike = pd.DataFrame | str | Path
-TablesLike = TableLike | list["TableLike"]
-
-
-def _as_dataframe(
-    table: TablesLike,
-    label: str,
-    *,
-    plan_for: Callable[[Sequence[str]], _data.ReadPlan] | None = None,
-    kind: TableName | None = None,
-) -> pd.DataFrame:
-    if isinstance(table, pd.DataFrame):
-        # A frame this API returned under the dataset's own names goes back to
-        # the internal names it was normalized under, so loading it again
-        # round-trips (a converted width sits beside a renamed left edge, which
-        # no detection would pair up).
-        return _cn.to_canonical_frame(table)
-    items = _data.expand_table_inputs(table)
-    for item in items:
-        if not isinstance(item, pd.DataFrame) and not Path(item).is_file():
-            raise FileNotFoundError(
-                f"{label} table not found: {item} (looked in {Path.cwd()})"
-            )
-    # A zip holding both EyeLink reports gives each table its own.
-    return _data.read_tables(items, plan_for=plan_for, kind=kind)
 
 
 # ---------------------------------------------------------------------------
@@ -631,7 +608,7 @@ def propose_schema(table: TablesLike, kind: str = "words") -> dict[str, Any]:
         raise ValueError(
             f"Unknown kind {kind!r}; choose one of {', '.join(_SCHEMA_SPECS)}."
         )
-    frame = _as_dataframe(
+    frame = as_dataframe(
         table,
         _SCHEMA_SPECS[TableKind(kind)].noun,
         kind=kind if kind in ("words", "fixations") else None,
@@ -920,7 +897,7 @@ def _load_table(
     words = kind is TableKind.WORDS
     # The text plan reads the words verbatim: a word spelled "None" or "NA" is
     # a word, not a missing cell.
-    frame = _as_dataframe(table, name, plan_for=_text_plan(kind, schema), kind=name)
+    frame = as_dataframe(table, name, plan_for=_text_plan(kind, schema), kind=name)
     explicit = schema is not None
     if words:
         schema = schema or _data.propose_word_schema(frame)
@@ -1180,7 +1157,7 @@ def _load_metadata(
     """
     from . import metadata as _metadata
 
-    frame = _as_dataframe(
+    frame = as_dataframe(
         table,
         f"{grain} metadata",
         plan_for=grain.read_plan(id_column, participant_column),
@@ -1318,7 +1295,7 @@ def load_raw_gaze(
         ```
     """
     _check_names_choice(names)
-    frame = _as_dataframe(
+    frame = as_dataframe(
         table,
         "raw gaze",
         plan_for=_text_plan(TableKind.RAW_GAZE, raw_gaze_schema),
@@ -2770,7 +2747,7 @@ def plot_scanpath(
         canvas_size = canvas_size.for_screen(
             selected_screen, trial_words, trial_fixations, raw_gaze
         )
-    full_fix_range = _fixation_range(trial_fixations)
+    full_fix_range = fixation_range(trial_fixations)
     if canvas_size is None:
         canvas_size = _estimated_canvas(
             trial_words, trial_fixations, raw_gaze, frames=(words, fixations)
@@ -2861,21 +2838,6 @@ def _named_samples(
     if raw_gaze is None:
         return None, None
     return named_in(raw_gaze, "raw_gaze")
-
-
-def _fixation_range(fixations: pd.DataFrame | None) -> tuple[int, int] | None:
-    """The first and last ``order_in_trial`` of a reading's fixations, the
-    whole range a fixation window is compared with; ``None`` without any."""
-    if (
-        fixations is None
-        or fixations.empty
-        or "order_in_trial" not in fixations.columns
-    ):
-        return None
-    order = pd.to_numeric(fixations["order_in_trial"], errors="coerce").dropna()
-    if order.empty:
-        return None
-    return (int(order.min()), int(order.max()))
 
 
 def _estimated_canvas(
@@ -3336,7 +3298,7 @@ def _select_replay_a(
         canvas_size = canvas_size.for_screen(
             selected_screen, trial_words, trial_fixations, trial_samples
         )
-    full_fix_range = _fixation_range(trial_fixations)
+    full_fix_range = fixation_range(trial_fixations)
     window = _requested_window(request.window)
     trial_fixations = _apply_fix_index_range(trial_fixations, window, pid, tid)
     trial_samples = _samples_in_window(
@@ -3478,7 +3440,7 @@ def _select_replay_b(
         _check_replay_b_screen(
             request, reading_a, (words_b, fixations_b, samples_b), extent_b
         )
-    full_range = _fixation_range(fixations_b)
+    full_range = fixation_range(fixations_b)
     requested = comparison_window(request.window) if fixations_b is not None else None
     window = None if requested == "all" else requested
     if window is not None and fixations_b is not None:
@@ -5838,10 +5800,9 @@ def _bundle_trials(
     """The trial list the app's bundle starts from: every trial any table has,
     in the trial picker's order, with the metadata fields joined on."""
     from . import metadata as _metadata
-    from .trial_picker import build_combo_options_for, combo_source
+    from .readings import bundle_readings
 
-    source = combo_source(fixations, words, raw_gaze, composite_cols=())
-    combos, _, _ = build_combo_options_for(source)
+    combos = bundle_readings(fixations, words, raw_gaze)
     readings = (
         _metadata.recording_keys(fixations, words, raw_gaze)
         if _metadata.Grain.TEXT in tables

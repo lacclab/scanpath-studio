@@ -82,7 +82,11 @@ from scanpath_studio.analysis_pool import (
     pool_filter_frames,
     render_analysis_pool_bar,
 )
-from scanpath_studio.annotations import ANNOTATIONS_STATE_KEY, filter_keys
+from scanpath_studio.annotations import (
+    ANNOTATIONS_STATE_KEY,
+    filter_keys,
+    store_for_prefix,
+)
 from scanpath_studio.annotations_ui import render_dataset_annotations
 from scanpath_studio.build_info import (
     DEV_APP_URL,
@@ -163,27 +167,20 @@ from scanpath_studio.data import (
     TRIAL_IDENTITY_SAMPLE,
     TrialIdentityReport,
     adopt_source,
-    assign_derived,
     assign_new,
     clear_frame_cache,
     count_trials,
     dataset_part_catalog,
-    default_filters,
     diagnose_filters,
     diagnose_trial_identity,
     empty_fixations_frame,
     empty_words_frame,
-    filter_data,
-    filter_frame_to_keys,
     filter_to_keys,
-    filter_to_keys_cached,
     filter_trials,
-    forget_frame_cache,
     frame_cache,
     frame_fingerprint,
     hashable_key,
     load_sample_data,
-    match_stimulus_images,
     normalize,
     normalized_example_raw_gaze,
     normalized_sample_raw_gaze,
@@ -193,10 +190,8 @@ from scanpath_studio.data import (
     propose_fix_schema,
     propose_raw_gaze_schema,
     propose_word_schema,
-    raw_gaze_in_pool,
     raw_gaze_trial_keys,
     read_table,
-    select_trials_cached,
     set_digest,
     stimulus_image_source,
     text_ids,
@@ -212,6 +207,12 @@ from scanpath_studio.data_page import (
     render_data_health,
     render_data_tables,
     render_dataset_summary,
+)
+from scanpath_studio.data_source import (
+    StimulusImages,
+    cached_stimulus_images,
+    dataset_stimulus_images,
+    with_dataset_stimulus_images,
 )
 from scanpath_studio.dataset_editor import (
     EDITOR_KEY_NOISE,
@@ -241,6 +242,8 @@ from scanpath_studio.dataset_registry import (
     dataset_files_present,
     dataset_files_status,
     default_download_folder,
+    download_now,
+    download_sample_data,
     download_with_card,
     forget_files_present,
     install_url,
@@ -252,6 +255,7 @@ from scanpath_studio.dataset_registry import (
     public_catalogue,
     public_dataset_registry,
     public_datasets_enabled,
+    sample_data_offline_hint,
 )
 from scanpath_studio.dataset_setup import (
     SETUP_DEFAULTS,
@@ -404,7 +408,6 @@ from scanpath_studio.trial_picker import build_combo_options, combo_source
 from scanpath_studio.upload_ui import say_read_error
 from scanpath_studio.url_state import (
     AUTHORING_LINK_SOURCES,
-    BUILTIN_LINK_SOURCES,
     CORPUS_SOURCE_TOKEN,
     TrialMiss,
     apply_pending_preprocessing,
@@ -424,6 +427,7 @@ from scanpath_studio.url_state import (
     resolve_link_dataset,
     scope_link_setup,
 )
+from scanpath_studio.view_links import BUILTIN_LINK_SOURCES
 
 from .dataset_identity import dataset_share_id, unique_name
 from .widget_model import (
@@ -1857,25 +1861,6 @@ def _run_desktop_update(result: update_check.UpdateCheck, install: Install) -> N
 # filters scope it.
 
 
-def active_stimulus_folder() -> tuple[str, str] | None:
-    """``(folder, pattern)``: the local folder the open dataset's stimulus pages
-    are matched from, or ``None``. The Share subtab's code snippet
-    hands it to `api.attach_stimulus_images`, so a snippet that writes
-    ``show_stimulus_image=True`` finds the same pages. The dataset is
-    the one `_AppRun._prepare` attaches images for — the demo while it stands in for a
-    missing corpus. A machine-local path, so ``None`` wherever local folders
-    are not the user's own."""
-    if not local_filesystem_enabled():
-        return None
-    owner = (
-        DEMO_CHOICE
-        if st.session_state.get(PLACEHOLDER_SHOWN_KEY)
-        else st.session_state.get("data_source_choice")
-    )
-    source = dataset_stimulus_images(owner)
-    return (source["folder"], source["pattern"]) if source else None
-
-
 #: The added dataset a `?dataset=` link opened, so it is opened once.
 _LINK_DATASET_OPENED_KEY = "_link_dataset_opened"
 #: The corpus the bundled demo last stood in for. While it does, that
@@ -1954,22 +1939,6 @@ def _switch_missing_corpus_to_demo() -> None:
 
 def _dismiss_carried_unavailable_note() -> None:
     st.session_state.pop(_UNAVAILABLE_CARRIED_KEY, None)
-
-
-def _download_now(fetch: Callable[[], None], *, offline: str) -> str:
-    """Act on a ⬇ Download now click: run ``fetch`` (`download_with_card`),
-    then rerun, so the next run reads the files. When the download fails,
-    return the message to show in its place: the error, and ``offline``, what
-    to do without the network."""
-    # The download is a wait of its own. Take the dataset card and the
-    # skeleton down first, or they hide the button and its card while
-    # describing a step that isn't what is running.
-    loading.release_page()
-    try:
-        fetch()
-    except (OSError, ValueError) as exc:
-        return f"Download failed: {exc}\n\nOffline? {offline}"
-    st.rerun()
 
 
 def _stand_in_sentence(*, elsewhere: bool) -> str:
@@ -2053,7 +2022,7 @@ def _render_dataset_unavailable() -> None:
         download_slot = st.empty()
         if clicked or (asked and note["key_prefix"] == "sample_data"):
             st.error(
-                _download_now(
+                download_now(
                     partial(
                         download_with_card,
                         download_slot,
@@ -2121,60 +2090,6 @@ _RAW_GAZE_LAYER_KEY = "global_show_raw_gaze"
 #: `RAW_GAZE_LINK_FOR_KEY` once the link's visit is over — not None, so the
 #: same link, still on the URL, cannot claim another dataset.
 _RAW_GAZE_LINK_SPENT = "\x00spent"
-
-
-def narrowed_raw_gaze(
-    raw_gaze: pd.DataFrame,
-    filters: tf.TrialFilters,
-    *,
-    by_condition: bool,
-    slot: str = "raw_gaze_narrowed",
-) -> pd.DataFrame:
-    """The samples table narrowed by the trial filters that apply to it.
-
-    The participant filter always, the condition filters only ``by_condition``
-    (a raw-gaze-only dataset), and the trial-metadata readings. With no filter
-    set it is ``raw_gaze`` itself; otherwise it is built once per filter change
-    in a `frame_cache` and the same object is handed back on every rerun after
-    that, rather than re-masking every sample each time. ``slot`` is the
-    `frame_cache` slot the copy is kept in: scanpath B narrows its own samples
-    in one of its own, so A's and B's do not evict each other."""
-    participants, metadata, ranges, drop_unknown = filters.select_params()
-    if not by_condition:
-        metadata, ranges, drop_unknown = {}, {}, ()
-    readings = filters.readings
-    if raw_gaze is None or raw_gaze.empty:
-        return raw_gaze
-    if participants is None and not metadata and not ranges and readings is None:
-        forget_frame_cache(slot)
-        return raw_gaze
-
-    def _build() -> pd.DataFrame:
-        _, narrowed = filter_trials(
-            _EMPTY_WORDS,
-            raw_gaze,
-            participants=participants,
-            metadata=metadata,
-            ranges=ranges,
-            drop_unknown=drop_unknown,
-        )
-        if readings is not None:
-            narrowed = filter_frame_to_keys(narrowed, readings)
-        return narrowed
-
-    key = (
-        frame_fingerprint(raw_gaze),
-        hashable_key(participants),
-        hashable_key(metadata),
-        hashable_key(ranges),
-        filters.readings_digest,
-        hashable_key(drop_unknown),
-    )
-    return frame_cache(slot, key, _build)
-
-
-#: The words frame `filter_trials` is handed beside the samples — built once.
-_EMPTY_WORDS = empty_words_frame()
 
 
 def seed_raw_gaze_default(
@@ -2421,13 +2336,6 @@ def _render_sample_download_panel(host: DeltaGenerator) -> None:
         _render_dataset_unavailable()
 
 
-def _download_sample_data(_root: str) -> None:
-    """⬇ Download for the sample data, which has one folder of its own."""
-    from scanpath_studio import datasets
-
-    datasets.download_sample_data()
-
-
 def _offer_sample_data() -> None:
     """Say the sample data isn't downloaded yet, for the main area's offer to
     download it (`_render_dataset_unavailable`); the demo meanwhile loads as
@@ -2444,58 +2352,10 @@ def _offer_sample_data() -> None:
         action="Download it once; later loads read it from this computer",
         root=root,
         size_hint=f"{sample_store.ARCHIVE_SIZE / 1e6:.1f} MB",
-        download=_download_sample_data,
+        download=download_sample_data,
         key_prefix="sample_data",
-        offline_hint=_sample_data_offline_hint(named_above=root is not None),
+        offline_hint=sample_data_offline_hint(named_above=root is not None),
     )
-
-
-def _sample_data_offline_hint(*, named_above: bool) -> str:
-    """How to put the sample data in place by hand when its download fails.
-
-    The folder is the one ``named_above`` on screen, else spelled out where
-    local folders are the user's own. The files may sit in it directly or in
-    the one folder an unzip tool makes for the archive
-    (`sample_store.sample_folder` reads either).
-    """
-    folder = f"the `{sample_store.ARCHIVE_TAG}` folder in the download folder"
-    if named_above:
-        folder = f"the `{sample_store.ARCHIVE_TAG}` folder named above"
-    elif local_filesystem_enabled():
-        folder = f"`{sample_store.download_folder()}`"
-    return (
-        f"Download {sample_store.ARCHIVE_URL} on another computer, then unzip "
-        f"it into {folder}."
-    )
-
-
-def sample_data_download_button(host: DeltaGenerator, *, key: str) -> None:
-    """⬇ Download now for the sample data, under a control that offers the
-    demo while another dataset is open (Compare's scanpath B and the ones
-    after it). The main area's download (`_download_now`): its rerun finds
-    the demo ready, with the open dataset and the control's choice kept."""
-    clicked = host.button(
-        "⬇ Download now",
-        key=f"{key}_download",
-        help="Download the sample data "
-        f"({sample_store.ARCHIVE_SIZE / 1e6:.1f} MB) once; later loads read it "
-        "from this computer.",
-    )
-    slot = host.empty()
-    if clicked:
-        host.error(
-            _download_now(
-                partial(
-                    download_with_card,
-                    slot,
-                    _download_sample_data,
-                    "",
-                    label=dataset_display_name(DEMO_CHOICE),
-                    key=key,
-                ),
-                offline=_sample_data_offline_hint(named_above=False),
-            )
-        )
 
 
 def _schema_key(schema: dict[str, Any] | None) -> tuple[Any, ...] | None:
@@ -4445,20 +4305,6 @@ def render_description_field(host: DeltaGenerator, token: str) -> None:
     )
 
 
-def dataset_stimulus_images(token: str | None) -> dict[str, str] | None:
-    """The folder of stimulus images ``token`` was pointed at, as
-    ``{"folder", "pattern"}``, or ``None`` when it has none.
-
-    Saved by the add screen and ✏️ Edit dataset (`DATASET_STIMULUS_IMAGES_KEY`)
-    for any kind of dataset, so opening a dataset brings its own images and
-    no other dataset's.
-    """
-    if not token:
-        return None
-    own = st.session_state.get(DATASET_STIMULUS_IMAGES_KEY) or {}
-    return stimulus_image_source(own.get(token))
-
-
 def set_dataset_stimulus_images(token: str, folder: str, pattern: str) -> None:
     """Store ``folder`` + ``pattern`` as ``token``'s stimulus images; a blank
     folder forgets them."""
@@ -4543,123 +4389,6 @@ def render_stimulus_images_fields(
     return local_folder_setting(folder_key), str(pattern or "").strip()
 
 
-class StimulusImages(NamedTuple):
-    """A dataset's frames with its stimulus images attached: how many
-    rows its folder found an image for, or why the pattern was refused."""
-
-    words: pd.DataFrame | None
-    fixations: pd.DataFrame | None
-    found: int = 0
-    problem: str | None = None
-
-
-def _attach_stimulus_images(
-    words: pd.DataFrame | None,
-    fixations: pd.DataFrame | None,
-    folder: str,
-    pattern: str,
-) -> StimulusImages:
-    """The frames with what ``folder`` + ``pattern`` find, or the frames
-    themselves when it finds nothing — so nothing downstream is rebuilt for a
-    folder that is empty, missing or unplugged — and why not, when the
-    pattern is refused."""
-    progress.report()  # a gated loading card shows for this build
-    try:
-        matches = [
-            match_stimulus_images(frame, folder, pattern)
-            for frame in (words, fixations)
-        ]
-    except ValueError as exc:
-        return StimulusImages(words, fixations, 0, str(exc))
-    found = sum(match.found for match in matches)
-    if not found:
-        return StimulusImages(words, fixations)
-    out = tuple(
-        match.apply(cast("pd.DataFrame", frame)) if match.found else frame
-        for frame, match in zip((words, fixations), matches, strict=True)
-    )
-    # Named by what was found, not by when the folder last changed: a stray
-    # file in it re-checks the folder without making every cache downstream
-    # miss, and two checks that find the same files give the same frames.
-    assign_derived(
-        out,
-        "stimulus_images",
-        (words, fixations),
-        (folder, pattern, tuple(match.signature for match in matches)),
-    )
-    return StimulusImages(*out, found, None)
-
-
-def _stimulus_folder_stamp(folder: str) -> int | None:
-    """When ``folder`` last changed, so a file added to it is found on the
-    next run (the resolution is cached by it)."""
-    try:
-        return Path(folder).expanduser().stat().st_mtime_ns
-    except OSError:
-        return None
-
-
-def _stimulus_images_cached(
-    slot: str,
-    words: pd.DataFrame | None,
-    fixations: pd.DataFrame | None,
-    folder: str,
-    pattern: str,
-    *,
-    keep: int = 1,
-) -> StimulusImages:
-    """`_attach_stimulus_images`, kept per frames + folder + pattern.
-
-    The folder's own timestamp is in the key, so an image added to it is found
-    on the next run (one added inside a subfolder waits for a restart or
-    another change). A refused pattern is kept too, with its reason, rather
-    than tried again on every run.
-    """
-    key = (
-        frame_fingerprint(words),
-        frame_fingerprint(fixations),
-        folder,
-        pattern,
-        _stimulus_folder_stamp(folder),
-    )
-    return frame_cache(
-        slot,
-        key,
-        lambda: _attach_stimulus_images(words, fixations, folder, pattern),
-        keep=keep,
-    )
-
-
-def with_dataset_stimulus_images(
-    token: str | None,
-    words: pd.DataFrame | None,
-    fixations: pd.DataFrame | None,
-    *,
-    slot: str = "stimulus_images",
-) -> StimulusImages:
-    """``words`` and ``fixations`` with ``token``'s own stimulus images
-    attached, or as they are when it has none.
-
-    The open dataset's (`slot` ``"stimulus_images"``, two kept so switching
-    back is instant, as for the normalized frames) and Compare's B's
-    (``"cmp_stimulus_images"``) each have a slot of their own, or the two would
-    evict each other on every run.
-    """
-    if not local_filesystem_enabled():
-        return StimulusImages(words, fixations)
-    source = dataset_stimulus_images(token)
-    if source is None:
-        return StimulusImages(words, fixations)
-    return _stimulus_images_cached(
-        slot,
-        words,
-        fixations,
-        source["folder"],
-        source["pattern"],
-        keep=2 if slot == "stimulus_images" else 1,
-    )
-
-
 def render_stimulus_images_preview(
     host: DeltaGenerator | ModuleType,
     folder: str,
@@ -4684,7 +4413,7 @@ def render_stimulus_images_preview(
     if not Path(source["folder"]).expanduser().is_dir():
         host.caption(f"{ICONS['warning']} There is no folder at this path.")
         return
-    result = saved or _stimulus_images_cached(
+    result = saved or cached_stimulus_images(
         "stimulus_images_preview", *frames, source["folder"], source["pattern"]
     )
     if result.problem:
@@ -8041,14 +7770,6 @@ def main() -> None:
         _run_app()
 
 
-#: The `frame_cache` slots the annotation filter keeps its copies of the pool in.
-ANNOTATION_FILTER_SLOTS = (
-    "annotation_filter_readings",
-    "annotation_filter",
-    "raw_gaze_annotations",
-)
-
-
 def _linked_source_choice(
     url_source: str | None, private_choice: str | None, page_notices: DeltaGenerator
 ) -> str | None:
@@ -8844,7 +8565,11 @@ def _load_stored(source: data_source.Stored) -> _LoadedTables:
     fixations_df = cast("pd.DataFrame", stored["fixations"])
     # Re-publish this dataset's chosen filter fields so the trial-filter
     # funnel offers the same dynamic conditions.
-    st.session_state["wizard_filter_fields"] = list(stored.get("filter_fields", []))
+    fields = data_source.stored_filter_fields(stored)
+    if fields is None:
+        st.session_state.pop("wizard_filter_fields", None)
+    else:
+        st.session_state["wizard_filter_fields"] = list(fields)
     # Restore the composite trial-id components (session-only state) so the
     # trial picker and chips show the joined id part by part — every other
     # load path sets this, but the stored branch doesn't re-normalize.
@@ -8898,57 +8623,6 @@ class _Pool:
     trial_filters: tf.TrialFilters
     #: The filters left no reading; the Data page still draws the dataset.
     empty: bool
-
-
-def _annotation_scoped(
-    words_df: pd.DataFrame,
-    fixations_df: pd.DataFrame,
-    raw_gaze_df: pd.DataFrame,
-    trial_filters: tf.TrialFilters,
-) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
-    """The three tables narrowed by the annotation filters (favorites, tags).
-
-    The raw-gaze samples table has to travel through the same annotation
-    filter as words + fixations, or a sample row for an unstarred trial
-    survives "⭐ Favorites only" — which would also keep the all-three-empty
-    guard from ever firing, leaving the empty-pool panel unreachable.
-    """
-    raw_gaze_scoped = raw_gaze_df
-    if trial_filters.annotations and not (
-        fixations_df.empty and words_df.empty and raw_gaze_scoped.empty
-    ):
-        # Trials live in fixations normally; for words-only datasets the words
-        # frame carries them, and for raw-gaze-only ones the samples table —
-        # union all three so every frame's trials get judged by the filter.
-        sample_key = frame_fingerprint(raw_gaze_df)
-        sample_trials = raw_gaze_trial_keys(raw_gaze_df, cache_key=sample_key)
-        # Both steps read every row of both frames, so each is kept until its
-        # inputs change: a click elsewhere must not mask the corpus again.
-        pool_key = (frame_fingerprint(words_df), frame_fingerprint(fixations_df))
-        present_keys = frame_cache(
-            "annotation_filter_readings",
-            (*pool_key, sample_key),
-            lambda: trial_keys(words_df) | trial_keys(fixations_df) | sample_trials,
-        )
-        kept = set(filter_keys(list(present_keys), **trial_filters.annotations))
-        kept_digest = set_digest(kept)  # once: the set can be the whole corpus
-        words_df, fixations_df = filter_to_keys_cached(
-            words_df, fixations_df, kept, slot="annotation_filter", digest=kept_digest
-        )
-        if not sample_trials.issubset(kept):
-            raw_gaze_scoped = frame_cache(
-                "raw_gaze_annotations",
-                (sample_key, kept_digest),
-                lambda: filter_frame_to_keys(raw_gaze_df, kept),
-            )
-        else:
-            # Every sample's reading is kept: no copy of the samples to hold.
-            forget_frame_cache("raw_gaze_annotations")
-    else:
-        # The filtered copies of the pool are not kept once the filter is off.
-        for slot in ANNOTATION_FILTER_SLOTS:
-            forget_frame_cache(slot)
-    return words_df, fixations_df, raw_gaze_scoped
 
 
 def _announce_restore(*, restored: bool) -> None:
@@ -9737,12 +9411,12 @@ class _AppRun:
             or data_source.Demo()
         )
         if isinstance(source, data_source.Upload):
-            loaded = self._load_upload(source)
+            loaded = self._load_upload()
         elif isinstance(source, data_source.ManualSample):
             # The example is shown like any stored dataset; ✏️ Edit opens its editor.
             loaded = _drawn_tables(*source.load())
         elif isinstance(source, data_source.Authored):
-            loaded = self._load_authored(source)
+            loaded = self._load_authored()
         elif isinstance(source, data_source.Stored):
             loaded = _load_stored(source)
         else:
@@ -9760,7 +9434,7 @@ class _AppRun:
             return None
         return loaded
 
-    def _load_upload(self, source: data_source.Upload) -> _LoadedTables | None:
+    def _load_upload(self) -> _LoadedTables | None:
         """The add-dataset wizard is the **Data page's add-a-dataset mode** —
         adding a dataset *is* setup. It owns the page while active: there is
         nothing for the other views to draw until it finishes, so the run
@@ -9768,7 +9442,9 @@ class _AppRun:
         when the ➕ button is clicked, so the user is already here."""
         wizard_active = not st.session_state.get("setup_complete", False)
         with self.slots.setup_wizard_slot:
-            setup = source.load(active=wizard_active)
+            from .wizard import render_data_setup
+
+            setup = render_data_setup(active=wizard_active)
         if wizard_active:
             _render_offpage_setup_notice(data_view=self.data_view)
             self._finish_page(self.tutorial_context)
@@ -9783,11 +9459,11 @@ class _AppRun:
             setup.problems,
         )
 
-    def _load_authored(self, source: data_source.Authored) -> _LoadedTables | None:
+    def _load_authored(self) -> _LoadedTables | None:
         """A scanpath being drawn by hand: on the Scanpath view the authoring
         canvas is the screen's visualization, and the run ends there."""
         with self.view_notices:
-            words_df, fixations_df = source.load()
+            words_df, fixations_df = render_authoring_source()
         if self.active_view == VIEW_SCANPATH:
             # The authoring canvas is this screen's visualization.
             self._finish_page(self.tutorial_context)
@@ -10047,19 +9723,17 @@ class _AppRun:
             raw_gaze_all,
         )
         trial_filters = read_trial_filters(frames=filter_frames)
-        # Each narrowing below makes new frames every rerun while a filter
-        # is on. `assign_derived` names them by their inputs and settings, so the
-        # caches downstream are keyed without hashing the whole pool each time.
-        pool = (words_all, fixations_all)
-        selected = select_trials_cached(
-            words_all, fixations_all, trial_filters, slot="trial_filters"
+        selected = tf.narrow_pool(
+            words_all,
+            fixations_all,
+            raw_gaze_all,
+            trial_filters,
+            annotations=store_for_prefix() if trial_filters.annotations else {},
         )
-        words_df, fixations_df = selected.words, selected.fixations
-        assign_derived(
-            (words_df, fixations_df),
-            "filter_trials",
-            pool,
-            trial_filters.select_params(),
+        words_filtered, fixations_filtered, raw_gaze_filtered = (
+            selected.words,
+            selected.fixations,
+            selected.raw_gaze,
         )
         if selected.conflicts:
             # A reading whose two tables disagree about a filtered field is
@@ -10070,56 +9744,11 @@ class _AppRun:
                 ),
                 icon=ICONS["warning"],
             )
-        # A trial-grain metadata narrowing is already `(participant_id, trial_id)`
-        # keys, so it applies through `filter_to_keys` rather than `filter_trials`
-        # — the table is never broadcast onto the frames, the metadata tables' rule
-        # at every grain. `None` means no constraint; an empty set legitimately
-        # narrows to nothing.
-        # The samples table is narrowed by participant like the other two —
-        # narrowing it only through them (the participant and trial lists the
-        # filtered words/fixations still hold, below) would do nothing on a
-        # raw-gaze-only dataset. The condition filters reach it only when it is the
-        # dataset's only table — they are offered from its own columns then
-        # (`tabs.render_single_trial_tab` → `_render_filters`); beside fixations
-        # they name *their* columns, and a raw-gaze column of the same name (a
-        # `text_id` that merely mirrors the trial id) means something else.
-        raw_gaze_df = narrowed_raw_gaze(
-            raw_gaze_all,
-            trial_filters,
-            by_condition=words_all.empty and fixations_all.empty,
-        )
-        words_df, fixations_df = filter_to_keys_cached(
-            words_df,
-            fixations_df,
-            trial_filters.readings,
-            slot="trial_metadata_filter",
-            digest=trial_filters.readings_digest,
-        )
-        words_df, fixations_df, raw_gaze_scoped = _annotation_scoped(
-            words_df, fixations_df, raw_gaze_df, trial_filters
-        )
-
-        # Apply filters (participant/trial/text selection). For a raw-gaze-only
-        # dataset (no words/fixations) derive the participant/trial options from the
-        # raw gaze so it isn't filtered away (filter_raw_gaze drops on empty lists).
-        filters = default_filters(
-            words_df, fixations_df if not fixations_df.empty else raw_gaze_scoped
-        )
-        words_filtered, fixations_filtered = filter_data(
-            words_df, fixations_df, filters
-        )
-        assign_derived(
-            (words_filtered, fixations_filtered),
-            "filter_data",
-            (words_df, fixations_df),
-            filters,
-        )
-        raw_gaze_filtered = self._raw_gaze_in_pool(
-            ds,
-            raw_gaze_scoped,
-            (words_filtered, fixations_filtered),
-            keep_unknown=selected.selection is None or selected.selection.keeps_unknown,
-        )
+        if selected.samples_outside_pool:
+            self.notices.caption(
+                f"{ICONS['info']} The loaded raw gaze ({len(ds.raw_gaze_all):,} rows) doesn't "
+                "overlap the current trial filter, so the raw-gaze overlay is unavailable."
+            )
 
         # Check for empty data after filtering. A single empty frame is fine
         # (words-only / fixations-only / raw-gaze-only datasets); all empty means the
@@ -10138,42 +9767,6 @@ class _AppRun:
             trial_filters=trial_filters,
             empty=empty_pool,
         )
-
-    def _raw_gaze_in_pool(
-        self,
-        ds: _Dataset,
-        raw_gaze_scoped: pd.DataFrame,
-        filtered: tuple[pd.DataFrame, pd.DataFrame],
-        *,
-        keep_unknown: bool,
-    ) -> pd.DataFrame:
-        """The samples of the trials in the pool — and of every trial only the
-        raw gaze has, which no filter on the other two tables can speak for
-        (keeping only the participants and trials those tables list would drop
-        a samples-only trial from any dataset with fixations)."""
-        if raw_gaze_scoped.empty:
-            return pd.DataFrame()
-        words_filtered, fixations_filtered = filtered
-        raw_gaze_filtered = raw_gaze_in_pool(
-            raw_gaze_scoped,
-            ds.words_all,
-            ds.fixations_all,
-            words_filtered,
-            fixations_filtered,
-            # A trial only the samples have has no value for a condition
-            # the other two tables decided, so a category leaves it out.
-            keep_unknown=keep_unknown,
-        )
-        if raw_gaze_filtered.empty:
-            # Informational, not an error: the loaded raw-gaze samples just
-            # don't cover any trial in the current filter (raw gaze typically
-            # exists for only a subset of trials). The overlay is optional.
-            self.notices.caption(
-                f"{ICONS['info']} The loaded raw gaze ({len(ds.raw_gaze_all):,} rows) doesn't "
-                "overlap the current trial filter, so the raw-gaze overlay is "
-                "unavailable."
-            )
-        return raw_gaze_filtered
 
     def _stop_at_empty_pool(
         self,

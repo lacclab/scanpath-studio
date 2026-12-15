@@ -14,18 +14,27 @@ import threading
 import weakref
 from collections import deque
 from collections.abc import Collection, Iterable
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 import numpy as np
 import pandas as pd
 
 from .data import (
+    READING_KEY_COLUMNS,
+    TEXT_ID_COLUMNS,
+    TEXT_ID_MAPPED,
     Assigned,
     assign_derived,
+    distinct_key_codes,
+    first_reading_rows,
     frame_fingerprint,
     frames_held,
+    names_readings,
     stable_id,
 )
+
+if TYPE_CHECKING:
+    from pandas.api.typing import DataFrameGroupBy
 
 _TRIAL_INDICES: dict[int, Any] = {}
 _TRIAL_INDEX_LOCK = threading.Lock()
@@ -626,3 +635,220 @@ def align_compare_frames(
         if len({pd.api.types.is_numeric_dtype(frame[col]) for frame in frames}) == 1
     )
     return aligned, shared
+
+
+#: The identity columns `reading_rows` reads off a frame (besides any
+#: composite-trial components) — all `union_readings` has to carry.
+_COMBO_ID_COLUMNS = (
+    "participant_id",
+    "trial_id",
+    "unique_trial_id",
+    "unique_text_id",
+    "text_id",
+    "unique_paragraph_id",
+    "paragraph_id",
+    "TRIAL_INDEX",
+    "trial_index",
+    TEXT_ID_MAPPED,
+)
+
+
+def reading_sources(
+    fixations: pd.DataFrame, words: pd.DataFrame, raw_gaze: pd.DataFrame | None
+) -> tuple[pd.DataFrame, ...]:
+    """Tables that name readings, in picker and bundle priority order."""
+    return tuple(
+        frame for frame in (fixations, words, raw_gaze) if names_readings(frame)
+    )
+
+
+def union_readings(
+    primary: pd.DataFrame,
+    others: tuple[pd.DataFrame, ...],
+    composite_cols: tuple[str, ...],
+) -> pd.DataFrame | None:
+    """Return a compact union, or None to keep the original primary frame."""
+    # The common answer — the other tables add nothing — is one lookup over
+    # each table's distinct readings (`distinct_key_codes`, remembered for the
+    # app's frames, so a table the filters or a group already keyed costs
+    # nothing).
+    # Only a table that does add trials is deduplicated on every identity
+    # column (three full scans at 5M samples cost ~0.8 s).
+    known = distinct_key_codes(primary)[1]
+    adding = []
+    for other in others:
+        extra = distinct_key_codes(other)[1].difference(known, sort=False)
+        if len(extra):
+            adding.append((other, set(extra)))
+            known = known.union(extra, sort=False)
+    if not adding:
+        return None
+    wanted = list(dict.fromkeys([*_COMBO_ID_COLUMNS, *composite_cols]))
+    rows = primary[[c for c in wanted if c in primary.columns]].drop_duplicates()
+    parts = [rows]
+    for other, extra in adding:
+        other_rows = other[[c for c in wanted if c in other.columns]].drop_duplicates()
+        index = pd.MultiIndex.from_arrays(
+            [
+                other_rows["participant_id"].astype(str),
+                other_rows["trial_id"].astype(str),
+            ]
+        )
+        other_rows = other_rows[index.isin(extra)].copy()
+        # The picker keys on the primary frame's trial and text columns; a row
+        # that lacks one takes its own trial id / text id, which is what those
+        # columns mean for a normalized frame (`data.normalize`).
+        if "unique_trial_id" in rows.columns and "unique_trial_id" not in other_rows:
+            other_rows["unique_trial_id"] = other_rows["trial_id"]
+        for text_col in ("unique_text_id", "text_id", "unique_paragraph_id"):
+            if text_col in rows.columns and text_col not in other_rows.columns:
+                other_rows[text_col] = other_rows.get("text_id", other_rows["trial_id"])
+        parts.append(other_rows)
+    return pd.concat(parts, ignore_index=True)
+
+
+def _combo_columns(
+    fixations: pd.DataFrame,
+    trial_col: str,
+    text_col: str | None,
+    composite_cols: tuple[str, ...],
+) -> list[str]:
+    """The columns that identify a reading and ride along with it: the
+    participant, the trial id, the text column, then the optional ones the
+    frame carries, each once."""
+    combo_cols = ["participant_id", trial_col]
+    if text_col is not None and text_col not in combo_cols:
+        combo_cols.append(text_col)
+    # The text-mapped flag rides along, so a view reading texts off the
+    # combos (`data.text_column`) knows a trial-id fallback for what it is.
+    for col in [
+        "unique_trial_id",
+        "unique_text_id",
+        "TRIAL_INDEX",
+        "trial_index",
+        TEXT_ID_MAPPED,
+    ]:
+        if col in fixations.columns and col not in combo_cols:
+            combo_cols.append(col)
+    # Carry the composite trial id's component columns through, so the pickers
+    # can spell a composite id out part by part (`trial_id_layout`).
+    for col in composite_cols:
+        if col in fixations.columns and col not in combo_cols:
+            combo_cols.append(col)
+    return combo_cols
+
+
+def _combo_sort_columns(combos: pd.DataFrame) -> list[str]:
+    """The combos' sort order: participant, then the trial index the frame
+    carries (``TRIAL_INDEX`` before ``trial_index``), then the trial id."""
+    sort_cols = ["participant_id"]
+    if "TRIAL_INDEX" in combos.columns:
+        sort_cols.append("TRIAL_INDEX")
+    elif "trial_index" in combos.columns:
+        sort_cols.append("trial_index")
+    sort_cols.append("trial_id")
+    return sort_cols
+
+
+def _one_row_per_reading(rows: pd.DataFrame) -> pd.DataFrame:
+    """Labels may vary within a reading. Only its normalized IDs define it."""
+    from .metadata import recording_keys, unambiguous_readings
+
+    keys = list(READING_KEY_COLUMNS)
+    keep = first_reading_rows(rows)
+    if keep.all():
+        return rows
+    # Resolve text disagreements only on the compact, distinct label rows.
+    # Keep source order and the first occurrence of the trial's sort fields.
+    result = rows[keep].copy()
+    # The first recorded text may occur after a different reading's first
+    # row. Align by identity, independently of the text candidates' order.
+    texts = unambiguous_readings(recording_keys(rows)).set_index(keys)
+    wanted = pd.MultiIndex.from_frame(result[keys].astype(str))
+    result["text_id"] = texts["text_id"].reindex(wanted).to_numpy()
+    if "unique_text_id" in result:
+        result["unique_text_id"] = result["text_id"]
+    return result
+
+
+def reading_rows(
+    fixations: pd.DataFrame, composite_cols: tuple[str, ...] = ()
+) -> pd.DataFrame:
+    """One row per reading for the picker and the export plan, in picker order."""
+    trial_col = "trial_id" if "trial_id" in fixations.columns else "unique_trial_id"
+    # The text/passage column is optional. Normalized frames carry a text_id (it
+    # falls back to trial_id when no text is mapped), but a frame may arrive with
+    # only the source name (e.g. unique_paragraph_id — the text id's older name,
+    # which can also be a composite-trial component). Detect it via the same
+    # priority list normalization uses, and *copy* it to text_id rather than
+    # renaming so a shared composite component column survives for the picker.
+    text_col = next((c for c in TEXT_ID_COLUMNS if c in fixations.columns), None)
+    combo_cols = _combo_columns(fixations, trial_col, text_col, composite_cols)
+
+    # Preserve each trial's first appearance before the participant/id sort,
+    # so the ⇅ menu's data order reconstructs source-file order exactly.
+    combos = fixations[combo_cols].drop_duplicates().copy()
+    combos = combos.rename(columns={trial_col: "trial_id"})
+    if "text_id" not in combos.columns:
+        combos["text_id"] = (
+            combos[text_col] if text_col is not None else combos["trial_id"]
+        )
+    if trial_col == "unique_trial_id" and "unique_trial_id" not in combos.columns:
+        combos["unique_trial_id"] = combos["trial_id"]
+    if text_col == "unique_text_id" and "unique_text_id" not in combos.columns:
+        combos["unique_text_id"] = combos["text_id"]
+    combos = _one_row_per_reading(combos)
+    combos["_data_order"] = np.arange(len(combos), dtype=int)
+    return combos.sort_values(_combo_sort_columns(combos))
+
+
+def bundle_readings(
+    fixations: pd.DataFrame, words: pd.DataFrame, raw_gaze: pd.DataFrame | None
+) -> pd.DataFrame:
+    """Build the picker’s pool without a session or a cache."""
+    frames = reading_sources(fixations, words, raw_gaze)
+    if not frames:
+        return pd.DataFrame(
+            columns=["participant_id", "trial_id", "text_id", "_data_order"]
+        )
+    primary, *others = frames
+    combined = union_readings(primary, tuple(others), ()) if others else None
+    return reading_rows(primary if combined is None else combined)
+
+
+def single_valued_columns(
+    grouped: DataFrameGroupBy[Any, Any], columns: list[str]
+) -> list[str]:
+    """The ``columns`` with at most one value in every group, a missing cell
+    counting as a value. One pass over all of them; nested/list-like event
+    payloads fail it, and are then left out one column at a time."""
+    if not columns:
+        return []
+    try:
+        counts = grouped[columns].nunique(dropna=False)
+        return [col for col in columns if not (counts[col] > 1).any()]
+    except (TypeError, ValueError):
+        pass
+    kept = []
+    for col in columns:
+        try:
+            if not (grouped[col].nunique(dropna=False) > 1).any():
+                kept.append(col)
+        except (TypeError, ValueError):
+            continue
+    return kept
+
+
+def fixation_range(fixations: pd.DataFrame | None) -> tuple[int, int] | None:
+    """The first and last ``order_in_trial`` of a reading's fixations, the
+    whole range a fixation window is compared with; ``None`` without any."""
+    if (
+        fixations is None
+        or fixations.empty
+        or "order_in_trial" not in fixations.columns
+    ):
+        return None
+    order = pd.to_numeric(fixations["order_in_trial"], errors="coerce").dropna()
+    if order.empty:
+        return None
+    return (int(order.min()), int(order.max()))

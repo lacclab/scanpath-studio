@@ -282,8 +282,8 @@ def render(
 
 def apply_pending() -> None:
     """Apply workspace requests before Streamlit mounts the affected widgets."""
+    from .constants import SUBTAB_EXPORT
     from .session_keys import PARAM_PREPARE
-    from .tabs import SUBTAB_EXPORT
 
     ss = st.session_state
     if parse_switch(st.query_params.get(PARAM_PREPARE)) and not ss.get(
@@ -306,7 +306,7 @@ def apply_pending() -> None:
 
 def restore(doc: dict[str, Any]) -> None:
     """Open an uploaded publication recipe in the Scanpath export tab."""
-    from .tabs import SUBTAB_EXPORT
+    from .constants import SUBTAB_EXPORT
 
     publication.validate_project(doc)
     st.session_state["_publication_imported"] = {"id": uuid.uuid4().hex, "project": doc}

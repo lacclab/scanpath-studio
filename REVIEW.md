@@ -83,7 +83,7 @@ cheaper than a reviewer and never forgets.
     (`data.frame_fingerprint`, `data.stamp_source`), never sampled.
     **Why:** BUG-103 / #314 (sampled keys served stale results); #342.
 13. **Trigger:** a step that narrows a pool every rerun: a filter on the
-    app's trial pool (`app._AppRun._filter`, `app._annotation_scoped`) or
+    app's trial pool (`app._AppRun._filter`, `trial_filters.narrow_pool`) or
     B's (`tabs._narrow_secondary`).
     **Check:** its result is kept in a `frame_cache` slot (as
     `data.select_trials_cached` and `data.filter_to_keys_cached` keep theirs),

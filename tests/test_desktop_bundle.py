@@ -520,6 +520,33 @@ def test_desktop_confirms_only_a_ready_health_body(monkeypatch, ready):
     assert noted == ([b"ok"] if ready else [])
 
 
+def test_truncated_health_replies_do_not_interrupt_startup(monkeypatch):
+    from contextlib import closing
+    from http.client import IncompleteRead
+    from unittest.mock import Mock
+
+    from scanpath_studio import cli
+
+    def response(read):
+        reply = Mock(status=200)
+        reply.read.side_effect = [read]
+        return closing(reply)
+
+    replies = iter(
+        [
+            response(IncompleteRead(b"ok")),
+            response(IncompleteRead(b"ok")),
+            response(b"ok"),
+        ]
+    )
+    monkeypatch.setattr(
+        launcher.urllib.request, "urlopen", lambda url, timeout: next(replies)
+    )
+    monkeypatch.setattr(launcher.time, "sleep", lambda delay: None)
+    assert not cli._app_running(8123)
+    assert launcher._wait_for_server("http://127.0.0.1:8123/_stcore/health")
+
+
 def test_the_launcher_stays_stdlib_only_at_import():
     source = Path(launcher.__file__).read_text(encoding="utf-8")
     header = source.split("\ndef ", 1)[0]

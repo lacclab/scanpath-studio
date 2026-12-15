@@ -47,7 +47,7 @@ scanpath_studio/
 │  │                     trial filters, view dispatch, and the 🗂️ Data Management page
 │  │                     (Current dataset and its editor, Dataset library, Saved work)
 │  ├─ dataset_registry.py the datasets on offer: the public-corpus registry and its loaders, each dataset's
-│  │                     picker name and *About* text, file status, and the local-folder switch
+│  │                     picker name and *About* text, file status, downloads and the local-folder switch
 │  ├─ dataset_setup.py   which screen and recording setup a dataset uses (its own record, a saved
 │  │                     override, the source's declared monitor, a data estimate) and the session keys it sets
 │  ├─ menu.py            the header: Streamlit's `st.navigation(position="top")` with three views
@@ -75,7 +75,7 @@ scanpath_studio/
 │  ├─ mapping_ui.py      the column-mapping form (`column_mapping_ui`), its field specs and row tints
 │  ├─ presets.py         stock views, palettes and the saved-design file used by the rail and recovery
 │  ├─ trial_filters.py   the trial filters a pool is narrowed by (`TrialFilters`): one `Filter` per
-│  │                     constraint, carrying the widget keys that set it
+│  │                     constraint, with a shared selection step (`narrow_pool`) for the main reading and Compare
 │  ├─ metadata_editor.py the participant, trial and text metadata controls shared by the wizard and Data Management
 │  ├─ upload_ui.py       shared file-read error messages for the upload controls
 │  ├─ uploads.py         reading an uploaded table once per file and read plan (`read_uploaded_frame`),
@@ -88,7 +88,7 @@ scanpath_studio/
 │  ├─ url_state.py       deep links, 🔗 Share (Link · Code · File), settings-file save/restore + migrations
 │  ├─ link_names.py      released link param spellings and the session key each option's control is held under
 │  ├─ settings_kinds.py  what each saved setting is (toggle, colour, choice, bounded number…): its link encoding, link reading, clamping, stored-value checks
-│  ├─ view_links.py      the view request a script links to (`api.app_link`, `open`): figure keywords → link params
+│  ├─ view_links.py      the view request a script links to (`api.app_link`, `open`): figure keywords, dataset slugs and reading IDs → link params
 │  ├─ session_keys.py    the session keys / URL params that are a wire format, as constants
 │  ├─ plot_config.py     the settings-file serializer shared by Share and the export bundle
 │  ├─ tour.py            sample invitation, task guides and the optional import walkthrough
@@ -107,10 +107,10 @@ scanpath_studio/
 │  ├─ crash_report.py    the "report this bug" note around every run
 │  ├─ trial_picker.py    the trial picker: its options, selection and sort keys, and Compare's options
 │  ├─ readings.py        Streamlit-free: one reading sliced out of a frame (`extract_trial`), reading keys,
-│  │                     trial id display and labels, per-trial statistics, cross-dataset comparison frames
+│  │                     the picker and bundle's shared trial list, labels, statistics and cross-dataset comparison frames
 │  ├─ plot_navigation.py the rail's *Find a setting…*: which plot editor owns a setting
 │  ├─ rail_settings.py   Streamlit-free: the rail's settings as the figure builders' keywords
-│  │                     (`build_figure_settings`), normalized for Share → Code
+│  │                     (`resolve_settings` and `build_figure_settings`), normalized for Share → Code
 │  ├─ widget_model.py    binds temporary plot controls to settings shared with history, files and links
 │  ├─ viz_history.py     session-local undo and redo of plot edits
 │  ├─ page_scripts.py    the browser-only listeners (keyboard shortcuts, the trial-change card, tooltip
@@ -139,7 +139,7 @@ scanpath_studio/
 │  │                     bundled), ASC reading, trials / screens from `.vcl` draw lists and `.ias`
 │  │                     interest areas, composed stimulus images, the resumable study folder and
 │  │                     `load_eyelink`
-│  ├─ data_source.py     typed dataset sources shared by the main view and Compare; comparison readiness and loading
+│  ├─ data_source.py     typed dataset sources shared by the main view and Compare; comparison readiness, loading and per-dataset stimulus images
 │  ├─ dataset_identity.py
 │  │                     local dataset ownership, portable references for uploads, `unique_name`
 │  ├─ dataset_credit.py  a lab's optional dataset credit, shared by the dataset editor and exports
@@ -188,6 +188,7 @@ scanpath_studio/
 │  ├─ corpus_figures.py  the Corpus Analysis figures, which `api.plot_corpus_figure` draws headless
 │  ├─ code_snippet.py    the Python / CLI code that reproduces the figure on screen
 │  ├─ figure_output.py   what a figure file accepts: the output a path and its size options name
+│  ├─ export_ui.py       the Current figure and Export bundle panels, scope, preview and download controls
 │  ├─ export.py          bulk export (figures + tables, per trial or combined)
 │  ├─ bulk_renderer.py   Kaleido page reuse and browser recycling for bulk figures
 │  ├─ animation_export.py GIF / MP4 from the replay (warm Kaleido + Pillow / imageio-ffmpeg)
@@ -209,8 +210,8 @@ scanpath_studio/
 └─ Headless & distribution
    ├─ api.py             the public Python API (`load_scanpath_data`, `plot_scanpath`, `animate_scanpath`,
    │                     `compare_scanpaths`, `save_figure`, `figure_code`, …)
-   ├─ caller_frames.py   the frames a caller hands the API (normalized checks, the dataset's own column
-   │                     names in and out) and the reading a call names (`resolve_trial`, `select_part`)
+   ├─ caller_frames.py   table inputs for the API and recipes, normalized checks, the dataset's own column
+   │                     names in and out and the reading a call names (`resolve_trial`, `select_part`)
    ├─ cli.py             `scanpath-studio`: `run`, `render`, `corpus`, `add`, `remove`, `open`, `cache`,
    │                     `version`, and the experimental `analyze` and `check`
    ├─ __init__.py        `__release__`, the lazy `__version__`, and lazy re-exports of `api.py`

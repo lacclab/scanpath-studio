@@ -175,9 +175,15 @@ def test_package_import_spellings(source):
     ("module", "forbidden"),
     [
         ("caller_frames", {"api", "app", "cli", "controls", "tabs"}),
-        ("code_snippet", {"api", "app", "controls", "tabs"}),
+        ("code_snippet", {"api", "app", "controls", "tabs", "url_state"}),
         ("compared_readings", {"api", "app", "cli", "controls", "tabs"}),
         ("data", {"datasets"}),
+        ("data_source", {"app", "wizard"}),
+        ("export", {"export_ui", "tabs", "controls"}),
+        ("export_ui", {"tabs", "app"}),
+        ("url_state", {"app"}),
+        ("tabs", {"app"}),
+        ("trial_filters", {"app", "tabs", "trial_filters_ui"}),
         ("measures", {"preprocessing"}),
         ("dataset_overview", {"controls", "tabs"}),
         ("dataset_registry", {"app", "controls", "tabs", "url_state", "wizard"}),
@@ -201,7 +207,7 @@ def test_package_import_spellings(source):
             "trial_filters_ui",
             {"app", "controls", "corpus_tab", "tabs", "url_state", "wizard"},
         ),
-        ("view_links", {"app"}),
+        ("view_links", {"app", "url_state", "dataset_registry"}),
         ("wizard", {"tabs"}),
     ],
 )
@@ -413,10 +419,16 @@ def test_a_script_draws_a_scanpath_without_streamlit():
         "sys.meta_path.insert(0, NoStreamlit())\n"
         "import scanpath_studio as sps\n"
         "words, fixations = sps.load_sample_data()\n"
+        "assert 'corpus=potec' in sps.app_link('PoTeC', show_heatmap=True)\n"
         "first = sps.list_trials(words, fixations).iloc[0]\n"
         "participant, trial = first.iloc[0], first.iloc[1]\n"
         "sps.plot_scanpath(words, fixations, participant=participant, trial=trial,"
         " show_heatmap=True)\n"
+        "from tempfile import TemporaryDirectory\n"
+        "from pathlib import Path\n"
+        "with TemporaryDirectory() as folder:\n"
+        "    options = sps.ExportOptions(include_png=False, include_svg=False, include_fixations=True, include_plot_config=False)\n"
+        "    sps.export_bundle(words, fixations, Path(folder) / 'data.zip', options=options)\n"
     )
     result = subprocess.run(
         [sys.executable, "-c", script],
@@ -524,7 +536,6 @@ def _private_references(source: str) -> set[tuple[str, str]]:
 #: loses its underscore or the caller stops needing it. The list only shrinks,
 #: except that renaming a listed name renames its entry.
 PRIVATE_REFERENCES: dict[tuple[str, str], set[str]] = {
-    ("analysis_recipe", "api"): {"_as_dataframe"},
     ("cli", "api"): {
         "_BundleFailureWarning",
         "_health_findings",

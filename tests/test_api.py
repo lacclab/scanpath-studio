@@ -12,11 +12,13 @@ import scanpath_studio as sps
 from scanpath_studio import (
     alignment,
     api,
+    caller_frames,
     constants,
     controls,
+    figure_defaults,
     figure_style,
     plots,
-    tabs,
+    rail_settings,
 )
 from scanpath_studio import data as data_module
 from tests.synthetic_data import (
@@ -136,7 +138,7 @@ def test_words_schema_error_names_field_candidates_and_columns():
     words = pd.DataFrame(
         {"subject": ["s1"], "para": [1], "word": ["the"], "start_x": [10]}
     )
-    with pytest.raises(ValueError) as excinfo:
+    with pytest.raises(ValueError, match="Words column mapping problems") as excinfo:
         sps.load_scanpath_data(words=words, names="canonical")
     message = str(excinfo.value)
 
@@ -175,7 +177,9 @@ def test_words_schema_error_names_field_candidates_and_columns():
 
 def test_fixations_schema_error_names_field_candidates_and_columns():
     fixations = pd.DataFrame({"participant_id": ["s1"], "fix_dur": [210]})
-    with pytest.raises(ValueError) as excinfo:
+    with pytest.raises(
+        ValueError, match="Fixations column mapping problems"
+    ) as excinfo:
         sps.load_scanpath_data(fixations=fixations, names="canonical")
     message = str(excinfo.value)
 
@@ -192,7 +196,7 @@ def test_fixations_schema_error_names_field_candidates_and_columns():
 
 def test_schema_error_truncates_a_wide_table():
     wide = pd.DataFrame({f"col{i}": [0] for i in range(45)})
-    with pytest.raises(ValueError) as excinfo:
+    with pytest.raises(ValueError, match="Words column mapping problems") as excinfo:
         sps.load_scanpath_data(words=wide, names="canonical")
     message = str(excinfo.value)
     assert "Columns present in the words table (45): col0, " in message
@@ -208,7 +212,7 @@ def test_words_schema_rejects_a_column_the_table_does_not_have():
     assert "unique_trial_id" in words_raw.columns  # a column a fallback could key on
     schema = api.propose_schema(words_raw, "words")
     schema["trial"] = "TRIAL_LABEL"  # a plausible-looking EyeLink name that isn't there
-    with pytest.raises(ValueError) as excinfo:
+    with pytest.raises(ValueError, match="Words schema maps 1 column name") as excinfo:
         sps.load_scanpath_data(
             words=words_raw, fixations=fix_raw, word_schema=schema, names="canonical"
         )
@@ -229,7 +233,9 @@ def test_fixations_schema_rejects_mapped_columns_and_reports_every_one():
     schema = api.propose_schema(fix_raw, "fixations")
     schema["x"] = "GAZE_X"
     schema["y"] = "GAZE_Y"
-    with pytest.raises(ValueError) as excinfo:
+    with pytest.raises(
+        ValueError, match="Fixations schema maps 2 column names"
+    ) as excinfo:
         sps.load_scanpath_data(fixations=fix_raw, fix_schema=schema, names="canonical")
     message = str(excinfo.value)
     assert "maps 2 column names the fixations table doesn't have" in message
@@ -259,7 +265,7 @@ def test_schema_column_check_accepts_a_composite_trial_mapping():
     first = str(words_raw["participant_id"].iloc[0])
     assert words["trial_id"].iloc[0].startswith(first.replace("_", "\\_") + "_")
     schema["trial"] = ["participant_id", "TRIAL_NUMBER"]
-    with pytest.raises(ValueError) as excinfo:
+    with pytest.raises(ValueError, match="Words schema maps 1 column name") as excinfo:
         sps.load_scanpath_data(words=words_raw, word_schema=schema, names="canonical")
     assert "word_schema['trial'] = 'TRIAL_NUMBER': no such column" in str(excinfo.value)
 
@@ -268,7 +274,7 @@ def test_explicit_schema_error_points_at_the_mapping_not_at_detection():
     """With a caller-supplied schema nothing was auto-detected, so the message
     must not claim a column search failed."""
     words_raw, _ = data_module.load_sample_data()
-    with pytest.raises(ValueError) as excinfo:
+    with pytest.raises(ValueError, match="Words column mapping problems") as excinfo:
         sps.load_scanpath_data(
             words=words_raw,
             word_schema={
@@ -331,7 +337,7 @@ def test_plotting_rejects_unnormalized_input(sample):
     with pytest.raises(TypeError, match="must be the normalized pandas DataFrame"):
         sps.list_trials("ia.csv", fixations)
     raw = words.rename(columns={"participant_id": "pid"})
-    with pytest.raises(ValueError) as excinfo:
+    with pytest.raises(ValueError, match="words frame is not normalized") as excinfo:
         sps.plot_scanpath(raw, fixations)
     message = str(excinfo.value)
     assert "words frame is not normalized" in message
@@ -546,7 +552,7 @@ def test_fix_index_range_rejects_a_window_that_selects_nothing(sample):
     n = len(trial_fixations)
     first = int(trial_fixations["order_in_trial"].min())
     last = int(trial_fixations["order_in_trial"].max())
-    with pytest.raises(ValueError) as excinfo:
+    with pytest.raises(ValueError, match="selects no fixations") as excinfo:
         sps.plot_scanpath(
             words, fixations, pid, tid, fix_index_range=(last + 1, last + 10)
         )
@@ -657,11 +663,15 @@ def test_animate_scanpath_rejects_the_style_of_layers_it_does_not_draw(sample, o
 def test_resolve_trial_default_first(sample):
     words, fixations = sample
     combos = sps.list_trials(words, fixations)
-    pid, tid = api._resolve_trial(words, fixations, None, None, default_first=True)
+    pid, tid = caller_frames.resolve_trial(
+        words, fixations, None, None, default_first=True
+    )
     assert (pid, tid) == tuple(combos.iloc[0])
     # default_first never excuses a nonexistent id.
     with pytest.raises(ValueError, match="No trial matches"):
-        api._resolve_trial(words, fixations, None, "no_such_trial", default_first=True)
+        caller_frames.resolve_trial(
+            words, fixations, None, "no_such_trial", default_first=True
+        )
 
 
 def test_dir_lists_lazy_exports():
@@ -681,7 +691,7 @@ def test_plot_scanpath_unknown_trial_raises(sample):
 def test_unknown_participant_message_lists_ids_and_close_matches(sample):
     words, fixations = sample
     pid = str(sps.list_trials(words, fixations)["participant_id"].iloc[0])
-    with pytest.raises(ValueError) as excinfo:
+    with pytest.raises(ValueError, match="No trial matches") as excinfo:
         sps.plot_scanpath(words, fixations, participant=pid.upper() + "x")
     message = str(excinfo.value)
     assert "that participant id is not in the data" in message
@@ -692,7 +702,7 @@ def test_unknown_participant_message_lists_ids_and_close_matches(sample):
 def test_unknown_trial_within_participant_names_the_participant(sample):
     words, fixations = sample
     pid, tid = sps.list_trials(words, fixations).iloc[0]
-    with pytest.raises(ValueError) as excinfo:
+    with pytest.raises(ValueError, match="No trial matches") as excinfo:
         sps.plot_scanpath(words, fixations, participant=pid, trial="no_such_trial")
     message = str(excinfo.value)
     assert f"participant {str(pid)!r} has " in message
@@ -705,7 +715,7 @@ def test_ambiguous_message_says_which_argument_is_missing(sample):
     combos = sps.list_trials(words, fixations)
     pid = combos["participant_id"].iloc[0]
     n_for_pid = int((combos["participant_id"] == pid).sum())
-    with pytest.raises(ValueError) as excinfo:
+    with pytest.raises(ValueError, match="Ambiguous selection") as excinfo:
         sps.plot_scanpath(words, fixations, participant=pid)
     message = str(excinfo.value)
     assert f"Ambiguous selection: {n_for_pid} trials match" in message
@@ -729,12 +739,12 @@ def test_plot_scanpath_unknown_option_suggests_the_real_one(sample):
 def test_figure_options_cover_every_builder_keyword():
     """`figure_options` is the parameter reference — it must be complete."""
     static = api.figure_options()
-    assert set(static) == set(api._STATIC_FIGURE_PARAMS)
+    assert set(static) == set(figure_defaults.STATIC_FIGURE_PARAMS)
     assert static["show_heatmap"] is False  # the app's Scanpath design
     assert static["show_words"] is False  # overrides the builder's True
     assert static["heatmap_style"] == "Word boxes"  # builder default, no override
     animation = api.figure_options("animation")
-    assert set(animation) == set(api._ANIMATION_FIGURE_PARAMS)
+    assert set(animation) == set(figure_defaults.ANIMATION_FIGURE_PARAMS)
     # The animation builder has no heatmap; the static one has no second scanpath.
     assert "show_heatmap" not in animation
     assert "fixations_b" in animation
@@ -810,7 +820,9 @@ def _app_figure_defaults(words, fixations, monkeypatch):
     streamlit.session_state["data_source_choice"] = constants.DEMO_CHOICE
     controls._seed_viz_state(fixations, words)
     viz = controls._collect_viz_settings(fixations, words)
-    settings = tabs.build_figure_settings(viz, viz["show_raw_gaze"])
+    settings = rail_settings.build_figure_settings(
+        viz, effective_show_raw_gaze=viz["show_raw_gaze"]
+    )
     # tabs.py passes these four outside build_figure_settings: the axis fields
     # from viz_settings, and the text-sizing pair from the Experimental-setup
     # canvas controls (app.render_canvas_controls, which needs a widget
@@ -829,7 +841,7 @@ def test_the_rail_carries_every_figure_field_it_hands_on(sample, monkeypatch):
     monkeypatch.setattr(streamlit, "session_state", {})
     controls._seed_viz_state(fixations, words)
     viz = controls._collect_viz_settings(fixations, words)
-    assert set(tabs._VIZ_FIELDS) <= set(viz)
+    assert set(rail_settings.VIZ_FIELDS) <= set(viz)
 
 
 def test_headless_defaults_match_the_app_for_every_non_layer_option(
@@ -846,7 +858,9 @@ def test_headless_defaults_match_the_app_for_every_non_layer_option(
     headless = api._figure_kwargs({})
     headless.setdefault("show_raw_gaze", False)
 
-    builder_defaults = plots.FigureSettings.defaults(api._STATIC_FIGURE_PARAMS)
+    builder_defaults = plots.FigureSettings.defaults(
+        figure_defaults.STATIC_FIGURE_PARAMS
+    )
 
     def effective(settings, key):
         """What the builder actually sees: the setting, or its signature default."""
@@ -874,7 +888,7 @@ def test_headless_defaults_match_the_app_for_every_non_layer_option(
 
     differing = {
         key
-        for key in api._STATIC_FIGURE_PARAMS - equivalent
+        for key in figure_defaults.STATIC_FIGURE_PARAMS - equivalent
         if effective(app_settings, key) != effective(headless, key)
     }
     # No difference at all — the headless default is the app's Scanpath
@@ -936,7 +950,7 @@ def test_plot_scanpath_drift_correction_snaps_to_line_centers(sample):
     trial_words, _ = data_module.filter_data(
         words, fixations, {"participants": [pid], "trials": [tid]}
     )
-    centers = set(alignment._line_centers(trial_words))
+    centers = set(alignment.line_centers(trial_words))
 
     def marker_ys(**kwargs):
         fig = sps.plot_scanpath(
@@ -1361,7 +1375,9 @@ def test_a_canvas_size_string_is_refused(sample):
 
 def test_an_unknown_schema_key_is_named_with_its_field():
     fixations = pd.DataFrame({"p": [1], "t": [1], "X": [1.0], "Y": [2.0], "d": [100]})
-    with pytest.raises(ValueError) as excinfo:
+    with pytest.raises(
+        ValueError, match="Fixations column mapping problems"
+    ) as excinfo:
         api.load_scanpath_data(
             words=None,
             fixations=fixations,

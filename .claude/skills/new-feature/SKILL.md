@@ -14,7 +14,9 @@ just the UI. Follow the matching recipe, then close out with the checklist.
 ## Recipes (from AGENTS.md)
 
 **New reading measure**
-1. Compute it in `measures.compute_per_word_measures` per trial.
+1. Compute it per trial in `measures._trial_word_measures` (a walk-order
+   measure in `measures._TrialWalk`), with its unfixated value in
+   `measures._UNFIXATED_DEFAULTS` and its column in `measures._CANONICAL_NAMES`.
 2. Add it to `WORD_OPTIONAL_FIELDS` in `data.py` if it can come
    pre-computed from EyeLink IA columns.
 3. Add a `computations.py` register entry — formula, unit, grouping keys,
@@ -28,7 +30,7 @@ just the UI. Follow the matching recipe, then close out with the checklist.
 
 **New figure type**
 1. Add a `make_*_figure` function in `plots.py` using the helpers
-   `_compute_axis_ranges`, `_compute_marker_sizes`, `_saccade_segments`,
+   `compute_axis_ranges`, `compute_marker_sizes`, `_saccade_segments`,
    `_add_word_labels` — or, for a Corpus Analysis chart over many
    readings, in `corpus_figures.py`.
 2. Wire it into a view via `tabs.py`, or `corpus_tab.py` for Corpus
@@ -52,14 +54,14 @@ Optional passthrough columns go through the `WORD_OPTIONAL_FIELDS` /
 2. **Deep link / Share** — the control's `Setting` in
    `settings_kinds.SETTINGS` (a figure option's derives from
    `figure_fields.FIELDS`; a `Bounded` or `Range` is clamped), read by
-   `url_state._apply_url_preset` and written by `_build_share_query`. Without this the Share widget won't
+   `url_state.apply_url_preset` and written by `_build_share_query`. Without this the Share widget won't
    round-trip it. A plot setting also goes into the settings file
    (🔗 Share → Settings file).
 3. **CLI** — a `render` flag in `cli.py` (follow the per-layer `--no-*`
    pattern).
 4. **Headless API** — a parameter on the relevant `api.py` builder
    (`plot_scanpath` / `animate_scanpath` / `compare_scanpaths`).
-   `CANONICAL_FIGURE_DEFAULTS` gives every figure option its builders'
+   `figure_defaults.CANONICAL_FIGURE_DEFAULTS` gives every figure option its builders'
    default; add an entry there only when the app opens on another, so
    headless output matches the app.
 

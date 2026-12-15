@@ -40,7 +40,7 @@ from collections.abc import (
     Sequence,
 )
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, Any, cast
 
 import streamlit as st
 from streamlit.runtime.scriptrunner import (
@@ -55,6 +55,9 @@ from scanpath_studio.constants import SELECTOR_ROW_GRID
 from scanpath_studio.icons import icon_html
 from scanpath_studio.progress import Snapshot
 from scanpath_studio.styles import selector_track_floor
+
+if TYPE_CHECKING:
+    from streamlit.delta_generator import DeltaGenerator
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -73,7 +76,7 @@ PAGE_CARD_KEY = "page"
 _KEEP_ON_STOP: bool = False
 
 
-def _esc(text: Any) -> str:
+def _esc(text: object) -> str:
     return html.escape(str(text), quote=True)
 
 
@@ -105,8 +108,10 @@ def format_count(done: int | None, total: int | None, unit: str) -> str:
     return f"{done:,}{suffix}"
 
 
-def head_html(snap: Snapshot, *, last: float | None = None) -> str:
-    """The card's first line: spinner, title, elapsed (+ the last load's time).
+def head_html(
+    snap: Snapshot, *, last: float | None = None, step_list: bool = False
+) -> str:
+    """The title and time, with a spinner unless the step list carries it.
 
     Its live region (``role="status"``) is the title and the current step's
     label only — the label visually hidden, since the detail line or the step
@@ -121,9 +126,14 @@ def head_html(snap: Snapshot, *, last: float | None = None) -> str:
     spoken = _esc(snap.title)
     if step:
         spoken += f'<span class="sps-sr-only"> · {_esc(step)}</span>'
+    spinner = (
+        ""
+        if step_list or snap.finished
+        else '<span class="sps-ring" aria-hidden="true"></span>'
+    )
     return (
         '<div class="sps-card-head">'
-        '<span class="sps-ring" aria-hidden="true"></span>'
+        f"{spinner}"
         f'<span class="sps-card-title" role="status" aria-live="polite">{spoken}</span>'
         f'<span class="sps-card-time">{_esc(when)}</span></div>'
     )
@@ -232,7 +242,9 @@ def selector_row_tracks() -> str:
     """The skeleton's `grid-template-columns` for the selector row.
 
     Each track takes the real row's weight and the floor `styles.py` gives it
-    so the skeleton draws the row the page is about to show.
+    on one line, so the skeleton draws the row the page is about to show in a
+    window wide enough for that. A grid can't wrap, so in a narrower window,
+    where the page's row wraps onto more lines, the skeleton stays one line.
     """
     return " ".join(
         f"minmax({selector_track_floor(i)}, {w}fr)"
@@ -280,15 +292,15 @@ def estimate_plot_size(
 ) -> tuple[int, int]:
     """``(width, iframe height)`` a first figure on this canvas will take.
 
-    The builders' own fit (`plots._fit_display_size`) for a figure framed on the
+    The builders' own fit (`plots.fit_display_size`) for a figure framed on the
     full canvas, plus the axes' margins and, for a replay, the toolbar above
     it. Only a first render uses it; later ones reuse the size the last figure
     under the same plot key actually had (:func:`plot_size`).
     """
-    from scanpath_studio.plots import REPLAY_TOOLBAR_PX, _fit_display_size
+    from scanpath_studio.plots import REPLAY_TOOLBAR_PX, fit_display_size
 
     cw, ch = max(int(canvas_width), 1), max(int(canvas_height), 1)
-    width, height = _fit_display_size(cw, ch, [0, cw], [ch, 0], True)
+    width, height = fit_display_size(cw, ch, [0, cw], [ch, 0], spatial_axes=True)
     height += 60
     if animation:
         height += REPLAY_TOOLBAR_PX
@@ -298,7 +310,7 @@ def estimate_plot_size(
 def _session() -> MutableMapping[str, Any]:
     """Session state, or a throwaway dict outside a script run."""
     try:
-        return st.session_state
+        return cast("MutableMapping[str, Any]", st.session_state)
     except Exception:
         return {}
 
@@ -390,7 +402,7 @@ class _Ticker(threading.Thread):
         on_reveal: Callable[[], None],
         on_tick: Callable[[], None],
         ready: Callable[[], bool] | None = None,
-    ):
+    ) -> None:
         super().__init__(daemon=True, name="scanpath-loading-ticker")
         self._delay = delay
         self._interval = interval
@@ -423,7 +435,7 @@ class _Ticker(threading.Thread):
         self._halt.set()
 
 
-def _clear_off_thread(slot) -> None:
+def _clear_off_thread(slot: DeltaGenerator) -> None:
     """Clear ``slot`` from a short-lived helper thread.
 
     Once a run is stopped or superseded, Streamlit raises `StopException` /
@@ -461,7 +473,7 @@ class Card:
 
     def __init__(
         self,
-        slot,
+        slot: DeltaGenerator,
         *,
         key: str,
         title: str,
@@ -474,7 +486,7 @@ class Card:
         duration_key: Hashable | None = None,
         reveal_class: str = "sps-reveal",
         reveal_on_work: bool = False,
-    ):
+    ) -> None:
         self._slot = slot
         self.key = key
         self._title = title
@@ -598,8 +610,12 @@ class Card:
         assert task is not None and head is not None
         assert detail is not None and bar is not None
         snap = task.snapshot()
-        head.markdown(head_html(snap, last=self._last_duration), unsafe_allow_html=True)
-        body = steps_html(snap) if self._step_list and snap.steps else detail_html(snap)
+        step_list = self._step_list and bool(snap.steps)
+        head.markdown(
+            head_html(snap, last=self._last_duration, step_list=step_list),
+            unsafe_allow_html=True,
+        )
+        body = steps_html(snap) if step_list else detail_html(snap)
         if body:
             detail.markdown(body, unsafe_allow_html=True)
         else:
@@ -723,7 +739,9 @@ class Card:
 class Page:
     """The page skeleton and its dataset card, in the view's first slot."""
 
-    def __init__(self, slot, *, view: str, plot_height: int = 480):
+    def __init__(
+        self, slot: DeltaGenerator, *, view: str, plot_height: int = 480
+    ) -> None:
         self._slot = slot
         self._view = view
         self._plot_height = plot_height
@@ -793,7 +811,7 @@ class Page:
         return seen
 
 
-def page(slot, *, view: str, plot_height: int = 480) -> Page:
+def page(slot: DeltaGenerator, *, view: str, plot_height: int = 480) -> Page:
     """Reserve ``slot`` as this run's page (see :class:`Page`)."""
     return Page(slot, view=view, plot_height=plot_height)
 
@@ -808,7 +826,7 @@ def release_page() -> bool:
 
 @contextlib.contextmanager
 def card(
-    slot,
+    slot: DeltaGenerator,
     *,
     key: str,
     title: str,
@@ -970,6 +988,18 @@ def trial_loading_config() -> dict[str, object]:
         "sliderThumb": ", ".join(
             f'.st-key-{key} input[type="range"]' for key in TRIAL_SLIDER_KEYS
         ),
+        "drawnEvent": PLOT_DRAWN_EVENT,
+        "delayMs": round(DELAY_S * 1000),
+    }
+
+
+def figure_hold_config() -> dict[str, object]:
+    """What the page script that keeps a figure on screen while its next one
+    loads (`assets/page_scripts/figure_hold.js`) takes from the server: the
+    stage it watches, the event a drawn figure sends, and the delay before
+    the held figure dims."""
+    return {
+        "stage": PLOT_STAGE_SELECTOR,
         "drawnEvent": PLOT_DRAWN_EVENT,
         "delayMs": round(DELAY_S * 1000),
     }

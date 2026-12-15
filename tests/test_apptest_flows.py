@@ -32,11 +32,11 @@ import pandas as pd
 import pytest
 
 from scanpath_studio.constants import (
-    _VIEW_SCANPATH,
     AUTHOR_CHOICE,
     HEBREW_SAMPLE_CHOICE,
     MANUAL_SAMPLE_CHOICES,
     SAMPLE_DATA_NAME,
+    VIEW_SCANPATH,
 )
 from scanpath_studio.data import load_sample_data
 from scanpath_studio.data_fields import TableKind
@@ -232,12 +232,20 @@ class TestColumnMappingOverrideFlow:
             at.selectbox(key=editor_key(at, "col_map_words_text")).value
             == "universal_pos"
         )
-        # The panel says the auto-detected pick was overridden — on the ✨
-        # flag's tooltip, so it is the `data-tip` that carries it, not a
-        # caption.
+        # Saved, it is the dataset's mapping now: drawn plain, with nothing
+        # to confirm and no mark of a change.
+        assert not any("· changed" in m.value for m in at.markdown)
+        assert "col_map_words_text_cell_confirm" not in {b.key for b in at.button}
+        # Moved off it, the ✨ flag's tooltip names the saved column.
+        at.selectbox(key=editor_key(at, "col_map_words_text")).set_value("IA_LABEL")
+        _rerun(at, view=VIEW_DATA)
         assert any(
-            "IA_LABEL" in m.value and "overridden" in m.value for m in at.markdown
-        ), "the ✨ flag should report the overridden auto-detection on hover"
+            "universal_pos" in m.value and "· changed" in m.value for m in at.markdown
+        ), "the ✨ flag should name the saved column on hover"
+        at.selectbox(key=editor_key(at, "col_map_words_text")).set_value(
+            "universal_pos"
+        )
+        _rerun(at, view=VIEW_DATA)
 
         at.button(key="dataset_editor_close").click()
         _rerun(at, view=VIEW_DATA)
@@ -318,7 +326,7 @@ class TestColumnMappingOverrideFlow:
 
         edit_builtin_mapping(at, {"col_map_words_word_id": "IA_ID"})
         _clean(at, "after restoring the mapping:")
-        pin_view(at, _VIEW_SCANPATH)
+        pin_view(at, VIEW_SCANPATH)
         at.run(timeout=60)
         assert [w.value for w in at.warning] == []
         assert len(_trial_ids(at)) == DEMO_TRIALS_IN_PICKER
@@ -361,7 +369,7 @@ class TestTrialFilterFlow:
         assert graded, "no rendered frame carries difficulty_level"
         for frame in graded:
             assert set(frame["difficulty_level"].dropna().unique()) == {"Adv"}
-        _rerun(at, view=_VIEW_SCANPATH)
+        _rerun(at, view=VIEW_SCANPATH)
         _clean(at, "back on Scanpath:")
         assert len(_trial_ids(at)) == DEMO_ADV_TRIALS_IN_PICKER
 
@@ -422,7 +430,7 @@ class TestTrialFilterFlow:
         assert "No trials match your filters" in body
         # The count has to say what it counts — not a bare "(dataset has 1)".
         assert "**1 trial** before filtering; **0** after filtering." in body
-        assert "★ Favorites only" in body
+        assert "★ Starred trials only" in body
         assert _trial_ids(at) == []
         assert [b for b in at.button if b.key == "clear_all_trial_filters"], (
             "the empty state must offer a one-click reset"
@@ -455,6 +463,83 @@ class TestTrialFilterFlow:
         assert at.session_state["_trial_filters"] == TrialFilters()
 
 
+def _assert_whole_dataset_bundle(names_all):
+    """Assert the scope-All bundle holds both readers and two files per trial."""
+    exported = {
+        name.split("/")[1].split("__")[0]
+        for name in names_all
+        if name.startswith("per_trial/")
+    }
+    assert exported == {"l7_183", "l37_273"}
+    # README, citation, inventory, dictionary and R reader, then two files
+    # per trial.
+    assert len(names_all) == 5 + 2 * DEMO_TRIALS_IN_PICKER
+
+
+def _assert_one_reader_bundle(zip_bytes, pool):
+    """Assert the one-reader bundle's files, per-trial config and fixation tables."""
+    raw_fix = load_sample_data()[1]
+    paragraphs = raw_fix[raw_fix["part"] == "Paragraph"]
+    position = paragraphs.groupby("unique_trial_id")["screen_index"].first()
+
+    def folder(trial: str) -> str:
+        screen = f"screen-{int(position[trial]):03d}-Paragraph"
+        return f"per_trial/l7_183__{trial}/screens/{screen}"
+
+    expected = {
+        "README.md",
+        "CITATION.bib",
+        "index.csv",
+        "columns.json",
+        "read_csv.R",
+    }
+    for trial in pool:
+        expected.add(f"{folder(trial)}/fixations.csv")
+        expected.add(f"{folder(trial)}/plot_config.json")
+    assert TestBulkExportFlow._zip_names(zip_bytes) == expected
+
+    # The per-trial config identifies its own trial, and records the live
+    # word-box toggle in the file itself (not just in the call kwargs).
+    with zipfile.ZipFile(io.BytesIO(zip_bytes)) as zf:
+        cfg = json.loads(zf.read(f"{folder(pool[0])}/plot_config.json"))
+        fix_csv = pd.read_csv(io.BytesIO(zf.read(f"{folder(pool[0])}/fixations.csv")))
+    assert cfg["selection"]["participant_id"] == "l7_183"
+    assert cfg["selection"]["trial_id"] == pool[0]
+    assert cfg["settings"]["show_words"] is True
+
+    # Each per-trial table holds that trial's fixations on that screen and
+    # nothing else. Expectation comes from the bundled CSV, not from the
+    # app's own frames.
+    on_screen = (
+        (raw_fix["participant_id"] == "l7_183")
+        & (raw_fix["unique_trial_id"] == pool[0])
+        & (raw_fix["part"] == "Paragraph")
+    )
+    expected_rows = int(on_screen.sum())
+    assert expected_rows > 0
+    assert len(fix_csv) == expected_rows
+    assert set(fix_csv["participant_id"].unique()) == {"l7_183"}
+    # Under the demo's own names: its file calls the trial id
+    # `unique_trial_id` and the duration `CURRENT_FIX_DURATION`.
+    assert set(fix_csv["unique_trial_id"].unique()) == {pool[0]}
+    assert sorted(fix_csv["CURRENT_FIX_DURATION"]) == sorted(
+        raw_fix.loc[on_screen, "CURRENT_FIX_DURATION"]
+    )
+
+
+def _assert_one_filtered_export_built(calls, pool):
+    """Assert one export ran over the filtered pool with the live settings; return its zip."""
+    assert len(calls) == 1, "Build export should run exactly one export"
+    (_, request, options), zip_bytes, progress = calls[-1]
+    assert progress.errors == []
+    assert progress.finished_trials == len(pool)
+    assert request.settings["show_words"] is True
+    assert options.figure_formats() == []
+    assert options.include_fixations is True
+    assert options.export_unfiltered is False
+    return zip_bytes
+
+
 @pytest.mark.timeout(180)
 class TestBulkExportFlow:
     """The Export subtab, driven end to end: pick formats, press Build export,
@@ -463,7 +548,7 @@ class TestBulkExportFlow:
     ``st.download_button`` is drivable from ``AppTest``, and the test clicks the
     real one — but the bytes it serves live in Streamlit's media-file manager,
     not in the element tree, so there is no way to *read* the zip back from the
-    click. The payload is therefore captured at the ``tabs.build_download`` seam by
+    click. The payload is therefore captured at the ``export_ui.build_download`` seam by
     a wrapper that calls the real function. Everything up to and including the
     button press — the options collected from the widgets, the scope, the trial
     pool, the figure settings — is the real UI path; only the *inspection* of
@@ -482,17 +567,17 @@ class TestBulkExportFlow:
     def test_combine_trials_toggle_replaces_the_mega_table(self, monkeypatch):
         """No *Mega-table* pill; a table choice reveals *Combine all
         trials into one file*, and the build then writes `aggregate/` only."""
-        from scanpath_studio import tabs
+        from scanpath_studio import export_ui
 
         calls: list = []
-        real_build_download = tabs.build_download
+        real_build_download = export_ui.build_download
 
         def capturing(*args, **kwargs):
             result = real_build_download(*args, **kwargs)
             calls.append((args, result[0]))
             return result
 
-        monkeypatch.setattr(tabs, "build_download", capturing)
+        monkeypatch.setattr(export_ui, "build_download", capturing)
 
         at = _boot(subtab=SUBTAB_EXPORT)
         tabular = at.pills(key=editor_key(at, "bulk_export_tabular"))
@@ -518,17 +603,17 @@ class TestBulkExportFlow:
         """`api.export_bundle` with the choices the panel collected writes the
         app's files and the same tables: one writer, two surfaces."""
         import scanpath_studio as sps
-        from scanpath_studio import tabs
+        from scanpath_studio import export_ui
 
         calls: list = []
-        real_build_download = tabs.build_download
+        real_build_download = export_ui.build_download
 
         def capturing(*args, **kwargs):
             result = real_build_download(*args, **kwargs)
             calls.append((args, result[0]))
             return result
 
-        monkeypatch.setattr(tabs, "build_download", capturing)
+        monkeypatch.setattr(export_ui, "build_download", capturing)
 
         at = _boot(subtab=SUBTAB_EXPORT)
         at.radio(key=editor_key(at, "bulk_export_scope")).set_value(
@@ -567,17 +652,17 @@ class TestBulkExportFlow:
     def test_build_export_zips_the_filtered_pool_and_honours_the_scope(
         self, monkeypatch
     ):
-        from scanpath_studio import tabs
+        from scanpath_studio import export_ui
 
         calls: list = []
-        real_build_download = tabs.build_download
+        real_build_download = export_ui.build_download
 
         def capturing(*args, **kwargs):
             result = real_build_download(*args, **kwargs)
             calls.append((args, result[0], result[1]))
             return result
 
-        monkeypatch.setattr(tabs, "build_download", capturing)
+        monkeypatch.setattr(export_ui, "build_download", capturing)
 
         at = _boot(subtab=SUBTAB_EXPORT)
         # No zip to download yet. The Current figure's "⬇ Download PNG" is always
@@ -614,68 +699,13 @@ class TestBulkExportFlow:
         at.run(timeout=120)
         _clean(at, "after building the export:")
 
-        assert len(calls) == 1, "Build export should run exactly one export"
-        (_, request, options), zip_bytes, progress = calls[-1]
-        assert progress.errors == []
-        assert progress.finished_trials == len(pool)
-        assert request.settings["show_words"] is True
-        assert options.figure_formats() == []
-        assert options.include_fixations is True
-        assert options.export_unfiltered is False
+        zip_bytes = _assert_one_filtered_export_built(calls, pool)
 
         # The demo's column-name map travels with its tables.
         # A screen's files sit in a folder named by its position in the trial
         # and its id. The Paragraph follows the title on an article's first
         # paragraph, and the question preview on every paragraph.
-        raw_fix = load_sample_data()[1]
-        paragraphs = raw_fix[raw_fix["part"] == "Paragraph"]
-        position = paragraphs.groupby("unique_trial_id")["screen_index"].first()
-
-        def folder(trial: str) -> str:
-            screen = f"screen-{int(position[trial]):03d}-Paragraph"
-            return f"per_trial/l7_183__{trial}/screens/{screen}"
-
-        expected = {
-            "README.md",
-            "CITATION.bib",
-            "index.csv",
-            "columns.json",
-            "read_csv.R",
-        }
-        for trial in pool:
-            expected.add(f"{folder(trial)}/fixations.csv")
-            expected.add(f"{folder(trial)}/plot_config.json")
-        assert self._zip_names(zip_bytes) == expected
-
-        # The per-trial config identifies its own trial, and records the live
-        # word-box toggle in the file itself (not just in the call kwargs).
-        with zipfile.ZipFile(io.BytesIO(zip_bytes)) as zf:
-            cfg = json.loads(zf.read(f"{folder(pool[0])}/plot_config.json"))
-            fix_csv = pd.read_csv(
-                io.BytesIO(zf.read(f"{folder(pool[0])}/fixations.csv"))
-            )
-        assert cfg["selection"]["participant_id"] == "l7_183"
-        assert cfg["selection"]["trial_id"] == pool[0]
-        assert cfg["settings"]["show_words"] is True
-
-        # Each per-trial table holds that trial's fixations on that screen and
-        # nothing else. Expectation comes from the bundled CSV, not from the
-        # app's own frames.
-        on_screen = (
-            (raw_fix["participant_id"] == "l7_183")
-            & (raw_fix["unique_trial_id"] == pool[0])
-            & (raw_fix["part"] == "Paragraph")
-        )
-        expected_rows = int(on_screen.sum())
-        assert expected_rows > 0
-        assert len(fix_csv) == expected_rows
-        assert set(fix_csv["participant_id"].unique()) == {"l7_183"}
-        # Under the demo's own names: its file calls the trial id
-        # `unique_trial_id` and the duration `CURRENT_FIX_DURATION`.
-        assert set(fix_csv["unique_trial_id"].unique()) == {pool[0]}
-        assert sorted(fix_csv["CURRENT_FIX_DURATION"]) == sorted(
-            raw_fix.loc[on_screen, "CURRENT_FIX_DURATION"]
-        )
+        _assert_one_reader_bundle(zip_bytes, pool)
 
         # The rendered download button is the real delivery path — and it is
         # drivable, so click it rather than only asserting it exists: that is
@@ -705,20 +735,12 @@ class TestBulkExportFlow:
         assert progress_all.errors == []
         assert progress_all.finished_trials == DEMO_TRIALS_IN_PICKER
         names_all = self._zip_names(zip_all)
-        exported = {
-            name.split("/")[1].split("__")[0]
-            for name in names_all
-            if name.startswith("per_trial/")
-        }
-        assert exported == {"l7_183", "l37_273"}
-        # README, citation, inventory, dictionary and R reader, then two files
-        # per trial.
-        assert len(names_all) == 5 + 2 * DEMO_TRIALS_IN_PICKER
+        _assert_whole_dataset_bundle(names_all)
 
     def test_stopping_a_layer_retry_keeps_the_partial_bundle(self, monkeypatch):
         from contextlib import contextmanager
 
-        from scanpath_studio import export, tabs
+        from scanpath_studio import export, export_ui
 
         @contextmanager
         def unavailable(_enabled):
@@ -739,7 +761,7 @@ class TestBulkExportFlow:
 
         @contextmanager
         def stopped(_enabled):
-            tabs._stop_bulk_export(tabs._bulk_export_task_key(), retry=True)
+            export_ui._stop_bulk_export(export_ui._bulk_export_task_key(), retry=True)
             yield None  # The cancellation checkpoint fires before rendering.
 
         monkeypatch.setattr(export, "_figure_renderer", stopped)
@@ -756,16 +778,16 @@ class TestBulkExportFlow:
     def test_the_plan_is_said_and_a_stopped_build_offers_no_bundle(self, monkeypatch):
         """Before the build, the panel says what it will write; Stop mid-build
         ends it before the next screen, says so, and offers no zip."""
-        from scanpath_studio import tabs
+        from scanpath_studio import export_ui
 
-        real_bulk_export = tabs.bulk_export
+        real_bulk_export = export_ui.bulk_export
 
         def stopped_at_once(*args, **kwargs):
             # What a Stop click does, from inside the running build.
-            tabs._stop_bulk_export(tabs._bulk_export_task_key())
+            export_ui._stop_bulk_export(export_ui._bulk_export_task_key())
             return real_bulk_export(*args, **kwargs)
 
-        monkeypatch.setattr(tabs, "bulk_export", stopped_at_once)
+        monkeypatch.setattr(export_ui, "bulk_export", stopped_at_once)
         at = _boot(subtab=SUBTAB_EXPORT)
         at.radio(key=editor_key(at, "bulk_export_scope")).set_value("This trial")
         at.pills(key=editor_key(at, "bulk_export_figfmts")).set_value(["HTML", "SVG"])
@@ -775,7 +797,7 @@ class TestBulkExportFlow:
         at.run(timeout=60)
         _clean(at, "after picking HTML + SVG:")
         captions = " ".join(str(c.value) for c in at.caption)
-        assert "Exports 1 trial: 2 figure files." in captions
+        assert "Exports 1 of 24 trials: 2 figure files." in captions
 
         next(b for b in at.button if b.label == "Build export").click()
         at.run(timeout=120)
@@ -846,16 +868,16 @@ class TestBulkExportFlow:
                 assert smaller[path] == fast[path] == b"<svg/>"
 
     def test_the_html_files_choice_reaches_the_bundle(self, monkeypatch):
-        from scanpath_studio import tabs
+        from scanpath_studio import export_ui
 
         calls: list = []
-        real_bulk_export = tabs.bulk_export
+        real_bulk_export = export_ui.bulk_export
 
         def capturing(request, options, **kwargs):
             calls.append(options)
             return real_bulk_export(request, options, **kwargs)
 
-        monkeypatch.setattr(tabs, "bulk_export", capturing)
+        monkeypatch.setattr(export_ui, "bulk_export", capturing)
         at = _boot(subtab=SUBTAB_EXPORT)
         at.radio(key=editor_key(at, "bulk_export_scope")).set_value("This trial")
         at.pills(key=editor_key(at, "bulk_export_figfmts")).set_value(["HTML"])
@@ -1201,13 +1223,18 @@ class TestAddDatasetMenu:
                 )
         _rerun(at, view=VIEW_DATA)
         assert "My example" in _dataset_names(at)
+        # Editing the saved drawing, the header button discards: ✕ Cancel.
+        at.session_state["_author_editing"] = "My example"
+        at.run(timeout=60)
+        _clean(at)
+        assert at.button(key="cancel_authoring").label == "✕ Cancel"
 
     def test_editable_sample_and_manual_draft_are_independent(self):
         from scanpath_studio.constants import MANUAL_SAMPLE_CHOICE
 
         at = _boot(synthetic=True)
         _open_hand_drawn_sample(at, MANUAL_SAMPLE_CHOICE)
-        pin_view(at, _VIEW_SCANPATH)
+        pin_view(at, VIEW_SCANPATH)
         at.run(timeout=60)
         _clean(at)
         # Opening the sample *shows* it; only its Edit button opens the editor.
@@ -1244,7 +1271,7 @@ class TestAddDatasetMenu:
         assert "Hand-drawn sample (Hebrew)" not in _dataset_names(at)
         at.button(key="create_manual_scanpath_btn").click().run(timeout=60)
         _clean(at)
-        assert at.session_state["main_nav"] == _VIEW_SCANPATH
+        assert at.session_state["main_nav"] == VIEW_SCANPATH
         _open_hand_drawn_sample(at, MANUAL_SAMPLE_CHOICE)
         pin_view(at, "Corpus Analysis")
         at.run(timeout=60)

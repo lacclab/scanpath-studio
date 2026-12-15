@@ -4,7 +4,7 @@ Each test states, from its input tables, what a piece of code that is about to
 be moved or merged returns today, so the move can show it changed nothing:
 
 - one reading's rows, as the app slices them (`trial_picker.extract_trial`)
-  and as the API does (`api._select_trial`), across the data shapes of
+  and as the API does (`caller_frames.select_trial`), across the data shapes of
   `test_shape_matrix`;
 - the Data page's dataset statistics (`data_page._dataset_statistics`).
 """
@@ -14,7 +14,7 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from scanpath_studio import api, data_page
+from scanpath_studio import api, caller_frames, data_page
 from scanpath_studio.readings import extract_trial
 from tests.test_shape_matrix import SHAPES
 
@@ -38,7 +38,7 @@ def test_the_app_and_the_api_slice_the_same_rows_of_a_reading(loaded):
     readings = _readings(words, fixations, raw_gaze)
     assert readings
     for participant, trial in readings:
-        api_words, api_fixations, pid, tid = api._select_trial(
+        api_words, api_fixations, pid, tid = caller_frames.select_trial(
             words,
             fixations,
             participant,

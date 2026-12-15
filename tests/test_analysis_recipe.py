@@ -46,6 +46,7 @@ class TestAnalysisChoices:
             "aggregation": "mean",
             "normalization": "z-score per participant",
             "spread": "SEM",
+            "spread_min_readers": 2,
             "min_readers": 2,
         }
 
@@ -349,7 +350,7 @@ def test_required_metadata_table_and_annotations_restrict_readings(
 def test_trial_metadata_recipe_keeps_exact_id_columns_after_restore(
     monkeypatch, tmp_path, mapping, expected
 ):
-    from scanpath_studio import controls, metadata, run_analysis_recipe
+    from scanpath_studio import metadata, run_analysis_recipe, trial_filters_ui
 
     words = _profile_words().assign(trial_id=["item_01", "item_01", "item_02"])
     source = pd.DataFrame(
@@ -368,12 +369,12 @@ def test_trial_metadata_recipe_keeps_exact_id_columns_after_restore(
     restored = metadata.from_payload(metadata.Grain.TRIAL, saved)
     monkeypatch.setattr(metadata, "active", lambda grain, prefix="": restored)
     monkeypatch.setattr(
-        controls.st,
+        trial_filters_ui.st,
         "session_state",
-        {controls.metadata_filter_key("group", grain="trial"): ["keep"]},
+        {trial_filters_ui.metadata_filter_key("group", grain="trial"): ["keep"]},
     )
     rules = {}
-    controls._metadata_narrowing("trial", "", rules, lambda: keys)
+    trial_filters_ui._metadata_narrowing("trial", "", rules, lambda: keys)
     assert rules["trial"]["id_column"] == mapping
     recipe = _cohort_recipe(selection={"metadata": rules})
     for table in (csv, restored.frame):
@@ -464,6 +465,24 @@ def test_source_recipe_replays_mapping_filename_ids_and_merged_boxes(tmp_path):
     assert pd.read_csv(output)["value"].tolist() == [120]
 
 
+def test_recipe_reproduces_its_spread_convention_for_single_readers():
+    from scanpath_studio import run_analysis_recipe
+
+    recipe = _cohort_recipe()
+    words = _profile_words().iloc[:1]
+    assert recipe["analysis"]["spread_min_readers"] == 2
+    current = run_analysis_recipe(recipe, words)
+    assert current.iloc[0]["value"] == 100
+    assert current[["lo", "hi"]].isna().all().all()
+
+    del recipe["analysis"]["spread_min_readers"]
+    original = run_analysis_recipe(recipe, words)
+    assert original[["value", "lo", "hi"]].eq(100).all().all()
+    recipe["analysis"]["spread_min_readers"] = True
+    with pytest.raises(ValueError, match="spread band"):
+        run_analysis_recipe(recipe, words)
+
+
 def test_replay_refuses_different_values_with_the_same_row_count():
     import hashlib
 
@@ -498,7 +517,7 @@ def test_replay_keeps_its_screen_and_minimum_per_word():
 
 
 def test_recipe_replays_text_ids_supplied_by_raw_gaze(tmp_path, monkeypatch):
-    from scanpath_studio import api, cli, controls, data, metadata
+    from scanpath_studio import api, cli, data, metadata, trial_filters_ui
 
     source = pd.DataFrame(
         {
@@ -520,14 +539,14 @@ def test_recipe_replays_text_ids_supplied_by_raw_gaze(tmp_path, monkeypatch):
     texts = pd.DataFrame({"text_id": ["a", "b"], "genre": ["poem", "story"]})
     attached = metadata.Grain.TEXT.build(texts, "text_id", keys={"a", "b"})
     monkeypatch.setattr(
-        controls.st,
+        trial_filters_ui.st,
         "session_state",
         {
             metadata.TEXT_SESSION_KEY: attached,
-            controls.metadata_filter_key("genre", grain="text"): ["poem"],
+            trial_filters_ui.metadata_filter_key("genre", grain="text"): ["poem"],
         },
     )
-    selection = controls._compute_trial_filters(words, fixations, samples)
+    selection = trial_filters_ui._compute_trial_filters(words, fixations, samples)
     assert selection.readings == {("p1", "story")}
     recipe = _cohort_recipe(
         selection=jsonable(selection.recipe),
@@ -582,7 +601,13 @@ def test_two_group_recipe_reproduces_signed_difference_and_one_sided_word():
     )
     recipe["result"]["rows"] = 2
     expected = group_word_difference(
-        words, "text_id", "story", MEASURES["tfd"], *groups, screen_id="second"
+        words,
+        "text_id",
+        "story",
+        MEASURES["tfd"],
+        spec_a=groups[0],
+        spec_b=groups[1],
+        screen_id="second",
     )
     pd.testing.assert_frame_equal(run_analysis_recipe(recipe, words), expected)
     assert expected.loc[0, "diff"] == 50 and expected.loc[1, "word_text"] == "end"

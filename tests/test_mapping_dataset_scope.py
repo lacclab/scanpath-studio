@@ -1,6 +1,6 @@
 """A column mapping does not carry over between two datasets.
 
-`controls.forget_mapping_for_other_table` decides whether a stored `col_map_*`
+`mapping_ui.forget_mapping_for_other_table` decides whether a stored `col_map_*`
 pick still applies by the table's **column universe** and its dataset. Two
 datasets that share an AOI file — or an upload in the same EyeLink/OneStop
 format as the bundled demo — have identical headers by construction, so under
@@ -35,15 +35,15 @@ AppTest = pytest.importorskip("streamlit.testing.v1").AppTest
 def test_a_pick_made_while_adding_a_dataset_does_not_carry_into_the_demo(
     monkeypatch,
 ):
-    from scanpath_studio import app, data
+    from scanpath_studio import data, uploads
     from scanpath_studio.constants import DEMO_CHOICE
 
     # The upload is the demo's own two tables, so every header matches — the
     # shape of one AOI file shared by two datasets.
     raw_words, raw_fix = data.load_sample_data()
     monkeypatch.setattr(
-        app,
-        "_read_uploaded_frame",
+        uploads,
+        "read_uploaded_frame",
         lambda **kw: (
             raw_words
             if kw["state_prefix"] == "col_map_words"
@@ -100,9 +100,9 @@ def _mapping_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.controls import FIX_FIELD_SPECS, column_mapping_ui
     from scanpath_studio.data import propose_fix_schema
-    from scanpath_studio.url_state import _seed_column_mapping
+    from scanpath_studio.mapping_ui import FIX_FIELD_SPECS, column_mapping_ui
+    from scanpath_studio.url_state import seed_column_mapping
 
     columns = {
         "participant_id": ["p1"],
@@ -117,7 +117,7 @@ def _mapping_app():
     df = pd.DataFrame(columns)
     restore = st.session_state.pop("_restore", None)
     if restore is not None:
-        _seed_column_mapping(
+        seed_column_mapping(
             restore, overwrite=True, dataset=st.session_state.pop("_restore_for")
         )
     st.session_state["_mapping"] = column_mapping_ui(

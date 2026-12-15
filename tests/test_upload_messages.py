@@ -18,6 +18,7 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from scanpath_studio import data as data_module
+from scanpath_studio import uploads
 from scanpath_studio.data import (
     READ_NOTES_ATTR,
     ReadPlan,
@@ -104,7 +105,7 @@ class TestExplainReadError:
 
     def test_text_named_parquet(self):
         upload = _upload("text.parquet", b"just some text\nnot parquet\n")
-        with pytest.raises(Exception) as raised:
+        with pytest.raises(Exception, match="magic bytes") as raised:
             read_table(upload)
         error = explain_read_error("text.parquet", raised.value)
         assert str(error).startswith(
@@ -513,7 +514,7 @@ class TestRowLabelsTheHeaderLeavesUnnamed:
 
 
 class TestTheUploadBoxSaysIt:
-    """`app._read_uploaded_frame` over a stand-in uploader (AppTest cannot
+    """`uploads.read_uploaded_frame` over a stand-in uploader (AppTest cannot
     drive `st.file_uploader`)."""
 
     @staticmethod
@@ -525,7 +526,7 @@ class TestTheUploadBoxSaysIt:
 
             import streamlit as st
 
-            from scanpath_studio import app
+            from scanpath_studio import uploads
 
             class Upload(io.BytesIO):
                 size = len(body)
@@ -546,7 +547,7 @@ class TestTheUploadBoxSaysIt:
                 def expander(self, label):
                     return st.expander(label)
 
-            frame = app._read_uploaded_frame(
+            frame = uploads.read_uploaded_frame(
                 uploader_label="Fixations",
                 upload_help="",
                 state_prefix="col_map_fix",
@@ -631,8 +632,8 @@ class TestAddDatasetSaysWhyItIsOff:
 
         header_only = pd.DataFrame(columns=HEADER)
         monkeypatch.setattr(
-            app,
-            "_read_uploaded_frame",
+            uploads,
+            "read_uploaded_frame",
             lambda **kw: (
                 header_only.copy()
                 if kw["state_prefix"] == "col_map_fix"

@@ -21,11 +21,19 @@ import re
 import shlex
 import sys
 import warnings
-from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass, field, replace
 from importlib import resources
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, assert_never
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    NoReturn,
+    TypeVar,
+    assert_never,
+    cast,
+    overload,
+)
 
 import pandas as pd
 
@@ -54,6 +62,7 @@ from .constants import (
     parse_switch,
 )
 from .export_formats import TABLE_FORMATS
+from .figure_defaults import expand_palette, figure_options, resolve_palette
 from .figure_fields import BY_NAME as FIELDS_BY_NAME
 from .figure_fields import (
     REPLAY,
@@ -103,9 +112,20 @@ from .multipart import DatasetCanvas
 from .settings_kinds import HEX_COLOR
 
 if TYPE_CHECKING:
-    from .api import CompareScanpath
+    from types import ModuleType
+
+    import plotly.graph_objects as go
+
+    from .api import ScanpathData
+    from .code_snippet import ReproductionCode
+    from .compared_readings import CompareScanpath
+    from .data_health import HealthFinding
+    from .experimental_setup import SetupSnapshot
     from .export import ExportOptions
+    from .eyelink import StudyReport
+    from .metadata import JoinReport
     from .saved_view import SavedView
+    from .view_request import Comparison
 
 
 def _spell_color(argv: list[str]) -> list[str]:
@@ -134,6 +154,9 @@ _REMOVED_FLAGS = {
 }
 
 
+_N = TypeVar("_N")
+
+
 class _ShortErrorParser(argparse.ArgumentParser):
     """A parser whose error is a few lines — the error, what replaces each
     removed flag, a "did you mean" for a misspelled one, and where every option
@@ -141,7 +164,19 @@ class _ShortErrorParser(argparse.ArgumentParser):
     lines). The "did you mean" is our own difflib pass, so it works on
     3.11–3.13 too."""
 
-    def parse_known_args(self, args=None, namespace=None):
+    @overload
+    def parse_known_args(
+        self, args: Iterable[str] | None = None, namespace: None = None
+    ) -> tuple[argparse.Namespace, list[str]]: ...
+    @overload
+    def parse_known_args(
+        self, args: Iterable[str] | None, namespace: _N
+    ) -> tuple[_N, list[str]]: ...
+    @overload
+    def parse_known_args(self, *, namespace: _N) -> tuple[_N, list[str]]: ...
+    def parse_known_args(
+        self, args: Iterable[str] | None = None, namespace: object = None
+    ) -> tuple[object, list[str]]:
         args = sys.argv[1:] if args is None else list(args)
         return super().parse_known_args(_spell_color(args), namespace)
 
@@ -167,7 +202,7 @@ class _ShortErrorParser(argparse.ArgumentParser):
         did_you_mean = [f"Did you mean {', '.join(hints)}?"] if hints else []
         return "\n".join([*replaced, *did_you_mean])
 
-    def error(self, message: str):
+    def error(self, message: str) -> NoReturn:
         lines = [f"{self.prog}: error: {message}"]
         hint = self._suggestions(message)
         if hint:
@@ -197,8 +232,6 @@ def _drift_algorithm(value: str) -> str:
 
 def _palette_name(value: str) -> str:
     """``--palette``: a short name (``print``) or the app's."""
-    from .api import resolve_palette
-
     try:
         return resolve_palette(value)
     except ValueError as exc:
@@ -482,7 +515,7 @@ _COMPARE_SCHEMA_FLAGS = {
 }
 
 
-def _add_schema_flags(group) -> None:
+def _add_schema_flags(group: argparse._ActionsContainer) -> None:
     """``--word-schema`` / ``--fix-schema`` / ``--keep-columns`` on ``render``
     and ``analyze`` — the loader's own options."""
     for flag, table in (("--word-schema", "--words"), ("--fix-schema", "--fixations")):
@@ -552,7 +585,7 @@ def _parse_schema_arg(value: str | None, flag: str) -> dict[str, Any] | None:
             f'{exc.colno}). Expected an object such as \'{{"trial": "TRIAL_INDEX"}}\'.'
         )
 
-    def is_column(item) -> bool:
+    def is_column(item: object) -> bool:
         return item is None or isinstance(item, str)
 
     if not isinstance(mapping, dict) or not all(
@@ -635,7 +668,7 @@ def _theme_cli_flags() -> list[str]:
     return flags
 
 
-def _max_upload_cli_flags(extra_args) -> list[str]:
+def _max_upload_cli_flags(extra_args: list[str]) -> list[str]:
     """Raise the per-file upload cap past Streamlit's 200 MB default.
 
     Same reason as the theme above: ``.streamlit/config.toml`` is resolved
@@ -682,7 +715,7 @@ def _configured_server_address() -> str | None:
     return None
 
 
-def _bind_cli_flags(extra_args) -> list[str]:
+def _bind_cli_flags(extra_args: list[str]) -> list[str]:
     """Bind to loopback unless the caller chose an address.
 
     Streamlit's own default is every interface (``0.0.0.0``), and the app has
@@ -776,7 +809,9 @@ def launch_app(extra_args: list[str]) -> None:
     )
     # The entry shim, not app.py itself: it runs the app inside crash_report's
     # guard, which an import-time error in app.py would otherwise escape.
-    app_resource = resources.files(__package__).joinpath("streamlit_entry.py")
+    app_resource = resources.files(cast("str", __package__)).joinpath(
+        "streamlit_entry.py"
+    )
     with resources.as_file(app_resource) as app_path:
         sys.argv = [
             "streamlit",
@@ -818,6 +853,44 @@ def _render_parser() -> argparse.ArgumentParser:
         "input (your own tables, the sample data, the example study, or a public "
         "dataset)"
     )
+    _add_input_flags(src)
+    _add_experimental_input_flags(src)
+    _add_metadata_flags(src)
+    _add_reading_flags(parser)
+
+    viz = parser.add_argument_group(
+        "visualization (the app's Scanpath design; add --word-boxes, --heatmap "
+        "or --fixation-index, or hide a layer with its --no-* flag)"
+    )
+    _add_layer_flags(viz)
+    _add_filter_flags(viz)
+    _add_drift_flags(viz)
+    _add_color_flags(viz)
+    _add_screen_flags(viz)
+    _add_design_flags(viz)
+    _add_raw_gaze_flags(viz)
+    _add_size_flags(viz)
+    _add_text_flags(viz)
+    viz.add_argument(
+        "--separable-layers",
+        action="store_true",
+        help="Also write one file per layer (word boxes, fixations, saccades, "
+        "heatmap, labels, stimulus image) to a `<output>_layers/` folder, to "
+        "restyle each in Illustrator or Inkscape. The layers line up when "
+        "stacked. Static image output only: .svg, .pdf or .png.",
+    )
+    _add_replay_flags(viz)
+    # A generated option not placed above still gets its flag, here.
+    placed = {action.dest for action in parser._actions}
+    _add_field_flags(viz, *(name for name in FIELD_FLAGS if name not in placed))
+    _add_print_code_flags(viz)
+    _add_comparison_flags(parser)
+    return parser
+
+
+def _add_input_flags(src: argparse._ArgumentGroup) -> None:
+    """`render`'s inputs: the built-in datasets, your own tables and the
+    public corpora."""
     src.add_argument(
         "--sample",
         action="store_true",
@@ -930,6 +1003,10 @@ def _render_parser() -> argparse.ArgumentParser:
         "lacclab, a local lab-processed export with no download.",
     )
 
+
+def _add_experimental_input_flags(src: argparse._ArgumentGroup) -> None:
+    """The experimental inputs, ``--multipleye`` and ``--eyelink-study``,
+    when they are on."""
     # Experimental, like --drift-correction: not added while gated off, so
     # `--help` doesn't list it and passing it is an unrecognized argument.
     if multipleye_format_enabled():
@@ -958,6 +1035,10 @@ def _render_parser() -> argparse.ArgumentParser:
         )
     else:
         src.set_defaults(eyelink_study=None)
+
+
+def _add_metadata_flags(src: argparse._ArgumentGroup) -> None:
+    """The participant, trial and text metadata tables."""
     src.add_argument(
         "--participant-metadata",
         metavar="FILE",
@@ -999,6 +1080,9 @@ def _render_parser() -> argparse.ArgumentParser:
         "by participant.",
     )
 
+
+def _add_reading_flags(parser: argparse.ArgumentParser) -> None:
+    """Which reading and screens to draw, the output file and ``--animate``."""
     parser.add_argument(
         "-p", "--participant", help="Participant ID (default: the first)."
     )
@@ -1055,10 +1139,10 @@ def _render_parser() -> argparse.ArgumentParser:
         "publication project.",
     )
 
-    viz = parser.add_argument_group(
-        "visualization (the app's Scanpath design; add --word-boxes, --heatmap "
-        "or --fixation-index, or hide a layer with its --no-* flag)"
-    )
+
+def _add_layer_flags(viz: argparse._ArgumentGroup) -> None:
+    """The layer switches, the hover fields, the saccade colors and the
+    legend switches."""
     # Every layer switch defaults to None — "not given" — so only a
     # flag on the line overrides the API's default (the app's Scanpath design).
     _add_field_flags(
@@ -1119,6 +1203,11 @@ def _render_parser() -> argparse.ArgumentParser:
     _add_field_flag(viz, "show_highlight_legend")
     _add_field_flag(viz, "show_color_legend")
     _add_field_flag(viz, "saccade_type_legend")
+
+
+def _add_filter_flags(viz: argparse._ArgumentGroup) -> None:
+    """The fixation window, the highlighted words, the fixation and saccade
+    filters, the saccade shape, line snapping and the Illustration design."""
     viz.add_argument(
         "--fix-index-range",
         dest="fix_index_range",
@@ -1205,6 +1294,11 @@ def _render_parser() -> argparse.ArgumentParser:
         "always adds it, and hide leaves it out (default: auto).",
     )
     _add_field_flag(viz, "illustration_text")
+
+
+def _add_drift_flags(viz: argparse._ArgumentGroup) -> None:
+    """``--drift-correction`` and ``--drift-connectors``, when drift
+    correction is on."""
     # Vertical drift correction. The algorithm list below is spelled out
     # for `--help`; `alignment.ALGORITHMS` stays the source of truth (the flag
     # validates against it via _drift_algorithm, and a test pins the two lists
@@ -1240,6 +1334,10 @@ def _render_parser() -> argparse.ArgumentParser:
         )
     else:
         viz.set_defaults(drift_correction=None, drift_connectors=False)
+
+
+def _add_color_flags(viz: argparse._ArgumentGroup) -> None:
+    """The palette, the fixation colors, the heatmap and the marker sizes."""
     viz.add_argument(
         "--palette",
         type=_palette_name,
@@ -1270,6 +1368,10 @@ def _render_parser() -> argparse.ArgumentParser:
         "marker_duration_range",
     )
     _add_field_flag(viz, "duration_size_legend")
+
+
+def _add_screen_flags(viz: argparse._ArgumentGroup) -> None:
+    """The canvas, the coordinate grid and the stimulus image."""
     viz.add_argument(
         "--canvas",
         metavar="WxH",
@@ -1320,6 +1422,11 @@ def _render_parser() -> argparse.ArgumentParser:
     # The trial's own page, which `--image-root` (or a dataset that
     # ships its pages, like --sample) put on its rows as `image_path`.
     _add_field_flag(viz, "show_stimulus_image")
+
+
+def _add_design_flags(viz: argparse._ArgumentGroup) -> None:
+    """The finer design choices: opacities, outlines, text, frame, axes and
+    colour bars."""
     # Every figure option has a flag, so the command the Share subtab prints
     # (`code_snippet._CLI_EMITTERS`) draws the figure rather than naming what
     # it left out. Those in `code_snippet.FIELD_FLAGS` are generated from
@@ -1383,6 +1490,10 @@ def _render_parser() -> argparse.ArgumentParser:
         "heatmap_colorbar_thickness",
         "heatmap_colorbar_length",
     )
+
+
+def _add_raw_gaze_flags(viz: argparse._ArgumentGroup) -> None:
+    """The raw-gaze table, its switch and its look, and the word-box colors."""
     viz.add_argument(
         "--raw-gaze",
         metavar="PATH",
@@ -1430,6 +1541,11 @@ def _render_parser() -> argparse.ArgumentParser:
         "raw_gaze_opacity",
         "show_raw_gaze_legend",
     )
+
+
+def _add_size_flags(viz: argparse._ArgumentGroup) -> None:
+    """The output's size: pixels, scale, print width, DPI, PNG compression
+    and the replay's frame cap."""
     viz.add_argument(
         "--width",
         type=int,
@@ -1492,6 +1608,10 @@ def _render_parser() -> argparse.ArgumentParser:
         help="Render a .gif or .mp4 replay from at most N images, for a faster "
         "render; the clip lasts as long.",
     )
+
+
+def _add_text_flags(viz: argparse._ArgumentGroup) -> None:
+    """The figure's font, title, caption and credit."""
     viz.add_argument(
         "--font-size",
         "--base-font-size",
@@ -1524,14 +1644,10 @@ def _render_parser() -> argparse.ArgumentParser:
     )
     _add_field_flags(viz, "title_font_size", "caption_font_size", "caption_color")
     _add_field_flag(viz, "show_credit")
-    viz.add_argument(
-        "--separable-layers",
-        action="store_true",
-        help="Also write one file per layer (word boxes, fixations, saccades, "
-        "heatmap, labels, stimulus image) to a `<output>_layers/` folder, to "
-        "restyle each in Illustrator or Inkscape. The layers line up when "
-        "stacked. Static image output only: .svg, .pdf or .png.",
-    )
+
+
+def _add_replay_flags(viz: argparse._ArgumentGroup) -> None:
+    """The ``--animate`` replay's speed, autoplay and gaze trail."""
     viz.add_argument(
         "--playback-speed",
         type=_field_type("playback_speed"),
@@ -1555,9 +1671,10 @@ def _render_parser() -> argparse.ArgumentParser:
         "anim_grid_step_ms",
         "anim_max_frames",
     )
-    # A generated option not placed above still gets its flag, here.
-    placed = {action.dest for action in parser._actions}
-    _add_field_flags(viz, *(name for name in FIELD_FLAGS if name not in placed))
+
+
+def _add_print_code_flags(viz: argparse._ArgumentGroup) -> None:
+    """``--print-code`` and ``--print-code-explicit``."""
     # The same reproduction snippet the app's 🔗 Share subtab shows,
     # for the invocation you just typed. Chiefly a *translation*: "I have this
     # render command, give me the Python for my notebook."
@@ -1577,6 +1694,9 @@ def _render_parser() -> argparse.ArgumentParser:
         "ones at their defaults.",
     )
 
+
+def _add_comparison_flags(parser: argparse.ArgumentParser) -> None:
+    """The comparison group: scanpath B, and C and D."""
     # Compare mode's CLI surface. B comes either from the dataset
     # already loaded (--compare-participant / --compare-trial alone) or from a
     # second pair of tables.
@@ -1587,6 +1707,14 @@ def _render_parser() -> argparse.ArgumentParser:
     cmp_group = parser.add_argument_group(
         "comparison (draw a second scanpath beside or over the first)"
     )
+    _add_compare_reading_flags(cmp_group)
+    _add_compare_filter_flags(cmp_group)
+    _add_compare_dataset_flags(cmp_group)
+
+
+def _add_compare_reading_flags(cmp_group: argparse._ArgumentGroup) -> None:
+    """B's, C's and D's readings, the layout, the stimulus, the labels, the
+    legend and the styles."""
     cmp_group.add_argument(
         "--compare-participant",
         metavar="ID",
@@ -1692,6 +1820,10 @@ def _render_parser() -> argparse.ArgumentParser:
             "A replay uses the fixation and saccade styles."
             + (f" Needs a scanpath {which} (--compare-extra)." if side in "cd" else ""),
         )
+
+
+def _add_compare_filter_flags(cmp_group: argparse._ArgumentGroup) -> None:
+    """B's, C's and D's own fixation flags, saccade classes and windows."""
     # Scanpath B's own filters — the app's "· B" blocks under 🧹 Filter.
     # A's are the ordinary --fixation-flag / --saccade-classes /
     # --fix-index-range, which on their own filter both scanpaths.
@@ -1752,6 +1884,10 @@ def _render_parser() -> argparse.ArgumentParser:
             f"{which} is drawn, whatever window A and B have; with --settings, "
             f"its saved window. 'all' draws every fixation of {which}.",
         )
+
+
+def _add_compare_dataset_flags(cmp_group: argparse._ArgumentGroup) -> None:
+    """B's stimulus image, and B's, C's and D's own datasets."""
     cmp_group.add_argument(
         "--stimulus-image-b",
         "--background-image-b",
@@ -1826,7 +1962,6 @@ def _render_parser() -> argparse.ArgumentParser:
     # There is no --monitor-mm / --viewing-distance (or --compare-* twin): the
     # cross-dataset overlay gate compares pixels and rescales nothing, so no
     # figure would read them.
-    return parser
 
 
 #: The flags that load scanpath C's own dataset (``-d`` for D), each the
@@ -1934,6 +2069,64 @@ _STYLE_KEYS = (
 )
 
 
+#: The ``--style-*`` keys whose value is a ``#RRGGBB`` color.
+_STYLE_COLOR_KEYS = frozenset(
+    {"fix_color", "saccade_color", "box_color", "box_fill_color", "raw_gaze_color"}
+)
+
+
+def _style_color(raw: str) -> str:
+    if not HEX_COLOR.fullmatch(raw):
+        raise ValueError
+    return raw
+
+
+def _style_colorscale(raw: str) -> str:
+    try:
+        return _colorscale_name(raw)
+    except argparse.ArgumentTypeError:
+        raise ValueError from None
+
+
+def _style_dash(raw: str) -> str:
+    if raw not in SACCADE_DASH_OPTIONS.values():
+        raise ValueError
+    return raw
+
+
+def _style_size_range(raw: str) -> tuple[int, int]:
+    """``MIN:MAX`` in either order, as ``(smaller, larger)``."""
+    lo, hi = (int(part) for part in raw.split(":"))
+    return (min(lo, hi), max(lo, hi))
+
+
+def _style_switch(raw: str) -> bool:
+    if (hollow := parse_switch(raw)) is None:
+        raise ValueError
+    return hollow
+
+
+#: The ``--style-*`` keys read by their own parser rather than as a figure field.
+_STYLE_PARSERS: dict[str, Callable[[str], object]] = {
+    "heatmap_colorscale": _style_colorscale,
+    "saccade_style": _style_dash,
+    "marker_size_range": _style_size_range,
+    "hollow": _style_switch,
+}
+
+
+def _style_value(name: str, raw: str) -> object:
+    """One ``--style-*`` value as its key takes it; `ValueError` when it can't be
+    read."""
+    if name in _STYLE_COLOR_KEYS:
+        return _style_color(raw)
+    if (parse := _STYLE_PARSERS.get(name)) is not None:
+        return parse(raw)
+    if name in STYLE_KEY_FIELDS:
+        return parse_field(STYLE_KEY_FIELDS[name], raw)
+    return float(raw)  # saccade_width
+
+
 def _parse_style_spec(specs: list[str] | None, flag: str) -> dict[str, Any] | None:
     """``["fix_color=#aa0000,opacity=0.5"]`` → ``compare_scanpaths``'s style dict.
 
@@ -1952,36 +2145,7 @@ def _parse_style_spec(specs: list[str] | None, flag: str) -> dict[str, Any] | No
             try:
                 if not sep or name not in _STYLE_KEYS:
                     raise ValueError
-                if name in (
-                    "fix_color",
-                    "saccade_color",
-                    "box_color",
-                    "box_fill_color",
-                    "raw_gaze_color",
-                ):
-                    if not HEX_COLOR.fullmatch(raw):
-                        raise ValueError
-                    style[name] = raw
-                elif name == "heatmap_colorscale":
-                    try:
-                        style[name] = _colorscale_name(raw)
-                    except argparse.ArgumentTypeError:
-                        raise ValueError from None
-                elif name == "saccade_style":
-                    if raw not in dashes:
-                        raise ValueError
-                    style[name] = raw
-                elif name == "marker_size_range":
-                    lo, hi = (int(part) for part in raw.split(":"))
-                    style[name] = (min(lo, hi), max(lo, hi))
-                elif name == "hollow":
-                    if (hollow := parse_switch(raw)) is None:
-                        raise ValueError
-                    style[name] = hollow
-                elif name in STYLE_KEY_FIELDS:
-                    style[name] = parse_field(STYLE_KEY_FIELDS[name], raw)
-                else:  # saccade_width
-                    style[name] = float(raw)
+                style[name] = _style_value(name, raw)
             except ValueError:
                 raise SystemExit(
                     f"{flag}: can't read {option!r}. Expected KEY=VALUE with KEY "
@@ -1993,7 +2157,7 @@ def _parse_style_spec(specs: list[str] | None, flag: str) -> dict[str, Any] | No
     return style
 
 
-def _compare_labels(args) -> tuple[str, str] | None:
+def _compare_labels(args: argparse.Namespace) -> tuple[str, str] | None:
     """The `--label-a` / `--label-b` pair, or None for the composed default.
 
     Validated both-or-neither in `render`'s argument checks, so by the time
@@ -2004,7 +2168,7 @@ def _compare_labels(args) -> tuple[str, str] | None:
     return str(args.label_a), str(args.label_b)
 
 
-def _replay_label_overrides(args) -> dict[str, str]:
+def _replay_label_overrides(args: argparse.Namespace) -> dict[str, str]:
     return {
         key: value
         for key in ("label_a", "label_b")
@@ -2018,7 +2182,7 @@ def _comparison_ids(args: argparse.Namespace) -> tuple[str, str] | None:
         return None
     if not args.compare_participant or not args.compare_trial:
         raise SystemExit("--compare-participant and --compare-trial require both IDs.")
-    return args.compare_participant, args.compare_trial
+    return cast("tuple[str, str]", (args.compare_participant, args.compare_trial))
 
 
 #: The options C and D each have a flag for, ``--style-c`` / ``--style-d``.
@@ -2067,10 +2231,7 @@ def _comparison_extras(args: argparse.Namespace) -> tuple[ComparedReading, ...]:
         )
     if not _check_extra_flags(args, values, screens):
         return ()
-    # `api` first: it quiets Streamlit's warnings for a script with no app,
-    # and `url_state` imports Streamlit.
-    from . import api  # noqa: F401
-    from .url_state import parse_compare_value
+    from .compared_readings import parse_compare_value
 
     extras: list[ComparedReading] = []
     for position, value in enumerate(values):
@@ -2343,7 +2504,7 @@ def _extra_labels(args: argparse.Namespace) -> tuple[str | None, ...]:
     )
 
 
-def _compare_schemas(args) -> dict[str, dict[str, Any]]:
+def _compare_schemas(args: argparse.Namespace) -> dict[str, dict[str, Any]]:
     """The second dataset's column mappings, keyed as the loaders take them
     (``word_schema`` / ``fix_schema`` / ``raw_gaze_schema``); only those given.
 
@@ -2361,7 +2522,12 @@ def _compare_schemas(args) -> dict[str, dict[str, Any]]:
     return schemas
 
 
-def _compare_second_dataset(api, args, words, fixations):
+def _compare_second_dataset(
+    api: ModuleType,
+    args: argparse.Namespace,
+    words: pd.DataFrame,
+    fixations: pd.DataFrame,
+) -> tuple[pd.DataFrame, pd.DataFrame, bool]:
     """``(words_b, fixations_b)`` for the comparison — A's frames unless given.
 
     Returns the *whole* second dataset, not one trial; both callers slice it.
@@ -2371,13 +2537,16 @@ def _compare_second_dataset(api, args, words, fixations):
     schemas = _compare_schemas(args)
     try:
         return (
-            *api.load_scanpath_data(
-                args.compare_words,
-                args.compare_fixations,
-                word_schema=schemas.get("word_schema"),
-                fix_schema=schemas.get("fix_schema"),
-                keep_columns=args.keep_columns,
-                names="canonical",
+            *cast(
+                "tuple[pd.DataFrame, pd.DataFrame]",
+                api.load_scanpath_data(
+                    args.compare_words,
+                    args.compare_fixations,
+                    word_schema=schemas.get("word_schema"),
+                    fix_schema=schemas.get("fix_schema"),
+                    keep_columns=args.keep_columns,
+                    names="canonical",
+                ),
             ),
             True,
         )
@@ -2388,7 +2557,13 @@ def _compare_second_dataset(api, args, words, fixations):
         )
 
 
-def _report_render_metadata(args, words, fixations, raw_gaze, column_names) -> None:
+def _report_render_metadata(
+    args: argparse.Namespace,
+    words: pd.DataFrame,
+    fixations: pd.DataFrame,
+    raw_gaze: pd.DataFrame | None,
+    column_names: dict[str, Any],
+) -> None:
     """Check metadata against all loaded readings and print the requested trial list."""
     from . import api
     from . import metadata as _metadata
@@ -2461,7 +2636,9 @@ def _listed(table: pd.DataFrame, column_names: dict[str, Any]) -> pd.DataFrame:
     return _cn.as_written(table, _cn.across_tables(column_names).identity())
 
 
-def _load_compare_samples(api, args, cross_dataset):
+def _load_compare_samples(
+    api: ModuleType, args: argparse.Namespace, *, cross_dataset: bool
+) -> pd.DataFrame | None:
     raw_gaze_b = None
     if args.compare_raw_gaze:
         if not cross_dataset:
@@ -2471,10 +2648,13 @@ def _load_compare_samples(api, args, cross_dataset):
                 "--raw-gaze, which covers both scanpaths of one dataset."
             )
         try:
-            raw_gaze_b = api.load_raw_gaze(
-                args.compare_raw_gaze,
-                raw_gaze_schema=_compare_schemas(args).get("raw_gaze_schema"),
-                names="canonical",
+            raw_gaze_b = cast(
+                "pd.DataFrame",
+                api.load_raw_gaze(
+                    args.compare_raw_gaze,
+                    raw_gaze_schema=_compare_schemas(args).get("raw_gaze_schema"),
+                    names="canonical",
+                ),
             )
         except (ValueError, FileNotFoundError, OSError) as exc:
             raise SystemExit(
@@ -2484,7 +2664,13 @@ def _load_compare_samples(api, args, cross_dataset):
     return raw_gaze_b
 
 
-def _compare_animation_frames(api, args, words, fixations, canvas) -> dict[str, Any]:
+def _compare_animation_frames(
+    api: ModuleType,
+    args: argparse.Namespace,
+    words: pd.DataFrame,
+    fixations: pd.DataFrame,
+    canvas: tuple[Any, ...] | None,
+) -> dict[str, Any]:
     """`animate_scanpath`'s keywords for scanpath B of a dual co-animation.
 
     B's single-trial frames and, when they come from a second dataset, that
@@ -2502,7 +2688,7 @@ def _compare_animation_frames(api, args, words, fixations, canvas) -> dict[str, 
         # A separate samples-only recording can supply B on its own.
         words_b, fixations_b = words.iloc[:0], fixations.iloc[:0]
         cross_dataset = True
-    samples_b = _load_compare_samples(api, args, cross_dataset)
+    samples_b = _load_compare_samples(api, args, cross_dataset=cross_dataset)
     frames = {"trial_b": (participant_b, trial_b)}
     if cross_dataset:
         frames.update(words_b=words_b, fixations_b=fixations_b, raw_gaze_b=samples_b)
@@ -2519,7 +2705,9 @@ def _compare_animation_frames(api, args, words, fixations, canvas) -> dict[str, 
     return frames
 
 
-def _inferred_screen_hint(args, canvas: tuple[Any, ...] | None) -> str:
+def _inferred_screen_hint(
+    args: argparse.Namespace, canvas: tuple[Any, ...] | None
+) -> str:
     """The flag that states a screen a refusal only read off the data.
 
     `setups_comparable` says the readings were *recorded* on different screens,
@@ -2573,7 +2761,7 @@ def _ab_screen_hint(args: argparse.Namespace, canvas: tuple[Any, ...] | None) ->
     return ""
 
 
-def _compare_setup_snapshot(canvas: tuple[Any, ...] | None):
+def _compare_setup_snapshot(canvas: tuple[Any, ...] | None) -> SetupSnapshot | None:
     """A `SetupSnapshot` for a canvas the caller stated, or ``None`` if silent.
 
     ``None`` lets `api.compare_scanpaths` and `api.animate_scanpath` infer the
@@ -2588,7 +2776,7 @@ def _compare_setup_snapshot(canvas: tuple[Any, ...] | None):
     )
 
 
-def _print_join_details(report, *, limit: int | None = None) -> None:
+def _print_join_details(report: JoinReport, *, limit: int | None = None) -> None:
     """Print unmatched IDs, conflicts and compatible duplicates for any metadata table."""
     for label, keys in (
         ("in the data, not the table", report.only_in_data),
@@ -2610,7 +2798,7 @@ def _print_join_details(report, *, limit: int | None = None) -> None:
         )
 
 
-def _format_trial_key(key) -> str:
+def _format_trial_key(key: object) -> str:
     """One trial-metadata report key as text.
 
     A table keyed by reader *and* trial reports ``(participant, trial)`` pairs
@@ -2692,7 +2880,7 @@ def _parse_saccade_classes_arg(value: str, flag: str) -> list[str]:
     return [cls for cls in SACCADE_CLASS_ORDER if cls in set(names)]
 
 
-def _parse_fix_index_range(value: str | None) -> tuple[Any, ...] | None:
+def _parse_fix_index_range(value: str | None) -> tuple[int, int] | None:
     """``"1:40"`` → ``(1, 40)`` — the fixation-index window (both inclusive)."""
     if not value:
         return None
@@ -2781,7 +2969,7 @@ def _parse_fixation_flags(specs: list[str]) -> dict[str, Any]:
     return flags
 
 
-def _snippet_source_from_args(args) -> SnippetSource:
+def _snippet_source_from_args(args: argparse.Namespace) -> SnippetSource:
     """Which ``SnippetSource`` the render command's own input flags describe.
 
     The inverse of the ``--sample`` / ``--words`` / ``--potec`` / … group, so
@@ -2802,8 +2990,30 @@ def _snippet_source_from_args(args) -> SnippetSource:
     return source
 
 
-def _snippet_data_source(args) -> SnippetSource:
+def _snippet_data_source(args: argparse.Namespace) -> SnippetSource:
     """`_snippet_source_from_args` before the stimulus-image folder."""
+    from . import code_snippet as cs
+
+    if (source := _corpus_snippet_source(args)) is not None:
+        return source
+    if args.words or args.fixations:
+        return _files_snippet_source(args)
+    if args.example:
+        return cs.SnippetSource(kind=cs.SOURCE_EXAMPLE, label=EXAMPLE_NAME)
+    if args.raw_gaze and not args.sample:
+        # --raw-gaze as the only input (--example returned above) — the
+        # samples are the dataset.
+        return cs.SnippetSource(
+            kind=cs.SOURCE_RAW_GAZE,
+            label="raw gaze",
+            options={"raw_gaze": list(args.raw_gaze)},
+        )
+    return cs.SnippetSource(kind=cs.SOURCE_DEMO, label=SAMPLE_DATA_NAME)
+
+
+def _corpus_snippet_source(args: argparse.Namespace) -> SnippetSource | None:
+    """The snippet source for a draft or a public corpus, or ``None`` for the
+    other inputs. ``--eyelink-study`` has no loader a snippet reads."""
     from . import code_snippet as cs
 
     if args.authoring:
@@ -2836,19 +3046,7 @@ def _snippet_data_source(args) -> SnippetSource:
             label="MultiplEYE",
             options={"root": args.multipleye},
         )
-    if args.words or args.fixations:
-        return _files_snippet_source(args)
-    if args.example:
-        return cs.SnippetSource(kind=cs.SOURCE_EXAMPLE, label=EXAMPLE_NAME)
-    if args.raw_gaze and not args.sample:
-        # --raw-gaze as the only input (--example returned above) — the
-        # samples are the dataset.
-        return cs.SnippetSource(
-            kind=cs.SOURCE_RAW_GAZE,
-            label="raw gaze",
-            options={"raw_gaze": list(args.raw_gaze)},
-        )
-    return cs.SnippetSource(kind=cs.SOURCE_DEMO, label=SAMPLE_DATA_NAME)
+    return None
 
 
 def _files_snippet_source(args: argparse.Namespace) -> SnippetSource:
@@ -2872,16 +3070,15 @@ def _files_snippet_source(args: argparse.Namespace) -> SnippetSource:
 
 
 def _print_reproduction_code(
-    api,
-    args,
+    args: argparse.Namespace,
     mode: Mode,
     overrides: dict[str, Any],
-    canvas,
-    participant,
-    trial,
     *,
+    canvas: tuple[Any, ...] | None,
+    participant: str,
+    trial: str,
     raw_gaze: bool = False,
-):
+) -> None:
     """Print the snippet that rebuilds the figure this invocation renders.
 
     Built from ``overrides`` — the very dict handed to the builder a few lines
@@ -2892,80 +3089,8 @@ def _print_reproduction_code(
     """
     from . import code_snippet as cs
 
-    settings = {
-        **api.figure_options(mode.builder),
-        **api._expand_palette(overrides, comparing=mode.compares),
-    }
-    # `plot_scanpath` turns the raw-gaze layer on for the frame it is handed,
-    # so `overrides` holds the layer only when it is off (`--no-raw-gaze`, or
-    # `--illustration` over fixations). So does `compare_scanpaths` — whose
-    # samples may all be B's, C's or D's.
-    settings["show_raw_gaze"] = bool(
-        raw_gaze or args.compare_raw_gaze or _extras_raw_gaze(args)
-    ) and (overrides.get("show_raw_gaze") is not False)
-    # The replay-only options are passed to `animate_scanpath` beside the
-    # overrides rather than through them, so they never reach `settings` on
-    # their own — without this, a silent drop of real
-    # `figure_options("animation")` keys.
-    if mode.animates:
-        settings.update(_animation_only(args))
-        # The co-animation's B-side keywords ride `anim_kwargs`, not
-        # `overrides`, for the same reason — without this a printed recipe for
-        # `--animate --compare-participant … --label-a …` would lose its labels and
-        # stimulus.
-        if mode.compares:
-            settings["compare_stimulus"] = args.compare_stimulus
-            if args.settings:
-                # The file resolves an unnamed side from the reading it draws.
-                settings.pop("label_a", None)
-                settings.pop("label_b", None)
-            settings.update(_replay_label_overrides(args))
-    compare = None
-    if mode.compares:
-        compare_participant, compare_trial = args.compare_ids
-        second = bool(
-            args.compare_words or args.compare_fixations or args.compare_raw_gaze
-        )
-        compare = cs.Comparison(
-            b=ComparedReading(
-                participant=compare_participant,
-                trial=compare_trial,
-                screen=args.compare_screen,
-                # B came from a second corpus exactly when its own frames
-                # were given, so B's ids are that corpus's — the same caveat
-                # the app's Share panel raises.
-                dataset=str(args.compare_dataset_name or "Dataset B")
-                if second
-                else None,
-                # The tables and screen this invocation read B from, so the
-                # printed recipe loads the same B rather than placeholders.
-                canvas=_parse_canvas(args.compare_canvas, "--compare-canvas")
-                if second
-                else None,
-                files=ReadingFiles(
-                    words=tuple(args.compare_words or ()) if second else (),
-                    fixations=tuple(args.compare_fixations or ()) if second else (),
-                    # B's own samples, drawn only when this run loads them.
-                    raw_gaze=(
-                        tuple(args.compare_raw_gaze)
-                        if second and args.compare_raw_gaze
-                        else None
-                    ),
-                    samples_only=bool(
-                        args.compare_raw_gaze
-                        and not (args.compare_words or args.compare_fixations)
-                    ),
-                    # The mappings this run read B's tables with.
-                    schemas=_compare_schemas(args) if second else {},
-                ),
-            ),
-            layout=args.compare_layout,
-            compare_stimulus=args.compare_stimulus,
-            labels=_compare_labels(args),
-            primary_raw_gaze=raw_gaze,
-            extras=args.compare_extras,
-            palette=args.palette if args.compare_extras else None,
-        )
+    settings = _snippet_settings(args, mode, overrides, raw_gaze=raw_gaze)
+    compare = _snippet_comparison(args, raw_gaze=raw_gaze) if mode.compares else None
     state = cs.ViewRequest(
         mode=mode,
         settings=settings,
@@ -2995,13 +3120,126 @@ def _print_reproduction_code(
         autoplay=args.autoplay,
         compare=compare,
     )
-    # `save_figure`'s own defaults, so a plain invocation writes a plain save
-    # line and only a deliberate `--width` / `--scale` shows up.
+    save_kwargs = _snippet_save_kwargs(args)
+    caveats = _snippet_caveats(args)
+    code = cs.reproduction_code(
+        _snippet_source_with_inputs(args),
+        state,
+        explicit=bool(args.print_code_explicit),
+        output=args.output or "scanpath.png",
+        save_kwargs=save_kwargs,
+        extra_caveats=tuple(caveats),
+    )
+    _print_code_blocks(args.print_code, code)
+
+
+def _snippet_settings(
+    args: argparse.Namespace,
+    mode: Mode,
+    overrides: dict[str, Any],
+    *,
+    raw_gaze: bool,
+) -> dict[str, Any]:
+    """The figure options the printed snippet sets: the builder's effective
+    defaults under this invocation's overrides."""
+    settings = {
+        **figure_options(mode.builder),
+        **expand_palette(overrides, comparing=mode.compares),
+    }
+    # `plot_scanpath` turns the raw-gaze layer on for the frame it is handed,
+    # so `overrides` holds the layer only when it is off (`--no-raw-gaze`, or
+    # `--illustration` over fixations). So does `compare_scanpaths` — whose
+    # samples may all be B's, C's or D's.
+    settings["show_raw_gaze"] = bool(
+        raw_gaze or args.compare_raw_gaze or _extras_raw_gaze(args)
+    ) and (overrides.get("show_raw_gaze") is not False)
+    # The replay-only options are passed to `animate_scanpath` beside the
+    # overrides rather than through them, so they never reach `settings` on
+    # their own — without this, a silent drop of real
+    # `figure_options("animation")` keys.
+    if mode.animates:
+        settings.update(_animation_only(args))
+        # The co-animation's B-side keywords ride `anim_kwargs`, not
+        # `overrides`, for the same reason — without this a printed recipe for
+        # `--animate --compare-participant … --label-a …` would lose its labels and
+        # stimulus.
+        if mode.compares:
+            settings["compare_stimulus"] = args.compare_stimulus
+            if args.settings:
+                # The file resolves an unnamed side from the reading it draws.
+                settings.pop("label_a", None)
+                settings.pop("label_b", None)
+            settings.update(_replay_label_overrides(args))
+    return settings
+
+
+def _snippet_comparison(args: argparse.Namespace, *, raw_gaze: bool) -> Comparison:
+    """The comparison the printed snippet draws: B as this invocation read it,
+    and C and D."""
+    from . import code_snippet as cs
+
+    compare_participant, compare_trial = args.compare_ids
+    second = bool(args.compare_words or args.compare_fixations or args.compare_raw_gaze)
+    return cs.Comparison(
+        b=ComparedReading(
+            participant=compare_participant,
+            trial=compare_trial,
+            screen=args.compare_screen,
+            # B came from a second corpus exactly when its own frames
+            # were given, so B's ids are that corpus's — the same caveat
+            # the app's Share panel raises.
+            dataset=str(args.compare_dataset_name or "Dataset B") if second else None,
+            # The tables and screen this invocation read B from, so the
+            # printed recipe loads the same B rather than placeholders.
+            canvas=_parse_canvas(args.compare_canvas, "--compare-canvas")
+            if second
+            else None,
+            files=_snippet_b_files(args) if second else ReadingFiles(),
+        ),
+        layout=args.compare_layout,
+        compare_stimulus=args.compare_stimulus,
+        labels=_compare_labels(args),
+        primary_raw_gaze=raw_gaze,
+        extras=args.compare_extras,
+        palette=args.palette if args.compare_extras else None,
+    )
+
+
+def _snippet_b_files(args: argparse.Namespace) -> ReadingFiles:
+    """The tables this invocation read a second dataset's B from."""
+    return ReadingFiles(
+        words=tuple(args.compare_words or ()),
+        fixations=tuple(args.compare_fixations or ()),
+        # B's own samples, drawn only when this run loads them.
+        raw_gaze=tuple(args.compare_raw_gaze) if args.compare_raw_gaze else None,
+        samples_only=bool(
+            args.compare_raw_gaze and not (args.compare_words or args.compare_fixations)
+        ),
+        # The mappings this run read B's tables with.
+        schemas=_compare_schemas(args),
+    )
+
+
+def _snippet_save_kwargs(args: argparse.Namespace) -> dict[str, Any]:
+    """`save_figure`'s keywords this invocation sets.
+
+    Its own defaults are left out, so a plain invocation writes a plain save
+    line and only a deliberate `--width` / `--scale` shows up."""
     save_kwargs = {
         name: value for name, value in _save_kwargs(args).items() if value is not None
     }
     if "width_mm" in save_kwargs or "width_in" in save_kwargs:
         save_kwargs.pop("scale", None)  # the print width replaces it
+    return save_kwargs
+
+
+def _snippet_caveats(args: argparse.Namespace) -> list[str]:
+    """What the single-figure snippet leaves out of this invocation.
+
+    A `render` input that changes the figure but has no `ViewRequest` field is
+    named, never dropped — the same rule `cli_unsupported` applies in the other
+    direction. Translating a command into a notebook cell has to be honest
+    about the parts of the command that didn't come along."""
     caveats = []
     if args.screens:
         caveats.append(
@@ -3014,16 +3252,18 @@ def _print_reproduction_code(
             "snippet rebuilds one screen. Use api.render_parent_trial(...) for "
             "the whole set."
         )
-    # A `render` input that changes the figure but has no `ViewRequest` field is
-    # named, never dropped — the same rule `cli_unsupported` applies in the other
-    # direction. Translating a command into a notebook cell has to be honest
-    # about the parts of the command that didn't come along.
     if args.all_screens and args.screen_transition != "instant":
         caveats.append(
             f"--screen-transition {args.screen_transition} only affects the "
             "--all-screens / --screens metadata, which the single-figure "
             "snippet omits."
         )
+    return caveats
+
+
+def _snippet_source_with_inputs(args: argparse.Namespace) -> SnippetSource:
+    """The snippet's data half: the input flags' source, with the settings
+    file and the raw-gaze table this invocation also read."""
     source = _snippet_source_from_args(args)
     if args.settings:
         source = replace(
@@ -3037,18 +3277,15 @@ def _print_reproduction_code(
         if schema is not None:
             extra["raw_gaze_schema"] = schema
         source = replace(source, options={**source.options, **extra})
-    code = cs.reproduction_code(
-        source,
-        state,
-        explicit=bool(args.print_code_explicit),
-        output=args.output or "scanpath.png",
-        save_kwargs=save_kwargs,
-        extra_caveats=tuple(caveats),
-    )
+    return source
+
+
+def _print_code_blocks(flavor: str, code: ReproductionCode) -> None:
+    """Print the ``--print-code`` flavor's blocks, and the snippet's caveats."""
     blocks = []
-    if args.print_code in ("python", "both"):
+    if flavor in ("python", "both"):
         blocks.append(code.python)
-    if args.print_code in ("cli", "both"):
+    if flavor in ("cli", "both"):
         cli = code.cli
         if code.cli_unsupported:
             cli += "\n# No `render` flag for: " + ", ".join(code.cli_unsupported)
@@ -3076,7 +3313,9 @@ def _parse_xy(
     return (x, y)
 
 
-def _load_multipleye_render(root: str, participant: str | None):
+def _load_multipleye_render(
+    root: str, participant: str | None
+) -> tuple[ScanpathData, str | None]:
     """`render --multipleye`: the session set, normalized like the app's.
 
     ``participant`` is a session id, matched case-insensitively; given one, only
@@ -3108,7 +3347,7 @@ def _load_multipleye_render(root: str, participant: str | None):
 
 def _load_eyelink_render(
     study_dir: str, participant: str | None, trial: str | None = None
-):
+) -> tuple[pd.DataFrame, pd.DataFrame, tuple[int, int] | None]:
     """`render --eyelink-study`: one participant's tables from the study
     folder -- the one named, else the study's first (with ``trial``, the first
     that has it) -- normalized like a dataset added to the app.
@@ -3135,7 +3374,7 @@ def _load_eyelink_render(
     return words, fixations, display
 
 
-def _save_kwargs(args) -> dict[str, Any]:
+def _save_kwargs(args: argparse.Namespace) -> dict[str, Any]:
     """`api.save_figure`'s size keywords from the render flags; the print
     width and proof width only when one was given."""
     kwargs = {"scale": args.scale, "width": args.width, "height": args.height}
@@ -3200,61 +3439,10 @@ def _figure_overrides(args: argparse.Namespace) -> dict[str, Any]:
     a rendered file. The stimulus-image file and the comparison are `render`'s
     own and are added there.
     """
-    overrides = {}
-    if args.show_raw_gaze is not None:
-        overrides["show_raw_gaze"] = args.show_raw_gaze
-    if args.show_coordinate_grid or args.coordinate_grid_spacing is not None:
-        overrides["show_coordinate_grid"] = True
-        # The grid switch alone requests automatic spacing, including when
-        # overriding a file saved with a manual interval.
-        overrides["coordinate_grid_spacing"] = args.coordinate_grid_spacing
-    for key in ("word_hover_fields", "fixation_hover_fields"):
-        if (fields := getattr(args, key)) is not None:
-            overrides[key] = fields
-    # The palette rides along as an override; api._expand_palette turns
-    # it into colour kwargs and lets any explicit --*-color below win.
-    if args.palette:
-        overrides["palette"] = args.palette
-    if args.heatmap_metric:
-        overrides["heatmap_metric"] = args.heatmap_metric
-    # Naming class colors selects By type unless the command names a mode.
-    if args.saccade_type_colors and args.saccade_color_mode is None:
-        overrides["saccade_color_mode"] = "By type"
-    if args.saccade_type_colors:
-        # Over the palette's class colours when one is named: the explicit dict
-        # wins over `--palette` wholesale in `api._expand_palette`, so starting
-        # from the stock set would put back every class the flags left alone —
-        # and a printed recipe restates only the classes the palette got wrong.
-        class_colors = dict(
-            palette_settings(args.palette)["saccade_class_colors"]
-            if args.palette
-            else SACCADE_CLASS_COLORS
-        )
-        for pair in args.saccade_type_colors:
-            cls_name, _, color = pair.partition("=")
-            cls_name = cls_name.strip()
-            if not color or cls_name not in SACCADE_CLASS_EDITABLE:
-                raise SystemExit(
-                    f"--saccade-type-color expects CLASS=COLOR with CLASS one of "
-                    f"{', '.join(SACCADE_CLASS_EDITABLE)}; got {pair!r}."
-                )
-            class_colors[cls_name] = color.strip()
-        overrides["saccade_class_colors"] = class_colors
-    # `--highlight-column ''` is a real request (mark nothing) and must survive
-    # the truthiness test the other options use, so it is compared against None.
-    if args.highlight_column is not None:
-        overrides["highlight_column"] = args.highlight_column or None
-    if args.fixation_flags:
-        overrides["fixation_flags"] = _parse_fixation_flags(args.fixation_flags)
-    if args.legend_layout:
-        overrides["legend_layout"] = _parse_legend_layout(args.legend_layout)
-    # The reading-class filter. Independent of the colour mode above —
-    # "only the regressions, in one colour" is as valid as "all of them, coloured
-    # by type" — so it is its own flag rather than a mode.
-    if args.saccade_classes:
-        overrides["saccade_classes"] = _parse_saccade_classes_arg(
-            args.saccade_classes, "--saccade-classes"
-        )
+    overrides: dict[str, Any] = {}
+    _add_layer_overrides(args, overrides)
+    _add_saccade_color_overrides(args, overrides)
+    _add_filter_overrides(args, overrides)
     # Linear-reading mode.
     if args.illustration:
         from .api import ILLUSTRATION_PRESET
@@ -3278,9 +3466,82 @@ def _figure_overrides(args: argparse.Namespace) -> dict[str, Any]:
     return overrides
 
 
+def _add_layer_overrides(args: argparse.Namespace, overrides: dict[str, Any]) -> None:
+    """The raw-gaze and grid layers, the hover fields, the palette and the
+    heatmap metric, into ``overrides``."""
+    if args.show_raw_gaze is not None:
+        overrides["show_raw_gaze"] = args.show_raw_gaze
+    if args.show_coordinate_grid or args.coordinate_grid_spacing is not None:
+        overrides["show_coordinate_grid"] = True
+        # The grid switch alone requests automatic spacing, including when
+        # overriding a file saved with a manual interval.
+        overrides["coordinate_grid_spacing"] = args.coordinate_grid_spacing
+    for key in ("word_hover_fields", "fixation_hover_fields"):
+        if (fields := getattr(args, key)) is not None:
+            overrides[key] = fields
+    # The palette rides along as an override; `expand_palette` turns it into
+    # colour kwargs and lets any explicit --*-color below win.
+    if args.palette:
+        overrides["palette"] = args.palette
+    if args.heatmap_metric:
+        overrides["heatmap_metric"] = args.heatmap_metric
+
+
+def _add_saccade_color_overrides(
+    args: argparse.Namespace, overrides: dict[str, Any]
+) -> None:
+    """``--saccade-type-color``'s class colors into ``overrides``, selecting By
+    type unless the command names a mode."""
+    if not args.saccade_type_colors:
+        return
+    if args.saccade_color_mode is None:
+        overrides["saccade_color_mode"] = "By type"
+    # Over the palette's class colours when one is named: the explicit dict
+    # wins over `--palette` wholesale in `expand_palette`, so starting
+    # from the stock set would put back every class the flags left alone —
+    # and a printed recipe restates only the classes the palette got wrong.
+    class_colors = dict(
+        palette_settings(args.palette)["saccade_class_colors"]
+        if args.palette
+        else SACCADE_CLASS_COLORS
+    )
+    for pair in args.saccade_type_colors:
+        cls_name, _, color = pair.partition("=")
+        cls_name = cls_name.strip()
+        if not color or cls_name not in SACCADE_CLASS_EDITABLE:
+            raise SystemExit(
+                f"--saccade-type-color expects CLASS=COLOR with CLASS one of "
+                f"{', '.join(SACCADE_CLASS_EDITABLE)}; got {pair!r}."
+            )
+        class_colors[cls_name] = color.strip()
+    overrides["saccade_class_colors"] = class_colors
+
+
+def _add_filter_overrides(args: argparse.Namespace, overrides: dict[str, Any]) -> None:
+    """The highlighted words, the fixation flags, the legend layout and the
+    saccade classes into ``overrides``."""
+    # `--highlight-column ''` is a real request (mark nothing) and must survive
+    # the truthiness test the other options use, so it is compared against None.
+    if args.highlight_column is not None:
+        overrides["highlight_column"] = args.highlight_column or None
+    if args.fixation_flags:
+        overrides["fixation_flags"] = _parse_fixation_flags(args.fixation_flags)
+    if args.legend_layout:
+        overrides["legend_layout"] = _parse_legend_layout(args.legend_layout)
+    # The reading-class filter. Independent of the colour mode above —
+    # "only the regressions, in one colour" is as valid as "all of them, coloured
+    # by type" — so it is its own flag rather than a mode.
+    if args.saccade_classes:
+        overrides["saccade_classes"] = _parse_saccade_classes_arg(
+            args.saccade_classes, "--saccade-classes"
+        )
+
+
 def _saved_render_args(
     parser: argparse.ArgumentParser, argv: list[str]
 ) -> tuple[argparse.Namespace, SavedView | None]:
+    """``argv`` parsed over the ``--settings`` file's view, and that view;
+    ``None`` without one. A flag on the line wins over the file."""
     from .code_snippet import kept_columns
     from .saved_view import read_view
 
@@ -3291,6 +3552,36 @@ def _saved_render_args(
         view = read_view(args.settings, animate=args.animate)
     except (OSError, TypeError, ValueError) as exc:
         parser.error(f"--settings: {exc}")
+    parser.set_defaults(**_saved_view_defaults(parser, args, view))
+    args = parser.parse_args(argv)
+    if args.illustration_label is None:
+        args.illustration_label = view.illustration_label
+    else:
+        view = replace(
+            view,
+            settings={
+                k: v for k, v in view.settings.items() if k != "illustration_reasons"
+            },
+        )
+    if (
+        view.requested_comparison
+        and not view.mode.compares
+        and _comparison_ids(args) is None
+    ):
+        # A hidden or empty B leaves an A-only replay. B's, C's or D's input
+        # can still accompany the saved settings, as it did in the app.
+        _drop_compared_datasets(args)
+    args.keep_columns = list(
+        dict.fromkeys([*(args.keep_columns or ()), *kept_columns(view.settings)])
+    )
+    return args, view
+
+
+def _saved_view_defaults(
+    parser: argparse.ArgumentParser, args: argparse.Namespace, view: SavedView
+) -> dict[str, object]:
+    """The flag defaults a saved view sets: its reading, its figure's text and
+    replay, its windows and its comparison."""
     defaults: dict[str, object] = dict(
         participant=view.participant or None,
         trial=view.trial or None,
@@ -3312,57 +3603,45 @@ def _saved_render_args(
         if window:
             defaults[name] = "all" if window == "all" else f"{window[0]}:{window[1]}"
     if other := view.compare:
-        defaults.update(
-            compare_participant=other.b.participant,
-            compare_trial=other.b.trial,
-            compare_screen=other.b.screen,
-            compare_layout=cli_choice(other.layout),
-            compare_stimulus=other.compare_stimulus,
-        )
-        if other.labels and view.mode is Mode.COMPARISON:
-            defaults.update(label_a=other.labels[0], label_b=other.labels[1])
-        defaults["saved_extras"] = other.extras
-        if other.b.canvas and (
-            args.compare_participant or other.b.participant,
-            args.compare_trial or other.b.trial,
-            args.compare_screen or other.b.screen,
-        ) == (other.b.participant, other.b.trial, other.b.screen):
-            defaults["compare_canvas"] = f"{other.b.canvas[0]}x{other.b.canvas[1]}"
-        if other.b.dataset:
-            if not (
-                args.compare_words
-                or args.compare_fixations
-                or (view.mode.animates and args.compare_raw_gaze)
-            ):
-                parser.error(
-                    f"--settings: supply the tables for scanpath B's dataset {other.b.dataset!r}."
-                )
-            defaults["compare_dataset_name"] = other.b.dataset
-    parser.set_defaults(**defaults)
-    args = parser.parse_args(argv)
-    if args.illustration_label is None:
-        args.illustration_label = view.illustration_label
-    else:
-        from dataclasses import replace
+        defaults.update(_saved_compare_defaults(parser, args, view, other))
+    return defaults
 
-        view = replace(
-            view,
-            settings={
-                k: v for k, v in view.settings.items() if k != "illustration_reasons"
-            },
-        )
-    if (
-        view.requested_comparison
-        and not view.mode.compares
-        and _comparison_ids(args) is None
-    ):
-        # A hidden or empty B leaves an A-only replay. B's, C's or D's input
-        # can still accompany the saved settings, as it did in the app.
-        _drop_compared_datasets(args)
-    args.keep_columns = list(
-        dict.fromkeys([*(args.keep_columns or ()), *kept_columns(view.settings)])
+
+def _saved_compare_defaults(
+    parser: argparse.ArgumentParser,
+    args: argparse.Namespace,
+    view: SavedView,
+    other: Comparison,
+) -> dict[str, object]:
+    """The flag defaults ``view``'s comparison ``other`` sets: B's reading, the
+    layout, the labels, C and D, and B's screen and dataset."""
+    defaults: dict[str, object] = dict(
+        compare_participant=other.b.participant,
+        compare_trial=other.b.trial,
+        compare_screen=other.b.screen,
+        compare_layout=cli_choice(other.layout),
+        compare_stimulus=other.compare_stimulus,
     )
-    return args, view
+    if other.labels and view.mode is Mode.COMPARISON:
+        defaults.update(label_a=other.labels[0], label_b=other.labels[1])
+    defaults["saved_extras"] = other.extras
+    if other.b.canvas and (
+        args.compare_participant or other.b.participant,
+        args.compare_trial or other.b.trial,
+        args.compare_screen or other.b.screen,
+    ) == (other.b.participant, other.b.trial, other.b.screen):
+        defaults["compare_canvas"] = f"{other.b.canvas[0]}x{other.b.canvas[1]}"
+    if other.b.dataset:
+        if not (
+            args.compare_words
+            or args.compare_fixations
+            or (view.mode.animates and args.compare_raw_gaze)
+        ):
+            parser.error(
+                f"--settings: supply the tables for scanpath B's dataset {other.b.dataset!r}."
+            )
+        defaults["compare_dataset_name"] = other.b.dataset
+    return defaults
 
 
 def _drop_compared_datasets(args: argparse.Namespace) -> None:
@@ -3614,7 +3893,65 @@ def _load_render_tables(
     return _render_own_tables(args, word_schema, fix_schema)
 
 
+@dataclass(kw_only=True)
+class _RenderRun:
+    """One `render` invocation as it goes: its parsed command line, then the
+    tables it loaded and the reading it draws.
+
+    Each step of `render` reads what the steps before it settled and fills in
+    its own part, in the order `render` runs them."""
+
+    parser: argparse.ArgumentParser
+    argv: list[str]
+    args: argparse.Namespace
+    #: The ``--settings`` file's view; once the reading is known, resolved to it.
+    saved_view: SavedView | None
+    mode: Mode
+    output: FigureOutput | None
+    #: ``--screens``' ids, or ``None``.
+    chosen_screens: tuple[str, ...] | None = None
+    #: The screen the figure is drawn on: ``--canvas``, else the source's, else
+    #: the saved view's.
+    canvas: tuple[Any, ...] | None = None
+    words: pd.DataFrame = field(default_factory=pd.DataFrame)
+    fixations: pd.DataFrame = field(default_factory=pd.DataFrame)
+    raw_gaze: pd.DataFrame | None = None
+    #: The loader's map of the dataset's own column names.
+    column_names: dict[str, Any] = field(default_factory=dict)
+    participant: str = ""
+    trial: str = ""
+    #: The saved view's preprocessing report for the reading, if any.
+    report: Any = None
+
+
 def render(argv: list[str]) -> None:
+    """``scanpath-studio render``: draw one reading to a file, or list the
+    trials or screens of the input."""
+    run = _parse_render(argv)
+    word_schema, fix_schema, raw_gaze_schema = _check_render_flags(run)
+    _load_render_input(run, word_schema, fix_schema, raw_gaze_schema)
+    if _list_render_input(run):
+        return
+    _resolve_render_reading(run)
+    _apply_saved_view(run)
+    overrides = _render_overrides(run)
+    common = _common_render_options(run)
+    if run.args.print_code:
+        _print_reproduction_code(
+            run.args,
+            run.mode,
+            overrides,
+            canvas=run.canvas,
+            participant=run.participant,
+            trial=run.trial,
+            raw_gaze=run.raw_gaze is not None,
+        )
+    _draw_and_write(run, overrides, common)
+
+
+def _parse_render(argv: list[str]) -> _RenderRun:
+    """``argv`` parsed (over a ``--settings`` file's view), with the mode and
+    the output it asks for."""
     parser = _render_parser()
     args, saved_view = _saved_render_args(parser, argv)
     args.sample_raw_gaze = _use_sample_gaze(args)
@@ -3624,8 +3961,46 @@ def render(argv: list[str]) -> None:
     mode = Mode.from_flags(animate=args.animate, compare=args.compare_ids is not None)
     # Reject an output the flags can't size before loading the dataset.
     output = _render_output(parser, args, mode)
-    # Validate everything derivable from argv before the (possibly minutes-long
-    # on full corpora) data load.
+    return _RenderRun(
+        parser=parser,
+        argv=argv,
+        args=args,
+        saved_view=saved_view,
+        mode=mode,
+        output=output,
+    )
+
+
+def _check_render_flags(
+    run: _RenderRun,
+) -> tuple[dict[str, Any] | None, dict[str, Any] | None, dict[str, Any] | None]:
+    """Validate everything derivable from argv before the (possibly
+    minutes-long on full corpora) data load.
+
+    Returns the words, fixations and raw-gaze column mappings, and settles the
+    run's ``--screens`` and ``--canvas``."""
+    args = run.args
+    _check_render_input_choice(args)
+    word_schema = _parse_schema_arg(args.word_schema, "--word-schema")
+    fix_schema = _parse_schema_arg(args.fix_schema, "--fix-schema")
+    # Raw gaze is a third table, from a file or — for the demo and the
+    # example study — the bundled one. Checked before the load, like the two
+    # schemas above.
+    _check_bundled_raw_gaze(args)
+    _warn_unused_raw_gaze_switch(args, run.saved_view)
+    _check_compare_tables(args, run.mode)
+    raw_gaze_schema = _parse_schema_arg(args.raw_gaze_schema, "--raw-gaze-schema")
+    _check_compare_only_flags(args, run.mode)
+    run.chosen_screens = _render_screen_choice(args, run.mode)
+    _check_render_labels(run)
+    run.canvas = _parse_canvas(args.canvas)
+    _check_render_drawing(args, run.mode, run.output)
+    return word_schema, fix_schema, raw_gaze_schema
+
+
+def _check_render_input_choice(args: argparse.Namespace) -> None:
+    """Exactly one input, an output unless only listing, and each mapping and
+    manifest beside the table it describes."""
     corpus_inputs = [
         args.sample,
         args.example,
@@ -3667,12 +4042,12 @@ def render(argv: list[str]) -> None:
         raise SystemExit(
             "--fix-schema maps the --fixations table; pass --fixations too."
         )
-    word_schema = _parse_schema_arg(args.word_schema, "--word-schema")
-    fix_schema = _parse_schema_arg(args.fix_schema, "--fix-schema")
-    # Raw gaze is a third table, from a file or — for the demo and the
-    # example study — the bundled one. Checked before the load, like the two
-    # schemas above.
-    _check_bundled_raw_gaze(args)
+
+
+def _warn_unused_raw_gaze_switch(
+    args: argparse.Namespace, saved_view: SavedView | None
+) -> None:
+    """Say so when ``--no-raw-gaze`` has no raw gaze to hide."""
     if args.show_raw_gaze is False and not (
         _any_raw_gaze(args)
         or args.compare_raw_gaze
@@ -3684,6 +4059,11 @@ def render(argv: list[str]) -> None:
             "table was given; ignoring it.",
             file=sys.stderr,
         )
+
+
+def _check_compare_tables(args: argparse.Namespace, mode: Mode) -> None:
+    """Refuse scanpath B's tables without a comparison, and each mapping
+    without its table; a malformed mapping is said before anything loads."""
     if args.compare_raw_gaze and not mode.compares:
         raise SystemExit(
             "--compare-raw-gaze is scanpath B's raw gaze; pass "
@@ -3721,9 +4101,12 @@ def render(argv: list[str]) -> None:
                 f"pass {table_flag} too."
             )
     _compare_schemas(args)  # a malformed mapping is said before anything loads
-    raw_gaze_schema = _parse_schema_arg(args.raw_gaze_schema, "--raw-gaze-schema")
-    # These describe the second scanpath of a comparison, so on their
-    # own there is nothing for them to style — refused, like a lone --label-a.
+
+
+def _check_compare_only_flags(args: argparse.Namespace, mode: Mode) -> None:
+    """Refuse the flags that describe the second scanpath of a comparison when
+    there is none: on their own there is nothing for them to style —
+    refused, like a lone --label-a."""
     compare_only = [
         flag
         for flag, given in (
@@ -3745,11 +4128,18 @@ def render(argv: list[str]) -> None:
             f"{', '.join(compare_only)} style a comparison of two scanpaths; "
             "pass --compare-participant and --compare-trial too."
         )
-    # A comparison is one figure of two readings; --all-screens writes one figure
-    # per child screen of a multipart trial. There is no defined pairing between
-    # the two, and without this guard the compare branch would leave `figures`
-    # unbound and die on an UnboundLocalError instead of saying so.
-    # --screens is --all-screens cut to the screens named.
+
+
+def _render_screen_choice(
+    args: argparse.Namespace, mode: Mode
+) -> tuple[str, ...] | None:
+    """``--screens``' ids, which turn ``--all-screens`` on; ``None`` without it.
+
+    A comparison is one figure of two readings; --all-screens writes one figure
+    per child screen of a multipart trial. There is no defined pairing between
+    the two, and without this guard a static comparison would quietly ignore
+    --all-screens. --screens is
+    --all-screens cut to the screens named."""
     chosen_screens = _parse_screen_list(args.screens)
     if chosen_screens is not None:
         if args.screen is not None:
@@ -3763,6 +4153,13 @@ def render(argv: list[str]) -> None:
             "is a single figure of two trials. Render one screen at a time with "
             "--screen SCREEN_ID."
         )
+    return chosen_screens
+
+
+def _check_render_labels(run: _RenderRun) -> None:
+    """``--label-a`` / ``--label-b`` as a pair, and on a comparison; warns
+    about a ``--compare-stimulus`` the layout ignores."""
+    args, mode, saved_view = run.args, run.mode, run.saved_view
     # `compare_scanpaths` takes `labels` as a pair or not at all — there is no
     # way to name one side and leave the builder to compose the other — so a
     # lone flag is refused rather than silently dropped.
@@ -3772,10 +4169,22 @@ def render(argv: list[str]) -> None:
         raise SystemExit(
             "--label-a and --label-b go together: name both scanpaths, or neither."
         )
-    # Each panel of a split layout draws its own reading's stimulus, and a
-    # reading chart draws none, so there is no shared set of word boxes to pick
-    # from — the builder ignores the choice there. Say so, rather than quietly
-    # drawing both.
+    _warn_ignored_compare_stimulus(args, mode)
+    if args.label_a is not None and not mode.compares:
+        raise SystemExit(
+            "--label-a/--label-b label the two scanpaths of a comparison or of "
+            "an --animate co-animation; both need --compare-participant and "
+            "--compare-trial."
+        )
+
+
+def _warn_ignored_compare_stimulus(args: argparse.Namespace, mode: Mode) -> None:
+    """Say so when ``--compare-stimulus`` picks word boxes the layout won't draw.
+
+    Each panel of a split layout draws its own reading's stimulus, and a
+    reading chart draws none, so there is no shared set of word boxes to pick
+    from — the builder ignores the choice there. Say so, rather than quietly
+    drawing both."""
     reading_chart = (args.x_field or "x", args.y_field or "y") != ("x", "y")
     if (
         mode.compares
@@ -3794,13 +4203,13 @@ def render(argv: list[str]) -> None:
             + "Ignoring it.",
             file=sys.stderr,
         )
-    if args.label_a is not None and not mode.compares:
-        raise SystemExit(
-            "--label-a/--label-b label the two scanpaths of a comparison or of "
-            "an --animate co-animation; both need --compare-participant and "
-            "--compare-trial."
-        )
-    canvas = _parse_canvas(args.canvas)
+
+
+def _check_render_drawing(
+    args: argparse.Namespace, mode: Mode, output: FigureOutput | None
+) -> None:
+    """Refuse a grid, crop or replay the flags can't draw, and warn about
+    drift connectors with nothing to connect."""
     if args.coordinate_grid_spacing is not None and args.coordinate_grid_spacing <= 0:
         raise SystemExit("--coordinate-grid-spacing must be a positive number.")
     if args.crop_margin is not None and args.crop_margin < 0:
@@ -3839,12 +4248,22 @@ def render(argv: list[str]) -> None:
             file=sys.stderr,
         )
 
+
+def _load_render_input(
+    run: _RenderRun,
+    word_schema: dict[str, Any] | None,
+    fix_schema: dict[str, Any] | None,
+    raw_gaze_schema: dict[str, Any] | None,
+) -> None:
+    """Load the input's tables into ``run``, with the stimulus pages
+    ``--image-root`` matches and the raw gaze."""
     from . import api
 
+    args = run.args
     words, fixations, column_names, source_screen = _load_render_tables(
         args, word_schema, fix_schema
     )
-    canvas = canvas or source_screen
+    run.canvas = run.canvas or source_screen
 
     if args.image_root and not (args.words or args.fixations):
         # --sample and the corpora take the folder the way a script
@@ -3865,7 +4284,14 @@ def render(argv: list[str]) -> None:
         if (found := _cn.frame_names(raw_gaze)) is not None:
             column_names[found[0]] = found[1]
         raw_gaze = _cn.to_canonical_frame(raw_gaze)
+    run.words, run.fixations, run.raw_gaze = words, fixations, raw_gaze
+    run.column_names = column_names
 
+
+def _list_render_input(run: _RenderRun) -> bool:
+    """Report the metadata joins, and print ``--list-trials`` /
+    ``--list-parts``; whether that was all the command asked for."""
+    args = run.args
     if (
         args.list_trials
         or args.participant_metadata
@@ -3873,52 +4299,69 @@ def render(argv: list[str]) -> None:
         or args.text_metadata
         or args.trial_metadata_reader_column
     ):
-        _report_render_metadata(args, words, fixations, raw_gaze, column_names)
-    if args.list_trials:
-        return
-    if args.list_parts:
-        parts = api.list_parts(
-            words, fixations, args.participant, args.trial, raw_gaze=raw_gaze
+        _report_render_metadata(
+            args, run.words, run.fixations, run.raw_gaze, run.column_names
         )
-        if parts.empty:
-            if args.participant is not None or args.trial is not None:
-                combos = api.list_trials(words, fixations, raw_gaze=raw_gaze)
-                try:
-                    api._matching_trials(
-                        _cn.to_canonical_frame(combos), args.participant, args.trial
-                    )
-                except ValueError as exc:
-                    raise SystemExit(
-                        f"{exc} Use --list-trials to see the available readings."
-                    ) from None
-            print("No multipart screens (the selected data is single-screen).")
-        else:
-            print(_listed(parts, column_names).to_string(index=False))
-        return
+    if args.list_trials:
+        return True
+    if args.list_parts:
+        _print_render_parts(run)
+        return True
+    return False
 
+
+def _print_render_parts(run: _RenderRun) -> None:
+    """``--list-parts``: each multipart trial's screens, in order."""
+    from . import api, caller_frames
+
+    args = run.args
+    parts = api.list_parts(
+        run.words, run.fixations, args.participant, args.trial, raw_gaze=run.raw_gaze
+    )
+    if parts.empty:
+        if args.participant is not None or args.trial is not None:
+            combos = api.list_trials(run.words, run.fixations, raw_gaze=run.raw_gaze)
+            try:
+                caller_frames.matching_trials(
+                    _cn.to_canonical_frame(combos), args.participant, args.trial
+                )
+            except ValueError as exc:
+                raise SystemExit(
+                    f"{exc} Use --list-trials to see the available readings."
+                ) from None
+        print("No multipart screens (the selected data is single-screen).")
+    else:
+        print(_listed(parts, run.column_names).to_string(index=False))
+
+
+def _resolve_render_reading(run: _RenderRun) -> None:
+    """The participant and trial to draw, into ``run``, and say which."""
+    from . import caller_frames
+
+    args, fixations = run.args, run.fixations
     try:
         # A given -p/-t must match exactly (mistyped ids are errors, never
         # silently swapped for another trial); only genuinely unspecified
         # parts default to the first available combo, like the app. A trial
         # only the raw gaze has is one of them.
-        participant, trial = api._resolve_trial(
-            words,
+        participant, trial = caller_frames.resolve_trial(
+            run.words,
             fixations,
             args.participant,
             args.trial,
             default_first=True,
-            raw_gaze=raw_gaze,
+            raw_gaze=run.raw_gaze,
         )
     except ValueError as exc:
         raise SystemExit(str(exc))
-    trial_fixations_missing = raw_gaze is not None and (
+    trial_fixations_missing = run.raw_gaze is not None and (
         fixations.empty
         or not (
             (fixations["participant_id"].astype(str) == str(participant))
             & (fixations["trial_id"].astype(str) == str(trial))
         ).any()
     )
-    if trial_fixations_missing and mode is Mode.COMPARISON:
+    if trial_fixations_missing and run.mode is Mode.COMPARISON:
         raise SystemExit(
             "--compare-participant and --compare-trial draw fixations, and this trial "
             "has only raw gaze samples, which Scanpath Studio does not turn into fixations. "
@@ -3935,54 +4378,54 @@ def render(argv: list[str]) -> None:
         f"Rendering participant={participant} trial={trial}{against}",
         file=sys.stderr,
     )
+    run.participant, run.trial = participant, trial
 
-    report = None
-    if saved_view is not None:
-        from dataclasses import replace
 
-        from .preprocessing import report_row
+def _apply_saved_view(run: _RenderRun) -> None:
+    """Resolve the ``--settings`` view to the reading drawn: its fixations
+    prepared as the app prepares them, its report, canvas, title and caption."""
+    saved_view = run.saved_view
+    if saved_view is None:
+        return
+    from .preprocessing import report_row
 
-        saved_view = replace(
-            saved_view, participant=participant, trial=trial, screen=args.screen
-        )
-        try:
-            fixations, reports = saved_view.prepare_fixations(words, fixations)
-            if not args.all_screens:
-                saved_view = saved_view.resolve(words, fixations, raw_gaze)
-                if args.canvas is None and saved_view.canvas:
-                    canvas = saved_view.canvas
-        except (ValueError, TypeError, KeyError) as exc:
-            parser.error(f"--settings: {exc}")
-        report = report_row(reports, participant, trial)
-        if args.title is None:
-            args.title = saved_view.title
-        if args.caption is None:
-            args.caption = saved_view.caption
+    args = run.args
+    saved_view = replace(
+        saved_view, participant=run.participant, trial=run.trial, screen=args.screen
+    )
+    try:
+        run.fixations, reports = saved_view.prepare_fixations(run.words, run.fixations)
+        if not args.all_screens:
+            saved_view = saved_view.resolve(run.words, run.fixations, run.raw_gaze)
+            if args.canvas is None and saved_view.canvas:
+                run.canvas = saved_view.canvas
+    except (ValueError, TypeError, KeyError) as exc:
+        run.parser.error(f"--settings: {exc}")
+    run.saved_view = saved_view
+    run.report = report_row(reports, run.participant, run.trial)
+    if args.title is None:
+        args.title = saved_view.title
+    if args.caption is None:
+        args.caption = saved_view.caption
+
+
+def _render_overrides(run: _RenderRun) -> dict[str, Any]:
+    """The figure options to draw with: the flags' (over the saved view's),
+    the stimulus images and the comparison's styles and filters."""
+    from . import api
+
+    args, mode, saved_view = run.args, run.mode, run.saved_view
     explicit = _figure_overrides(args)
     overrides = saved_view.figure_options(explicit, mode) if saved_view else explicit
     if (
         args.illustration
         and args.show_raw_gaze is None
         and not mode.animates
-        and not api.illustration_shows_raw_gaze(fixations)
+        and not api.illustration_shows_raw_gaze(run.fixations)
     ):
         overrides["show_raw_gaze"] = False
-    # Image stimulus background. make_scanpath_figure only draws the image
-    # when a size is known, so default to the PNG's own pixel size, then the
-    # canvas.
     if args.stimulus_image:
-        from .plots import _png_pixel_size
-
-        _require_image(args.stimulus_image, "--stimulus-image")
-        overrides["background_image"] = args.stimulus_image
-        overrides["background_image_size"] = (
-            _parse_canvas(args.stimulus_image_size, "--stimulus-image-size")
-            or _png_pixel_size(args.stimulus_image)
-            or canvas
-        )
-        overrides["background_image_origin"] = _parse_xy(
-            args.stimulus_image_origin
-        ) or (0.0, 0.0)
+        overrides.update(_stimulus_image_overrides(args, run.canvas))
     if args.image_root and not (args.show_stimulus_image or args.stimulus_image):
         # The folder only fills `image_path`; drawing it is its own flag,
         # as in the API, so a printed command names both.
@@ -3992,375 +4435,154 @@ def render(argv: list[str]) -> None:
             file=sys.stderr,
         )
     if mode.compares:
-        if args.show_legend is not None:
-            overrides["show_legend"] = args.show_legend
-        for side in ("a", "b"):
-            style = _parse_style_spec(getattr(args, f"style_{side}"), f"--style-{side}")
-            if style:
-                overrides[f"style_{side}"] = {
-                    **overrides.get(f"style_{side}", {}),
-                    **style,
-                }
-        # B's own filters. A comparison reads them off B's style; the
-        # co-animation takes B's flags as a setting and draws every class.
-        b_flags = (
-            _parse_fixation_flags(args.compare_fixation_flags)
-            if args.compare_fixation_flags
-            else None
-        )
-        b_classes = (
-            _parse_saccade_classes_arg(
-                args.compare_saccade_classes, "--compare-saccade-classes"
-            )
-            if args.compare_saccade_classes
-            else None
-        )
-        if mode.animates:
-            if b_classes is not None:
-                raise SystemExit(
-                    "--compare-saccade-classes filters a comparison figure; the "
-                    "--animate co-animation has no saccade-class filter."
-                )
-            if b_flags is not None:
-                overrides["fixation_flags_b"] = b_flags
-        elif b_flags is not None or b_classes is not None:
-            style_b = dict(overrides.get("style_b") or {})
-            if b_flags is not None:
-                style_b["fixation_flags"] = b_flags
-            if b_classes is not None:
-                style_b["saccade_classes"] = b_classes
-            overrides["style_b"] = style_b
-        if args.stimulus_image_b:
-            from .plots import _png_pixel_size
+        _add_comparison_overrides(run, overrides)
+    return overrides
 
-            _require_image(args.stimulus_image_b, "--stimulus-image-b")
-            overrides["background_image_b"] = args.stimulus_image_b
-            overrides["background_image_size_b"] = (
-                _parse_canvas(args.stimulus_image_size_b, "--stimulus-image-size-b")
-                or _png_pixel_size(args.stimulus_image_b)
-                or _parse_canvas(args.compare_canvas, "--compare-canvas")
-                or canvas
-            )
-            overrides["background_image_origin_b"] = _parse_xy(
-                args.stimulus_image_origin_b, "--stimulus-image-origin-b"
-            ) or (0.0, 0.0)
 
-    common = dict(
-        canvas_size=canvas,
+def _stimulus_image_overrides(
+    args: argparse.Namespace, canvas: tuple[Any, ...] | None
+) -> dict[str, Any]:
+    """``--stimulus-image`` as the background-image options.
+
+    Image stimulus background. make_scanpath_figure only draws the image when
+    a size is known, so default to the PNG's own pixel size, then the canvas."""
+    from .plots import png_pixel_size
+
+    _require_image(args.stimulus_image, "--stimulus-image")
+    overrides: dict[str, Any] = {"background_image": args.stimulus_image}
+    overrides["background_image_size"] = (
+        _parse_canvas(args.stimulus_image_size, "--stimulus-image-size")
+        or png_pixel_size(args.stimulus_image)
+        or canvas
+    )
+    overrides["background_image_origin"] = _parse_xy(args.stimulus_image_origin) or (
+        0.0,
+        0.0,
+    )
+    return overrides
+
+
+def _add_comparison_overrides(run: _RenderRun, overrides: dict[str, Any]) -> None:
+    """The comparison's legend, the ``--style-a`` / ``--style-b`` styles, B's
+    own filters and B's stimulus image, into ``overrides``."""
+    args = run.args
+    if args.show_legend is not None:
+        overrides["show_legend"] = args.show_legend
+    for side in ("a", "b"):
+        style = _parse_style_spec(getattr(args, f"style_{side}"), f"--style-{side}")
+        if style:
+            overrides[f"style_{side}"] = {
+                **overrides.get(f"style_{side}", {}),
+                **style,
+            }
+    _add_b_filter_overrides(args, run.mode, overrides)
+    if args.stimulus_image_b:
+        overrides.update(_stimulus_image_b_overrides(args, run.canvas))
+
+
+def _add_b_filter_overrides(
+    args: argparse.Namespace, mode: Mode, overrides: dict[str, Any]
+) -> None:
+    """B's own filters. A comparison reads them off B's style; the
+    co-animation takes B's flags as a setting and draws every class."""
+    b_flags = (
+        _parse_fixation_flags(args.compare_fixation_flags)
+        if args.compare_fixation_flags
+        else None
+    )
+    b_classes = (
+        _parse_saccade_classes_arg(
+            args.compare_saccade_classes, "--compare-saccade-classes"
+        )
+        if args.compare_saccade_classes
+        else None
+    )
+    if mode.animates:
+        if b_classes is not None:
+            raise SystemExit(
+                "--compare-saccade-classes filters a comparison figure; the "
+                "--animate co-animation has no saccade-class filter."
+            )
+        if b_flags is not None:
+            overrides["fixation_flags_b"] = b_flags
+    elif b_flags is not None or b_classes is not None:
+        style_b = dict(overrides.get("style_b") or {})
+        if b_flags is not None:
+            style_b["fixation_flags"] = b_flags
+        if b_classes is not None:
+            style_b["saccade_classes"] = b_classes
+        overrides["style_b"] = style_b
+
+
+def _stimulus_image_b_overrides(
+    args: argparse.Namespace, canvas: tuple[Any, ...] | None
+) -> dict[str, Any]:
+    """``--stimulus-image-b`` as B's background-image options, sized like
+    ``--stimulus-image`` (then by ``--compare-canvas``)."""
+    from .plots import png_pixel_size
+
+    _require_image(args.stimulus_image_b, "--stimulus-image-b")
+    overrides: dict[str, Any] = {"background_image_b": args.stimulus_image_b}
+    overrides["background_image_size_b"] = (
+        _parse_canvas(args.stimulus_image_size_b, "--stimulus-image-size-b")
+        or png_pixel_size(args.stimulus_image_b)
+        or _parse_canvas(args.compare_canvas, "--compare-canvas")
+        or canvas
+    )
+    overrides["background_image_origin_b"] = _parse_xy(
+        args.stimulus_image_origin_b, "--stimulus-image-origin-b"
+    ) or (0.0, 0.0)
+    return overrides
+
+
+def _common_render_options(run: _RenderRun) -> dict[str, Any]:
+    """The options every builder takes: the canvas, the fonts, the title and
+    caption, and the dataset's own column names."""
+    args, saved_view = run.args, run.saved_view
+    common: dict[str, Any] = dict(
+        canvas_size=run.canvas,
         base_font_size=args.font_size,
         font_family=args.font_family,
         title=args.title or "",
         caption=args.caption or "",
         # The figure's text and the column flags in the dataset's own
         # names — the frames themselves stay canonical.
-        column_names=column_names or None,
+        column_names=run.column_names or None,
     )
-
     if (
-        mode.compares
+        run.mode.compares
         and saved_view
         and saved_view.editor_canvas
         and not (args.compare_words or args.compare_fixations or args.compare_raw_gaze)
     ):
         common["canvas_size"] = saved_view.editor_canvas
+    return common
 
-    def render_screens(options: dict[str, Any]) -> dict[str, Any]:
-        from dataclasses import replace
 
-        def screen_options(screen: str | None) -> dict[str, Any]:
-            assert saved_view is not None
-            resolved = replace(saved_view, screen=screen).resolve(
-                words, fixations, raw_gaze
-            )
-            changes = {
-                key: value
-                for key, value in resolved.settings.items()
-                if key.startswith("background_image")
-                and key not in saved_view.settings
-                and not args.stimulus_image
-            }
-            if args.canvas is None and resolved.canvas:
-                changes["canvas_size"] = resolved.canvas
-            if args.title == saved_view.title:
-                changes["title"] = resolved.title
-            if args.caption == saved_view.caption:
-                changes["caption"] = resolved.caption
-            return changes
+def _draw_and_write(
+    run: _RenderRun, overrides: dict[str, Any], common: dict[str, Any]
+) -> None:
+    """Build the figure (or one per screen) and write it, with its layers
+    when asked."""
+    from . import api
 
-        return api._render_parent_trial(
-            words,
-            fixations,
-            participant,
-            trial,
-            animate=mode.animates,
-            transition_mode=args.screen_transition,
-            screens=chosen_screens,
-            options=options,
-            screen_options=screen_options if saved_view is not None else None,
-        )
-
-    if args.print_code:
-        _print_reproduction_code(
-            api,
-            args,
-            mode,
-            overrides,
-            canvas,
-            participant,
-            trial,
-            raw_gaze=raw_gaze is not None,
-        )
+    args = run.args
     try:
-        if mode.animates:
-            # Which options the replay takes is `figure_options("animation")` —
-            # the set `animate_scanpath` validates against and the snippet
-            # serializer diffs against — never a hand-kept list here, which
-            # would drift from it (dropping flags the builder honours without a
-            # word, or refusing them), so an animation snippet copied from the
-            # app would draw a different figure. `palette` is not an option but
-            # `animate_scanpath` expands it, keeping only the colours the replay
-            # can draw.
-            animation_options = api.figure_options("animation")
-            anim_kwargs = {
-                key: value
-                for key, value in overrides.items()
-                if key in animation_options or key == "palette"
-            }
-            # A key the replay can't take is only worth a warning when it moves
-            # the static figure off its default — `--heatmap`, not the bare run.
-            static_defaults = api.figure_options("static")
-            ignored = [
-                key
-                for key, value in overrides.items()
-                if key not in anim_kwargs and value != static_defaults.get(key)
-            ]
-            # Drift correction is a plot_scanpath-only parameter (the
-            # animation builder has no line-snapping path), so name it here too.
-            if args.drift_correction:
-                ignored.append("drift_correction")
-            if args.drift_connectors:
-                ignored.append("drift_connectors")
-            if raw_gaze is not None:
-                anim_kwargs["raw_gaze"] = raw_gaze
-            if ignored:
-                print(
-                    f"Warning: --animate cannot draw these, ignoring them: "
-                    f"{', '.join(_flags_for(ignored, parser, argv))}",
-                    file=sys.stderr,
-                )
-            # `--animate` with a comparison is the *dual* co-animation
-            # the app renders when both modes are on — both readings on one clock.
-            # That is an overlay, so it needs one coordinate space, and it is gated
-            # on the same `setups_comparable` predicate the static overlay uses.
-            if mode.compares:
-                anim_kwargs.update(
-                    _compare_animation_frames(api, args, words, fixations, canvas)
-                )
-                if isinstance(common["canvas_size"], DatasetCanvas):
-                    anim_kwargs.setdefault("setup", _compare_setup_snapshot(canvas))
-                anim_kwargs["compare_stimulus"] = args.compare_stimulus
-                if args.compare_extras:
-                    anim_kwargs["extra_scanpaths"] = _extra_scanpaths(args)
-                # `animate_scanpath` names the co-animation's two trace labels
-                # `label_a` / `label_b` where `compare_scanpaths` takes one
-                # `labels=` pair, but to the user they are the same thing, so
-                # one flag pair serves both.
-                anim_kwargs.update(_replay_label_overrides(args))
-                # B's own window.
-                if args.compare_fix_index_range:
-                    anim_kwargs["fix_index_range_b"] = _parse_compare_window(
-                        args.compare_fix_index_range
-                    )
-            animation_options: dict[str, Any] = dict(
-                playback_speed=args.playback_speed,
-                autoplay=args.autoplay,
-                # The fixation-index window replays too — same parameter, same
-                # semantics.
-                fix_index_range=_parse_fix_index_range(args.fix_index_range),
-                illustration_label=args.illustration_label,
-                **(anim_kwargs | _animation_only(args)),
-                **common,
-            )
-            if saved_view is not None and mode.compares:
-                for key, label in zip(
-                    ("label_a", "label_b"), saved_view.replay_labels, strict=False
-                ):
-                    animation_options.setdefault(key, label)
-            if args.all_screens:
-                figures = render_screens(animation_options)
-                fig = next(iter(figures.values()))
-            else:
-                from .experimental_setup import IncomparableScreensError
-
-                try:
-                    fig = api.animate_scanpath(
-                        words,
-                        fixations,
-                        participant,
-                        trial,
-                        screen=args.screen,
-                        **animation_options,
-                    )
-                except IncomparableScreensError as exc:
-                    # The API's way out is Python. Dropping --animate alone lands
-                    # on the default overlay, refused on the same terms — so
-                    # this names the layout flag too.
-                    raise SystemExit(
-                        f"{exc.reason} An animated comparison replays both "
-                        "scanpaths on one clock in one coordinate space, so it "
-                        "needs one screen too. Drop --animate and pass "
-                        "--compare-layout side-by-side (or stacked) to compare "
-                        "them in separate panels." + _inferred_screen_hint(args, canvas)
-                    ) from None
-        elif mode.compares:
-            # Compare owns the whole figure, so it is a peer of the
-            # animate/static branches rather than an option on one of them: the
-            # comparison builder takes neither `--animate`'s playback settings
-            # nor the static path's per-layer extras.
-            from .experimental_setup import IncomparableScreensError
-
-            compare_participant, compare_trial = args.compare_ids
-            loaded_b, loaded_fix_b, cross_dataset = _compare_second_dataset(
-                api, args, words, fixations
-            )
-            if args.compare_raw_gaze and not cross_dataset:
-                # A separate samples-only recording supplies B on its own, as
-                # in the co-animation: B is drawn without a scanpath.
-                loaded_b, loaded_fix_b = words.iloc[:0], fixations.iloc[:0]
-                cross_dataset = True
-            raw_gaze_b = _load_compare_samples(api, args, cross_dataset)
-            # None keeps `compare_scanpaths` on its same-dataset path, which is
-            # what skips the namespacing.
-            words_b = loaded_b if cross_dataset else None
-            fixations_b = loaded_fix_b if cross_dataset else None
-            try:
-                fig = api.compare_scanpaths(
-                    words,
-                    fixations,
-                    (participant, trial),
-                    (compare_participant, compare_trial),
-                    # One screen per scanpath, each picked in its own trial.
-                    screen=args.screen,
-                    screen_b=args.compare_screen,
-                    words_b=words_b,
-                    fixations_b=fixations_b,
-                    dataset_b=args.compare_dataset_name,
-                    layout=args.compare_layout,
-                    illustration_label=args.illustration_label,
-                    compare_stimulus=args.compare_stimulus,
-                    labels=_compare_labels(args),
-                    setup=_compare_setup_snapshot(canvas),
-                    setup_b=_compare_setup_snapshot(
-                        _parse_canvas(args.compare_canvas, "--compare-canvas")
-                    ),
-                    drift_correction=args.drift_correction,
-                    # A builder parameter, like the drift correction beside it,
-                    # so it has to be named here — it is not in `overrides`.
-                    # Left out, a windowed comparison would draw both whole
-                    # trials while the `--print-code` recipe said otherwise.
-                    fix_index_range=_parse_fix_index_range(args.fix_index_range),
-                    # B's own window, when given.
-                    fix_index_range_b=_parse_compare_window(
-                        args.compare_fix_index_range
-                    ),
-                    # Each reading's samples under its scanpath.
-                    raw_gaze=raw_gaze,
-                    raw_gaze_b=raw_gaze_b,
-                    extra_scanpaths=_extra_scanpaths(args),
-                    **overrides,
-                    **common,  # carries canvas_size / fonts / title / caption
-                )
-            except IncomparableScreensError as exc:
-                # The API's way out is Python (`layout='side_by_side'`), which
-                # means nothing at a shell, so name the flag instead.
-                raise SystemExit(
-                    f"{exc.reason} So no overlay was drawn; pass --compare-layout "
-                    "side-by-side (or stacked) to compare them in separate panels, "
-                    "each drawn to its own screen."
-                    + _inferred_screen_hint(args, canvas)
-                ) from None
-        else:
-            static_options: dict[str, Any] = dict(
-                raw_gaze=raw_gaze,
-                drift_correction=args.drift_correction,
-                drift_connectors=args.drift_connectors,
-                # The fixation-index window is a `plot_scanpath` parameter
-                # rather than a figure keyword, so it is named here alongside
-                # drift correction rather than folded into `overrides`.
-                fix_index_range=_parse_fix_index_range(args.fix_index_range),
-                illustration_label=args.illustration_label,
-                **overrides,
-                **common,
-            )
-            if args.all_screens:
-                figures = render_screens(static_options)
-                fig = next(iter(figures.values()))
-            else:
-                fig = api.plot_scanpath(
-                    words,
-                    fixations,
-                    participant,
-                    trial,
-                    screen=args.screen,
-                    **static_options,
-                )
-        if report is not None:
+        fig, figures = _build_render_figure(run, overrides, common)
+        if run.report is not None:
             from .preprocessing import annotate_report
 
-            for target_figure in figures.values() if args.all_screens else (fig,):
-                annotate_report(target_figure, report)
-        if args.all_screens:
-            target = Path(args.output)
-            stem, suffix = target.stem, target.suffix
-            if isinstance(output, Publication):
-                stem, marker = stem.rsplit(".", 1)
-                suffix = f".{marker}{suffix}"
-            written = []
-            for position, (screen_id, screen_figure) in enumerate(
-                figures.items(), start=1
-            ):
-                # The screen's place in its trial, which --screens can skip past.
-                meta = screen_figure.layout.meta
-                if isinstance(meta, dict) and meta.get("screen_index"):
-                    position = int(meta["screen_index"])
-                safe_screen = "".join(
-                    char if char.isalnum() or char in "-_" else "_"
-                    for char in str(screen_id)
-                )
-                screen_path = target.with_name(
-                    f"{stem}__screen-{position:03d}-{safe_screen}{suffix}"
-                )
-                written.append(
-                    api.save_figure(screen_figure, screen_path, **_save_kwargs(args))
-                )
-            print(
-                f"Wrote {_count(len(written), 'screen figure')}: "
-                + ", ".join(str(path) for path in written),
-                file=sys.stderr,
-            )
+            for target_figure in figures.values() if figures is not None else (fig,):
+                annotate_report(target_figure, run.report)
+        if figures is not None:
+            _write_screen_figures(run, figures)
             return
         out = api.save_figure(fig, args.output, **_save_kwargs(args))
         # Also drop a per-layer breakdown next to the output.
-        layer_paths = None
-        if args.separable_layers:
-            suffix = os.path.splitext(args.output)[1].lower().lstrip(".")
-            if mode.animates or suffix not in ("svg", "pdf", "png"):
-                print(
-                    "Warning: --separable-layers needs a static image output "
-                    "(.svg/.pdf/.png) and no --animate; skipping the layer split.",
-                    file=sys.stderr,
-                )
-            else:
-                layer_dir = f"{os.path.splitext(args.output)[0]}_layers"
-                layer_paths = api.save_figure_layers(
-                    fig,
-                    layer_dir,
-                    fmt=suffix,
-                    **_save_kwargs(args),
-                )
+        layer_paths = _write_separable_layers(run, fig)
     except (TypeError, KeyError) as exc:
-        if saved_view is not None:
-            parser.error(f"--settings: {exc}")
+        if run.saved_view is not None:
+            run.parser.error(f"--settings: {exc}")
         raise
     except (ValueError, RuntimeError, OSError) as exc:
         raise SystemExit(str(exc))
@@ -4371,6 +4593,375 @@ def render(argv: list[str]) -> None:
             "_layers/",
             file=sys.stderr,
         )
+
+
+def _build_render_figure(
+    run: _RenderRun, overrides: dict[str, Any], common: dict[str, Any]
+) -> tuple[go.Figure, dict[str, go.Figure] | None]:
+    """The figure the mode builds, and every screen's figure with
+    ``--all-screens`` (``None`` without)."""
+    if run.mode.animates:
+        return _render_replay(run, overrides, common)
+    if run.mode.compares:
+        # Compare owns the whole figure, so it is a peer of the
+        # animate/static branches rather than an option on one of them: the
+        # comparison builder takes neither `--animate`'s playback settings
+        # nor the static path's per-layer extras.
+        return _render_comparison(run, overrides, common), None
+    return _render_static(run, overrides, common)
+
+
+def _render_screens(run: _RenderRun, options: dict[str, Any]) -> dict[str, go.Figure]:
+    """Every screen of the reading's trial (or ``--screens``'), drawn with
+    ``options``, each under the saved view when there is one."""
+    from . import api
+
+    def screen_options(screen: str | None) -> dict[str, Any]:
+        return _saved_screen_options(run, screen)
+
+    return api._render_parent_trial(
+        run.words,
+        run.fixations,
+        run.participant,
+        run.trial,
+        animate=run.mode.animates,
+        transition_mode=run.args.screen_transition,
+        screens=run.chosen_screens,
+        options=options,
+        screen_options=screen_options if run.saved_view is not None else None,
+    )
+
+
+def _saved_screen_options(run: _RenderRun, screen: str | None) -> dict[str, Any]:
+    """What the saved view, resolved to ``screen``, changes in the options:
+    its stimulus image, canvas, title and caption, where no flag set them."""
+    args, saved_view = run.args, run.saved_view
+    assert saved_view is not None
+    resolved = replace(saved_view, screen=screen).resolve(
+        run.words, run.fixations, run.raw_gaze
+    )
+    changes = {
+        key: value
+        for key, value in resolved.settings.items()
+        if key.startswith("background_image")
+        and key not in saved_view.settings
+        and not args.stimulus_image
+    }
+    if args.canvas is None and resolved.canvas:
+        changes["canvas_size"] = resolved.canvas
+    if args.title == saved_view.title:
+        changes["title"] = resolved.title
+    if args.caption == saved_view.caption:
+        changes["caption"] = resolved.caption
+    return changes
+
+
+def _render_replay(
+    run: _RenderRun, overrides: dict[str, Any], common: dict[str, Any]
+) -> tuple[go.Figure, dict[str, go.Figure] | None]:
+    """The ``--animate`` replay, or one per screen with ``--all-screens``."""
+    from . import api
+
+    args = run.args
+    animation_options = _replay_options(run, overrides, common)
+    if args.all_screens:
+        figures = _render_screens(run, animation_options)
+        return next(iter(figures.values())), figures
+    from .experimental_setup import IncomparableScreensError
+
+    try:
+        fig = api.animate_scanpath(
+            run.words,
+            run.fixations,
+            run.participant,
+            run.trial,
+            screen=args.screen,
+            **animation_options,
+        )
+    except IncomparableScreensError as exc:
+        # The API's way out is Python. Dropping --animate alone lands
+        # on the default overlay, refused on the same terms — so
+        # this names the layout flag too.
+        raise SystemExit(
+            f"{exc.reason} An animated comparison replays both "
+            "scanpaths on one clock in one coordinate space, so it "
+            "needs one screen too. Drop --animate and pass "
+            "--compare-layout side-by-side (or stacked) to compare "
+            "them in separate panels." + _inferred_screen_hint(args, run.canvas)
+        ) from None
+    return fig, None
+
+
+def _replay_options(
+    run: _RenderRun, overrides: dict[str, Any], common: dict[str, Any]
+) -> dict[str, Any]:
+    """`animate_scanpath`'s keywords: the replay's own settings, the options
+    it can draw and, in a co-animation, B's."""
+    args = run.args
+    anim_kwargs = _replay_kwargs(run, overrides)
+    # `--animate` with a comparison is the *dual* co-animation
+    # the app renders when both modes are on — both readings on one clock.
+    # That is an overlay, so it needs one coordinate space, and it is gated
+    # on the same `setups_comparable` predicate the static overlay uses.
+    if run.mode.compares:
+        _add_co_replay_kwargs(run, anim_kwargs, common)
+    animation_options: dict[str, Any] = dict(
+        playback_speed=args.playback_speed,
+        autoplay=args.autoplay,
+        # The fixation-index window replays too — same parameter, same
+        # semantics.
+        fix_index_range=_parse_fix_index_range(args.fix_index_range),
+        illustration_label=args.illustration_label,
+        **(anim_kwargs | _animation_only(args)),
+        **common,
+    )
+    if run.saved_view is not None and run.mode.compares:
+        for key, label in zip(
+            ("label_a", "label_b"), run.saved_view.replay_labels, strict=False
+        ):
+            animation_options.setdefault(key, label)
+    return animation_options
+
+
+def _replay_kwargs(run: _RenderRun, overrides: dict[str, Any]) -> dict[str, Any]:
+    """The overrides the replay can draw, and its raw gaze; warns about the
+    ones it can't."""
+    args = run.args
+    # Which options the replay takes is `figure_options("animation")` —
+    # the set `animate_scanpath` validates against and the snippet
+    # serializer diffs against — never a hand-kept list here, which
+    # would drift from it (dropping flags the builder honours without a
+    # word, or refusing them), so an animation snippet copied from the
+    # app would draw a different figure. `palette` is not an option but
+    # `animate_scanpath` expands it, keeping only the colours the replay
+    # can draw.
+    replay_keys = figure_options("animation")
+    anim_kwargs = {
+        key: value
+        for key, value in overrides.items()
+        if key in replay_keys or key == "palette"
+    }
+    # A key the replay can't take is only worth a warning when it moves
+    # the static figure off its default — `--heatmap`, not the bare run.
+    static_defaults = figure_options("static")
+    ignored = [
+        key
+        for key, value in overrides.items()
+        if key not in anim_kwargs and value != static_defaults.get(key)
+    ]
+    # Drift correction is a plot_scanpath-only parameter (the
+    # animation builder has no line-snapping path), so name it here too.
+    if args.drift_correction:
+        ignored.append("drift_correction")
+    if args.drift_connectors:
+        ignored.append("drift_connectors")
+    if run.raw_gaze is not None:
+        anim_kwargs["raw_gaze"] = run.raw_gaze
+    if ignored:
+        print(
+            f"Warning: --animate cannot draw these, ignoring them: "
+            f"{', '.join(_flags_for(ignored, run.parser, run.argv))}",
+            file=sys.stderr,
+        )
+    return anim_kwargs
+
+
+def _add_co_replay_kwargs(
+    run: _RenderRun, anim_kwargs: dict[str, Any], common: dict[str, Any]
+) -> None:
+    """The co-animation's B (and C and D) into ``anim_kwargs``: their frames,
+    the screen they share, the stimulus, the labels and B's window."""
+    from . import api
+
+    args = run.args
+    anim_kwargs.update(
+        _compare_animation_frames(api, args, run.words, run.fixations, run.canvas)
+    )
+    if isinstance(common["canvas_size"], DatasetCanvas):
+        anim_kwargs.setdefault("setup", _compare_setup_snapshot(run.canvas))
+    anim_kwargs["compare_stimulus"] = args.compare_stimulus
+    if args.compare_extras:
+        anim_kwargs["extra_scanpaths"] = _extra_scanpaths(args)
+    # `animate_scanpath` names the co-animation's two trace labels
+    # `label_a` / `label_b` where `compare_scanpaths` takes one
+    # `labels=` pair, but to the user they are the same thing, so
+    # one flag pair serves both.
+    anim_kwargs.update(_replay_label_overrides(args))
+    # B's own window.
+    if args.compare_fix_index_range:
+        anim_kwargs["fix_index_range_b"] = _parse_compare_window(
+            args.compare_fix_index_range
+        )
+
+
+def _render_comparison(
+    run: _RenderRun, overrides: dict[str, Any], common: dict[str, Any]
+) -> go.Figure:
+    """The comparison of A with B (and C and D) as one static figure."""
+    from . import api
+    from .experimental_setup import IncomparableScreensError
+
+    args = run.args
+    compare_participant, compare_trial = args.compare_ids
+    words_b, fixations_b, raw_gaze_b = _comparison_b_tables(run)
+    try:
+        return api.compare_scanpaths(
+            run.words,
+            run.fixations,
+            (run.participant, run.trial),
+            (compare_participant, compare_trial),
+            # One screen per scanpath, each picked in its own trial.
+            screen=args.screen,
+            screen_b=args.compare_screen,
+            words_b=words_b,
+            fixations_b=fixations_b,
+            dataset_b=args.compare_dataset_name,
+            layout=args.compare_layout,
+            illustration_label=args.illustration_label,
+            compare_stimulus=args.compare_stimulus,
+            labels=_compare_labels(args),
+            setup=_compare_setup_snapshot(run.canvas),
+            setup_b=_compare_setup_snapshot(
+                _parse_canvas(args.compare_canvas, "--compare-canvas")
+            ),
+            drift_correction=args.drift_correction,
+            # A builder parameter, like the drift correction beside it,
+            # so it has to be named here — it is not in `overrides`.
+            # Left out, a windowed comparison would draw both whole
+            # trials while the `--print-code` recipe said otherwise.
+            fix_index_range=_parse_fix_index_range(args.fix_index_range),
+            # B's own window, when given.
+            fix_index_range_b=_parse_compare_window(args.compare_fix_index_range),
+            # Each reading's samples under its scanpath.
+            raw_gaze=run.raw_gaze,
+            raw_gaze_b=raw_gaze_b,
+            extra_scanpaths=_extra_scanpaths(args),
+            **overrides,
+            **common,  # carries canvas_size / fonts / title / caption
+        )
+    except IncomparableScreensError as exc:
+        # The API's way out is Python (`layout='side_by_side'`), which
+        # means nothing at a shell, so name the flag instead.
+        raise SystemExit(
+            f"{exc.reason} So no overlay was drawn; pass --compare-layout "
+            "side-by-side (or stacked) to compare them in separate panels, "
+            "each drawn to its own screen." + _inferred_screen_hint(args, run.canvas)
+        ) from None
+
+
+def _comparison_b_tables(
+    run: _RenderRun,
+) -> tuple[pd.DataFrame | None, pd.DataFrame | None, pd.DataFrame | None]:
+    """B's words, fixations and raw gaze from a second dataset; ``None`` for
+    the words and fixations when B is in A's."""
+    from . import api
+
+    args = run.args
+    loaded_b, loaded_fix_b, cross_dataset = _compare_second_dataset(
+        api, args, run.words, run.fixations
+    )
+    if args.compare_raw_gaze and not cross_dataset:
+        # A separate samples-only recording supplies B on its own, as
+        # in the co-animation: B is drawn without a scanpath.
+        loaded_b, loaded_fix_b = run.words.iloc[:0], run.fixations.iloc[:0]
+        cross_dataset = True
+    raw_gaze_b = _load_compare_samples(api, args, cross_dataset=cross_dataset)
+    # None keeps `compare_scanpaths` on its same-dataset path, which is
+    # what skips the namespacing.
+    words_b = loaded_b if cross_dataset else None
+    fixations_b = loaded_fix_b if cross_dataset else None
+    return words_b, fixations_b, raw_gaze_b
+
+
+def _render_static(
+    run: _RenderRun, overrides: dict[str, Any], common: dict[str, Any]
+) -> tuple[go.Figure, dict[str, go.Figure] | None]:
+    """The static figure, or one per screen with ``--all-screens``."""
+    from . import api
+
+    args = run.args
+    static_options: dict[str, Any] = dict(
+        raw_gaze=run.raw_gaze,
+        drift_correction=args.drift_correction,
+        drift_connectors=args.drift_connectors,
+        # The fixation-index window is a `plot_scanpath` parameter
+        # rather than a figure keyword, so it is named here alongside
+        # drift correction rather than folded into `overrides`.
+        fix_index_range=_parse_fix_index_range(args.fix_index_range),
+        illustration_label=args.illustration_label,
+        **overrides,
+        **common,
+    )
+    if args.all_screens:
+        figures = _render_screens(run, static_options)
+        return next(iter(figures.values())), figures
+    fig = api.plot_scanpath(
+        run.words,
+        run.fixations,
+        run.participant,
+        run.trial,
+        screen=args.screen,
+        **static_options,
+    )
+    return fig, None
+
+
+def _write_screen_figures(run: _RenderRun, figures: dict[str, go.Figure]) -> None:
+    """Write each screen's figure beside the output, its screen in the name."""
+    from . import api
+
+    args = run.args
+    target = Path(args.output)
+    stem, suffix = target.stem, target.suffix
+    if isinstance(run.output, Publication):
+        stem, marker = stem.rsplit(".", 1)
+        suffix = f".{marker}{suffix}"
+    written = []
+    for position, (screen_id, screen_figure) in enumerate(figures.items(), start=1):
+        # The screen's place in its trial, which --screens can skip past.
+        meta = screen_figure.layout.meta
+        place = position
+        if isinstance(meta, dict) and meta.get("screen_index"):
+            place = int(meta["screen_index"])
+        safe_screen = "".join(
+            char if char.isalnum() or char in "-_" else "_" for char in str(screen_id)
+        )
+        screen_path = target.with_name(
+            f"{stem}__screen-{place:03d}-{safe_screen}{suffix}"
+        )
+        written.append(
+            api.save_figure(screen_figure, screen_path, **_save_kwargs(args))
+        )
+    print(
+        f"Wrote {_count(len(written), 'screen figure')}: "
+        + ", ".join(str(path) for path in written),
+        file=sys.stderr,
+    )
+
+
+def _write_separable_layers(run: _RenderRun, fig: go.Figure) -> dict[str, Path] | None:
+    """``--separable-layers``: one file per layer in ``<output>_layers/``, for
+    a static image output; ``None`` when none was written."""
+    from . import api
+
+    args = run.args
+    if not args.separable_layers:
+        return None
+    suffix = os.path.splitext(args.output)[1].lower().lstrip(".")
+    if run.mode.animates or suffix not in ("svg", "pdf", "png"):
+        print(
+            "Warning: --separable-layers needs a static image output "
+            "(.svg/.pdf/.png) and no --animate; skipping the layer split.",
+            file=sys.stderr,
+        )
+        return None
+    layer_dir = f"{os.path.splitext(args.output)[0]}_layers"
+    return api.save_figure_layers(
+        fig,
+        layer_dir,
+        fmt=suffix,
+        **_save_kwargs(args),
+    )
 
 
 def _analyze_parser() -> argparse.ArgumentParser:
@@ -5012,6 +5603,15 @@ def import_eyelink(argv: list[str]) -> None:
         parser.error(str(exc))
     except (RuntimeError, OSError) as exc:
         raise SystemExit(str(exc)) from exc
+    _print_import_report(report)
+    if args.add:
+        _add_imported_study(parser, args, report.study_dir)
+    if report.failed:
+        raise SystemExit(1)
+
+
+def _print_import_report(report: StudyReport) -> None:
+    """Each session's outcome, the totals and the notes, on stdout."""
     lines = [(pid, "ok") for pid in report.imported]
     lines += [(pid, "skipped") for pid in report.skipped]
     lines += [(pid, f"failed: {why}") for pid, why in report.failed.items()]
@@ -5024,21 +5624,26 @@ def import_eyelink(argv: list[str]) -> None:
     for pid, notes in report.notes.items():
         for note in notes:
             print(f"  {pid}: {note}")
-    if args.add:
-        try:
-            name = api.add_eyelink_dataset(
-                args.add,
-                report.study_dir,
-                raw_gaze_participants=args.raw_gaze_participants,
-            )
-        except (ValueError, FileNotFoundError) as exc:
-            parser.error(str(exc))
-        except (RuntimeError, OSError) as exc:
-            raise SystemExit(str(exc)) from exc
-        print(f"Added {name!r}.")
-        print("Run `scanpath-studio` to open the app on it.")
-    if report.failed:
-        raise SystemExit(1)
+
+
+def _add_imported_study(
+    parser: argparse.ArgumentParser, args: argparse.Namespace, study_dir: Path
+) -> None:
+    """``--add NAME``: the imported study into the app's dataset list."""
+    from . import api
+
+    try:
+        name = api.add_eyelink_dataset(
+            args.add,
+            study_dir,
+            raw_gaze_participants=args.raw_gaze_participants,
+        )
+    except (ValueError, FileNotFoundError) as exc:
+        parser.error(str(exc))
+    except (RuntimeError, OSError) as exc:
+        raise SystemExit(str(exc)) from exc
+    print(f"Added {name!r}.")
+    print("Run `scanpath-studio` to open the app on it.")
 
 
 def _remove_parser() -> argparse.ArgumentParser:
@@ -5156,8 +5761,8 @@ def _open_parser() -> argparse.ArgumentParser:
         "--match",
         metavar="FIELD",
         help="Open the Comparisons subtab with this Match field: a column as the "
-        "dataset names it, or same_text / same_participant (when the fixations "
-        "map a Text ID). Opens in Full.",
+        "dataset names it, or same_text / same_participant (when the dataset "
+        "maps a Text ID). Opens in Full.",
     )
     parser.add_argument(
         "--match-view",
@@ -5203,6 +5808,7 @@ def _open_parser() -> argparse.ArgumentParser:
 
 def _app_running(port: int, timeout: float = 1.0) -> bool:
     """Whether a Streamlit server answers on this computer's ``port``."""
+    from http.client import HTTPException
     from urllib.error import URLError
     from urllib.request import urlopen
 
@@ -5210,8 +5816,8 @@ def _app_running(port: int, timeout: float = 1.0) -> bool:
         with urlopen(
             f"http://{LOOPBACK_ADDRESS}:{port}/_stcore/health", timeout=timeout
         ) as reply:
-            return reply.status == 200
-    except (URLError, OSError, ValueError):
+            return cast("bool", reply.status == 200 and reply.read(3) == b"ok")
+    except (HTTPException, URLError, OSError, ValueError):
         return False
 
 
@@ -5235,6 +5841,50 @@ def _open_when_ready(url: str, port: int, wait_s: float = 120.0) -> None:
 def open_link(argv: list[str]) -> None:
     """Open the app on a dataset, a reading and a figure (`api.app_link`)."""
     parser = _open_parser()
+    _refuse_open_flags(parser, argv)
+    args = parser.parse_args(argv)
+
+    from . import api
+
+    options = _open_link_options(parser, args)
+    try:
+        url = api.app_link(
+            args.name,
+            args.participant,
+            args.trial,
+            screen=args.screen,
+            port=args.port,
+            animate=args.animate,
+            match=args.match,
+            match_view=args.match_view,
+            **options,
+        )
+    except (TypeError, ValueError) as exc:
+        parser.error(str(exc))
+    if args.print_only:
+        print(url)
+        return
+    _warn_unsaved_dataset(args.name)
+    print(url)
+    if _app_running(args.port):
+        import webbrowser
+
+        webbrowser.open(url)
+        return
+    import threading
+
+    print(f"Starting the app on port {args.port}…", file=sys.stderr)
+    threading.Thread(
+        target=_open_when_ready, args=(url, args.port), daemon=True
+    ).start()
+    # Headless: the tab to open is the link's, which the thread opens, not
+    # the app's front page.
+    launch_app([f"--server.port={args.port}", "--server.headless=true"])
+
+
+def _refuse_open_flags(parser: argparse.ArgumentParser, argv: list[str]) -> None:
+    """Refuse the flags a link has no use for: the removed ``--compare-with``
+    and `render`'s own."""
     given = [word.split("=")[0] for word in argv if word.startswith("-")]
     if "--compare-with" in given:
         parser.error(
@@ -5249,10 +5899,13 @@ def open_link(argv: list[str]) -> None:
             "the app already has and carries figure settings: no input or output "
             "file, and no image."
         )
-    args = parser.parse_args(argv)
 
-    from . import api
 
+def _open_link_options(
+    parser: argparse.ArgumentParser, args: argparse.Namespace
+) -> dict[str, Any]:
+    """The figure and replay options `open`'s flags set, as `api.app_link`
+    keywords."""
     # An empty value is `render`'s "none", which a link has no spelling for:
     # it would keep the app's own instead.
     for flag, key in (
@@ -5274,50 +5927,26 @@ def open_link(argv: list[str]) -> None:
         options["playback_speed"] = args.playback_speed
     if args.autoplay is not None:
         options["autoplay"] = args.autoplay
-    try:
-        url = api.app_link(
-            args.name,
-            args.participant,
-            args.trial,
-            screen=args.screen,
-            port=args.port,
-            animate=args.animate,
-            match=args.match,
-            match_view=args.match_view,
-            **options,
-        )
-    except (TypeError, ValueError) as exc:
-        parser.error(str(exc))
-    if args.print_only:
-        print(url)
-        return
-    wanted = args.name.strip().casefold()
+    return options
+
+
+def _warn_unsaved_dataset(name: str) -> None:
+    """Say so when no dataset saved on this computer is called ``name``: the
+    app would open on a missing one."""
+    from . import api
+
+    wanted = name.strip().casefold()
     try:
         saved = {str(row["name"]).casefold() for row in api.cache_status()["datasets"]}
     except (OSError, ValueError, KeyError):
         saved = None
     if saved is not None and wanted not in saved:
         print(
-            f"No dataset named {args.name.strip()!r} is saved on this computer, so "
+            f"No dataset named {name.strip()!r} is saved on this computer, so "
             "the app will say it is missing. Add it with `scanpath-studio add` "
             "(`scanpath-studio cache` lists the saved ones).",
             file=sys.stderr,
         )
-    print(url)
-    if _app_running(args.port):
-        import webbrowser
-
-        webbrowser.open(url)
-        return
-    import threading
-
-    print(f"Starting the app on port {args.port}…", file=sys.stderr)
-    threading.Thread(
-        target=_open_when_ready, args=(url, args.port), daemon=True
-    ).start()
-    # Headless: the tab to open is the link's, which the thread opens, not
-    # the app's front page.
-    launch_app([f"--server.port={args.port}", "--server.headless=true"])
 
 
 #: render's figure flags `export` takes in its input group, as render spells them.
@@ -5709,7 +6338,7 @@ def _field_list(value: str | None) -> tuple[str, ...] | None:
 
 def _use_sample_gaze(args: argparse.Namespace) -> bool:
     """The explicit demo table, or the demo samples requested by a visible raw-gaze layer."""
-    return args.sample_raw_gaze or bool(
+    return cast("bool", args.sample_raw_gaze) or bool(
         args.sample and args.show_raw_gaze and not args.raw_gaze
     )
 
@@ -5768,7 +6397,9 @@ def _load_raw_gaze_input(
         raise SystemExit("--raw-gaze: " + _load_error_message(exc)) from exc
 
 
-def _export_frames(args: argparse.Namespace):
+def _export_frames(
+    args: argparse.Namespace,
+) -> tuple[pd.DataFrame | None, pd.DataFrame | None, pd.DataFrame | None]:
     """``(words, fixations, raw_gaze)`` as `export`'s input flags load them."""
     from . import api
 
@@ -5811,7 +6442,9 @@ def _export_frames(args: argparse.Namespace):
     return words, fixations, _load_raw_gaze_input(args, schema)
 
 
-def _export_metadata(args: argparse.Namespace, *frames) -> list[Any]:
+def _export_metadata(
+    args: argparse.Namespace, *frames: pd.DataFrame | None
+) -> list[Any]:
     """The metadata tables `export`'s flags name, checked against every
     reading the tables hold."""
     from . import api
@@ -5972,7 +6605,7 @@ def _annotations_action_parser(action: str) -> argparse.ArgumentParser:
         for a in _annotations_parser()._actions
         if isinstance(a, argparse._SubParsersAction)
     )
-    return commands.choices[action]
+    return cast("argparse.ArgumentParser", commands.choices[action])
 
 
 def annotations(argv: list[str]) -> None:
@@ -5999,7 +6632,9 @@ def annotations(argv: list[str]) -> None:
             else:
                 table = annotations_mod.store_to_frame(store, screens=multipart)
                 table["tags"] = table["tags"].map(
-                    lambda tags: f"{annotations_mod.TAG_SEPARATOR} ".join(tags)
+                    lambda tags: f"{annotations_mod.TAG_SEPARATOR} ".join(
+                        cast("list[str]", tags)
+                    )
                 )
                 text = table.to_csv(index=False, lineterminator="\n")
             args.output.write_text(text, encoding="utf-8")
@@ -6300,7 +6935,9 @@ def _check_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _health_report(findings, counts: dict[str, dict[str, Any]]) -> str:
+def _health_report(
+    findings: Sequence[HealthFinding], counts: dict[str, dict[str, Any]]
+) -> str:
     """The data-check findings as plain text for a terminal."""
     checked = ", ".join(
         f"{name} {row['checked']:,} rows" for name, row in counts.items()
@@ -6370,10 +7007,46 @@ def check(argv: list[str]) -> None:
 
     from . import api
 
-    words = fixations = raw_gaze = None
     # The findings-only JSON response keeps its established list shape.
     counts = None if args.json else {}
-    if builtin:
+    words, fixations, raw_gaze = _checked_tables(
+        args, word_schema, fix_schema, counts=counts
+    )
+    if args.raw_gaze:
+        try:
+            raw_gaze = api.load_raw_gaze(
+                args.raw_gaze, raw_gaze_schema=raw_gaze_schema, _row_counts=counts
+            )
+        except (ValueError, OSError) as exc:
+            raise SystemExit("--raw-gaze: " + _load_error_message(exc)) from exc
+
+    findings = api._health_findings(words, fixations, raw_gaze)
+    if counts is not None:
+        for name, frame in (
+            ("words", words),
+            ("fixations", fixations),
+            ("raw_gaze", raw_gaze),
+        ):
+            if frame is not None:
+                counts[name]["checked"] = len(frame)
+    _print_check_findings(args, findings, counts)
+
+
+def _checked_tables(
+    args: argparse.Namespace,
+    word_schema: dict[str, Any] | None,
+    fix_schema: dict[str, Any] | None,
+    *,
+    counts: dict[str, dict[str, Any]] | None,
+) -> tuple[pd.DataFrame | None, pd.DataFrame | None, pd.DataFrame | None]:
+    """The built-in dataset's tables, or the ``--words`` / ``--fixations``
+    given, loaded for `check`; ``None`` for a table that was not given.
+
+    ``counts`` collects each table's row counts as it loads."""
+    from . import api
+
+    words = fixations = raw_gaze = None
+    if args.sample or args.example:
         words, fixations, raw_gaze = _input_tables(args)
         words, fixations = api.load_scanpath_data(words, fixations, _row_counts=counts)
         raw_gaze = api.load_raw_gaze(raw_gaze, _row_counts=counts)
@@ -6397,23 +7070,15 @@ def check(argv: list[str]) -> None:
             words = None
         if not args.fixations:
             fixations = None
-    if args.raw_gaze:
-        try:
-            raw_gaze = api.load_raw_gaze(
-                args.raw_gaze, raw_gaze_schema=raw_gaze_schema, _row_counts=counts
-            )
-        except (ValueError, OSError) as exc:
-            raise SystemExit("--raw-gaze: " + _load_error_message(exc)) from exc
+    return words, fixations, raw_gaze
 
-    findings = api._health_findings(words, fixations, raw_gaze)
-    if counts is not None:
-        for name, frame in (
-            ("words", words),
-            ("fixations", fixations),
-            ("raw_gaze", raw_gaze),
-        ):
-            if frame is not None:
-                counts[name]["checked"] = len(frame)
+
+def _print_check_findings(
+    args: argparse.Namespace,
+    findings: Sequence[HealthFinding],
+    counts: dict[str, dict[str, Any]] | None,
+) -> None:
+    """The findings as ``--json`` / ``--json-report`` asks, else as text."""
     if args.json or args.json_report:
         records = [finding.to_json_record() for finding in findings]
         report = (
@@ -6472,7 +7137,7 @@ def _import_eyelink_command(argv: list[str]) -> None:
     from . import eyelink
 
     try:
-        eyelink._require_enabled("`import-eyelink`")
+        eyelink.require_enabled("`import-eyelink`")
     except ValueError as exc:
         print(f"scanpath-studio: {exc}", file=sys.stderr)
         raise SystemExit(2) from None

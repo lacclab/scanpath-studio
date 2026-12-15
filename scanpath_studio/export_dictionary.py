@@ -59,7 +59,7 @@ _UNITS = {
 class CsvDictionary:
     """One schema per distinct set of written headers and dtypes, shared across files."""
 
-    def __init__(self, folder: str = ""):
+    def __init__(self, folder: str = "") -> None:
         self._prefix = folder + "/" if folder else ""
         self.files: dict[str, str] = {}
         self.schemas: dict[str, list[dict[str, Any]]] = {}

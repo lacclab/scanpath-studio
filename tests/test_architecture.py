@@ -174,14 +174,40 @@ def test_package_import_spellings(source):
 @pytest.mark.parametrize(
     ("module", "forbidden"),
     [
+        ("caller_frames", {"api", "app", "cli", "controls", "tabs"}),
+        ("code_snippet", {"api", "app", "controls", "tabs", "url_state"}),
+        ("compared_readings", {"api", "app", "cli", "controls", "tabs"}),
         ("data", {"datasets"}),
+        ("data_source", {"app", "wizard"}),
+        ("export", {"export_ui", "tabs", "controls"}),
+        ("export_ui", {"tabs", "app"}),
+        ("url_state", {"app"}),
+        ("tabs", {"app"}),
+        ("trial_filters", {"app", "tabs", "trial_filters_ui"}),
         ("measures", {"preprocessing"}),
         ("dataset_overview", {"controls", "tabs"}),
         ("dataset_registry", {"app", "controls", "tabs", "url_state", "wizard"}),
+        (
+            "dataset_setup",
+            {"app", "controls", "dataset_editor", "tabs", "url_state", "wizard"},
+        ),
+        ("figure_defaults", {"api", "app", "controls", "tabs"}),
+        (
+            "mapping_ui",
+            {"app", "controls", "dataset_editor", "tabs", "url_state", "wizard"},
+        ),
         ("metadata_editor", {"app", "tabs", "wizard"}),
+        ("rail_settings", {"app", "controls", "tabs"}),
+        ("rail_form", {"app", "controls", "mapping_ui", "tabs", "url_state", "wizard"}),
         ("readings", {"trial_picker"}),
+        ("saved_view", {"api", "app", "controls", "tabs"}),
         ("settings_kinds", {"tabs", "controls"}),
-        ("view_links", {"app"}),
+        ("uploads", {"app", "controls", "dataset_editor", "tabs", "wizard"}),
+        (
+            "trial_filters_ui",
+            {"app", "controls", "corpus_tab", "tabs", "url_state", "wizard"},
+        ),
+        ("view_links", {"app", "url_state", "dataset_registry"}),
         ("wizard", {"tabs"}),
     ],
 )
@@ -196,12 +222,32 @@ def test_module_dependencies_are_one_way(module, forbidden):
 @pytest.mark.parametrize(
     ("module", "forbidden"),
     [
+        ("caller_frames", {"api", "app", "cli", "controls", "tabs"}),
+        ("code_snippet", {"api", "app", "cli", "controls", "tabs"}),
+        ("compared_readings", {"api", "app", "cli", "controls", "tabs"}),
         ("data", {"datasets"}),
         ("measures", {"preprocessing"}),
         ("dataset_overview", {"controls", "tabs"}),
         ("dataset_registry", {"app", "controls", "tabs", "url_state", "wizard"}),
+        (
+            "dataset_setup",
+            {"app", "controls", "dataset_editor", "tabs", "url_state", "wizard"},
+        ),
+        ("figure_defaults", {"api", "app", "cli", "controls", "plots", "tabs"}),
+        (
+            "mapping_ui",
+            {"app", "controls", "dataset_editor", "tabs", "url_state", "wizard"},
+        ),
         ("metadata_editor", {"app", "tabs", "wizard"}),
+        ("rail_settings", {"app", "controls", "tabs"}),
+        ("rail_form", {"app", "controls", "mapping_ui", "tabs", "url_state", "wizard"}),
+        ("saved_view", {"api", "app", "cli", "controls", "tabs"}),
         ("settings_kinds", {"tabs", "controls"}),
+        ("uploads", {"app", "controls", "dataset_editor", "tabs", "wizard"}),
+        (
+            "trial_filters_ui",
+            {"app", "controls", "corpus_tab", "tabs", "url_state", "wizard"},
+        ),
     ],
 )
 def test_module_dependencies_stay_one_way_through_other_modules(module, forbidden):
@@ -221,10 +267,13 @@ STREAMLIT_FREE = frozenset(
         "alignment",
         "analysis_recipe",
         "animation_export",
+        "annotations",
+        "api",
         "atomic_write",
         "authoring",
         "build_info",
         "bulk_renderer",
+        "caller_frames",
         "chart_axes",
         "citation",
         "cli",
@@ -256,6 +305,7 @@ STREAMLIT_FREE = frozenset(
         "example_study",
         "eyelink",
         "fields",
+        "figure_defaults",
         "figure_fields",
         "figure_mode",
         "figure_output",
@@ -266,6 +316,7 @@ STREAMLIT_FREE = frozenset(
         "icons",
         "illustration",
         "js_assets",
+        "keyword_check",
         "lazy_streamlit",
         "link_names",
         "measures",
@@ -273,13 +324,16 @@ STREAMLIT_FREE = frozenset(
         "model_scanpaths",
         "multipart",
         "onestop_shard",
+        "overlay",
         "panel_proof",
+        "persistence",
         "plot_config",
         "plots",
         "preprocessing",
         "presets",
         "progress",
         "publication",
+        "rail_settings",
         "readings",
         "replay_frames",
         "sample_store",
@@ -349,6 +403,43 @@ def test_the_listed_modules_import_without_streamlit_for_real():
     assert result.returncode == 0, result.stderr[-2000:]
     culprit = result.stdout.strip()
     assert not culprit, f"importing {culprit} loads Streamlit"
+
+
+def test_a_script_draws_a_scanpath_without_streamlit():
+    """The public API's everyday path loads no Streamlit at all, so a script
+    pays nothing for it. A lazy import inside a call would pass the import
+    checks above, and a caller that catches the failed import would hide it
+    from the exit code: every attempt is printed."""
+    script = (
+        "import sys\n"
+        "class NoStreamlit:\n"
+        "    def find_spec(self, name, path=None, target=None):\n"
+        "        if name.partition('.')[0] == 'streamlit':\n"
+        "            print(name)\n"
+        "            raise ImportError(name)\n"
+        "sys.meta_path.insert(0, NoStreamlit())\n"
+        "import scanpath_studio as sps\n"
+        "words, fixations = sps.load_sample_data()\n"
+        "assert 'corpus=potec' in sps.app_link('PoTeC', show_heatmap=True)\n"
+        "first = sps.list_trials(words, fixations).iloc[0]\n"
+        "participant, trial = first.iloc[0], first.iloc[1]\n"
+        "sps.plot_scanpath(words, fixations, participant=participant, trial=trial,"
+        " show_heatmap=True)\n"
+        "from tempfile import TemporaryDirectory\n"
+        "from pathlib import Path\n"
+        "with TemporaryDirectory() as folder:\n"
+        "    options = sps.ExportOptions(include_png=False, include_svg=False, include_fixations=True, include_plot_config=False)\n"
+        "    sps.export_bundle(words, fixations, Path(folder) / 'data.zip', options=options)\n"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        capture_output=True,
+        text=True,
+        check=False,
+        cwd=PACKAGE.parent,
+    )
+    assert result.returncode == 0, result.stderr[-2000:]
+    assert not result.stdout.strip(), f"the call tried to import {result.stdout}"
 
 
 def _is_private(name: str) -> bool:
@@ -446,122 +537,12 @@ def _private_references(source: str) -> set[tuple[str, str]]:
 #: loses its underscore or the caller stops needing it. The list only shrinks,
 #: except that renaming a listed name renames its entry.
 PRIVATE_REFERENCES: dict[tuple[str, str], set[str]] = {
-    ("alignment", "model_scanpaths"): {"_ordered_word_rows"},
-    ("analysis_recipe", "api"): {"_as_dataframe"},
-    ("animation_export", "plots"): {"_CONTROLS_MARGIN_PX"},
-    ("annotations_ui", "constants"): {"_VIEW_SCANPATH"},
-    ("api", "annotations"): {"_json_document"},
-    ("api", "eyelink"): {"_require_enabled"},
-    ("api", "plots"): {"_resolve_trial_display_name"},
-    ("app", "constants"): {"_VIEW_CORPUS", "_VIEW_SCANPATH"},
-    ("app", "controls"): {"_form", "_pin", "_shadow_key_missing", "_split"},
-    ("app", "debug_log"): {"_debug_dialog"},
-    ("app", "feedback"): {"_feedback_dialog"},
-    ("app", "dataset_editor"): {
-        "_EDITOR_KEY_NOISE",
-        "_REMAP_DIRTY_KEY",
-        "_TABLE_LABELS",
-        "_render_column_mapping_section",
-    },
-    ("app", "url_state"): {
-        "_apply_pending_trial_selection",
-        "_apply_uploaded_plot_config",
-        "_apply_url_preset",
-        "_apply_url_trial_selection",
-        "_go_data",
-        "_go_scanpath",
-        "_render_share_body",
-    },
-    ("app", "wizard"): {
-        "_FOOTER_ROW_W",
-        "_META_ROW_W",
-        "_new_dataset_token",
-        "_remove_dataset",
-        "_safe_dataset_name",
-    },
-    ("authoring_component", "plots"): {"_compute_marker_sizes"},
     ("cli", "api"): {
         "_BundleFailureWarning",
-        "_expand_palette",
         "_health_findings",
-        "_matching_trials",
         "_recorded_screen",
         "_render_parent_trial",
-        "_resolve_trial",
     },
-    ("cli", "eyelink"): {"_require_enabled"},
-    ("cli", "plots"): {"_png_pixel_size"},
-    ("code_snippet", "api"): {"_expand_palette"},
-    ("code_snippet", "citation"): {"_release"},
-    ("code_snippet", "plots"): {"_comparison_scanpath_style", "_legend_is_moved"},
-    ("comparisons_tab", "alignment"): {"_line_centers"},
-    ("comparisons_tab", "tabs"): {"_figure_alt"},
-    ("comparisons_tab", "url_state"): {"_warn_invalid_link_param"},
-    ("corpus_tab", "app"): {"_open_mapping_editor"},
-    ("corpus_tab", "controls"): {
-        "_drop_stale",
-        "_drop_stale_multi",
-        "_text_field_and_frame",
-    },
-    ("corpus_tab", "dataset_editor"): {"_active_stored_dataset"},
-    ("corpus_tab", "tabs"): {"_figure_alt"},
-    ("corpus_tab", "url_state"): {"_go_data"},
-    ("controls", "plots"): {"_compute_axis_ranges"},
-    ("corpus_overview", "controls"): {"_drop_stale"},
-    ("data_source", "app"): {"_manual_sample_frames", "_render_authoring_source"},
-    ("data_source", "datasets"): {"_normalize_potec"},
-    ("data_source", "wizard"): {"_UploadResult", "_render_data_setup"},
-    ("dataset_editor", "app"): {"_apply_dataset_values"},
-    ("dataset_editor", "controls"): {"_HIDDEN_MAPPING_KEYS"},
-    ("dataset_editor", "wizard"): {
-        "_FIX_GEOMETRY_FIELDS",
-        "_FOOTER_ROW_W",
-        "_MAP_ROW_W",
-        "_META_ROW_W",
-        "_WORD_GEOMETRY_FIELDS",
-        "_c_estimate_canvas",
-        "_geometry_key",
-        "_wizard_setup_step",
-    },
-    ("dataset_registry", "datasets"): {"_onestop_report_path"},
-    ("export", "plots"): {"_plotly_literal"},
-    ("export_retry", "export"): {"_write_inventory"},
-    ("loading", "plots"): {"_fit_display_size"},
-    ("menu", "constants"): {"_VIEW_CORPUS", "_VIEW_SCANPATH"},
-    ("saved_view", "api"): {"_expand_palette", "_select_part"},
-    ("similarity", "measures"): {"_assign_word_ids_single"},
-    ("tabs", "controls"): {
-        "_SLIDER_W",
-        "_collect_compare_styles",
-        "_form",
-        "_gated_help",
-        "_numeric_slider",
-        "_popover_rows",
-    },
-    ("tabs", "plots"): {"_discard_flagged_fixations", "_maybe_add_duration_key"},
-    ("tour", "constants"): {"_VIEW_CORPUS", "_VIEW_SCANPATH"},
-    ("update_sample_data", "datasets"): {"_ONESTOP_PARTS", "_onestop_parts_as_screens"},
-    ("url_state", "constants"): {"_VIEW_SCANPATH"},
-    ("url_state", "plots"): {"_legend_is_moved"},
-    ("view_links", "plots"): {"_legend_is_moved"},
-    ("view_links", "url_state"): {
-        "_SHAREABLE_SOURCES",
-        "_legend_state",
-        "_shown_link_value",
-    },
-    ("wizard", "app"): {
-        "_EDITOR_SNAPSHOT_KEY",
-        "_UPLOAD_TYPES",
-        "_close_dataset_editor",
-        "_normalize_pair",
-        "_read_uploaded_frame",
-        "_stash_active_mapping",
-        "_upload_header",
-        "_uploaded_header",
-    },
-    ("wizard", "controls"): {"_GRID_LABEL_W", "_mark_field_touched"},
-    ("wizard", "url_state"): {"_seed_column_mapping"},
-    ("wizard_watch", "wizard"): {"_default_dataset_name"},
 }
 
 

@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import os
 from collections.abc import Callable, Iterable, Mapping
-from typing import TYPE_CHECKING, TypeVar
+from typing import TYPE_CHECKING, Protocol, TypedDict, TypeVar, cast
 
 from .build_info import DOCS_ROOT
 from .icons import ICONS
@@ -312,7 +312,15 @@ def upload_limit_label() -> str:
     return f"{mb // 1000}GB" if mb >= 1000 and mb % 1000 == 0 else f"{mb}MB"
 
 
-def upload_identity(uploaded) -> tuple[str | None, str]:
+class HasBytes(Protocol):
+    """Anything holding a whole file's bytes, as an upload or a ``BytesIO``."""
+
+    def getvalue(self) -> bytes:
+        """The file's bytes."""
+        ...
+
+
+def upload_identity(uploaded: HasBytes) -> tuple[str | None, str]:
     """Which upload this is: ``(file_id, sha256 of the bytes)``.
 
     An import that applies a file once — a settings or setup file — compares
@@ -326,7 +334,7 @@ def upload_identity(uploaded) -> tuple[str | None, str]:
     import hashlib
 
     digest = hashlib.sha256(uploaded.getvalue()).hexdigest()
-    return getattr(uploaded, "file_id", None), digest
+    return cast("str | None", getattr(uploaded, "file_id", None)), digest
 
 
 #: The software's authors as ``(given names, family names)``, in citation order.
@@ -345,7 +353,25 @@ CITATION_AUTHORS = (
     ("Yevgeni", "Berzak"),
 )
 
-CITATION = {
+
+class Citation(TypedDict):
+    """The package's own citation fields; every value but ``year`` is text."""
+
+    authors: str
+    title: str
+    doi: str
+    license: str
+    year: int
+    url: str
+    docs_url: str
+    questions_url: str
+    bug_report_url: str
+    ideas_url: str
+    desktop_url: str
+    lab_url: str
+
+
+CITATION: Citation = {
     "authors": ", ".join(f"{given} {family}" for given, family in CITATION_AUTHORS),
     # Title, DOI, license and year are CITATION.cff's `title`, `doi`, `license`
     # and the year of `date-released`, kept equal by tests/test_citation.py.
@@ -443,6 +469,15 @@ ONESTOP_REGIME_SOURCE_TOKENS = {
     regime: f"onestop_{regime}" for regime in ONESTOP_REGIME_LABELS
 }
 
+#: Stable short names shared by the public corpus registry and script links.
+PUBLIC_CORPUS_NAMES = {
+    POTEC_CHOICE: "PoTeC",
+    **{
+        ONESTOP_REGIME_CHOICES[regime]: f"OneStop · {label}"
+        for regime, label in ONESTOP_REGIME_LABELS.items()
+    },
+}
+
 #: Every built-in data-source label, which no added dataset may take: the
 #: fixed sources and every public corpus. ``app.reserved_source_names`` reads
 #: the same set from the live registry; this copy is for callers that must not
@@ -505,8 +540,8 @@ def onestop_regime_for_choice(choice: str | None) -> str | None:
     return next((r for r, c in ONESTOP_REGIME_CHOICES.items() if c == choice), None)
 
 
-_VIEW_SCANPATH = "Scanpath Visualization"
-_VIEW_CORPUS = "Corpus Analysis"
+VIEW_SCANPATH = "Scanpath Visualization"
+VIEW_CORPUS = "Corpus Analysis"
 # The third top-level view — everything about the dataset *itself* (source,
 # location, column mapping, contents, recording setup, preprocessing).
 VIEW_DATA = "Data"
@@ -662,15 +697,16 @@ SELECTOR_ROW_GRID = [2.6, 2.3, 5.1, 1.0]
 
 #: The minimum width of each `SELECTOR_ROW_GRID` track, in rem. `None` is no
 #: floor (the scrubber). The actions floor fits A's ◀ ▶ ⇅ 🔎 ✏️ — five pills,
-#: about 15rem with their gaps. The dataset floor fits the dataset dropdown
-#: beside its + menu, and the trial floor fits a OneStop trial id.
+#: about 15rem with their gaps. The dataset floor fits "Sample data" in the
+#: dataset dropdown beside its + menu and table button, and the trial floor
+#: fits a OneStop trial id.
 #: `styles.py` caps the two picker floors at a share of the row
-#: (`SELECTOR_ROW_FLOOR_CAPS`), so a narrow window still has room for the
-#: scrubber.
-SELECTOR_ROW_FLOORS_REM = (15.75, 12.5, None, 15.0)
+#: (`SELECTOR_ROW_FLOOR_CAPS`) where the row can't wrap: the loading
+#: skeleton's grid. A row narrow enough to wrap keeps the whole floors.
+SELECTOR_ROW_FLOORS_REM = (17.75, 12.5, None, 15.0)
 
 #: The share of the row that caps each picker floor, as a percentage.
-SELECTOR_ROW_FLOOR_CAPS = (25, 20, None, None)
+SELECTOR_ROW_FLOOR_CAPS = (27, 20, None, None)
 
 #: The three-track shape, for a selector row with no scrubber — a one-trial
 #: pool, A's or Compare's B. Built by merging the trial and scrub tracks, so its
@@ -701,6 +737,11 @@ SELECTOR_SCREEN_FLOOR_REM = 28.75
 #: taking the difference would make B's navigator wider than A's, right under
 #: it.
 SELECTOR_SCREEN_PICKER_REM = 13.75
+
+#: The screen navigator's width once its row wraps, in rem. The screen tail
+#: then has a line to itself, so the dropdown shows a whole value
+#: ("3/6 · Paragraph") instead of the width it shares with ⇅ 🔎 ✏️ on one line.
+SELECTOR_SCREEN_PICKER_WRAPPED_REM = 17.0
 
 #: With a screen track, the actions track keeps only ◀ ▶: its floor, in rem.
 SELECTOR_STEPS_FLOOR_REM = 5.2

@@ -172,7 +172,7 @@ def _round_trip_app():
 
     import streamlit as st
 
-    from scanpath_studio.url_state import _apply_url_preset, _build_share_query
+    from scanpath_studio.url_state import _build_share_query, apply_url_preset
 
     sent = st.session_state["_sent"]
     for key, value in sent.items():
@@ -191,7 +191,7 @@ def _round_trip_app():
     st.query_params.clear()
     for key, values in _parse_qs(query).items():
         st.query_params[key] = values[0]
-    _apply_url_preset()
+    apply_url_preset()
     st.session_state["_got"] = {key: st.session_state.get(key) for key in sent}
 
 
@@ -230,8 +230,8 @@ def _defaults_app():
     """Seed the setup + styles exactly as a fresh demo session does, then link."""
     import streamlit as st
 
-    from scanpath_studio.app import SETUP_DEFAULTS
     from scanpath_studio.controls import compare_style_defaults
+    from scanpath_studio.dataset_setup import SETUP_DEFAULTS
     from scanpath_studio.url_state import _build_share_query
 
     for key, value in {**SETUP_DEFAULTS, **compare_style_defaults()}.items():
@@ -278,8 +278,11 @@ def _own_setup_app():
     """The demo with a recording setup the sender saved for it, applied."""
     import streamlit as st
 
-    from scanpath_studio.app import _apply_setup_override, save_dataset_setup_override
     from scanpath_studio.constants import DEMO_CHOICE
+    from scanpath_studio.dataset_setup import (
+        apply_setup_override,
+        save_dataset_setup_override,
+    )
     from scanpath_studio.experimental_setup import Provenance, SetupSnapshot
     from scanpath_studio.url_state import _build_share_query
 
@@ -290,7 +293,7 @@ def _own_setup_app():
         geometry_provenance=Provenance.MEASURED,
     )
     save_dataset_setup_override(DEMO_CHOICE, own.to_dict())
-    _apply_setup_override(DEMO_CHOICE, own)
+    apply_setup_override(DEMO_CHOICE, own)
     st.session_state["_share_selection"] = {"participant_id": "p1"}
     st.session_state["_query"] = _build_share_query(DEMO_CHOICE)[0]
 
@@ -424,9 +427,9 @@ def test_a_moved_d_keeps_its_default_colour():
 def _link_app():
     import streamlit as st
 
-    from scanpath_studio.url_state import _apply_url_preset
+    from scanpath_studio.url_state import apply_url_preset
 
-    _apply_url_preset()
+    apply_url_preset()
     keys = st.session_state["_keys"]
     st.session_state["_seeded"] = {key: st.session_state.get(key) for key in keys}
 
@@ -630,9 +633,9 @@ def _scope_app_body():
     import streamlit as st
 
     from scanpath_studio.session_keys import LINK_SETUP_STATE_KEY
-    from scanpath_studio.url_state import _apply_url_preset, scope_link_setup
+    from scanpath_studio.url_state import apply_url_preset, scope_link_setup
 
-    _apply_url_preset()
+    apply_url_preset()
     scope_link_setup(st.session_state["_choice"])
     st.session_state["_marker"] = st.session_state.get(LINK_SETUP_STATE_KEY)
 
@@ -803,9 +806,9 @@ def _early_return_app():
 
     from scanpath_studio.app import seed_canvas_state
     from scanpath_studio.constants import DEMO_CHOICE
-    from scanpath_studio.url_state import _apply_url_preset, scope_link_setup
+    from scanpath_studio.url_state import apply_url_preset, scope_link_setup
 
-    _apply_url_preset()
+    apply_url_preset()
     scope_link_setup("PoTeC — the corpus the link named")
     # (the run returns early here; no `seed_canvas_state`)
     st.session_state["_resolved"] = seed_canvas_state(

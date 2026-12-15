@@ -17,6 +17,7 @@ paths:
   - "scanpath_studio/update_sample_data.py"
   - "scanpath_studio/synthetic.py"
   - "scanpath_studio/api.py"
+  - "scanpath_studio/caller_frames.py"
   - "scanpath_studio/trial_picker.py"
   - "scanpath_studio/readings.py"
   - "scanpath_studio/data_health.py"
@@ -24,6 +25,7 @@ paths:
   - "tests/synthetic_data.py"
   - "scanpath_studio/constants.py"
   - "scanpath_studio/app.py"
+  - "scanpath_studio/dataset_setup.py"
   - "scanpath_studio/comparisons_tab.py"
   - "scanpath_studio/corpus_tab.py"
   - "scanpath_studio/analysis_pool.py"
@@ -33,7 +35,10 @@ paths:
   - "scanpath_studio/dataset_overview.py"
   - "scanpath_studio/url_state.py"
   - "scanpath_studio/controls.py"
+  - "scanpath_studio/trial_filters_ui.py"
   - "scanpath_studio/wizard.py"
+  - "scanpath_studio/uploads.py"
+  - "scanpath_studio/mapping_ui.py"
   - "scanpath_studio/data_source.py"
 ---
 

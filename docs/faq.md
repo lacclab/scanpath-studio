@@ -77,7 +77,7 @@ they are.
 ### Image or video export fails { #export-fails }
 
 These exports need Chrome, Chromium or Edge on the computer that runs Scanpath
-Studio: PDF, GIF and MP4 files, static images from Python or the CLI, and
+Studio: PDF, GIF and MP4 files, TIFF from **Current figure**, static images from Python or the CLI, and
 export bundles with images. Installing one of these browsers is enough. With a
 pip install you can instead run `plotly_get_chrome -y` once. HTML files, and
 the current figure's PNG and SVG, work without a browser.
@@ -176,6 +176,6 @@ used and install that one: `pip install scanpath-studio==<version>`.
 
 See [Cite Scanpath Studio](about.md#cite-scanpath-studio) for BibTeX and APA
 entries, and [Sample data](about.md#sample-data) for the sample data's
-source. In the app, :material/format_quote: **Cite** under each download gives
+source. In the app, :material/format_quote: **Cite** on the **Export** tab gives
 the same entries, and every exported file carries the citation in its metadata
 ([Cite what you export](guides/exporting/index.md#cite)).

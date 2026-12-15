@@ -16,7 +16,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from scanpath_studio import app
+from scanpath_studio import uploads
 from scanpath_studio.data import (
     Assigned,
     adopt_source,
@@ -59,7 +59,9 @@ def _upload(frame: pd.DataFrame, file_id: str) -> _Upload:
 
 def _read(upload: _Upload) -> pd.DataFrame:
     """The upload box's read: the cached parse, then its label onto the frame."""
-    frame = app._read_uploaded_table_cached(upload, app._uploaded_file_key(upload))
+    frame = uploads._read_uploaded_table_cached(
+        upload, uploads._uploaded_file_key(upload)
+    )
     adopt_source(frame)
     return frame
 
@@ -71,7 +73,7 @@ def _read_plain(upload: _Upload) -> pd.DataFrame:
 
 def _normalized_duration(raw: pd.DataFrame) -> float:
     schema = propose_fix_schema(raw)
-    fixations = app._normalize_pair(pd.DataFrame(), None, raw, schema).fixations
+    fixations = uploads.normalize_pair(pd.DataFrame(), None, raw, schema).fixations
     return float(fixations["duration_ms"].iloc[EDITED_ROW])
 
 

@@ -289,7 +289,10 @@ class TestTheUploadCap:
                 ):
                     missing.append(f"{path.name}:{node.lineno}")
         assert not missing, f"file_uploader without max_upload_size: {missing}"
-        assert package.joinpath("app.py").read_text().count("file_uploader(") >= 3
+        uploaders = sum(
+            path.read_text().count("file_uploader(") for path in package.glob("*.py")
+        )
+        assert uploaders >= 3
 
     def test_it_never_exceeds_the_servers_own_limit(self, monkeypatch):
         """A browser that accepts a file the server then refuses is a 413."""

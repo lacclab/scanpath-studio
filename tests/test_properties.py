@@ -40,13 +40,17 @@ from scanpath_studio import (
     export,
     eyelink,
     figure_fields,
+    mapping_ui,
     measures,
     persistence,
     plots,
     presets,
+    rail_form,
     settings_document,
     settings_kinds,
+    trial_filters_ui,
     url_state,
+    view_links,
 )
 from scanpath_studio import annotations as annotations_file
 from scanpath_studio import metadata as md
@@ -359,7 +363,7 @@ def test_compare_link_value_round_trips(participant, trial):
     assert url_state.parse_compare_value(value) == (participant, trial)
 
 
-@given(st.sampled_from(sorted(url_state._SHAREABLE_SOURCES.items())))
+@given(st.sampled_from(sorted(url_state.SHAREABLE_SOURCES.items())))
 def test_a_shared_source_token_opens_the_dataset_it_was_written_for(item):
     """Every ``?source=`` token Share writes reads back as its dataset, as B's
     ``cmp_source`` and, for a dataset every build ships, as A's ``source``."""
@@ -368,12 +372,12 @@ def test_a_shared_source_token_opens_the_dataset_it_was_written_for(item):
     choice, token = item
     assert url_state._source_choice_for_param(token) == choice
     assert url_state._source_choice_for_param(token.upper()) == choice
-    if token in {**url_state.BUILTIN_LINK_SOURCES, **url_state.AUTHORING_LINK_SOURCES}:
+    if token in {**view_links.BUILTIN_LINK_SOURCES, **url_state.AUTHORING_LINK_SOURCES}:
         assert app._source_token_choice(token) == choice
 
 
 def test_no_two_shared_datasets_share_a_token():
-    tokens = list(url_state._SHAREABLE_SOURCES.values())
+    tokens = list(url_state.SHAREABLE_SOURCES.values())
     assert len(tokens) == len(set(tokens))
 
 
@@ -577,7 +581,7 @@ def test_a_shared_replay_reopens_with_its_layers(animate, fixations, saccades, a
         query, _ = url_state._build_share_query(DEMO_CHOICE)
         patch.setattr(url_state.st, "session_state", recipient)
         patch.setattr(url_state.st, "query_params", dict(parse_qsl(query)))
-        url_state._apply_url_preset()
+        url_state.apply_url_preset()
     assert {k: bool(recipient.get(k)) for k in keys} == {
         k: bool(sender[k]) for k in keys
     }
@@ -616,7 +620,7 @@ def test_a_shared_fixation_window_keeps_its_scope(window, full, chosen, all_tria
         query, _ = url_state._build_share_query(DEMO_CHOICE)
         patch.setattr(url_state.st, "session_state", recipient)
         patch.setattr(url_state.st, "query_params", dict(parse_qsl(query)))
-        url_state._apply_url_preset()
+        url_state.apply_url_preset()
     assert bool(recipient.get("single_fix_range_all_trials")) == all_trials
     travels = chosen and (all_trials or window != full)
     assert recipient.get("single_fix_range") == (window if travels else None)
@@ -934,7 +938,7 @@ def test_tiling_boxes_hold_each_point_exactly_once(widths, left, height, draw):
         )
     )
     hits = measures.word_box_contains(
-        np.array([[px]]), np.array([[py]]), x0, y0, x1, y1
+        np.array([[px]]), np.array([[py]]), (x0, y0, x1, y1)
     ).sum()
     on_line = (x0[0] <= px < x1[-1]) and (100.0 <= py < 100.0 + height)
     assert hits == (1 if on_line else 0)
@@ -1027,7 +1031,7 @@ def test_word_metrics_name_every_word_once(readings, screened, draw):
 
 @pytest.mark.parametrize("value", ["1e309", "nan", "-inf"])
 def test_non_finite_range_is_refused(value):
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="not a finite number"):
         settings_kinds._parse_float_range(f"0,{value}")
 
 
@@ -1430,12 +1434,11 @@ def test_a_grouped_rows_caption_and_group_title_share_the_title_column(
 ):
     """A titled group's row splits the title column between the group's title
     and its caption, so its field lines up under the plain rows' fields."""
-    from scanpath_studio import controls
 
     host = _RecordingHost()
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(controls, "_HERE", host)
-        controls.Form(label_w=label_width).sub(
+        patch.setattr(rail_form, "_HERE", host)
+        rail_form.Form(label_w=label_width).sub(
             "Caption", section="Group", section_share=section_share
         )
     section, caption, field = host.weights
@@ -1834,7 +1837,12 @@ def test_a_replayed_recipe_keeps_the_readings_the_app_keeps(
     ranges = {"score": (float(score[0]), float(score[1]))} if score else {}
     drop = ["score"] if score and drop_unknown else []
     kept = data.select_trials(
-        _POOL_WORDS, _POOL_FIXATIONS, participants, metadata, ranges, drop
+        _POOL_WORDS,
+        _POOL_FIXATIONS,
+        participants=participants,
+        metadata=metadata,
+        ranges=ranges,
+        drop_unknown=drop,
     ).words
     selection = {
         "conditions": {column: sorted(values) for column, values in metadata.items()},
@@ -1900,7 +1908,12 @@ def test_the_filter_diagnosis_steps_together_keep_what_the_filters_keep(
         words, fixations = apply(_POOL_WORDS, _POOL_FIXATIONS)
         stepped &= data.trial_keys(words) | data.trial_keys(fixations)
     kept = data.select_trials(
-        _POOL_WORDS, _POOL_FIXATIONS, participants, metadata, ranges, drop
+        _POOL_WORDS,
+        _POOL_FIXATIONS,
+        participants=participants,
+        metadata=metadata,
+        ranges=ranges,
+        drop_unknown=drop,
     )
     kept_words, kept_fixations = kept.words, kept.fixations
     if readings is not None:
@@ -1943,7 +1956,7 @@ _POOL_PICKS = {
 
 
 @given(
-    prefix=st.sampled_from(controls.FILTER_PREFIXES),
+    prefix=st.sampled_from(trial_filters_ui.FILTER_PREFIXES),
     widgets=st.fixed_dictionaries(
         {},
         optional={
@@ -2002,19 +2015,24 @@ def test_clearing_one_trial_filter_leaves_the_others_as_they_were(prefix, widget
         if widgets.get(name):
             expected[name] = "Annotation"
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(controls.st, "session_state", dict(session))
-        derived = controls._compute_trial_filters(*_TEXT_POOL, prefix=prefix)
+        patch.setattr(trial_filters_ui.st, "session_state", dict(session))
+        derived = trial_filters_ui._compute_trial_filters(
+            *_TEXT_POOL, prefix=prefix, fields=session["wizard_filter_fields"]
+        )
         assert {
             key.removeprefix(f"{prefix}filter_"): type(f).__name__
             for f in derived.filters
             for key in f.widget_keys
         } == expected
         for cleared in derived.filters:
-            patch.setattr(controls.st, "session_state", dict(session))
-            controls.clear_trial_filter(
-                *cleared.widget_keys, prefix=prefix, frames=_TEXT_POOL
+            patch.setattr(trial_filters_ui.st, "session_state", dict(session))
+            trial_filters_ui.clear_trial_filter(
+                *cleared.widget_keys,
+                prefix=prefix,
+                frames=_TEXT_POOL,
+                fields=session["wizard_filter_fields"],
             )
-            after = controls.read_trial_filters(prefix)
+            after = trial_filters_ui.read_trial_filters(prefix)
             assert after.filters == tuple(f for f in derived.filters if f != cleared)
 
 
@@ -2051,7 +2069,11 @@ def test_adding_a_trial_filter_never_widens_the_pool(
             {"score": tuple(map(float, chosen["score"]))} if chosen["score"] else {}
         )
         kept = data.select_trials(
-            _POOL_WORDS, _POOL_FIXATIONS, chosen["participants"], metadata, ranges
+            _POOL_WORDS,
+            _POOL_FIXATIONS,
+            participants=chosen["participants"],
+            metadata=metadata,
+            ranges=ranges,
         )
         return data.trial_keys(kept.words) | data.trial_keys(kept.fixations)
 
@@ -2296,7 +2318,7 @@ def test_a_script_link_opens_its_dataset_reading_and_settings(
         patch.setattr(url_state.st, "session_state", recipient)
         patch.setattr(url_state.st, "query_params", query)
         assert url_state.resolve_link_dataset((), None) == "their key"
-        url_state._apply_url_preset()
+        url_state.apply_url_preset()
     assert query.get("participant") == participant
     assert query.get("trial_id") == trial
     assert query.get("screen") == screen
@@ -2480,8 +2502,8 @@ def test_a_script_link_s_match_waits_for_the_comparisons_subtab(match):
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(url_state.st, "session_state", recipient)
         patch.setattr(url_state.st, "query_params", query)
-        url_state._apply_url_preset()
-        url_state._apply_url_preset()
+        url_state.apply_url_preset()
+        url_state.apply_url_preset()
     assert recipient[MATCH_LINK_STATE_KEY] == {"value": match}
 
 
@@ -2734,11 +2756,11 @@ def test_the_mapping_form_asks_for_every_field_once():
     the same kind of value in every table, so one preview and one number check
     serve them all."""
     specs = {
-        TableKind.WORDS: controls.WORD_FIELD_SPECS,
-        TableKind.FIXATIONS: controls.FIX_FIELD_SPECS,
-        TableKind.RAW_GAZE: controls.RAW_GAZE_FIELD_SPECS,
+        TableKind.WORDS: mapping_ui.WORD_FIELD_SPECS,
+        TableKind.FIXATIONS: mapping_ui.FIX_FIELD_SPECS,
+        TableKind.RAW_GAZE: mapping_ui.RAW_GAZE_FIELD_SPECS,
     }
-    edges = [pair for pairs in controls._BOX_SUBFIELDS.values() for pair in pairs]
+    edges = [pair for pairs in mapping_ui._BOX_SUBFIELDS.values() for pair in pairs]
     for table, rows in specs.items():
         asked = [(s["key"], s["label"]) for s in rows if s["key"] != BOX_ROW]
         if table is TableKind.WORDS:
@@ -3009,9 +3031,9 @@ _RELABELED_FIXATIONS = st.lists(
 def _as_added(report: bytes, schema: dict, extra: set[str]) -> dict:
     """The entry ➕ Add dataset stores for a fixation report uploaded as
     ``report`` and mapped by ``schema``, keeping ``extra``: read by the add
-    screen's plan (`app.upload_read_plan`) with the mapped columns named and
+    screen's plan (`uploads.upload_read_plan`) with the mapped columns named and
     the mapped ids picked, a copy recording what that read took as text."""
-    from scanpath_studio import app
+    from scanpath_studio import uploads
     from scanpath_studio.source_tables import (
         KeptFile,
         KeptTable,
@@ -3039,7 +3061,7 @@ def _as_added(report: bytes, schema: dict, extra: set[str]) -> dict:
 
     def plan_for(header):
         plans.append(
-            app.upload_read_plan(
+            uploads.upload_read_plan(
                 header,
                 "fixations",
                 chosen=tuple(sorted(named | extra)),
@@ -4014,10 +4036,84 @@ def test_every_switch_reads_one_on_off_vocabulary(monkeypatch, tmp_path, raw):
         assert persistence.persistence_enabled("", persist_env) is flag
 
     if flag is None:
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="not an on/off value"):
             coerce_bool(raw)
         with pytest.raises(SystemExit):
             _parse_style_spec([f"hollow={raw}"], "--style-a")
     else:
         assert coerce_bool(raw) is flag
         assert _parse_style_spec([f"hollow={raw}"], "--style-a") == {"hollow": flag}
+
+
+@given(
+    st.lists(
+        st.tuples(st.sampled_from(["p1", "p2", "p3"]), st.sampled_from(["t1", "t2"])),
+        min_size=1,
+        max_size=6,
+        unique=True,
+    ),
+    st.sampled_from(["x", "y"]),
+)
+def test_a_shared_trial_id_names_every_reader_in_the_compare_picker(pairs, text):
+    """Each option is its own label, and a trial id listed for several readers
+    names each of them, the first included, so no reader of it goes unnamed."""
+    from scanpath_studio.trial_picker import build_comparison_options
+
+    combos = pd.DataFrame(pairs, columns=["participant_id", "trial_id"])
+    combos["text_id"] = text
+    options = build_comparison_options(combos, "p1", "t1", "x")
+    labels = [label for *_ids, label, _markers in options]
+    assert len(set(labels)) == len(options) == len(pairs)
+    readers = combos.groupby("trial_id")["participant_id"].nunique()
+    for participant, trial, label, _markers in options:
+        if readers[trial] > 1:
+            assert f"{trial} [{participant}]" in label
+        else:
+            assert label.endswith(trial)
+
+
+@given(
+    st.lists(
+        st.tuples(
+            st.sampled_from(["p", "q"]),
+            st.sampled_from(["t1", "t2", "t3"]),
+            st.lists(st.sampled_from(["A", "B", "C"]), max_size=3),
+        ),
+        min_size=1,
+        max_size=6,
+        unique_by=lambda reading: reading[:2],
+    )
+)
+def test_texts_taken_from_the_words_go_back_to_their_fallback(readings):
+    """A fixations table with no Text ID takes each reading's (participant ×
+    trial) text from the Words table when every reading's words name exactly
+    one, else keeps every trial id; taking them twice takes the same, and
+    dropping them gives the fallback back (so ✏️ Edit dataset can take them
+    afresh)."""
+    fixations = pd.DataFrame(
+        {
+            "participant_id": [p for p, _, _ in readings],
+            "trial_id": [t for _, t, _ in readings],
+            "text_id": [t for _, t, _ in readings],
+            data.TEXT_ID_MAPPED: False,
+        }
+    )
+    words = pd.DataFrame(
+        [
+            {"participant_id": p, "trial_id": t, "text_id": text}
+            for p, t, texts in readings
+            for text in texts
+        ],
+        columns=["participant_id", "trial_id", "text_id"],
+    ).assign(**{data.TEXT_ID_MAPPED: True})
+    adopted, _ = data.adopt_reading_texts(words, fixations)
+    if all(len(set(texts)) == 1 for _, _, texts in readings):
+        expected = [texts[0] for _, _, texts in readings]
+    else:
+        expected = [t for _, t, _ in readings]
+    assert adopted["text_id"].tolist() == expected
+    again, _ = data.adopt_reading_texts(words, data._drop_adopted_texts(adopted))
+    pd.testing.assert_frame_equal(again, adopted)
+    restored = data._drop_adopted_texts(adopted)
+    assert restored["text_id"].tolist() == fixations["text_id"].tolist()
+    assert not restored[data.TEXT_ID_MAPPED].any()

@@ -19,7 +19,6 @@ from scanpath_studio.plots import (
     _latin_advance,
     _line_pitch,
     _padded_monospace_font,
-    _png_pixel_size,
     _saccade_arrow_markers,
     _width_fit_font,
     _word_label_font_px,
@@ -30,11 +29,12 @@ from scanpath_studio.plots import (
     make_comparison_figure,
     make_scanpath_animation,
     make_scanpath_figure,
+    png_pixel_size,
     split_scanpath_layers,
     word_font_weights,
 )
 
-# A valid 1x1 RGBA PNG — header lets _png_pixel_size + base64 encoding work.
+# A valid 1x1 RGBA PNG — header lets png_pixel_size + base64 encoding work.
 _PNG_1x1 = bytes.fromhex(
     "89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4"
     "890000000d49444154789c6360000002000100052301e20000000049454e44ae"
@@ -882,7 +882,7 @@ class TestMakeScanpathFigure:
             heatmap_range=None,
         )
         assert isinstance(fig, go.Figure)
-        # The figure shrinks to the data's aspect ratio (see _fit_display_size);
+        # The figure shrinks to the data's aspect ratio (see fit_display_size);
         # dimensions are capped at the requested canvas, not pinned to it.
         assert 0 < fig.layout.width <= 800
         assert 0 < fig.layout.height <= 600
@@ -3066,8 +3066,8 @@ class TestBackgroundImageLayer:
     def test_png_size_and_data_uri(self, tmp_path):
         p = tmp_path / "stim.png"
         p.write_bytes(_PNG_1x1)
-        assert _png_pixel_size(str(p)) == (1, 1)
-        assert _png_pixel_size(str(tmp_path / "missing.png")) is None
+        assert png_pixel_size(str(p)) == (1, 1)
+        assert png_pixel_size(str(tmp_path / "missing.png")) is None
         uri = _image_to_data_uri(str(p))
         assert uri.startswith("data:image/png;base64,")
         assert _image_to_data_uri(str(tmp_path / "missing.png")) is None
@@ -3503,3 +3503,52 @@ class TestDeclaredStimulusFont:
             scale_text_to_boxes=False,
         )
         assert px == pytest.approx(20.0)
+
+
+@pytest.mark.parametrize(
+    "flags", [["False", "True", "False"], ["no", "yes", None], [False, True, False]]
+)
+def test_custom_span_flags(flags):
+    from scanpath_studio import api, plots
+
+    raw = pd.DataFrame(
+        dict(
+            participant_id="p",
+            trial_id="t",
+            word_id=[1, 2, 3],
+            text=["one", "two", "three"],
+            x=[0, 100, 200],
+            y=20,
+            width=80,
+            height=20,
+            answer_span=flags,
+        )
+    )
+    fix = pd.DataFrame(
+        dict(participant_id=["p"], trial_id=["t"], x=[110], y=[30], duration_ms=[200])
+    )
+    words, fixations = api.load_scanpath_data(
+        raw, fix, names="canonical", keep_columns=["answer_span"]
+    )
+    fig = api.plot_scanpath(
+        words,
+        fixations,
+        "p",
+        "t",
+        show_words=False,
+        critical_span_style="Mark border",
+        highlight_column="answer_span",
+    )
+    assert [
+        (shape.x0, shape.x1)
+        for shape in fig.layout.shapes
+        if shape.name == plots._shape_layer_tag("word_boxes")
+    ] == [(100, 180)]
+    settings = plots.FigureSettings(
+        canvas_width=500,
+        canvas_height=400,
+        base_font_size=16,
+        critical_span_style="Mark text",
+        highlight_column="answer_span",
+    )
+    assert list(plots._marked_words(words, settings)) == [False, True, False]

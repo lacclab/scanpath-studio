@@ -89,7 +89,7 @@ _NOT_VALUE_HOLDERS = {
     "container": "A stable DOM anchor for a transient editor.",
     "edit_corpus_option": "Its widget edits a plain dataset setting.",
     "edit_model": "The native control edits a plain setting through its own widget key.",
-    "_numeric_slider": "The slider and number box edit a plain model value.",
+    "numeric_slider": "The slider and number box edit a plain model value.",
     "_range_slider": "The slider and both endpoint boxes edit one model range.",
     "_box_opacity": "Draws a numeric model slider.",
     "card": "loading.card's key names the card's container, not a value.",
@@ -177,18 +177,18 @@ def test_saved_keys_are_independent_of_native_widget_lifetimes():
 
 
 def _pin_app():
-    """``_pin`` keeps an existing value and fills in a missing one."""
+    """``seed_default`` keeps an existing value and fills in a missing one."""
     import streamlit as st
 
-    from scanpath_studio.controls import _pin
+    from scanpath_studio.controls import seed_default
 
     st.session_state["k"] = "kept"
-    _pin("k", "fallback")
-    _pin("fresh", "fallback")
+    seed_default("k", "fallback")
+    seed_default("fresh", "fallback")
 
 
 def test_pin_keeps_an_existing_value():
-    """``_pin`` is a defaulting write, not a reset."""
+    """``seed_default`` is a defaulting write, not a reset."""
     at = AppTest.from_function(_pin_app)
     at.run(timeout=30)
     assert not at.exception, at.exception

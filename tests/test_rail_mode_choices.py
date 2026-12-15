@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import pytest
 
-from scanpath_studio import plots, tabs
+from scanpath_studio import plots, rail_settings
 from scanpath_studio.figure_mode import Mode
 from tests.conftest import editor_key
 
@@ -90,7 +90,7 @@ def _rerun(at: AppTest) -> AppTest:
 
 def _settings(viz: dict, **overrides) -> plots.FigureSettings:
     return plots.FigureSettings.from_mapping(
-        tabs.build_figure_settings(viz, False),
+        rail_settings.build_figure_settings(viz, effective_show_raw_gaze=False),
         canvas_width=800,
         canvas_height=600,
         base_font_size=16,
@@ -504,9 +504,9 @@ def _share_app():
 
     from scanpath_studio import api, controls
     from scanpath_studio.constants import DEMO_CHOICE
-    from scanpath_studio.url_state import _apply_url_preset, _build_share_query
+    from scanpath_studio.url_state import _build_share_query, apply_url_preset
 
-    _apply_url_preset()
+    apply_url_preset()
     # The rail works in the canonical names the app normalizes to.
     words, fixations = api.load_sample_data(names="canonical")
     fixations = fixations.assign(pupil_size=fixations["duration_ms"] / 100.0)

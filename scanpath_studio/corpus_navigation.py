@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Hashable, Sequence
 from functools import partial
-from typing import TypeVar, cast
+from typing import TYPE_CHECKING, TypeVar, cast
 
 import streamlit as st
 
@@ -13,6 +13,9 @@ from .constants import sentence_analysis_enabled
 from .menu import ARRIVED_KEY
 from .session_keys import CORPUS_GROUP_BY, CORPUS_MEASURE, CORPUS_SUBTAB, CorpusSection
 from .widget_model import ModelMenu, commit_pending_choice, dataset_owner
+
+if TYPE_CHECKING:
+    from streamlit.delta_generator import DeltaGenerator
 
 DESTINATION_KEY = "corpus_destination"
 _KEYS = (CORPUS_SUBTAB, CORPUS_GROUP_BY, CORPUS_MEASURE)
@@ -48,7 +51,7 @@ def _open_summary(group_by: str) -> None:
     st.session_state[CORPUS_GROUP_BY] = group_by
 
 
-def _choose_destination(has_text: bool) -> None:
+def _choose_destination(*, has_text: bool) -> None:
     state = st.session_state
     destination = state[DESTINATION_KEY]
     section = state.get(CORPUS_SUBTAB)
@@ -75,7 +78,7 @@ def _choose_destination(has_text: bool) -> None:
         _open_summary("Text" if destination == "Texts" else "Participant")
 
 
-def _detail_prefix(section: str) -> str | None:
+def _detail_prefix(section: str | None) -> str | None:
     if section == CorpusSection.GROUPS:
         return "cmp" if st.session_state.get("groups_compare", True) else "pgrp"
     return {CorpusSection.PER_TEXT: "ptext", CorpusSection.PER_PARTICIPANT: "prdr"}.get(
@@ -83,7 +86,7 @@ def _detail_prefix(section: str) -> str | None:
     )
 
 
-def _detail_measure_key(section: str) -> str | None:
+def _detail_measure_key(section: str | None) -> str | None:
     prefix = _detail_prefix(section)
     return f"{prefix}_measure" if prefix else None
 
@@ -144,8 +147,21 @@ def request_route() -> None:
     st.session_state["_corpus_route_requested"] = True
 
 
+def _routed_group(section: CorpusSection, group: str | None, *, has_text: bool) -> str:
+    """The unit a section summarizes by: its own, else the one asked for."""
+    if section == CorpusSection.PER_TEXT:
+        return "Text"
+    if (
+        section == CorpusSection.PER_PARTICIPANT
+        or not has_text
+        or group == "Participant"
+    ):
+        return "Participant"
+    return "Text"
+
+
 def render_chooser(
-    host, *, has_text: bool, measures: list[Measure]
+    host: DeltaGenerator, *, has_text: bool, measures: list[Measure]
 ) -> tuple[CorpusSection, str]:
     """Draw one destination control and return its section and summary unit.
 
@@ -184,16 +200,7 @@ def render_chooser(
         if _DESTINATIONS.get(section) in options
         else CorpusSection.OVERVIEW
     )
-    if section == CorpusSection.PER_TEXT:
-        group = "Text"
-    elif (
-        section == CorpusSection.PER_PARTICIPANT
-        or not has_text
-        or group == "Participant"
-    ):
-        group = "Participant"
-    else:
-        group = "Text"
+    group = _routed_group(section, group, has_text=has_text)
 
     selected = _MEASURES_BY_LABEL.get(measure) or MEASURES.get(measure, measures[0])
     detail_key = _detail_measure_key(section)
@@ -221,7 +228,7 @@ def render_chooser(
         owner=section_owner,
         required=True,
         label_visibility="collapsed",
-        on_change=partial(_choose_destination, has_text),
+        on_change=partial(_choose_destination, has_text=has_text),
     )
     return section, group.lower()
 
@@ -252,7 +259,7 @@ def update_bookmark(*, has_text: bool, measures: list[Measure]) -> None:
     state[_LAST_ROUTE] = (address, tuple(state[k] for k in _KEYS))
 
 
-def back_to_summary(host, section: str, *, has_text: bool) -> None:
+def back_to_summary(host: DeltaGenerator, section: str, *, has_text: bool) -> None:
     if section == CorpusSection.PER_PARTICIPANT or (
         section == CorpusSection.PER_TEXT and has_text
     ):

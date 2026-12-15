@@ -10,10 +10,9 @@ from __future__ import annotations
 
 import json
 import math
-import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from typing import Any
+from typing import Any, SupportsFloat, TypeGuard, cast
 
 import pandas as pd
 import streamlit as st
@@ -57,27 +56,27 @@ from .column_names import (
 from .compared_readings import (
     COMPARED,
     ComparedReading,
+    chosen_window,
+    compare_value,
+    parse_compare_value,
     read_compared,
     shared_extras,
     window_pair,
 )
 from .constants import (
-    _VIEW_SCANPATH,
     AUTHOR_CHOICE,
     DATA_CURRENT,
     DATA_WORKSPACE_REQUEST,
     DEMO_CHOICE,
     EXAMPLE_CHOICE,
-    HEBREW_SAMPLE_CHOICE,
-    MANUAL_SAMPLE_CHOICE,
     MANUAL_SAMPLE_CHOICES,
     ONESTOP_CHOICE,
-    ONESTOP_REGIME_CHOICES,
     ONESTOP_REGIME_SOURCE_TOKENS,
     PUBLIC_DATASETS_CHOICE,
     SETUP_OVERRIDE_SESSION_KEYS,
     SYNTHETIC_CHOICE,
     VIEW_DATA,
+    VIEW_SCANPATH,
     builtin_token,
     drift_correction_enabled,
     onestop_regime_for_choice,
@@ -86,7 +85,6 @@ from .constants import (
     upload_identity,
 )
 from .controls import (
-    claim_mapping,
     clear_replay_layer_restore,
     color_field_options,
     forget_color_range,
@@ -122,6 +120,7 @@ from .figure_style import (
     default_word_hover_fields,
 )
 from .icons import ICONS, md_literal
+from .mapping_ui import claim_mapping
 from .presets import palette_state
 from .readings import reading_key
 from .session_keys import (
@@ -192,7 +191,6 @@ from .settings_document import (
 from .settings_kinds import (
     BOUNDS,
     HEX_COLOR,
-    LINK_FIELDS,
     LINK_PARAMS,
     SETTINGS,
     Bounded,
@@ -210,11 +208,22 @@ from .settings_kinds import (
     sanitize_session_value,
     strip_markup,
 )
+from .view_links import (
+    AUTHORING_LINK_SOURCES,
+    CORPUS_SOURCE_TOKEN,
+    GATED_URL_PARAMS,
+    SHAREABLE_SOURCES,
+    corpus_slugs,
+    legend_state,
+    settings_params,
+    shown_link_value,
+    slugify_corpus,
+)
 from .view_request import LINK_ALIASES, ViewRequest, encode_link, link_params
 from .widget_model import edit_model
 
 # URL query-param → session_state key map for the deep-link API. Used by
-# `_apply_url_preset()` to preset widgets when the page is opened from an
+# `apply_url_preset()` to preset widgets when the page is opened from an
 # external tool with a deep link.
 #
 # Selection prefixes — the trial pickers a URL deep link seeds so the link lands
@@ -223,41 +232,6 @@ from .widget_model import edit_model
 # `select_trial`, so there's no second picker to seed. Keep this list in sync
 # with the `key_prefix=` values passed to `select_trial` in tabs.py.
 _SELECTION_PREFIXES = ("single",)
-
-
-#: How much of a rejected value the reader's notice echoes back.
-_NOTICE_VALUE_CHARS = 80
-
-
-_COMPARE_ESCAPE = re.compile(r"\\([\\:])")
-
-
-def compare_value(participant, trial) -> str:
-    """``?compare=``'s value for scanpath B: ``<participant>:<trial>``.
-
-    A colon or backslash inside the participant is written ``\\:`` / ``\\\\``,
-    so the first unescaped colon is always the separator, whatever the ids
-    hold; everything after it is the trial, colons and all. An id
-    without either reads exactly as before, so older links still restore."""
-    escaped = str(participant).replace("\\", "\\\\").replace(":", "\\:")
-    return f"{escaped}:{trial}"
-
-
-def parse_compare_value(raw) -> tuple[str, str] | None:
-    """:func:`compare_value` read back: ``(participant, trial)``, or ``None``
-    when either is empty or there is no separator."""
-    text = str(raw or "")
-    index = 0
-    while index < len(text):
-        if text[index] == "\\":
-            index += 2
-            continue
-        if text[index] == ":":
-            participant = _COMPARE_ESCAPE.sub(r"\1", text[:index])
-            trial = text[index + 1 :]
-            return (participant, trial) if participant and trial else None
-        index += 1
-    return None
 
 
 #: The settings file's `design` section: the finer design choices, each
@@ -285,22 +259,11 @@ _DESIGN_PARAMS = (
 )
 
 
-#: URL params that belong to a gated feature. Each maps to the predicate
-#: that says whether it is exposed; while it isn't, the param is neither read nor
-#: emitted. Kept *in* the contract (`session_keys.py` still pins it, the parser
-#: still knows how to read it) — this is a visibility gate, not a wire-format
-#: change, so turning the flag on makes existing links work again.
-_GATED_URL_PARAMS = {
-    "align_algorithm": drift_correction_enabled,
-    "align_connectors": drift_correction_enabled,
-}
-
-
 #: The settings a source's own declared monitor or typeface overwrites
 #: the first time that source is seeded (`app.seed_canvas_state`: the canvas
 #: pair, and `app._FONT_SNAP_KEYS`). A link that carries one names it under
 #: `LINK_SETUP_STATE_KEY`, so the snap keeps the sender's value. A recording
-#: setup the recipient saved for that dataset (`app._apply_setup_override`) is
+#: setup the recipient saved for that dataset (`dataset_setup.apply_setup_override`) is
 #: applied on the same first seeding, and keeps a linked value the same way.
 _SOURCE_SNAPPED_KEYS = frozenset(
     {
@@ -312,14 +275,6 @@ _SOURCE_SNAPPED_KEYS = frozenset(
         *SETUP_OVERRIDE_SESSION_KEYS,
     }
 )
-
-
-def _shown_link_value(raw) -> str:
-    """A link value as the reader's notice echoes it, cut to a readable length."""
-    text = str(raw)
-    if len(text) > _NOTICE_VALUE_CHARS:
-        return f"{text[:_NOTICE_VALUE_CHARS]}… ({len(text):,} characters)"
-    return text
 
 
 def _current_link_params() -> Mapping[str, str]:
@@ -336,13 +291,13 @@ def _incoming_param(param: str) -> str:
     return param
 
 
-def _warn_invalid_link_param(param: str, raw) -> None:
+def warn_invalid_link_param(param: str, raw: object) -> None:
     st.warning(
-        f"Ignored the link's invalid {_incoming_param(param)}={_shown_link_value(raw)}."
+        f"Ignored the link's invalid {_incoming_param(param)}={shown_link_value(raw)}."
     )
 
 
-def _link_replay_draws_fixations(qp) -> bool:
+def _link_replay_draws_fixations(qp: Mapping[str, str]) -> bool:
     """Whether a link that opens a replay with ``show_fixations=0`` draws them.
 
     Released links without a replay switch always drew fixations. Version 2
@@ -353,37 +308,8 @@ def _link_replay_draws_fixations(qp) -> bool:
     try:
         return coerce_bool(raw)
     except (ValueError, TypeError):
-        _warn_invalid_link_param(REPLAY_FIXATIONS_PARAM, raw)
+        warn_invalid_link_param(REPLAY_FIXATIONS_PARAM, raw)
         return True
-
-
-# data_choice → ?source= value, for the built-in sources a URL can fully rebuild.
-# Private uploads travel by reference to files the recipient already holds.
-# Public corpora are covered by the generic `corpus` token below instead of
-# one entry each. Mirrors the `source` handling in `main()`.
-AUTHORING_LINK_SOURCES = {
-    "author": AUTHOR_CHOICE,
-    "manual_sample": MANUAL_SAMPLE_CHOICE,
-    "manual_sample_he": HEBREW_SAMPLE_CHOICE,
-}
-#: The datasets every build ships, by token: `app._source_token_choice` opens
-#: them from a link as they are, and Share writes the same tokens.
-BUILTIN_LINK_SOURCES = {
-    "demo": DEMO_CHOICE,
-    "example": EXAMPLE_CHOICE,
-    "synthetic": SYNTHETIC_CHOICE,
-}
-_SHAREABLE_SOURCES = {
-    **{choice: token for token, choice in AUTHORING_LINK_SOURCES.items()},
-    **{choice: token for token, choice in BUILTIN_LINK_SOURCES.items()},
-    ONESTOP_CHOICE: "onestop",
-    # The public OneStop corpus (OSF download-on-demand) is shareable too: one
-    # dataset per regime, each its own token (`onestop_<regime>`).
-    **{
-        ONESTOP_REGIME_CHOICES[regime]: token
-        for regime, token in ONESTOP_REGIME_SOURCE_TOKENS.items()
-    },
-}
 
 
 def _extra_link_params(
@@ -402,7 +328,7 @@ def _extra_link_params(
     for reading in extras:
         if not reading.named:
             continue
-        token = _SHAREABLE_SOURCES.get(reading.dataset) if reading.dataset else None
+        token = SHAREABLE_SOURCES.get(reading.dataset) if reading.dataset else None
         if reading.dataset and not token:
             caveats.append(
                 f"Scanpath {reading.letter} comes from a dataset a link can't "
@@ -483,8 +409,8 @@ def _seed_linked_extras(qp: Mapping[str, str]) -> None:
     state.setdefault(COMPARE_EXTRA_COUNT, count)
 
 
-def _source_choice_for_param(value) -> str | None:
-    """Invert `_SHAREABLE_SOURCES`: a ``?source=``-style token → the data choice.
+def _source_choice_for_param(value: object) -> str | None:
+    """Invert `SHAREABLE_SOURCES`: a ``?source=``-style token → the data choice.
 
     Used by `cmp_source`, which names scanpath **B's** corpus in the
     same vocabulary. An unknown token falls back to a same-dataset comparison.
@@ -492,7 +418,7 @@ def _source_choice_for_param(value) -> str | None:
     if not value:
         return None
     token = str(value).lower()
-    for choice, param in _SHAREABLE_SOURCES.items():
+    for choice, param in SHAREABLE_SOURCES.items():
         if param == token:
             return choice
     return None
@@ -501,38 +427,16 @@ def _source_choice_for_param(value) -> str | None:
 # ---------------------------------------------------------------------------
 # Every public corpus on the link — `?source=corpus&corpus=…`
 #
-# `_SHAREABLE_SOURCES` above works for sources whose *identity is the token*.
+# `SHAREABLE_SOURCES` above works for sources whose *identity is the token*.
 # The public corpora can't: `dataset_registry.public_dataset_registry()` is a catalogue that
 # varies per machine, so there is no fixed token per corpus to freeze. One
 # generic token names the kind and a second param names the corpus.
-CORPUS_SOURCE_TOKEN = "corpus"
-
-# What gets slugged is the entry's **stable identifier** — its registry `short`
-# — never its display label, which carries em-dashes and is the thing most
-# likely to be reworded. A link has to survive a rewording.
-
-
-def _slugify_corpus(value: str) -> str:
-    """Lowercase, ASCII-safe, hyphen-joined form of a corpus identifier."""
-    return re.sub(r"[^a-z0-9]+", "-", str(value).strip().lower()).strip("-")
-
-
-def corpus_slug(label: str, spec) -> str:
-    """The ``?corpus=`` slug for one `public_dataset_registry()` entry, or ``""``.
-
-    Empty for an identifier with nothing sluggable in it (one written in a
-    non-Latin script): not shareable is honest, and is already a supported
-    state.
-    """
-    return _slugify_corpus(str(spec.get("short") or label))
-
-
 def registry_corpus_slugs() -> dict[str, str]:
     """``registry label -> slug`` for every corpus a link can name right now.
 
     A slug **two** entries would claim is dropped from both — so it is neither
     emitted nor resolvable, and the link degrades onto the existing "doesn't move
-    the picker" path: `_slugify_corpus` is not injective (``ZuCo-1`` and
+    the picker" path: `slugify_corpus` is not injective (``ZuCo-1`` and
     ``ZuCo 1`` slug alike). Refusing to answer costs the recipient one link.
     Picking a winner opens the wrong corpus, silently, which is the worst
     failure this feature can have.
@@ -542,14 +446,10 @@ def registry_corpus_slugs() -> dict[str, str]:
     """
     from scanpath_studio.dataset_registry import public_dataset_registry
 
-    claimed: dict[str, list[Any]] = {}
-    for label, spec in public_dataset_registry().items():
-        if slug := corpus_slug(label, spec):
-            claimed.setdefault(slug, []).append(str(label))
-    return {labels[0]: slug for slug, labels in claimed.items() if len(labels) == 1}
+    return corpus_slugs(public_dataset_registry())
 
 
-def corpus_choice_for_slug(value) -> str | None:
+def corpus_choice_for_slug(value: str | None) -> str | None:
     """A ``?corpus=`` slug → its registry label, or ``None``.
 
     ``None`` covers an unknown slug (a corpus this app does not offer) and a
@@ -560,7 +460,7 @@ def corpus_choice_for_slug(value) -> str | None:
     """
     if not value:
         return None
-    slug = _slugify_corpus(value)
+    slug = slugify_corpus(value)
     for label, known in registry_corpus_slugs().items():
         if known == slug:
             return label
@@ -589,16 +489,7 @@ def _selected_corpus(data_choice: str) -> tuple[str, dict[str, Any]]:
     return "", {}
 
 
-def _legend_state(kind: str, spec: dict[str, Any]) -> dict[str, Any]:
-    """One legend's three session keys, from a parsed spec."""
-    return {
-        f"global_legend_{kind}_position": spec.get("position", "auto"),
-        f"global_legend_{kind}_arrangement": spec.get("arrangement", "auto"),
-        f"global_legend_{kind}_size": spec.get("size"),
-    }
-
-
-def _apply_url_legends(qp) -> None:
+def _apply_url_legends(qp: Mapping[str, str]) -> None:
     """Seed each ``legend_<kind>=SPEC`` param's three Legends keys.
 
     One param per legend rather than three generic ones, written only for a
@@ -613,36 +504,15 @@ def _apply_url_legends(qp) -> None:
         try:
             spec = parse_legend_spec(qp[param])
         except ValueError:
-            _warn_invalid_link_param(param, qp[param])
+            warn_invalid_link_param(param, qp[param])
             continue
         if spec.get("size") is not None:
             spec["size"] = legend_size(spec["size"])
-        for key, value in _legend_state(kind, spec).items():
+        for key, value in legend_state(kind, spec).items():
             st.session_state.setdefault(key, value)
 
 
-def _legend_query(params: dict[str, Any], state: Mapping[str, Any]) -> None:
-    """Write ``legend_<kind>`` for each legend moved off Auto (the inverse)."""
-    from .plots import _legend_is_moved, legend_spec_text, normalize_legend_layout
-
-    layout = {
-        kind: {
-            "position": state.get(f"global_legend_{kind}_position") or "auto",
-            "arrangement": state.get(f"global_legend_{kind}_arrangement") or "auto",
-            "size": state.get(f"global_legend_{kind}_size"),
-        }
-        for kind in LEGEND_PARAMS.values()
-    }
-    try:
-        layout = normalize_legend_layout(layout)
-    except (ValueError, TypeError):
-        return
-    for param, kind in LEGEND_PARAMS.items():
-        if _legend_is_moved(layout[kind]):
-            params[param] = legend_spec_text(layout[kind])
-
-
-def _apply_url_palette(qp) -> None:
+def _apply_url_palette(qp: Mapping[str, str]) -> None:
     """Expand a ``?palette=<name>`` deep link into its colour session keys.
 
     A palette is a preset over the ordinary colour keys, so it must be applied
@@ -659,7 +529,7 @@ def _apply_url_palette(qp) -> None:
             st.session_state.setdefault(state_key, value)
 
 
-def _apply_url_preset() -> str | None:
+def apply_url_preset() -> str | None:
     """Read `st.query_params` and preset Streamlit session state for deep links.
 
     Returns the URL-requested `source` ("onestop"/"demo"/"upload") or `None`.
@@ -678,7 +548,7 @@ def _apply_url_preset() -> str | None:
         &participant=p001        → preselect participant (Participant mode)
         &trial_id=p001_3_Adv     → land on this exact trial id, any picker mode
                                    (applied after combos build — see
-                                   _apply_url_trial_selection; emitted by Share)
+                                   apply_url_trial_selection; emitted by Share)
         &screen=intro            → open this child screen of a multipart trial
         &compare=p002:t37        → compare with this participant and trial
         &cmp_dataset=Study&cmp_dataset_id=…
@@ -703,29 +573,45 @@ def _apply_url_preset() -> str | None:
     if not qp:
         return None
 
-    # Seed selection state for every `select_trial` host (the prefixes in
-    # `_SELECTION_PREFIXES`). `?participant=` maps onto Participant mode with
-    # the matching participant. Seeding every prefix keeps a non-first picker
-    # from defaulting to "Trial" mode and landing on the alphabetically-first
-    # trial instead of the deep-linked one.
-    if "participant" in qp:
-        # Capture the deep-link participant ONCE, in a dedicated key the live
-        # selector never overwrites. The OneStop loader keys its per-pid shard
-        # fast-path off this — so it loads one pid for an embedded review deep
-        # link, while ordinary in-app participant switching just *filters*
-        # already-loaded data instead of re-invoking the loader.
-        st.session_state.setdefault("_deeplink_participant", str(qp["participant"]))
-        for prefix in _SELECTION_PREFIXES:
-            st.session_state.setdefault(f"{prefix}_select_trial_mode", "Participant")
-            st.session_state.setdefault(f"{prefix}_participant", str(qp["participant"]))
-
+    _seed_link_participant(qp)
     _apply_url_palette(qp)
     _apply_url_legends(qp)
-
-    snapped_from_link: set[str] = set()
     # Whether this run seeds the fixation layer from the link (it re-applies
     # on every rerun, as `setdefault`), for the replay check below.
     fixations_unseeded = GLOBAL_SHOW_FIXATIONS not in st.session_state
+    _seed_link_settings(qp)
+    _seed_link_provenance(qp)
+    _seed_link_view(qp, fixations_unseeded=fixations_unseeded)
+    _seed_link_compare(qp)
+    _seed_link_drawing(qp)
+
+    source = qp.get("source")
+    return source.lower() if source else None
+
+
+def _seed_link_participant(qp: Mapping[str, str]) -> None:
+    """Seed selection state for every `select_trial` host (the prefixes in
+    `_SELECTION_PREFIXES`). `?participant=` maps onto Participant mode with
+    the matching participant. Seeding every prefix keeps a non-first picker
+    from defaulting to "Trial" mode and landing on the alphabetically-first
+    trial instead of the deep-linked one."""
+    if "participant" not in qp:
+        return
+    # Capture the deep-link participant ONCE, in a dedicated key the live
+    # selector never overwrites. The OneStop loader keys its per-pid shard
+    # fast-path off this — so it loads one pid for an embedded review deep
+    # link, while ordinary in-app participant switching just *filters*
+    # already-loaded data instead of re-invoking the loader.
+    st.session_state.setdefault("_deeplink_participant", str(qp["participant"]))
+    for prefix in _SELECTION_PREFIXES:
+        st.session_state.setdefault(f"{prefix}_select_trial_mode", "Participant")
+        st.session_state.setdefault(f"{prefix}_participant", str(qp["participant"]))
+
+
+def _seed_link_settings(qp: Mapping[str, str]) -> None:
+    """Every setting the link carries (`LINK_PARAMS`), each read and held to
+    its control's range."""
+    snapped_from_link: set[str] = set()
     for url_key in LINK_PARAMS:
         if url_key not in qp:
             continue
@@ -733,30 +619,15 @@ def _apply_url_preset() -> str | None:
         # "unavailable in this build" warning. Only a session with the feature
         # on writes such a param; this only has to not crash, and not leave a
         # value the rail can't show but the Share writer would emit.
-        if url_key in _GATED_URL_PARAMS and not _GATED_URL_PARAMS[url_key]():
+        if url_key in GATED_URL_PARAMS and not GATED_URL_PARAMS[url_key]():
             continue
-        raw = qp[url_key]
-        try:
-            state_key, value, clamped = read_link_value(url_key, raw)
-        except (ValueError, TypeError, OverflowError):
-            _warn_invalid_link_param(url_key, raw)
+        read = _read_link_setting(url_key, qp[url_key])
+        if read is None:
             continue
-        # A bounded widget's value is clamped so a hand-crafted out-of-range
-        # link can't crash the slider / number_input on render, and the reader
-        # says so: the figure is not the one the link describes.
-        if clamped != value:
-            shown = (
-                ",".join(str(v) for v in clamped)
-                if isinstance(clamped, (tuple, list))
-                else str(clamped)
-            )
-            st.warning(
-                f"The link's {_incoming_param(url_key)}={_shown_link_value(raw)} is outside the "
-                f"control's range; used {shown}."
-            )
+        state_key, value = read
         if state_key in _SOURCE_SNAPPED_KEYS and state_key not in st.session_state:
             snapped_from_link.add(state_key)
-        st.session_state.setdefault(state_key, clamped)
+        st.session_state.setdefault(state_key, value)
 
     # A source that declares its own monitor or typeface snaps the canvas
     # and font controls to it the first time it is seeded — on a recipient's
@@ -770,18 +641,50 @@ def _apply_url_preset() -> str | None:
             LINK_SETUP_STATE_KEY, {"keys": sorted(snapped_from_link), "choice": None}
         )
 
-    # Badge the values this link is carrying with how the *sender* knew
-    # them, so an assumed monitor arrives labelled as
-    # assumed instead of looking measured. Parsing is deliberately forgiving —
-    # unknown groups and unknown provenance words are dropped, never raised on —
-    # because a mangled param should cost the recipient badges, not the link.
-    if SETUP_PROVENANCE_PARAM in qp:
-        arrived = parse_provenance_param(str(qp[SETUP_PROVENANCE_PARAM]))
-        if arrived:
-            st.session_state.setdefault(
-                SETUP_PROVENANCE_STATE_KEY, {g: str(p) for g, p in arrived.items()}
-            )
 
+def _read_link_setting(url_key: str, raw: str) -> tuple[str, object] | None:
+    """``(session key, value)`` for the link's ``url_key=raw``, or ``None``
+    (and a warning) when it doesn't read."""
+    try:
+        state_key, value, clamped = read_link_value(url_key, raw)
+    except (ValueError, TypeError, OverflowError):
+        warn_invalid_link_param(url_key, raw)
+        return None
+    # A bounded widget's value is clamped so a hand-crafted out-of-range
+    # link can't crash the slider / number_input on render, and the reader
+    # says so: the figure is not the one the link describes.
+    if clamped != value:
+        shown = (
+            ",".join(str(v) for v in clamped)
+            if isinstance(clamped, (tuple, list))
+            else str(clamped)
+        )
+        st.warning(
+            f"The link's {_incoming_param(url_key)}={shown_link_value(raw)} is outside the "
+            f"control's range; used {shown}."
+        )
+    return state_key, clamped
+
+
+def _seed_link_provenance(qp: Mapping[str, str]) -> None:
+    """Badge the values this link is carrying with how the *sender* knew
+    them, so an assumed monitor arrives labelled as assumed instead of
+    looking measured. Parsing is deliberately forgiving — unknown groups and
+    unknown provenance words are dropped, never raised on — because a mangled
+    param should cost the recipient badges, not the link."""
+    if SETUP_PROVENANCE_PARAM not in qp:
+        return
+    arrived = parse_provenance_param(str(qp[SETUP_PROVENANCE_PARAM]))
+    if arrived:
+        st.session_state.setdefault(
+            SETUP_PROVENANCE_STATE_KEY, {g: str(p) for g, p in arrived.items()}
+        )
+
+
+def _seed_link_view(qp: Mapping[str, str], *, fixations_unseeded: bool) -> None:
+    """The replay tab, A's screen, and Comparisons' Match and its view.
+    ``fixations_unseeded``: the fixation layer was not set before this run
+    seeded it."""
     # `tab=animation` opens the replay.
     if (qp.get("tab") or "").lower() == "animation":
         st.session_state.setdefault("single_animate", True)
@@ -800,92 +703,95 @@ def _apply_url_preset() -> str | None:
     # `?match=` waits for the Comparisons subtab, the only place that knows the
     # dataset's Match options; `setdefault` reads it once, as the link stays in
     # the address bar for the whole session.
-    if qp.get(PARAM_MATCH) not in (None, ""):
-        st.session_state.setdefault(
-            MATCH_LINK_STATE_KEY, {"value": str(qp[PARAM_MATCH])}
-        )
-        # Its *View*, read only beside it: alone it would open nothing.
-        raw_view = qp.get(PARAM_MATCH_VIEW)
-        if raw_view not in (None, ""):
-            view = MATCH_VIEW_LINK_VALUES.get(str(raw_view).strip().lower())
-            if view is None:
-                _warn_invalid_link_param(PARAM_MATCH_VIEW, raw_view)
-            else:
-                st.session_state.setdefault(MULTI_VIEW, view)
+    if qp.get(PARAM_MATCH) in (None, ""):
+        return
+    st.session_state.setdefault(MATCH_LINK_STATE_KEY, {"value": str(qp[PARAM_MATCH])})
+    # Its *View*, read only beside it: alone it would open nothing.
+    raw_view = qp.get(PARAM_MATCH_VIEW)
+    if raw_view not in (None, ""):
+        view = MATCH_VIEW_LINK_VALUES.get(str(raw_view).strip().lower())
+        if view is None:
+            warn_invalid_link_param(PARAM_MATCH_VIEW, raw_view)
+        else:
+            st.session_state.setdefault(MULTI_VIEW, view)
 
-    # `?compare=<participant>:<trial>` turns Compare on and parks B's ids for
-    # the picker to consume once its candidate list exists (the picker's own
-    # key holds a render-time *label*, so a link can't seed it directly — the
-    # same reason `request_trial` parks a request). `cmp_source` names
-    # B's built-in corpus. Uploads and public corpora resolve after the
-    # recovery cache restores the local data and download-folder choice.
+
+def _seed_link_compare(qp: Mapping[str, str]) -> None:
+    """`?compare=<participant>:<trial>` turns Compare on and parks B's ids for
+    the picker to consume once its candidate list exists (the picker's own
+    key holds a render-time *label*, so a link can't seed it directly — the
+    same reason `request_trial` parks a request). `cmp_source` names
+    B's built-in corpus. Uploads and public corpora resolve after the
+    recovery cache restores the local data and download-folder choice."""
     compare_ids = parse_compare_value(qp.get(COMPARE_PARAM))
-    if compare_ids is not None and _linked_compare_source_kind(qp) is None:
-        participant_b, trial_b = compare_ids
-        st.session_state.setdefault(SINGLE_COMPARE_TOGGLE, True)
+    if compare_ids is None or _linked_compare_source_kind(qp) is not None:
+        return
+    participant_b, trial_b = compare_ids
+    st.session_state.setdefault(SINGLE_COMPARE_TOGGLE, True)
+    st.session_state.setdefault(
+        PENDING_COMPARE_STATE_KEY,
+        {"participant_id": participant_b, "trial_id": trial_b},
+    )
+    source_b = _source_choice_for_param(qp.get(COMPARE_SOURCE_PARAM))
+    # A same-dataset link carries no cmp_source. Seed that choice too,
+    # before the recovery cache can substitute the recipient's last B.
+    st.session_state.setdefault(COMPARE_SOURCE_STATE_KEY, source_b or SAME_DATASET)
+    # B's own screen, for B's navigator — which keeps it only when B's
+    # trial has that screen, as A's does with `screen=`.
+    if qp.get(COMPARE_SCREEN_PARAM) not in (None, ""):
         st.session_state.setdefault(
-            PENDING_COMPARE_STATE_KEY,
-            {"participant_id": participant_b, "trial_id": trial_b},
+            SINGLE_COMPARE_SCREEN_ID, str(qp[COMPARE_SCREEN_PARAM])
         )
-        source_b = _source_choice_for_param(qp.get(COMPARE_SOURCE_PARAM))
-        # A same-dataset link carries no cmp_source. Seed that choice too,
-        # before the recovery cache can substitute the recipient's last B.
-        st.session_state.setdefault(COMPARE_SOURCE_STATE_KEY, source_b or SAME_DATASET)
-        # B's own screen, for B's navigator — which keeps it only when B's
-        # trial has that screen, as A's does with `screen=`.
-        if qp.get(COMPARE_SCREEN_PARAM) not in (None, ""):
-            st.session_state.setdefault(
-                SINGLE_COMPARE_SCREEN_ID, str(qp[COMPARE_SCREEN_PARAM])
-            )
-        _seed_linked_extras(qp)
+    _seed_linked_extras(qp)
 
+
+def _seed_link_drawing(qp: Mapping[str, str]) -> None:
+    """A drawn scanpath the link carries in full, as a draft of its source,
+    once per distinct drawing."""
     author_source = (qp.get("source") or "").lower()
-    if author_source in AUTHORING_LINK_SOURCES and any(
+    if author_source not in AUTHORING_LINK_SOURCES or not any(
         key in qp for key in ("author_text", "author_events", "author_layout")
     ):
-        text = str(qp.get("author_text", ""))
-        signature = (
-            author_source,
-            text,
-            qp.get("author_layout"),
-            qp.get("author_events"),
+        return
+    text = str(qp.get("author_text", ""))
+    signature = (
+        author_source,
+        text,
+        qp.get("author_layout"),
+        qp.get("author_events"),
+    )
+    if signature == st.session_state.get("_author_link_seen"):
+        return
+    st.session_state["_author_link_seen"] = signature
+    source_key = AUTHORING_LINK_SOURCES[author_source]
+    drafts = st.session_state.setdefault("_manual_scanpath_drafts", {})
+    try:
+        document = parse_authoring_document(
+            json.dumps(
+                {
+                    "schema": 2,
+                    "text": text,
+                    "layout": documents.loads(str(qp.get("author_layout", "{}"))),
+                    "fixations": documents.loads(str(qp.get("author_events", "[]"))),
+                }
+            )
         )
-        if signature != st.session_state.get("_author_link_seen"):
-            st.session_state["_author_link_seen"] = signature
-            source_key = AUTHORING_LINK_SOURCES[author_source]
-            drafts = st.session_state.setdefault("_manual_scanpath_drafts", {})
-            try:
-                document = parse_authoring_document(
-                    json.dumps(
-                        {
-                            "schema": 2,
-                            "text": text,
-                            "layout": documents.loads(
-                                str(qp.get("author_layout", "{}"))
-                            ),
-                            "fixations": documents.loads(
-                                str(qp.get("author_events", "[]"))
-                            ),
-                        }
-                    )
-                )
-            except (ValueError, TypeError, OverflowError, RecursionError):
-                st.warning("Ignored the link's unreadable authored scanpath.")
-                if author_source == "author":
-                    drafts.setdefault(
-                        source_key,
-                        (text, dict(DEFAULT_LAYOUT), default_events(layout_text(text))),
-                    )
-            else:
-                events = (
-                    document.events
-                    if "author_events" in qp
-                    else default_events(layout_text(text, **document.layout))
-                )
-                drafts.setdefault(source_key, (text, document.layout, events))
-
-    source = qp.get("source")
-    return source.lower() if source else None
+    except (ValueError, TypeError, OverflowError, RecursionError):
+        st.warning("Ignored the link's unreadable authored scanpath.")
+        if author_source == "author":
+            drafts.setdefault(
+                source_key,
+                (text, dict(DEFAULT_LAYOUT), default_events(layout_text(text))),
+            )
+        return
+    events = (
+        document.events
+        if "author_events" in qp
+        else default_events(
+            layout_text(text, **cast("dict[str, Any]", document.layout))
+        )
+    )
+    drafts.setdefault(source_key, (text, document.layout, events))
 
 
 def link_sets(state_key: str) -> bool:
@@ -896,7 +802,7 @@ def link_sets(state_key: str) -> bool:
     `link_setup_keys_for` is: a link to an uploaded dataset names no source
     this app can open, yet its `show_raw_gaze=0` is still the sender's explicit
     choice. It holds while the link's view params are on the URL, which is also
-    exactly while `_apply_url_preset` keeps re-seeding them; choosing a design
+    exactly while `apply_url_preset` keeps re-seeding them; choosing a design
     takes them off (`controls._drop_linked_view_params`)."""
     try:
         params = _current_link_params()
@@ -942,7 +848,7 @@ def resolve_link_dataset(seeded: Iterable[str], current: str | None) -> str | No
     Match the upload by its local ID or portable name, then verify its recording
     tables if the link includes a digest. Return the matched local storage key.
     If no recording matches, keep the recipient's current view:
-    every key ``_apply_url_preset`` seeded this run (``seeded``) is dropped, the
+    every key ``apply_url_preset`` seeded this run (``seeded``) is dropped, the
     link's params are cleared so the next run does not seed them again, and a
     notice saying which dataset is missing — and how to get it — is parked
     under :data:`LINK_DATASET_MISSING_KEY`. ``current`` is the dataset open now,
@@ -997,7 +903,7 @@ def link_dataset_notice(current: str | None) -> str | None:
     return str(held.get("message") or "") or None
 
 
-def _linked_compare_source_kind(params) -> str | None:
+def _linked_compare_source_kind(params: Mapping[str, str]) -> str | None:
     if COMPARE_DATASET_PARAM in params or COMPARE_DATASET_ID_PARAM in params:
         return "upload"
     source = str(params.get(COMPARE_SOURCE_PARAM) or "").lower()
@@ -1010,7 +916,9 @@ def _linked_compare_source_kind(params) -> str | None:
     return None
 
 
-def _linked_public_comparison(source, slug) -> tuple[str | None, str | None]:
+def _linked_public_comparison(
+    source: str, slug: str | None
+) -> tuple[str | None, str | None]:
     """Check B against this installation's catalogue and files, without downloading."""
     from .data_source import public_dataset_readiness
     from .dataset_registry import public_dataset_registry, public_datasets_enabled
@@ -1067,7 +975,7 @@ def resolve_link_compare_source(primary: str | None) -> str | None:
         ):
             state["_linked_compare_source"] = {**previous, "notice": None}
             return None
-        return previous["notice"]
+        return cast("str | None", previous["notice"])
     notice = None
     if kind == "public":
         token, notice = _linked_public_comparison(source, slug)
@@ -1169,8 +1077,81 @@ def _migrate_plot_config(config: dict[str, Any]) -> tuple[dict[str, Any], str | 
     )
 
 
+#: Every trial of the open dataset, before the trial filters, built on demand:
+#: only a reading the filtered pool can't answer needs it.
+AllTrials = Callable[[], pd.DataFrame]
+
+
+@dataclass(frozen=True)
+class TrialMiss:
+    """Why a link's or an in-app request's reading couldn't be opened."""
+
+    message: str
+    #: The reading, when it is in the dataset and only the trial filters hide
+    #: it: clearing them opens it.
+    hidden: dict[str, Any] | None = None
+
+
+def _readers_of(trials: pd.DataFrame, pid: str | None, tid: str) -> int:
+    """How many readers ``trials`` holds trial ``tid`` for (only ``pid``, if given)."""
+    if trials is None or trials.empty:
+        return 0
+    found = trials[trials["trial_id"].astype(str) == tid]
+    if pid is not None:
+        found = found[found["participant_id"].astype(str) == pid]
+    return int(found["participant_id"].astype(str).nunique())
+
+
+def _missing_reason(
+    pid: str | None, tid: str, everything: AllTrials | None
+) -> tuple[str, bool]:
+    """Why trial ``tid`` (of ``pid``) isn't in the filtered pool, and whether
+    only the trial filters hide it (rather than the dataset lacking it)."""
+    named = f"participant {pid}'s trial {tid}" if pid is not None else f"trial {tid}"
+    if everything is None:
+        return f"{named} isn't in the filtered trials", False
+    readers = _readers_of(everything(), pid, tid)
+    if readers > 1:
+        return _ambiguous(tid, readers), False
+    if readers:
+        return f"{named} is hidden by the trial filters", True
+    if pid is not None:
+        return f"this dataset has no trial {tid} for participant {pid}", False
+    return f"this dataset has no trial {tid}", False
+
+
+def _ambiguous(tid: str, readers: int) -> str:
+    return f"trial {tid} belongs to {readers} participants and no participant is given"
+
+
+def _match(
+    selection: dict[str, Any], combos: pd.DataFrame, everything: AllTrials | None
+) -> tuple[pd.Series | None, str, bool]:
+    """`_match_selection`, with whether only the trial filters hide the reading."""
+    pid = selection.get("participant_id")
+    tid = selection.get("trial_id")
+    if tid in (None, ""):
+        return None, "no trial is given", False
+    if combos is None or combos.empty:
+        return None, "no trials pass the current filters", False
+    tid = str(tid)
+    pid = None if pid in (None, "") else str(pid)
+    match = combos[combos["trial_id"].astype(str) == tid]
+    if pid is not None:
+        match = match[match["participant_id"].astype(str) == pid]
+    if match.empty:
+        return None, *_missing_reason(pid, tid, everything)
+    # Several readers only when the request named none.
+    readers = match["participant_id"].astype(str).nunique()
+    if readers > 1:
+        return None, _ambiguous(tid, readers), False
+    return match.iloc[0], "", False
+
+
 def _match_selection(
-    selection: dict[str, Any], combos: pd.DataFrame
+    selection: dict[str, Any],
+    combos: pd.DataFrame,
+    everything: AllTrials | None = None,
 ) -> tuple[pd.Series | None, str]:
     """Find the one reading ``selection`` names in ``combos``, or say why not.
 
@@ -1182,35 +1163,38 @@ def _match_selection(
     the participant (a trial-only link, `_build_share_query(include_participant=
     False)`) is looked up by trial id alone — and then only a unique match is
     taken; a trial id several readers share is reported as ambiguous.
+    ``everything`` (the dataset's trials before the filters) tells a reading the
+    filters hide from one the dataset doesn't have.
     """
-    pid = selection.get("participant_id")
-    tid = selection.get("trial_id")
-    if tid in (None, ""):
-        return None, "no trial is given"
-    if combos is None or combos.empty:
-        return None, "no trials pass the current filters"
-    tid = str(tid)
-    if pid not in (None, ""):
-        pid = str(pid)
-        match = combos[
-            (combos["participant_id"].astype(str) == pid)
-            & (combos["trial_id"].astype(str) == tid)
-        ]
-        if match.empty:
-            return None, (
-                f"participant {pid}'s trial {tid} isn't in the filtered trials"
-            )
-        return match.iloc[0], ""
-    match = combos[combos["trial_id"].astype(str) == tid]
-    if match.empty:
-        return None, f"trial {tid} isn't in the filtered trials"
-    readers = match["participant_id"].astype(str).unique()
-    if len(readers) > 1:
-        return None, (
-            f"trial {tid} belongs to {len(readers)} participants and no "
-            "participant is given"
-        )
-    return match.iloc[0], ""
+    row, reason, _hidden = _match(selection, combos, everything)
+    return row, reason
+
+
+def _trial_miss(
+    text: str,
+    selection: dict[str, Any],
+    combos: pd.DataFrame,
+    everything: AllTrials | None,
+) -> TrialMiss | None:
+    """``None`` when ``selection`` is in ``combos``, else why not, offering the
+    reading when only the trial filters hide it."""
+    _row, reason, hidden = _match(selection, combos, everything)
+    if not reason:
+        return None
+    return TrialMiss(f"{text}: {reason}.", selection if hidden else None)
+
+
+def clear_filters_and_open(selection: dict[str, Any]) -> None:
+    """A miss notice's button: reset the trial filters, then open the reading
+    they hid (a button ``on_click``)."""
+    from .trial_filters_ui import clear_trial_filters
+
+    clear_trial_filters()
+    request_trial(
+        selection.get("participant_id"),
+        selection.get("trial_id"),
+        screen_id=selection.get("screen_id"),
+    )
 
 
 #: The screen a bundled-demo link or settings file opens when it names none.
@@ -1223,7 +1207,7 @@ def _with_demo_screen(
     from .settings_document import with_demo_screen
 
     if demo is None:
-        demo = st.session_state.get(DATA_SOURCE_CHOICE) == DEMO_CHOICE
+        demo = bool(st.session_state.get(DATA_SOURCE_CHOICE) == DEMO_CHOICE)
     return with_demo_screen(selection, demo=demo)
 
 
@@ -1241,7 +1225,7 @@ def _shift_linked_window(shift: int, raw: str | None, key: str) -> None:
 #: Set while a link's scanpath B waits for the sample data: B is in the
 #: bundled demo and the link names no screen for it, but the demo's files are
 #: not on this computer yet, so the shift to its paragraph can't be counted.
-#: `_apply_url_trial_selection` seeds B once they are.
+#: `apply_url_trial_selection` seeds B once they are.
 _DEMO_COMPARE_WAITING_KEY = "_url_demo_compare_waiting"
 
 
@@ -1330,26 +1314,29 @@ def _restore_selection(
     return True
 
 
-def _apply_url_trial_selection(combos: pd.DataFrame) -> str | None:
+def apply_url_trial_selection(
+    combos: pd.DataFrame, everything: AllTrials | None = None
+) -> TrialMiss | None:
     """Apply a ``?trial_id=`` deep link to the trial picker — exactly once.
 
     ``?trial_id=`` carries the canonical trial id, so it lands on the exact
     trial whichever picker mode produced the share link; it needs the built
     ``combos``, so it runs from ``main()`` after they exist. Reuses ``_restore_selection`` (the same seeding the plot-config
     restore uses), seeding *every* selection prefix so non-first tabs land on the
-    trial too (mirrors the ``_SELECTION_PREFIXES`` loop in ``_apply_url_preset``).
+    trial too (mirrors the ``_SELECTION_PREFIXES`` loop in ``apply_url_preset``).
     The Share button emits this param; see ``_build_share_query``.
 
-    Resolved like its in-app twin, :func:`_apply_pending_trial_selection`: held
+    Resolved like its in-app twin, :func:`apply_pending_trial_selection`: held
     over only while ``combos`` is *empty* (still loading — the OneStop shard, a
     big upload), and consumed once the pool can answer, hit or miss. A miss must
     not retry on every rerun and then jump the picker the moment a filter change
     brings the named reader back into the pool.
 
     Returns ``None`` when nothing was waiting or the reading opened, and
-    otherwise a sentence saying why the link could not land (its reader filtered
-    out, a trial id several readers share with no reader named, …) for the
-    caller to show in the page notices.
+    otherwise a `TrialMiss` saying why the link could not land (its reading
+    hidden by the trial filters or not in the dataset, a trial id several
+    readers share with no reader named, …) for the caller to show in the page
+    notices.
 
     A scanpath B in the bundled demo that waits for the sample data
     (`_seed_demo_compare_screen`) is seeded on the first run that finds it.
@@ -1376,9 +1363,10 @@ def _apply_url_trial_selection(combos: pd.DataFrame) -> str | None:
             "screen_id": qp.get("screen"),
         }
     )
-    _row, reason = _match_selection(selection, combos)
-    if reason:
-        return f"The link's trial couldn't be opened: {reason}."
+    if miss := _trial_miss(
+        "The link's trial couldn't be opened", selection, combos, everything
+    ):
+        return miss
     _shift_linked_window(shift, qp.get(FIX_RANGE_PARAM), SINGLE_FIX_RANGE)
     _seed_demo_compare_screen(qp)
     for prefix in _SELECTION_PREFIXES:
@@ -1415,7 +1403,7 @@ def request_trial(
     Called from a *callback* — the reader/trial tables in Corpus Analysis have a
     "go to this trial" button — which runs before the script, so the trial pool
     it needs (``combos``) does not exist yet. The request is therefore parked and
-    applied by :func:`_apply_pending_trial_selection` once ``main`` has built the
+    applied by :func:`apply_pending_trial_selection` once ``main`` has built the
     pool, which is the same shape as the ``?trial_id=`` deep link and reuses the
     same seeding.
     """
@@ -1426,10 +1414,12 @@ def request_trial(
         "trial_id": str(trial_id),
         "screen_id": str(screen_id) if screen_id not in (None, "") else None,
     }
-    _go_scanpath()
+    go_scanpath()
 
 
-def _apply_pending_trial_selection(combos: pd.DataFrame) -> str | None:
+def apply_pending_trial_selection(
+    combos: pd.DataFrame, everything: AllTrials | None = None
+) -> TrialMiss | None:
     """Consume a :func:`request_trial` hop, if one is waiting.
 
     Held over only while the pool cannot answer — an *empty* ``combos`` means
@@ -1442,24 +1432,23 @@ def _apply_pending_trial_selection(combos: pd.DataFrame) -> str | None:
     each click is its own request, and the key *is* the flag.
 
     Returns ``None`` when nothing was waiting or the reading opened, and
-    otherwise a sentence saying why it could not — a reader filtered out of the
-    pool is never swapped for another reader's same-named trial — for the
+    otherwise a `TrialMiss` saying why it could not — a reader filtered out of
+    the pool is never swapped for another reader's same-named trial — for the
     caller to show where the Open click lands.
     """
     selection = st.session_state.get(PENDING_TRIAL_KEY)
     if not selection or combos is None or combos.empty:
         return None
     st.session_state.pop(PENDING_TRIAL_KEY, None)
-    _row, reason = _match_selection(selection, combos)
-    if reason:
-        return f"Couldn't open that trial: {reason}."
+    if miss := _trial_miss("Couldn't open that trial", selection, combos, everything):
+        return miss
     for prefix in _SELECTION_PREFIXES:
         _restore_selection(selection, combos, key_prefix=prefix)
     return None
 
 
-def _seed_column_mapping(
-    mapping, *, overwrite: bool = False, dataset: object = None
+def seed_column_mapping(
+    mapping: object, *, overwrite: bool = False, dataset: object = None
 ) -> None:
     """Seed the ``col_map_*`` session keys from a setup file's ``column_mapping``
     so a restored setup pre-fills the wizard mapping + kept-field choices (and
@@ -1479,7 +1468,7 @@ def _seed_column_mapping(
     The mapping is scoped to a dataset, so a caller restoring keys *for*
     a dataset whose table has not been read yet names it as ``dataset`` — the
     wizard's *Start from* — and the keys are claimed for it
-    (``controls.claim_mapping``): its first table keeps them, another dataset
+    (``mapping_ui.claim_mapping``): its first table keeps them, another dataset
     meeting them first drops them. Without ``dataset`` the keys describe
     whatever those prefixes already map, and the marker is left alone."""
     if not isinstance(mapping, dict):
@@ -1632,14 +1621,15 @@ class _RestoreContext:
         return value if isinstance(value, dict) else {}
 
     @staticmethod
-    def number(value) -> float | None:
+    def number(value: object) -> float | None:
         try:
-            number = float(value)
+            # A value that is no number raises, and reads as None.
+            number = float(cast("SupportsFloat | str", value))
             return number if math.isfinite(number) else None
         except (TypeError, ValueError, OverflowError):
             return None
 
-    def put(self, key: str, value) -> None:
+    def put(self, key: str, value: object) -> None:
         # A number on a clamped key is held to its control's range whichever
         # section wrote it: past it, Streamlit resets the control to its
         # minimum without a word.
@@ -1658,7 +1648,9 @@ class _RestoreContext:
             st.session_state[key] = value
         self.applied += 1
 
-    def put_valid(self, valid: bool, key: str, value, skip_label: str) -> None:
+    def put_valid(
+        self, key: str, value: object, skip_label: str, *, valid: bool
+    ) -> None:
         if valid:
             self.put(key, value)
         else:
@@ -1677,7 +1669,7 @@ class _RestoreContext:
         match SETTINGS[key]:
             case Choice(options=options, blank_ok=blank_ok):
                 valid = value in options or (blank_ok and value == "")
-                self.put_valid(valid, key, value, skip_label)
+                self.put_valid(key, value, skip_label, valid=valid)
 
     def put_setting(self, key: str, value: object, skip_label: str) -> None:
         """``value`` from a settings file for the setting ``key``, read by
@@ -1705,7 +1697,7 @@ class _RestoreContext:
             if name in values and (values[name] is not None or key not in _NULL_KEEPS):
                 self.put_setting(key, values[name], label)
 
-    def put_number(self, value, key: str, skip_label: str) -> None:
+    def put_number(self, value: object, key: str, skip_label: str) -> None:
         """A number for the bounded control ``key``, held to its range (a
         whole number for a whole-number control); one that is no number is
         skipped."""
@@ -1724,10 +1716,11 @@ def _restore_window(
     if "fixation_window" not in selection:
         return
     window = selection["fixation_window"]
-    if window is not None and window_pair(window) is None:
+    parsed = window_pair(window)
+    if window is not None and parsed is None:
         restore.skipped.append("fixation index window")
         return
-    _put_window(window_pair(window), key, trial_key, restore)
+    _put_window(parsed, key, trial_key, restore)
 
 
 def _restore_reading_window(
@@ -1761,9 +1754,10 @@ def _restore_plot_config(
     ``skipped`` lists human-readable labels that didn't fit the current data.
 
     Inverse of the config built by ``plot_config.build_plot_config``. Runs
-    before any widget renders (see ``_apply_uploaded_plot_config``); data-
+    before any widget renders (see ``apply_uploaded_plot_config``); data-
     dependent fields are validated against the loaded data and skipped when they
-    don't apply, so a config shared with a different dataset degrades gracefully."""
+    don't apply, so a config shared with a different dataset degrades gracefully.
+    Each section has its reader below, called in the order the file is read."""
     # Upgrade a schema-10 (or flag a newer) saved config to the current
     # schema before reading its fields.
     config, migration_note = _migrate_plot_config(config)
@@ -1775,55 +1769,62 @@ def _restore_plot_config(
     forget_set_aside_values()
 
     restore = _RestoreContext(config)
-    section = restore.section
-    number = restore.number
-    put = restore.put
-    put_valid = restore.put_valid
-    put_color = restore.put_color
-    put_number = restore.put_number
-    put_option = restore.put_option
-    skipped = restore.skipped
+    _restore_layers(restore)
+    for name in ("illustration", "preprocessing"):
+        restore.put_plain(name, restore.section(name))
+    _restore_coloring(restore, fixations)
+    _restore_sizing(restore)
+    _restore_legends(restore)
+    _restore_animation(restore)
+    _restore_export(restore)
+    _restore_setup(restore)
+    _restore_axes(restore, fixations, raw_gaze)
+    _restore_text(restore)
+    restore.put_plain("labels", restore.section("labels"))
+    _restore_highlighting(restore)
+    _restore_design(restore)
+    _restore_raw_gaze_style(restore)
+    # ⬚ Word boxes' style. Absent in a config saved before the section had one,
+    # which keeps the seeded defaults — additive, so no schema bump.
+    restore.put_plain("word_boxes", restore.section("word_boxes"))
+    _restore_compare_view(restore)
+    _restore_compare_styles(restore)
+    _restore_readings(restore, combos)
 
-    layers = section("layers")
+    if has_plot_section(config) and restore.applied:
+        forget_design_selection(st.session_state)
+    return restore.applied, restore.skipped
+
+
+def _restore_layers(restore: _RestoreContext) -> None:
+    """The layer switches, and a replay's own fixations."""
+    layers = restore.section("layers")
+    mode = restore.section("mode")
     if (
         "fixations" in layers
         or "saccades" in layers
-        or isinstance(section("mode").get("animate"), bool)
+        or isinstance(mode.get("animate"), bool)
     ):
         clear_replay_layer_restore()
     for cfg_key, state_key in LAYER_STATE_KEYS.items():
         if cfg_key in layers:
-            put(state_key, bool(layers[cfg_key]))
-    if section("mode").get(REPLAY_ONLY_FIXATIONS) is True:
+            restore.put(state_key, bool(layers[cfg_key]))
+    if mode.get(REPLAY_ONLY_FIXATIONS) is True:
         st.session_state[AUTO_REPLAY_FIXATIONS] = True
 
-    for name in ("illustration", "preprocessing"):
-        restore.put_plain(name, section(name))
 
-    coloring = section("coloring")
-    # The palette goes FIRST — it presets the individual colour keys, and
-    # every explicit colour saved alongside it (below) must overwrite that preset,
-    # not the other way round. Same ordering rule as the `?palette=` deep link.
-    palette = coloring.get("palette")
-    if palette is not None:
-        if isinstance(palette, str) and palette in PALETTES:
-            for state_key, value in palette_state(
-                palette, include_compare=True
-            ).items():
-                put(state_key, value)
-            put("global_palette", palette)
-        elif palette != CUSTOM_PALETTE:
-            skipped.append("palette")
-        # `Custom` is a legitimate saved value, not a bad one — it means the
-        # config was written from hand-edited colours, which ride in the explicit
-        # colour keys below. Nothing to preset, and nothing to warn about.
+def _restore_coloring(restore: _RestoreContext, fixations: pd.DataFrame) -> None:
+    """The ``coloring`` section: palette, colour-by, scales, drift correction,
+    saccade classes and the colour ranges."""
+    coloring = restore.section("coloring")
+    _restore_palette(restore, coloring)
     restore.put_plain("coloring", coloring)
     if "color_by" in coloring:
-        put_valid(
-            coloring["color_by"] in color_field_options(fixations),
+        restore.put_valid(
             "global_color_by",
             coloring["color_by"],
             "color-by field",
+            valid=coloring["color_by"] in color_field_options(fixations),
         )
     for cfg_key, state_key in (
         ("fixation_colorscale", "global_fixation_colorscale"),
@@ -1831,45 +1832,86 @@ def _restore_plot_config(
     ):
         val = coloring.get(cfg_key)
         if val is not None:
-            put_valid(
-                val in COLORSCALES,
+            restore.put_valid(
                 state_key,
                 val,
                 cfg_key.replace("_", " ").replace("colorscale", "color scale"),
+                valid=val in COLORSCALES,
             )
-    # Vertical drift correction. Validated like the deep link — an algorithm
-    # this build does not ship must not reach the selectbox. Skipped entirely
-    # while the feature is gated off, silently, for the same reason the deep
-    # link is (this only has to not crash).
-    if drift_correction_enabled():
-        if "drift_correction" in coloring:
-            put_option(
-                "global_drift_correction",
-                coloring["drift_correction"],
-                "drift correction",
-            )
-        if "drift_connectors" in coloring:
-            put("global_drift_connectors", bool(coloring["drift_connectors"]))
+    _restore_drift_correction(restore, coloring)
+    _restore_saccade_classes(restore, coloring)
+    _restore_color_ranges(restore, coloring)
+
+
+def _restore_palette(restore: _RestoreContext, coloring: dict[str, Any]) -> None:
+    """The palette. It goes FIRST — it presets the individual colour keys, and
+    every explicit colour saved alongside it must overwrite that preset, not
+    the other way round. Same ordering rule as the `?palette=` deep link."""
+    palette = coloring.get("palette")
+    if palette is None:
+        return
+    if isinstance(palette, str) and palette in PALETTES:
+        for state_key, value in palette_state(palette, include_compare=True).items():
+            restore.put(state_key, value)
+        restore.put("global_palette", palette)
+    elif palette != CUSTOM_PALETTE:
+        restore.skipped.append("palette")
+    # `Custom` is a legitimate saved value, not a bad one — it means the
+    # config was written from hand-edited colours, which ride in the explicit
+    # colour keys. Nothing to preset, and nothing to warn about.
+
+
+def _restore_drift_correction(
+    restore: _RestoreContext, coloring: dict[str, Any]
+) -> None:
+    """Vertical drift correction. Validated like the deep link — an algorithm
+    this build does not ship must not reach the selectbox. Skipped entirely
+    while the feature is gated off, silently, for the same reason the deep
+    link is (this only has to not crash)."""
+    if not drift_correction_enabled():
+        return
+    if "drift_correction" in coloring:
+        restore.put_option(
+            "global_drift_correction",
+            coloring["drift_correction"],
+            "drift correction",
+        )
+    if "drift_connectors" in coloring:
+        restore.put("global_drift_connectors", bool(coloring["drift_connectors"]))
+
+
+def _restore_saccade_classes(
+    restore: _RestoreContext, coloring: dict[str, Any]
+) -> None:
+    """The saccade class colours and the reading-class filter."""
     class_colors = coloring.get("saccade_class_colors")
     if isinstance(class_colors, dict):
         for cls_name in SACCADE_CLASS_EDITABLE:
-            put_color(f"global_saccade_color_{cls_name}", class_colors.get(cls_name))
-    # The reading-class filter. Unknown names are dropped rather than
-    # rejecting the whole config — a class this build does not classify would
-    # crash the multiselect, and silently widening the filter is the safe way to
-    # be wrong (it shows more saccades, never fewer than the file asked for).
+            restore.put_color(
+                f"global_saccade_color_{cls_name}", class_colors.get(cls_name)
+            )
+    # Unknown class names are dropped rather than rejecting the whole config —
+    # a class this build does not classify would crash the multiselect, and
+    # silently widening the filter is the safe way to be wrong (it shows more
+    # saccades, never fewer than the file asked for).
     saccade_classes = coloring.get("saccade_classes")
     if isinstance(saccade_classes, list):
         kept = [cls for cls in SACCADE_CLASS_ORDER if cls in saccade_classes]
         if kept or not saccade_classes:
-            put("global_saccade_classes", kept or [NO_SACCADE_TYPES])
-    # Store them even when their layer is off — the rail draws them as given
-    # (`controls._explicit_pair`). A stored range means
-    # *explicit*, so a config saved while the range was auto (`null`) restores
-    # as auto rather than keeping whatever range this session happened to hold.
-    # The writer records the figure's *gated* range, though, so `null` says
-    # "auto" only where the saved figure drew that range at all — a config saved
-    # with the heatmap off says nothing about the heatmap's range.
+            restore.put("global_saccade_classes", kept or [NO_SACCADE_TYPES])
+
+
+def _restore_color_ranges(restore: _RestoreContext, coloring: dict[str, Any]) -> None:
+    """The fixation and heatmap colour ranges.
+
+    Stored even when their layer is off — the rail draws them as given
+    (`controls._explicit_pair`). A stored range means *explicit*, so a config
+    saved while the range was auto (`null`) restores as auto rather than
+    keeping whatever range this session happened to hold. The writer records
+    the figure's *gated* range, though, so `null` says "auto" only where the
+    saved figure drew that range at all — a config saved with the heatmap off
+    says nothing about the heatmap's range."""
+    layers = restore.section("layers")
     in_effect = {
         "fixation_range": bool(layers.get("fixations"))
         and coloring.get("color_by") not in (None, UNIFORM_COLOR_FIELD, "line"),
@@ -1882,144 +1924,175 @@ def _restore_plot_config(
     ):
         rng = coloring.get(cfg_key)
         if isinstance(rng, (list, tuple)) and len(rng) == 2:
-            lo, hi = number(rng[0]), number(rng[1])
-            put_valid(lo is not None and hi is not None, state_key, (lo, hi), label)
+            lo, hi = restore.number(rng[0]), restore.number(rng[1])
+            restore.put_valid(
+                state_key, (lo, hi), label, valid=lo is not None and hi is not None
+            )
         elif cfg_key in coloring and rng is None and in_effect[cfg_key]:
             forget_color_range(state_key)
 
-    sizing = section("sizing")
-    marker = sizing.get("marker_size_range")
-    if isinstance(marker, (list, tuple)) and len(marker) == 2:
-        lo, hi = number(marker[0]), number(marker[1])
-        if lo is None or hi is None:
-            skipped.append("marker size range")
-        else:
-            key = "global_marker_size_range"
-            put(key, clamp(key, (int(lo), int(hi))))
+
+def _restore_marker_sizes(
+    restore: _RestoreContext, value: object, key: str, label: str
+) -> None:
+    """A ``[lo, hi]`` marker size range onto ``key``, as whole numbers held to
+    its slider; a pair that is not two numbers is skipped as ``label``."""
+    if not isinstance(value, (list, tuple)) or len(value) != 2:
+        return
+    lo, hi = restore.number(value[0]), restore.number(value[1])
+    if lo is None or hi is None:
+        restore.skipped.append(label)
+    else:
+        restore.put(key, clamp(key, (int(lo), int(hi))))
+
+
+def _restore_sizing(restore: _RestoreContext) -> None:
+    """The marker size and duration ranges, and the rest of ``sizing``."""
+    sizing = restore.section("sizing")
+    _restore_marker_sizes(
+        restore,
+        sizing.get("marker_size_range"),
+        "global_marker_size_range",
+        "marker size range",
+    )
     durations = sizing.get("marker_duration_range")
     if isinstance(durations, (list, tuple)) and len(durations) == 2:
-        lo, hi = number(durations[0]), number(durations[1])
+        lo, hi = restore.number(durations[0]), restore.number(durations[1])
         if lo is None or hi is None or not math.isfinite(lo + hi):
-            skipped.append("marker duration range")
+            restore.skipped.append("marker duration range")
         else:
-            put(
+            restore.put(
                 "global_marker_duration_range",
                 clamp("global_marker_duration_range", (round(lo), round(hi))),
             )
     restore.put_plain("sizing", sizing)
-    legends = config.get("legends")
-    if isinstance(legends, dict):
-        from .plots import normalize_legend_layout
 
-        for kind in LEGEND_PARAMS.values():
-            if kind not in legends:
-                continue
-            try:
-                spec = normalize_legend_layout({kind: legends[kind]})[kind]
-            except (ValueError, TypeError, AttributeError):
-                skipped.append(f"{LEGEND_KIND_LABELS[kind]} legend")
-                continue
-            if spec["size"] is not None:
-                spec["size"] = legend_size(spec["size"])
-            for key, value in _legend_state(kind, spec).items():
-                put(key, value)
 
-    # The animation frame grid.
-    animation = section("animation")
-    if "gaze_history" in animation:
+def _restore_legends(restore: _RestoreContext) -> None:
+    """Each legend's placement; one that does not read is skipped alone."""
+    legends = restore.config.get("legends")
+    if not isinstance(legends, dict):
+        return
+    from .plots import normalize_legend_layout
+
+    for kind in LEGEND_PARAMS.values():
+        if kind not in legends:
+            continue
         try:
-            put(
-                "global_gaze_history",
-                read_text("global_gaze_history", animation["gaze_history"]),
-            )
-        except (TypeError, ValueError):
-            skipped.append("gaze history")
+            spec = normalize_legend_layout({kind: legends[kind]})[kind]
+        except (ValueError, TypeError, AttributeError):
+            restore.skipped.append(f"{LEGEND_KIND_LABELS[kind]} legend")
+            continue
+        if spec["size"] is not None:
+            spec["size"] = legend_size(spec["size"])
+        for key, value in legend_state(kind, spec).items():
+            restore.put(key, value)
+
+
+def _restore_text_value(
+    restore: _RestoreContext, key: str, value: object, label: str
+) -> None:
+    """``value`` read as a link reads ``key``'s text; one that doesn't read
+    is skipped as ``label``."""
+    try:
+        restore.put(key, read_text(key, value))  # ty: ignore[invalid-argument-type] -- a file's value of any type is read as a link's text, which refuses what doesn't read
+    except (TypeError, ValueError):
+        restore.skipped.append(label)
+
+
+def _restore_animation(restore: _RestoreContext) -> None:
+    """The animation frame grid and the replay speed."""
+    animation = restore.section("animation")
+    if "gaze_history" in animation:
+        _restore_text_value(
+            restore,
+            "global_gaze_history",
+            animation["gaze_history"],
+            "gaze history",
+        )
     for key in ("gaze_hold", "gaze_fade"):
         if key in animation:
             try:
-                put("global_" + key, coerce_bool(animation[key]))
+                restore.put("global_" + key, coerce_bool(animation[key]))
             except ValueError:
-                skipped.append(key)
+                restore.skipped.append(key)
     restore.put_plain("animation", animation)
     # The replay speed, against the ⚙ Playback slider's own options.
     if "playback_speed" in animation:
         try:
-            put(
+            restore.put(
                 "single_playback_speed",
                 parse_playback_speed(animation["playback_speed"]),
             )
         except (TypeError, ValueError):
-            skipped.append("playback speed")
+            restore.skipped.append("playback speed")
 
-    # Export → Current figure's print size; a blank width is the
-    # screen-size PNG.
-    export = section("export")
+
+def _restore_export(restore: _RestoreContext) -> None:
+    """Export → Current figure's print size; a blank width is the
+    screen-size PNG. Then the canvas size."""
+    export = restore.section("export")
     if "width" in export:
         if export["width"] in (None, ""):
-            put("export_figure_width", None)
+            restore.put("export_figure_width", None)
         else:
-            put_number(export["width"], "export_figure_width", "width")
+            restore.put_number(export["width"], "export_figure_width", "width")
     if "unit" in export:
-        try:
-            put(
-                "export_figure_width_unit",
-                read_text("export_figure_width_unit", export["unit"]),
-            )
-        except (TypeError, ValueError):
-            skipped.append("width unit")
+        _restore_text_value(
+            restore, "export_figure_width_unit", export["unit"], "width unit"
+        )
     for name in ("export", "canvas_px"):
-        restore.put_plain(name, section(name))
+        restore.put_plain(name, restore.section(name))
 
-    setup = section("experimental_setup")
-    # Only the settings the section states. The wizard's setup file also
-    # carries an `experimental_setup` — a `SetupSnapshot`, which has no
-    # `display_dpi` / `stimulus_font_pt` / `use_stimulus_font_pt` — and loading
-    # one through the settings-file uploader must not overwrite those three
-    # with the reader's own fallbacks.
 
-    def _stated(key: str) -> bool:
-        """Whether this config is entitled to write ``key``'s session state."""
-        return key in setup
+def _restore_setup(restore: _RestoreContext) -> None:
+    """The recording setup: only the settings the section states.
 
-    if setup:
-        for key, label in (
-            ("monitor_width_mm", "monitor width"),
-            ("viewing_distance_mm", "viewing distance"),
-        ):
-            if _stated(key):
-                put_number(setup[key], f"global_{key}", label)
-        if _stated("display_dpi"):
-            display_dpi = number(setup.get("display_dpi", 96.0))
-            put_valid(
-                display_dpi is not None,
-                "global_display_dpi",
-                max(20.0, min(float(display_dpi), 1000.0))
-                if display_dpi is not None
-                else 96.0,
-                "display DPI",
-            )
-        if _stated("stimulus_font_pt"):
-            stimulus_font = number(setup.get("stimulus_font_pt", 12.0))
-            put_valid(
-                stimulus_font is not None,
-                "global_stimulus_font_pt",
-                max(4.0, min(float(stimulus_font), 144.0))
-                if stimulus_font is not None
-                else 12.0,
-                "stimulus font",
-            )
-        if _stated("use_stimulus_font_pt"):
-            put(
-                "global_use_stimulus_font_pt",
-                bool(setup.get("use_stimulus_font_pt", False)),
-            )
+    The wizard's setup file also carries an `experimental_setup` — a
+    `SetupSnapshot`, which has no `display_dpi` / `stimulus_font_pt` /
+    `use_stimulus_font_pt` — and loading one through the settings-file
+    uploader must not overwrite those three with the reader's own fallbacks."""
+    setup = restore.section("experimental_setup")
+    for key, label in (
+        ("monitor_width_mm", "monitor width"),
+        ("viewing_distance_mm", "viewing distance"),
+    ):
+        if key in setup:
+            restore.put_number(setup[key], f"global_{key}", label)
+    if "display_dpi" in setup:
+        display_dpi = restore.number(setup["display_dpi"])
+        restore.put_valid(
+            "global_display_dpi",
+            max(20.0, min(float(display_dpi), 1000.0))
+            if display_dpi is not None
+            else 96.0,
+            "display DPI",
+            valid=display_dpi is not None,
+        )
+    if "stimulus_font_pt" in setup:
+        stimulus_font = restore.number(setup["stimulus_font_pt"])
+        restore.put_valid(
+            "global_stimulus_font_pt",
+            max(4.0, min(float(stimulus_font), 144.0))
+            if stimulus_font is not None
+            else 12.0,
+            "stimulus font",
+            valid=stimulus_font is not None,
+        )
+    if "use_stimulus_font_pt" in setup:
+        restore.put("global_use_stimulus_font_pt", bool(setup["use_stimulus_font_pt"]))
 
-    axes = section("axes")
+
+def _restore_axes(
+    restore: _RestoreContext, fixations: pd.DataFrame, raw_gaze: pd.DataFrame | None
+) -> None:
+    """The axis fields, each one the data has; Gaze over time needs both."""
+    axes = restore.section("axes")
     numeric = numeric_field_options(fixations, raw_gaze)
     if (axes.get("x_field"), axes.get("y_field")) == GAZE_OVER_TIME and not all(
         field in numeric for field in GAZE_OVER_TIME
     ):
-        skipped.append("Gaze over time (no recorded fixation onsets)")
+        restore.skipped.append("Gaze over time (no recorded fixation onsets)")
     else:
         for cfg_key, state_key, label in (
             ("x_field", "global_x_field", "X axis field"),
@@ -2027,66 +2100,57 @@ def _restore_plot_config(
         ):
             val = axes.get(cfg_key)
             if val is not None:
-                put_valid(val in numeric, state_key, val, label)
+                restore.put_valid(state_key, val, label, valid=val in numeric)
     restore.put_plain("axes", axes)
 
-    text = section("text")
+
+def _is_field_list(value: object) -> TypeGuard[list[str]]:
+    """Whether ``value`` is a list of field names."""
+    return isinstance(value, list) and all(isinstance(field, str) for field in value)
+
+
+def _restore_text(restore: _RestoreContext) -> None:
+    """The ``text`` section: the font and the hover fields."""
+    text = restore.section("text")
     restore.put_plain("text", text)
     if isinstance(text.get("font_family"), str) and text["font_family"].strip():
-        put("global_font_family", text["font_family"])
+        restore.put("global_font_family", text["font_family"])
     measure = text.get("word_hover_measure", DEFAULT_WORD_HOVER_MEASURE)
     has_measure = "word_hover_measure" in text and (
         measure is None or isinstance(measure, str)
     )
     if has_measure:
-        put("global_word_hover_measure", measure)
+        restore.put("global_word_hover_measure", measure)
     word_hover_fields = text.get("word_hover_fields")
     if word_hover_fields is None and (has_measure or "word_hover_fields" in text):
         word_hover_fields = default_word_hover_fields(
             measure if isinstance(measure, str) else None
         )
-    if isinstance(word_hover_fields, list) and all(
-        isinstance(field, str) for field in word_hover_fields
-    ):
-        put("global_word_hover_fields", word_hover_fields)
+    if _is_field_list(word_hover_fields):
+        restore.put("global_word_hover_fields", word_hover_fields)
     fixation_hover_fields = text.get("fixation_hover_fields")
     if fixation_hover_fields is None and "fixation_hover_fields" in text:
         fixation_hover_fields = list(DEFAULT_FIXATION_HOVER_FIELDS)
-    if isinstance(fixation_hover_fields, list) and all(
-        isinstance(field, str) for field in fixation_hover_fields
-    ):
-        put("global_fixation_hover_fields", fixation_hover_fields)
+    if _is_field_list(fixation_hover_fields):
+        restore.put("global_fixation_hover_fields", fixation_hover_fields)
 
-    restore.put_plain("labels", section("labels"))
 
-    highlighting = section("highlighting")
+def _restore_highlighting(restore: _RestoreContext) -> None:
+    """The highlight column, the fixation flags and the background."""
+    highlighting = restore.section("highlighting")
     restore.put_plain("highlighting", highlighting)
-    if (
-        isinstance(highlighting.get("highlight_column"), str)
-        and highlighting["highlight_column"]
-    ):
-        # The rail's `_drop_stale` clears this if it isn't a column in the
+    column = highlighting.get("highlight_column")
+    if isinstance(column, str) and column:
+        # The rail's `controls._hold_unavailable` clears this if it isn't a column in the
         # restored-onto data, so it needs no validation against words here.
-        put("global_highlight_column", highlighting["highlight_column"])
-    # Fixation classification: short/long/outside-the-text highlight or hide.
+        restore.put("global_highlight_column", column)
     flags = highlighting.get("fixation_flags")
     if isinstance(flags, dict):
         # `blink` too — the writer saves all four categories.
         for cat in FIXATION_FLAG_CATEGORIES:
             spec = flags.get(cat)
-            if not isinstance(spec, dict):
-                continue
-            mode = spec.get("mode")
-            if mode in FIXATION_FLAG_MODES:
-                put(f"global_fixclass_{cat}_mode", mode)
-            if cat in FIXATION_DURATION_FLAGS and spec.get("threshold_ms") is not None:
-                threshold = _RestoreContext.number(spec["threshold_ms"])
-                if threshold is not None:
-                    put(f"global_fixclass_{cat}_threshold_ms", int(threshold))
-            sym = spec.get("symbol")
-            if isinstance(sym, str) and sym in FIXATION_FLAG_MARKERS:
-                put(f"global_fixclass_{cat}_symbol", sym)
-            put_color(f"global_fixclass_{cat}_color", spec.get("color"))
+            if isinstance(spec, dict):
+                _restore_fixation_flag(restore, cat, spec)
     bg = highlighting.get("background_color")
     if isinstance(bg, str) and bg:
         # Map a saved colour back to a preset name, else fall to the custom slot.
@@ -2095,14 +2159,34 @@ def _restore_plot_config(
             None,
         )
         if preset is not None:
-            put("global_bg_choice", preset)
+            restore.put("global_bg_choice", preset)
         else:
-            put("global_bg_choice", "Custom…")
-            put("global_bg_custom", bg)
+            restore.put("global_bg_choice", "Custom…")
+            restore.put("global_bg_custom", bg)
 
-    # The finer design choices. Additive: a file with no `design` section
-    # changes none of them.
-    design = section("design")
+
+def _restore_fixation_flag(
+    restore: _RestoreContext, cat: str, spec: dict[str, Any]
+) -> None:
+    """One fixation class's highlight or hide: its mode, threshold, marker
+    and colour."""
+    mode = spec.get("mode")
+    if mode in FIXATION_FLAG_MODES:
+        restore.put(f"global_fixclass_{cat}_mode", mode)
+    if cat in FIXATION_DURATION_FLAGS and spec.get("threshold_ms") is not None:
+        threshold = _RestoreContext.number(spec["threshold_ms"])
+        if threshold is not None:
+            restore.put(f"global_fixclass_{cat}_threshold_ms", int(threshold))
+    sym = spec.get("symbol")
+    if isinstance(sym, str) and sym in FIXATION_FLAG_MARKERS:
+        restore.put(f"global_fixclass_{cat}_symbol", sym)
+    restore.put_color(f"global_fixclass_{cat}_color", spec.get("color"))
+
+
+def _restore_design(restore: _RestoreContext) -> None:
+    """The finer design choices. Additive: a file with no `design` section
+    changes none of them."""
+    design = restore.section("design")
     for name in _DESIGN_PARAMS:
         if name not in design:
             continue
@@ -2110,111 +2194,129 @@ def _restore_plot_config(
         label = name.replace("_", " ")
         match SETTINGS[state_key]:
             case Toggle():
-                put(state_key, bool(value))
+                restore.put(state_key, bool(value))
             case Color():
-                put_valid(
-                    isinstance(value, str) and HEX_COLOR.fullmatch(value) is not None,
+                restore.put_valid(
                     state_key,
                     value,
                     label,
+                    valid=isinstance(value, str)
+                    and HEX_COLOR.fullmatch(value) is not None,
                 )
             case Bounded():
-                put_number(value, state_key, label)
+                restore.put_number(value, state_key, label)
 
-    # Raw gaze's own style. The section's `available` / `points`
-    # describe the trial the config was saved on, not a setting. Absent in a
-    # config saved before this existed, which keeps the seeded defaults.
-    gaze_style = section("raw_gaze")
+
+def _restore_raw_gaze_style(restore: _RestoreContext) -> None:
+    """Raw gaze's own style. The section's `available` / `points` describe
+    the trial the config was saved on, not a setting. Absent in a config saved
+    before this existed, which keeps the seeded defaults."""
+    gaze_style = restore.section("raw_gaze")
     restore.put_plain("raw_gaze", gaze_style)
     if "legend" in gaze_style:
         try:
-            put("global_show_raw_gaze_legend", coerce_bool(gaze_style["legend"]))
+            restore.put(
+                "global_show_raw_gaze_legend", coerce_bool(gaze_style["legend"])
+            )
         except ValueError:
-            skipped.append("raw gaze legend")
+            restore.skipped.append("raw gaze legend")
 
-    # ⬚ Word boxes' style. Absent in a config saved before the section had one,
-    # which keeps the seeded defaults — additive, so no schema bump.
-    restore.put_plain("word_boxes", section("word_boxes"))
 
-    # The compare *view* (layout + whose stimulus an overlay draws).
-    # Validated against the segmented controls' exact options for the same
-    # reason the URL params are: seeding a value outside them makes the widget
-    # raise. An absent section leaves the current values alone.
-    compare_view = config.get("compare_view")
-    if isinstance(compare_view, dict):
-        # The A/B legend switch rides in the same section.
-        restore.put_plain("compare_view", compare_view)
-        for field, label in (
-            ("layout", "compare layout"),
-            ("stimulus", "compare stimulus source"),
-        ):
-            if field not in compare_view:
-                continue
-            try:
-                value = read_text(f"single_compare_{field}", compare_view[field])
-            except ValueError:
-                skipped.append(label)
-                continue
-            put(f"single_compare_{field}", value)
+def _restore_compare_view(restore: _RestoreContext) -> None:
+    """The compare *view* (layout + whose stimulus an overlay draws).
 
-    # Per-scanpath comparison styling (cmp{idx}_*), A to D. A short or
-    # hand-edited list degrades gracefully — a missing field just keeps the
-    # seeded default.
-    compare = config.get("compare")
-    if isinstance(compare, list):
-        for idx, entry in enumerate(compare[:4]):
-            if not isinstance(entry, dict):
-                continue
-            # A blank colour or colour scale is a real value (follow the
-            # scanpath's fixation colour, or the figure's) and clears an
-            # override the session already holds.
-            for name, label in _COMPARE_FIELDS.items():
-                if name in entry:
-                    restore.put_setting(
-                        f"cmp{idx}_{name}", entry[name], f"scanpath {idx + 1} {label}"
-                    )
-            # The word-box opacities: null follows the figure's again.
-            for part in ("line", "fill"):
-                name = f"box_{part}_opacity"
-                if name not in entry:
-                    continue
-                if entry[name] is None:
-                    st.session_state.pop(f"cmp{idx}_{name}", None)
-                    restore.applied += 1
-                else:
-                    put_number(
-                        entry[name],
-                        f"cmp{idx}_{name}",
-                        f"scanpath {idx + 1} word box {part} opacity",
-                    )
-            rng = entry.get("marker_size_range")
-            if isinstance(rng, (list, tuple)) and len(rng) == 2:
-                lo, hi = number(rng[0]), number(rng[1])
-                if lo is None or hi is None:
-                    skipped.append(f"scanpath {idx + 1} marker size")
-                else:
-                    key = f"cmp{idx}_marker_size_range"
-                    put(key, clamp(key, (int(lo), int(hi))))
-            # B's, C's and D's own filters ride their entries. A's are the
-            # config's ordinary `fixation_flags` / `saccade_classes`, so an
-            # entry-level copy on the first scanpath is not read.
-            if idx >= 1:
-                _restore_compare_filters(entry, put, f"cmp{idx}")
+    Validated against the segmented controls' exact options for the same
+    reason the URL params are: seeding a value outside them makes the widget
+    raise. An absent section leaves the current values alone."""
+    compare_view = restore.config.get("compare_view")
+    if not isinstance(compare_view, dict):
+        return
+    # The A/B legend switch rides in the same section.
+    restore.put_plain("compare_view", compare_view)
+    for name, label in (
+        ("layout", "compare layout"),
+        ("stimulus", "compare stimulus source"),
+    ):
+        if name not in compare_view:
+            continue
+        try:
+            value = read_text(f"single_compare_{name}", compare_view[name])
+        except ValueError:
+            restore.skipped.append(label)
+            continue
+        restore.put(f"single_compare_{name}", value)
 
-    selection = section("selection")
+
+def _restore_compare_styles(restore: _RestoreContext) -> None:
+    """Per-scanpath comparison styling (cmp{idx}_*), A to D. A short or
+    hand-edited list degrades gracefully — a missing field just keeps the
+    seeded default."""
+    compare = restore.config.get("compare")
+    if not isinstance(compare, list):
+        return
+    for idx, entry in enumerate(compare[:4]):
+        if isinstance(entry, dict):
+            _restore_compare_entry(restore, idx, entry)
+
+
+def _restore_compare_entry(
+    restore: _RestoreContext, idx: int, entry: dict[str, Any]
+) -> None:
+    """Scanpath ``idx``'s own style, from its ``compare`` entry."""
+    # A blank colour or colour scale is a real value (follow the
+    # scanpath's fixation colour, or the figure's) and clears an
+    # override the session already holds.
+    for name, label in _COMPARE_FIELDS.items():
+        if name in entry:
+            restore.put_setting(
+                f"cmp{idx}_{name}", entry[name], f"scanpath {idx + 1} {label}"
+            )
+    # The word-box opacities: null follows the figure's again.
+    for part in ("line", "fill"):
+        name = f"box_{part}_opacity"
+        if name not in entry:
+            continue
+        if entry[name] is None:
+            st.session_state.pop(f"cmp{idx}_{name}", None)
+            restore.applied += 1
+        else:
+            restore.put_number(
+                entry[name],
+                f"cmp{idx}_{name}",
+                f"scanpath {idx + 1} word box {part} opacity",
+            )
+    _restore_marker_sizes(
+        restore,
+        entry.get("marker_size_range"),
+        f"cmp{idx}_marker_size_range",
+        f"scanpath {idx + 1} marker size",
+    )
+    # B's, C's and D's own filters ride their entries. A's are the
+    # config's ordinary `fixation_flags` / `saccade_classes`, so an
+    # entry-level copy on the first scanpath is not read.
+    if idx >= 1:
+        _restore_compare_filters(entry, restore.put, f"cmp{idx}")
+
+
+def _restore_readings(restore: _RestoreContext, combos: pd.DataFrame) -> None:
+    """The trial selection, its window, the figure mode and the readings it
+    compares with theirs."""
+    selection = restore.section("selection")
     if selection:
         selection, _shift = _with_demo_screen(selection)
         if _restore_selection(selection, combos):
             restore.applied += 1
             _restore_window(selection, SINGLE_FIX_RANGE, "_fix_range_trial", restore)
             if isinstance(selection.get("window_all_trials"), bool):
-                put("single_fix_range_all_trials", selection["window_all_trials"])
+                restore.put(
+                    "single_fix_range_all_trials", selection["window_all_trials"]
+                )
         else:
             _row, reason = _match_selection(selection, combos)
-            skipped.append(f"trial selection ({reason})")
+            restore.skipped.append(f"trial selection ({reason})")
 
     compared = _saved_compared(selection)
-    _restore_figure_mode(config, compared, combos, put, skipped)
+    _restore_figure_mode(restore.config, compared, combos, restore.put, restore.skipped)
     entries = selection.get(COMPARED) if isinstance(selection, dict) else None
     if (
         compared
@@ -2222,20 +2324,16 @@ def _restore_plot_config(
         and len(compared) < min(len(entries), MAX_COMPARE_SCANPATHS - 1)
     ):
         letter = COMPARE_SIDE_LETTERS[len(compared) + 1]
-        skipped.append(f"scanpath {letter} (the file names no reading for it)")
+        restore.skipped.append(f"scanpath {letter} (the file names no reading for it)")
     if (
         compared
-        and section("mode").get("compare") is True
+        and restore.section("mode").get("compare") is True
         and st.session_state.get(SINGLE_COMPARE_TOGGLE)
     ):
         _restore_reading_window(
             compared[0], SINGLE_COMPARE_FIX_RANGE, "_compare_fix_range_trial", restore
         )
         _restore_extra_windows(compared[1:], restore)
-
-    if has_plot_section(config) and restore.applied:
-        forget_design_selection(st.session_state)
-    return restore.applied, skipped
 
 
 def _saved_compared(selection: object) -> tuple[ComparedReading, ...]:
@@ -2264,28 +2362,43 @@ def _compare_b_problem(
     `tabs` → the pending-compare consumer) — so here it is enough that the
     dataset is one this app can draw it from.
     """
-    from .data_source import secondary_dataset_options
-
     if reading is None or not reading.trial:
         return None, "the file has no second trial"
     if not reading.participant:
         return None, "the file's second trial has no participant"
     if "dataset" in reading.problems:
         return None, "the file has an invalid comparison dataset"
-    source = reading.dataset
-    if source:
-        upload = resolve_dataset_reference(st.session_state, source, reading.dataset_id)
-        if upload is not None:
-            source = upload
-        elif reading.dataset_id is not None:
-            return None, f"its dataset {source} is not available here"
-        else:
-            # A built-in reading is named by its token or by the name it was
-            # shown as.
-            source = builtin_token(source, lambda: own_dataset_names(st.session_state))
+    source, problem = _saved_reading_source(reading)
+    if problem:
+        return None, problem
     if source in (None, "") or source == st.session_state.get("data_source_choice"):
         _row, reason = _match_selection(reading.entry(), combos)
         return None, reason
+    problem = _secondary_dataset_problem(source)
+    return (None, problem) if problem else (str(source), "")
+
+
+def _saved_reading_source(reading: ComparedReading) -> tuple[str | None, str]:
+    """``(the choice the reading's dataset is open under, "")``, or ``(None,
+    reason)`` for a dataset of the user's that this session doesn't have."""
+    source = reading.dataset
+    if not source:
+        return source, ""
+    upload = resolve_dataset_reference(st.session_state, source, reading.dataset_id)
+    if upload is not None:
+        return upload, ""
+    if reading.dataset_id is not None:
+        return None, f"its dataset {source} is not available here"
+    # A built-in reading is named by its token or by the name it was
+    # shown as.
+    return builtin_token(source, lambda: own_dataset_names(st.session_state)), ""
+
+
+def _secondary_dataset_problem(source: str) -> str:
+    """Why a compared scanpath can't come from the other dataset ``source``,
+    or ``""``."""
+    from .data_source import secondary_dataset_options
+
     offered = {
         name: (ready, why)
         for name, ready, why in secondary_dataset_options(
@@ -2293,18 +2406,18 @@ def _compare_b_problem(
         )
     }
     if source not in offered:
-        return None, f"its dataset {source} is not available here"
+        return f"its dataset {source} is not available here"
     ready, why = offered[source]
     if not ready:
-        return None, f"its dataset {source} is not ready ({why or 'not found'})"
-    return str(source), ""
+        return f"its dataset {source} is not ready ({why or 'not found'})"
+    return ""
 
 
 def _restore_figure_mode(
     config: dict[str, Any],
     compared: Sequence[ComparedReading],
     combos: pd.DataFrame,
-    put,
+    put: Callable[[str, object], None],
     skipped: list[Any],
 ) -> None:
     """Put the figure back in the mode it was saved in.
@@ -2390,7 +2503,7 @@ def _restore_extra_windows(
         )
 
 
-def _apply_uploaded_plot_config(
+def apply_uploaded_plot_config(
     combos: pd.DataFrame, fixations: pd.DataFrame, raw_gaze: pd.DataFrame | None = None
 ) -> None:
     """Restore settings from a freshly uploaded plot-config JSON, once per file.
@@ -2398,7 +2511,7 @@ def _apply_uploaded_plot_config(
     Reads the file captured by 🔗 Share → Settings file's ``plot_config_upload``
     uploader (persisted in session_state across reruns) and writes the saved
     settings into session_state *before* the widgets render — the same mechanism
-    as ``_apply_url_preset``. Deduped by upload identity (``upload_identity``:
+    as ``apply_url_preset``. Deduped by upload identity (``upload_identity``:
     the upload's ``file_id`` + a content hash) so manual tweaks made after a
     restore aren't clobbered on every rerun, while a fresh upload — another
     file, or the same one again — applies. Clearing the uploader forgets the
@@ -2406,10 +2519,12 @@ def _apply_uploaded_plot_config(
     canvas/visualization controls."""
     replay = st.session_state.pop(_PLOT_CONFIG_TOAST_KEY, None)
     if replay is not None:
-        _toast_restored(*replay)
+        applied, any_skipped = replay
+        _toast_restored(applied, any_skipped=any_skipped)
     uploaded = st.session_state.get("plot_config_upload")
     if uploaded is None:
         st.session_state.pop("_plot_config_last_import", None)
+        st.session_state.pop(PLOT_CONFIG_REJECTED_KEY, None)
         return
     signature = upload_identity(uploaded)
     if st.session_state.get("_plot_config_last_import") == signature:
@@ -2417,12 +2532,13 @@ def _apply_uploaded_plot_config(
     # Stamp the signature up front so a malformed file isn't retried every rerun.
     st.session_state["_plot_config_last_import"] = signature
     st.session_state.pop("_plot_config_skipped", None)
+    st.session_state.pop(PLOT_CONFIG_REJECTED_KEY, None)
     try:
         config = documents.loads(uploaded.getvalue())
         if not isinstance(config, dict):
             raise ValueError("expected a JSON object")
     except (ValueError, UnicodeDecodeError, RecursionError):
-        st.toast("That file isn't a settings file.", icon=ICONS["warning"])
+        _reject_settings_file("That file isn't a settings file.")
         return
     from . import publication, publication_ui
 
@@ -2430,7 +2546,7 @@ def _apply_uploaded_plot_config(
         try:
             publication_ui.restore(config)
         except ValueError as exc:
-            st.toast(str(exc), icon=ICONS["warning"])
+            _reject_settings_file(str(exc))
             return
         st.rerun()
 
@@ -2439,9 +2555,9 @@ def _apply_uploaded_plot_config(
     except Exception as exc:  # backstop for an unexpectedly shaped config
         # A `DocumentError` says on its own what the file is not.
         failed = f"Couldn't apply that settings file: {exc}"
-        st.toast(
+        _reject_settings_file(
             str(exc) if isinstance(exc, DocumentError) else failed,
-            icon=ICONS["warning"],
+            unchanged=isinstance(exc, DocumentError),
         )
         return
     st.session_state["_plot_config_skipped"] = skipped
@@ -2450,47 +2566,42 @@ def _apply_uploaded_plot_config(
     if restaged:
         # Preprocessing reshapes the frames this run already filtered and drew,
         # so run again with the restored values in place (the toast is replayed
-        # by the next run's `_apply_uploaded_plot_config`).
+        # by the next run's `apply_uploaded_plot_config`).
         st.session_state[_PLOT_CONFIG_TOAST_KEY] = (applied, bool(skipped))
         st.rerun()
     st.session_state.pop(PENDING_PREPROC_RESTORE_KEY, None)
-    _toast_restored(applied, bool(skipped))
+    _toast_restored(applied, any_skipped=bool(skipped))
 
 
 _PLOT_CONFIG_TOAST_KEY = "_plot_config_restored_toast"
 
+#: Why the uploaded settings file wasn't applied, shown under the Restore
+#: settings box (`tabs`) until the file is removed or another one is chosen:
+#: the toast that also says it fades and appears far from the box.
+PLOT_CONFIG_REJECTED_KEY = "_plot_config_rejected"
 
-def _toast_restored(applied: int, any_skipped: bool) -> None:
+
+def _reject_settings_file(message: str, *, unchanged: bool = True) -> None:
+    """Toast ``message`` and keep it, with whether anything was applied, for
+    the note under the box. A restore that fails partway may have written
+    some settings already."""
+    st.toast(message, icon=ICONS["warning"])
+    outcome = (
+        "Nothing was changed."
+        if unchanged
+        else "Some of its settings may already be applied."
+    )
+    st.session_state[PLOT_CONFIG_REJECTED_KEY] = f"{message} {outcome}"
+
+
+def _toast_restored(applied: int, *, any_skipped: bool) -> None:
     if applied:
         st.toast(
             f"Restored {plural(applied, 'setting')} from the settings file.",
             icon=ICONS["success"],
         )
     elif not any_skipped:
-        st.toast("The settings file had no recognized settings.", icon=ICONS["warning"])
-
-
-def settings_params(state: Mapping[Any, Any]) -> dict[str, str]:
-    """The link params for the figure settings in ``state`` (session keys →
-    values), as Share → Link writes them.
-
-    The settings half of `_build_share_query`, with nothing in it that needs a
-    running app, so `view_links.link_query` writes a link from a script with
-    the same code. Settings a link carries only beside a comparison, a trial
-    or a source are pruned by the caller, which knows whether it has one.
-    """
-    params: dict[str, str] = {}
-    missing = object()
-    for option in LINK_FIELDS:
-        gate = _GATED_URL_PARAMS.get(option.released)
-        if gate is not None and not gate():
-            continue
-        value = state.get(option.state_key, missing)
-        if value is not missing and (encoded := option.encode(value)):
-            key, value = encoded
-            params[key] = value
-    _legend_query(params, state)
-    return params
+        _reject_settings_file("The settings file had no recognized settings.")
 
 
 def _build_share_query(
@@ -2504,7 +2615,7 @@ def _build_share_query(
 
     Reads the resolved trial selection and visualization settings back out of
     ``st.session_state`` and encodes them with the same URL schema
-    ``_apply_url_preset`` / ``_apply_url_trial_selection`` parse, so opening the
+    ``apply_url_preset`` / ``apply_url_trial_selection`` parse, so opening the
     link reopens the app on this trial with these settings.
 
     ``include_participant`` / ``include_trial`` let the caller leave the
@@ -2524,13 +2635,67 @@ def _build_share_query(
     when the link can't fully reproduce the view (e.g. an uploaded data source
     a URL can't rebuild). The query string is URL-encoded and has no leading
     ``?``; the copy widget composes it onto the live origin client-side.
+
+    The link is written in steps, each its own function below: the source,
+    an authored draft, the readings, the settings, then what is pruned from
+    them and what the link adds about itself.
     """
 
     params: dict[str, str] = {}
     caveats: list[Any] = []
+    _source_link_params(data_choice, params, caveats, with_digest=with_digest)
+    _authored_link_params(data_choice, params)
+    selection = st.session_state.get("_share_selection") or {}
+    _reading_link_params(
+        selection,
+        params,
+        include_participant=include_participant,
+        include_trial=include_trial,
+    )
+    # The second scanpath. Gated on `include_trial` for the same reason A's
+    # trial is — lower-level callers may omit identity from a URL even though
+    # the app's Share panel always includes it.
+    compare = selection.get("compare") if include_trial else None
     extra_slots: dict[int, int] = {}
+    if isinstance(compare, dict) and compare.get("trial_id") not in (None, ""):
+        extra_slots = _compare_link_params(
+            compare,
+            params,
+            caveats,
+            include_participant=include_participant,
+            with_digest=with_digest,
+        )
 
-    source = _SHAREABLE_SOURCES.get(data_choice)
+    params.update(settings_params(st.session_state))
+    # The two compare-view params describe a comparison, so they only travel
+    # when one does. Their settings survive closing Compare, so the
+    # generic value sweep above would otherwise stamp `cmp_layout`/`cmp_stimulus`
+    # onto every later link — including ones where `compare=` was withheld
+    # (`include_trial=False` / `include_participant=False`) or dropped because
+    # B's corpus can't be rebuilt. They restore nothing on their own.
+    if COMPARE_PARAM not in params:
+        params.pop(COMPARE_LAYOUT_PARAM, None)
+        params.pop(COMPARE_STIMULUS_PARAM, None)
+    _prune_window(params, include_trial=include_trial)
+    _prune_compare_window(params)
+    _prune_extra_windows(params, extra_slots)
+    _prune_restated(data_choice, params, extra_slots)
+    _renumber_extra_params(params, extra_slots)
+    _export_and_replay_params(params)
+    _link_notes(data_choice, params, caveats)
+    return encode_link(params), caveats
+
+
+def _source_link_params(
+    data_choice: str,
+    params: dict[str, str],
+    caveats: list[Any],
+    *,
+    with_digest: bool,
+) -> None:
+    """The ``source`` a link opens: a built-in token, a public corpus, or the
+    name of a dataset the user added."""
+    source = SHAREABLE_SOURCES.get(data_choice)
     # Which public corpus this is, if any. Resolved only when
     # the choice isn't already a token of its own, so the ordinary sources never
     # pay for a registry lookup. `corpus_label` is the *registry label*, which is
@@ -2539,7 +2704,7 @@ def _build_share_query(
     if corpus_label and not source:
         # A corpus reachable by both tokens emits its own: OneStop's regimes
         # (`onestop_<regime>`). The generic token is additive.
-        source = _SHAREABLE_SOURCES.get(corpus_label)
+        source = SHAREABLE_SOURCES.get(corpus_label)
     # Read through `registry_corpus_slugs`, not `corpus_slug` directly, so a slug
     # another entry would also answer to is never emitted: the reader refuses it,
     # and a link the recipient cannot resolve is worse than no link at all.
@@ -2554,68 +2719,98 @@ def _build_share_query(
         params["source"] = CORPUS_SOURCE_TOKEN
         params[PARAM_CORPUS] = corpus_slug_out
     else:
-        # A link carries settings, never files — so for a dataset the user added
-        # there is nothing a URL could do that would save the recipient the
-        # upload. What it *can* do is name the route that saves them the
-        # re-mapping, which is a real second half of "load the same data": the
-        # column mapping and recording setup are exportable as JSON from the
-        # add-dataset screen's ⬇️ Download setup file, and re-applied from that screen's
-        # *Start from → A setup file*, so the caveat points there.
-        #
-        # The link names the dataset, so the recipient's app can open one of
-        # that name and say which is missing when it has none.
-        stored = (st.session_state.get("_datasets") or {}).get(data_choice)
-        if stored is not None:
-            from .dataset_registry import dataset_display_name
+        _added_dataset_link_params(
+            data_choice, params, caveats, with_digest=with_digest
+        )
 
-            params[PARAM_DATASET] = dataset_display_name(data_choice)
-            params[PARAM_DATASET_ID] = dataset_share_id(st.session_state, data_choice)
-            if with_digest:
-                params[PARAM_DATASET_DIGEST] = share_dataset_fingerprint(stored)
-        if stored and stored.get("authoring"):
-            gaze = stored.get("raw_gaze")
-            restore_gaze = (
-                " Attach the same raw gaze table before opening the link."
-                if gaze is not None and not gaze.empty
-                else ""
-            )
-            caveats.append(
-                "Send the editable draft with this link. Before opening the link, load the draft in "
-                f"**Draw a scanpath** and save it as **{md_literal(params[PARAM_DATASET])}**."
-                + restore_gaze
-            )
-        elif is_multipleye_entry(stored):
-            # A session set is read as it is laid out, with no mapping to
-            # send: the recipient adds the same session set.
-            caveats.append(
-                "A link can't carry this dataset's files, so the recipient needs "
-                "the MultiplEYE session set too. They add it with "
-                f"{ICONS['add']} **Add dataset → Import files → MultiplEYE "
-                "session set**. The link names the dataset and carries the view "
-                "settings."
-            )
-        else:
-            caveats.append(
-                "A link can't carry this dataset's files, so the recipient needs "
-                "them too. Send the files with the setup file "
-                f"({ICONS['edit']} **Edit dataset → Download setup file**). The "
-                f"recipient adds the dataset with {ICONS['add']} **Add dataset → "
-                "Import files** and restores the setup there. The link names the "
-                "dataset and carries the view settings."
-            )
 
-    if data_choice in (AUTHOR_CHOICE, *MANUAL_SAMPLE_CHOICES):
-        draft = st.session_state.get("_manual_scanpath_drafts", {}).get(data_choice)
-        if draft is not None:
-            text, layout, events = draft
-            params["author_text"] = text
-            params["author_events"] = events.to_json(
-                orient="records", double_precision=15
-            )
-            if layout != DEFAULT_LAYOUT:
-                params["author_layout"] = json.dumps(layout, separators=(",", ":"))
+def _added_dataset_link_params(
+    data_choice: str,
+    params: dict[str, str],
+    caveats: list[Any],
+    *,
+    with_digest: bool,
+) -> None:
+    """A dataset the user added: the link names it, and says what else the
+    recipient needs.
 
-    selection = st.session_state.get("_share_selection") or {}
+    A link carries settings, never files — so for a dataset the user added
+    there is nothing a URL could do that would save the recipient the
+    upload. What it *can* do is name the route that saves them the
+    re-mapping, which is a real second half of "load the same data": the
+    column mapping and recording setup are exportable as JSON from the
+    add-dataset screen's ⬇️ Download setup file, and re-applied from that screen's
+    *Start from → A setup file*, so the caveat points there.
+
+    The link names the dataset, so the recipient's app can open one of
+    that name and say which is missing when it has none."""
+    stored = (st.session_state.get("_datasets") or {}).get(data_choice)
+    if stored is not None:
+        from .dataset_registry import dataset_display_name
+
+        params[PARAM_DATASET] = dataset_display_name(data_choice)
+        # A stored dataset always has a share id.
+        params[PARAM_DATASET_ID] = cast(
+            "str", dataset_share_id(st.session_state, data_choice)
+        )
+        if with_digest:
+            params[PARAM_DATASET_DIGEST] = share_dataset_fingerprint(stored)
+    if stored and stored.get("authoring"):
+        gaze = stored.get("raw_gaze")
+        restore_gaze = (
+            " Attach the same raw gaze table before opening the link."
+            if gaze is not None and not gaze.empty
+            else ""
+        )
+        caveats.append(
+            "Send the editable draft with this link. Before opening the link, load the draft in "
+            f"**Draw a scanpath** and save it as **{md_literal(params[PARAM_DATASET])}**."
+            + restore_gaze
+        )
+    elif is_multipleye_entry(stored):
+        # A session set is read as it is laid out, with no mapping to
+        # send: the recipient adds the same session set.
+        caveats.append(
+            "A link can't carry this dataset's files, so the recipient needs "
+            "the MultiplEYE session set too. They add it with "
+            f"{ICONS['add']} **Add dataset → Import files → MultiplEYE "
+            "session set**. The link names the dataset and carries the view "
+            "settings."
+        )
+    else:
+        caveats.append(
+            "A link can't carry this dataset's files, so the recipient needs "
+            "them too. Send the files with the setup file "
+            f"({ICONS['edit']} **Edit dataset → Download setup file**). The "
+            f"recipient adds the dataset with {ICONS['add']} **Add dataset → "
+            "Import files** and restores the setup there. The link names the "
+            "dataset and carries the view settings."
+        )
+
+
+def _authored_link_params(data_choice: str, params: dict[str, str]) -> None:
+    """A drawn scanpath's text, fixations and layout, which the link carries
+    in full."""
+    if data_choice not in (AUTHOR_CHOICE, *MANUAL_SAMPLE_CHOICES):
+        return
+    draft = st.session_state.get("_manual_scanpath_drafts", {}).get(data_choice)
+    if draft is not None:
+        text, layout, events = draft
+        params["author_text"] = text
+        params["author_events"] = events.to_json(orient="records", double_precision=15)
+        if layout != DEFAULT_LAYOUT:
+            params["author_layout"] = json.dumps(layout, separators=(",", ":"))
+
+
+def _reading_link_params(
+    selection: Mapping[str, Any],
+    params: dict[str, str],
+    *,
+    include_participant: bool,
+    include_trial: bool,
+) -> None:
+    """Scanpath A's participant, trial and screen, as far as the caller lets
+    the link name them."""
     participant = selection.get("participant_id")
     trial_id = selection.get("trial_id")
     screen_id = selection.get("screen_id")
@@ -2626,144 +2821,116 @@ def _build_share_query(
     if include_trial and screen_id not in (None, ""):
         params["screen"] = str(screen_id)
 
-    # The second scanpath. Gated on `include_trial` for the same reason A's
-    # trial is — lower-level callers may omit identity from a URL even though
-    # the app's Share panel always includes it. A built-in B has a source
-    # token; an uploaded B uses the same local ID and portable name as A.
-    compare = selection.get("compare") if include_trial else None
-    if isinstance(compare, dict) and compare.get("trial_id") not in (None, ""):
-        participant_b = compare.get("participant_id")
-        if include_participant and participant_b not in (None, ""):
-            params[COMPARE_PARAM] = compare_value(participant_b, compare["trial_id"])
-        else:
-            # `compare=` has no trial-only spelling — it is `<pid>:<trial>`, and
-            # a trial id alone is ambiguous across readers in B's corpus. Under
-            # a programmatic link that drops participants, the comparison therefore
-            # cannot travel, and the link must say so rather than arrive as a
-            # single scanpath the recipient has no way to know was a pair.
-            caveats.append(
-                "The compared scanpath needs its participant id, which this link "
-                "leaves out, so the link opens the first scanpath only."
-            )
-        source_b = compare.get("source")
-        if source_b and COMPARE_PARAM in params:
-            token = _SHAREABLE_SOURCES.get(source_b)
-            if token:
-                params[COMPARE_SOURCE_PARAM] = token
-            else:
-                from .dataset_registry import dataset_display_name
 
-                name_b = dataset_display_name(source_b)
-                if share_id := dataset_share_id(st.session_state, source_b):
-                    params[COMPARE_DATASET_PARAM] = name_b
-                    params[COMPARE_DATASET_ID_PARAM] = share_id
-                    if with_digest:
-                        params[COMPARE_DATASET_DIGEST_PARAM] = (
-                            share_dataset_fingerprint(
-                                st.session_state["_datasets"][source_b]
-                            )
-                        )
-                    files = (
-                        "MultiplEYE session set"
-                        if is_multipleye_entry(st.session_state["_datasets"][source_b])
-                        else "data files and setup file"
-                    )
-                    caveats.append(
-                        f"Scanpath B uses **{md_literal(name_b)}**. Send its "
-                        f"{files} so the recipient can import it under "
-                        "that name before opening the link."
-                    )
-                elif slug := registry_corpus_slugs().get(source_b):
-                    params[COMPARE_SOURCE_PARAM] = CORPUS_SOURCE_TOKEN
-                    params[COMPARE_CORPUS_PARAM] = slug
-                else:
-                    params.pop(COMPARE_PARAM)
-                    caveats.append(
-                        f"The compared scanpath comes from **{md_literal(name_b)}**, "
-                        "which a link can't rebuild, so the link leaves it out."
-                    )
-        if COMPARE_PARAM in params and compare.get("screen_id") not in (None, ""):
-            params[COMPARE_SCREEN_PARAM] = str(compare["screen_id"])
-        if COMPARE_PARAM in params:
-            extra_slots = _extra_link_params(
-                shared_extras(st.session_state), params, caveats
-            )
-
-    params.update(settings_params(st.session_state))
-    # The two compare-view params describe a comparison, so they only travel
-    # when one does. Their settings survive closing Compare, so the
-    # generic value sweep above would otherwise stamp `cmp_layout`/`cmp_stimulus`
-    # onto every later link — including ones where `compare=` was withheld
-    # (`include_trial=False` / `include_participant=False`) or dropped because
-    # B's corpus can't be rebuilt. They restore nothing on their own.
+def _compare_link_params(
+    compare: dict[str, Any],
+    params: dict[str, str],
+    caveats: list[Any],
+    *,
+    include_participant: bool,
+    with_digest: bool,
+) -> dict[int, int]:
+    """Scanpath B, and C and D beside it; returns the extra readings the link
+    keeps (`_extra_link_params`). A built-in B has a source token; an uploaded
+    B uses the same local ID and portable name as A."""
+    participant_b = compare.get("participant_id")
+    if include_participant and participant_b not in (None, ""):
+        params[COMPARE_PARAM] = compare_value(participant_b, compare["trial_id"])
+    else:
+        # `compare=` has no trial-only spelling — it is `<pid>:<trial>`, and
+        # a trial id alone is ambiguous across readers in B's corpus. Under
+        # a programmatic link that drops participants, the comparison therefore
+        # cannot travel, and the link must say so rather than arrive as a
+        # single scanpath the recipient has no way to know was a pair.
+        caveats.append(
+            "The compared scanpath needs its participant id, which this link "
+            "leaves out, so the link opens the first scanpath only."
+        )
+    source_b = compare.get("source")
+    if source_b and COMPARE_PARAM in params:
+        _compare_source_link_params(source_b, params, caveats, with_digest=with_digest)
     if COMPARE_PARAM not in params:
-        params.pop(COMPARE_LAYOUT_PARAM, None)
-        params.pop(COMPARE_STIMULUS_PARAM, None)
-    # The fixation window travels only when it *is* a window, for
-    # the same shape of reason as the two compare params above: `single_fix_range`
-    # is set to the trial's own full range the moment the slider renders (and
-    # re-expanded on every trial change), so the generic range sweep would stamp
-    # `fix_range` on every link ever copied. Two things have to hold.
-    #
-    # `single_fix_range_user_set` is the slider's own record of a deliberate
-    # drag — the same flag that stops an untouched window following the user from
-    # trial to trial — so an auto-default never ships.
-    #
-    # And the window must differ from the trial's full range, which
-    # `tabs.render_single_trial_tab` publishes as `full_fix_range`: dragging the
-    # handles back out to both ends restores nothing, and a recipient whose copy
-    # of the trial is longer would have it silently truncated to the sender's
-    # length. When the trial has no `order_in_trial` there is no full range to
-    # compare against, and the `user_set` flag alone decides.
-    #
-    # It is also gated on `include_trial`, exactly as `trial_id`, `screen` and
-    # `compare` above are: an index window means nothing without the trial it
-    # indexes into. On a link that withholds trial identity the recipient lands
-    # on an arbitrary trial, and the slider clamps the window to *that* trial's
-    # length — so a 509–540 window arriving at a 30-fixation trial silently
-    # collapses to a single fixation. Only headless callers can reach this (the
-    # UI has no identity-mode picker), which is what makes it worth stating.
-    #
-    # A window kept across trials travels even when it spans this trial, as
-    # the settings file keeps it: on a longer trial it still cuts. Its scope
-    # travels as `fix_range_all_trials=1`, only while on.
-    window = st.session_state.get("single_fix_range")
-    all_trials = bool(st.session_state.get(SINGLE_FIX_RANGE_ALL_TRIALS))
-    if not all_trials:
+        return {}
+    if compare.get("screen_id") not in (None, ""):
+        params[COMPARE_SCREEN_PARAM] = str(compare["screen_id"])
+    return _extra_link_params(shared_extras(st.session_state), params, caveats)
+
+
+def _compare_source_link_params(
+    source_b: str,
+    params: dict[str, str],
+    caveats: list[Any],
+    *,
+    with_digest: bool,
+) -> None:
+    """Where scanpath B comes from, when not from A's dataset: a built-in
+    token, a dataset the user added, or a public corpus. A source the link
+    can't name drops B from it."""
+    token = SHAREABLE_SOURCES.get(source_b)
+    if token:
+        params[COMPARE_SOURCE_PARAM] = token
+        return
+    from .dataset_registry import dataset_display_name
+
+    name_b = dataset_display_name(source_b)
+    if share_id := dataset_share_id(st.session_state, source_b):
+        params[COMPARE_DATASET_PARAM] = name_b
+        params[COMPARE_DATASET_ID_PARAM] = share_id
+        stored = st.session_state["_datasets"][source_b]
+        if with_digest:
+            params[COMPARE_DATASET_DIGEST_PARAM] = share_dataset_fingerprint(stored)
+        files = (
+            "MultiplEYE session set"
+            if is_multipleye_entry(stored)
+            else "data files and setup file"
+        )
+        caveats.append(
+            f"Scanpath B uses **{md_literal(name_b)}**. Send its "
+            f"{files} so the recipient can import it under "
+            "that name before opening the link."
+        )
+    elif slug := registry_corpus_slugs().get(source_b):
+        params[COMPARE_SOURCE_PARAM] = CORPUS_SOURCE_TOKEN
+        params[COMPARE_CORPUS_PARAM] = slug
+    else:
+        params.pop(COMPARE_PARAM)
+        caveats.append(
+            f"The compared scanpath comes from **{md_literal(name_b)}**, "
+            "which a link can't rebuild, so the link leaves it out."
+        )
+
+
+def _prune_window(params: dict[str, str], *, include_trial: bool) -> None:
+    """Share a chosen window only alongside its reading, as in a settings file."""
+    if not st.session_state.get(SINGLE_FIX_RANGE_ALL_TRIALS):
         params.pop(FIX_RANGE_ALL_TRIALS_PARAM, None)
-    if not include_trial or not st.session_state.get("single_fix_range_user_set"):
+    if (
+        not include_trial
+        or chosen_window(st.session_state, SINGLE_FIX_RANGE, "full_fix_range") is None
+    ):
         params.pop(FIX_RANGE_PARAM, None)
-    elif isinstance(window, (list, tuple)) and len(window) == 2:
-        full = (st.session_state.get("_share_selection") or {}).get("full_fix_range")
-        if (
-            not all_trials
-            and full is not None
-            and tuple(int(v) for v in window) == tuple(int(v) for v in full)
-        ):
-            params.pop(FIX_RANGE_PARAM, None)
-    # B's window on exactly the terms of A's, against B's own flag and
-    # B's own full range (`compare_full_fix_range`), and only beside the
-    # `compare=` that names the trial it indexes into.
-    window_b = st.session_state.get("single_compare_fix_range")
-    if COMPARE_PARAM not in params or not st.session_state.get(
-        "single_compare_fix_range_user_set"
+
+
+def _prune_compare_window(params: dict[str, str]) -> None:
+    if (
+        COMPARE_PARAM not in params
+        or chosen_window(
+            st.session_state, SINGLE_COMPARE_FIX_RANGE, "compare_full_fix_range"
+        )
+        is None
     ):
         params.pop(COMPARE_FIX_RANGE_PARAM, None)
-    elif isinstance(window_b, (list, tuple)) and len(window_b) == 2:
-        full_b = (st.session_state.get("_share_selection") or {}).get(
-            "compare_full_fix_range"
-        )
-        if full_b is not None and tuple(int(v) for v in window_b) == tuple(
-            int(v) for v in full_b
-        ):
-            params.pop(COMPARE_FIX_RANGE_PARAM, None)
-    _prune_extra_windows(params, extra_slots)
-    # The recording setup and Compare's per-scanpath styles travel only
-    # when they say something the recipient's own session would not: the
-    # generic sweeps above stamp every seeded key, and a demo link that restated
-    # the demo's 2560x1440 would pin that canvas even where the source is later
-    # re-declared. The styles additionally need a comparison to describe — the
-    # same rule as `cmp_layout` / `cmp_stimulus`.
+
+
+def _prune_restated(
+    data_choice: str, params: dict[str, str], extra_slots: Mapping[int, int]
+) -> None:
+    """The recording setup and Compare's per-scanpath styles travel only
+    when they say something the recipient's own session would not: the
+    generic sweeps stamp every seeded key, and a demo link that restated
+    the demo's 2560x1440 would pin that canvas even where the source is later
+    re-declared. The styles additionally need a comparison to describe — the
+    same rule as `cmp_layout` / `cmp_stimulus`."""
     defaults = _link_defaults(data_choice)
     if COMPARE_PARAM in params and (palette := params.get("palette")) in PALETTES:
         # The link reader seeds the palette before applying individual overrides.
@@ -2775,7 +2942,7 @@ def _build_share_query(
         # The recording setup is the *source's*: a link that cannot name the
         # source (an uploaded dataset) would pin its canvas on whatever the
         # recipient happens to have open. It travels in the dataset's own setup
-        # file (⬇️ Download setup file) instead, which the source caveat above
+        # file (⬇️ Download setup file) instead, which the source caveat
         # already points at.
         orphaned = (
             (url_key in COMPARE_STYLE_PARAMS and COMPARE_PARAM not in params)
@@ -2790,9 +2957,13 @@ def _build_share_query(
         )
         if orphaned or restated:
             params.pop(url_key)
-    _renumber_extra_params(params, extra_slots)
-    # The print size travels only while a width is set; without
-    # one the PNG is drawn at the screen size, which needs nothing said.
+
+
+def _export_and_replay_params(params: dict[str, str]) -> None:
+    """The print size, only while a width is set; and a replay's tab and
+    its layers."""
+    # Without a width the PNG is drawn at the screen size, which needs
+    # nothing said.
     if not st.session_state.get(EXPORT_PARAMS["export_width"]):
         for url_key in EXPORT_PARAMS:
             params.pop(url_key, None)
@@ -2805,6 +2976,10 @@ def _build_share_query(
         elif params.get("show_fixations") == "0":
             params[REPLAY_FIXATIONS_PARAM] = "0"
 
+
+def _link_notes(data_choice: str, params: dict[str, str], caveats: list[Any]) -> None:
+    """What the link says about itself: the recording setup's provenance, a
+    title field it can't fill, Prepare figure and a Comparisons Match."""
     # A compact provenance badge for the recording setup. The link carries
     # the setup's *values* wherever they differ from the corpus' own — but it
     # also carries how the sender's setup
@@ -2813,7 +2988,7 @@ def _build_share_query(
     # settings, not a setting — it takes no input and changes no figure, which
     # is why it stops here and never becomes a `render` flag or a builder
     # argument.
-    from scanpath_studio.app import active_setup_snapshot
+    from scanpath_studio.dataset_setup import active_setup_snapshot
 
     snapshot = active_setup_snapshot(data_choice)
     if snapshot is not None:
@@ -2843,7 +3018,6 @@ def _build_share_query(
         params[PARAM_MATCH] = str(st.session_state[MATCH_SHARE_STATE_KEY])
         if st.session_state.get(MULTI_VIEW) == MULTI_VIEW_OVERLAY:
             params[PARAM_MATCH_VIEW] = "overlay"
-    return encode_link(params), caveats
 
 
 def _prune_extra_windows(params: dict[str, Any], kept: Mapping[int, int]) -> None:
@@ -2856,16 +3030,9 @@ def _prune_extra_windows(params: dict[str, Any], kept: Mapping[int, int]) -> Non
     for slot in COMPARE_EXTRA_SLOTS:
         param = COMPARE_EXTRA_FIX_RANGE_PARAMS[slot]
         key = COMPARE_EXTRA_FIX_RANGES[slot]
-        window = st.session_state.get(key)
-        full = fulls.get(slot)
         if (
             slot not in kept.values()
-            or not st.session_state.get(f"{key}_user_set")
-            or not isinstance(window, (list, tuple))
-            or (
-                full is not None
-                and tuple(int(v) for v in window) == tuple(int(v) for v in full)
-            )
+            or chosen_window(st.session_state, key, full=fulls.get(slot)) is None
         ):
             params.pop(param, None)
 
@@ -2916,7 +3083,7 @@ def _link_defaults(data_choice: str) -> dict[str, Any]:
     from the data extents, which this function does not have (and, on a session
     that has switched sources, the live canvas may not be that estimate at all).
 
-    * **Canvas** — the source's declared monitor (`app.resolve_source_monitor`,
+    * **Canvas** — the source's declared monitor (`dataset_setup.resolve_source_monitor`,
       without frames: an authoritative source answers from its registry, and the
       recipient's first run snaps to exactly that).
     * **DPI** — derived, as `app.seed_canvas_state` pins it, from the canvas and
@@ -2926,17 +3093,17 @@ def _link_defaults(data_choice: str) -> dict[str, Any]:
     * **Base font** — the factory 16. A source that declares its typeface
       snaps the font family, which every link carries, and not this size.
     * **Everything else** — the factory values a fresh session pins
-      (`app.SETUP_DEFAULTS`, `controls.compare_style_defaults`).
+      (`dataset_setup.SETUP_DEFAULTS`, `controls.compare_style_defaults`).
 
     The elision assumes a *fresh* recipient session. On a machine with the
     recovery cache, the cache restores after the link's presets, so a setting
     left off takes the recipient's cached value rather than the default.
     """
-    from scanpath_studio.app import (
+    from scanpath_studio.controls import compare_style_defaults
+    from scanpath_studio.dataset_setup import (
         SETUP_DEFAULTS,
         resolve_source_monitor,
     )
-    from scanpath_studio.controls import compare_style_defaults
 
     defaults = dict(SETUP_DEFAULTS)
     # What the source itself declares: the recipient has none of this
@@ -2948,7 +3115,8 @@ def _link_defaults(data_choice: str) -> dict[str, Any]:
         lo, hi = BOUNDS["global_canvas_width"]
         defaults["global_canvas_width"] = min(max(int(width), lo), hi)
         defaults["global_canvas_height"] = min(max(int(height), lo), hi)
-    canvas = st.session_state.get("global_canvas_width")
+    # Any session value: one ``float()`` cannot read is skipped below.
+    canvas: Any = st.session_state.get("global_canvas_width")
     monitor_mm = st.session_state.get(
         "global_monitor_width_mm", SETUP_DEFAULTS["global_monitor_width_mm"]
     )
@@ -2962,7 +3130,7 @@ def _link_defaults(data_choice: str) -> dict[str, Any]:
     return defaults
 
 
-def _same_setting(value, default) -> bool:
+def _same_setting(value: object, default: object) -> bool:
     """Whether a session value restates ``default`` (the link's elision test).
 
     Colours compare case-blind (the pickers hand back lowercase hex, the
@@ -2977,7 +3145,13 @@ def _same_setting(value, default) -> bool:
             _same_setting(a, b) for a, b in zip(value, default, strict=True)
         )
     try:
-        return math.isclose(float(value), float(default), rel_tol=0.0, abs_tol=1e-9)
+        # A pair that is not two numbers raises, and compares by equality.
+        return math.isclose(
+            float(cast("SupportsFloat | str", value)),
+            float(cast("SupportsFloat | str", default)),
+            rel_tol=0.0,
+            abs_tol=1e-9,
+        )
     except (TypeError, ValueError):
         return value == default
 
@@ -3018,10 +3192,11 @@ def _render_share_link_widget(query: str) -> None:
           }}
           #sps-share-action {{
             flex: 0 0 auto; padding: 0.45rem 0.9rem; cursor: pointer;
-            border: 1px solid #1f77b4; border-radius: 8px; white-space: nowrap;
-            background: #1f77b4; color: #fff; font-weight: 600; font-size: 0.85rem;
+            border: 1px solid rgba(128, 128, 128, 0.35); border-radius: 8px;
+            white-space: nowrap; background: transparent; color: inherit;
+            font: inherit; font-size: 0.9rem;
           }}
-          #sps-share-action:hover {{ background: #185fa5; }}
+          #sps-share-action:hover {{ border-color: currentColor; }}
           .sps-share-status {{
             min-height: 1.1rem; margin-top: 0.35rem; font-size: 0.8rem;
             color: #2e7d32; font-weight: 600;
@@ -3100,7 +3275,7 @@ def _with_stimulus_folder(source: SnippetSource) -> SnippetSource:
     """``source`` with the local folder the app matched its stimulus pages
     from: the snippet then loads them with `attach_stimulus_images`, which it
     writes when the figure draws a page through ``show_stimulus_image``."""
-    from scanpath_studio.app import active_stimulus_folder
+    from .data_source import active_stimulus_folder
 
     folder = active_stimulus_folder()
     if folder is None:
@@ -3129,28 +3304,13 @@ def _snippet_source(data_choice: str) -> SnippetSource:
     never sees it, so quoting it back in a copyable snippet would hand every
     visitor the server's layout. There the snippet carries a placeholder.
     """
-    from scanpath_studio.dataset_registry import (
-        dataset_display_name,
-        download_target,
-        local_filesystem_enabled,
-    )
-
-    def root(key: str, placeholder: str, *, downloadable: bool = False) -> str:
-        if not local_filesystem_enabled():
-            return placeholder
-        # Before its box renders, a downloadable corpus is where the
-        # Download folder puts it — the folder the snippet's reader has it in.
-        fallback = download_target(placeholder) if downloadable else placeholder
-        return str(st.session_state.get(key) or fallback)
+    from scanpath_studio.dataset_registry import dataset_display_name
 
     # The name the dataset picker shows, which the snippet's notes quote.
     shown = dataset_display_name(data_choice)
-    if data_choice == DEMO_CHOICE:
-        return SnippetSource(kind=SOURCE_DEMO, label=shown)
-    if data_choice == EXAMPLE_CHOICE:
-        return SnippetSource(kind=SOURCE_EXAMPLE, label=shown)
-    if data_choice == SYNTHETIC_CHOICE:
-        return SnippetSource(kind=SOURCE_SYNTHETIC, label=shown)
+    builtin = _BUILTIN_SNIPPET_SOURCES.get(data_choice)
+    if builtin is not None:
+        return SnippetSource(kind=builtin, label=shown)
     stored = (st.session_state.get("_datasets") or {}).get(data_choice)
     if data_choice in (AUTHOR_CHOICE, *MANUAL_SAMPLE_CHOICES) or (
         stored and stored.get("authoring")
@@ -3162,14 +3322,49 @@ def _snippet_source(data_choice: str) -> SnippetSource:
             options={"path": path},
             note=f"Download the editable draft as `{path}` and run the snippet in the same folder.",
         )
+    corpus = _corpus_snippet_source(data_choice)
+    if corpus is not None:
+        return corpus
+    return _stored_snippet_source(stored, shown)
 
+
+#: The built-in datasets a snippet loads by name, by their choice.
+_BUILTIN_SNIPPET_SOURCES = {
+    DEMO_CHOICE: SOURCE_DEMO,
+    EXAMPLE_CHOICE: SOURCE_EXAMPLE,
+    SYNTHETIC_CHOICE: SOURCE_SYNTHETIC,
+}
+
+
+def _corpus_root(key: str, placeholder: str, *, downloadable: bool = False) -> str:
+    """A corpus folder as the snippet names it: the path box ``key``'s own
+    folder where it is the user's, else where the Download folder puts it
+    (``downloadable``) or ``placeholder``."""
+    from scanpath_studio.dataset_registry import (
+        download_target,
+        local_filesystem_enabled,
+    )
+
+    if not local_filesystem_enabled():
+        return placeholder
+    # Before its box renders, a downloadable corpus is where the
+    # Download folder puts it — the folder the snippet's reader has it in.
+    fallback = download_target(placeholder) if downloadable else placeholder
+    return str(st.session_state.get(key) or fallback)
+
+
+def _corpus_snippet_source(data_choice: str) -> SnippetSource | None:
+    """A public corpus or the OneStop server bundle, or ``None`` for any
+    other dataset."""
     corpus_label, spec = _selected_corpus(data_choice)
     short = str(spec.get("short") or "")
     if short == "PoTeC":
         return SnippetSource(
             kind=SOURCE_POTEC,
             label=corpus_label,
-            options={"root": root("potec_dir", "data/PoTeC", downloadable=True)},
+            options={
+                "root": _corpus_root("potec_dir", "data/PoTeC", downloadable=True)
+            },
         )
     if regime := onestop_regime_for_choice(corpus_label or data_choice):
         # One regime's dataset — every part, from the public release.
@@ -3179,40 +3374,47 @@ def _snippet_source(data_choice: str) -> SnippetSource:
             kind=SOURCE_ONESTOP,
             label=corpus_label or data_choice,
             options={
-                "root": root("onestop_public_dir", "data/OneStop", downloadable=True),
+                "root": _corpus_root(
+                    "onestop_public_dir", "data/OneStop", downloadable=True
+                ),
                 "regime": regime,
                 "variant": "public",
                 "parts": datasets.onestop_regime_parts(regime),
             },
         )
-    if data_choice == ONESTOP_CHOICE:
-        # The 🗄️ server bundle is the lab export by definition; it has no
-        # variant picker of its own. It is also read through a *different*
-        # loader from the public one — `data.load_onestop_server_bundle`,
-        # which takes the per-pid shards or the CSV.zip exports under
-        # `$ONESTOP_DATA_DIR`. `load_onestop` is the public API's nearest
-        # twin but reads the regime/part report layout, so the difference is
-        # stated rather than papered over: a snippet that silently pointed
-        # the wrong loader at the right folder would fail on the user's
-        # machine with nothing to explain it.
-        return SnippetSource(
-            kind=SOURCE_ONESTOP,
-            label=data_choice,
-            options={
-                "root": root("onestop_lacclab_dir", "data/OneStop"),
-                "regime": "ordinary",
-                "variant": "lacclab",
-                "parts": ["Paragraph"],
-            },
-            note=(
-                "The app read this from OneStop (local export) "
-                "(`$ONESTOP_DATA_DIR`). The snippet uses the public `load_onestop` "
-                "loader, which expects the report files for each regime and part "
-                "in that folder. If your folder is laid out differently, point the "
-                "snippet at your reports."
-            ),
-        )
-    stored = (st.session_state.get("_datasets") or {}).get(data_choice)
+    if data_choice != ONESTOP_CHOICE:
+        return None
+    # The 🗄️ server bundle is the lab export by definition; it has no
+    # variant picker of its own. It is also read through a *different*
+    # loader from the public one — `data.load_onestop_server_bundle`,
+    # which takes the per-pid shards or the CSV.zip exports under
+    # `$ONESTOP_DATA_DIR`. `load_onestop` is the public API's nearest
+    # twin but reads the regime/part report layout, so the difference is
+    # stated rather than papered over: a snippet that silently pointed
+    # the wrong loader at the right folder would fail on the user's
+    # machine with nothing to explain it.
+    return SnippetSource(
+        kind=SOURCE_ONESTOP,
+        label=data_choice,
+        options={
+            "root": _corpus_root("onestop_lacclab_dir", "data/OneStop"),
+            "regime": "ordinary",
+            "variant": "lacclab",
+            "parts": ["Paragraph"],
+        },
+        note=(
+            "The app read this from OneStop (local export) "
+            "(`$ONESTOP_DATA_DIR`). The snippet uses the public `load_onestop` "
+            "loader, which expects the report files for each regime and part "
+            "in that folder. If your folder is laid out differently, point the "
+            "snippet at your reports."
+        ),
+    )
+
+
+def _stored_snippet_source(stored: object, shown: str) -> SnippetSource:
+    """A dataset the user added (``stored``), named ``shown``: its own
+    loader, or a placeholder when nothing is stored under the choice."""
     if isinstance(stored, dict) and _samples_only(stored):
         # An uploaded dataset recorded as raw gaze alone. Its snippet
         # loads the samples (under a placeholder path — an upload has none the
@@ -3277,15 +3479,15 @@ def second_dataset_load(
     return schemas, tuple(upload_caveats(recipe))
 
 
-def _has_rows(frame) -> bool:
+def _has_rows(frame: object) -> bool:
     return frame is not None and not getattr(frame, "empty", True)
 
 
 def _samples_only(stored: dict[str, Any]) -> bool:
     """A stored dataset whose only table is raw gaze."""
 
-    def empty(frame) -> bool:
-        return frame is None or getattr(frame, "empty", True)
+    def empty(frame: object) -> bool:
+        return frame is None or bool(getattr(frame, "empty", True))
 
     return (
         empty(stored.get("words"))
@@ -3399,8 +3601,11 @@ SHARE_SECTIONS = (SHARE_LINK, SHARE_CODE, SHARE_FILE)
 SHARE_SECTION_KEY = "share_section"
 
 
-def _render_share_body(
-    data_choice: str, settings_file=None, *, visible: bool = True
+def render_share_body(
+    data_choice: str,
+    settings_file: Callable[[], None] | None = None,
+    *,
+    visible: bool = True,
 ) -> None:
     """Render the **Share** subtab: **Link · Code · Settings file**, one at a time.
 
@@ -3436,7 +3641,7 @@ def _render_share_body(
     stored = st.session_state.get("_datasets", {}).get(data_choice, {})
     if (
         visible
-        and data_choice not in _SHAREABLE_SOURCES
+        and data_choice not in SHAREABLE_SOURCES
         and not _selected_corpus(data_choice)[0]
         and not stored.get("authoring")
         and data_choice not in (AUTHOR_CHOICE, *MANUAL_SAMPLE_CHOICES)
@@ -3449,27 +3654,7 @@ def _render_share_body(
             }[choice]
         )
     if visible and choice in (SHARE_LINK, SHARE_CODE):
-        payload = stored.get("authoring")
-        if data_choice in (AUTHOR_CHOICE, *MANUAL_SAMPLE_CHOICES):
-            draft = st.session_state.get("_manual_scanpath_drafts", {}).get(data_choice)
-            if draft is None and data_choice in MANUAL_SAMPLE_CHOICES:
-                draft = sample_draft(data_choice)
-            if draft is not None:
-                text, layout, events = draft
-                payload = authoring_json(text, events, layout=layout)
-        if payload:
-            from .dataset_registry import dataset_display_name
-
-            st.download_button(
-                "Download editable draft",
-                data=payload,
-                file_name=draft_filename(dataset_display_name(data_choice))
-                if stored
-                else "scanpath.json",
-                mime="application/json",
-                key="share_authored_draft",
-                on_click="ignore",
-            )
+        _render_draft_download(data_choice, stored)
     if choice == SHARE_CODE:
         _render_code_snippet_body(data_choice)
         return
@@ -3481,6 +3666,39 @@ def _render_share_body(
         else:
             settings_file()
         return
+    _render_share_link(data_choice, visible=visible)
+
+
+def _render_draft_download(data_choice: str, stored: Mapping[str, Any]) -> None:
+    """A drawn scanpath's editable draft (``stored``'s, a session draft's or
+    a sample's), to send beside the link or the code."""
+    payload = stored.get("authoring")
+    if data_choice in (AUTHOR_CHOICE, *MANUAL_SAMPLE_CHOICES):
+        draft = st.session_state.get("_manual_scanpath_drafts", {}).get(data_choice)
+        if draft is None and data_choice in MANUAL_SAMPLE_CHOICES:
+            draft = sample_draft(data_choice)
+        if draft is not None:
+            text, layout, events = draft
+            payload = authoring_json(text, events, layout=layout)
+    if not payload:
+        return
+    from .dataset_registry import dataset_display_name
+
+    st.download_button(
+        "Download editable draft",
+        data=payload,
+        file_name=draft_filename(dataset_display_name(data_choice))
+        if stored
+        else "scanpath.json",
+        mime="application/json",
+        key="share_authored_draft",
+        on_click="ignore",
+    )
+
+
+def _render_share_link(data_choice: str, *, visible: bool) -> None:
+    """Share → Link: the Prepare figure switch, the link's caveats and its
+    copy widget. A closed subtab builds the link without drawing it."""
     st.markdown(
         "**Share this view.** The link reopens Scanpath Studio on the current "
         "trial with your visualization settings."
@@ -3517,10 +3735,10 @@ def _render_share_body(
 # Streamlit forbids `st.switch_page` — hence the request-then-reconcile split
 # rather than navigating directly (`menu.switch_to_view` is the direct form, for
 # top-level script code).
-def _go_scanpath() -> None:
-    st.session_state["main_nav"] = _VIEW_SCANPATH
+def go_scanpath() -> None:
+    st.session_state["main_nav"] = VIEW_SCANPATH
 
 
-def _go_data() -> None:
+def go_data() -> None:
     st.session_state[DATA_WORKSPACE_REQUEST] = DATA_CURRENT
     st.session_state["main_nav"] = VIEW_DATA

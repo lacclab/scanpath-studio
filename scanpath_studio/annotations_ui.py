@@ -167,6 +167,7 @@ def render_trial_annotations(
         )
         if scope == "This screen":
             annotation_screen = str(screen_id)
+    unit = "screen" if annotation_screen is not None else "trial"
     entry = get_entry(participant_id, trial_id, annotation_screen)
     slug = widget_slug(participant_id, trial_id, annotation_screen)
     star_key = f"{WIDGET_PREFIX}star_{slug}"
@@ -212,7 +213,7 @@ def render_trial_annotations(
         star = panel_field(
             st,
             "checkbox",
-            f"{ICONS['favorite']} Favorite (star this trial)",
+            f"{ICONS['favorite']} Favorite (star this {unit})",
             display=f"{ICONS['favorite']} Favorite",
             key=star_key,
             help="Star this trial (with scope *This screen*, this screen only).",
@@ -263,7 +264,7 @@ def render_trial_annotations(
             "Notes",
             align="top",
             key=note_key,
-            placeholder="Researcher notes for this trial…",
+            placeholder=f"Researcher notes for this {unit}…",
             height=100,
             on_change=_save_entry_callback,
             args=save_args,
@@ -558,11 +559,11 @@ def _open_scanpath_annotations() -> None:
     """Request the Scanpath view on its Annotations subtab (an ``on_click``).
 
     Writes ``main_nav`` for `menu.render_nav` to reconcile, as
-    `url_state._go_scanpath` does; a callback may not switch pages itself.
+    `url_state.go_scanpath` does; a callback may not switch pages itself.
     """
-    from .constants import _VIEW_SCANPATH, SUBTAB_ANNOTATIONS
+    from .constants import SUBTAB_ANNOTATIONS, VIEW_SCANPATH
 
-    st.session_state["main_nav"] = _VIEW_SCANPATH
+    st.session_state["main_nav"] = VIEW_SCANPATH
     st.session_state["single_subtab"] = SUBTAB_ANNOTATIONS
 
 
@@ -639,10 +640,10 @@ def render_dataset_annotations(
     if not records:
         from scanpath_studio import ui_mode
 
-        st.caption(
-            "No annotations on this dataset yet. Star, tag or note a trial on "
-            f"{ICONS['view_scanpath']} **Scanpath → Annotations**."
-        )
+        note = "No annotations on this dataset yet. Star a trial, add a tag or write a note."
+        if ui_mode.is_simple():
+            note += " Open **Scanpath View**, switch to **Full**, then choose **Annotations**."
+        st.caption(note)
         # Full only: Essentials has no Annotations subtab to open.
         # `st`'s own container functions are its main DeltaGenerator's.
         main = cast("DeltaGenerator", st)
@@ -662,11 +663,20 @@ def render_dataset_annotations(
             f"{'it' if elsewhere == 1 else 'them'} to another dataset, "
             "**Export** here and **Import** there."
         )
+    starred = [r for r in records if r.get("screen_id") is not None and r["star"]]
+    subset = ""
+    if starred and st.checkbox(
+        f"Starred screens only ({len(starred)})",
+        key="annotation_starred_screens",
+        help="Show screen stars in this table. Export still includes all annotations.",
+    ):
+        records = starred
+        subset = "_screens"
     frame = _annotations_frame(records, trials, trial_labels)
     column_config = {}
     if open_trials is not None:
         frame.insert(0, "Open", _OPEN_LABEL)
-        open_key = _dataset_widget_key("open")
+        open_key = _dataset_widget_key("open" + subset)
         column_config["Open"] = st.column_config.ButtonColumn(
             "",
             type="tertiary",
@@ -683,7 +693,7 @@ def render_dataset_annotations(
         width="stretch",
         on_select="rerun",
         selection_mode="multi-row",
-        key=_dataset_widget_key("table"),
+        key=_dataset_widget_key("table" + subset),
         column_config={
             **column_config,
             "Favorite": st.column_config.CheckboxColumn("Favorite", width="small"),

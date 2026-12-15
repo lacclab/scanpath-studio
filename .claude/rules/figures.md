@@ -5,6 +5,7 @@ paths:
   - "scanpath_studio/comparisons_tab.py"
   - "scanpath_studio/corpus_tab.py"
   - "scanpath_studio/tabs.py"
+  - "scanpath_studio/rail_settings.py"
   - "scanpath_studio/html_embed.py"
   - "scanpath_studio/export.py"
   - "scanpath_studio/export_*.py"
@@ -14,6 +15,7 @@ paths:
   - "scanpath_studio/replay_frames.py"
   - "scanpath_studio/assets/replay/*.js"
   - "scanpath_studio/chart_axes.py"
+  - "scanpath_studio/figure_defaults.py"
   - "scanpath_studio/figure_fields.py"
   - "scanpath_studio/figure_style.py"
   - "scanpath_studio/publication.py"
@@ -43,7 +45,7 @@ paths:
   `plots.animation_player_post_script(fig)`. Pages carry the frames packed
   (`plots.replay_page`: frame 0 whole, then deltas); the figure keeps its own.
 - **Transport controls never shrink the plot.** The figure keeps Plotly's
-  controls in a top band it grows by (`plots._CONTROLS_MARGIN_PX`; GIF/MP4
+  controls in a top band it grows by (`plots.CONTROLS_MARGIN_PX`; GIF/MP4
   strip it). HTML pages hide them, take the band back (`plots.replay_page_box`)
   and draw a `REPLAY_TOOLBAR_PX` row above the figure instead. A legend above
   the plot grows the figure past the band, never into it.

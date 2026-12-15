@@ -23,10 +23,12 @@ never the reason an export fails.
 
 from __future__ import annotations
 
+import os
 import re
 import struct
 import zlib
 from html import escape
+from typing import cast
 
 from scanpath_studio.citation import file_metadata
 
@@ -46,7 +48,7 @@ def stamp(data: bytes, fmt: str) -> bytes:
         return data
 
 
-def stamp_file(path, fmt: str | None = None) -> None:
+def stamp_file(path: str | os.PathLike[str], fmt: str | None = None) -> None:
     """Stamp the file at ``path`` in place (its format from the suffix)."""
     from pathlib import Path
 
@@ -158,7 +160,7 @@ def _stamp_pdf(data: bytes, meta: dict[str, str]) -> bytes:
     if size_entry is None or root_entry is None:
         raise ValueError("trailer without /Size or /Root")
     size = int(size_entry.group(1))
-    root = root_entry.group(1)
+    root = cast("bytes", root_entry.group(1))
 
     kept = b""
     info_ref = re.search(rb"/Info\s+(\d+)\s+(\d+)\s+R", trailer)

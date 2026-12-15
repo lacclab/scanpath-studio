@@ -364,6 +364,21 @@ streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest
 
 
+def _assert_coanimation_styles(settings):
+    """Assert the replay settings carry the rail's A and B styles, filters apart."""
+    assert settings.style_a["fix_color"] == "#00ff00"
+    assert tuple(settings.style_a["marker_size_range"]) == (4, 10)
+    assert settings.style_a["opacity"] == pytest.approx(0.2)
+    assert settings.style_b["fix_color"] == "#ff00ff"
+    assert tuple(settings.style_b["marker_size_range"]) == (20, 40)
+    assert settings.style_b["opacity"] == pytest.approx(0.9)
+    assert settings.style_b["saccade_color"] == "#445566"
+    assert settings.style_b["saccade_style"] == "dash"
+    assert settings.style_b["saccade_width"] == pytest.approx(6.0)
+    # The filters travel as `fixation_flags_b`, not inside the style.
+    assert not set(settings.style_b) & plots.COMPARE_FILTER_STYLE_KEYS
+
+
 def test_app_co_animation_wears_the_rail_styles_and_static_gets_them_back(
     monkeypatch,
 ):
@@ -430,17 +445,7 @@ def test_app_co_animation_wears_the_rail_styles_and_static_gets_them_back(
 
     assert seen["anim"], "Compare + Animate did not build a replay"
     settings = seen["anim"][-1]
-    assert settings.style_a["fix_color"] == "#00ff00"
-    assert tuple(settings.style_a["marker_size_range"]) == (4, 10)
-    assert settings.style_a["opacity"] == pytest.approx(0.2)
-    assert settings.style_b["fix_color"] == "#ff00ff"
-    assert tuple(settings.style_b["marker_size_range"]) == (20, 40)
-    assert settings.style_b["opacity"] == pytest.approx(0.9)
-    assert settings.style_b["saccade_color"] == "#445566"
-    assert settings.style_b["saccade_style"] == "dash"
-    assert settings.style_b["saccade_width"] == pytest.approx(6.0)
-    # The filters travel as `fixation_flags_b`, not inside the style.
-    assert not set(settings.style_b) & plots.COMPARE_FILTER_STYLE_KEYS
+    _assert_coanimation_styles(settings)
     # Every A/B style row is live under Compare + Animate.
     for key in ("cmp0_fix_color", "cmp1_fix_color"):
         assert not at.color_picker(key=editor_key(at, key)).proto.disabled

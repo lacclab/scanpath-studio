@@ -9,8 +9,8 @@ from __future__ import annotations
 
 import itertools
 import math
-from collections.abc import Mapping, Sequence
-from typing import Any
+from collections.abc import Callable, Hashable, Iterable, Mapping, Sequence
+from typing import Any, NamedTuple, Protocol, cast
 
 import numpy as np
 import pandas as pd
@@ -64,7 +64,7 @@ def add_text_direction(words: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
-def _character_width(words: pd.DataFrame, word_id) -> float:
+def _character_width(words: pd.DataFrame, word_id: float) -> float:
     """One character's width for this word — the shared letter scale.
 
     This scales the *merge distance*, which the user sets in **characters** and
@@ -77,7 +77,8 @@ def _character_width(words: pd.DataFrame, word_id) -> float:
     """
     from .measures import word_char_advance
 
-    match = words[pd.to_numeric(words.get("word_id"), errors="coerce") == word_id]
+    word_ids = cast("pd.Series", words.get("word_id"))
+    match = words[pd.to_numeric(word_ids, errors="coerce") == word_id]
     if match.empty:
         return 1.0
     # `layout=words`: tiling is a property of the whole line, and a one-row
@@ -85,6 +86,43 @@ def _character_width(words: pd.DataFrame, word_id) -> float:
     advance = word_char_advance(match, layout=words)
     value = float(advance[0]) if len(advance) else np.nan
     return max(value, 1.0) if np.isfinite(value) else 1.0
+
+
+def _open_neighbors(
+    indices: list[Any], position: int, excluded: pd.Series
+) -> list[Any]:
+    """The fixation before and after ``position`` in ``indices`` still kept."""
+    return [
+        indices[neighbor_pos]
+        for neighbor_pos in (position - 1, position + 1)
+        if 0 <= neighbor_pos < len(indices) and not excluded.at[indices[neighbor_pos]]
+    ]
+
+
+def _merge_candidates(
+    out: pd.DataFrame,
+    words: pd.DataFrame,
+    index: Hashable,
+    neighbors: list[Any],
+    distance_chars: float,
+) -> list[tuple[float, Any]]:
+    """``(distance, neighbor)`` for each neighbour close enough to merge into.
+
+    Close means within ``distance_chars`` characters of the fixated word's
+    letter scale, horizontally."""
+    candidates = []
+    for neighbor in neighbors:
+        distance = abs(
+            float(cast("float", out.at[index, "x"]))
+            - float(cast("float", out.at[neighbor, "x"]))
+        )
+        char_width = _character_width(
+            words,
+            pd.to_numeric(cast("float", out.at[index, "word_id"]), errors="coerce"),
+        )
+        if distance <= distance_chars * char_width:
+            candidates.append((distance, neighbor))
+    return candidates
 
 
 def merge_short_fixations(
@@ -120,7 +158,9 @@ def merge_short_fixations(
         indices = list(indices)
         for position, index in enumerate(indices):
             duration = float(
-                pd.to_numeric(out.at[index, "duration_ms"], errors="coerce")
+                pd.to_numeric(
+                    cast("str | float", out.at[index, "duration_ms"]), errors="coerce"
+                )
             )
             if (
                 not np.isfinite(duration)
@@ -128,27 +168,20 @@ def merge_short_fixations(
                 or excluded.at[index]
             ):
                 continue
-            candidates = []
-            for neighbor_pos in (position - 1, position + 1):
-                if 0 <= neighbor_pos < len(indices):
-                    neighbor = indices[neighbor_pos]
-                    if not excluded.at[neighbor]:
-                        distance = abs(
-                            float(out.at[index, "x"]) - float(out.at[neighbor, "x"])
-                        )
-                        char_width = _character_width(
-                            words,
-                            pd.to_numeric(out.at[index, "word_id"], errors="coerce"),
-                        )
-                        if distance <= distance_chars * char_width:
-                            candidates.append((distance, neighbor))
+            candidates = _merge_candidates(
+                out,
+                words,
+                index,
+                _open_neighbors(indices, position, excluded),
+                distance_chars,
+            )
             if candidates:
                 _, target = min(candidates)
                 from .fixation_source import merge_sources
 
                 merge_sources(out, target, index)
                 out.at[target, "duration_ms"] = (
-                    float(out.at[target, "duration_ms"]) + duration
+                    float(cast("float", out.at[target, "duration_ms"])) + duration
                 )
                 excluded.at[index] = True
                 reasons.at[index] = "merged_short"
@@ -312,6 +345,68 @@ def _runs_renumber_alike(fixations: pd.DataFrame) -> bool:
     return not fixations.duplicated(order).any()
 
 
+class _SentencePasses(NamedTuple):
+    """One sentence's reading passes within its trial's time-ordered fixations."""
+
+    firstpass: pd.DataFrame
+    first_forward: pd.DataFrame
+    first_reread: pd.DataFrame
+    lookback: pd.DataFrame
+    lookfrom: pd.DataFrame
+    gopast: float
+    gopast_sel: float
+
+
+def _sentence_passes(
+    trial_sequence: pd.DataFrame, sentence_sequence: pd.Series, sentence_id: float
+) -> _SentencePasses:
+    """The first-pass, look-back and go-past slices of one sentence.
+
+    ``trial_sequence`` is the trial's fixations in time order and
+    ``sentence_sequence`` their sentence ids. A sentence never fixated gets
+    empty slices and missing go-past times."""
+    empty = trial_sequence.iloc[0:0]
+    first_position = np.flatnonzero(sentence_sequence.to_numpy() == sentence_id)
+    if not len(first_position):
+        return _SentencePasses(empty, empty, empty, empty, empty, np.nan, np.nan)
+    first_reread = empty
+    start = int(first_position[0])
+    later = np.flatnonzero(sentence_sequence.iloc[start:].to_numpy() > sentence_id)
+    stop = start + int(later[0]) if len(later) else len(trial_sequence)
+    window = trial_sequence.iloc[start:stop]
+    window_sentence = pd.to_numeric(window["sentence_id"], errors="coerce")
+    firstpass = window[window_sentence.eq(sentence_id)]
+    lookback = window[window_sentence.lt(sentence_id)]
+    if lookback.empty:
+        first_forward = firstpass
+    else:
+        first_lookback_time = lookback.index[0]
+        before = window.index.get_loc(first_lookback_time)
+        forward_window = window.iloc[:before]
+        reread_window = window.iloc[before:]
+        first_forward = forward_window[
+            pd.to_numeric(forward_window["sentence_id"], errors="coerce").eq(
+                sentence_id
+            )
+        ]
+        first_reread = reread_window[
+            pd.to_numeric(reread_window["sentence_id"], errors="coerce").eq(sentence_id)
+        ]
+    lookfrom = trial_sequence.iloc[stop:][
+        pd.to_numeric(trial_sequence.iloc[stop:]["sentence_id"], errors="coerce").eq(
+            sentence_id
+        )
+    ]
+    gopast = float(pd.to_numeric(window["duration_ms"], errors="coerce").sum())
+    selective = window[
+        pd.to_numeric(window["sentence_id"], errors="coerce") >= sentence_id
+    ]
+    gopast_sel = float(pd.to_numeric(selective["duration_ms"], errors="coerce").sum())
+    return _SentencePasses(
+        firstpass, first_forward, first_reread, lookback, lookfrom, gopast, gopast_sel
+    )
+
+
 def sentence_measures(
     words: pd.DataFrame, fixations: pd.DataFrame, *, runs_numbered: bool = False
 ) -> pd.DataFrame:
@@ -367,60 +462,23 @@ def sentence_measures(
             trial_mask &= analysis_fix[column] == selected[column]
         trial_sequence = analysis_fix[trial_mask].sort_values("timestamp_ms")
         sentence_sequence = pd.to_numeric(
-            trial_sequence.get("sentence_id"), errors="coerce"
+            cast("pd.Series", trial_sequence.get("sentence_id")), errors="coerce"
         )
         transitions = sentence_sequence.diff()
         reg_in = bool(((sentence_sequence == sentence_id) & transitions.lt(0)).any())
         reg_out = bool(
             ((sentence_sequence.shift() == sentence_id) & transitions.lt(0)).any()
         )
-        first_position = np.flatnonzero(sentence_sequence.to_numpy() == sentence_id)
-        gopast = np.nan
-        gopast_sel = np.nan
-        firstpass = trial_sequence.iloc[0:0]
-        first_forward = trial_sequence.iloc[0:0]
-        first_reread = trial_sequence.iloc[0:0]
-        lookback = trial_sequence.iloc[0:0]
-        lookfrom = trial_sequence.iloc[0:0]
-        if len(first_position):
-            start = int(first_position[0])
-            later = np.flatnonzero(
-                sentence_sequence.iloc[start:].to_numpy() > sentence_id
-            )
-            stop = start + int(later[0]) if len(later) else len(trial_sequence)
-            window = trial_sequence.iloc[start:stop]
-            window_sentence = pd.to_numeric(window["sentence_id"], errors="coerce")
-            firstpass = window[window_sentence.eq(sentence_id)]
-            lookback = window[window_sentence.lt(sentence_id)]
-            if lookback.empty:
-                first_forward = firstpass
-            else:
-                first_lookback_time = lookback.index[0]
-                before = window.index.get_loc(first_lookback_time)
-                forward_window = window.iloc[:before]
-                reread_window = window.iloc[before:]
-                first_forward = forward_window[
-                    pd.to_numeric(forward_window["sentence_id"], errors="coerce").eq(
-                        sentence_id
-                    )
-                ]
-                first_reread = reread_window[
-                    pd.to_numeric(reread_window["sentence_id"], errors="coerce").eq(
-                        sentence_id
-                    )
-                ]
-            lookfrom = trial_sequence.iloc[stop:][
-                pd.to_numeric(
-                    trial_sequence.iloc[stop:]["sentence_id"], errors="coerce"
-                ).eq(sentence_id)
-            ]
-            gopast = float(pd.to_numeric(window["duration_ms"], errors="coerce").sum())
-            selective = window[
-                pd.to_numeric(window["sentence_id"], errors="coerce") >= sentence_id
-            ]
-            gopast_sel = float(
-                pd.to_numeric(selective["duration_ms"], errors="coerce").sum()
-            )
+        passes = _sentence_passes(
+            trial_sequence, sentence_sequence, cast("float", sentence_id)
+        )
+        firstpass, first_forward, first_reread = (
+            passes.firstpass,
+            passes.first_forward,
+            passes.first_reread,
+        )
+        lookback, lookfrom = passes.lookback, passes.lookfrom
+        gopast, gopast_sel = passes.gopast, passes.gopast_sel
         rows.append(
             {
                 **{column: selected[column] for column in identity},
@@ -506,6 +564,17 @@ _SENTENCE_TIMES = (
 )
 
 
+class _WordRow(Protocol):
+    """One row of a words frame, as ``itertuples`` yields it."""
+
+    Index: Hashable
+    word_id: object
+    x: float
+    y: float
+    width: float
+    height: float
+
+
 def character_grid(words: pd.DataFrame) -> pd.DataFrame:
     """Expand word AOIs to comparable letter-position geometry."""
     rows = []
@@ -529,7 +598,7 @@ def character_grid(words: pd.DataFrame) -> pd.DataFrame:
         from .measures import word_char_advance
 
         advances = dict(zip(trial.index, word_char_advance(trial, layout=words)))
-        for word in trial.itertuples():
+        for word in cast("Iterable[_WordRow]", trial.itertuples()):
             text = str(getattr(word, "text", ""))
             if not text:
                 continue
@@ -634,12 +703,12 @@ def _word_letter_geometry(
 
 def _letter_position_in_word(
     event: dict[str, Any],
-    geometry: dict[tuple[Any, ...], tuple[float, float, int, bool]],
+    geometry: dict[tuple[Any, ...], tuple[float, float, float, bool]],
     identity: tuple[Any, ...],
 ) -> float:
     """Which character of its word a fixation landed on, 1-based."""
     word_id = event.get("word_id")
-    if not geometry or pd.isna(word_id):
+    if not geometry or word_id is None or pd.isna(word_id):
         return np.nan
     found = geometry.get(identity + (float(word_id),))
     if found is None:  # a words frame without the identity columns
@@ -691,7 +760,11 @@ def _eye_streams(frame: pd.DataFrame) -> dict[str, pd.DataFrame]:
     return dict(iter(frame.groupby(frame["eye"].map(labels).fillna(""), sort=False)))
 
 
-def _peak_sample_speed(stream, start_end: float, next_onset: float) -> float:
+def _peak_sample_speed(
+    stream: tuple[np.ndarray, np.ndarray, np.ndarray] | None,
+    start_end: float,
+    next_onset: float,
+) -> float:
     """Maximum speed from sample pairs with both endpoints inside the saccade.
 
     ``NaN`` when the saccade's samples hold a tracking gap. A blink or a lost
@@ -703,11 +776,113 @@ def _peak_sample_speed(stream, start_end: float, next_onset: float) -> float:
     if stream is None or not (np.isfinite(start_end) and np.isfinite(next_onset)):
         return np.nan
     times, speeds, broken = stream
-    first = times.searchsorted(start_end, side="left")
-    last = times.searchsorted(next_onset, side="right") - 1
+    first = int(times.searchsorted(start_end, side="left"))
+    last = int(times.searchsorted(next_onset, side="right")) - 1
     if last <= first or broken[last] > broken[first]:
         return np.nan
-    return float(np.fmax.reduce(speeds[first:last]))
+    peak = cast("Callable[[np.ndarray], np.floating]", np.fmax.reduce)
+    return float(peak(speeds[first:last]))
+
+
+#: One eye's samples for :func:`_peak_sample_speed`: times, speeds, gap counts.
+_Stream = tuple[np.ndarray, np.ndarray, np.ndarray]
+
+
+def _gaze_velocities(
+    raw_gaze: pd.DataFrame, keys: list[str], pixels_per_degree: float
+) -> dict[tuple[Any, ...], dict[str, _Stream]]:
+    """Each reading's per-eye sample streams, keyed by its identity tuple."""
+    velocities = {}
+    for group, samples in raw_gaze.groupby(keys, sort=False):
+        group = group if isinstance(group, tuple) else (group,)
+        velocities[group] = {
+            eye: _sample_velocities(rows, pixels_per_degree)
+            for eye, rows in _eye_streams(samples).items()
+        }
+    return velocities
+
+
+def _eye_gaze(
+    eye: str,
+    samples_by_eye: dict[str, _Stream],
+    fixations_by_eye: dict[str, pd.DataFrame],
+) -> _Stream | None:
+    """The sample stream for ``eye``'s fixations, if the samples have one.
+
+    With one eye on each side, an unlabelled eye on either matches the other."""
+    gaze = samples_by_eye.get(eye)
+    if len(samples_by_eye) == len(fixations_by_eye) == 1:
+        sample_eye, stream = next(iter(samples_by_eye.items()))
+        if not eye or not sample_eye:
+            gaze = stream
+    return gaze
+
+
+class _SaccadeContext(NamedTuple):
+    """What every row of one :func:`saccade_table` call reads."""
+
+    pixels_per_degree: float | None
+    word_geometry: dict[tuple[Any, ...], tuple[float, float, float, bool]]
+    #: Each recorded saccade column → its ``recorded_*`` name.
+    recorded: Mapping[str, str]
+
+
+def _saccade_row(
+    start: dict[str, Any],
+    end: dict[str, Any],
+    identity: dict[str, Any],
+    gaze: _Stream | None,
+    context: _SaccadeContext,
+) -> dict[str, Any]:
+    """One saccade-table row: the saccade from fixation ``start`` to ``end``.
+
+    ``identity`` maps the reading's grouping columns to its values."""
+    from .data import TIMESTAMP_SYNTHESIZED
+
+    pixels_per_degree, word_geometry, recorded = context
+
+    dx, dy = float(end["x"] - start["x"]), float(end["y"] - start["y"])
+    distance = math.hypot(dx, dy)
+    start_duration = pd.to_numeric(
+        cast("float", start.get("duration_ms")), errors="coerce"
+    )
+    start_end = pd.to_numeric(start["timestamp_ms"], errors="coerce") + start_duration
+    next_onset = pd.to_numeric(end["timestamp_ms"], errors="coerce")
+    duration = max(next_onset - start_end, 0.0)
+    peak_velocity = np.nan
+    if not (
+        start.get(TIMESTAMP_SYNTHESIZED, False) or end.get(TIMESTAMP_SYNTHESIZED, False)
+    ):
+        peak_velocity = _peak_sample_speed(gaze, start_end, next_onset)
+
+    key = tuple(identity.values())
+    row = dict(identity)
+    row.update(
+        xs=start["x"],
+        ys=start["y"],
+        xe=end["x"],
+        ye=end["y"],
+        dX=dx,
+        dY=dy,
+        distance_px=distance,
+        duration_ms=duration,
+        angle=math.degrees(math.atan2(-dy, dx)),
+        amplitude_deg=distance / pixels_per_degree if pixels_per_degree else np.nan,
+        peak_velocity_deg_s=peak_velocity,
+        blink_before=bool(start.get("blink_before", False)),
+        blink_after=bool(end.get("blink_after", False)),
+        launch_word_id=start.get("word_id"),
+        landing_word_id=end.get("word_id"),
+        launch_line=start.get("line_id", start.get("line_idx")),
+        landing_line=end.get("line_id", end.get("line_idx")),
+        launch_letter=_letter_position_in_word(start, word_geometry, key),
+        landing_letter=_letter_position_in_word(end, word_geometry, key),
+    )
+    for column, name in recorded.items():
+        row[name] = start.get(column)
+    if "eye" in start:
+        row["eye"] = start["eye"]
+    return row
 
 
 def saccade_table(
@@ -725,7 +900,7 @@ def saccade_table(
     leaving its first fixation, each column renamed ``recorded_*`` (its start
     and end points, duration, amplitude and peak velocity), beside the values
     derived from the fixation pair."""
-    from .data import TIMESTAMP_SYNTHESIZED, with_onset_provenance
+    from .data import with_onset_provenance
 
     if fixations.empty:
         return pd.DataFrame()
@@ -747,7 +922,9 @@ def saccade_table(
     # the letter-position formula needs — rather than scanning the WHOLE words
     # frame per fixation (a `to_numeric` over every word id plus a boolean
     # mask, twice per saccade), which grows with corpus × trial count.
-    word_geometry = _word_letter_geometry(words, keys)
+    context = _SaccadeContext(
+        pixels_per_degree, _word_letter_geometry(words, keys), recorded
+    )
     # A 1 kHz reading can have tens of thousands of samples. Index them on
     # their own clock once so each saccade reads just its interval.
     velocities = {}
@@ -758,12 +935,7 @@ def saccade_table(
         and keys == grouping_columns(raw_gaze)
     ):
         analysis = with_onset_provenance(fixations)
-        for group, samples in raw_gaze.groupby(keys, sort=False):
-            group = group if isinstance(group, tuple) else (group,)
-            velocities[group] = {
-                eye: _sample_velocities(rows, pixels_per_degree)
-                for eye, rows in _eye_streams(samples).items()
-            }
+        velocities = _gaze_velocities(raw_gaze, keys, pixels_per_degree)
     if "excluded" in analysis:
         analysis = analysis.loc[~analysis["excluded"].fillna(False).astype(bool)]
     for identity, chunk in analysis.groupby(keys, sort=False, dropna=False):
@@ -771,66 +943,15 @@ def saccade_table(
         samples_by_eye = velocities.get(identity, {})
         fixations_by_eye = _eye_streams(chunk)
         for eye, events in fixations_by_eye.items():
-            gaze = samples_by_eye.get(eye)
-            if len(samples_by_eye) == len(fixations_by_eye) == 1:
-                sample_eye, stream = next(iter(samples_by_eye.items()))
-                if not eye or not sample_eye:
-                    gaze = stream
-            records = events.sort_values("timestamp_ms", kind="stable").to_dict(
-                "records"
+            gaze = _eye_gaze(eye, samples_by_eye, fixations_by_eye)
+            records = cast(
+                "list[dict[str, Any]]",
+                events.sort_values("timestamp_ms", kind="stable").to_dict("records"),
             )
-            for start, end in itertools.pairwise(records):
-                dx, dy = float(end["x"] - start["x"]), float(end["y"] - start["y"])
-                distance = math.hypot(dx, dy)
-                start_duration = pd.to_numeric(
-                    start.get("duration_ms"), errors="coerce"
-                )
-                start_end = (
-                    pd.to_numeric(start["timestamp_ms"], errors="coerce")
-                    + start_duration
-                )
-                next_onset = pd.to_numeric(end["timestamp_ms"], errors="coerce")
-                duration = max(next_onset - start_end, 0.0)
-                peak_velocity = np.nan
-                if not (
-                    start.get(TIMESTAMP_SYNTHESIZED, False)
-                    or end.get(TIMESTAMP_SYNTHESIZED, False)
-                ):
-                    peak_velocity = _peak_sample_speed(gaze, start_end, next_onset)
-
-                row = dict(zip(keys, identity))
-                row.update(
-                    xs=start["x"],
-                    ys=start["y"],
-                    xe=end["x"],
-                    ye=end["y"],
-                    dX=dx,
-                    dY=dy,
-                    distance_px=distance,
-                    duration_ms=duration,
-                    angle=math.degrees(math.atan2(-dy, dx)),
-                    amplitude_deg=distance / pixels_per_degree
-                    if pixels_per_degree
-                    else np.nan,
-                    peak_velocity_deg_s=peak_velocity,
-                    blink_before=bool(start.get("blink_before", False)),
-                    blink_after=bool(end.get("blink_after", False)),
-                    launch_word_id=start.get("word_id"),
-                    landing_word_id=end.get("word_id"),
-                    launch_line=start.get("line_id", start.get("line_idx")),
-                    landing_line=end.get("line_id", end.get("line_idx")),
-                    launch_letter=_letter_position_in_word(
-                        start, word_geometry, identity
-                    ),
-                    landing_letter=_letter_position_in_word(
-                        end, word_geometry, identity
-                    ),
-                )
-                for column, name in recorded.items():
-                    row[name] = start.get(column)
-                if "eye" in start:
-                    row["eye"] = start["eye"]
-                out.append(row)
+            out.extend(
+                _saccade_row(start, end, dict(zip(keys, identity)), gaze, context)
+                for start, end in itertools.pairwise(records)
+            )
     return pd.DataFrame(out)
 
 
@@ -867,7 +988,9 @@ def measure_sensitivity(
             trial_fixations, trial_words, methods
         )
         for key, value in zip(trial_keys, identity):
-            trial_report[key] = value
+            trial_report[key] = cast(
+                "str | int | float | np.integer | np.floating", value
+            )
         combined_parts.append(trial_combined)
         report_parts.append(trial_report)
     combined = (
@@ -916,10 +1039,10 @@ def report_row(
         (report["participant_id"].astype(str) == str(participant))
         & (report["trial_id"].astype(str) == str(trial))
     ]
-    return None if row.empty else row.iloc[0].to_dict()
+    return None if row.empty else cast("dict[str, object]", row.iloc[0].to_dict())
 
 
-def annotate_report(fig: go.Figure, item: Mapping[str, object] | None) -> None:
+def annotate_report(fig: go.Figure, item: Mapping[str, Any] | None) -> None:
     """Stamp one trial's cleaning report on the figure and in its metadata on ``fig``."""
     if item is None:
         return

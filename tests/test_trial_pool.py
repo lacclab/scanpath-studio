@@ -234,6 +234,9 @@ class TestStimulusLevelWords:
             {**WORD_SCHEMA, "participant": None},
         ).frame
         assert not names_readings(words)
+        gaze = pd.DataFrame({"participant_id": ["r1"], "trial_id": ["A"]})
+        assert combo_source(pd.DataFrame(), words, gaze) is gaze
+        assert combo_source(pd.DataFrame(), words).empty
         fixations = pd.DataFrame({"participant_id": ["r1"], "trial_id": ["A"]})
         assert _listed(trial_pool(fixations, words)) == [("r1", "A")]
 
@@ -278,3 +281,17 @@ def test_the_app_offers_and_draws_both_trials(mixed):
             picked_trial_id(at.selectbox(key=editor_key(at, "single_trial_id")).value)
             == trial
         )
+
+
+def test_late_text_ids_follow_their_readings():
+    rows = pd.DataFrame(
+        dict(
+            participant_id=["p"] * 3,
+            trial_id=["a", "b", "a"],
+            text_id=[None, "second", "first"],
+            TRIAL_INDEX=[1, 2, 3],
+        )
+    )
+    combos, _, _ = build_combo_options_for(rows)
+    assert list(combos.trial_id) == ["a", "b"]
+    assert list(combos.text_id) == ["first", "second"]

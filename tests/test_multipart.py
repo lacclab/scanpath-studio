@@ -266,6 +266,11 @@ def test_a_screen_with_no_fixations_loads_and_draws_its_word_boxes_alone():
     # The words, and no fixation or saccade layer.
     assert [trace.name for trace in figure.data] == ["words"]
     assert len(figure.data[0].x) == 2
+    # A replay of it names the screen, not the trial, whose intro has fixations.
+    with pytest.raises(ValueError, match="Screen 'question' of trial 'multipart_demo'"):
+        api.animate_scanpath(
+            words, fixations, "synthetic", "multipart_demo", screen="question"
+        )
 
 
 def test_parent_render_records_user_selected_transition_timing():
@@ -440,8 +445,8 @@ def test_direct_comparison_selects_the_matching_screen_only():
         "synthetic",
         "multipart_demo",
         "other",
-        "other_trial",
-        "question",
+        compare_trial="other_trial",
+        compare_screen="question",
     )
     assert meta is not None
     assert meta["words"][SCREEN_ID].unique().tolist() == ["question"]
@@ -465,8 +470,8 @@ def test_comparison_lets_b_choose_its_own_screen_independent_of_a():
         "synthetic",
         "multipart_demo",
         "other",
-        "other_trial",
-        "intro",
+        compare_trial="other_trial",
+        compare_screen="intro",
     )
     assert meta is not None
     assert meta["words"][SCREEN_ID].unique().tolist() == ["intro"]
@@ -496,8 +501,8 @@ def test_cross_dataset_comparison_scopes_b_to_its_own_chosen_screen():
         "synthetic",
         "multipart_demo",
         "synthetic",
-        "multipart_demo",
-        "question",
+        compare_trial="multipart_demo",
+        compare_screen="question",
         source=source,
     )
     assert meta is not None
@@ -888,7 +893,7 @@ def _export_options_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.export import render_export_options
+    from scanpath_studio.export_ui import render_export_options
 
     combos = pd.DataFrame({"participant_id": ["p"], "trial_id": ["t"]})
     options = render_export_options(st, combos, screen_options=["intro", "question"])

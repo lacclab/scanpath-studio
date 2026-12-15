@@ -41,7 +41,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from capture_docs_screenshots import find_chrome, free_port, start_app
-from playwright.sync_api import Frame, Locator, Page, sync_playwright
+from playwright.sync_api import Browser, Frame, Locator, Page, sync_playwright
 from record_app_demo import (
     CHROME,
     HIDE_CSS,
@@ -282,7 +282,7 @@ WORKFLOWS: dict[str, Workflow] = {}
 
 
 def workflow(
-    name: str, goal: str, ui: str = "full", default: bool = True
+    name: str, goal: str, ui: str = "full", *, default: bool = True
 ) -> Callable[[Callable[[Demo], None]], None]:
     def register(fn: Callable[[Demo], None]) -> None:
         WORKFLOWS[name] = Workflow(name, goal, fn, ui, default)
@@ -795,11 +795,7 @@ def trial_filtering(d: Demo) -> None:
         wait=False,
         hold=0.5,
     )
-    d.click(
-        page.get_by_role("button", name="Remove Adv", exact=True),
-        "Ele texts only",
-        hold=0.6,
-    )
+    d.choose("difficulty_level", "Ele", "Ele texts only")
     d.open(page.get_by_role("combobox", name="Participant", exact=True))
     d.click(_option(page, "l7_183"), "one participant", hold=0.6)
     d.close_popover()
@@ -879,7 +875,13 @@ def replay_export(d: Demo) -> None:
     d.click(page.locator(".st-key-viz_view_animation button"), "Animation", hold=1.0)
     d.click(_tab(page, "Export"), "Export")
     d.scroll_to(page.locator(".st-key-tutorial_export"), top=150)
-    d.click(page.locator("label").filter(has_text="GIF"), "GIF", hold=0.6)
+    d.click(
+        page.get_by_role("radiogroup", name="Download format").get_by_text(
+            "GIF", exact=True
+        ),
+        "GIF",
+        hold=0.6,
+    )
     generate = page.locator(".st-key-anim_export_generate button")
     d.point_at(generate)
     with d.fast(6):
@@ -959,7 +961,7 @@ def share_link(d: Demo) -> None:
 # -- running them ---------------------------------------------------------------
 
 
-def record_one(browser, url: str, flow: Workflow, frames: Path) -> Path:
+def record_one(browser: Browser, url: str, flow: Workflow, frames: Path) -> Path:
     context = browser.new_context(
         viewport=VIEWPORT,
         device_scale_factor=1,

@@ -31,13 +31,13 @@ from scanpath_studio.figure_style import (
     DEFAULT_MARKER_SIZE_RANGE,
     DEFAULT_MARKER_SIZE_SCALE,
 )
-from scanpath_studio.plots import _compute_marker_sizes
+from scanpath_studio.plots import compute_marker_sizes
 
 LO_SIZE, HI_SIZE = DEFAULT_MARKER_SIZE_RANGE
 
 
 def _size(duration: float, **kwargs) -> float:
-    return float(_compute_marker_sizes(pd.Series([duration]), **kwargs)[0])
+    return float(compute_marker_sizes(pd.Series([duration]), **kwargs)[0])
 
 
 # ---------------------------------------------------------------------------
@@ -60,7 +60,7 @@ def test_default_is_fixed_sqrt_50_to_600():
 def test_a_duration_has_one_size_whatever_surrounds_it(scale):
     alone = _size(200, scale=scale)
     for context in ([10, 200], [200, 5000], [190, 200, 210], [200] * 4):
-        sizes = _compute_marker_sizes(pd.Series(context), scale=scale)
+        sizes = compute_marker_sizes(pd.Series(context), scale=scale)
         assert sizes[context.index(200)] == pytest.approx(alone)
 
 
@@ -73,7 +73,7 @@ def test_bounds_map_to_the_size_range_and_beyond_them_clamp(scale):
     # A missing duration is the middle marker, neither short nor long, never a
     # NaN size.
     assert _size(float("nan"), scale=scale) == pytest.approx((LO_SIZE + HI_SIZE) / 2)
-    grid = _compute_marker_sizes(pd.Series(np.linspace(50, 600, 12)), scale=scale)
+    grid = compute_marker_sizes(pd.Series(np.linspace(50, 600, 12)), scale=scale)
     assert np.all(np.diff(grid) > 0)
 
 
@@ -99,9 +99,9 @@ def test_custom_bounds_and_size_range():
 
 
 def test_relative_is_the_old_per_set_stretch():
-    sizes = _compute_marker_sizes(pd.Series([100, 200, 300]), scale="relative")
+    sizes = compute_marker_sizes(pd.Series([100, 200, 300]), scale="relative")
     assert list(sizes) == pytest.approx([LO_SIZE, 16, HI_SIZE])
-    flat = _compute_marker_sizes(pd.Series([150, 150]), scale="relative")
+    flat = compute_marker_sizes(pd.Series([150, 150]), scale="relative")
     assert list(flat) == pytest.approx([16, 16])
 
 
@@ -340,7 +340,7 @@ def test_the_key_labels_the_bounds_and_round_durations(sample, contrasting_trial
     circles = [s for s in fig.layout.shapes if s.type == "circle"]
     diameters = [s.x1 - s.x0 for s in circles]
     assert diameters == pytest.approx(
-        list(_compute_marker_sizes(pd.Series([50, 100, 200, 400])))
+        list(compute_marker_sizes(pd.Series([50, 100, 200, 400])))
     )
     assert all(s.xsizemode == "pixel" and s.ysizemode == "pixel" for s in circles)
 
@@ -384,7 +384,7 @@ def test_the_illustration_stamp_sits_above_the_key(sample, contrasting_trials):
     words, fixations = sample
     pid, tid = contrasting_trials[0]
     # pad + label row + the largest circle drawn (400 ms; 600 ms has none).
-    key_top = float(_compute_marker_sizes(pd.Series([50, 400]))[1]) + 8 + 16
+    key_top = float(compute_marker_sizes(pd.Series([50, 400]))[1]) + 8 + 16
 
     # Key first, stamp after.
     fig = sps.plot_scanpath(words, fixations, pid, tid, duration_size_legend=True)
@@ -465,9 +465,9 @@ def test_a_cached_session_without_the_scale_gets_the_current_default():
 def _link_app():
     import streamlit as st
 
-    from scanpath_studio.url_state import _apply_url_preset
+    from scanpath_studio.url_state import apply_url_preset
 
-    _apply_url_preset()
+    apply_url_preset()
     st.session_state["_seen"] = {
         key: st.session_state.get(key)
         for key in (
@@ -536,7 +536,7 @@ def _round_trip_app():
     import streamlit as st
 
     from scanpath_studio.constants import DEMO_CHOICE
-    from scanpath_studio.url_state import _apply_url_preset, _build_share_query
+    from scanpath_studio.url_state import _build_share_query, apply_url_preset
 
     st.session_state["_share_selection"] = {"participant_id": "p1", "trial_id": "t1"}
     st.session_state["global_show_fixations"] = True
@@ -554,7 +554,7 @@ def _round_trip_app():
     st.query_params.clear()
     for key, values in parse_qs(query).items():
         st.query_params[key] = values[0]
-    _apply_url_preset()
+    apply_url_preset()
 
 
 def test_the_share_link_round_trips_the_scale():
@@ -619,6 +619,6 @@ def test_the_cli_draws_what_the_api_draws(monkeypatch, sample, contrasting_trial
     assert list(sizes) == pytest.approx(list(_marker_trace(expected).marker.size))
     durations = _trial(fixations, pid, tid)["duration_ms"]
     assert list(sizes) == pytest.approx(
-        list(_compute_marker_sizes(durations, scale="log", duration_range=(80, 900)))
+        list(compute_marker_sizes(durations, scale="log", duration_range=(80, 900)))
     )
     assert not _key_labels(rendered)

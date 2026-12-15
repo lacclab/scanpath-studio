@@ -155,7 +155,7 @@ def validate(
     return scores
 
 
-def paragraph_demo():
+def paragraph_demo() -> sps.ScanpathData:
     """The bundled demo's paragraph screens, canonical, as the manuscript shows them.
 
     The demo keeps every screen of a reading, and a multi-screen reading numbers

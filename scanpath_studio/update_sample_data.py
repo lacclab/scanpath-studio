@@ -32,15 +32,15 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import Any, BinaryIO
+from typing import Any, BinaryIO, Protocol, cast
 
 import pandas as pd
 from PIL import Image
 
 from .datasets import (
-    _ONESTOP_PARTS,
     ONESTOP_MONITOR,
-    _onestop_parts_as_screens,
+    ONESTOP_PARTS,
+    onestop_parts_as_screens,
 )
 
 DATA_DIR = Path(__file__).parent
@@ -54,7 +54,7 @@ DEMO_ARTICLES = ((2, 1), (2, 2))
 #: again as one interest period (`datasets.onestop_regime_parts`). A reading has
 #: the screens its reports hold — only an article's first paragraph has a title,
 #: only the information-seeking regimes a question preview.
-DEMO_PARTS = tuple(part for part in _ONESTOP_PARTS if part != "QA")
+DEMO_PARTS = tuple(part for part in ONESTOP_PARTS if part != "QA")
 
 #: OneStop's display (``DISPLAY_COORDS 0 0 2559 1439``), the surface every draw
 #: list is drawn on.
@@ -593,9 +593,10 @@ def stimulus_images(
     if periods.duplicated([*keys, "part"]).any():
         raise ValueError("A demo screen has more than one interest period.")
     shown = []
-    for (participant, trial, paragraph, index), screens in periods.groupby(
+    for (reader, reading, paragraph, index), screens in periods.groupby(
         keys, sort=True
     ):
+        participant, trial = cast("str", reader), cast("str", reading)
         runtime = projects[participant]
         drawn = read_draw_list(
             runtime / "dataviewer" / participant / "graphics" / f"VC_{index}.vcl"
@@ -642,7 +643,7 @@ def stimulus_images(
     one_file = shared.all(axis=1)
     owner = table["unique_paragraph_id"].where(one_file, table["unique_trial_id"])
     table["image_path"] = "images/" + owner + "__" + table["part"].str.lower() + ".png"
-    files = dict(zip(table["image_path"], table["png"]))
+    files: dict[str, bytes] = dict(zip(table["image_path"], table["png"]))
     columns = ["participant_id", "unique_trial_id", "part", "image_path"]
     manifest = table[
         [*columns, "image_x", "image_y", "width", "height"]
@@ -670,6 +671,16 @@ def with_stimulus_images(frame: pd.DataFrame, images: pd.DataFrame) -> pd.DataFr
 PARQUET_ONLY_TABLES = frozenset({"raw_gaze"})
 
 
+def _replace_images(image_dir: Path, staged_images: Path) -> None:
+    """Swap every file in ``image_dir`` for the staged images, keeping dotfiles."""
+    image_dir.mkdir(exist_ok=True)
+    for stale in image_dir.iterdir():
+        if stale.is_file() and not stale.name.startswith("."):
+            stale.unlink()
+    for image in staged_images.iterdir():
+        image.replace(image_dir / image.name)
+
+
 def write_tables(
     output_dir: Path,
     images: Mapping[str, bytes] | None = None,
@@ -695,13 +706,7 @@ def write_tables(
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(data)
         if images is not None:
-            image_dir = output_dir / "images"
-            image_dir.mkdir(exist_ok=True)
-            for stale in image_dir.iterdir():
-                if stale.is_file() and not stale.name.startswith("."):
-                    stale.unlink()
-            for image in (staged / "images").iterdir():
-                image.replace(image_dir / image.name)
+            _replace_images(output_dir / "images", staged / "images")
         for artifact in staged.iterdir():
             if artifact.is_file():
                 artifact.replace(output_dir / artifact.name)
@@ -720,7 +725,86 @@ def without_lost_pupil(x: float, y: float, pupil: float) -> float:
     return pupil
 
 
-def _trial_samples(asc: BinaryIO, trial, periods: pd.DataFrame) -> pd.DataFrame:
+class _Reading(Protocol):
+    """One row of the readings table, as ``itertuples`` yields it."""
+
+    TRIAL_START_TIME: int
+    EYE_TRACKED: str
+    participant_id: str
+    unique_trial_id: str
+    unique_paragraph_id: str
+
+
+#: One parsed ASC sample: ``(tracker time, x, y, pupil)``.
+_Sample = tuple[int, float, float, float]
+
+
+def _check_gaze_header(line: bytes, eye: bytes, trial: _Reading) -> None:
+    """Raise unless a ``SAMPLES`` line announces monocular gaze for ``eye``."""
+    # Each OneStop session records one eye. A binocular or HREF export
+    # would give the first two numbers a different meaning.
+    if line.split()[1:4] != [b"GAZE", eye, b"RATE"]:
+        raise ValueError(
+            f"Expected monocular GAZE {eye.decode()} for {trial.unique_trial_id}"
+        )
+
+
+def _parse_sample(
+    fields: list[bytes],
+    trial: _Reading,
+    *,
+    gaze_header: bool,
+    pupil_field: str | None,
+) -> _Sample:
+    """One in-period sample line's values, once its headers have been read."""
+    if not gaze_header:
+        raise ValueError(f"Missing GAZE sample header for {trial.unique_trial_id}")
+    if pupil_field is None:
+        raise ValueError(f"Missing pupil measurement type for {trial.unique_trial_id}")
+    x, y, pupil = (float(v) if v != b"." else float("nan") for v in fields[1:4])
+    return int(fields[0]), x, y, without_lost_pupil(x, y, pupil)
+
+
+def _block_samples(
+    asc: BinaryIO, trial: _Reading, *, first: int, last: int
+) -> tuple[list[_Sample], str | None]:
+    """The current ASC block's samples in ``[first, last)`` and its pupil column.
+
+    Reads up to the block's ``END`` line, which must reach ``last``."""
+    eye = trial.EYE_TRACKED.upper().encode("ascii")
+    rows: list[_Sample] = []
+    gaze_header = False
+    pupil_field = None
+    for line in asc:
+        if line.startswith(b"PUPIL"):
+            pupil_field = {b"AREA": "pupil_area", b"DIAMETER": "pupil_diameter"}.get(
+                line.split()[1]
+            )
+        elif line.startswith(b"SAMPLES"):
+            _check_gaze_header(line, eye, trial)
+            gaze_header = True
+        elif line.startswith(b"END"):
+            if int(line.split()[1]) < last or not rows:
+                raise ValueError(f"Incomplete recording for {trial.unique_trial_id}")
+            return rows, pupil_field
+        elif line.startswith(b"START"):
+            raise ValueError(
+                f"Missing END in the recording for {trial.unique_trial_id}"
+            )
+        elif line[:1].isdigit():
+            fields = line.split()
+            if first <= int(fields[0]) < last:
+                rows.append(
+                    _parse_sample(
+                        fields, trial, gaze_header=gaze_header, pupil_field=pupil_field
+                    )
+                )
+    raise ValueError(f"Missing END in the recording for {trial.unique_trial_id}")
+
+
+def _trial_samples(
+    asc: BinaryIO, trial: _Reading, periods: pd.DataFrame
+) -> pd.DataFrame:
     """Read one matching ASC recording block's samples in ``periods``.
 
     ``periods`` holds the trial's screens' interest periods (``IP_START_TIME``
@@ -736,51 +820,9 @@ def _trial_samples(asc: BinaryIO, trial, periods: pd.DataFrame) -> pd.DataFrame:
         or (starts[1:] < stops[:-1]).any()
     ):
         raise ValueError(f"Invalid interest periods for {trial.unique_trial_id}")
-    eye = trial.EYE_TRACKED.upper().encode("ascii")
-    first, last = int(starts.min()), int(stops.max())
-    rows = []
-    gaze_header = False
-    pupil_field = None
-    for line in asc:
-        if line.startswith(b"PUPIL"):
-            pupil_field = {b"AREA": "pupil_area", b"DIAMETER": "pupil_diameter"}.get(
-                line.split()[1]
-            )
-        elif line.startswith(b"SAMPLES"):
-            # Each OneStop session records one eye. A binocular or HREF export
-            # would give the first two numbers a different meaning.
-            if line.split()[1:4] != [b"GAZE", eye, b"RATE"]:
-                raise ValueError(
-                    f"Expected monocular GAZE {eye.decode()} for {trial.unique_trial_id}"
-                )
-            gaze_header = True
-        elif line.startswith(b"END"):
-            if int(line.split()[1]) < last or not rows:
-                raise ValueError(f"Incomplete recording for {trial.unique_trial_id}")
-            break
-        elif line.startswith(b"START"):
-            raise ValueError(
-                f"Missing END in the recording for {trial.unique_trial_id}"
-            )
-        elif line[:1].isdigit():
-            fields = line.split()
-            time = int(fields[0])
-            if first <= time < last:
-                if not gaze_header:
-                    raise ValueError(
-                        f"Missing GAZE sample header for {trial.unique_trial_id}"
-                    )
-                if pupil_field is None:
-                    raise ValueError(
-                        f"Missing pupil measurement type for {trial.unique_trial_id}"
-                    )
-                x, y, pupil = (
-                    float(v) if v != b"." else float("nan") for v in fields[1:4]
-                )
-                pupil = without_lost_pupil(x, y, pupil)
-                rows.append((time, x, y, pupil))
-    else:
-        raise ValueError(f"Missing END in the recording for {trial.unique_trial_id}")
+    rows, pupil_field = _block_samples(
+        asc, trial, first=int(starts.min()), last=int(stops.max())
+    )
     samples = pd.DataFrame(rows, columns=["time", "x", "y", pupil_field])
     # The screen whose period holds each sample; samples between periods
     # (fixation targets, blank screens) belong to no screen and are dropped.
@@ -840,7 +882,8 @@ def extract_raw_gaze(fixations: pd.DataFrame, asc_dir: Path) -> pd.DataFrame:
         )
     files = {path.name.lower(): path for path in asc_dir.iterdir() if path.is_file()}
     samples = []
-    for participant, readings in trials.groupby("participant_id", sort=False):
+    for reader, readings in trials.groupby("participant_id", sort=False):
+        participant = cast("str", reader)
         stem = participant.lower()
         path = files.get(f"{stem}_clean.asc") or files.get(f"{stem}.asc")
         if path is None:
@@ -848,7 +891,8 @@ def extract_raw_gaze(fixations: pd.DataFrame, asc_dir: Path) -> pd.DataFrame:
                 f"No OneStop ASC recording for {participant} in {asc_dir}"
             )
         mine = periods[periods["participant_id"].eq(participant)]
-        pending = {r.TRIAL_START_TIME: r for r in readings.itertuples(index=False)}
+        rows = cast("Iterable[_Reading]", readings.itertuples(index=False))
+        pending = {r.TRIAL_START_TIME: r for r in rows}
         with path.open("rb") as asc:
             for line in asc:
                 if line.startswith(b"START"):
@@ -965,7 +1009,7 @@ def main() -> None:
     ia_sample = with_span_fields(filter_demo(ia_full, participants, articles))
     fix_sample = filter_demo(fix_full, participants, articles)
     check_fixations_cover_words(ia_sample, fix_sample)
-    ia_sample, fix_sample = _onestop_parts_as_screens(ia_sample, fix_sample)
+    ia_sample, fix_sample = onestop_parts_as_screens(ia_sample, fix_sample)
 
     if set(fix_sample["participant_id"]) != set(participants):
         raise ValueError("The OneStop reports are missing a selected demo participant.")

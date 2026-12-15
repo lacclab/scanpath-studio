@@ -14,9 +14,9 @@ cached wrapper, and `api.check_data_health` returns the same findings as a table
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import pandas as pd
@@ -69,7 +69,7 @@ class HealthFinding:
     def to_json_record(self) -> dict[str, Any]:
         """Keep missing cells and signed infinity distinguishable in a JSON report."""
 
-        def cell(value):
+        def cell(value: object) -> object:
             if pd.isna(value):
                 return None
             if isinstance(value, (float, np.floating)) and np.isinf(value):
@@ -135,7 +135,10 @@ def _cut_at_recording_end(frame: pd.DataFrame, duration: pd.Series) -> pd.Series
 
 def _timing_masks(frame: pd.DataFrame) -> dict[str, pd.Series]:
     duration, onset = _number(frame, "duration_ms"), _number(frame, "timestamp_ms")
-    return {"infinite duration": np.isinf(duration), "infinite onset": np.isinf(onset)}
+    return {
+        "infinite duration": cast("pd.Series", np.isinf(duration)),
+        "infinite onset": cast("pd.Series", np.isinf(onset)),
+    }
 
 
 def _canvas_masks(frame: pd.DataFrame) -> dict[str, pd.Series]:
@@ -363,7 +366,9 @@ CHECKS: tuple[_Check, ...] = (
 )
 
 
-def _examples(frame: pd.DataFrame, mask: pd.Series, columns, n: int) -> tuple[Any, ...]:
+def _examples(
+    frame: pd.DataFrame, mask: pd.Series, columns: Iterable[str], n: int
+) -> tuple[Any, ...]:
     keys = [c for c in _EXAMPLE_KEYS if c in frame.columns]
     shown = frame.loc[mask, [*keys, *columns]].head(n)
     return tuple(shown.to_dict("records"))
@@ -375,9 +380,8 @@ def affected_rows(frame: pd.DataFrame, finding: HealthFinding) -> pd.DataFrame:
     if check is None or not set(check.columns) <= set(frame):
         return frame.iloc[:0]
     masks = check.masks(frame).values()
-    selected = np.logical_or.reduce(
-        [m.fillna(False).to_numpy(dtype=bool) for m in masks]
-    )
+    any_mask = cast("Callable[[list[np.ndarray]], np.ndarray]", np.logical_or.reduce)
+    selected = any_mask([m.fillna(False).to_numpy(dtype=bool) for m in masks])
     columns = dict.fromkeys(
         (*_EXAMPLE_KEYS, "source_file", "fixation_id", "word_id", *check.columns)
     )

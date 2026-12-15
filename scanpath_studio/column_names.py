@@ -16,9 +16,9 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Container, Iterable, Mapping
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, overload
+from typing import TYPE_CHECKING, Any, cast, overload
 
 from .constants import SAMPLE_INDEX, WORD_KEY
 from .data_fields import (
@@ -45,7 +45,7 @@ def json_field_list(value: str) -> list[str]:
         isinstance(name, str) for name in fields
     ):
         raise ValueError("Expected a JSON array of column names.")
-    return fields
+    return cast("list[str]", fields)
 
 
 def encode_field_list(fields: Iterable[str]) -> tuple[str, bool]:
@@ -112,7 +112,7 @@ COMPUTED_COLUMNS: frozenset[str] = frozenset(
 COMPUTED_SUFFIX = " (computed)"
 
 #: Where the open dataset's map lives in session state (stashed by
-#: `app._stash_active_mapping`), one payload per table.
+#: `uploads.stash_active_mapping`), one payload per table.
 ACTIVE_COLUMN_NAMES_KEY = "_active_column_names"
 
 #: Curated labels for columns the app makes. A reading measure's is its full
@@ -248,7 +248,7 @@ def _text_word_id_entries(entry: SourceName | None, how: str) -> dict[str, Any]:
     }
 
 
-def canonical_label(column) -> str:
+def canonical_label(column: object) -> str:
     """A readable label for a column the app made (a measure, a run, an angle …)."""
     column = str(column)
     for measure in BROUGHT_MEASURES:
@@ -298,21 +298,21 @@ class ColumnNames:
 
     entries: Mapping[str, SourceName] = field(default_factory=dict)
 
-    def source(self, column) -> SourceName | None:
+    def source(self, column: object) -> SourceName | None:
         return self.entries.get(str(column))
 
-    def kind_of(self, column) -> str:
+    def kind_of(self, column: object) -> str:
         entry = self.source(column)
         if entry is not None:
             return entry.kind
         return COMPUTED if str(column) in COMPUTED_COLUMNS else YOURS
 
-    def display(self, column) -> str:
+    def display(self, column: object) -> str:
         """The name to show for ``column`` — the user's when there is one."""
         entry = self.source(column)
         return entry.display if entry is not None and entry.sources else str(column)
 
-    def to_canonical(self, name) -> str:
+    def to_canonical(self, name: object) -> str:
         """The canonical column a user's ``name`` stands for (else ``name``)."""
         name = str(name)
         for column, entry in self.entries.items():
@@ -346,7 +346,7 @@ class ColumnNames:
             out.setdefault(column, entry)
         return ColumnNames(out)
 
-    def label(self, column) -> str:
+    def label(self, column: object) -> str:
         """What a person is shown for ``column``.
 
         The user's own name when the column was read from their files; a
@@ -373,7 +373,7 @@ class ColumnNames:
             return canonical_label(column) + COMPUTED_SUFFIX
         return str(column)
 
-    def field_label(self, column) -> str:
+    def field_label(self, column: object) -> str:
         """What ``column`` is called where the app names a *field* — a chip, a
         trial filter, a picker on the rail.
 
@@ -388,7 +388,7 @@ class ColumnNames:
             return ROLE_LABELS[column]
         return self.label(column)
 
-    def source_tooltip(self, column) -> str:
+    def source_tooltip(self, column: object) -> str:
         """``"from RECORDING_SESSION_LABEL"`` for a role :meth:`field_label`
         names by its role, else ``""``."""
         column = str(column)
@@ -443,7 +443,11 @@ class ColumnNames:
         return ColumnNames({**dict(other.entries), **dict(self.entries)})
 
     def option_labels(
-        self, options, extra: Mapping[str, Any] | None = None, *, roles: bool = False
+        self,
+        options: Iterable[Any],
+        extra: Mapping[str, Any] | None = None,
+        *,
+        roles: bool = False,
     ) -> dict[str, str]:
         """``{option: label}`` for a picker; ``extra`` labels synthetic options
         (``"(uniform)"``, ``"line"``). A label two options share gets the
@@ -461,7 +465,9 @@ class ColumnNames:
             for o, label in labels.items()
         }
 
-    def sort_options(self, options, first=()) -> list[Any]:
+    def sort_options(
+        self, options: Iterable[Any], first: Container[Any] = ()
+    ) -> list[Any]:
         """The user's columns first, the app's last; ``first`` stays in front.
 
         Stable within each group, so a curated order survives."""
@@ -529,7 +535,7 @@ class ColumnNames:
         file's."""
         return self.restricted_to(IDENTITY_COLUMNS)
 
-    def redundant_aliases(self, frame) -> set[str]:
+    def redundant_aliases(self, frame: pd.DataFrame) -> set[str]:
         """:meth:`aliases` that really repeat their partner in ``frame``.
 
         The map says both came from one column; the values decide, since a
@@ -566,7 +572,7 @@ class ColumnNames:
             out[column] = header
         return out
 
-    def provenance(self, column) -> str:
+    def provenance(self, column: object) -> str:
         """Where ``column`` came from, in a sentence fragment (the README's)."""
         entry = self.source(column)
         kind = self.kind_of(column)
@@ -603,7 +609,7 @@ class ColumnNames:
         }
 
     @classmethod
-    def from_payload(cls, payload) -> ColumnNames:
+    def from_payload(cls, payload: object) -> ColumnNames:
         """The inverse of :meth:`to_payload`; anything malformed reads as empty."""
         if not isinstance(payload, Mapping):
             return EMPTY
@@ -701,7 +707,9 @@ def across_tables(maps: Mapping[str, ColumnNames]) -> ColumnNames:
 COLUMNS_FILE_SCHEMA = 1
 
 
-def _written_plan(frame, names: ColumnNames) -> tuple[set[str], dict[str, str]]:
+def _written_plan(
+    frame: pd.DataFrame, names: ColumnNames
+) -> tuple[set[str], dict[str, str]]:
     """``(left out, renamed)`` for writing ``frame``: the `unique_*` aliases that
     only repeat their partner, and each remaining column's header."""
     hidden = names.redundant_aliases(frame)
@@ -731,7 +739,9 @@ def as_written(
     return frame.rename(columns=headers) if headers else frame
 
 
-def written_columns(frame, names: ColumnNames | None) -> list[dict[str, Any]]:
+def written_columns(
+    frame: pd.DataFrame, names: ColumnNames | None
+) -> list[dict[str, Any]]:
     """What :func:`as_written` makes of ``frame``'s mapped columns, one row each:
     the header written, the internal (canonical) name, its kind, its sources and
     note. Columns the map does not record are written under their own names and
@@ -787,6 +797,65 @@ def dictionary_lines(
     return lines
 
 
+def _traced_columns(value: object, names: ColumnNames) -> tuple[list[str], bool, bool]:
+    """``(columns, made, traced)`` for one schema field's stored column(s).
+
+    ``columns`` are the source columns they were read from; ``made`` says one
+    was made by the app, ``traced`` that one is converted from several sources
+    (right − left), which only the edges can say."""
+    from .data import trial_mapping_columns
+
+    columns: list[str] = []
+    made = traced = False
+    for column in trial_mapping_columns(value):
+        entry = names.source(column)
+        if entry is None:
+            columns.append(str(column))
+        elif entry.kind in (GENERATED, COMPUTED) or not entry.sources:
+            made = True
+        elif entry.kind == CONVERTED and len(entry.sources) != 1:
+            traced = True  # right − left: only the edges say it
+        else:
+            columns.extend(entry.sources)
+    return columns, made, traced
+
+
+def _restate_edges(
+    out: dict[str, Any],
+    unresolved: list[str],
+    schema: Mapping[str, Any],
+    names: ColumnNames,
+) -> list[str]:
+    """Restate, in ``out``, a box read from edges as those edges.
+
+    Such a box is stored as x/y/width/height, its width and height computed as
+    right − left. Returns ``unresolved`` without width and height once they
+    are restated."""
+    width, height = (
+        names.source(schema.get(side) or "") for side in ("width", "height")
+    )
+    if not (
+        {"width", "height"} <= set(unresolved)
+        and width is not None
+        and height is not None
+        and len(width.sources) == len(height.sources) == 2
+        and isinstance(out.get("x"), str)
+        and isinstance(out.get("y"), str)
+    ):
+        return unresolved
+    out.update(
+        left=out["x"],
+        top=out["y"],
+        right=width.sources[0],
+        bottom=height.sources[0],
+        x=None,
+        y=None,
+        width=None,
+        height=None,
+    )
+    return [k for k in unresolved if k not in ("width", "height")]
+
+
 def source_schema(
     schema: Mapping[str, Any] | None, names: ColumnNames
 ) -> tuple[dict[str, Any] | None, tuple[str, ...]]:
@@ -804,7 +873,7 @@ def source_schema(
     Returns ``(schema, unresolved)``: the fields that could not be traced back,
     left as they were, for the caller to name.
     """
-    from .data import declared_unit_of, trial_mapping_columns
+    from .data import declared_unit_of
 
     if schema is None:
         return None, ()
@@ -820,18 +889,7 @@ def source_schema(
         if not value:
             out[key] = value
             continue
-        columns: list[str] = []
-        made = traced = False
-        for column in trial_mapping_columns(value):
-            entry = names.source(column)
-            if entry is None:
-                columns.append(str(column))
-            elif entry.kind in (GENERATED, COMPUTED) or not entry.sources:
-                made = True
-            elif entry.kind == CONVERTED and len(entry.sources) != 1:
-                traced = True  # right − left: only the edges say it
-            else:
-                columns.extend(entry.sources)
+        columns, made, traced = _traced_columns(value, names)
         if traced:
             out[key] = value
             unresolved.append(str(key))
@@ -846,31 +904,7 @@ def source_schema(
                 out[unit_key(key)] = unit
         else:
             out[key] = columns
-    # A box read from edges is stored as x/y/width/height, its width and height
-    # computed as right − left: restate it as the edges it came from.
-    width, height = (
-        names.source(schema.get(side) or "") for side in ("width", "height")
-    )
-    if (
-        {"width", "height"} <= set(unresolved)
-        and width is not None
-        and height is not None
-        and len(width.sources) == len(height.sources) == 2
-        and isinstance(out.get("x"), str)
-        and isinstance(out.get("y"), str)
-    ):
-        out.update(
-            left=out["x"],
-            top=out["y"],
-            right=width.sources[0],
-            bottom=height.sources[0],
-            x=None,
-            y=None,
-            width=None,
-            height=None,
-        )
-        unresolved = [k for k in unresolved if k not in ("width", "height")]
-    return out, tuple(unresolved)
+    return out, tuple(_restate_edges(out, unresolved, schema, names))
 
 
 def stored_source_recipe(stored: Mapping[str, Any]) -> dict[str, Any]:
@@ -898,7 +932,7 @@ def stored_source_recipe(stored: Mapping[str, Any]) -> dict[str, Any]:
     return {"schemas": schemas, "unresolved": unresolved}
 
 
-def is_multipleye_entry(stored) -> bool:
+def is_multipleye_entry(stored: object) -> bool:
     """Whether a stored dataset was added as a MultiplEYE session set: its
     ``source_recipe`` records the session set (``"multipleye"``), not a
     mapping of the user's files."""
@@ -913,7 +947,7 @@ def is_multipleye_entry(stored) -> bool:
 #: `assign` and `groupby`, so a script can slice the frame it loaded and hand it
 #: back to the API. `merge` and `concat` keep them only when every input carries
 #: the same `attrs`: a frame joined with a table of the user's own loses its map,
-#: and `api._require_normalized` says how to get it back.
+#: and `caller_frames.require_normalized` says how to get it back.
 ATTRS_KEY = "scanpath_studio.columns"
 
 
@@ -947,7 +981,7 @@ def attach(
     return out
 
 
-def _record(frame) -> dict[str, Any] | None:
+def _record(frame: object) -> dict[str, Any] | None:
     """The record :func:`attach` left on ``frame``, else ``None``."""
     raw = getattr(frame, "attrs", {}).get(ATTRS_KEY)
     if not isinstance(raw, str):
@@ -959,7 +993,7 @@ def _record(frame) -> dict[str, Any] | None:
     return record if isinstance(record, dict) else None
 
 
-def frame_names(frame) -> tuple[str, ColumnNames] | None:
+def frame_names(frame: object) -> tuple[str, ColumnNames] | None:
     """``(table, map)`` a frame under the dataset's own names carries, else
     ``None`` (a canonical frame, or any other table)."""
     record = _record(frame)

@@ -11,6 +11,7 @@ record); the installed package has no ``CITATION.cff`` to read.
 from __future__ import annotations
 
 import unicodedata
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -55,7 +56,7 @@ def _initials(given: str) -> str:
     return " ".join(parts)
 
 
-def _release() -> str:
+def package_release() -> str:
     from scanpath_studio import __release__
 
     return __release__
@@ -76,7 +77,7 @@ def software_bibtex() -> str:
             f"  author  = {{{authors}}},",
             f"  title   = {{{{{CITATION['title']}}}}},",
             f"  year    = {{{year}}},",
-            f"  version = {{{_release()}}},",
+            f"  version = {{{package_release()}}},",
             f"  doi     = {{{doi}}},",
             f"  url     = {{https://doi.org/{doi}}},",
             f"  license = {{{CITATION['license']}}},",
@@ -89,19 +90,19 @@ def software_apa() -> str:
     """The software's APA 7 reference, in Markdown (the title in italics)."""
     return (
         f"{_apa_names(CITATION_AUTHORS)} ({CITATION['year']}). *{CITATION['title']}* "
-        f"(Version {_release()}) [Computer software]. "
+        f"(Version {package_release()}) [Computer software]. "
         f"https://doi.org/{CITATION['doi']}"
     )
 
 
-def _apa_names(authors) -> str:
+def _apa_names(authors: Sequence[tuple[str, str]]) -> str:
     names = [f"{family}, {_initials(given)}" for given, family in authors]
     if len(names) == 1:
         return names[0]
     return ", ".join(names[:-1]) + f", & {names[-1]}"
 
 
-def _short_authors(authors, year) -> str:
+def _short_authors(authors: Sequence[tuple[str, str]], year: object) -> str:
     """``Shubi et al., 2026`` — the in-text form a figure credit carries."""
     family = authors[0][1]
     if len(authors) == 2:
@@ -123,7 +124,7 @@ def software_ris() -> str:
     lines += [
         f"TI  - {CITATION['title']}",
         f"PY  - {CITATION['year']}",
-        f"ET  - {_release()}",
+        f"ET  - {package_release()}",
         f"DO  - {CITATION['doi']}",
         f"UR  - https://doi.org/{CITATION['doi']}",
         "ER  - ",
@@ -143,7 +144,7 @@ def software_csl_json() -> str:
             {"family": family, "given": given} for given, family in CITATION_AUTHORS
         ],
         "issued": {"date-parts": [[CITATION["year"]]]},
-        "version": _release(),
+        "version": package_release(),
         "DOI": CITATION["doi"],
         "URL": f"https://doi.org/{CITATION['doi']}",
     }
@@ -153,7 +154,7 @@ def software_csl_json() -> str:
 def software_credit() -> str:
     """A one-sentence figure credit, ready to paste into a caption."""
     return (
-        f"Made with {CITATION['title']} {_release()} "
+        f"Made with {CITATION['title']} {package_release()} "
         f"({_short_authors(CITATION_AUTHORS, CITATION['year'])}; "
         f"https://doi.org/{CITATION['doi']})."
     )
@@ -369,7 +370,7 @@ def file_metadata() -> dict[str, str]:
     *Document properties*).
     """
     return {
-        "Software": f"{CITATION['title']} {_release()}",
+        "Software": f"{CITATION['title']} {package_release()}",
         "Source": f"https://doi.org/{CITATION['doi']}",
         "Comment": f"Made with {CITATION['title']}. Please cite: "
         f"{_plain(software_apa())}",

@@ -8,6 +8,7 @@ Each builder takes a tidy frame from ``aggregation.py`` plus the usual
 
 from __future__ import annotations
 
+import html
 import itertools
 from collections.abc import Iterable, Sequence
 from typing import Any
@@ -27,7 +28,7 @@ from .figure_style import (
 )
 
 
-def gap_runs(xs) -> list[slice]:
+def gap_runs(xs: Iterable[Any]) -> list[slice]:
     """Split ``xs`` (sorted) into runs with no gap: a new run starts where two
     whole-number ``xs`` are more than 1 apart — a trial the filters left out.
     Non-integer ``xs`` are one run."""
@@ -43,7 +44,7 @@ def gap_runs(xs) -> list[slice]:
     return [slice(a, b) for a, b in itertools.pairwise(bounds)]
 
 
-def break_at_gaps(xs, ys) -> tuple[list[Any], list[Any]]:
+def break_at_gaps(xs: Iterable[Any], ys: Iterable[Any]) -> tuple[list[Any], list[Any]]:
     """``xs``/``ys`` with a ``None`` at every gap (see :func:`gap_runs`), so a
     Plotly line stops there instead of joining across it."""
     xs, ys = list(xs), list(ys)
@@ -341,6 +342,7 @@ def make_word_profile_figure(
     profiles: dict[str, Any],
     *,
     measure_label: str,
+    subject: str | None = None,
     canvas_width: int,
     base_font_size: int,
     font_family: str,
@@ -353,7 +355,8 @@ def make_word_profile_figure(
 
     ``profiles`` maps a label → ``[word_id, value, lo, hi]`` (see
     ``aggregation.cohort_word_profile``). One entry draws the "average reader of
-    this text" with uncertainty; several overlay (e.g. two groups).
+    this text" with uncertainty; several overlay (e.g. two groups). When the
+    text and screen are known, ``subject`` names them above the labelled axes.
     """
     entries = [
         (str(k), v)
@@ -383,7 +386,10 @@ def make_word_profile_figure(
             lo = prof["lo"].to_numpy()
             hi = prof["hi"].to_numpy()
             # Runs use positions in the word catalog: IDs need not be consecutive.
-            positions = np.flatnonzero(supported & np.isfinite(lo) & np.isfinite(hi))
+            covered = supported & np.isfinite(lo) & np.isfinite(hi)
+            if "n" in prof:
+                covered &= prof["n"].ge(2)
+            positions = np.flatnonzero(covered)
             for run in np.split(positions, np.flatnonzero(np.diff(positions) > 1) + 1):
                 if run.size:
                     fig.add_trace(
@@ -410,14 +416,23 @@ def make_word_profile_figure(
                 customdata=prof["word_text"].to_numpy()
                 if "word_text" in prof
                 else None,
+                text=prof["n"].to_numpy() if "n" in prof else None,
                 hovertemplate=(
                     "word %{x}"
                     + ("  %{customdata}" if "word_text" in prof else "")
+                    + ("<br>Readers n = %{text}" if "n" in prof else "")
                     + f"<br>{measure_label}: %{{y:.3~g}}<extra></extra>"
                 ),
             )
         )
     band = f", {spread_label} band" if any(t.fill == "toself" for t in fig.data) else ""
+    if single and "n" in entries[0][1] and entries[0][1]["n"].max() == 1:
+        band = " · One reader per word · between-reader spread unavailable"
+    title = (
+        f"{html.escape(subject)}<br><sup>{aggregate.capitalize()} across participants{band}</sup>"
+        if subject
+        else f"{measure_label}<br><sup>By word · cohort {aggregate}{band}</sup>"
+    )
     fig.update_layout(
         height=height,
         width=canvas_width,
@@ -425,7 +440,7 @@ def make_word_profile_figure(
         margin=dict(l=60, r=10, t=65, b=45),
         template="plotly_white",
         font=dict(family=font_family or FONT_FAMILY, size=base_font_size),
-        title=f"{measure_label}<br><sup>By word · cohort {aggregate}{band}</sup>",
+        title=title,
         xaxis=dict(title="Word (reading order)"),
         yaxis=dict(title=measure_label),
         showlegend=not single,

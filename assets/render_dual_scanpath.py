@@ -49,7 +49,7 @@ SHARED = dict(
 )
 
 
-def load_pair() -> tuple[pd.DataFrame, pd.DataFrame, tuple[float, float]]:
+def load_pair() -> tuple[pd.DataFrame, pd.DataFrame, tuple[int, int]]:
     words_raw, fix_raw = load_sample_data()
     words = normalize(TableKind.WORDS, words_raw, propose_word_schema(words_raw)).frame
     fixations = normalize(
@@ -63,7 +63,9 @@ def load_pair() -> tuple[pd.DataFrame, pd.DataFrame, tuple[float, float]]:
     return words_pair, fix_pair, canvas
 
 
-def render_still(words_pair, fix_pair, canvas) -> None:
+def render_still(
+    words_pair: pd.DataFrame, fix_pair: pd.DataFrame, canvas: tuple[int, int]
+) -> None:
     defaults = CANONICAL_FIGURE_DEFAULTS
     fig = make_comparison_figure(
         words_pair,
@@ -97,7 +99,9 @@ def render_still(words_pair, fix_pair, canvas) -> None:
     print(f"wrote {STILL_OUT} ({os.path.getsize(STILL_OUT) / 1_000:.0f} KB)")
 
 
-def render_gif(words_pair, fix_pair, canvas) -> None:
+def render_gif(
+    words_pair: pd.DataFrame, fix_pair: pd.DataFrame, canvas: tuple[int, int]
+) -> None:
     defaults = CANONICAL_FIGURE_DEFAULTS
     anim = make_scanpath_animation(
         words_pair[words_pair["trial_id"] == A[1]],

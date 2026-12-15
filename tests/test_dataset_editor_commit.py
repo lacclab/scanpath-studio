@@ -1,7 +1,7 @@
 """✏️ Edit dataset's commit boundary: what Cancel discards and Save commits.
 
 Each test drives the real editor (``dataset_editor._render_remap_editor``) and its
-lifecycle callbacks (``app._edit_open_dataset`` / ``_close_dataset_editor`` /
+lifecycle callbacks (``app._edit_open_dataset`` / ``close_dataset_editor`` /
 ``dataset_editor._apply_remap``) in an isolated ``AppTest`` over a small stored dataset.
 """
 
@@ -13,88 +13,96 @@ from streamlit.testing.v1 import AppTest
 from tests.conftest import editor_key, is_restored
 
 
-def _editor_app(kind: str = "fixations") -> None:
+def _probe_entry(kind: str = "fixations") -> dict:
+    """The stored Probe dataset: Fixations, and Words too for ``"words"``."""
     import pandas as pd
-    import streamlit as st
 
-    from scanpath_studio.app import (
-        _close_dataset_editor,
-        _edit_open_dataset,
-    )
-    from scanpath_studio.constants import DATASET_EDITOR_OPEN_KEY
     from scanpath_studio.data import normalize
     from scanpath_studio.data_fields import TableKind
-    from scanpath_studio.dataset_editor import (
-        _apply_remap,
-        _render_remap_editor,
-    )
 
-    name = "Probe"
-    if "_datasets" not in st.session_state:
-        fix_raw = pd.DataFrame(
+    fix_raw = pd.DataFrame(
+        {
+            "reader": ["p1", "p1"],
+            "item": ["t1", "t1"],
+            "block": ["b1", "b1"],
+            "fx": [100, 110],
+            "fy": [200, 210],
+            "dwell": [250, 260],
+            "alternative": [333, 343],
+        }
+    )
+    fix_schema = {
+        "participant": "reader",
+        "trial": ["item", "block"],
+        "x": "fx",
+        "y": "fy",
+        "duration": "dwell",
+    }
+    fixations = normalize(
+        TableKind.FIXATIONS,
+        fix_raw,
+        fix_schema,
+        keep_columns={"alternative", "block", "item"},
+    )
+    entry = {
+        "fixations": fixations.frame,
+        "schemas": {"fixations": fix_schema},
+        "column_names": {"fixations": fixations.names.to_payload()},
+        "composite_trial_columns": ["item", "block"],
+    }
+    if kind == "words":
+        word_raw = pd.DataFrame(
             {
                 "reader": ["p1", "p1"],
                 "item": ["t1", "t1"],
                 "block": ["b1", "b1"],
-                "fx": [100, 110],
-                "fy": [200, 210],
-                "dwell": [250, 260],
-                "alternative": [333, 343],
+                "wid": [1, 2],
+                "txt": ["Hi", "there"],
+                "L": [0.0, 50.0],
+                "R": [40.0, 90.0],
+                "T": [0.0, 0.0],
+                "B": [20.0, 20.0],
+                "IA_DWELL_TIME": [100, 200],
             }
         )
-        fix_schema = {
+        word_schema = {
             "participant": "reader",
             "trial": ["item", "block"],
-            "x": "fx",
-            "y": "fy",
-            "duration": "dwell",
+            "word_id": "wid",
+            "text": "txt",
+            "left": "L",
+            "right": "R",
+            "top": "T",
+            "bottom": "B",
+            "measure_tfd": "IA_DWELL_TIME",
         }
-        fixations = normalize(
-            TableKind.FIXATIONS,
-            fix_raw,
-            fix_schema,
-            keep_columns={"alternative", "block", "item"},
-        )
-        entry = {
-            "fixations": fixations.frame,
-            "schemas": {"fixations": fix_schema},
-            "column_names": {"fixations": fixations.names.to_payload()},
-            "composite_trial_columns": ["item", "block"],
-        }
-        if kind == "words":
-            word_raw = pd.DataFrame(
-                {
-                    "reader": ["p1", "p1"],
-                    "item": ["t1", "t1"],
-                    "block": ["b1", "b1"],
-                    "wid": [1, 2],
-                    "txt": ["Hi", "there"],
-                    "L": [0.0, 50.0],
-                    "R": [40.0, 90.0],
-                    "T": [0.0, 0.0],
-                    "B": [20.0, 20.0],
-                    "IA_DWELL_TIME": [100, 200],
-                }
-            )
-            word_schema = {
-                "participant": "reader",
-                "trial": ["item", "block"],
-                "word_id": "wid",
-                "text": "txt",
-                "left": "L",
-                "right": "R",
-                "top": "T",
-                "bottom": "B",
-                "measure_tfd": "IA_DWELL_TIME",
-            }
-            entry["words"] = normalize(
-                TableKind.WORDS, word_raw, word_schema, keep_columns={"item", "block"}
-            ).frame
-            entry["schemas"]["words"] = word_schema
-        st.session_state["_datasets"] = {name: entry}
+        entry["words"] = normalize(
+            TableKind.WORDS, word_raw, word_schema, keep_columns={"item", "block"}
+        ).frame
+        entry["schemas"]["words"] = word_schema
+    return entry
+
+
+def _editor_app(kind: str = "fixations") -> None:
+    import streamlit as st
+
+    from scanpath_studio.app import (
+        _edit_open_dataset,
+        close_dataset_editor,
+    )
+    from scanpath_studio.constants import DATASET_EDITOR_OPEN_KEY
+    from scanpath_studio.dataset_editor import (
+        _apply_remap,
+        _render_remap_editor,
+    )
+    from tests.test_dataset_editor_commit import _probe_entry
+
+    name = "Probe"
+    if "_datasets" not in st.session_state:
+        st.session_state["_datasets"] = {name: _probe_entry(kind)}
         st.session_state["data_source_choice"] = name
         _edit_open_dataset(name)
-    st.button("Close", on_click=_close_dataset_editor)
+    st.button("Close", on_click=close_dataset_editor)
     st.button("Reopen", on_click=_edit_open_dataset, args=(name,))
     st.button("Save", on_click=_apply_remap)
     if st.session_state.get(DATASET_EDITOR_OPEN_KEY):
@@ -200,7 +208,7 @@ class TestCancelledMappingDoesNotReturn:
         assert not at.session_state["_remap_dirty"]
 
     def test_touch_marks_from_a_cancelled_edit_are_dropped(self):
-        from scanpath_studio.controls import TOUCHED_FIELDS_KEY
+        from scanpath_studio.mapping_ui import TOUCHED_FIELDS_KEY
 
         at = AppTest.from_function(_editor_app).run()
         at.selectbox(key=editor_key(at, "remap_Probe_fixations_x")).set_value(
@@ -343,10 +351,10 @@ def _missing_table_app(table_key: str, content: bytes, file_name: str) -> None:
     import streamlit as st
     from streamlit.delta_generator import DeltaGenerator
 
-    from scanpath_studio.app import _read_upload
     from scanpath_studio.dataset_editor import (
         _render_missing_table_uploads,
     )
+    from scanpath_studio.uploads import _read_upload
 
     class Upload(io.BytesIO):
         name = file_name
@@ -448,7 +456,7 @@ def _raw_gaze_app(content: bytes) -> None:
     import streamlit as st
     from streamlit.delta_generator import DeltaGenerator
 
-    from scanpath_studio.app import _close_dataset_editor, _edit_open_dataset
+    from scanpath_studio.app import _edit_open_dataset, close_dataset_editor
     from scanpath_studio.constants import DATASET_EDITOR_OPEN_KEY
     from scanpath_studio.data import normalize
     from scanpath_studio.data_fields import TableKind
@@ -505,7 +513,7 @@ def _raw_gaze_app(content: bytes) -> None:
         }
         st.session_state["data_source_choice"] = name
         _edit_open_dataset(name)
-    st.button("Close", on_click=_close_dataset_editor)
+    st.button("Close", on_click=close_dataset_editor)
     st.button("Save", on_click=_apply_remap)
     if st.session_state.get(DATASET_EDITOR_OPEN_KEY):
         original = DeltaGenerator.file_uploader
@@ -979,3 +987,68 @@ def test_a_multipart_metadata_upload_saves_the_same_reader_ids_as_its_preview(
         "001",
         "002",
     ]
+
+
+class TestTheSavedMappingDrawsPlain:
+    """The editor opens on the dataset's saved mapping, a decision already
+    made: no field is amber with a ✨ to confirm, a composite Trial ID included,
+    and a field moved off it names the saved column."""
+
+    @staticmethod
+    def _flags(at: AppTest) -> list[str]:
+        return [str(m.value) for m in at.markdown if "sps-map-flag" in str(m.value)]
+
+    def test_no_saved_field_asks_to_be_confirmed(self):
+        at = AppTest.from_function(_editor_app, args=("words",)).run()
+        assert not at.exception, at.exception
+        confirms = [b.key for b in at.button if str(b.key).endswith("_confirm")]
+        assert confirms == [], confirms
+        assert not any("· changed" in flag for flag in self._flags(at))
+
+    def test_a_changed_field_names_the_saved_column(self):
+        at = AppTest.from_function(_editor_app).run()
+        at.selectbox(key=editor_key(at, "remap_Probe_fixations_x")).set_value(
+            "alternative"
+        ).run()
+        assert not at.exception, at.exception
+        changed = [flag for flag in self._flags(at) if "· changed" in flag]
+        assert len(changed) == 1, self._flags(at)
+        assert 'data-tip="currently mapped fx · changed"' in changed[0], changed
+
+
+def _added_words_app() -> None:
+    """The editor's mapping grid over the Probe dataset's saved Fixations and a
+    Words table being added in the editor."""
+    import pandas as pd
+    import streamlit as st
+
+    from scanpath_studio.dataset_editor import _render_remap_fields
+    from tests.test_dataset_editor_commit import _probe_entry
+
+    st.session_state["_datasets"] = {"Probe": _probe_entry()}
+    words = pd.DataFrame(
+        {
+            "participant_id": ["p1"],
+            "trial_id": ["t1"],
+            "IA_ID": [1],
+            "IA_LABEL": ["Hi"],
+            "IA_LEFT": [0.0],
+            "IA_RIGHT": [40.0],
+            "IA_TOP": [0.0],
+            "IA_BOTTOM": [20.0],
+        }
+    )
+    _render_remap_fields(
+        "Probe",
+        st.session_state["_datasets"]["Probe"],
+        ["item", "block"],
+        added={"words": words},
+    )
+
+
+def test_a_table_added_in_the_editor_is_still_a_guess_to_check():
+    at = AppTest.from_function(_added_words_app).run()
+    assert not at.exception, at.exception
+    confirms = {str(b.key) for b in at.button if str(b.key).endswith("_confirm")}
+    assert any(k.startswith("remap_Probe_words_add_") for k in confirms), confirms
+    assert not any(k.startswith("remap_Probe_fixations_") for k in confirms), confirms

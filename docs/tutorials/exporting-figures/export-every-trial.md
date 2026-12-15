@@ -15,7 +15,7 @@ Before you start, switch to **Full** at the top of the :material/route:
    **Trials to include**, choose **This trial**, **All filtered trials**,
    **All trials of one participant**, **All trials of one text** or
    **All trials, ignoring filters**.
-3. Choose the **Figure formats** and, under **Also include**, the tables and
+3. Under **Figures**, choose the formats and, under **Also include**, the tables and
    their **Table format**. Check the **File path pattern**. To edit individual
    layers later, turn on **Layers as separate files**.
 4. Click **Build export**, download the bundle, and inspect one exported figure.

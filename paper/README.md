@@ -24,15 +24,15 @@ PAPER_FIGURES_DIR=../overleaf/figures uv run python paper/paper_figs.py
 
 | Script | Output | Data needed |
 | --- | --- | --- |
-| `paper_figs.py` | `fig_scanpath`, `fig_comparison`, `fig_replay` | bundled demo (none) |
+| `paper_figs.py` | `fig_scanpath`, `fig_comparison`, `fig_replay` | sample data (none) |
 | `paper_fig_architecture.py` | `fig1_architecture.pdf` | none |
-| `paper_fig_workflow.py` | `fig_scanpath_studio_workflow.pdf` (run with `uv run --with pymupdf`) | bundled demo (none) |
+| `paper_fig_workflow.py` | `fig_scanpath_studio_workflow.pdf` (run with `uv run --with pymupdf`) | sample data (none) |
 | `paper_fig_potec.py` | `fig_potec` | a local PoTeC copy under `data/PoTeC` |
 | `paper_fig_drift.py` | `fig_drift` | PoTeC under `data/PoTeC` |
 | `paper_fig_corpus.py` | `fig_corpus` | full OneStop under `data/OneStop` (`datasets.download_onestop`) |
-| `paper_stats.py` | case-study descriptives + the measure validation | bundled demo (none) |
-| `paper_timings.py` | the runtime table | bundled demo, plus PoTeC for the long-trial row |
-| `paper_ui_screenshots.py` | `fig_interface`, `fig_ui_*` | a **running app** to point a browser at (see below) |
+| `paper_stats.py` | case-study descriptives + the measure validation | sample data (none) |
+| `paper_timings.py` | the runtime table | sample data, plus PoTeC for the long-trial row |
+| `paper_ui_screenshots.py` | `fig_interface`, `fig_interface_numbered`, `fig_ui_*` | a **running app** to point a browser at (see below) |
 
 The corpus scripts look for their inputs relative to the working directory.
 From the repository root, put the PoTeC checkout at `data/PoTeC/` and the two
@@ -67,7 +67,9 @@ PAPER_FIGURES_DIR=../overleaf/figures \
 Install Playwright's browser with `uv run --with playwright playwright install chromium`,
 or set `PAPER_CHROME` to an existing Chrome binary. Set `PAPER_APP_URL` to
 capture another running instance. The default is `http://localhost:8599`.
-The filenames `fig_interface` and `fig_ui_*` are reserved for screenshots.
+The filenames `fig_interface`, `fig_interface_numbered` and `fig_ui_*` are reserved for screenshots.
+`fig_interface_numbered` is the Scanpath View with a trial filter in use and a
+numbered badge on each of its regions.
 
 ## Notes
 

@@ -2,7 +2,7 @@
 
 The word labels are drawn in the dataset's font. Asked beside the screen, the
 physical size and the text size, on the add wizard and on ✏️ Edit dataset alike
-(one step, `wizard._wizard_setup_step`). "I don't know" is an answer — a generic
+(one step, `wizard.wizard_setup_step`). "I don't know" is an answer — a generic
 monospace — so the question never holds up *Add dataset*.
 """
 
@@ -47,10 +47,10 @@ class TestTheFontValue:
 def _setup_app():
     import streamlit as st
 
-    from scanpath_studio.wizard import _wizard_setup_step
+    from scanpath_studio.wizard import wizard_setup_step
 
-    snapshot = _wizard_setup_step(
-        st.container(), None, None, True, estimate=lambda: (1920, 1080)
+    snapshot = wizard_setup_step(
+        st.container(), None, None, has_boxes=True, estimate=lambda: (1920, 1080)
     )
     st.session_state["_font"] = snapshot.font_family
 

@@ -17,10 +17,11 @@ from __future__ import annotations
 import json
 import logging
 from collections import deque
+from collections.abc import Generator
 from contextlib import contextmanager
 from datetime import datetime
 from time import perf_counter
-from typing import Any, TextIO
+from typing import TYPE_CHECKING, Any, TextIO
 
 import streamlit as st
 from streamlit.runtime.scriptrunner import StopException
@@ -29,6 +30,9 @@ from . import dialogs
 from .constants import DATASET_ALIASES_KEY, parse_switch
 from .crash_report import guarded
 from .icons import ICONS
+
+if TYPE_CHECKING:
+    from streamlit.delta_generator import DeltaGenerator
 
 # Keep the buffer small: it lives in session_state and is re-rendered every run.
 _MAX_RECORDS = 500
@@ -57,7 +61,9 @@ _LEVEL_COLOR = {
 
 
 @contextmanager
-def timed(what: str, level: int = logging.INFO, **fields: Any):
+def timed(
+    what: str, level: int = logging.INFO, **fields: object
+) -> Generator[None, None, None]:
     """Log ``what`` with how long it took, and with any facts worth having.
 
     The debug panel's whole value is answering "what did that click actually
@@ -95,7 +101,7 @@ def timed(what: str, level: int = logging.INFO, **fields: Any):
     )
 
 
-def log_event(what: str, **fields: Any) -> None:
+def log_event(what: str, **fields: object) -> None:
     """Log a user-driven state change (a pick, a toggle, a step).
 
     Interactions are logged when they *change something* — the data source, the
@@ -109,7 +115,9 @@ def log_event(what: str, **fields: Any) -> None:
     )
 
 
-def log_state_change(state_key: str, value: Any, what: str, **fields: Any) -> None:
+def log_state_change(
+    state_key: str, value: object, what: str, **fields: object
+) -> None:
     """:func:`log_event`, but only when ``value`` differs from the last run's.
 
     A rerun re-executes everything, so logging a selection unconditionally would
@@ -287,7 +295,7 @@ def debug_enabled() -> bool:
 #: the source of truth and the widget a view of it.
 _DEBUG_TOGGLE_KEY = "_debug_mode_toggle"
 
-#: Set by the toggle's ``on_change`` and popped by :func:`_debug_dialog`, which
+#: Set by the toggle's ``on_change`` and popped by :func:`debug_dialog`, which
 #: then reruns the whole page: the gate also decides the dataset list outside
 #: the drawer, and a widget inside a dialog reruns only the dialog.
 _DEBUG_FLIPPED_KEY = "_debug_mode_flipped"
@@ -299,11 +307,11 @@ def _mirror_debug_toggle() -> None:
     st.session_state[_DEBUG_FLIPPED_KEY] = True
 
 
-def render_debug_toggle(host=None) -> None:
+def render_debug_toggle(host: DeltaGenerator | None = None) -> None:
     """Render the "🐛 Debug mode" toggle into the Debug drawer.
 
     The single gate. Flipping it reruns the page with the drawer kept open,
-    and the log panel under it shows in that run (:func:`_debug_dialog`).
+    and the log panel under it shows in that run (:func:`debug_dialog`).
 
     Seeded rather than passed a ``value=``: the widget key is a mirror of
     :data:`DEBUG_STATE_KEY` (see :data:`_DEBUG_TOGGLE_KEY`), and a widget
@@ -331,7 +339,7 @@ def _state_snapshot() -> list[dict[str, str]]:
     ss = st.session_state
     rows: list[dict[str, str]] = []
 
-    def add(label: str, value: Any) -> None:
+    def add(label: str, value: object) -> None:
         if value is not None:
             rows.append({"key": label, "value": str(value)})
 
@@ -405,12 +413,12 @@ def export_json(records: list[dict[str, Any]], snapshot: list[dict[str, str]]) -
     return json.dumps(export, indent=2, default=str)
 
 
-def render_debug_panel(host=None) -> None:
+def render_debug_panel(host: DeltaGenerator | None = None) -> None:
     """Render the debug panel into the 🐛 Debug drawer.
 
     No-op unless the Debug toggle is on. The panel is the captured-log view, a
     state snapshot and a JSON download, drawn under the toggle in
-    :func:`_debug_dialog`.
+    :func:`debug_dialog`.
     """
     if not debug_enabled():
         return
@@ -502,7 +510,7 @@ def render_debug_panel(host=None) -> None:
 
 @st.dialog(f"{ICONS['debug']} Debug", width="large", position="right")
 @guarded()
-def _debug_dialog() -> None:
+def debug_dialog() -> None:
     """The Debug drawer: the gate, then — once it is on — the log panel.
 
     A right-side drawer (Streamlit 1.65) rather than a centred modal, so the

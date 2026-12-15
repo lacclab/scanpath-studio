@@ -40,7 +40,7 @@ import logging
 import re
 import sys
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping, MutableMapping, Sequence
 from dataclasses import dataclass, replace
 from functools import partial
 from pathlib import Path
@@ -69,6 +69,7 @@ from scanpath_studio import (
     progress,
     sample_store,
     ui_mode,
+    uploads,
     wizard_shell,
     wizard_watch,
 )
@@ -81,7 +82,11 @@ from scanpath_studio.analysis_pool import (
     pool_filter_frames,
     render_analysis_pool_bar,
 )
-from scanpath_studio.annotations import ANNOTATIONS_STATE_KEY, filter_keys
+from scanpath_studio.annotations import (
+    ANNOTATIONS_STATE_KEY,
+    filter_keys,
+    store_for_prefix,
+)
 from scanpath_studio.annotations_ui import render_dataset_annotations
 from scanpath_studio.build_info import (
     DEV_APP_URL,
@@ -96,8 +101,6 @@ from scanpath_studio.column_names import (
 )
 from scanpath_studio.column_names import active as active_names
 from scanpath_studio.constants import (
-    _VIEW_CORPUS,
-    _VIEW_SCANPATH,
     AUTHOR_CHOICE,
     BUILTIN_SHOWN_NAMES,
     CITATION,
@@ -118,7 +121,6 @@ from scanpath_studio.constants import (
     DATASET_DESCRIPTIONS_KEY,
     DATASET_EDITOR_OPEN_KEY,
     DATASET_NAME_MAX_CHARS,
-    DATASET_SETUP_OVERRIDES_KEY,
     DATASET_STIMULUS_IMAGES_KEY,
     DEFAULT_STIMULUS_IMAGE_PATTERN,
     DEMO_CHOICE,
@@ -133,13 +135,12 @@ from scanpath_studio.constants import (
     RAW_GAZE_SEEDED_FOR_KEY,
     RAW_GAZE_SNAP_RESTORE_KEY,
     SETUP_OVERRIDE_FOR_KEY,
-    SETUP_OVERRIDE_RESTORE_KEY,
-    SETUP_OVERRIDE_SESSION_KEYS,
     SYNTHETIC_CHOICE,
     TRIAL_IDENTITY_FULL_KEY,
     UPLOAD_CHOICE,
-    UPLOAD_FILE_TYPES,
+    VIEW_CORPUS,
     VIEW_DATA,
+    VIEW_SCANPATH,
     WIZARD_FOOTER_DIVIDER_GAP,
     WIZARD_STAY_KEY,
     data_checks_enabled,
@@ -149,23 +150,10 @@ from scanpath_studio.constants import (
 )
 from scanpath_studio.controls import (
     BG_CHOICES,
-    FIX_FIELD_SPECS,
-    RAW_GAZE_FIELD_SPECS,
-    WORD_FIELD_SPECS,
-    _form,
-    _pin,
-    _shadow_key_missing,
-    _split,
-    clear_trial_filter,
-    clear_trial_filters,
-    column_mapping_from_state,
-    column_mapping_ui,
-    has_active_trial_filters,
-    metadata_readings,
-    read_trial_filters,
     render_plot_background,
+    seed_default,
+    shadow_key_missing,
     shadow_widget_key,
-    unique_field_labels,
     viz_settings_from_state,
 )
 from scanpath_studio.corpus_tab import (
@@ -175,70 +163,45 @@ from scanpath_studio.corpus_tab import (
 )
 from scanpath_studio.crash_report import guarded
 from scanpath_studio.data import (
-    FIX_OPTIONAL_FIELDS,
-    IDENTITY_SCHEMA_FIELDS,
     PLACEHOLDER_PARTICIPANTS,
     TRIAL_IDENTITY_SAMPLE,
-    WORD_OPTIONAL_FIELDS,
-    FrameKey,
-    NormalizedPair,
-    ReadPlan,
+    TrialIdentityReport,
     adopt_source,
-    assign_derived,
     assign_new,
     clear_frame_cache,
-    compute_canvas_size,
     count_trials,
     dataset_part_catalog,
-    default_filters,
     diagnose_filters,
     diagnose_trial_identity,
     empty_fixations_frame,
     empty_words_frame,
-    filter_data,
-    filter_frame_to_keys,
     filter_to_keys,
-    filter_to_keys_cached,
     filter_trials,
-    forget_frame_cache,
     frame_cache,
     frame_fingerprint,
     hashable_key,
-    header_only_error,
-    identity_text_plan,
     load_sample_data,
-    match_stimulus_images,
     normalize,
     normalized_example_raw_gaze,
     normalized_sample_raw_gaze,
     onestop_data_dir,
     onestop_full_bundle_exists,
-    plan_table_read,
-    pop_read_notes,
+    position_summary,
     preprocess_fixation_stage,
     propose_fix_schema,
     propose_raw_gaze_schema,
     propose_word_schema,
-    raw_gaze_in_pool,
     raw_gaze_trial_keys,
     read_table,
-    read_table_columns,
-    read_table_sample,
-    read_tables,
-    select_trials_cached,
     set_digest,
-    stamp_source,
     stimulus_image_source,
     text_ids,
     trial_filter_conflict_note,
     trial_identity_warning,
     trial_keys,
-    upload_exceeds_limit,
-    uploaded_files_total_bytes,
     validate_fix_schema,
     validate_raw_gaze_schema,
     validate_word_schema,
-    zip_member_split,
 )
 from scanpath_studio.data_fields import TableKind, TableName
 from scanpath_studio.data_page import (
@@ -246,18 +209,24 @@ from scanpath_studio.data_page import (
     render_data_tables,
     render_dataset_summary,
 )
+from scanpath_studio.data_source import (
+    StimulusImages,
+    cached_stimulus_images,
+    dataset_stimulus_images,
+    with_dataset_stimulus_images,
+)
 from scanpath_studio.dataset_editor import (
-    _EDITOR_KEY_NOISE,
-    _REMAP_DIRTY_KEY,
-    _TABLE_LABELS,
+    EDITOR_KEY_NOISE,
     EDITOR_NAME_FIELD_KEY,
+    REMAP_DIRTY_KEY,
     REMAP_SAVE_KEY,
     STIMULUS_JOIN_NOTICE_KEY,
-    _render_column_mapping_section,
+    TABLE_LABELS,
     commit_builtin_setup,
     dataset_editor_is_dirty,
     discard_editor_widgets,
     forget_kept_reads,
+    render_column_mapping_section,
     render_dataset_editor_footer,
     render_trial_identity_section,
     request_remap_save,
@@ -274,6 +243,8 @@ from scanpath_studio.dataset_registry import (
     dataset_files_present,
     dataset_files_status,
     default_download_folder,
+    download_now,
+    download_sample_data,
     download_with_card,
     forget_files_present,
     install_url,
@@ -285,6 +256,20 @@ from scanpath_studio.dataset_registry import (
     public_catalogue,
     public_dataset_registry,
     public_datasets_enabled,
+    sample_data_offline_hint,
+)
+from scanpath_studio.dataset_setup import (
+    SETUP_DEFAULTS,
+    active_setup_snapshot,
+    apply_dataset_values,
+    apply_setup_override,
+    dataset_setup_override,
+    manual_sample_frames,
+    resolve_source_monitor,
+    restore_setup_before_wizard,
+    restore_setup_override_stash,
+    setup_override_token,
+    upload_setup_values,
 )
 from scanpath_studio.dataset_table import (
     CORPUS_ROW_PREFIX,
@@ -293,12 +278,11 @@ from scanpath_studio.dataset_table import (
     DatasetRow,
 )
 from scanpath_studio.debug_log import (
-    _debug_dialog,
+    debug_dialog,
     debug_enabled,
     install_log_capture,
     log_state_change,
     seed_debug_mode,
-    timed,
 )
 from scanpath_studio.easter_egg import render_easter_egg
 from scanpath_studio.empty_start import (
@@ -320,17 +304,23 @@ from scanpath_studio.experimental_setup import (
     font_size_px,
     stimulus_font_css,
 )
-from scanpath_studio.feedback import _feedback_dialog
+from scanpath_studio.feedback import feedback_dialog
 from scanpath_studio.fields import row_label
 from scanpath_studio.figure_style import (
     DEFAULT_BACKGROUND_COLOR,
-    DEFAULT_FIGURE_SIZE,
     DEFAULT_LINE_SPACING,
     FONT_FAMILY,
     WORD_LABEL_COLOR,
 )
 from scanpath_studio.html_embed import embed_html_iframe
 from scanpath_studio.icons import ICONS, icon_html, md_literal, spoken
+from scanpath_studio.mapping_ui import (
+    FIX_FIELD_SPECS,
+    RAW_GAZE_FIELD_SPECS,
+    WORD_FIELD_SPECS,
+    column_mapping_from_state,
+    column_mapping_ui,
+)
 from scanpath_studio.menu import (
     render_nav,
     render_top_menu,
@@ -353,7 +343,6 @@ from scanpath_studio.persistence import (
     failed_datasets,
     failed_metadata,
     human_size,
-    is_loopback_url,
     local_state_restored,
     persistence_enabled,
     persistence_paused,
@@ -367,6 +356,8 @@ from scanpath_studio.persistence import (
     server_bound_to_loopback,
     session_was_restored,
 )
+from scanpath_studio.rail_form import current_form, split_row
+from scanpath_studio.rail_settings import build_figure_settings
 from scanpath_studio.readings import (
     extract_trial,
     reading_key,
@@ -381,20 +372,8 @@ from scanpath_studio.session_keys import (
     PARAM_DATASET_ID,
     SINGLE_TRIAL_ID,
 )
-from scanpath_studio.source_tables import (
-    Converted,
-    Schemas,
-    SourceTable,
-    SourceTables,
-    composite_trial_parts,
-    convert_pair,
-    convert_raw_gaze,
-    converted,
-    read_as_text,
-)
 from scanpath_studio.styles import compact_css, get_app_css, widen_menu
 from scanpath_studio.tabs import (
-    build_figure_settings,
     forget_empty_view_defaults,
     render_scanpath_view_without_data,
     render_settings_file,
@@ -410,6 +389,14 @@ from scanpath_studio.tour import (
     sample_replay_outside_scanpath,
     stash_tutorial_context,
 )
+from scanpath_studio.trial_filters_ui import (
+    clear_trial_filter,
+    clear_trial_filters,
+    has_active_trial_filters,
+    metadata_readings,
+    read_trial_filters,
+    unique_field_labels,
+)
 
 # NOTE: ``scanpath_studio.wizard`` is imported lazily inside the two functions
 # that use it (resolve_data_source, main), not here. wizard does
@@ -422,24 +409,26 @@ from scanpath_studio.trial_picker import build_combo_options, combo_source
 from scanpath_studio.upload_ui import say_read_error
 from scanpath_studio.url_state import (
     AUTHORING_LINK_SOURCES,
-    BUILTIN_LINK_SOURCES,
     CORPUS_SOURCE_TOKEN,
-    _apply_pending_trial_selection,
-    _apply_uploaded_plot_config,
-    _apply_url_preset,
-    _apply_url_trial_selection,
-    _go_data,
-    _go_scanpath,
-    _render_share_body,
+    TrialMiss,
     apply_pending_preprocessing,
+    apply_pending_trial_selection,
+    apply_uploaded_plot_config,
+    apply_url_preset,
+    apply_url_trial_selection,
+    clear_filters_and_open,
     corpus_choice_for_slug,
+    go_data,
+    go_scanpath,
     link_dataset_notice,
     link_sets,
     link_setup_keys_for,
+    render_share_body,
     resolve_link_compare_source,
     resolve_link_dataset,
     scope_link_setup,
 )
+from scanpath_studio.view_links import BUILTIN_LINK_SOURCES
 
 from .dataset_identity import dataset_share_id, unique_name
 from .widget_model import (
@@ -463,9 +452,12 @@ except ModuleNotFoundError as exc:
     desktop_update = None
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
+    from types import ModuleType
+
     from desktop_update import Install, UpdateResult
     from streamlit.delta_generator import DeltaGenerator
-    from streamlit.runtime.uploaded_file_manager import UploadedFile
+
+    from scanpath_studio.data import FrameKey
 
 
 def _cookies() -> dict[str, Any]:
@@ -601,7 +593,7 @@ _DILI = "https://www.cl.uzh.ch/en/research-groups/digital-linguistics/people"
 # Human labels for the trial-filter groups, used by the empty-pool report.
 _FILTER_GROUP_LABELS = {
     "participants": "Participant",
-    "favorites_only": "★ Favorites only",
+    "favorites_only": "★ Starred trials only",
     "required_tags": "With any of these tags",
     "excluded_tags": "Excluding tags",
 }
@@ -695,7 +687,14 @@ def _annotation_step(f: tf.Annotation) -> _FilterApply:
 
 
 @st.cache_data(show_spinner=False, max_entries=4)
-def _c_inclusion_report(_words, _fixes, _samples, _kept, _steps, cache_key):
+def _c_inclusion_report(
+    _words: pd.DataFrame,
+    _fixes: pd.DataFrame,
+    _samples: pd.DataFrame | None,
+    _kept: set[tf.Reading],
+    _steps: list[_FilterStep],
+    cache_key: tuple[Any, ...],
+) -> tuple[pd.DataFrame, pd.DataFrame]:
     """`study_checks.inclusion_report` once per pool, filter set and kept readings.
 
     ``cache_key`` (:func:`_inclusion_cache_key`) names everything the report
@@ -754,7 +753,11 @@ def _inclusion_cache_key(
 
 
 def _render_inclusion_report(
-    words, fixes, samples, selected_readings, filters: tf.TrialFilters
+    words: pd.DataFrame,
+    fixes: pd.DataFrame,
+    samples: pd.DataFrame | None,
+    selected_readings: pd.DataFrame | None,
+    filters: tf.TrialFilters,
 ) -> None:
     panel = st.expander(
         "Study inclusion and exclusions", key="study_inclusion", on_change="rerun"
@@ -787,6 +790,12 @@ def _render_inclusion_report(
         mime="text/csv",
         on_click="ignore",
     )
+
+
+def _show_starred_screens(frames: tuple[Any, ...]) -> None:
+    clear_trial_filter("filter_favorites", frames=frames)
+    st.session_state["annotation_starred_screens"] = True
+    open_dataset_panel("Annotations")
 
 
 def _render_empty_after_filtering(
@@ -827,6 +836,24 @@ def _render_empty_after_filtering(
             f"#### No trials match your filters\n"
             f"**{plural(total, 'trial')}** before filtering; **0** after filtering."
         )
+        if any("filter_favorites" in row["keys"] for row in report):
+            from .annotations import current_records
+
+            stars = sum(
+                1
+                for r in current_records()
+                if r.get("screen_id") is not None and r["star"]
+            )
+            if stars:
+                st.caption(
+                    f"You starred {plural(stars, 'screen')}. This filter uses whole-trial stars."
+                )
+                st.button(
+                    "Clear the star filter and view starred screens",
+                    key="show_starred_screens",
+                    on_click=_show_starred_screens,
+                    args=(filter_frames,),
+                )
         rows = culprits or report
         if culprits:
             st.markdown(
@@ -874,7 +901,7 @@ _RESTORED_KIND_NOUNS = (
 )
 
 
-def _restored_recap(session=None) -> str:
+def _restored_recap(session: MutableMapping[Any, Any] | None = None) -> str:
     """What came back from the recovery cache, as a phrase for the toast.
 
     "2 datasets and 3 annotations" — only the kinds that actually restored, so
@@ -904,7 +931,7 @@ def _pick_download_folder() -> None:
         st.session_state[f"{DOWNLOAD_DIR_KEY}_no_picker"] = True
 
 
-def _render_download_folder_section(host) -> None:
+def _render_download_folder_section(host: DeltaGenerator) -> None:
     """🗂️ Data Management → Saved work → **Download folder**.
 
     One folder for every ⬇ Download, so a user chooses where the corpora go once
@@ -973,7 +1000,9 @@ def _clear_unreadable_cache() -> None:
     clear_local_state(st.session_state)
 
 
-def render_cache_recovery_notice(host, app_url: str, *, key: str) -> bool:
+def render_cache_recovery_notice(
+    host: DeltaGenerator | ModuleType, app_url: str, *, key: str
+) -> bool:
     """What of the recovery cache this session could not restore, with actions.
 
     Drawn where the recovery notices go (the page's notices) and again in
@@ -1089,7 +1118,7 @@ class DownloadedDataset:
     shared: tuple[Path, ...]
 
 
-def _files_bytes(paths) -> int:
+def _files_bytes(paths: Iterable[Path]) -> int:
     total = 0
     for path in paths:
         with contextlib.suppress(OSError):
@@ -1265,7 +1294,7 @@ def _public_dataset_button(key: str) -> None:
     st.caption(f":gray-badge[Beta] {count} so far. More are being added.")
 
 
-def _render_downloads(host) -> None:
+def _render_downloads(host: DeltaGenerator) -> None:
     """The files installed for public datasets have their own location and lifetime."""
     downloads = downloaded_public_datasets()
     host.subheader("Dataset downloads", anchor=False)
@@ -1296,50 +1325,35 @@ def _render_downloads(host) -> None:
     _render_download_folder_section(host)
 
 
-def _render_saved_here_section(app_url: str, host) -> None:
-    """Show what will reopen next time, separately from the public datasets on disk."""
-    from . import publication_ui
-
-    with host.container():
-        publication_ui.render(key="saved")
-    status = cache_status(url=app_url)
-    _announce_download_deleted()
-    local_files = local_filesystem_enabled()
-    layout = host.grid(2, min_column_width=320, gap="medium") if local_files else host
-    session = layout.container(
-        border=True,
-        key="storage_session",
-        height="stretch" if local_files else "content",
+def _render_saving_off(session: DeltaGenerator, status: Mapping[str, Any]) -> None:
+    """Explain, in ``session``, how work is kept when automatic saving is unavailable."""
+    off = status["override"] == "off"
+    session.markdown(
+        "**Automatic saving is off.**"
+        if off
+        else "**This session ends when you close or refresh the tab.**"
     )
-    if local_files:
-        _render_downloads(
-            layout.container(border=True, key="storage_downloads", height="stretch")
-        )
-    session.subheader("Your session", anchor=False)
-    if not status["enabled"]:
-        off = status["override"] == "off"
-        session.markdown(
-            "**Automatic saving is off.**"
-            if off
-            else "**This session ends when you close or refresh the tab.**"
-        )
-        if off:
-            session.caption(
-                "Closing or refreshing the tab clears the work in this session."
-            )
+    if off:
         session.caption(
-            "To keep your work, keep the files you imported and download anything you want to reuse."
+            "Closing or refreshing the tab clears the work in this session."
         )
-        session.markdown(
-            "Download favorites, tags and notes under **Current dataset → Annotations**. "
-            "For figure settings, use **Scanpath → Share → Settings file**."
+    session.caption(
+        "To keep your work, keep the files you imported and download anything you want to reuse."
+    )
+    session.markdown(
+        "Download favorites, tags and notes under **Current dataset → Annotations**. "
+        "For figure settings, use **Scanpath → Share → Settings file**."
+    )
+    if off:
+        session.expander("How to enable saving").caption(
+            f"Restart the local app without `--no-persist` or `{PERSIST_ENV_VAR}=0`."
         )
-        if off:
-            session.expander("How to enable saving").caption(
-                f"Restart the local app without `--no-persist` or `{PERSIST_ENV_VAR}=0`."
-            )
-        return
-    failure = cache_failure(st.session_state)
+
+
+def _render_saving_state(
+    session: DeltaGenerator, status: Mapping[str, Any], failure: str | None
+) -> None:
+    """Show whether the latest changes are saved, paused, unreadable or failing."""
     if st.session_state.get(SAVE_CONFLICT_KEY):
         session.warning(
             "This tab has unsaved changes. The details below describe the saved copy.",
@@ -1370,9 +1384,10 @@ def _render_saved_here_section(app_url: str, host) -> None:
         session.caption(
             "The app saves datasets you add, annotations, designs, and your view and plot settings."
         )
-    if restored_from_cache(st.session_state):
-        session.caption("Your previous session was restored.")
-    render_cache_recovery_notice(session, app_url, key="saved_here_recovery")
+
+
+def _render_saved_contents(session: DeltaGenerator, status: Mapping[str, Any]) -> None:
+    """List the datasets and counts the saved session holds, or say none is saved yet."""
     readable = status["exists"] and status["readable"]
     if readable:
         for entry in status["datasets"]:
@@ -1392,6 +1407,12 @@ def _render_saved_here_section(app_url: str, host) -> None:
             session.caption(" · ".join(counts))
     elif not status["exists"] and not st.session_state.get(SAVE_FAILED_KEY):
         session.caption("Your first saved session will appear here.")
+
+
+def _render_saved_details(
+    session: DeltaGenerator, status: Mapping[str, Any], failure: str | None
+) -> None:
+    """Show the session folder, its size and the clear button in an expander."""
     details = session.expander("Saved session details")
     details.caption(f"Session folder · `{status['directory']}`")
     if status["exists"]:
@@ -1405,6 +1426,38 @@ def _render_saved_here_section(app_url: str, host) -> None:
                 on_click=dialogs.arm,
                 args=(dialogs.ClearSaved(),),
             )
+
+
+def _render_saved_here_section(app_url: str, host: DeltaGenerator) -> None:
+    """Show what will reopen next time, separately from the public datasets on disk."""
+    from . import publication_ui
+
+    with host.container():
+        publication_ui.render(key="saved")
+    status = cache_status(url=app_url)
+    _announce_download_deleted()
+    local_files = local_filesystem_enabled()
+    layout = host.grid(2, min_column_width=320, gap="medium") if local_files else host
+    session = layout.container(
+        border=True,
+        key="storage_session",
+        height="stretch" if local_files else "content",
+    )
+    if local_files:
+        _render_downloads(
+            layout.container(border=True, key="storage_downloads", height="stretch")
+        )
+    session.subheader("Your session", anchor=False)
+    if not status["enabled"]:
+        _render_saving_off(session, status)
+        return
+    failure = cache_failure(st.session_state)
+    _render_saving_state(session, status, failure)
+    if restored_from_cache(st.session_state):
+        session.caption("Your previous session was restored.")
+    render_cache_recovery_notice(session, app_url, key="saved_here_recovery")
+    _render_saved_contents(session, status)
+    _render_saved_details(session, status, failure)
 
 
 #: Set by :func:`_clear_and_start_over` on the emptied session, so the first run
@@ -1513,16 +1566,44 @@ def _show_page_dialog(app_url: str) -> None:
         case dialogs.About():
             st.session_state.pop(_UPDATE_CHECK_KEY, None)
             _about_dialog()
+        case dialogs.Shortcuts():
+            _shortcuts_dialog()
         case dialogs.Feedback():
-            _feedback_dialog()
+            feedback_dialog()
         case dialogs.Debug():
-            _debug_dialog()
+            debug_dialog()
         case dialogs.DeleteDownload(choice=choice):
             _delete_download_dialog(choice)
         case dialogs.ClearSaved():
             _clear_saved_dialog(app_url)
         case _:
             assert_never(dialog)
+
+
+#: The Scanpath View's keyboard shortcuts: (keys, what they do). The page
+#: script ``assets/page_scripts/scanpath_shortcuts.js`` handles them; the docs'
+#: shortcut table lists the same actions.
+KEYBOARD_SHORTCUTS = (
+    ("← / →", "Previous or next trial in the current list (A in Compare)"),
+    ("Shift + ← / →", "Previous or next trial for B in Compare"),
+    ("Space", "Play or pause the replay"),
+    ("Cmd/Ctrl + Z", "Undo the last plot change"),
+    ("Shift + Cmd/Ctrl + Z, or Ctrl + Y", "Redo it"),
+)
+
+
+@st.dialog(f"{ICONS['keyboard']} Keyboard shortcuts", width="medium")
+@guarded()
+def _shortcuts_dialog() -> None:
+    """The Scanpath View's shortcuts, as one table."""
+    rows = "\n".join(f"| {keys} | {action} |" for keys, action in KEYBOARD_SHORTCUTS)
+    st.markdown(f"| Keys | Action |\n| --- | --- |\n{rows}")
+    st.caption(
+        "On the Scanpath View. The trial keys and Space work with focus on the "
+        "page or the plot, undo and redo anywhere but a text field. In the "
+        "replay's time slider, ← → step one frame and Home / End jump to either "
+        "end."
+    )
 
 
 def _about_privacy_line(
@@ -1805,25 +1886,6 @@ def _run_desktop_update(result: update_check.UpdateCheck, install: Install) -> N
 # filters scope it.
 
 
-def active_stimulus_folder() -> tuple[str, str] | None:
-    """``(folder, pattern)``: the local folder the open dataset's stimulus pages
-    are matched from, or ``None``. The Share subtab's code snippet
-    hands it to `api.attach_stimulus_images`, so a snippet that writes
-    ``show_stimulus_image=True`` finds the same pages. The dataset is
-    the one `_AppRun._prepare` attaches images for — the demo while it stands in for a
-    missing corpus. A machine-local path, so ``None`` wherever local folders
-    are not the user's own."""
-    if not local_filesystem_enabled():
-        return None
-    owner = (
-        DEMO_CHOICE
-        if st.session_state.get(PLACEHOLDER_SHOWN_KEY)
-        else st.session_state.get("data_source_choice")
-    )
-    source = dataset_stimulus_images(owner)
-    return (source["folder"], source["pattern"]) if source else None
-
-
 #: The added dataset a `?dataset=` link opened, so it is opened once.
 _LINK_DATASET_OPENED_KEY = "_link_dataset_opened"
 #: The corpus the bundled demo last stood in for. While it does, that
@@ -1902,22 +1964,6 @@ def _switch_missing_corpus_to_demo() -> None:
 
 def _dismiss_carried_unavailable_note() -> None:
     st.session_state.pop(_UNAVAILABLE_CARRIED_KEY, None)
-
-
-def _download_now(fetch: Callable[[], None], *, offline: str) -> str:
-    """Act on a ⬇ Download now click: run ``fetch`` (`download_with_card`),
-    then rerun, so the next run reads the files. When the download fails,
-    return the message to show in its place: the error, and ``offline``, what
-    to do without the network."""
-    # The download is a wait of its own. Take the dataset card and the
-    # skeleton down first, or they hide the button and its card while
-    # describing a step that isn't what is running.
-    loading.release_page()
-    try:
-        fetch()
-    except (OSError, ValueError) as exc:
-        return f"Download failed: {exc}\n\nOffline? {offline}"
-    st.rerun()
 
 
 def _stand_in_sentence(*, elsewhere: bool) -> str:
@@ -2001,7 +2047,7 @@ def _render_dataset_unavailable() -> None:
         download_slot = st.empty()
         if clicked or (asked and note["key_prefix"] == "sample_data"):
             st.error(
-                _download_now(
+                download_now(
                     partial(
                         download_with_card,
                         download_slot,
@@ -2025,7 +2071,9 @@ def _library_corpus(token: str) -> CatalogueEntry | None:
 
 
 def _load_public_dataset(
-    chosen: str, description_host=None, location_host=None
+    chosen: str,
+    description_host: DeltaGenerator | None = None,
+    location_host: DeltaGenerator | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Dispatch for a "Public datasets" source.
 
@@ -2042,35 +2090,8 @@ def _load_public_dataset(
         desc.caption(facts)
     if spec.get("link"):
         desc.markdown(f"[Home page ↗]({spec['link']})")
-    return spec["loader"](location_host)
+    return cast("tuple[pd.DataFrame, pd.DataFrame]", spec["loader"](location_host))
 
-
-def _public_dataset_monitor(data_choice: str) -> tuple[int, int] | None:
-    """The selected public corpus' real monitor size, or None.
-
-    None when another data source is active, or when the selected dataset
-    doesn't declare a monitor (canvas then defaults to data extents)."""
-    if data_choice != PUBLIC_DATASETS_CHOICE:
-        return None
-    spec = public_dataset_registry().get(
-        st.session_state.get("public_dataset_choice", "")
-    )
-    return spec.get("monitor") if spec else None
-
-
-#: The recording-setup values a fresh session pins before anything declares
-#: otherwise (`seed_canvas_state`'s `defaults`). The canvas is absent because it
-#: is the source's own (`resolve_source_monitor`), and the DPI because it is
-#: derived from the canvas and the physical width. The share link reads the
-#: same table to leave a setting off while it still equals it
-#: (`url_state._link_defaults`).
-SETUP_DEFAULTS = {
-    "global_monitor_width_mm": 597.0,
-    "global_viewing_distance_mm": 800.0,
-    "global_base_font_size": 16,
-    "global_stimulus_font_pt": 12.0,
-    "global_use_stimulus_font_pt": False,
-}
 
 #: The font controls a declared stimulus typeface overwrites, and where
 #: `seed_canvas_state` parks their pre-snap values so leaving that corpus can put
@@ -2096,62 +2117,8 @@ _RAW_GAZE_LAYER_KEY = "global_show_raw_gaze"
 _RAW_GAZE_LINK_SPENT = "\x00spent"
 
 
-def narrowed_raw_gaze(
-    raw_gaze: pd.DataFrame,
-    filters: tf.TrialFilters,
-    *,
-    by_condition: bool,
-    slot: str = "raw_gaze_narrowed",
-) -> pd.DataFrame:
-    """The samples table narrowed by the trial filters that apply to it.
-
-    The participant filter always, the condition filters only ``by_condition``
-    (a raw-gaze-only dataset), and the trial-metadata readings. With no filter
-    set it is ``raw_gaze`` itself; otherwise it is built once per filter change
-    in a `frame_cache` and the same object is handed back on every rerun after
-    that, rather than re-masking every sample each time. ``slot`` is the
-    `frame_cache` slot the copy is kept in: scanpath B narrows its own samples
-    in one of its own, so A's and B's do not evict each other."""
-    participants, metadata, ranges, drop_unknown = filters.select_params()
-    if not by_condition:
-        metadata, ranges, drop_unknown = {}, {}, ()
-    readings = filters.readings
-    if raw_gaze is None or raw_gaze.empty:
-        return raw_gaze
-    if participants is None and not metadata and not ranges and readings is None:
-        forget_frame_cache(slot)
-        return raw_gaze
-
-    def _build() -> pd.DataFrame:
-        _, narrowed = filter_trials(
-            _EMPTY_WORDS,
-            raw_gaze,
-            participants=participants,
-            metadata=metadata,
-            ranges=ranges,
-            drop_unknown=drop_unknown,
-        )
-        if readings is not None:
-            narrowed = filter_frame_to_keys(narrowed, readings)
-        return narrowed
-
-    key = (
-        frame_fingerprint(raw_gaze),
-        hashable_key(participants),
-        hashable_key(metadata),
-        hashable_key(ranges),
-        filters.readings_digest,
-        hashable_key(drop_unknown),
-    )
-    return frame_cache(slot, key, _build)
-
-
-#: The words frame `filter_trials` is handed beside the samples — built once.
-_EMPTY_WORDS = empty_words_frame()
-
-
 def seed_raw_gaze_default(
-    session,
+    session: MutableMapping[Any, Any],
     source_key: tuple[Any, ...],
     *,
     samples_only: bool,
@@ -2265,7 +2232,7 @@ def _stimulus_font_install_hint(
     match = re.search(r"'([^']+)'", css_family)
     if match is None:
         return None
-    name = match.group(1)
+    name = cast("str", match.group(1))
     if name.lower() in _UNLINKED_FONTS:
         return name, None
     # Best-effort source: the experiment fonts are from Google's Noto project.
@@ -2300,7 +2267,9 @@ _UNLINKED_FONTS = frozenset(
 
 @st.cache_data(show_spinner=False)
 def _cached_words_join_nothing(
-    _words: pd.DataFrame, _fixations: pd.DataFrame, cache_key
+    _words: pd.DataFrame,
+    _fixations: pd.DataFrame,
+    cache_key: tuple[FrameKey, FrameKey],  # noqa: ARG001 — the cache key
 ) -> bool:
     """Whether a loaded words table shares no (participant, trial) with the
     fixations — memoized, since it dedups both whole frames."""
@@ -2323,8 +2292,11 @@ WORDS_JOIN_NOTHING_WARNING = (
 
 @st.cache_data(show_spinner=False)
 def _cached_trial_identity_report(
-    _words: pd.DataFrame, _fixations: pd.DataFrame, cache_key, sample_trials=None
-) -> dict[str, Any]:
+    _words: pd.DataFrame,
+    _fixations: pd.DataFrame,
+    cache_key: tuple[FrameKey, FrameKey],  # noqa: ARG001 — the cache key
+    sample_trials: int | None = None,
+) -> TrialIdentityReport:
     """The trial-identity diagnosis, memoized on the two frames' fingerprints.
 
     It groups the whole corpus by trial several times over, so it must not run
@@ -2348,8 +2320,8 @@ def load_words_and_fixations(
     | data_source.ServerBundle,
     participant: str | None = None,
     *,
-    description_host=None,
-    location_host=None,
+    description_host: DeltaGenerator | None = None,
+    location_host: DeltaGenerator | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Load a built-in source, drawing the main view's location controls and notices."""
     if isinstance(source, data_source.Public):
@@ -2389,13 +2361,6 @@ def _render_sample_download_panel(host: DeltaGenerator) -> None:
         _render_dataset_unavailable()
 
 
-def _download_sample_data(_root: str) -> None:
-    """⬇ Download for the sample data, which has one folder of its own."""
-    from scanpath_studio import datasets
-
-    datasets.download_sample_data()
-
-
 def _offer_sample_data() -> None:
     """Say the sample data isn't downloaded yet, for the main area's offer to
     download it (`_render_dataset_unavailable`); the demo meanwhile loads as
@@ -2412,58 +2377,10 @@ def _offer_sample_data() -> None:
         action="Download it once; later loads read it from this computer",
         root=root,
         size_hint=f"{sample_store.ARCHIVE_SIZE / 1e6:.1f} MB",
-        download=_download_sample_data,
+        download=download_sample_data,
         key_prefix="sample_data",
-        offline_hint=_sample_data_offline_hint(named_above=root is not None),
+        offline_hint=sample_data_offline_hint(named_above=root is not None),
     )
-
-
-def _sample_data_offline_hint(*, named_above: bool) -> str:
-    """How to put the sample data in place by hand when its download fails.
-
-    The folder is the one ``named_above`` on screen, else spelled out where
-    local folders are the user's own. The files may sit in it directly or in
-    the one folder an unzip tool makes for the archive
-    (`sample_store.sample_folder` reads either).
-    """
-    folder = f"the `{sample_store.ARCHIVE_TAG}` folder in the download folder"
-    if named_above:
-        folder = f"the `{sample_store.ARCHIVE_TAG}` folder named above"
-    elif local_filesystem_enabled():
-        folder = f"`{sample_store.download_folder()}`"
-    return (
-        f"Download {sample_store.ARCHIVE_URL} on another computer, then unzip "
-        f"it into {folder}."
-    )
-
-
-def sample_data_download_button(host: DeltaGenerator, *, key: str) -> None:
-    """⬇ Download now for the sample data, under a control that offers the
-    demo while another dataset is open (Compare's scanpath B and the ones
-    after it). The main area's download (`_download_now`): its rerun finds
-    the demo ready, with the open dataset and the control's choice kept."""
-    clicked = host.button(
-        "⬇ Download now",
-        key=f"{key}_download",
-        help="Download the sample data "
-        f"({sample_store.ARCHIVE_SIZE / 1e6:.1f} MB) once; later loads read it "
-        "from this computer.",
-    )
-    slot = host.empty()
-    if clicked:
-        host.error(
-            _download_now(
-                partial(
-                    download_with_card,
-                    slot,
-                    _download_sample_data,
-                    "",
-                    label=dataset_display_name(DEMO_CHOICE),
-                    key=key,
-                ),
-                offline=_sample_data_offline_hint(named_above=False),
-            )
-        )
 
 
 def _schema_key(schema: dict[str, Any] | None) -> tuple[Any, ...] | None:
@@ -2480,202 +2397,17 @@ def _schema_key(schema: dict[str, Any] | None) -> tuple[Any, ...] | None:
     )
 
 
-#: How the last normalized pair's stimulus-level Words table attached to its
-#: readings (a ``data.StimulusJoin``, or ``None``), written by `_normalize_pair`
-#: for the add-dataset wizard. Scratch state, not wire format.
-STIMULUS_JOIN_KEY = "_stimulus_join"
-
-#: The columns the last `_normalize_pair` changed the values of
-#: (``data.Rewrite``s), for the add-dataset wizard's Word ID warnings. Scratch
-#: state, cleared with the map each load.
-HARMONIZE_REWRITES_KEY = "_harmonize_rewrites"
-
-
-#: One table of a (words, fixations) pair: its frame, its mapping (``None``
-#: for a table the source lacks) and the columns it keeps.
-_PairTable = tuple[pd.DataFrame, dict[str, Any] | None, set[Any] | None]
-
-
-def _pair_sources(words: _PairTable, fixations: _PairTable) -> SourceTables:
-    """A (words, fixations) pair as the tables `source_tables.convert` reads;
-    a ``None`` schema leaves its table out."""
-    return SourceTables(
-        {
-            kind: SourceTable(frame, None if keep is None else frozenset(keep))
-            for kind, (frame, schema, keep) in (
-                (TableKind.WORDS, words),
-                (TableKind.FIXATIONS, fixations),
-            )
-            if schema is not None
-        }
-    )
-
-
-def _convert_pair_logged(sources: SourceTables, schemas: Schemas) -> NormalizedPair:
-    """`source_tables.convert_pair`, timed in the log. Logged because a cache
-    *miss* is exactly what a "why was that slow?" question is about, and a hit
-    is silent — the line only appears when the work actually ran."""
-    rows = {table: len(frame) for table, frame in sources.frames().items()}
-    with timed(
-        "normalize + harmonize (cache miss)",
-        word_rows=rows.get("words", 0),
-        fixation_rows=rows.get("fixations", 0),
-    ):
-        return convert_pair(sources, schemas)
-
-
-#: The `frame_cache` slot `convert_tables` keeps the raw gaze converted in.
-RAW_GAZE_SLOT = "normalized_raw_gaze"
-
-
-def convert_tables(sources: SourceTables, schemas: Schemas) -> Converted:
-    """A dataset's tables converted to its frames (`source_tables.convert`),
-    cached, with the bookkeeping the views and the add-dataset wizard read.
-
-    Cached through ``frame_cache`` on a cheap key — the tables'
-    fingerprints, the mappings and the kept columns
-    (`SourceTables.cache_key`) — so a trial change, which re-runs the script
-    over byte-identical tables, skips re-normalizing the whole corpus, while
-    changing the kept columns correctly busts it. The raw gaze is cached apart
-    from the (words, fixations) pair, so a change to one never converts the
-    other again. Deliberately **not**
-    ``@st.cache_data``: that would hand out a deep copy on every hit, ~0.69 s
-    and ~0.7 GB of churn per rerun at OneStop scale for frames the app never
-    writes to (audited by tests/test_frame_immutability.py), and keeping both
-    caches would hold the corpus twice. `frame_cache` keeps one and returns the
-    object itself, which is why `clear_computation_cache` clears it too.
-
-    Records the composite Trial ID's parts (when it is built from several
-    columns) so the trial picker and chips can show the joined id part by part.
-    """
-    st.session_state["_composite_trial_columns"] = (
-        composite_trial_parts(schemas) or None
-    )
-    rows = {table: len(frame) for table, frame in sources.frames().items()}
-    # The spinner says how much data is being normalized, because on a real
-    # corpus this is a ~20 s wait and "Normalizing data…" gives no sense of
-    # whether that is expected. It sits *outside* the cache: a spinner's exit
-    # is a yield point, and inside `build` an abandoned run would raise there
-    # and throw the finished normalization away. `st.spinner` shows only after
-    # 0.5 s, so a cache hit still never flashes it, and `loading.spinner` stays
-    # silent under the dataset card, which lists normalization as a step.
-    with loading.spinner(
-        f"Mapping {rows.get('words', 0):,} word rows and "
-        f"{rows.get('fixations', 0):,} fixations…"
-    ):
-        pair = frame_cache(
-            "normalized_pair",
-            sources.cache_key(schemas, (TableKind.WORDS, TableKind.FIXATIONS)),
-            lambda: _convert_pair_logged(sources, schemas),
-            # The dataset before this one stays normalized, so
-            # switching back to it is instant.
-            keep=2,
-        )
-        # Without a mapped Raw gaze table there is nothing to convert, and
-        # its slot keeps the last dataset's that had one.
-        raw_gaze = (
-            frame_cache(
-                RAW_GAZE_SLOT,
-                sources.cache_key(schemas, (TableKind.RAW_GAZE,)),
-                lambda: convert_raw_gaze(sources, schemas),
-            )
-            if TableKind.RAW_GAZE in sources.tables and schemas.get(TableKind.RAW_GAZE)
-            else None
-        )
-    # Which key a stimulus-level Words table joined through, for the
-    # add-dataset wizard to say — written on a cache hit too, so it always
-    # describes these tables.
-    st.session_state[STIMULUS_JOIN_KEY] = pair.join
-    st.session_state[HARMONIZE_REWRITES_KEY] = pair.rewrites
-    return converted(pair, raw_gaze)
-
-
-def _normalize_pair(
-    words_df: pd.DataFrame,
-    word_schema: dict[str, Any] | None,
-    fixations_df: pd.DataFrame,
-    fix_schema: dict[str, Any] | None,
-    keep_words: set[Any] | None = None,
-    keep_fix: set[Any] | None = None,
-) -> Converted:
-    """Normalize a *validated* (words, fixations) pair to canonical columns and
-    run the cross-frame fixups (``harmonize_frames``): `convert_tables` for a
-    source with no raw gaze. A ``None`` schema means that table is absent
-    (single-report dataset) → a canonical empty frame, with no names."""
-    return convert_tables(
-        _pair_sources(
-            (words_df, word_schema, keep_words), (fixations_df, fix_schema, keep_fix)
-        ),
-        {"words": word_schema, "fixations": fix_schema},
-    )
-
-
 def _reset_active_mapping() -> None:
     """Clear the stashed column mapping at the start of each data load, so a new
     source doesn't inherit the previous one's mapping in the Data Inspection tab."""
     st.session_state["_active_column_mapping"] = {}
     st.session_state[ACTIVE_COLUMN_NAMES_KEY] = {}
-    st.session_state.pop(HARMONIZE_REWRITES_KEY, None)
-
-
-def _stash_active_mapping(
-    table: str, schema: dict[str, Any] | None, names: ColumnNames | None = None
-) -> None:
-    """Record the schema (field → source column) actually used for ``table``, for
-    the Data page's mapping grid (``dataset_editor._render_column_mapping_section``) and the
-    Share → Code replay. ``table`` is one of ``"words" / "fixations" / "raw_gaze"``.
-
-    Also records the table's column-name map: ``names``, what normalization
-    read each column from (or what a stored dataset holds). ``None``: the
-    table's map is dropped, never left stale."""
-    mapping = st.session_state.setdefault("_active_column_mapping", {})
-    mapping[table] = dict(schema) if schema else None
-    stash = st.session_state.setdefault(ACTIVE_COLUMN_NAMES_KEY, {})
-    if names is None:
-        stash.pop(table, None)
-    else:
-        stash[table] = names.to_payload()
+    st.session_state.pop(uploads.HARMONIZE_REWRITES_KEY, None)
 
 
 def active_column_names(table: str) -> ColumnNames:
     """The open dataset's column-name map for ``table``."""
     return active_names(st.session_state, table)
-
-
-#: Lead of the ``problems`` entry a **rejected** mapping produces, as opposed to
-#: an **incomplete** one. ``_render_unmapped_view`` branches on it to say the
-#: right thing, so keep the two in step.
-MAPPING_FAILURE_LEAD = "This column mapping doesn't work with this data"
-
-
-def mapping_failure_problem(exc: Exception) -> str:
-    """Turn a normalization failure into one more recovery ``problems`` entry.
-
-    Everything the normalize → harmonize pipeline raises is a statement about
-    the column mapping in force — a ``multipart`` identity rule (screen id in
-    only one report, orphan screens, a conflicting canvas), a non-numeric
-    coordinate column, a duplicated trial key. None of them is a reason to stop
-    rendering, and letting one propagate is actively a trap: the panels that
-    would fix the mapping are written *during* the run that dies, and the Data
-    page they live on is hidden while another view is active — so the user
-    would be left with a traceback and nothing to click, even on a mapping the
-    app auto-detected itself.
-
-    The exception is logged with its traceback (🐛 Debug panel + terminal) and
-    handed back as a string, so the existing incomplete-mapping recovery path —
-    raw tables, still-editable mapping panels, off-page signpost — carries it.
-    """
-    logging.getLogger("scanpath_studio").exception(
-        "Normalizing with the current column mapping failed."
-    )
-    if not isinstance(exc, ValueError):
-        # A KeyError or pandas TypeError reads as a bare repr (``'x'``); the
-        # traceback is in the log above.
-        return (
-            f"{MAPPING_FAILURE_LEAD}: a mapped column holds values the app "
-            "can't read (details in Help → About & citation → App details → Debug)"
-        )
-    return f"{MAPPING_FAILURE_LEAD}: {exc}"
 
 
 def reset_column_mapping() -> None:
@@ -2714,15 +2446,15 @@ BUILTIN_MAPPING_RESTORE_KEY = "_builtin_mapping_restore"
 #: The panels a built-in source draws (`prepare_data`). Only their field
 #: values are held: not the per-cell confirm buttons (`*_cell_confirm`, whose
 #: value Streamlit refuses to have set), the add wizard's `*_upload` files or
-#: its stashed `*_header` — the scaffolding `dataset_editor._EDITOR_KEY_NOISE` names.
+#: its stashed `*_header` — the scaffolding `dataset_editor.EDITOR_KEY_NOISE` names.
 _BUILTIN_PANEL_PREFIXES = ("col_map_words_", "col_map_fix_")
 
 
-def _is_builtin_panel_key(key) -> bool:
+def _is_builtin_panel_key(key: object) -> bool:
     return (
         isinstance(key, str)
         and key.startswith(_BUILTIN_PANEL_PREFIXES)
-        and not any(noise in key for noise in _EDITOR_KEY_NOISE)
+        and not any(noise in key for noise in EDITOR_KEY_NOISE)
     )
 
 
@@ -2732,7 +2464,7 @@ def _mapping_signature(schemas: dict[str, Any] | None) -> str:
     return json.dumps(schemas or {}, sort_keys=True, default=str)
 
 
-def held_builtin_mapping(source_key) -> dict[str, Any] | None:
+def held_builtin_mapping(source_key: tuple[object, ...]) -> dict[str, Any] | None:
     """The mapping a built-in source keeps while its editor is open, or None."""
     held = st.session_state.get(BUILTIN_MAPPING_HELD_KEY)
     if not held or held.get("source") != source_key:
@@ -2740,7 +2472,7 @@ def held_builtin_mapping(source_key) -> dict[str, Any] | None:
     return held.get("schemas")
 
 
-def hold_builtin_mapping(source_key) -> None:
+def hold_builtin_mapping(source_key: tuple[object, ...]) -> None:
     """Record the mapping this run applied, and the keys behind it, as what an
     editor opened on the next run starts from and what its ✕ Cancel restores."""
     st.session_state[BUILTIN_MAPPING_HELD_KEY] = {
@@ -2754,7 +2486,7 @@ def hold_builtin_mapping(source_key) -> None:
     }
 
 
-def builtin_mapping_is_dirty(source_key) -> bool:
+def builtin_mapping_is_dirty(source_key: tuple[object, ...]) -> bool:
     """Whether the open editor's mapping panels differ from the held mapping."""
     held = held_builtin_mapping(source_key)
     if held is None:
@@ -2772,7 +2504,7 @@ def _discard_builtin_mapping_edit() -> None:
         st.session_state[BUILTIN_MAPPING_RESTORE_KEY] = held
 
 
-def restore_builtin_mapping(source_key) -> None:
+def restore_builtin_mapping(source_key: tuple[object, ...]) -> None:
     """Apply a parked ✕ Cancel to ``source_key``'s panels, before they draw.
 
     A restore parked for another source is dropped: its keys describe columns
@@ -2788,7 +2520,7 @@ def restore_builtin_mapping(source_key) -> None:
         st.session_state[key] = value
 
 
-def _save_builtin_mapping(mapping: bool = True) -> None:
+def _save_builtin_mapping(*, mapping: bool = True) -> None:
     """✅ Save changes for a built-in source: adopt the draft mapping, name,
     description and metadata tables. Run from `_render_builtin_editor_footer`.
 
@@ -2815,11 +2547,13 @@ def _save_builtin_mapping(mapping: bool = True) -> None:
     commit_builtin_setup()
     saved = str(st.session_state.get("data_source_choice") or "")
     commit_editor_staging(saved)
-    _close_dataset_editor()
+    close_dataset_editor()
     st.session_state[BUILTIN_MAPPING_SAVED_KEY] = saved
 
 
-def _render_builtin_editor_footer(host, *, mapping: bool = True) -> None:
+def _render_builtin_editor_footer(
+    host: DeltaGenerator, *, mapping: bool = True
+) -> None:
     """✅ Save changes at the foot of a built-in source's ✏️ Edit dataset screen,
     and the save itself once the button has asked for it (`request_remap_save`),
     after every field above has been read in this run.
@@ -2830,21 +2564,21 @@ def _render_builtin_editor_footer(host, *, mapping: bool = True) -> None:
     ``mapping=False``: a source with no mapping panels, whose Save holds the
     name, description and metadata tables.
     """
-    from scanpath_studio.wizard import _FOOTER_ROW_W
+    from scanpath_studio.wizard import FOOTER_ROW_W
 
     source = str(st.session_state.get("data_source_choice") or "")
     if st.session_state.pop(REMAP_SAVE_KEY, None) == source:
-        _save_builtin_mapping(mapping)
+        _save_builtin_mapping(mapping=mapping)
         st.rerun()
     box = host.container()
     box.divider(gap=WIZARD_FOOTER_DIVIDER_GAP)
     for table_key, messages in (st.session_state.get("_remap_problems") or {}).items():
-        label = _TABLE_LABELS.get(table_key, table_key)
+        label = TABLE_LABELS.get(table_key, table_key)
         for message in messages:
             box.error(f"**{label}**: {message}", icon=ICONS["error"])
     row = box.container(key="wizard_footer_row_edit")
     _setup_col, apply_col, _rest = row.columns(
-        _FOOTER_ROW_W, gap="small", vertical_alignment="center"
+        FOOTER_ROW_W, gap="small", vertical_alignment="center"
     )
     apply_col.button(
         f"{ICONS['confirm']} Save changes",
@@ -2969,11 +2703,79 @@ def _proposed_schema(kind: TableName, frame: pd.DataFrame) -> dict[str, Any]:
     )
 
 
+def _held_table(held: dict[str, Any] | None, table: str) -> dict[str, Any] | None:
+    """One table's mapping from what a built-in keeps while ✏️ Edit dataset is
+    open, or None."""
+    kept = (held or {}).get(table)
+    return kept if isinstance(kept, dict) else None
+
+
+def _table_schema(
+    kind: TableName,
+    frame: pd.DataFrame,
+    *,
+    declared: dict[str, Any] | None,
+    allow_override: bool,
+    render_mapping: bool,
+    mapping_host: DeltaGenerator | None,
+    mapping_dataset: object,
+    held_schemas: dict[str, Any] | None,
+    show_guidance: bool,
+) -> tuple[dict[str, Any], dict[str, Any] | None, list[str]]:
+    """One table's mapping for `prepare_data`: ``(schema, draft, problems)``.
+
+    ``schema`` is the mapping the table is normalized under, ``draft`` the
+    mapping panels' picks (``None`` without ``allow_override``), and
+    ``problems`` what makes ``schema`` unusable. With ``allow_override`` the
+    panels are drawn (``render_mapping``) or read back from their keys.
+    """
+    if kind == "words":
+        table_label, prefix = "Words (interest areas)", "col_map_words"
+        field_specs, validate = WORD_FIELD_SPECS, validate_word_schema
+    else:
+        table_label, prefix = "Fixations", "col_map_fix"
+        field_specs, validate = FIX_FIELD_SPECS, validate_fix_schema
+    proposed = _apply_declared_schema(_proposed_schema(kind, frame), declared)
+    if not allow_override:
+        return proposed, None, validate(proposed)
+    if not render_mapping:
+        draft = column_mapping_from_state(
+            frame, prefix, field_specs, proposed, dataset=mapping_dataset
+        )
+    else:
+        draft = column_mapping_ui(
+            frame,
+            table_label=table_label,
+            state_key_prefix=prefix,
+            field_specs=field_specs,
+            proposed=proposed,
+            problems=validate(_held_table(held_schemas, kind) or proposed),
+            container=mapping_host,
+            # The host is a section of the ✏️ Edit dataset screen — render
+            # the panel inline with its own bold header, not in an expander.
+            use_expander=False,
+            # Match the add-dataset screen's compact field grid instead of
+            # stretching every mapping across a full row.
+            columns_per_row=4,
+            stack_labels=True,
+            dataset=mapping_dataset,
+            # Drawn only in ✏️ Edit dataset, over the mapping the dataset
+            # keeps until ✅ Save changes: nothing in it is a guess to check.
+            saved_mapping=_held_table(held_schemas, kind),
+            show_guidance=show_guidance,
+        )
+    schema: dict[str, Any] = draft
+    if held_schemas and held_schemas.get(kind) is not None:
+        schema = held_schemas[kind]
+    return schema, draft, validate(schema)
+
+
 def prepare_data(
     words_df: pd.DataFrame,
     fixations_df: pd.DataFrame,
+    *,
     allow_override: bool,
-    mapping_host=None,
+    mapping_host: DeltaGenerator | None = None,
     declared_word_schema: dict[str, Any] | None = None,
     declared_fix_schema: dict[str, Any] | None = None,
     mapping_dataset: object = None,
@@ -2988,7 +2790,7 @@ def prepare_data(
 
     ``render_mapping`` says whether those panels are drawn this run. They are
     only on screen while ✏️ Edit dataset is open, so every other run reads the
-    same picks from session state (`controls.column_mapping_from_state`)
+    same picks from session state (`mapping_ui.column_mapping_from_state`)
     instead of building sixty-odd hidden selectboxes.
 
     Returns ``(words_norm, fixations_norm, problems)``. ``problems`` is a list
@@ -3007,7 +2809,7 @@ def prepare_data(
     ``mapping_dataset`` identifies the source these tables came from, so a
     column pick made for another dataset — the add-dataset wizard shares these
     ``col_map_*`` keys — is dropped rather than inherited because the headers
-    happen to match (``controls.forget_mapping_for_other_table``).
+    happen to match (``mapping_ui.forget_mapping_for_other_table``).
 
     ``held_schemas`` (``{"words": …, "fixations": …}``) is the mapping the
     dataset keeps while ✏️ Edit dataset is open: the panels' picks (drawn, or
@@ -3015,88 +2817,40 @@ def prepare_data(
     (``BUILTIN_MAPPING_PENDING_KEY``),
     but the frames are normalized under the held mapping until ✅ Save changes.
     """
-    has_words = not words_df.empty
-    has_fixations = not fixations_df.empty
-    word_schema = None
-    fix_schema = None
+    # The mapping each table is normalized under; None for a table that
+    # arrived empty.
+    schemas: dict[str, dict[str, Any] | None] = {"words": None, "fixations": None}
     problems: list[Any] = []
     pending: dict[str, Any] = {}
 
-    if has_words:
-        word_proposed = _apply_declared_schema(
-            _proposed_schema("words", words_df), declared_word_schema
+    tables: tuple[tuple[TableName, pd.DataFrame, dict[str, Any] | None, str], ...] = (
+        ("words", words_df, declared_word_schema, "Words table"),
+        ("fixations", fixations_df, declared_fix_schema, "Fixations"),
+    )
+    # Saved mappings and suggestions need different instructions. Show each
+    # instruction at the first table it applies to, including one-table data.
+    guidance_seen: set[bool] = set()
+    for kind, frame, declared, problem_label in tables:
+        if frame.empty:
+            continue
+        saved = _held_table(held_schemas, kind) is not None
+        schema, draft, table_problems = _table_schema(
+            kind,
+            frame,
+            declared=declared,
+            allow_override=allow_override,
+            render_mapping=render_mapping,
+            mapping_host=mapping_host,
+            mapping_dataset=mapping_dataset,
+            held_schemas=held_schemas,
+            show_guidance=saved not in guidance_seen,
         )
-        if allow_override and not render_mapping:
-            word_schema = column_mapping_from_state(
-                words_df,
-                "col_map_words",
-                WORD_FIELD_SPECS,
-                word_proposed,
-                dataset=mapping_dataset,
-            )
-        elif allow_override:
-            word_schema = column_mapping_ui(
-                words_df,
-                table_label="Words (interest areas)",
-                state_key_prefix="col_map_words",
-                field_specs=WORD_FIELD_SPECS,
-                proposed=word_proposed,
-                problems=validate_word_schema(word_proposed),
-                container=mapping_host,
-                # The host is a section of the ✏️ Edit dataset screen — render
-                # the panel inline with its own bold header, not in an expander.
-                use_expander=False,
-                # Match the add-dataset screen's compact field grid instead of
-                # stretching every mapping across a full row.
-                columns_per_row=4,
-                stack_labels=True,
-                dataset=mapping_dataset,
-            )
+        guidance_seen.add(saved)
+        schemas[kind] = schema
         if allow_override:
-            pending["words"] = word_schema
-            if held_schemas and held_schemas.get("words") is not None:
-                word_schema = held_schemas["words"]
-        else:
-            word_schema = word_proposed
-        word_problems = validate_word_schema(word_schema)
-        if word_problems:
-            problems.append("Words table: " + "; ".join(word_problems))
-
-    if has_fixations:
-        fix_proposed = _apply_declared_schema(
-            _proposed_schema("fixations", fixations_df), declared_fix_schema
-        )
-        if allow_override and not render_mapping:
-            fix_schema = column_mapping_from_state(
-                fixations_df,
-                "col_map_fix",
-                FIX_FIELD_SPECS,
-                fix_proposed,
-                dataset=mapping_dataset,
-            )
-        elif allow_override:
-            fix_schema = column_mapping_ui(
-                fixations_df,
-                table_label="Fixations",
-                state_key_prefix="col_map_fix",
-                field_specs=FIX_FIELD_SPECS,
-                proposed=fix_proposed,
-                problems=validate_fix_schema(fix_proposed),
-                container=mapping_host,
-                use_expander=False,
-                columns_per_row=4,
-                stack_labels=True,
-                dataset=mapping_dataset,
-            )
-        if allow_override:
-            pending["fixations"] = fix_schema
-            if held_schemas and held_schemas.get("fixations") is not None:
-                fix_schema = held_schemas["fixations"]
-        else:
-            fix_schema = fix_proposed
-        fix_problems = validate_fix_schema(fix_schema)
-        if fix_problems:
-            problems.append("Fixations: " + "; ".join(fix_problems))
+            pending[kind] = draft
+        if table_problems:
+            problems.append(f"{problem_label}: " + "; ".join(table_problems))
 
     if allow_override:
         st.session_state[BUILTIN_MAPPING_PENDING_KEY] = pending
@@ -3109,27 +2863,25 @@ def prepare_data(
         return empty_words_frame(), empty_fixations_frame(), problems
 
     # Record the mapping actually used so the Data Inspection tab can show it.
-    schemas = {
-        "words": word_schema if has_words else None,
-        "fixations": fix_schema if has_fixations else None,
-    }
     for table, schema in schemas.items():
-        _stash_active_mapping(table, schema)
+        uploads.stash_active_mapping(table, schema)
 
     try:
-        pair = _normalize_pair(words_df, word_schema, fixations_df, fix_schema)
+        pair = uploads.normalize_pair(
+            words_df, schemas["words"], fixations_df, schemas["fixations"]
+        )
     except Exception as exc:
         # A mapping the pipeline *rejects* recovers the same way as one that is
-        # merely incomplete. See `mapping_failure_problem`.
+        # merely incomplete. See `uploads.mapping_failure_problem`.
         st.session_state["_composite_trial_columns"] = None
         return (
             empty_words_frame(),
             empty_fixations_frame(),
-            [mapping_failure_problem(exc)],
+            [uploads.mapping_failure_problem(exc)],
         )
     # And what each column was read from, which normalization has now said.
     for table, schema in schemas.items():
-        _stash_active_mapping(table, schema, pair.names.get(table))
+        uploads.stash_active_mapping(table, schema, pair.names.get(table))
     return pair.words, pair.fixations, problems
 
 
@@ -3153,7 +2905,7 @@ def _render_unmapped_view(
 
     Two different failures land here, and they need different words. A mapping
     that is **incomplete** asks the user to fill a field in; one the pipeline
-    **rejected** (``MAPPING_FAILURE_LEAD``) already names what is wrong with the
+    **rejected** (``uploads.MAPPING_FAILURE_LEAD``) already names what is wrong with the
     combination they have — so it gets the error, the reason, and a one-click
     way back to the auto-detected mapping, for when the offending pick came from
     a restored session and editing the panel field by field is a scavenger hunt.
@@ -3161,7 +2913,7 @@ def _render_unmapped_view(
     Either way the uploaded tables (unmodified) are shown below, so the user can
     inspect column names and values while choosing.
     """
-    rejected = [p for p in problems if p.startswith(MAPPING_FAILURE_LEAD)]
+    rejected = [p for p in problems if p.startswith(uploads.MAPPING_FAILURE_LEAD)]
     if rejected:
         for problem in rejected:
             st.error(problem, icon=ICONS["error"])
@@ -3199,12 +2951,12 @@ def _render_dataset_load_failure(name: str, problems: list[Any]) -> None:
     dataset's name, the reason, and the two ways on — the editor that can fix
     the mapping, or back to the demo.
     """
-    rejected = [p for p in problems if p.startswith(MAPPING_FAILURE_LEAD)]
+    rejected = [p for p in problems if p.startswith(uploads.MAPPING_FAILURE_LEAD)]
     name = md_literal(name)
     with st.container(border=True, key="dataset_load_failure_panel"):
         if rejected:
             for problem in rejected:
-                reason = problem.removeprefix(MAPPING_FAILURE_LEAD).lstrip(": ")
+                reason = problem.removeprefix(uploads.MAPPING_FAILURE_LEAD).lstrip(": ")
                 st.error(
                     f"**{name} didn't load.** Its column mapping doesn't fit: {reason}",
                     icon=ICONS["error"],
@@ -3218,7 +2970,7 @@ def _render_dataset_load_failure(name: str, problems: list[Any]) -> None:
         edit.button(
             f"{ICONS['edit']} Edit dataset",
             key="dataset_load_failure_edit",
-            on_click=_open_mapping_editor,
+            on_click=open_mapping_editor,
             type="primary",
             width="stretch",
         )
@@ -3231,7 +2983,7 @@ def _render_dataset_load_failure(name: str, problems: list[Any]) -> None:
         )
 
 
-def _refresh_participant_metadata(participants) -> None:
+def _refresh_participant_metadata(participants: Iterable[str]) -> None:
     """Re-report an attached participant table against the loaded readers.
 
     The table outlives a data-source switch (it is session state, like the
@@ -3247,7 +2999,7 @@ def _refresh_participant_metadata(participants) -> None:
     st.session_state[md.SESSION_KEY] = md.rejoin(attached, participants)
 
 
-def _render_offpage_setup_notice(data_view: bool) -> None:
+def _render_offpage_setup_notice(*, data_view: bool) -> None:
     """Point at the **Data** page when setup is unfinished and we're elsewhere.
 
     An unfinished dataset (a wizard mid-flight, or a required column still
@@ -3276,7 +3028,7 @@ def _render_offpage_setup_notice(data_view: bool) -> None:
     finish, demo = st.columns(2)
     finish.button(
         f"{ICONS['view_data']} Go to Data Management",
-        on_click=_go_data,
+        on_click=go_data,
         type="primary",
         width="stretch",
         key="offpage_go_to_setup",
@@ -3290,518 +3042,16 @@ def _render_offpage_setup_notice(data_view: bool) -> None:
     )
 
 
-# File types accepted by every upload box. ``zip`` covers single-member
-# archives wrapping any of the others (e.g. ``data.csv.zip``). ``txt`` is the
-# tab-separated report many exporters write; a text file's delimiter
-# is read off its header line, and an ``.xls`` that is really text (EyeLink
-# Data Viewer's "Excel" export) is read as text.
-_UPLOAD_TYPES = list(UPLOAD_FILE_TYPES)
-
-
-def _uploaded_file_key(uploaded) -> tuple[Any, ...]:
-    """Stable cache key for an uploaded file across reruns.
-
-    ``st.file_uploader`` keeps the same ``UploadedFile`` (and ``file_id``) for a
-    given upload until it's replaced, so keying on it lets us parse the file
-    *once* instead of on every rerun."""
-    return (
-        getattr(uploaded, "file_id", None),
-        getattr(uploaded, "name", None),
-        getattr(uploaded, "size", None),
-    )
-
-
-#: The reads the upload caches keep. They are shared by every session of the
-#: app: enough for each upload box's current read and the one before a pick
-#: that widened it, in several sessions at once, without keeping every read a
-#: long-running app ever made.
-_UPLOAD_READS = 16
-
-
-@st.cache_data(
-    show_spinner="Reading uploaded data…", show_time=True, max_entries=_UPLOAD_READS
-)
-def _read_uploaded_table_cached(
-    _uploaded, file_key, kind=None, chosen=(), text_column=None, identity=()
-) -> pd.DataFrame:
-    try:
-        _uploaded.seek(0)
-    except Exception:
-        pass
-    if kind is None:
-        return stamp_source(read_table(_uploaded))
-    if kind == "raw_gaze":
-        # Every column, ``identity`` as text (`_upload_read`).
-        return stamp_source(read_table(_uploaded, plan=ReadPlan(identity=identity)))
-    # Parse only the columns the mapping, the registry and the user's
-    # own picks need. `kind` and `chosen` are part of the cache key, so naming
-    # a new column simply re-reads the file under the new plan. `kind` also
-    # picks a mixed zip's members.
-    header = read_table_columns(_uploaded, kind=kind)
-    plan = upload_read_plan(
-        header, kind, chosen=chosen, text_column=text_column, identity=identity
-    )
-    return stamp_source(read_table(_uploaded, plan=plan, kind=kind))
-
-
-@st.cache_data(
-    show_spinner="Reading uploaded data…", show_time=True, max_entries=_UPLOAD_READS
-)
-def _read_uploaded_tables_cached(
-    _uploaded_list, file_keys, kind=None, chosen=(), text_column=None, identity=()
-) -> pd.DataFrame:
-    for f in _uploaded_list:
-        try:
-            f.seek(0)
-        except Exception:
-            pass
-    plan_for = None
-    if kind is not None:
-
-        def plan_for(header):
-            return upload_read_plan(
-                header, kind, chosen=chosen, text_column=text_column, identity=identity
-            )
-
-    return stamp_source(read_tables(list(_uploaded_list), plan_for=plan_for, kind=kind))
-
-
-#: Session keys naming a source column the user has picked: every mapping
-#: dropdown (``col_map_<table>_<field>``) and the wizard's per-table
-#: extra-keeps pickers (``wizard_keep_<prefix>``). A composite trial id stores
-#: a *list*, so both shapes are read.
-_CHOSEN_COLUMN_KEYS = ("col_map_", "wizard_keep_")
-
-
-def _columns_chosen_in_state(state, header) -> set[Any]:
-    """Source columns of ``header`` the user has already named.
-
-    Swept out of session state rather than read field by field: the mapping
-    keys are per-table *and* per-field, and a composite trial id stores a list,
-    so matching names against the header is both simpler and robust to a key
-    this function has never heard of. Names belonging to the *other* upload box
-    — or left over from a previous dataset — aren't columns of this table, so
-    the header filter drops them.
-    """
-    columns = set(header)
-    chosen: set[Any] = set()
-    for key, value in state.items():
-        if not str(key).startswith(_CHOSEN_COLUMN_KEYS):
-            continue
-        values = value if isinstance(value, (list, tuple, set)) else [value]
-        chosen.update(v for v in values if isinstance(v, str) and v in columns)
-    return chosen
-
-
-def upload_read_plan(
-    header, kind: TableName, *, chosen=(), text_column: str | None = None, identity=()
-) -> ReadPlan:
-    """Plan an uploaded table's read from its header.
-
-    The mapping is auto-proposed from the column names, so the plan exists
-    before the user has touched anything; ``chosen`` folds back in the columns
-    they *have* named, which is what keeps a hand-picked mapping or a kept extra
-    from being dropped. A column named later simply changes the plan, and the
-    read runs again against the new one. ``text_column`` is the user's own
-    word-text pick, read verbatim in place of the proposed one, and
-    ``identity`` their own id-column picks, read as text.
-    """
-    propose = propose_word_schema if kind == "words" else propose_fix_schema
-    registry = WORD_OPTIONAL_FIELDS if kind == "words" else FIX_OPTIONAL_FIELDS
-    names = list(header)
-    return plan_table_read(
-        names,
-        propose(pd.DataFrame(columns=names)),
-        registry,
-        keep_columns=set(chosen),
-        text_column=text_column,
-        identity_columns=identity,
-    )
-
-
-def _upload_header(
-    uploaded, *, multi: bool, kind: TableName | None = None
-) -> list[str]:
-    """Every column name across an upload, in first-seen order.
-
-    The *union*, not the first file's: one upload is commonly one file per
-    participant, and an export can gain or lose a column between them
-    (``read_tables``: "fields absent from a file become NaN"). Resolving the
-    user's chosen columns against only the first header would silently drop a
-    column that lives in a later file, and the mapping dropdowns would not
-    offer it at all.
-    """
-    sources = list(uploaded) if multi else [uploaded]
-    header: list[str] = []
-    for source in sources:
-        columns = _upload_columns_cached(
-            source, _uploaded_file_key(source), _cache_kind(kind)
-        )
-        header.extend(c for c in columns if c not in header)
-    return header
-
-
-def _cache_kind(kind: TableName | None) -> TableName | None:
-    """``kind`` as its plain name: Streamlit hashes a `TableKind` member and
-    its name to different cache keys."""
-    return None if kind is None else cast("TableName", str(kind))
-
-
-@st.cache_data(show_spinner=False, max_entries=64)
-def _upload_columns_cached(
-    _uploaded, file_key, kind: TableName | None = None
-) -> list[str]:
-    """One uploaded file's column names, read once per file (the header pass).
-
-    Archives may need to decompress a member to inspect its schema. Keep that
-    work, and the workbook header pass, off subsequent mapping reruns.
-    """
-    return read_table_columns(_uploaded, kind=kind)
-
-
-@st.cache_data(show_spinner=False, max_entries=64)
-def _zip_split_cached(_uploaded, file_key, kind: TableName | None) -> str:
-    """The note an upload row shows when its zip mixes fixation and
-    interest-area reports: which members it used, which it left out.
-    Empty for anything else."""
-    try:
-        return zip_member_split(_uploaded, kind).message()
-    except Exception:  # the read itself reports an unreadable archive
-        return ""
-
-
-@st.cache_data(show_spinner=False, max_entries=32)
-def _upload_sample_cached(_uploaded, file_key, kind: TableName | None) -> pd.DataFrame:
-    """The first rows of one upload, every column parsed."""
-    return read_table_sample(_uploaded, kind=kind)
-
-
-def upload_sample(state_prefix: str, kind: TableName | None) -> pd.DataFrame:
-    """A sample of the first file uploaded under ``state_prefix`` — what the
-    wizard judges a column the planned read left out by. Empty without one."""
-    uploaded = st.session_state.get(f"{state_prefix}_upload")
-    files = uploaded if isinstance(uploaded, (list, tuple)) else [uploaded]
-    first = next((f for f in files if f is not None), None)
-    if first is None or not hasattr(first, "read"):
-        return pd.DataFrame()
-    return _upload_sample_cached(first, _uploaded_file_key(first), _cache_kind(kind))
-
-
-def upload_zip_notes(uploaded, kind: TableName | None) -> list[str]:
-    """One note per zip in an upload that left members out for ``kind``."""
-    if kind is None or not uploaded:
-        return []
-    files = uploaded if isinstance(uploaded, (list, tuple)) else [uploaded]
-    notes = []
-    for f in files:
-        if str(getattr(f, "name", "")).lower().endswith(".zip"):
-            note = _zip_split_cached(f, _uploaded_file_key(f), _cache_kind(kind))
-            if note:
-                notes.append(note)
-    return notes
-
-
-def _uploaded_header(state_prefix: str) -> list[Any]:
-    """The full column list of the table uploaded under ``state_prefix``.
-
-    The planned read narrows the columns an upload *parses*, never the column
-    names offered: the mapping dropdowns and the wizard's extra-fields pickers
-    still offer every column in the file, and naming one adds it to the plan.
-    Empty when nothing is uploaded, or on a path that reads the table whole.
-    """
-    return list(st.session_state.get(f"{state_prefix}_header") or [])
-
-
-def _read_uploaded_frame(
-    *,
-    uploader_label: str,
-    upload_help: str,
-    state_prefix: str,
-    multi: bool,
-    container=None,
-    kind: TableName | None = None,
-    raw_gaze: bool = False,
-    label_visibility: str = "visible",
-    messages=None,
-) -> pd.DataFrame:
-    """Render one upload box and return its (concatenated) frame.
-
-    Renders into ``container`` — the setup wizard's own step, or the 🗂️ Data
-    page's upload slot. Empty frame when nothing is
-    uploaded. The file parse is cached on the upload's identity (see
-    ``_uploaded_file_key``) so a large uploaded table is read once, not re-parsed
-    on every rerun. Isolated from the mapping render so tests can inject frames
-    without a real upload (AppTest can't drive ``st.file_uploader``).
-
-    ``label_visibility="collapsed"`` lets a caller draw its own title
-    above the box — e.g. via ``fields.row_label``'s dotted-underline
-    hover format, matching the mapping steps' field titles — instead of
-    Streamlit's own label + native (~1s) help tooltip. The widget still gets the
-    real ``uploader_label``/``upload_help`` as its accessible name and help; only
-    where they are drawn changes.
-
-    ``messages`` is where a file the readers refuse, or a large-upload warning,
-    is said — the add screen's wide side of the row. Drawn in the uploader's own
-    narrow column, an error would push the file chip, and with it the ✕ that
-    removes the file, out of sight.
-
-    ``raw_gaze`` reads a Raw gaze table: every column, its identity columns as
-    text (`_read_upload`).
-    """
-    host = container if container is not None else st.container()
-    messages = messages if messages is not None else host
-    uploaded = host.file_uploader(
-        uploader_label,
-        type=_UPLOAD_TYPES,
-        accept_multiple_files=multi,
-        key=f"{state_prefix}_upload",
-        help=upload_help,
-        label_visibility=label_visibility,
-        max_upload_size=upload_limit_mb(),
-    )
-    if not uploaded:
-        return pd.DataFrame()
-    # A large upload parses/normalizes into several in-memory copies that can
-    # OOM-kill the ~1 GB hosted demo (no traceback). Warn and require an
-    # explicit opt-in before parsing — but only on the *hosted* demo. Running
-    # locally there is no such ceiling, and the "Load it anyway" tick would be
-    # a step between the user and their own data on their own machine. Same
-    # loopback test the wizard's "run locally" tip uses.
-    if upload_exceeds_limit(uploaded) and not is_loopback_url(
-        str(st.context.url or "")
-    ):
-        mb = uploaded_files_total_bytes(uploaded) / (1024 * 1024)
-        messages.warning(
-            f"This upload is **{mb:.0f} MB**. The online demo may run out "
-            "of memory while loading a file this large. "
-            f"For large corpora, use the [desktop app]({CITATION['desktop_url']}) "
-            "or `pip install scanpath-studio`, or upload a subset, such as a few "
-            "participants."
-        )
-        if not messages.checkbox(
-            "Load it anyway",
-            key=f"{state_prefix}_load_large",
-            help=(
-                "Try loading this file. Large uploads may exceed the online demo's "
-                "available memory."
-            ),
-        ):
-            return pd.DataFrame()
-    # The header pass is cheap and its answer is what both the plan and the
-    # wizard's column pickers are built from, so it happens first and is
-    # stashed for `_uploaded_header`. `chosen` is sorted into a tuple because it
-    # rides in the cache key.
-    # A file the readers refuse — an empty file, a corrupt archive or
-    # workbook — is the user's to fix, so it is said in the box
-    # that took it, the way the metadata uploaders do, instead of a
-    # traceback over the whole page.
-    try:
-        pilot = (st.session_state.get("_wizard_restored_meta") or {}).get(
-            "column_mapping", {}
-        )
-        sources = list(uploaded) if multi else [uploaded]
-        if pilot and st.session_state.get("_show_upload_wizard"):
-            from .study_checks import compare_file_mapping
-
-            prefix = state_prefix + "_"
-            fields = {
-                "participant",
-                "trial",
-                "text_id",
-                "screen_id",
-                "word_id",
-                "duration",
-                "timestamp",
-                "text",
-                "x",
-                "y",
-                "width",
-                "height",
-                "left",
-                "right",
-                "top",
-                "bottom",
-            }
-            mapping = {
-                k.removeprefix(prefix): v
-                for k, v in pilot.items()
-                if k.startswith(prefix)
-                and (
-                    k.removeprefix(prefix) in fields
-                    or k.removeprefix(prefix).startswith("measure_")
-                )
-            }
-            differences = []
-            for source in sources:
-                header = _upload_columns_cached(
-                    source, _uploaded_file_key(source), _cache_kind(kind)
-                )
-                differences.extend(compare_file_mapping(source.name, header, mapping))
-            if differences:
-                messages.warning(
-                    "These files differ from the saved column mapping. Check the affected fields before combining readings."
-                )
-                messages.dataframe(pd.DataFrame(differences), hide_index=True)
-        frame = _read_upload(
-            uploaded, state_prefix, multi=multi, kind=kind, raw_gaze=raw_gaze
-        )
-    except Exception as exc:  # unreadable file — say so, keep the page
-        logging.getLogger(__name__).warning(
-            "Could not read upload %s", state_prefix, exc_info=True
-        )
-        st.session_state.pop(f"{state_prefix}_header", None)
-        files = uploaded if multi else [uploaded]
-        names = ", ".join(str(getattr(f, "name", "the file")) for f in files)
-        say_read_error(messages, names, exc)
-        return pd.DataFrame()
-    # This upload's own fingerprint ID, before the wizard derives anything from it.
-    adopt_source(frame)
-    files = uploaded if multi else [uploaded]
-    named = str(getattr(files[0], "name", "the file")) if len(files) == 1 else ""
-    if sheet := frame.attrs.get("source_worksheet"):
-        messages.caption(f"Read worksheet {md_literal(str(sheet))}.")
-    for note in pop_read_notes(frame):
-        messages.warning(f"**{named}**: {note}" if named else note)
-    if frame.empty and len(frame.columns):
-        # Readable, so no error; but with no rows the table counts as not
-        # uploaded, and the footer's reason for a disabled ✅ Add dataset
-        # points back here.
-        names = ", ".join(str(getattr(f, "name", "the file")) for f in files)
-        messages.warning(
-            header_only_error(names).sentence(f"**{names}**")
-            + " To remove the file, click the ✕ next to its name."
-        )
-    return frame
-
-
-class _UploadRead(NamedTuple):
-    """What one upload box's read is planned from (`upload_read_plan`): the
-    files' header, and the columns the user named, picked as the word text and
-    picked as ids. A Raw gaze table's has no header — its fields offer the
-    frame's own columns — and ``identity`` is every column read as text."""
-
-    header: list[Any]
-    chosen: tuple[Any, ...]
-    text_column: str | None
-    identity: tuple[Any, ...]
-
-
-def _upload_read(
-    uploaded: UploadedFile | list[UploadedFile],
-    state_prefix: str,
-    *,
-    multi: bool,
-    kind: TableName | None,
-    raw_gaze: bool = False,
-) -> _UploadRead:
-    """What the upload box ``state_prefix`` reads its files for now."""
-    if raw_gaze:
-        # The ids picked and those auto-detection proposes, resolved here, so
-        # fields that come to hold the proposals read nothing again.
-        header = _upload_header(uploaded, multi=False, kind=kind)
-        proposed = identity_text_plan(header, kind="raw_gaze").identity
-        picked = _picked_columns(state_prefix, IDENTITY_SCHEMA_FIELDS, header)
-        return _UploadRead([], (), None, tuple(sorted({*proposed, *picked})))
-    if kind is None:
-        return _UploadRead([], (), None, ())
-    header = _upload_header(uploaded, multi=multi, kind=kind)
-    # The word-text column the user mapped by hand (the mapping widget's own
-    # key) is the one to read verbatim, not the proposed one.
-    picked = st.session_state.get(f"{state_prefix}_text")
-    return _UploadRead(
-        header,
-        tuple(sorted(_columns_chosen_in_state(st.session_state, header))),
-        picked
-        if kind == "words" and isinstance(picked, str) and picked in header
-        else None,
-        # Likewise the id columns picked by hand, read as text so a
-        # zero-padded id keeps its zeros.
-        _picked_columns(state_prefix, IDENTITY_SCHEMA_FIELDS, header),
-    )
-
-
-def upload_text_columns(
-    uploaded: UploadedFile | list[UploadedFile],
-    state_prefix: str,
-    *,
-    multi: bool,
-    kind: TableName | None,
-    raw_gaze: bool = False,
-) -> frozenset[str]:
-    """The columns the upload box ``state_prefix`` reads as text — its ids and
-    its word text — over every file's own header, as a copy of the files
-    records them (`source_tables.KeptTable.as_text`)."""
-    read = _upload_read(
-        uploaded, state_prefix, multi=multi, kind=kind, raw_gaze=raw_gaze
-    )
-    if raw_gaze or kind is None:
-        return frozenset(read.identity)
-    files = list(uploaded) if multi else [uploaded]
-    return read_as_text(
-        upload_read_plan(
-            _upload_columns_cached(f, _uploaded_file_key(f), _cache_kind(kind)),
-            kind,
-            chosen=read.chosen,
-            text_column=read.text_column,
-            identity=read.identity,
-        )
-        for f in files
-    )
-
-
-def _read_upload(
-    uploaded, state_prefix: str, *, multi: bool, kind, raw_gaze: bool = False
-) -> pd.DataFrame:
-    """The header pass and the (cached) planned read behind one upload box.
-
-    A Raw gaze table (``raw_gaze``) is read whole, its identity columns —
-    those picked, and those auto-detection proposes — as text, as
-    ``api.load_raw_gaze`` reads one: a zero-padded id keeps its zeros, so its
-    samples find the readings they belong to."""
-    read = _upload_read(
-        uploaded, state_prefix, multi=multi, kind=kind, raw_gaze=raw_gaze
-    )
-    header, chosen, text_column, identity = read
-    st.session_state[f"{state_prefix}_header"] = header
-    if raw_gaze:
-        return _read_uploaded_table_cached(
-            uploaded, _uploaded_file_key(uploaded), kind="raw_gaze", identity=identity
-        )
-    if multi:
-        return _read_uploaded_tables_cached(
-            uploaded,
-            tuple(_uploaded_file_key(f) for f in uploaded),
-            kind=kind,
-            chosen=chosen,
-            text_column=text_column,
-            identity=identity,
-        )
-    return _read_uploaded_table_cached(
-        uploaded,
-        _uploaded_file_key(uploaded),
-        kind=kind,
-        chosen=chosen,
-        text_column=text_column,
-        identity=identity,
-    )
-
-
-def _picked_columns(state_prefix: str, fields, header) -> tuple[Any, ...]:
-    """The header columns the mapping widgets for ``fields`` currently name."""
-    columns = set(header)
-    picked: list[Any] = []
-    for name in fields:
-        value = st.session_state.get(f"{state_prefix}_{name}")
-        values = value if isinstance(value, (list, tuple)) else [value]
-        picked += [v for v in values if isinstance(v, str) and v in columns]
-    return tuple(sorted(set(picked)))
-
-
 #: The built-in datasets that ship raw gaze, by what a warning calls them.
 _BUNDLED_RAW_GAZE = {DEMO_CHOICE: "sample data", EXAMPLE_CHOICE: "example study"}
 
 
-def load_raw_gaze_data(data_choice: str, *, host=None, notices=None) -> pd.DataFrame:
+def load_raw_gaze_data(
+    data_choice: str,
+    *,
+    host: DeltaGenerator | None = None,
+    notices: DeltaGenerator | None = None,
+) -> pd.DataFrame:
     """Load and normalize optional raw gaze data (millisecond-level eye positions).
 
     Raw gaze data provides finer temporal resolution than fixation-level data
@@ -3852,7 +3102,7 @@ def load_raw_gaze_data(data_choice: str, *, host=None, notices=None) -> pd.DataF
             else normalized_example_raw_gaze()
         )
         if raw_gaze_schema:
-            _stash_active_mapping("raw_gaze", raw_gaze_schema, raw_gaze_names)
+            uploads.stash_active_mapping("raw_gaze", raw_gaze_schema, raw_gaze_names)
         elif raw_gaze_names is not None:
             warn.warning(f"The {name}'s raw-gaze samples couldn't be read.")
     else:
@@ -3903,7 +3153,9 @@ def load_raw_gaze_data(data_choice: str, *, host=None, notices=None) -> pd.DataF
                     (upload_key, _schema_key(raw_gaze_schema)),
                     lambda: normalize(TableKind.RAW_GAZE, source, raw_gaze_schema),
                 )
-                _stash_active_mapping("raw_gaze", raw_gaze_schema, raw_gaze_names)
+                uploads.stash_active_mapping(
+                    "raw_gaze", raw_gaze_schema, raw_gaze_names
+                )
 
     return raw_gaze_df
 
@@ -3940,6 +3192,48 @@ def reserved_source_names() -> frozenset[str]:
             *public_dataset_registry(),
         )
     )
+
+
+def _private_and_sample_entries(
+    uploaded: list[str],
+) -> tuple[list[str], dict[str, str]]:
+    """The picker's entries before the public corpora, and each one's kind tag.
+
+    Returns ``(entries, kinds)``: the OneStop bundle when its folder is set,
+    the bundled examples, the hand-drawn samples, the synthetic source while
+    debugging or selected, the manual draft once opened, then the ``uploaded``
+    datasets.
+    """
+    entries: list[str] = []
+    kinds: dict[str, str] = {}
+    if onestop_data_dir() is not None:
+        entries.append(ONESTOP_CHOICE)
+        kinds[ONESTOP_CHOICE] = "🔒"
+    for builtin in (EXAMPLE_CHOICE, DEMO_CHOICE):
+        entries.append(builtin)
+        kinds[builtin] = "🧪"
+    for sample in _hand_drawn_samples_listed():
+        entries.append(sample)
+        kinds[sample] = "✏️"
+    if (
+        debug_enabled()
+        or st.session_state.get("data_source_choice") == SYNTHETIC_CHOICE
+    ):
+        entries.append(SYNTHETIC_CHOICE)
+        kinds[SYNTHETIC_CHOICE] = "🧪"
+    if st.session_state.get(
+        "data_source_choice"
+    ) == AUTHOR_CHOICE or AUTHOR_CHOICE in st.session_state.get(
+        "_manual_scanpath_drafts", {}
+    ):
+        entries.append(AUTHOR_CHOICE)
+        kinds[AUTHOR_CHOICE] = "✏️"
+    for name in uploaded:
+        entries.append(name)
+        kinds[name] = (
+            "✏️" if st.session_state["_datasets"][name].get("authoring") else "🔒"
+        )
+    return entries, kinds
 
 
 def resolve_data_source() -> str:
@@ -3989,7 +3283,7 @@ def resolve_data_source() -> str:
         or st.session_state.get("data_source_choice") == UPLOAD_CHOICE
     ):
         # ✕ Cancel rides the wizard's sticky bar, the one row that stays on
-        # screen. It is rendered by `wizard._render_data_setup` (and leads to
+        # screen. It is rendered by `wizard.render_data_setup` (and leads to
         # `leave_add_data_wizard` below); nothing is drawn here, because this
         # function runs *before* the wizard and a container reserved now would
         # belong to the previous run.
@@ -4002,35 +3296,7 @@ def resolve_data_source() -> str:
     # resolves it back to PUBLIC_DATASETS_CHOICE (+ public_dataset_choice) so
     # every corpus shares one load path.
     uploaded = list(st.session_state.get("_datasets", {}).keys())
-    entries: list[str] = []
-    kinds: dict[str, str] = {}
-    if onestop_data_dir() is not None:
-        entries.append(ONESTOP_CHOICE)
-        kinds[ONESTOP_CHOICE] = "🔒"
-    for builtin in (EXAMPLE_CHOICE, DEMO_CHOICE):
-        entries.append(builtin)
-        kinds[builtin] = "🧪"
-    for sample in _hand_drawn_samples_listed():
-        entries.append(sample)
-        kinds[sample] = "✏️"
-    if (
-        debug_enabled()
-        or st.session_state.get("data_source_choice") == SYNTHETIC_CHOICE
-    ):
-        entries.append(SYNTHETIC_CHOICE)
-        kinds[SYNTHETIC_CHOICE] = "🧪"
-    if st.session_state.get(
-        "data_source_choice"
-    ) == AUTHOR_CHOICE or AUTHOR_CHOICE in st.session_state.get(
-        "_manual_scanpath_drafts", {}
-    ):
-        entries.append(AUTHOR_CHOICE)
-        kinds[AUTHOR_CHOICE] = "✏️"
-    for name in uploaded:
-        entries.append(name)
-        kinds[name] = (
-            "✏️" if st.session_state["_datasets"][name].get("authoring") else "🔒"
-        )
+    entries, kinds = _private_and_sample_entries(uploaded)
     # Every public corpus is its own 🌐 dataset. Resolved once and reused below so
     # the whole run agrees on one snapshot of the registry.
     registry = public_dataset_registry() if public_datasets_enabled() else {}
@@ -4076,7 +3342,7 @@ def resolve_data_source() -> str:
     if choice in registry:
         st.session_state["public_dataset_choice"] = choice
         return PUBLIC_DATASETS_CHOICE
-    return choice
+    return cast("str", choice)
 
 
 def _drop_unselected(entries: list[str], only_selected: set[str]) -> list[str]:
@@ -4240,53 +3506,17 @@ def _authoring_editor_open(data_choice: str) -> bool:
     )
 
 
-def _stored_authoring(name: str) -> str | None:
-    return st.session_state.get("_datasets", {}).get(name, {}).get("authoring")
+def _stored_authoring(name: str | None) -> str | None:
+    return cast(
+        "str | None",
+        st.session_state.get("_datasets", {}).get(name, {}).get("authoring"),
+    )
 
 
 def _edit_authored_scanpath(token: str) -> None:
     """Open an authored dataset on its drawing canvas."""
     st.session_state[_AUTHOR_EDITING_KEY] = token
-    st.session_state["main_nav"] = _VIEW_SCANPATH
-
-
-def _manual_sample_document(
-    source: str,
-) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, Any]]:
-    """The synthetic sample's ``(words, events, layout)``, drawn from its draft.
-
-    The seed text until it has been edited, the draft afterwards — the same
-    document the editor shows, so viewing the sample never needs the editor.
-    """
-    from scanpath_studio.authoring import DEFAULT_LAYOUT, layout_text, sample_draft
-
-    draft = st.session_state.get("_manual_scanpath_drafts", {}).get(source)
-    if draft is None:
-        draft = sample_draft(source)
-    text, layout, events = draft
-    layout = {**DEFAULT_LAYOUT, **layout}
-    return layout_text(text, **layout), events, layout
-
-
-def _manual_sample_frames(source: str) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """The synthetic sample's words and fixations (see `_manual_sample_document`)."""
-    from scanpath_studio.authoring import authored_fixations
-
-    words, events, _layout = _manual_sample_document(source)
-    return words, authored_fixations(words, events)
-
-
-def _manual_sample_canvas(source: str) -> tuple[int, int]:
-    """The canvas the authoring editor draws the sample on, as a figure size.
-
-    The sample declares its own screen: without it the figure inherits the
-    previous source's (the demo's 2560 × 1440) and six words sit in a corner.
-    """
-    from scanpath_studio.authoring import canvas_size
-
-    words, _events, layout = _manual_sample_document(source)
-
-    return canvas_size(words, layout)
+    st.session_state["main_nav"] = VIEW_SCANPATH
 
 
 def _cancel_authoring() -> None:
@@ -4294,12 +3524,12 @@ def _cancel_authoring() -> None:
         if _stored_authoring(source):
             _forget_author_draft(source)
         st.session_state.pop(_AUTHOR_EDITING_KEY, None)
-        st.session_state["main_nav"] = _VIEW_SCANPATH
+        st.session_state["main_nav"] = VIEW_SCANPATH
         return
     st.session_state["_pending_source_choice"] = (
         st.session_state.get("_author_return_source") or fallback_source()
     )
-    st.session_state["main_nav"] = _VIEW_SCANPATH
+    st.session_state["main_nav"] = VIEW_SCANPATH
 
 
 #: ``{source: {fixation_id: (word_id, word)}}`` — target words a stimulus edit
@@ -4311,7 +3541,7 @@ _AUTHOR_STALE_TARGETS_KEY = "_author_stale_targets"
 AUTHORING_FILE_NAME = "scanpath.json"
 
 
-def _forget_author_draft(source: str) -> None:
+def _forget_author_draft(source: str | None) -> None:
     discard_editor_value(f"author_dataset_name_{source}")
     for key in (
         "_manual_scanpath_drafts",
@@ -4345,7 +3575,7 @@ def _load_author_draft(
     )
 
 
-def _step_author_history(source: str, redo: bool = False) -> None:
+def _step_author_history(source: str, *, redo: bool = False) -> None:
     undo, forward = st.session_state["_author_history"][source]
     before, after = (forward, undo) if redo else (undo, forward)
     if before:
@@ -4389,7 +3619,7 @@ def _save_authored_dataset(
     requested: str, payload: dict[str, Any], *, as_copy: bool = False
 ) -> None:
     from scanpath_studio.authoring import canvas_size, parse_authoring_document
-    from scanpath_studio.wizard import _new_dataset_token, _safe_dataset_name
+    from scanpath_studio.wizard import new_dataset_token, safe_dataset_name
 
     requested = (requested or "My saved scanpath").strip()
     if requested in (
@@ -4398,11 +3628,11 @@ def _save_authored_dataset(
         *MANUAL_SAMPLE_CHOICES.values(),
     ):
         requested += " (saved)"
-    source = st.session_state.get("data_source_choice")
+    source = cast("str | None", st.session_state.get("data_source_choice"))
     stored = st.session_state.setdefault("_datasets", {})
     assign_new(tuple(payload.get(k) for k in ("words", "fixations")), "drawing")
     if _stored_authoring(source) and not as_copy:
-        name = source
+        name = cast("str", source)
         previous = stored[name]
         changes = {k: payload[k] for k in ("words", "fixations", "authoring")}
         # Follow the new drawing's dimensions if the screen still matches the
@@ -4417,7 +3647,7 @@ def _save_authored_dataset(
                     changes["setup"] = payload["setup"]
         stored[name] = {**previous, **changes}
     else:
-        name = _new_dataset_token(_safe_dataset_name(requested))
+        name = new_dataset_token(safe_dataset_name(requested))
         stored[name] = payload
     dataset_share_id(st.session_state, name)
     if source in MANUAL_SAMPLE_CHOICES:
@@ -4437,7 +3667,7 @@ def _save_authored_dataset(
         _annotations.rename_dataset(st.session_state, AUTHOR_CHOICE, name)
         _metadata.rename_dataset(st.session_state, AUTHOR_CHOICE, name)
     st.session_state["_pending_source_choice"] = name
-    st.session_state["main_nav"] = _VIEW_SCANPATH
+    st.session_state["main_nav"] = VIEW_SCANPATH
     st.session_state["setup_complete"] = True
 
 
@@ -4495,7 +3725,7 @@ def enter_manual_dataset() -> None:
         hidden.remove(AUTHOR_CHOICE)
         st.session_state[HIDDEN_DATASETS_KEY] = hidden
     st.session_state["_pending_source_choice"] = AUTHOR_CHOICE
-    st.session_state["main_nav"] = _VIEW_SCANPATH
+    st.session_state["main_nav"] = VIEW_SCANPATH
 
 
 def leave_add_data_wizard() -> None:
@@ -4540,7 +3770,7 @@ def discard_and_leave_wizard(destination: str) -> None:
     Analysis, click Keep setting up, then Cancel, and the nav is still on
     Corpus Analysis throughout; closing the wizard alone would leave it there
     instead of on Data as promised. Requesting the recorded destination
-    through the same ``main_nav`` seam :func:`url_state._go_data` and friends
+    through the same ``main_nav`` seam :func:`url_state.go_data` and friends
     use is a no-op for the nav-triggered case (the router is already sitting
     on it, so this just re-affirms the same value) and is what actually moves
     it for Cancel's fixed one.
@@ -4551,7 +3781,7 @@ def discard_and_leave_wizard(destination: str) -> None:
     st.session_state["main_nav"] = destination
 
 
-def render_data_source_picker(host=None) -> None:
+def render_data_source_picker(host: DeltaGenerator | None = None) -> None:
     """Render the dataset picker, its + creation menu and the Tables button.
 
     The menu sits between the dataset and trial selectors; the button opens
@@ -4741,7 +3971,9 @@ def dataset_row_counts(
     nothing but ``None`` is *unknown*, not zero, and so does not count as a
     measurement.
     """
-    measured = {k: v for k, v in (measured or {}).items() if v is not None}
+    measured = {
+        k: v for k, v in (measured or dict[str, int | None]()).items() if v is not None
+    }
     published = dict(published or {})
     if not measured:
         return DatasetRowCounts(published, "published" if published else "", {})
@@ -4821,10 +4053,10 @@ def forget_dataset_counts(keep: set[Any] | None = None) -> None:
 
 @st.cache_data(show_spinner=False)
 def _dataset_counts(
-    _words: pd.DataFrame,
-    _fixations: pd.DataFrame,
-    _raw_gaze: pd.DataFrame,
-    key,
+    _words: pd.DataFrame | None,
+    _fixations: pd.DataFrame | None,
+    _raw_gaze: pd.DataFrame | None,
+    key: str,  # noqa: ARG001 — the cache key
 ) -> dict[str, Any]:
     """Cheap headline counts for every field in the dataset summary row.
 
@@ -4846,7 +4078,9 @@ def _dataset_counts(
     raw_gaze = _raw_gaze if _raw_gaze is not None else pd.DataFrame()
     frames = (fixations, words, raw_gaze)
 
-    def _union_unique(column: str, placeholders: frozenset[Any] = frozenset()):
+    def _union_unique(
+        column: str, placeholders: frozenset[Any] = frozenset()
+    ) -> int | None:
         values = set()
         found = False
         for frame in frames:
@@ -4967,9 +4201,9 @@ def _delete_confirmation_dialog(
         if owned:
             # Local import, like `enter_add_data_wizard` above: `wizard`
             # imports `app` back, so it cannot be imported at module load.
-            from scanpath_studio.wizard import _remove_dataset
+            from scanpath_studio.wizard import remove_session_dataset
 
-            _remove_dataset(token)
+            remove_session_dataset(token)
         else:
             hidden = set(st.session_state.get(HIDDEN_DATASETS_KEY) or [])
             hidden.add(token)
@@ -5075,7 +4309,7 @@ def _credit_draft(token: str) -> dict[str, Any] | None:
     return values if values != saved else None
 
 
-def render_description_field(host, token: str) -> None:
+def render_description_field(host: DeltaGenerator, token: str) -> None:
     """✏️ Edit dataset's **Description** — the sentence under its name.
 
     Held, like everything else on the screen, until ✅ Save changes
@@ -5102,20 +4336,6 @@ def render_description_field(host, token: str) -> None:
         # Read only by Save changes / Cancel, so typing needs no rerun.
         on_change="ignore",
     )
-
-
-def dataset_stimulus_images(token: str | None) -> dict[str, str] | None:
-    """The folder of stimulus images ``token`` was pointed at, as
-    ``{"folder", "pattern"}``, or ``None`` when it has none.
-
-    Saved by the add screen and ✏️ Edit dataset (`DATASET_STIMULUS_IMAGES_KEY`)
-    for any kind of dataset, so opening a dataset brings its own images and
-    no other dataset's.
-    """
-    if not token:
-        return None
-    own = st.session_state.get(DATASET_STIMULUS_IMAGES_KEY) or {}
-    return stimulus_image_source(own.get(token))
 
 
 def set_dataset_stimulus_images(token: str, folder: str, pattern: str) -> None:
@@ -5154,7 +4374,11 @@ def _stimulus_images_draft(token: str) -> dict[str, str] | None:
 
 
 def render_stimulus_images_fields(
-    host, folder_key: str, pattern_key: str, *, saved: dict[str, Any] | None = None
+    host: DeltaGenerator,
+    folder_key: str,
+    pattern_key: str,
+    *,
+    saved: dict[str, Any] | None = None,
 ) -> tuple[str, str]:
     """*Stimulus images*' two fields — the folder and the filename pattern —
     seeded from ``saved`` (a dataset's stored source) the first time they draw.
@@ -5198,125 +4422,8 @@ def render_stimulus_images_fields(
     return local_folder_setting(folder_key), str(pattern or "").strip()
 
 
-class StimulusImages(NamedTuple):
-    """A dataset's frames with its stimulus images attached: how many
-    rows its folder found an image for, or why the pattern was refused."""
-
-    words: pd.DataFrame | None
-    fixations: pd.DataFrame | None
-    found: int = 0
-    problem: str | None = None
-
-
-def _attach_stimulus_images(
-    words: pd.DataFrame | None,
-    fixations: pd.DataFrame | None,
-    folder: str,
-    pattern: str,
-) -> StimulusImages:
-    """The frames with what ``folder`` + ``pattern`` find, or the frames
-    themselves when it finds nothing — so nothing downstream is rebuilt for a
-    folder that is empty, missing or unplugged — and why not, when the
-    pattern is refused."""
-    progress.report()  # a gated loading card shows for this build
-    try:
-        matches = [
-            match_stimulus_images(frame, folder, pattern)
-            for frame in (words, fixations)
-        ]
-    except ValueError as exc:
-        return StimulusImages(words, fixations, 0, str(exc))
-    found = sum(match.found for match in matches)
-    if not found:
-        return StimulusImages(words, fixations)
-    out = tuple(
-        match.apply(frame) if match.found else frame
-        for frame, match in zip((words, fixations), matches, strict=True)
-    )
-    # Named by what was found, not by when the folder last changed: a stray
-    # file in it re-checks the folder without making every cache downstream
-    # miss, and two checks that find the same files give the same frames.
-    assign_derived(
-        out,
-        "stimulus_images",
-        (words, fixations),
-        (folder, pattern, tuple(match.signature for match in matches)),
-    )
-    return StimulusImages(*out, found, None)
-
-
-def _stimulus_folder_stamp(folder: str) -> int | None:
-    """When ``folder`` last changed, so a file added to it is found on the
-    next run (the resolution is cached by it)."""
-    try:
-        return Path(folder).expanduser().stat().st_mtime_ns
-    except OSError:
-        return None
-
-
-def _stimulus_images_cached(
-    slot: str,
-    words: pd.DataFrame | None,
-    fixations: pd.DataFrame | None,
-    folder: str,
-    pattern: str,
-    *,
-    keep: int = 1,
-) -> StimulusImages:
-    """`_attach_stimulus_images`, kept per frames + folder + pattern.
-
-    The folder's own timestamp is in the key, so an image added to it is found
-    on the next run (one added inside a subfolder waits for a restart or
-    another change). A refused pattern is kept too, with its reason, rather
-    than tried again on every run.
-    """
-    key = (
-        frame_fingerprint(words),
-        frame_fingerprint(fixations),
-        folder,
-        pattern,
-        _stimulus_folder_stamp(folder),
-    )
-    return frame_cache(
-        slot,
-        key,
-        lambda: _attach_stimulus_images(words, fixations, folder, pattern),
-        keep=keep,
-    )
-
-
-def with_dataset_stimulus_images(
-    token: str | None,
-    words: pd.DataFrame | None,
-    fixations: pd.DataFrame | None,
-    *,
-    slot: str = "stimulus_images",
-) -> StimulusImages:
-    """``words`` and ``fixations`` with ``token``'s own stimulus images
-    attached, or as they are when it has none.
-
-    The open dataset's (`slot` ``"stimulus_images"``, two kept so switching
-    back is instant, as for the normalized frames) and Compare's B's
-    (``"cmp_stimulus_images"``) each have a slot of their own, or the two would
-    evict each other on every run.
-    """
-    if not local_filesystem_enabled():
-        return StimulusImages(words, fixations)
-    source = dataset_stimulus_images(token)
-    if source is None:
-        return StimulusImages(words, fixations)
-    return _stimulus_images_cached(
-        slot,
-        words,
-        fixations,
-        source["folder"],
-        source["pattern"],
-        keep=2 if slot == "stimulus_images" else 1,
-    )
-
-
 def render_stimulus_images_preview(
-    host,
+    host: DeltaGenerator | ModuleType,
     folder: str,
     pattern: str,
     frames: tuple[pd.DataFrame | None, pd.DataFrame | None],
@@ -5339,7 +4446,7 @@ def render_stimulus_images_preview(
     if not Path(source["folder"]).expanduser().is_dir():
         host.caption(f"{ICONS['warning']} There is no folder at this path.")
         return
-    result = saved or _stimulus_images_cached(
+    result = saved or cached_stimulus_images(
         "stimulus_images_preview", *frames, source["folder"], source["pattern"]
     )
     if result.problem:
@@ -5384,7 +4491,10 @@ def _render_dataset_overview(token: str, *, registry: dict[str, Any]) -> None:
 
 
 @st.cache_data(show_spinner=False)
-def _c_annotation_trials(_combos: pd.DataFrame, key) -> frozenset[tuple[str, str]]:
+def _c_annotation_trials(
+    _combos: pd.DataFrame,
+    key: FrameKey,  # noqa: ARG001 — the cache key
+) -> frozenset[tuple[str, str]]:
     """The ``(participant, trial)`` pairs of ``_combos``, as strings.
 
     Cached on the frame's fingerprint (``key``): the Data page asks on every
@@ -5408,7 +4518,9 @@ def _annotation_trials(combos: pd.DataFrame | None) -> frozenset[tuple[str, str]
 
 @st.cache_data(show_spinner=False)
 def _c_annotation_trial_labels(
-    _combos: pd.DataFrame, key, composite_cols: tuple[str, ...]
+    _combos: pd.DataFrame,
+    key: FrameKey,  # noqa: ARG001 — the cache key
+    composite_cols: tuple[str, ...],
 ) -> dict[str, str]:
     """Each trial as the trial picker writes it, cached on the frame's
     fingerprint (``key``): a Python loop over every trial, asked on every rerun
@@ -5462,7 +4574,7 @@ def render_dataset_inspection_head(token: str) -> None:
             "Open in Scanpath View",
             icon=ICONS["view_scanpath"],
             key="data_open_in_scanpath",
-            on_click=_go_scanpath,
+            on_click=go_scanpath,
             help=f"Show **{md_literal(name)}** in the Scanpath View.",
         )
         _render_dataset_overview(token, registry=registry)
@@ -5570,12 +4682,12 @@ def _apply_builtin_name(token: str) -> None:
 
 def _editor_owner() -> tuple[Any, ...]:
     state = st.session_state
-    return state.get("data_source_choice"), (state.get(_EDITOR_SNAPSHOT_KEY) or {}).get(
+    return state.get("data_source_choice"), (state.get(EDITOR_SNAPSHOT_KEY) or {}).get(
         "token"
     )
 
 
-def render_name_field(host, token: str) -> None:
+def render_name_field(host: DeltaGenerator, token: str) -> None:
     """✏️ Edit dataset's **Name**.
 
     Applied by ✅ Save changes with the rest of the edit, and an unsaved change
@@ -5599,7 +4711,7 @@ def render_name_field(host, token: str) -> None:
     )
 
 
-def _open_mapping_editor() -> None:
+def open_mapping_editor() -> None:
     """Raise ✏️ Edit dataset on the open dataset, focused on its mapping."""
     token = str(st.session_state.get("data_source_choice") or "")
     if token:
@@ -5650,7 +4762,7 @@ def _show_loaded_dialog(
                 _trial_identity_alert_dialog("add", warning)
                 st.toast(message, icon=ICONS["success"])
             else:
-                _dataset_added_dialog(message)
+                _dataset_added_dialog(message, position_summary(fixations))
         case _:
             assert_never(dialog)
 
@@ -5688,7 +4800,7 @@ def _trial_identity_alert_dialog(asked_by: str, warning: str) -> None:
         width="stretch",
         help=f"Open {ICONS['edit']} Edit dataset at the Trial ID mapping.",
     ):
-        _open_mapping_editor()
+        open_mapping_editor()
         st.rerun(scope="app")
     if keep_col.button(
         "Keep it as is",
@@ -5707,7 +4819,7 @@ def _trial_identity_alert_dialog(asked_by: str, warning: str) -> None:
 
 @st.dialog(f"{ICONS['success']} Dataset added")
 @guarded()
-def _dataset_added_dialog(message: str) -> None:
+def _dataset_added_dialog(message: str, positions: str | None = None) -> None:
     """✅ Add dataset's next step: open the new dataset, or add another.
 
     Raised once by ``main`` on the run after ✅ Add dataset, once the new
@@ -5718,6 +4830,15 @@ def _dataset_added_dialog(message: str) -> None:
     ``_leave_dataset_editor_dialog``).
     """
     st.markdown(message)
+    if positions:
+        st.warning(positions + ". Rows without positions are available in Tables.")
+        review, tables = st.columns(2)
+        if review.button("Review X and Y mapping", key="added_review_positions"):
+            open_mapping_editor()
+            st.rerun(scope="app")
+        if tables.button("Open tables", key="added_open_tables"):
+            open_dataset_panel("Tables")
+            st.rerun(scope="app")
     open_col, again_col = st.columns(2, gap="small")
     if open_col.button(
         f"{ICONS['view_scanpath']} Open in Scanpath View",
@@ -5726,7 +4847,7 @@ def _dataset_added_dialog(message: str) -> None:
         width="stretch",
         help="Show the new dataset's first trial in the Scanpath View.",
     ):
-        _go_scanpath()
+        go_scanpath()
         st.rerun(scope="app")
     if again_col.button(
         f"{ICONS['add']} Add another",
@@ -5805,7 +4926,7 @@ _SCROLL_TO_EDITOR_SCRIPT = _scroll_to_section_script("data_dataset_editor")
 #: file is read — so rather than stage them, the editor notes what was attached
 #: when it opened, ✕ Cancel puts that back, and ✅ Save changes keeps what is
 #: there. Taken by `hold_editor_staging` on the editor's first run.
-_EDITOR_SNAPSHOT_KEY = "_dataset_editor_snapshot"
+EDITOR_SNAPSHOT_KEY = "_dataset_editor_snapshot"
 #: ✕ Cancel's metadata restore, parked for the next run to apply before the
 #: metadata sections draw (`apply_editor_restore`) — the Leave confirmation is
 #: a dialog, whose click runs after the page's widgets.
@@ -5852,10 +4973,10 @@ def _metadata_grains_changed(snapshot: dict[str, Any]) -> list[metadata_mod.Grai
 
 def hold_editor_staging(token: str) -> None:
     """Note the metadata tables as this edit finds them (once per edit)."""
-    held = st.session_state.get(_EDITOR_SNAPSHOT_KEY)
+    held = st.session_state.get(EDITOR_SNAPSHOT_KEY)
     if isinstance(held, dict) and held.get("token") == token:
         return
-    st.session_state[_EDITOR_SNAPSHOT_KEY] = {
+    st.session_state[EDITOR_SNAPSHOT_KEY] = {
         "token": token,
         "owner": st.session_state.get(metadata_mod.OWNER_KEY),
         "grains": {grain: _metadata_grain_state(grain) for grain in metadata_mod.Grain},
@@ -5866,7 +4987,7 @@ def editor_staging_dirty() -> bool:
     """Whether the open editor's name, description, stimulus images or
     metadata tables differ from what it opened on — the part of an edit
     `dataset_editor.dataset_editor_is_dirty` does not see."""
-    snapshot = st.session_state.get(_EDITOR_SNAPSHOT_KEY)
+    snapshot = st.session_state.get(EDITOR_SNAPSHOT_KEY)
     if not isinstance(snapshot, dict):
         return False
     token = str(snapshot.get("token") or "")
@@ -5907,7 +5028,7 @@ def commit_editor_staging(token: str) -> None:
         _apply_builtin_name(token)
     _drop_editor_drafts()
     # Kept, not restored: what is attached now is what was saved.
-    st.session_state.pop(_EDITOR_SNAPSHOT_KEY, None)
+    st.session_state.pop(EDITOR_SNAPSHOT_KEY, None)
 
 
 def _drop_editor_drafts() -> None:
@@ -5952,7 +5073,7 @@ def apply_editor_restore() -> None:
             st.session_state[grain.name_key] = before["name"]
 
 
-def _close_dataset_editor() -> None:
+def close_dataset_editor() -> None:
     """``on_click`` for the editor's way out — back to the current dataset."""
     st.session_state.pop(DATASET_EDITOR_OPEN_KEY, None)
     st.session_state.pop(FOCUS_MAPPING_KEY, None)
@@ -5980,7 +5101,7 @@ def _close_dataset_editor() -> None:
 def _discard_editor_staging() -> None:
     """Drop the editor's drafts; park its metadata restore."""
     _drop_editor_drafts()
-    snapshot = st.session_state.pop(_EDITOR_SNAPSHOT_KEY, None)
+    snapshot = st.session_state.pop(EDITOR_SNAPSHOT_KEY, None)
     if isinstance(snapshot, dict) and _metadata_grains_changed(snapshot):
         st.session_state[_EDITOR_RESTORE_KEY] = snapshot
 
@@ -5995,19 +5116,19 @@ def _ask_leave_dataset_editor() -> None:
     recording setup and the uploads are all exactly as the editor opened.
     """
     if not _editor_is_dirty():
-        _close_dataset_editor()
+        close_dataset_editor()
         return
     dialogs.arm(dialogs.LeaveEditor())
 
 
 def open_dataset_panel(panel: str) -> None:
     """Open an inspection panel, confirming first if it would discard an editor draft."""
-    _go_data()
+    go_data()
     if st.session_state.get(DATASET_EDITOR_OPEN_KEY):
         if _editor_is_dirty():
             dialogs.arm(dialogs.LeaveEditor(panel=panel))
             return
-        _close_dataset_editor()
+        close_dataset_editor()
     st.session_state[DATA_INSPECTION_KEY] = panel
 
 
@@ -6019,7 +5140,7 @@ def _dismiss_leave_dataset_editor() -> None:
 def _leave_dataset_editor(leave: dialogs.LeaveEditor) -> None:
     """✕ Leave: drop the edit, then open the panel or the dataset ``leave``
     asked for, if any — with its editor raised when the row's ✏️ asked."""
-    _close_dataset_editor()
+    close_dataset_editor()
     if leave.panel:
         st.session_state[DATA_INSPECTION_KEY] = leave.panel
     if leave.target:
@@ -6070,7 +5191,7 @@ def _leave_dataset_editor_dialog(leave: dialogs.LeaveEditor) -> None:
         st.rerun(scope="app")
 
 
-def _render_dataset_editor_bar(host, data_choice: str) -> None:
+def _render_dataset_editor_bar(host: DeltaGenerator, data_choice: str) -> None:
     """The ✏️ Edit dataset screen's sticky header.
 
     Deliberately the add-dataset screen's bar, down to the CSS class: the two
@@ -6264,7 +5385,7 @@ def _row_frames(
         # cheap to count as to open — and nothing else would ever count it
         # on a server with no recovery cache. Its frames change with each
         # edit, so it publishes no figures and is counted here instead.
-        return (*_manual_sample_frames(token), None)
+        return (*manual_sample_frames(token), None)
     return None, None, None
 
 
@@ -6468,7 +5589,7 @@ def _open_dataset_row(token: str) -> None:
         if _editor_is_dirty():
             dialogs.arm(dialogs.LeaveEditor(target=token))
             return
-        _close_dataset_editor()
+        close_dataset_editor()
     _select_dataset(token)
     st.session_state[DATA_WORKSPACE_REQUEST] = DATA_CURRENT
     st.session_state[DATA_INSPECTION_KEY] = "Overview"
@@ -6534,7 +5655,9 @@ def _cycle_dataset_sort(column: str) -> None:
     st.session_state[_DATASET_TABLE_SORT_KEY] = dataset_table.next_sort(current, column)
 
 
-def _render_dataset_table_tools(box, rows: list[DatasetRow]) -> list[DatasetRow]:
+def _render_dataset_table_tools(
+    box: DeltaGenerator, rows: list[DatasetRow]
+) -> list[DatasetRow]:
     """Search the library by name and narrow it to one or more dataset kinds."""
     tools = box.container(
         key="dataset_table_tools",
@@ -6577,7 +5700,9 @@ def _render_dataset_table_tools(box, rows: list[DatasetRow]) -> list[DatasetRow]
     return shown
 
 
-def _render_dataset_table_head(grid, sort) -> None:
+def _render_dataset_table_head(
+    grid: DeltaGenerator, sort: Sequence[Any] | None
+) -> None:
     """The header line — each sortable column's name is its sort button."""
     head = grid.container(
         key="dsrow_head",
@@ -6587,7 +5712,7 @@ def _render_dataset_table_head(grid, sort) -> None:
         wrap=False,
     )
 
-    def _sort_button(cell, column: str, help_text: str) -> None:
+    def _sort_button(cell: DeltaGenerator, column: str, help_text: str) -> None:
         icon = None
         if sort and sort[0] == column:
             icon = ICONS["sort_desc"] if sort[1] else ICONS["sort_asc"]
@@ -6668,7 +5793,7 @@ def _dataset_count_cell_html(row: DatasetRow, count_field: str) -> str:
     )
 
 
-def _render_dataset_table_row(grid, row: DatasetRow) -> None:
+def _render_dataset_table_row(grid: DeltaGenerator, row: DatasetRow) -> None:
     """One dataset's line of the table.
 
     The whole line opens the dataset: its first child is a button stretched
@@ -6681,6 +5806,10 @@ def _render_dataset_table_row(grid, row: DatasetRow) -> None:
     # a long one shortened in the help text (the cell clamps it with CSS and
     # carries the whole name as its tooltip).
     named = md_literal(row.name)
+    if row.token == EXAMPLE_CHOICE:
+        named += " · simulated readers"
+    elif row.token == DEMO_CHOICE:
+        named += " · recorded gaze"
     short = md_literal(dataset_table.short_name(row.name))
     line = grid.container(
         # The open row's key carries `current`, which is what the tint keys on.
@@ -6852,7 +5981,7 @@ def dataset_table_scope_note(*, filtered: bool, stand_in_for: str | None) -> str
 @st.fragment
 @guarded()
 def render_dataset_table(
-    host=None,
+    host: DeltaGenerator | None = None,
     *,
     active: str | None = None,
     words: pd.DataFrame | None = None,
@@ -6932,416 +6061,6 @@ def _open_table_dialog(tokens: list[str], uploaded: set[str]) -> None:
             dialogs.close()
 
 
-def resolve_source_monitor(
-    data_choice: str | None,
-    words: pd.DataFrame | None,
-    fixations: pd.DataFrame | None,
-    *,
-    own_setup: bool = True,
-) -> tuple[int, int, bool]:
-    """The presentation monitor for a data source: ``(width, height, authoritative)``.
-
-    The one source → monitor table, shared by `seed_canvas_state` and the setup
-    snapshots. `authoritative` means the source declares a real presentation
-    monitor, so the canvas should snap to it rather than to data-derived extents
-    (which undershoot, because text rarely fills the screen).
-
-    A **stored upload** answers for itself when it recorded a setup snapshot;
-    otherwise switching to one would leave the canvas on the *previous*
-    source's monitor.
-
-    ``words`` / ``fixations`` are read by the **last** branch alone, which
-    estimates a canvas from data extents when nothing else declared one. Pass
-    ``None`` for both to say "don't estimate": the answer degrades to
-    `DEFAULT_FIGURE_SIZE`, still non-authoritative, and the row scan is skipped.
-    Only a caller that will discard a non-authoritative size may do that.
-
-    A built-in or public dataset whose recording setup the user saved on
-    ✏️ Edit dataset answers with that screen, authoritatively — it is this
-    dataset's setup now (`dataset_setup_override`). ``own_setup=False`` asks
-    for what the source itself declares instead: the share link's elision
-    (`url_state._link_defaults`) needs what a *recipient* resolves, and the
-    recipient has no override.
-    """
-    if own_setup and (
-        override := dataset_setup_override(setup_override_token(data_choice))
-    ):
-        return override.canvas_width, override.canvas_height, True
-    # OneStop local export + bundled demo share the same experimental setup,
-    # cited once at `datasets.ONESTOP_MONITOR`.
-    if data_choice in (ONESTOP_CHOICE, DEMO_CHOICE):
-        from .datasets import ONESTOP_MONITOR
-
-        return ONESTOP_MONITOR[0], ONESTOP_MONITOR[1], True
-    if data_choice == EXAMPLE_CHOICE:
-        from .example_study import SCREEN_SIZE
-
-        return SCREEN_SIZE[0], SCREEN_SIZE[1], True
-    if data_choice in MANUAL_SAMPLE_CHOICES:
-        return (*_manual_sample_canvas(data_choice), True)
-    if (monitor := _public_dataset_monitor(data_choice)) is not None:
-        return monitor[0], monitor[1], True
-    # A public corpus reached by its own registry *label* rather than through the
-    # `Public datasets` picker still declares a monitor — `_public_dataset_monitor`
-    # only answers for `PUBLIC_DATASETS_CHOICE`, but `data_source_choice` holds the
-    # label (the flat picker) and `data_source` names B by label too.
-    # `active_setup_snapshot` compensates the same way; without this fallback a
-    # public corpus would fall through to `compute_canvas_size` and report its
-    # rounded data extents as an ESTIMATED canvas — which `setups_comparable`,
-    # gating the overlay on the canvas, would refuse to overlay with its own
-    # declared screen, and which would scan the whole corpus per rerun.
-    if declared := (public_dataset_registry().get(data_choice) or {}).get("monitor"):
-        return int(declared[0]), int(declared[1]), True
-    stored = (st.session_state.get("_datasets") or {}).get(data_choice)
-    if isinstance(stored, dict) and isinstance(stored.get("setup"), dict):
-        snapshot = SetupSnapshot.from_dict(stored["setup"], fallback=SetupSnapshot())
-        # Authoritative only when the screen was actually *known*: an assumed or
-        # estimated canvas must not snap over a canvas the user has since tuned.
-        return (
-            snapshot.canvas_width,
-            snapshot.canvas_height,
-            snapshot.screen_provenance is Provenance.MEASURED,
-        )
-    if data_choice is None or data_choice == UPLOAD_CHOICE:
-        # Uploaded data (the setup wizard passes data_choice=None) defaults to a
-        # common 1440p monitor until the Recording-setup step says otherwise.
-        return DEFAULT_FIGURE_SIZE[0], DEFAULT_FIGURE_SIZE[1], False
-    derived_w, derived_h = compute_canvas_size(words, fixations)
-    return derived_w, derived_h, False
-
-
-def capture_setup_snapshot(
-    provenance: Mapping[str, Provenance] | None = None,
-) -> SetupSnapshot:
-    """The resolved ``global_*`` geometry as a `SetupSnapshot`.
-
-    Reads the same keys `seed_canvas_state` resolves, so there is no second list
-    of key names to keep in sync. ``provenance`` overrides the per-group
-    provenance — the wizard passes what the user answered; a built-in corpus that
-    declares its own monitor passes ``MEASURED``.
-    """
-    ss = st.session_state
-    base = SetupSnapshot()
-    groups = dict(base.provenance)
-    groups.update(provenance or {})
-    return SetupSnapshot(
-        canvas_width=int(ss.get("global_canvas_width", base.canvas_width)),
-        canvas_height=int(ss.get("global_canvas_height", base.canvas_height)),
-        monitor_width_mm=float(
-            ss.get("global_monitor_width_mm", base.monitor_width_mm)
-        ),
-        viewing_distance_mm=float(
-            ss.get("global_viewing_distance_mm", base.viewing_distance_mm)
-        ),
-        base_font_size=int(ss.get("global_base_font_size", base.base_font_size)),
-        font_family=str(ss.get("global_font_family", base.font_family)),
-        line_spacing=float(ss.get("global_line_spacing", base.line_spacing)),
-        scale_text_to_boxes=bool(
-            ss.get("global_scale_text_to_boxes", base.scale_text_to_boxes)
-        ),
-        screen_provenance=groups["screen"],
-        geometry_provenance=groups["geometry"],
-        text_provenance=groups["text"],
-    )
-
-
-def setup_override_token(data_choice: str | None) -> str | None:
-    """The dataset a recording-setup override is filed under: the public
-    corpus' label behind ``PUBLIC_DATASETS_CHOICE``, else the choice itself."""
-    if data_choice == PUBLIC_DATASETS_CHOICE:
-        return st.session_state.get("public_dataset_choice") or None
-    return data_choice
-
-
-def dataset_setup_override(token: str | None) -> SetupSnapshot | None:
-    """The recording setup the user saved for a built-in or public dataset, or
-    ``None`` when they saved none (the corpus' own declaration stands).
-
-    An upload's setup lives on its own ``_datasets`` entry, so a name that is an
-    upload never answers here, even if an override was once filed under it.
-    """
-    if not token or token in (st.session_state.get("_datasets") or {}):
-        return None
-    payload = (st.session_state.get(DATASET_SETUP_OVERRIDES_KEY) or {}).get(token)
-    if not isinstance(payload, dict):
-        return None
-    return SetupSnapshot.from_dict(payload, fallback=SetupSnapshot())
-
-
-def setup_override_session_values(snapshot: SetupSnapshot) -> dict[str, Any]:
-    """The ``global_*`` values a saved setup puts on the figure — the keys the
-    add flow publishes, plus the DPI those imply."""
-    return {
-        "global_canvas_width": int(snapshot.canvas_width),
-        "global_canvas_height": int(snapshot.canvas_height),
-        "global_monitor_width_mm": float(snapshot.monitor_width_mm),
-        "global_viewing_distance_mm": float(snapshot.viewing_distance_mm),
-        "global_display_dpi": round(
-            float(snapshot.canvas_width) / (float(snapshot.monitor_width_mm) / 25.4),
-            2,
-        ),
-        "global_base_font_size": int(snapshot.base_font_size),
-        # The setup's size is in px, so the figure's point size is off.
-        "global_use_stimulus_font_pt": False,
-        "global_font_family": str(snapshot.font_family),
-        "global_line_spacing": float(snapshot.line_spacing),
-        "global_scale_text_to_boxes": bool(snapshot.scale_text_to_boxes),
-    }
-
-
-def _restore_setup_override_stash() -> None:
-    """Put back what the ``global_*`` keys held before an override was applied."""
-    st.session_state.pop(SETUP_OVERRIDE_FOR_KEY, None)
-    stashed = st.session_state.pop(SETUP_OVERRIDE_RESTORE_KEY, None)
-    for key, value in (stashed or {}).items():
-        if value is None:
-            st.session_state.pop(key, None)
-        else:
-            st.session_state[key] = value
-
-
-def _apply_setup_override(
-    token: str, snapshot: SetupSnapshot, skip: frozenset[Any] = frozenset()
-) -> None:
-    """Write ``snapshot`` onto the figure as ``token``'s setup, remembering what
-    it replaced. ``skip`` — keys a share link just seeded, which win."""
-    _apply_dataset_values(token, setup_override_session_values(snapshot), skip)
-
-
-def _apply_dataset_values(
-    token: str, values: Mapping[str, Any], skip: frozenset[Any] = frozenset()
-) -> None:
-    """Write ``values`` (``global_*`` setup keys) onto the figure as dataset
-    ``token``'s own, remembering what they replaced so leaving it puts that
-    back (`_restore_setup_override_stash`)."""
-    if st.session_state.get(SETUP_OVERRIDE_FOR_KEY) != token:
-        # The first override of a run of them keeps the pre-override state.
-        st.session_state.setdefault(
-            SETUP_OVERRIDE_RESTORE_KEY,
-            {key: None if key in skip else st.session_state.get(key) for key in values},
-        )
-    for key, value in values.items():
-        if key not in skip:
-            st.session_state[key] = value
-    st.session_state[SETUP_OVERRIDE_FOR_KEY] = token
-
-
-def upload_setup_values(name: str | None) -> dict[str, Any] | None:
-    """The ``global_*`` values an added dataset's recording setup puts on the
-    figure, or ``None`` when ``name`` is no added dataset.
-
-    Only what its setup records: the screen, the physical size (unless it was
-    skipped) and the text sizing each when stored. The typeface always — one
-    set up before the add screen's *Font* question, or answered *I don't know*,
-    has the default font.
-    """
-    stored = (st.session_state.get("_datasets") or {}).get(name) if name else None
-    if not isinstance(stored, dict):
-        return None
-    setup = stored.get("setup") if isinstance(stored.get("setup"), dict) else {}
-    snapshot = SetupSnapshot.from_dict(setup, fallback=SetupSnapshot())
-    keys = {"global_font_family"}
-    if {"canvas_width", "canvas_height"} <= setup.keys():
-        keys |= {"global_canvas_width", "global_canvas_height"}
-    if {"monitor_width_mm", "viewing_distance_mm"} <= setup.keys() and (
-        snapshot.geometry_provenance is not Provenance.SKIPPED
-    ):
-        keys |= {
-            "global_monitor_width_mm",
-            "global_viewing_distance_mm",
-            "global_display_dpi",
-        }
-    if {"base_font_size", "line_spacing", "scale_text_to_boxes"} & setup.keys():
-        keys |= {
-            "global_base_font_size",
-            "global_use_stimulus_font_pt",
-            "global_line_spacing",
-            "global_scale_text_to_boxes",
-        }
-    return {
-        key: value
-        for key, value in setup_override_session_values(snapshot).items()
-        if key in keys
-    }
-
-
-#: What the figure's setup keys held when ➕ Add dataset was opened. The add
-#: screen publishes the answers the user chooses onto those shared keys as they
-#: are given; leaving it — adding the dataset or cancelling — puts these back,
-#: so the answers stay with the new dataset and never reach the one it was
-#: opened over.
-WIZARD_SETUP_BEFORE_KEY = "_wizard_setup_before"
-
-
-def remember_setup_before_wizard() -> None:
-    """Note the figure's setup keys as ➕ Add dataset opens."""
-    st.session_state[WIZARD_SETUP_BEFORE_KEY] = {
-        key: st.session_state.get(key) for key in SETUP_OVERRIDE_SESSION_KEYS
-    }
-
-
-def restore_setup_before_wizard() -> None:
-    """Put back the setup keys the add screen found (`remember_setup_before_wizard`)."""
-    before = st.session_state.pop(WIZARD_SETUP_BEFORE_KEY, None)
-    for key, value in (before or {}).items():
-        if value is None:
-            st.session_state.pop(key, None)
-        else:
-            st.session_state[key] = value
-
-
-def save_dataset_setup_override(token: str, payload: dict[str, Any] | None) -> None:
-    """✅ Save changes for a built-in or public dataset's Recording setup.
-
-    ``payload`` (a ``SetupSnapshot.to_dict()``) becomes the dataset's own setup
-    and applies to the figure at once, as an upload's saved setup does;
-    ``None`` drops it — *Reset to the corpus's setup* — and puts back what the figure
-    showed before it, so the corpus' declared screen snaps in again. Only this
-    dataset's entry changes: another dataset's override is never touched.
-    """
-    overrides = dict(st.session_state.get(DATASET_SETUP_OVERRIDES_KEY) or {})
-    if payload is None:
-        overrides.pop(token, None)
-        st.session_state[DATASET_SETUP_OVERRIDES_KEY] = overrides
-        if st.session_state.get(SETUP_OVERRIDE_FOR_KEY) == token:
-            _restore_setup_override_stash()
-        # Re-snap the canvas to what the source itself declares.
-        st.session_state.pop("_canvas_seeded_for", None)
-        return
-    snapshot = SetupSnapshot.from_dict(payload, fallback=SetupSnapshot())
-    overrides[token] = snapshot.to_dict()
-    st.session_state[DATASET_SETUP_OVERRIDES_KEY] = overrides
-    _apply_setup_override(token, snapshot)
-
-
-def _declared_setup_snapshot(choice: str | None) -> SetupSnapshot | None:
-    """What a built-in source itself declares (``active_setup_snapshot``'s
-    answer without an override), or ``None`` when it declares nothing."""
-    declared = (
-        choice in (ONESTOP_CHOICE, DEMO_CHOICE, EXAMPLE_CHOICE)
-        or _public_dataset_monitor(choice) is not None
-        # A public corpus reached by its own label rather than through the
-        # `Public datasets` picker still declares a monitor in the registry.
-        or bool((public_dataset_registry().get(choice) or {}).get("monitor"))
-    )
-    if not declared:
-        return None
-    snapshot = capture_setup_snapshot(
-        {
-            # The corpus declares its presentation monitor, so the screen is
-            # measured. The physical size / viewing distance are *not* — no
-            # registry entry records them, so they stay honestly "assumed".
-            "screen": Provenance.MEASURED,
-            "geometry": Provenance.ASSUMED,
-            "text": Provenance.MEASURED,
-        }
-    )
-    token = setup_override_token(choice)
-    if token and st.session_state.get(SETUP_OVERRIDE_FOR_KEY) == token:
-        # The live keys hold this dataset's override: the source's own values
-        # are the ones it replaced, and its screen the one it declares.
-        stashed = st.session_state.get(SETUP_OVERRIDE_RESTORE_KEY) or {}
-        width, height, _ = resolve_source_monitor(choice, None, None, own_setup=False)
-        fields = {"canvas_width": int(width), "canvas_height": int(height)}
-        for key, name, cast in (
-            ("global_monitor_width_mm", "monitor_width_mm", float),
-            ("global_viewing_distance_mm", "viewing_distance_mm", float),
-            ("global_base_font_size", "base_font_size", int),
-            ("global_font_family", "font_family", str),
-            ("global_line_spacing", "line_spacing", float),
-            ("global_scale_text_to_boxes", "scale_text_to_boxes", bool),
-        ):
-            value = stashed.get(key)
-            fields[name] = (
-                cast(value) if value is not None else getattr(SetupSnapshot(), name)
-            )
-        snapshot = replace(snapshot, **fields)
-    return snapshot
-
-
-@st.cache_data(show_spinner=False, max_entries=8)
-def _c_canvas_size(
-    _words, _fixations, fingerprints: tuple[FrameKey, ...]
-) -> tuple[int, int]:
-    """`compute_canvas_size`, cached on the frames' fingerprints."""
-    return compute_canvas_size(_words, _fixations)
-
-
-def cached_canvas_size(
-    words: pd.DataFrame | None, fixations: pd.DataFrame | None
-) -> tuple[int, int]:
-    """The data-extent screen estimate, without rescanning every row per rerun
-    — ✏️ Edit dataset asks it on every render while its form is open."""
-    return _c_canvas_size(
-        words, fixations, (frame_fingerprint(words), frame_fingerprint(fixations))
-    )
-
-
-def source_setup_snapshot(
-    data_choice: str | None,
-    words: pd.DataFrame | None = None,
-    fixations: pd.DataFrame | None = None,
-) -> SetupSnapshot:
-    """A built-in or public dataset's setup **as its source states it** — what
-    ✏️ Edit dataset's *Reset to the corpus's setup* returns to.
-
-    A corpus that declares its monitor reports it as measured; one that does
-    not gets the extent of its data, estimated, as `data_source.snapshot_for`
-    does.
-    """
-    declared = _declared_setup_snapshot(data_choice)
-    if declared is not None:
-        return declared
-    width, height, authoritative = resolve_source_monitor(
-        data_choice, None, None, own_setup=False
-    )
-    if not authoritative and (words is not None or fixations is not None):
-        width, height = cached_canvas_size(words, fixations)
-    return SetupSnapshot(
-        canvas_width=int(width),
-        canvas_height=int(height),
-        screen_provenance=(
-            Provenance.MEASURED if authoritative else Provenance.ESTIMATED
-        ),
-        geometry_provenance=Provenance.ASSUMED,
-        text_provenance=Provenance.ASSUMED,
-    )
-
-
-def active_setup_snapshot(
-    data_choice: str | None = None,
-) -> SetupSnapshot | None:
-    """A source's recorded setup, or ``None`` when it has none.
-
-    A stored upload carries the snapshot the wizard captured; a built-in or
-    public dataset whose setup the user saved on ✏️ Edit dataset reports that
-    (`dataset_setup_override`); a built-in corpus that declares a monitor
-    reports it as ``MEASURED``; anything else has nothing to say, and saying
-    nothing is the honest answer (a caller must not print "assumed 2560x1440"
-    for a corpus that never claimed one).
-
-    ``data_choice`` defaults to the active source, but callers that already know
-    which source they are describing — `_build_share_query` is handed one —
-    should pass it rather than re-reading session state.
-    """
-    choice = (
-        data_choice
-        if data_choice is not None
-        else st.session_state.get("data_source_choice")
-    )
-    stored = (st.session_state.get("_datasets") or {}).get(choice)
-    if isinstance(stored, dict) and isinstance(stored.get("setup"), dict):
-        return SetupSnapshot.from_dict(stored["setup"], fallback=SetupSnapshot())
-    if (override := dataset_setup_override(setup_override_token(choice))) is not None:
-        return override
-    if (declared := _declared_setup_snapshot(choice)) is not None:
-        return declared
-    payload = st.session_state.get("_wizard_setup_snapshot")
-    if isinstance(payload, dict):
-        return SetupSnapshot.from_dict(payload, fallback=SetupSnapshot())
-    return None
-
-
 #: The figure's text and background defaults: constants, unlike the canvas
 #: size and the screen `seed_canvas_state` resolves from the dataset.
 _FIGURE_TEXT_DEFAULTS: dict[str, Any] = {
@@ -7355,6 +6074,142 @@ _FIGURE_TEXT_DEFAULTS: dict[str, Any] = {
     # the user opens Corpus Analysis and the choice falls back to a preset.
     "global_bg_custom": DEFAULT_BACKGROUND_COLOR,
 }
+
+
+def _snap_font_to_source(
+    words_filtered: pd.DataFrame,
+    *,
+    source_key: tuple[Any, ...],
+    from_link: frozenset[Any],
+) -> None:
+    """Snap the font controls to the font ``source_key`` declares, or put back
+    what an earlier snap replaced, once per source (`seed_canvas_state`)."""
+    font_seeded_for = st.session_state.get("_font_seeded_for")
+    if isinstance(font_seeded_for, list):
+        font_seeded_for = tuple(font_seeded_for)
+    if font_seeded_for != source_key:
+        # Read only when the snap can fire: on a font-declaring corpus it is a
+        # numeric parse over every word row, and every other run discards it.
+        font_px, font_css = _dataset_font(words_filtered)
+        if font_px is not None:
+            # A value a link seeded is this source's own, not something to put
+            # back on the way out — so it is stashed as absent, and leaving the
+            # corpus restores the factory value rather than the corpus' font.
+            st.session_state.setdefault(
+                _FONT_SNAP_RESTORE_KEY,
+                {
+                    key: None if key in from_link else st.session_state.get(key)
+                    for key in _FONT_SNAP_KEYS
+                },
+            )
+            # The base size is left alone: it is the axis, legend and hover
+            # text, and the labels take the declared size under "scale text
+            # to boxes", which is turned on for them.
+            snapped = {
+                "global_scale_text_to_boxes": True,
+                # The size is in px — a point size left on would replace it.
+                "global_use_stimulus_font_pt": False,
+            }
+            if font_css:
+                snapped["global_font_family"] = font_css
+            for key, value in snapped.items():
+                if key not in from_link:
+                    st.session_state[key] = value
+        elif (
+            stashed := st.session_state.pop(_FONT_SNAP_RESTORE_KEY, None)
+        ) is not None:
+            for key, value in stashed.items():
+                if value is None:
+                    # Absent before the snap — drop it so the `defaults` pin a
+                    # few lines down restores the factory value this same run,
+                    # rather than freezing whatever the last corpus left.
+                    st.session_state.pop(key, None)
+                else:
+                    st.session_state[key] = value
+        # Not in the `font_px is None` + never-snapped case: a fresh session, a
+        # deep link or a restored config may have set these keys deliberately,
+        # and nothing has overwritten them, so there is nothing to undo.
+        st.session_state["_font_seeded_for"] = source_key
+
+
+def _apply_saved_setup(override_token: str | None, from_link: frozenset[Any]) -> None:
+    """Apply the recording setup saved for ``override_token``, once per visit,
+    leaving the keys a link seeded (``from_link``) alone."""
+    if (
+        override_token
+        and st.session_state.get(SETUP_OVERRIDE_FOR_KEY) != override_token
+        and (override := dataset_setup_override(override_token)) is not None
+    ):
+        apply_setup_override(override_token, override, frozenset(from_link))
+    # An added dataset's recording setup is its own in the same way: entering
+    # it draws it on the screen, and with the text, it was set up with, and
+    # leaving it puts back what the figure had — or every dataset opened after
+    # it, the demo included, would inherit that screen and text sizing.
+    elif (
+        override_token
+        and st.session_state.get(SETUP_OVERRIDE_FOR_KEY) != override_token
+        and (values := upload_setup_values(override_token)) is not None
+    ):
+        apply_dataset_values(override_token, values, frozenset(from_link))
+
+
+def _pinned_canvas_settings(
+    canvas_width: int, canvas_height: int, data_choice: str | None
+) -> tuple[int, int, int, str, float, bool]:
+    """Pin the figure's defaults in session state and return `seed_canvas_state`'s
+    ``(canvas_width, canvas_height, base_font_size, font_family, line_spacing,
+    scale_text_to_boxes)``."""
+    # Typography controls edit the plain values below; navigating between
+    # Scanpath and Corpus keeps the same canvas and typeface.
+    ss = st.session_state
+    if ss.get("global_bg_choice") not in BG_CHOICES:
+        ss.pop("global_bg_choice", None)
+    # One table drives both the pin and the read-back. `seed_default` swallows the
+    # StreamlitAPIException raised when a key's widget was already built earlier
+    # in the run, so a pinned key is *not* guaranteed to land — every read below
+    # therefore goes through `_resolved`, never `ss[...]`, or a swallowed write
+    # would surface as a KeyError that takes the whole app down.
+    defaults = {
+        "global_canvas_width": canvas_width,
+        "global_canvas_height": canvas_height,
+        **SETUP_DEFAULTS,
+        **_FIGURE_TEXT_DEFAULTS,
+    }
+
+    def _resolved(key: str) -> float | str | bool:
+        return cast("float | str | bool", ss.get(key, defaults[key]))
+
+    for key, default in defaults.items():
+        seed_default(key, default)
+    # Derived from the two above it, so it is pinned after them.
+    seed_default(
+        "global_display_dpi",
+        round(
+            float(_resolved("global_canvas_width"))
+            / (float(_resolved("global_monitor_width_mm")) / 25.4),
+            2,
+        ),
+    )
+    # Point-specified stimulus typography converts to px through the DPI above.
+    # The rendering path recomputes this from its own widget values (which is
+    # what makes an edit apply the same run); this keeps the non-rendering
+    # callers on the same number.
+    if not _resolved("global_scale_text_to_boxes") and _resolved(
+        "global_use_stimulus_font_pt"
+    ):
+        ss["global_base_font_size"] = font_size_px(
+            float(_resolved("global_stimulus_font_pt")),
+            "pt",
+            font_dpi(data_choice),
+        )
+    return (
+        int(_resolved("global_canvas_width")),
+        int(_resolved("global_canvas_height")),
+        int(_resolved("global_base_font_size")),
+        str(_resolved("global_font_family")),
+        float(_resolved("global_line_spacing")),
+        bool(_resolved("global_scale_text_to_boxes")),
+    )
 
 
 def seed_canvas_state(
@@ -7390,7 +6245,7 @@ def seed_canvas_state(
     # branch scans every row of both to *estimate* a canvas from data extents —
     # tens of milliseconds per rerun on a full corpus — and a source that needs
     # estimating is by definition not authoritative, so the number it returns
-    # reaches only `defaults` below, where `_pin` is a setdefault and `_resolved`
+    # reaches only `defaults` below, where `seed_default` is a setdefault and `_resolved`
     # prefers the stored key. First run derives it; every rerun after that would
     # pay for a value it throws away. `tabs._compare_setups` withholds the same
     # scan from B's side for the same reason.
@@ -7444,7 +6299,7 @@ def seed_canvas_state(
     override_token = setup_override_token(data_choice)
     applied_for = st.session_state.get(SETUP_OVERRIDE_FOR_KEY)
     if applied_for is not None and applied_for != override_token:
-        _restore_setup_override_stash()
+        restore_setup_override_stash()
     if monitor_is_authoritative and st.session_state.get("_canvas_seeded_for") != (
         source_key
     ):
@@ -7485,125 +6340,15 @@ def seed_canvas_state(
     # only on the **first** snap of a run of them, so one font-declaring corpus →
     # another → PoTeC restores the state before the first and not the first's.
     # A list once it has been through the recovery cache's JSON.
-    font_seeded_for = st.session_state.get("_font_seeded_for")
-    if isinstance(font_seeded_for, list):
-        font_seeded_for = tuple(font_seeded_for)
-    if font_seeded_for != source_key:
-        # Read only when the snap can fire: on a font-declaring corpus it is a
-        # numeric parse over every word row, and every other run discards it.
-        font_px, font_css = _dataset_font(words_filtered)
-        if font_px is not None:
-            # A value a link seeded is this source's own, not something to put
-            # back on the way out — so it is stashed as absent, and leaving the
-            # corpus restores the factory value rather than the corpus' font.
-            st.session_state.setdefault(
-                _FONT_SNAP_RESTORE_KEY,
-                {
-                    key: None if key in from_link else st.session_state.get(key)
-                    for key in _FONT_SNAP_KEYS
-                },
-            )
-            # The base size is left alone: it is the axis, legend and hover
-            # text, and the labels take the declared size under "scale text
-            # to boxes", which is turned on for them.
-            snapped = {
-                "global_scale_text_to_boxes": True,
-                # The size is in px — a point size left on would replace it.
-                "global_use_stimulus_font_pt": False,
-            }
-            if font_css:
-                snapped["global_font_family"] = font_css
-            for key, value in snapped.items():
-                if key not in from_link:
-                    st.session_state[key] = value
-        elif (
-            stashed := st.session_state.pop(_FONT_SNAP_RESTORE_KEY, None)
-        ) is not None:
-            for key, value in stashed.items():
-                if value is None:
-                    # Absent before the snap — drop it so the `defaults` pin a
-                    # few lines down restores the factory value this same run,
-                    # rather than freezing whatever the last corpus left.
-                    st.session_state.pop(key, None)
-                else:
-                    st.session_state[key] = value
-        # Not in the `font_px is None` + never-snapped case: a fresh session, a
-        # deep link or a restored config may have set these keys deliberately,
-        # and nothing has overwritten them, so there is nothing to undo.
-        st.session_state["_font_seeded_for"] = source_key
+    _snap_font_to_source(words_filtered, source_key=source_key, from_link=from_link)
 
     # …and entering a dataset with a saved setup applies it, after the canvas
     # and font snaps so it is what the figure shows. Once per visit: a value
     # tuned on the rail afterwards stays until the dataset is left.
-    if (
-        override_token
-        and st.session_state.get(SETUP_OVERRIDE_FOR_KEY) != override_token
-        and (override := dataset_setup_override(override_token)) is not None
-    ):
-        _apply_setup_override(override_token, override, frozenset(from_link))
-    # An added dataset's recording setup is its own in the same way: entering
-    # it draws it on the screen, and with the text, it was set up with, and
-    # leaving it puts back what the figure had — or every dataset opened after
-    # it, the demo included, would inherit that screen and text sizing.
-    elif (
-        override_token
-        and st.session_state.get(SETUP_OVERRIDE_FOR_KEY) != override_token
-        and (values := upload_setup_values(override_token)) is not None
-    ):
-        _apply_dataset_values(override_token, values, frozenset(from_link))
+    _apply_saved_setup(override_token, from_link)
 
     # The figure also needs these defaults when its settings panel is closed.
-    # Typography controls edit the plain values below; navigating between
-    # Scanpath and Corpus keeps the same canvas and typeface.
-    ss = st.session_state
-    if ss.get("global_bg_choice") not in BG_CHOICES:
-        ss.pop("global_bg_choice", None)
-    # One table drives both the pin and the read-back. `_pin` swallows the
-    # StreamlitAPIException raised when a key's widget was already built earlier
-    # in the run, so a pinned key is *not* guaranteed to land — every read below
-    # therefore goes through `_resolved`, never `ss[...]`, or a swallowed write
-    # would surface as a KeyError that takes the whole app down.
-    defaults = {
-        "global_canvas_width": canvas_width,
-        "global_canvas_height": canvas_height,
-        **SETUP_DEFAULTS,
-        **_FIGURE_TEXT_DEFAULTS,
-    }
-
-    def _resolved(key):
-        return ss.get(key, defaults[key])
-
-    for key, default in defaults.items():
-        _pin(key, default)
-    # Derived from the two above it, so it is pinned after them.
-    _pin(
-        "global_display_dpi",
-        round(
-            float(_resolved("global_canvas_width"))
-            / (float(_resolved("global_monitor_width_mm")) / 25.4),
-            2,
-        ),
-    )
-    # Point-specified stimulus typography converts to px through the DPI above.
-    # The rendering path recomputes this from its own widget values (which is
-    # what makes an edit apply the same run); this keeps the non-rendering
-    # callers on the same number.
-    if not _resolved("global_scale_text_to_boxes") and _resolved(
-        "global_use_stimulus_font_pt"
-    ):
-        ss["global_base_font_size"] = font_size_px(
-            float(_resolved("global_stimulus_font_pt")),
-            "pt",
-            font_dpi(data_choice),
-        )
-    return (
-        int(_resolved("global_canvas_width")),
-        int(_resolved("global_canvas_height")),
-        int(_resolved("global_base_font_size")),
-        str(_resolved("global_font_family")),
-        float(_resolved("global_line_spacing")),
-        bool(_resolved("global_scale_text_to_boxes")),
-    )
+    return _pinned_canvas_settings(canvas_width, canvas_height, data_choice)
 
 
 def font_dpi(data_choice: str | None = None) -> float | None:
@@ -7633,7 +6378,7 @@ _FONT_SEEDED_FROM_KEY = "_rail_font_seeded_from"
 def _apply_font_choice(widget_key: str) -> None:
     """A font picked in the list becomes the text's font; *Other font…* waits for
     the font to be typed in the box beside it."""
-    if _shadow_key_missing(widget_key):
+    if shadow_key_missing(widget_key):
         return
     choice = st.session_state[widget_key]
     st.session_state[_FONT_OTHER_OPEN_KEY] = choice == OTHER_FONT
@@ -7644,14 +6389,20 @@ def _apply_font_choice(widget_key: str) -> None:
 def _apply_font_other(widget_key: str) -> None:
     """A font typed under *Other font…*: a name (drawn with a monospace fallback)
     or a whole CSS font stack."""
-    if _shadow_key_missing(widget_key):
+    if shadow_key_missing(widget_key):
         return
     st.session_state["global_font_family"] = stimulus_font_css(
         st.session_state[widget_key]
     )
 
 
-def _font_rows(choice_host, other_host, *, disabled: bool, **kwargs) -> str:
+def _font_rows(
+    choice_host: DeltaGenerator,
+    other_host: DeltaGenerator,
+    *,
+    disabled: bool,
+    **kwargs: Any,  # noqa: ANN401 — forwarded to both Streamlit widgets
+) -> str:
     """The font list and the box for *Other font…*, over `global_font_family`.
 
     The list is the Recording setup's (`experimental_setup.FONT_CHOICES`), so
@@ -7700,12 +6451,12 @@ _LINE_SPACING_HELP = (
 
 
 def _rail_text_rows(
-    host,
+    host: DeltaGenerator,
     *,
     seeded: tuple[Any, ...],
     font_dpi: float | None,
     words_filtered: pd.DataFrame,
-    font_css,
+    font_css: str | None,
     disabled: bool,
     section: str | None,
 ) -> tuple[int, str, float, bool]:
@@ -7741,7 +6492,7 @@ def _rail_text_rows(
     def tip(text: str) -> str:
         return f"{off_reason}\n\n{text}" if off_reason else text
 
-    form = _form()
+    form = current_form()
     with host:
         fit = form.sub(
             "Fit",
@@ -7756,7 +6507,7 @@ def _rail_text_rows(
             section_help="How the reading text is drawn. It starts from the "
             "dataset's Recording setup. Changes here affect only this figure.",
         )
-        fit_col, spacing_cap_col, spacing_col = _split(fit, 0.55, 0.2, 0.25)
+        fit_col, spacing_cap_col, spacing_col = split_row(fit, 0.55, 0.2, 0.25)
         scale_text_to_boxes = edit_model(
             fit_col.checkbox,
             "Fit to word boxes",
@@ -7781,7 +6532,7 @@ def _rail_text_rows(
             "reading text's too, in px or pt (px = pt × DPI ÷ 72). Without a "
             "monitor width in the Recording setup, pt is read as px.",
         )
-        unit_col, size_col, note_col = _split(size, 0.36, 0.34, 0.3)
+        unit_col, size_col, note_col = split_row(size, 0.36, 0.34, 0.3)
         edit_model(
             unit_col.segmented_control,
             "Font unit",
@@ -7824,7 +6575,7 @@ def _rail_text_rows(
             "**Multilingual (Noto Sans)** covers CJK, Hebrew and Arabic. "
             "**Other font…** takes a font name or a CSS font stack.",
         )
-        family_col, other_col = _split(font, 0.62, 0.38)
+        family_col, other_col = split_row(font, 0.62, 0.38)
         font_family = _font_rows(
             family_col, other_col, disabled=False, label_visibility="collapsed"
         )
@@ -7869,9 +6620,10 @@ def _rail_text_rows(
 def render_canvas_controls(
     words_filtered: pd.DataFrame,
     fixations_filtered: pd.DataFrame,
+    *,
     data_choice: str | None = None,
-    slot=None,
-    text_host=None,
+    slot: DeltaGenerator | None = None,
+    text_host: DeltaGenerator | None = None,
     render_text: bool = True,
     text_disabled: bool = False,
     text_section: str | None = None,
@@ -7972,63 +6724,53 @@ def _render_example_reading_starter(source: str) -> None:
     )
 
 
-def _render_authoring_source() -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Standalone editor whose result joins the ordinary plot/export pipeline."""
+def _open_author_draft(source: str, drafts: dict[str, Any]) -> None:
+    """Put ``source``'s draft on the authoring screen when the editor switches
+    to it: its saved drawing when that changed, else the draft kept in the
+    session, else a bundled sample or an empty canvas."""
     from scanpath_studio.authoring import (
         DEFAULT_LAYOUT,
-        apply_authoring_event,
-        authored_fixations,
-        authoring_json,
-        canvas_size,
         default_events,
-        draft_filename,
-        event_problems,
-        layout_problems,
-        layout_text,
         parse_authoring_document,
-        reconcile_event_table,
         sample_draft,
-        stale_target_words,
-        unresolved_targets,
-        unusable_event_rows,
     )
-    from scanpath_studio.authoring_component import render_authoring_canvas
 
-    source = st.session_state.get("data_source_choice", AUTHOR_CHOICE)
-    drafts = st.session_state.setdefault("_manual_scanpath_drafts", {})
-    previous = st.session_state.get("_author_editor_source")
-    if previous != source:
-        saved = _stored_authoring(source)
-        draft = drafts.get(source)
-        saved_base = st.session_state.setdefault("_author_saved_base", {})
-        reload_saved = saved and (draft is None or saved_base.get(source) != saved)
-        if reload_saved:
-            saved_base[source] = saved
-            restored = parse_authoring_document(saved)
-            draft = (restored.text, restored.layout, restored.events)
-            drafts[source] = draft
-            st.session_state.setdefault("_author_history", {}).pop(source, None)
-        elif draft is None and source in MANUAL_SAMPLE_CHOICES:
-            draft = sample_draft(source)
-        elif draft is None:
-            draft = ("", dict(DEFAULT_LAYOUT), default_events(pd.DataFrame()))
-        flags = (
-            {}
-            if reload_saved
-            else st.session_state.get("_author_draft_flags", {}).get(source)
-        )
-        _load_author_draft(source, draft, flags)
-        st.session_state.pop("_author_upload_error", None)
-        st.session_state["_author_editor_source"] = source
-    named = bool(_stored_authoring(source))
-    display_name = dataset_display_name(source)
+    saved = _stored_authoring(source)
+    draft = drafts.get(source)
+    saved_base = st.session_state.setdefault("_author_saved_base", {})
+    reload_saved = saved and (draft is None or saved_base.get(source) != saved)
+    if reload_saved:
+        saved_base[source] = saved
+        restored = parse_authoring_document(saved)
+        draft = (restored.text, restored.layout, restored.events)
+        drafts[source] = draft
+        st.session_state.setdefault("_author_history", {}).pop(source, None)
+    elif draft is None and source in MANUAL_SAMPLE_CHOICES:
+        draft = sample_draft(source)
+    elif draft is None:
+        draft = ("", dict(DEFAULT_LAYOUT), default_events(pd.DataFrame()))
+    flags = (
+        {}
+        if reload_saved
+        else st.session_state.get("_author_draft_flags", {}).get(source)
+    )
+    _load_author_draft(source, draft, flags)
+    st.session_state.pop("_author_upload_error", None)
+    st.session_state["_author_editor_source"] = source
+
+
+def _render_author_header(source: str, *, named: bool, display_name: str) -> None:
+    """Draw the authoring screen's title row, its Cancel / Close button and the
+    two ways to start from a file or an Example study reading."""
     header = st.container(horizontal=True, vertical_alignment="center")
     title = "Draw a scanpath"
     if named or source in MANUAL_SAMPLE_CHOICES:
         title = f"Edit {display_name}"
     header.subheader(f"{ICONS['author']} {title}")
     header.button(
-        "Cancel" if named else "Back",
+        # ✕ Cancel discards, as on the add and edit screens; ✕ Close leaves
+        # the draft in the session.
+        "✕ Cancel" if named else "✕ Close",
         key="cancel_authoring",
         on_click=_cancel_authoring,
         help="Return to the scanpath. This draft stays in the session."
@@ -8048,6 +6790,12 @@ def _render_authoring_source() -> tuple[pd.DataFrame, pd.DataFrame]:
         _render_example_reading_starter(source)
     if error := st.session_state.get("_author_upload_error"):
         st.error(f"Couldn't restore this file: {error}")
+
+
+def _render_author_text() -> tuple[str, dict[str, Any]]:
+    """Draw the stimulus text and its direction; return ``(text, layout)``."""
+    from scanpath_studio.authoring import DEFAULT_LAYOUT
+
     st.session_state.setdefault("author_text", "")
     editor = ModelMenu(
         owner=partial(
@@ -8074,16 +6822,11 @@ def _render_authoring_source() -> tuple[pd.DataFrame, pd.DataFrame]:
         )
     )
     st.session_state["_author_layout"] = layout
-    words = layout_text(text, **layout)
-    tools = st.container(horizontal=True, vertical_alignment="center")
-    tools.button(
-        "Reset to one fixation per word",
-        key=f"author_reset_fixations_{source}",
-        disabled=words.empty,
-        on_click=_reset_author_fixations,
-        args=(source, words),
-        help="Place one 220 ms fixation at the center of each word.",
-    )
+    return text, layout
+
+
+def _render_author_word_boxes(words: pd.DataFrame) -> None:
+    """Show the word boxes the stimulus text lays out, in an expander."""
     with st.expander("Word boxes", expanded=False):
         if words.empty:
             st.info(
@@ -8109,10 +6852,23 @@ def _render_authoring_source() -> tuple[pd.DataFrame, pd.DataFrame]:
                     "height": "Height (px)",
                 },
             )
-    for problem in layout_problems(
-        words, canvas_width=layout["canvas_width"], margin=layout["margin"]
-    ):
-        st.warning(problem)
+
+
+def _track_author_text_edit(
+    source: str,
+    drafts: dict[str, Any],
+    *,
+    text: str,
+    words: pd.DataFrame,
+    layout: dict[str, Any],
+) -> None:
+    """Seed the fixations on a fresh editor, or flag the fixations whose target
+    word a text edit changed."""
+    from scanpath_studio.authoring import (
+        default_events,
+        layout_text,
+        stale_target_words,
+    )
 
     events_text = st.session_state.get("_author_text_for_events")
     if events_text is None:
@@ -8136,9 +6892,12 @@ def _render_authoring_source() -> tuple[pd.DataFrame, pd.DataFrame]:
         for fixation_id, entry in found.items():
             stale.setdefault(fixation_id, entry)
         st.session_state["_author_text_for_events"] = text
-    seed = st.session_state.get("_authored_events_frame", default_events(words))
-    last_word = int(words["word_id"].max()) if not words.empty else 1
-    canvas_panel = st.container()
+
+
+def _render_author_fixation_table(
+    seed: pd.DataFrame, *, last_word: int, editor_revision: int
+) -> pd.DataFrame:
+    """Draw the Fixation table over ``seed``; return the table as edited."""
     fixation_table = st.expander("Fixation table", expanded=False)
     fixation_table.caption(
         "One row per fixation. **Fixation id** stays fixed, and **Order** sets "
@@ -8152,8 +6911,7 @@ def _render_authoring_source() -> tuple[pd.DataFrame, pd.DataFrame]:
     # applies that delta twice, and after a row deletion leaves a gapped index,
     # which `num_rows="dynamic"` cannot add rows to: from there edits land on the
     # wrong rows and rows disappear. Read the edits from the return value only.
-    editor_revision = int(st.session_state.get("_author_events_editor_revision", 0))
-    events = fixation_table.data_editor(
+    return fixation_table.data_editor(
         seed,
         key=f"author_events_editor_{editor_revision}",
         num_rows="dynamic",
@@ -8195,6 +6953,17 @@ def _render_authoring_source() -> tuple[pd.DataFrame, pd.DataFrame]:
         },
         width="stretch",
     )
+
+
+def _reconcile_author_events(
+    events: pd.DataFrame, seed: pd.DataFrame
+) -> tuple[pd.DataFrame, int | None, bool]:
+    """The fixations to draw and save, the selected fixation, and whether the
+    table's edits could be used: ``(effective_events, selected, events_valid)``.
+
+    A table that cannot be read says why and falls back to ``seed``."""
+    from scanpath_studio.authoring import reconcile_event_table
+
     selected = st.session_state.get("_author_selected_fixation")
     try:
         effective_events, selected = reconcile_event_table(events, selected)
@@ -8207,6 +6976,13 @@ def _render_authoring_source() -> tuple[pd.DataFrame, pd.DataFrame]:
     else:
         events_valid = True
     st.session_state["_author_selected_fixation"] = selected
+    return effective_events, selected, events_valid
+
+
+def _render_author_event_problems(words: pd.DataFrame, events: pd.DataFrame) -> bool:
+    """Warn about the Fixation table's problems; return whether any row is
+    left undrawn."""
+    from scanpath_studio.authoring import event_problems, unusable_event_rows
 
     for problem in event_problems(words, events):
         if not problem.startswith(("Fixation id", "Order")):
@@ -8217,6 +6993,20 @@ def _render_authoring_source() -> tuple[pd.DataFrame, pd.DataFrame]:
             "Rows with no X/Y and no valid target word aren't drawn. They block "
             "**Save dataset**."
         )
+    return bool(dropped)
+
+
+def _render_stale_author_targets(
+    source: str,
+    words: pd.DataFrame,
+    effective_events: pd.DataFrame,
+    *,
+    editor_revision: int,
+) -> None:
+    """Warn about the target words a text edit left out of date, with a button
+    that clears them."""
+    from scanpath_studio.authoring import unresolved_targets
+
     stale_entries = st.session_state.get(_AUTHOR_STALE_TARGETS_KEY, {}).get(source, {})
     stale = unresolved_targets(stale_entries, words, effective_events)
     if stale_entries and len(stale) < len(stale_entries):
@@ -8224,28 +7014,194 @@ def _render_authoring_source() -> tuple[pd.DataFrame, pd.DataFrame]:
         st.session_state[_AUTHOR_STALE_TARGETS_KEY][source] = {
             fixation_id: stale_entries[fixation_id] for fixation_id in stale
         }
-    if stale:
-        listed = ", ".join(
-            f"fixation {fixation_id} → word {word_id}"
-            for fixation_id, word_id in sorted(stale.items())[:8]
+    if not stale:
+        return
+    listed = ", ".join(
+        f"fixation {fixation_id} → word {word_id}"
+        for fixation_id, word_id in sorted(stale.items())[:8]
+    )
+    more = f" (+{len(stale) - 8} more)" if len(stale) > 8 else ""
+    st.warning(
+        f"The text edit changed or removed the target word of "
+        f"{len(stale)} {'fixation' if len(stale) == 1 else 'fixations'}: "
+        f"{listed}{more}. Their position, timing and order are unchanged. "
+        "Set each **Target word** in the Fixation table, or clear them.",
+        icon=ICONS["warning"],
+    )
+    if st.button("Clear those target words", key=f"author_clear_stale_{source}"):
+        cleared = effective_events.copy()
+        mask = cleared["fixation_id"].map(int).isin(stale)
+        cleared["word_id"] = cleared["word_id"].astype(object)
+        cleared.loc[mask, "word_id"] = None
+        st.session_state["_authored_events_frame"] = cleared
+        st.session_state["_author_events_editor_revision"] = editor_revision + 1
+        st.session_state[_AUTHOR_STALE_TARGETS_KEY].pop(source, None)
+        st.rerun()
+
+
+def _apply_author_canvas_event(
+    canvas_event: Mapping[str, Any],
+    effective_events: pd.DataFrame,
+    *,
+    selected: int | None,
+    editor_revision: int,
+) -> None:
+    """Apply an edit made on the canvas and rerun, or say why it can't apply."""
+    from scanpath_studio.authoring import apply_authoring_event
+
+    try:
+        updated, selected = apply_authoring_event(
+            effective_events,
+            canvas_event,
+            selected_fixation_id=selected,
         )
-        more = f" (+{len(stale) - 8} more)" if len(stale) > 8 else ""
-        st.warning(
-            f"The text edit changed or removed the target word of "
-            f"{len(stale)} {'fixation' if len(stale) == 1 else 'fixations'}: "
-            f"{listed}{more}. Their position, timing and order are unchanged. "
-            "Set each **Target word** in the Fixation table, or clear them.",
-            icon=ICONS["warning"],
+    except ValueError as exc:
+        st.error(f"That canvas edit couldn't be applied: {exc}")
+    else:
+        st.session_state["_authored_events_frame"] = updated
+        st.session_state["_author_selected_fixation"] = selected
+        # A data editor's browser delta is keyed against the frame it first
+        # mounted with. Give canvas-authored data a fresh key so the visible
+        # table mounts from the new coordinates instead of retaining its old
+        # client-side base (the same invariant as the table's stable
+        # `seed` above, in the other direction).
+        st.session_state["_author_events_editor_revision"] = editor_revision + 1
+        st.rerun()
+
+
+def _render_author_name(source: str, *, named: bool, display_name: str) -> str:
+    """Draw the name field for the dataset a save makes; return the name."""
+    name_key = f"author_dataset_name_{source}"
+    return ModelMenu(owner=partial(dataset_owner, "_author_editor_source")).draw(
+        st.text_input,
+        "Name for a copy" if named else "Dataset name",
+        value=f"{display_name} (copy)"
+        if named
+        else f"{display_name} (edited)"
+        if source in MANUAL_SAMPLE_CHOICES
+        else "My saved scanpath",
+        key=name_key,
+        required=True,
+        max_chars=DATASET_NAME_MAX_CHARS,
+        on_change="ignore",
+    )
+
+
+def _record_author_draft(
+    source: str,
+    drafts: dict[str, Any],
+    draft: tuple[str, dict[str, Any], pd.DataFrame],
+    *,
+    events_valid: bool,
+) -> tuple[list[Any], list[Any]]:
+    """Keep ``draft`` as ``source``'s draft, the one it replaces on the undo
+    stack; return the ``(undo, redo)`` stacks."""
+    last = drafts.get(source)
+    undo, redo = st.session_state.setdefault("_author_history", {}).setdefault(
+        source, ([], [])
+    )
+    if events_valid:
+        if last is not None and (last[:2] != draft[:2] or not last[2].equals(draft[2])):
+            undo.append(
+                (last, st.session_state.get("_author_draft_flags", {}).get(source, {}))
+            )
+            del undo[:-30]
+            redo.clear()
+        drafts[source] = draft
+        st.session_state.setdefault("_author_draft_flags", {})[source] = dict(
+            st.session_state.get(_AUTHOR_STALE_TARGETS_KEY, {}).get(source, {})
         )
-        if st.button("Clear those target words", key=f"author_clear_stale_{source}"):
-            cleared = effective_events.copy()
-            mask = cleared["fixation_id"].map(int).isin(stale)
-            cleared["word_id"] = cleared["word_id"].astype(object)
-            cleared.loc[mask, "word_id"] = None
-            st.session_state["_authored_events_frame"] = cleared
-            st.session_state["_author_events_editor_revision"] = editor_revision + 1
-            st.session_state[_AUTHOR_STALE_TARGETS_KEY].pop(source, None)
-            st.rerun()
+    return undo, redo
+
+
+def _save_author_draft(
+    source: str,
+    requested_name: str,
+    *,
+    tables: tuple[pd.DataFrame, pd.DataFrame],
+    document: str,
+    canvas: tuple[int, int],
+    as_copy: bool,
+) -> None:
+    """Save the drawing as a dataset, with its canvas as its recording setup,
+    and rerun."""
+    words, fixations = tables
+    canvas_width, canvas_height = canvas
+    setup = SetupSnapshot.from_dict(
+        st.session_state.get("_datasets", {}).get(source, {}).get("setup") or {},
+        fallback=SetupSnapshot(),
+    )
+    setup = replace(
+        setup,
+        canvas_width=canvas_width,
+        canvas_height=canvas_height,
+        screen_provenance=Provenance.MEASURED,
+    )
+    _save_authored_dataset(
+        requested_name,
+        {
+            "words": words,
+            "fixations": fixations,
+            "raw_gaze": pd.DataFrame(),
+            "authoring": document,
+            "setup": setup.to_dict(),
+        },
+        as_copy=as_copy,
+    )
+    st.rerun()
+
+
+def render_authoring_source() -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Standalone editor whose result joins the ordinary plot/export pipeline."""
+    from scanpath_studio.authoring import (
+        authored_fixations,
+        authoring_json,
+        canvas_size,
+        default_events,
+        draft_filename,
+        layout_problems,
+        layout_text,
+    )
+    from scanpath_studio.authoring_component import render_authoring_canvas
+
+    source = st.session_state.get("data_source_choice", AUTHOR_CHOICE)
+    drafts = st.session_state.setdefault("_manual_scanpath_drafts", {})
+    previous = st.session_state.get("_author_editor_source")
+    if previous != source:
+        _open_author_draft(source, drafts)
+    named = bool(_stored_authoring(source))
+    display_name = dataset_display_name(source)
+    _render_author_header(source, named=named, display_name=display_name)
+    text, layout = _render_author_text()
+    words = layout_text(text, **layout)
+    tools = st.container(horizontal=True, vertical_alignment="center")
+    tools.button(
+        "Reset to one fixation per word",
+        key=f"author_reset_fixations_{source}",
+        disabled=words.empty,
+        on_click=_reset_author_fixations,
+        args=(source, words),
+        help="Place one 220 ms fixation at the center of each word.",
+    )
+    _render_author_word_boxes(words)
+    for problem in layout_problems(
+        words, canvas_width=layout["canvas_width"], margin=layout["margin"]
+    ):
+        st.warning(problem)
+
+    _track_author_text_edit(source, drafts, text=text, words=words, layout=layout)
+    seed = st.session_state.get("_authored_events_frame", default_events(words))
+    last_word = int(words["word_id"].max()) if not words.empty else 1
+    canvas_panel = st.container()
+    editor_revision = int(st.session_state.get("_author_events_editor_revision", 0))
+    events = _render_author_fixation_table(
+        seed, last_word=last_word, editor_revision=editor_revision
+    )
+    effective_events, selected, events_valid = _reconcile_author_events(events, seed)
+    dropped = _render_author_event_problems(words, events)
+    _render_stale_author_targets(
+        source, words, effective_events, editor_revision=editor_revision
+    )
 
     fixations = authored_fixations(words, effective_events)
     _, canvas_height = canvas_size(words, layout)
@@ -8262,57 +7218,16 @@ def _render_authoring_source() -> tuple[pd.DataFrame, pd.DataFrame]:
             right_to_left=bool(layout["right_to_left"]),
         )
     if canvas_event:
-        try:
-            updated, selected = apply_authoring_event(
-                effective_events,
-                canvas_event,
-                selected_fixation_id=selected,
-            )
-        except ValueError as exc:
-            st.error(f"That canvas edit couldn't be applied: {exc}")
-        else:
-            st.session_state["_authored_events_frame"] = updated
-            st.session_state["_author_selected_fixation"] = selected
-            # A data editor's browser delta is keyed against the frame it first
-            # mounted with. Give canvas-authored data a fresh key so the visible
-            # table mounts from the new coordinates instead of retaining its old
-            # client-side base (the same invariant as the table's stable
-            # `seed` above, in the other direction).
-            st.session_state["_author_events_editor_revision"] = editor_revision + 1
-            st.rerun()
-
-    name_key = f"author_dataset_name_{source}"
-    requested_name = ModelMenu(
-        owner=partial(dataset_owner, "_author_editor_source")
-    ).draw(
-        st.text_input,
-        "Name for a copy" if named else "Dataset name",
-        value=f"{display_name} (copy)"
-        if named
-        else f"{display_name} (edited)"
-        if source in MANUAL_SAMPLE_CHOICES
-        else "My saved scanpath",
-        key=name_key,
-        required=True,
-        max_chars=DATASET_NAME_MAX_CHARS,
-        on_change="ignore",
-    )
-    draft = (text, dict(layout), effective_events.copy())
-    last = drafts.get(source)
-    undo, redo = st.session_state.setdefault("_author_history", {}).setdefault(
-        source, ([], [])
-    )
-    if events_valid:
-        if last is not None and (last[:2] != draft[:2] or not last[2].equals(draft[2])):
-            undo.append(
-                (last, st.session_state.get("_author_draft_flags", {}).get(source, {}))
-            )
-            del undo[:-30]
-            redo.clear()
-        drafts[source] = draft
-        st.session_state.setdefault("_author_draft_flags", {})[source] = dict(
-            st.session_state.get(_AUTHOR_STALE_TARGETS_KEY, {}).get(source, {})
+        _apply_author_canvas_event(
+            canvas_event,
+            effective_events,
+            selected=selected,
+            editor_revision=editor_revision,
         )
+
+    requested_name = _render_author_name(source, named=named, display_name=display_name)
+    draft = (text, dict(layout), effective_events.copy())
+    undo, redo = _record_author_draft(source, drafts, draft, events_valid=events_valid)
     can_save = events_valid and not fixations.empty and not dropped
     actions = st.container(horizontal=True, vertical_alignment="center")
     save = actions.button(
@@ -8329,28 +7244,14 @@ def _render_authoring_source() -> tuple[pd.DataFrame, pd.DataFrame]:
     )
     document = authoring_json(text, effective_events, layout=layout)
     if can_save and (save or as_copy):
-        setup = SetupSnapshot.from_dict(
-            st.session_state.get("_datasets", {}).get(source, {}).get("setup") or {},
-            fallback=SetupSnapshot(),
-        )
-        setup = replace(
-            setup,
-            canvas_width=layout["canvas_width"],
-            canvas_height=canvas_height,
-            screen_provenance=Provenance.MEASURED,
-        )
-        _save_authored_dataset(
+        _save_author_draft(
+            source,
             requested_name,
-            {
-                "words": words,
-                "fixations": fixations,
-                "raw_gaze": pd.DataFrame(),
-                "authoring": document,
-                "setup": setup.to_dict(),
-            },
+            tables=(words, fixations),
+            document=document,
+            canvas=(layout["canvas_width"], canvas_height),
             as_copy=as_copy,
         )
-        st.rerun()
     actions.download_button(
         "Download draft (JSON)",
         data=document,
@@ -8374,7 +7275,11 @@ def _render_authoring_source() -> tuple[pd.DataFrame, pd.DataFrame]:
         args=(source,),
     )
     tools.button(
-        "Redo", disabled=not redo, on_click=_step_author_history, args=(source, True)
+        "Redo",
+        disabled=not redo,
+        on_click=_step_author_history,
+        args=(source,),
+        kwargs={"redo": True},
     )
     return words, fixations
 
@@ -8402,7 +7307,7 @@ _PREPROC_SETTINGS_OFF = {
 }
 
 
-def _preprocessing_settings(host=None) -> dict[str, Any]:
+def _preprocessing_settings(host: DeltaGenerator | None = None) -> dict[str, Any]:
     """Render the preprocessing controls and return their cache-key-safe settings.
 
     ``host`` is the 🧹 Preprocessing section of the Data page. Renders
@@ -8458,7 +7363,7 @@ def _preprocessing_settings(host=None) -> dict[str, Any]:
             max_value=10.0,
             step=0.25,
             key="global_preproc_merge_distance_chars",
-            disabled=not enabled or "Merge" not in policy,
+            disabled=not enabled or "Merge" not in cast("str", policy),
         )
         blink = edit_model(
             st.toggle,
@@ -8477,7 +7382,9 @@ def _preprocessing_settings(host=None) -> dict[str, Any]:
         }
 
 
-def _activate_data_source(data_choice: str, *, preproc_host=None) -> dict[str, Any]:
+def _activate_data_source(
+    data_choice: str, *, preproc_host: DeltaGenerator | None = None
+) -> dict[str, Any]:
     """Reset source-scoped state and return the active preprocessing settings.
 
     ``preproc_host`` is the 🧹 Preprocessing section of the Data page.
@@ -8519,7 +7426,7 @@ def _activate_data_source(data_choice: str, *, preproc_host=None) -> dict[str, A
     return preprocessing
 
 
-def forget_source_state(session, token: str) -> None:
+def forget_source_state(session: MutableMapping[Any, Any], token: str) -> None:
     """Drop what this module keeps for the dataset ``token`` once it is removed.
 
     Its stashed trial filters, the marker that its filters are the live ones
@@ -8625,7 +7532,7 @@ def _retry_load(token: str) -> None:
     st.session_state["_pending_source_choice"] = token
 
 
-def _render_cancelled_load_notice(host) -> None:
+def _render_cancelled_load_notice(host: DeltaGenerator) -> None:
     """The "Stopped loading X · Try again" banner, once, where the notices go.
 
     The note is popped as it is drawn, so any rerun clears it; the ✕ is that
@@ -8694,7 +7601,7 @@ def _dismiss_backup_reminder() -> None:
     st.session_state[BACKUP_REMINDER_KEY] = "dismissed"
 
 
-def _render_backup_reminder(host, active_view: str) -> None:
+def _render_backup_reminder(host: DeltaGenerator, active_view: str) -> None:
     """The dismissible "nothing is saved here" reminder, in the notices."""
     if st.session_state.get(BACKUP_REMINDER_KEY) != "show":
         return
@@ -8710,7 +7617,7 @@ def _render_backup_reminder(host, active_view: str) -> None:
             "Go to Data Management",
             key="sps_backup_reminder_go",
             icon=ICONS["view_data"],
-            on_click=_go_data,
+            on_click=go_data,
         )
     row.button(
         "Dismiss",
@@ -8841,7 +7748,7 @@ def _render_without_dataset(
     it closes.
     """
     if st.session_state.get(DATASET_EDITOR_OPEN_KEY):
-        _close_dataset_editor()
+        close_dataset_editor()
     panel = render_open_recordings
     if _sample_data_missing(str(st.session_state.get("data_source_choice"))):
         _offer_sample_data()
@@ -8854,7 +7761,7 @@ def _render_without_dataset(
                 # The rail's presets and palette compare these, which a
                 # dataset's canvas seeds (`seed_canvas_state`) once one opens.
                 for key, default in _FIGURE_TEXT_DEFAULTS.items():
-                    _pin(key, default)
+                    seed_default(key, default)
                 render_scanpath_view_without_data(
                     data_source_renderer=render_data_source_picker,
                     figure_renderer=panel,
@@ -8907,14 +7814,6 @@ def main() -> None:
         widget_render("single_fix_range", "single_compare_fix_range"),
     ):
         _run_app()
-
-
-#: The `frame_cache` slots the annotation filter keeps its copies of the pool in.
-ANNOTATION_FILTER_SLOTS = (
-    "annotation_filter_readings",
-    "annotation_filter",
-    "raw_gaze_annotations",
-)
 
 
 def _linked_source_choice(
@@ -9160,7 +8059,9 @@ def _render_share_settings_file(view: _ViewInputs) -> None:
         else pd.DataFrame()
     )
     trial_raw_gaze = screen_rows(trial_raw_gaze, screen)
-    figure_settings = build_figure_settings(live, not trial_raw_gaze.empty)
+    figure_settings = build_figure_settings(
+        live, effective_show_raw_gaze=not trial_raw_gaze.empty
+    )
     figure_settings["raw_gaze"] = trial_raw_gaze if not trial_raw_gaze.empty else None
     figure_settings["line_spacing"] = view.line_spacing
     figure_settings["scale_text_to_boxes"] = view.scale_text_to_boxes
@@ -9169,14 +8070,38 @@ def _render_share_settings_file(view: _ViewInputs) -> None:
         trial,
         view.canvas_width,
         view.canvas_height,
-        live["x_field"],
-        live["y_field"],
-        figure_settings,
-        live,
-        view.base_font_size,
-        trial_raw_gaze,
+        x_field=live["x_field"],
+        y_field=live["y_field"],
+        figure_settings=figure_settings,
+        viz_settings=live,
+        base_font_size=view.base_font_size,
+        trial_raw_gaze=trial_raw_gaze,
         font_family=view.font_family,
     )
+
+
+def _review_positions() -> None:
+    go_data()
+    open_mapping_editor()
+
+
+def _render_position_actions() -> None:
+    """Offer inspection and, for an editable dataset, the coordinate mapping."""
+    actions = st.container(horizontal=True)
+    actions.button(
+        "Open tables",
+        key="positions_open_tables",
+        on_click=open_dataset_panel,
+        args=("Tables",),
+    )
+    if st.session_state.get("data_source_choice") in st.session_state.get(
+        "_datasets", {}
+    ):
+        actions.button(
+            "Review X and Y mapping",
+            key="positions_review_mapping",
+            on_click=_review_positions,
+        )
 
 
 def _render_scanpath_view(view: _ViewInputs) -> None:
@@ -9200,13 +8125,14 @@ def _render_scanpath_view(view: _ViewInputs) -> None:
         words_all=view.words_all,
         fixations_all=view.fixations_all,
         raw_gaze_all=view.raw_gaze_all,
-        share_renderer=lambda visible: _render_share_body(
+        share_renderer=lambda visible: render_share_body(
             view.data_choice,
             settings_file=lambda: _render_share_settings_file(view),
             visible=visible,
         ),
         data_source_renderer=render_data_source_picker,
         canvas_renderer=view.canvas_renderer,
+        render_position_actions=_render_position_actions,
         on_reading_selected=view.on_reading_selected,
     )
 
@@ -9333,7 +8259,7 @@ def _load_builtin_source(
     )
     if mapping_editor_rendered:
         if load.editing:
-            st.session_state[_REMAP_DIRTY_KEY] = builtin_mapping_is_dirty(source_key)
+            st.session_state[REMAP_DIRTY_KEY] = builtin_mapping_is_dirty(source_key)
         else:
             hold_builtin_mapping(source_key)
     return _BuiltinTables(
@@ -9381,9 +8307,9 @@ def _render_editor_metadata(metadata_keys: pd.DataFrame | None) -> None:
     # Share the import wizard's metadata controls and validate attachments
     # against the whole dataset, regardless of the trial filters.
     from scanpath_studio.fields import row_label
-    from scanpath_studio.wizard import _META_ROW_W
+    from scanpath_studio.wizard import META_ROW_W
 
-    meta_heading_row = st.columns([_META_ROW_W[0], 1 - _META_ROW_W[0]], gap="small")
+    meta_heading_row = st.columns([META_ROW_W[0], 1 - META_ROW_W[0]], gap="small")
     row_label(
         meta_heading_row[0].container(key="wiz_map_meta_heading_edit"),
         "Metadata",
@@ -9394,7 +8320,7 @@ def _render_editor_metadata(metadata_keys: pd.DataFrame | None) -> None:
     )
     for grain in metadata_mod.Grain:
         block = st.container(key=f"wiz_map_block_meta_{grain}_edit")
-        row = block.columns(_META_ROW_W, gap="small")
+        row = block.columns(META_ROW_W, gap="small")
         render_metadata_section(
             grain,
             metadata_keys,
@@ -9443,7 +8369,7 @@ class _PrivateLink:
                 (), st.session_state.get("data_source_choice")
             )
             if self.choice is not None:
-                _apply_url_preset()
+                apply_url_preset()
         return self.choice is not None
 
 
@@ -9588,7 +8514,7 @@ def _reserve_data_page(
     setup_metadata_slot = editor_page.container(key="tutorial_participant_metadata")
     # Recording setup is the add screen's part 3, so it is the editor's
     # own numbered part too rather than a `##### ` heading buried at the end of
-    # the mapping form. Filled from `dataset_editor._render_column_mapping_section`, which
+    # the mapping form. Filled from `dataset_editor.render_column_mapping_section`, which
     # is handed this slot: it is the same renderer either way, only re-hosted.
     setup_recording_slot = editor_page.container(key="tutorial_recording_setup")
     # Local stimulus-image paths: the add screen's part 4, so the editor's
@@ -9710,7 +8636,11 @@ def _load_stored(source: data_source.Stored) -> _LoadedTables:
     fixations_df = cast("pd.DataFrame", stored["fixations"])
     # Re-publish this dataset's chosen filter fields so the trial-filter
     # funnel offers the same dynamic conditions.
-    st.session_state["wizard_filter_fields"] = list(stored.get("filter_fields", []))
+    fields = data_source.stored_filter_fields(stored)
+    if fields is None:
+        st.session_state.pop("wizard_filter_fields", None)
+    else:
+        st.session_state["wizard_filter_fields"] = list(fields)
     # Restore the composite trial-id components (session-only state) so the
     # trial picker and chips show the joined id part by part — every other
     # load path sets this, but the stored branch doesn't re-normalize.
@@ -9723,7 +8653,7 @@ def _load_stored(source: data_source.Stored) -> _LoadedTables:
     # the raw tables it was built from are gone.
     stored_names = stored.get("column_names") or {}
     for table, schema in (stored.get("schemas") or {}).items():
-        _stash_active_mapping(
+        uploads.stash_active_mapping(
             table,
             schema,
             names=ColumnNames.from_payload(stored_names[table])
@@ -9764,57 +8694,6 @@ class _Pool:
     trial_filters: tf.TrialFilters
     #: The filters left no reading; the Data page still draws the dataset.
     empty: bool
-
-
-def _annotation_scoped(
-    words_df: pd.DataFrame,
-    fixations_df: pd.DataFrame,
-    raw_gaze_df: pd.DataFrame,
-    trial_filters: tf.TrialFilters,
-) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
-    """The three tables narrowed by the annotation filters (favorites, tags).
-
-    The raw-gaze samples table has to travel through the same annotation
-    filter as words + fixations, or a sample row for an unstarred trial
-    survives "⭐ Favorites only" — which would also keep the all-three-empty
-    guard from ever firing, leaving the empty-pool panel unreachable.
-    """
-    raw_gaze_scoped = raw_gaze_df
-    if trial_filters.annotations and not (
-        fixations_df.empty and words_df.empty and raw_gaze_scoped.empty
-    ):
-        # Trials live in fixations normally; for words-only datasets the words
-        # frame carries them, and for raw-gaze-only ones the samples table —
-        # union all three so every frame's trials get judged by the filter.
-        sample_key = frame_fingerprint(raw_gaze_df)
-        sample_trials = raw_gaze_trial_keys(raw_gaze_df, cache_key=sample_key)
-        # Both steps read every row of both frames, so each is kept until its
-        # inputs change: a click elsewhere must not mask the corpus again.
-        pool_key = (frame_fingerprint(words_df), frame_fingerprint(fixations_df))
-        present_keys = frame_cache(
-            "annotation_filter_readings",
-            (*pool_key, sample_key),
-            lambda: trial_keys(words_df) | trial_keys(fixations_df) | sample_trials,
-        )
-        kept = set(filter_keys(list(present_keys), **trial_filters.annotations))
-        kept_digest = set_digest(kept)  # once: the set can be the whole corpus
-        words_df, fixations_df = filter_to_keys_cached(
-            words_df, fixations_df, kept, slot="annotation_filter", digest=kept_digest
-        )
-        if not sample_trials.issubset(kept):
-            raw_gaze_scoped = frame_cache(
-                "raw_gaze_annotations",
-                (sample_key, kept_digest),
-                lambda: filter_frame_to_keys(raw_gaze_df, kept),
-            )
-        else:
-            # Every sample's reading is kept: no copy of the samples to hold.
-            forget_frame_cache("raw_gaze_annotations")
-    else:
-        # The filtered copies of the pool are not kept once the filter is off.
-        for slot in ANNOTATION_FILTER_SLOTS:
-            forget_frame_cache(slot)
-    return words_df, fixations_df, raw_gaze_scoped
 
 
 def _announce_restore(*, restored: bool) -> None:
@@ -10005,7 +8884,7 @@ class _ViewCanvas:
         render_canvas_controls(
             self.words,
             self.geometry_frame,
-            self.choice,
+            data_choice=self.choice,
             slot=slot,
             text_host=text_host,
             render_text=render_text,
@@ -10067,7 +8946,7 @@ class _AppRun:
         view = self._view_inputs(dataset, pool)
         if self.data_view:
             self._draw_data_page(dataset, pool, view)
-        elif self.active_view == _VIEW_CORPUS:
+        elif self.active_view == VIEW_CORPUS:
             with self.view_area:
                 _render_corpus_view(view)
         else:
@@ -10108,14 +8987,14 @@ class _AppRun:
         install_log_capture()
         restore_sample_on_rerun()
         announce_start_over()
-        # Apply deep-link presets BEFORE any widget renders — see _apply_url_preset
+        # Apply deep-link presets BEFORE any widget renders — see apply_url_preset
         # for the full URL schema. External tools can deep-link into this app with
         # `?source=...&participant=...&trial_id=...&...` to land on a specific trial
         # with the reviewer's preferred viz settings.
         private_link = bool(
             st.query_params.get(PARAM_DATASET) and not st.query_params.get("source")
         )
-        url_source = None if private_link else _apply_url_preset()
+        url_source = None if private_link else apply_url_preset()
         open_private_link = _PrivateLink()
 
         # Desktop/localhost installs remember uploaded datasets, annotations,
@@ -10324,7 +9203,7 @@ class _AppRun:
         without splitting each into a render/resolve pair. The one exception is
         the built-in sources' column-mapping panels, sixty-odd selectboxes and a
         sixth of every rerun's bytes: they are split that way
-        (`controls.column_mapping_from_state`) and drawn only while ✏️ Edit
+        (`mapping_ui.column_mapping_from_state`) and drawn only while ✏️ Edit
         dataset shows them.
 
         The source controls feed the loader even off the Data page. Reserve
@@ -10364,7 +9243,7 @@ class _AppRun:
         and after the dataset exists.
         """
         step = self.editor_parts[step_id]
-        return cast("DeltaGenerator", wizard_shell.part(host, step, note=step.caption))
+        return wizard_shell.part(host, step, note=step.caption)
 
     # --- 4. The dataset pipeline ---------------------------------------------
 
@@ -10391,7 +9270,7 @@ class _AppRun:
             view="data"
             if self.data_view
             else "corpus"
-            if self.active_view == _VIEW_CORPUS
+            if self.active_view == VIEW_CORPUS
             else "scanpath",
             plot_height=loading.recorded_plot_height("single", 480),
         )
@@ -10482,7 +9361,7 @@ class _AppRun:
         slots = self.slots
         _render_without_dataset(
             None if self.data_view else self.view_area,
-            corpus=self.active_view == _VIEW_CORPUS,
+            corpus=self.active_view == VIEW_CORPUS,
             current=slots.setup_body_slot
             if self.workspace_open and _tab_open(slots.current_page)
             else None,
@@ -10603,12 +9482,12 @@ class _AppRun:
             or data_source.Demo()
         )
         if isinstance(source, data_source.Upload):
-            loaded = self._load_upload(source)
+            loaded = self._load_upload()
         elif isinstance(source, data_source.ManualSample):
             # The example is shown like any stored dataset; ✏️ Edit opens its editor.
             loaded = _drawn_tables(*source.load())
         elif isinstance(source, data_source.Authored):
-            loaded = self._load_authored(source)
+            loaded = self._load_authored()
         elif isinstance(source, data_source.Stored):
             loaded = _load_stored(source)
         else:
@@ -10626,7 +9505,7 @@ class _AppRun:
             return None
         return loaded
 
-    def _load_upload(self, source: data_source.Upload) -> _LoadedTables | None:
+    def _load_upload(self) -> _LoadedTables | None:
         """The add-dataset wizard is the **Data page's add-a-dataset mode** —
         adding a dataset *is* setup. It owns the page while active: there is
         nothing for the other views to draw until it finishes, so the run
@@ -10634,9 +9513,11 @@ class _AppRun:
         when the ➕ button is clicked, so the user is already here."""
         wizard_active = not st.session_state.get("setup_complete", False)
         with self.slots.setup_wizard_slot:
-            setup = source.load(active=wizard_active)
+            from .wizard import render_data_setup
+
+            setup = render_data_setup(active=wizard_active)
         if wizard_active:
-            _render_offpage_setup_notice(self.data_view)
+            _render_offpage_setup_notice(data_view=self.data_view)
             self._finish_page(self.tutorial_context)
             self._end_loading(showing_dataset=False)
             return None
@@ -10649,12 +9530,12 @@ class _AppRun:
             setup.problems,
         )
 
-    def _load_authored(self, source: data_source.Authored) -> _LoadedTables | None:
+    def _load_authored(self) -> _LoadedTables | None:
         """A scanpath being drawn by hand: on the Scanpath view the authoring
         canvas is the screen's visualization, and the run ends there."""
         with self.view_notices:
-            words_df, fixations_df = source.load()
-        if self.active_view == _VIEW_SCANPATH:
+            words_df, fixations_df = render_authoring_source()
+        if self.active_view == VIEW_SCANPATH:
             # The authoring canvas is this screen's visualization.
             self._finish_page(self.tutorial_context)
             self._end_loading()
@@ -10717,7 +9598,7 @@ class _AppRun:
         # editor needs its Save here too, or a field fixed there never applies.
         if self.data_view and self.editing and loaded.mapping_editor_rendered:
             _render_builtin_editor_footer(slots.editor_footer_slot)
-        _render_offpage_setup_notice(self.data_view)
+        _render_offpage_setup_notice(data_view=self.data_view)
         self._finish_page(self.tutorial_context)
         self._render_datasets_table(None, None, None)
         self._end_loading()
@@ -10913,19 +9794,17 @@ class _AppRun:
             raw_gaze_all,
         )
         trial_filters = read_trial_filters(frames=filter_frames)
-        # Each narrowing below makes new frames every rerun while a filter
-        # is on. `assign_derived` names them by their inputs and settings, so the
-        # caches downstream are keyed without hashing the whole pool each time.
-        pool = (words_all, fixations_all)
-        selected = select_trials_cached(
-            words_all, fixations_all, trial_filters, slot="trial_filters"
+        selected = tf.narrow_pool(
+            words_all,
+            fixations_all,
+            raw_gaze_all,
+            trial_filters,
+            annotations=store_for_prefix() if trial_filters.annotations else {},
         )
-        words_df, fixations_df = selected.words, selected.fixations
-        assign_derived(
-            (words_df, fixations_df),
-            "filter_trials",
-            pool,
-            trial_filters.select_params(),
+        words_filtered, fixations_filtered, raw_gaze_filtered = (
+            selected.words,
+            selected.fixations,
+            selected.raw_gaze,
         )
         if selected.conflicts:
             # A reading whose two tables disagree about a filtered field is
@@ -10936,56 +9815,11 @@ class _AppRun:
                 ),
                 icon=ICONS["warning"],
             )
-        # A trial-grain metadata narrowing is already `(participant_id, trial_id)`
-        # keys, so it applies through `filter_to_keys` rather than `filter_trials`
-        # — the table is never broadcast onto the frames, the metadata tables' rule
-        # at every grain. `None` means no constraint; an empty set legitimately
-        # narrows to nothing.
-        # The samples table is narrowed by participant like the other two —
-        # narrowing it only through them (the participant and trial lists the
-        # filtered words/fixations still hold, below) would do nothing on a
-        # raw-gaze-only dataset. The condition filters reach it only when it is the
-        # dataset's only table — they are offered from its own columns then
-        # (`tabs.render_single_trial_tab` → `_render_filters`); beside fixations
-        # they name *their* columns, and a raw-gaze column of the same name (a
-        # `text_id` that merely mirrors the trial id) means something else.
-        raw_gaze_df = narrowed_raw_gaze(
-            raw_gaze_all,
-            trial_filters,
-            by_condition=words_all.empty and fixations_all.empty,
-        )
-        words_df, fixations_df = filter_to_keys_cached(
-            words_df,
-            fixations_df,
-            trial_filters.readings,
-            slot="trial_metadata_filter",
-            digest=trial_filters.readings_digest,
-        )
-        words_df, fixations_df, raw_gaze_scoped = _annotation_scoped(
-            words_df, fixations_df, raw_gaze_df, trial_filters
-        )
-
-        # Apply filters (participant/trial/text selection). For a raw-gaze-only
-        # dataset (no words/fixations) derive the participant/trial options from the
-        # raw gaze so it isn't filtered away (filter_raw_gaze drops on empty lists).
-        filters = default_filters(
-            words_df, fixations_df if not fixations_df.empty else raw_gaze_scoped
-        )
-        words_filtered, fixations_filtered = filter_data(
-            words_df, fixations_df, filters
-        )
-        assign_derived(
-            (words_filtered, fixations_filtered),
-            "filter_data",
-            (words_df, fixations_df),
-            filters,
-        )
-        raw_gaze_filtered = self._raw_gaze_in_pool(
-            ds,
-            raw_gaze_scoped,
-            (words_filtered, fixations_filtered),
-            keep_unknown=selected.selection is None or selected.selection.keeps_unknown,
-        )
+        if selected.samples_outside_pool:
+            self.notices.caption(
+                f"{ICONS['info']} The loaded raw gaze ({len(ds.raw_gaze_all):,} rows) doesn't "
+                "overlap the current trial filter, so the raw-gaze overlay is unavailable."
+            )
 
         # Check for empty data after filtering. A single empty frame is fine
         # (words-only / fixations-only / raw-gaze-only datasets); all empty means the
@@ -11004,42 +9838,6 @@ class _AppRun:
             trial_filters=trial_filters,
             empty=empty_pool,
         )
-
-    def _raw_gaze_in_pool(
-        self,
-        ds: _Dataset,
-        raw_gaze_scoped: pd.DataFrame,
-        filtered: tuple[pd.DataFrame, pd.DataFrame],
-        *,
-        keep_unknown: bool,
-    ) -> pd.DataFrame:
-        """The samples of the trials in the pool — and of every trial only the
-        raw gaze has, which no filter on the other two tables can speak for
-        (keeping only the participants and trials those tables list would drop
-        a samples-only trial from any dataset with fixations)."""
-        if raw_gaze_scoped.empty:
-            return pd.DataFrame()
-        words_filtered, fixations_filtered = filtered
-        raw_gaze_filtered = raw_gaze_in_pool(
-            raw_gaze_scoped,
-            ds.words_all,
-            ds.fixations_all,
-            words_filtered,
-            fixations_filtered,
-            # A trial only the samples have has no value for a condition
-            # the other two tables decided, so a category leaves it out.
-            keep_unknown=keep_unknown,
-        )
-        if raw_gaze_filtered.empty:
-            # Informational, not an error: the loaded raw-gaze samples just
-            # don't cover any trial in the current filter (raw gaze typically
-            # exists for only a subset of trials). The overlay is optional.
-            self.notices.caption(
-                f"{ICONS['info']} The loaded raw gaze ({len(ds.raw_gaze_all):,} rows) doesn't "
-                "overlap the current trial filter, so the raw-gaze overlay is "
-                "unavailable."
-            )
-        return raw_gaze_filtered
 
     def _stop_at_empty_pool(
         self,
@@ -11060,7 +9858,7 @@ class _AppRun:
         )
         if (
             self.data_choice == AUTHOR_CHOICE
-            and self.active_view == _VIEW_CORPUS
+            and self.active_view == VIEW_CORPUS
             and words_all.empty
             and fixations_all.empty
         ):
@@ -11121,26 +9919,45 @@ class _AppRun:
         )
 
         # Land a shared/deep link on its exact `?trial_id=` (once) now that combos
-        # exist — see _apply_url_trial_selection. Runs before the rail/tab widgets
+        # exist — see apply_url_trial_selection. Runs before the rail/tab widgets
         # render so the seeded selection is picked up as their initial value.
         # A link the pool cannot answer — its reader filtered out, or a trial id
         # several readers share with none named — is reported, and not retried.
-        if missed_link := _apply_url_trial_selection(combos):
-            self.notices.warning(missed_link, icon=ICONS["warning"])
+        def everything() -> pd.DataFrame:
+            return build_combo_options(
+                combo_source(ds.fixations_all, ds.words_all, ds.raw_gaze_all)
+            )[0]
+
+        if missed_link := apply_url_trial_selection(combos, everything):
+            self._report_trial_miss(missed_link, "link")
         # Same hop, from inside the app: a "go to this trial" button in a Corpus
         # Analysis table parks its request in a callback (before combos exist) and
         # it is applied here — see url_state.request_trial.
         # A reading the pool cannot answer — its reader filtered out, say — is
         # reported, never replaced by another reader's trial of the same name.
-        if missed := _apply_pending_trial_selection(combos):
-            self.notices.warning(missed, icon=ICONS["warning"])
+        if missed := apply_pending_trial_selection(combos, everything):
+            self._report_trial_miss(missed, "open")
 
         # Restore settings from an uploaded settings file BEFORE the rail widgets
-        # render, so they pick up the saved values (see _apply_url_preset for the
+        # render, so they pick up the saved values (see apply_url_preset for the
         # same preset-then-render mechanism). The uploader is 🔗 Share → Settings file's; its
         # file persists across reruns.
-        _apply_uploaded_plot_config(combos, pool.fixations, pool.raw_gaze)
+        apply_uploaded_plot_config(combos, pool.fixations, pool.raw_gaze)
         return combos
+
+    def _report_trial_miss(self, miss: TrialMiss, origin: str) -> None:
+        """Say why a reading couldn't open; when only the trial filters hide
+        it, offer to clear them and open it."""
+        self.notices.warning(miss.message, icon=ICONS["warning"])
+        if miss.hidden is not None:
+            self.notices.button(
+                "Clear filters and open",
+                icon=ICONS["close"],
+                key=f"trial_miss_clear_{origin}",
+                on_click=clear_filters_and_open,
+                args=(miss.hidden,),
+                help="Reset every trial filter and open this reading.",
+            )
 
     def _view_inputs(self, ds: _Dataset, pool: _Pool) -> _ViewInputs:
         """What the views draw from, resolved without drawing a widget."""
@@ -11230,7 +10047,7 @@ class _AppRun:
                 self.tutorial_context["unfiltered"] = build_tutorial_context(
                     ds.words_all, ds.fixations_all, combos_all
                 )
-        if self.active_view != _VIEW_SCANPATH:
+        if self.active_view != VIEW_SCANPATH:
             sample_requested = (
                 isinstance(dialogs.armed(), dialogs.TaskGuides)
                 or st.session_state.get("tour_mode") == "spotlight"
@@ -11297,7 +10114,7 @@ class _AppRun:
         # trailing the mapping form. Same renderer, same state, different host.
         recording_body = self._editor_part(slots.setup_recording_slot, "edit_setup")
         with slots.mapping_body_slot:
-            _render_column_mapping_section(
+            render_column_mapping_section(
                 editor_rendered=self.mapping_editor_rendered,
                 uploads_host=slots.editor_uploads_slot,
                 setup_host=recording_body,

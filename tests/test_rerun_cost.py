@@ -26,7 +26,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from scanpath_studio import app, tabs
+from scanpath_studio import dataset_setup, tabs
 from scanpath_studio.code_snippet import SNIPPET_STATE_KEY
 from scanpath_studio.constants import DEMO_CHOICE, SYNTHETIC_CHOICE
 from tests.conftest import APP_SCRIPT
@@ -69,6 +69,7 @@ def _seed_app():
     import streamlit as st
 
     from scanpath_studio import app as app_mod
+    from scanpath_studio import dataset_setup
 
     _WORDS = pd.DataFrame(
         {
@@ -93,7 +94,7 @@ def _seed_app():
         }
     )
     st.session_state["_calls"] = []
-    real = app_mod.compute_canvas_size
+    real = dataset_setup.compute_canvas_size
 
     def _counted(words, fixations):
         st.session_state["_calls"].append(
@@ -109,12 +110,12 @@ def _seed_app():
         st.session_state["_walks"] += 1
         return real_iter(self)
 
-    app_mod.compute_canvas_size = _counted
+    dataset_setup.compute_canvas_size = _counted
     proxy.__iter__ = _listed
     try:
         app_mod.seed_canvas_state(_WORDS, _FIXATIONS, data_choice="Some upload")
     finally:
-        app_mod.compute_canvas_size = real
+        dataset_setup.compute_canvas_size = real
         proxy.__iter__ = real_iter
 
 
@@ -168,19 +169,21 @@ class TestWithholdingTheFramesIsHonest:
     """`resolve_source_monitor` degrades rather than inventing an answer."""
 
     def test_a_declared_monitor_never_needed_the_frames_anyway(self):
-        with_frames = app.resolve_source_monitor(DEMO_CHOICE, _WORDS, _FIXATIONS)
-        without = app.resolve_source_monitor(DEMO_CHOICE, None, None)
+        with_frames = dataset_setup.resolve_source_monitor(
+            DEMO_CHOICE, _WORDS, _FIXATIONS
+        )
+        without = dataset_setup.resolve_source_monitor(DEMO_CHOICE, None, None)
 
         assert with_frames == without
         assert without[2] is True, "a declared monitor stays authoritative"
 
     def test_an_undeclared_source_falls_back_and_says_it_is_not_authoritative(self):
-        width, height, authoritative = app.resolve_source_monitor(
+        width, height, authoritative = dataset_setup.resolve_source_monitor(
             "Some upload", None, None
         )
 
         assert authoritative is False
-        assert (width, height) == tuple(app.DEFAULT_FIGURE_SIZE)
+        assert (width, height) == tuple(dataset_setup.DEFAULT_FIGURE_SIZE)
 
 
 class TestTheImageCaptionCountsPathsNotRows:

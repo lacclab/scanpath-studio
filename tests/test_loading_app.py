@@ -25,6 +25,7 @@ from scanpath_studio import (
     data,
     data_source,
     dataset_registry,
+    dataset_setup,
     datasets,
     loading,
     progress,
@@ -32,12 +33,12 @@ from scanpath_studio import (
     trial_picker,
 )
 from scanpath_studio.constants import (
-    _VIEW_CORPUS,
-    _VIEW_SCANPATH,
     DATA_EDITOR_KEY,
     DATA_OVERVIEW_KEY,
     DATASET_EDITOR_OPEN_KEY,
+    VIEW_CORPUS,
     VIEW_DATA,
+    VIEW_SCANPATH,
 )
 from scanpath_studio.session_keys import COMPARE_SOURCE_STATE_KEY
 from scanpath_studio.synthetic import load_synthetic_data, make_multipart_synthetic_data
@@ -140,7 +141,7 @@ def test_switching_view_shows_the_target_skeleton_at_once(at, monkeypatch):
     monkeypatch.setattr(loading, "REFRESH_S", 30)
     monkeypatch.setattr(loading, "_KEEP_ON_STOP", True)
     monkeypatch.setattr(app, "render_corpus_analysis_tab", _stop)
-    pin_view(at, _VIEW_CORPUS)
+    pin_view(at, VIEW_CORPUS)
     at.run()
     text = _markdown(at)
     assert "Opening Corpus Analysis" in text
@@ -160,7 +161,7 @@ def test_a_view_switch_card_has_a_task_of_its_own(at, monkeypatch):
     monkeypatch.setattr(loading, "_KEEP_ON_STOP", True)
     monkeypatch.setattr(app, "prepare_data", _stop)
     begun = _hold_every_task(monkeypatch)
-    pin_view(at, _VIEW_CORPUS)
+    pin_view(at, VIEW_CORPUS)
     at.run()
     kind, session, token = at.session_state[app.DATASET_TASK_KEY]
     assert (kind, token) == ("dataset", SYNTHETIC)
@@ -392,7 +393,7 @@ def test_the_missing_corpus_notice_stays_above_the_view(at, monkeypatch):
 )
 def test_the_author_editor_replaces_the_view(at, monkeypatch, source):
     """Authoring uses its editable canvas without a second visualization."""
-    real_editor = app._render_authoring_source
+    real_editor = app.render_authoring_source
 
     def _editor():
         import streamlit as st
@@ -405,7 +406,7 @@ def test_the_author_editor_replaces_the_view(at, monkeypatch, source):
 
         st.markdown("scanpath-view-body")
 
-    monkeypatch.setattr(app, "_render_authoring_source", _editor)
+    monkeypatch.setattr(app, "render_authoring_source", _editor)
     monkeypatch.setattr(app, "render_single_trial_tab", _view)
     at.session_state["data_source_choice"] = source
     if source == dataset_registry.MANUAL_SAMPLE_CHOICE:
@@ -424,14 +425,14 @@ def test_the_synthetic_sample_shows_its_view_until_edited(at, monkeypatch):
         import streamlit as st
 
         st.markdown("author-editor")
-        return app._manual_sample_frames(dataset_registry.MANUAL_SAMPLE_CHOICE)
+        return dataset_setup.manual_sample_frames(dataset_registry.MANUAL_SAMPLE_CHOICE)
 
     def _view(*_args, **_kwargs):
         import streamlit as st
 
         st.markdown("scanpath-view-body")
 
-    monkeypatch.setattr(app, "_render_authoring_source", _editor)
+    monkeypatch.setattr(app, "render_authoring_source", _editor)
     monkeypatch.setattr(app, "render_single_trial_tab", _view)
     at.session_state["data_source_choice"] = dataset_registry.MANUAL_SAMPLE_CHOICE
     at.run()
@@ -528,7 +529,7 @@ def test_only_the_data_view_hides_what_the_view_area_holds(at, monkeypatch):
     pin_view(at, VIEW_DATA)
     at.run()
     assert "sps-view-hidden" in _markdown(at)
-    pin_view(at, _VIEW_SCANPATH)
+    pin_view(at, VIEW_SCANPATH)
     at.run()
     assert "sps-view-hidden" not in _markdown(at)
 
@@ -611,13 +612,13 @@ def test_the_view_keeps_its_place_after_a_link_notice(at, monkeypatch):
     """A link naming a corpus that isn't here warns on its first run only, so
     the next run must not shift the view. (The recovery toasts need no such
     test: ``st.toast`` draws in Streamlit's event container, not the page.)"""
-    monkeypatch.setattr(app, "_apply_url_preset", lambda: app.CORPUS_SOURCE_TOKEN)
+    monkeypatch.setattr(app, "apply_url_preset", lambda: app.CORPUS_SOURCE_TOKEN)
     monkeypatch.setattr(app, "corpus_choice_for_slug", lambda _slug: None)
     at.query_params[app.PARAM_CORPUS] = "not-a-real-corpus"
     at.run()
     assert not at.exception, at.exception
     index_before = _child_index(at.main, loading.VIEW_AREA_KEY)
-    monkeypatch.setattr(app, "_apply_url_preset", lambda: None)
+    monkeypatch.setattr(app, "apply_url_preset", lambda: None)
     at.run()
     assert not at.exception, at.exception
     index_after = _child_index(at.main, loading.VIEW_AREA_KEY)
@@ -882,7 +883,7 @@ def test_a_view_switch_onto_an_in_flight_load_opens_the_loads_own_card(at, monke
     at.run()  # Bundled demo's load starts and is now in flight
     assert at.session_state[app.DATASET_TASK_KEY][2] == demo
     gc.collect()  # live because it is held, not because nothing collected it
-    pin_view(at, _VIEW_CORPUS)
+    pin_view(at, VIEW_CORPUS)
     at.run()  # a view switch landing on that same in-flight load
     text = _markdown(at)
     assert f"Loading {dataset_registry.dataset_display_name(demo)}" in text
@@ -990,7 +991,7 @@ def test_a_view_switch_after_a_stopped_load_shows_the_view_not_a_load(at, monkey
     assert left[2] == demo
     gc.collect()
     assert left not in progress._REGISTRY  # nothing holds its task any more
-    pin_view(at, _VIEW_CORPUS)
+    pin_view(at, VIEW_CORPUS)
     at.run()
     text = _markdown(at)
     assert "Opening Corpus Analysis" in text
@@ -1237,9 +1238,11 @@ def test_the_synthetic_sample_declares_its_own_canvas(at):
     at.session_state["data_source_choice"] = dataset_registry.MANUAL_SAMPLE_CHOICE
     at.run()
     assert not at.exception, at.exception
-    width, height = app._manual_sample_canvas(dataset_registry.MANUAL_SAMPLE_CHOICE)
+    width, height = dataset_setup.manual_sample_canvas(
+        dataset_registry.MANUAL_SAMPLE_CHOICE
+    )
     assert (width, height) == (1200, 480)
-    assert app.resolve_source_monitor(
+    assert dataset_setup.resolve_source_monitor(
         dataset_registry.MANUAL_SAMPLE_CHOICE, None, None
     ) == (
         1200,

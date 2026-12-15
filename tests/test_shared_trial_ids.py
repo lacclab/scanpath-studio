@@ -157,17 +157,21 @@ class TestHeadless:
         return words, pd.concat([fixations, second], ignore_index=True)
 
     def test_a_shared_trial_id_without_a_participant_is_refused(self):
-        from scanpath_studio import api
+        from scanpath_studio import caller_frames
 
         words, fixations = self._two_readers()
         trial = str(fixations["trial_id"].iloc[0])
         with pytest.raises(ValueError, match="pass participant= too"):
-            api._resolve_trial(words, fixations, None, trial, default_first=True)
+            caller_frames.resolve_trial(
+                words, fixations, None, trial, default_first=True
+            )
         # Naming the reader, or naming nothing at all, still resolves.
-        assert api._resolve_trial(
+        assert caller_frames.resolve_trial(
             words, fixations, "other", trial, default_first=True
         ) == ("other", trial)
-        assert api._resolve_trial(words, fixations, None, None, default_first=True)
+        assert caller_frames.resolve_trial(
+            words, fixations, None, None, default_first=True
+        )
 
 
 def test_switching_a_keeps_bs_participant_when_the_displayed_labels_swap():

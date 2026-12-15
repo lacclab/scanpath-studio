@@ -48,7 +48,7 @@ pencil (:material/edit:), which are in Full.
 | :material/filter_alt: → **Text** / **Participant** | Keep only these texts or participants. Empty keeps all. |
 | :material/filter_alt: → *a field of your data* | Keep only trials with these values, or, for a number, in this range. |
 | :material/filter_alt: → **By participant** / **By trial** / **By text** | The same, for the columns of an attached metadata table. |
-| :material/filter_alt: → **Favorites only** | Keep only starred trials. |
+| :material/filter_alt: → **Starred trials only** | Keep readings starred under **Whole trial**. To find individual screens, open **Data Management → Annotations** and choose **Starred screens only**. |
 | :material/filter_alt: → **With any of these tags** | Keep only trials with any of these tags. |
 | :material/filter_alt: → **Excluding tags** | Hide trials with any of these tags, such as *To exclude*. |
 | :material/filter_alt: → **✕ Clear all filters** | Reset every filter in the panel. |
@@ -79,8 +79,20 @@ If you switch to Essentials while comparing readings, the comparison switch stay
 
 <a class="sps-ctl sps-ctl--menu" href="../../../assets/screenshots/controls/animate.webp" title="Open full size"><img src="../../../assets/screenshots/controls/animate.webp" alt="Playback settings" loading="lazy"></a>
 
-Turn on the **Animation** tile, or the **Playback** switch under **Modes**, to replay the reading. Use the play and pause buttons and
-the time slider above the plot. Switch **Animation** off to return to your figure.
+Choose the **Animation** tile to replay the scanpath, or turn on the **Playback** switch under **Modes** to replay whatever
+layers are on. Use the play and pause buttons and the time slider above the plot. To return to the still figure, choose
+your design's tile (**Scanpath**, **Custom**, …) or turn **Playback** off. While a saved preset replays, choose
+**Animation** again to return to it.
+On a multipart recording, **Screen time** starts at the first fixation on the
+selected screen. **Screen duration** covers that screen. The elapsed-time axis
+starts at the first fixation of the whole trial. Select a fixation in the data
+panel to see both offsets and find the recorded timestamp in the row. A shorter
+window starts its own clock. With raw gaze, the replay starts at the earlier
+of the first sample and the first recorded fixation.
+
+Use **Switch to a single static plot** in the data panel to highlight selected
+rows. It stops playback and closes Compare.
+
 For a saccades-only replay, open **Full**, leave **Saccades** on, and turn
 **Fixations** off. Each line appears when the reading reaches its next fixation.
 Turn on **Raw gaze** to replay timestamped samples, either alongside fixations or on their own. The default shows the latest measured point. Use the arrows above the figure to inspect individual samples at their recorded times, including samples between frames. A timestamped row without a usable position is labelled **Tracking lost**, even when the whole selected window falls inside a blink. If the reading also has fixations, choose **Gaze samples** or **Fixations** beside the arrows. In a comparison, choose the reading whose samples you want to step through. When fixation onsets are missing, fixations play back to back from the first sample. Their alignment with the samples is approximate. A shortened fixation window shows only samples between the selected fixations’ first recorded onset and last recorded end. If those times are missing, the window shows fixations alone. **Heatmap** is available in static views. For playback and frame stepping from the
@@ -89,7 +101,7 @@ keyboard, see [Keyboard shortcuts](index.md#keyboard-shortcuts). Open **Playback
 | Control | What it does |
 | --- | --- |
 | **Speed** | How fast the video plays, from ×0.25 to ×8: ×1 is the participant's recorded pace, ×2 twice as fast, ×0.5 half as fast. |
-| **Autoplay** | Start playing the animation as soon as the plot is shown. Otherwise it starts when you click play. |
+| **Autoplay** | Start playing the animation as soon as the plot is shown. Otherwise it starts when you click play. A computer set to reduce motion always waits for play. |
 | **Gaze history** | **Current point** shows the latest position. **Trail** shows the samples from the past 250 ms by default. **Full history** keeps every position reached so far. |
 | **Hold last point** | For **Current point**, the marker normally disappears at an invalid position or after three median sampling intervals without a new sample. Turn this on to keep the last position until the next measurement. |
 | **Trail length (ms)** | Set the trail in recording time, from 1 to 60,000 ms. Its length is independent of speed and frame interval. |
@@ -118,7 +130,7 @@ Pick B in the [trial control bar](#trial-control-bar), above the plot. Its
 | Control | What it does |
 | --- | --- |
 | **Layout** | **Overlay** both scanpaths, or give each a panel, **Side by side** or **Top & bottom**. In **Animation**, the comparison is an overlay. |
-| **Overlay text** | In an overlay, whose word boxes and text are drawn: **Both**, **A** or **B**. |
+| **Overlay text** | Choose **Both**, **A** or **B**. During playback, **Both** uses A’s words. When screens, words or positions differ, the figure warns you. Choose **Stop playback and show side by side** to see each reading on its own stimulus. |
 | **Reading labels** → **Label A** / **Label B** | Each reading’s name in the comparison legend and above its panel in a split view, written with fields such as `{participant_id}`. Empty uses the automatic label. |
 | **Reading labels** → **Available fields** | The fields a label can use. |
 | **Trial arrows** | ◀ ▶ move both scanpaths at once. |
@@ -133,7 +145,7 @@ saved:
 | Control | What it does |
 | --- | --- |
 | :material/timeline: **Scanpath** / :material/local_fire_department: **Heatmap** / :material/draw: **Illustration** | Ready-made presets: fixations and saccades over the text, a word-box heatmap, or a clean schematic. |
-| :material/show_chart: **Gaze over time** | Plot horizontal fixation position (pixels) against time (seconds since the first fixation onset). Each bar spans one fixation. Each displayed reading needs recorded fixation onsets. Compare shows the two readings in separate panels, with time starting at each reading’s first fixation. |
+| :material/show_chart: **Gaze over time** | Plot horizontal fixation position (pixels) against time (seconds since the trial's first fixation onset). Each bar spans one fixation. Each displayed reading needs recorded fixation onsets. Compare shows the two readings in separate panels, with time starting at each reading’s first fixation. |
 | :material/build: **Custom** | Restore your last hand-edited figure, including its axes and palette. On first use, start with the figure on screen. |
 | :material/palette: **My presets** | Your saved presets. Click one to apply it. :material/edit: renames it and :material/delete: deletes it. |
 | :material/palette: **My presets** → :material/save: | Save the settings on screen as a named preset, to apply again later in one click. |
@@ -240,7 +252,7 @@ The **Heatmap** switch shows where reading concentrated. Click **Heatmap** to ch
 | **Measure** | Choose what the heatmap measures: total fixation duration (dwell time), or **Fixation count**. |
 | **Colors** | Choose the heatmap colors (color scale). |
 | **Smoothing and scale** → **Scale** | Choose a linear or log heatmap scale. |
-| **Smoothing and scale** → **Range** | A word-box legend gives the reading’s dwell-time or count limits. Choose **Use this heatmap range for other trials** above the plot to keep those limits. Smoothed heatmaps scale to each figure’s peak. |
+| **Smoothing and scale** → **Range** | A word-box legend gives the reading’s dwell-time or count limits. Choose **Use this heatmap range for other trials** under the plot to keep those limits. Smoothed heatmaps scale to each figure’s peak. |
 | **Opacity** | Set the heatmap opacity. **Auto** uses 0.5 for word boxes and 0.45 for smoothed. |
 | **Color bar** → **Show**, orientation, **Angle**, **Size**, **Thickness**, **Length** | Show the heatmap color bar, and set its orientation, label angle and size, thickness and length. |
 
@@ -324,7 +336,7 @@ Open **Screen & framing**, **Title & labels**, **Hover fields**, or **Legends**.
 
 <a class="sps-ctl sps-ctl--menu" href="../../../assets/screenshots/controls/reset.webp" title="Open full size"><img src="../../../assets/screenshots/controls/reset.webp" alt="Undo and Redo arrows beside Reset" loading="lazy"></a>
 
-At the foot of **Full** plot controls, use the arrows beside **Reset** to step through your last 30 plot changes. Presets and a confirmed reset each count as one change.
+At the foot of the plot controls, in **Essentials** and **Full**, use the arrows beside **Reset** (or ++ctrl+z++ / ++cmd+z++ and ++shift+ctrl+z++ / ++shift+cmd+z++) to step through your last 30 plot changes. Presets and a confirmed reset each count as one change.
 
 | Control | What it does |
 | --- | --- |
@@ -365,16 +377,16 @@ The tabs under the figure. Essentials has **Export**, for the current figure, an
 
 | Tab | Control | What it does |
 | --- | --- | --- |
-| :material/edit_note: **Annotations** | :material/star: **Favorite** | Star the trial as a favorite, to find it again with **Favorites only** in the trial filters. |
+| :material/edit_note: **Annotations** | :material/star: **Favorite** | Choose **Whole trial** or **This screen**, then star it. The trial filter uses whole-trial stars. **Open** in the dataset’s annotations returns to the exact saved screen. |
 | | **Tags** / **Add a tag** | Tag the trial, with an existing tag or a new one, such as `exclude`. Tags let you filter the trial list later: the :material/filter_alt: in the trial control bar keeps or hides trials by tag. |
 | | **Notes** | Write a free-text note on the trial. |
 | :material/article: **Stimulus & context** | :material/settings: **Fields** → **Context fields** | Choose the trial context to show, such as the text's title, a question or an answer. |
 | | :material/settings: **Fields** → **Highlighted spans** | Choose true/false word columns to highlight in the text, each with a summary line. |
 | :material/difference: **Comparisons** | **Match field** | Compare with other trials: show the trials that share this trial's value of a field, such as the same text (offered when the dataset maps a Text ID). A Share link copied after opening this tab reopens it on the same field (`match=same_text`, `match=same_participant` or a column name). The panels use the plot's axes; on a reading chart they share one horizontal range. |
-| | **View** | **Grid** draws each match in its own panel. **Overlay** draws the selected trial and the page's matches on one figure, each in its own colour, named in the legend and in the chip table. A Share link copied from Comparisons keeps it (`match_view=overlay`). On screen axes an overlay needs readings of the same text; on a reading chart it warns when a word axis lines up different texts. |
+| | **View** | **Grid** draws each match in its own panel. **Overlay** draws the selected trial and the page's matches on one figure, each in its own colour, named in the legend and in the chip table. A Share link copied from Comparisons keeps it (`match_view=overlay`). When the words or screen layout differ, the grid keeps the readings separate. A word-number axis also needs corresponding words. |
 | | **Columns** | Set how many comparison panels per row, from 1 to 4. |
-| :material/file_export: **Export** | **Download format** | Export (download) the figure on screen as PNG, SVG, PDF or HTML, or the animation as an HTML, GIF or MP4 video. |
-| | **Width**, unit, **DPI** | Set the PNG export size for print: width (mm or in) and resolution (DPI). A blank width writes the figure at three times its screen size. |
+| :material/file_export: **Export** | **Download format** | Export (download) the figure on screen as PNG, SVG, PDF, TIFF or HTML, or the animation as an HTML, GIF or MP4 video. |
+| | **Width**, unit, **DPI** | Set the print width (mm or in) and resolution (DPI) for PNG or TIFF. A blank width writes the figure at three times its screen size. |
 | | **Trials to include** | Choose which trials to export in the bundle: **This trial**, **All filtered trials**, **All trials of one participant**, **All trials of one text**, or **All trials, ignoring filters**. |
 | | **Formats** / **Tabular data** / **Table format** | Choose the bundle's figure formats, the data tables to include, and their format (CSV, Parquet or both). |
 | | **Layers as separate files** | Export each visual layer (fixations, saccades, word boxes…) as a separate file, to stack in a vector editor. |

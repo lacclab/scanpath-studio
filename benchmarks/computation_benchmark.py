@@ -32,7 +32,7 @@ import time
 from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeVar
 
 import pandas as pd
 import psutil
@@ -53,6 +53,9 @@ from scanpath_studio import (
 
 PROCESS = psutil.Process()
 DELIMITED_SUFFIXES = {".csv", ".tsv", ".tab", ".txt"}
+
+
+_Result = TypeVar("_Result")
 
 
 @dataclass
@@ -85,12 +88,12 @@ class Profiler:
         self,
         stage: str,
         computation_ids: Sequence[str],
-        operation: Callable[[], Any],
+        operation: Callable[[], _Result],
         *,
         rows_in: int = 0,
         scope: str = "corpus",
         note: str = "",
-    ) -> Any:
+    ) -> _Result | None:
         """Time ``operation``, record it, and return its result (None on error).
 
         A stage that raises is recorded rather than propagated — at corpus
@@ -104,7 +107,7 @@ class Profiler:
         gc.collect()
         before = _rss_mib()
         started = time.perf_counter()
-        result: Any = None
+        result: _Result | None = None
         error = ""
         try:
             result = operation()
@@ -207,16 +210,14 @@ def _sample_paths() -> tuple[Path, Path]:
     return sample_dir / "ia.parquet", sample_dir / "fixations.parquet"
 
 
-def profile(
+def _read_raw_tables(
+    profiler: Profiler,
     words_path: Path,
     fixations_path: Path,
-    *,
     participants: int | None,
-    skip: Sequence[str],
-) -> dict[str, Any]:
-    """Run every register stage once and return the JSON-ready payload."""
-    profiler = Profiler(skip)
-
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """The words and fixation tables as read, for at most ``participants``
+    shared readers when a number is given."""
     print("== load ==", flush=True)
     w_col, f_col, cohort = (
         (None, None, [])
@@ -239,6 +240,13 @@ def profile(
         flush=True,
     )
 
+    return words_raw, fixations_raw
+
+
+def _normalized_tables(
+    profiler: Profiler, words_raw: pd.DataFrame, fixations_raw: pd.DataFrame
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """The words and fixations normalized and harmonized with inferred schemas."""
     word_schema = profiler.run(
         "propose_word_schema",
         [],
@@ -283,20 +291,27 @@ def profile(
         raise SystemExit("normalization failed")
     harmonized = profiler.run(
         "harmonize_frames",
-        ["norm.stimulus_broadcast", "norm.aoi_center_placement"],
+        [
+            "norm.stimulus_broadcast",
+            "norm.reading_text_from_words",
+            "norm.aoi_center_placement",
+        ],
         lambda: data_module.harmonize_frames(words, fixations),
         rows_in=len(words) + len(fixations),
     )
     if harmonized is not None:
         words, fixations = harmonized
-    words_raw = fixations_raw = None  # let the wide source frames go
-    gc.collect()
+    return words, fixations
 
-    trial_keys = ["participant_id", "trial_id"]
+
+def _print_corpus_shape(
+    words: pd.DataFrame, fixations: pd.DataFrame
+) -> tuple[set[Any], set[Any], set[Any]]:
+    """Print the readers and table sizes; the words' trial keys, the
+    fixations' and those both tables share."""
     word_trials = data_module.trial_keys(words)
     fixation_trials = data_module.trial_keys(fixations)
     readers = sorted({reader for reader, _ in word_trials | fixation_trials})
-    n_trials = len(fixation_trials)
     matched = word_trials & fixation_trials
     print(f"  readers ({len(readers)}): {', '.join(readers)}", flush=True)
     print(
@@ -307,6 +322,13 @@ def profile(
         flush=True,
     )
 
+    return word_trials, fixation_trials, matched
+
+
+def _profile_assignment(
+    profiler: Profiler, words: pd.DataFrame, fixations: pd.DataFrame
+) -> pd.DataFrame:
+    """Time the assignment and classification stages; the enriched fixations."""
     print("\n== assignment / classification ==", flush=True)
     assigned = profiler.run(
         "assign_fixations_to_words",
@@ -349,6 +371,13 @@ def profile(
         rows_in=len(fixations),
     )
 
+    return fixations
+
+
+def _profile_word_measures(
+    profiler: Profiler, words: pd.DataFrame, fixations: pd.DataFrame
+) -> pd.DataFrame | None:
+    """Time the per-word measures; their table (None when the stage failed)."""
     print("\n== scientific measures ==", flush=True)
     per_word = profiler.run(
         "compute_per_word_measures",
@@ -370,6 +399,11 @@ def profile(
         rows_in=len(words),
     )
 
+    return per_word
+
+
+def _profile_geometry(profiler: Profiler, words: pd.DataFrame) -> None:
+    """Time the word-box and display geometry stages."""
     print("\n== geometry ==", flush=True)
     profiler.run(
         "word_box_space_px",
@@ -400,6 +434,11 @@ def profile(
         lambda: experimental_setup.font_pt_to_px(14.0, 96.0),
     )
 
+
+def _profile_preprocessing(
+    profiler: Profiler, words: pd.DataFrame, fixations: pd.DataFrame
+) -> None:
+    """Time the fixation cleaning and preprocessing stages."""
     print("\n== preprocessing ==", flush=True)
     profiler.run(
         "merge_short_fixations",
@@ -460,10 +499,18 @@ def profile(
         rows_in=len(words),
     )
 
+
+def _profile_aggregation(
+    profiler: Profiler,
+    words: pd.DataFrame,
+    fixations: pd.DataFrame,
+    frame: pd.DataFrame,
+    readers: list[Any],
+) -> None:
+    """Time the aggregation stages over the measured word ``frame``, split
+    into two groups of its ``readers``."""
     print("\n== aggregation ==", flush=True)
-    frame = per_word if per_word is not None else words
     measure = aggregation.MEASURES["tfd"]
-    readers = list(pd.unique(frame["participant_id"]))
     half = max(1, len(readers) // 2)
     spec_a = {"participant_id": readers[:half]}
     spec_b = {"participant_id": readers[half:] or readers[:half]}
@@ -567,6 +614,12 @@ def profile(
         note=f"measure={over_time_measure.label}",
     )
 
+
+def _profile_largest_trial(
+    profiler: Profiler, words: pd.DataFrame, fixations: pd.DataFrame
+) -> None:
+    """Time the per-trial and display stages on the trial with most fixations."""
+    trial_keys = ["participant_id", "trial_id"]
     sizes = fixations.groupby(trial_keys, observed=True).size().sort_values()
     participant_id, trial_id = sizes.index[-1]
     trial_words = words[
@@ -646,6 +699,37 @@ def profile(
         rows_in=len(trial_fixations),
         scope="trial",
     )
+
+
+def profile(
+    words_path: Path,
+    fixations_path: Path,
+    *,
+    participants: int | None,
+    skip: Sequence[str],
+) -> dict[str, Any]:
+    """Run every register stage once and return the JSON-ready payload."""
+    profiler = Profiler(skip)
+
+    words, fixations = _normalized_tables(
+        profiler,
+        *_read_raw_tables(profiler, words_path, fixations_path, participants),
+    )
+    gc.collect()  # the wide source frames are gone with the loaders' frames
+
+    word_trials, fixation_trials, matched = _print_corpus_shape(words, fixations)
+    n_trials = len(fixation_trials)
+
+    fixations = _profile_assignment(profiler, words, fixations)
+    per_word = _profile_word_measures(profiler, words, fixations)
+    _profile_geometry(profiler, words)
+    _profile_preprocessing(profiler, words, fixations)
+
+    frame = per_word if per_word is not None else words
+    # The payload's participants are those of the measured word frame.
+    readers = list(pd.unique(frame["participant_id"]))
+    _profile_aggregation(profiler, words, fixations, frame, readers)
+    _profile_largest_trial(profiler, words, fixations)
 
     corpus_total = sum(
         m.elapsed_s

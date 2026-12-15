@@ -8,7 +8,7 @@ offer; a per-word one a dataset can bring is also an optional Words-table field.
 
 What the surfaces need is read from here: auto-detection
 (`data.propose_word_schema` and siblings), the mapping form
-(`controls.WORD_FIELD_SPECS` and siblings), what blocks a mapping
+(`mapping_ui.WORD_FIELD_SPECS` and siblings), what blocks a mapping
 (`data.mapping_blockers`) and the API's account of it, the value previews and
 number checks, and the measure pickers. Pure: no Streamlit, no pandas.
 """

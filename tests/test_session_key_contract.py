@@ -14,7 +14,7 @@ fail loudly:
 * a key that is *new* in the code and unpinned → it becomes wire format the
   moment it ships, so it has to be added to ``session_keys`` deliberately.
 
-The three behavioural tests drive the real entry points (``_apply_url_preset``,
+The three behavioural tests drive the real entry points (``apply_url_preset``,
 ``_build_share_query``, ``_restore_plot_config``) rather than re-reading the
 tables, so a change in how a table is *consumed* is caught too.
 """
@@ -296,10 +296,10 @@ def _deep_link_app():
     """Apply a deep link carrying *every* pinned param; record what it seeded."""
     import streamlit as st
 
-    from scanpath_studio.url_state import _apply_url_preset
+    from scanpath_studio.url_state import apply_url_preset
 
     before = set(st.session_state.keys())
-    st.session_state["_source"] = _apply_url_preset()
+    st.session_state["_source"] = apply_url_preset()
     st.session_state["_seeded"] = sorted(
         set(st.session_state.keys()) - before - {"_source", "_seeded"}
     )
@@ -429,7 +429,7 @@ def test_deep_link_seeds_frozen_state_keys():
         set(at.session_state["_seeded"]),
         frozenset(sk.SHARE_PARAMS.values()) | sk.URL_SEEDED_STATE_KEYS,
         what="session keys a deep link seeds",
-        where="url_state._apply_url_preset()",
+        where="url_state.apply_url_preset()",
     )
 
 
@@ -506,7 +506,7 @@ def test_v2_writes_the_published_figure_names():
 def test_share_link_emits_frozen_params():
     """The Share button emits exactly the pinned params — the write side.
 
-    Read (``_apply_url_preset``) and write (``_build_share_query``) are separate
+    Read (``apply_url_preset``) and write (``_build_share_query``) are separate
     code paths over the same tables, so both are driven: a param emitted but no
     longer parsed (or vice versa) is a one-way link.
     """
@@ -881,7 +881,7 @@ def _setup_prov_round_trip_app():
     import streamlit as st
 
     from scanpath_studio.constants import ONESTOP_REGIME_CHOICES
-    from scanpath_studio.url_state import _apply_url_preset, _build_share_query
+    from scanpath_studio.url_state import _build_share_query, apply_url_preset
 
     st.session_state["_share_selection"] = {"participant_id": "p1", "trial_id": "t1"}
     query, _ = _build_share_query(ONESTOP_REGIME_CHOICES["ordinary"])
@@ -891,7 +891,7 @@ def _setup_prov_round_trip_app():
     st.query_params.clear()
     for key, values in _parse_qs(query).items():
         st.query_params[key] = values[0]
-    _apply_url_preset()
+    apply_url_preset()
 
 
 def test_setup_provenance_round_trips_through_the_share_link():
@@ -921,7 +921,7 @@ def _compare_share_round_trip_app():
     import streamlit as st
 
     from scanpath_studio.constants import DEMO_CHOICE, SYNTHETIC_CHOICE
-    from scanpath_studio.url_state import _apply_url_preset, _build_share_query
+    from scanpath_studio.url_state import _build_share_query, apply_url_preset
 
     st.session_state["_share_selection"] = {
         "participant_id": "p1",
@@ -940,7 +940,7 @@ def _compare_share_round_trip_app():
     st.query_params.clear()
     for key, values in _parse_qs(query).items():
         st.query_params[key] = values[0]
-    _apply_url_preset()
+    apply_url_preset()
 
 
 def test_compare_selection_round_trips_through_the_share_link():

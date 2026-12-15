@@ -24,7 +24,7 @@ def _pending_dialog() -> None:
 def _dialog_script() -> None:
     from scanpath_studio import feedback
 
-    feedback._feedback_dialog()
+    feedback.feedback_dialog()
 
 
 @pytest.mark.parametrize("entry", ["help_faq", "help_feedback"])

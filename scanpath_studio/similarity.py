@@ -36,7 +36,7 @@ import numpy as np
 import pandas as pd
 
 from .measures import (
-    _assign_word_ids_single,
+    assign_word_ids_single,
     rebased_fixation_onsets,
 )
 
@@ -93,7 +93,7 @@ def assign_single_trial_word_ids(
 ) -> np.ndarray:
     """Word id for every fixation via bounding-box containment, single trial.
 
-    Thin wrapper over :func:`scanpath_studio.measures._assign_word_ids_single`
+    Thin wrapper over :func:`scanpath_studio.measures.assign_word_ids_single`
     that does **not** group by ``participant_id`` / ``trial_id`` — the generated
     model scanpaths carry synthetic ids (e.g. ``"Model 1"``) that don't match the
     real trial's, so the grouped :func:`measures.assign_fixations_to_words` would
@@ -105,7 +105,7 @@ def assign_single_trial_word_ids(
     """
     if fixations.empty or words.empty:
         return np.full(len(fixations), np.nan)
-    return _assign_word_ids_single(fixations, words)
+    return assign_word_ids_single(fixations, words)
 
 
 def _ordered_fixations(fixations: pd.DataFrame) -> pd.DataFrame:
@@ -354,7 +354,8 @@ def nld_by_time(
     if len(times) > max_points:
         picks = np.linspace(0, len(times) - 1, max_points)
         times = sorted({times[round(i)] for i in picks})
-    xs, nlds = [], []
+    xs: list[float] = []
+    nlds: list[float] = []
     for t in times:
         ref_seq = [int(w) for w, o in zip(ref_w, ref_on) if o <= t and pd.notna(w)]
         mod_seq = [int(w) for w, o in zip(mod_w, mod_on) if o <= t and pd.notna(w)]

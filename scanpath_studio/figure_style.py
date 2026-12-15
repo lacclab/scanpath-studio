@@ -21,7 +21,7 @@ FONT_FAMILY = "monospace"
 # is estimated from the data: an upload before its Recording-setup step, or data
 # with no extent. It is a common 1440p monitor, the same size as OneStop's
 # (`datasets.ONESTOP_MONITOR`, where that monitor is cited); a source's own
-# screen is looked up in `app.resolve_source_monitor`.
+# screen is looked up in `dataset_setup.resolve_source_monitor`.
 DEFAULT_FIGURE_SIZE = (2560, 1440)
 
 # Reading text is drawn true-to-scale: one line of text fills ``1/line_spacing``
@@ -201,8 +201,8 @@ QUALITATIVE_PALETTE = [
 def compare_palette_color(idx: int) -> str:
     """Default colour for comparison scanpath ``idx`` (A to D) — the single source of
     truth shared by the per-scanpath style controls (``controls._seed_compare_styles``
-    / ``_collect_compare_styles``) and the figure builders
-    (``plots._comparison_scanpath_style``), so the swatch shown in the controls can
+    / ``collect_compare_styles``) and the figure builders
+    (``plots.comparison_scanpath_style``), so the swatch shown in the controls can
     never drift from what's drawn."""
     return COMPARISON_PALETTE[idx % len(COMPARISON_PALETTE)]
 
@@ -231,7 +231,7 @@ _PRINT_DASHES = ("solid", "dash", "dot", "dashdot")
 
 #: Each comparison scanpath's default marker alpha, shared the same way: the
 #: rail seeds ``cmp{idx}_opacity`` from it (``controls._seed_compare_styles``)
-#: and the builder falls back to it (``plots._comparison_scanpath_style``), so
+#: and the builder falls back to it (``plots.comparison_scanpath_style``), so
 #: a headless ``compare_scanpaths`` / ``render --compare-participant …`` draws the app's
 #: default. 0.7 matches the single-trial default, so overlaps show through.
 COMPARE_FIXATION_OPACITY = 0.7
@@ -387,7 +387,7 @@ BG_CHOICES = (*BACKGROUND_PRESETS, BG_CUSTOM_CHOICE)
 DRAWABLE_PX_LIMIT = 1_000_000.0
 
 #: Crop to data's automatic margin: 5% of the data's extent on each axis, at
-#: least this many screen px (`plots._compute_axis_ranges`).
+#: least this many screen px (`plots.compute_axis_ranges`).
 CANVAS_PAD_MIN_PX = 20.0
 CANVAS_PAD_FRACTION = 0.05
 #: Crop to data's own margin, in screen px: where the box starts once

@@ -2,9 +2,16 @@ from __future__ import annotations
 
 import html
 import math
-from collections.abc import Callable, Generator, Iterator, Mapping, Sequence
+from collections.abc import (
+    Callable,
+    Collection,
+    Generator,
+    Iterable,
+    Mapping,
+    MutableMapping,
+    Sequence,
+)
 from contextlib import contextmanager
-from contextvars import ContextVar
 from copy import deepcopy
 from dataclasses import dataclass, replace
 from functools import partial
@@ -13,9 +20,6 @@ from typing import (
     Any,
     Literal,
     NamedTuple,
-    Required,
-    TypedDict,
-    Unpack,
     cast,
 )
 
@@ -24,15 +28,12 @@ import pandas as pd
 import streamlit as st
 from plotly.colors import get_colorscale
 from streamlit.errors import StreamlitAPIException
-from streamlit_sortables import sort_items
 
 from . import chart_axes as charts
 from . import column_names as cn
-from . import dialogs, presets
-from . import trial_filters as tf
+from . import dialogs, presets, rail_settings
 from .alignment import OPTIONS as ALIGN_OPTIONS
 from .alignment import method_label as align_method_label
-from .annotations import has_screen_annotations, known_tags
 from .constants import (
     DEMO_CHOICE,
     RAW_GAZE_LINK_FOR_KEY,
@@ -45,29 +46,8 @@ from .constants import (
 )
 from .crash_report import guarded
 from .data import (
-    INTERNAL_COLUMNS,
-    NUMERIC_SCHEMA_FIELDS,
-    coerce_bool_or_na,
     frame_fingerprint,
-    mapping_value_preview,
-    text_column,
-    time_unit_ms,
-    time_value_preview,
     user_columns,
-    wrong_column_note,
-)
-from .data_fields import (
-    ALL_UNIT_KEYS,
-    ALTERNATIVES,
-    BOX_ROW,
-    FIELD,
-    FORM_ORDER,
-    TIME_UNITS,
-    UNIT_SUFFIX,
-    Place,
-    TableKind,
-    keys_placed,
-    unit_key,
 )
 from .data_source import current_dataset_name
 from .documents import DocumentError
@@ -80,14 +60,9 @@ from .export import (
 )
 from .fields import (
     LABEL_GAP,
-    NARROW_LABEL_W,
-    labeled,
-    plain,
-    row,
     row_label,
-    tooltip,
 )
-from .figure_fields import INDEX_LABEL_OPTIONS, choice, choices
+from .figure_fields import INDEX_LABEL_OPTIONS, choice
 from .figure_fields import bounds as field_bounds
 from .figure_fields import default as field_default
 from .figure_mode import Mode
@@ -103,7 +78,6 @@ from .figure_style import (
     COMPARE_SIDE_LETTERS,
     CROP_MARGIN_BOUNDS,
     CUSTOM_PALETTE,
-    DEFAULT_BACKGROUND_COLOR,
     DEFAULT_CAPTION_COLOR,
     DEFAULT_CAPTION_FONT_SIZE,
     DEFAULT_COLORBAR_LENGTH,
@@ -174,15 +148,29 @@ from .figure_style import (
     WORD_BOX_FILL_COLOR,
     WORD_BOX_FILL_OPACITY,
     WORD_BOX_LINE_OPACITY,
-    WORD_LABEL_COLOR,
-    canonical_legend_position,
     compare_palette_color,
     default_word_hover_fields,
     palette_tile_key,
 )
-from .icons import ICONS, icon_html, icons_to_html, md_literal, spoken
+from .icons import ICONS, icons_to_html, md_literal, spoken
 from .measures import has_durations
 from .plot_navigation import detail_section, render_setting_finder
+from .rail_form import (
+    POPOVER_LABEL_W,
+    RANGE_W,
+    SLIDER_W,
+    Form,
+    current_form,
+    drop_stale,
+    drop_stale_multi,
+    gated_help,
+    plot_popover_on_change,
+    popover_rows,
+    rail_column_names,
+    split_row,
+    using_form,
+)
+from .rail_settings import resolved_background_color
 from .session_keys import (
     AUTO_REPLAY_FIXATIONS,
     COMPARE_EXTRA_COUNT,
@@ -217,269 +205,19 @@ from .viz_history import Design, PlotHistory
 from .widget_model import (
     ModelMenu,
     begin_widget_render,
-    dataset_owner,
     edit_model,
     retire_model_editor,
 )
 
 if TYPE_CHECKING:
+    from types import ModuleType
+
     from streamlit.delta_generator import DeltaGenerator
     from streamlit.elements.lib.mutable_expander_container import ExpanderContainer
     from streamlit.elements.lib.mutable_popover_container import PopoverContainer
+    from streamlit.runtime.uploaded_file_manager import UploadedFile
 
-NONE_OPTION = "(none)"
-
-
-# --- the rail's `label | field` grid ------------------------------------------
-# Every control in the Scanpath rail puts its title in a column to the LEFT of
-# its field rather than above it: a row is one line instead of two, and a
-# section reads as a compact form rather than a long scroll.
-#
-# Built from per-row `st.columns` (`fields.row`), not CSS on Streamlit's own
-# widget-label DOM, so the split cannot leak outside the rows we build and does
-# not ride on internal test ids a Streamlit re-skin can move. The widget keeps
-# its real `label` and `help`, merely collapsed, so the accessible name,
-# `AppTest` lookups and the wire format are untouched; the title column shows
-# the label, with the help on its hover tooltip rather than a `?` icon.
-#
-# ONE label width for a whole section rather than a width per row: titles
-# lining up down a section — and across sections — is most of what makes it
-# read as a form. A title too long for the column truncates, and shows in full
-# on hover. `st.checkbox` and `st.toggle`, whose label already sits beside the
-# box, keep their native one-line shape.
-
-#: `st`'s own functions are its main DeltaGenerator's, which draw into the
-#: container of the innermost `with` block.
-_HERE = cast("DeltaGenerator", st)
-
-#: A slider's line and a range's: the slider keeps a 5 : 1.5 proportion against
-#: each box you type an exact value into.
-_SLIDER_W = (5.0, 1.5)
-_RANGE_W = (5.0, 1.5, 1.5)
-
-
-class _CheckboxArgs(TypedDict, total=False):
-    """What `Form.check` hands its checkbox besides its label and greying.
-
-    A model editor supplies the value for a saved setting. A derived checkbox
-    supplies its displayed value and commits the choice through its callback.
-    """
-
-    key: Required[str]
-    on_change: Callable[[], None]
-    value: bool
-
-
-@dataclass(frozen=True)
-class Form:
-    """The rail's ``label | field`` grid: the title column's share of a row,
-    and the reason every control in it is greyed while a layer is off.
-
-    One form is current at a time (:func:`_form`): :func:`_popover_rows`
-    narrows the title column for a popover's rows and :func:`_layer_off` sets
-    ``gate``. Every row says why on its title's or caption's tooltip; `field`,
-    `check` and the slider helpers also grey their widget, while a widget drawn
-    into a column `row` or `sub` returns takes ``disabled=form.grey(...)[0]``.
-    Greying never rewrites a stored value, since a disabled widget keeps its key.
-    """
-
-    #: Tuned for the ~28rem popover body (`styles.get_app_css` pins
-    #: `stPopoverBody`), where these rows live: ~160px of title at the
-    #: default — about 23 characters at the rail's 0.92rem — and the field
-    #: wide enough for a multiselect's chips, or a slider and its box.
-    label_w: float = NARROW_LABEL_W
-    gate: str | None = None
-
-    def grey(self, disabled: bool, help: str | None) -> tuple[bool, str | None]:
-        """Fold the gate into one control's ``disabled`` and ``help``."""
-        if self.gate is None:
-            return disabled, help
-        return True, _gated_help(help, self.gate)
-
-    def row(
-        self, title: str, help: str | None = None, *, split: Sequence[float] = (1.0,)
-    ) -> list[DeltaGenerator]:
-        """``title | field…``: the field columns, sharing the line by ``split``."""
-        return row(
-            _HERE,
-            title,
-            self.grey(False, help)[1],
-            label_width=self.label_w,
-            split=split,
-        )
-
-    def sub(
-        self,
-        caption: str | None,
-        help: str | None = None,
-        *,
-        section: str | None = None,
-        section_help: str | None = None,
-        section_share: float = 0.45,
-    ) -> DeltaGenerator:
-        """One row of a titled group of rows; return the column for its field.
-
-        The title column is split in two: the group's title (``section``, on its
-        first row only) and this row's short, quieter caption, so a run of
-        related controls reads as one setting without a full title per row; the
-        fields still line up with the plain rows around them. ``section_share``
-        is the group title's part of the column. A ``None`` caption leaves its
-        cell empty. A title too long to share the column goes on its own line
-        instead (`heading`).
-        """
-        section_w = self.label_w * section_share
-        section_col, caption_col, field = _HERE.columns(
-            [section_w, self.label_w - section_w, 1.0 - self.label_w],
-            gap=LABEL_GAP,
-            vertical_alignment="center",
-        )
-        if section is not None:
-            row_label(section_col, section, self.grey(False, section_help)[1])
-        if caption:
-            row_label(caption_col, caption, self.grey(False, help)[1], muted=True)
-        return field
-
-    def heading(self, title: str, help: str | None = None) -> Form:
-        """A group's title on a line of its own, above rows drawn with `sub`.
-
-        For a title too long to share the label column with its first row's
-        caption ("Scanpath B" beside "Color" would be cut to "Scanpat…").
-        Returns the form, so ``form.heading(title).sub(caption)`` reads as the
-        group's first row.
-        """
-        row_label(_HERE, title, self.grey(False, help)[1])
-        return self
-
-    def check(
-        self,
-        title: str,
-        help: str | None = None,
-        *,
-        label: str = "Show",
-        split: Sequence[float] = (0.26, 0.74),
-        disabled: bool = False,
-        editor: ModelMenu | None = None,
-        **checkbox: Unpack[_CheckboxArgs],
-    ) -> tuple[bool, *tuple[DeltaGenerator, ...]]:
-        """``title | ☑ label | rest…``: the box's value, then the rest's columns.
-
-        A checkbox that says what it does, and the rest of the line for what it
-        governs — which the caller greys while it is off rather than hiding it.
-        The help goes on the title, so the row carries no ``?`` icon.
-        """
-        box, *rest = self.row(title, help, split=split)
-        draw = partial(editor.draw, box.checkbox) if editor else box.checkbox
-        on = draw(label, disabled=self.grey(disabled, None)[0], **checkbox)
-        return on, *rest
-
-    def field(
-        self,
-        kind: str,
-        label: str,
-        *,
-        host: DeltaGenerator = _HERE,
-        help: str | None = None,
-        disabled: bool = False,
-        **widget,
-    ):
-        """One widget as a ``title | widget`` row (`fields.labeled`); its value."""
-        disabled, help = self.grey(disabled, help)
-        return labeled(
-            host,
-            kind,
-            label,
-            help=help,
-            disabled=disabled,
-            label_width=self.label_w,
-            **widget,
-        )
-
-
-#: The rail's own rows: the default title column, nothing greyed. Frozen, so
-#: sharing it as the context default is safe.
-_RAIL_FORM = Form()
-
-#: Not a module global: Streamlit runs each session's script on its own thread,
-#: and a rebound global would reach another session's rail.
-_FORM: ContextVar[Form] = ContextVar("rail_form", default=_RAIL_FORM)
-
-#: The rail popovers' title column: with titles kept short, this much of the
-#: ~28rem body holds the longest of them ("Fixation index", "Direction arrows")
-#: and brings every field closer to its title than the default split does.
-_POPOVER_LABEL_W = 0.3
-
-
-def _form() -> Form:
-    """The form the row being drawn now belongs to."""
-    return _FORM.get()
-
-
-@contextmanager
-def _using(form: Form) -> Generator[Form]:
-    """Draw the rows inside on ``form``."""
-    token = _FORM.set(form)
-    try:
-        yield form
-    finally:
-        _FORM.reset(token)
-
-
-def _split(host: DeltaGenerator, *weights: float) -> list[DeltaGenerator]:
-    """A row's field split into columns by relative weight."""
-    return host.columns(weights, gap=LABEL_GAP, vertical_alignment="center")
-
-
-@contextmanager
-def _popover_rows(slug: str) -> Generator[Form]:
-    """Lay a rail popover's rows out as a form.
-
-    The popovers' title column (`_POPOVER_LABEL_W`) and a keyed container,
-    ``rail_rows_<slug>``, that `styles.py` spaces the rows of apart — the same
-    for every popover.
-    """
-    with (
-        _using(replace(_form(), label_w=_POPOVER_LABEL_W)) as form,
-        st.container(key=f"rail_rows_{slug}"),
-    ):
-        yield form
-
-
-def plot_popover_on_change() -> Literal["ignore", "rerun"]:
-    """Track open menus when a search or a history action needs to update them."""
-    return (
-        "rerun"
-        if st.session_state.get("_plot_history_used")
-        or st.session_state.get("_plot_finder_used")
-        else "ignore"
-    )
-
-
-#: `label | field | note` for one column-mapping row. Its own triple rather
-#: than the rail `Form`'s: the mapping renders full-width on the 🗂️ Data
-#: page and inside the upload wizard, not in the rail's ~28rem popover, so there
-#: is room for the "✨ auto-detected …" note beside the field instead of under it.
-_MAPPING_ROW_W = (0.24, 0.40, 0.36)
-
-#: `label | ✨` on a grid cell's first line, with the select on its second.
-#: Stacking is what makes a packed theme read as two rows — every field
-#: name on one line, every control on the next — instead of as a ragged
-#: run of label-field pairs. The flag is one glyph and takes only what it needs.
-_GRID_LABEL_W = (0.85, 0.15)
-
-
-#: Shown in a select with nothing chosen. The select has a real empty state
-#: rather than a `"(none)"` *option*, so this is placeholder text, not a value
-#: anyone can pick.
-_UNMAPPED_PLACEHOLDER = "Not mapped"
-
-
-def _rail_names() -> cn.ColumnNames:
-    """The open dataset's own column names, for the rail's column pickers.
-
-    The fixations table's, then the words table's for the word-level fields
-    (surprisal, frequency …) carried onto fixations. The pickers' values stay
-    canonical — only what they show changes."""
-    return cn.active_all(st.session_state)
+    from .data import FrameKey
 
 
 # --- sliders you can also type an exact value into ----------------------------
@@ -508,7 +246,7 @@ def _shadow_stem(widget_key: str) -> str:
     return widget_key
 
 
-def _shadow_key_missing(*keys: str) -> bool:
+def shadow_key_missing(*keys: str) -> bool:
     """True when a number box's shadow key is not in session state.
 
     An ``on_change`` callback runs *before* the script that would (re)create the
@@ -529,7 +267,7 @@ def _shadow_key_missing(*keys: str) -> bool:
 _INT_NUMBER_FORMATS = frozenset({"%d", "%u", "%i"})
 
 
-def _number_box_format(fmt: str | None, *values) -> str | None:
+def _number_box_format(fmt: str | None, *values: object) -> str | None:
     """Adapt a slider's ``format`` for the number box beside it.
 
     ``st.number_input`` renders a yellow "value below has type float, but format
@@ -548,29 +286,31 @@ def _slider_columns(
 ) -> Sequence[DeltaGenerator]:
     """A slider's columns: ``host`` split by ``weights``, or ``host`` itself when
     it is already the columns (`Form.row`'s, beside the slider's title)."""
-    return host if isinstance(host, Sequence) else _split(host, *weights)
+    if isinstance(host, Sequence):
+        return cast("Sequence[DeltaGenerator]", host)
+    return split_row(host, *weights)
 
 
-def _numeric_slider(
+def numeric_slider(
     host: DeltaGenerator | Sequence[DeltaGenerator],
     label: str,
     *,
     key: str,
-    min_value,
-    max_value,
-    step=None,
+    min_value: float,
+    max_value: float,
+    step: float | None = None,
     slider_format: str | None = None,
     number_format: str | None = None,
     help: str | None = None,
     disabled: bool = False,
-    on_change=None,
+    on_change: Callable[..., None] | None = None,
     label_visibility: Literal["visible", "collapsed"] = "collapsed",
-    value=None,
+    value: float | None = None,
     editor: ModelMenu | None = None,
 ) -> None:
     """A single-value slider plus a number box bound to the same setting.
 
-    ``host`` is the row's field, split ``slider | box`` (`_SLIDER_W`), or those
+    ``host`` is the row's field, split ``slider | box`` (`SLIDER_W`), or those
     two columns already made. The box is narrow: it holds the number you type,
     so the CSS drops its +/- steppers and caps its width, and the slider keeps
     most of the line.
@@ -583,7 +323,8 @@ def _numeric_slider(
     a disabled Streamlit widget still owns and keeps its value, so a mode toggle
     never rewrites a deep-linked / restored setting.
     """
-    disabled, help = _form().grey(disabled, help)  # greyed while the layer is off
+    # Greyed while the layer is off.
+    disabled, help = current_form().grey(disabled, help)
     num_key = f"{key}__num"
     if value is not None:
         # A shadow (`shadow_widget_key(seed=False)`): both halves take ``value``
@@ -593,9 +334,9 @@ def _numeric_slider(
         # the new value after a drag.
         num_key = shadow_widget_key(f"{_shadow_stem(key)}__num", value, seed=False)
 
-        def _from(widget_key: str):
+        def _from(widget_key: str) -> Callable[[], None]:
             def call() -> None:
-                if _shadow_key_missing(widget_key):
+                if shadow_key_missing(widget_key):
                     return
                 if on_change is not None:
                     on_change(st.session_state[widget_key])
@@ -606,8 +347,8 @@ def _numeric_slider(
     else:
         editor = editor or ModelMenu(key, paired=True)
         slider_change = apply_num = on_change
-    shown = {} if value is None else {"value": value}
-    slider_col, num_col = _slider_columns(host, _SLIDER_W)
+    shown: dict[str, Any] = {} if value is None else {"value": value}
+    slider_col, num_col = _slider_columns(host, SLIDER_W)
     slider = partial(editor.draw, slider_col.slider) if editor else slider_col.slider
     number = (
         partial(editor.draw, num_col.number_input, key=(key, "__num"))
@@ -651,25 +392,25 @@ def _range_slider(
     label: str,
     *,
     key: str,
-    min_value,
-    max_value,
-    step=None,
+    min_value: float,
+    max_value: float,
+    step: float | None = None,
     slider_format: str | None = None,
     number_format: str | None = None,
     help: str | None = None,
     disabled: bool = False,
-    on_change=None,
+    on_change: Callable[..., None] | None = None,
     number_bounds: tuple[Any, ...] | None = None,
     value: tuple[Any, ...] | None = None,
     owner: tuple[object, ...] | None = None,
 ) -> None:
     """A two-handle range slider plus min/max number boxes, all on one line.
 
-    ``host`` is as in `_numeric_slider`, split ``slider | min | max``
-    (`_RANGE_W`).
+    ``host`` is as in `numeric_slider`, split ``slider | min | max``
+    (`RANGE_W`).
 
     ``value`` draws it as a shadow (`shadow_widget_key(seed=False)`), as in
-    `_numeric_slider`: all three take ``value`` as their own default, nothing is
+    `numeric_slider`: all three take ``value`` as their own default, nothing is
     seeded through session state, and a change reaches ``on_change(new_range)``.
 
     ``number_bounds`` bounds the two number boxes when it differs from the
@@ -682,7 +423,8 @@ def _range_slider(
     rather than rejected. ``disabled`` greys all three without changing the
     stored range.
     """
-    disabled, help = _form().grey(disabled, help)  # greyed while the layer is off
+    # Greyed while the layer is off.
+    disabled, help = current_form().grey(disabled, help)
     lo_key, hi_key = f"{key}__num_lo", f"{key}__num_hi"
     editor = ModelMenu(key, owner=owner, paired=True) if value is None else None
     slider_change = on_change
@@ -700,7 +442,7 @@ def _range_slider(
         }
 
         def slider_change() -> None:
-            if _shadow_key_missing(key):
+            if shadow_key_missing(key):
                 return
             if on_change is not None:
                 on_change(tuple(st.session_state[key]))
@@ -715,7 +457,7 @@ def _range_slider(
     else:
         _apply = on_change
 
-    slider_col, lo_col, hi_col = _slider_columns(host, _RANGE_W)
+    slider_col, lo_col, hi_col = _slider_columns(host, RANGE_W)
     slider = partial(editor.draw, slider_col.slider) if editor else slider_col.slider
     slider(
         label,
@@ -775,7 +517,7 @@ _UPLOAD_IMAGE_MIME = {
 }
 
 
-def _uploaded_image_data_uri(uploaded) -> str | None:
+def _uploaded_image_data_uri(uploaded: UploadedFile | None) -> str | None:
     """Base64 ``data:`` URI for a Streamlit ``UploadedFile`` image, or ``None``.
 
     Cached in session state keyed by the file's id so a multi-MB screenshot is
@@ -786,7 +528,7 @@ def _uploaded_image_data_uri(uploaded) -> str | None:
 
     cache = st.session_state.get("_stimulus_image_upload_cache")
     if isinstance(cache, dict) and cache.get("id") == uploaded.file_id:
-        return cache.get("uri")
+        return cast("str | None", cache.get("uri"))
     ext = (uploaded.name.rsplit(".", 1)[-1] if "." in uploaded.name else "").lower()
     mime = _UPLOAD_IMAGE_MIME.get(ext, "image/png")
     uri = f"data:{mime};base64," + base64.b64encode(uploaded.getvalue()).decode("ascii")
@@ -845,13 +587,6 @@ def _compared_have_durations(
     return has_durations(other)
 
 
-def _gated_help(base: str | None, reason: str | None) -> str | None:
-    """Prefix ``reason`` (from :func:`_mode_gate`) onto a control's help text."""
-    if not reason:
-        return base
-    return f"{reason}\n\n{base}" if base else reason
-
-
 # --- a layer's settings stay readable while the layer is off -----------------
 # A layer's controls always render, so its ▾ is never an empty popover; while
 # the layer is off they are greyed, because they change something nothing is
@@ -880,7 +615,7 @@ def _layer_off(
         f"{ICONS['warning']} **{label}** is off. Turn the layer on to change "
         "this. Your settings are kept."
     )
-    with _using(replace(_form(), gate=text)):
+    with using_form(replace(current_form(), gate=text)):
         if caption:
             st.caption(text)
         yield
@@ -1190,7 +925,7 @@ def _render_fixation_cleaning(
     row_label(
         head[2], "Cutoff (ms)", "Shorter than or longer than this duration.", muted=True
     )
-    layer_disabled, _ = _form().grey(disabled, None)
+    layer_disabled, _ = current_form().grey(disabled, None)
     for category, spec in FIXATION_FLAG_CATEGORIES.items():
         label = spec.label
         rule_disabled = layer_disabled or category not in available
@@ -1270,45 +1005,6 @@ def _render_fixation_cleaning(
             )
 
 
-def _collect_fixation_flags(prefix: str = "global") -> dict[str, Any]:
-    """Build the ``fixation_flags`` dict the figure builder consumes from the
-    ``global_fixclass_*`` session keys. One entry per category; ``oob`` and
-    ``blink`` have no threshold.
-
-    ``prefix="cmp1"`` is scanpath B's set — its own modes and thresholds,
-    A's markers and colours (see ``_render_fixation_cleaning``) — and
-    ``"cmp2"`` / ``"cmp3"`` C's and D's."""
-    ss = st.session_state
-    return {
-        "short": {
-            "mode": ss.get(f"{prefix}_fixclass_short_mode", "Off"),
-            "threshold_ms": float(
-                ss.get(f"{prefix}_fixclass_short_threshold_ms") or 80
-            ),
-            "symbol": ss.get("global_fixclass_short_symbol") or "triangle-up-open",
-            "color": ss.get("global_fixclass_short_color") or "#ff7f0e",
-        },
-        "long": {
-            "mode": ss.get(f"{prefix}_fixclass_long_mode", "Off"),
-            "threshold_ms": float(
-                ss.get(f"{prefix}_fixclass_long_threshold_ms") or 800
-            ),
-            "symbol": ss.get("global_fixclass_long_symbol") or "square-open",
-            "color": ss.get("global_fixclass_long_color") or "#9467bd",
-        },
-        "oob": {
-            "mode": ss.get(f"{prefix}_fixclass_oob_mode", "Off"),
-            "symbol": ss.get("global_fixclass_oob_symbol") or "x",
-            "color": ss.get("global_fixclass_oob_color") or OUT_OF_TEXT_COLOR,
-        },
-        "blink": {
-            "mode": ss.get(f"{prefix}_fixclass_blink_mode", "Off"),
-            "symbol": ss.get("global_fixclass_blink_symbol") or "diamond-open",
-            "color": ss.get("global_fixclass_blink_color") or "#17becf",
-        },
-    }
-
-
 def _fixation_filter_badge(prefix: str = "global") -> str:
     """Compact badge summarising the active fixation filters."""
     active = [
@@ -1325,7 +1021,9 @@ def _fixation_filter_badge(prefix: str = "global") -> str:
     return f" · {detail}"
 
 
-def _mark_active_plot_filters(status, windowed: bool, prefix: str = "global") -> None:
+def _mark_active_plot_filters(
+    status: DeltaGenerator | None, *, windowed: bool, prefix: str = "global"
+) -> None:
     """Either reading can mark the shared filter row after its window is resolved."""
     if status is not None and (
         windowed
@@ -1500,7 +1198,9 @@ def _import_designs() -> None:
     st.session_state[_DESIGN_IMPORT_NOTE_KEY] = note
 
 
-def _render_design_file_row(host, saved: dict[str, dict[str, Any]]) -> None:
+def _render_design_file_row(
+    host: DeltaGenerator | ModuleType, saved: dict[str, dict[str, Any]]
+) -> None:
     """*Export* / *Import* under the design list."""
     note = st.session_state.pop(_DESIGN_IMPORT_NOTE_KEY, None)
     if note and note.startswith("error:"):
@@ -1544,7 +1244,7 @@ def _toggle_design_editor(name: str) -> None:
     st.session_state[_DESIGN_EDIT_KEY] = None if current == name else name
 
 
-def _forget_raw_gaze_default(ss) -> None:
+def _forget_raw_gaze_default(ss: MutableMapping[Any, Any]) -> None:
     """Let the next run decide the raw-gaze layer for the open dataset again.
 
     A named design or *Reset* puts the view back to the defaults, and on a
@@ -1565,7 +1265,7 @@ _PLOT_LINK_PARAMS = URL_PRESET_PARAMS | set(LEGEND_PARAMS) | set(LINK_ALIASES.va
 def _drop_linked_view_params() -> None:
     """Take a deep link's view params off the URL once a design is chosen.
 
-    ``url_state._apply_url_preset`` re-applies them at the top of every rerun,
+    ``url_state.apply_url_preset`` re-applies them at the top of every rerun,
     as ``setdefault`` — so any key the chosen design leaves unset is refilled
     from the link. Every design leaves some unset; an *auto* colour range is one
     of them (absent means auto), so a design saved on auto would come back
@@ -1601,7 +1301,9 @@ def _apply_view_preset(
     ss.update(kept)
 
 
-def _apply_view_preset_state(ss, name: str, saved: dict[str, Any]) -> None:
+def _apply_view_preset_state(
+    ss: MutableMapping[Any, Any], name: str, saved: dict[str, Any]
+) -> None:
     """The body of `_apply_view_preset`: write the chosen design's state."""
     ss.pop(_QUICK_VIEW_DRIFTED_FROM, None)
     forget_set_aside_values(ss)
@@ -1637,7 +1339,7 @@ def _apply_view_preset_state(ss, name: str, saved: dict[str, Any]) -> None:
     ss.pop(_QUICK_VIEW_APPLIED_STATE, None)
 
 
-def _render_saved_designs(host) -> None:
+def _render_saved_designs(host: DeltaGenerator) -> None:
     """The user's own designs: save, apply, rename, delete.
 
     Its foot is *Export* / *Import*: the library's portable file.
@@ -1772,7 +1474,7 @@ _DESIGN_REPLACE_TARGET_KEY = "design_replace_target"
 _DEFAULT_DESIGN_NAME = "My preset {n}"
 
 
-def next_design_name(taken) -> str:
+def next_design_name(taken: Iterable[str]) -> str:
     """The first of "My preset 1", "My preset 2", … that no design in
     ``taken`` is called — a number freed by a delete is offered again."""
     taken = set(taken)
@@ -1870,7 +1572,7 @@ def _design_save_dialog() -> None:
             st.rerun(scope="app")
 
 
-def _render_design_rename(row, name: str) -> None:
+def _render_design_rename(row: DeltaGenerator, name: str) -> None:
     """✏️ turns the card *itself* into the rename field.
 
     The box sits exactly where the name was and the two icons keep their slots,
@@ -1949,7 +1651,7 @@ def _capture_quick_view_state() -> dict[str, object]:
     whichever trial is open, clamped to its length.
     """
     ss = st.session_state
-    state = {
+    state: dict[str, object] = {
         str(key): deepcopy(value)
         for key, value in ss.items()
         if presets.is_design_key(key) and str(key) not in presets.FIX_WINDOW_KEYS
@@ -2011,7 +1713,7 @@ _VIEW_MODE_KEYS = frozenset(
 _QUICK_VIEW_DATASET = "_quick_view_dataset"
 
 
-def forget_quick_view_dataset(session, dataset: str) -> None:
+def forget_quick_view_dataset(session: MutableMapping[Any, Any], dataset: str) -> None:
     """Forget that the design baseline was taken on ``dataset`` once it is
     removed, so whatever opens next retakes it. A marker naming no dataset,
     not a missing one: `_active_quick_view` reads a missing marker as "the
@@ -2086,10 +1788,10 @@ def _returned_to_design() -> str | None:
     ss[_QUICK_VIEW_SELECTION_KEY] = name
     ss[_QUICK_VIEW_APPLIED_STATE] = applied
     ss.pop(_QUICK_VIEW_DRIFTED_FROM, None)
-    return name
+    return cast("str | None", name)
 
 
-def forget_design_selection(state) -> None:
+def forget_design_selection(state: MutableMapping[Any, Any]) -> None:
     """Recognize a restored figure from its settings when the rail next draws."""
     for key in (
         _QUICK_VIEW_SELECTION_KEY,
@@ -2138,6 +1840,51 @@ def retake_design_baseline() -> None:
     st.session_state[_QUICK_VIEW_DATASET] = None
 
 
+def _retake_baseline_on_dataset_switch() -> None:
+    """Retake the highlighted design's baseline when another dataset opened.
+
+    Another dataset re-seeds its own canvas size, highlight column and hover
+    fields. That is the design meeting new data, not a departure from it, so a
+    design that was in force stays highlighted: its baseline is retaken on the
+    new dataset (the seeds have run by now).
+    """
+    ss = st.session_state
+    dataset = (ss.get("data_source_choice"), ss.get("public_dataset_choice"))
+    if ss.get(_QUICK_VIEW_DATASET, dataset) != dataset and isinstance(
+        ss.get(_QUICK_VIEW_APPLIED_STATE), dict
+    ):
+        ss[_QUICK_VIEW_APPLIED_STATE] = _capture_quick_view_state()
+    ss[_QUICK_VIEW_DATASET] = dataset
+
+
+def _applied_design_highlight(selected: str) -> str:
+    """The highlight for the applied design ``selected``: itself, or 🛠️ Custom
+    once a plot setting drifted from its baseline (taken now when none is
+    recorded)."""
+    ss = st.session_state
+    applied = ss.get(_QUICK_VIEW_APPLIED_STATE)
+    if not isinstance(applied, dict):
+        ss[_QUICK_VIEW_APPLIED_STATE] = _capture_quick_view_state()
+        return selected
+    if _design_drifted(applied, _capture_quick_view_state()):
+        return _drift_to_custom(selected, applied)
+    return selected
+
+
+def _seed_quick_view_selection() -> str:
+    """Highlight the design the current settings match, or 🛠️ Custom, when no
+    valid selection is recorded; returns it."""
+    ss = st.session_state
+    current = _capture_quick_view_state()
+    selected = _initial_plot_design(current)
+    ss[_QUICK_VIEW_SELECTION_KEY] = selected
+    if selected == _CUSTOM_VIEW:
+        ss[_QUICK_VIEW_CUSTOM_STATE] = current
+    else:
+        ss[_QUICK_VIEW_APPLIED_STATE] = current
+    return selected
+
+
 def _active_quick_view() -> str:
     """Keep the design-preset highlight in step with manual plot-control edits.
 
@@ -2146,36 +1893,14 @@ def _active_quick_view() -> str:
     """
     ss = st.session_state
     selected = ss.get(_QUICK_VIEW_SELECTION_KEY)
-    # Another dataset re-seeds its own canvas size, highlight column
-    # and hover fields. That is the design meeting new data, not a departure
-    # from it, so a design that was in force stays highlighted: its baseline is
-    # retaken on the new dataset (the seeds have run by now).
-    dataset = (ss.get("data_source_choice"), ss.get("public_dataset_choice"))
-    if ss.get(_QUICK_VIEW_DATASET, dataset) != dataset and isinstance(
-        ss.get(_QUICK_VIEW_APPLIED_STATE), dict
-    ):
-        ss[_QUICK_VIEW_APPLIED_STATE] = _capture_quick_view_state()
-    ss[_QUICK_VIEW_DATASET] = dataset
+    _retake_baseline_on_dataset_switch()
     # A `design:<name>` selection is valid while that design still
     # exists, and from here on is treated exactly like a built-in — including
     # the drift check below, so editing any control drops the highlight.
     if selected_design_name() in design_presets():
-        applied = ss.get(_QUICK_VIEW_APPLIED_STATE)
-        if not isinstance(applied, dict):
-            ss[_QUICK_VIEW_APPLIED_STATE] = _capture_quick_view_state()
-            return str(selected)
-        if _design_drifted(applied, _capture_quick_view_state()):
-            return _drift_to_custom(str(selected), applied)
-        return str(selected)
+        return _applied_design_highlight(str(selected))
     if selected not in {*presets.VIEW_SETTINGS, _CUSTOM_VIEW}:
-        current = _capture_quick_view_state()
-        selected = _initial_plot_design(current)
-        ss[_QUICK_VIEW_SELECTION_KEY] = selected
-        if selected == _CUSTOM_VIEW:
-            ss[_QUICK_VIEW_CUSTOM_STATE] = current
-        else:
-            ss[_QUICK_VIEW_APPLIED_STATE] = current
-        return selected
+        return _seed_quick_view_selection()
 
     if selected == _CUSTOM_VIEW:
         returned = _returned_to_design()
@@ -2184,16 +1909,10 @@ def _active_quick_view() -> str:
         ss[_QUICK_VIEW_CUSTOM_STATE] = _capture_quick_view_state()
         return _CUSTOM_VIEW
 
-    applied = ss.get(_QUICK_VIEW_APPLIED_STATE)
-    if not isinstance(applied, dict):
-        ss[_QUICK_VIEW_APPLIED_STATE] = _capture_quick_view_state()
-        return str(selected)
-    if _design_drifted(applied, _capture_quick_view_state()):
-        return _drift_to_custom(str(selected), applied)
-    return str(selected)
+    return _applied_design_highlight(str(selected))
 
 
-#: The static presets follow the Animation tile.
+#: The static presets, after the Animation tile.
 _VIEW_TILES = {
     "scanpath": (
         "Scanpath",
@@ -2276,8 +1995,25 @@ def on_animation_change() -> None:
         ss[AUTO_REPLAY_FIXATIONS] = True
 
 
-def _toggle_animation_from_tile() -> None:
-    st.session_state[SINGLE_ANIMATE] = not st.session_state.get(SINGLE_ANIMATE, False)
+#: Designs the replay can't draw (a heatmap, snapped arcs, a time axis): the
+#: Animation tile replays the Scanpath design instead.
+_STILL_ONLY_VIEWS = frozenset({"heatmap", "illustration", "gaze_over_time"})
+
+
+def _choose_animation(design: str | None) -> None:
+    """Replay the current design: the Scanpath one from a still-only tile,
+    otherwise (Scanpath, Custom, a saved preset) as it is, whatever its layers.
+
+    A saved design has no tile of its own in the grid, so while it replays the
+    lit Animation tile is the way back to its still figure. Any other lit
+    Animation tile stays on: a static tile ends the replay."""
+    if st.session_state.get(SINGLE_ANIMATE):
+        if selected_design_name() is not None:
+            leave_animation()
+        return
+    if design in _STILL_ONLY_VIEWS:
+        _choose_plot_view("scanpath", design)
+    st.session_state[SINGLE_ANIMATE] = True
     on_animation_change()
 
 
@@ -2303,22 +2039,27 @@ def _palette_keys() -> frozenset[str]:
 
 
 def _draw_view_grid(
-    grid, *, design: str | None, has_time: bool, comparing: bool
+    grid: DeltaGenerator, *, design: str | None, has_time: bool, comparing: bool
 ) -> None:
-    """Keep the selected static design visible alongside the Animation tile."""
-    current = design
-    if comparing and static_plot_view() == "illustration":
-        current = static_plot_view(comparing=True)
-    row = grid.columns(2, gap="small", wrap=False)
+    """Draw the preset tiles, one of them lit: Animation while the replay is on,
+    otherwise the static design."""
     replay_on = bool(st.session_state.get(SINGLE_ANIMATE))
+    current = None if replay_on else design
+    if comparing and not replay_on and static_plot_view() == "illustration":
+        current = static_plot_view(comparing=True)
+    saved = selected_design_name()
+    row = grid.columns(2, gap="small", wrap=False)
     row[0].button(
-        f"Animation {spoken('on' if replay_on else 'off')}",
+        "Animation",
         icon=ICONS["animate"],
         key="viz_view_animation",
         type="primary" if replay_on else "secondary",
         width="stretch",
-        help="Switch between the replay and the current static view.",
-        on_click=_toggle_animation_from_tile,
+        help=f"Return to the still {saved} preset."
+        if replay_on and saved
+        else "Replay the reading fixation by fixation.",
+        on_click=_choose_animation,
+        args=(design,),
     )
     for index, (name, (label, icon, help_text)) in enumerate(_VIEW_TILES.items(), 1):
         if index % 2 == 0:
@@ -2366,7 +2107,7 @@ def parse_folded_sections(value: object) -> frozenset[str]:
     return frozenset(part for part in value.split(".") if part in RAIL_SECTIONS)
 
 
-def format_folded_sections(folded) -> str:
+def format_folded_sections(folded: Collection[str]) -> str:
     """The ``RAIL_FOLD_COOKIE`` value for ``folded``, in rail order."""
     return ".".join(name for name in RAIL_SECTIONS if name in folded)
 
@@ -2383,7 +2124,7 @@ def folded_sections() -> frozenset[str]:
     return frozenset(ss[_RAIL_FOLDED_KEY])
 
 
-def _set_rail_section(name: str, fold: bool) -> None:
+def _set_rail_section(name: str, *, fold: bool) -> None:
     folded = set(folded_sections())
     if fold:
         folded.add(name)
@@ -2393,7 +2134,7 @@ def _set_rail_section(name: str, fold: bool) -> None:
     st.session_state[_RAIL_FOLD_CHOSEN_KEY] = True
 
 
-def render_rail_fold_cookie(host) -> None:
+def render_rail_fold_cookie(host: DeltaGenerator | ModuleType) -> None:
     """Keep the folded sections in a year-long cookie for the next visit.
 
     The container is drawn every run and holds the same-origin script only once
@@ -2409,7 +2150,7 @@ def render_rail_fold_cookie(host) -> None:
         embed_html_iframe(rail_fold_cookie_script(folded_sections()), height=0)
 
 
-def rail_fold_cookie_script(folded) -> str:
+def rail_fold_cookie_script(folded: Collection[str]) -> str:
     """A same-origin script that keeps ``folded`` in a year-long cookie. Only
     known section names reach it, so the value needs no escaping."""
     value = format_folded_sections(folded)
@@ -2420,7 +2161,9 @@ def rail_fold_cookie_script(folded) -> str:
     )
 
 
-def rail_section(host, name: str, title: str, current: str = ""):
+def rail_section(
+    host: DeltaGenerator | ModuleType, name: str, title: str, current: str = ""
+) -> DeltaGenerator:
     """A rail section's label with a fold chevron, and the body under it.
 
     The body is always drawn and only hidden by CSS while folded, so its
@@ -2432,7 +2175,8 @@ def rail_section(host, name: str, title: str, current: str = ""):
     state = st.session_state
     guiding = state.get("tutorial_active") or state.get("tour_mode") == "spotlight"
     folded = name in folded_sections() and not guiding
-    section = host.container(key=f"rail_{name}_section")
+    # A module host (``st``) types its containers as ``Any``.
+    section = cast("DeltaGenerator", host.container(key=f"rail_{name}_section"))
     head = section.container(
         key=f"rail_{name}_head{'_folded' if folded else ''}",
         horizontal=True,
@@ -2452,21 +2196,23 @@ def rail_section(host, name: str, title: str, current: str = ""):
         type="tertiary",
         help=f"{'Show' if folded else 'Hide'} {title}.",
         on_click=_set_rail_section,
-        args=(name, not folded),
+        args=(name,),
+        kwargs={"fold": not folded},
     )
     return section.container(key=f"rail_{name}_body")
 
 
 def _folded_preset_label(design: str | None) -> str:
     """What the folded Presets line names: a saved preset by its own name, a
-    built-in tile by its label, and ``+ Animation`` while the replay is on."""
+    built-in tile by its label, and *Animation* while the replay is on (with
+    the design's name when it isn't the Scanpath one)."""
     label = (
         selected_design_name()
         or _VIEW_TILES.get(design or _CUSTOM_VIEW, ("Custom",))[0]
     )
-    if st.session_state.get(SINGLE_ANIMATE):
-        label = f"{label} + Animation"
-    return label
+    if not st.session_state.get(SINGLE_ANIMATE):
+        return label
+    return "Animation" if design == "scanpath" else f"{label} + Animation"
 
 
 def modes_summary() -> str:
@@ -2490,7 +2236,7 @@ def _palette_tile_label(name: str) -> str:
 
 
 def _render_view_controls(
-    host, *, has_time: bool, slots: dict[str, Any] | None
+    host: DeltaGenerator | ModuleType, *, has_time: bool, slots: dict[str, Any] | None
 ) -> None:
     """Render the shared views, playback switch and palette at the top of the rail."""
     design = _active_quick_view()
@@ -2560,7 +2306,7 @@ def apply_palette(name: str) -> None:
         return
     preset = presets.Preset.palette(name)
     ss = st.session_state
-    preset.apply(ss)
+    preset.apply(cast("MutableMapping[str, object]", ss))
     # Picking colours on a stock view preserves the previous Custom snapshot.
     baseline = ss.get(_QUICK_VIEW_APPLIED_STATE)
     if ss.get(_QUICK_VIEW_SELECTION_KEY) in presets.VIEW_SETTINGS and isinstance(
@@ -2573,7 +2319,7 @@ def apply_palette(name: str) -> None:
         }
 
 
-def _palette_match_key(value):
+def _palette_match_key(value: object) -> object:
     """Compare design values across JSON arrays, slider tuples and colour picker hex."""
     if isinstance(value, (tuple, list)):
         return tuple(_palette_match_key(item) for item in value)
@@ -2620,1237 +2366,11 @@ def _active_palette() -> str | None:
 def _on_palette_change(name: str | None = None) -> None:
     if name is not None:
         st.session_state["global_palette"] = name
-    name = st.session_state.get("global_palette") or DEFAULT_PALETTE
+    name = cast("str | None", st.session_state.get("global_palette")) or DEFAULT_PALETTE
     if name != CUSTOM_PALETTE:
         # What "Custom" is a departure *from*, for the caption below.
         st.session_state["_palette_picked"] = name
     apply_palette(name)
-
-
-# Word-box geometry is one rectangle in two interchangeable encodings. The
-# mapping UI shows a format picker plus four fields instead of all eight at once;
-# both encodings normalize to canonical x/y/width/height in
-# ``data.normalize``, so the returned schema still carries all eight keys.
-BOX_FORMAT_EDGES = "Edges"
-BOX_FORMAT_ORIGIN = "Origin + size"
-_WORD_BOX = ALTERNATIVES[TableKind.WORDS]
-_BOX_SUBFIELDS: dict[str, list[tuple[Any, ...]]] = {
-    fmt: [(key, FIELD[TableKind.WORDS, key].label) for key in _WORD_BOX.groups[group]]
-    for fmt, group in ((BOX_FORMAT_EDGES, "edges"), (BOX_FORMAT_ORIGIN, "origin"))
-}
-_ALL_BOX_KEYS = [key for fields in _BOX_SUBFIELDS.values() for key, _ in fields]
-
-#: The word-box row: `Word box * + format radio | four coordinate
-#: selects`. The head is wide enough for the title and both radio options
-#: without wrapping (a wrapped radio would push the selects beside it out of
-#: line with every other row on the page); the four selects split the rest
-#: evenly.
-_BOX_ROW_W = (0.26, 0.185, 0.185, 0.185, 0.185)
-
-
-def _default_box_format(proposed: dict[str, str | None]) -> str:
-    """Which box encoding to show first, from what auto-detect found.
-
-    Prefer the format with the most recognized fields. Edges wins a tie."""
-    return max(
-        _BOX_SUBFIELDS,
-        key=lambda fmt: sum(bool(proposed.get(k)) for k, _ in _BOX_SUBFIELDS[fmt]),
-    )
-
-
-# The groups the mapping form draws apart (`data_fields.Place`), and the
-# per-screen fields it resolves from auto-detection without drawing a row.
-_ADVANCED_MAPPING_KEYS = keys_placed(Place.ADVANCED)
-_MEASURE_MAPPING_KEYS = keys_placed(Place.MEASURE)
-_HIDDEN_MAPPING_KEYS = keys_placed(Place.RESOLVED)
-
-
-def _form_spec(table: TableKind, key: str) -> dict[str, Any]:
-    """One row of the mapping form, as `column_mapping_ui` reads it."""
-    if key == BOX_ROW:
-        return {
-            "key": BOX_ROW,
-            "kind": "box",
-            "label": _WORD_BOX.label,
-            "required": True,
-            "help": _WORD_BOX.help,
-        }
-    entry = FIELD[table, key]
-    spec = {
-        "key": key,
-        "label": entry.label,
-        "required": entry.required is not None,
-        "help": entry.help,
-    }
-    return {**spec, "multi": True} if entry.multi else spec
-
-
-WORD_FIELD_SPECS: list[dict[str, Any]] = [
-    _form_spec(TableKind.WORDS, key) for key in FORM_ORDER[TableKind.WORDS]
-]
-FIX_FIELD_SPECS: list[dict[str, Any]] = [
-    _form_spec(TableKind.FIXATIONS, key) for key in FORM_ORDER[TableKind.FIXATIONS]
-]
-RAW_GAZE_FIELD_SPECS: list[dict[str, Any]] = [
-    _form_spec(TableKind.RAW_GAZE, key) for key in FORM_ORDER[TableKind.RAW_GAZE]
-]
-
-
-def _assemble_mapping(
-    field_specs: list[dict[str, Any]],
-    proposed: dict[str, str | None],
-    only_keys: list[str] | None,
-    *,
-    pick: Callable[..., str | None],
-    pick_box_format: Callable[[dict[str, Any]], str],
-    pick_multi: Callable[..., list[str]],
-    pick_unit: Callable[[str], str | None],
-) -> dict[str, str | None]:
-    """Build the schema dict, deferring every *choice* to the caller.
-
-    The **shape** of a mapping — which keys exist, that a ``kind: "box"`` field
-    expands into all eight box keys with the inactive four set to ``None``, that
-    a ``multi`` field collapses to a plain string when exactly one column is
-    picked — is defined once, here; :func:`column_mapping_ui` supplies the
-    choices by rendering widgets.
-    """
-    mapping: dict[str, str | None] = {}
-    for spec in field_specs:
-        key = spec["key"]
-        # When ``only_keys`` is given, handle just that subset (the wizard
-        # renders fields in grouped, ordered steps).
-        if only_keys is not None and key not in only_keys:
-            continue
-        default = proposed.get(key)
-        # Resolved from auto-detection, never offered as a row.
-        if key in _HIDDEN_MAPPING_KEYS:
-            mapping[key] = default
-            continue
-        label = spec["label"] + (" *" if spec.get("required") else "")
-        if spec.get("kind") == "box":
-            fmt = pick_box_format(spec)
-            # Always emit all eight box keys; only the active format's four
-            # get a column, the rest stay None.
-            mapping.update({box_key: None for box_key in _ALL_BOX_KEYS})
-            for sub_key, sub_label in _BOX_SUBFIELDS[fmt]:
-                # The four coordinates *are* the required Word box, so
-                # each carries the `*` its parent does. A star on the group
-                # heading alone would read as one optional-looking row
-                # of four beneath a required title.
-                sub_star = " *" if spec.get("required") else ""
-                mapping[sub_key] = pick(sub_key, sub_label + sub_star, None)
-            continue
-        if spec.get("multi"):
-            chosen_cols = pick_multi(spec, default, label)
-            if not chosen_cols:
-                mapping[key] = None
-            elif len(chosen_cols) == 1:
-                mapping[key] = chosen_cols[0]
-            else:
-                mapping[key] = list(chosen_cols)
-            continue
-        mapping[key] = pick(key, label, spec.get("help"))
-        if mapping[key] and unit_key(key) in ALL_UNIT_KEYS:
-            # A mapped time column's declared unit — None reads it from the
-            # header — returned even when None, so clearing a saved one clears it.
-            mapping[unit_key(key)] = pick_unit(key)
-    return mapping
-
-
-#: Set once the user has pressed **✅ Add dataset** on a wizard that still has a
-#: required field unmapped. Until then a blank required field is simply *not
-#: filled in yet* — colouring it red on arrival would paint a fresh upload with
-#: errors before the user has done anything wrong.
-ADD_ATTEMPTED_KEY = "_wizard_add_attempted"
-
-#: The field's state is a **tint on the select itself**, not a dot and a
-#: sentence beside it, which would be longer than the control it describes.
-#: Low-alpha rgba so it tints whatever the active theme paints underneath
-#: rather than assuming a light background. Only the two states that need
-#: acting on are tinted: a mapping the user chose is simply *filled*. `user`
-#: keeps its own name in `_field_state` — it is what moves a field **out** of
-#: amber once someone picks — but has no colour of its own.
-_FIELD_TINT = {
-    "auto": "rgba(234, 179, 8, 0.16)",
-    "missing": "rgba(239, 68, 68, 0.20)",
-    # A numeric field mapped to a column that is mostly not numbers.
-    "invalid": "rgba(239, 68, 68, 0.20)",
-}
-
-
-#: Fields the user has actually interacted with this session. Deliberately ONE
-#: key, and deliberately *outside* the `col_map_` namespace:
-#: `wizard._collect_column_mapping` sweeps every `col_map_*` key into the saved
-#: config, so a per-field marker named that way would travel in users' configs
-#: as if it were part of the mapping.
-TOUCHED_FIELDS_KEY = "_mapping_touched_fields"
-
-
-def _mark_field_touched(state_key: str) -> None:
-    """Record that the user moved this field (the select's ``on_change``).
-
-    What separates *auto-detected and left alone* from *the user chose this* —
-    which are the same value, and different claims. Picking the detected column
-    by hand is an approval, and should read as one.
-    """
-    st.session_state.setdefault(TOUCHED_FIELDS_KEY, set()).add(state_key)
-
-
-def _field_state(
-    *,
-    chosen,
-    default,
-    is_required: bool,
-    attempted: bool,
-    touched: bool,
-    detected_label: str,
-) -> tuple[str, str]:
-    """``(state, hover)`` for one mapping row.
-
-    ``state`` keys `_FIELD_TINT`: **user** they chose it, **auto** detection
-    found it and nobody has touched it, **missing** it is required and still
-    empty *after* an add was attempted (before that, empty is simply not filled
-    in yet). ``""`` is the neutral, untinted row.
-
-    Two rules, both about who decided:
-
-    * **Choosing a value is an approval**, even when it is the value detection
-      already proposed — so a touched field leaves amber. Amber means "nobody
-      has looked at this yet", which stops being true the moment they pick.
-    * **Clearing a detected field goes neutral**, not amber: the ✕ is a decision
-      that this column is *not* the one, and leaving it amber would keep
-      flagging a suggestion the user has just rejected. It stays red only when
-      the field is required and an add has been attempted, because then it is
-      genuinely blocking.
-
-    ``hover`` is the ✨ icon's tooltip, and the only place the detected column
-    name is written: inline, the name would run past the width of the control
-    it annotates, and it is looked at once.
-    """
-    unmapped = chosen in (None, NONE_OPTION)
-    if unmapped:
-        if is_required and attempted:
-            return "missing", "required — pick a column"
-        if default:
-            return "", f"{detected_label} `{default}` · not used"
-        return "", ""
-    if touched:
-        if default and chosen != default:
-            return "user", f"{detected_label} `{default}` · overridden"
-        return "user", f"{detected_label} `{default}` · confirmed" if default else ""
-    if default and chosen == default:
-        return "auto", f"{detected_label} `{default}`"
-    if default:
-        return "user", f"{detected_label} `{default}` · overridden"
-    return "user", ""
-
-
-#: Marker key recording which table a stored mapping was made for.
-#:
-#: The prefix, not a suffix, and deliberately outside ``col_map_*``:
-#: `wizard._collect_column_mapping` sweeps **every** `col_map_*` key that does not
-#: end in `_upload` into the saved config, so a marker named
-#: ``col_map_fix__mapped_columns`` would travel in one — come back from JSON as a
-#: *list* rather than the tuple it was written as, never compare equal to the
-#: signature again, and so clear the mapping on the first run after every
-#: restore. It describes this session's widget state, not the mapping, and has
-#: no business in a file that opens on another machine.
-def _mapped_columns_key(state_key_prefix: str) -> str:
-    """Session key holding the ``(dataset, columns)`` ``state_key_prefix`` maps."""
-    return f"_mapped_columns_{state_key_prefix}"
-
-
-def upload_file_ids(prefix: str) -> tuple[Any, ...]:
-    """The current upload, including a replacement sent with a picker edit."""
-    files = st.session_state.get(f"{prefix}_upload") or ()
-    uploads = files if isinstance(files, (list, tuple)) else (files,)
-    return tuple(getattr(f, "file_id", None) for f in uploads)
-
-
-def mapping_editor(prefix: str) -> ModelMenu:
-    """Scope a column picker to the table and files it was drawn for."""
-    return ModelMenu(
-        owner=lambda: (
-            *dataset_owner(_mapped_columns_key(prefix)),
-            upload_file_ids(prefix),
-        )
-    )
-
-
-def claim_mapping(state_key_prefix: str, dataset: object) -> None:
-    """Record that ``state_key_prefix``'s keys now describe ``dataset``.
-
-    For a writer that seeds mapping keys for a table nobody has read yet — the
-    wizard starting a fresh dataset, a setup restored into it. The columns are
-    left unknown, so that dataset's first sighting counts as the *same* dataset
-    (the stale-only rule of :func:`forget_mapping_for_other_table` keeps every
-    pick its table can honour), while any other dataset that meets the keys
-    first — the demo, after ✕ Cancel — drops them. Without it the marker would
-    still name whatever those keys used to
-    describe, and the new table would clear exactly what was just restored.
-    """
-    st.session_state[_mapped_columns_key(state_key_prefix)] = (dataset, None)
-
-
-def _mapping_state_keys(
-    state_key_prefix: str, field_specs: list[dict[str, Any]]
-) -> list[str]:
-    """Every session key the mapping widgets for ``field_specs`` write."""
-    keys: list[str] = []
-    for spec in field_specs:
-        if spec.get("kind") == "box":
-            keys.append(f"{state_key_prefix}_box_format")
-            keys.extend(f"{state_key_prefix}_{box_key}" for box_key in _ALL_BOX_KEYS)
-            continue
-        keys.append(f"{state_key_prefix}_{spec['key']}")
-        if unit_key(spec["key"]) in ALL_UNIT_KEYS:
-            keys.append(f"{state_key_prefix}_{unit_key(spec['key'])}")
-    return keys
-
-
-def forget_mapping_for_other_table(
-    df: pd.DataFrame,
-    state_key_prefix: str,
-    field_specs: list[dict[str, Any]],
-    *,
-    dataset: object = None,
-) -> None:
-    """Drop a stored mapping that was made for a *different* table.
-
-    A mapping widget owns its key once it has rendered, and a key that exists
-    beats the ``index=`` computed from auto-detection — that is what makes a
-    user's override stick. But the app switches data sources in place, so the
-    same keys outlive the table they describe: a field left at ``(none)`` for
-    one table would stay ``(none)`` on the next even though auto-detection found
-    the column there, and the user would have to set a field the app had already
-    detected.
-
-    The discriminator is the **column universe**, not the data: a new file with
-    the same headers is the case where keeping the mapping is the whole point,
-    while different headers mean this mapping was never about this table. The
-    first sighting of a prefix only *records* the signature — it must not clear,
-    or it would wipe the ``col_map_*`` keys a deep link or a restored config
-    seeds before any widget renders (``url_state._seed_column_mapping``).
-
-    Even then it clears only what has gone stale — a pick naming a column the new
-    table still has survives. That is not tidiness: the wizard *grows* its own
-    frame mid-flow (``_wizard_filename_derive`` appends ``file_part_N``), so a
-    signature change is routine there and dropping the whole mapping would reset
-    steps the user had already filled in. What gets cleared is a field left at
-    ``(none)`` or pointing at a column that is gone — in both cases there is no
-    user choice to lose, and auto-detection deserves another go.
-
-    **The column universe alone is not the table.** Two datasets that
-    share an AOI file have identical headers by construction, so under a
-    columns-only signature the second would silently inherit every pick made for
-    the first — with nothing cleared or said, because every pick still names
-    a real column. ``dataset`` is the caller's identity for the data the
-    mapping describes (the source key on the 🗂️ Data page, the add-dataset
-    wizard's own), and a change of dataset drops **every** pick, however valid
-    it still looks: a choice made for one dataset is not a choice for another.
-    The same-dataset rules above still apply, so the wizard growing its own
-    frame keeps what was filled in. A caller seeding keys *for* a dataset whose
-    table has not been read yet stamps it first with :func:`claim_mapping`.
-    """
-    columns_seen = tuple(str(column) for column in df.columns)
-    signature = (dataset, columns_seen)
-    marker = _mapped_columns_key(state_key_prefix)
-    previous = st.session_state.get(marker)
-    st.session_state[marker] = signature
-    if not (isinstance(previous, tuple) and len(previous) == 2):
-        return  # first sighting: record only
-    if previous == signature:
-        return
-    keys = _mapping_state_keys(state_key_prefix, field_specs)
-    if previous[0] != dataset:
-        for key in keys:
-            st.session_state.pop(key, None)
-            st.session_state.get(TOUCHED_FIELDS_KEY, set()).discard(key)
-        # The stashed upload header is the other dataset's file too, and
-        # `_mapping_options` offers it ahead of this table's own columns: left
-        # behind, it would blank every pick this table's columns could honour.
-        st.session_state.pop(f"{state_key_prefix}_header", None)
-        return
-    columns = set(columns_seen)
-    for key in keys:
-        stored = st.session_state.get(key)
-        if isinstance(stored, str) and stored != NONE_OPTION and stored in columns:
-            continue
-        # A declared unit goes with its column: kept while that column is.
-        if (
-            key.endswith(UNIT_SUFFIX)
-            and stored in TIME_UNITS
-            and str(st.session_state.get(key.removesuffix(UNIT_SUFFIX))) in columns
-        ):
-            continue
-        # The multi-capable Trial ID. Keep a composite whose every component
-        # survived; a partial one is not a mapping the user can have meant.
-        if (
-            isinstance(stored, (list, tuple))
-            and stored
-            and all(column in columns for column in stored)
-        ):
-            continue
-        # The box *format* is a property of the table (which four columns it
-        # has), not a preference, so it is re-derived from the new proposal.
-        st.session_state.pop(key, None)
-        # The approval goes with the answer it approved: a field
-        # re-proposed for a different table has not been confirmed by anyone.
-        st.session_state.get(TOUCHED_FIELDS_KEY, set()).discard(key)
-
-
-def _mapping_options(df: pd.DataFrame, state_key_prefix: str) -> list[Any]:
-    """The columns a mapping field may name.
-
-    The file's full header, not `df.columns`: the planned read narrows `df` to
-    only the columns it decided to *parse* (auto-detect + the optional-field
-    registry + whatever a `col_map_*` key already names, session-wide), so a
-    column nobody has named yet is never in it. And since those `col_map_*`
-    keys have no dataset scoping, re-uploading the same file for a *second*
-    dataset would narrow the read to exactly what was kept last time, as if the
-    picker *remembered* which fields to hide. `app._read_uploaded_frame` stashes
-    the file's real header the moment it reads it, independent of what the plan
-    parsed. Empty outside an upload context (the 🗂️ Data page's remap editor has
-    no raw file to ask, and offers only what survived the original import by
-    design) — fall back to the parsed frame there.
-    """
-    full_header = st.session_state.get(f"{state_key_prefix}_header")
-    return list(full_header) if full_header else user_columns(df)
-
-
-#: A time unit's name, by its milliseconds per unit (`data.time_unit_ms`).
-_TIME_UNIT_NAMES = {
-    1000.0: "seconds",
-    1.0: "milliseconds",
-    1e-3: "microseconds",
-    1e-6: "nanoseconds",
-}
-
-
-#: A time column's unit choices: ``None`` reads it from the header.
-_UNIT_OPTIONS: tuple[str | None, ...] = (None, *TIME_UNITS)
-
-
-def _seed_unit_key(state_key: str, default: object) -> None:
-    """:func:`_seed_select_key` for a time unit, whose stored spelling may be
-    upper case (`"S"`), which every reader takes as its lower-case unit."""
-    if default:
-        default = str(default).lower()
-    stored = st.session_state.get(state_key)
-    if isinstance(stored, str) and stored.lower() != stored:
-        st.session_state[state_key] = stored.lower()
-    _seed_select_key(state_key, default, list(_UNIT_OPTIONS))
-
-
-def _seed_select_key(state_key: str, default, options: list[Any]) -> None:
-    """Settle one single-column field's key before it is read.
-
-    Absent key -> seed from auto-detection. Present but holding something this
-    table cannot offer -> blank it: that is an old `"(none)"` from a saved
-    config, or a column a new upload does not have, and Streamlit raises on a
-    stored value outside `options`. Present and already None -> left alone,
-    because that is the user having cleared it on purpose.
-    """
-    if state_key in st.session_state:
-        stored = st.session_state[state_key]
-        if stored is not None and stored not in options:
-            st.session_state[state_key] = None
-    else:
-        st.session_state[state_key] = default if default in options else None
-
-
-def _seed_box_format_key(fmt_key: str, proposed: dict[str, Any]) -> None:
-    """Seed the word box's format via session state (no `index=`), so it
-    survives reruns and never fights a default arg.
-
-    A stored value that is not a format (a hand-edited or older cache) is
-    reset to the first, as the format radio itself resets one."""
-    if fmt_key not in st.session_state:
-        st.session_state[fmt_key] = _default_box_format(proposed)
-    elif st.session_state[fmt_key] not in _BOX_SUBFIELDS:
-        st.session_state[fmt_key] = next(iter(_BOX_SUBFIELDS))
-
-
-def _seed_multi_key(state_key: str, default, df: pd.DataFrame) -> list[str]:
-    """Settle a multi-column field's key; returns the auto-detected columns.
-
-    A source may *declare* a composite id (PoTeC's reader + text). Seeded via
-    session state instead of `default=` so the stale-column reset below never
-    fights a default arg. A new upload changes the column universe — silently
-    keeping stale picks would leave the field empty (`_seed_select_key` blanks
-    a stale value itself; a multiselect would not), so unknown columns are
-    dropped, falling back to the auto-proposal when nothing survives.
-    """
-    parts = default if isinstance(default, (list, tuple)) else [default]
-    proposed_default = [c for c in parts if c is not None and c in df.columns]
-    stored = st.session_state.get(state_key)
-    if stored is None:
-        st.session_state[state_key] = proposed_default
-    else:
-        valid = [c for c in stored if c in df.columns]
-        if len(valid) != len(stored):
-            st.session_state[state_key] = valid or proposed_default
-    return proposed_default
-
-
-def column_mapping_from_state(
-    df: pd.DataFrame,
-    state_key_prefix: str,
-    field_specs: list[dict[str, Any]],
-    proposed: dict[str, str | None],
-    *,
-    dataset: object = None,
-) -> dict[str, str | None]:
-    """The mapping :func:`column_mapping_ui` returns, without drawing it.
-
-    For a run where the panels are not on screen. The keys are settled exactly
-    as the widgets settle them (the same seeding, the same stale-pick clearing,
-    the same dataset scoping), so opening the panels later shows what this
-    returned, and a mapping made in the panels keeps applying while they are
-    closed because the panels edit the same plain session values.
-    """
-    forget_mapping_for_other_table(df, state_key_prefix, field_specs, dataset=dataset)
-    options = _mapping_options(df, state_key_prefix)
-
-    def _pick(field_key: str, _label: str, _help=None) -> str | None:
-        state_key = f"{state_key_prefix}_{field_key}"
-        _seed_select_key(state_key, proposed.get(field_key), options)
-        chosen = st.session_state[state_key]
-        return None if chosen in (None, NONE_OPTION) else chosen
-
-    def _pick_box_format(_spec: dict[str, Any]) -> str:
-        fmt_key = f"{state_key_prefix}_box_format"
-        _seed_box_format_key(fmt_key, proposed)
-        return st.session_state[fmt_key]
-
-    def _pick_multi(spec: dict[str, Any], default, _label: str) -> list[str]:
-        state_key = f"{state_key_prefix}_{spec['key']}"
-        _seed_multi_key(state_key, default, df)
-        return list(st.session_state[state_key])
-
-    def _pick_unit(field_key: str) -> str | None:
-        state_key = f"{state_key_prefix}_{unit_key(field_key)}"
-        _seed_unit_key(state_key, proposed.get(unit_key(field_key)))
-        unit = st.session_state[state_key]
-        return unit if isinstance(unit, str) else None
-
-    return _assemble_mapping(
-        field_specs,
-        proposed,
-        None,
-        pick=_pick,
-        pick_box_format=_pick_box_format,
-        pick_multi=_pick_multi,
-        pick_unit=_pick_unit,
-    )
-
-
-def column_mapping_in_state(
-    state_key_prefix: str,
-    field_specs: list[dict[str, Any]],
-    proposed: dict[str, str | None],
-) -> dict[str, str | None]:
-    """The mapping :func:`column_mapping_ui` returns for the keys as they
-    stand, read before the panels draw: a field not drawn yet holds
-    ``proposed``. Nothing is seeded, so the panels drawn after it still settle
-    their keys themselves."""
-    session = st.session_state
-
-    def _pick(field_key: str, _label: str, _help=None) -> str | None:
-        chosen = session.get(f"{state_key_prefix}_{field_key}", proposed.get(field_key))
-        return None if chosen in (None, NONE_OPTION, "") else chosen
-
-    def _pick_box_format(_spec: dict[str, Any]) -> str:
-        chosen = session.get(f"{state_key_prefix}_box_format")
-        return chosen if chosen in _BOX_SUBFIELDS else _default_box_format(proposed)
-
-    def _pick_multi(spec: dict[str, Any], default, _label: str) -> list[str]:
-        chosen = session.get(f"{state_key_prefix}_{spec['key']}", default)
-        parts = chosen if isinstance(chosen, (list, tuple)) else [chosen]
-        return [c for c in parts if c not in (None, NONE_OPTION, "")]
-
-    def _pick_unit(field_key: str) -> str | None:
-        key = unit_key(field_key)
-        chosen = session.get(f"{state_key_prefix}_{key}", proposed.get(key))
-        unit = str(chosen).lower() if chosen else None
-        return unit if unit in _UNIT_OPTIONS else None
-
-    return _assemble_mapping(
-        field_specs,
-        proposed,
-        None,
-        pick=_pick,
-        pick_box_format=_pick_box_format,
-        pick_multi=_pick_multi,
-        pick_unit=_pick_unit,
-    )
-
-
-def column_mapping_ui(
-    df: pd.DataFrame,
-    table_label: str,
-    state_key_prefix: str,
-    field_specs: list[dict[str, Any]],
-    proposed: dict[str, str | None],
-    expand_on_problem: bool = True,
-    problems: list[str] | None = None,
-    container=None,
-    use_expander: bool = True,
-    only_keys: list[str] | None = None,
-    header: bool = True,
-    detected_label: str = "auto-detected",
-    columns_per_row: int = 1,
-    stack_labels: bool | None = None,
-    dataset: object = None,
-    option_labels: dict[str, Any] | None = None,
-    box_format_lock: str | None = None,
-) -> dict[str, str | None]:
-    """Render a column-mapping expander letting users override the inferred mapping.
-
-    Renders into ``container`` — the 🗂️ Data page's mapping slot, or the setup
-    wizard's own step. With no container it renders inline, wherever the caller
-    already is.
-
-    Returns a mapping {field_key: column_name_or_None}. Fields marked
-    ``multi: True`` (Trial ID) render as a multiselect: picking several columns
-    yields a list, meaning "build this ID on the fly by joining the columns'
-    values" (see ``data.trial_id_series``); a single pick stays a plain string.
-    A field marked ``kind: "box"`` (the word box) renders a coordinate-format
-    radio plus the four sub-fields for that format, and expands into all eight
-    box keys (the four inactive ones set to None) so the returned schema keeps
-    its fixed shape.
-
-    ``columns_per_row`` packs several fields onto one line, so a mapping fits
-    on a screen and can be checked against itself. The default of 1 is the
-    🗂️ Data page's editor: one field per row.
-
-    ``stack_labels`` picks the row shape: label *above* the control (the wizard)
-    or ``label | field`` beside it (the Data page). It defaults to
-    ``columns_per_row > 1``, which is right for both of those — but a caller
-    that renders **one** field into a cell of a row it built itself still wants
-    the stacked shape; inferred from the field count, that field's title would
-    sit beside it while every neighbour has its title above.
-
-    ``dataset`` names the data this mapping is for, so picks made for one
-    dataset never carry into another with the same headers — see
-    :func:`forget_mapping_for_other_table`.
-
-    ``box_format_lock`` is the reason the word box can only be *Origin + size*
-    here — ✏️ Edit dataset's stored Words table, whose edges were turned into
-    a width and a height when it was added. The format radio is then drawn
-    disabled with the reason beneath it, and the box maps as origin + size
-    whatever it holds; its stored value is never rewritten.
-    """
-    forget_mapping_for_other_table(df, state_key_prefix, field_specs, dataset=dataset)
-    options = _mapping_options(df, state_key_prefix)
-
-    # ✏️ Edit dataset offers the stored *canonical* columns; the caller
-    # passes the dataset's own names for them. The values stay canonical.
-    labels = {column: (option_labels or {}).get(column, column) for column in options}
-    vocabulary = tuple(labels.items())
-    editor = mapping_editor(state_key_prefix)
-
-    expanded = bool(expand_on_problem and problems)
-    # Field colour: which rows *must* be filled, and whether the user has
-    # already tried to add the dataset (before that, empty is not an error).
-    required_keys = {spec["key"] for spec in field_specs if spec.get("required")}
-    # A `kind="box"` spec is required under its own key ("box"), but what
-    # the user actually fills are its four coordinate sub-fields — which are not
-    # in `field_specs` at all, so without this `_field_state` would see them as
-    # optional and leave them neutral after a failed add. Only the active
-    # format's four ever render, so naming all eight here is safe and needs no
-    # format resolution.
-    if any(spec.get("kind") == "box" and spec.get("required") for spec in field_specs):
-        required_keys.update(_ALL_BOX_KEYS)
-    add_attempted = bool(st.session_state.get(ADD_ATTEMPTED_KEY))
-    # Only the Words table has a word box; its x / y are a box's corner.
-    words_table = any(spec.get("kind") == "box" for spec in field_specs)
-    stacked = columns_per_row > 1 if stack_labels is None else stack_labels
-    #: state -> the keyed cells in that state, filled as rows render and emitted
-    #: as ONE <style> block at the end. Per-row style tags would be one extra
-    #: element per field on a page whose whole problem is length.
-    tint_cells: dict[str, list[str]] = {}
-    #: Each time field's declared unit, picked under its column (`_time_unit`).
-    units: dict[str, str | None] = {}
-    # Every row is `label | field`, and the multipart fields and the reading
-    # measures sit in groups of their own after the ordinary rows: they are all
-    # optional, and meaningless for most datasets. The groups are skipped when
-    # the caller asks for a subset (`only_keys`) — that is the wizard, which
-    # already groups these fields into its own ordered steps.
-    group_advanced = only_keys is None
-    hosts: dict[str, DeltaGenerator] = {}
-
-    def _host_for(field_key: str):
-        """The container a field's row renders into (main, or Advanced)."""
-        if group_advanced and field_key in _ADVANCED_MAPPING_KEYS:
-            return hosts.get("advanced") or hosts["main"]
-        if group_advanced and field_key in _MEASURE_MAPPING_KEYS:
-            return hosts.get("measures") or hosts["main"]
-        return hosts["main"]
-
-    #: Grid cursor for `columns_per_row > 1`: the current row's columns and how
-    #: many of them are used. Reset whenever the host changes, so the Advanced
-    #: group never continues a row started by the main one.
-    grid: dict[str, Any] = {"cols": [], "used": 0, "host": None}
-
-    #: The word box's own row. Reserved by `_render_box_format` and
-    #: drained by the four sub-field picks that follow it — a separate cursor
-    #: from `grid`, because the box is *one* top-level spec that expands into
-    #: four, so it cannot borrow the group's `columns_per_row` without pulling
-    #: the format radio into a cell meant for a select.
-    box_grid: dict[str, Any] = {"cells": [], "used": 0}
-
-    def _grid_cell(host):
-        """The next free cell in a `columns_per_row`-wide grid."""
-        if grid["host"] is not host or grid["used"] >= columns_per_row:
-            grid["cols"] = host.columns(columns_per_row, gap=LABEL_GAP)
-            grid["used"] = 0
-            grid["host"] = host
-        cell = grid["cols"][grid["used"]]
-        grid["used"] += 1
-        return cell
-
-    def _row(field_key: str, field_label: str, help_text):
-        """Where one field's control and its ✨ flag render.
-
-        Two shapes. **One per row** (the default, and what the 🗂️ Data page's
-        editor uses) is the `label | field | note` triple: the flag rides
-        beside the control instead of under it, so a row is one line tall.
-
-        **`columns_per_row > 1`** stacks label-over-field inside a
-        grid cell instead, because four `label | field` pairs side by side would
-        leave nothing but a sliver for each select. The label row reserves its
-        own flag column *before* the select renders — the flag depends on the
-        value the select returns, and a Streamlit container can be filled after
-        later elements are written, which is what makes the order work.
-        """
-        host = _host_for(field_key)
-        if field_key in _ALL_BOX_KEYS and box_grid["used"] < len(box_grid["cells"]):
-            # A box sub-field takes the next cell of the row the box reserved,
-            # so the four sit side by side under one heading.
-            cell = box_grid["cells"][box_grid["used"]]
-            box_grid["used"] += 1
-            head = cell.container()
-            label_col, flag_col = head.columns(
-                _GRID_LABEL_W, gap=None, vertical_alignment="center"
-            )
-            row_label(label_col, field_label, help_text)
-            return cell, flag_col
-        if stacked:
-            # Label over field. Each cell writes its title first and
-            # its select second, so across the row the titles line up on one
-            # line and the controls on the next — and the select gets the cell's
-            # full width instead of splitting it with the label, which is what
-            # keeps a long column name legible.
-            #
-            # `host` itself is the cell when the caller supplied one (a single
-            # field dropped into a row it laid out); only a multi-field group
-            # cuts its own grid.
-            cell = _grid_cell(host) if columns_per_row > 1 else host.container()
-            head = cell.container()
-            label_col, flag_col = head.columns(
-                _GRID_LABEL_W, gap=None, vertical_alignment="center"
-            )
-            row_label(label_col, field_label, help_text)
-            return cell, flag_col
-        label_col, field_col, note_col = host.columns(
-            _MAPPING_ROW_W, gap=LABEL_GAP, vertical_alignment="center"
-        )
-        row_label(label_col, field_label, help_text)
-        return field_col, note_col
-
-    def _time_unit(
-        field_col: DeltaGenerator, field_key: str, column: str
-    ) -> str | None:
-        """The unit picked for a time column: ``None`` reads it from the
-        header (or the vendor's documented unit), the default."""
-        state_key = f"{state_key_prefix}_{unit_key(field_key)}"
-        choices = list(_UNIT_OPTIONS)
-        _seed_unit_key(state_key, proposed.get(unit_key(field_key)))
-        detected = _TIME_UNIT_NAMES.get(time_unit_ms(column), "milliseconds")
-        return editor.draw(
-            field_col.selectbox,
-            "Unit",
-            options=choices,
-            format_func=lambda unit: (
-                f"In {detected} (from the header)"
-                if unit is None
-                else f"In {TIME_UNITS[unit]}"
-            ),
-            key=state_key,
-            help="The unit this column's times are in. They are read in "
-            "milliseconds. By default the unit comes from the header, such as "
-            "`dur [s]`, or the tracker's documented unit; otherwise milliseconds.",
-            label_visibility="collapsed",
-        )
-
-    def _selectbox(field_key: str, field_label: str, help_text=None) -> str | None:
-        default = proposed.get(field_key)
-        field_col, note_col = _row(field_key, field_label, help_text)
-        # The select goes in its own keyed container so the state tint has
-        # something to attach to: Streamlit stamps `.st-key-<key>` on it, and the
-        # one <style> block emitted at the end of this mapping lists the cells
-        # per state (see `tint_cells`).
-        cell_key = f"{state_key_prefix}_{field_key}_cell"
-        field_col = field_col.container(key=cell_key)
-        state_key = f"{state_key_prefix}_{field_key}"
-        # The value lives in the KEY and `index` is always None, which
-        # is precisely what turns Streamlit's own clear (✕) on — its selectbox
-        # sets `clearable=(index is None)`. So the empty state is a real `None`
-        # rather than a `"(none)"` sentinel option, and the ✕ sits *inside*
-        # the control instead of beside it.
-        _seed_select_key(state_key, default, options)
-        selected = editor.draw(
-            field_col.selectbox,
-            field_label,
-            options=options,
-            format_func=labels.__getitem__,
-            vocabulary=vocabulary,
-            index=None,
-            placeholder=_UNMAPPED_PLACEHOLDER,
-            key=state_key,
-            help=help_text,
-            label_visibility="collapsed",
-            # Marks the field as *decided by a person*, which is what takes it
-            # out of amber even when the value is identical.
-            on_change=partial(_mark_field_touched, state_key),
-        )
-        # A mapping can only reference a column offered by this table's header.
-        chosen = selected if selected in labels else None
-        # Surface what auto-detection found for this field, flag when the
-        # user has overridden it, and carry the row's colour so its state is
-        # readable without parsing the sentence. `(none)` gets its own
-        # wording, so a field detection found but the widget is not using
-        # does not read like one it is.
-        state, hover = _field_state(
-            chosen=chosen,
-            default=default if default in df.columns else None,
-            is_required=field_key in required_keys,
-            attempted=add_attempted,
-            touched=state_key in st.session_state.get(TOUCHED_FIELDS_KEY, ()),
-            detected_label=detected_label,
-        )
-        if option_labels and default and hover:
-            # "currently mapped `duration_ms`" names the user's column.
-            hover = hover.replace(
-                f"`{default}`", f"`{option_labels.get(default, default)}`"
-            )
-        # A numeric field mapped to a column of words is the one mapping
-        # mistake that still loads: say so at the field, in red, as well as
-        # above ✅ Add dataset.
-        wrong_column = wrong_column_caption(
-            df, field_key, chosen, fixations=not words_table
-        )
-        if words_table and field_key in _ALL_BOX_KEYS and not chosen:
-            coordinate = {
-                "x": "horizontal position",
-                "y": "vertical position",
-                "width": "width",
-                "height": "height",
-                "left": "left edge",
-                "right": "right edge",
-                "top": "top edge",
-                "bottom": "bottom edge",
-            }[field_key]
-            field_col.caption(f"Choose the {coordinate} column for the Words table.")
-        declared = None
-        if chosen and unit_key(field_key) in ALL_UNIT_KEYS:
-            declared = _time_unit(field_col, field_key, chosen)
-            units[unit_key(field_key)] = declared
-        if field_key == "duration" and chosen:
-            samples = (
-                time_value_preview(df, chosen, declared, limit=2)
-                if declared
-                else mapping_value_preview(
-                    df, field_key, chosen, limit=2, show_time_input=True
-                )
-            )
-            if samples:
-                field_col.caption(samples)
-        if wrong_column:
-            state = "invalid"
-            field_col.caption(f"{ICONS['warning']} {wrong_column}")
-        if state:
-            tint_cells.setdefault(state, []).append(cell_key)
-        # The ✨ is a **button** while the row is amber, and pressing it
-        # is the approval the select cannot report.
-        #
-        # Re-picking the value a select already holds fires no `on_change`:
-        # Streamlit dedupes it in the frontend and does not even rerun (verified
-        # in a browser, not inferred). The value lives in the
-        # widget key with `index=None` — which is what makes the ✕ clear work —
-        # so the detected column *is* the widget's value, and confirming it by
-        # hand is invisible to Python by construction. A one-click confirm in
-        # the space the flag already occupies is the only honest way to say "I
-        # chose this" for that case.
-        _render_field_flag(
-            note_col,
-            state=state,
-            hover=hover,
-            preview=value_preview_tip(df, field_key, chosen, declared),
-            confirm_label=f"Confirm the detected {field_label} column",
-            confirm_help=f"{hover}. Click to confirm this column and clear the mark.",
-            cell_key=cell_key,
-            state_key=state_key,
-        )
-        # `NONE_OPTION` is still tolerated on the way out: a config restored
-        # before this run could have seeded it.
-        return None if chosen in (None, NONE_OPTION) else chosen
-
-    host = container if container is not None else st.container()
-    # Render inside an expander by default; ``use_expander=False`` renders inline,
-    # for a caller that already sits in an expander (the collapsed wizard panel) —
-    # Streamlit does not nest them.
-    section = (
-        host.expander(f"Column mapping — {table_label}", expanded=expanded)
-        if use_expander
-        else host.container()
-    )
-    with section:
-        if not use_expander and header:
-            st.markdown(f"**Column mapping — {table_label}**")
-        if header:
-            st.caption(
-                "Suggested from your file's column names. Check the suggestions and "
-                "change any that need correcting."
-            )
-        if problems:
-            st.warning(
-                "Fix these before the app can use this table: " + "; ".join(problems)
-            )
-        # The hosts are reserved up front, so the two groups sit *after*
-        # every ordinary row no matter where its fields fall in the spec order
-        # (Streamlit lays containers out in creation order, and
-        # `_assemble_mapping` interleaves them).
-        hosts["main"] = st.container()
-        measures_slot = st.container()
-        advanced_slot = st.container()
-        if group_advanced and any(
-            spec["key"] in _MEASURE_MAPPING_KEYS for spec in field_specs
-        ):
-            hosts["measures"] = measures_slot.expander(
-                f"{ICONS['settings']} Reading measures",
-                expanded=any(proposed.get(key) for key in _MEASURE_MAPPING_KEYS),
-            )
-            hosts["measures"].caption(
-                "Reading measures from your interest-area report (FFD, TFD, …). "
-                "Corpus Analysis uses these values; the app does not compute them."
-            )
-        if group_advanced and any(
-            spec["key"] in _ADVANCED_MAPPING_KEYS for spec in field_specs
-        ):
-            # Open when the dataset actually uses one of them, so a multipart
-            # corpus does not hide its screen mapping behind a fold.
-            def _mapped(key: str) -> bool:
-                # `NONE_OPTION` is the literal string the selectbox holds for
-                # "not mapped" — truthy, so a bare `or` would keep the group
-                # open forever once the widgets had rendered once.
-                stored = st.session_state.get(f"{state_key_prefix}_{key}")
-                if stored in (None, NONE_OPTION, ""):
-                    stored = None
-                return bool(proposed.get(key) or stored)
-
-            in_use = any(_mapped(key) for key in _ADVANCED_MAPPING_KEYS)
-            hosts["advanced"] = advanced_slot.expander(
-                f"{ICONS['settings']} Screens & AOI blocks — advanced",
-                expanded=bool(in_use),
-            )
-            hosts["advanced"].caption(
-                "Only for trials that span several screens, or word boxes "
-                "numbered in blocks. Leave empty otherwise."
-            )
-
-        def _render_box_format(spec: dict[str, Any]) -> str:
-            """The box's heading, its format radio, and the row its four
-            sub-fields will render into.
-
-            The description sits on the heading's hover, like every other
-            explanation on this page, and the row is reserved *here*
-            because `_assemble_mapping` calls this immediately before picking
-            the four sub-fields — so by the time they ask `_row` for a cell,
-            there is one waiting.
-            """
-            fmt_key = f"{state_key_prefix}_box_format"
-            _seed_box_format_key(fmt_key, proposed)
-            star = " *" if spec.get("required") else ""
-            box_host = hosts["main"]
-            title = html.escape(plain(spec["label"]) + star)
-            # Title, format radio and the four coordinate selects on **one**
-            # line: stacked, they would cost three lines for one field, and the
-            # radio would look like a heading for the row beneath rather than
-            # the switch that chooses what it holds.
-            #
-            # The row can be sized before the radio returns because every format
-            # in `_BOX_SUBFIELDS` has exactly four sub-fields; only their
-            # *names* differ. `_BOX_ROW_W` gives the head enough room for
-            # "Word box *" plus both radio options on one line.
-            head = box_host
-            if stacked:
-                cells = box_host.columns(_BOX_ROW_W, gap=LABEL_GAP)
-                head = cells[0]
-                box_grid["cells"] = list(cells[1:])
-                box_grid["used"] = 0
-            if spec.get("help"):
-                tip = tooltip(spec["label"], spec["help"])
-                head.markdown(
-                    f'<div class="sps-box-title"><span class="sps-fhelp" '
-                    f'data-tip="{tip}" aria-label="{tip}">{title}</span></div>',
-                    unsafe_allow_html=True,
-                )
-            else:
-                head.markdown(
-                    f'<div class="sps-box-title">{title}</div>',
-                    unsafe_allow_html=True,
-                )
-            # `st.radio` cannot disable one option, so a locked format
-            # disables the whole radio and says why under it.
-            chosen = editor.draw(
-                head.radio,
-                "Coordinate format",
-                options=list(_BOX_SUBFIELDS),
-                key=fmt_key,
-                horizontal=True,
-                label_visibility="collapsed",
-                disabled=box_format_lock is not None,
-                help=box_format_lock,
-            )
-            if box_format_lock is not None:
-                head.caption(box_format_lock)
-                return BOX_FORMAT_ORIGIN
-            # A radio with options and no ``index=None`` always has one chosen.
-            assert chosen is not None
-            return chosen
-
-        def _render_multi(spec: dict[str, Any], default, label: str) -> list[str]:
-            state_key = f"{state_key_prefix}_{spec['key']}"
-            proposed_default = _seed_multi_key(state_key, default, df)
-            field_col, note_col = _row(spec["key"], label, spec.get("help"))
-            # A keyed cell, like `_selectbox`'s, so `_emit_field_tints`
-            # has something to colour when this required field is left empty.
-            cell_key = f"{state_key_prefix}_{spec['key']}_cell"
-            field_col = field_col.container(key=cell_key)
-            chosen_cols = editor.draw(
-                field_col.multiselect,
-                label,
-                # The same widened list `_selectbox` uses (`options`,
-                # closed over from the outer scope), not `df.columns` again:
-                # Trial ID is the one field every dataset composes, and it is a
-                # `multi: True` field precisely so several raw columns can be
-                # joined into one id — the composable columns are exactly the
-                # ones a narrowed parse is most likely to have left out.
-                options=options,
-                format_func=labels.__getitem__,
-                vocabulary=vocabulary,
-                key=state_key,
-                help=spec.get("help"),
-                label_visibility="collapsed",
-                select_all=False,  # an id is a few columns, never all
-                on_change=partial(_mark_field_touched, state_key),
-            )
-            # The same amber / ✨-confirm / red rule the selects get
-            # (red when required and empty after an add was attempted).
-            state = multi_field_flag(
-                note_col,
-                state_key=state_key,
-                cell_key=cell_key,
-                chosen=list(chosen_cols),
-                default=proposed_default,
-                required=spec["key"] in required_keys,
-                detected_label=detected_label,
-                preview=value_preview_tip(df, spec["key"], list(chosen_cols)),
-            )
-            if state:
-                tint_cells.setdefault(state, []).append(cell_key)
-            return list(chosen_cols)
-
-        mapping = _assemble_mapping(
-            field_specs,
-            proposed,
-            only_keys,
-            pick=_selectbox,
-            pick_box_format=_render_box_format,
-            pick_multi=_render_multi,
-            pick_unit=lambda field_key: units.get(unit_key(field_key)),
-        )
-        _emit_field_tints(tint_cells)
-    return mapping
-
-
-def multi_field_flag(
-    flag_host,
-    *,
-    state_key: str,
-    cell_key: str,
-    chosen: list[Any],
-    default: list[Any],
-    required: bool,
-    detected_label: str = "auto-detected",
-    preview: str = "",
-) -> str:
-    """The ✨ flag of a *multi-column* picker, and its tint state.
-
-    The identity pickers (Trial / Participant / Text ID) are multiselects, not
-    `_selectbox`es; this gives them the same rule, so an auto-detected id does
-    not read like one somebody has checked: the columns detection proposed,
-    untouched, are amber with a ✨ **button** that approves them; picking clears
-    the amber; clearing goes neutral (or red once an add is attempted, for a
-    required one). Returns the
-    `_FIELD_TINT` state for the caller to paint (`mark_cells`). ``preview``
-    is the picked columns' value preview (`value_preview_tip`)."""
-    joined = " + ".join(chosen) if chosen else None
-    proposed = " + ".join(default) if default else None
-    state, hover = _field_state(
-        chosen=joined,
-        default=proposed,
-        is_required=required,
-        attempted=bool(st.session_state.get(ADD_ATTEMPTED_KEY)),
-        touched=state_key in st.session_state.get(TOUCHED_FIELDS_KEY, ()),
-        detected_label=detected_label,
-    )
-    _render_field_flag(
-        flag_host,
-        state=state,
-        hover=hover,
-        preview=preview,
-        confirm_label="Confirm the detected columns",
-        confirm_help=f"{hover}. Click to confirm and clear the mark.",
-        cell_key=cell_key,
-        state_key=state_key,
-    )
-    return state
-
-
-def wrong_column_caption(df, field_key: str, column, *, fixations: bool) -> str:
-    """The note drawn under a numeric field whose column is mostly not numbers.
-
-    The same count and advice as the warning above ✅ Add dataset
-    (`data.numeric_parse_issues`), at the field to change, from the same
-    reading of the column (`data.column_parse`, kept per frame and column).
-    ``""`` for a field that is not numeric, an unmapped one, or a column that
-    reads as numbers.
-    """
-    if field_key not in NUMERIC_SCHEMA_FIELDS or not isinstance(column, str):
-        return ""
-    if column not in df.columns or pd.api.types.is_numeric_dtype(df[column]):
-        return ""
-    return wrong_column_note(
-        df,
-        column,
-        field_key,
-        fixations=fixations,
-        fingerprint=frame_fingerprint(df),
-    )
-
-
-def value_preview_tip(
-    df: pd.DataFrame | None, field_key: str, column, declared: str | None = None
-) -> str:
-    """`data.mapping_value_preview` for a picked column, as a tooltip line;
-    ``declared`` is a time column's declared unit."""
-    if column in (None, NONE_OPTION, "", []):
-        return ""
-    preview = (
-        time_value_preview(df, column, declared)
-        if declared
-        else mapping_value_preview(df, field_key, column)
-    )
-    return f"Values: {preview}" if preview else ""
-
-
-def _render_field_flag(
-    host,
-    *,
-    state: str,
-    hover: str,
-    preview: str,
-    confirm_label: str,
-    confirm_help: str,
-    cell_key: str,
-    state_key: str,
-) -> None:
-    """A mapping row's ✨ flag and its value preview, in the slot beside it.
-
-    The ✨ is a **button** while the row is amber and an icon whose
-    tooltip says what detection found otherwise. The preview — a few of the
-    mapped column's values and what the app reads them as — is an icon of its
-    own with a hover tooltip, like every other note on this form; on an amber
-    row it rides on the confirm button's tooltip instead, which is where the
-    eye already is, and keeps the slot one line tall.
-    """
-    if state == "auto":
-        host.button(
-            # Named for screen readers; only the ✨ shows.
-            f"{ICONS['auto_detected']} {spoken(confirm_label)}",
-            wrap=True,
-            key=f"{cell_key}_confirm",
-            help=confirm_help + (f"\n\n{preview}" if preview else ""),
-            on_click=_mark_field_touched,
-            args=(state_key,),
-        )
-        return
-    # Icons only, on the rail's CSS hover (`.sps-fhelp`, 120 ms) rather than
-    # the browser's ~1 s native one.
-    spans = []
-    if hover:
-        spans.append(
-            f'<span class="sps-map-flag sps-fhelp" '
-            f'data-tip="{tooltip(hover)}">'
-            f"{icon_html('auto_detected')}</span>"
-        )
-    if preview:
-        tip = tooltip(preview)
-        spans.append(
-            f'<span class="sps-map-flag sps-map-preview sps-fhelp" tabindex="0" '
-            f'data-tip="{tip}" aria-label="{tip}">{icon_html("preview")}</span>'
-        )
-    if spans:
-        host.markdown("".join(spans), unsafe_allow_html=True)
-
-
-def mark_cells(cells_by_state: dict[str, Any]) -> None:
-    """Paint mapping cells built outside `column_mapping_ui` —
-    ``{state: [cell_key, …]}``, the same states and `<style>` block."""
-    _emit_field_tints(
-        {
-            state: [str(k) for k in keys]
-            for state, keys in cells_by_state.items()
-            if keys
-        }
-    )
-
-
-def _emit_field_tints(tint_cells: dict[str, list[str]]) -> None:
-    """One <style> block tinting each mapping cell by its state.
-
-    Written after the rows because a cell's state is only known once its widget
-    has returned a value. Targets the box inside the select, not the Streamlit
-    wrapper, so the colour lands on the box the user is looking at and not on
-    the whole row.
-    """
-    rules = []
-    for state, keys in tint_cells.items():
-        tint = _FIELD_TINT.get(state)
-        if not tint or not keys:
-            continue
-        # The painted node, checked against the live DOM: a selectbox
-        # and a multiselect have the *same* shape —
-        # `[data-testid="stSelectbox"|"stMultiSelect"] > div > div` is the box
-        # carrying the background, and everything above it is transparent.
-        # `!important` because the theme paints that node through an emotion
-        # class that outranks a plain class selector.
-        #
-        # Don't target `[data-baseweb="select"]`: it matches **nothing** in this
-        # Streamlit version. A `stSelectbox` fallback beside it would hide that by
-        # tinting selectboxes anyway, while multiselects (Trial ID, the one
-        # required one) silently never coloured.
-        selector = ", ".join(
-            f".st-key-{key} [data-testid='stSelectbox'] > div > div, "
-            f".st-key-{key} [data-testid='stMultiSelect'] > div > div"
-            for key in keys
-        )
-        rules.append(f"{selector} {{ background-color: {tint} !important; }}")
-    if rules:
-        st.markdown(f"<style>{''.join(rules)}</style>", unsafe_allow_html=True)
 
 
 # Field-option helpers — shared by the rail's selectors and the plot-config
@@ -3968,7 +2488,10 @@ def hover_field_options(
 
 
 def selected_hover_text(
-    words: pd.DataFrame | None, fixations: pd.DataFrame, word_fields, fixation_fields
+    words: pd.DataFrame | None,
+    fixations: pd.DataFrame,
+    word_fields: Iterable[str] | None,
+    fixation_fields: Iterable[str] | None,
 ) -> list[str]:
     """Selected text-valued tooltip columns that remain visible after masking.
     A dataset with no words table has no word fields to show."""
@@ -3993,7 +2516,10 @@ def selected_hover_text(
 
 
 @st.cache_data(show_spinner=False, max_entries=32)
-def _axis_clock_available(_fixations: pd.DataFrame, cache_key: tuple[Any, ...]) -> bool:
+def _axis_clock_available(
+    _fixations: pd.DataFrame,
+    cache_key: tuple[Any, ...],  # noqa: ARG001 — the cache key
+) -> bool:
     return charts.has_clock(_fixations)
 
 
@@ -4001,7 +2527,7 @@ def numeric_field_options(
     trial_fixations: pd.DataFrame, raw_gaze: pd.DataFrame | None = None
 ) -> list[str]:
     """Chart axes available across the fixations and recorded samples."""
-    fields = [
+    fields: list[str] = [
         col
         for col in user_columns(trial_fixations)
         if col != charts.ELAPSED and pd.api.types.is_numeric_dtype(trial_fixations[col])
@@ -4056,7 +2582,7 @@ def highlight_column_options(words: pd.DataFrame | None) -> list[str]:
 _SET_ASIDE_KEY = "_set_aside_values"
 
 
-def forget_set_aside_values(session=None) -> None:
+def forget_set_aside_values(session: MutableMapping[Any, Any] | None = None) -> None:
     """Forget every held choice: what was just applied decides the rail."""
     (st.session_state if session is None else session).pop(_SET_ASIDE_KEY, None)
 
@@ -4064,12 +2590,12 @@ def forget_set_aside_values(session=None) -> None:
 def _hold_unavailable(
     state_key: str, options: list[Any], held: dict[str, Any], *, multi: bool = False
 ) -> None:
-    """`_drop_stale` (or `_drop_stale_multi`) for one of the rail's column
+    """`drop_stale` (or `drop_stale_multi`) for one of the rail's column
     choices: bring back a value held earlier that ``options`` offer again, then
     drop what they don't, noting it in ``held`` for `_set_aside`."""
     _bring_back(state_key, options, multi=multi)
     before = deepcopy(st.session_state.get(state_key))
-    (_drop_stale_multi if multi else _drop_stale)(state_key, options)
+    (drop_stale_multi if multi else drop_stale)(state_key, options)
     if before is not None and st.session_state.get(state_key) != before:
         held[state_key] = before
 
@@ -4111,48 +2637,6 @@ def _bring_back(state_key: str, options: list[Any], *, multi: bool) -> None:
         aside.pop(state_key, None)
 
 
-def _drop_stale(state_key: str, options: list[Any]) -> None:
-    """Clear a persisted selectbox value that isn't valid for the current
-    ``options`` (e.g. after switching datasets, or restoring a config built on
-    different data) so ``st.selectbox`` falls back to its ``index=`` default
-    instead of raising."""
-    if state_key in st.session_state and st.session_state[state_key] not in options:
-        del st.session_state[state_key]
-
-
-def _drop_stale_multi(state_key: str, options: list[Any]) -> None:
-    """Keep only still-valid values in a persisted multiselect list."""
-    value = st.session_state.get(state_key)
-    if isinstance(value, (list, tuple)):
-        allowed = set(options)
-        filtered = [item for item in value if item in allowed]
-        if list(value) != filtered:
-            st.session_state[state_key] = filtered
-    elif value is not None:
-        st.session_state.pop(state_key, None)
-
-
-def _explicit_pair(val) -> tuple[Any, ...] | None:
-    """A stored ``(min, max)`` as an ordered pair of finite floats, or ``None``
-    for a malformed/missing value — WITHOUT touching session_state.
-
-    Shared by the rail's colour-range slider (``_render_color_range``) and
-    ``_collect_viz_settings``, so the figure and the slider read one value. It
-    is deliberately **not** clamped to the loaded data: an explicit range is
-    the user's endpoints, and narrowing the trial pool must not change the
-    mapping it pins — clamped to the pool's span, a pinned figure would
-    re-scale whenever a filter removed the trial holding its extreme value."""
-    if not (isinstance(val, (list, tuple)) and len(val) == 2):
-        return None
-    try:
-        a, b = float(val[0]), float(val[1])
-    except (TypeError, ValueError):
-        return None
-    if not (math.isfinite(a) and math.isfinite(b)):
-        return None
-    return (min(a, b), max(a, b))
-
-
 # --- a colour range is *auto* until the user sets one -------------------------
 # `api.plot_scanpath` leaves `fixation_color_range` / `heatmap_range` at `None`,
 # and every builder then scales the figure to its own trial (a comparison, to A
@@ -4187,7 +2671,7 @@ def _color_range_auto_key(state_key: str) -> str:
 def forget_color_range(state_key: str) -> None:
     """Put one colour range back to auto — per trial, like the API.
 
-    Also drops the link param that may have set it: `url_state._apply_url_preset`
+    Also drops the link param that may have set it: `url_state.apply_url_preset`
     re-seeds from `st.query_params` at the top of every rerun, so on a page
     opened from a Share link the range would otherwise come straight back.
     """
@@ -4233,55 +2717,70 @@ def heatmap_value_bounds(
     without a ``word_id``); the words-only fallback has no counts to give.
     """
     if counts:
-        if fixations is None or fixations.empty:
-            return None
-        keys = [k for k in _WORD_DWELL_KEYS if k in fixations.columns]
-        if "word_id" in keys and fixations["word_id"].notna().any():
-            per_word = (
-                fixations[fixations["word_id"].notna()]
-                .groupby(keys, dropna=False, sort=False)
-                .size()
-            )
-        else:
-            per_word = fixations.groupby(
-                [k for k in keys if k != "word_id"] or [np.zeros(len(fixations))],
-                dropna=False,
-                sort=False,
-            ).size()
-        return (1.0, float(per_word.max())) if len(per_word) else None
+        return _fixation_count_bounds(fixations)
     if (
         fixations is not None
         and not fixations.empty
         and "duration_ms" in fixations.columns
     ):
-        duration = pd.to_numeric(fixations["duration_ms"], errors="coerce")
-        duration = duration.where(np.isfinite(duration))
-        keys = [k for k in _WORD_DWELL_KEYS if k in fixations.columns]
-        if "word_id" in keys and fixations["word_id"].notna().any():
-            frame = fixations[keys].assign(_d=duration)
-            frame = frame[frame["word_id"].notna()]
-            dwell = frame.groupby(keys, dropna=False, sort=False)["_d"].sum()
-            values = dwell[(dwell > 0) & np.isfinite(dwell)]
-            if not values.empty:
-                return float(values.min()), float(values.max())
-        positive = duration[duration > 0]
-        if positive.empty:
-            return None
-        reading = [k for k in _WORD_DWELL_KEYS[:3] if k in fixations.columns]
-        if reading:
-            per_reading = positive.groupby(
-                [fixations.loc[positive.index, k] for k in reading], dropna=False
-            ).sum()
-            upper = float(per_reading.max())
-        else:
-            upper = float(positive.sum())
-        return float(positive.min()), upper
+        return _fixation_dwell_bounds(fixations)
     if words is not None and "total_fixation_duration_ms" in words.columns:
         values = pd.to_numeric(words["total_fixation_duration_ms"], errors="coerce")
         values = values[(values > 0) & np.isfinite(values)]
         if not values.empty:
             return float(values.min()), float(values.max())
     return None
+
+
+def _fixation_count_bounds(
+    fixations: pd.DataFrame | None,
+) -> tuple[float, float] | None:
+    """1 to the most fixations on one word (on one reading without a
+    ``word_id``); ``None`` without fixations."""
+    if fixations is None or fixations.empty:
+        return None
+    keys = [k for k in _WORD_DWELL_KEYS if k in fixations.columns]
+    if "word_id" in keys and fixations["word_id"].notna().any():
+        per_word = (
+            fixations[fixations["word_id"].notna()]
+            .groupby(keys, dropna=False, sort=False)
+            .size()
+        )
+    else:
+        per_word = fixations.groupby(
+            [k for k in keys if k != "word_id"] or [np.zeros(len(fixations))],
+            dropna=False,
+            sort=False,
+        ).size()
+    return (1.0, float(per_word.max())) if len(per_word) else None
+
+
+def _fixation_dwell_bounds(fixations: pd.DataFrame) -> tuple[float, float] | None:
+    """The span of per-word dwell in ms over fixations that carry durations;
+    when no word holds a positive dwell, the shortest fixation to a reading's
+    whole dwell. ``None`` when no duration is positive."""
+    duration = pd.to_numeric(fixations["duration_ms"], errors="coerce")
+    duration = duration.where(np.isfinite(duration))
+    keys = [k for k in _WORD_DWELL_KEYS if k in fixations.columns]
+    if "word_id" in keys and fixations["word_id"].notna().any():
+        frame = fixations[keys].assign(_d=duration)
+        frame = frame[frame["word_id"].notna()]
+        dwell = frame.groupby(keys, dropna=False, sort=False)["_d"].sum()
+        values = dwell[(dwell > 0) & np.isfinite(dwell)]
+        if not values.empty:
+            return float(values.min()), float(values.max())
+    positive = duration[duration > 0]
+    if positive.empty:
+        return None
+    reading = [k for k in _WORD_DWELL_KEYS[:3] if k in fixations.columns]
+    if reading:
+        per_reading = positive.groupby(
+            [fixations.loc[positive.index, k] for k in reading], dropna=False
+        ).sum()
+        upper = float(per_reading.max())
+    else:
+        upper = float(positive.sum())
+    return float(positive.min()), upper
 
 
 def _heatmap_bounds_for_rail(
@@ -4306,8 +2805,8 @@ def _heatmap_bounds_for_rail(
     return _heatmap_value_bounds_cached(
         fixations,
         words,
-        counts,
-        (
+        counts=counts,
+        cache_key=(
             frame_fingerprint(fixations),
             None if words is None else frame_fingerprint(words),
         ),
@@ -4342,7 +2841,11 @@ def _cheap_heatmap_bounds(
 
 @st.cache_data(show_spinner=False, max_entries=8)
 def _heatmap_value_bounds_cached(
-    _fixations: pd.DataFrame | None, _words: pd.DataFrame | None, counts, cache_key
+    _fixations: pd.DataFrame | None,
+    _words: pd.DataFrame | None,
+    *,
+    counts: bool,
+    cache_key: tuple[Any, ...],  # noqa: ARG001 — the cache key
 ) -> tuple[float, float] | None:
     return heatmap_value_bounds(_fixations, _words, counts=counts)
 
@@ -4381,7 +2884,7 @@ def _render_color_range(
     endpoint, beyond the observed span too.
     """
     ss = st.session_state
-    explicit = _explicit_pair(ss.get(state_key))
+    explicit = rail_settings.explicit_pair(ss.get(state_key))
     if explicit is None:
         ss.pop(state_key, None)  # a malformed value is not a range
     else:
@@ -4402,12 +2905,12 @@ def _render_color_range(
         _color_range_auto_key(state_key), explicit is None, seed=False
     )
 
-    def _commit_view(view) -> None:
+    def _commit_view(view: object) -> None:
         if isinstance(view, (tuple, list)) and len(view) == 2:
             ss[state_key] = (float(min(view)), float(max(view)))
 
     def _toggle_auto() -> None:
-        if _shadow_key_missing(auto_key):
+        if shadow_key_missing(auto_key):
             return
         if ss[auto_key]:
             forget_color_range(state_key)
@@ -4422,13 +2925,13 @@ def _render_color_range(
     # *Auto* sits on the range's own line, ahead of the slider. Its
     # explanation joins the row title's tooltip: a `?` icon beside it would
     # squeeze "Auto" to "A…".
-    auto_col, *range_cols = _split(host, 2.2, *_RANGE_W)
+    auto_col, *range_cols = split_row(host, 2.2, *RANGE_W)
     auto_col.checkbox(
         "Auto",
         value=explicit is None,
         key=auto_key,
         on_change=_toggle_auto,
-        disabled=_form().grey(disabled, None)[0],
+        disabled=current_form().grey(disabled, None)[0],
     )
     _range_slider(
         range_cols,
@@ -4441,7 +2944,7 @@ def _render_color_range(
         number_format=number_format,
         disabled=disabled,
         on_change=_commit_view,
-        help=_gated_help(f"{help} {auto_text}" if help else auto_text, reason),
+        help=gated_help(f"{help} {auto_text}" if help else auto_text, reason),
         # Any endpoint can be typed: the slider spans the data, but a common
         # scale often reaches past this pool's largest value.
         number_bounds=(None, None),
@@ -4450,7 +2953,7 @@ def _render_color_range(
 
 
 def _colorscale_picker(
-    host,
+    host: DeltaGenerator,
     label: str,
     key: str,
     *,
@@ -4471,7 +2974,7 @@ def _colorscale_picker(
                 st.session_state.get("global_heatmap_colorscale")
                 or DEFAULT_HEATMAP_COLORSCALE
             )
-        if disabled or _shadow_key_missing(pick_key) or live != shown:
+        if disabled or shadow_key_missing(pick_key) or live != shown:
             return
         picked = st.session_state[pick_key]
         if picked != displayed:
@@ -4518,7 +3021,7 @@ def _render_duration_scale_rows() -> None:
     per scanpath there), so none of the three carries Compare's gate. The bounds
     and the key are greyed, never hidden, on the relative scale.
     """
-    form = _form()
+    form = current_form()
     scale_dis, scale_help = form.grey(False, _SCALE_HELP)
     # Keyless, like the colorscale picker: a keyed selectbox first painted in a
     # closed popover shows its first option rather than the seeded value — and a
@@ -4571,7 +3074,9 @@ def shown_compare_scanpaths() -> tuple[tuple[int, str], ...]:
     return _COMPARE_SCANPATHS[: 2 + max(0, min(extra, len(_COMPARE_SCANPATHS) - 2))]
 
 
-def render_pattern_help(host, fields: dict[str, Any]) -> None:
+def render_pattern_help(
+    host: DeltaGenerator | ModuleType, fields: dict[str, Any]
+) -> None:
     """The one place the ``{field}`` vocabulary is spelled out.
 
     Three surfaces speak this little language — the figure title/caption, the
@@ -4632,12 +3137,14 @@ def _trial_rows(
 
 @st.cache_data(show_spinner=False, max_entries=8)
 def _c_trial_rows(
-    _frame: pd.DataFrame, fingerprint, ids: tuple[Any, ...]
+    _frame: pd.DataFrame,
+    fingerprint: FrameKey,  # noqa: ARG001 — the cache key
+    ids: tuple[Any, ...],
 ) -> pd.DataFrame:
     mask = pd.Series(True, index=_frame.index)
     for column, value in ids:
         mask &= _frame[column].astype(str) == value
-    return _frame[mask]
+    return cast("pd.DataFrame", _frame[mask])
 
 
 def _selected_metadata_rows(trial_fixations: pd.DataFrame | None) -> dict[str, Any]:
@@ -4656,7 +3163,7 @@ def _selected_metadata_rows(trial_fixations: pd.DataFrame | None) -> dict[str, A
 
 
 def render_pattern_input(
-    host,
+    host: DeltaGenerator | ModuleType,
     label: str,
     key: str,
     fields: dict[str, Any],
@@ -4691,14 +3198,15 @@ def render_pattern_input(
 
     ``disabled`` greys the box without touching its key (the Compare
     settings menu while Compare is off) — the same "your value is kept" contract
-    as :func:`_numeric_slider`. The error and preview still render, because they
+    as :func:`numeric_slider`. The error and preview still render, because they
     describe the pattern that *is* stored, not one being typed.
     """
     if label_left:
-        _form().field(
+        current_form().field(
             "text_input",
             label,
-            host=host,
+            # `Form.field` draws through `fields.labeled`, which takes ``st`` too.
+            host=cast("DeltaGenerator", host),
             key=key,
             editor=ModelMenu(),
             help=help,
@@ -4735,10 +3243,10 @@ def render_pattern_input(
         host.error(error)
         return ""
     host.caption(f"{label} preview — **{render_pattern(value, fields)}**")
-    return value
+    return cast("str", value)
 
 
-def _pin(key: str, default) -> None:
+def seed_default(key: str, default: object) -> None:
     """Seed ``key``'s default if it has none yet. Never overwrites.
 
     Controls read the model when they mount. A link, settings file or history
@@ -4832,7 +3340,7 @@ def _seed_compare_styles() -> None:
     palette = str(st.session_state.get("global_palette") or DEFAULT_PALETTE)
     for key, value in palette_state(palette, include_compare=True).items():
         if key.startswith(("cmp2_", "cmp3_")):
-            _pin(key, value)
+            seed_default(key, value)
     for key, default in compare_style_defaults().items():
         if not key.endswith(
             (
@@ -4844,7 +3352,7 @@ def _seed_compare_styles() -> None:
                 "_heatmap_colorscale",
             )
         ):
-            _pin(key, default)
+            seed_default(key, default)
 
 
 def _render_compare_fix_styles(*, uniform: bool = True) -> None:
@@ -4865,7 +3373,7 @@ def _render_compare_fix_group(idx: int, name: str, *, uniform: bool) -> None:
     """One scanpath's group of fixation rows: colour, size and opacity."""
     caption = "Color" if uniform else "Outline"
     _compare_fix_color_picker(
-        _form()
+        current_form()
         .heading(name, _COMPARE_SCANPATH_HELP[idx])
         .sub(caption, None if uniform else _COMPARE_OUTLINE_HELP),
         idx,
@@ -4882,9 +3390,9 @@ _COMPARE_OUTLINE_HELP = (
 )
 
 
-def _compare_fix_color_picker(host, idx: int) -> None:
+def _compare_fix_color_picker(host: DeltaGenerator, idx: int) -> None:
     """One scanpath's flat fixation colour, ``cmp{idx}_fix_color``."""
-    disabled, _ = _form().grey(False, None)
+    disabled, _ = current_form().grey(False, None)
     edit_model(
         host.color_picker,
         f"{_COMPARE_SCANPATHS[idx][1]} — fixation color",
@@ -4897,7 +3405,7 @@ def _compare_fix_color_picker(host, idx: int) -> None:
 def _compare_size_slider(idx: int, help: str) -> None:
     """One scanpath's marker size range, ``cmp{idx}_marker_size_range``."""
     _range_slider(
-        _form().sub("Size", help),
+        current_form().sub("Size", help),
         f"{_COMPARE_SCANPATHS[idx][1]} — marker size range",
         key=f"cmp{idx}_marker_size_range",
         min_value=4,
@@ -4908,8 +3416,8 @@ def _compare_size_slider(idx: int, help: str) -> None:
 
 def _compare_opacity_slider(idx: int) -> None:
     """One scanpath's marker opacity, ``cmp{idx}_opacity``."""
-    _numeric_slider(
-        _form().sub("Opacity"),
+    numeric_slider(
+        current_form().sub("Opacity"),
         f"{_COMPARE_SCANPATHS[idx][1]} — opacity",
         key=f"cmp{idx}_opacity",
         min_value=field_bounds("fixation_opacity")[0],
@@ -4930,9 +3438,9 @@ _COMPARE_SCANPATH_HELP = {
 }
 
 
-def _compare_saccade_color_picker(host, idx: int) -> None:
+def _compare_saccade_color_picker(host: DeltaGenerator, idx: int) -> None:
     """One scanpath's saccade colour, ``cmp{idx}_saccade_color``."""
-    disabled, _ = _form().grey(False, None)
+    disabled, _ = current_form().grey(False, None)
     edit_model(
         host.color_picker,
         f"{_COMPARE_SCANPATHS[idx][1]} — saccade color",
@@ -4953,7 +3461,7 @@ _SACCADE_DASH_LABELS = {
 def _compare_saccade_line_rows(idx: int) -> None:
     """One scanpath's saccade *Style* and *Width* rows (``cmp{idx}_saccade_*``)."""
     name = _COMPARE_SCANPATHS[idx][1]
-    form = _form()
+    form = current_form()
     disabled, _ = form.grey(False, None)
     edit_model(
         form.sub("Style").selectbox,
@@ -4964,7 +3472,7 @@ def _compare_saccade_line_rows(idx: int) -> None:
         disabled=disabled,
         label_visibility="collapsed",
     )
-    _numeric_slider(
+    numeric_slider(
         form.sub("Width"),
         f"{name} — line width",
         key=f"cmp{idx}_saccade_width",
@@ -4984,7 +3492,7 @@ def _render_compare_saccade_styles() -> None:
     :func:`_render_compare_fix_styles`."""
     for idx, name in shown_compare_scanpaths()[1:]:
         _compare_saccade_color_picker(
-            _form().heading(name, _COMPARE_SCANPATH_HELP[idx]).sub("Color"),
+            current_form().heading(name, _COMPARE_SCANPATH_HELP[idx]).sub("Color"),
             idx,
         )
         _compare_saccade_line_rows(idx)
@@ -5003,11 +3511,11 @@ def _render_heatmap_blur_row(
     from this trial (`plots.interpolated_sigma_px`, greyed); off, the fixed
     one, ``global_heatmap_sigma_px``. It is a shadow of that key, so Auto's
     value is never written over the user's own."""
-    from scanpath_studio.plots import _compute_axis_ranges, interpolated_sigma_px
+    from scanpath_studio.plots import compute_axis_ranges, interpolated_sigma_px
 
-    auto, rest = _form().check(
+    auto, rest = current_form().check(
         "Blur",
-        _gated_help(
+        gated_help(
             "Smoothed only: the Gaussian blur's σ, in px. Auto: 2% of the "
             "larger span of fixations and word boxes, at least 8 px.",
             reason,
@@ -5024,7 +3532,7 @@ def _render_heatmap_blur_row(
             if words is not None and fixations is not None
             else None
         )
-        *_, x_min, x_max, y_min, y_max = _compute_axis_ranges(
+        *_, x_min, x_max, y_min, y_max = compute_axis_ranges(
             1,
             1,
             (fixations, "x", "y"),
@@ -5046,11 +3554,11 @@ def _render_heatmap_blur_row(
     st.session_state[view_key] = round(float(shown), 1)
 
     def _apply() -> None:
-        if _shadow_key_missing(view_key):
+        if shadow_key_missing(view_key):
             return
         st.session_state["global_heatmap_sigma_px"] = float(st.session_state[view_key])
 
-    box_col, unit_col = _split(rest, 0.75, 0.25)
+    box_col, unit_col = split_row(rest, 0.75, 0.25)
     box_col.number_input(
         "Blur σ (px)",
         min_value=HEATMAP_SIGMA_BOUNDS[0],
@@ -5059,7 +3567,7 @@ def _render_heatmap_blur_row(
         format="%.1f",
         key=view_key,
         on_change=_apply,
-        disabled=_form().grey(disabled or auto, None)[0],
+        disabled=current_form().grey(disabled or auto, None)[0],
         label_visibility="collapsed",
     )
     row_label(unit_col, "px", muted=True)
@@ -5072,10 +3580,10 @@ def _render_colorbar_rows(bar: str, *, disabled: bool, reason: str | None) -> No
     Each bar has its own keys, so the fixations' and the heatmap's can be styled
     apart. ``disabled`` greys all four (the scale itself is idle) without
     touching a stored value."""
-    form = _form()
+    form = current_form()
     shown, rest = form.check(
         "Color bar",
-        _gated_help(
+        gated_help(
             "The scale's legend: right of the plot (Vertical) or below it "
             "(Horizontal).",
             reason,
@@ -5091,11 +3599,11 @@ def _render_colorbar_rows(bar: str, *, disabled: bool, reason: str | None) -> No
         options=choice(f"{bar}_colorbar_orientation").values,
         horizontal=True,
         key=f"global_{bar}_colorbar_orientation",
-        disabled=_form().grey(idle, None)[0],
+        disabled=current_form().grey(idle, None)[0],
         label_visibility="collapsed",
     )
-    angle_help = _gated_help("Tick-label angle, in degrees.", reason)
-    _numeric_slider(
+    angle_help = gated_help("Tick-label angle, in degrees.", reason)
+    numeric_slider(
         form.sub("Angle", angle_help),
         "Tick label angle",
         key=f"global_{bar}_colorbar_tickangle",
@@ -5105,8 +3613,8 @@ def _render_colorbar_rows(bar: str, *, disabled: bool, reason: str | None) -> No
         disabled=idle,
         help=angle_help,
     )
-    size_help = _gated_help("Tick-label size, in px.", reason)
-    _numeric_slider(
+    size_help = gated_help("Tick-label size, in px.", reason)
+    numeric_slider(
         form.sub("Size", size_help),
         "Tick label size",
         key=f"global_{bar}_colorbar_tickfont_size",
@@ -5118,8 +3626,8 @@ def _render_colorbar_rows(bar: str, *, disabled: bool, reason: str | None) -> No
     # The bar's own size — its thickness in px,
     # and its length as a fraction of the plot's side (Auto: a third of the
     # height upright, 0.6 of the width lying down).
-    thickness_help = _gated_help("How thick the bar is, in px. Default 14.", reason)
-    _numeric_slider(
+    thickness_help = gated_help("How thick the bar is, in px. Default 14.", reason)
+    numeric_slider(
         form.sub("Thickness", thickness_help),
         "Color bar thickness",
         key=f"global_{bar}_colorbar_thickness",
@@ -5128,17 +3636,17 @@ def _render_colorbar_rows(bar: str, *, disabled: bool, reason: str | None) -> No
         disabled=idle,
         help=thickness_help,
     )
-    length_help = _gated_help(
+    length_help = gated_help(
         "How long the bar is, as a share of the plot's side. Auto: a third of "
         "its height when vertical, 0.6 of its width when horizontal.",
         reason,
     )
-    auto_col, length_col = _split(form.sub("Length", length_help), 0.4, 0.6)
+    auto_col, length_col = split_row(form.sub("Length", length_help), 0.4, 0.6)
     auto_length = edit_model(
         auto_col.checkbox,
         "Auto",
         key=f"global_{bar}_colorbar_length_auto",
-        disabled=_form().grey(idle, None)[0],
+        disabled=current_form().grey(idle, None)[0],
         help=length_help,
     )
     edit_model(
@@ -5149,13 +3657,13 @@ def _render_colorbar_rows(bar: str, *, disabled: bool, reason: str | None) -> No
         step=0.05,
         format="%.2f",
         key=f"global_{bar}_colorbar_length",
-        disabled=_form().grey(idle or auto_length, None)[0],
+        disabled=current_form().grey(idle or auto_length, None)[0],
         label_visibility="collapsed",
     )
 
 
 def _render_marker_outline_row(
-    comparing: bool, *, identity_outline: bool = False
+    *, comparing: bool, identity_outline: bool = False
 ) -> None:
     """``Outline | width px | colour`` under 👁️ Fixations."""
     outline_help = (
@@ -5163,8 +3671,8 @@ def _render_marker_outline_row(
         "marker. Hollow markers are outlined in the marker color."
         + (" Shared by both scanpaths." if comparing else "")
     )
-    form = _form()
-    width_col, unit_col, color_col = _split(
+    form = current_form()
+    width_col, unit_col, color_col = split_row(
         form.sub("Outline", outline_help), 0.5, 0.16, 0.34
     )
     # Greyed with the rest of 👁️ Fixations while the section is off.
@@ -5197,7 +3705,7 @@ _COLOR_OPACITY_W = (1.0, 4.5)
 
 
 def _box_opacity(
-    host,
+    host: DeltaGenerator,
     *,
     key: str,
     label: str,
@@ -5207,7 +3715,7 @@ def _box_opacity(
     ``key`` is ``global_<option>``, and the slider spans the option's whole
     range."""
     lo, hi = field_bounds(key.removeprefix("global_"))
-    _numeric_slider(
+    numeric_slider(
         host,
         label,
         key=key,
@@ -5238,7 +3746,7 @@ def _show_picked_fill(key: str = "global_word_box_fill_opacity") -> None:
     """Make the fill visible when its previous opacity would hide the chosen color."""
     try:
         opacity = float(
-            st.session_state.get(key)
+            cast("float | str", st.session_state.get(key))
             if st.session_state.get(key) is not None
             else st.session_state.get(
                 "global_word_box_fill_opacity", WORD_BOX_FILL_OPACITY
@@ -5251,7 +3759,7 @@ def _show_picked_fill(key: str = "global_word_box_fill_opacity") -> None:
 
 
 def _compare_follow_color_picker(
-    host,
+    host: DeltaGenerator,
     idx: int,
     part: str,
     *,
@@ -5273,14 +3781,14 @@ def _compare_follow_color_picker(
     pick_key = shadow_widget_key(f"{key}_pick", shown, seed=False)
 
     def _apply() -> None:
-        if _shadow_key_missing(pick_key):
+        if shadow_key_missing(pick_key):
             return
         picked = st.session_state[pick_key]
         st.session_state[key] = "" if picked.lower() == follow.lower() else picked
         if part == "box_fill":
             _show_picked_fill(f"cmp{idx}_box_fill_opacity")
 
-    disabled, tip = _form().grey(disabled, help)
+    disabled, tip = current_form().grey(disabled, help)
     host.color_picker(
         f"{_COMPARE_SCANPATHS[idx][1]} — {what} color",
         value=shown,
@@ -5294,11 +3802,14 @@ def _compare_follow_color_picker(
 
 def _compare_fix_color(idx: int) -> str:
     """The fixation colour one scanpath wears in Compare."""
-    return st.session_state.get(f"cmp{idx}_fix_color") or compare_palette_color(idx)
+    return cast(
+        "str",
+        st.session_state.get(f"cmp{idx}_fix_color") or compare_palette_color(idx),
+    )
 
 
 def _compare_follow_opacity(
-    host, idx: int, part: str, *, label: str, help: str
+    host: DeltaGenerator, idx: int, part: str, *, label: str, help: str
 ) -> None:
     """One scanpath's word-box ``part`` opacity (``"line"`` / ``"fill"``),
     ``cmp{idx}_box_{part}_opacity``.
@@ -5324,7 +3835,7 @@ def _compare_follow_opacity(
             st.session_state[key] = picked
 
     lo, hi = field_bounds(f"word_box_{part}_opacity")
-    _numeric_slider(
+    numeric_slider(
         host,
         f"{_COMPARE_SCANPATHS[idx][1]} — {label}",
         key=pick_key,
@@ -5350,10 +3861,10 @@ def _render_compare_box_groups(fill_help: str) -> None:
     figure_fill = (
         st.session_state.get("global_word_box_fill_color") or WORD_BOX_FILL_COLOR
     )
-    form = _form()
+    form = current_form()
     for idx, name in shown_compare_scanpaths():
         line_help = f"{name}'s word-box outline color. Defaults to its fixation color."
-        line_col, line_opacity_col = _split(
+        line_col, line_opacity_col = split_row(
             form.heading(
                 name,
                 _COMPARE_SCANPATH_HELP[idx]
@@ -5374,7 +3885,7 @@ def _render_compare_box_groups(fill_help: str) -> None:
             what="word box line",
         )
         this_fill_help = f"{name}'s word-box fill color. {fill_help}"
-        fill_col, fill_opacity_col = _split(
+        fill_col, fill_opacity_col = split_row(
             form.sub("Fill", this_fill_help), *_COLOR_OPACITY_W
         )
         _compare_follow_color_picker(
@@ -5418,8 +3929,8 @@ def _compare_heatmap_colorscale_row(
     follow = (
         st.session_state.get("global_heatmap_colorscale") or DEFAULT_HEATMAP_COLORSCALE
     )
-    form = _form()
-    help_text = _gated_help(
+    form = current_form()
+    help_text = gated_help(
         f"{name}'s heatmap color scale, on the range both share. Defaults to "
         "the figure's.",
         reason,
@@ -5452,7 +3963,7 @@ def _compare_raw_gaze_color_row(idx: int, *, disabled: bool) -> None:
     name = _COMPARE_SCANPATHS[idx][1]
     help_text = f"{name}'s raw-gaze sample color. Defaults to its fixation color."
     _compare_follow_color_picker(
-        _form()
+        current_form()
         .heading(
             name,
             _COMPARE_SCANPATH_HELP[idx]
@@ -5472,7 +3983,7 @@ def _compare_raw_gaze_color_row(idx: int, *, disabled: bool) -> None:
     )
 
 
-def _collect_compare_styles() -> tuple[dict[str, Any], dict[str, Any]]:
+def collect_compare_styles() -> tuple[dict[str, Any], dict[str, Any]]:
     """Build the ``(style_a, style_b)`` dicts the comparison figure consumes from
     the ``cmp{idx}_*`` session keys (rendered under each layer's popover)."""
     style_a, style_b = _compare_style(0), _compare_style(1)
@@ -5484,7 +3995,7 @@ def _collect_compare_styles() -> tuple[dict[str, Any], dict[str, Any]]:
 
 def collect_extra_compare_styles(count: int) -> tuple[dict[str, Any], ...]:
     """The styles of the first ``count`` scanpaths after B (C, then D), as
-    `_collect_compare_styles` builds B's: each under its own filters."""
+    `collect_compare_styles` builds B's: each under its own filters."""
     return tuple(
         {**_compare_style(idx), **compare_filters(idx)} for idx in range(2, 2 + count)
     )
@@ -5552,13 +4063,6 @@ def _saccade_picker(key: str) -> dict[str, Any]:
     )
 
 
-def _ordered_saccade_classes(key: str) -> list[str]:
-    """A saccade-class multiselect's value in ``SACCADE_CLASS_ORDER`` —
-    a cleared one reads as every class, i.e. no filter."""
-    chosen = set(st.session_state.get(key) or SACCADE_CLASS_ORDER)
-    return [cls_name for cls_name in SACCADE_CLASS_ORDER if cls_name in chosen]
-
-
 def compare_b_filters() -> dict[str, Any]:
     """Scanpath B's filters, as the comparison builders read them off its style
     — ``plots.COMPARE_FILTER_STYLE_KEYS``."""
@@ -5569,8 +4073,10 @@ def compare_filters(slot: int) -> dict[str, Any]:
     """Scanpath ``slot``'s own filters — B's (1), C's (2) or D's (3) — as the
     comparison builders read them off its style."""
     return dict(
-        fixation_flags=_collect_fixation_flags(f"cmp{slot}"),
-        saccade_classes=_ordered_saccade_classes(f"cmp{slot}_saccade_classes"),
+        fixation_flags=rail_settings.fixation_flags(st.session_state, f"cmp{slot}"),
+        saccade_classes=rail_settings.ordered_saccade_classes(
+            st.session_state, f"cmp{slot}_saccade_classes"
+        ),
     )
 
 
@@ -5583,12 +4089,12 @@ def compare_window_keys(slot: int) -> tuple[str, str]:
 
 
 def render_compare_filters(
-    host,
+    host: DeltaGenerator | None,
     compare_fixations: pd.DataFrame | None,
     *,
     mode: Mode,
     bounds: tuple[int, int] | None,
-    status=None,
+    status: DeltaGenerator | None = None,
     words: pd.DataFrame | None = None,
     slot: int = 1,
 ) -> None:
@@ -5626,7 +4132,7 @@ def render_compare_filters(
                 f"{ICONS['fixations']} Fixations{_fixation_filter_badge(prefix)}",
                 first=True,
             ),
-            _popover_rows(f"filter_fix_{letter.lower()}"),
+            popover_rows(f"filter_fix_{letter.lower()}"),
         ):
             with _layer_off("Fixation index range", off=not window_active):
                 windowed = _draw_fix_range_slider(
@@ -5641,7 +4147,7 @@ def render_compare_filters(
                         ss.get(trial_state_key),
                     ),
                 )
-            _mark_active_plot_filters(status, windowed, prefix)
+            _mark_active_plot_filters(status, windowed=windowed, prefix=prefix)
             _render_fixation_cleaning(
                 prefix=prefix,
                 available=_available_fixation_rules(
@@ -5659,7 +4165,7 @@ def render_compare_filters(
                 f"{_saccade_filter_badge(f'{prefix}_saccade_classes')}",
                 note=_cls_reason,
             ),
-            _popover_rows(f"filter_sac_{letter.lower()}") as form,
+            popover_rows(f"filter_sac_{letter.lower()}") as form,
         ):
             form.field(
                 "multiselect",
@@ -5668,7 +4174,7 @@ def render_compare_filters(
                 **_saccade_picker(f"{prefix}_saccade_classes"),
                 editor=ModelMenu(),
                 disabled=_cls_dis or chart or not lines,
-                help=_gated_help(
+                help=gated_help(
                     f"The saccade classes scanpath {letter} draws. An empty list "
                     "draws all.",
                     _cls_reason,
@@ -5687,16 +4193,9 @@ def _fix_range_bounds(fixations: pd.DataFrame | None) -> tuple[int, int]:
     own range, stamping every screen after the first with the Illustration
     "fixation subset" disclosure.
     """
-    if (
-        fixations is None
-        or fixations.empty
-        or "order_in_trial" not in fixations.columns
-    ):
-        return (0, 0)
-    order = pd.to_numeric(fixations["order_in_trial"], errors="coerce").dropna()
-    if order.empty:
-        return (0, 0)
-    return (int(order.min()), int(order.max()))
+    from .readings import fixation_range
+
+    return fixation_range(fixations) or (0, 0)
 
 
 def _fix_range_trial_key(fixations: pd.DataFrame | None) -> tuple[Any, ...] | None:
@@ -5762,9 +4261,6 @@ def prepare_fix_range(
     *chosen* — see the ``FIX_RANGE_PARAM`` block in
     ``url_state._build_share_query`` — because the untouched default is the
     trial's own full range and would otherwise re-window every recipient.
-    ``tabs._build_studio_config`` does not write one: a saved config is
-    restored onto whatever trial is open, where a fixation window means even
-    less than it does on a link.
 
     The link and file writers use ``single_fix_range_user_set`` to distinguish
     a chosen window from the trial's full range. Restoring a saved window also
@@ -5878,7 +4374,7 @@ def _draw_fix_range_slider(
 
     help_text = "Choose the first and last fixation to draw from this reading."
     _range_slider(
-        _form().row("Index range", help_text, split=_RANGE_W),
+        current_form().row("Index range", help_text, split=RANGE_W),
         _FIX_RANGE_LABELS.get(window_key, "Fixation index range"),
         key=window_key,
         owner=owner,
@@ -5888,7 +4384,7 @@ def _draw_fix_range_slider(
         help=help_text,
     )
     if all_trials_key:
-        all_trials_disabled, _ = _form().grey(False, None)
+        all_trials_disabled, _ = current_form().grey(False, None)
         edit_model(
             st.checkbox,
             "Keep this range across trials",
@@ -5913,7 +4409,7 @@ def _seed_viz_state(
     ``(color_fields, numeric_fields, highlight_options)`` for the caller to reuse.
     """
     for _key, _default in _VIZ_WIDGET_DEFAULTS.items():
-        _pin(_key, _default)
+        seed_default(_key, _default)
     _seed_compare_styles()
 
     # Column choices the current data lacks, set aside at the end of seeding.
@@ -5921,7 +4417,7 @@ def _seed_viz_state(
     color_fields = color_field_options(trial_fixations)
     _hold_unavailable("global_color_by", color_fields, held)
     # One flat colour by default — see `color_field_options`.
-    _pin("global_color_by", UNIFORM_COLOR_FIELD)
+    seed_default("global_color_by", UNIFORM_COLOR_FIELD)
 
     numeric_fields = numeric_field_options(trial_fixations, raw_gaze)
     if numeric_fields:
@@ -5947,8 +4443,8 @@ def _seed_viz_state(
             if "y" in numeric_fields
             else numeric_fields[min(1, len(numeric_fields) - 1)]
         )
-        _pin("global_x_field", x_default)
-        _pin("global_y_field", y_default)
+        seed_default("global_x_field", x_default)
+        seed_default("global_y_field", y_default)
 
     # Highlight-column default + stale-clear run every time (even when the Text
     # styling popover isn't rendered this run) so a restored config on data with
@@ -5973,7 +4469,7 @@ def _seed_viz_state(
     if seeded is not None:
         if "global_highlight_column" not in ss:
             ss[_HIGHLIGHT_SEEDED_KEY] = seeded
-        _pin("global_highlight_column", seeded)
+        seed_default("global_highlight_column", seeded)
 
     # Arbitrary multi-field word/fixation hover. The older one-measure
     # key remains as a fallback for old links/configs, but new surfaces write the
@@ -5989,12 +4485,12 @@ def _seed_viz_state(
             "global_word_hover_measure", DEFAULT_WORD_HOVER_MEASURE
         )
         default_word_hover = default_word_hover_fields(legacy)
-        _pin(
+        seed_default(
             "global_word_hover_fields",
             [field for field in default_word_hover if field in word_hover_options],
         )
     if "global_fixation_hover_fields" not in st.session_state:
-        _pin(
+        seed_default(
             "global_fixation_hover_fields",
             [
                 field
@@ -6021,9 +4517,9 @@ def _legends_drawn(
     show_fix: bool,
     show_saccades: bool,
     mode: Mode,
-    numeric_fields,
-    chart_axes=False,
-    raw_available=True,
+    numeric_fields: Sequence[str] | None,
+    chart_axes: bool = False,
+    raw_available: bool = True,
 ) -> list[str]:
     """The legend kinds the current figure can draw, in table order.
 
@@ -6086,41 +4582,13 @@ _LEGEND_ROW_HELP = {
 }
 
 
-def _collect_legend_layout(ss) -> dict[str, Any] | None:
-    """The legend placements set under 📐 Figure → Legends.
-
-    Only the legends moved off *Auto* are listed; ``None`` when none is, which
-    every builder reads as its own default placement. A stale value a link or an old
-    config left behind falls back to *Auto* rather than failing the figure.
-    """
-    layout = {}
-    for kind in LEGEND_KINDS:
-        position = ss.get(f"global_legend_{kind}_position") or "auto"
-        arrangement = ss.get(f"global_legend_{kind}_arrangement") or "auto"
-        size = ss.get(f"global_legend_{kind}_size")
-        position = canonical_legend_position(position) or "auto"
-        if arrangement not in LEGEND_ARRANGEMENT_LABELS:
-            arrangement = "auto"
-        try:
-            size = int(size) if size else None
-        except (TypeError, ValueError):
-            size = None
-        if position != "auto" or arrangement != "auto" or size:
-            layout[kind] = {
-                "position": position,
-                "arrangement": arrangement,
-                "size": size,
-            }
-    return layout or None
-
-
 #: The shadow behind the background swatch. The swatch always shows the
 #: colour the figure is drawn on (a preset's, or the custom one), so picking a
 #: colour in it simply applies it; only that pick writes the two wire keys.
 _BG_SWATCH_KEY = "rail_bg_swatch"
 
 
-def shadow_widget_key(name: str, value, *, seed: bool = True) -> str:
+def shadow_widget_key(name: str, value: object, *, seed: bool = True) -> str:
     """The key a shadow widget showing ``value`` is drawn under.
 
     A shadow shows a value derived from wire keys it does not own, and writes
@@ -6167,7 +4635,7 @@ def _hover_fields_picker(
     *,
     disabled: bool,
 ) -> None:
-    options = names.sort_options(options)
+    options = cast("list[str]", names.sort_options(options))
     labels = names.option_labels(options, roles=True)
     editor.draw(
         st.multiselect,
@@ -6181,21 +4649,12 @@ def _hover_fields_picker(
     )
 
 
-def resolved_background_color(state) -> str:
-    """The figure's background colour from ``global_bg_choice`` /
-    ``global_bg_custom``: a preset's colour, or the custom one."""
-    choice = state.get("global_bg_choice", BG_CHOICES[0])
-    if choice == BG_CUSTOM_CHOICE:
-        return str(state.get("global_bg_custom") or DEFAULT_BACKGROUND_COLOR)
-    return BACKGROUND_PRESETS.get(choice, BACKGROUND_PRESETS[BG_CHOICES[0]])
-
-
 def _apply_background_swatch(widget_key: str) -> None:
     """A colour picked in the swatch becomes the background.
 
     A colour that is a preset's selects that preset; any other is stored as
     the custom colour and selects *Custom…* in the preset control beside it."""
-    if _shadow_key_missing(widget_key):
+    if shadow_key_missing(widget_key):
         return
     picked = str(st.session_state[widget_key])
     preset = next(
@@ -6211,7 +4670,13 @@ def _apply_background_swatch(widget_key: str) -> None:
     st.session_state["global_bg_choice"] = preset or BG_CUSTOM_CHOICE
 
 
-def background_swatch(host, *, label: str, disabled: bool = False, **kwargs):
+def background_swatch(
+    host: DeltaGenerator,
+    *,
+    label: str,
+    disabled: bool = False,
+    **kwargs: Any,  # noqa: ANN401 — passed through to `st.color_picker`
+) -> str:
     """The background's colour box: it shows the colour in use, and a colour
     picked in it is applied at once.
 
@@ -6230,7 +4695,7 @@ def background_swatch(host, *, label: str, disabled: bool = False, **kwargs):
     )
 
 
-def render_plot_background(host) -> None:
+def render_plot_background(host: DeltaGenerator | ModuleType) -> None:
     """The figure-wide background preset and its editable color swatch."""
     preset, swatch = host.columns([2, 1], gap=LABEL_GAP, vertical_alignment="bottom")
     edit_model(
@@ -6242,358 +4707,23 @@ def render_plot_background(host) -> None:
     background_swatch(swatch, label="Background color")
 
 
-def _title_settings_state() -> dict[str, Any]:
-    """What the title / caption fields read of the settings: the layer
-    switches and colour choices `{settings}` names, and the fixation window
-    `{n_fixations}` counts within — straight from session state, gated as
-    `_collect_viz_settings` gates them, without its pass over the whole pool."""
-    ss = st.session_state
-    window = ss.get("single_fix_range")
-    return {
-        "show_words": bool(ss.get("global_show_words")),
-        "show_raw_gaze": bool(ss.get("global_show_raw_gaze")),
-        "x_field": ss.get("global_x_field", "x"),
-        "y_field": ss.get("global_y_field", "y"),
-        "show_labels": bool(ss.get("global_show_stimulus", True))
-        and bool(ss.get("global_show_word_labels")),
-        "show_fix": bool(ss.get("global_show_fixations")),
-        "show_saccades": bool(ss.get("global_show_saccades")),
-        "show_heatmap": bool(ss.get("global_show_heatmap")),
-        "color_by": ss.get("global_color_by"),
-        "palette": _active_palette() or CUSTOM_PALETTE,
-        "fix_index_range": (int(window[0]), int(window[1]))
-        if isinstance(window, (tuple, list)) and len(window) == 2
-        else None,
-    }
-
-
 def _collect_viz_settings(
     trial_fixations: pd.DataFrame,
     words: pd.DataFrame | None,
     *,
     highlight_options: list[str] | None = None,
 ) -> dict[str, Any]:
-    """Build the viz-settings dict from session_state (pure — renders nothing).
-
-    The single source of truth for the dict the figure builders consume, so the
-    rendered controls (``render_plot_controls``) and the non-rendering reader
-    (``viz_settings_from_state``) return identical shapes. Conditionally-applied
-    fields (colour ranges, the highlight column, saccade arrows) are gated here
-    exactly as the widgets gate them, so a stored value for an off layer doesn't
-    leak into the figure. ``compare_style_a``/``_b`` are ``None``; the rendering
-    path fills them in when the comparison toggle is on.
-    """
-    ss = st.session_state
-    if highlight_options is None:
-        highlight_options = highlight_column_options(words)
-
-    show_fix = bool(ss.get("global_show_fixations"))
-    show_saccades = bool(ss.get("global_show_saccades"))
-    show_heatmap = bool(ss.get("global_show_heatmap"))
-    # The 📄 Stimulus section's master switch — ANDed into its two
-    # layers' *effective* values below, rather than read by the figure
-    # builders directly, so it stays a pure display gate: `global_show_word_labels`/
-    # `global_show_stimulus_image` still hold whatever the user configured, for
-    # the moment this is turned back on. Word boxes have a section of their
-    # own, so this switch does not gate them.
-    show_stimulus = bool(ss.get("global_show_stimulus", True))
-    show_labels = show_stimulus and bool(ss.get("global_show_word_labels"))
-    color_by = ss.get("global_color_by")
-
-    # Fixation colour range only applies when fixations are shown AND coloured by
-    # a numeric column with a valid spread — mirror the widget's gate. A range
-    # the user never set is ABSENT, not seeded, so `None` reaches the
-    # builders and each trial is scaled to its own values — the API's own rule.
-    fixation_color_range = None
-    if (
-        show_fix
-        and color_by in trial_fixations.columns
-        and pd.api.types.is_numeric_dtype(trial_fixations[color_by])
-    ):
-        cmin, cmax = trial_fixations[color_by].min(), trial_fixations[color_by].max()
-        if pd.notna(cmin) and pd.notna(cmax):
-            # Passed through as stored, not clamped to this pool's span: a
-            # pinned scale must not move when a filter narrows the pool.
-            fixation_color_range = _explicit_pair(ss.get("global_fixation_color_range"))
-
-    # The range is in the active metric's units. Changing metrics clears it.
-    heatmap_range = None
-    if show_heatmap and ss.get("global_heatmap_metric") in ("duration_ms", "counts"):
-        heatmap_range = _explicit_pair(ss.get("global_heatmap_range"))
-
-    # Fixation-index window: a (start, end) tuple over `order_in_trial`,
-    # or None for the full trial. Read straight from the slider's session key;
-    # the rendering path clamps it to the trial's fixation count, and the
-    # non-rendering Corpus reader simply leaves it None (it never windows).
-    fix_index_range = None
-    _fr = ss.get("single_fix_range")
-    if isinstance(_fr, (tuple, list)) and len(_fr) == 2:
-        fix_index_range = (int(_fr[0]), int(_fr[1]))
-
-    critical_span_style = ss.get("global_critical_span_style", "None")
-    span_drawable = (
-        show_labels and critical_span_style in ("Mark text", "Underline")
-    ) or (show_stimulus and critical_span_style == "Mark border")
-    highlight_column = None
-    if span_drawable and highlight_options:
-        candidate = ss.get("global_highlight_column")
-        highlight_column = candidate if candidate in highlight_options else None
-
-    # Background colour comes from 📄 Stimulus → Text's Color row (read here so
-    # it flows into the figure via viz_settings).
-    background_color = resolved_background_color(ss)
-
-    return dict(
-        show_words=bool(ss.get("global_show_words")),
-        word_box_color=ss.get("global_word_box_color") or WORD_BOX_COLOR,
-        word_box_line_opacity=float(
-            ss.get("global_word_box_line_opacity", WORD_BOX_LINE_OPACITY)
-        ),
-        word_box_fill_color=ss.get("global_word_box_fill_color") or WORD_BOX_FILL_COLOR,
-        word_box_fill_opacity=float(
-            ss.get("global_word_box_fill_opacity", WORD_BOX_FILL_OPACITY)
-        ),
-        show_labels=show_labels,
-        show_fix=show_fix,
-        show_order=bool(ss.get("global_show_order")),
-        show_saccades=show_saccades,
-        # Arrows are a saccade sub-layer: never report them on when saccades off.
-        show_saccade_arrows=bool(ss.get("global_show_saccade_arrows"))
-        and show_saccades,
-        show_heatmap=show_heatmap,
-        # `or default` (not get-default) so a segmented_control deselect → None
-        # falls back instead of propagating None into the figure builders.
-        heatmap_style=ss.get("global_heatmap_style") or "Word boxes",
-        heatmap_norm=ss.get("global_heatmap_norm") or "Linear",
-        heatmap_sigma_px=None
-        if ss.get("global_heatmap_sigma_auto", True)
-        else float(ss.get("global_heatmap_sigma_px", DEFAULT_HEATMAP_SIGMA_PX)),
-        show_raw_gaze=bool(ss.get("global_show_raw_gaze")),
-        # Raw gaze's own style.
-        raw_gaze_color=ss.get("global_raw_gaze_color") or "#888888",
-        raw_gaze_marker_size=float(ss.get("global_raw_gaze_marker_size", 4.0)),
-        raw_gaze_opacity=float(ss.get("global_raw_gaze_opacity", 0.6)),
-        show_raw_gaze_legend=bool(ss.get("global_show_raw_gaze_legend", False)),
-        show_stimulus_image=show_stimulus
-        and bool(ss.get("global_show_stimulus_image")),
-        # Image-stimulus opacity (applies to dataset + uploaded images) and
-        # the uploaded image's data URI (session-only; set by render_plot_controls).
-        stimulus_image_opacity=float(ss.get("global_background_image_opacity", 1.0)),
-        stimulus_image_upload_uri=ss.get("_stimulus_image_upload_uri"),
-        # Manual image alignment (origin nudge + size scale).
-        stimulus_image_offset_x=float(ss.get("global_stimulus_image_offset_x", 0.0)),
-        stimulus_image_offset_y=float(ss.get("global_stimulus_image_offset_y", 0.0)),
-        stimulus_image_scale=float(ss.get("global_stimulus_image_scale", 1.0)),
-        color_by=color_by,
-        heatmap_metric=ss.get("global_heatmap_metric") or "duration_ms",
-        x_field=ss.get("global_x_field"),
-        y_field=ss.get("global_y_field"),
-        reverse_x_axis=bool(ss.get("global_reverse_x_axis", False)),
-        reverse_y_axis=bool(ss.get("global_reverse_y_axis", False)),
-        marker_size_range=tuple(ss.get("global_marker_size_range", (8, 24))),
-        marker_size_scale=(
-            ss.get("global_marker_size_scale") or DEFAULT_MARKER_SIZE_SCALE
-        ),
-        marker_duration_range=tuple(
-            ss.get("global_marker_duration_range") or DEFAULT_MARKER_DURATION_RANGE
-        ),
-        duration_size_legend=bool(
-            ss.get("global_duration_size_legend", DEFAULT_DURATION_SIZE_LEGEND)
-        ),
-        legend_layout=_collect_legend_layout(ss),
-        # A deselected position control stores None and draws at its default.
-        **{
-            name: (ss.get(f"global_{name}") or field_default(name))
-            if choices(name)
-            else ss.get(f"global_{name}")
-            for name in INDEX_LABEL_OPTIONS
-        },
-        **{
-            f"show_{bar}_colorbar": bool(ss.get(f"global_show_{bar}_colorbar"))
-            for bar in ("fixation", "heatmap")
-        },
-        fit_to_monitor=bool(ss.get("global_fit_to_monitor")),
-        # A margin only while cropping; `None` is the automatic one.
-        crop_margin_auto=bool(ss.get("global_crop_margin_auto", True)),
-        crop_margin=(
-            None
-            if bool(ss.get("global_fit_to_monitor"))
-            or bool(ss.get("global_crop_margin_auto", True))
-            else float(ss.get("global_crop_margin", DEFAULT_CROP_MARGIN_PX))
-        ),
-        show_coordinate_grid=bool(ss.get("global_show_coordinate_grid")),
-        coordinate_grid_auto=bool(ss.get("global_coordinate_grid_auto", True)),
-        coordinate_grid_spacing=(
-            None
-            if bool(ss.get("global_coordinate_grid_auto", True))
-            else float(ss.get("global_coordinate_grid_spacing", 100.0))
-        ),
-        fixation_color_range=fixation_color_range,
-        heatmap_range=heatmap_range,
-        fixation_colorscale=ss.get("global_fixation_colorscale")
-        or DEFAULT_FIXATION_COLORSCALE,
-        heatmap_colorscale=ss.get("global_heatmap_colorscale")
-        or DEFAULT_HEATMAP_COLORSCALE,
-        critical_span_style=critical_span_style,
-        highlight_column=highlight_column,
-        saccade_color=ss.get("global_saccade_color", SACCADE_COLOR),
-        saccade_style=ss.get("global_saccade_style") or "Solid",
-        saccade_width=float(ss.get("global_saccade_width") or DEFAULT_SACCADE_WIDTH),
-        saccade_opacity=float(ss.get("global_saccade_opacity", 1.0)),
-        # Colour-by-reading-type mode + the per-class palette + optional
-        # colour-key legend.
-        saccade_color_mode=ss.get("global_saccade_color_mode") or "One color",
-        saccade_type_legend=bool(ss.get("global_saccade_type_legend", True)),
-        show_color_legend=bool(ss.get("global_show_color_legend", True)),
-        show_highlight_legend=bool(ss.get("global_show_highlight_legend", True)),
-        saccade_class_colors={
-            cls_name: ss.get(
-                f"global_saccade_color_{cls_name}", SACCADE_CLASS_COLORS[cls_name]
-            )
-            for cls_name in SACCADE_CLASS_EDITABLE
-        },
-        saccade_classes=_ordered_saccade_classes("global_saccade_classes"),
-        # Linear-reading mode (arced saccades + snap to line).
-        saccade_render_mode=ss.get("global_saccade_render_mode") or "Straight",
-        saccade_source=ss.get("global_saccade_source") or "Derived",
-        fixation_snap_to_line=bool(ss.get("global_fixation_snap_to_line")),
-        fixation_snap_position=float(
-            ss.get("global_fixation_snap_position", DEFAULT_SNAP_POSITION)
-        ),
-        illustration_label=ss.get("global_illustration_label") or "Auto",
-        illustration_text=str(ss.get("global_illustration_text") or ""),
-        # Autoplay the animated replay on load (default on).
-        anim_autoplay=bool(ss.get("global_autoplay", True)),
-        gaze_history=ss.get("global_gaze_history", "current"),
-        gaze_trail_ms=int(ss.get("global_gaze_trail_ms", 250)),
-        gaze_hold=bool(ss.get("global_gaze_hold", False)),
-        gaze_fade=bool(ss.get("global_gaze_fade", False)),
-        anim_grow_fixations=bool(ss.get("global_grow_fixations")),
-        anim_fade_fixations=bool(ss.get("global_fade_fixations")),
-        anim_grow_start=float(ss.get("global_grow_start", DEFAULT_GROW_START)),
-        anim_fade_opacity=float(ss.get("global_fade_opacity", DEFAULT_FADE_OPACITY)),
-        # The animation frame grid (smoothness vs. frame count).
-        anim_grid_step_ms=float(ss.get("global_anim_grid_step_ms", 100) or 100),
-        anim_max_frames=int(ss.get("global_anim_max_frames", 360) or 360),
-        hollow_fixations=bool(ss.get("global_hollow_fixations")),
-        fixation_opacity=float(
-            ss.get(GLOBAL_FIXATION_OPACITY, DEFAULT_FIXATION_OPACITY)
-        ),
-        # Uniform fixation colour + marker shape.
-        fixation_color=ss.get("global_fixation_color") or DEFAULT_FIXATION_COLOR,
-        fixation_symbol=ss.get("global_fixation_symbol") or DEFAULT_FIXATION_SYMBOL,
-        # The active palette name — *derived* from the colour keys above
-        # rather than read back from the selector, so a hand-edited figure is
-        # reported as `Custom` on every surface instead of carrying a palette
-        # name it no longer matches. The colours themselves ride in the
-        # individual keys, so `Custom` restores exactly; the name is only there
-        # for the picker to come back on the right entry and for export captions.
-        palette=_active_palette() or CUSTOM_PALETTE,
-        fix_index_range=fix_index_range,
-        highlight_text_color=ss.get("global_highlight_text_color"),
-        text_color=ss.get("global_text_color", WORD_LABEL_COLOR),
-        redact_text=bool(ss.get("global_redact_text")),
-        color_by_line=color_by == "line",
-        # Fixation classification + compare-overlay legend.
-        fixation_flags=_collect_fixation_flags(),
-        show_compare_legend=bool(ss.get("global_show_legend")),
-        span_border_color=ss.get("global_span_border_color", "#000000"),
-        **{
-            key: value
-            for bar in ("fixation", "heatmap")
-            for key, value in (
-                (
-                    f"{bar}_colorbar_orientation",
-                    ss.get(f"global_{bar}_colorbar_orientation") or "Vertical",
-                ),
-                (
-                    f"{bar}_colorbar_tickangle",
-                    int(ss.get(f"global_{bar}_colorbar_tickangle") or 0),
-                ),
-                (
-                    f"{bar}_colorbar_tickfont_size",
-                    int(ss.get(f"global_{bar}_colorbar_tickfont_size") or 12),
-                ),
-                # Thickness in px; a length only once Auto is unticked.
-                (
-                    f"{bar}_colorbar_thickness",
-                    int(
-                        ss.get(f"global_{bar}_colorbar_thickness")
-                        or DEFAULT_COLORBAR_THICKNESS
-                    ),
-                ),
-                (
-                    f"{bar}_colorbar_length",
-                    None
-                    if ss.get(f"global_{bar}_colorbar_length_auto", True)
-                    else float(
-                        ss.get(f"global_{bar}_colorbar_length")
-                        or DEFAULT_COLORBAR_LENGTH
-                    ),
-                ),
-            )
-        },
-        # The title's and caption's text styling (drawn only with one).
-        title_font_size=int(
-            ss.get("global_title_font_size") or DEFAULT_TITLE_FONT_SIZE
-        ),
-        caption_font_size=int(
-            ss.get("global_caption_font_size") or DEFAULT_CAPTION_FONT_SIZE
-        ),
-        caption_color=ss.get("global_caption_color") or DEFAULT_CAPTION_COLOR,
-        show_credit=bool(ss.get("global_show_credit", False)),
-        show_plot_frame=bool(ss.get("global_show_plot_frame", True)),
-        plot_frame_color=ss.get("global_plot_frame_color") or DEFAULT_PLOT_FRAME_COLOR,
-        coordinate_grid_font_size=int(
-            ss.get("global_coordinate_grid_font_size") or DEFAULT_GRID_FONT_SIZE
-        ),
-        heatmap_opacity=(
-            None
-            if ss.get("global_heatmap_opacity_auto", True)
-            else float(ss.get("global_heatmap_opacity", DEFAULT_HEATMAP_OPACITY))
-        ),
-        saccade_arrow_size=float(
-            ss.get("global_saccade_arrow_size") or DEFAULT_SACCADE_ARROW_SIZE
-        ),
-        fixation_outline_width=float(
-            ss.get("global_fixation_outline_width", DEFAULT_FIXATION_OUTLINE_WIDTH)
-        ),
-        fixation_outline_color=ss.get("global_fixation_outline_color")
-        or DEFAULT_FIXATION_OUTLINE_COLOR,
-        background_color=background_color,
-        compare_style_a=None,
-        compare_style_b=None,
-        word_hover_measure=ss.get(
-            "global_word_hover_measure", DEFAULT_WORD_HOVER_MEASURE
-        ),
-        word_hover_fields=list(ss.get("global_word_hover_fields") or []),
-        fixation_hover_fields=list(ss.get("global_fixation_hover_fields") or []),
-        # In-place drift correction. `tabs._drift_corrected` applies it once
-        # above the render-mode split, so it reaches all three builders; only
-        # the connector layer is static-figure-only.
-        #
-        # Resolved to "Off" while the feature is gated (`drift_correction_enabled`),
-        # rather than each consumer gating separately. That is what makes a share
-        # link or saved config carrying `align_algorithm=warp` degrade *silently* —
-        # the setting is read, then ignored, and nothing downstream can disagree.
-        align_algorithm=(
-            (ss.get("global_drift_correction") or "Off")
-            if drift_correction_enabled()
-            else "Off"
-        ),
-        align_connectors=drift_correction_enabled()
-        and bool(ss.get("global_drift_connectors"))
-        and (ss.get("global_drift_correction") or "Off") != "Off",
-        # Empty when the toggle is off, regardless of stored pattern text,
-        # so turning it off can never leave a stale pattern silently applied.
-        title_pattern=(
-            ss.get("global_title_pattern") or "" if ss.get("global_show_title") else ""
-        ),
-        caption_pattern=(
-            ss.get("global_caption_pattern") or ""
-            if ss.get("global_show_caption")
-            else ""
-        ),
+    """Resolve the rail's current settings for both rendered and hidden views."""
+    options = (
+        highlight_column_options(words)
+        if highlight_options is None
+        else highlight_options
+    )
+    return rail_settings.resolve_settings(
+        st.session_state,
+        trial_fixations,
+        highlight_options=options,
+        palette=_active_palette(),
     )
 
 
@@ -6620,8 +4750,8 @@ def corpus_style_controls(
     *,
     words: pd.DataFrame | None = None,
     raw_gaze: pd.DataFrame | None = None,
-    host=None,
-    canvas_renderer=None,
+    host: DeltaGenerator | None = None,
+    canvas_renderer: Callable[..., None] | None = None,
 ) -> dict[str, Any]:
     """Focused, shared-key styling controls for Corpus Analysis.
 
@@ -6695,7 +4825,9 @@ def _greyed_help(*reasons: tuple[bool, str]) -> str | None:
     return next((text for holds, text in reasons if holds), None)
 
 
-def _plot_menu(host, label: str, *, icon: str, slug: str, lazy: bool = False):
+def _plot_menu(
+    host: DeltaGenerator, label: str, *, icon: str, slug: str, lazy: bool = False
+) -> PopoverContainer:
     """A named settings button. Its stable key also tracks edits after Undo.
 
     A ``lazy`` menu tracks whether it is open, for `_menu_drawn` and
@@ -6735,7 +4867,7 @@ def _details_drawn(menu: PopoverContainer, section: ExpanderContainer) -> bool:
 
 
 def _layer_row(
-    host,
+    host: DeltaGenerator,
     label: str,
     *,
     icon: str,
@@ -6745,7 +4877,7 @@ def _layer_row(
     help: str | None,
     note: str | None = "",
     on_change: Callable[[], None] | None = None,
-):
+) -> tuple[bool, PopoverContainer]:
     """Open a layer's settings by name, or change visibility with its switch."""
     row = host.container(
         horizontal=True,
@@ -6768,7 +4900,13 @@ def _layer_row(
     return shown, menu
 
 
-def _rail_subsection(host, label: str, *, note: str = "", first: bool = False):
+def _rail_subsection(
+    host: DeltaGenerator | ModuleType,
+    label: str,
+    *,
+    note: str = "",
+    first: bool = False,
+) -> DeltaGenerator:
     """A named block inside the rail's Filters & highlights section.
 
     Scanpath A and B each have their own fixation and saccade filters.
@@ -6787,7 +4925,7 @@ def _rail_subsection(host, label: str, *, note: str = "", first: bool = False):
         f'<div class="sps-rail-subhead{first_class}">{icons_to_html(label)}</div>',
         unsafe_allow_html=True,
     )
-    box = host.container()
+    box = cast("DeltaGenerator", host.container())
     if note:
         box.caption(note)
     return box
@@ -6828,10 +4966,10 @@ def _reset_viz_confirmation_dialog() -> None:
 _PLOT_HISTORY = "_plot_edit_history"
 
 
-def _plot_history_owner(session) -> str:
+def _plot_history_owner(session: MutableMapping[Any, Any]) -> str:
     from .dataset_identity import dataset_share_id
 
-    token = session.get("data_source_choice", "")
+    token = cast("str", session.get("data_source_choice", ""))
     return dataset_share_id(session, token) or token
 
 
@@ -6884,10 +5022,10 @@ def _record_plot_edit() -> PlotHistory:
         ss[_QUICK_VIEW_CUSTOM_STATE] = history.design.custom
     if history.design.drifted_from != design.drifted_from:
         ss[_QUICK_VIEW_DRIFTED_FROM] = history.design.drifted_from
-    return history
+    return cast("PlotHistory", history)
 
 
-def _step_plot_history(redo: bool) -> None:
+def _step_plot_history(*, redo: bool) -> None:
     ss = st.session_state
     history = ss.get(_PLOT_HISTORY)
     if history is None or history.dataset != _plot_history_owner(ss):
@@ -6899,14 +5037,7 @@ def _step_plot_history(redo: bool) -> None:
     # stable after the first history click so reopening a panel stays open.
     ss["_plot_history_used"] = True
     keys, values, design = step
-    for key in tuple(keys):
-        if key.startswith("?"):
-            param = key[1:]
-            if key in values:
-                st.query_params[param] = values[key]
-            else:
-                st.query_params.pop(param, None)
-            keys.remove(key)
+    _restore_history_query_params(keys, values)
     for key in keys:
         if key in values:
             ss[key] = deepcopy(values[key])
@@ -6915,6 +5046,27 @@ def _step_plot_history(redo: bool) -> None:
     for window, user_set in presets.FIX_WINDOWS:
         if window in keys:
             ss[user_set] = window in values
+    _restore_history_design(design)
+    ss.pop(_QUICK_VIEW_APPLIED_STATE, None)
+
+
+def _restore_history_query_params(keys: set[Any], values: dict[str, Any]) -> None:
+    """Put the URL parameters a history step names (keys starting ``?``) back
+    as they were, and take them out of ``keys``."""
+    for key in tuple(keys):
+        if key.startswith("?"):
+            param = key[1:]
+            if key in values:
+                st.query_params[param] = values[key]
+            else:
+                st.query_params.pop(param, None)
+            keys.remove(key)
+
+
+def _restore_history_design(design: Design) -> None:
+    """Put the design highlight, its Custom slot and its drift source back as
+    a history step recorded them."""
+    ss = st.session_state
     for key, value in (
         (_QUICK_VIEW_SELECTION_KEY, design.selection),
         (_QUICK_VIEW_CUSTOM_STATE, design.custom),
@@ -6924,11 +5076,10 @@ def _step_plot_history(redo: bool) -> None:
             ss[key] = deepcopy(value)
         else:
             ss.pop(key, None)
-    ss.pop(_QUICK_VIEW_APPLIED_STATE, None)
 
 
-def render_viz_reset(host) -> None:
-    """Undo, redo, or reset the plot from the foot of the Full rail."""
+def render_viz_reset(host: DeltaGenerator) -> None:
+    """Undo, redo, or reset the plot from the foot of the rail."""
     history = _record_plot_edit()
     row = host.container(horizontal=True, gap="xsmall", key="plot_history_actions")
     for action, stack in (("Undo", history.past), ("Redo", history.future)):
@@ -6941,7 +5092,7 @@ def render_viz_reset(host) -> None:
             disabled=not stack,
             width="stretch",
             on_click=_step_plot_history,
-            args=(action == "Redo",),
+            kwargs={"redo": action == "Redo"},
         )
     row.button(
         f"{ICONS['reset']} Reset",
@@ -6958,7 +5109,7 @@ def render_viz_reset(host) -> None:
 def _render_saccade_source(form: Form, *, disabled: bool, reason: str) -> None:
     """The Saccades menu's *Source* row: derived or recorded saccades. Shown
     only for fixations that carry recorded ones."""
-    text = _gated_help(
+    text = gated_help(
         "**Derived**: each saccade runs from one fixation to the next. "
         "**Recorded**: the tracker's own saccades, from their recorded start to "
         "their recorded end point.",
@@ -6982,7 +5133,7 @@ def _draw_grid_popover(
     """The Grid popover: gridlines, their spacing and labels."""
     # Keep the native disclosures mounted between visits so they remember
     # expansion locally.
-    with grid, _popover_rows("grid"):
+    with grid, popover_rows("grid"):
         primary = st.container()
         grid_details = detail_section(
             "Grid spacing and labels", key="plot_detail_grid_spacing"
@@ -6999,7 +5150,7 @@ def _draw_grid_popover(
                     "Show coordinate grid",
                     key="global_show_coordinate_grid",
                     disabled=chart_axes,
-                    help=_gated_help(
+                    help=gated_help(
                         "Mark horizontal and vertical positions in screen pixels.",
                         chart_reason,
                     ),
@@ -7021,8 +5172,8 @@ def _draw_grid_popover(
                     disabled=grid_off or automatic_grid,
                 )
                 # Stacked, its label above it like the box's above: no title column.
-                _numeric_slider(
-                    grid_details.columns(_SLIDER_W, vertical_alignment="bottom"),
+                numeric_slider(
+                    grid_details.columns(SLIDER_W, vertical_alignment="bottom"),
                     "Grid label size (px)",
                     key="global_coordinate_grid_font_size",
                     editor=editor,
@@ -7044,14 +5195,14 @@ def _draw_hover_popover(
     """The Hover fields popover: which fields a fixation's and a word's hover
     show, drawn when `_menu_drawn` says so."""
     if _menu_drawn(hover):
-        with hover, _popover_rows("hover"):
+        with hover, popover_rows("hover"):
             editor = ModelMenu("plot_menu_hover")
             _hover_fields_picker(
                 editor,
                 "fixation",
                 "global_fixation_hover_fields",
                 hover_field_options(trial_fixations),
-                _rail_names(),
+                rail_column_names(),
                 disabled=fixation_off,
             )
             _hover_fields_picker(
@@ -7085,7 +5236,7 @@ def _draw_legends_popover(
     """The Legends popover. It offers each legend while the figure can draw
     it (``legends_drawn``, asked only when `_menu_drawn` says so), including
     when that legend's own visibility switch is off."""
-    with legends, _popover_rows("legends"):
+    with legends, popover_rows("legends"):
         primary = st.container()
         drawn = legends_drawn() if _menu_drawn(legends) else []
         layout = (
@@ -7190,7 +5341,7 @@ def _draw_labels_popover(
     keeping its own copy, and the live figure on screen (all three render
     paths) carries the same title and caption a bulk export would produce.
     """
-    with labels, _popover_rows("labels"):
+    with labels, popover_rows("labels"):
         primary = st.container()
         text_style = detail_section("Text size and color", key="plot_detail_text_style")
         illustration_note = detail_section(
@@ -7224,7 +5375,11 @@ def _draw_labels_popover(
                     "global_show_caption"
                 ):
                     if title_fields is not None:
-                        _title_caption_fields = title_fields(_title_settings_state())
+                        _title_caption_fields = title_fields(
+                            rail_settings.title_settings(
+                                st.session_state, _active_palette()
+                            )
+                        )
                     else:
                         _participant, _trial = (
                             str(_sel_fix[column].iloc[0])
@@ -7241,7 +5396,7 @@ def _draw_labels_popover(
                             dataset_name=current_dataset_name(),
                             metadata_rows=_selected_metadata_rows(_sel_fix),
                             # The field list offers the dataset's own names too.
-                            column_names=_rail_names(),
+                            column_names=rail_column_names(),
                         )
                 for name, show_key, pattern_key, default, help_text in (
                     (
@@ -7378,6 +5533,9 @@ class _RailFacts:
     recorded_saccades: bool
     #: Why the fixation-built controls grey, on a trial with no fixations.
     no_fixations_note: str
+    #: What the reading on screen is called: ``"screen"`` when the view shows
+    #: one of the trial's screens (its tables carry screen IDs), else ``"trial"``.
+    where: str
     color_fields: list[str]
     numeric_fields: list[str]
     highlight_options: list[str]
@@ -7455,7 +5613,7 @@ def _heatmap_gate(facts: _RailFacts) -> _HeatmapGate:
     heat_disabled, heat_reason = _mode_gate(facts.mode, in_animation=False)
     heat_nothing = not facts.has_fixations and not facts.has_words
     heat_nothing_note = (
-        f"{ICONS['warning']} This trial has no fixations and no word boxes."
+        f"{ICONS['warning']} This {facts.where} has no fixations and no word boxes."
         + (
             f" Its gaze samples are under {ICONS['raw_gaze']} **Raw gaze**."
             if facts.has_raw_gaze
@@ -7514,7 +5672,7 @@ def _draw_layer_rows(
         on_change=clear_replay_layer_restore,
         disabled=not facts.has_fixations or not facts.has_markers or last_replay_fix,
         help=_greyed_help(
-            (not facts.has_fixations, "This trial has no fixations."),
+            (not facts.has_fixations, f"This {facts.where} has no fixations."),
             (not facts.has_markers, facts.fix_axis_help),
             (last_replay_fix, _REPLAY_LAYER_HELP),
         ),
@@ -7531,7 +5689,7 @@ def _draw_layer_rows(
         or (facts.chart_axes and not facts.has_markers)
         or last_replay_sac,
         help=_greyed_help(
-            (not facts.has_fixations, "This trial has no fixations."),
+            (not facts.has_fixations, f"This {facts.where} has no fixations."),
             (facts.chart_axes and not facts.has_markers, facts.fix_axis_help),
             (last_replay_sac, _REPLAY_LAYER_HELP),
             (facts.sequence, "Join each reading's fixations in reading order."),
@@ -7564,7 +5722,7 @@ def _draw_layer_rows(
         # No word boxes: the popover body's own `_layer_off` caption says it.
         disabled=not facts.has_words or facts.chart_axes,
         help=_greyed_help(
-            (not facts.has_words, "This trial has no word boxes."),
+            (not facts.has_words, f"This {facts.where} has no word boxes."),
             (facts.chart_axes, _SCREEN_HELP),
         ),
     )
@@ -7580,7 +5738,10 @@ def _draw_layer_rows(
         disabled=heat.disabled or heat.nothing or facts.chart_axes,
         help=_greyed_help(
             (facts.chart_axes, _SCREEN_HELP),
-            (heat.nothing, "This trial has no fixations and no word boxes."),
+            (
+                heat.nothing,
+                f"This {facts.where} has no fixations and no word boxes.",
+            ),
             (heat.disabled, _ANIMATE_GREYS["heatmap"]),
         ),
         # Nothing to draw: the popover body's own `_layer_off` caption says it.
@@ -7610,7 +5771,7 @@ def _draw_layer_rows(
             (raw.disabled, raw.reason),
             (last_replay_raw, _REPLAY_LAYER_HELP),
         ),
-        note=_gated_help(
+        note=gated_help(
             ""
             if facts.has_raw_gaze
             else f"{ICONS['warning']} No raw gaze samples to show.",
@@ -7705,7 +5866,7 @@ def _draw_fixations_menu(facts: _RailFacts, layer: _Layer) -> None:
             reason=facts.no_fixations_note
             or (None if facts.has_markers else facts.fix_axis_help),
         ),
-        _popover_rows("fix") as form,
+        popover_rows("fix") as form,
     ):
         primary = st.container()
         fix_marker = detail_section(
@@ -7762,7 +5923,7 @@ def _draw_fixation_color_rows(
     # markers on one shared scale / one shared category→colour mapping,
     # and each scanpath's flat colour becomes its marker outline.
     metric_disabled, metric_reason = _mode_gate(facts.mode)
-    by_text = _gated_help(
+    by_text = gated_help(
         "Choose one color, a numeric field for a color scale, or a category "
         "for a separate color per group. Both readings use the same mapping in Compare.",
         metric_reason,
@@ -7772,7 +5933,7 @@ def _draw_fixation_color_rows(
     # rows write A's `cmp0_*` keys (the figure-wide ones are inert there),
     # and scanpath B's group follows it. Shape and the duration scale stay
     # shared by both.
-    by_col, style_col = _split(
+    by_col, style_col = split_row(
         (
             form.heading(
                 _COMPARE_SCANPATHS[0][1],
@@ -7791,7 +5952,7 @@ def _draw_fixation_color_rows(
         0.4,
     )
     # The dataset's own names, its columns before the app's.
-    rail_names = _rail_names()
+    rail_names = rail_column_names()
     color_labels = rail_names.option_labels(
         facts.color_fields,
         {
@@ -7827,7 +5988,7 @@ def _draw_fixation_color_rows(
         _dis, _reason = _mode_gate(facts.mode, **_NO_COMPARE_GATE)
         _dis, _tip = form.grey(
             _dis,
-            _gated_help("The color of every fixation marker.", _reason),
+            gated_help("The color of every fixation marker.", _reason),
         )
         edit_model(
             style_col.color_picker,
@@ -7846,7 +6007,7 @@ def _draw_fixation_color_rows(
         )
         _dis, _tip = form.grey(
             metric_disabled or discrete,
-            _gated_help(
+            gated_help(
                 "The color scale for a numeric column. Not used for **Text line** or "
                 "a categorical column.",
                 metric_reason,
@@ -7875,7 +6036,7 @@ def _draw_fixation_size_rows(form: Form, facts: _RailFacts, *, uniform: bool) ->
     if facts.mode.compares:
         _compare_size_slider(0, size_text)
     else:
-        size_help = _gated_help(size_text, _reason)
+        size_help = gated_help(size_text, _reason)
         _range_slider(
             form.sub("Size", size_help),
             "Size",
@@ -7890,11 +6051,11 @@ def _draw_fixation_size_rows(form: Form, facts: _RailFacts, *, uniform: bool) ->
         # Scanpath B's group, straight under A's.
         _render_compare_fix_styles(uniform=uniform)
     else:
-        opac_help = _gated_help(
+        opac_help = gated_help(
             "Marker opacity; lower it to see overlapping fixations.",
             _reason,
         )
-        _numeric_slider(
+        numeric_slider(
             form.sub("Opacity", opac_help),
             "Opacity",
             key=GLOBAL_FIXATION_OPACITY,
@@ -7923,7 +6084,7 @@ def _draw_fixation_index_rows(form: Form, facts: _RailFacts) -> bool:
     _dis, _reason = _mode_gate(facts.mode, **_NO_COMPARE_GATE)
     _dis, _tip = form.grey(
         _dis or not show_order,
-        _gated_help("Fixation-index label color.", _reason),
+        gated_help("Fixation-index label color.", _reason),
     )
     edit_model(
         color_col.color_picker,
@@ -8004,7 +6165,9 @@ def _draw_fixation_shape_rows(
         )
     else:
         fixed_outline = bool(st.session_state.get("global_hollow_fixations"))
-    _render_marker_outline_row(facts.mode.compares, identity_outline=fixed_outline)
+    _render_marker_outline_row(
+        comparing=facts.mode.compares, identity_outline=fixed_outline
+    )
     position_text = "Put each index number above its fixation, inside it, or below it."
     _dis, _tip = form.grey(not picks.show_order, position_text)
     edit_model(
@@ -8030,7 +6193,7 @@ def _draw_fixation_color_range_rows(
             st.caption("No finite values for the fixation color range.")
         else:
             cmin, cmax = float(finite.min()), float(finite.max())
-            explicit = _explicit_pair(
+            explicit = rail_settings.explicit_pair(
                 st.session_state.get("global_fixation_color_range")
             )
             fractional = any(v % 1 for v in (cmin, cmax, *(explicit or ())))
@@ -8072,7 +6235,7 @@ def _draw_fixation_position_rows(form: Form, facts: _RailFacts) -> None:
     snap_reason = _SCREEN_HELP if facts.chart_axes else static_reason
     snapped, _ = form.check(
         "Snap",
-        _gated_help(
+        gated_help(
             "Move each fixation up or down onto its text line, keeping its "
             "x. It goes to its word's line, or else the nearest line.",
             snap_reason,
@@ -8083,12 +6246,12 @@ def _draw_fixation_position_rows(form: Form, facts: _RailFacts) -> None:
         editor=ModelMenu(),
         disabled=snap_disabled,
     )
-    position_help = _gated_help(
+    position_help = gated_help(
         "Where on its line a snapped fixation sits, in line heights: 0 is "
         "the middle, −0.5 the top edge, 0.5 the bottom edge.",
         snap_reason,
     )
-    _numeric_slider(
+    numeric_slider(
         form.sub("Position", position_help),
         "Snap position",
         key="global_fixation_snap_position",
@@ -8125,7 +6288,7 @@ def _draw_fixation_position_rows(form: Form, facts: _RailFacts) -> None:
                 or facts.chart_axes
                 or not facts.primary_words
                 or st.session_state.get("global_drift_correction", "Off") == "Off",
-                help=_gated_help(
+                help=gated_help(
                     "A faint line from each fixation's recorded position to "
                     "its corrected one.",
                     static_reason,
@@ -8143,7 +6306,7 @@ def _draw_fixation_filters(
             f"{ICONS['fixations']} Fixations{_fixation_filter_badge()}",
             first=True,
         ),
-        _popover_rows("filter_fix"),
+        popover_rows("filter_fix"),
     ):
         line_visible = rows.sac.shown and (
             not facts.chart_axes or facts.primary_markers
@@ -8160,7 +6323,7 @@ def _draw_fixation_filters(
             reason="Show a layer that uses fixations to adjust the index range.",
         ):
             windowed = _render_fix_range_slider(facts.fix_range_fixations)
-        _mark_active_plot_filters(status, windowed)
+        _mark_active_plot_filters(status, windowed=windowed)
         _render_fixation_cleaning(
             disabled=not facts.has_fixations
             or not (
@@ -8207,7 +6370,7 @@ def _draw_saccades_menu(facts: _RailFacts, layer: _Layer) -> None:
                 else None
             ),
         ),
-        _popover_rows("sac") as form,
+        popover_rows("sac") as form,
     ):
         primary = st.container()
         sac_line = detail_section(
@@ -8245,8 +6408,8 @@ def _draw_saccade_line_rows(form: Form, facts: _RailFacts) -> _SaccadePicks:
         _compare_saccade_line_rows(0)
     else:
         _dis, _reason = _mode_gate(facts.mode, **_NO_COMPARE_GATE)
-        width_help = _gated_help("Thickness of the saccade lines. Default 2.", _reason)
-        _numeric_slider(
+        width_help = gated_help("Thickness of the saccade lines. Default 2.", _reason)
+        numeric_slider(
             form.sub("Width", width_help),
             "Saccade line width",
             key="global_saccade_width",
@@ -8285,7 +6448,7 @@ def _draw_saccade_color_rows(
     # figure and the animation; Compare paints each scanpath in its own
     # colour and style instead (see `_render_compare_saccade_styles`).
     _dis, _reason = _mode_gate(facts.mode, **_NO_COMPARE_GATE)
-    mode_text = _gated_help(
+    mode_text = gated_help(
         "One color: all saccades alike. Forward / regression: two colors. By type: "
         "forward, skip, refixation, return sweep and regression.",
         class_reason,
@@ -8294,7 +6457,7 @@ def _draw_saccade_color_rows(
     # In Compare this group *is* scanpath A's, as the Fixations popover's
     # *Marker* group is: its colour, style and width rows write A's
     # `cmp0_*` keys, and scanpath B's group follows the shared Shape row.
-    mode_col, swatch_col = _split(
+    mode_col, swatch_col = split_row(
         (
             form.heading(
                 _COMPARE_SCANPATHS[0][1],
@@ -8331,7 +6494,7 @@ def _draw_saccade_color_rows(
     elif color_mode == "One color" or class_disabled:
         swatch_disabled, swatch_help = form.grey(
             _dis,
-            _gated_help("Color of the saccade lines and direction arrows.", _reason),
+            gated_help("Color of the saccade lines and direction arrows.", _reason),
         )
         edit_model(
             swatch_col.color_picker,
@@ -8382,7 +6545,7 @@ def _draw_saccade_style_rows(
     if not facts.mode.compares:
         if st.session_state.get("global_saccade_style") not in SACCADE_DASH_OPTIONS:
             st.session_state["global_saccade_style"] = "Solid"
-        style_text = _gated_help(
+        style_text = gated_help(
             "Stroke style for the line connecting fixations.", _reason
         )
         style_disabled, style_help = form.grey(_dis, style_text)
@@ -8404,7 +6567,7 @@ def _draw_saccade_style_rows(
         "the fixations forward."
         + (" Shared by both scanpaths." if facts.mode.compares else "")
     )
-    _numeric_slider(
+    numeric_slider(
         form.sub("Opacity", opacity_text),
         "Saccade opacity",
         key=GLOBAL_SACCADE_OPACITY,
@@ -8417,7 +6580,7 @@ def _draw_saccade_style_rows(
     # "Linear reading" schematic — arched saccades. Its paired
     # control, Snap to line, is under Fixations because it moves
     # fixations. Arcs are a `make_scanpath_figure` feature.
-    shape_text = _gated_help(
+    shape_text = gated_help(
         "Straight lines, or upward **arcs** over the text. Arcs pair "
         f"well with {ICONS['fixations']} Fixations → **Position on the text** → **Snap** → "
         "**To line**.",
@@ -8443,7 +6606,7 @@ def _draw_saccade_style_rows(
         if picks.arrows_on
         else f"{ICONS['warning']} Used only with **Direction arrows** on."
     )
-    _numeric_slider(
+    numeric_slider(
         form.sub("Arrow size", arrow_help),
         "Arrowhead size",
         key="global_saccade_arrow_size",
@@ -8483,7 +6646,7 @@ def _draw_saccade_filters(
             ),
             caption=facts.has_fixations,
         ),
-        _popover_rows("filter_sac") as form,
+        popover_rows("filter_sac") as form,
     ):
         form.field(
             "multiselect",
@@ -8492,7 +6655,7 @@ def _draw_saccade_filters(
             **_saccade_picker("global_saccade_classes"),
             editor=ModelMenu(),
             disabled=_cls_dis,
-            help=_gated_help(
+            help=gated_help(
                 "Draw only saccades of these types (*Off the text*: starts or lands "
                 "outside every word box). Empty draws all.",
                 _cls_reason,
@@ -8521,7 +6684,7 @@ def _draw_stimulus_menu(facts: _RailFacts, layer: _Layer) -> _StimulusText:
             off=facts.chart_axes or not layer.shown,
             reason=_SCREEN_HELP if facts.chart_axes else None,
         ),
-        _popover_rows("stim") as form,
+        popover_rows("stim") as form,
     ):
         primary = st.container()
         stim_text = detail_section(
@@ -8581,14 +6744,14 @@ def _draw_word_highlight_rows(
     on_key = shadow_widget_key("highlight_span_on", canonical != "None", seed=False)
     mode_key = shadow_widget_key("highlight_span_mode", span_style, seed=False)
 
-    def _on_span_toggle():
+    def _on_span_toggle() -> None:
         if on_key not in st.session_state:
             return  # the menu was not drawn: no change to apply
         st.session_state["global_critical_span_style"] = (
             span_style if st.session_state[on_key] else "None"
         )
 
-    def _on_span_mode():
+    def _on_span_mode() -> None:
         if mode_key not in st.session_state:
             return
         chosen = st.session_state[mode_key]
@@ -8632,7 +6795,7 @@ def _draw_word_highlight_rows(
         "**Mark text** colors the span's words (needs **Text** on). "
         "**Mark border** outlines the span. **Underline** draws a line beneath each marked word in its text color (needs **Text** on)."
     )
-    mode_col, span_color_col = _split(form.sub("Style", style_help), 0.75, 0.25)
+    mode_col, span_color_col = split_row(form.sub("Style", style_help), 0.75, 0.25)
     span_mode = mode_col.radio(
         "Style",
         options=list(_SPAN_STYLES),
@@ -8651,7 +6814,7 @@ def _draw_word_highlight_rows(
             "Border color",
             key="global_span_border_color",
             disabled=span_off_disabled,
-            help=_gated_help(
+            help=gated_help(
                 "Color of the span outline (used with **Mark border**).",
                 "",
             ),
@@ -8721,7 +6884,7 @@ def _draw_image_placement_rows(
         or not st.session_state.get("global_show_stimulus_image")
     )
     opacity_help = "Image opacity."
-    _numeric_slider(
+    numeric_slider(
         form.sub("Opacity", opacity_help),
         "Image opacity",
         key="global_background_image_opacity",
@@ -8739,7 +6902,7 @@ def _draw_image_placement_rows(
         "Offset",
         "Shift the image right (X) and down (Y), in px, to align it with the text.",
     )
-    x_cap, x_col, y_cap, y_col = _split(offset, 0.1, 0.4, 0.1, 0.4)
+    x_cap, x_col, y_cap, y_col = split_row(offset, 0.1, 0.4, 0.1, 0.4)
     row_label(x_cap, "X", muted=True)
     edit_model(
         x_col.number_input,
@@ -8763,7 +6926,7 @@ def _draw_image_placement_rows(
         label_visibility="collapsed",
     )
     scale_help = "Scale the image so its text matches the word boxes (1 = no scaling)."
-    _numeric_slider(
+    numeric_slider(
         form.sub("Scale", scale_help),
         "Image scale",
         key="global_stimulus_image_scale",
@@ -8803,7 +6966,7 @@ def _draw_heatmap_menu(facts: _RailFacts, layer: _Layer, gate: _HeatmapGate) -> 
             if gate.nothing
             else None,
         ),
-        _popover_rows("heatmap") as form,
+        popover_rows("heatmap") as form,
     ):
         primary = st.container()
         heat_scale = detail_section(
@@ -8839,7 +7002,7 @@ def _draw_heatmap_measure_rows(
         else facts.trial_fixations,
         facts.compare_meta if facts.mode.compares else None,
     )
-    metric_text = _gated_help(
+    metric_text = gated_help(
         "These fixations have no durations, so the heatmap counts them."
         if untimed
         else "Dwell time adds fixation durations. Fixation count gives each fixation equal weight.",
@@ -8847,7 +7010,7 @@ def _draw_heatmap_measure_rows(
     )
     metric_disabled_h, metric_help = form.grey(gate.disabled, metric_text)
     (metric_col,) = form.row("Measure", metric_text)
-    metric_labels = _rail_names().option_labels(
+    metric_labels = rail_column_names().option_labels(
         ["duration_ms", "counts"], {"counts": "Fixation count"}, roles=True
     )
     heatmap_metric = edit_model(
@@ -8863,7 +7026,7 @@ def _draw_heatmap_measure_rows(
         label_visibility="collapsed",
     )
     if not facts.mode.compares:
-        scale_text = _gated_help("Color scale for the heatmap.", gate.reason)
+        scale_text = gated_help("Color scale for the heatmap.", gate.reason)
         _, scale_help = form.grey(gate.disabled, scale_text)
         _colorscale_picker(
             form.row("Colors", scale_text)[0],
@@ -8882,7 +7045,7 @@ def _draw_heatmap_measure_rows(
     # A selectbox rather than a radio: long options do not fit one line
     # beside a title, and a wrapped radio reads as two settings.
     has_positions = charts.drawable_fixations(("x", "y"), facts.primary_fix)
-    style_text = _gated_help(
+    style_text = gated_help(
         "Word boxes: color each word box by its fixations. Smoothed: "
         "the fixations blurred with a Gaussian (see Blur), scaled to the "
         "figure's peak. Compare always uses word boxes.",
@@ -8915,14 +7078,14 @@ def _draw_heatmap_opacity_row(
     form: Form, facts: _RailFacts, gate: _HeatmapGate
 ) -> None:
     """The heatmap's one opacity; Auto keeps each style's own."""
-    opacity_help = _gated_help(
+    opacity_help = gated_help(
         "Heatmap opacity. Auto: 0.5 for Word boxes (0.35 for a trial with "
         "no word boxes) and 0.45 for Smoothed. Untick to set one value "
         "for both styles."
         + (" Shared by both scanpaths." if facts.mode.compares else ""),
         gate.reason,
     )
-    auto_col, opacity_col = _split(form.row("Opacity", opacity_help)[0], 0.4, 0.6)
+    auto_col, opacity_col = split_row(form.row("Opacity", opacity_help)[0], 0.4, 0.6)
     auto_opacity = edit_model(
         auto_col.checkbox,
         "Auto",
@@ -8958,7 +7121,7 @@ def _draw_heatmap_scale_rows(
         if facts.mode.compares
         else gate.reason,
     )
-    norm_text = _gated_help(
+    norm_text = gated_help(
         "Linear: color follows the value. Log: color follows log(1 + "
         "value), so a few high values don't wash out the rest.",
         gate.reason,
@@ -9055,7 +7218,7 @@ def _draw_raw_gaze_menu(facts: _RailFacts, layer: _Layer, gate: _RawGazeGate) ->
             off=not layer.shown or gate.axis_off,
             reason=_RAW_AXIS_HELP if gate.axis_off else None,
         ),
-        _popover_rows("rawgaze") as form,
+        popover_rows("rawgaze") as form,
     ):
         primary = st.container()
         sample_color = (
@@ -9066,7 +7229,7 @@ def _draw_raw_gaze_menu(facts: _RailFacts, layer: _Layer, gate: _RawGazeGate) ->
         if _menu_drawn(layer.menu):
             with primary:
                 size_help = "Diameter of each raw-gaze sample dot, in px."
-                _numeric_slider(
+                numeric_slider(
                     form.row("Dot size", size_help)[0],
                     "Marker size",
                     key="global_raw_gaze_marker_size",
@@ -9077,7 +7240,7 @@ def _draw_raw_gaze_menu(facts: _RailFacts, layer: _Layer, gate: _RawGazeGate) ->
                     help=size_help,
                 )
                 opacity_help = "Sample opacity; lower it to see dense clusters."
-                _numeric_slider(
+                numeric_slider(
                     form.row("Opacity", opacity_help)[0],
                     "Opacity",
                     key="global_raw_gaze_opacity",
@@ -9091,7 +7254,7 @@ def _draw_raw_gaze_menu(facts: _RailFacts, layer: _Layer, gate: _RawGazeGate) ->
                 legend_off, legend_reason = _mode_gate(facts.mode, in_compare=False)
                 form.check(
                     "Legend",
-                    _gated_help(
+                    gated_help(
                         "Name the samples in the plot's legend. Compare names "
                         "each reading's samples with its Legend switch.",
                         legend_reason,
@@ -9132,7 +7295,7 @@ def _draw_raw_gaze_color_rows(
             st.caption(
                 "A single reading colors samples by recorded time or, when it has no timestamps, by sample order."
             )
-            color_text = _gated_help(
+            color_text = gated_help(
                 "The flat color for samples that have neither timestamps nor sample order.",
                 gate.reason,
             )
@@ -9164,9 +7327,9 @@ def _draw_word_boxes_menu(facts: _RailFacts, layer: _Layer) -> None:
             if facts.chart_axes
             else None
             if facts.has_words
-            else f"{ICONS['warning']} This trial has no word boxes to draw.",
+            else f"{ICONS['warning']} This {facts.where} has no word boxes to draw.",
         ),
-        _popover_rows("boxes") as form,
+        popover_rows("boxes") as form,
     ):
         if _menu_drawn(layer.menu):
             color_heading, opacity_heading = form.sub(None).columns(
@@ -9185,7 +7348,7 @@ def _draw_word_boxes_menu(facts: _RailFacts, layer: _Layer) -> None:
             else:
                 line_text = "Color of each word box's outline."
                 line_disabled, line_help = form.grey(False, line_text)
-                color_col, opacity_col = _split(
+                color_col, opacity_col = split_row(
                     form.row("Outline", line_text)[0], *_COLOR_OPACITY_W
                 )
                 edit_model(
@@ -9206,7 +7369,7 @@ def _draw_word_boxes_menu(facts: _RailFacts, layer: _Layer) -> None:
                     "Fill color of each box, at the opacity beside it. " + fill_text
                 )
                 fill_disabled, fill_help = form.grey(False, fill_tip)
-                color_col, opacity_col = _split(
+                color_col, opacity_col = split_row(
                     form.row("Fill", fill_tip)[0], *_COLOR_OPACITY_W
                 )
                 edit_model(
@@ -9231,7 +7394,7 @@ def _draw_screen_menu(
 ) -> DeltaGenerator:
     """Screen & framing: crop, border and background, and their details.
     Returns where the canvas panel puts its screen rows."""
-    with menu, _popover_rows("screen"):
+    with menu, popover_rows("screen"):
         if facts.chart_axes:
             st.caption(
                 "To crop the screen or draw a border, choose **Screen X and Y** under **Axes**."
@@ -9245,7 +7408,7 @@ def _draw_screen_menu(
         )
 
         def _apply_crop() -> None:
-            if _shadow_key_missing(crop_key):
+            if shadow_key_missing(crop_key):
                 return
             st.session_state["global_fit_to_monitor"] = not st.session_state[crop_key]
 
@@ -9254,7 +7417,7 @@ def _draw_screen_menu(
             key=crop_key,
             on_change=_apply_crop,
             disabled=facts.chart_axes,
-            help=_gated_help(
+            help=gated_help(
                 "Zoom in on the fixations and word boxes. Turn this off to show the whole screen.",
                 chart_reason,
             ),
@@ -9264,7 +7427,7 @@ def _draw_screen_menu(
             "Show plot border",
             key="global_show_plot_frame",
             disabled=facts.chart_axes,
-            help=_gated_help("Draw a thin border around the plot area.", chart_reason),
+            help=gated_help("Draw a thin border around the plot area.", chart_reason),
         )
         render_plot_background(st)
         framing_style = detail_section(
@@ -9275,7 +7438,7 @@ def _draw_screen_menu(
             "Set crop margin automatically",
             key="global_crop_margin_auto",
             disabled=facts.chart_axes or not cropping,
-            help=_gated_help(
+            help=gated_help(
                 "Leave 5% of the reading’s extent around it, with a minimum of 20 pixels.",
                 chart_reason,
             ),
@@ -9304,16 +7467,7 @@ def _axis_presets(
 ) -> tuple[dict[str, tuple[str, str]], dict[str, tuple[str, str]], bool]:
     """The Axis layout shortcuts, those that chart the raw samples, and whether
     the samples carry recorded times."""
-    presets = {
-        "Screen X and Y": ("x", "y"),
-        "Horizontal position over time": charts.GAZE_OVER_TIME,
-        "Vertical position over time": (charts.ELAPSED, "y"),
-        "Horizontal position by fixation index": ("order_in_trial", "x"),
-        "Vertical position by fixation index": ("order_in_trial", "y"),
-        "Duration by fixation index": ("order_in_trial", "duration_ms"),
-        "Elapsed time by fixation index": ("order_in_trial", charts.ELAPSED),
-        "Fixation index by word number": ("word_id", "order_in_trial"),
-    }
+    presets = charts.AXIS_LAYOUTS.copy()
     # A tracker can timestamp its samples even when it recorded no
     # fixation onsets. Only the fixation clock supplies elapsed seconds.
     samples = facts.trial_samples if facts.trial_samples is not None else facts.raw_gaze
@@ -9362,7 +7516,7 @@ def _draw_axes_tab(axes: DeltaGenerator, facts: _RailFacts, *, raw_shown: bool) 
     """The Axes tab: the Axis layout shortcut, each axis's field, and reversing
     an axis. ``raw_shown``: the Raw gaze layer is on."""
     with axes:
-        axis_disabled, axis_help = _form().grey(
+        axis_disabled, axis_help = current_form().grey(
             facts.mode.animates,
             "Animation uses screen coordinates. Choose a static view to edit the axes."
             if facts.mode.animates
@@ -9428,7 +7582,7 @@ def _draw_axis_field_rows(
     ``axis_gate``: whether the axes are greyed and why; ``preset``: the Axis
     layout shortcut the fields match, if any."""
     axis_disabled, axis_help = axis_gate
-    axis_labels = _rail_names().option_labels(facts.numeric_fields, roles=True)
+    axis_labels = rail_column_names().option_labels(facts.numeric_fields, roles=True)
     axis_labels[charts.ELAPSED] = charts.ELAPSED_LABEL
     custom_fields = detail_section("Choose axis fields", key="plot_detail_axis_fields")
     for axis, direction in (("x", "Horizontal"), ("y", "Vertical")):
@@ -9446,7 +7600,9 @@ def _draw_axis_field_rows(
             key=field_key,
             vocabulary=tuple((field, axis_labels[field]) for field in axis_options),
             disabled=axis_disabled,
-            help=axis_help if axis_disabled else None,
+            help=axis_help
+            if axis_disabled
+            else "Elapsed time counts seconds since the first recorded fixation onset of the entire trial, including earlier screens.",
         )
     reverse_reason = (
         axis_help
@@ -9466,7 +7622,7 @@ def _draw_axis_field_rows(
             f"Reverse {direction} axis",
             key=f"global_reverse_{axis}_axis",
             disabled=axis_disabled or not facts.chart_axes,
-            help=_gated_help(
+            help=gated_help(
                 usual,
                 "" if facts.chart_axes and not axis_disabled else reverse_reason,
             ),
@@ -9481,11 +7637,124 @@ def _draw_axis_field_rows(
         )
 
 
+def _rail_facts(
+    *,
+    mode: Mode,
+    trial_fixations: pd.DataFrame,
+    fix_range_fixations: pd.DataFrame | None,
+    words: pd.DataFrame | None,
+    trial_samples: pd.DataFrame | None,
+    raw_gaze: pd.DataFrame | None,
+    compare_meta: dict[str, Any] | None,
+    secondary: dict[str, Any],
+    has_fixations: bool,
+    has_raw_gaze: bool,
+    has_stimulus_image: bool,
+    has_words: bool,
+    has_time: bool,
+    timed_gaze_available: bool | None,
+    on_screen: bool,
+    color_fields: list[str],
+    numeric_fields: list[str],
+    highlight_options: list[str],
+) -> _RailFacts:
+    """What the rail's sections read about the reading on screen and the figure
+    drawn for it. A replay with every layer off turns 👁️ Fixations back on."""
+    fields = (
+        st.session_state.get("global_x_field", "x"),
+        st.session_state.get("global_y_field", "y"),
+    )
+    chart_axes = not mode.animates and fields != ("x", "y")
+    primary_fix = (
+        fix_range_fixations if fix_range_fixations is not None else trial_fixations
+    )
+    b_fix = secondary.get("fixations")
+    b_words = secondary.get("words")
+    b_samples = secondary.get("raw_gaze")
+    primary_words = has_words
+    b_has_words = charts.has_word_boxes(b_words)
+    primary_markers = has_fixations and (
+        (not chart_axes and mode.animates)
+        or charts.drawable_fixations(fields, primary_fix)
+    )
+    secondary_markers = (
+        b_fix is not None
+        and not b_fix.empty
+        and (not chart_axes or charts.drawable_fixations(fields, b_fix))
+    )
+    has_fixations = has_fixations or (b_fix is not None and not b_fix.empty)
+    # A trial with no fixations (raw gaze only, or words only) has nothing for
+    # the fixation-built controls to act on — Fixations, Saccades, Filters &
+    # highlights and its index window — and the samples are never turned into
+    # fixations, so they grey with that reason, keeping their values for the
+    # next trial that has fixations.
+    where = "screen" if on_screen else "trial"
+    no_fixations_note = (
+        ""
+        if has_fixations
+        else f"{ICONS['warning']} This {where} has no fixations."
+        + (
+            f" Its gaze samples are under {ICONS['raw_gaze']} **Raw gaze**."
+            if has_raw_gaze
+            else ""
+        )
+    )
+    from .replay_frames import timed_samples
+
+    ss = st.session_state
+    if mode.animates and timed_gaze_available is None:
+        timed_gaze_available = any(
+            timed_samples(frame) is not None for frame in (trial_samples, b_samples)
+        )
+    timed_gaze = mode.animates and timed_gaze_available
+    gaze_on = timed_gaze and ss.get("global_show_raw_gaze")
+    if mode.animates and not (
+        ss.get("global_show_fixations", True)
+        or ss.get("global_show_saccades", True)
+        or gaze_on
+    ):
+        ss["global_show_fixations"] = True
+        ss[AUTO_REPLAY_FIXATIONS] = True
+    return _RailFacts(
+        mode=mode,
+        fields=fields,
+        chart_axes=chart_axes,
+        trial_fixations=trial_fixations,
+        fix_range_fixations=fix_range_fixations,
+        words=words,
+        trial_samples=trial_samples,
+        raw_gaze=raw_gaze,
+        compare_meta=compare_meta,
+        secondary=secondary,
+        b_fix=b_fix,
+        b_samples=b_samples,
+        has_fixations=has_fixations,
+        has_raw_gaze=has_raw_gaze,
+        has_stimulus_image=has_stimulus_image,
+        primary_words=primary_words,
+        b_has_words=b_has_words,
+        has_words=primary_words or b_has_words,
+        primary_markers=primary_markers,
+        secondary_markers=secondary_markers,
+        has_time=has_time,
+        timed_gaze=bool(timed_gaze),
+        gaze_on=bool(gaze_on),
+        # The Saccades menu offers recorded saccades only when the fixations carry them.
+        recorded_saccades=carries_recorded_saccades(trial_fixations)
+        or carries_recorded_saccades(b_fix),
+        no_fixations_note=no_fixations_note,
+        where=where,
+        color_fields=color_fields,
+        numeric_fields=numeric_fields,
+        highlight_options=highlight_options,
+    )
+
+
 def render_plot_controls(
     trial_fixations: pd.DataFrame,
     *,
-    host=None,
-    view_host=None,
+    host: DeltaGenerator | None = None,
+    view_host: DeltaGenerator | None = None,
     has_raw_gaze: bool = False,
     timed_gaze_available: bool | None = None,
     has_stimulus_image: bool = False,
@@ -9494,12 +7763,13 @@ def render_plot_controls(
     raw_gaze: pd.DataFrame | None = None,
     words: pd.DataFrame | None = None,
     fix_range_fixations: pd.DataFrame | None = None,
-    canvas_renderer=None,
+    canvas_renderer: Callable[..., None] | None = None,
     slots: dict[str, Any] | None = None,
     has_fixations: bool = True,
     has_words: bool = True,
-    title_fields=None,
+    title_fields: Callable[[dict[str, Any]], dict[str, Any]] | None = None,
     mode: Mode | None = None,
+    on_screen: bool = False,
 ) -> dict[str, Any]:
     """Render the visualization controls and return the resolved settings dict.
 
@@ -9533,8 +7803,11 @@ def render_plot_controls(
 
     ``view_host`` reserves space for the shared controls above comparison and
     animation settings. ``mode`` follows the figure drawn for this trial.
+    ``on_screen`` says the view shows one of the trial's screens (its tables
+    carry screen IDs), so a greyed control says what *this screen* lacks rather
+    than the trial.
     """
-    # Seed every widget's default before any widget renders (see `_pin`).
+    # Seed every widget's default before any widget renders (see `seed_default`).
     begin_widget_render(
         "plot_menu_grid", "plot_menu_labels", "plot_menu_legends", "plot_menu_hover"
     )
@@ -9551,7 +7824,7 @@ def render_plot_controls(
     rail = host if host is not None else st
 
     if mode is None:
-        mode = Mode.requested(st.session_state)
+        mode = Mode.requested(cast("Mapping[str, object]", st.session_state))
     secondary = compare_meta if mode.compares and compare_meta is not None else {}
     has_time = charts.ELAPSED in numeric_fields and (
         fix_range_fixations is None or charts.has_clock(fix_range_fixations)
@@ -9573,64 +7846,8 @@ def render_plot_controls(
         key="plot_editor_tabs",
         on_change="rerun" if st.session_state.get("_plot_finder_used") else "ignore",
     )
-    fields = (
-        st.session_state.get("global_x_field", "x"),
-        st.session_state.get("global_y_field", "y"),
-    )
-    chart_axes = not mode.animates and fields != ("x", "y")
-    primary_fix = (
-        fix_range_fixations if fix_range_fixations is not None else trial_fixations
-    )
-    b_fix = secondary.get("fixations")
-    b_words = secondary.get("words")
-    b_samples = secondary.get("raw_gaze")
-    primary_words = has_words
-    b_has_words = charts.has_word_boxes(b_words)
-    primary_markers = has_fixations and (
-        (not chart_axes and mode.animates)
-        or charts.drawable_fixations(fields, primary_fix)
-    )
-    secondary_markers = (
-        b_fix is not None
-        and not b_fix.empty
-        and (not chart_axes or charts.drawable_fixations(fields, b_fix))
-    )
-    has_fixations = has_fixations or (b_fix is not None and not b_fix.empty)
-    # A trial with no fixations (raw gaze only, or words only) has nothing for
-    # the fixation-built controls to act on — Fixations, Saccades, Filters &
-    # highlights and its index window — and the samples are never turned into
-    # fixations, so they grey with that reason, keeping their values for the
-    # next trial that has fixations.
-    no_fixations_note = (
-        ""
-        if has_fixations
-        else f"{ICONS['warning']} This trial has no fixations."
-        + (
-            f" Its gaze samples are under {ICONS['raw_gaze']} **Raw gaze**."
-            if has_raw_gaze
-            else ""
-        )
-    )
-    from .replay_frames import timed_samples
-
-    ss = st.session_state
-    if mode.animates and timed_gaze_available is None:
-        timed_gaze_available = any(
-            timed_samples(frame) is not None for frame in (trial_samples, b_samples)
-        )
-    timed_gaze = mode.animates and timed_gaze_available
-    gaze_on = timed_gaze and ss.get("global_show_raw_gaze")
-    if mode.animates and not (
-        ss.get("global_show_fixations", True)
-        or ss.get("global_show_saccades", True)
-        or gaze_on
-    ):
-        ss["global_show_fixations"] = True
-        ss[AUTO_REPLAY_FIXATIONS] = True
-    facts = _RailFacts(
+    facts = _rail_facts(
         mode=mode,
-        fields=fields,
-        chart_axes=chart_axes,
         trial_fixations=trial_fixations,
         fix_range_fixations=fix_range_fixations,
         words=words,
@@ -9638,27 +7855,18 @@ def render_plot_controls(
         raw_gaze=raw_gaze,
         compare_meta=compare_meta,
         secondary=secondary,
-        b_fix=b_fix,
-        b_samples=b_samples,
         has_fixations=has_fixations,
         has_raw_gaze=has_raw_gaze,
         has_stimulus_image=has_stimulus_image,
-        primary_words=primary_words,
-        b_has_words=b_has_words,
-        has_words=primary_words or b_has_words,
-        primary_markers=primary_markers,
-        secondary_markers=secondary_markers,
+        has_words=has_words,
         has_time=has_time,
-        timed_gaze=bool(timed_gaze),
-        gaze_on=bool(gaze_on),
-        # The Saccades menu offers recorded saccades only when the fixations carry them.
-        recorded_saccades=carries_recorded_saccades(trial_fixations)
-        or carries_recorded_saccades(b_fix),
-        no_fixations_note=no_fixations_note,
+        timed_gaze_available=timed_gaze_available,
+        on_screen=on_screen,
         color_fields=color_fields,
         numeric_fields=numeric_fields,
         highlight_options=highlight_options,
     )
+    chart_axes = facts.chart_axes
     heat_gate = _heatmap_gate(facts)
     raw_gate = _raw_gaze_gate(facts)
     rows = _draw_layer_rows(layers, facts, heat_gate, raw_gate)
@@ -9700,7 +7908,7 @@ def render_plot_controls(
         # The typography rows are greyed while *Text* is off
         # (`text_disabled`), at the popovers' label width. They belong to
         # 📄 Stimulus → Text and must never fall back into this one.
-        with _using(replace(_form(), label_w=_POPOVER_LABEL_W)):
+        with using_form(replace(current_form(), label_w=POPOVER_LABEL_W)):
             canvas_renderer(
                 screen_rows,
                 text_host=stim_text_slot,
@@ -9754,7 +7962,7 @@ def render_plot_controls(
     # popover (Fixation / Saccade) above; here we just collect it from the keys.
     if st.session_state.get("single_compare_toggle"):
         settings["compare_style_a"], settings["compare_style_b"] = (
-            _collect_compare_styles()
+            collect_compare_styles()
         )
         settings["compare_styles_extra"] = collect_extra_compare_styles(
             len(shown_compare_scanpaths()) - 2
@@ -9762,284 +7970,10 @@ def render_plot_controls(
     return settings
 
 
-# Cached option-list scans for the trial-filter panel. These run on every
-# rerun to populate the multiselects; caching them on a cheap frame fingerprint
-# keeps them off the hot path on large corpora (full-column unique() scans).
-@st.cache_data(show_spinner=False)
-def _participant_options(
-    _words: pd.DataFrame, _fixations: pd.DataFrame, cache_key
-) -> list[str]:
-    return sorted(
-        set(_words["participant_id"].dropna().astype(str))
-        | set(_fixations["participant_id"].dropna().astype(str))
-    )
-
-
-@st.cache_data(show_spinner=False)
-def _column_unique_strs(_df: pd.DataFrame, column: str, cache_key) -> list[str]:
-    if column not in _df.columns:
-        return []
-    # Drop missing values, including the literal "nan" a string-coerced optional
-    # field leaves for NaN (e.g. ET2 readers with no recorded gender) — a "nan"
-    # filter option would be meaningless.
-    values = _df[column].dropna().astype(str).unique()
-    return sorted(v for v in values if v.strip().lower() not in ("nan", "none", "<na>"))
-
-
-@st.cache_data(show_spinner=False)
-def _numeric_column_bounds(_df: pd.DataFrame, column: str, cache_key):
-    """``(lo, hi, distinct)`` over a column's **finite** values, or ``None``.
-
-    The range slider needs finite bounds and at least two distinct values — a
-    one-option range control is the same family as the single-option
-    ``st.select_slider`` that throws ``RangeError`` in the browser. ``None`` here
-    means "render no slider", not "render a degenerate one". Infinities are
-    dropped along with NaN: one ``inf`` would otherwise pin the whole slider.
-
-    A full-column scan, hence the cache — keyed on the frame fingerprint by the
-    caller, exactly like ``_column_unique_strs``.
-    """
-    if column not in _df.columns:
-        return None
-    values = pd.to_numeric(_df[column], errors="coerce")
-    finite = values[np.isfinite(values)] if len(values) else values
-    if finite.empty:
-        return None
-    distinct = int(finite.nunique())
-    if distinct < 2:
-        return None
-    lo, hi = finite.min(), finite.max()
-    # A whole-numbered column gets whole-numbered bounds, so the slider steps in
-    # 1s and reads "3 – 17" rather than "3.00 – 17.00". Streamlit picks int vs
-    # float behaviour from the *type* of min_value/max_value, so the decision has
-    # to be made here, on the data. `%` on a float that happens to be whole (an
-    # int column with NaNs is float64) counts as whole — the point is the values,
-    # not the dtype pandas landed on.
-    if bool((finite % 1 == 0).all()):
-        return int(lo), int(hi), distinct
-    return float(lo), float(hi), distinct
-
-
-@st.cache_data(show_spinner=False)
-def _trials_missing_column(_df: pd.DataFrame, column: str, cache_key) -> int:
-    """How many trials carry no numeric value for ``column``.
-
-    Counted in *trials*, not rows, because that is the unit the filter keeps or
-    drops — and it is what makes the "kept anyway" caption honest.
-    """
-    if column not in _df.columns or "trial_id" not in _df.columns:
-        return 0
-    keys = (
-        ["participant_id", "trial_id"]
-        if "participant_id" in _df.columns
-        else ["trial_id"]
-    )
-    values = pd.to_numeric(_df[column], errors="coerce")
-    usable = pd.DataFrame({"_v": np.isfinite(values)})
-    for k in keys:
-        usable[k] = _df[k].astype(str).to_numpy()
-    per_trial = usable.groupby(keys, dropna=False)["_v"].any()
-    return int((~per_trial).sum())
-
-
-@st.cache_data(show_spinner=False)
-def _column_present_bools(_df: pd.DataFrame, column: str, cache_key) -> frozenset[Any]:
-    if column not in _df.columns:
-        return frozenset()
-    # Callers pass only bool-dtype columns today (a string "True"/"False"
-    # column takes the categorical path); read by meaning anyway, never by
-    # truthiness, so a future caller can't hide a class.
-    flags = coerce_bool_or_na(pd.Series(_df[column])).dropna()
-    return frozenset(bool(v) for v in flags.unique())
-
-
-def _filter_owner(prefix: str) -> tuple[Any, ...]:
-    state = st.session_state
-    return state.get("_filters_for"), state.get(
-        COMPARE_SOURCE_STATE_KEY
-    ) if prefix else None
-
-
-def _filter_editor(prefix: str) -> ModelMenu:
-    return ModelMenu(owner=partial(_filter_owner, prefix))
-
-
-def _bool_metadata_filter(
-    label: str,
-    col: str,
-    df: pd.DataFrame,
-    true_label: str,
-    false_label: str,
-    key: str,
-    host,
-    on_change=None,
-    prefix: str = "",
-    help: str | None = None,
-) -> None:
-    """Render a friendly multiselect for a boolean metadata column.
-
-    Rendering only — the narrowing value is derived from the widget key by
-    ``_compute_trial_filters``. Renders nothing when the column is absent or has
-    fewer than two classes."""
-    if col not in df.columns:
-        return
-    present = _column_present_bools(df, col, cache_key=(frame_fingerprint(df), col))
-    label_to_val = {true_label: True, false_label: False}
-    options = [lbl for lbl, val in label_to_val.items() if val in present]
-    if len(options) < 2:
-        return
-    _seed_filter_widget(key, options, options, prefix=prefix)
-    _form().field(
-        "multiselect",
-        label,
-        host=host,
-        editor=_filter_editor(prefix),
-        vocabulary=tuple(options),
-        options=options,
-        key=key,
-        on_change=on_change,
-        help=help or None,
-    )
-
-
-def _bool_filter_narrowing(
-    col: str, df: pd.DataFrame, true_label: str, false_label: str, key: str
-) -> set[Any] | None:
-    """The set of raw bool values to keep for a boolean metadata column, read
-    from its widget key — or None when absent / fewer than two classes / the user
-    kept everything (no narrowing). The read-side twin of ``_bool_metadata_filter``."""
-    if col not in df.columns:
-        return None
-    present = _column_present_bools(df, col, cache_key=(frame_fingerprint(df), col))
-    label_to_val = {true_label: True, false_label: False}
-    options = [lbl for lbl, val in label_to_val.items() if val in present]
-    if len(options) < 2:
-        return None
-    chosen = st.session_state.get(key)
-    if not chosen or set(chosen) == set(options):
-        return None
-    vals = {label_to_val[c] for c in chosen if c in label_to_val}
-    return vals or None
-
-
-# What the two values of a well-known boolean condition column mean. A filter's
-# *title* is the dataset's own name for its column (`trial_filter_labels`);
-# these name its values, and any other boolean column reads Yes / No.
-_FILTER_FIELD_LABELS = {
-    "question_preview": {"true": "Hunting", "false": "Gathering"},
-    "repeated_reading_trial": {"true": "Repeated", "false": "First"},
-    "is_correct": {"true": "Correct", "false": "Incorrect"},
-}
-
-# Built-in sources (no wizard) auto-offer these known trial-level conditions when
-# present; the Upload source uses the fields the user chose in the wizard.
-_DEFAULT_FILTER_FIELDS = [
-    "question_preview",
-    "difficulty_level",
-    "repeated_reading_trial",
-    "is_correct",
-    # Without it the offered set is all-categorical, and no bundled or public
-    # corpus would get a range slider. Presentation order is
-    # the one numeric trial-level field that is both universal (EyeLink writes it
-    # on every export) and worth filtering on — it is how you exclude the start
-    # or the tail of a session when you suspect practice or fatigue effects.
-    "TRIAL_INDEX",
-    # MultiplEYE facets (present only when that corpus is loaded).
-    "genre",
-    "session",
-    "is_practice",
-    # A study's design, as the example study states it on every row.
-    "reader_group",
-    "condition",
-    "text_language",
-]
-
-
-#: Every filter-layer namespace in the app. ``""`` is the main trial pool;
-#: ``"cmp"`` is compare mode's scanpath B. The empty prefix's
-#: clear-sweep uses this to know which keys are *not* its own — without it,
-#: "Clear all filters" on A would wipe B too, since ``"filter_"`` is a prefix of
-#: ``"cmpfilter_"``. Register a new instance here, not just at its call site.
-FILTER_PREFIXES: tuple[Any, ...] = ("", "cmp")
-
-
-def read_trial_filters(
-    prefix: str = "",
-    frames: tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame | None] | None = None,
-) -> tf.TrialFilters:
-    """The trial filters to apply this run.
-
-    ``prefix`` scopes the whole filter layer to one instance. The
-    default ``""`` is the main pool; compare mode's scanpath **B** renders with
-    ``prefix="cmp"``
-    so it can be narrowed on *its own* dataset's columns, which A's filters may
-    not even have.
-
-    Computed last run by ``render_trial_filters`` and stashed in a *plain*
-    session_state value (not a widget key), so it survives runs where the filter
-    panel itself isn't rendered — e.g. when a non-Scanpath view is active on the
-    top nav. ``main()`` reads this *before* the tab renders, so filtering
-    stays global across every view. A value of another class under that key
-    (one a reloaded module left behind) is derived again from ``frames``, the
-    ``(words, fixations, raw_gaze)`` the panel filters, and stashed; without
-    them it reads as no filter.
-    """
-    key = f"{prefix}_trial_filters"
-    stored = st.session_state.get(key)
-    if isinstance(stored, tf.TrialFilters):
-        return stored
-    if stored is None or frames is None:
-        return tf.TrialFilters()
-    st.session_state[key] = derived = _compute_trial_filters(*frames, prefix=prefix)
-    return derived
-
-
-def clear_trial_filters(prefix: str = "") -> None:
-    """Reset every trial filter to "no constraint" (the one-click escape).
-
-    All of them — the Narrow-by multiselects, the More-popover condition filters,
-    and the annotation filters — live under the ``filter_`` key prefix, so
-    dropping those keys is the whole reset: each widget re-seeds to its own empty
-    default (an empty multiselect means *no* narrowing) on the next render. The
-    derived results and the cross-view mirror are cleared with them so the same
-    run already sees an unfiltered pool.
-
-    Safe to call as a button ``on_click``: callbacks run before the rerun
-    instantiates the widgets, so removing their keys doesn't trip Streamlit's
-    "set after instantiation" guard.
-    """
-    for key in _own_filter_keys(prefix):
-        del st.session_state[key]
-    st.session_state.pop(f"{prefix}_trial_filters", None)
-    st.session_state.pop(f"{prefix}_trial_filters_raw", None)
-
-
-#: Stable container for the trial funnel and its active-filter indicator.
-FILTER_POPOVER_KEY = "iconpop_filter_trials"
-
-
-def _own_filter_keys(prefix: str) -> list[Any]:
-    """Filter widget keys belonging to ``prefix`` and to no *longer* prefix.
-
-    A prefix-blind sweep would be wrong with two filter sets: ``"filter_"`` is
-    a prefix of ``"cmpfilter_"``, so clearing A's filters would silently wipe
-    B's as well.
-    Matching forwards is not enough — the empty prefix has to explicitly skip
-    keys carrying a known namespace.
-    """
-    own = f"{prefix}filter_"
-    foreign = tuple(f"{p}filter_" for p in FILTER_PREFIXES if p and p != prefix)
-    return [
-        k
-        for k in list(st.session_state)
-        if str(k).startswith(own) and not (prefix == "" and str(k).startswith(foreign))
-    ]
-
-
 def reset_viz_settings() -> None:
     """Put every visualization setting back to the app's defaults.
 
-    The mechanism is ``clear_trial_filters``' — delete the widget keys and let
+    The mechanism is ``trial_filters_ui.clear_trial_filters``' — delete the widget keys and let
     each control re-seed from ``_VIZ_WIDGET_DEFAULTS`` (plus the data-dependent
     defaults `_seed_viz_state` computes) on the next render — so it must run as a
     button ``on_click``: callbacks run before the rerun instantiates the widgets,
@@ -10054,7 +7988,7 @@ def reset_viz_settings() -> None:
     touched: the trial selection, the annotations (user-authored content, not a
     setting), the column mapping, and the data source.
 
-    Deep links re-apply: ``url_state._apply_url_preset`` seeds from
+    Deep links re-apply: ``url_state.apply_url_preset`` seeds from
     ``st.query_params`` at the top of every rerun, so on a page opened from a
     Share link, deleting the keys alone would let the link reinstate itself on
     the very next run. The viz params are stripped from the query string here;
@@ -10104,1612 +8038,3 @@ def reset_viz_settings() -> None:
     # And the raw-gaze layer's dataset default, the same way.
     _forget_raw_gaze_default(st.session_state)
     _drop_linked_view_params()
-
-
-def clear_trial_filter(
-    *keys: str, prefix: str = "", frames: tuple[Any, ...] | None = None
-) -> None:
-    """Reset *one* trial filter — the same mechanism as the reset-all.
-
-    Deleting the widget's key is the correct reset for every filter shape here,
-    because each re-seeds to its own "no constraint" default on the next render:
-    an empty multiselect for Narrow-by, *all* values selected for a condition,
-    unchecked for Favorites. Safe as a button ``on_click`` for the same reason
-    :func:`clear_trial_filters` is.
-
-    Only ``keys`` leave the ``_trial_filters_raw`` mirror. The
-    empty-pool panel, the one caller, replaces the view and its filter funnel,
-    so on that run Streamlit has dropped every filter widget's key and the
-    mirror is all that remembers the *other* filters; dropping it whole would
-    clear them all. With ``frames`` (the ``(words, fixations)`` the funnel filters)
-    the survivors are seeded back into their widget keys and the result is
-    re-derived, so the next run applies them instead of one run later.
-    """
-    raw_key = f"{prefix}_trial_filters_raw"
-    mirror = dict(st.session_state.get(raw_key) or {})
-    # A range's *Keep unknown values* choice is part of that filter, so it
-    # goes with it.
-    for key in (*keys, *(keep_unknown_key(k) for k in keys)):
-        st.session_state.pop(key, None)
-        mirror.pop(key, None)
-    st.session_state[raw_key] = mirror
-    if frames is None:
-        st.session_state.pop(f"{prefix}_trial_filters", None)
-        return
-    for key, value in mirror.items():
-        st.session_state.setdefault(key, value)
-    st.session_state[f"{prefix}_trial_filters"] = _compute_trial_filters(
-        *frames, prefix=prefix
-    )
-
-
-def has_active_trial_filters(prefix: str = "") -> bool:
-    """Whether any trial filter is currently narrowing the pool."""
-    return bool(read_trial_filters(prefix).filters)
-
-
-#: The titles of the filters whose session key is not
-#: ``filter_<column>``; every other one is titled by its column.
-_FILTER_KEY_LABELS = {
-    "filter_participants": "Participant",
-    "filter_text_id": "Text",
-    "filter_favorites": "Favorites only",
-    "filter_req_tags": "With any of these tags",
-    "filter_exc_tags": "Excluding tags",
-}
-
-#: Each grain's metadata-filter key stem (:func:`metadata_filter_key`).
-_METADATA_FILTER_STEM = {
-    "participant": "filter_meta_",
-    "trial": "filter_trialmeta_",
-    "text": "filter_textmeta_",
-}
-#: The same stems, longest first so ``filter_meta_`` cannot claim a
-#: ``filter_metadata_…`` column.
-_METADATA_FILTER_STEMS = tuple(
-    sorted(_METADATA_FILTER_STEM.values(), key=len, reverse=True)
-)
-
-
-def _is_number(value) -> bool:
-    return isinstance(value, (int, float, np.integer, np.floating)) and not isinstance(
-        value, (bool, np.bool_)
-    )
-
-
-def describe_filter_keys(
-    keys, values, label_for: Callable[[str], str], prefix: str = ""
-) -> list[dict[str, Any]]:
-    """One ``{"field", "values" | "range"}`` entry per filter that narrows.
-
-    Pure: ``values`` maps a key to its widget value and ``label_for`` titles it.
-    A key whose value no longer narrows (an emptied multiselect) is skipped, so
-    the list says exactly what is constraining the pool. A range is a
-    two-number tuple, or a two-number list under a range or metadata key —
-    a categorical multiselect also holds a list. ``Favorites only`` has
-    neither values nor range: it is on or absent.
-
-    A range also says what happens to the records with no value —
-    ``"unknown": "kept"`` or ``"excluded"``, from its *Keep unknown values*
-    choice (``values`` holds it under :func:`keep_unknown_key`). A constant
-    field has no range to slide, so its entry is only ``"unknown":
-    "excluded"``: that choice is the whole filter.
-    """
-    items: list[dict[str, Any]] = []
-    for key in keys:
-        value = values.get(key)
-        bare = key[len(prefix) :] if prefix and key.startswith(prefix) else key
-        if bare == "filter_favorites":
-            if value:
-                items.append({"field": label_for(key)})
-            continue
-        unknown = "excluded" if values.get(keep_unknown_key(key)) is False else "kept"
-        ranged = isinstance(value, tuple) or (
-            isinstance(value, list)
-            and (bare.endswith("_range") or bare.startswith(_METADATA_FILTER_STEMS))
-        )
-        if ranged and len(value) == 2 and all(_is_number(v) for v in value):
-            items.append(
-                {
-                    "field": label_for(key),
-                    "range": [float(value[0]), float(value[1])],
-                    "unknown": unknown,
-                }
-            )
-            continue
-        if value is None and unknown == "excluded":
-            items.append({"field": label_for(key), "unknown": unknown})
-            continue
-        if isinstance(value, (list, tuple, set)) and value:
-            items.append({"field": label_for(key), "values": [str(v) for v in value]})
-    return items
-
-
-def active_filter_items(
-    words: pd.DataFrame, fixations: pd.DataFrame, *, prefix: str = ""
-) -> list[dict[str, Any]]:
-    """What is narrowing the pool this run, one entry per filter.
-
-    Read from the filters ``app.main`` filtered with (``read_trial_filters``),
-    so the list always matches the counts beside it, and named by the widget
-    keys each filter carries. The values are the widgets', falling back to
-    the ``_trial_filters_raw`` mirror on a run where the panel has not drawn
-    them yet — the labels the user picked, not the raw booleans a condition
-    filter resolves to.
-    """
-    keys = read_trial_filters(prefix).widget_keys
-    if not keys:
-        return []
-    values = dict(st.session_state.get(f"{prefix}_trial_filters_raw") or {})
-    live = [*keys, *(keep_unknown_key(k) for k in keys)]
-    values.update({k: st.session_state[k] for k in live if k in st.session_state})
-    names = _rail_names()
-    labels = trial_filter_labels(words, fixations, names=names)
-
-    def label_for(key: str) -> str:
-        from scanpath_studio import metadata as md
-
-        bare = key[len(prefix) :] if prefix and key.startswith(prefix) else key
-        if bare in _FILTER_KEY_LABELS:
-            return _FILTER_KEY_LABELS[bare]
-        for stem in _METADATA_FILTER_STEMS:
-            if bare.startswith(stem):
-                return md.field_label(bare[len(stem) :])
-        col = bare.removeprefix("filter_")
-        if col.endswith("_range") and col.removesuffix("_range") in labels:
-            col = col.removesuffix("_range")
-        return labels.get(col) or names.field_label(col)
-
-    return describe_filter_keys(keys, values, label_for, prefix)
-
-
-def format_filter_item(item: dict[str, Any], *, max_values: int = 3) -> str:
-    """``Participant: p1, p2`` / ``Trial index: 3–10`` / ``Favorites only``.
-
-    A filter that leaves out the records with no value says so:
-    ``Score: 80–100 (unknown values excluded)``.
-    """
-    excluded = item.get("unknown") == "excluded"
-    if "range" in item:
-        lo, hi = item["range"]
-        text = f"{item['field']}: {lo:,.10g}–{hi:,.10g}"
-        return f"{text} (unknown values excluded)" if excluded else text
-    if excluded and not item.get("values"):
-        return f"{item['field']}: unknown values excluded"
-    values = list(item.get("values") or ())
-    if not values:
-        return str(item["field"])
-    shown = ", ".join(values[:max_values])
-    if len(values) > max_values:
-        shown += f" +{len(values) - max_values} more"
-    return f"{item['field']}: {shown}"
-
-
-# --- Trial summary chips (the "Field = Value" strip above the plot) ----------
-# Sensible default chips: trial identity + the common OneStop conditions + the
-# computed trial-level summary stats. The "@"-prefixed keys are virtual fields
-# computed per trial in
-# `tabs._render_trial_condition_chips` (see SUMMARY_CHIP_FIELDS).
-_CHIP_DEFAULT_CONDITIONS = [
-    "difficulty_level",
-    "question_preview",
-    "repeated_reading_trial",
-    "is_correct",
-    # MultiplEYE facets + reader metadata (present only for that corpus).
-    "genre",
-    "session",
-    "pp_age",
-    "pp_gender",
-    # A study's design (the example study's).
-    "reader_group",
-    "condition",
-]
-# Virtual chip fields → label. These are computed per trial (not data columns)
-# and always trial-level.
-SUMMARY_CHIP_FIELDS = {
-    # The sum of the fixation durations (or the recorded dwell time),
-    # not the time spent on the trial — that is the next chip. The key says
-    # "reading time" because saved chip lists carry that name.
-    "@reading_time_s": "Total fixation time (s)",
-    "@trial_duration_s": "Trial duration (s)",
-    "@word_count": "Number of words",
-    "@fixation_count": "Number of fixations",
-    "@in_text_fixations": "Fixations in word boxes",
-    # A raw-gaze trial's own headline number. Written only for a trial
-    # that has samples (`tabs._summary_rows`), so a dataset without raw gaze
-    # never shows it.
-    "@gaze_sample_count": "Number of gaze samples",
-}
-#: What each summary chip counts, as its tooltip.
-SUMMARY_CHIP_HELP = {
-    "@reading_time_s": "The trial's recorded dwell time if the data has one, "
-    "otherwise the sum of its fixation durations.",
-    "@trial_duration_s": "From the first fixation's onset to the last fixation's "
-    "end, saccades included. Shown only when the data has fixation onsets.",
-}
-#: …and the ones shown by default. The other two (word count, in-text count)
-#: are offered in *Available* like any other field: every summary chip on the
-#: strip would crowd out the conditions beside them. Word count is a property
-#: of the text rather than of the reading, and the in-text count only means
-#: something when you are already chasing a geometry problem.
-#:
-#: A summary chip is drawn only for a number the trial has, so a trial with
-#: fixations and no samples shows no gaze-sample chip, and a raw-gaze-only
-#: trial — whose reading time and fixation count were never measured and are
-#: left out — shows the one count it has.
-_CHIP_DEFAULT_SUMMARY = (
-    "@reading_time_s",
-    "@trial_duration_s",
-    "@fixation_count",
-    "@gaze_sample_count",
-)
-
-
-def _trial_level_columns(words: pd.DataFrame, fixations: pd.DataFrame) -> set[Any]:
-    """Columns that are constant within a trial (so a single chip value is
-    meaningful), sampled from the first trial only — cheap, and trial-level-ness
-    is essentially a property of the dataset, not the specific trial. A column
-    counts as trial-level when it has ≤1 distinct value within that sample trial.
-    """
-    level: set[Any] = set()
-    src = fixations if (fixations is not None and not fixations.empty) else words
-    if (
-        src is None
-        or src.empty
-        or "participant_id" not in src.columns
-        or "trial_id" not in src.columns
-    ):
-        return level
-    pid, tid = str(src["participant_id"].iloc[0]), str(src["trial_id"].iloc[0])
-    for frame in (words, fixations):
-        if (
-            frame is None
-            or frame.empty
-            or "participant_id" not in frame.columns
-            or "trial_id" not in frame.columns
-        ):
-            continue
-        sub = frame[
-            (frame["participant_id"].astype(str) == pid)
-            & (frame["trial_id"].astype(str) == tid)
-        ]
-        if sub.empty:
-            continue
-        for col in sub.columns:
-            if sub[col].nunique(dropna=True) <= 1:
-                level.add(col)
-    return level
-
-
-def _chip_field_options(words, fixations, trial_level: set[Any]) -> list[str]:
-    """Pickable chip fields: participant + a text id + the data's *trial-level*
-    columns + the computed summary fields. Non-trial-level columns (per-word /
-    per-fixation) are intentionally excluded — a single chip value for them would
-    be misleading."""
-    cols: list[str] = []
-
-    def add(c: str) -> None:
-        # One chip per role — `unique_trial_id` beside `trial_id` would
-        # be a second "Trial", told apart only by an internal name.
-        role = cn.ROLE_LABELS.get(c)
-        if role is not None and any(cn.ROLE_LABELS.get(x) == role for x in cols):
-            return
-        if c and c not in cols:
-            cols.append(c)
-
-    if "participant_id" in words.columns or "participant_id" in fixations.columns:
-        add("participant_id")
-    add(text_column(words) or "")
-    for c in list(words.columns) + list(fixations.columns):
-        if c in trial_level and c not in INTERNAL_COLUMNS:
-            add(c)
-    # Metadata at every grain is constant within a trial — a reader's, a
-    # trial's or a text's attribute does not vary inside one reading — so it
-    # belongs in this list on exactly the same terms as a trial-level recorded
-    # column, with no allowlist of its own.
-    for grain in _METADATA_FILTER_STEM:
-        for field in metadata_fields(grain):
-            add(field.name)
-    cols.extend(SUMMARY_CHIP_FIELDS)
-    return cols
-
-
-def unique_field_labels(columns, label_of) -> dict[str, str]:
-    """``{column: label}`` with every label distinct, in ``columns``' order.
-
-    Two columns can share a label — `text_id` and `unique_text_id` read from
-    one column of the user's file — so the first keeps its label and each later
-    one adds its column name: "PARAGRAPH (unique_text_id)". The ✏️ chip editor
-    needs this to stay invertible; the trial filters use it so two sliders over
-    different
-    columns never carry the same title.
-    """
-    labels: dict[str, str] = {}
-    taken: set[str] = set()
-    for column in columns:
-        if column in labels:
-            continue
-        base = label_of(column)
-        label = base if base not in taken else f"{base} ({column})"
-        taken.add(label)
-        labels[column] = label
-    return labels
-
-
-def chip_field_label(col: str, names: cn.ColumnNames | None = None) -> str:
-    """What a chip field is called, on the chip and in ✏️ Edit chips alike.
-
-    A summary statistic keeps the app's name (`SUMMARY_CHIP_FIELDS`); a data
-    column is shown under the dataset's own name. ``names`` is the
-    map to read, the open dataset's by default (Compare's B passes its own).
-    """
-    if col in SUMMARY_CHIP_FIELDS:
-        return SUMMARY_CHIP_FIELDS[col]
-    return (names if names is not None else _rail_names()).field_label(col)
-
-
-def field_help(col: str, names: cn.ColumnNames | None = None) -> str:
-    """The tooltip beside a field's name: the bundled demo's
-    description of its own column, and a role's source column
-    ("from RECORDING_SESSION_LABEL"). ``""`` when there is neither."""
-    if col in SUMMARY_CHIP_FIELDS:
-        return SUMMARY_CHIP_HELP.get(col, "")
-    names = names if names is not None else _rail_names()
-    note = (
-        cn.DEMO_COLUMN_NOTES.get(col, "")
-        if st.session_state.get("data_source_choice") == DEMO_CHOICE
-        else ""
-    )
-    source = names.source_tooltip(col)
-    if source:
-        source = source[:1].upper() + source[1:] + "."
-    return " ".join(part for part in (note, source) if part)
-
-
-def _default_chip_fields(available: list[str], text_col: str | None) -> list[str]:
-    """The chips a reading opens with: its participant, its text when the
-    dataset names texts (``text_col``, `data.text_column`), the common
-    conditions and the summary fields."""
-    wanted = (
-        ["participant_id"]
-        + ([text_col] if text_col else [])
-        + _CHIP_DEFAULT_CONDITIONS
-        + list(_CHIP_DEFAULT_SUMMARY)
-    )
-    return [f for f in wanted if f in available]
-
-
-def render_trial_chip_picker(
-    words: pd.DataFrame, fixations: pd.DataFrame, host
-) -> None:
-    """Render the inline **Edit chips** control: choose which ``Field = Value``
-    chips appear above the scanpath and **drag to reorder** them.
-
-    Two drag buckets — *Shown* (in display order) and *Available* — via
-    ``streamlit_sortables.sort_items``: drag a field between buckets to show / hide
-    it, and within *Shown* to reorder. The resulting order is written to the plain
-    session key ``trial_chip_fields`` (read by ``tabs._render_trial_condition_chips``).
-
-    Only *trial-level* fields are offered (constant within a trial) plus the
-    computed summary stats, so a chip never shows a per-word column whose single
-    value would mislead. The trial-level set is computed once (sampling the first
-    trial) and cached per column-signature; a **Refresh** button recomputes it.
-    Default seeded once (participant + text + common conditions + summary)."""
-    # Cached per column-signature (stable across trials / filters within a
-    # dataset), recomputed on a dataset/column change or Refresh. Shared with
-    # the numeric range filters, which gate on the same answer.
-    # The field universe also depends on the attached participant table, so it
-    # is part of the signature — attaching or detaching a table changes what the
-    # picker offers, and without this the component would keep a drag order
-    # built from the old set.
-    signature = (
-        tuple(words.columns),
-        tuple(fixations.columns),
-        *(
-            tuple(field.name for field in metadata_fields(grain))
-            for grain in _METADATA_FILTER_STEM
-        ),
-    )
-    available = _chip_field_options(
-        words, fixations, cached_trial_level_columns(words, fixations)
-    )
-    if not available:
-        return
-
-    # Display labels must be unique to stay invertible: two fields can share a
-    # name (`text_id` and `unique_text_id` read from one column), so disambiguate.
-    names = _rail_names()
-    key_to_label = unique_field_labels(
-        available, lambda col: chip_field_label(col, names)
-    )
-    label_to_key = {label: key for key, label in key_to_label.items()}
-
-    # Current selection/order, pruned to what's available + seeded once.
-    if "trial_chip_fields" in st.session_state:
-        st.session_state["trial_chip_fields"] = [
-            f for f in st.session_state["trial_chip_fields"] if f in available
-        ]
-    st.session_state.setdefault(
-        "trial_chip_fields", _default_chip_fields(available, text_column(words))
-    )
-    selected = list(st.session_state["trial_chip_fields"])
-    hidden = [k for k in available if k not in selected]
-
-    host.caption(
-        "Drag fields between **Shown** and **Available**, and reorder within "
-        "**Shown**. Shown fields appear in the trial summary above the "
-        "scanpath; set their colors below the list."
-    )
-    buckets = [
-        {
-            "header": "Shown · drag to reorder",
-            "items": [key_to_label[k] for k in selected],
-        },
-        {"header": "Available", "items": [key_to_label[k] for k in hidden]},
-    ]
-    with host:
-        # Key varies with the field universe so the component re-mounts (rather than
-        # keeping a stale drag order) when the dataset / columns change, and
-        # with the labels — the component hands back the labels it holds, so
-        # one renamed by ✏️ Edit dataset → Save would otherwise drop its chip.
-        result = sort_items(
-            buckets,
-            multi_containers=True,
-            direction="vertical",
-            key="trial_chip_sort_"
-            f"{abs(hash((signature, tuple(key_to_label.items()))))}",
-        )
-    shown_labels = result[0]["items"] if result else []
-    st.session_state["trial_chip_fields"] = [
-        label_to_key[lbl] for lbl in shown_labels if lbl in label_to_key
-    ]
-    host.button(
-        f"{ICONS['refresh']} Refresh fields",
-        key="trial_chip_refresh",
-        help=(
-            "Refresh the list of fields with one value per trial. Use this if fields "
-            "are missing or the list does not match the current data."
-        ),
-        on_click=lambda: st.session_state.pop("_trial_level_cache", None),
-    )
-
-    # Per-chip colour: any dataset's condition chips can be highlighted.
-    # `#EEF2F7` must match `tabs._CHIP_NEUTRAL_BG`: a chip at it has no
-    # override. The ✕ beside a highlighted chip puts it back there, so
-    # nobody has to pick that exact gray by hand.
-    _neutral = "#EEF2F7"
-    shown_now = st.session_state["trial_chip_fields"]
-    if shown_now:
-        host.caption("Field colors: an optional highlight for each shown field.")
-        colors = dict(st.session_state.get("trial_chip_colors") or {})
-        generations = dict(st.session_state.get("_trial_chip_color_gen") or {})
-
-        def _reset_to_gray(field: str) -> None:
-            # A fresh key gives the field a new picker, drawn at the default
-            # gray, which the loop below reads as "no highlight". Writing the
-            # old key would not hold: the picker sits in a popover, and the
-            # browser would send its old color back.
-            stored = dict(st.session_state.get("trial_chip_colors") or {})
-            stored.pop(field, None)
-            st.session_state["trial_chip_colors"] = stored
-            gens = dict(st.session_state.get("_trial_chip_color_gen") or {})
-            gens[field] = gens.get(field, 0) + 1
-            st.session_state["_trial_chip_color_gen"] = gens
-
-        for key in shown_now:
-            label_col, swatch_col, clear_col = host.columns(
-                [3, 1, 1], vertical_alignment="center"
-            )
-            label_col.caption(key_to_label[key])
-            generation = generations.get(key, 0)
-            widget_key = f"trial_chip_color_{key}" + (
-                f"_{generation}" if generation else ""
-            )
-            # The stored color is the picker's value on every run, never only
-            # the first. The menu's pickers mount in the browser only when it
-            # opens, and one the browser has not shown yet mounts at the value
-            # sent as its default and sends that back on the next rerun.
-            # Without `value=`, that default is Streamlit's black. Nothing
-            # writes this key, so the value never meets a Session State write.
-            picked = swatch_col.color_picker(
-                key_to_label[key],
-                value=colors.get(key) or _neutral,
-                key=widget_key,
-                label_visibility="collapsed",
-                help="Highlight this field in a color.",
-            )
-            if picked.lower() == _neutral.lower():
-                colors.pop(key, None)
-            else:
-                colors[key] = picked
-            clear_col.button(
-                spoken(f"Reset the color of {key_to_label[key]}"),
-                icon=ICONS["close"],
-                key=f"trial_chip_color_clear_{key}",
-                help="Back to the default gray.",
-                disabled=key not in colors,
-                on_click=_reset_to_gray,
-                args=(key,),
-            )
-        st.session_state["trial_chip_colors"] = colors
-
-
-def _seed_filter_widget(
-    key: str, options: list[Any], default: list[Any], *, prefix: str = ""
-) -> None:
-    """Restore a filter selection, keeping values available in the current dataset."""
-    state = st.session_state
-    if key in state:
-        _drop_stale_multi(key, options)
-        if key in state:
-            return
-    mirror = state.get(f"{prefix}_trial_filters_raw", {})
-    allowed = set(options)
-    kept = [v for v in mirror.get(key, ()) if v in allowed]
-    state[key] = kept or list(default)
-
-
-def _seed_range_widget(col: str, lo, hi, *, prefix: str = "") -> None:
-    """Pre-seed a range slider from the persistent mirror, clamped to the column.
-
-    The range twin of :func:`_seed_filter_widget`, and it needs its own because
-    the stored value is a *pair*, not a list of options to intersect. A stored
-    range outside the current column's extent (a dataset switch, or a filter that
-    shrank the pool) is clamped rather than dropped, so the slider never renders
-    a value Streamlit would reject.
-
-    The seeded pair keeps ``lo``/``hi``'s own type: Streamlit reads int-vs-float
-    slider behaviour off the values, so seeding ``(0.0, 10.0)`` for an integer
-    column would put it back on decimal steps.
-    """
-    cast = int if isinstance(lo, int) and isinstance(hi, int) else float
-    key = _range_filter_key(col, prefix)
-
-    def _clamped(pair) -> tuple[Any, ...]:
-        return (
-            cast(min(max(pair[0], lo), hi)),
-            cast(min(max(pair[1], lo), hi)),
-        )
-
-    if key in st.session_state:
-        stored = st.session_state[key]
-        if isinstance(stored, (tuple, list)) and len(stored) == 2:
-            st.session_state[key] = _clamped(stored)
-            return
-    mirror = st.session_state.get(f"{prefix}_trial_filters_raw", {})
-    stored = mirror.get(key)
-    if isinstance(stored, (tuple, list)) and len(stored) == 2:
-        st.session_state[key] = _clamped(stored)
-    else:
-        st.session_state[key] = (lo, hi)
-
-
-def _filter_fields_for(words: pd.DataFrame, fixations: pd.DataFrame) -> list[Any]:
-    """Trial-level condition columns to offer as filters (wizard-chosen for an
-    upload, else the built-in defaults present in the data)."""
-    filter_fields = st.session_state.get("wizard_filter_fields")
-    if filter_fields is None:
-        filter_fields = [
-            c
-            for c in _DEFAULT_FILTER_FIELDS
-            if c in words.columns or c in fixations.columns
-        ]
-    return filter_fields
-
-
-def cached_trial_level_columns(
-    words: pd.DataFrame, fixations: pd.DataFrame
-) -> set[Any]:
-    """``_trial_level_columns`` memoized per column-signature for this session.
-
-    Trial-level-ness is a property of the dataset's shape, so the signature is
-    the two frames' column tuples — stable across trials and filters. Shared by
-    the ✏️ Edit chips picker and the numeric range filters, which need the *same*
-    answer: a column that varies inside a trial would filter rows rather than
-    trials, silently cutting a scanpath in half.
-    """
-    signature = (tuple(words.columns), tuple(fixations.columns))
-    cache = st.session_state.get("_trial_level_cache")
-    if not cache or cache.get("signature") != signature:
-        cache = {
-            "signature": signature,
-            "fields": _trial_level_columns(words, fixations),
-        }
-        st.session_state["_trial_level_cache"] = cache
-    return cache["fields"]
-
-
-def _range_filter_key(col: str, prefix: str = "") -> str:
-    """Session key of ``col``'s range slider (prefix-scoped).
-
-    Under the ``filter_`` prefix on purpose: that is what gets it swept by
-    *✕ Clear all filters* and kept out of compare-mode B's namespace for free.
-    """
-    return f"{prefix}filter_{col}_range"
-
-
-#: The stem a range filter's *Keep unknown values* key carries after
-#: ``filter_`` — see :func:`keep_unknown_key`.
-_KEEP_UNKNOWN_STEM = "keepunknown_"
-
-
-def keep_unknown_key(range_key: str) -> str:
-    """Session key of the *Keep unknown values* choice beside a range filter.
-
-    ``filter_score_range`` → ``filter_keepunknown_score_range``,
-    ``cmpfilter_meta_age`` → ``cmpfilter_keepunknown_meta_age``. Under the
-    filter layer's own ``…filter_`` prefix, so *✕ Clear all filters*, the
-    ``_trial_filters_raw`` mirror and compare-mode B's namespace treat it as
-    one more filter key without being taught about it. A plain session key:
-    trial filters travel in no share link or settings file, so it is not a
-    wire key either. ``True`` (or absent) keeps the records with no value —
-    the default; ``False`` leaves them out.
-    """
-    head, sep, rest = range_key.partition("filter_")
-    if not sep or rest.startswith(_KEEP_UNKNOWN_STEM):
-        return range_key
-    return f"{head}filter_{_KEEP_UNKNOWN_STEM}{rest}"
-
-
-def _keeps_unknown(range_key: str, prefix: str = "") -> bool:
-    """The *Keep unknown values* choice for ``range_key``, mirror as fallback."""
-    key = keep_unknown_key(range_key)
-    if key in st.session_state:
-        return st.session_state[key] is not False
-    mirror = st.session_state.get(f"{prefix}_trial_filters_raw") or {}
-    return mirror.get(key, True) is not False
-
-
-def _render_keep_unknown(
-    host, range_key: str, *, unknown: int, noun: str, prefix: str, on_change
-) -> None:
-    """The *Keep unknown values* checkbox under a range, and what it does.
-
-    Drawn only when some record has no value — with none, there is nothing to
-    keep or leave out, and the stale choice is dropped so it cannot narrow a
-    pool where it means nothing. The caption names how many records it
-    concerns, in the unit the filter keeps or drops.
-    """
-    key = keep_unknown_key(range_key)
-    if unknown <= 0:
-        st.session_state.pop(key, None)
-        return
-    if key not in st.session_state:
-        mirror = st.session_state.get(f"{prefix}_trial_filters_raw") or {}
-        st.session_state[key] = mirror.get(key, True) is not False
-    _form().field(
-        "checkbox",
-        "Keep unknown values",
-        host=host,
-        editor=_filter_editor(prefix),
-        key=key,
-        on_change=on_change,
-        help=f"On: {noun}s with no value are kept whatever the range. "
-        f"Off: only {noun}s with a value in the range are kept.",
-    )
-    plural = f"{unknown:,} {noun}{'s' if unknown != 1 else ''}"
-    one = unknown == 1
-    verb = "has" if one else "have"
-    if st.session_state[key]:
-        fate = "and is kept" if one else "and are kept"
-    else:
-        fate = "and is left out" if one else "and are left out"
-    host.caption(f"{plural} {verb} no value {fate}.")
-
-
-def _render_fixed_value(host, label: str, value: float, noun: str) -> None:
-    """A numeric field with one value: shown as that value, not a slider.
-
-    Streamlit refuses a slider whose ends are equal, and there is no range to
-    pick anyway.
-    """
-    host.caption(f"**{label}**: {value:,.10g} for every {noun} that has a value.")
-
-
-def _numeric_filter_fields(
-    words: pd.DataFrame, fixations: pd.DataFrame
-) -> dict[str, tuple[Any, ...]]:
-    """Which of the offered filter fields render as a *range*, and over what.
-
-    Maps column → ``(frame, lo, hi)``. The set of columns the panel offers does
-    **not** grow — this only auto-detects the *dtype* of what
-    ``_filter_fields_for`` already returns, so a numeric one renders as a
-    two-ended slider instead of a multiselect with one option per distinct float.
-    That also bounds the panel's size: a range takes the row the field had anyway.
-
-    Two gates, both load-bearing. **Trial-level**: a column that varies inside a
-    trial (fixation duration, word surprisal) would filter *rows*, not trials —
-    that is the plot's Filters & highlights territory, not this one. **Two
-    distinct finite values**: fewer, and there is no range to pick.
-    """
-    trial_level = cached_trial_level_columns(words, fixations)
-    fields: dict[str, tuple[Any, ...]] = {}
-    for col in _filter_fields_for(words, fixations):
-        if col not in trial_level:
-            continue
-        frame = words if col in words.columns else fixations
-        if col not in frame.columns or pd.api.types.is_bool_dtype(frame[col]):
-            continue
-        if not pd.api.types.is_numeric_dtype(frame[col]):
-            continue
-        bounds = _numeric_column_bounds(
-            frame, col, cache_key=(frame_fingerprint(frame), col)
-        )
-        if bounds is None:
-            continue
-        lo, hi, _distinct = bounds
-        fields[col] = (frame, lo, hi)
-    return fields
-
-
-def metadata_filter_key(name: str, prefix: str = "", grain: str = "participant") -> str:
-    """Session key of a metadata filter, for one grain's field.
-
-    Under the ``filter_`` prefix like every other trial filter, which is what
-    gets it swept by *✕ Clear all filters*, mirrored into
-    ``_trial_filters_raw``, and kept out of compare-mode B's namespace — all
-    for free, rather than by teaching each of those about a new field kind.
-    Each grain has its own stem (``filter_meta_``, ``filter_trialmeta_``,
-    ``filter_textmeta_``): two tables may legitimately register the *same*
-    column name at different grains (a ``session`` column describing readers
-    and one describing trials), and a shared stem would collide them onto one
-    widget.
-    """
-    return f"{prefix}{_METADATA_FILTER_STEM[grain]}{name}"
-
-
-def metadata_fields(grain: str, prefix: str = "") -> tuple[Any, ...]:
-    """The fields of the ``grain`` table the filters under ``prefix`` read, or
-    ``()`` when there is none: scanpath B's (``cmp``) can come from another
-    dataset."""
-    from scanpath_studio import metadata as md
-
-    attached = md.active(md.Grain(grain), prefix)
-    return attached.fields if attached is not None else ()
-
-
-def _render_metadata_range(
-    host, field, key: str, summary: tuple[Any, ...], *, prefix: str, on_change
-) -> None:
-    """One numeric metadata field's filter, at any of the three grains.
-
-    A slider over the loaded records' values, then *Keep unknown values* when
-    some record has none. A field with one value has no range to slide —
-    Streamlit refuses a slider whose ends are equal, and the error would stop
-    the whole Scanpath view (a one-row trial table, say) — so it is shown as
-    that value, and its unknowns choice is the only narrowing it offers.
-    ``summary`` is the field's ``(extent, unknown count)``
-    (:func:`_metadata_numeric_summary`).
-    """
-    extent, unknown = summary
-    noun = str(field.grain)
-    if extent is None:
-        st.session_state.pop(keep_unknown_key(key), None)
-        return
-    low, high = extent
-    if low < high:
-        _seed_range_bounds(key, low, high, prefix=prefix)
-        _filter_editor(prefix).draw(
-            host.slider,
-            field.label,
-            min_value=low,
-            max_value=high,
-            key=key,
-            on_change=on_change,
-            help=f"From your {noun} table ({field.source}). Keep only {noun}s "
-            "whose value is in this range.",
-        )
-    else:
-        _render_fixed_value(host, field.label, low, noun)
-    _render_keep_unknown(
-        host, key, unknown=unknown, noun=noun, prefix=prefix, on_change=on_change
-    )
-
-
-def _metadata_range_narrowing(attached, field, key: str, prefix: str):
-    """``(range, keep_unknown)`` one numeric metadata field narrows by, or
-    ``None`` when it does not narrow.
-
-    It narrows when its slider is off full extent, or when *Keep unknown
-    values* is off — then even the full extent (or a constant field's one
-    value) leaves out the records with no value.
-    """
-    extent = _metadata_numeric_summary(attached)[field.name][0]
-    if extent is None:
-        return None
-    keep = _keeps_unknown(key, prefix)
-    chosen = st.session_state.get(key)
-    if (
-        extent[0] < extent[1]
-        and isinstance(chosen, (tuple, list))
-        and len(chosen) == 2
-        and tuple(chosen) != extent
-    ):
-        return (float(chosen[0]), float(chosen[1])), keep
-    if not keep:
-        return extent, keep
-    return None
-
-
-def _render_metadata_filters(
-    host, grain: str, frames: tuple[Any, ...] | None = None, *, prefix: str, on_change
-) -> None:
-    """One control per registered field of ``grain``'s table.
-
-    A reader or text attribute narrows by **reader** or **text**, so these do
-    not need the field to exist on the words/fixations frames —
-    `_compute_trial_filters` resolves the selection to a set of ids: readers
-    it intersects with the participant picker, texts it turns into their
-    readings. That is the whole reason a table never has to be broadcast. A trial
-    attribute already *is* the grain the pool is keyed on, so its selection
-    resolves straight to ``(participant_id, trial_id)`` keys.
-
-    ``frames`` — the ``(words, fixations, raw_gaze)`` of the loaded pool —
-    make a trial table's *Keep unknown values* caption count readings; without
-    them the count is of the table's own keys.
-    """
-    from scanpath_studio import metadata as md
-
-    grain = md.Grain(grain)
-    attached = md.active(grain, prefix)
-    if attached is None or not attached.fields:
-        return
-    keys = pool_key = None
-    if grain is md.Grain.TRIAL and frames is not None:
-
-        def keys() -> frozenset[Any]:
-            return metadata_reading_keys(*frames)
-
-        pool_key = tuple(frame_fingerprint(f) for f in frames)
-    host.markdown(f"**By {grain}**")
-    for field in attached.fields:
-        key = metadata_filter_key(field.name, prefix, grain)
-        if field.is_numeric:
-            _render_metadata_range(
-                host,
-                field,
-                key,
-                _metadata_numeric_summary(attached, keys, pool_key)[field.name],
-                prefix=prefix,
-                on_change=on_change,
-            )
-            continue
-        options = md.options_for(attached, field.name)
-        if len(options) <= 1:
-            continue
-        _seed_filter_widget(key, options, options, prefix=prefix)
-        _form().field(
-            "multiselect",
-            field.label,
-            host=host,
-            editor=_filter_editor(prefix),
-            vocabulary=tuple(options),
-            options=options,
-            key=key,
-            on_change=on_change,
-            help=f"From your {grain} table ({field.source}).",
-        )
-
-
-def _metadata_narrowing(
-    grain: str,
-    prefix: str,
-    recipe: dict[str, Any],
-    keys: Callable[[], frozenset[tuple[str, str]]] | None = None,
-) -> tuple[set[Any] | None, tuple[str, ...]]:
-    """``(ids | None, widget keys)`` for ``grain``'s active metadata filters.
-
-    The ids are reader ids, text ids, or ``(participant_id, trial_id)`` keys —
-    as the grain names its records. ``None`` means no constraint; an **empty
-    set** means a constraint nothing satisfies. The widget keys are the ones
-    that produced it, so the per-filter clear can reset the right controls.
-    ``keys`` returns the loaded pool's ``(participant_id, trial_id)`` pairs for
-    a trial table, called only when one is attached: it scans every frame, and
-    this runs on every rerun. A narrowing filter's predicates land in
-    ``recipe`` under the grain's name.
-    """
-    from scanpath_studio import metadata as md
-
-    grain = md.Grain(grain)
-    attached = md.active(grain, prefix)
-    if attached is None or not attached.fields:
-        return None, ()
-    selections: dict[str, list[Any]] = {}
-    ranges: dict[str, tuple[Any, ...]] = {}
-    keep_unknown: dict[str, bool] = {}
-    widget_keys: list[str] = []
-    for field in attached.fields:
-        key = metadata_filter_key(field.name, prefix, grain)
-        chosen = st.session_state.get(key)
-        if field.is_numeric:
-            narrowing = _metadata_range_narrowing(attached, field, key, prefix)
-            if narrowing is not None:
-                ranges[field.name], keep_unknown[field.name] = narrowing
-                widget_keys.append(key)
-            continue
-        options = md.options_for(attached, field.name)
-        if chosen and len(chosen) < len(options):
-            selections[field.name] = list(chosen)
-            widget_keys.append(key)
-    if widget_keys:
-        recipe[str(grain)] = {
-            "values": selections,
-            "ranges": ranges,
-            "keep_unknown": keep_unknown,
-            **_recipe_id_columns(attached),
-        }
-    return (
-        md.matching(
-            attached,
-            selections,
-            ranges,
-            keys=keys() if keys is not None else None,
-            keep_unknown=keep_unknown,
-        ),
-        tuple(widget_keys),
-    )
-
-
-def _recipe_id_columns(attached) -> dict[str, Any]:
-    """The id columns an analysis recipe names a metadata table's join by: one
-    participant column; the trial or text table's mapping, and the trial
-    table's reader column."""
-    from scanpath_studio import metadata as md
-
-    if attached.grain is md.Grain.PARTICIPANT:
-        return {"id_column": attached.id_column}
-    ids = {"id_column": list(attached.id_columns) or attached.id_column}
-    if attached.grain is md.Grain.TRIAL:
-        ids["participant_column"] = attached.participant_column
-    return ids
-
-
-def _seed_range_bounds(key: str, low: float, high: float, *, prefix: str) -> None:
-    """``_seed_range_widget`` for a key that is not derived from a column name."""
-
-    def _clamped(pair) -> tuple[Any, ...]:
-        return (min(max(pair[0], low), high), min(max(pair[1], low), high))
-
-    if key in st.session_state:
-        stored = st.session_state[key]
-        if isinstance(stored, (tuple, list)) and len(stored) == 2:
-            st.session_state[key] = _clamped(stored)
-            return
-    mirror = st.session_state.get(f"{prefix}_trial_filters_raw", {})
-    stored = mirror.get(key)
-    if isinstance(stored, (tuple, list)) and len(stored) == 2:
-        st.session_state[key] = _clamped(stored)
-    else:
-        st.session_state[key] = (low, high)
-
-
-def metadata_readings(words, fixations, raw_gaze=None) -> pd.DataFrame:
-    """Recording identities for these frames, shared by metadata filters and tables."""
-    from . import metadata as md
-    from .data import frame_cache
-
-    frames = (fixations, words, raw_gaze)
-    return frame_cache(
-        "metadata_readings"
-        if raw_gaze is not None
-        else "metadata_readings_without_samples",
-        tuple(frame_fingerprint(f) for f in frames),
-        lambda: md.recording_keys(*frames),
-        keep=2,
-    )
-
-
-def metadata_reading_keys(words, fixations, raw_gaze=None) -> frozenset[Any]:
-    """The ``(participant_id, trial_id)`` pairs of :func:`metadata_readings` —
-    the pool a trial table's filters resolve against, on every rerun."""
-    from . import metadata as md
-    from .data import frame_cache
-
-    frames = (fixations, words, raw_gaze)
-    return frame_cache(
-        "metadata_reading_keys",
-        tuple(frame_fingerprint(f) for f in frames),
-        lambda: frozenset(md.trial_keys(metadata_readings(words, fixations, raw_gaze))),
-        keep=2,
-    )
-
-
-def _metadata_numeric_summary(
-    attached,
-    keys: Callable[[], set[Any]] | None = None,
-    pool_key: tuple[Any, ...] | None = None,
-) -> dict[str, Any]:
-    """``{field: (extent, unknown count)}`` for an attached metadata table's
-    numeric fields — what each range filter is drawn and narrowed from.
-
-    Cached on the table's content (its frame's fingerprint and its join report)
-    and, when ``keys`` counts unknowns over the loaded pool, on ``pool_key``:
-    the filter panel draws on every rerun, and these are several Python passes
-    over the table and the pool per numeric field each time. ``keys`` without a
-    ``pool_key`` is called every time, and the pool it returns is the key.
-    """
-    from scanpath_studio.data import frame_fingerprint
-
-    names = tuple(f.name for f in attached.fields if f.is_numeric)
-    table_key = (
-        str(attached.grain),
-        frame_fingerprint(attached.frame),
-        hash(attached.report),
-        names,
-    )
-    if keys is not None and pool_key is None:
-        loaded = frozenset(keys())
-        keys, pool_key = (lambda: loaded), loaded
-    return _c_metadata_numeric_summary(attached, table_key, keys, pool_key)
-
-
-@st.cache_data(show_spinner=False, max_entries=16)
-def _c_metadata_numeric_summary(
-    _attached, table_key, _keys, pool_key
-) -> dict[str, Any]:
-    from scanpath_studio import metadata as md
-
-    loaded = _keys() if _keys is not None else None
-    return {
-        name: (
-            md.numeric_extent(_attached, name),
-            md.unknown_count(_attached, name, loaded),
-        )
-        for name in table_key[-1]
-    }
-
-
-def _compute_trial_filters(
-    words: pd.DataFrame,
-    fixations: pd.DataFrame,
-    raw_gaze: pd.DataFrame | None = None,
-    *,
-    prefix: str = "",
-) -> tf.TrialFilters:
-    """Derive the filters in force from the live filter-widget values.
-
-    Reads the widget keys (filter_participants / filter_<col> / filter_favorites /
-    filter_req_tags / filter_exc_tags) — which Streamlit has already updated on the
-    rerun the user changed a filter — so the filter applies on the SAME run. The
-    on_change callbacks in ``render_trial_filters`` call this *before* the rerun;
-    it also runs at the end of that function for no-change runs. Only narrowing
-    selections become filters, in the panel's order.
-    """
-    # The metadata tables' predicates by grain, for the analysis recipe.
-    tables: dict[str, dict[str, object]] = {}
-    text_field, text_frame = _text_field_and_frame(words, fixations)
-    filters = tf.TrialFilters(
-        (
-            *_participant_filters(words, fixations, raw_gaze, prefix, tables),
-            *_text_filters(text_field, text_frame, prefix),
-            *_condition_filters(words, fixations, prefix),
-            *_reading_filters(words, fixations, raw_gaze, prefix, tables),
-            *_annotation_filters(prefix),
-        )
-    )
-    if prefix or not filters.filters:
-        return filters
-    return replace(
-        filters, recipe=_recipe_selection(filters, tables, text_field, words, fixations)
-    )
-
-
-def _participant_filters(
-    words: pd.DataFrame,
-    fixations: pd.DataFrame,
-    raw_gaze: pd.DataFrame | None,
-    prefix: str,
-    tables: dict[str, dict[str, object]],
-) -> Iterator[tf.Filter]:
-    """The participant picker's readers, narrowed by the participant metadata
-    table.
-
-    A participant-grain metadata constraint *is* a participant constraint, so
-    it is part of the same filter rather than a kind every consumer would have
-    to learn. Intersection, not replacement: an explicit reader pick still wins
-    over the table. Its widget keys go with the picker's, so clearing the filter
-    resets the controls that actually caused it.
-    """
-    from . import metadata as md
-
-    options = _participant_options(
-        words,
-        fixations,
-        cache_key=(frame_fingerprint(words), frame_fingerprint(fixations)),
-    )
-    sel = st.session_state.get(f"{prefix}filter_participants")
-    picked = (
-        tuple(sel) if len(options) > 1 and sel and len(sel) < len(options) else None
-    )
-    by_table, table_keys = _metadata_narrowing("participant", prefix, tables)
-    readers = picked
-    if by_table is not None:
-        keep = by_table if picked is None else by_table & {str(p) for p in picked}
-        # In the dataset's own participant order, so the selector list doesn't
-        # reshuffle when a metadata filter changes. May legitimately be
-        # **empty**: an impossible combination narrows to no reader, which
-        # `data.filter_trials` tells apart from "no constraint".
-        readers = tuple(
-            p
-            for p in md.participant_ids(metadata_readings(words, fixations, raw_gaze))
-            if p in keep
-        )
-    if readers is not None:
-        keys = (f"{prefix}filter_participants", *table_keys)
-        yield tf.Participants(readers, keys, picked, by_metadata=by_table is not None)
-
-
-def _text_filters(
-    text_field: str | None, text_frame: pd.DataFrame, prefix: str
-) -> Iterator[tf.Filter]:
-    """The "Narrow by → Text" picker, a membership on the text column. The text
-    id isn't in the condition list, so it is read here."""
-    if text_field is None:
-        return
-    values = _column_unique_strs(
-        text_frame, text_field, cache_key=(frame_fingerprint(text_frame), text_field)
-    )
-    key = f"{prefix}filter_text_id"
-    sel = st.session_state.get(key)
-    if sel and len(values) > 1 and len(sel) < len(values):
-        yield tf.Membership(text_field, frozenset(sel), (key,))
-
-
-def _condition_filters(
-    words: pd.DataFrame, fixations: pd.DataFrame, prefix: str
-) -> Iterator[tf.Filter]:
-    """The condition filters that narrow, in the panel's order: a `Range` per
-    numeric trial-level column, then a `Membership` per categorical or boolean
-    one."""
-    # A slider still at full extent is "no filter" and contributes nothing.
-    # With *Keep unknown values* off, even the full extent narrows: it leaves
-    # out the trials with no value.
-    numeric_fields = _numeric_filter_fields(words, fixations)
-    for col, (_frame, lo, hi) in numeric_fields.items():
-        key = _range_filter_key(col, prefix)
-        chosen = st.session_state.get(key)
-        keep = _keeps_unknown(key, prefix)
-        if isinstance(chosen, (tuple, list)) and len(chosen) == 2:
-            sel_lo, sel_hi = float(chosen[0]), float(chosen[1])
-        else:
-            sel_lo, sel_hi = float(lo), float(hi)
-        if not (sel_lo <= lo and sel_hi >= hi and keep):
-            yield tf.Range(col, sel_lo, sel_hi, keep, (key,))
-    for col in _filter_fields_for(words, fixations):
-        frame = words if col in words.columns else fixations
-        if col in numeric_fields or col not in frame.columns:
-            continue
-        key = f"{prefix}filter_{col}"
-        if pd.api.types.is_bool_dtype(frame[col]):
-            spec = _FILTER_FIELD_LABELS.get(col, {})
-            allowed = _bool_filter_narrowing(
-                col, frame, spec.get("true", "Yes"), spec.get("false", "No"), key
-            )
-        else:
-            values = _column_unique_strs(
-                frame, col, cache_key=(frame_fingerprint(frame), col)
-            )
-            sel = st.session_state.get(key)
-            allowed = (
-                sel if sel and len(values) > 1 and len(sel) < len(values) else None
-            )
-        if allowed is not None:
-            yield tf.Membership(col, frozenset(allowed), (key,))
-
-
-def _reading_filters(
-    words: pd.DataFrame,
-    fixations: pd.DataFrame,
-    raw_gaze: pd.DataFrame | None,
-    prefix: str,
-    tables: dict[str, dict[str, object]],
-) -> Iterator[tf.Filter]:
-    """The readings the trial and text metadata tables keep, as one filter.
-
-    A trial-grain narrowing already is ``(participant_id, trial_id)`` keys, so
-    it narrows readings, not readers (a reader may be kept for one trial and
-    dropped for another) nor a column of the frames. It is resolved against the
-    loaded pool, so a trial-id-keyed table expands to every reading of that
-    trial and a numeric range keeps the trials the table never mentions (the
-    range filters' rule, one grain down). A text-grain narrowing keeps the
-    readings of the texts it allows.
-    """
-    from . import metadata as md
-
-    by_trial, trial_widgets = _metadata_narrowing(
-        "trial",
-        prefix,
-        tables,
-        lambda: metadata_reading_keys(words, fixations, raw_gaze),
-    )
-    by_text, text_widgets = _metadata_narrowing("text", prefix, tables)
-    readings = by_trial
-    if by_text is not None:
-        allowed = md.readings_for_texts(
-            metadata_readings(words, fixations, raw_gaze), by_text
-        )
-        if (
-            not prefix
-            and raw_gaze is not None
-            and not raw_gaze.empty
-            and not words.empty
-        ):
-            # A recipe needs the samples if one of its original readings
-            # would enter or leave the selection without their text IDs.
-            primary = metadata_readings(words, fixations)
-            if allowed.intersection(md.trial_keys(primary)) != md.readings_for_texts(
-                primary, by_text
-            ):
-                tables["text"]["requires_raw_gaze"] = True
-        readings = allowed if by_trial is None else by_trial & allowed
-    if readings is not None:
-        grains = tuple(
-            grain
-            for grain, widgets in (("trial", trial_widgets), ("text", text_widgets))
-            if widgets
-        )
-        yield tf.Readings(frozenset(readings), grains, (*text_widgets, *trial_widgets))
-
-
-def _annotation_filters(prefix: str) -> Iterator[tf.Filter]:
-    ss = st.session_state
-    if ss.get(f"{prefix}filter_favorites", False):
-        yield tf.Annotation("favorites_only", (), (f"{prefix}filter_favorites",))
-    if tags := tuple(ss.get(f"{prefix}filter_req_tags") or ()):
-        yield tf.Annotation("required_tags", tags, (f"{prefix}filter_req_tags",))
-    if tags := tuple(ss.get(f"{prefix}filter_exc_tags") or ()):
-        yield tf.Annotation("excluded_tags", tags, (f"{prefix}filter_exc_tags",))
-
-
-def _recipe_selection(
-    filters: tf.TrialFilters,
-    tables: dict[str, dict[str, object]],
-    text_field: str | None,
-    words: pd.DataFrame,
-    fixations: pd.DataFrame,
-) -> dict[str, object]:
-    """The main pool's filters as an analysis recipe's ``selection``: what
-    `analysis_recipe` replays to select the same readings from the tables."""
-    _, conditions, ranges, drop_unknown = filters.select_params()
-    columns = set(conditions) | set(ranges)
-    if "text" in tables:
-        tables["text"]["column"] = text_field
-        if text_field:
-            columns.add(text_field)
-    return {
-        "participants": next(
-            (f.picked for f in filters.filters if isinstance(f, tf.Participants)), None
-        ),
-        "conditions": conditions,
-        "ranges": ranges,
-        "drop_unknown": drop_unknown,
-        "metadata": tables,
-        "word_fields": sorted(columns.intersection(words.columns))
-        if not words.empty
-        else [],
-        "fixation_fields": sorted(columns.intersection(fixations.columns))
-        if not fixations.empty
-        else [],
-        "annotations": filters.annotations,
-    }
-
-
-def _text_field_and_frame(words: pd.DataFrame, fixations: pd.DataFrame):
-    """The text/passage id column to narrow by + the frame it lives on (prefer
-    fixations, where trials live). ``(None, fixations)`` when no text column.
-
-    The fixations' only when they name texts (`data.text_column`): when their
-    ``text_id`` is only the trial-id fallback and the Words table maps a real
-    Text ID, the filter is decided from the table with real texts
-    (`data.select_trials`), so it offers those.
-    """
-    for frame in (fixations, words):
-        if (field := text_column(frame)) is not None:
-            return field, frame
-    return None, fixations
-
-
-def render_narrow_by(
-    words: pd.DataFrame,
-    fixations: pd.DataFrame,
-    raw_gaze=None,
-    *,
-    prefix: str = "",
-    text_host=None,
-    part_host=None,
-) -> None:
-    """Inline **Narrow by** multiselects — Text + Participant — that narrow the
-    trial pool feeding the picker. They write the same ``filter_*`` keys the
-    "More" popover uses and
-    recompute via ``_compute_trial_filters``, so narrowing applies the same run.
-    Start empty = no narrowing; pick values to narrow."""
-
-    def _apply() -> None:
-        st.session_state[f"{prefix}_trial_filters"] = _compute_trial_filters(
-            words, fixations, raw_gaze, prefix=prefix
-        )
-
-    th = text_host if text_host is not None else st
-    ph = part_host if part_host is not None else st
-
-    text_field, text_frame = _text_field_and_frame(words, fixations)
-    if text_field is not None:
-        text_vals = _column_unique_strs(
-            text_frame,
-            text_field,
-            cache_key=(frame_fingerprint(text_frame), text_field),
-        )
-        if len(text_vals) > 1:
-            _seed_filter_widget(f"{prefix}filter_text_id", text_vals, [], prefix=prefix)
-            _filter_editor(prefix).draw(
-                th.multiselect,
-                "Text",
-                options=text_vals,
-                vocabulary=tuple(text_vals),
-                key=f"{prefix}filter_text_id",
-                on_change=_apply,
-                placeholder="All texts",
-                label_visibility="collapsed",
-            )
-
-    parts = _participant_options(
-        words,
-        fixations,
-        cache_key=(frame_fingerprint(words), frame_fingerprint(fixations)),
-    )
-    if len(parts) > 1:
-        _seed_filter_widget(f"{prefix}filter_participants", parts, [], prefix=prefix)
-        _filter_editor(prefix).draw(
-            ph.multiselect,
-            "Participant",
-            options=parts,
-            vocabulary=tuple(parts),
-            key=f"{prefix}filter_participants",
-            on_change=_apply,
-            placeholder="All participants",
-            label_visibility="collapsed",
-        )
-
-
-def trial_filter_labels(
-    words: pd.DataFrame,
-    fixations: pd.DataFrame,
-    numeric_fields: dict[str, Any] | None = None,
-    *,
-    names: cn.ColumnNames | None = None,
-) -> dict[str, str]:
-    """``{column: title}`` for the trial-filter panel's data-column filters.
-
-    A filter is titled by the dataset's own name for its column
-    (``names``, the open dataset's map by default; Compare's B passes its own).
-    One label namespace across the range sliders and the multiselects,
-    so two filters over different columns never share a title — the ✏️ chip
-    editor's rule (`unique_field_labels`).
-    """
-    if numeric_fields is None:
-        numeric_fields = _numeric_filter_fields(words, fixations)
-    if names is None:
-        names = _rail_names()
-    columns = [
-        *numeric_fields,
-        *(c for c in _filter_fields_for(words, fixations) if c not in numeric_fields),
-    ]
-    return unique_field_labels(columns, names.field_label)
-
-
-def render_trial_filters(
-    words: pd.DataFrame,
-    fixations: pd.DataFrame,
-    raw_gaze=None,
-    *,
-    host,
-    prefix: str = "",
-    names: cn.ColumnNames | None = None,
-) -> tf.TrialFilters:
-    """Render the trial-filter controls into ``host`` and persist the selections.
-
-    Lets the user narrow the trial pool by participant and by categorical
-    condition (Hunting/Gathering, difficulty, first/repeated reading,
-    correctness) plus annotation state (favorites / tags). Renders into ``host``
-    — e.g. the trial picker's 🔎 funnel popover. The narrowing result is
-    derived by ``_compute_trial_filters`` and stashed in session_state
-    (`_trial_filters`); each widget's ``on_change`` recomputes it *before* the
-    rerun so ``main()``'s ``read_trial_filters`` applies the change on the same
-    run. The persisted value also survives runs where this panel isn't rendered
-    (a non-Scanpath view on the top nav).
-    ``host`` is required, with no default: the app draws no sidebar or other
-    fallback container, so a forgotten host would put the panel where nobody
-    sees it.
-    """
-
-    def _apply() -> None:
-        st.session_state[f"{prefix}_trial_filters"] = _compute_trial_filters(
-            words, fixations, raw_gaze, prefix=prefix
-        )
-
-    # Text + Participant narrowing lives in the inline "Narrow by" row
-    # (``render_narrow_by``); this popover holds the condition + annotation filters.
-    #
-    # A numeric trial-level column gets a two-ended range slider instead
-    # of a multiselect over its distinct floats. Rendered first, as extra rows
-    # among the categorical ones rather than in a section of their own.
-    numeric_fields = _numeric_filter_fields(words, fixations)
-    labels = trial_filter_labels(words, fixations, numeric_fields, names=names)
-    for col, (frame, lo, hi) in numeric_fields.items():
-        label = labels[col]
-        _seed_range_widget(col, lo, hi, prefix=prefix)
-        _filter_editor(prefix).draw(
-            host.slider,
-            label,
-            min_value=lo,
-            max_value=hi,
-            key=_range_filter_key(col, prefix),
-            on_change=_apply,
-            help=" ".join(
-                filter(
-                    None,
-                    (
-                        field_help(col, names),
-                        "Keep only trials whose value is in this range.",
-                    ),
-                )
-            ),
-        )
-        # Say how many trials have no value and what happens to them, or the
-        # kept-anyway trials look like the range isn't working.
-        _render_keep_unknown(
-            host,
-            _range_filter_key(col, prefix),
-            unknown=_trials_missing_column(
-                frame, col, cache_key=(frame_fingerprint(frame), col)
-            ),
-            noun="trial",
-            prefix=prefix,
-            on_change=_apply,
-        )
-    for col in _filter_fields_for(words, fixations):
-        if col in numeric_fields:
-            continue
-        frame = words if col in words.columns else fixations
-        if col not in frame.columns:
-            continue
-        spec = _FILTER_FIELD_LABELS.get(col, {})
-        label = labels[col]
-        if pd.api.types.is_bool_dtype(frame[col]):
-            _bool_metadata_filter(
-                label,
-                col,
-                frame,
-                spec.get("true", "Yes"),
-                spec.get("false", "No"),
-                f"{prefix}filter_{col}",
-                host,
-                prefix=prefix,
-                on_change=_apply,
-                help=field_help(col, names),
-            )
-        else:
-            values = _column_unique_strs(
-                frame, col, cache_key=(frame_fingerprint(frame), col)
-            )
-            if len(values) > 1:
-                _seed_filter_widget(
-                    f"{prefix}filter_{col}", values, values, prefix=prefix
-                )
-                _form().field(
-                    "multiselect",
-                    label,
-                    host=host,
-                    editor=_filter_editor(prefix),
-                    vocabulary=tuple(values),
-                    options=values,
-                    key=f"{prefix}filter_{col}",
-                    on_change=_apply,
-                    help=field_help(col, names) or None,
-                )
-
-    for grain in ("participant", "trial", "text"):
-        _render_metadata_filters(
-            host,
-            grain,
-            (words, fixations, raw_gaze),
-            prefix=prefix,
-            on_change=_apply,
-        )
-
-    # The annotation filters are trial level: they read the trial's own star
-    # and tags, never a screen's (`annotations.select_keys`), so the picker
-    # offers trial-level tags only and the panel says where screen ones are.
-    host.markdown("**By trial annotation**")
-    if f"{prefix}filter_favorites" not in st.session_state:
-        st.session_state[f"{prefix}filter_favorites"] = bool(
-            st.session_state.get(f"{prefix}_trial_filters_raw", {}).get(
-                f"{prefix}filter_favorites", False
-            )
-        )
-    _form().field(
-        "checkbox",
-        f"{ICONS['favorite']} Favorites only",
-        host=host,
-        editor=_filter_editor(prefix),
-        key=f"{prefix}filter_favorites",
-        on_change=_apply,
-        help="Keep trials starred as a whole trial. A star on a single screen "
-        "does not count.",
-    )
-    # The tags of the dataset this pool comes from — compare mode's B
-    # (the `cmp` prefix) may be another dataset, with tags of its own.
-    tags = known_tags(prefix, trial_level=True)
-    if tags:
-        _seed_filter_widget(f"{prefix}filter_req_tags", tags, [], prefix=prefix)
-        _form().field(
-            "multiselect",
-            "With any of these tags",
-            host=host,
-            editor=_filter_editor(prefix),
-            vocabulary=tuple(tags),
-            options=tags,
-            key=f"{prefix}filter_req_tags",
-            on_change=_apply,
-            help="Keep trials whose whole-trial tags include any of these.",
-        )
-        _seed_filter_widget(f"{prefix}filter_exc_tags", tags, [], prefix=prefix)
-        _form().field(
-            "multiselect",
-            "Excluding tags",
-            host=host,
-            editor=_filter_editor(prefix),
-            vocabulary=tuple(tags),
-            options=tags,
-            key=f"{prefix}filter_exc_tags",
-            on_change=_apply,
-            help="Hide trials whose whole-trial tags include any of these, e.g. "
-            "'To exclude'.",
-        )
-    if has_screen_annotations(prefix):
-        host.caption(
-            "These filters ignore screen annotations. You can find those on "
-            f"{ICONS['view_data']} **Data Management → Annotations**."
-        )
-
-    # The filter reset has a permanent home at the foot of the panel that sets
-    # the filters, so the escape hatch does not wait until you have filtered
-    # yourself into nothing (the empty-result diagnostic panel has one too).
-    host.divider()
-    host.button(
-        "✕ Clear all filters",
-        key=f"{prefix}clear_all_filters_panel",
-        on_click=clear_trial_filters,
-        args=(prefix,),
-        width="stretch",
-        help="Reset every filter in this panel.",
-    )
-
-    # Snapshot these selections for per-dataset switching.
-
-    keys = (
-        [
-            f"{prefix}filter_participants",
-            f"{prefix}filter_text_id",
-            f"{prefix}filter_req_tags",
-            f"{prefix}filter_exc_tags",
-        ]
-        + [f"{prefix}filter_{c}" for c in _filter_fields_for(words, fixations)]
-        + [_range_filter_key(c, prefix) for c in numeric_fields]
-        # Mirrored like any other filter, so a metadata narrowing
-        # survives a run where the popover didn't render.
-        + [
-            metadata_filter_key(f.name, prefix, grain)
-            for grain in _METADATA_FILTER_STEM
-            for f in metadata_fields(grain, prefix)
-        ]
-    )
-    # Each range's *Keep unknown values* choice, for the same reason as the
-    # range itself.
-    keys += [keep_unknown_key(k) for k in keys]
-    st.session_state[f"{prefix}_trial_filters_raw"] = {
-        k: st.session_state[k] for k in keys if k in st.session_state
-    }
-    result = _compute_trial_filters(words, fixations, raw_gaze, prefix=prefix)
-    st.session_state[f"{prefix}_trial_filters"] = result
-    return result

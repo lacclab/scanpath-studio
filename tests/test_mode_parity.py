@@ -22,7 +22,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from scanpath_studio import alignment, plots, tabs
+from scanpath_studio import alignment, plots, rail_settings, tabs
 from scanpath_studio.figure_style import DEFAULT_FIXATION_SYMBOL, WORD_LABEL_COLOR
 from tests.conftest import APP_SCRIPT
 
@@ -147,7 +147,7 @@ def _viz(**overrides) -> dict:
 
 def _figure_settings(viz: dict, **overrides) -> plots.FigureSettings:
     """Build the same shared render contract the Scanpath view constructs."""
-    values = tabs.build_figure_settings(viz, effective_show_raw_gaze=False)
+    values = rail_settings.build_figure_settings(viz, effective_show_raw_gaze=False)
     values.update(line_spacing=1.0, scale_text_to_boxes=True)
     values.update(overrides)
     return plots.FigureSettings.from_mapping(
@@ -260,7 +260,11 @@ def _animate(viz: dict, monkeypatch, *, drift_corrected: bool = False, dual=Fals
         "t1" if dual else None,
     )
     plan = tabs._plan_replay(
-        *frames,
+        *frames[:4],
+        selected_participant=frames[4],
+        selected_trial=frames[5],
+        compare_participant=frames[6],
+        compare_trial=frames[7],
         settings=_figure_settings(viz),
         viz_settings=viz,
         playback_speed=1.0,
@@ -268,7 +272,12 @@ def _animate(viz: dict, monkeypatch, *, drift_corrected: bool = False, dual=Fals
     )
     # The build takes every frame but B's words, which the plan carries.
     view, *_ = tabs._build_and_render_animation(
-        *frames[:2], *frames[3:], viz_settings=viz, plan=plan
+        *frames[:2],
+        *frames[4:6],
+        compare_participant=frames[6],
+        compare_trial=frames[7],
+        viz_settings=viz,
+        plan=plan,
     )
     return view.figure(), seen
 
@@ -411,11 +420,11 @@ def _compare(viz: dict, monkeypatch, *, fixations=None, layout="overlay", **extr
         _fixations() if fixations is None else fixations,
         "A",
         "t1",
-        "para",
-        "B",
-        "t1",
-        _figure_settings(viz, **extra),
-        viz,
+        selected_text="para",
+        compare_participant="B",
+        compare_trial="t1",
+        settings=_figure_settings(viz, **extra),
+        viz_settings=viz,
         layout=layout,
     )
     return fig, seen
@@ -691,7 +700,7 @@ class TestDriftCorrectionReachesEveryPath:
 
     @staticmethod
     def _assert_snapped(words: pd.DataFrame, ys: np.ndarray) -> None:
-        centers = set(np.round(alignment._line_centers(words), 6))
+        centers = set(np.round(alignment.line_centers(words), 6))
         assert centers, "the trial has no text lines to snap to"
         assert set(np.round(ys, 6)) <= centers
 
@@ -835,7 +844,11 @@ def test_a_styled_co_animation_is_keyed_without_the_unread_global_look():
     def key(**look):
         viz = _viz(compare_style_a=style, compare_style_b=style, **look)
         return tabs._plan_replay(
-            *frames,
+            *frames[:4],
+            selected_participant=frames[4],
+            selected_trial=frames[5],
+            compare_participant=frames[6],
+            compare_trial=frames[7],
             settings=_figure_settings(viz),
             viz_settings=viz,
             playback_speed=1.0,

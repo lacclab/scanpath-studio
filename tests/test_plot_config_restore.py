@@ -1,6 +1,6 @@
 """Restoring an uploaded plot config seeds the visualization widgets' state.
 
-Exercises ``app._restore_plot_config`` / ``_apply_uploaded_plot_config`` — the
+Exercises ``app._restore_plot_config`` / ``apply_uploaded_plot_config`` — the
 inverse of the config written by ``tabs._render_plot_config_expander`` — covering
 the round-trip mapping, data-dependent validation, clamping, and tolerance of a
 hand-edited / malformed upload (it should skip bad fields, never crash).
@@ -50,12 +50,12 @@ def _restore_app():
 
 
 def _apply_app():
-    """Drive ``_apply_uploaded_plot_config`` through a fake uploaded file."""
+    """Drive ``apply_uploaded_plot_config`` through a fake uploaded file."""
     import pandas as pd
     import streamlit as st
 
     from scanpath_studio.trial_picker import build_combo_options
-    from scanpath_studio.url_state import _apply_uploaded_plot_config
+    from scanpath_studio.url_state import apply_uploaded_plot_config
 
     class _FakeUpload:
         def __init__(self, data: bytes):
@@ -69,7 +69,7 @@ def _apply_app():
     fixations = pd.DataFrame(st.session_state["_fix"])
     combos, _, _ = build_combo_options(fixations)
     st.session_state["plot_config_upload"] = _FakeUpload(st.session_state["_bytes"])
-    _apply_uploaded_plot_config(combos, fixations)
+    apply_uploaded_plot_config(combos, fixations)
 
 
 def _reupload_app():
@@ -79,7 +79,7 @@ def _reupload_app():
     import streamlit as st
 
     from scanpath_studio.trial_picker import build_combo_options
-    from scanpath_studio.url_state import _apply_uploaded_plot_config
+    from scanpath_studio.url_state import apply_uploaded_plot_config
 
     class _FakeUpload:
         def __init__(self, data: bytes, file_id: str):
@@ -97,7 +97,34 @@ def _reupload_app():
     st.session_state["plot_config_upload"] = (
         None if data is None else _FakeUpload(data, st.session_state["_file_id"])
     )
-    _apply_uploaded_plot_config(combos, fixations)
+    apply_uploaded_plot_config(combos, fixations)
+
+
+def _rejected_notes_app():
+    """`_apply_app` then the notes under the Restore settings box; ``_bytes``
+    None is an emptied uploader."""
+    import pandas as pd
+    import streamlit as st
+
+    from scanpath_studio.tabs import render_settings_file_notes
+    from scanpath_studio.trial_picker import build_combo_options
+    from scanpath_studio.url_state import apply_uploaded_plot_config
+
+    class _FakeUpload:
+        def __init__(self, data: bytes):
+            self._data = data
+            self.name = "cfg.json"
+            self.size = len(data)
+
+        def getvalue(self) -> bytes:
+            return self._data
+
+    fixations = pd.DataFrame(st.session_state["_fix"])
+    combos, _, _ = build_combo_options(fixations)
+    data = st.session_state["_bytes"]
+    st.session_state["plot_config_upload"] = None if data is None else _FakeUpload(data)
+    apply_uploaded_plot_config(combos, fixations)
+    render_settings_file_notes()
 
 
 def _run(app, **state):
@@ -462,6 +489,39 @@ class TestApplyUploadedPlotConfig:
         at = _run(_apply_app, _bytes=data)
         assert "global_show_heatmap" not in at.session_state
         assert [t.value for t in at.toast] == ["That file isn't a settings file."]
+
+    def test_a_rejected_file_says_why_under_the_box_until_it_is_removed(self):
+        """The toast fades and shows far from the box, so the reason stays
+        under Restore settings while the rejected file is in it."""
+        from scanpath_studio.url_state import PLOT_CONFIG_REJECTED_KEY
+
+        at = AppTest.from_function(_rejected_notes_app)
+        at.session_state["_fix"] = _FIX_COLUMNS
+        at.session_state["_bytes"] = b"not json"
+        at.run(timeout=20)
+        assert not at.exception, at.exception
+        message = "That file isn't a settings file."
+        assert at.session_state[PLOT_CONFIG_REJECTED_KEY] == (
+            f"{message} Nothing was changed."
+        )
+        assert [w.value for w in at.warning] == [
+            f"{message} Nothing was changed. Remove the file or choose another."
+        ]
+        # An ordinary rerun keeps it; removing the file clears it.
+        at.run(timeout=20)
+        assert len(at.warning) == 1
+        at.session_state["_bytes"] = None
+        at.run(timeout=20)
+        assert not at.warning
+        assert PLOT_CONFIG_REJECTED_KEY not in at.session_state
+
+    def test_a_file_with_no_known_setting_is_rejected_the_same_way(self):
+        from scanpath_studio.url_state import PLOT_CONFIG_REJECTED_KEY
+
+        ss = _run(_apply_app, _bytes=b'{"hello": 1}').session_state
+        assert ss[PLOT_CONFIG_REJECTED_KEY] == (
+            "The settings file had no recognized settings. Nothing was changed."
+        )
 
     def test_a_file_from_before_schema_10_is_refused_as_older(self):
         data = b'{"schema": 9, "layers": {"heatmap": false}}'
@@ -1177,3 +1237,38 @@ def test_restore_empty_class_filters_on_each_reading():
     at.run()
     assert at.session_state["global_saccade_classes"] == ["forward"]
     assert at.session_state["cmp1_saccade_classes"] == ["none"]
+
+
+@pytest.mark.parametrize(
+    ("window", "expected"),
+    [([1.0, 2.0], (1, 2)), ([0, 2], (2, 3)), ([3, 2], (2, 3)), (None, None)],
+)
+def test_file_restore_reports_bad_windows_and_keeps_the_previous_selection(
+    window, expected
+):
+    config = {
+        "schema": 11,
+        "mode": "comparison",
+        "settings": {},
+        "selection": {
+            "participant_id": "p1",
+            "trial_id": "t2",
+            "fixation_window": window,
+            "compare": {
+                "participant_id": "p1",
+                "trial_id": "t1",
+                "fixation_window": window,
+            },
+        },
+    }
+    at = _run(
+        _restore_app,
+        _config=config,
+        single_fix_range=(2, 3),
+        single_compare_fix_range=(2, 3),
+    )
+    for key in ("single_fix_range", "single_compare_fix_range"):
+        assert at.session_state[key] == expected
+    assert ("fixation index window" in at.session_state["_skipped"]) == (
+        expected == (2, 3)
+    )

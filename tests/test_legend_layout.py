@@ -55,7 +55,7 @@ class TestTheLayoutValue:
     def test_auto_everywhere_is_the_default(self):
         layout = normalize_legend_layout(None)
         assert set(layout) == set(plots.LEGEND_KINDS)
-        assert all(not plots._legend_is_moved(spec) for spec in layout.values())
+        assert all(not plots.legend_is_moved(spec) for spec in layout.values())
 
     @pytest.mark.parametrize(
         "bad",
@@ -68,7 +68,10 @@ class TestTheLayoutValue:
         ],
     )
     def test_a_typo_raises_rather_than_drawing_the_default(self, bad):
-        with pytest.raises(ValueError):
+        with pytest.raises(
+            ValueError,
+            match="Legend arrangement|Legend position|Legend size|Unknown legend",
+        ):
             normalize_legend_layout(bad)
 
     def test_the_spec_text_round_trips(self):
@@ -405,7 +408,8 @@ def _link_round_trip_app():
 
     import streamlit as st
 
-    from scanpath_studio.url_state import _apply_url_legends, _legend_query
+    from scanpath_studio.url_state import _apply_url_legends
+    from scanpath_studio.view_links import _legend_query
 
     for key, value in st.session_state["_given"].items():
         st.session_state[key] = value
@@ -496,9 +500,9 @@ class TestStoredValues:
             "t1",
             800,
             600,
-            "x",
-            "y",
-            {"legend_layout": {"saccades": {"position": "right-outside"}}},
+            x_field="x",
+            y_field="y",
+            settings={"legend_layout": {"saccades": {"position": "right-outside"}}},
         )
         legends = record["settings"]["legend_layout"]
         assert set(legends) == set(plots.LEGEND_KINDS)
@@ -513,14 +517,14 @@ def test_a_linked_legend_counts_as_a_departure_from_the_design(monkeypatch):
     from copy import deepcopy
 
     from scanpath_studio import controls, presets
-    from scanpath_studio.url_state import _legend_state
+    from scanpath_studio.url_state import legend_state
 
     store = deepcopy(controls._VIZ_WIDGET_DEFAULTS)
     store.update(presets.palette_state(controls.DEFAULT_PALETTE, include_compare=True))
     monkeypatch.setattr(controls.st, "session_state", store)
     stock = controls._capture_quick_view_state()
     assert controls._initial_plot_design(stock) == "scanpath"
-    store.update(_legend_state("saccades", parse_legend_spec("right-outside")))
+    store.update(legend_state("saccades", parse_legend_spec("right-outside")))
     linked = controls._capture_quick_view_state()
     assert controls._initial_plot_design(linked) == controls._CUSTOM_VIEW
 
@@ -1051,8 +1055,8 @@ def test_a_row_legend_is_reserved_as_the_grid_plotly_wraps_it_into(
     """Within ``max_width`` the row keeps its own width and one row's height;
     wider, it becomes a grid of equal cells, as many to a row as fit (at least
     one), with a row's height for each row of the grid."""
-    row_w, row_h = plots._legend_extent(names, font_px, True)
-    w, h = plots._legend_extent(names, font_px, True, max_width)
+    row_w, row_h = plots._legend_extent(names, font_px, horizontal=True)
+    w, h = plots._legend_extent(names, font_px, horizontal=True, max_width=max_width)
     if row_w <= max_width:
         assert (w, h) == (row_w, row_h)
         return
@@ -1100,5 +1104,5 @@ def test_a_side_legend_keeps_room_for_its_row_as_the_figure_grows():
         "colors": {"position": "right-outside", "size": 60},
     }
     apply_legend_layout(fig, layout)
-    row_w, _h = plots._legend_extent(["forward", "regression"], 12.0, True)
+    row_w, _h = plots._legend_extent(["forward", "regression"], 12.0, horizontal=True)
     assert fig.layout.margin.l >= row_w

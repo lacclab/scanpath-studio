@@ -8,7 +8,7 @@ from streamlit.navigation.page import calc_hash
 from streamlit.testing.v1 import AppTest
 
 from scanpath_studio import persistence
-from scanpath_studio.menu import _VIEW_CORPUS, _VIEW_SCANPATH, VIEW_DATA
+from scanpath_studio.menu import VIEW_CORPUS, VIEW_DATA, VIEW_SCANPATH
 from scanpath_studio.persistence import restore_local_state, save_state
 from tests.conftest import APP_SCRIPT, NAV_KEY
 
@@ -29,8 +29,8 @@ def _first_run(page_url_path: str, restored_view: str) -> AppTest:
 @pytest.mark.parametrize(
     ("url_path", "restored", "expected"),
     [
-        ("data", _VIEW_CORPUS, VIEW_DATA),
-        ("corpus-analysis", VIEW_DATA, _VIEW_CORPUS),
+        ("data", VIEW_CORPUS, VIEW_DATA),
+        ("corpus-analysis", VIEW_DATA, VIEW_CORPUS),
         ("scanpath", VIEW_DATA, VIEW_DATA),  # the default page: resumes
     ],
 )
@@ -49,11 +49,11 @@ def test_a_bare_visit_resumes_the_restored_view():
 def test_later_requests_still_switch_the_view():
     """Only the first run defers to the URL: the app's own requests (the Data
     page's Open in Scanpath View, the tour, Add dataset) keep working after it."""
-    at = _first_run("data", _VIEW_CORPUS)
-    at.session_state[NAV_KEY] = _VIEW_SCANPATH
+    at = _first_run("data", VIEW_CORPUS)
+    at.session_state[NAV_KEY] = VIEW_SCANPATH
     at.run(timeout=90)
     assert not at.exception, at.exception
-    assert at.session_state[NAV_KEY] == _VIEW_SCANPATH
+    assert at.session_state[NAV_KEY] == VIEW_SCANPATH
 
 
 class TestALinkKeepsTheStoredViewOut:

@@ -73,6 +73,7 @@ from scanpath_studio.persistence import (
     server_bound_to_loopback,
 )
 
+from .constants import PUBLIC_CORPUS_NAMES
 from .widget_model import (
     edit_model,
 )
@@ -112,7 +113,7 @@ def _onestop_structure_md(regime: str) -> str:
     from scanpath_studio import datasets
 
     listing = "\n".join(
-        f"├─ {datasets._onestop_report_path(Path('<dir>'), kind, regime, part).name}"
+        f"├─ {datasets.onestop_report_path(Path('<dir>'), kind, regime, part).name}"
         for part in datasets.onestop_regime_parts(regime)
         for kind in ("ia", "fixations")
     )
@@ -574,6 +575,77 @@ def download_with_card(
             forget_files_present()
 
 
+def download_now(fetch: Callable[[], None], *, offline: str) -> str:
+    """Act on a ⬇ Download now click: run ``fetch`` (`download_with_card`),
+    then rerun, so the next run reads the files. When the download fails,
+    return the message to show in its place: the error, and ``offline``, what
+    to do without the network."""
+    # The download is a wait of its own. Take the dataset card and the
+    # skeleton down first, or they hide the button and its card while
+    # describing a step that isn't what is running.
+    loading.release_page()
+    try:
+        fetch()
+    except (OSError, ValueError) as exc:
+        return f"Download failed: {exc}\n\nOffline? {offline}"
+    st.rerun()
+
+
+def download_sample_data(_root: str) -> None:
+    """⬇ Download for the sample data, which has one folder of its own."""
+    from scanpath_studio import datasets
+
+    datasets.download_sample_data()
+
+
+def sample_data_offline_hint(*, named_above: bool) -> str:
+    """How to put the sample data in place by hand when its download fails.
+
+    The folder is the one ``named_above`` on screen, else spelled out where
+    local folders are the user's own. The files may sit in it directly or in
+    the one folder an unzip tool makes for the archive
+    (`sample_store.sample_folder` reads either).
+    """
+    folder = f"the `{sample_store.ARCHIVE_TAG}` folder in the download folder"
+    if named_above:
+        folder = f"the `{sample_store.ARCHIVE_TAG}` folder named above"
+    elif local_filesystem_enabled():
+        folder = f"`{sample_store.download_folder()}`"
+    return (
+        f"Download {sample_store.ARCHIVE_URL} on another computer, then unzip "
+        f"it into {folder}."
+    )
+
+
+def sample_data_download_button(host: DeltaGenerator, *, key: str) -> None:
+    """⬇ Download now for the sample data, under a control that offers the
+    demo while another dataset is open (Compare's scanpath B and the ones
+    after it). The main area's download (`download_now`): its rerun finds
+    the demo ready, with the open dataset and the control's choice kept."""
+    clicked = host.button(
+        "⬇ Download now",
+        key=f"{key}_download",
+        help="Download the sample data "
+        f"({sample_store.ARCHIVE_SIZE / 1e6:.1f} MB) once; later loads read it "
+        "from this computer.",
+    )
+    slot = host.empty()
+    if clicked:
+        host.error(
+            download_now(
+                partial(
+                    download_with_card,
+                    slot,
+                    download_sample_data,
+                    "",
+                    label=dataset_display_name(DEMO_CHOICE),
+                    key=key,
+                ),
+                offline=sample_data_offline_hint(named_above=False),
+            )
+        )
+
+
 class _CorpusAccess(TypedDict, total=False):
     """A public corpus' files, as its loader found them (`_dataset_access_status`)."""
 
@@ -897,7 +969,7 @@ def _onestop_regime_entry(regime: str) -> dict[str, Any]:
         monitor=ONESTOP_MONITOR,
         # Distinct per regime: `short` is the stable identifier a Share link's
         # corpus slug and the code snippet are derived from.
-        short=f"OneStop · {label}",
+        short=PUBLIC_CORPUS_NAMES[ONESTOP_REGIME_CHOICES[regime]],
         onestop_regime=regime,
         language="English (L1)",
         size=f"{label} · all screens, from the OSF release",
@@ -955,7 +1027,7 @@ PUBLIC_DATASET_REGISTRY: dict[str, Any] = {
         # one: reader + text, not the text name every reader shares.
         declared_schemas=(POTEC_WORD_SCHEMA, POTEC_FIX_SCHEMA),
         monitor=POTEC_MONITOR,
-        short="PoTeC",
+        short=PUBLIC_CORPUS_NAMES[POTEC_CHOICE],
         language="German",
         size="75 participants · 12 texts",
         description="Potsdam Textbook Corpus: German experts and novices "
@@ -1024,7 +1096,7 @@ _BUILTIN_DATASET_ABOUT: dict[str, dict[str, Any]] = {
         ),
         reading_note="Each reading keeps every screen the reader saw, from the "
         "article's title to the answer feedback, each with the experiment's own "
-        "stimulus image. Raw gaze comes from the EyeLink recordings for every "
+        "stimulus image. Raw gaze comes from the original recordings for every "
         "screen. Gaps mark samples without a recorded position.",
     ),
     EXAMPLE_CHOICE: dict(

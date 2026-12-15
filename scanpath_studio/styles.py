@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
+
 from scanpath_studio.constants import (
     SELECTOR_ROW_FLOOR_CAPS,
     SELECTOR_ROW_FLOORS_REM,
     SELECTOR_ROW_WRAP_REM,
     SELECTOR_SCREEN_FLOOR_REM,
     SELECTOR_SCREEN_PICKER_REM,
+    SELECTOR_SCREEN_PICKER_WRAPPED_REM,
+    SELECTOR_SCRUB_MIN_REM,
     SELECTOR_STEPS_FLOOR_REM,
 )
 from scanpath_studio.figure_style import PALETTES, palette_tile_key
@@ -687,6 +691,23 @@ def get_app_css() -> str:
     .sps-sk-chart { height: 22rem; }
     .sps-sk-table { display: flex; flex-direction: column; gap: 0.4rem; }
     .sps-sk-table .sps-sk-row { height: 2rem; }
+    /* The warning and its action share one background. On narrow plots
+       the action can wrap inside the banner, still aligned to the right. */
+    .st-key-overlay_warning {
+        background: light-dark(#fff9e6, #332b15);
+        border-radius: 0.5rem;
+        padding: 0.5rem 0.75rem;
+        gap: 0.5rem !important;
+    }
+    .st-key-overlay_warning > [data-testid="stElementContainer"]:has([data-testid="stAlert"]) {
+        flex: 1 1 11rem !important;
+        min-width: 0 !important;
+    }
+    .st-key-overlay_warning [data-testid="stAlertContainer"] {
+        background: transparent;
+        padding: 0;
+        text-wrap: balance;
+    }
     /* The Scanpath plot area is a stage: its first child (the loading
        card) and its second (the figure) share one cell, so a card can open over
        a figure already on screen without moving it. Notes written after the
@@ -732,6 +753,22 @@ def get_app_css() -> str:
     }
     .sps-trial-card .sps-card-head { margin-bottom: 0.7rem; }
     @keyframes sps-trial-in { to { opacity: 1; } }
+    /* The trial's info row is the old trial's until the run reaches it: it
+       dims with the card (trial_loading.js marks the page while the card is
+       up, and sets the delay). */
+    html[data-sps-trial-loading] .st-key-tour_grp_chips {
+        animation: sps-stale 0.15s ease forwards;
+        animation-delay: var(--sps-trial-delay, 0s);
+    }
+    @keyframes sps-stale { to { opacity: 0.45; } }
+    /* The old figure, held over its frame while the next one loads
+       (figure_hold.js). Its own veil dims it after the delay every card
+       waits, unless a trial change's card already dims it. */
+    .sps-figure-hold {
+        /* Over the frame, under the stage's own card (3) and the trial's (4). */
+        position: fixed; z-index: 2; pointer-events: none; overflow: hidden;
+    }
+    html[data-sps-trial-loading] .sps-figure-hold { --sps-hold-veil: 0; }
     /* A card already says what the app is waiting on. */
     .stApp:has(.sps-reveal) div[data-testid="stSpinner"] { display: none !important; }
     @keyframes sps-spin { to { transform: rotate(360deg); } }
@@ -740,19 +777,23 @@ def get_app_css() -> str:
     @media (prefers-reduced-motion: reduce) {
         .sps-ring, .sps-sk, .sps-bar-indeterminate > span, .sps-trial-loading::before,
         [class*="st-key-sps_card_"]:has(.sps-reveal) .sps-size-box { animation: none !important; }
-        .sps-trial-loading { animation-duration: 0.01s; }
+        .sps-trial-loading,
+        html[data-sps-trial-loading] .st-key-tour_grp_chips { animation-duration: 0.01s; }
         .sps-bar > span { transition: none !important; }
     }
 
     /* === Visual polish ==========================================================
        Tasteful, theme-robust chrome styling (header, tabs, chips, cards, buttons).
-       Colors are either the brand blue (which reads on both the light and dark
-       themes) or translucent neutrals (gray/blue at low alpha) that tint whatever
+       Colors are either the brand blue (each theme's own primary) or
+       translucent neutrals (gray/blue at low alpha) that tint whatever
        background sits behind them, so a single rule set works in both themes
        without depending on a theme class Streamlit doesn't expose. The scientific
        scanpath plot itself is untouched — only the surrounding UI is styled. */
     .stApp {
-        --sps-accent: #1f77b4;
+        /* Text in it must read on both themes: the light theme's primary,
+           and the dark theme's lighter one (#1f77b4 on the dark page is
+           3.9:1, #5aa9e6 is 7:1). */
+        --sps-accent: light-dark(#1f77b4, #5aa9e6);
         --sps-accent-soft: rgba(31, 119, 180, 0.10);
         --sps-accent-border: rgba(31, 119, 180, 0.22);
         --sps-border: rgba(128, 128, 128, 0.22);
@@ -776,6 +817,15 @@ def get_app_css() -> str:
        preference and prefers-color-scheme agree here. */
     @media (prefers-color-scheme: dark) {
         .stApp { --sps-code-fg: #8fc7f5; }
+    }
+
+    /* Streamlit draws a selected segment's label in the theme's primary blue
+       on a 10% tint of that blue: 4.2:1 on the light theme, under WCAG AA's
+       4.5:1. A darker shade of the same blue reads 5.1:1; the dark theme
+       keeps its own primary, and a disabled segment keeps Streamlit's faded
+       look. */
+    [data-variant="segmented_control"][data-selected="true"]:not([data-disabled]) p {
+        color: light-dark(#1a6aa0, #5aa9e6);
     }
 
     /* The "Stopped loading X · Try again" notice (`app._render_cancelled_load_notice`):
@@ -945,6 +995,28 @@ def get_app_css() -> str:
     [data-testid="stBaseButton-primary"]:hover {
         transform: translateY(-1px);
         box-shadow: var(--sps-shadow-hover);
+    }
+    /* Keyboard focus in the header. Streamlit marks a focused nav link with
+       the same grey pill as the current page and draws no outline, so with
+       Tab one can't tell where focus is from where one is. A ring in the
+       accent says it; a click draws none (`:focus-visible`). */
+    [data-testid="stHeader"] :is(a, button):focus-visible,
+    [data-testid="stTopNavLink"]:focus-visible,
+    [data-testid="stTopNavSection"]:focus-visible {
+        outline: 2px solid var(--sps-accent);
+        outline-offset: 2px;
+    }
+    /* A primary button's label (the lit preset and palette, Take a quick
+       tour, Add dataset). The dark theme's primary is a light blue, where
+       Streamlit's white label reads 2.5:1; the page's own dark ink reads
+       7.4:1. The light theme keeps white on its darker blue. A disabled
+       one keeps Streamlit's faded label, which its own colour would hide.
+       A dialog or popover is drawn outside `.stApp`, where `light-dark()`
+       can't see the theme, so it keeps Streamlit's white. */
+    [kind^="primary"]:not(:disabled, [disabled]),
+    [kind^="primary"]:not(:disabled, [disabled])
+        :is(p, span, [data-testid="stIconMaterial"]) {
+        color: light-dark(#ffffff, #0e1117);
     }
 
     /* === Scanpath screen: condition chips + control rail ====================
@@ -1392,17 +1464,17 @@ def get_app_css() -> str:
         margin-left: 0 !important;
     }
     /* The floors under the `SELECTOR_ROW_GRID` tracks
-       (`SELECTOR_ROW_FLOORS_REM`). A row of this grid is a column row whose
-       last column holds a `railbtn_*` cluster directly (◀ ▶ ⇅ 🔎 on the trial
-       rows, ◀ ▶ on the screen navigator, ✏️ on the chip strip). The nested
-       `_step` / `_sort` containers don't count.
+       (`SELECTOR_ROW_FLOORS_REM`). A selector row has a column holding a
+       `railbtn_*` cluster or the screen navigator and menus (`_row_tail`).
+       With just one trial and a screen picker, all the buttons are inside
+       that tail. Match only direct children to leave enclosing rows alone.
        - Every column gets `min-width: 0` first. Otherwise a column's automatic
          minimum is its content, and A's dataset cell (dropdown + "+") would stop
          at a different width than B's, so the two rows drift apart.
        - Then each track gets the same floor on every row: the dataset track on
-         any row of three or four columns, the trial track on four-column rows
-         only (on a three-column row the second column is trial + scrubber
-         merged), and the actions track wherever it is. A column holding its
+         rows of at least three columns, the separate trial track on rows of
+         at least four columns (a three-column row combines the trial and
+         scrubber tracks), and the actions track wherever it is. A column holding its
          floor leaves the rest of the shrinking to the columns beside it, so
          the tracks still share their edges.
        - The row stays on one line, compressing (the scrubber gives first,
@@ -1420,20 +1492,14 @@ def get_app_css() -> str:
        so each floor outranks the `min-width: 0`. The `flex-wrap` rules keep
        their specificity, since they have to outrank Streamlit's own. */
     @media (min-width: 640px) {
-        [data-testid="stLayoutWrapper"]:has(> [data-testid="stHorizontalBlock"]
-            > [data-testid="stColumn"] > [data-testid="stVerticalBlock"]
-            > [data-testid="stLayoutWrapper"] > [class*="st-key-railbtn_"]) {
+        [data-testid="stLayoutWrapper"]:has(> [data-testid="stHorizontalBlock"] > __SELECTOR_ROW_END__) {
             container-type: inline-size;
         }
-        [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]
-            > [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"]
-            > [class*="st-key-railbtn_"]) {
+        [data-testid="stHorizontalBlock"]:has(> __SELECTOR_ROW_END__) {
             flex-wrap: nowrap;
         }
         @container (max-width: __SELECTOR_ROW_WRAP__) {
-            [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]
-                > [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"]
-                > [class*="st-key-railbtn_"]) {
+            [data-testid="stHorizontalBlock"]:has(> __SELECTOR_ROW_END__) {
                 flex-wrap: wrap;
                 row-gap: 0.5rem;
             }
@@ -1458,25 +1524,70 @@ def get_app_css() -> str:
                 min-width: 0 !important;
                 max-width: 100%;
             }
+            /* On a single-trial row the screen column can fit beside the
+               trial picker. Give it the same width on both rows so B's
+               shorter menu doesn't pull its screen up a line before A's. */
+            [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:nth-child(3):has(
+                > [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"]
+                > [class*="_row_tail"]) {
+                width: min(__SELECTOR_SCREEN_FLOOR__, 100%) !important;
+            }
             [class*="_row_tail"][class*="_row_tail"] {
                 flex-wrap: wrap !important;
                 row-gap: 0.5rem;
             }
+            /* Wrapped, the picker tracks keep their whole floors, uncapped:
+               the cap (`SELECTOR_ROW_FLOOR_CAPS`) is for the loading
+               skeleton's grid, which can't wrap. The scrubber (or the
+               three-track row's trial + scrubber column) starts from its own
+               minimum and takes most of what is left, so the line breaks only
+               when the floors themselves don't fit: in a narrow window the
+               dataset picker gets a line to itself rather than a sliver of
+               one, and in a wider one the scrubber stays beside the trial.
+               Matched without `:where()`, to outrank the capped floors below.
+               The ◀ ▶ and screen-tail tracks keep the sizes the rules above
+               give them. */
+            [data-testid="stHorizontalBlock"]:has(> __SELECTOR_ROW_END__):has(
+                > [data-testid="stColumn"]:nth-child(3))
+                > [data-testid="stColumn"]:first-child {
+                min-width: min(__SELECTOR_WHOLE_FLOOR_0__, 100%);
+            }
+            [data-testid="stHorizontalBlock"]:has(> __SELECTOR_ROW_END__):has(
+                > [data-testid="stColumn"]:nth-child(4))
+                > [data-testid="stColumn"]:nth-child(2) {
+                min-width: min(__SELECTOR_WHOLE_FLOOR_1__, 100%);
+            }
+            [data-testid="stHorizontalBlock"]:has(> __SELECTOR_ROW_END__):has(
+                > [data-testid="stColumn"]:nth-child(4))
+                > [data-testid="stColumn"]:nth-child(3) {
+                flex: 6 1 min(5.75rem, __SELECTOR_SCRUB_MIN__) !important;
+                min-width: min(5.75rem, __SELECTOR_SCRUB_MIN__);
+            }
+            /* The three-track row's middle column is trial + scrubber. */
+            [data-testid="stHorizontalBlock"]:has(> __SELECTOR_ROW_END__):has(
+                > [data-testid="stColumn"]:nth-child(3):last-child)
+                > [data-testid="stColumn"]:nth-child(2) {
+                flex: 6 1 min(__SELECTOR_WHOLE_FLOOR_1__, 100%) !important;
+                min-width: min(__SELECTOR_WHOLE_FLOOR_1__, 100%);
+            }
+            /* Its own line leaves the screen picker room for its whole value
+               (`SELECTOR_SCREEN_PICKER_WRAPPED_REM`). Doubled class match, to
+               outrank the one-line width rule further down. */
+            [class*="_row_tail"][class*="_row_tail"]
+                > [data-testid="stLayoutWrapper"]:has([class*="screen_picker"]) {
+                flex-basis: __SELECTOR_SCREEN_PICKER_WRAPPED__ !important;
+            }
         }
-        :where([data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]
-            > [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"]
-            > [class*="st-key-railbtn_"])) > [data-testid="stColumn"] {
+        :where([data-testid="stHorizontalBlock"]:has(> __SELECTOR_ROW_END__)) > [data-testid="stColumn"] {
             min-width: 0;
         }
-        :where([data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]
-            > [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"]
-            > [class*="st-key-railbtn_"])):has(> [data-testid="stColumn"]:nth-child(3))
+        :where([data-testid="stHorizontalBlock"]:has(> __SELECTOR_ROW_END__)):has(
+            > [data-testid="stColumn"]:nth-child(3))
             > [data-testid="stColumn"]:first-child {
             min-width: __SELECTOR_FLOOR_0__;
         }
-        :where([data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]
-            > [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"]
-            > [class*="st-key-railbtn_"])):has(> [data-testid="stColumn"]:nth-child(4))
+        :where([data-testid="stHorizontalBlock"]:has(> __SELECTOR_ROW_END__)):has(
+            > [data-testid="stColumn"]:nth-child(4))
             > [data-testid="stColumn"]:nth-child(2) {
             min-width: __SELECTOR_FLOOR_1__;
         }
@@ -1527,66 +1638,42 @@ def get_app_css() -> str:
         width: auto !important;
         min-width: 0 !important;
     }
-    /* The screen named in a line of text: a phone's stand-in for the
-       dropdown, hidden (wrapper and all, so it leaves no gap) wherever the
-       dropdown fits. */
-    [class*="_screen_cell"] > [data-testid="stLayoutWrapper"]:has(
-        > [class*="_screen_brief"]) {
-        display: none !important;
-    }
-    /* On a phone the trial's ◀ ▶ and the screen cell (with the row's menus)
-       share one line, as ◀ ▶ and the menus do on a trial without screens, so
-       a multi-screen trial does not push the figure's view choices down a
-       row. The cell drops its dropdown and label for the line of text above;
-       its own ◀ ▶ step the screens, and the dropdown is back on a wider
-       window. The text ellipsises, so a long screen name cannot wrap the
-       line either. */
+    /* Keep each navigator with its step buttons. Let secondary actions wrap
+       before shrinking a phone's screen picker to an unreadable value. */
     @media (max-width: 639px) {
-        [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]
-            > [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"]
-            > [class*="_row_tail"]) {
-            column-gap: 0.25rem !important;
-            justify-content: flex-end;
+        [data-testid="stHorizontalBlock"]:has(> __SELECTOR_ROW_END__) {
+            column-gap: 0.35rem !important;
+            row-gap: 0.4rem !important;
         }
         [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:has(
             > [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"]
-            > [class*="_trail_steps"]),
+            > [class*="_row_tail"]) {
+            flex: 1 0 100% !important;
+            width: 100% !important;
+            min-width: 0 !important;
+        }
+        [data-testid="stHorizontalBlock"]:has(> __SELECTOR_ROW_END__):has(> [data-testid="stColumn"]:nth-child(5))
+            > [data-testid="stColumn"]:nth-child(3) {
+            flex: 1 1 calc(100% - 6rem) !important;
+            min-width: 0 !important;
+        }
         [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:has(
             > [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"]
-            > [class*="_row_tail"]) {
+            > [class*="_trail_steps"]) {
             flex: 0 0 auto !important;
             width: auto !important;
             min-width: 0 !important;
-            max-width: 100%;
         }
-        [class*="_screen_cell"] > [data-testid="stLayoutWrapper"]:has(> [class*="_screen_id"]) {
-            display: none !important;
+        [class*="_row_tail"][class*="_row_tail"] {
+            flex-wrap: wrap !important;
+            gap: 0.25rem !important;
         }
-        /* Without its dropdown the cell is only as wide as what it holds,
-           and it and the menus sit close, so the line holds ◀ ▶ too. */
-        [class*="_row_tail"] > [data-testid="stLayoutWrapper"]:has(
+        [class*="_row_tail"][class*="_row_tail"] > [data-testid="stLayoutWrapper"]:has(
             [class*="screen_picker"]) {
-            flex: 0 1 auto !important;
+            flex: 1 0 min(var(--sps-screen-min, 16rem), 100%) !important;
         }
-        [class*="_row_tail"], [class*="_screen_cell"] {
+        [class*="_screen_cell"] {
             column-gap: 0.25rem !important;
-        }
-        [class*="_screen_cell"] > [data-testid="stLayoutWrapper"]:has(
-            > [class*="_screen_brief"]) {
-            display: flex !important;
-            flex: 0 1 auto !important;
-            width: auto !important;
-            max-width: 4.25rem;
-            min-width: 0 !important;
-            align-self: center;
-        }
-        [class*="_screen_brief"] :is([data-testid="stMarkdownContainer"], p) {
-            margin: 0 !important;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            white-space: nowrap;
-            font-size: 0.85rem;
-            line-height: 1.2;
         }
     }
     /* A slider's end labels stay on one line. The trial scrubber's
@@ -1663,14 +1750,14 @@ def get_app_css() -> str:
     /* A row whose title carries help. The dotted underline is the only hint
        that there is something to hover: the `?` icon is folded into the title
        itself. */
-    /* A row's caption inside a titled group of rows (`controls.Form.sub`):
+    /* A row's caption inside a titled group of rows (`rail_form.Form.sub`):
        the group's title leads the first row, and each row's own caption is
        quieter so the title still reads as the heading of the run. */
     .sps-fsub {
         font-size: 0.85rem;
         opacity: 0.72;
     }
-    /* A rail popover's rows (`controls._popover_rows`), a little
+    /* A rail popover's rows (`rail_form.popover_rows`), a little
        further apart than the app-wide gap:0 (the later rule wins the tie). */
     div[class*="st-key-rail_rows_"] { gap: 0.5rem !important; }
     .sps-flabel-help {
@@ -1825,7 +1912,7 @@ def get_app_css() -> str:
         font-size: 0.8rem;
         font-weight: 700;
     }
-    /* `_FOOTER_ROW_W`'s compact desktop ratio (1.4 : 1.4 : 8 rest,
+    /* `FOOTER_ROW_W`'s compact desktop ratio (1.4 : 1.4 : 8 rest,
        matching the ✕ Cancel width elsewhere) gives each button column too few
        pixels to keep "Download setup file" / "Add dataset" on one line, at any width
        (not only a mobile one — the ratio itself is the problem). Streamlit
@@ -1940,7 +2027,7 @@ def get_app_css() -> str:
         top: 0;
         bottom: 0;
         left: 0;
-        /* A little narrower than the row's first cell (`_MAP_ROW_W` in
+        /* A little narrower than the row's first cell (`MAP_ROW_W` in
            wizard.py), which leaves the divider room on the picker side, and wide
            enough for the Browse-files button. */
         width: 13.5%;
@@ -2823,7 +2910,7 @@ def get_app_css() -> str:
         }
         .st-key-scanpath_rail > * { order: 1; }
         .st-key-scanpath_workspace [data-testid="stLayoutWrapper"]:has(> .st-key-tour_grp_subtabs) { order: 2; }
-        .st-key-scanpath_rail > [data-testid="stLayoutWrapper"]:has(> :is(.st-key-tour_grp_view_modes, .st-key-tour_grp_viz_controls, .st-key-adv_only_rail_reset)) { order: 3; }
+        .st-key-scanpath_rail > [data-testid="stLayoutWrapper"]:has(> :is(.st-key-tour_grp_view_modes, .st-key-tour_grp_viz_controls, .st-key-plot_reset_footer)) { order: 3; }
         .st-key-plot_controls_header h2 { padding-bottom: 0.25rem !important; }
         .st-key-scanpath_rail :is(.st-key-tour_grp_views, .st-key-rail_palette_tiles) button {
             min-height: 44px;
@@ -2907,11 +2994,25 @@ def get_app_css() -> str:
     }
     </style>
     """
+    css = css.replace(
+        "__SELECTOR_ROW_END__",
+        '[data-testid="stColumn"] > [data-testid="stVerticalBlock"] '
+        '> [data-testid="stLayoutWrapper"] > :is([class*="st-key-railbtn_"], [class*="_row_tail"])',
+    )
     for i in (0, 1, 3):
         css = css.replace(f"__SELECTOR_FLOOR_{i}__", selector_track_floor(i))
+    for i in (0, 1):
+        css = css.replace(
+            f"__SELECTOR_WHOLE_FLOOR_{i}__", f"{SELECTOR_ROW_FLOORS_REM[i]}rem"
+        )
+    css = css.replace("__SELECTOR_SCRUB_MIN__", f"{SELECTOR_SCRUB_MIN_REM:g}rem")
     css = (
         css.replace("__SELECTOR_SCREEN_FLOOR__", f"{SELECTOR_SCREEN_FLOOR_REM}rem")
         .replace("__SELECTOR_STEPS_FLOOR__", f"{SELECTOR_STEPS_FLOOR_REM}rem")
+        .replace(
+            "__SELECTOR_SCREEN_PICKER_WRAPPED__",
+            f"{SELECTOR_SCREEN_PICKER_WRAPPED_REM}rem",
+        )
         .replace("__SELECTOR_SCREEN_PICKER__", f"{SELECTOR_SCREEN_PICKER_REM}rem")
         .replace("__SELECTOR_ROW_WRAP__", f"{SELECTOR_ROW_WRAP_REM:g}rem")
     )
@@ -2965,7 +3066,7 @@ def compact_css(css: str) -> str:
     return "".join(out).strip()
 
 
-def menu_width_css(widget_key: str, labels) -> str:
+def menu_width_css(widget_key: str, labels: Iterable[object]) -> str:
     """Open ``widget_key``'s dropdown as wide as its longest option.
 
     The menu is portalled to ``<body>`` and virtualized (see
@@ -2989,7 +3090,7 @@ def menu_width_css(widget_key: str, labels) -> str:
     )
 
 
-def widen_menu(widget_key: str, labels) -> None:
+def widen_menu(widget_key: str, labels: Iterable[object]) -> None:
     """Inject `menu_width_css` for ``widget_key`` (a style-only `st.html`,
     which takes no room in the layout)."""
     import streamlit as st
@@ -3003,7 +3104,9 @@ def selector_track_floor(index: int) -> str:
     """The CSS `min-width` of one `SELECTOR_ROW_GRID` track.
 
     Shared by the app's rule and the loading skeleton's grid, so the skeleton
-    draws the row the page is about to show.
+    draws the row the page is about to show on one line. A row narrow enough
+    to wrap drops the cap and keeps the whole floor; the skeleton's grid
+    can't wrap, so it keeps the cap.
     """
     floor = SELECTOR_ROW_FLOORS_REM[index]
     cap = SELECTOR_ROW_FLOOR_CAPS[index]

@@ -26,10 +26,10 @@ from __future__ import annotations
 import json
 import warnings
 from collections.abc import Iterable
-from typing import Any, TypedDict
+from typing import Any, Protocol, TypedDict, cast
 
+import numpy as np
 import pandas as pd
-import streamlit as st
 
 from . import documents
 from .dataset_store import PENDING_DATASET, DatasetStore, Session
@@ -152,7 +152,7 @@ def serialize(store: dict[Key, Entry], *, dataset: str | None = None) -> str:
     return json.dumps(documents.envelope(_FORMAT, body), indent=2)
 
 
-def _json_document(text: str | bytes) -> object:
+def json_document(text: str | bytes) -> object:
     """Accept exported bytes or text a caller has already decoded.
 
     Raises ``ValueError`` for anything that is not JSON, nesting too deep for
@@ -168,7 +168,7 @@ def _json_document(text: str | bytes) -> object:
 def file_dataset(text: str | bytes) -> str | None:
     """The ``dataset`` an annotations file names, if any (schema 3+)."""
     try:
-        data = _json_document(text)
+        data = json_document(text)
     except ValueError:
         return None
     name = data.get("dataset") if isinstance(data, dict) else None
@@ -220,7 +220,7 @@ def deserialize(
     importing nothing or failing half-way. Invalid JSON raises ``ValueError``
     from :func:`json.loads`.
     """
-    records = document_records(_json_document(text), notes=notes)
+    records = document_records(json_document(text), notes=notes)
     seen: dict[Key, tuple[int, Entry]] = {}
     for index, record in enumerate(records):
         key = _record_key(record)
@@ -244,7 +244,8 @@ def _trial_of(key: Key) -> tuple[str, str]:
 
 def trial_set(trials: Iterable[tuple[object, object]]) -> frozenset[tuple[str, str]]:
     if isinstance(trials, frozenset):
-        return trials  # already built by the caller, as strings
+        # Already built by the caller, as strings.
+        return cast("frozenset[tuple[str, str]]", trials)
     return frozenset((str(pid), str(tid)) for pid, tid in trials)
 
 
@@ -312,6 +313,18 @@ _FALSE_TEXT = frozenset({"false", "0", "no", "n", "f"})
 Given = dict[str, object]
 
 
+class _HasItem(Protocol):
+    """A numpy or pandas scalar: ``item()`` gives the plain Python value."""
+
+    def item(self) -> object: ...
+
+
+class _HasToList(Protocol):
+    """An array or series: ``tolist()`` gives its values as a list."""
+
+    def tolist(self) -> Iterable[object]: ...
+
+
 def store_to_frame(store: dict[Key, Entry], *, screens: bool = False) -> pd.DataFrame:
     """One row per annotated reading, in :data:`FRAME_COLUMNS` order.
 
@@ -353,7 +366,7 @@ def _given_favorite(value: object, where: str) -> bool | None:
     if isinstance(value, (bool, int, float)) and value in (0, 1):
         return bool(value)
     if hasattr(value, "item") and not isinstance(value, str):
-        return _given_favorite(value.item(), where)
+        return _given_favorite(cast("_HasItem", value).item(), where)
     text = str(value).strip().casefold()
     if not text:
         return None
@@ -371,8 +384,10 @@ def _given_tags(value: object, where: str) -> list[str]:
         return []
     if isinstance(value, str):
         parts = value.split(TAG_SEPARATOR)
-    elif isinstance(value, (list, tuple, set, frozenset)) or hasattr(value, "tolist"):
-        parts = list(value.tolist() if hasattr(value, "tolist") else value)
+    elif hasattr(value, "tolist"):
+        parts = list(cast("_HasToList", value).tolist())
+    elif isinstance(value, (list, tuple, set, frozenset)):
+        parts = list(value)
     else:
         parts = [value]
     parts = [t for t in parts if not _missing(t)]
@@ -405,7 +420,12 @@ def _combine(entries: dict[Key, Given], key: Key, given: Given, where: str) -> N
     entries[key] = {
         **first,
         **given,
-        "tags": sorted({*first.get("tags", []), *given.get("tags", [])}),
+        "tags": sorted(
+            {
+                *cast("list[str]", first.get("tags", [])),
+                *cast("list[str]", given.get("tags", [])),
+            }
+        ),
     }
 
 
@@ -414,10 +434,30 @@ def _key_text(value: object) -> str:
     (``3.0``) is ``3``, as `data.stable_id` casts it; text stays as written,
     so ``"t.0"`` is not ``"t"``."""
     if hasattr(value, "item") and not isinstance(value, str):
-        value = value.item()
+        value = cast("_HasItem", value).item()
     if isinstance(value, float) and value.is_integer():
         return str(int(value))
     return str(value).strip()
+
+
+def _frame_ids(frame: pd.DataFrame) -> dict[str, pd.Series]:
+    """The id columns a table states, as key text per row (``None`` where a
+    ``screen_id`` cell is blank); a row without a participant or trial id
+    raises."""
+    ids = {}
+    for column in ("participant_id", "trial_id", "screen_id"):
+        if column not in frame.columns:
+            continue
+        values = frame[column]
+        present = ~values.map(_missing) & (values.astype(str).str.strip() != "")
+        if column != "screen_id" and not present.all():
+            row = int(np.argmax((~present).to_numpy())) + 1
+            raise AnnotationsFileError(f"row {row} has no {column}")
+        text = pd.Series([None] * len(frame), index=frame.index, dtype=object)
+        if present.any():
+            text[present] = values[present].map(_key_text)
+        ids[column] = text
+    return ids
 
 
 def frame_entries(frame: pd.DataFrame) -> dict[Key, Given]:
@@ -453,26 +493,17 @@ def frame_entries(frame: pd.DataFrame) -> dict[Key, Given]:
         )
     if frame.empty:
         return {}
-    ids = {}
-    for column in ("participant_id", "trial_id", "screen_id"):
-        if column not in frame.columns:
-            continue
-        values = frame[column]
-        present = ~values.map(_missing) & (values.astype(str).str.strip() != "")
-        if column != "screen_id" and not present.all():
-            row = int((~present).to_numpy().argmax()) + 1
-            raise AnnotationsFileError(f"row {row} has no {column}")
-        text = pd.Series([None] * len(frame), index=frame.index, dtype=object)
-        if present.any():
-            text[present] = values[present].map(_key_text)
-        ids[column] = text
+    ids = _frame_ids(frame)
     entries: dict[Key, Given] = {}
     for position, index in enumerate(frame.index):
         where = f"row {position + 1}"
-        key: Key = (ids["participant_id"][index], ids["trial_id"][index])
+        key: Key = (
+            cast("str", ids["participant_id"][index]),
+            cast("str", ids["trial_id"][index]),
+        )
         screen = ids["screen_id"][index] if "screen_id" in ids else None
         if screen is not None:
-            key = (*key, screen)
+            key = (*key, cast("str", screen))
         row = frame.loc[index]
         given = _given_entry(
             row.get(favorite_column), row.get("tags"), row.get("note"), where
@@ -562,7 +593,7 @@ def apply_entries(
         old = result.get(key) or default_entry()
         entry = _normalize_entry(
             given.get("star", old["star"]),
-            [*old["tags"], *given.get("tags", [])],
+            [*old["tags"], *cast("list[str]", given.get("tags", []))],
             given.get("note") or old["note"],
         )
         if is_empty_entry(entry):
@@ -597,8 +628,17 @@ def resolve_readings(
 # ---------------------------------------------------------------------------
 
 
+def _session() -> Session:
+    """The running app's session state. Streamlit is imported here, on the
+    first call, so scripts that only read and write annotation files never
+    load it."""
+    import streamlit as st
+
+    return cast("Session", st.session_state)
+
+
 def live_store() -> dict[Key, Entry]:
-    return st.session_state.setdefault(ANNOTATIONS_STATE_KEY, {})
+    return cast("dict[Key, Entry]", _session().setdefault(ANNOTATIONS_STATE_KEY, {}))
 
 
 # ---------------------------------------------------------------------------
@@ -774,7 +814,7 @@ def store_for_prefix(prefix: str = "") -> dict[Key, Entry]:
     CLI) there is no store: ``{}``.
     """
     try:
-        session = st.session_state
+        session = _session()
         other = STORE.compare_dataset(session, prefix)
         return _live(session) if other is None else store_for(session, other)
     except Exception:  # no script run context
@@ -885,6 +925,17 @@ def _valid_records(records: object) -> list[dict[str, Any]]:
     ]
 
 
+def _payload_parts(payload: object) -> tuple[dict[object, object], object]:
+    """A cached ``annotations`` value's per-dataset records and its
+    ``unassigned`` records; empty for a value of any other shape."""
+    if not isinstance(payload, dict):
+        return {}, []
+    found = payload.get("datasets")
+    datasets = cast("dict[object, object]", found if isinstance(found, dict) else {})
+    unassigned: object = payload.get("unassigned") or []
+    return datasets, unassigned
+
+
 def restore_payload(session: Session, payload: object) -> int:
     """Put back what :func:`cache_payload` wrote; how many annotations landed.
 
@@ -901,12 +952,7 @@ def restore_payload(session: Session, payload: object) -> int:
     unless a link names another. Nothing is dropped, and the next save writes
     everything back per dataset.
     """
-    if isinstance(payload, dict):
-        datasets = payload.get("datasets")
-        datasets = datasets if isinstance(datasets, dict) else {}
-        unassigned = payload.get("unassigned") or []
-    else:
-        datasets, unassigned = {}, []
+    datasets, unassigned = _payload_parts(payload)
     live = _live(session)
     owner = STORE.owner(session)
     store = STORE.stored(session)

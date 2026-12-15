@@ -51,18 +51,22 @@ from scanpath_studio import (
 )
 from scanpath_studio import metadata as md
 from scanpath_studio.constants import (
-    _VIEW_CORPUS,
-    _VIEW_SCANPATH,
     DATA_INSPECTION_KEY,
     DATA_LIBRARY,
     DATASET_EDITOR_OPEN_KEY,
     DEMO_CHOICE,
     DOWNLOAD_DIR_ENV,
     EXAMPLE_CHOICE,
+    VIEW_CORPUS,
     VIEW_DATA,
+    VIEW_SCANPATH,
 )
-from scanpath_studio.controls import metadata_filter_key
-from scanpath_studio.session_keys import COMPARE_SOURCE_STATE_KEY, CORPUS_SUBTAB
+from scanpath_studio.session_keys import (
+    COMPARE_EXTRA_COUNT,
+    COMPARE_SOURCE_STATE_KEY,
+    CORPUS_SUBTAB,
+)
+from scanpath_studio.trial_filters_ui import metadata_filter_key
 from tests.conftest import APP_SCRIPT, editor_key, pin_data_view, pin_view
 
 #: The data work a rerun must not redo outside a cache.
@@ -79,6 +83,7 @@ DATA_WORK = [
     (measures, "enrich_fixations"),
     (measures, "assign_fixations_to_words"),
     (aggregation, "corpus_overview"),
+    (aggregation, "text_screen_options"),
     # The summary tables, each a pass over the pool.
     (aggregation, "summary_inputs"),
     (aggregation, "trial_summary_table"),
@@ -139,7 +144,7 @@ def _subtab(name: str) -> str:
 
     return next(
         label
-        for label in subtab_labels_for(False, line_assignment=False)
+        for label in subtab_labels_for(simple=False, line_assignment=False)
         if label.endswith(name)
     )
 
@@ -147,36 +152,46 @@ def _subtab(name: str) -> str:
 _READING = _demo_reading()
 
 VIEWS = {
-    "scanpath": (_VIEW_SCANPATH, {}),
+    "scanpath": (VIEW_SCANPATH, {}),
     **{
-        f"scanpath · {name}": (_VIEW_SCANPATH, {"single_subtab": _subtab(name)})
+        f"scanpath · {name}": (VIEW_SCANPATH, {"single_subtab": _subtab(name)})
         for name in ("Stimulus & context", "Comparisons", "Export", "Share")
     },
     "scanpath · filtered": (
-        _VIEW_SCANPATH,
+        VIEW_SCANPATH,
         {"trial_annotations": {_READING: _STAR}},
         # Filters are seeded on the first run, so they are set after it.
         {"filter_participants": [_READING[0]], "filter_favorites": True},
     ),
     "scanpath · trial metadata filter": (
-        _VIEW_SCANPATH,
+        VIEW_SCANPATH,
         {md.TRIAL_SESSION_KEY: _trial_halves()},
         {metadata_filter_key("half", grain="trial"): ["x"]},
     ),
-    "scanpath · fixations panel": (_VIEW_SCANPATH, {"single_data_panel": "Fixations"}),
-    "scanpath · AOIs panel": (_VIEW_SCANPATH, {"single_data_panel": "AOIs"}),
+    "scanpath · fixations panel": (VIEW_SCANPATH, {"single_data_panel": "Fixations"}),
+    "scanpath · AOIs panel": (VIEW_SCANPATH, {"single_data_panel": "AOIs"}),
     "scanpath · panel closed, last AOIs": (
-        _VIEW_SCANPATH,
+        VIEW_SCANPATH,
         {"_data_panel_last_table": "AOIs"},
     ),
-    "replay": (_VIEW_SCANPATH, {"single_animate": True}),
-    "compare": (_VIEW_SCANPATH, {"single_compare_toggle": True}),
+    "replay": (VIEW_SCANPATH, {"single_animate": True}),
+    "compare": (VIEW_SCANPATH, {"single_compare_toggle": True}),
     "compare · raw gaze": (
-        _VIEW_SCANPATH,
+        VIEW_SCANPATH,
         {"single_compare_toggle": True, "global_show_raw_gaze": True},
     ),
+    # C and D's rows in the chip table count their own samples.
+    "compare · C and D · raw gaze": (
+        VIEW_SCANPATH,
+        {
+            "single_compare_toggle": True,
+            COMPARE_EXTRA_COUNT: 2,
+            "global_show_raw_gaze": True,
+            "trial_chip_fields": ["@gaze_sample_count", "@reading_time_s"],
+        },
+    ),
     "compare · B filtered": (
-        _VIEW_SCANPATH,
+        VIEW_SCANPATH,
         {
             "single_compare_toggle": True,
             "trial_annotations": {_READING: _STAR, _demo_reading(1): _STAR},
@@ -185,7 +200,7 @@ VIEWS = {
     ),
     # B's samples are narrowed with its pool (`tabs._narrow_secondary`).
     "compare · B filtered · raw gaze": (
-        _VIEW_SCANPATH,
+        VIEW_SCANPATH,
         {
             "single_compare_toggle": True,
             "global_show_raw_gaze": True,
@@ -194,12 +209,17 @@ VIEWS = {
         {"cmpfilter_participants": [_READING[0]], "cmpfilter_favorites": True},
     ),
     **{
-        f"corpus · {name}": (_VIEW_CORPUS, {CORPUS_SUBTAB: name})
+        f"corpus · {name}": (VIEW_CORPUS, {CORPUS_SUBTAB: name})
         for name in ("Overview", "Per text", "Per participant", "Groups")
     },
+    "corpus · Overview · selected text": (
+        VIEW_CORPUS,
+        {CORPUS_SUBTAB: "Overview"},
+        {"corpus_inspect_text": _WORDS["text_id"].iloc[0]},
+    ),
     **{
         f"corpus · Per participant · {name}": (
-            _VIEW_CORPUS,
+            VIEW_CORPUS,
             {CORPUS_SUBTAB: "Per participant"},
             {"prdr_view": name},
         )
@@ -208,7 +228,7 @@ VIEWS = {
     },
     **{
         f"corpus · Per text · {name}": (
-            _VIEW_CORPUS,
+            VIEW_CORPUS,
             {CORPUS_SUBTAB: "Per text"},
             {"ptext_view": name},
         )
@@ -217,12 +237,21 @@ VIEWS = {
     },
     **{
         f"corpus · Compare groups · {name}": (
-            _VIEW_CORPUS,
+            VIEW_CORPUS,
             {CORPUS_SUBTAB: "Groups"},
             {"cmp_view": name},
         )
         # The first view is the default "corpus · Groups" draws.
         for name in (view.name for view in corpus_tab._GROUPS_VIEWS[1:])
+    },
+    # Compare two groups off: the one-group views.
+    **{
+        f"corpus · One group · {name}": (
+            VIEW_CORPUS,
+            {CORPUS_SUBTAB: "Groups"},
+            {"groups_compare": False, "pgrp_view": name},
+        )
+        for name in (view.name for view in corpus_tab._GROUP_VIEWS)
     },
     **{
         f"data · {name}": (VIEW_DATA, {DATA_INSPECTION_KEY: name})
@@ -230,15 +259,15 @@ VIEWS = {
     },
     # The example study: its own samples, its design's groups, and as B.
     "example · scanpath · raw gaze": (
-        _VIEW_SCANPATH,
+        VIEW_SCANPATH,
         {"data_source_choice": EXAMPLE_CHOICE, "global_show_raw_gaze": True},
     ),
     "example · corpus · Groups": (
-        _VIEW_CORPUS,
+        VIEW_CORPUS,
         {"data_source_choice": EXAMPLE_CHOICE, CORPUS_SUBTAB: "Groups"},
     ),
     "compare · raw gaze · B the example": (
-        _VIEW_SCANPATH,
+        VIEW_SCANPATH,
         {
             "single_compare_toggle": True,
             "global_show_raw_gaze": True,
@@ -282,33 +311,47 @@ class Work(Counter):
         )
 
 
-@pytest.fixture()
-def work(monkeypatch) -> Work:
-    calls = Work()
-    drawing: list[bool] = []
+def _frame_rows(args, kwargs) -> int:
+    """The most rows any DataFrame among a call's arguments holds."""
+    frames = [a for a in (*args, *kwargs.values()) if isinstance(a, pd.DataFrame)]
+    return max((len(frame) for frame in frames), default=0)
 
-    def rows(args, kwargs) -> int:
-        frames = [a for a in (*args, *kwargs.values()) if isinstance(a, pd.DataFrame)]
-        return max((len(frame) for frame in frames), default=0)
 
-    def record(name: str, args=(), kwargs=None) -> None:
-        if drawing:
-            calls["drawing"] += 1
-            calls.drawn_rows = max(calls.drawn_rows, rows(args, kwargs or {}))
+class _WorkRecorder:
+    """Counts work into a `Work`; what runs inside a figure builder counts as
+    that figure's drawing."""
+
+    def __init__(self, calls: Work) -> None:
+        self.calls = calls
+        self.drawing: list[bool] = []
+
+    def record(self, name: str, args=(), kwargs=None) -> None:
+        if self.drawing:
+            self.calls["drawing"] += 1
+            self.calls.drawn_rows = max(
+                self.calls.drawn_rows, _frame_rows(args, kwargs or {})
+            )
         else:
-            calls[name] += 1
+            self.calls[name] += 1
 
-    def wrap(name, original, *, builder):
+    def _record_builder(self, name: str, args, kwargs) -> None:
+        """Count a figure builder's call and the size of what it was handed."""
+        calls = self.calls
+        calls[name] += 1
+        samples = kwargs.get("raw_gaze")
+        tables = {k: v for k, v in kwargs.items() if k != "raw_gaze"}
+        calls.drawn_rows = max(calls.drawn_rows, _frame_rows(args, tables))
+        if isinstance(samples, pd.DataFrame):
+            calls.drawn_samples = max(calls.drawn_samples, len(samples))
+
+    def wrap(self, name, original, *, builder):
+        drawing = self.drawing
+
         def counting(*args, **kwargs):
             if not builder:
-                record(name, args, kwargs)
+                self.record(name, args, kwargs)
             else:
-                calls[name] += 1
-                samples = kwargs.get("raw_gaze")
-                tables = {k: v for k, v in kwargs.items() if k != "raw_gaze"}
-                calls.drawn_rows = max(calls.drawn_rows, rows(args, tables))
-                if isinstance(samples, pd.DataFrame):
-                    calls.drawn_samples = max(calls.drawn_samples, len(samples))
+                self._record_builder(name, args, kwargs)
             drawing.append(builder)
             try:
                 return original(*args, **kwargs)
@@ -318,47 +361,74 @@ def work(monkeypatch) -> Work:
         counting.__wrapped__ = original
         return counting
 
+
+def _count_expensive_functions(monkeypatch, recorder: _WorkRecorder) -> None:
+    """Patch every import of the data and figure functions to count calls."""
     for module, name in DATA_WORK + FIGURE_WORK:
         original = getattr(module, name)
-        counting = wrap(name, original, builder=(module, name) in FIGURE_WORK)
+        counting = recorder.wrap(name, original, builder=(module, name) in FIGURE_WORK)
         for loaded in list(sys.modules.values()):
             if getattr(loaded, name, None) is original:
                 monkeypatch.setattr(loaded, name, counting)
 
-    # The sample data's presence check is its registry entry's, which the
-    # resolver asks on every run through the session's memo.
-    sample = scanpath_studio.dataset_registry.BUILTIN_DATASET_FILES[DEMO_CHOICE]
-    checked = wrap("sample_data_present", sample["files_present"], builder=False)
-    monkeypatch.setitem(sample, "files_present", checked)
 
+def _count_cache_misses(monkeypatch, recorder: _WorkRecorder) -> None:
+    """Patch Streamlit's cache-miss handler to count each miss by function."""
     real_miss = cache_utils.CachedFunc._handle_cache_miss
 
     def miss(self, cache, value_key, func_args, func_kwargs, *rest):
-        record(f"miss in {self._info.func.__qualname__}", func_args, func_kwargs)
+        recorder.record(
+            f"miss in {self._info.func.__qualname__}", func_args, func_kwargs
+        )
         return real_miss(self, cache, value_key, func_args, func_kwargs, *rest)
 
     monkeypatch.setattr(cache_utils.CachedFunc, "_handle_cache_miss", miss)
 
+
+def _count_shared_builds(monkeypatch, recorder: _WorkRecorder) -> None:
+    """Patch `data._shared_build` to count each frame-cache build by slot."""
     real_shared_build = data._shared_build
 
     def shared_build(ident, build, **kwargs):
         def counted_build():
-            record(f"build {ident[1]}")
+            recorder.record(f"build {ident[1]}")
             return build()
 
         return real_shared_build(ident, counted_build, **kwargs)
 
     monkeypatch.setattr(data, "_shared_build", shared_build)
 
+
+def _count_progress_reports(monkeypatch, recorder: _WorkRecorder) -> None:
+    """Patch every import of `progress.report` to count calls by caller."""
     real_report = progress.report
 
     def report(*args, **kwargs):
-        record(f"report in {sys._getframe(1).f_code.co_name}")
+        recorder.record(f"report in {sys._getframe(1).f_code.co_name}")
         return real_report(*args, **kwargs)
 
     for loaded in list(sys.modules.values()):
         if getattr(loaded, "report", None) is real_report:
             monkeypatch.setattr(loaded, "report", report)
+
+
+@pytest.fixture()
+def work(monkeypatch) -> Work:
+    calls = Work()
+    recorder = _WorkRecorder(calls)
+    _count_expensive_functions(monkeypatch, recorder)
+
+    # The sample data's presence check is its registry entry's, which the
+    # resolver asks on every run through the session's memo.
+    sample = scanpath_studio.dataset_registry.BUILTIN_DATASET_FILES[DEMO_CHOICE]
+    checked = recorder.wrap(
+        "sample_data_present", sample["files_present"], builder=False
+    )
+    monkeypatch.setitem(sample, "files_present", checked)
+
+    _count_cache_misses(monkeypatch, recorder)
+    _count_shared_builds(monkeypatch, recorder)
+    _count_progress_reports(monkeypatch, recorder)
     return calls
 
 
@@ -448,7 +518,7 @@ def test_a_rerun_in_an_installed_copy_does_no_work(view, installed, work):
 
 
 @pytest.mark.timeout(300)
-@pytest.mark.parametrize("view", [_VIEW_SCANPATH, _VIEW_CORPUS, VIEW_DATA])
+@pytest.mark.parametrize("view", [VIEW_SCANPATH, VIEW_CORPUS, VIEW_DATA])
 def test_no_dataset_open_reads_nothing_and_a_rerun_does_no_work(
     view, work, monkeypatch
 ):
@@ -515,7 +585,7 @@ def test_a_rerun_of_computed_per_text_rates_does_no_work(tmp_path, monkeypatch, 
     )
     api.add_dataset("No flags", words, fixations)
     at = _drawn(
-        _VIEW_CORPUS,
+        VIEW_CORPUS,
         {CORPUS_SUBTAB: "Per text", "ptext_view": "Skip / regression rate"},
     )
     assert at.session_state["data_source_choice"] == "No flags"
@@ -654,7 +724,7 @@ def test_counts_are_let_go_when_the_editor_leaves_the_page(counted_edit, monkeyp
     force are kept, so counting again does not make them again."""
     from tests.test_remap import _held_conversions
 
-    pin_view(counted_edit, _VIEW_SCANPATH)
+    pin_view(counted_edit, VIEW_SCANPATH)
     counted_edit.run()
     assert not counted_edit.exception, counted_edit.exception
     assert dataset_editor._PREVIEW_CENSUS_KEY not in counted_edit.session_state
@@ -696,7 +766,7 @@ def test_the_counts_of_a_dataset_without_a_copy_stay_asked_for(tmp_path, monkeyp
     stored frames: leaving the 🗂️ Data page keeps them asked for, until the
     edit ends."""
     at = _edited_with_counts(monkeypatch, tmp_path / "cache", _WORDS, _FIXATIONS, x="y")
-    pin_view(at, _VIEW_SCANPATH)
+    pin_view(at, VIEW_SCANPATH)
     at.run()
     pin_data_view(at)
     at.run()
@@ -745,3 +815,28 @@ def test_a_restored_dataset_is_never_hashed(view, tmp_path, monkeypatch):
     assert not tables & set(hashed), "a restored table was hashed"
     assert max(hashed.values(), default=0) <= TRIAL_ROWS, sorted(hashed.values())
     _assert_nothing_large(sizes)
+
+
+def test_the_one_group_frames_are_let_go_when_two_groups_are_compared():
+    """The one-group views keep their group's frames between reruns, and
+    drop them once Compare two groups is back on; a group of everyone keeps
+    no copy of the pool at all."""
+    from scanpath_studio.data import _FRAME_CACHE_KEY
+
+    page, state, then = VIEWS["corpus · One group · Distributions"]
+    at = _drawn(page, state, then)
+    store = at.session_state[_FRAME_CACHE_KEY]
+    assert corpus_tab._ONE_GROUP_SLOT in store
+    at.session_state["groups_compare"] = True
+    at.run()
+    assert not at.exception, at.exception
+    assert corpus_tab._ONE_GROUP_SLOT not in at.session_state[_FRAME_CACHE_KEY]
+
+
+def test_a_group_of_every_row_is_the_pool_itself():
+    words = _WORDS.head(5)
+    assert corpus_tab._group_rows(words, {}) is words
+    some = {"participant_id": [str(words["participant_id"].iloc[0])]}
+    picked = corpus_tab._group_rows(_WORDS, some)
+    assert picked is not _WORDS
+    assert len(picked) < len(_WORDS)

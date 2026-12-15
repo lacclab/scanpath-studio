@@ -204,7 +204,7 @@ include = ["scanpath_studio", "scanpath_studio.*"]
 # at the end of `per-file-ignores`, each with the rules it still breaks.
 extend-select = [
     "E402", "E712", "N802",
-    "C901", "PLR0911", "PLR0912", "PLR0913", "PLR0915",
+    "C901", "PLR0911", "PLR0912", "PLR0915", "PLR0917",
     "ANN", "FBT001", "FBT002",
     "PGH003", "F403", "F405", "PLW0603", "PLR1714", "PLR5501",
     "ARG001", "ARG002", "TRY400", "PT011", "PT012", "UP", "TID251",
@@ -275,13 +275,13 @@ ignore = [
 # edit under a different number.
 #
 # A test's parameters are the fixtures pytest injects by name, and a test
-# returns nothing, so annotating them (ANN) or capping them (PLR0913, FBT)
+# returns nothing, so annotating them (ANN) or capping them (PLR0917, FBT)
 # restates conftest without checking anything. A fixture asked for only for
 # what it sets up, and a fake's method matching the real signature, are unused
 # arguments by design (ARG).
 "tests/*" = [
     "RUF012", "B018", "PLR0124", "PLW0177", "PLW1510", "SIM117", "SIM401",
-    "RUF019", "ANN", "FBT001", "FBT002", "PLR0913", "ARG001", "ARG002",
+    "RUF019", "ANN", "FBT001", "FBT002", "PLR0917", "ARG001", "ARG002",
 ]
 # One-off scripts, run by hand and read top to bottom: the closures they define
 # inside loops are called in the same iteration, and their subprocess calls have
@@ -289,158 +289,10 @@ ignore = [
 "benchmarks/*" = ["B023", "PLW1510"]
 "paper/*" = ["B023"]
 "desktop/*" = ["PLW1510"]
-#
-# Debt: the files written before the limits in `extend-select` above, each with
-# the rules it still breaks. Delete a file's entry, or a rule from it, as soon
-# as the file passes without it; never add one: a new file meets the limits
-# from its first commit.
-"assets/render_dual_scanpath.py" = ["ANN"]
-"benchmarks/computation_benchmark.py" = ["ANN", "C901", "PLR0913", "PLR0915"]
-"benchmarks/interaction_benchmark.py" = ["ANN", "C901", "PLR0912", "PLR0915"]
-"desktop/desktop_update.py" = ["ANN", "C901", "PLR0911", "PLR0912", "PLR0913", "PLR0915"]
-"desktop/launcher.py" = ["ANN"]
-"desktop/smoke_test.py" = ["ANN"]
-"desktop/update_e2e.py" = ["C901", "PLR0912"]
-"paper/paper_fig_architecture.py" = ["ANN", "PLR0913"]
-"paper/paper_fig_corpus.py" = ["ANN"]
-"paper/paper_figs.py" = ["ANN"]
-"paper/paper_stats.py" = ["ANN"]
-"paper/paper_timings.py" = ["ANN"]
-"paper/paper_ui_screenshots.py" = ["ANN", "PLR0915"]
-"scanpath_studio/__init__.py" = ["ANN"]
-"scanpath_studio/aggregation.py" = ["ANN", "C901", "FBT002", "PLR0912", "PLR0913", "PLR0915"]
-"scanpath_studio/alignment.py" = ["ANN", "ARG001", "C901", "FBT002", "PLR0912", "PLR0913", "PLR0915"]
-"scanpath_studio/analysis_recipe.py" = ["ANN", "C901", "PLR0911", "PLR0912", "PLR0913", "PLR0915"]
-"scanpath_studio/animation_export.py" = ["ANN", "C901", "PLR0912", "PLR0913"]
-"scanpath_studio/annotations.py" = ["C901", "PLR0913"]
-"scanpath_studio/api.py" = ["ANN", "C901", "FBT001", "FBT002", "PLR0912", "PLR0913", "PLR0915"]
-"scanpath_studio/app.py" = ["ANN", "ARG001", "C901", "FBT001", "FBT002", "PLR0911", "PLR0912", "PLR0913", "PLR0915"]
-"scanpath_studio/authoring.py" = ["ANN", "C901", "PLR0913"]
-"scanpath_studio/authoring_component.py" = ["ANN", "PLR0913"]
-"scanpath_studio/build_info.py" = ["FBT001", "PLR0911"]
-"scanpath_studio/bulk_renderer.py" = ["ANN"]
-"scanpath_studio/chart_axes.py" = ["ANN"]
-"scanpath_studio/citation.py" = ["ANN"]
-"scanpath_studio/cite_button.py" = ["ANN"]
-"scanpath_studio/cli.py" = ["ANN", "C901", "PLR0911", "PLR0912", "PLR0913", "PLR0915"]
-"scanpath_studio/code_snippet.py" = ["ANN", "ARG001", "C901", "FBT001", "PLR0911", "PLR0912", "PLR0913", "PLR0915"]
-"scanpath_studio/cohort_audit.py" = ["ANN", "C901"]
-"scanpath_studio/column_names.py" = ["ANN", "C901", "PLR0912"]
-"scanpath_studio/data_source.py" = ["ANN"]
-"scanpath_studio/constants.py" = ["ANN"]
-"scanpath_studio/controls.py" = ["ANN", "ARG001", "C901", "FBT001", "FBT002", "PLR0911", "PLR0912", "PLR0913", "PLR0915"]
-"scanpath_studio/corpus_figures.py" = ["ANN", "PLR0913"]
-"scanpath_studio/corpus_navigation.py" = ["ANN", "C901", "FBT001"]
-"scanpath_studio/corpus_overview.py" = ["ANN", "ARG001", "C901", "PLR0913", "PLR0915"]
-"scanpath_studio/data.py" = ["ANN", "ARG001", "C901", "FBT001", "PLR0911", "PLR0912", "PLR0913", "PLR0915"]
-"scanpath_studio/data_health.py" = ["ANN"]
-"scanpath_studio/dataset_credit.py" = ["ANN"]
-"scanpath_studio/dataset_identity.py" = ["ANN"]
-"scanpath_studio/dataset_table.py" = ["ANN"]
-"scanpath_studio/datasets.py" = ["ANN", "C901", "PLR0913"]
-"scanpath_studio/debug_log.py" = ["ANN"]
-"scanpath_studio/easter_egg.py" = ["ANN"]
-"scanpath_studio/experimental_setup.py" = ["ANN", "C901"]
-"scanpath_studio/export.py" = ["ANN", "C901", "FBT001", "PLR0912", "PLR0913", "PLR0915"]
-"scanpath_studio/export_archive.py" = ["ANN", "PLW0603"]
-"scanpath_studio/export_dictionary.py" = ["ANN"]
-"scanpath_studio/export_status.py" = ["PLR0913"]
-"scanpath_studio/eyelink.py" = ["ANN", "ARG002", "C901", "FBT001", "PLR0912", "PLR0913", "PLR0915"]
-"scanpath_studio/fields.py" = ["ANN", "PLR0913"]
-"scanpath_studio/file_citation.py" = ["ANN"]
-"scanpath_studio/file_lock.py" = ["ANN"]
-"scanpath_studio/fixation_source.py" = ["ANN"]
-"scanpath_studio/illustration.py" = ["PLR0913"]
-"scanpath_studio/loading.py" = ["ANN", "PLR0913"]
-"scanpath_studio/measures.py" = ["ANN", "C901", "PLR0912", "PLR0913", "PLR0915"]
-"scanpath_studio/menu.py" = ["ANN"]
-"scanpath_studio/model_scanpaths.py" = ["ANN", "PLR0913"]
-"scanpath_studio/multipart.py" = ["ANN", "C901", "PLR0912"]
-"scanpath_studio/onestop_shard.py" = ["FBT001"]
-"scanpath_studio/panel_proof.py" = ["ANN"]
-"scanpath_studio/panel_proof_ui.py" = ["ANN"]
-"scanpath_studio/persistence.py" = ["ANN", "C901", "PLR0912", "PLR0913", "PLR0915"]
-"scanpath_studio/plot_config.py" = ["PLR0913"]
-"scanpath_studio/plot_navigation.py" = ["ANN"]
-"scanpath_studio/plots.py" = ["ANN", "C901", "FBT001", "FBT002", "PLR0911", "PLR0912", "PLR0913", "PLR0915"]
-"scanpath_studio/preprocessing.py" = ["ANN", "C901", "PLR0912", "PLR0915"]
-"scanpath_studio/progress.py" = ["ANN"]
-"scanpath_studio/publication.py" = ["ANN", "C901", "PLR0912", "PLR0913", "PLR0915"]
-"scanpath_studio/publication_ui.py" = ["ANN", "PLR0913"]
-"scanpath_studio/replay_frames.py" = ["ANN", "PLR0913"]
-"scanpath_studio/study_checks.py" = ["ANN", "C901", "PLR0912"]
-"scanpath_studio/styles.py" = ["ANN"]
-"scanpath_studio/tabs.py" = ["ANN", "ARG001", "C901", "FBT001", "FBT002", "PLR0911", "PLR0912", "PLR0913", "PLR0915"]
-"scanpath_studio/trial_picker.py" = ["ANN", "ARG001", "C901", "PLR0912", "PLR0913", "PLR0915"]
-"scanpath_studio/ui_mode.py" = ["FBT001"]
-"scanpath_studio/update_sample_data.py" = ["ANN", "C901", "PLR0912"]
-"scanpath_studio/updates.py" = ["ANN"]
-"scanpath_studio/upload_ui.py" = ["ANN"]
-"scanpath_studio/url_state.py" = ["ANN", "C901", "FBT001", "PLR0911", "PLR0912", "PLR0915"]
-"scanpath_studio/viz_history.py" = ["ANN"]
-"scanpath_studio/wizard.py" = ["ANN", "ARG001", "C901", "FBT001", "PLR0912", "PLR0913", "PLR0915"]
-"scanpath_studio/wizard_shell.py" = ["ANN"]
-"scanpath_studio/wizard_watch.py" = ["ANN"]
-"scripts/capture_docs_screenshots.py" = ["ANN", "C901", "PLR0912", "PLR0915"]
-"scripts/capture_golden.py" = ["ANN"]
-"scripts/docs_support.py" = ["ANN", "C901"]
-"scripts/edit_docs_workflows.py" = ["ANN"]
-"scripts/eyegenbench_to_studio.py" = ["C901"]
-"scripts/mkdocs_hooks.py" = ["ANN", "ARG001"]
-"scripts/record_app_demo.py" = ["FBT001", "FBT002", "PLR0915"]
-"scripts/record_workflow_demos.py" = ["ANN", "FBT001", "FBT002", "PLR0913"]
-"scripts/verify_change.py" = ["C901"]
-"tests/test_add_dataset.py" = ["PT011"]
-"tests/test_alignment.py" = ["PT011"]
-"tests/test_animation_export.py" = ["PT011"]
-"tests/test_api.py" = ["PT011"]
-"tests/test_api_compare.py" = ["PT011"]
-"tests/test_app.py" = ["PLR0915"]
-"tests/test_apptest_flows.py" = ["PLR0915"]
-"tests/test_browser_smoke.py" = ["PLR0915"]
-"tests/test_bulk_renderer.py" = ["PLR0915"]
-"tests/test_coanimation_styles.py" = ["PLR0915"]
-"tests/test_code_snippet.py" = ["PT011"]
-"tests/test_compare_screen_context.py" = ["C901", "PLR0915"]
-"tests/test_corpus_overview.py" = ["PLR0915", "PT011"]
-"tests/test_dataset_support.py" = ["PT011"]
-"tests/test_debug_log.py" = ["PT011"]
-"tests/test_design_file.py" = ["PT011"]
-"tests/test_desktop_update.py" = ["PT011"]
-"tests/test_download_folder.py" = ["PT011"]
-"tests/test_downloads.py" = ["PT012"]
-"tests/test_experimental_setup.py" = ["PT011"]
-"tests/test_export.py" = ["C901", "PLR0915", "PT011"]
-"tests/test_eyelink_api.py" = ["PT011"]
-"tests/test_eyelink_study.py" = ["PT011"]
-"tests/test_file_lock.py" = ["PT011"]
-"tests/test_heatmap_grid.py" = ["PT011"]
-"tests/test_legend_layout.py" = ["PT011"]
-"tests/test_loading_markup.py" = ["PT011"]
-"tests/test_popover_names.py" = ["PLR0911"]
-"tests/test_print_size.py" = ["PT011"]
-"tests/test_properties.py" = ["PT011"]
-"tests/test_reading_charts.py" = ["PLR0915"]
-"tests/test_replay_grow_fade.py" = ["PT012"]
-"tests/test_rerun_work.py" = ["C901"]
-"tests/test_saccade_class_filter.py" = ["PT011"]
-"tests/test_share_private_dataset.py" = ["PLR0915"]
-"tests/test_ui_mode.py" = ["PLR0911"]
-"tests/test_upload_messages.py" = ["PT011"]
-"tests/test_url_garbage.py" = ["C901", "PT011"]
-"tests/wire_golden.py" = ["PLR0911"]
 
-# Debt: the findings ty reported in the code written before it checked this
-# strictly, one entry each, matched by file, rule and columns rather than line
-# number. A new finding anywhere fails the run; an old one keeps passing while
-# the code around it only moves up or down. Re-indenting it, renaming
-# something to its left or changing a type it depends on reports it afresh,
-# to be fixed then. `scripts/lint_debt.py` fails on an entry ty no longer
-# reports and on one a branch adds, so the file only shrinks: after fixing
-# one, run `uv run --upgrade --python 3.12 --extra lint --extra edf ty check
-# --update-baseline`, the versions CI installs. Only a branch that changes no
-# Python file may grow it: one that regenerates it for a ty bump or a
-# dependency release, which change what ty reports.
+# Keep the empty baseline so the debt check can detect changes in what ty
+# reports. Only a tooling or dependency update with no Python changes may
+# add entries. See CONTRIBUTING.md for the regeneration command.
 [tool.ty]
 baseline = "ty-baseline.json"
 

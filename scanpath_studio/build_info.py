@@ -26,7 +26,7 @@ import re
 import subprocess
 import sys
 import tomllib
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass, replace
 from functools import cache
 from pathlib import Path
@@ -136,7 +136,7 @@ class BuildInfo:
         return text + (", with uncommitted changes" if self.dirty else "")
 
 
-def _compose(release: str, distance: int, commit: str, dirty: bool) -> str:
+def _compose(release: str, distance: int, commit: str, *, dirty: bool) -> str:
     version = f"{release}.post{distance}" if distance else release
     local = [f"g{commit}"] if (distance or dirty) else []
     if dirty:
@@ -151,7 +151,7 @@ def from_describe(output: str, source: str = "checkout") -> BuildInfo | None:
         return None
     release, commit = match["release"], match["commit"]
     distance, dirty = int(match["distance"]), bool(match["dirty"])
-    version = _compose(release, distance, commit, dirty)
+    version = _compose(release, distance, commit, dirty=dirty)
     try:
         Version(version)
     except InvalidVersion:
@@ -165,7 +165,7 @@ def _is_this_project(root: Path) -> bool:
             project = tomllib.load(handle).get("project")
     except (OSError, ValueError):  # unreadable, not UTF-8, or not TOML
         return False
-    return isinstance(project, dict) and project.get("name") == DIST_NAME
+    return isinstance(project, dict) and bool(project.get("name") == DIST_NAME)
 
 
 def is_checkout(root: Path = _PACKAGE_DIR.parent) -> bool:
@@ -180,6 +180,20 @@ def _git_env() -> dict[str, str]:
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
     env["GIT_OPTIONAL_LOCKS"] = "0"
     return env
+
+
+def _short_head(
+    root: Path, run: Callable[..., Any], options: Mapping[str, Any]
+) -> str | None:
+    """The abbreviated ``HEAD`` commit of ``root``; ``None`` if git can't say."""
+    try:
+        head = run(["git", "-C", str(root), "rev-parse", "--short", "HEAD"], **options)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    commit = str(head.stdout).strip()
+    if head.returncode or not re.fullmatch("[a-f0-9]+", commit):
+        return None
+    return commit
 
 
 def read_checkout(
@@ -249,16 +263,8 @@ def read_checkout(
     match = _DESCRIBE.match(line)
     if done.returncode != 0 or not match:
         # Community Cloud can clone only the branch tip, without release tags.
-        if not release:
-            return None
-        try:
-            head = run(
-                ["git", "-C", str(root), "rev-parse", "--short", "HEAD"], **options
-            )
-        except (OSError, subprocess.SubprocessError):
-            return None
-        commit = head.stdout.strip()
-        if head.returncode or not re.fullmatch("[a-f0-9]+", commit):
+        commit = _short_head(root, run, options) if release else None
+        if not release or commit is None:
             return None
         version = f"{release}+g{commit}" + (".dirty" if dirty else "")
         return BuildInfo(version, release, None, commit, dirty, "checkout", ref=branch)
@@ -290,7 +296,8 @@ def read_stamp(path: Path = _PACKAGE_DIR / STAMP_NAME) -> BuildInfo | None:
     """The build a desktop bundle was made from, as its spec stamped it."""
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-        info = BuildInfo(**{**data, "source": "stamp"})
+        fields: dict[str, Any] = {**data, "source": "stamp"}
+        info = BuildInfo(**fields)
         Version(info.version)
         Version(info.release)
         if not isinstance(info.ref, str):

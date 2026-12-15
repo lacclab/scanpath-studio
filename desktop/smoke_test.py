@@ -23,6 +23,7 @@ Exit code 0 = both passed. Stdlib only (runs on the bare CI runners; the
 
 from __future__ import annotations
 
+import http.client
 import os
 import subprocess
 import sys
@@ -172,7 +173,7 @@ def _verify_notarization(bundle: Path) -> None:
     print("[smoke] notarization validated (stapled, Notarized Developer ID)")
 
 
-def _get(url: str, timeout: float = 5.0):
+def _get(url: str, timeout: float = 5.0) -> http.client.HTTPResponse:
     return urllib.request.urlopen(url, timeout=timeout)
 
 

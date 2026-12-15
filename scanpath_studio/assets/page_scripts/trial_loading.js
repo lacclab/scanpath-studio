@@ -52,10 +52,14 @@ function elapsed(s) {
   var m = Math.floor(Math.round(s) / 60), r = Math.round(s) % 60;
   return r ? m + " min " + r + " s" : m + " min";
 }
+// While the card is up, the page is marked so the trial's info row, still the
+// old trial's until the run reaches it, dims with the figure (styles.py).
+var root = document.documentElement;
 function stop() {
   if (timer) { clearInterval(timer); timer = 0; }
   if (frame) { cancelAnimationFrame(frame); frame = 0; }
   if (node) { node.remove(); node = null; }
+  root.removeAttribute("data-sps-trial-loading");
 }
 function place() {
   frame = 0;
@@ -104,6 +108,8 @@ function start() {
   node.style.animationDelay = cfg.delayMs + "ms";
   node.innerHTML = cfg.card;
   (document.querySelector(".stApp") || document.body).appendChild(node);
+  root.style.setProperty("--sps-trial-delay", cfg.delayMs + "ms");
+  root.setAttribute("data-sps-trial-loading", "");
   place();
   timer = setInterval(tick, 250);
 }

@@ -11,7 +11,6 @@ from __future__ import annotations
 import pytest
 
 from scanpath_studio.analysis_pool import pool_count_text
-from scanpath_studio.controls import describe_filter_keys, format_filter_item
 from scanpath_studio.icons import md_literal
 from scanpath_studio.trial_filters import (
     Annotation,
@@ -20,6 +19,7 @@ from scanpath_studio.trial_filters import (
     Range,
     TrialFilters,
 )
+from scanpath_studio.trial_filters_ui import describe_filter_keys, format_filter_item
 from tests.conftest import APP_SCRIPT, editor_key, pin_view
 
 

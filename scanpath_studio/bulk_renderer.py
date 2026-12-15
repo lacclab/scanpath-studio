@@ -7,7 +7,7 @@ import math
 from collections.abc import Callable, Generator
 from concurrent.futures import CancelledError
 from contextlib import contextmanager, suppress
-from typing import Any
+from typing import TYPE_CHECKING, Any, cast
 
 from anyio.from_thread import start_blocking_portal
 from kaleido import Kaleido
@@ -15,6 +15,10 @@ from plotly.graph_objects import Figure
 
 from .animation_export import RendererStoppedError
 from .export_png import MAX_RGBA_PIXELS
+
+if TYPE_CHECKING:
+    from kaleido import LayoutOpts
+    from kaleido._kaleido_tab import _KaleidoTab
 
 _MAX_PAGE_FIGURES = 16
 # Chromium can retain native raster buffers across page reloads.
@@ -24,7 +28,7 @@ _BROWSER_TIMEOUT = 90
 
 def _page_pixels(fig: Figure, opts: dict[str, Any]) -> int:
     """Charge an embedded image, a dense plot or a WebGL scene a whole page."""
-    pixels = math.ceil(opts["width"] * opts["height"] * opts["scale"] ** 2)
+    pixels = cast("int", math.ceil(opts["width"] * opts["height"] * opts["scale"] ** 2))
     if pixels >= MAX_RGBA_PIXELS or fig.layout.images:
         return MAX_RGBA_PIXELS
     marks = len(fig.layout.shapes) + len(fig.layout.annotations)
@@ -46,14 +50,14 @@ def _page_pixels(fig: Figure, opts: dict[str, Any]) -> int:
 class _BulkBrowser(Kaleido):
     """A single tab owned by one export, drawing one figure at a time."""
 
-    def __init__(self, path: str):
+    def __init__(self, path: str) -> None:
         super().__init__(path=path)
         self._tab = None
         self._draws = 0
         self._pixels = 0
         self._previous_format = None
 
-    async def _return_kaleido_tab(self, tab) -> None:
+    async def _return_kaleido_tab(self, tab: _KaleidoTab) -> None:
         # Kaleido calls this even when drawing raises. Keep its normal render,
         # print, and timeout handling, and defer the reload until the next draw.
         self._tab = tab
@@ -76,7 +80,7 @@ class _BulkBrowser(Kaleido):
             else:
                 self._tab.js_logger.reset()
         try:
-            data = await self.calc_fig(fig, opts=opts)
+            data = await self.calc_fig(fig, opts=cast("LayoutOpts", opts))
         except BaseException:
             # The next trial cannot inherit a partially drawn figure.
             self._pixels = MAX_RGBA_PIXELS
@@ -93,7 +97,7 @@ def bulk_renderer(
 ) -> Generator[Callable[[Figure, dict[str, Any]], bytes]]:
     """Yield a synchronous draw call, including for callers running an event loop."""
 
-    async def start():
+    async def start() -> _BulkBrowser:
         browser = _BulkBrowser(path=browser_path)
         try:
             async with asyncio.timeout(_BROWSER_TIMEOUT):
@@ -109,7 +113,7 @@ def bulk_renderer(
         browser = portal.call(start)
         count = 0
 
-        def draw(fig, opts):
+        def draw(fig: Figure, opts: dict[str, Any]) -> bytes:
             nonlocal browser, count
             if browser is None:
                 raise RendererStoppedError(

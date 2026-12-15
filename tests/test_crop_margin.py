@@ -14,7 +14,7 @@ import plotly.graph_objects as go
 import pytest
 
 from scanpath_studio import api, cli
-from scanpath_studio.plots import _compute_axis_ranges
+from scanpath_studio.plots import compute_axis_ranges
 from tests.conftest import APP_SCRIPT, editor_key
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
@@ -25,7 +25,7 @@ _FIX = pd.DataFrame({"x": [100.0, 1100.0], "y": [200.0, 400.0]})
 
 class TestTheRange:
     def test_auto_is_the_old_fixed_margin(self):
-        x_range, y_range, *_ = _compute_axis_ranges(
+        x_range, y_range, *_ = compute_axis_ranges(
             2560, 1440, (_FIX, "x", "y"), fit_to_monitor=False
         )
         # 5% of 1000 px wide, and the 20 px floor on 200 px tall.
@@ -33,18 +33,18 @@ class TestTheRange:
         assert y_range == [420.0, 180.0]
 
     def test_a_margin_is_that_many_px_on_every_side(self):
-        x_range, y_range, *_ = _compute_axis_ranges(
+        x_range, y_range, *_ = compute_axis_ranges(
             2560, 1440, (_FIX, "x", "y"), fit_to_monitor=False, crop_margin=30
         )
         assert x_range == [70.0, 1130.0]
         assert y_range == [430.0, 170.0]
 
     def test_zero_is_tight_and_the_whole_monitor_ignores_it(self):
-        x_range, *_ = _compute_axis_ranges(
+        x_range, *_ = compute_axis_ranges(
             2560, 1440, (_FIX, "x", "y"), fit_to_monitor=False, crop_margin=0
         )
         assert x_range == [100.0, 1100.0]
-        x_range, *_ = _compute_axis_ranges(
+        x_range, *_ = compute_axis_ranges(
             2560, 1440, (_FIX, "x", "y"), fit_to_monitor=True, crop_margin=30
         )
         assert x_range == [0, 2560]
@@ -98,9 +98,9 @@ def test_the_cli_flag_reaches_the_builder_and_crops(monkeypatch, tmp_path):
 def _link_app():
     import streamlit as st
 
-    from scanpath_studio.url_state import _apply_url_preset
+    from scanpath_studio.url_state import apply_url_preset
 
-    _apply_url_preset()
+    apply_url_preset()
     st.session_state["_crop"] = (
         st.session_state.get("global_crop_margin_auto"),
         st.session_state.get("global_crop_margin"),
@@ -168,7 +168,7 @@ def _figure_settings_app():
     import streamlit as st
 
     from scanpath_studio.controls import _collect_viz_settings
-    from scanpath_studio.tabs import build_figure_settings
+    from scanpath_studio.rail_settings import build_figure_settings
 
     fixations = pd.DataFrame({"x": [1.0], "y": [2.0], "duration_ms": [100.0]})
     out = []
@@ -177,7 +177,9 @@ def _figure_settings_app():
         st.session_state["global_crop_margin_auto"] = auto
         st.session_state["global_crop_margin"] = 30.0
         viz = _collect_viz_settings(fixations, None, highlight_options=[])
-        out.append(build_figure_settings(viz, False)["crop_margin"])
+        out.append(
+            build_figure_settings(viz, effective_show_raw_gaze=False)["crop_margin"]
+        )
     st.session_state["_margins"] = out
 
 

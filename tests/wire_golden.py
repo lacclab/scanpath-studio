@@ -89,6 +89,11 @@ def jsonable(value: Any) -> Any:
         return repr(value)
     if isinstance(value, (str, int, float, bool)) or value is None:
         return value
+    return _jsonable_container(value)
+
+
+def _jsonable_container(value: Any) -> Any:
+    """A mapping, set or sequence as plain JSON; `_SKIP` for anything else."""
     if isinstance(value, Mapping):
         out = {str(k): jsonable(v) for k, v in value.items()}
         return {k: v for k, v in out.items() if v is not _SKIP}
@@ -220,7 +225,7 @@ def read_link(query: str) -> dict[str, Any]:
         fake.query_params = {
             k: v[0] for k, v in parse_qs(query, keep_blank_values=True).items()
         }
-        url_state._apply_url_preset()
+        url_state.apply_url_preset()
         return snapshot(fake.session_state)
 
 

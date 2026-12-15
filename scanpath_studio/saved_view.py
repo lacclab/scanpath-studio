@@ -8,12 +8,17 @@ from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from functools import cached_property
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, cast
+from typing import Any, cast
 
 import pandas as pd
 
 from . import documents
-from .compared_readings import COMPARED, ComparedReading, read_compared
+from .compared_readings import (
+    COMPARED,
+    ComparedReading,
+    CompareScanpath,
+    read_compared,
+)
 from .constants import (
     BUILTIN_SHOWN_NAMES,
     DEMO_CHOICE,
@@ -21,6 +26,8 @@ from .constants import (
     builtin_token,
     preprocessing_enabled,
 )
+from .figure_defaults import expand_palette
+from .figure_defaults import figure_options as builder_options
 from .figure_fields import (
     BY_NAME,
     Color,
@@ -38,9 +45,6 @@ from .figure_mode import Mode
 from .multipart import DatasetCanvas
 from .settings_document import PORTABLE_FIELDS, read_document, with_demo_screen
 from .view_request import Comparison, ViewRequest
-
-if TYPE_CHECKING:
-    from .api import CompareScanpath
 
 
 @dataclass(frozen=True)
@@ -99,10 +103,8 @@ class SavedView(ViewRequest):
 
     def figure_options(self, overrides: dict[str, Any], mode: Mode) -> dict[str, Any]:
         """Apply explicit settings over the saved view, including each side's own style."""
-        from . import api
-
-        expanded = api._expand_palette(overrides, comparing=mode.compares)
-        supported = api.figure_options(mode.builder).keys() | overrides.keys()
+        expanded = expand_palette(overrides, comparing=mode.compares)
+        supported = builder_options(mode.builder).keys() | overrides.keys()
         options = {
             **self.settings,
             **{key: value for key, value in expanded.items() if key in supported},
@@ -162,12 +164,12 @@ class SavedView(ViewRequest):
         }
         if not any(patterns.values()) and not self.image_alignment:
             return view
-        from . import api, column_names
+        from . import caller_frames, column_names
         from .export import pattern_fields, render_pattern
 
         word_rows = column_names.to_canonical_frame(words)
         fix_rows = column_names.to_canonical_frame(fixations)
-        page_words, page_fix, pid, tid, _ = api._select_part(
+        page_words, page_fix, pid, tid, _ = caller_frames.select_part(
             word_rows,
             fix_rows,
             self.participant or None,
@@ -213,7 +215,7 @@ class SavedView(ViewRequest):
             )
         ):
             return self
-        from . import api, column_names
+        from . import caller_frames, column_names
         from .export import reading_label
 
         word_rows = column_names.to_canonical_frame(words)
@@ -221,7 +223,7 @@ class SavedView(ViewRequest):
         extras = []
         for reading, pattern in zip(target.extras, self.extra_patterns, strict=True):
             if reading.label is None and pattern and not reading.dataset:
-                page_words, page_fix, *_ = api._select_part(
+                page_words, page_fix, *_ = caller_frames.select_part(
                     word_rows,
                     fix_rows,
                     reading.participant,
@@ -254,7 +256,7 @@ class SavedView(ViewRequest):
         words: pd.DataFrame,
         fixations: pd.DataFrame,
     ) -> None:
-        from . import api
+        from . import caller_frames
         from .plots import reading_stimulus_image, stimulus_image_settings
 
         second = self.compare
@@ -266,7 +268,7 @@ class SavedView(ViewRequest):
         use_b = second is not None and not split and second.compare_stimulus == "b"
         slots = {} if use_b else {"": (page_words, page_fix)}
         if second and not second.b.dataset and (split or use_b):
-            b_words, b_fix, *_ = api._select_part(
+            b_words, b_fix, *_ = caller_frames.select_part(
                 words,
                 fixations,
                 second.b.participant,
@@ -489,8 +491,6 @@ def extra_scanpaths(
     `api.animate_scanpath`: scanpaths C and D, looked up in A's dataset until
     a caller gives one its own dataset's tables. A co-animation takes each
     reading's fixation flags apart from its look."""
-    from .api import CompareScanpath
-
     scanpaths = []
     for reading in readings:
         style = dict(reading.style or {})
@@ -623,9 +623,7 @@ def _saved_field(name: str, value: object) -> object:
 def _saved_options(
     options: dict[str, Any], mode: Mode, styles: object
 ) -> dict[str, Any]:
-    from .api import figure_options
-
-    allowed = figure_options(mode.builder).keys() & PORTABLE_FIELDS
+    allowed = builder_options(mode.builder).keys() & PORTABLE_FIELDS
     result = {key: _saved_field(key, options[key]) for key in allowed if key in options}
     if "legend_layout" in options:
         result["legend_layout"] = options["legend_layout"]

@@ -10,6 +10,7 @@ paths:
   - "scanpath_studio/dataset_editor.py"
   - "scanpath_studio/dataset_overview.py"
   - "scanpath_studio/app.py"
+  - "scanpath_studio/dataset_setup.py"
   - "scanpath_studio/dataset_registry.py"
   - "scanpath_studio/datasets.py"
   - "scanpath_studio/eyelink.py"
@@ -21,8 +22,11 @@ paths:
   - "scanpath_studio/trial_picker.py"
   - "scanpath_studio/readings.py"
   - "scanpath_studio/controls.py"
+  - "scanpath_studio/trial_filters_ui.py"
   - "scanpath_studio/corpus_overview.py"
   - "scanpath_studio/wizard.py"
+  - "scanpath_studio/uploads.py"
+  - "scanpath_studio/mapping_ui.py"
   - "scanpath_studio/data_source.py"
 ---
 

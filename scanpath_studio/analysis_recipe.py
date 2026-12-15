@@ -21,14 +21,23 @@ Pure — no Streamlit; ``corpus_tab._render_tidy_downloads`` assembles the input
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping, Sequence
-from typing import Any
+from collections.abc import Collection, Hashable, Iterable, Mapping, Sequence
+from typing import TYPE_CHECKING, Any, cast, overload
 
 import numpy as np
 import pandas as pd
 
 from .documents import DocumentFormat, decode, envelope
 from .session_keys import CorpusSection
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from .api import ScanpathData
+    from .caller_frames import TablesLike
+    from .data import ReadPlan
+    from .data_fields import Measure
+    from .metadata import MetadataTable
 
 #: What a recipe is, so a script can tell it from the figure settings file.
 RECIPE_KIND = "scanpath-studio/analysis-recipe"
@@ -62,32 +71,70 @@ EXCLUDES = {
 }
 
 
-def jsonable(value: Any) -> Any:
+@overload
+def jsonable(value: Mapping[Any, Any]) -> dict[str, Any]: ...
+@overload
+def jsonable(value: object) -> object: ...
+def jsonable(value: object) -> object:
     """``value`` with sets, tuples and numpy scalars made JSON-native.
 
     Sets are sorted (by their text) so the same analysis writes the same file.
     """
     if value is None or type(value) in (str, int, bool):
         return value
-    if type(value) is float:
-        return None if math.isnan(value) else value
+    if isinstance(value, _JSON_CONTAINERS):
+        return _jsonable_container(value)
+    return _jsonable_scalar(value)
+
+
+#: The containers `jsonable` turns into a JSON object or array.
+_JSON_CONTAINERS = (
+    Mapping,
+    set,
+    frozenset,
+    list,
+    tuple,
+    np.ndarray,
+    pd.Index,
+    pd.Series,
+)
+
+
+def _jsonable_container(
+    value: Mapping[Any, Any]
+    | set[Any]
+    | frozenset[Any]
+    | list[Any]
+    | tuple[Any, ...]
+    | np.ndarray
+    | pd.Index
+    | pd.Series,
+) -> dict[str, Any] | list[Any]:
+    """A mapping as a dict with text keys, any other container as a list —
+    a set's items sorted by their text — each item made JSON-native."""
     if isinstance(value, Mapping):
         return {str(k): jsonable(v) for k, v in value.items()}
     if isinstance(value, (set, frozenset)):
         return [jsonable(v) for v in sorted(value, key=str)]
     if isinstance(value, (list, tuple)):
         return [jsonable(v) for v in value]
-    if isinstance(value, (np.ndarray, pd.Index, pd.Series)):
-        return [jsonable(v) for v in value.tolist()]
+    return [jsonable(v) for v in value.tolist()]
+
+
+def _jsonable_scalar(value: object) -> object:
+    """A numpy scalar as its Python value, a NaN as ``None``, a ``str`` /
+    ``int`` / ``float`` / ``bool`` (or a subclass) as itself, anything else as
+    its text."""
     if isinstance(value, np.bool_):
         return bool(value)
     if isinstance(value, np.integer):
         return int(value)
     if isinstance(value, np.floating):
         return None if np.isnan(value) else float(value)
-    if isinstance(value, float) and np.isnan(value):
-        return None
-    if value is None or isinstance(value, (str, int, float, bool)):
+    # After `np.floating`: a numpy float is a `float` too, and leaves as a plain one.
+    if isinstance(value, float):
+        return None if math.isnan(value) else value
+    if isinstance(value, (str, int, bool)):
         return value
     return str(value)
 
@@ -116,11 +163,11 @@ def analysis_choices(
     view: str | None = None,
     group_by: str | None = None,
     text: tuple[str, Any] | None = None,
-    screen: Any = None,
+    screen: object = None,
     word_version: Sequence[Any] | None = None,
-    reader: Any = None,
-    measure: Any = None,
-    measures: Sequence[Any] | None = None,
+    reader: object = None,
+    measure: Measure | None = None,
+    measures: Sequence[Measure] | None = None,
     aggregation: str | None = None,
     normalize: bool | None = None,
     spread: str | None = None,
@@ -140,13 +187,57 @@ def analysis_choices(
     aggregation helpers never z-score a 0–1 rate, so a rate reads ``none``
     whatever the toggle says.
     """
+    out: dict[str, Any] = {
+        name: choice
+        for name, choice in (
+            ("section", section),
+            ("view", view),
+            ("group_by", group_by),
+        )
+        if choice
+    }
+    out.update(
+        _target_choices(
+            text=text, screen=screen, word_version=word_version, reader=reader
+        )
+    )
+    out.update(
+        _measure_choices(
+            measure=measure,
+            measures=measures,
+            aggregation=aggregation,
+            normalize=normalize,
+            spread=spread,
+        )
+    )
+    if min_readers is not None:
+        out["min_readers"] = int(min_readers)
+    if spread and view == "Cohort profile":
+        from .aggregation import MIN_SPREAD_READERS
+
+        out["spread_min_readers"] = MIN_SPREAD_READERS
+    out.update(
+        (name, choice)
+        for name, choice in (("feature", feature), ("x_axis", x_axis))
+        if choice
+    )
+    if groups:
+        out["groups"] = list(groups)
+    if flags:
+        out["flags"] = flags
+    return out
+
+
+def _target_choices(
+    *,
+    text: tuple[str, Any] | None,
+    screen: object,
+    word_version: Sequence[Any] | None,
+    reader: object,
+) -> dict[str, Any]:
+    """`analysis_choices`' ``text`` / ``screen`` / ``word_version`` /
+    ``reader`` entries, for the ones given."""
     out: dict[str, Any] = {}
-    if section:
-        out["section"] = section
-    if view:
-        out["view"] = view
-    if group_by:
-        out["group_by"] = group_by
     if text is not None:
         out["text"] = {"field": str(text[0]), "id": jsonable(text[1])}
     if screen is not None:
@@ -161,6 +252,20 @@ def analysis_choices(
         }
     if reader is not None:
         out["reader"] = jsonable(reader)
+    return out
+
+
+def _measure_choices(
+    *,
+    measure: Measure | None,
+    measures: Sequence[Measure] | None,
+    aggregation: str | None,
+    normalize: bool | None,
+    spread: str | None,
+) -> dict[str, Any]:
+    """`analysis_choices`' measure, aggregation, normalization and spread
+    entries, for the ones given; the normalization and spread as applied."""
+    out: dict[str, Any] = {}
     if measure is not None:
         out["measure"] = {"key": measure.key, "label": measure.label}
     if measures:
@@ -178,16 +283,6 @@ def analysis_choices(
         out["spread"] = effective_spread(spread, aggregation)
         if out["spread"] != spread:
             out["requested_spread"] = spread
-    if min_readers is not None:
-        out["min_readers"] = int(min_readers)
-    if feature:
-        out["feature"] = feature
-    if x_axis:
-        out["x_axis"] = x_axis
-    if groups:
-        out["groups"] = list(groups)
-    if flags:
-        out["flags"] = flags
     return out
 
 
@@ -220,7 +315,7 @@ def build_analysis_recipe(
 ) -> dict[str, Any]:
     """The recipe for one Corpus Analysis table.
 
-    ``trial_filters`` is ``controls.active_filter_items`` — one
+    ``trial_filters`` is ``trial_filters_ui.active_filter_items`` — one
     ``{"field", "values" | "range"}`` entry per filter narrowing the pool (a
     range also carries ``"unknown": "kept" | "excluded"`` — what it does with
     the records that have no value); an
@@ -259,13 +354,13 @@ def recipe_file_name(table_file: str) -> str:
     return f"{stem}.recipe.json"
 
 
-def _object(value, what: str) -> Mapping[str, Any]:
+def _object(value: object, what: str) -> Mapping[str, Any]:
     if not isinstance(value, Mapping):
         raise ValueError(f"The recipe needs a JSON object for {what}.")
     return value
 
 
-def _list(value, what: str, *, strings: bool = True) -> list[Any]:
+def _list(value: object, what: str, *, strings: bool = True) -> list[Any]:
     if not isinstance(value, list) or any(
         not isinstance(item, str if strings else (str, int, float, bool))
         for item in value
@@ -295,10 +390,13 @@ def _predicates(
     return values, ranges
 
 
-def _metadata_join_columns(grain, mapping, header):
+def _metadata_join_columns(
+    grain: str, mapping: object, header: Collection[str]
+) -> list[str]:
     canonical = f"{grain}_id"
+    columns: list[str]
     if isinstance(mapping, list):
-        columns = _list(mapping, f"{grain} metadata ID columns")
+        columns = cast("list[str]", _list(mapping, f"{grain} metadata ID columns"))
         if (
             not columns
             or not all(columns)
@@ -318,9 +416,18 @@ def _metadata_join_columns(grain, mapping, header):
     raise ValueError(f"The {grain} metadata needs its ID columns {columns!r}.")
 
 
-def _metadata_matches(grain, spec, supplied, words, fixations, raw_gaze):
-    from . import api, data
+def _metadata_matches(
+    grain: str,
+    spec: Mapping[str, Any],
+    supplied: TablesLike | None,
+    words: pd.DataFrame,
+    fixations: pd.DataFrame,
+    *,
+    raw_gaze: pd.DataFrame | None,
+) -> set[Any]:
+    from . import data
     from . import metadata as md
+    from .caller_frames import as_dataframe
 
     if supplied is None:
         raise ValueError(
@@ -331,7 +438,7 @@ def _metadata_matches(grain, spec, supplied, words, fixations, raw_gaze):
     if reader is not None and not isinstance(reader, str):
         raise ValueError("Invalid trial metadata participant ID column.")
 
-    def plan(header):
+    def plan(header: Sequence[str]) -> ReadPlan:
         columns = _metadata_join_columns(grain, mapping, header)
         return data.ReadPlan(
             identity=tuple(
@@ -339,7 +446,7 @@ def _metadata_matches(grain, spec, supplied, words, fixations, raw_gaze):
             )
         )
 
-    frame = api._as_dataframe(
+    frame = as_dataframe(
         supplied,
         f"{grain} metadata",
         plan_for=plan,
@@ -358,27 +465,13 @@ def _metadata_matches(grain, spec, supplied, words, fixations, raw_gaze):
         )
         matches = md.matching(table, **kwargs)
     elif grain == "text":
-        col = spec.get("column")
-        if col not in ("text_id", "unique_text_id") or col not in {*words, *fixations}:
-            raise ValueError("The recipe's text filter needs its text ID column.")
-        if spec.get("requires_raw_gaze") and (raw_gaze is None or raw_gaze.empty):
-            raise ValueError(
-                "This recipe uses text IDs from the Raw gaze table. Supply --raw-gaze."
-            )
-        readings = md.recording_keys(fixations, words, raw_gaze)
-        table = md.Grain.TEXT.build(frame, columns, keys=md.text_keys(readings))
-        texts = md.matching(table, **kwargs)
-        matches = None if texts is None else md.readings_for_texts(readings, texts)
+        table, matches = _text_metadata_matches(
+            spec, frame, columns, words, fixations, raw_gaze=raw_gaze, kwargs=kwargs
+        )
     else:
-        keys = data.trial_keys(words) | data.trial_keys(fixations)
-        if reader and reader not in frame:
-            if "participant_id" not in frame:
-                raise ValueError(
-                    f"The trial metadata needs its participant column {reader!r}."
-                )
-            reader = "participant_id"
-        table = md.Grain.TRIAL.build(frame, columns, reader, keys=keys)
-        matches = md.matching(table, keys=keys, **kwargs)
+        table, matches = _trial_metadata_matches(
+            frame, columns, reader, words, fixations, kwargs=kwargs
+        )
     missing = (set(values) | set(ranges)) - set(table.names)
     if missing or matches is None:
         raise ValueError(
@@ -387,18 +480,69 @@ def _metadata_matches(grain, spec, supplied, words, fixations, raw_gaze):
     return matches
 
 
-def _select_words(
-    words,
-    fixations,
-    selection: Mapping[str, Any],
-    metadata: Mapping[str, Any],
-    annotations,
-    raw_gaze=None,
-):
-    from pathlib import Path
+def _text_metadata_matches(
+    spec: Mapping[str, Any],
+    frame: pd.DataFrame,
+    columns: list[str],
+    words: pd.DataFrame,
+    fixations: pd.DataFrame,
+    *,
+    raw_gaze: pd.DataFrame | None,
+    kwargs: dict[str, Any],
+) -> tuple[MetadataTable, set[Any] | None]:
+    """The text metadata table and the readings of the texts it matches
+    (``None`` when it matches nothing usable)."""
+    from . import metadata as md
 
+    col = spec.get("column")
+    if col not in ("text_id", "unique_text_id") or col not in {*words, *fixations}:
+        raise ValueError("The recipe's text filter needs its text ID column.")
+    if spec.get("requires_raw_gaze") and (raw_gaze is None or raw_gaze.empty):
+        raise ValueError(
+            "This recipe uses text IDs from the Raw gaze table. Supply --raw-gaze."
+        )
+    readings = md.recording_keys(fixations, words, raw_gaze)
+    table = md.Grain.TEXT.build(frame, columns, keys=md.text_keys(readings))
+    texts = md.matching(table, **kwargs)
+    matches = None if texts is None else md.readings_for_texts(readings, texts)
+    return table, matches
+
+
+def _trial_metadata_matches(
+    frame: pd.DataFrame,
+    columns: list[str],
+    reader: str | None,
+    words: pd.DataFrame,
+    fixations: pd.DataFrame,
+    *,
+    kwargs: dict[str, Any],
+) -> tuple[MetadataTable, set[Any] | None]:
+    """The trial metadata table and the trials it matches (``None`` when it
+    matches nothing usable)."""
     from . import data
-    from .annotations import deserialize, select_keys
+    from . import metadata as md
+
+    keys = data.trial_keys(words) | data.trial_keys(fixations)
+    if reader and reader not in frame:
+        if "participant_id" not in frame:
+            raise ValueError(
+                f"The trial metadata needs its participant column {reader!r}."
+            )
+        reader = "participant_id"
+    table = md.Grain.TRIAL.build(frame, columns, reader, keys=keys)
+    return table, md.matching(table, keys=keys, **kwargs)
+
+
+def _select_words(
+    words: pd.DataFrame,
+    fixations: pd.DataFrame,
+    selection: Mapping[str, Any],
+    metadata: Mapping[str, TablesLike | None],
+    annotations: str | Path | None,
+    *,
+    raw_gaze: pd.DataFrame | None = None,
+) -> pd.DataFrame:
+    from . import data
 
     known = {
         "participants",
@@ -419,6 +563,39 @@ def _select_words(
     drop_unknown = _list(selection.get("drop_unknown", []), "drop_unknown")
     if set(drop_unknown) - set(ranges):
         raise ValueError("The recipe excludes unknown values for a missing range.")
+    _check_filter_fields(selection, words, fixations)
+    participants, trial_keys = _metadata_selection(
+        selection,
+        metadata,
+        words,
+        fixations,
+        participants=participants,
+        raw_gaze=raw_gaze,
+    )
+    if missing := (set(conditions) | set(ranges)) - {*words, *fixations}:
+        raise ValueError(
+            f"Missing trial filter field(s): {', '.join(sorted(missing))}."
+        )
+    words, _ = data.filter_trials(
+        words,
+        fixations,
+        participants=participants,
+        metadata=conditions,
+        ranges=ranges,
+        drop_unknown=drop_unknown,
+    )
+    if trial_keys is not None:
+        words = data.filter_frame_to_keys(words, trial_keys)
+    annotation = _object(selection.get("annotations", {}), "annotations")
+    if annotation:
+        words = _annotated_words(words, annotation, annotations)
+    return words
+
+
+def _check_filter_fields(
+    selection: Mapping[str, Any], words: pd.DataFrame, fixations: pd.DataFrame
+) -> None:
+    """Raise ``ValueError`` when a table lacks a field the recipe filters on."""
     for frame, key, flag in (
         (fixations, "fixation_fields", "--fixations"),
         (words, "word_fields", "--words"),
@@ -428,47 +605,66 @@ def _select_words(
             raise ValueError(
                 f"Supply {flag} with the filter field(s) {', '.join(sorted(missing))}."
             )
+
+
+def _metadata_selection(
+    selection: Mapping[str, Any],
+    metadata: Mapping[str, TablesLike | None],
+    words: pd.DataFrame,
+    fixations: pd.DataFrame,
+    *,
+    participants: set[Any] | None,
+    raw_gaze: pd.DataFrame | None,
+) -> tuple[set[Any] | None, set[Any] | None]:
+    """The participants and the trials the recipe's metadata filters keep —
+    ``participants`` narrowed by the participant metadata, and the trial keys
+    the other grains match (``None``: no narrowing)."""
     trial_keys = None
     for grain, spec in _object(selection.get("metadata", {}), "metadata").items():
         if grain not in metadata:
             raise ValueError(f"Unsupported metadata grain {grain!r}.")
         spec = _object(spec, grain)
         matches = _metadata_matches(
-            grain, spec, metadata[grain], words, fixations, raw_gaze
+            grain, spec, metadata[grain], words, fixations, raw_gaze=raw_gaze
         )
         if grain == "participant":
             participants = matches if participants is None else participants & matches
         else:
             trial_keys = matches if trial_keys is None else trial_keys & matches
-    if missing := (set(conditions) | set(ranges)) - {*words, *fixations}:
+    return participants, trial_keys
+
+
+def _annotated_words(
+    words: pd.DataFrame,
+    annotation: Mapping[str, Any],
+    annotations: str | Path | None,
+) -> pd.DataFrame:
+    """``words`` cut to the trials the recipe's annotation filter keeps, read
+    from the ``annotations`` JSON file."""
+    from pathlib import Path
+
+    from . import data
+    from .annotations import deserialize, select_keys
+
+    if annotations is None:
         raise ValueError(
-            f"Missing trial filter field(s): {', '.join(sorted(missing))}."
+            "The recipe requires the dataset's annotations JSON. Supply --annotations."
         )
-    words, _ = data.filter_trials(
-        words, fixations, participants, conditions, ranges, drop_unknown
-    )
-    if trial_keys is not None:
-        words = data.filter_frame_to_keys(words, trial_keys)
-    annotation = _object(selection.get("annotations", {}), "annotations")
-    if annotation:
-        if annotations is None:
-            raise ValueError(
-                "The recipe requires the dataset's annotations JSON. Supply --annotations."
-            )
-        if (
-            set(annotation) - {"favorites_only", "required_tags", "excluded_tags"}
-            or type(annotation.get("favorites_only", False)) is not bool
-        ):
-            raise ValueError("Invalid annotation filter in the recipe.")
-        for key in ("required_tags", "excluded_tags"):
-            _list(annotation.get(key, []), key)
-        store = deserialize(Path(annotations).read_bytes())
-        keys = select_keys(store, list(data.trial_keys(words)), **annotation)
-        words = data.filter_frame_to_keys(words, set(keys))
-    return words
+    if (
+        set(annotation) - {"favorites_only", "required_tags", "excluded_tags"}
+        or type(annotation.get("favorites_only", False)) is not bool
+    ):
+        raise ValueError("Invalid annotation filter in the recipe.")
+    for key in ("required_tags", "excluded_tags"):
+        _list(annotation.get(key, []), key)
+    store = deserialize(Path(annotations).read_bytes())
+    keys = select_keys(store, list(data.trial_keys(words)), **annotation)
+    return data.filter_frame_to_keys(words, set(keys))
 
 
-def _recipe_group(group, words, fixations):
+def _recipe_group(
+    group: object, words: pd.DataFrame, fixations: pd.DataFrame
+) -> dict[Any, Any]:
     from .aggregation import resolve_group_spec
 
     group = _object(group, "group")
@@ -508,7 +704,13 @@ def _recipe_group(group, words, fixations):
 
 
 def analysis_recipe_table(
-    recipe, words, fixations, *, metadata, annotations, raw_gaze=None
+    recipe: Mapping[str, Any],
+    words: pd.DataFrame,
+    fixations: pd.DataFrame,
+    *,
+    metadata: Mapping[str, TablesLike | None],
+    annotations: str | Path | None,
+    raw_gaze: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
     """Apply the saved selection and reproduce one published analysis table."""
     from .aggregation import MEASURES, corpus_overview
@@ -535,7 +737,9 @@ def analysis_recipe_table(
             "from Corpus Analysis."
         )
     selection = _object(recipe["selection"], "selection")
-    words = _select_words(words, fixations, selection, metadata, annotations, raw_gaze)
+    words = _select_words(
+        words, fixations, selection, metadata, annotations, raw_gaze=raw_gaze
+    )
     if view == (CorpusSection.OVERVIEW, OVERVIEW_VIEW):
         if a.get("aggregation") != "mean" or set(a) - {
             "section",
@@ -558,7 +762,9 @@ def analysis_recipe_table(
     return table
 
 
-def _recipe_word_version(spec, words, field, text_id, screen):
+def _recipe_word_version(
+    spec: object, words: pd.DataFrame, field: str, text_id: object, screen: object
+) -> tuple[tuple[Hashable, ...], ...] | None:
     """The readings of the word version a recipe names by one reading that saw
     it, or ``None`` (the most-read version) when it names none."""
     from .aggregation import word_versions
@@ -576,7 +782,12 @@ def _recipe_word_version(spec, words, field, text_id, screen):
     )
 
 
-def _profile_table(a, words, fixations, measure):
+def _profile_table(
+    a: Mapping[str, Any],
+    words: pd.DataFrame,
+    fixations: pd.DataFrame,
+    measure: Measure,
+) -> pd.DataFrame:
     from .aggregation import (
         cohort_word_profile,
         group_word_difference,
@@ -595,6 +806,73 @@ def _profile_table(a, words, fixations, measure):
         raise ValueError(
             "The recipe needs a text ID and its matching column in the Words table."
         )
+    agg, spread, norm, minimum = _profile_options(a, measure, difference=difference)
+    screen = a.get("screen")
+    if screen is not None and str(screen) not in text_screen_options(
+        words, field, text_id
+    ):
+        raise ValueError(
+            f"Screen {screen!r} of text {text_id!r} is missing after filtering."
+        )
+    if difference:
+        groups = a.get("groups")
+        if not isinstance(groups, list) or len(groups) != 2:
+            raise ValueError(
+                "A difference word profile needs exactly two group definitions."
+            )
+        spec_a, spec_b = (_recipe_group(group, words, fixations) for group in groups)
+        # Chosen over the two cohorts' readings, as the app chose it.
+        version = _recipe_word_version(
+            a.get("word_version"),
+            two_group_rows(words, spec_a, spec_b),
+            field,
+            text_id,
+            screen,
+        )
+        table = group_word_difference(
+            words,
+            field,
+            text_id,
+            measure,
+            spec_a=spec_a,
+            spec_b=spec_b,
+            agg=agg,
+            min_readers=minimum,
+            screen_id=screen,
+            version=version,
+        )
+    else:
+        version = _recipe_word_version(
+            a.get("word_version"), words, field, text_id, screen
+        )
+        # Recipes without a separate spread threshold recorded both bounds
+        # at the word's value for a single reader.
+        spread_min = a.get("spread_min_readers", 1)
+        if type(spread_min) is not int or spread_min not in (1, 2):
+            raise ValueError("Unsupported minimum reader count for the spread band.")
+        table = cohort_word_profile(
+            words,
+            field,
+            text_id,
+            measure,
+            agg=agg,
+            spread=cast("str", spread),
+            spread_min_readers=spread_min,
+            normalize=norm != "none",
+            min_readers=minimum,
+            screen_id=screen,
+            version=version,
+        )
+    if minimum > 1 or not difference:
+        table = table.loc[table["enough"].eq(True)]
+    return table
+
+
+def _profile_options(
+    a: Mapping[str, Any], measure: Measure, *, difference: bool
+) -> tuple[Any, Any, Any, int]:
+    """The recipe's aggregation, spread, normalization and minimum readers,
+    checked; a difference profile's normalization is always ``"none"``."""
     agg, spread, norm, minimum = (
         a.get(k) for k in ("aggregation", "spread", "normalization", "min_readers")
     )
@@ -623,72 +901,113 @@ def _profile_table(a, words, fixations, measure):
         raise ValueError("Unsupported normalization in the cohort profile recipe.")
     if type(minimum) is not int or minimum < 1:
         raise ValueError("Min participants per word must be a positive integer.")
-    screen = a.get("screen")
-    if screen is not None and str(screen) not in text_screen_options(
-        words, field, text_id
+    return agg, spread, norm, minimum
+
+
+def _check_column_mapping(schema: object) -> None:
+    """Raise ``ValueError`` unless ``schema`` maps each field to a source
+    column, a list of them, or nothing."""
+    if any(
+        v is not None
+        and not isinstance(v, str)
+        and not (isinstance(v, list) and all(isinstance(c, str) for c in v))
+        for v in _object(schema, "column mapping").values()
     ):
+        raise ValueError("A column mapping must name source columns.")
+
+
+def _source_frames(
+    words: TablesLike,
+    fixations: TablesLike | None,
+    raw_gaze: TablesLike | None,
+    *,
+    word_schema: dict[str, Any] | None,
+    fix_schema: dict[str, Any] | None,
+    gaze_schema: dict[str, Any] | None,
+) -> dict[str, pd.DataFrame]:
+    """The supplied source tables read as they were uploaded, by the name the
+    recipe's column derivations give them."""
+    from . import data
+    from .caller_frames import as_dataframe
+
+    frames = {}
+    if fixations is not None:
+        frames["Fixations"] = as_dataframe(
+            fixations,
+            "fixations",
+            kind="fixations",
+            plan_for=lambda header: data.identity_text_plan(header, fix_schema),
+        )
+    frames["Words table"] = as_dataframe(
+        words,
+        "words",
+        kind="words",
+        plan_for=lambda header: data.verbatim_text_plan(header, word_schema),
+    )
+    if raw_gaze is not None:
+        frames["Raw gaze"] = as_dataframe(
+            raw_gaze,
+            "raw gaze",
+            plan_for=lambda header: data.identity_text_plan(
+                header, gaze_schema, kind="raw_gaze"
+            ),
+        )
+    return frames
+
+
+def _apply_derivation(
+    frames: dict[str, pd.DataFrame], rule: object, *, has_raw_gaze: bool
+) -> None:
+    """Apply one of the recipe's column derivations to its table in ``frames``;
+    one for a Raw gaze table that was not supplied is skipped."""
+    from . import data
+
+    rule = _object(rule, "column derivation")
+    column = rule.get("column", data.SOURCE_FILE_COLUMN)
+    if not isinstance(column, str):
+        raise ValueError("Invalid source column in the recipe's derivation.")
+    target = rule.get("table")
+    if target == "Raw gaze" and not has_raw_gaze:
+        return
+    if target is None:
+        target = next((t for t, f in frames.items() if column in f), None)
+    if not isinstance(target, str) or target not in frames:
         raise ValueError(
-            f"Screen {screen!r} of text {text_id!r} is missing after filtering."
+            f"The column derivation needs its {target or 'original'} table."
         )
-    if difference:
-        groups = a.get("groups")
-        if not isinstance(groups, list) or len(groups) != 2:
-            raise ValueError(
-                "A difference word profile needs exactly two group definitions."
-            )
-        spec_a, spec_b = (_recipe_group(group, words, fixations) for group in groups)
-        # Chosen over the two cohorts' readings, as the app chose it.
-        version = _recipe_word_version(
-            a.get("word_version"),
-            two_group_rows(words, spec_a, spec_b),
-            field,
-            text_id,
-            screen,
+    frame = frames[target]
+    if column not in frame:
+        raise ValueError(f"Column derivation needs {column!r} in {target}.")
+    if rule.get("mode") == "Split on a delimiter" and isinstance(
+        rule.get("delimiter"), str
+    ):
+        frames[target], _ = data.split_named_columns(
+            frame, column, rule["delimiter"], set(frame.columns)
         )
-        table = group_word_difference(
-            words,
-            field,
-            text_id,
-            measure,
-            spec_a,
-            spec_b,
-            agg=agg,
-            min_readers=minimum,
-            screen_id=screen,
-            version=version,
+    elif rule.get("mode") == "Extract with a regex" and isinstance(
+        rule.get("pattern"), str
+    ):
+        frames[target] = data.extract_columns_from_source_file(
+            frame,
+            rule["pattern"],
+            column=column,
+            lowercase=bool(rule.get("lower")),
         )
     else:
-        version = _recipe_word_version(
-            a.get("word_version"), words, field, text_id, screen
-        )
-        table = cohort_word_profile(
-            words,
-            field,
-            text_id,
-            measure,
-            agg=agg,
-            spread=spread,
-            normalize=norm != "none",
-            min_readers=minimum,
-            screen_id=screen,
-            version=version,
-        )
-    if minimum > 1 or not difference:
-        table = table.loc[table["enough"].eq(True)]
-    return table
+        raise ValueError("Unsupported column derivation in the recipe.")
 
 
 def load_recipe_sources(
-    recipe,
-    words,
-    fixations,
-    raw_gaze=None,
+    recipe: Mapping[str, Any],
+    words: TablesLike,
+    fixations: TablesLike | None,
+    raw_gaze: TablesLike | None = None,
     *,
-    word_schema=None,
-    fix_schema=None,
-    keep_columns=None,
-    trial_parts_manifest=None,
-):
+    word_schema: dict[str, Any] | None = None,
+    fix_schema: dict[str, Any] | None = None,
+    keep_columns: Iterable[str] | None = None,
+    trial_parts_manifest: dict[str, Any] | None = None,
+) -> tuple[ScanpathData, pd.DataFrame | None]:
     """Apply the recipe's upload mapping and wizard steps to the supplied source files."""
     from . import api, data
 
@@ -699,14 +1018,7 @@ def load_recipe_sources(
     gaze_schema = schemas.get("raw_gaze")
     for schema in (word_schema, fix_schema, gaze_schema):
         if schema is not None:
-            _object(schema, "column mapping")
-            if any(
-                v is not None
-                and not isinstance(v, str)
-                and not (isinstance(v, list) and all(isinstance(c, str) for c in v))
-                for v in schema.values()
-            ):
-                raise ValueError("A column mapping must name source columns.")
+            _check_column_mapping(schema)
     steps = _list(inputs.get("steps", []), "steps")
     if any(s != "aggregate_char_boxes" for s in steps):
         raise ValueError("Unsupported Words table preparation step in the recipe.")
@@ -715,62 +1027,16 @@ def load_recipe_sources(
     if not isinstance(derive, list):
         raise ValueError("Invalid column derivations in the recipe.")
     if derive or steps:
-        frames = {}
-        if fixations is not None:
-            frames["Fixations"] = api._as_dataframe(
-                fixations,
-                "fixations",
-                kind="fixations",
-                plan_for=lambda header: data.identity_text_plan(header, fix_schema),
-            )
-        frames["Words table"] = api._as_dataframe(
+        frames = _source_frames(
             words,
-            "words",
-            kind="words",
-            plan_for=lambda header: data.verbatim_text_plan(header, word_schema),
+            fixations,
+            raw_gaze,
+            word_schema=word_schema,
+            fix_schema=fix_schema,
+            gaze_schema=gaze_schema,
         )
-        if raw_gaze is not None:
-            frames["Raw gaze"] = api._as_dataframe(
-                raw_gaze,
-                "raw gaze",
-                plan_for=lambda header: data.identity_text_plan(
-                    header, gaze_schema, kind="raw_gaze"
-                ),
-            )
         for rule in derive:
-            rule = _object(rule, "column derivation")
-            column = rule.get("column", data.SOURCE_FILE_COLUMN)
-            if not isinstance(column, str):
-                raise ValueError("Invalid source column in the recipe's derivation.")
-            target = rule.get("table")
-            if target == "Raw gaze" and raw_gaze is None:
-                continue
-            if target is None:
-                target = next((t for t, f in frames.items() if column in f), None)
-            if not isinstance(target, str) or target not in frames:
-                raise ValueError(
-                    f"The column derivation needs its {target or 'original'} table."
-                )
-            frame = frames[target]
-            if column not in frame:
-                raise ValueError(f"Column derivation needs {column!r} in {target}.")
-            if rule.get("mode") == "Split on a delimiter" and isinstance(
-                rule.get("delimiter"), str
-            ):
-                frames[target], _ = data.split_named_columns(
-                    frame, column, rule["delimiter"], set(frame.columns)
-                )
-            elif rule.get("mode") == "Extract with a regex" and isinstance(
-                rule.get("pattern"), str
-            ):
-                frames[target] = data.extract_columns_from_source_file(
-                    frame,
-                    rule["pattern"],
-                    column=column,
-                    lowercase=bool(rule.get("lower")),
-                )
-            else:
-                raise ValueError("Unsupported column derivation in the recipe.")
+            _apply_derivation(frames, rule, has_raw_gaze=raw_gaze is not None)
         words, fixations = frames["Words table"], frames.get("Fixations")
         raw_gaze = frames.get("Raw gaze")
         if "aggregate_char_boxes" in steps:

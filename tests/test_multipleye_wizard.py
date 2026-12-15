@@ -39,11 +39,11 @@ def _wizard(monkeypatch, *, local: bool, source: str | None = None) -> AppTest:
 
 
 def _uploads(monkeypatch, frames: dict) -> None:
-    from scanpath_studio import app
+    from scanpath_studio import uploads
 
     monkeypatch.setattr(
-        app,
-        "_read_uploaded_frame",
+        uploads,
+        "read_uploaded_frame",
         lambda **kw: frames.get(kw["state_prefix"], pd.DataFrame()),
     )
 

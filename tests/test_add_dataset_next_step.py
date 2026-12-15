@@ -25,7 +25,7 @@ def data_page() -> AppTest:
 
 
 def test_the_data_page_offers_open_in_scanpath(data_page):
-    from scanpath_studio.menu import _VIEW_SCANPATH, VIEW_DATA
+    from scanpath_studio.menu import VIEW_DATA, VIEW_SCANPATH
 
     assert data_page.session_state[NAV_KEY] == VIEW_DATA
     button = data_page.button(key="data_open_in_scanpath")
@@ -34,7 +34,7 @@ def test_the_data_page_offers_open_in_scanpath(data_page):
 
     button.click().run(timeout=90)
     assert not data_page.exception, data_page.exception
-    assert data_page.session_state[NAV_KEY] == _VIEW_SCANPATH
+    assert data_page.session_state[NAV_KEY] == VIEW_SCANPATH
 
 
 def _added_dialog_app():
@@ -45,14 +45,14 @@ def _added_dialog_app():
 
 
 def test_the_dialog_offers_both_next_steps():
-    from scanpath_studio.menu import _VIEW_SCANPATH
+    from scanpath_studio.menu import VIEW_SCANPATH
 
     at = AppTest.from_function(_added_dialog_app).run()
     assert not at.exception, at.exception
     assert "**Lab** added: 2 trials, 1 participant." in [m.value for m in at.markdown]
     at.button(key="dataset_added_open").click().run()
     assert not at.exception, at.exception
-    assert at.session_state[NAV_KEY] == _VIEW_SCANPATH
+    assert at.session_state[NAV_KEY] == VIEW_SCANPATH
 
     at = AppTest.from_function(_added_dialog_app).run()
     at.button(key="dataset_added_again").click().run()
@@ -97,7 +97,9 @@ def test_the_next_step_dialogs_act_on_return_values():
             and isinstance(node.test, ast.Call)
             and ast.unparse(node.test.func).endswith(".button")
         ]
-        assert len(branches) == 2, dialog.name
+        assert len(branches) == (4 if dialog.name == "_dataset_added_dialog" else 2), (
+            dialog.name
+        )
         for branch in branches:
             last = branch.body[-1]
             assert isinstance(last, ast.Expr) and isinstance(last.value, ast.Call), (

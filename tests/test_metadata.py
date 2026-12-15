@@ -429,13 +429,13 @@ class TestARestoredTableSurvivesTheDataPage:
         return at
 
     def test_a_restored_table_stays_attached(self):
-        from scanpath_studio.constants import _VIEW_SCANPATH
+        from scanpath_studio.constants import VIEW_SCANPATH
         from tests.conftest import pin_view
 
         at = self._booted_with(restored=True)
         assert at.session_state[md.SESSION_KEY].names == ("native_language",)
         # … and its field still narrows the pool.
-        pin_view(at, _VIEW_SCANPATH)
+        pin_view(at, VIEW_SCANPATH)
         at.session_state["filter_meta_native_language"] = ["Hebrew"]
         at.run(timeout=90)
         assert not at.exception, at.exception
@@ -998,7 +998,7 @@ class TestGroupingEndToEnd:
     def test_a_reader_attribute_appears_in_the_group_field_picker(self):
         from streamlit.testing.v1 import AppTest
 
-        from scanpath_studio.constants import _VIEW_CORPUS
+        from scanpath_studio.constants import VIEW_CORPUS
         from tests.conftest import APP_SCRIPT, pin_view
 
         at = AppTest.from_file(APP_SCRIPT)
@@ -1012,7 +1012,7 @@ class TestGroupingEndToEnd:
         # Half the cohort in each language, so the split has two real groups.
         languages = ["Hebrew" if i % 2 == 0 else "English" for i in range(len(readers))]
         _attach(at, readers, languages)
-        pin_view(at, _VIEW_CORPUS)
+        pin_view(at, VIEW_CORPUS)
         # Only the open Corpus subtab renders.
         at.session_state["corpus_subtab"] = "Groups"
         at.run(timeout=120)
@@ -1045,7 +1045,7 @@ class TestGroupingEndToEnd:
         from streamlit.testing.v1 import AppTest
 
         from scanpath_studio import api
-        from scanpath_studio.constants import _VIEW_CORPUS
+        from scanpath_studio.constants import VIEW_CORPUS
         from tests.conftest import APP_SCRIPT, pin_view
 
         _words, fixations = api.load_sample_data(names="canonical")
@@ -1073,7 +1073,7 @@ class TestGroupingEndToEnd:
                 frame, column, source_name="texts.csv", keys=set(ids)
             )
             at.session_state[md.TEXT_RAW_SESSION_KEY] = frame
-        pin_view(at, _VIEW_CORPUS)
+        pin_view(at, VIEW_CORPUS)
         at.session_state["corpus_subtab"] = "Groups"
         at.session_state["groups_compare"] = False
         at.session_state["pgrp_field"] = option
@@ -1103,7 +1103,7 @@ class TestTheWizardStep:
 
     @staticmethod
     def _uploaded(monkeypatch):
-        from scanpath_studio import app
+        from scanpath_studio import uploads
 
         words = pd.DataFrame(
             {
@@ -1128,8 +1128,8 @@ class TestTheWizardStep:
             }
         )
         monkeypatch.setattr(
-            app,
-            "_read_uploaded_frame",
+            uploads,
+            "read_uploaded_frame",
             lambda **kw: (
                 words
                 if kw["state_prefix"] == "col_map_words"
@@ -1389,7 +1389,7 @@ class TestTablesBelongToADataset:
         a field only B's dataset has survives a run without B's popover."""
         import streamlit as st
 
-        from scanpath_studio.controls import metadata_fields
+        from scanpath_studio.trial_filters_ui import metadata_fields
 
         session = {}
         md.activate_dataset(session, "B")

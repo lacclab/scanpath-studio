@@ -31,7 +31,7 @@ import numpy as np
 import pandas as pd
 
 from .measures import cluster_word_lines, word_box_bounds
-from .model_scanpaths import _ordered_word_rows
+from .model_scanpaths import ordered_word_rows
 
 NOTICE = (
     "Vertical drift-correction algorithms (alignment.py) adapted from "
@@ -175,14 +175,18 @@ def _nearest_line_indices(fixation_Y: np.ndarray, line_Y: np.ndarray) -> np.ndar
 # ---------------------------------------------------------------------------
 
 
-def _attach(fixation_XY: np.ndarray, line_Y: np.ndarray, word_XY) -> np.ndarray:
+def _attach(
+    fixation_XY: np.ndarray,
+    line_Y: np.ndarray,
+    word_XY: np.ndarray | None,  # noqa: ARG001 — the `_DISPATCH` strategy signature
+) -> np.ndarray:
     return _nearest_line_indices(fixation_XY[:, 1], line_Y)
 
 
 def _chain(
     fixation_XY: np.ndarray,
     line_Y: np.ndarray,
-    word_XY,
+    word_XY: np.ndarray | None,  # noqa: ARG001 — the `_DISPATCH` strategy signature
     *,
     x_thresh: float = 192,
     y_thresh: float = 32,
@@ -202,7 +206,9 @@ def _chain(
     return assignment
 
 
-def _cluster(fixation_XY: np.ndarray, line_Y: np.ndarray, word_XY) -> np.ndarray:
+def _cluster(
+    fixation_XY: np.ndarray, line_Y: np.ndarray, word_XY: np.ndarray | None
+) -> np.ndarray:
     # scipy is imported where it is used, never at module import — `controls`
     # imports this module on every app run, and Windows Smart App Control can
     # block scipy's compiled extensions in the desktop bundle.
@@ -224,7 +230,11 @@ def _cluster(fixation_XY: np.ndarray, line_Y: np.ndarray, word_XY) -> np.ndarray
     return line_for_cluster[labels.astype(int)][:n]
 
 
-def _segment(fixation_XY: np.ndarray, line_Y: np.ndarray, word_XY) -> np.ndarray:
+def _segment(
+    fixation_XY: np.ndarray,
+    line_Y: np.ndarray,
+    word_XY: np.ndarray | None,  # noqa: ARG001 — the `_DISPATCH` strategy signature
+) -> np.ndarray:
     n = len(fixation_XY)
     m = len(line_Y)
     assignment = np.zeros(n, dtype=int)
@@ -239,7 +249,9 @@ def _segment(fixation_XY: np.ndarray, line_Y: np.ndarray, word_XY) -> np.ndarray
     return assignment
 
 
-def _split(fixation_XY: np.ndarray, line_Y: np.ndarray, word_XY) -> np.ndarray:
+def _split(
+    fixation_XY: np.ndarray, line_Y: np.ndarray, word_XY: np.ndarray | None
+) -> np.ndarray:
     from scipy.cluster.vq import kmeans2
 
     n = len(fixation_XY)
@@ -266,10 +278,55 @@ def _split(fixation_XY: np.ndarray, line_Y: np.ndarray, word_XY) -> np.ndarray:
     return assignment
 
 
+def _line_fit(xy: np.ndarray) -> tuple[float, float]:
+    """The gradient and RMS residual of the least-squares line through ``xy``
+    (a flat line through the mean y when every x is the same)."""
+    if len(np.unique(xy[:, 0])) < 2:
+        gradient = 0.0
+        intercept = float(np.mean(xy[:, 1]))
+    else:
+        gradient, intercept = np.polyfit(xy[:, 0], xy[:, 1], 1)
+    residuals = xy[:, 1] - (gradient * xy[:, 0] + intercept)
+    return float(gradient), float(np.sqrt(np.mean(residuals**2)))
+
+
+def _best_merger(
+    fixation_XY: np.ndarray,
+    sequences: list[list[int]],
+    *,
+    min_lengths: tuple[int, int],
+    thresholds: tuple[float, float] | None,
+) -> tuple[int, int] | None:
+    """The pair ``(i, j)`` of sequences whose merged fixations fit one line
+    with the smallest error, or ``None`` when no pair qualifies.
+
+    ``min_lengths`` is the minimum length of the first and second sequence;
+    ``thresholds`` the largest absolute gradient and error a merger may have,
+    ``None`` for no limit."""
+    min_i, min_j = min_lengths
+    best_merger = None
+    best_error = np.inf
+    for i in range(len(sequences) - 1):
+        if len(sequences[i]) < min_i:
+            continue
+        for j in range(i + 1, len(sequences)):
+            if len(sequences[j]) < min_j:
+                continue
+            gradient, error = _line_fit(fixation_XY[sequences[i] + sequences[j]])
+            if thresholds is not None and (
+                abs(gradient) > thresholds[0] or error > thresholds[1]
+            ):
+                continue
+            if error < best_error:
+                best_error = error
+                best_merger = (i, j)
+    return best_merger
+
+
 def _merge(
     fixation_XY: np.ndarray,
     line_Y: np.ndarray,
-    word_XY,
+    word_XY: np.ndarray | None,  # noqa: ARG001 — the `_DISPATCH` strategy signature
     *,
     y_thresh: float = 32,
     gradient_thresh: float = 0.1,
@@ -293,30 +350,12 @@ def _merge(
     ]
     for min_i, min_j, no_constraints in phases:
         while len(sequences) > m:
-            best_merger = None
-            best_error = np.inf
-            for i in range(len(sequences) - 1):
-                if len(sequences[i]) < min_i:
-                    continue
-                for j in range(i + 1, len(sequences)):
-                    if len(sequences[j]) < min_j:
-                        continue
-                    candidate = sequences[i] + sequences[j]
-                    xy = fixation_XY[candidate]
-                    if len(np.unique(xy[:, 0])) < 2:
-                        gradient = 0.0
-                        intercept = float(np.mean(xy[:, 1]))
-                    else:
-                        gradient, intercept = np.polyfit(xy[:, 0], xy[:, 1], 1)
-                    residuals = xy[:, 1] - (gradient * xy[:, 0] + intercept)
-                    error = float(np.sqrt(np.mean(residuals**2)))
-                    if not no_constraints and (
-                        abs(gradient) > gradient_thresh or error > error_thresh
-                    ):
-                        continue
-                    if error < best_error:
-                        best_error = error
-                        best_merger = (i, j)
+            best_merger = _best_merger(
+                fixation_XY,
+                sequences,
+                min_lengths=(min_i, min_j),
+                thresholds=None if no_constraints else (gradient_thresh, error_thresh),
+            )
             if best_merger is None:
                 break
             i, j = best_merger
@@ -334,7 +373,7 @@ def _merge(
 def _regress(
     fixation_XY: np.ndarray,
     line_Y: np.ndarray,
-    word_XY,
+    word_XY: np.ndarray | None,  # noqa: ARG001 — the `_DISPATCH` strategy signature
     *,
     slope_bounds: tuple[float, float] = (-0.1, 0.1),
     offset_bounds: tuple[float, float] = (-50, 50),
@@ -349,7 +388,9 @@ def _regress(
     fixation_Y = fixation_XY[:, 1]
     density = np.zeros((n, m))
 
-    def fit_lines(params, return_assignment=False):
+    def fit_lines(
+        params: np.ndarray, *, return_assignment: bool = False
+    ) -> np.ndarray | float:
         k = slope_bounds[0] + (slope_bounds[1] - slope_bounds[0]) * norm.cdf(params[0])
         o = offset_bounds[0] + (offset_bounds[1] - offset_bounds[0]) * norm.cdf(
             params[1]
@@ -369,7 +410,7 @@ def _regress(
 def _stretch(
     fixation_XY: np.ndarray,
     line_Y: np.ndarray,
-    word_XY,
+    word_XY: np.ndarray | None,  # noqa: ARG001 — the `_DISPATCH` strategy signature
     *,
     scale_bounds: tuple[float, float] = (0.9, 1.1),
     offset_bounds: tuple[float, float] = (-50, 50),
@@ -378,7 +419,9 @@ def _stretch(
 
     fixation_Y = fixation_XY[:, 1]
 
-    def fit_lines(params, return_assignment=False):
+    def fit_lines(
+        params: np.ndarray, *, return_assignment: bool = False
+    ) -> np.ndarray | float:
         candidate_Y = fixation_Y * params[0] + params[1]
         nearest = _nearest_line_indices(candidate_Y, line_Y)
         if return_assignment:
@@ -394,7 +437,9 @@ def _stretch(
     return np.asarray(fit_lines(best_fit.x, return_assignment=True), dtype=int)
 
 
-def _warp(fixation_XY: np.ndarray, line_Y: np.ndarray, word_XY) -> np.ndarray:
+def _warp(
+    fixation_XY: np.ndarray, line_Y: np.ndarray, word_XY: np.ndarray | None
+) -> np.ndarray:
     if word_XY is None or len(word_XY) == 0:
         return _attach(fixation_XY, line_Y, word_XY)
     n = len(fixation_XY)
@@ -410,7 +455,7 @@ def _warp(fixation_XY: np.ndarray, line_Y: np.ndarray, word_XY) -> np.ndarray:
 def _compare(
     fixation_XY: np.ndarray,
     line_Y: np.ndarray,
-    word_XY,
+    word_XY: np.ndarray | None,
     *,
     x_thresh: float = 512,
     n_nearest_lines: int = 3,
@@ -441,10 +486,206 @@ def _compare(
     return assignment
 
 
+def _horizontal_span(fixation_XY: np.ndarray, run: np.ndarray) -> float:
+    """The x range a run of fixations covers (0 for a single fixation)."""
+    return float(np.ptp(fixation_XY[run, 0])) if len(run) > 1 else 0.0
+
+
+def _slice_runs(
+    fixation_XY: np.ndarray,
+    word_XY: np.ndarray | None,
+    *,
+    line_height: float,
+    run_x_factor: float,
+    run_y_factor: float,
+) -> list[np.ndarray]:
+    """The fixation indices split into runs at large horizontal or vertical
+    jumps, empty runs left out."""
+    n = len(fixation_XY)
+    if word_XY is not None and len(word_XY):
+        text_x = np.asarray(word_XY, dtype=float)[:, 0]
+    else:
+        text_x = fixation_XY[:, 0]
+    text_x = text_x[np.isfinite(text_x)]
+    text_span = float(np.ptp(text_x)) if len(text_x) > 1 else 0.0
+    # A line-height-derived floor keeps narrow stimuli from fragmenting at
+    # ordinary within-line saccades.
+    run_x = max(text_span * run_x_factor, line_height * 3.0)
+    run_y = line_height * run_y_factor
+
+    dx = np.abs(np.diff(fixation_XY[:, 0]))
+    dy = np.abs(np.diff(fixation_XY[:, 1]))
+    boundaries = np.flatnonzero((dx >= run_x) | (dy >= run_y)) + 1
+    return [run for run in np.split(np.arange(n), boundaries) if len(run)]
+
+
+def _slice_residual(
+    fixation_XY: np.ndarray, run: np.ndarray, labelled_indices: np.ndarray
+) -> float:
+    """Mean y offset from the closest-in-x labelled fixation."""
+    labelled = fixation_XY[labelled_indices]
+    offsets = []
+    for point in fixation_XY[run]:
+        nearest = int(np.argmin(np.abs(labelled[:, 0] - point[0])))
+        offsets.append(point[1] - labelled[nearest, 1])
+    return float(np.mean(offsets))
+
+
+def _slice_offset_step(
+    offset: float,
+    line_height: float,
+    *,
+    same_line_factor: float,
+    adjacent_factor: float,
+) -> tuple[float, int] | None:
+    """The score and line step (0 same line, ±1 adjacent line) an offset from
+    an anchor line suggests, or ``None`` when it is too far for either."""
+    if abs(offset) < same_line_factor * line_height:
+        return abs(offset), 0
+    if same_line_factor * line_height <= offset < adjacent_factor * line_height:
+        return abs(offset - line_height), 1
+    if -adjacent_factor * line_height < offset <= -same_line_factor * line_height:
+        return abs(offset + line_height), -1
+    return None
+
+
+def _slice_adjacent_candidates(
+    fixation_XY: np.ndarray,
+    runs: list[np.ndarray],
+    relative: dict[int, int],
+    *,
+    line_height: float,
+    same_line_factor: float,
+    adjacent_factor: float,
+) -> list[tuple[float, int, int]]:
+    """``(score, run, label)`` for each unlabelled run that lies on, or next
+    to, a labelled line."""
+    candidates: list[tuple[float, int, int]] = []
+    for run_i, run in enumerate(runs):
+        if run_i in relative:
+            continue
+        for anchor_label in sorted(set(relative.values())):
+            anchor_runs = [
+                runs[i] for i, label in relative.items() if label == anchor_label
+            ]
+            anchor_indices = np.concatenate(anchor_runs)
+            offset = _slice_residual(fixation_XY, run, anchor_indices)
+            scored = _slice_offset_step(
+                offset,
+                line_height,
+                same_line_factor=same_line_factor,
+                adjacent_factor=adjacent_factor,
+            )
+            if scored is not None:
+                score, step = scored
+                candidates.append((score, run_i, anchor_label + step))
+    return candidates
+
+
+def _slice_nearest_step(
+    fixation_XY: np.ndarray,
+    runs: list[np.ndarray],
+    relative: dict[int, int],
+    *,
+    line_height: float,
+) -> tuple[float, int, int]:
+    """``(score, run, label)`` extending from the closest labelled run by an
+    integer number of typical line heights.
+
+    A skipped line or unusually large drift can leave no adjacent candidate;
+    this always labels one more run, ensuring deterministic forward
+    progress."""
+    best: tuple[float, int, int] | None = None
+    for run_i, run in enumerate(runs):
+        if run_i in relative:
+            continue
+        run_mean = float(np.mean(fixation_XY[run, 1]))
+        for anchor_i, anchor_label in relative.items():
+            anchor_mean = float(np.mean(fixation_XY[runs[anchor_i], 1]))
+            delta = (run_mean - anchor_mean) / line_height
+            step = int(np.rint(delta))
+            step = step if step else (1 if delta > 0 else -1)
+            score = abs(delta - step)
+            candidate = (score, run_i, anchor_label + step)
+            if best is None or candidate < best:
+                best = candidate
+    assert best is not None
+    return best
+
+
+def _slice_relative_labels(
+    fixation_XY: np.ndarray,
+    runs: list[np.ndarray],
+    *,
+    line_height: float,
+    same_line_factor: float,
+    adjacent_factor: float,
+) -> dict[int, int]:
+    """Each run's line label relative to the seed run, the one with the
+    broadest horizontal coverage, which is labelled 0."""
+    seed = max(
+        range(len(runs)),
+        key=lambda i: (_horizontal_span(fixation_XY, runs[i]), len(runs[i])),
+    )
+    relative: dict[int, int] = {seed: 0}
+    while len(relative) < len(runs):
+        candidates = _slice_adjacent_candidates(
+            fixation_XY,
+            runs,
+            relative,
+            line_height=line_height,
+            same_line_factor=same_line_factor,
+            adjacent_factor=adjacent_factor,
+        )
+        if candidates:
+            _, run_i, label = min(candidates)
+        else:
+            _, run_i, label = _slice_nearest_step(
+                fixation_XY, runs, relative, line_height=line_height
+            )
+        relative[run_i] = label
+    return relative
+
+
+def _slice_absolute_lines(
+    fixation_XY: np.ndarray,
+    runs: list[np.ndarray],
+    relative: dict[int, int],
+    sorted_lines: np.ndarray,
+) -> np.ndarray:
+    """Each run's index into ``sorted_lines``.
+
+    Slice labels are relative to the seed. The vertical shift that best aligns
+    them with the absolute stimulus lines keeps their ordering and spacing."""
+    labels = np.array([relative[i] for i in range(len(runs))], dtype=int)
+    unique_labels = np.unique(labels)
+    lowest = int(unique_labels.min())
+    label_range = int(unique_labels.max() - lowest)
+    run_means = np.array([np.mean(fixation_XY[run, 1]) for run in runs])
+    if label_range < len(sorted_lines):
+        fits = []
+        for shift in range(len(sorted_lines) - label_range):
+            absolute = labels - lowest + shift
+            error = float(np.sum((run_means - sorted_lines[absolute]) ** 2))
+            fits.append((error, shift))
+        shift = min(fits)[1]
+        return labels - lowest + shift
+    # More inferred gaze lines than stimulus lines: merge excess relative
+    # labels into the closest physical line instead of discarding runs.
+    label_means = {
+        label: float(np.mean(run_means[labels == label])) for label in unique_labels
+    }
+    mapping = {
+        label: int(np.argmin(np.abs(sorted_lines - mean_y)))
+        for label, mean_y in label_means.items()
+    }
+    return np.array([mapping[label] for label in labels], dtype=int)
+
+
 def _slice(
     fixation_XY: np.ndarray,
     line_Y: np.ndarray,
-    word_XY,
+    word_XY: np.ndarray | None,
     *,
     run_y_factor: float = 0.65,
     run_x_factor: float = 0.60,
@@ -474,119 +715,21 @@ def _slice(
         return np.zeros(n, dtype=int)
     line_height = float(np.median(line_gaps))
 
-    if word_XY is not None and len(word_XY):
-        text_x = np.asarray(word_XY, dtype=float)[:, 0]
-    else:
-        text_x = fixation_XY[:, 0]
-    text_x = text_x[np.isfinite(text_x)]
-    text_span = float(np.ptp(text_x)) if len(text_x) > 1 else 0.0
-    # A line-height-derived floor keeps narrow stimuli from fragmenting at
-    # ordinary within-line saccades.
-    run_x = max(text_span * run_x_factor, line_height * 3.0)
-    run_y = line_height * run_y_factor
-
-    dx = np.abs(np.diff(fixation_XY[:, 0]))
-    dy = np.abs(np.diff(fixation_XY[:, 1]))
-    boundaries = np.flatnonzero((dx >= run_x) | (dy >= run_y)) + 1
-    runs = [run for run in np.split(np.arange(n), boundaries) if len(run)]
-
-    def horizontal_span(run: np.ndarray) -> float:
-        return float(np.ptp(fixation_XY[run, 0])) if len(run) > 1 else 0.0
-
-    seed = max(range(len(runs)), key=lambda i: (horizontal_span(runs[i]), len(runs[i])))
-    relative: dict[int, int] = {seed: 0}
-
-    def residual(run: np.ndarray, labelled_indices: np.ndarray) -> float:
-        """Mean y offset from the closest-in-x labelled fixation."""
-        labelled = fixation_XY[labelled_indices]
-        offsets = []
-        for point in fixation_XY[run]:
-            nearest = int(np.argmin(np.abs(labelled[:, 0] - point[0])))
-            offsets.append(point[1] - labelled[nearest, 1])
-        return float(np.mean(offsets))
-
-    while len(relative) < len(runs):
-        candidates: list[tuple[float, int, int]] = []
-        for run_i, run in enumerate(runs):
-            if run_i in relative:
-                continue
-            for anchor_label in sorted(set(relative.values())):
-                anchor_runs = [
-                    runs[i] for i, label in relative.items() if label == anchor_label
-                ]
-                anchor_indices = np.concatenate(anchor_runs)
-                offset = residual(run, anchor_indices)
-                if abs(offset) < same_line_factor * line_height:
-                    candidates.append((abs(offset), run_i, anchor_label))
-                elif (
-                    same_line_factor * line_height
-                    <= offset
-                    < adjacent_factor * line_height
-                ):
-                    candidates.append(
-                        (abs(offset - line_height), run_i, anchor_label + 1)
-                    )
-                elif (
-                    -adjacent_factor * line_height
-                    < offset
-                    <= -same_line_factor * line_height
-                ):
-                    candidates.append(
-                        (abs(offset + line_height), run_i, anchor_label - 1)
-                    )
-        if candidates:
-            _, run_i, label = min(candidates)
-            relative[run_i] = label
-            continue
-
-        # A skipped line or unusually large drift can leave no adjacent
-        # candidate. Extend from the closest labelled run by an integer number
-        # of typical line heights, ensuring deterministic forward progress.
-        best: tuple[float, int, int] | None = None
-        for run_i, run in enumerate(runs):
-            if run_i in relative:
-                continue
-            run_mean = float(np.mean(fixation_XY[run, 1]))
-            for anchor_i, anchor_label in relative.items():
-                anchor_mean = float(np.mean(fixation_XY[runs[anchor_i], 1]))
-                delta = (run_mean - anchor_mean) / line_height
-                step = int(np.rint(delta))
-                step = step if step else (1 if delta > 0 else -1)
-                score = abs(delta - step)
-                candidate = (score, run_i, anchor_label + step)
-                if best is None or candidate < best:
-                    best = candidate
-        assert best is not None
-        _, run_i, label = best
-        relative[run_i] = label
-
-    # Slice labels are relative to the seed. Find the vertical shift that best
-    # aligns those labels with the available absolute stimulus lines while
-    # preserving their ordering and spacing.
-    labels = np.array([relative[i] for i in range(len(runs))], dtype=int)
-    unique_labels = np.unique(labels)
-    lowest = int(unique_labels.min())
-    label_range = int(unique_labels.max() - lowest)
-    run_means = np.array([np.mean(fixation_XY[run, 1]) for run in runs])
-    if label_range < len(sorted_lines):
-        fits = []
-        for shift in range(len(sorted_lines) - label_range):
-            absolute = labels - lowest + shift
-            error = float(np.sum((run_means - sorted_lines[absolute]) ** 2))
-            fits.append((error, shift))
-        shift = min(fits)[1]
-        run_assignment = labels - lowest + shift
-    else:
-        # More inferred gaze lines than stimulus lines: merge excess relative
-        # labels into the closest physical line instead of discarding runs.
-        label_means = {
-            label: float(np.mean(run_means[labels == label])) for label in unique_labels
-        }
-        mapping = {
-            label: int(np.argmin(np.abs(sorted_lines - mean_y)))
-            for label, mean_y in label_means.items()
-        }
-        run_assignment = np.array([mapping[label] for label in labels], dtype=int)
+    runs = _slice_runs(
+        fixation_XY,
+        word_XY,
+        line_height=line_height,
+        run_x_factor=run_x_factor,
+        run_y_factor=run_y_factor,
+    )
+    relative = _slice_relative_labels(
+        fixation_XY,
+        runs,
+        line_height=line_height,
+        same_line_factor=same_line_factor,
+        adjacent_factor=adjacent_factor,
+    )
+    run_assignment = _slice_absolute_lines(fixation_XY, runs, relative, sorted_lines)
 
     assignment = np.zeros(n, dtype=int)
     for run, line_i in zip(runs, run_assignment):
@@ -650,9 +793,9 @@ def assign_lines(
             ]
         )
         assignment = np.apply_along_axis(
-            lambda column: np.bincount(
-                column.astype(int), minlength=len(line_Y)
-            ).argmax(),
+            lambda column: np.argmax(
+                np.bincount(column.astype(int), minlength=len(line_Y))
+            ),
             0,
             votes,
         )
@@ -661,7 +804,7 @@ def assign_lines(
     return np.clip(np.asarray(assignment, dtype=int), 0, len(line_Y) - 1)
 
 
-def _line_centers(words: pd.DataFrame) -> np.ndarray:
+def line_centers(words: pd.DataFrame) -> np.ndarray:
     """Sorted-ascending line center y-coordinates from a single-trial words frame."""
     lines = cluster_word_lines(words)
     y_center = (
@@ -674,7 +817,7 @@ def _line_centers(words: pd.DataFrame) -> np.ndarray:
 
 def _word_centers_reading_order(words: pd.DataFrame) -> np.ndarray:
     """Word-box centers ``(x_center, y_center)`` in reading order, NaN-geometry dropped."""
-    ordered = _ordered_word_rows(words)
+    ordered = ordered_word_rows(words)
     # The interest-area centres, from the experiment's own boxes — the same
     # rectangles the fixations are assigned against.
     x0, y0, x1, y1 = word_box_bounds(ordered)
@@ -711,7 +854,7 @@ def correct(
     if fixations.empty or words is None or words.empty:
         return corrected, assigned
 
-    line_Y = _line_centers(words)
+    line_Y = line_centers(words)
     if len(line_Y) < 2:
         return corrected, assigned
 

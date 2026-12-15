@@ -22,10 +22,10 @@ printing a number computed from a default.
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Any
+from typing import Any, TypeVar
 
 # Defaults duplicated from ``figure_style.py`` rather than imported: this module is
 # the pure bottom of the dependency graph and must stay importable on its own.
@@ -174,6 +174,11 @@ def pixels_per_degree(
     px_per_mm = float(width_px) / float(width_mm)
     mm_per_degree = 2.0 * float(viewing_distance_mm) * math.tan(math.radians(0.5))
     return px_per_mm * mm_per_degree
+
+
+#: What a field falls back to, and the number type it parses to.
+_Kept = TypeVar("_Kept")
+_Number = TypeVar("_Number", int, float)
 
 
 class Provenance(StrEnum):
@@ -349,19 +354,6 @@ class SetupSnapshot:
         if not isinstance(payload, Mapping):
             return base
 
-        def _num(key: str, current, cast):
-            try:
-                value = payload[key]
-            except (KeyError, TypeError):
-                return current
-            if value is None or isinstance(value, bool):
-                return current
-            try:
-                number = cast(value)
-                return number if math.isfinite(number) and number > 0 else current
-            except (TypeError, ValueError, OverflowError):
-                return current
-
         raw_prov = payload.get("provenance")
         prov = dict(base.provenance)
         if isinstance(raw_prov, Mapping):
@@ -371,8 +363,8 @@ class SetupSnapshot:
                     prov[group] = parsed
 
         scale = payload.get("scale_text_to_boxes")
-        width = _num("monitor_width_mm", None, float)
-        distance = _num("viewing_distance_mm", None, float)
+        width = _positive_number(payload, "monitor_width_mm", None, float)
+        distance = _positive_number(payload, "viewing_distance_mm", None, float)
         if (
             width is None
             and isinstance(raw_prov, Mapping)
@@ -385,14 +377,22 @@ class SetupSnapshot:
                 Provenance.ASSUMED if payload else base.viewing_distance_provenance
             )
         return cls(
-            canvas_width=_num("canvas_width", base.canvas_width, int),
-            canvas_height=_num("canvas_height", base.canvas_height, int),
+            canvas_width=_positive_number(
+                payload, "canvas_width", base.canvas_width, int
+            ),
+            canvas_height=_positive_number(
+                payload, "canvas_height", base.canvas_height, int
+            ),
             monitor_width_mm=width or base.monitor_width_mm,
             viewing_distance_mm=distance or base.viewing_distance_mm,
             viewing_distance_provenance=distance_source,
-            base_font_size=_num("base_font_size", base.base_font_size, int),
+            base_font_size=_positive_number(
+                payload, "base_font_size", base.base_font_size, int
+            ),
             font_family=str(payload.get("font_family") or base.font_family),
-            line_spacing=_num("line_spacing", base.line_spacing, float),
+            line_spacing=_positive_number(
+                payload, "line_spacing", base.line_spacing, float
+            ),
             scale_text_to_boxes=(
                 bool(scale) if isinstance(scale, bool) else base.scale_text_to_boxes
             ),
@@ -402,7 +402,24 @@ class SetupSnapshot:
         )
 
 
-def _coerce_provenance(value: Any) -> Provenance | None:
+def _positive_number(
+    payload: Mapping[str, Any], key: str, current: _Kept, cast: Callable[[Any], _Number]
+) -> _Number | _Kept:
+    """``payload[key]`` as a finite positive number, else ``current``."""
+    try:
+        value = payload[key]
+    except (KeyError, TypeError):
+        return current
+    if value is None or isinstance(value, bool):
+        return current
+    try:
+        number = cast(value)
+        return number if math.isfinite(number) and number > 0 else current
+    except (TypeError, ValueError, OverflowError):
+        return current
+
+
+def _coerce_provenance(value: object) -> Provenance | None:
     """A ``Provenance`` from a wire string, or ``None`` when unrecognised."""
     if isinstance(value, Provenance):
         return value

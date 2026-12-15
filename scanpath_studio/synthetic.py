@@ -31,6 +31,8 @@ from word 2 back to word 1, and one deliberately out-of-text fixation::
 
 from __future__ import annotations
 
+from typing import cast
+
 import numpy as np
 import pandas as pd
 
@@ -176,7 +178,7 @@ def example_import_tables() -> tuple[pd.DataFrame, pd.DataFrame]:
     """
     words = make_synthetic_words()
     for column in ("first_fixation_ms", "total_fixation_duration_ms"):
-        words[column] = words["word_id"].map(EXPECTED[column])
+        words[column] = words["word_id"].map(cast("dict[int, int]", EXPECTED[column]))
     fixations = make_synthetic_fixations()
     return (
         words[list(EXAMPLE_AOI_COLUMNS)],

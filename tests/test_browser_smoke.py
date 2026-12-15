@@ -27,6 +27,8 @@ from pathlib import Path
 
 import pytest
 
+from scanpath_studio.constants import SELECTOR_ROW_FLOORS_REM
+
 sync_api = pytest.importorskip("playwright.sync_api")
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -181,10 +183,16 @@ def _open_select(page, name: str) -> None:
 
 
 def _plot_frame(page, key: str):
-    """The iframe holding the true-scale plot drawn under ``key``."""
+    """The iframe holding the true-scale plot drawn under ``key``.
+
+    Only child frames: while a new figure loads, the page holds a copy of the
+    old one (``figure_hold.js``) in an open shadow root, which locators pierce,
+    so the page itself would match until that copy is dropped."""
     deadline = time.time() + 60
     while time.time() < deadline:
         for frame in page.frames:
+            if frame is page.main_frame:
+                continue
             try:
                 if frame.locator(f"#truescale-{key}").count():
                     return frame
@@ -249,7 +257,7 @@ def test_first_visit_respects_the_requested_page(app_url, browser, path):
             assert page.url.split("?")[0] == f"{app_url}/{path}"
 
 
-def test_help_menu_opens_four_destinations_over_the_current_view(app_url, browser):
+def test_help_menu_opens_five_destinations_over_the_current_view(app_url, browser):
     with browser.new_context() as context:
         page = context.new_page()
         page.goto(f"{app_url}/corpus-analysis")
@@ -259,6 +267,7 @@ def test_help_menu_opens_four_destinations_over_the_current_view(app_url, browse
         expected = [
             "Task guides",
             "Troubleshooting & feedback",
+            "Keyboard shortcuts",
             "Documentation ↗",
             "About & citation",
         ]
@@ -276,6 +285,10 @@ def test_help_menu_opens_four_destinations_over_the_current_view(app_url, browse
         sync_api.expect(dialog).to_have_count(0)
         sync_api.expect(trigger).to_be_focused()
         assert page.url.split("?")[0] == f"{app_url}/corpus-analysis"
+        trigger.click()
+        items.filter(has_text="Keyboard shortcuts").click()
+        shortcuts = page.get_by_role("dialog", name="Keyboard shortcuts")
+        sync_api.expect(shortcuts.get_by_role("table")).to_contain_text("Cmd/Ctrl + Z")
 
 
 def test_import_walkthrough_returns_to_the_data_tab_that_opened_help(app_url, browser):
@@ -454,13 +467,51 @@ def test_phone_view_choices_stay_with_figure_in_both_modes(app_url, browser):
         assert abs(box("tour_grp_subtabs")["x"] - plot["x"]) < 1
 
 
+def _assert_rail_tile_layout(expected):
+    """Assert the view tiles sit inside the palette's column, in rows of two."""
+    x, _, width, _ = expected[-1]
+    for left, _, tile_width, height in expected[:-1]:
+        assert x <= left and left + tile_width <= x + width + 1
+        assert 44 <= height < 64
+    for left, right in zip(expected[:6:2], expected[1:6:2], strict=True):
+        assert left[1] == right[1] and left[0] + left[2] <= right[0]
+    assert expected[0][1] < expected[2][1] < expected[4][1] < expected[-1][1]
+
+
+def _assert_controls_hold_across_modes(page, positions, expected, tiles, contrast):
+    """Assert switching UI modes keeps the controls' positions and selection."""
+    for mode in ("Essentials", "Full"):
+        page.locator(".st-key-ui_mode_switch").get_by_text(mode, exact=True).click()
+        _settle(page)
+        actual = positions()
+        assert actual[:-1] == expected[:-1]
+        assert actual[-1][0] == expected[-1][0]
+        assert page.locator(".st-key-design_shell").is_visible() == (mode == "Full")
+        assert tiles[2].get_attribute("kind") == "primary"
+        assert contrast.get_attribute("kind") == "primary"
+        assert page.locator(".st-key-rail_compare").is_visible() == (mode == "Full")
+        assert page.locator(".st-key-adv_only_rail_animation").is_visible() == (
+            mode == "Full"
+        )
+
+
+def _assert_rail_section_order(page, grid, palette):
+    """Assert the rail stacks views, saved designs, palette, modes title, compare row."""
+    saved = page.locator(".st-key-design_shell").bounding_box()
+    assert grid.bounding_box()["y"] + grid.bounding_box()["height"] <= saved["y"]
+    assert saved["y"] + saved["height"] <= palette.bounding_box()["y"]
+    tiles_box = page.locator(".st-key-rail_palette_tiles").bounding_box()
+    modes_title = page.locator(".st-key-rail_modes_head").bounding_box()
+    compare_row = page.locator(".st-key-split_mode_compare").bounding_box()
+    assert tiles_box["y"] + tiles_box["height"] <= modes_title["y"]
+    assert modes_title["y"] + modes_title["height"] <= compare_row["y"]
+
+
 def test_shared_controls_keep_their_positions_and_selection(app_url, browser):
     page = _open(browser, f"{app_url}/?ui=full&source=demo&animate=0")
     try:
         grid = page.locator(".st-key-tour_grp_views")
-        replay_tile = grid.get_by_role(
-            "button", name=re.compile(r"^Animation (on|off)$")
-        )
+        replay_tile = grid.get_by_role("button", name="Animation", exact=True)
         tiles = [
             replay_tile,
             *(
@@ -495,42 +546,22 @@ def test_shared_controls_keep_their_positions_and_selection(app_url, browser):
         contrast.click()
         _settle(page)
         expected = positions()
-        x, _, width, _ = expected[-1]
-        for left, _, tile_width, height in expected[:-1]:
-            assert x <= left and left + tile_width <= x + width + 1
-            assert 44 <= height < 64
-        for left, right in zip(expected[:6:2], expected[1:6:2], strict=True):
-            assert left[1] == right[1] and left[0] + left[2] <= right[0]
-        assert expected[0][1] < expected[2][1] < expected[4][1] < expected[-1][1]
-        for mode in ("Essentials", "Full"):
-            page.locator(".st-key-ui_mode_switch").get_by_text(mode, exact=True).click()
-            _settle(page)
-            actual = positions()
-            assert actual[:-1] == expected[:-1]
-            assert actual[-1][0] == expected[-1][0]
-            assert page.locator(".st-key-design_shell").is_visible() == (mode == "Full")
-            assert tiles[2].get_attribute("kind") == "primary"
-            assert contrast.get_attribute("kind") == "primary"
-            assert page.locator(".st-key-rail_compare").is_visible() == (mode == "Full")
-            assert page.locator(".st-key-adv_only_rail_animation").is_visible() == (
-                mode == "Full"
-            )
-        saved = page.locator(".st-key-design_shell").bounding_box()
-        assert grid.bounding_box()["y"] + grid.bounding_box()["height"] <= saved["y"]
-        assert saved["y"] + saved["height"] <= palette.bounding_box()["y"]
-        tiles_box = page.locator(".st-key-rail_palette_tiles").bounding_box()
-        modes_title = page.locator(".st-key-rail_modes_head").bounding_box()
-        compare_row = page.locator(".st-key-split_mode_compare").bounding_box()
-        assert tiles_box["y"] + tiles_box["height"] <= modes_title["y"]
-        assert modes_title["y"] + modes_title["height"] <= compare_row["y"]
+        _assert_rail_tile_layout(expected)
+        _assert_controls_hold_across_modes(page, positions, expected, tiles, contrast)
+        _assert_rail_section_order(page, grid, palette)
         animation_switch = page.locator(".st-key-single_animate input")
+        # From Heatmap, Animation replays the Scanpath design, alone lit.
         replay_tile.click()
         _settle(page)
         assert animation_switch.is_checked()
+        assert [tile.get_attribute("kind") for tile in tiles] == [
+            "primary",
+            *["secondary"] * 5,
+        ]
         page.locator(".st-key-single_animate label").click()
         _settle(page)
         assert replay_tile.get_attribute("kind") == "secondary"
-        assert tiles[2].get_attribute("kind") == "primary"
+        assert tiles[1].get_attribute("kind") == "primary"
         compare = page.locator(".st-key-single_compare_toggle")
         compare.locator("label").click()
         _settle(page)
@@ -543,7 +574,7 @@ def test_shared_controls_keep_their_positions_and_selection(app_url, browser):
         compare.locator("label").click()
         _settle(page)
         assert not compare.is_visible()
-        assert tiles[2].get_attribute("kind") == "primary"
+        assert tiles[1].get_attribute("kind") == "primary"
         assert not page.locator('[data-testid="stException"]').count()
         assert page.errors == []
     finally:
@@ -608,7 +639,7 @@ def test_finding_a_setting_opens_its_editor_and_keeps_the_chart(app_url, browser
             )
 
         expected = [
-            "Seconds since first fixation onset",
+            "Time since first trial fixation (s)",
             "Horizontal screen position (px)",
         ]
         assert axes() == expected
@@ -774,11 +805,60 @@ def test_a_trial_change_covers_the_figure_until_the_next_one_draws(page):
     old.evaluate("window.__previousTrial = true")
     page.locator(".st-key-single_next_trial button").first.click()
     assert page.locator(".sps-trial-loading").count() == 1
+    # The info row, the old trial's until the run reaches it, dims with it.
+    marked = "document.documentElement.hasAttribute('data-sps-trial-loading')"
+    assert page.evaluate(marked)
     _settle(page)
     page.locator(".sps-trial-loading").wait_for(state="detached", timeout=30_000)
+    assert not page.evaluate(marked)
     frame = _plot_frame(page, "single")
     assert not frame.evaluate("!!window.__previousTrial")
     assert frame.locator("#truescale-single .main-svg").count() >= 1
+
+
+def test_a_new_figure_keeps_the_old_one_on_screen_until_it_draws(page):
+    """Heatmap is a new document in the figure's frame: the old figure is held
+    over it until the new one draws, so it never blinks out, and the heatmap's
+    own button comes under the figure, so nothing above it moves."""
+    _plot_frame(page, "single")
+    page.evaluate(
+        """() => {
+        window.__hold = [];
+        new MutationObserver((records) => {
+          for (const r of records) {
+            for (const n of r.addedNodes) {
+              if (n.classList && n.classList.contains('sps-figure-hold')) {
+                window.__hold.push(['held',
+                  !!n.shadowRoot.querySelector('.main-svg'), n.inert]);
+              }
+            }
+            for (const n of r.removedNodes) {
+              if (n.classList && n.classList.contains('sps-figure-hold')) {
+                window.__hold.push(['dropped']);
+              }
+            }
+          }
+        }).observe(document.body, {childList: true, subtree: true});
+        window.addEventListener('sps-plot-drawn', () => window.__hold.push(['drawn']));
+      }"""
+    )
+    figure = page.locator(".st-key-tour_grp_plot iframe").first
+    top = figure.bounding_box()["y"]
+    page.locator(".st-key-viz_view_heatmap button").first.click()
+    _settle(page)
+    page.locator(".sps-figure-hold").wait_for(state="detached", timeout=30_000)
+    events = page.evaluate("window.__hold")
+    # A copy of the old figure, out of the tab order, until the new one draws.
+    assert events[:3] == [["held", True, True], ["drawn"], ["dropped"]], events
+    box = figure.bounding_box()
+    assert box["y"] == top
+    pin = page.get_by_role(
+        "button", name="Use this heatmap range for other trials", exact=True
+    )
+    assert pin.bounding_box()["y"] >= box["y"] + box["height"]
+    # The page is shared: back to the scanpath for the tests after this one.
+    page.locator(".st-key-viz_view_scanpath button").first.click()
+    _settle(page)
 
 
 def test_keyboard_steps_trials_from_the_page_and_plot(app_url, browser):
@@ -806,6 +886,43 @@ def test_keyboard_steps_trials_from_the_page_and_plot(app_url, browser):
         next_trial.focus()
         page.keyboard.press("ArrowRight")
         sync_api.expect(previous).to_be_enabled(timeout=30_000)
+        assert page.errors == []
+    finally:
+        page.context.close()
+
+
+def test_keyboard_undoes_and_redoes_a_plot_change(app_url, browser):
+    page = _open(browser, f"{app_url}/?ui=essentials")
+    try:
+        heatmap = page.locator(".st-key-viz_view_heatmap button").first
+        heatmap.click()
+        _settle(page)
+        sync_api.expect(heatmap).to_have_attribute("kind", "primary")
+        page.evaluate("document.activeElement.blur()")
+        page.keyboard.press("ControlOrMeta+z")
+        sync_api.expect(heatmap).to_have_attribute("kind", "secondary", timeout=30_000)
+        _settle(page)
+        page.keyboard.press("ControlOrMeta+Shift+z")
+        sync_api.expect(heatmap).to_have_attribute("kind", "primary", timeout=30_000)
+        _settle(page)
+        # Right after a click on a control, as well as from the page.
+        heatmap.focus()
+        page.keyboard.press("ControlOrMeta+z")
+        sync_api.expect(heatmap).to_have_attribute("kind", "secondary", timeout=30_000)
+        _settle(page)
+        page.keyboard.press(
+            "ControlOrMeta+y" if sys.platform != "darwin" else "Meta+Shift+z"
+        )
+        sync_api.expect(heatmap).to_have_attribute("kind", "primary", timeout=30_000)
+        _settle(page)
+        # In a text field the browser's own undo keeps the key.
+        page.evaluate(
+            "document.querySelector('.st-key-viz_undo button').addEventListener("
+            "'click', () => { window.__undone = true; }, true)"
+        )
+        page.locator(".st-key-single_trial_id input").first.focus()
+        page.keyboard.press("ControlOrMeta+z")
+        assert not page.evaluate("!!window.__undone")
         assert page.errors == []
     finally:
         page.context.close()
@@ -976,6 +1093,62 @@ def test_no_script_error_reached_the_page(page):
     assert page.errors == []
 
 
+def _turn_order_labels_on_off_and_on(page, click, chart):
+    """Set elapsed-time axes, turn order labels on, undo, redo by hand; return the chart."""
+    editor = page.locator(".st-key-plot_editor_tabs")
+    editor.get_by_role("tab", name="Axes", exact=True).click()
+    _open_select(page, "Axis layout")
+    page.get_by_role("option", name="Elapsed time by fixation index").click()
+    _settle(page)
+    editor.get_by_role("tab", name="Layers", exact=True).click()
+    click("plot_menu_fix")
+    page.locator('[class*="st-key-_global_show_order_"] label').click()
+    _settle(page)
+    # Closing a layer menu reruns the app, which can redraw the figure's
+    # frame under a read of it.
+    page.keyboard.press("Escape")
+    _settle(page)
+    first = chart()
+    assert first["axes"] == [
+        "Fixation order",
+        "Time since first trial fixation (s)",
+    ]
+    assert first["mode"] == "markers+text"
+    click("viz_undo")
+    assert chart()["mode"] == "markers"
+    click("plot_menu_fix")
+    page.locator('[class*="st-key-_global_show_order_"] label').click()
+    _settle(page)
+    page.keyboard.press("Escape")
+    _settle(page)
+    assert chart() == first
+    assert page.locator(".st-key-viz_redo button").first.is_disabled()
+    return first
+
+
+def _assert_reset_undoes_and_holds(click, switch, chart, first, default, second):
+    """Assert a reset undoes, redoes, holds across modes and views, and repeats."""
+    click("viz_undo")
+    assert chart() == first
+    click("viz_redo")
+    assert chart() == default
+    switch("Essentials")
+    assert chart() == default
+    click("viz_view_heatmap")
+    assert "heatmap colorbar" in chart()["layers"]
+    switch("Full")
+    click("viz_view_illustration")
+    click("single_next_trial")
+    click("reset_viz_settings_btn")
+    click("reset_viz_confirm")
+    reset_second = chart()
+    assert reset_second["layers"] == default["layers"]
+    assert len(reset_second["points"]) == len(second["points"])
+    click("reset_viz_settings_btn")
+    click("reset_viz_confirm")
+    assert chart() == reset_second
+
+
 def test_chart_controls_survive_navigation_presets_and_reset(app_url, browser):
     page = _open(browser, f"{app_url}/?ui=full")
 
@@ -1004,31 +1177,7 @@ def test_chart_controls_survive_navigation_presets_and_reset(app_url, browser):
 
     try:
         default = chart()
-        editor = page.locator(".st-key-plot_editor_tabs")
-        editor.get_by_role("tab", name="Axes", exact=True).click()
-        _open_select(page, "Axis layout")
-        page.get_by_role("option", name="Elapsed time by fixation index").click()
-        _settle(page)
-        editor.get_by_role("tab", name="Layers", exact=True).click()
-        click("plot_menu_fix")
-        page.locator('[class*="st-key-_global_show_order_"] label').click()
-        _settle(page)
-        # Closing a layer menu reruns the app, which can redraw the figure's
-        # frame under a read of it.
-        page.keyboard.press("Escape")
-        _settle(page)
-        first = chart()
-        assert first["axes"] == ["Fixation order", "Seconds since first fixation onset"]
-        assert first["mode"] == "markers+text"
-        click("viz_undo")
-        assert chart()["mode"] == "markers"
-        click("plot_menu_fix")
-        page.locator('[class*="st-key-_global_show_order_"] label').click()
-        _settle(page)
-        page.keyboard.press("Escape")
-        _settle(page)
-        assert chart() == first
-        assert page.locator(".st-key-viz_redo button").first.is_disabled()
+        first = _turn_order_labels_on_off_and_on(page, click, chart)
 
         switch("Essentials")
         assert chart() == first
@@ -1054,29 +1203,107 @@ def test_chart_controls_survive_navigation_presets_and_reset(app_url, browser):
         click("reset_viz_settings_btn")
         click("reset_viz_confirm")
         assert chart() == default
-        click("viz_undo")
-        assert chart() == first
-        click("viz_redo")
-        assert chart() == default
-        switch("Essentials")
-        assert chart() == default
-        click("viz_view_heatmap")
-        assert "heatmap colorbar" in chart()["layers"]
-        switch("Full")
-        click("viz_view_illustration")
-        click("single_next_trial")
-        click("reset_viz_settings_btn")
-        click("reset_viz_confirm")
-        reset_second = chart()
-        assert reset_second["layers"] == default["layers"]
-        assert len(reset_second["points"]) == len(second["points"])
-        click("reset_viz_settings_btn")
-        click("reset_viz_confirm")
-        assert chart() == reset_second
+        _assert_reset_undoes_and_holds(click, switch, chart, first, default, second)
         assert not page.locator('[data-testid="stException"]').count()
         assert page.errors == []
     finally:
         page.context.close()
+
+
+@pytest.mark.parametrize(
+    ("width", "query", "most_lines"),
+    [
+        (768, "", 3),
+        (900, "", 3),
+        (1000, "", 2),
+        (1280, "", 2),
+        # One-trial rows of three tracks: A's and Compare's B.
+        (1000, "&source=synthetic&compare=synthetic:synthetic_2line_demo", 2),
+    ],
+)
+def test_a_narrow_full_window_gives_the_pickers_their_width(
+    app_url, browser, width, query, most_lines
+):
+    """Full mode in a window whose rail leaves the selector row too narrow for
+    one line: the row wraps, and the dataset and trial pickers keep their
+    floors (`SELECTOR_ROW_FLOORS_REM`) rather than shrinking to a sliver, so
+    the dataset's name shows and "Select dataset" stays on one line. The
+    scrubber gives way first, so a row takes no more lines than it must."""
+    page = _open(browser, f"{app_url}/?ui=full{query}")
+    try:
+        _check_picker_widths(page, width, most_lines, compare="&compare=" in query)
+    finally:
+        page.context.close()
+
+
+def test_one_trial_with_screens_keeps_both_pickers_wide(app_url, browser):
+    """Filter each reading to one trial, leaving only its screen navigator."""
+    page = _open(browser, f"{app_url}/?ui=full&source=example&compare=p02:ferry")
+    try:
+        for target, reader in (("trials", "p01"), ("compare", "p02")):
+            page.locator(f".st-key-iconpop_filter_{target} button").first.click()
+            for label, option in (("Text", "ferry"), ("Participant", reader)):
+                page.get_by_role("combobox", name=label, exact=True).fill(option)
+                page.get_by_role("option", name=option, exact=True).click()
+                _settle(page)
+            page.keyboard.press("Escape")
+
+        screen_a = page.locator(".st-key-single_screen_id")
+        screen_b = page.locator(".st-key-single_compare_screen_id")
+        assert screen_a.is_visible() and screen_b.is_visible()
+        assert not page.locator(
+            ".st-key-single_trial_pos, .st-key-single_compare_pos"
+        ).count()
+        for width, most_lines in ((700, 3), (1000, 2), (1280, 2), (1440, 1), (1900, 1)):
+            _check_picker_widths(page, width, most_lines, compare=True)
+            # Both navigators wrap together even though B has fewer buttons.
+            assert screen_a.bounding_box()["x"] == pytest.approx(
+                screen_b.bounding_box()["x"], abs=1
+            ), width
+    finally:
+        page.context.close()
+
+
+def _check_picker_widths(page, width, most_lines, *, compare):
+    page.set_viewport_size({"width": width, "height": 900})
+    _next_frame(page)
+    rows = [("data_source_picker", "single_trial_id")]
+    if compare:
+        rows.append(("cmp_dataset", "single_compare_trial"))
+    for dataset, trial in rows:
+        boxes = page.evaluate(
+            """([dataset, trial]) => {
+            const box = el => el.getBoundingClientRect();
+            const picker = key => document.querySelector(`.st-key-${key}`);
+            const column = key => picker(key).closest('[data-testid="stColumn"]');
+            const row = column(dataset).parentElement;
+            const rail = document.querySelector('.st-key-scanpath_rail');
+            return {
+                rem: parseFloat(getComputedStyle(document.documentElement).fontSize),
+                rail: box(rail.closest('[data-testid="stColumn"]')).left,
+                row: box(row).width,
+                right: Math.max(...[...row.children].map(col => box(col).right)),
+                lines: new Set([...row.children].map(col => Math.round(box(col).top))).size,
+                label: box(picker(dataset).querySelector("label")).height,
+                pickers: [dataset, trial].map(key => ({
+                    key,
+                    width: box(column(key)).width,
+                    right: box(picker(key).querySelector('[data-testid="stSelectbox"] [role="group"]')).right,
+                })),
+            };
+        }""",
+            [dataset, trial],
+        )
+        rem = boxes["rem"]
+        assert boxes["label"] < 2 * rem, boxes
+        for picker, floor in zip(
+            boxes["pickers"], SELECTOR_ROW_FLOORS_REM[:2], strict=True
+        ):
+            assert picker["width"] >= min(floor * rem, boxes["row"]) - 1, boxes
+            assert picker["right"] <= boxes["rail"], boxes
+        assert boxes["right"] <= boxes["rail"], boxes
+        assert boxes["lines"] <= most_lines, boxes
+    assert page.errors == []
 
 
 def test_the_rail_fits_between_the_header_and_the_window_edge(app_url, browser):
@@ -1215,26 +1442,13 @@ def test_index_chart_announces_its_visible_fixations_and_axes(app_url, browser):
         page.context.close()
 
 
-@pytest.mark.parametrize("surface", ["api", "app"])
-def test_saved_replay_steps_and_scrubs_between_recorded_onsets(
-    browser, tmp_path, surface
-):
-    """Press the shared transport buttons on a real, self-contained HTML download."""
-    from functools import partial
-    from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
-    from threading import Thread
-
+def _save_replay_download(surface, words, fixations, target):
+    """Write the replay's self-contained HTML download through ``surface`` to
+    ``target``; return the replay figure."""
     from scanpath_studio import api, plots, tabs
-    from scanpath_studio.synthetic import PARTICIPANT, TRIAL, load_synthetic_data
+    from scanpath_studio.synthetic import PARTICIPANT, TRIAL
 
-    words, fixations = load_synthetic_data()
-    fixations = fixations.iloc[:4].assign(
-        timestamp_ms=[0, 30, 60, 220],
-        duration_ms=[10, 18, 100, 50],
-        word_id=[0, 0, 1, 2],
-    )
     options = dict(autoplay=False, anim_grid_step_ms=100)
-    target = tmp_path / "replay.html"
     if surface == "api":
         figure = api.animate_scanpath(words, fixations, PARTICIPANT, TRIAL, **options)
         api.save_figure(figure, target)
@@ -1254,6 +1468,28 @@ def test_saved_replay_steps_and_scrubs_between_recorded_onsets(
         target.write_text(
             tabs._replay_page_html(view, self_contained=True), encoding="utf-8"
         )
+    return figure
+
+
+@pytest.mark.parametrize("surface", ["api", "app"])
+def test_saved_replay_steps_and_scrubs_between_recorded_onsets(
+    browser, tmp_path, surface
+):
+    """Press the shared transport buttons on a real, self-contained HTML download."""
+    from functools import partial
+    from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+    from threading import Thread
+
+    from scanpath_studio.synthetic import load_synthetic_data
+
+    words, fixations = load_synthetic_data()
+    fixations = fixations.iloc[:4].assign(
+        timestamp_ms=[0, 30, 60, 220],
+        duration_ms=[10, 18, 100, 50],
+        word_id=[0, 0, 1, 2],
+    )
+    target = tmp_path / "replay.html"
+    figure = _save_replay_download(surface, words, fixations, target)
     group = figure.layout.meta["scanpath_fixation_steps"][0]
     current = int(figure.frames[0].traces[group["current"]])
     handler = partial(SimpleHTTPRequestHandler, directory=tmp_path)
@@ -1597,6 +1833,81 @@ def test_prepare_single_figure_keeps_draft_when_opening_a_saved_figure(
         page.context.close()
 
 
+def test_prepare_figure_picks_a_file_format_in_one_press(app_url, browser):
+    """The file formats are a row of buttons, all in view, not a browser
+    select; a press keeps focus on the button it pressed."""
+    page = _open(browser, f"{app_url}/?ui=full&prepare=1")
+    try:
+        editor = page.frame_locator('iframe[title="Publication figure workspace"]')
+        editor.locator("#sheet > svg").wait_for()
+        assert not editor.locator("select[aria-label='File format']").count()
+        formats = editor.get_by_role("group", name="File format", exact=True)
+        assert formats.get_by_role("button").all_text_contents() == [
+            "PNG",
+            "SVG",
+            "PDF",
+            "TIFF",
+            "HTML",
+        ]
+        svg = editor.get_by_role("button", name="File format: SVG", exact=True)
+        svg.click()
+        editor.get_by_role("button", name="Download SVG", exact=True).wait_for()
+        svg = editor.get_by_role("button", name="File format: SVG", exact=True)
+        assert svg.get_attribute("aria-pressed") == "true"
+        png = editor.get_by_role("button", name="File format: PNG", exact=True)
+        assert png.get_attribute("aria-pressed") == "false"
+        assert editor.locator(":focus").get_attribute("aria-label") == (
+            "File format: SVG"
+        )
+        assert not page.errors
+    finally:
+        page.context.close()
+
+
+def test_the_draw_canvas_says_what_comes_first(app_url, browser):
+    """Before there is a passage the canvas asks for one, and the clicking
+    hint waits for words to click on. Zoom is a row of buttons."""
+    page = _open(browser, f"{app_url}/?ui=full")
+    try:
+        page.locator(".st-key-add_dataset_menu button").first.click()
+        page.locator(".st-key-add_manual_dataset_btn").get_by_role(
+            "button", name="Draw a scanpath", exact=True
+        ).click()
+        _settle(page)
+        empty = page.get_by_text(
+            "Type or paste a passage above, or start from an example study reading."
+        )
+        empty.wait_for()
+        assert not page.get_by_text("Click each landing point", exact=False).count()
+        page.get_by_label("Stimulus text").fill("The quick brown fox.")
+        page.get_by_label("Stimulus text").press("Control+Enter")
+        _settle(page)
+        page.get_by_text("Click each landing point", exact=False).wait_for()
+        assert not empty.is_visible()
+        zoom = page.get_by_role("group", name="Zoom")
+        zoom.get_by_role("button", name="150%").click()
+        assert (
+            zoom.get_by_role("button", name="150%").get_attribute("aria-pressed")
+            == "true"
+        )
+        fit = zoom.get_by_role("button", name="Fit")
+        assert fit.get_attribute("aria-pressed") == "false"
+        assert page.get_by_role("button", name="✕ Close").count() == 1
+        # Fixations kept after the text is cleared are content: no message
+        # over them.
+        page.locator(".authoring-canvas .word-box").nth(2).click()
+        _settle(page)
+        page.locator(".authoring-canvas .fixation").first.wait_for()
+        page.get_by_label("Stimulus text").fill("")
+        page.get_by_label("Stimulus text").press("Control+Enter")
+        _settle(page)
+        assert page.locator(".authoring-canvas .fixation").count()
+        assert not empty.is_visible()
+        assert not page.errors
+    finally:
+        page.context.close()
+
+
 def test_a_subtab_switch_keeps_the_tab_bar_in_place(app_url, browser):
     """Scrolled to the bottom of a tall subtab, a switch to a shorter one
     leaves the tab bar where it was on screen. Only the selected subtab is
@@ -1627,5 +1938,84 @@ def test_a_subtab_switch_keeps_the_tab_bar_in_place(app_url, browser):
         assert panel.bounding_box()["height"] < tall  # the page did get shorter
         assert abs(bar.bounding_box()["y"] - before) <= 1
         assert not page.errors
+    finally:
+        page.context.close()
+
+
+def test_download_tracks_the_displayed_trial_and_comparison(app_url, browser, tmp_path):
+    """A replaced plot and a round trip through Essentials both update the offline figure."""
+    page = _open(browser, f"{app_url}/?ui=full&animate=0")
+
+    def points(plot):
+        plot.locator(".main-svg").first.wait_for()
+        return plot.evaluate(
+            """gd => gd._fullData.filter(t => t.mode?.includes("markers") && t.x && t.y)
+                .map(t => Array.from(t.x, (x, i) => [x, t.y[i]]))"""
+        )
+
+    def download(key, filename):
+        page.get_by_role("tab", name=re.compile("Export")).click()
+        live = points(_plot_frame(page, key).locator(f"#truescale-{key}"))
+        assert any(live)
+        with page.expect_download(timeout=60_000) as saved:
+            page.get_by_role("button", name=re.compile("Download HTML")).first.click()
+        target = tmp_path / filename
+        saved.value.save_as(target)
+        offline = page.context.new_page()
+        try:
+            offline.route(re.compile(r"^https?://"), lambda route: route.abort())
+            offline.goto(target.as_uri())
+            assert points(offline.locator(".js-plotly-plot")) == live
+        finally:
+            offline.close()
+        return saved.value.suggested_filename, live
+
+    try:
+        page.get_by_role("tab", name=re.compile("Export")).click()
+        page.locator('[data-testid="stButtonGroup"]').get_by_text(
+            "HTML", exact=True
+        ).first.click()
+        _settle(page)
+        embed = page.get_by_role(
+            "checkbox", name=re.compile("Self-contained HTML")
+        ).first
+        if not embed.is_checked():
+            embed.click(force=True)
+            _settle(page)
+        name, first = download("single", "first.html")
+        page.locator(".st-key-single_next_trial button").first.click()
+        _settle(page)
+        next_name, second = download("single", "second.html")
+        assert name != next_name and first != second
+        page.locator(".st-key-single_compare_toggle label").click()
+        _settle(page)
+        for mode in ("Essentials", "Full"):
+            page.locator(".st-key-ui_mode_switch").get_by_text(mode, exact=True).click()
+            _settle(page)
+        assert page.locator(".st-key-single_compare_toggle input").is_checked()
+        compare_name, comparison = download("compare", "comparison.html")
+        assert compare_name != next_name and comparison != second
+        assert page.errors == []
+    finally:
+        page.context.close()
+
+
+def test_fixation_click_selects_the_matching_table_row(app_url, browser):
+    page = _open(
+        browser, f"{app_url}/?ui=full&source=synthetic&animate=0&data_panel=fixations"
+    )
+    try:
+        page.locator(".st-key-data_panel_grid").wait_for()
+        for index in (6, 2):
+            frame = _plot_frame(page, "single")
+            uid = frame.evaluate(
+                """document.getElementById('truescale-single')._fullData.find(t => t.name === 'Fixations').uid"""
+            )
+            frame.locator(f".trace{uid} .point").nth(index).click(force=True)
+            sync_api.expect(
+                page.get_by_text(f"Fixation {index + 1}", exact=True)
+            ).to_be_visible(timeout=30000)
+            _settle(page)
+        assert page.errors == []
     finally:
         page.context.close()

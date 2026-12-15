@@ -219,13 +219,13 @@ class TestTheRehostedRenderer:
         """Every other call site wants it inline, heading and all — only the
         editor passes a host."""
         from scanpath_studio.dataset_editor import (
-            _render_column_mapping_section,
             _render_remap_editor,
             _render_setup_provenance_note,
+            render_column_mapping_section,
         )
 
         for func in (
-            _render_column_mapping_section,
+            render_column_mapping_section,
             _render_remap_editor,
             _render_setup_provenance_note,
         ):
@@ -276,23 +276,23 @@ def _no_mapping_app():
     import streamlit as st
 
     from scanpath_studio.dataset_editor import (
-        _render_column_mapping_section,
+        render_column_mapping_section,
     )
 
-    _render_column_mapping_section(setup_host=st.container(key="setup_part"))
+    render_column_mapping_section(setup_host=st.container(key="setup_part"))
 
 
 class TestNoNumberedPartIsLeftEmpty:
     """A headline standing over nothing reads as a section that failed to
     render — the very thing contiguous numbering exists to prevent. Two of
-    `_render_column_mapping_section`'s three modes could produce exactly that
+    `render_column_mapping_section`'s three modes could produce exactly that
     for **Recording setup**, which is a part of its own."""
 
     def test_a_source_with_no_recorded_setup_says_so(self, monkeypatch):
         """`active_setup_snapshot()` is None for a source that claims no screen
         (the synthetic trial)."""
         monkeypatch.setattr(
-            "scanpath_studio.app.active_setup_snapshot", lambda *a, **k: None
+            "scanpath_studio.dataset_setup.active_setup_snapshot", lambda *a, **k: None
         )
         captions: list[str] = []
 
@@ -310,7 +310,7 @@ class TestNoNumberedPartIsLeftEmpty:
         from scanpath_studio import tabs
 
         monkeypatch.setattr(
-            "scanpath_studio.app.active_setup_snapshot", lambda *a, **k: None
+            "scanpath_studio.dataset_setup.active_setup_snapshot", lambda *a, **k: None
         )
         written: list[str] = []
         monkeypatch.setattr(

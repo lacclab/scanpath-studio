@@ -260,6 +260,49 @@ class TestPerTextFigures:
         )
         assert list(fig.data[0].y) == pinned
 
+    def test_word_profile_names_the_text_and_keeps_units_on_the_axis(self, demo):
+        prof = cohort_word_profile(demo.words, demo.text_col, demo.text_id, _TFD)
+        fig = corpus_figures.make_word_profile_figure(
+            {"Cohort": prof},
+            measure_label=_TFD.axis_label,
+            subject="Text <A> · Title",
+            **_FW,
+        )
+        assert fig.layout.title.text.startswith("Text &lt;A&gt; · Title")
+        assert "Mean across participants" in fig.layout.title.text
+        assert _TFD.axis_label not in fig.layout.title.text
+        assert fig.layout.yaxis.title.text == _TFD.axis_label
+
+    def test_named_profile_keeps_the_single_reader_warning(self, demo):
+        prof = cohort_word_profile(demo.words, demo.text_col, demo.text_id, _TFD)
+        fig = corpus_figures.make_word_profile_figure(
+            {"Cohort": prof.assign(n=1)},
+            measure_label=_TFD.axis_label,
+            subject="Text A · Title",
+            **_FW,
+        )
+        assert fig.layout.title.text.startswith("Text A · Title")
+        assert "spread unavailable" in fig.layout.title.text
+        assert not any(trace.fill for trace in fig.data)
+
+    def test_profile_names_distinguish_measures_in_saved_work(self, demo, monkeypatch):
+        from scanpath_studio import corpus_tab, publication_ui
+
+        names = []
+        monkeypatch.setattr(corpus_tab.st, "plotly_chart", lambda *a, **kw: None)
+        monkeypatch.setattr(publication_ui, "chart_key", lambda fig: "profile")
+        monkeypatch.setattr(
+            publication_ui, "render", lambda fig, **kw: names.append(kw["title"])
+        )
+        prof = cohort_word_profile(demo.words, demo.text_col, demo.text_id, _TFD)
+        for measure in ("Duration (ms)", "Fixation count"):
+            fig = corpus_figures.make_word_profile_figure(
+                {"Cohort": prof}, measure_label=measure, subject="Text <A>", **_FW
+            )
+            corpus_tab._chart(fig, measure_label=measure)
+        assert names[0].startswith("Duration (ms) · Text <A>")
+        assert names[1].startswith("Fixation count · Text <A>")
+
     def test_word_profile_single_and_overlaid(self, demo):
         prof = cohort_word_profile(
             demo.words, demo.text_col, demo.text_id, _TFD, spread="SD"
@@ -510,8 +553,8 @@ class TestGroupComparisonFigures:
             demo.text_col,
             demo.text_id,
             _TFD,
-            {"participant_id": [demo.readers[0]]},
-            {"participant_id": [demo.readers[1]]},
+            spec_a={"participant_id": [demo.readers[0]]},
+            spec_b={"participant_id": [demo.readers[1]]},
         )
         assert not diff.empty
         fig = corpus_figures.make_difference_profile_figure(
@@ -540,8 +583,8 @@ class TestGroupComparisonFigures:
             demo.text_col,
             demo.text_id,
             _TFD,
-            {"participant_id": [demo.readers[0]]},
-            {"participant_id": [demo.readers[1]]},
+            spec_a={"participant_id": [demo.readers[0]]},
+            spec_b={"participant_id": [demo.readers[1]]},
             label_a="Group A",
             label_b="Group B",
         )

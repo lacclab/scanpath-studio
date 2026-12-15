@@ -228,7 +228,7 @@ class Pointer:
         self.page = page
         self.x, self.y = -40.0, -40.0
 
-    def _draw(self, pressed: bool = False) -> None:
+    def _draw(self, *, pressed: bool = False) -> None:
         self.page.evaluate(
             "([x, y, pressed]) => window.demoCursor?.(x, y, pressed)",
             [self.x, self.y, pressed],
@@ -364,7 +364,7 @@ class Session:
     def park(self) -> None:
         self.pointer.move(*PARK, steps=8)
 
-    def glide(self, target: Locator, click: bool = True) -> None:
+    def glide(self, target: Locator, *, click: bool = True) -> None:
         """Move the pointer to ``target`` the way a hand would, and click it."""
         # Streamlit keeps hidden copies of some controls (a popover's, a rerun's).
         target = target.filter(visible=True).first
@@ -379,7 +379,7 @@ class Session:
         if click:
             self.pointer.click()
 
-    def toggle(self, key: str, on: bool) -> None:
+    def toggle(self, key: str, *, on: bool) -> None:
         """Set the rail switch ``key`` to ``on``, again if a rerun moved it."""
         for _ in range(4):
             self.idle(quiet=0.4)
@@ -431,8 +431,8 @@ class Session:
         self.page.evaluate(SCROLL_JS, [y, ms])
 
 
-def story(s: Session) -> None:
-    """The recorded session: the Scanpath page, scene by scene."""
+def _replay_and_heatmap(s: Session) -> None:
+    """The opening card, then the animated replay and the heatmap scenes."""
     page = s.page
     s.wait(1700)
     s.card(None)
@@ -451,14 +451,17 @@ def story(s: Session) -> None:
     s.idle()
     s.wait(1800)
 
+
+def _layers(s: Session) -> None:
+    """The scene that builds the figure up, one layer at a time."""
     s.caption("Build your figure layer by layer")
     # A popover setting comes first: the first layer switch flipped right
     # after a preset is put back, while one after any other change holds.
     s.pick("plot_menu_heatmap", "Colors", "Oranges")
     s.wait(600)
-    s.toggle("plot_layer_fix", True)
+    s.toggle("plot_layer_fix", on=True)
     s.pick("plot_menu_fix", "Color fixations by", "Duration (ms)")
-    s.toggle("plot_layer_sac", True)
+    s.toggle("plot_layer_sac", on=True)
     arrows = s.popover("plot_menu_sac").locator(
         '[class*="st-key-_global_show_saccade_arrows_"] label'
     )
@@ -466,13 +469,16 @@ def story(s: Session) -> None:
     s.idle()
     s.wait(900)
     s.close_popover()
-    s.toggle("plot_layer_boxes", True)
+    s.toggle("plot_layer_boxes", on=True)
     s.wait(500)
-    s.toggle("plot_layer_heatmap", False)
+    s.toggle("plot_layer_heatmap", on=False)
     s.park()
     s.idle()
     s.wait(1200)
 
+
+def _filter_redact_compare(s: Session) -> None:
+    """The saccade filter, text redaction and side-by-side comparison scenes."""
     s.caption("Filter saccades by type")
     body = s.popover("plot_menu_filter")
     s.glide(body.locator('button[aria-label="Remove Forward"]'))
@@ -489,21 +495,29 @@ def story(s: Session) -> None:
         s.wait(hold)
 
     s.caption("Compare two participants, side by side")
-    s.toggle("single_compare_toggle", True)
+    s.toggle("single_compare_toggle", on=True)
     body = s.popover("split_mode_compare_popover")
     s.glide(body.locator("button, label", has_text="Side by side"))
     s.idle()
     s.close_popover()
     s.wait(2600)
-    s.toggle("single_compare_toggle", False)
+    s.toggle("single_compare_toggle", on=False)
 
+
+def _export_and_share(s: Session) -> None:
+    """The export and share scenes, then the closing card."""
+    page = s.page
     s.caption("Publication-ready export")
     s.idle(quiet=1.0)
     s.tab("Export")
     s.scroll(700, 1100)
     s.wait(400)
     for fmt in ("SVG", "PDF"):
-        s.glide(page.locator('[data-testid="stRadio"] label', has_text=fmt))
+        s.glide(
+            page.get_by_role("radiogroup", name="Download format").get_by_text(
+                fmt, exact=True
+            )
+        )
         s.idle()
         s.wait(400)
     s.glide(page.locator('[data-testid="stDownloadButton"] button'), click=False)
@@ -528,6 +542,14 @@ def story(s: Session) -> None:
     s.pointer.move(-40, -40)
     s.card(OUTRO)
     s.wait(3600)
+
+
+def story(s: Session) -> None:
+    """The recorded session: the Scanpath page, scene by scene."""
+    _replay_and_heatmap(s)
+    _layers(s)
+    _filter_redact_compare(s)
+    _export_and_share(s)
 
 
 def _frames_input(listing: Path) -> list[str]:

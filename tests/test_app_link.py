@@ -46,7 +46,7 @@ def _rail_figure(query: dict, monkeypatch) -> tuple[dict, dict, dict]:
     view turns them into the builder's keywords."""
     import streamlit as st
 
-    from scanpath_studio import controls, tabs
+    from scanpath_studio import controls, rail_settings
 
     words, fixations = sps.load_sample_data(names="canonical")
     first = fixations.iloc[0]
@@ -56,10 +56,12 @@ def _rail_figure(query: dict, monkeypatch) -> tuple[dict, dict, dict]:
     state: dict = {}
     monkeypatch.setattr(st, "session_state", state)
     monkeypatch.setattr(st, "query_params", query)
-    url_state._apply_url_preset()
+    url_state.apply_url_preset()
     viz = controls._collect_viz_settings(fixations[mask], words)
-    figure = tabs._snippet_settings_at_api_defaults(
-        tabs.build_figure_settings(viz, viz["show_raw_gaze"])
+    figure = rail_settings.snippet_settings_at_api_defaults(
+        rail_settings.build_figure_settings(
+            viz, effective_show_raw_gaze=viz["show_raw_gaze"]
+        )
     )
     return figure, viz, state
 
@@ -565,3 +567,38 @@ def test_link_can_hide_every_saccade_type(monkeypatch):
         _query(sps.app_link("D", saccade_classes=[])), monkeypatch
     )
     assert list(figure["saccade_classes"]) == []
+
+
+@pytest.mark.parametrize(
+    ("status", "body", "ready"),
+    [
+        (200, b"ok", True),
+        (200, b"<html>", False),
+        (200, b"okay", False),
+        (503, b"ok", False),
+        (None, None, False),
+    ],
+)
+def test_ready_requires_streamlit_health_body(monkeypatch, status, body, ready):
+    import io
+
+    from scanpath_studio import cli
+
+    def reply(url, timeout):
+        if status is None:
+            raise TimeoutError
+        stream = io.BytesIO(body)
+        stream.status = status
+        return stream
+
+    monkeypatch.setattr("urllib.request.urlopen", reply)
+    assert cli._app_running(8123) is ready
+
+
+def test_script_corpus_names_cover_the_live_registry():
+    from scanpath_studio import constants, dataset_registry
+
+    assert constants.PUBLIC_CORPUS_NAMES == {
+        label: spec["short"]
+        for label, spec in dataset_registry.public_dataset_registry().items()
+    }

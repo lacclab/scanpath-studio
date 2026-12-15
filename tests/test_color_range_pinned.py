@@ -13,7 +13,7 @@ import re
 import pandas as pd
 import pytest
 
-from scanpath_studio import plots, tabs
+from scanpath_studio import plots, rail_settings, tabs
 from scanpath_studio.figure_mode import Mode
 
 AppTest = pytest.importorskip("streamlit.testing.v1").AppTest
@@ -120,7 +120,7 @@ def _rerun(at: AppTest) -> AppTest:
 
 def _settings(viz: dict) -> plots.FigureSettings:
     return plots.FigureSettings.from_mapping(
-        tabs.build_figure_settings(viz, False),
+        rail_settings.build_figure_settings(viz, effective_show_raw_gaze=False),
         canvas_width=CANVAS[0],
         canvas_height=CANVAS[1],
         base_font_size=16,
@@ -170,7 +170,9 @@ def _config(viz: dict) -> dict:
         canvas_height=CANVAS[1],
         x_field="x",
         y_field="y",
-        figure_settings=tabs.build_figure_settings(viz, False),
+        figure_settings=rail_settings.build_figure_settings(
+            viz, effective_show_raw_gaze=False
+        ),
         viz_settings=viz,
         base_font_size=16,
         trial_raw_gaze=pd.DataFrame(),
@@ -403,7 +405,7 @@ class TestHeatmapBoundsOnlyWhenShown:
         monkeypatch.setattr(
             controls,
             "_heatmap_value_bounds_cached",
-            lambda fix, words, counts, key: seen.append((words, key)),
+            lambda fix, words, *, counts, cache_key: seen.append((words, cache_key)),
         )
         words, fixations = _frames()
         controls._heatmap_bounds_for_rail(fixations, words)

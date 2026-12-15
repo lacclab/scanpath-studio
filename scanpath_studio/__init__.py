@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any as _Any
+
 __all__ = [
     "AllTrials",
     "AnnotationsWriteResult",
@@ -63,7 +65,7 @@ __all__ = [
 # against. `__version__` is the exact build, worked out from it lazily
 # (build_info.py) — "0.35.0" at the release itself,
 # "0.35.0.post3+g8f18219" three commits after it.
-__release__ = "0.51.0"
+__release__ = "0.52.0"
 
 # Public headless API (see api.py / datasets.py). Resolved lazily so
 # `import scanpath_studio` stays cheap and doesn't pull in pandas/plotly/
@@ -106,7 +108,7 @@ _API_EXPORTS = (
 )
 
 
-def __getattr__(name: str):
+def __getattr__(name: str) -> _Any:  # noqa: ANN401 — a lazy export of any type
     if name == "__version__":
         from .build_info import build_info
 

@@ -90,7 +90,7 @@ def _key(raw_gaze):
 def test_raw_gaze_only_reader_and_text_reach_the_wizard_and_data_editor(
     raw_gaze, monkeypatch
 ):
-    from scanpath_studio import controls, metadata, metadata_editor
+    from scanpath_studio import metadata, metadata_editor, trial_filters_ui
 
     reader, trial = _key(raw_gaze)
     text_id = str(raw_gaze["text_id"].iloc[0])
@@ -112,7 +112,7 @@ def test_raw_gaze_only_reader_and_text_reach_the_wizard_and_data_editor(
         attached = metadata.Grain(grain).session_key
         assert len(state[attached].report.matched) == 1
         assert state[attached].report.is_clean
-    readings = controls.metadata_readings(None, None, raw_gaze)
+    readings = trial_filters_ui.metadata_readings(None, None, raw_gaze)
     assert readings.to_records(index=False).tolist() == [(reader, trial, text_id)]
 
 
@@ -222,6 +222,24 @@ def test_the_note_above_the_plot_says_nothing_is_detected():
         raw_gaze_shown=False,
         animate_requested=False,
         compare_requested=False,
+    )
+    # One of the trial's screens is named as the screen.
+    screen_note = tabs._no_fixations_note(
+        trial_has_fixations=False,
+        trial_has_raw_gaze=True,
+        raw_gaze_shown=True,
+        animate_requested=False,
+        compare_requested=False,
+        screen=True,
+    )
+    assert "no fixations on this screen" in screen_note
+    assert "This screen has no fixations." in tabs._no_fixations_note(
+        trial_has_fixations=False,
+        trial_has_raw_gaze=False,
+        raw_gaze_shown=False,
+        animate_requested=True,
+        compare_requested=False,
+        screen=True,
     )
     # A trial with fixations says nothing.
     assert not tabs._no_fixations_note(
@@ -980,7 +998,8 @@ class TestScanpathView:
             not at.toggle(key=editor_key(at, "global_show_fixations")).value
             or at.toggle(key=editor_key(at, "global_show_fixations")).disabled
         )
-        assert any("Playback" in c.value and "Trial" in c.value for c in at.caption)
+        assert "screen_id" in raw_gaze
+        assert any("Playback" in c.value and "Screen" in c.value for c in at.caption)
 
     def test_a_recording_with_only_tracking_loss_opens_its_replay(self, raw_gaze):
         at = self._open(
@@ -990,7 +1009,8 @@ class TestScanpathView:
         assert not at.exception, at.exception
         assert at.session_state[tabs.SNIPPET_STATE_KEY].mode.animates
         assert not at.selectbox(key=editor_key(at, "global_gaze_history")).disabled
-        assert any("Playback" in c.value and "Trial" in c.value for c in at.caption)
+        assert "screen_id" in raw_gaze
+        assert any("Playback" in c.value and "Screen" in c.value for c in at.caption)
 
     def test_raw_only_secondary_reading_follows_the_gaze_switch(self, raw_gaze):
         from streamlit.testing.v1 import AppTest
@@ -1118,11 +1138,11 @@ class TestScanpathView:
         assert recipient.session_state[LAYER] is False
 
     def test_corpus_analysis_says_what_it_needs(self, raw_gaze):
-        from scanpath_studio.constants import _VIEW_CORPUS
+        from scanpath_studio.constants import VIEW_CORPUS
         from tests.conftest import pin_view
 
         at = self._open(raw_gaze, demo_first=False)
-        pin_view(at, _VIEW_CORPUS)
+        pin_view(at, VIEW_CORPUS)
         at.run()
         assert not at.exception, at.exception
         text = " ".join(i.value for i in at.info)
@@ -1546,7 +1566,7 @@ class TestRound3App(TestScanpathView):
     def test_the_no_fixations_note_is_said_once_per_popover(self, raw_gaze):
         at = self._open(raw_gaze, demo_first=False)
         captions = [c.value for c in at.caption]
-        note = [c for c in captions if "This trial has no fixations." in c]
+        note = [c for c in captions if "This screen has no fixations." in c]
         heat = [c for c in captions if "no fixations and no word boxes" in c]
         # Fixations, Saccades and Filter: one each.
         assert len(note) == 3, note

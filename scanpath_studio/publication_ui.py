@@ -7,7 +7,7 @@ import io
 import json
 import uuid
 import zipfile
-from typing import Any
+from typing import TYPE_CHECKING, Any, Protocol, cast
 
 import streamlit as st
 
@@ -15,6 +15,25 @@ from . import dataset_credit, loading, publication, ui_mode
 from .constants import parse_switch
 from .crash_report import guarded
 from .html_embed import plotlyjs_src
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    import plotly.graph_objects as go
+
+
+class _Replay(Protocol):
+    """A finished replay as the workspace captures it."""
+
+    @property
+    def signature(self) -> str:
+        """What the clip shows; an equal signature means the same clip."""
+        ...
+
+    def figure_dict(self) -> dict[str, Any]:
+        """The replay figure's ``to_dict()``."""
+        ...
+
 
 _BRIDGE = """
 export default function({data,parentElement,setTriggerValue}){
@@ -126,7 +145,7 @@ def workspace(
         st.rerun()
 
 
-def chart_key(figure) -> str:
+def chart_key(figure: go.Figure) -> str:
     """The export workspace key of a Corpus Analysis chart.
 
     It names the open section and what the chart shows (its title, axis titles
@@ -148,13 +167,29 @@ def chart_key(figure) -> str:
 
 
 def _capture(
-    figure, replay, *, title, kind, description, settings, references
+    figure: go.Figure | None,
+    replay: _Replay | None,
+    *,
+    title: str,
+    kind: str,
+    description: str,
+    settings: dict[str, Any] | None,
+    references: list[str],
 ) -> dict[str, Any]:
-    kwargs = dict(
-        kind=kind, description=description, settings=settings, references=references
-    )
+
+    def capture(content: go.Figure | dict[str, Any]) -> dict[str, Any]:
+        return publication.source(
+            content,
+            title,
+            kind=kind,
+            description=description,
+            settings=settings,
+            references=references,
+        )
+
     if replay is None:
-        return publication.source(figure, title, **kwargs)
+        # The caller passes a figure whenever it passes no replay.
+        return capture(cast("go.Figure", figure))
     # A replay can contain thousands of frames. Reuse the captured source when
     # an unrelated app control reruns the page with the same clip and provenance.
     key = (
@@ -167,21 +202,21 @@ def _capture(
     )
     cached = st.session_state.get("_publication_replay")
     if cached is None or cached[0] != key:
-        cached = (key, publication.source(replay.figure_dict(), title, **kwargs))
+        cached = (key, capture(replay.figure_dict()))
         st.session_state["_publication_replay"] = cached
     return cached[1]
 
 
 def render(
-    figure=None,
+    figure: go.Figure | None = None,
     *,
-    title="",
-    kind="scanpath",
-    description="",
-    settings_for=None,
-    plot_id="",
-    replay=None,
-    key="scanpath",
+    title: str = "",
+    kind: str = "scanpath",
+    description: str = "",
+    settings_for: Callable[[], dict[str, Any]] | None = None,
+    plot_id: str = "",
+    replay: _Replay | None = None,
+    key: str = "scanpath",
 ) -> bool:
     library = key == "saved"
     group = st.expander(
@@ -247,8 +282,8 @@ def render(
 
 def apply_pending() -> None:
     """Apply workspace requests before Streamlit mounts the affected widgets."""
+    from .constants import SUBTAB_EXPORT
     from .session_keys import PARAM_PREPARE
-    from .tabs import SUBTAB_EXPORT
 
     ss = st.session_state
     if parse_switch(st.query_params.get(PARAM_PREPARE)) and not ss.get(
@@ -271,7 +306,7 @@ def apply_pending() -> None:
 
 def restore(doc: dict[str, Any]) -> None:
     """Open an uploaded publication recipe in the Scanpath export tab."""
-    from .tabs import SUBTAB_EXPORT
+    from .constants import SUBTAB_EXPORT
 
     publication.validate_project(doc)
     st.session_state["_publication_imported"] = {"id": uuid.uuid4().hex, "project": doc}

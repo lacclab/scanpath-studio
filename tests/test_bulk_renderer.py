@@ -13,6 +13,23 @@ from kaleido import Kaleido
 from scanpath_studio import bulk_renderer, export
 
 
+async def _render_a_mixed_batch():
+    """Render one batch of formats, sizes, a failure and an embedded image from
+    inside a running event loop."""
+    fig = go.Figure(go.Scatter(x=[1, 2], y=[1, 4]))
+    with export._figure_renderer(10) as render:
+        for fmt in ("png", "svg", "pdf", "pdf", "pdf", "svg"):
+            render(fig, fmt, 100, 100, 1)
+        render(fig, "png", 100, 100, 2)  # Fills the remaining 40k pixels.
+        with pytest.raises(ValueError, match="unknown format"):
+            render(fig, "invalid", 100, 100, 1)
+        render(fig, "svg", 100, 100, 1)
+        fig.add_layout_image(dict(source="data:image/png;base64,AA=="))
+        render(fig, "svg", 100, 100, 1)
+        fig.layout.images = ()
+        render(fig, "svg", 100, 100, 1)
+
+
 def test_a_batch_reuses_pages_and_isolates_large_or_failed_draws(monkeypatch):
     page = 0
     draws = []
@@ -62,21 +79,7 @@ def test_a_batch_reuses_pages_and_isolates_large_or_failed_draws(monkeypatch):
         lambda: "/test/browser",
     )
 
-    async def from_running_loop():
-        fig = go.Figure(go.Scatter(x=[1, 2], y=[1, 4]))
-        with export._figure_renderer(10) as render:
-            for fmt in ("png", "svg", "pdf", "pdf", "pdf", "svg"):
-                render(fig, fmt, 100, 100, 1)
-            render(fig, "png", 100, 100, 2)  # Fills the remaining 40k pixels.
-            with pytest.raises(ValueError, match="unknown format"):
-                render(fig, "invalid", 100, 100, 1)
-            render(fig, "svg", 100, 100, 1)
-            fig.add_layout_image(dict(source="data:image/png;base64,AA=="))
-            render(fig, "svg", 100, 100, 1)
-            fig.layout.images = ()
-            render(fig, "svg", 100, 100, 1)
-
-    asyncio.run(from_running_loop())
+    asyncio.run(_render_a_mixed_batch())
     assert draws == [
         ("png", 0),
         ("svg", 0),

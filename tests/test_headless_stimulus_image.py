@@ -20,10 +20,10 @@ import pandas as pd
 import pytest
 
 import scanpath_studio as sps
-from scanpath_studio import api, cli, plots, tabs
+from scanpath_studio import api, cli, plots, rail_settings, tabs
 from scanpath_studio import code_snippet as cs
 from scanpath_studio.figure_mode import Mode
-from scanpath_studio.plots import _image_to_data_uri, _png_pixel_size
+from scanpath_studio.plots import _image_to_data_uri, png_pixel_size
 from tests.conftest import APP_SCRIPT, editor_key
 
 #: Two demo readings of different texts — so of different pages.
@@ -70,7 +70,9 @@ class TestTheOptionIsAFigureOption:
         server may read; a builder resolving `image_path` for it would read an
         uploaded dataset's path on a shared deployment."""
         viz = collections.defaultdict(lambda: None, show_stimulus_image=True)
-        assert not tabs.build_figure_settings(viz, False).get("show_stimulus_image")
+        assert not rail_settings.build_figure_settings(
+            viz, effective_show_raw_gaze=False
+        ).get("show_stimulus_image")
 
 
 class TestPlotScanpath:
@@ -84,7 +86,7 @@ class TestPlotScanpath:
         page = _page(words, TRIAL)
         assert image.source == _image_to_data_uri(page)
         assert (image.x, image.y) == DEMO_ORIGIN
-        assert (image.sizex, image.sizey) == _png_pixel_size(page)
+        assert (image.sizex, image.sizey) == png_pixel_size(page)
 
     def test_it_is_the_page_the_app_places(self, demo, monkeypatch):
         """One resolver: the app's `_reading_stimulus_image` and the builders'

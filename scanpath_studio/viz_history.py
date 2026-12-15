@@ -35,7 +35,7 @@ class Design:
     drifted_from: tuple[Any, ...] | None = None
 
     def without_window(self, window: str) -> Design:
-        def prune(settings):
+        def prune(settings: dict[str, Any] | None) -> dict[str, Any] | None:
             if not settings or window not in settings:
                 return settings
             if window == SINGLE_FIX_RANGE and settings.get(
@@ -60,9 +60,72 @@ class Edit:
     designs: tuple[Design, Design]
     all_trials: tuple[bool, bool]
 
+    def _layout_label(
+        self, action: str, target: dict[str, Any], *, redo: bool
+    ) -> str | None:
+        from . import chart_axes
+
+        previous, applied = (d.selection for d in self.designs)
+        destination = applied if redo else previous
+        preset = applied if applied not in {previous, "custom"} else None
+
+        def display(value: str) -> str:
+            if value.startswith("design:"):
+                return value.removeprefix("design:")
+            return value.replace("_", " ").capitalize()
+
+        axes = tuple(target.get(f"global_{axis}_field") for axis in ("x", "y"))
+        layout = next(
+            (label for label, pair in chart_axes.AXIS_LAYOUTS.items() if pair == axes),
+            None,
+        )
+        if preset or layout:
+            name = display(preset) if preset else "axis layout"
+            if redo and preset:
+                return f"{action} {name}"
+            restore = (
+                layout
+                if (not destination or destination == "custom" or not preset)
+                else display(destination)
+            )
+            return f"{action} {name}, restore {restore or 'custom plot'}"
+        return None
+
+    @staticmethod
+    def _value_label(key: str, value: object) -> str:
+        from . import chart_axes
+
+        if value is None:
+            restored = "automatic"
+        elif key in {"global_x_field", "global_y_field"}:
+            restored = {
+                chart_axes.ELAPSED: chart_axes.ELAPSED_LABEL,
+                "order_in_trial": "fixation index",
+                "timestamp_ms": "recorded time (ms)",
+                "duration_ms": "duration (ms)",
+                "word_id": "word number",
+                "x": "horizontal position",
+                "y": "vertical position",
+            }.get(str(value), str(value))
+        elif isinstance(value, bool):
+            restored = "on" if value else "off"
+        elif key.endswith("_opacity") and isinstance(value, (float, int)):
+            restored = f"{value:.0%}"
+        elif isinstance(value, (tuple, list)) and 0 < len(value) <= 3:
+            restored = " to ".join(map(str, value))
+        elif isinstance(value, (dict, tuple, list)):
+            restored = ""
+        else:
+            restored = str(value)
+        return restored
+
     def action_label(self, *, redo: bool) -> str:
         """Describe the first restored control and how many others move with it."""
         action = "Redo" if redo else "Undo"
+
+        target = self.after if redo else self.before
+        if label := self._layout_label(action, target, redo=redo):
+            return label
         changed = dict.fromkeys([*self.before, *self.after])
         keys = [key for key in changed if not key.startswith("?")] or list(changed)
         if not keys:
@@ -87,20 +150,9 @@ class Edit:
             .removeprefix("single_")
             .replace("_", " ")
         )
-        target = self.after if redo else self.before
-        value = target.get(key)
-        if value is None:
-            restored = "automatic"
-        elif isinstance(value, bool):
-            restored = "on" if value else "off"
-        elif key.endswith("_opacity") and isinstance(value, (float, int)):
-            restored = f"{value:.0%}"
-        elif isinstance(value, (tuple, list)) and 0 < len(value) <= 3:
-            restored = " to ".join(map(str, value))
-        elif isinstance(value, (dict, tuple, list)):
-            restored = ""
-        else:
-            restored = str(value)
+        for i, side in enumerate("ABCD"):
+            name = name.replace(f"cmp{i} ", f"scanpath {side} ")
+        restored = self._value_label(key, target.get(key))
         label = f"{action} {name} change"
         if restored and len(restored) <= 60:
             label += f", restore {restored}"
@@ -150,8 +202,10 @@ class PlotHistory:
                                     param = _WINDOW_QUERY[window]
                                     side.pop(f"?{param}", None)
                                     side.pop(f"?{LINK_ALIASES.get(param, param)}", None)
-                            edit.designs = tuple(
-                                d.without_window(window) for d in edit.designs
+                            before, after = edit.designs
+                            edit.designs = (
+                                before.without_window(window),
+                                after.without_window(window),
                             )
                         stack[:] = [edit for edit in stack if edit.before or edit.after]
         elif (

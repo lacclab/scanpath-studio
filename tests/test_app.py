@@ -7,7 +7,7 @@ import pandas as pd
 import pytest
 
 from scanpath_studio import app as app_module
-from scanpath_studio import dataset_registry
+from scanpath_studio import dataset_registry, uploads
 from scanpath_studio.app import (
     DEMO_CHOICE,
     UPLOAD_CHOICE,
@@ -17,9 +17,9 @@ from scanpath_studio.data import compute_canvas_size
 from scanpath_studio.readings import compute_trial_stats, reading_key
 from scanpath_studio.trial_picker import build_combo_options, build_comparison_options
 from scanpath_studio.url_state import (
-    _apply_url_preset,
-    _apply_url_trial_selection,
     _build_share_query,
+    apply_url_preset,
+    apply_url_trial_selection,
 )
 
 
@@ -201,7 +201,7 @@ class TestBuildComparisonOptions:
 class _FakeSt:
     """Minimal stand-in for the ``streamlit`` module used by the Share helpers.
 
-    ``_build_share_query`` / ``_apply_url_trial_selection`` only touch
+    ``_build_share_query`` / ``apply_url_trial_selection`` only touch
     ``st.session_state`` and ``st.query_params`` (both dict-like), so swapping the
     module-level ``st`` for this lets us unit-test the link logic without a
     running Streamlit script.
@@ -279,6 +279,59 @@ def test_drawing_saved_under_a_sample_name_is_marked_saved(fake_st, requested):
     assert list(fake_st.session_state["_datasets"]) == [f"{requested} (saved)"]
 
 
+def _assert_full_viz_panel_query(parsed):
+    """Assert the share query carries every Visualization-panel setting."""
+    assert parsed["hollow_fixations"] == ["1"]
+    assert parsed["show_saccade_arrows"] == ["1"]
+    assert parsed["saccade_style"] == ["Dashed"]
+    assert parsed["saccade_color"] == ["#123456"]
+    assert parsed["saccade_width"] == ["4.5"]
+    assert parsed["saccade_color_mode"] == ["By type"]
+    assert parsed["saccade_color_regression"] == ["#010203"]
+    assert parsed["saccade_render_mode"] == ["Arc"]
+    assert parsed["fixation_snap_to_line"] == ["1"]
+    assert parsed["fixation_snap_position"] == ["0.25"]
+    assert parsed["autoplay"] == ["0"]
+    assert parsed["background_image_opacity"] == ["0.5"]
+    assert parsed["text_color"] == ["#0a0b0c"]
+    assert parsed["highlight_text_color"] == ["#fedcba"]
+    assert parsed["color_by"] == ["duration_ms"]
+    assert parsed["heatmap_style"] == ["Smoothed"]
+    assert parsed["heatmap_norm"] == ["Log"]
+    assert parsed["marker_size_range"] == ["10,30"]
+    assert parsed["order_font_size"] == ["18"]
+    assert parsed["order_label_position"] == ["inside"]
+    assert parsed["line_spacing"] == ["2.5"]
+    assert parsed["scale_text_to_boxes"] == ["0"]
+
+
+def _assert_full_viz_panel_restored(ss):
+    """Assert the session state restored from the full Visualization-panel link."""
+    assert ss["global_show_words"] is False
+    assert ss["global_hollow_fixations"] is True
+    assert ss["global_show_saccade_arrows"] is True
+    assert ss["global_saccade_style"] == "Dashed"
+    assert ss["global_saccade_color"] == "#123456"
+    assert ss["global_saccade_width"] == 4.5
+    assert ss["global_saccade_color_mode"] == "By type"
+    assert ss["global_saccade_color_regression"] == "#010203"
+    assert ss["global_saccade_render_mode"] == "Arc"
+    assert ss["global_fixation_snap_to_line"] is True
+    assert ss["global_fixation_snap_position"] == 0.25
+    assert ss["global_autoplay"] is False
+    assert ss["global_background_image_opacity"] == 0.5
+    assert ss["global_text_color"] == "#0a0b0c"
+    assert ss["global_highlight_text_color"] == "#fedcba"
+    assert ss["global_color_by"] == "duration_ms"
+    assert ss["global_heatmap_style"] == "Smoothed"
+    assert ss["global_heatmap_norm"] == "Log"
+    assert ss["global_marker_size_range"] == (10, 30)
+    assert ss["global_order_font_size"] == 18
+    assert ss["global_order_label_position"] == "inside"
+    assert ss["global_line_spacing"] == 2.5
+    assert ss["global_scale_text_to_boxes"] is False
+
+
 class TestBuildShareQuery:
     """The Share button's deep-link builder (inverse of the URL preset parser)."""
 
@@ -309,7 +362,7 @@ class TestBuildShareQuery:
         query, _ = _build_share_query(DEMO_CHOICE)
         fake_st.query_params = {k: v[0] for k, v in parse_qs(query).items()}
         fake_st.session_state.clear()
-        _apply_url_preset()
+        apply_url_preset()
         for key, value in expected.items():
             assert fake_st.session_state[key] == value
 
@@ -365,7 +418,7 @@ class TestBuildShareQuery:
         query, _ = _build_share_query(source)
         fake_st.query_params = {k: v[0] for k, v in parse_qs(query).items()}
         fake_st.session_state.clear()
-        assert _apply_url_preset() == token
+        assert apply_url_preset() == token
         text, restored_layout, events = fake_st.session_state[
             "_manual_scanpath_drafts"
         ][source]
@@ -418,7 +471,7 @@ class TestBuildShareQuery:
         query, _ = _build_share_query(DEMO_CHOICE)
         fake_st.session_state = {}
         fake_st.query_params = {k: v[0] for k, v in parse_qs(query).items()}
-        _apply_url_preset()
+        apply_url_preset()
         assert fake_st.session_state[PENDING_COMPARE_STATE_KEY] == compare
         assert fake_st.session_state.get("single_compare_screen_id") == screen
 
@@ -426,7 +479,7 @@ class TestBuildShareQuery:
         from scanpath_studio.url_state import PENDING_COMPARE_STATE_KEY
 
         fake_st.query_params = {"compare": "p2:t2"}
-        _apply_url_preset()
+        apply_url_preset()
         assert fake_st.session_state[PENDING_COMPARE_STATE_KEY] == {
             "participant_id": "p2",
             "trial_id": "t2",
@@ -483,57 +536,14 @@ class TestBuildShareQuery:
         }
         query, _ = _build_share_query(DEMO_CHOICE)
         parsed = parse_qs(query)
-        assert parsed["hollow_fixations"] == ["1"]
-        assert parsed["show_saccade_arrows"] == ["1"]
-        assert parsed["saccade_style"] == ["Dashed"]
-        assert parsed["saccade_color"] == ["#123456"]
-        assert parsed["saccade_width"] == ["4.5"]
-        assert parsed["saccade_color_mode"] == ["By type"]
-        assert parsed["saccade_color_regression"] == ["#010203"]
-        assert parsed["saccade_render_mode"] == ["Arc"]
-        assert parsed["fixation_snap_to_line"] == ["1"]
-        assert parsed["fixation_snap_position"] == ["0.25"]
-        assert parsed["autoplay"] == ["0"]
-        assert parsed["background_image_opacity"] == ["0.5"]
-        assert parsed["text_color"] == ["#0a0b0c"]
-        assert parsed["highlight_text_color"] == ["#fedcba"]
-        assert parsed["color_by"] == ["duration_ms"]
-        assert parsed["heatmap_style"] == ["Smoothed"]
-        assert parsed["heatmap_norm"] == ["Log"]
-        assert parsed["marker_size_range"] == ["10,30"]
-        assert parsed["order_font_size"] == ["18"]
-        assert parsed["order_label_position"] == ["inside"]
-        assert parsed["line_spacing"] == ["2.5"]
-        assert parsed["scale_text_to_boxes"] == ["0"]
+        _assert_full_viz_panel_query(parsed)
 
         # Apply the same link into a fresh session → settings restored.
         fake_st.session_state = {}
         fake_st.query_params = {k: v[0] for k, v in parsed.items()}
-        _apply_url_preset()
+        apply_url_preset()
         ss = fake_st.session_state
-        assert ss["global_show_words"] is False
-        assert ss["global_hollow_fixations"] is True
-        assert ss["global_show_saccade_arrows"] is True
-        assert ss["global_saccade_style"] == "Dashed"
-        assert ss["global_saccade_color"] == "#123456"
-        assert ss["global_saccade_width"] == 4.5
-        assert ss["global_saccade_color_mode"] == "By type"
-        assert ss["global_saccade_color_regression"] == "#010203"
-        assert ss["global_saccade_render_mode"] == "Arc"
-        assert ss["global_fixation_snap_to_line"] is True
-        assert ss["global_fixation_snap_position"] == 0.25
-        assert ss["global_autoplay"] is False
-        assert ss["global_background_image_opacity"] == 0.5
-        assert ss["global_text_color"] == "#0a0b0c"
-        assert ss["global_highlight_text_color"] == "#fedcba"
-        assert ss["global_color_by"] == "duration_ms"
-        assert ss["global_heatmap_style"] == "Smoothed"
-        assert ss["global_heatmap_norm"] == "Log"
-        assert ss["global_marker_size_range"] == (10, 30)
-        assert ss["global_order_font_size"] == 18
-        assert ss["global_order_label_position"] == "inside"
-        assert ss["global_line_spacing"] == 2.5
-        assert ss["global_scale_text_to_boxes"] is False
+        _assert_full_viz_panel_restored(ss)
 
     def test_links_skip_invalid_figure_values_and_clamp_widget_limits(self, fake_st):
         fake_st.query_params = {
@@ -542,7 +552,7 @@ class TestBuildShareQuery:
             "saccade_width": "99",  # bounds [0.5, 10.0]
             "order_font_size": "1000",  # bounds [6, 72]
         }
-        _apply_url_preset()
+        apply_url_preset()
         ss = fake_st.session_state
         assert ss["global_marker_size_range"] == (4, 40)
         assert ss["global_line_spacing"] == 10.0
@@ -555,7 +565,7 @@ class TestBuildShareQuery:
             "marker_size_range": "notarange",
             "fixation_color_range": "10",  # only one value
         }
-        _apply_url_preset()  # must not raise
+        apply_url_preset()  # must not raise
         ss = fake_st.session_state
         assert "global_marker_size_range" not in ss
         assert "global_fixation_color_range" not in ss
@@ -575,7 +585,7 @@ class TestBuildShareQuery:
 
         fake_st.session_state = {}
         fake_st.query_params = {k: v[0] for k, v in parsed.items()}
-        _apply_url_preset()
+        apply_url_preset()
         assert fake_st.session_state["global_anim_grid_step_ms"] == 250
         assert fake_st.session_state["global_anim_max_frames"] == 120
 
@@ -586,7 +596,7 @@ class TestBuildShareQuery:
             "anim_grid_step_ms": "99999",
             "anim_max_frames": "1",
         }
-        _apply_url_preset()
+        apply_url_preset()
         assert fake_st.session_state["global_anim_grid_step_ms"] == 500
         assert fake_st.session_state["global_anim_max_frames"] == 30
 
@@ -603,7 +613,7 @@ class TestBuildShareQuery:
 
         fake_st.session_state = {}
         fake_st.query_params = {k: v[0] for k, v in parsed.items()}
-        assert _apply_url_preset() == "onestop_repeated"
+        assert apply_url_preset() == "onestop_repeated"
 
     def test_authored_link_restores_the_text_and_events_together(self, fake_st):
         events = [{"word_id": 2, "x": 123, "y": 45, "duration_ms": 456}]
@@ -612,7 +622,7 @@ class TestBuildShareQuery:
             "author_text": "alpha beta",
             "author_events": json.dumps(events),
         }
-        assert _apply_url_preset() == "author"
+        assert apply_url_preset() == "author"
         ss = fake_st.session_state
         text, _, restored = ss["_manual_scanpath_drafts"][app_module.AUTHOR_CHOICE]
         assert text == "alpha beta"
@@ -641,7 +651,7 @@ class TestBuildShareQuery:
             "author_text": "alpha beta",
             "author_events": raw,
         }
-        assert _apply_url_preset() == "author"
+        assert apply_url_preset() == "author"
         ss = fake_st.session_state
         assert (
             ss["_manual_scanpath_drafts"][app_module.AUTHOR_CHOICE][0] == "alpha beta"
@@ -674,7 +684,7 @@ class TestExplicitReaderIsBinding:
     def test_the_in_app_open_says_why_it_could_not_navigate(self, fake_st):
         from scanpath_studio.url_state import (
             PENDING_TRIAL_KEY,
-            _apply_pending_trial_selection,
+            apply_pending_trial_selection,
         )
 
         fake_st.session_state[PENDING_TRIAL_KEY] = {
@@ -682,8 +692,9 @@ class TestExplicitReaderIsBinding:
             "trial_id": "trial-1",
             "screen_id": None,
         }
-        message = _apply_pending_trial_selection(self._COMBOS)
-        assert message == (
+        miss = apply_pending_trial_selection(self._COMBOS)
+        assert miss is not None
+        assert miss.message == (
             "Couldn't open that trial: participant requested-reader's trial "
             "trial-1 isn't in the filtered trials."
         )
@@ -693,7 +704,7 @@ class TestExplicitReaderIsBinding:
     def test_the_in_app_open_still_opens_a_reading_in_the_pool(self, fake_st):
         from scanpath_studio.url_state import (
             PENDING_TRIAL_KEY,
-            _apply_pending_trial_selection,
+            apply_pending_trial_selection,
         )
 
         fake_st.session_state[PENDING_TRIAL_KEY] = {
@@ -701,7 +712,7 @@ class TestExplicitReaderIsBinding:
             "trial_id": "trial-1",
             "screen_id": None,
         }
-        assert _apply_pending_trial_selection(self._COMBOS) is None
+        assert apply_pending_trial_selection(self._COMBOS) is None
         assert fake_st.session_state["single_trial_id"] == reading_key(
             "other-reader", "trial-1"
         )
@@ -720,7 +731,7 @@ class TestApplyUrlTrialSelection:
 
     def test_lands_on_exact_trial_id(self, fake_st):
         fake_st.query_params = {"participant": "p1", "trial_id": "t2"}
-        _apply_url_trial_selection(self._combos())
+        apply_url_trial_selection(self._combos())
         assert fake_st.session_state["single_select_trial_mode"] == "Trial"
         assert fake_st.session_state["single_trial_id"] == reading_key("p1", "t2")
         assert fake_st.session_state["_url_trial_applied"] is True
@@ -730,27 +741,27 @@ class TestApplyUrlTrialSelection:
         # reuse that same selection, so there's no second "multi" picker to
         # seed — _SELECTION_PREFIXES is just ("single",).
         fake_st.query_params = {"trial_id": "t2"}
-        _apply_url_trial_selection(self._combos())
+        apply_url_trial_selection(self._combos())
         assert fake_st.session_state["single_trial_id"] == reading_key("p1", "t2")
         assert "multi_trial_id" not in fake_st.session_state
 
     def test_trial_id_alone_without_participant(self, fake_st):
         # A ?trial_id= link with no ?participant= must still land on the trial.
         fake_st.query_params = {"trial_id": "t3"}
-        _apply_url_trial_selection(self._combos())
+        apply_url_trial_selection(self._combos())
         assert fake_st.session_state["single_trial_id"] == reading_key("p2", "t3")
         assert fake_st.session_state["_url_trial_applied"] is True
 
     def test_noop_without_trial_id(self, fake_st):
         fake_st.query_params = {}
-        _apply_url_trial_selection(self._combos())
+        apply_url_trial_selection(self._combos())
         assert "single_trial_id" not in fake_st.session_state
 
     def test_an_empty_pool_does_not_burn_guard(self, fake_st):
         # `combos` still loading (empty) must NOT stamp the once-flag, so a later
         # rerun (e.g. once an async shard finishes loading) can still land it.
         fake_st.query_params = {"trial_id": "t2"}
-        assert _apply_url_trial_selection(pd.DataFrame()) is None
+        assert apply_url_trial_selection(pd.DataFrame()) is None
         assert "single_trial_id" not in fake_st.session_state
         assert "_url_trial_applied" not in fake_st.session_state
 
@@ -758,20 +769,61 @@ class TestApplyUrlTrialSelection:
         # The pool answered "not here": say why, and never retry — a retry would
         # jump the picker when a filter change brings the reader back.
         fake_st.query_params = {"participant": "p9", "trial_id": "t1"}
-        message = _apply_url_trial_selection(self._combos())
-        assert message == (
+        miss = apply_url_trial_selection(self._combos())
+        assert miss is not None
+        assert miss.message == (
             "The link's trial couldn't be opened: participant p9's trial t1 "
             "isn't in the filtered trials."
         )
         assert "single_trial_id" not in fake_st.session_state
         assert fake_st.session_state["_url_trial_applied"] is True
-        assert _apply_url_trial_selection(self._combos()) is None
+        assert apply_url_trial_selection(self._combos()) is None
+
+    @pytest.mark.parametrize(
+        ("participant", "trial", "reason", "hidden"),
+        [
+            (
+                "p9",
+                "t1",
+                "participant p9's trial t1 is hidden by the trial filters",
+                True,
+            ),
+            ("p1", "t9", "this dataset has no trial t9 for participant p1", False),
+            (None, "t9", "this dataset has no trial t9", False),
+            (None, "t4", "trial t4 is hidden by the trial filters", True),
+            (
+                None,
+                "t5",
+                "trial t5 belongs to 2 participants and no participant is given",
+                False,
+            ),
+        ],
+    )
+    def test_a_miss_says_whether_the_filters_hide_the_reading(
+        self, fake_st, participant, trial, reason, hidden
+    ):
+        fake_st.query_params = {"trial_id": trial}
+        if participant:
+            fake_st.query_params["participant"] = participant
+        everything = pd.DataFrame(
+            {
+                "participant_id": ["p1", "p9", "p3", "p1", "p9"],
+                "trial_id": ["t1", "t1", "t4", "t5", "t5"],
+            }
+        )
+        miss = apply_url_trial_selection(self._combos(), lambda: everything)
+        assert miss is not None
+        assert miss.message == f"The link's trial couldn't be opened: {reason}."
+        assert (miss.hidden is not None) is hidden
+        if hidden:
+            assert miss.hidden["trial_id"] == trial
 
     def test_an_ambiguous_participant_free_trial_is_reported(self, fake_st):
         fake_st.query_params = {"trial_id": "t1"}
         combos = pd.DataFrame({"participant_id": ["p1", "p2"], "trial_id": ["t1"] * 2})
-        message = _apply_url_trial_selection(combos)
-        assert message is not None and "belongs to 2 participants" in message
+        miss = apply_url_trial_selection(combos)
+        assert miss is not None and "belongs to 2 participants" in miss.message
+        assert miss.hidden is None
         assert "single_trial_id" not in fake_st.session_state
 
     def test_applies_only_once(self, fake_st):
@@ -779,7 +831,7 @@ class TestApplyUrlTrialSelection:
         # in-app navigation after following the link sticks).
         fake_st.query_params = {"trial_id": "t2"}
         fake_st.session_state = {"_url_trial_applied": True, "single_trial_id": "t9"}
-        _apply_url_trial_selection(self._combos())
+        apply_url_trial_selection(self._combos())
         assert fake_st.session_state["single_trial_id"] == "t9"
 
     def test_a_link_naming_the_second_reader_of_a_shared_id_seeds_that_reading(
@@ -788,7 +840,7 @@ class TestApplyUrlTrialSelection:
         """The picker's key names the reading, not the id both share."""
         fake_st.query_params = {"participant": "p2", "trial_id": "t1"}
         combos = pd.DataFrame({"participant_id": ["p1", "p2"], "trial_id": ["t1"] * 2})
-        assert _apply_url_trial_selection(combos) is None
+        assert apply_url_trial_selection(combos) is None
         assert fake_st.session_state["single_trial_id"] == reading_key("p2", "t1")
         assert fake_st.session_state["_single_trial_chosen"] == reading_key("p2", "t1")
 
@@ -919,8 +971,8 @@ def test_every_view_installs_every_page_script_from_one_carrier(view):
     from tests.conftest import APP_SCRIPT, iframe_sources, pin_view
 
     views = {
-        "Scanpath": constants._VIEW_SCANPATH,
-        "Corpus Analysis": constants._VIEW_CORPUS,
+        "Scanpath": constants.VIEW_SCANPATH,
+        "Corpus Analysis": constants.VIEW_CORPUS,
         "Data": constants.VIEW_DATA,
     }
     scripts = page_scripts.always_on()
@@ -953,8 +1005,8 @@ class TestConvertPairReportsItsParts:
         fixations = make_synthetic_fixations()
         word_schema = data_module.propose_word_schema(words)
         fix_schema = data_module.propose_fix_schema(fixations)
-        app_module._convert_pair_logged(
-            app_module._pair_sources(
+        uploads._convert_pair_logged(
+            uploads._pair_sources(
                 (words, word_schema, None), (fixations, fix_schema, None)
             ),
             {"words": word_schema, "fixations": fix_schema},
@@ -990,8 +1042,8 @@ def test_a_commercial_font_is_named_without_a_link():
 def test_upload_caches_get_a_table_kind_as_its_plain_name():
     """Streamlit hashes a `TableKind` member and its name to different keys, so
     the upload caches are always handed the name: one upload, one entry."""
-    from scanpath_studio.app import _cache_kind
     from scanpath_studio.data_fields import TableKind
+    from scanpath_studio.uploads import _cache_kind
 
     for kind in (TableKind.WORDS, "words"):
         assert type(_cache_kind(kind)) is str

@@ -49,11 +49,11 @@ import secrets
 import sys
 import threading
 import time
-from collections.abc import Callable, Iterable, Mapping, MutableMapping
+from collections.abc import Callable, Generator, Iterable, Mapping, MutableMapping
 from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any, cast
 from urllib.parse import urlparse
 
 import pandas as pd
@@ -138,6 +138,11 @@ from .source_tables import (
     table_from_record,
     table_record,
 )
+
+if TYPE_CHECKING:
+    from contextlib import AbstractContextManager
+
+    from .annotations import Entry, Key
 
 SCHEMA_VERSION = 1
 #: Its refusals are spliced into "…couldn't be read: <reason>" (`_failure_reason`).
@@ -241,6 +246,8 @@ _SWEPT_KEY = "_local_persistence_swept"
 _STATE_LOCK = threading.RLock()
 _CACHE_LOCK_FILE = ".scanpath-recovery.lock"
 _LOGGER = logging.getLogger(__name__)
+#: A Streamlit session state, or a plain dict standing in for one.
+_Session = MutableMapping[Any, Any]
 _SESSION_KEYS = frozenset(PLOT_CONFIG_STATE_KEYS) | {
     "data_source_choice",
     "main_nav",
@@ -409,7 +416,9 @@ def server_bound_to_loopback() -> bool:
     return _is_loopback_host(address or "")
 
 
-def persistence_enabled(url: str = "", environ: dict[str, Any] | None = None) -> bool:
+def persistence_enabled(
+    url: str = "", environ: Mapping[str, Any] | None = None
+) -> bool:
     """Return whether disk persistence is safe for this process.
 
     ``SCANPATH_STUDIO_PERSIST=1`` explicitly enables it and ``=0`` disables it.
@@ -430,6 +439,10 @@ def persistence_enabled(url: str = "", environ: dict[str, Any] | None = None) ->
     env = os.environ if environ is None else environ
     if (override := env_switch(PERSIST_ENV_VAR, env)) is not None:
         return override
+    # A running server has already imported Streamlit. Scripts building a
+    # link can check their local cache without starting the UI dependency.
+    if "streamlit" not in sys.modules:
+        return is_loopback_url(url)
     try:
         from streamlit import runtime
 
@@ -439,7 +452,7 @@ def persistence_enabled(url: str = "", environ: dict[str, Any] | None = None) ->
     return server_bound_to_loopback() if serving else is_loopback_url(url)
 
 
-def state_directory(environ: dict[str, Any] | None = None) -> Path:
+def state_directory(environ: Mapping[str, Any] | None = None) -> Path:
     env = os.environ if environ is None else environ
     configured = str(env.get(STATE_DIR_ENV_VAR, "")).strip()
     if configured:
@@ -447,16 +460,17 @@ def state_directory(environ: dict[str, Any] | None = None) -> Path:
     return Path.home() / ".cache" / "scanpath-studio" / CACHE_DIR_NAME
 
 
-def _json_safe(value: Any) -> Any:
+def _json_safe(value: object) -> object:
     if value is None or isinstance(value, (str, int, float, bool)):
         return value
     if isinstance(value, dict):
         return {str(k): _json_safe(v) for k, v in value.items()}
     if isinstance(value, (list, tuple, set)):
         return [_json_safe(v) for v in value]
-    if hasattr(value, "item"):
+    item = getattr(value, "item", None)
+    if callable(item):
         try:
-            return _json_safe(value.item())
+            return _json_safe(item())
         except (TypeError, ValueError):
             pass
     return str(value)
@@ -850,14 +864,16 @@ class AnnotationConflictError(RecoveryConflictError):
     """Two sessions independently changed the same cached trial or screen."""
 
 
-def _merge_saved_annotations(base, local, disk):
+def _merge_saved_annotations(
+    base: object, local: dict[str, Any], disk: dict[str, Any]
+) -> dict[str, Any]:
     """Apply this session's annotation edits to the latest saved annotations."""
     if disk in (base, local):
         return local
     if local == base:
         return disk
 
-    def entries(payload):
+    def entries(payload: object) -> dict[tuple[str | None, Key], Entry]:
         payload = payload if isinstance(payload, dict) else {}
         by_dataset = {
             **(payload.get("datasets") or {}),
@@ -901,7 +917,9 @@ def _merge_saved_annotations(base, local, disk):
     return merged
 
 
-def _cache_file_lock(root: Path, *, reading: bool = False):
+def _cache_file_lock(
+    root: Path, *, reading: bool = False
+) -> AbstractContextManager[None]:
     # A failed dataset or metadata sidecar can outlive its directory.
     return (
         file_lock(root / _CACHE_LOCK_FILE, reading=reading)
@@ -960,14 +978,14 @@ def _manifest_base(manifest: dict[str, Any]) -> str:
     return _digest(snapshot)
 
 
-def _remember_saved_copy(session, manifest: dict[str, Any]) -> None:
+def _remember_saved_copy(session: _Session, manifest: dict[str, Any]) -> None:
     """Note the copy on disk this session has now read or written."""
     session[_MANIFEST_BASE_KEY] = _manifest_base(manifest)
     session[_MANIFEST_REVISION_KEY] = _manifest_revision(manifest)
 
 
 def _check_saved_copy(
-    session, root: Path, *, exact: bool = False
+    session: _Session, root: Path, *, exact: bool = False
 ) -> dict[str, Any] | None:
     """Read under the cache lock, before writing or removing any files.
 
@@ -1001,7 +1019,7 @@ def _check_saved_copy(
     return disk
 
 
-def _can_discard_saved_files(session, root: Path) -> bool:
+def _can_discard_saved_files(session: _Session, root: Path) -> bool:
     try:
         _check_saved_copy(session, root, exact=True)
     except RecoveryConflictError as exc:
@@ -1148,7 +1166,9 @@ _STORED = "stored"
 
 def _restored_name(name: object) -> bool:
     """Whether ``name`` is one :func:`_read_dataset` gave a table."""
-    return isinstance(name, tuple) and len(name) == 2 and name[0] == _STORED
+    return (
+        isinstance(name, tuple) and len(name) == 2 and cast("bool", name[0] == _STORED)
+    )
 
 
 def _counts_as_restored(
@@ -1206,7 +1226,7 @@ def _counts_as_restored(
     return restored
 
 
-def _manifest_references(root: Path, manifest: Any) -> set[str]:
+def _manifest_references(root: Path, manifest: object) -> set[str]:
     """The cache files ``manifest`` names, relative to ``root``.
 
     Tolerant of any shape, since a manifest on disk can hold anything: what
@@ -1235,7 +1255,7 @@ def _manifest_references(root: Path, manifest: Any) -> set[str]:
     return referenced
 
 
-def _plain_frame_file(relative: Any) -> str | None:
+def _plain_frame_file(relative: object) -> str | None:
     """``relative`` when it is a frame path of the shape this module writes —
     ``datasets/<name>`` with one of its own file names, which nothing can
     resolve outside the cache folder — else ``None``.
@@ -1322,7 +1342,10 @@ def _remove_unreferenced(
 
 
 def restore_state(
-    session: MutableMapping[str, Any], root: Path, *, skip_session_keys=()
+    session: MutableMapping[str, Any],
+    root: Path,
+    *,
+    skip_session_keys: Iterable[str] | Callable[[], Iterable[str]] = (),
 ) -> bool:
     """Restore a manifest once, without overwriting already-seeded values.
 
@@ -1365,9 +1388,9 @@ def restore_state(
 def _restore_manifest(
     session: MutableMapping[str, Any],
     root: Path,
-    skip_session_keys,
-    manifest,
-    stored_datasets,
+    skip_session_keys: Iterable[str] | Callable[[], Iterable[str]],
+    manifest: dict[str, Any],
+    stored_datasets: dict[str, Any],
 ) -> bool:
     """Apply the validated manifest while its referenced sidecars remain locked."""
     _remember_saved_copy(session, manifest)
@@ -1375,35 +1398,10 @@ def _restore_manifest(
     # removes what the new one no longer does.
     session[_LAST_REFERENCED_KEY] = sorted(_manifest_references(root, manifest))
 
-    # Each dataset restores on its own: one with a missing or damaged file
-    # costs that dataset — held back, entry and files kept — never the
-    # others, the settings, the annotations or the metadata tables.
-    restored_datasets = {}
-    stored_entries = {}
-    failed = {}
-    for index, (name, entry) in enumerate(stored_datasets.items(), start=1):
-        try:
-            restored_datasets[str(name)] = _read_dataset(root, entry)
-            stored_entries[str(name)] = entry
-        except Exception as exc:  # any failure costs this dataset, nothing more
-            failed[str(name)] = {
-                "entry": _json_safe(entry),
-                "reason": _failure_reason(exc),
-            }
-            _LOGGER.warning(
-                "Could not restore the cached dataset %r: %s", str(name), exc
-            )
-        progress.report(index, len(stored_datasets), unit="datasets")
-    try:
-        stored_session = _restorable_session(
-            manifest.get("session", {}),
-            designs_schema=manifest.get("designs_schema"),
-        )
-    except (ValueError, TypeError, AttributeError) as exc:
-        # Settings are rewritten from this session on the next save; a block
-        # that is not even an object has nothing in it worth keeping.
-        _LOGGER.warning("Ignored the recovery cache's settings: %s", exc)
-        stored_session = {}
+    restored_datasets, stored_entries, failed = _read_stored_datasets(
+        root, stored_datasets
+    )
+    stored_session = _stored_session(manifest)
     existing = dict(session.get("_datasets", {}))
     if restored_datasets:
         session["_datasets"] = {**restored_datasets, **existing}
@@ -1414,16 +1412,10 @@ def _restore_manifest(
     # A private link looks up the restored tables by their local ID or display
     # name before deciding which saved view settings it can replace.
     skip = set() if callable(skip_session_keys) else set(skip_session_keys)
-    for key in (DATASET_ALIASES_KEY, DATASET_IDS_KEY):
-        if key in stored_session and key not in skip:
-            restored = {
-                token: item
-                for token, item in stored_session.pop(key).items()
-                if token not in existing
-            }
-            session[key] = {**restored, **(session.get(key) or {})}
+    _restore_dataset_names(session, stored_session, existing=existing, skip=skip)
     if callable(skip_session_keys):
-        skip = set(skip_session_keys())
+        resolve = cast("Callable[[], Iterable[str]]", skip_session_keys)
+        skip = set(resolve())
     # Counted before the loop below writes it: `setdefault` means a
     # design library already in this session keeps its own, so the stored
     # one restored nothing.
@@ -1471,6 +1463,69 @@ def _restore_manifest(
     return True
 
 
+def _restore_dataset_names(
+    session: MutableMapping[str, Any],
+    stored_session: dict[str, Any],
+    *,
+    existing: dict[str, Any],
+    skip: set[str],
+) -> None:
+    """Move the stored datasets' display names and share IDs out of
+    ``stored_session`` into ``session``, but for the datasets ``existing``
+    already holds; a name or ID the session has wins."""
+    for key in (DATASET_ALIASES_KEY, DATASET_IDS_KEY):
+        if key in stored_session and key not in skip:
+            restored = {
+                token: item
+                for token, item in stored_session.pop(key).items()
+                if token not in existing
+            }
+            session[key] = {**restored, **(session.get(key) or {})}
+
+
+def _read_stored_datasets(
+    root: Path, stored_datasets: dict[str, Any]
+) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
+    """The manifest's datasets read back — ``(restored, their entries,
+    failed)``, ``failed`` holding each one that did not read, with its entry and
+    the reason."""
+    # Each dataset restores on its own: one with a missing or damaged file
+    # costs that dataset — held back, entry and files kept — never the
+    # others, the settings, the annotations or the metadata tables.
+    restored_datasets = {}
+    stored_entries = {}
+    failed = {}
+    for index, (name, entry) in enumerate(stored_datasets.items(), start=1):
+        try:
+            restored_datasets[str(name)] = _read_dataset(root, entry)
+            stored_entries[str(name)] = entry
+        except Exception as exc:  # any failure costs this dataset, nothing more
+            failed[str(name)] = {
+                "entry": _json_safe(entry),
+                "reason": _failure_reason(exc),
+            }
+            _LOGGER.warning(
+                "Could not restore the cached dataset %r: %s", str(name), exc
+            )
+        progress.report(index, len(stored_datasets), unit="datasets")
+    return restored_datasets, stored_entries, failed
+
+
+def _stored_session(manifest: dict[str, Any]) -> dict[str, Any]:
+    """The manifest's settings that are safe to seed; none when its
+    ``session`` block does not read."""
+    try:
+        return _restorable_session(
+            manifest.get("session", {}),
+            designs_schema=manifest.get("designs_schema"),
+        )
+    except (ValueError, TypeError, AttributeError) as exc:
+        # Settings are rewritten from this session on the next save; a block
+        # that is not even an object has nothing in it worth keeping.
+        _LOGGER.warning("Ignored the recovery cache's settings: %s", exc)
+        return {}
+
+
 def _failure_reason(exc: BaseException) -> str:
     """A short, user-facing reason for a part of the cache that would not read."""
     if isinstance(exc, FileNotFoundError):
@@ -1490,7 +1545,7 @@ def _failure_reason(exc: BaseException) -> str:
     return "it can't be read (damaged, or written by another version)"
 
 
-def _frame_path(root: Path, relative: Any) -> Path:
+def _frame_path(root: Path, relative: object) -> Path:
     """Where a manifest entry's frame lives — only ever inside the cache folder."""
     base = (root / "datasets").resolve()
     path = (root / str(relative)).resolve()
@@ -1499,11 +1554,12 @@ def _frame_path(root: Path, relative: Any) -> Path:
     return path
 
 
-def _read_dataset(root: Path, entry: Any) -> dict[str, Any]:
+def _read_dataset(root: Path, entry: object) -> dict[str, Any]:
     """One stored dataset's payload, frames read and named by the files they
     were read from (:func:`_stored_versions`) — or the exception that stopped it.
     """
-    from .data import assign_fingerprint
+    from .column_names import ColumnNames
+    from .data import adopt_reading_texts, assign_fingerprint, note_reading_texts
 
     entry = _as_mapping(entry)
     payload = dict(_as_mapping(entry.get("metadata", {})))
@@ -1517,6 +1573,20 @@ def _read_dataset(root: Path, entry: Any) -> dict[str, Any]:
     fixations = payload["fixations"]
     if _drops_screen_clock(payload) and "screen_timestamp_ms" in fixations:
         payload["fixations"] = fixations.drop(columns="screen_timestamp_ms")
+    # Older imports left a fixation report's texts as its trial ids beside a
+    # Words table that names them; the stored frames are already broadcast,
+    # so each reading's text is a lookup by participant and trial.
+    payload["fixations"], adopted = adopt_reading_texts(
+        payload["words"], payload["fixations"]
+    )
+    names = payload.get("column_names")
+    if adopted and isinstance(names, dict) and "fixations" in names:
+        payload["column_names"] = {
+            **names,
+            "fixations": note_reading_texts(
+                ColumnNames.from_payload(names["fixations"]), payload["fixations"]
+            ).to_payload(),
+        }
     for frame_key, version in versions.items():
         assign_fingerprint(payload[frame_key], version)
     return payload
@@ -1610,7 +1680,7 @@ def _set_failed(session: MutableMapping[str, Any], failed: dict[str, Any]) -> No
         session.pop(_FAILED_DATASETS_KEY, None)
 
 
-def failed_datasets(session) -> dict[str, str]:
+def failed_datasets(session: _Session) -> dict[str, str]:
     """The cached datasets this session could not read back: ``{name: reason}``.
 
     Their entries and files stay in the cache — every save writes them back as
@@ -1622,7 +1692,7 @@ def failed_datasets(session) -> dict[str, str]:
     }
 
 
-def cache_failure(session) -> str | None:
+def cache_failure(session: _Session) -> str | None:
     """Why this session could not read the cache at all, or ``None``.
 
     Set only when a manifest *exists* and failed to read; saving is paused for
@@ -1633,7 +1703,9 @@ def cache_failure(session) -> str | None:
     return str(reason) if reason else None
 
 
-def retry_failed_datasets(session, root: Path | None = None) -> dict[str, str]:
+def retry_failed_datasets(
+    session: _Session, root: Path | None = None
+) -> dict[str, str]:
     """Try the held-back datasets again; returns those that still fail.
 
     One that now reads joins the session's datasets (a dataset of the same name
@@ -1676,7 +1748,9 @@ def retry_failed_datasets(session, root: Path | None = None) -> dict[str, str]:
     return failed_datasets(session)
 
 
-def discard_failed_dataset(session, name: str, root: Path | None = None) -> bool:
+def discard_failed_dataset(
+    session: _Session, name: str, root: Path | None = None
+) -> bool:
     """Remove one held-back dataset from the cache: its entry and its files.
 
     The next save writes the manifest without it. Its annotations and metadata
@@ -1718,7 +1792,7 @@ def discard_failed_dataset(session, name: str, root: Path | None = None) -> bool
     return True
 
 
-def retry_cache_restore(session, url: str) -> bool:
+def retry_cache_restore(session: _Session, url: str) -> bool:
     """Try a cache that could not be read again, from scratch, this session.
 
     Clears the failure and the pause it set, and restores as at launch — what a
@@ -1730,7 +1804,7 @@ def retry_cache_restore(session, url: str) -> bool:
     return restore_local_state(session, url)
 
 
-def _as_mapping(value: Any) -> dict[str, Any]:
+def _as_mapping(value: object) -> dict[str, Any]:
     """``value`` if it is a JSON object, else ``ValueError``."""
     if not isinstance(value, dict):
         raise ValueError(
@@ -1740,7 +1814,7 @@ def _as_mapping(value: Any) -> dict[str, Any]:
 
 
 def _restorable_session(
-    stored: Any, *, designs_schema: object = None
+    stored: object, *, designs_schema: object = None
 ) -> dict[str, Any]:
     """The manifest's ``session`` block, cut down to what is safe to seed.
 
@@ -1764,122 +1838,183 @@ def _restorable_session(
             key in _SESSION_KEYS or key.startswith(COLUMN_MAPPING_PREFIX)
         ):
             continue
-        if key == dataset_credit.STORE_KEY:
-            # ``{dataset: credit}``; anything else is dropped.
-            if isinstance(value, dict):
-                clean[key] = {
-                    str(name): credit
-                    for name, payload in value.items()
-                    if (credit := dataset_credit.clean_credit(payload))
-                }
-            continue
-        if key in (DATASET_DESCRIPTIONS_KEY, DATASET_ALIASES_KEY, DATASET_IDS_KEY):
-            # ``{dataset: sentence}``; anything else is dropped.
-            if isinstance(value, dict):
-                clean[key] = {
-                    str(name): str(text)
-                    for name, text in value.items()
-                    if isinstance(text, str)
-                }
-            continue
-        if key == DATASET_STIMULUS_IMAGES_KEY:
-            # ``{dataset: {"folder", "pattern"}}``; an entry naming no folder
-            # is dropped.
-            if isinstance(value, dict):
-                from .data import stimulus_image_source
-
-                clean[key] = {
-                    str(name): source
-                    for name, entry in value.items()
-                    if (source := stimulus_image_source(entry)) is not None
-                }
-            continue
-        if key == DOWNLOAD_DIR_KEY:
-            # A path seeds a text box: only a string may.
-            if isinstance(value, str):
-                clean[key] = value
-            continue
-        if key == DATASET_SETUP_OVERRIDES_KEY:
-            # ``{dataset: setup}``, each read back through `SetupSnapshot`,
-            # which degrades a bad field rather than the whole setup.
-            if isinstance(value, dict):
-                from .experimental_setup import SetupSnapshot
-
-                clean[key] = {
-                    str(name): SetupSnapshot.from_dict(setup).to_dict()
-                    for name, setup in value.items()
-                    if isinstance(setup, dict)
-                }
-            continue
-        if key == COMPARE_SOURCE_STATE_KEY:
-            if isinstance(value, str):
-                clean[key] = "" if value == "This dataset" else value
-            elif value == {"dataset": "This dataset"}:
-                clean[key] = "This dataset"
-            continue
-        if key == COMPARE_IDENTITY_STATE_KEY:
-            # ``[participant_id, trial_id]`` in JSON; the picker reads a tuple.
-            if isinstance(value, (list, tuple)) and len(value) == 2:
-                clean[key] = tuple(str(v) for v in value)
-            continue
-        if key == SETUP_OVERRIDE_FOR_KEY:
-            if isinstance(value, str):
-                clean[key] = value
-            continue
-        if key == SETUP_OVERRIDE_RESTORE_KEY:
-            # ``{global_* key: value or None}`` — each value held to its own
-            # control's rules, and a key that is not a setup key dropped.
-            if isinstance(value, dict):
-                restore = {}
-                for name, saved in value.items():
-                    if name not in SETUP_OVERRIDE_SESSION_KEYS:
-                        continue
-                    try:
-                        restore[name] = (
-                            None
-                            if saved is None
-                            else sanitize_session_value(name, saved)
-                        )
-                    except (TypeError, ValueError, OverflowError):
-                        continue
-                clean[key] = restore
-            continue
-        if key == DESIGN_PRESETS:
-            # The design library is the user's own work: keep every well-formed
-            # design rather than all-or-nothing.
-            if isinstance(value, dict):
-                from .presets import (
-                    DESIGNS_FILE_KIND,
-                    DESIGNS_FILE_SCHEMA,
-                    read_designs,
-                )
-
-                try:
-                    clean[key] = read_designs(
-                        {
-                            "kind": DESIGNS_FILE_KIND,
-                            "schema": DESIGNS_FILE_SCHEMA
-                            if designs_schema is None
-                            else designs_schema,
-                            "designs": value,
-                        }
-                    )
-                except ValueError as exc:
-                    _LOGGER.warning("Dropped the saved designs from recovery: %s", exc)
-            continue
-        try:
-            clean[key] = sanitize_session_value(key, value)
-        except (TypeError, ValueError, OverflowError):
-            _LOGGER.warning(
-                "Dropped %s from the recovery cache: %.80r is not a value its "
-                "control accepts.",
-                key,
-                value,
-            )
+        cleaned = _clean_session_value(
+            key,
+            value,
+            designs_schema=designs_schema,
+            sanitize=sanitize_session_value,
+        )
+        if cleaned is not _DROPPED:
+            clean[key] = cleaned
     return clean
 
 
-def _restore_metadata(session: MutableMapping[str, Any], root: Path, pointer) -> int:
+#: What a `_clean_session_value` cleaner returns for a value it drops.
+_DROPPED = object()
+
+
+def _clean_session_value(
+    key: str,
+    value: object,
+    *,
+    designs_schema: object,
+    sanitize: Callable[[str, Any], Any],
+) -> object:
+    """The stored session value of ``key`` as it may be seeded, or `_DROPPED`.
+
+    A key with its own shape has its own cleaner; any other is held to its
+    widget's rules by ``sanitize``, and a value they refuse is logged."""
+    if key == SETUP_OVERRIDE_RESTORE_KEY:
+        return _clean_setup_override_restore(value, sanitize)
+    if key == DESIGN_PRESETS:
+        return _clean_design_presets(value, designs_schema)
+    cleaner = _SESSION_VALUE_CLEANERS.get(key)
+    if cleaner is not None:
+        return cleaner(value)
+    try:
+        return sanitize(key, value)
+    except (TypeError, ValueError, OverflowError):
+        _LOGGER.warning(
+            "Dropped %s from the recovery cache: %.80r is not a value its "
+            "control accepts.",
+            key,
+            value,
+        )
+        return _DROPPED
+
+
+def _clean_credits(value: object) -> object:
+    """``{dataset: credit}``; anything else is dropped."""
+    if not isinstance(value, dict):
+        return _DROPPED
+    return {
+        str(name): credit
+        for name, payload in value.items()
+        if (credit := dataset_credit.clean_credit(payload))
+    }
+
+
+def _clean_text_map(value: object) -> object:
+    """``{dataset: sentence}``; anything else is dropped."""
+    if not isinstance(value, dict):
+        return _DROPPED
+    return {
+        str(name): str(text) for name, text in value.items() if isinstance(text, str)
+    }
+
+
+def _clean_stimulus_images(value: object) -> object:
+    """``{dataset: {"folder", "pattern"}}``; an entry naming no folder is
+    dropped."""
+    if not isinstance(value, dict):
+        return _DROPPED
+    from .data import stimulus_image_source
+
+    return {
+        str(name): source
+        for name, entry in value.items()
+        if (source := stimulus_image_source(entry)) is not None
+    }
+
+
+def _clean_string(value: object) -> object:
+    """A string, which may seed a text box; anything else is dropped."""
+    return value if isinstance(value, str) else _DROPPED
+
+
+def _clean_setup_overrides(value: object) -> object:
+    """``{dataset: setup}``, each read back through `SetupSnapshot`, which
+    degrades a bad field rather than the whole setup."""
+    if not isinstance(value, dict):
+        return _DROPPED
+    from .experimental_setup import SetupSnapshot
+
+    return {
+        str(name): SetupSnapshot.from_dict(setup).to_dict()
+        for name, setup in value.items()
+        if isinstance(setup, dict)
+    }
+
+
+def _clean_compare_source(value: object) -> object:
+    """The comparison source: a dataset name, ``""`` for this dataset."""
+    if isinstance(value, str):
+        return "" if value == "This dataset" else value
+    if value == {"dataset": "This dataset"}:
+        return "This dataset"
+    return _DROPPED
+
+
+def _clean_compare_identity(value: object) -> object:
+    """``[participant_id, trial_id]`` in JSON as the tuple the picker reads."""
+    if isinstance(value, (list, tuple)) and len(value) == 2:
+        return tuple(str(v) for v in value)
+    return _DROPPED
+
+
+def _clean_setup_override_restore(
+    value: object, sanitize: Callable[[str, Any], Any]
+) -> object:
+    """``{global_* key: value or None}`` — each value held to its own
+    control's rules, and a key that is not a setup key dropped."""
+    if not isinstance(value, dict):
+        return _DROPPED
+    restore = {}
+    for name, saved in value.items():
+        if name not in SETUP_OVERRIDE_SESSION_KEYS:
+            continue
+        try:
+            restore[name] = None if saved is None else sanitize(name, saved)
+        except (TypeError, ValueError, OverflowError):
+            continue
+    return restore
+
+
+def _clean_design_presets(value: object, designs_schema: object) -> object:
+    """The design library read as a designs file of ``designs_schema`` (the
+    current one when ``None``). It is the user's own work: every well-formed
+    design is kept rather than all-or-nothing."""
+    if not isinstance(value, dict):
+        return _DROPPED
+    from .presets import (
+        DESIGNS_FILE_KIND,
+        DESIGNS_FILE_SCHEMA,
+        read_designs,
+    )
+
+    try:
+        return read_designs(
+            {
+                "kind": DESIGNS_FILE_KIND,
+                "schema": DESIGNS_FILE_SCHEMA
+                if designs_schema is None
+                else designs_schema,
+                "designs": value,
+            }
+        )
+    except ValueError as exc:
+        _LOGGER.warning("Dropped the saved designs from recovery: %s", exc)
+        return _DROPPED
+
+
+#: The session keys whose stored value has its own shape, and its cleaner.
+_SESSION_VALUE_CLEANERS: dict[str, Callable[[object], object]] = {
+    dataset_credit.STORE_KEY: _clean_credits,
+    DATASET_DESCRIPTIONS_KEY: _clean_text_map,
+    DATASET_ALIASES_KEY: _clean_text_map,
+    DATASET_IDS_KEY: _clean_text_map,
+    DATASET_STIMULUS_IMAGES_KEY: _clean_stimulus_images,
+    DOWNLOAD_DIR_KEY: _clean_string,
+    DATASET_SETUP_OVERRIDES_KEY: _clean_setup_overrides,
+    COMPARE_SOURCE_STATE_KEY: _clean_compare_source,
+    COMPARE_IDENTITY_STATE_KEY: _clean_compare_identity,
+    SETUP_OVERRIDE_FOR_KEY: _clean_string,
+}
+
+
+def _restore_metadata(
+    session: MutableMapping[str, Any], root: Path, pointer: object
+) -> int:
     """Re-attach the tables :func:`_save_metadata` wrote; how many.
 
     They come back into the per-dataset store, each dataset's own, and reach
@@ -1904,7 +2039,7 @@ def _restore_metadata(session: MutableMapping[str, Any], root: Path, pointer) ->
         return 0
 
 
-def _metadata_path(root: Path, pointer: Any) -> Path:
+def _metadata_path(root: Path, pointer: object) -> Path:
     """Where a manifest's metadata pointer leads — only ever inside the cache
     folder, directly (``metadata-<token>.json``, or an older cache's
     ``metadata.json``)."""
@@ -1915,7 +2050,7 @@ def _metadata_path(root: Path, pointer: Any) -> Path:
     return path
 
 
-def _read_metadata_file(root: Path, pointer: Any) -> Any:
+def _read_metadata_file(root: Path, pointer: object) -> object:
     """The metadata sidecar's JSON, from inside the cache folder only."""
     return json.loads(_metadata_path(root, pointer).read_text("utf-8"))
 
@@ -1928,13 +2063,13 @@ def _metadata_failure_reason(exc: BaseException) -> str:
     return _failure_reason(exc)
 
 
-def failed_metadata(session) -> str | None:
+def failed_metadata(session: _Session) -> str | None:
     """Why the cached metadata tables did not read back, or ``None``."""
     held = session.get(_FAILED_METADATA_KEY)
     return str(held.get("reason", "")) if isinstance(held, dict) else None
 
 
-def retry_failed_metadata(session, root: Path | None = None) -> str | None:
+def retry_failed_metadata(session: _Session, root: Path | None = None) -> str | None:
     """Read the held-back metadata tables again; the reason if they still fail.
 
     Tables that read join the store (a dataset holding tables of its own keeps
@@ -1960,7 +2095,7 @@ def retry_failed_metadata(session, root: Path | None = None) -> str | None:
     return None
 
 
-def discard_failed_metadata(session, root: Path | None = None) -> bool:
+def discard_failed_metadata(session: _Session, root: Path | None = None) -> bool:
     """Delete the held-back metadata tables' file; saving them resumes.
 
     Only that copy: the datasets, their annotations and the tables attached
@@ -2057,7 +2192,7 @@ class StoredDatasetNotFoundError(LookupError):
 
 
 @contextlib.contextmanager
-def _manifest_update(root: Path):
+def _manifest_update(root: Path) -> Generator[tuple[dict[str, Any], list[Path]]]:
     """Change the manifest from outside the app, as a save does: under the cache
     lock, new files first, then the manifest swapped in one rename.
 
@@ -2113,6 +2248,55 @@ def _stored_tokens(manifest: dict[str, Any], label: str) -> list[str]:
     ]
 
 
+def _stored_dataset_label(name: str) -> str:
+    """``name`` stripped, as `store_dataset` stores it; ``ValueError`` when it
+    is empty, too long, or a built-in source's."""
+    label = str(name or "").strip()
+    if not label:
+        raise ValueError("A dataset needs a name.")
+    if len(label) > DATASET_NAME_MAX_CHARS:
+        raise ValueError(
+            f"A dataset name can be at most {DATASET_NAME_MAX_CHARS} characters; "
+            f"{label[:20]!r}… has {len(label)}."
+        )
+    if label.casefold() in {n.casefold() for n in RESERVED_SOURCE_NAMES}:
+        raise ValueError(
+            f"{label!r} is the name of a built-in data source. Choose another name."
+        )
+    return label
+
+
+def _new_dataset_token(
+    manifest: dict[str, Any],
+    label: str,
+    *,
+    aliases: dict[str, Any],
+    ids: dict[str, Any],
+    descriptions: dict[str, Any],
+) -> str:
+    """The store key for a new dataset shown as ``label``: the label itself
+    unless a stored dataset, session entry or sidecar already uses it, then a
+    fresh ``upload-…`` one. ``ValueError`` when a renamed dataset is shown
+    as ``label``."""
+    if any(str(shown).casefold() == label.casefold() for shown in aliases.values()):
+        raise ValueError(
+            f"{label!r} is the name a renamed dataset is shown under. "
+            "Choose another name."
+        )
+    annotation_owners = _as_mapping(
+        _as_mapping(manifest.get("annotations") or {}).get("datasets") or {}
+    )
+    occupied = (
+        set(manifest["datasets"])
+        | set(aliases)
+        | set(ids)
+        | set(descriptions)
+        | set(annotation_owners)
+        | _metadata_owners(manifest)
+    )
+    return label if label not in occupied else f"upload-{_new_token()}"
+
+
 def store_dataset(
     payload: dict[str, Any],
     name: str,
@@ -2151,18 +2335,7 @@ def store_dataset(
     save and says so, as it does when two tabs change the same saved work.
     Returns the dataset's store key.
     """
-    label = str(name or "").strip()
-    if not label:
-        raise ValueError("A dataset needs a name.")
-    if len(label) > DATASET_NAME_MAX_CHARS:
-        raise ValueError(
-            f"A dataset name can be at most {DATASET_NAME_MAX_CHARS} characters; "
-            f"{label[:20]!r}… has {len(label)}."
-        )
-    if label.casefold() in {n.casefold() for n in RESERVED_SOURCE_NAMES}:
-        raise ValueError(
-            f"{label!r} is the name of a built-in data source. Choose another name."
-        )
+    label = _stored_dataset_label(name)
     root = state_directory() if root is None else Path(root)
     with _manifest_update(root) as (manifest, written):
         datasets = manifest["datasets"]
@@ -2177,28 +2350,13 @@ def store_dataset(
                 "Pass replace=True (--replace) to replace its tables, or "
                 "choose another name."
             )
-        if not existing and any(
-            str(shown).casefold() == label.casefold() for shown in aliases.values()
-        ):
-            raise ValueError(
-                f"{label!r} is the name a renamed dataset is shown under. "
-                "Choose another name."
+        token = (
+            existing[0]
+            if existing
+            else _new_dataset_token(
+                manifest, label, aliases=aliases, ids=ids, descriptions=descriptions
             )
-        if existing:
-            token = existing[0]
-        else:
-            annotation_owners = _as_mapping(
-                _as_mapping(manifest.get("annotations") or {}).get("datasets") or {}
-            )
-            occupied = (
-                set(datasets)
-                | set(aliases)
-                | set(ids)
-                | set(descriptions)
-                | set(annotation_owners)
-                | _metadata_owners(manifest)
-            )
-            token = label if label not in occupied else f"upload-{_new_token()}"
+        )
         payload = dict(payload)
         old_entry = _as_mapping(datasets.get(token) or {})
         old_setup = _as_mapping(old_entry.get("metadata") or {}).get("setup")
@@ -2211,7 +2369,9 @@ def store_dataset(
             descriptions[token] = description.strip()
         (root / "datasets").mkdir(exist_ok=True)
         if trial_metadata is not None:
-            _put_metadata_table(root, manifest, token, "trial", trial_metadata, written)
+            _put_metadata_table(
+                root, manifest, token, "trial", trial_metadata, written=written
+            )
         elif drop_trial_metadata and existing:
             _drop_metadata_table(root, manifest, token, "trial", written)
         datasets[token] = _write_dataset(payload, root / "datasets", written)
@@ -2219,18 +2379,31 @@ def store_dataset(
         if isinstance(counts, dict):
             # Remembered for the tables being replaced; the app recounts.
             counts.pop(token, None)
-        if aliases:
-            values[DATASET_ALIASES_KEY] = aliases
-        values[DATASET_IDS_KEY] = ids
-        if descriptions:
-            values[DATASET_DESCRIPTIONS_KEY] = descriptions
+        _put_dataset_names(values, aliases=aliases, ids=ids, descriptions=descriptions)
         if select:
             values["data_source_choice"] = token
     return token
 
 
+def _put_dataset_names(
+    values: dict[str, Any],
+    *,
+    aliases: dict[str, Any],
+    ids: dict[str, Any],
+    descriptions: dict[str, Any],
+) -> None:
+    """Write the datasets' display names, share IDs and descriptions into the
+    manifest's session ``values``; an empty name or description table is left
+    as it was."""
+    if aliases:
+        values[DATASET_ALIASES_KEY] = aliases
+    values[DATASET_IDS_KEY] = ids
+    if descriptions:
+        values[DATASET_DESCRIPTIONS_KEY] = descriptions
+
+
 #: Session keys holding one entry per dataset, keyed by its store key: a
-#: removed dataset's entry goes with it, as ``wizard._remove_dataset`` drops
+#: removed dataset's entry goes with it, as ``wizard.remove_session_dataset`` drops
 #: it (which leaves an emptied table as ``{}``; `_manifest_base` reads that as
 #: no table).
 _PER_DATASET_SESSION_KEYS = (
@@ -2272,7 +2445,7 @@ def _stored_metadata_tables(
 
 
 def _write_metadata_tables(
-    root: Path, manifest: dict[str, Any], tables: dict[str, Any], written
+    root: Path, manifest: dict[str, Any], tables: dict[str, Any], written: list[Path]
 ) -> None:
     """Write ``tables`` to a new sidecar (listed in ``written``) and point the
     manifest at it, or drop the pointer when none is left; the old file goes
@@ -2301,7 +2474,8 @@ def _put_metadata_table(
     token: str,
     grain: str,
     table: dict[str, Any],
-    written,
+    *,
+    written: list[Path],
 ) -> None:
     """Store ``table`` as ``token``'s ``grain`` table, keeping its others and
     every other dataset's."""
@@ -2316,7 +2490,7 @@ def _put_metadata_table(
 
 
 def _drop_metadata_table(
-    root: Path, manifest: dict[str, Any], token: str, grain: str, written
+    root: Path, manifest: dict[str, Any], token: str, grain: str, written: list[Path]
 ) -> None:
     """Drop ``token``'s ``grain`` table, keeping its others and every other
     dataset's."""
@@ -2339,7 +2513,7 @@ def _drop_metadata_table(
 
 
 def _drop_metadata_tables(
-    root: Path, manifest: dict[str, Any], token: str, written
+    root: Path, manifest: dict[str, Any], token: str, written: list[Path]
 ) -> None:
     """Write the stored metadata tables again without ``token``'s, to a new file
     (listed in ``written``); the old one goes once the manifest is swapped."""
@@ -2491,7 +2665,7 @@ def _annotation_dataset(
 
 
 def _stored_readings(
-    root: Path, entry: Any
+    root: Path, entry: object
 ) -> tuple[frozenset[tuple[str, str]], frozenset[tuple[str, str, str]], bool]:
     """A saved dataset's readings, as the app keys annotations on them.
 
@@ -2531,7 +2705,7 @@ def _stored_readings(
     return frozenset(trials), frozenset(screens), multipart
 
 
-def _stored_multipart(root: Path, entry: Any) -> bool:
+def _stored_multipart(root: Path, entry: object) -> bool:
     """Whether a saved dataset's tables carry screens, from their schemas.
 
     A table file that is gone or unreadable says no: whether to list screens
@@ -2701,7 +2875,7 @@ def _leave_dataset_values(values: dict[str, Any], token: str) -> None:
     """What leaving ``token`` does to the figure, done to the saved session
     since the app will not open it again: its recording setup comes off the
     ``global_*`` keys, which get back what they held before it
-    (`app._restore_setup_override_stash`), and its raw-gaze default is no
+    (`dataset_setup.restore_setup_override_stash`), and its raw-gaze default is no
     longer the one decided (`app.seed_raw_gaze_default`)."""
     if values.get(SETUP_OVERRIDE_FOR_KEY) == token:
         values.pop(SETUP_OVERRIDE_FOR_KEY, None)
@@ -2728,7 +2902,7 @@ def _leave_dataset_values(values: dict[str, Any], token: str) -> None:
 
 
 def restore_local_state(
-    session,
+    session: _Session,
     url: str,
     *,
     protect_data_source: bool = False,
@@ -2778,8 +2952,8 @@ def restore_local_state(
         )
         return False
 
-    def protected_keys():
-        protected = {"data_source_choice"} if protect_data_source else set()
+    def protected_keys() -> set[str]:
+        protected: set[str] = {"data_source_choice"} if protect_data_source else set()
         view_claimed = protect_view() if callable(protect_view) else protect_view
         if view_claimed:
             protected.add("main_nav")
@@ -2822,7 +2996,7 @@ def stored_dataset_reference(
             return None
     session = manifest["session"]
     shown = str(_session_map(session, DATASET_ALIASES_KEY).get(token) or token)
-    share_id = _session_map(session, DATASET_IDS_KEY).get(token)
+    share_id = cast("str | None", _session_map(session, DATASET_IDS_KEY).get(token))
     return shown, share_id, share_dataset_fingerprint(payload)
 
 
@@ -2862,7 +3036,7 @@ def stored_dataset_names(*, root: Path | None = None) -> frozenset[str]:
             return frozenset()
 
 
-def local_state_restored(session) -> bool:
+def local_state_restored(session: _Session) -> bool:
     """Whether this session has had its one restore attempt already.
 
     Set by :func:`restore_local_state` on its first call whatever the outcome —
@@ -3002,7 +3176,7 @@ def finish_restore(session: MutableMapping[Any, Any]) -> None:
         _unlink_quietly(Path(marker))
 
 
-def consume_restore_skipped(session) -> bool:
+def consume_restore_skipped(session: _Session) -> bool:
     """Whether this session opened without its cache because the last one broke.
 
     One-shot, so the app says it once: the notice belongs to the launch, not to
@@ -3011,7 +3185,7 @@ def consume_restore_skipped(session) -> bool:
     return bool(session.pop(_RESTORE_SKIPPED_KEY, False))
 
 
-def restored_summary(session) -> dict[str, Any]:
+def restored_summary(session: _Session) -> dict[str, Any]:
     """How much of *what* this session got back from the cache, by kind.
 
     ``{"datasets": n, "annotations": n, "designs": n, "metadata": n}`` — what
@@ -3025,7 +3199,7 @@ def restored_summary(session) -> dict[str, Any]:
     return dict(summary) if isinstance(summary, dict) else {}
 
 
-def session_was_restored(session) -> bool:
+def session_was_restored(session: _Session) -> bool:
     """Whether this session applied a saved manifest at all.
 
     Wider than :func:`restored_from_cache`: settings alone count, since they
@@ -3033,7 +3207,7 @@ def session_was_restored(session) -> bool:
     return isinstance(session.get(_RESTORED_PAYLOAD_KEY), dict)
 
 
-def restored_from_cache(session) -> bool:
+def restored_from_cache(session: _Session) -> bool:
     """Whether this session got back something the user would recognise.
 
     Not "was a manifest read" — see :func:`restore_local_state` for why the
@@ -3042,7 +3216,7 @@ def restored_from_cache(session) -> bool:
     return any(restored_summary(session).values())
 
 
-def persistence_paused(session) -> bool:
+def persistence_paused(session: _Session) -> bool:
     """Whether saving is paused for this session.
 
     Set by :func:`restore_local_state`'s crash-loop breaker, after a launch that
@@ -3054,7 +3228,9 @@ def persistence_paused(session) -> bool:
     return bool(session.get(_PAUSED_KEY))
 
 
-def clear_local_state(session=None, root: Path | None = None) -> bool:
+def clear_local_state(
+    session: _Session | None = None, root: Path | None = None
+) -> bool:
     """Delete the stored cache and forget what this session had written.
 
     The in-memory datasets are deliberately left alone — this removes the copy
@@ -3099,7 +3275,7 @@ def clear_local_state(session=None, root: Path | None = None) -> bool:
     return removed
 
 
-def clear_saved_work(session) -> bool:
+def clear_saved_work(session: _Session) -> bool:
     """Delete what is saved on this computer and start over.
 
     The Data page's *Clear saved session…*. Deleting the files alone
@@ -3264,7 +3440,7 @@ def _entry_bytes(root: Path, entry: dict[str, Any]) -> int:
     return total
 
 
-def _entry_problem(root: Path, entry: Any) -> str:
+def _entry_problem(root: Path, entry: object) -> str:
     """Why a manifest dataset entry cannot restore, by its shape and files.
 
     ``""`` when nothing is wrong that a ``stat`` can see.
@@ -3281,7 +3457,7 @@ def _entry_problem(root: Path, entry: Any) -> str:
     return ""
 
 
-def save_local_state(session, url: str) -> bool:
+def save_local_state(session: _Session, url: str) -> bool:
     # Reaching the epilogue means this run rendered, so a restore it
     # applied is not the kind that breaks the app — before any early return, since
     # a paused save still ran to here.

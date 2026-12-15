@@ -12,13 +12,13 @@ from streamlit.testing.v1 import AppTest
 
 from scanpath_studio import api, chart_axes, data
 from scanpath_studio.constants import SUBTAB_EXPORT
-from scanpath_studio.controls import (
+from scanpath_studio.controls import numeric_field_options
+from scanpath_studio.export import ExportOptions, ExportRequest, bulk_export
+from scanpath_studio.mapping_ui import (
     BOX_FORMAT_EDGES,
     BOX_FORMAT_ORIGIN,
     _default_box_format,
-    numeric_field_options,
 )
-from scanpath_studio.export import ExportOptions, ExportRequest, bulk_export
 from scanpath_studio.plots import make_scanpath_figure, split_scanpath_layers
 from scanpath_studio.synthetic import (
     example_import_tables,
@@ -534,7 +534,9 @@ def test_time_view_replay_and_custom_restore():
         at.segmented_control(key=editor_key(at, "ui_mode_switch")).set_value(mode).run()
         at.toggle(key=editor_key(at, "single_animate")).set_value(animate).run()
         assert not at.exception
-        assert at.button(key="viz_view_gaze_over_time").proto.type == "primary"
+        lit = "animation" if animate else "gaze_over_time"
+        assert at.button(key=f"viz_view_{lit}").proto.type == "primary"
+        assert at.session_state["_quick_view_selection"] == "gaze_over_time"
         assert (
             at.session_state["global_x_field"],
             at.session_state["global_y_field"],
@@ -668,8 +670,9 @@ def test_axis_preset_and_compare_survive_mode_switch_until_a_tile_is_selected():
     )
 
 
-@pytest.mark.parametrize("all_trials", [False, True], ids=["per-trial", "all-trials"])
-def test_saved_reading_design_after_trial_mode_changes_and_reset(all_trials):
+def _save_reading_clock_design(all_trials):
+    """An app on the Paragraph screen with the "Reading clock" design saved,
+    and the fixation-index window that design picked."""
     at = AppTest.from_file(APP_SCRIPT, default_timeout=60)
     at.session_state["plot_menu_fix"] = True
     # The Paragraph screen has room for an eight-fixation window. Its
@@ -690,17 +693,25 @@ def test_saved_reading_design_after_trial_mode_changes_and_reset(all_trials):
     at.button(key="design_save").click().run()
     at.text_input(key="design_new_name").set_value("Reading clock")
     at.button(key="design_save_go").click().run()
+    return at, picked
+
+
+def _check_reading_clock(at):
+    """Assert the app shows the "Reading clock" design's axes and order."""
+    assert not at.exception
+    assert at.selectbox(key=editor_key(at, "global_x_field")).value == "order_in_trial"
+    assert (
+        at.selectbox(key=editor_key(at, "global_y_field")).value == chart_axes.ELAPSED
+    )
+    assert at.checkbox(key=editor_key(at, "global_show_order")).value
+
+
+@pytest.mark.parametrize("all_trials", [False, True], ids=["per-trial", "all-trials"])
+def test_saved_reading_design_after_trial_mode_changes_and_reset(all_trials):
+    at, picked = _save_reading_clock_design(all_trials)
 
     def check_clock():
-        assert not at.exception
-        assert (
-            at.selectbox(key=editor_key(at, "global_x_field")).value == "order_in_trial"
-        )
-        assert (
-            at.selectbox(key=editor_key(at, "global_y_field")).value
-            == chart_axes.ELAPSED
-        )
-        assert at.checkbox(key=editor_key(at, "global_show_order")).value
+        _check_reading_clock(at)
 
     check_clock()
     trial = at.selectbox(key=editor_key(at, "single_trial_id")).value

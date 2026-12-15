@@ -83,7 +83,7 @@ cheaper than a reviewer and never forgets.
     (`data.frame_fingerprint`, `data.stamp_source`), never sampled.
     **Why:** BUG-103 / #314 (sampled keys served stale results); #342.
 13. **Trigger:** a step that narrows a pool every rerun: a filter on the
-    app's trial pool (`app._AppRun._filter`, `app._annotation_scoped`) or
+    app's trial pool (`app._AppRun._filter`, `trial_filters.narrow_pool`) or
     B's (`tabs._narrow_secondary`).
     **Check:** its result is kept in a `frame_cache` slot (as
     `data.select_trials_cached` and `data.filter_to_keys_cached` keep theirs),
@@ -125,13 +125,17 @@ cheaper than a reviewer and never forgets.
     chip, title placeholder) takes the raw id: `compare_meta["raw_participant"]`
     in the app, the API's `trial_b`. No table or file is written from those
     frames.
-20. **Trigger:** a scanpath-B counterpart of something A has: a `cmp*` key, a
-    `--compare-*` flag, a `CompareTarget` field, a `*_b` keyword.
-    **Check:** B's side carries everything A's does for it — saving and
-    restoring, options, mappings and the warnings that go with them.
+20. **Trigger:** a counterpart for a compared reading (B, C or D) of
+    something A has: a `cmp*` key, a `--compare-*` flag, a `ComparedReading`
+    or `ReadingFiles` field, a `*_b` / `*_c` / `*_d` keyword.
+    **Check:** the compared side carries everything A's does for it — saving
+    and restoring, options, mappings and the warnings that go with them. When
+    C/D gain what B has, every read of B's version (a gate, a warning, the
+    Share → Code recipe) reads C's and D's too.
     **Why:** #428 (B lost on a refresh), #429 (an option only A had), #588 (B's
     filters not cached), #592 (B's mapping and its caveats missing from
-    Share → Code).
+    Share → Code), #912 (the snippet's raw-gaze and `--keep-columns` gates
+    read only B's tables when C/D came from another dataset).
 
 ## Tests and docs
 
@@ -153,6 +157,23 @@ cheaper than a reviewer and never forgets.
 24. **Trigger:** a user-visible change.
     **Check:** a `changelog.d/` fragment; `CHANGELOG.md` untouched; a
     `feature-map.md` row in `.claude/skills/verify/` when a feature was added.
+25. **Trigger:** a function's named parameters folded into
+    `**kwargs: Unpack[...]` (or otherwise renamed or removed).
+    **Check:** nothing still reads them by name: grep `tests/`, `scripts/` and
+    `benchmarks/` for `signature(<function>)` and `.parameters[`; such a probe
+    reads the TypedDict's annotations, or calls the function and expects the
+    `TypeError` instead.
+    **Why:** #925 (`test_column_names` probed `column_mapping_ui`'s
+    signature), #929 (`test_apptest` probed `render_trial_filters`' `host`).
+26. **Trigger:** code moved out of one `scanpath_studio` module into another.
+    **Check:** hand-written module lists in tests name the new module where
+    the code now lives (`test_tour`'s `TOUR_SOURCES`, `test_architecture`'s
+    one-way lists, `wire_golden`'s faked modules), and patches around the
+    moved code (an attribute of the old module, its `st`, a spy tuple) name
+    the new module, not one the code no longer looks names up in.
+    **Why:** the Corpus Analysis move (`TOUR_SOURCES` and `tabs.partial`
+    patches went silent), and the trial-filter move (`TOUR_SOURCES`,
+    `controls.st` patches).
 
 ## Checked by tests, not here
 

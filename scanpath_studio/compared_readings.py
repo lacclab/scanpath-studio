@@ -14,11 +14,19 @@ draws with, which stay D's when C has no reading to draw.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
+from .figure_fields import fixation_window
 from .figure_style import COMPARE_SIDE_LETTERS, MAX_COMPARE_SCANPATHS
+
+if TYPE_CHECKING:
+    import pandas as pd
+
+    from .experimental_setup import SetupSnapshot
+    from .figure_fields import ComparisonWindow
 
 #: B's slot. C's and D's follow it (`session_keys.COMPARE_EXTRA_SLOTS`).
 B_SLOT = 1
@@ -31,17 +39,67 @@ def _text(value: object) -> str | None:
     return None if value in (None, "") else str(value)
 
 
-def window_pair(value: object) -> tuple[int, int] | None:
-    """``value`` as a fixation window, when it is one: two whole indices,
-    the first no later than the second."""
-    if (
-        isinstance(value, (list, tuple))
-        and len(value) == 2
-        and all(type(bound) is int for bound in value)
-        and value[0] <= value[1]
-    ):
-        return int(value[0]), int(value[1])
+_COMPARE_ESCAPE = re.compile(r"\\([\\:])")
+
+
+def compare_value(participant: object, trial: object) -> str:
+    """``?compare=``'s value for scanpath B: ``<participant>:<trial>``.
+
+    A colon or backslash inside the participant is written ``\\:`` / ``\\\\``,
+    so the first unescaped colon is always the separator, whatever the ids
+    hold; everything after it is the trial, colons and all. An id
+    without either reads exactly as before, so older links still restore."""
+    escaped = str(participant).replace("\\", "\\\\").replace(":", "\\:")
+    return f"{escaped}:{trial}"
+
+
+def parse_compare_value(raw: object) -> tuple[str, str] | None:
+    """:func:`compare_value` read back: ``(participant, trial)``, or ``None``
+    when either is empty or there is no separator."""
+    text = str(raw or "")
+    index = 0
+    while index < len(text):
+        if text[index] == "\\":
+            index += 2
+            continue
+        if text[index] == ":":
+            participant = _COMPARE_ESCAPE.sub(r"\1", text[:index])
+            trial = text[index + 1 :]
+            return (participant, trial) if participant and trial else None
+        index += 1
     return None
+
+
+def window_pair(value: object) -> tuple[int, int] | None:
+    """Read a saved window. Interactive restoration reports invalid fields and continues."""
+    if not isinstance(value, (list, tuple)):
+        return None
+    try:
+        return fixation_window(value)
+    except ValueError:
+        return None
+
+
+def chosen_window(
+    state: Mapping[Any, Any],
+    key: str,
+    full_key: str | None = None,
+    *,
+    full: tuple[int, int] | None = None,
+) -> tuple[int, int] | None:
+    """Only persist a deliberate cut, or a window kept across trials.
+
+    A sticky window can span this reading but still cut a longer one.
+    """
+    from .session_keys import SINGLE_FIX_RANGE, SINGLE_FIX_RANGE_ALL_TRIALS
+
+    if not state.get(f"{key}_user_set"):
+        return None
+    if full_key:
+        full = window_pair((state.get("_share_selection") or {}).get(full_key))
+    window = window_pair(state.get(key))
+    sticky = key == SINGLE_FIX_RANGE and state.get(SINGLE_FIX_RANGE_ALL_TRIALS)
+    return window if sticky or window != full else None
 
 
 def _canvas(value: object) -> tuple[int, int] | None:
@@ -158,7 +216,8 @@ class ComparedReading:
             problems.append("dataset")
             source = None
         window = entry.get("fixation_window")
-        if window is not None and window_pair(window) is None:
+        parsed = window_pair(window)
+        if window is not None and parsed is None:
             problems.append("fixation window")
         canvas = entry.get("canvas_px")
         if canvas is not None and _canvas(canvas) is None:
@@ -170,7 +229,7 @@ class ComparedReading:
             dataset=source or None,
             dataset_id=_text(entry.get("source_id")),
             canvas=_canvas(canvas),
-            window=window_pair(window),
+            window=parsed,
             slot=slot,
             problems=tuple(problems),
         )
@@ -224,3 +283,45 @@ def join_compared(config: Mapping[str, Any]) -> dict[str, Any]:
         selection[COMPARED] = [second, *(extras if isinstance(extras, list) else ())]
     document["selection"] = selection
     return document
+
+
+@dataclass(frozen=True)
+class CompareScanpath:
+    """A scanpath after B in
+    [`compare_scanpaths`][scanpath_studio.api.compare_scanpaths] and
+    [`animate_scanpath`][scanpath_studio.api.animate_scanpath]: C or D.
+
+    Each field reads as B's counterpart does. Without ``words``, ``fixations``
+    and ``raw_gaze`` the reading is looked up in A's frames; with any of them it
+    is another dataset's, its participant IDs prefixed with ``dataset`` inside
+    the figure, and a table of that dataset left out is empty, never A's.
+
+    Attributes:
+        trial: The reading's ``(participant, trial)``.
+        words: Its dataset's words frame, when it is not A's dataset.
+        fixations: Its dataset's fixations frame, likewise.
+        dataset: The name its participant IDs are prefixed with across datasets;
+            ``"Dataset C"`` / ``"Dataset D"`` when left out.
+        screen: Its screen of a multipart trial, looked up in its own frames.
+        raw_gaze: Its samples, across datasets (one dataset's are ``raw_gaze``).
+            A co-animation does not replay them.
+        setup: Its `experimental_setup.SetupSnapshot`.
+        style: Its style, with the keys ``compare_scanpaths`` lists.
+        label: Its legend name, when not the default. In ``compare_scanpaths``
+            a name ``labels`` gives for its position wins.
+        fix_index_range: Its own ``(start, end)`` fixation window. Left out,
+            every fixation is drawn, whatever window A and B have.
+        fixation_flags: Its own fixation flags in a co-animation.
+    """
+
+    trial: tuple[str, str]
+    words: pd.DataFrame | None = None
+    fixations: pd.DataFrame | None = None
+    dataset: str | None = None
+    screen: str | None = None
+    raw_gaze: pd.DataFrame | None = None
+    setup: SetupSnapshot | None = None
+    style: dict[str, object] | None = None
+    label: str | None = None
+    fix_index_range: ComparisonWindow | None = None
+    fixation_flags: dict[str, object] | None = None

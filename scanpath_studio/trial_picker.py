@@ -8,8 +8,11 @@ labels, the cross-dataset comparison frames, per-trial statistics) is in
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
-from typing import Any
+from collections import Counter
+from collections.abc import Callable, Hashable, Iterable, Mapping, MutableMapping
+from dataclasses import dataclass
+from functools import partial
+from typing import TYPE_CHECKING, Any, SupportsFloat, cast
 
 import numpy as np
 import pandas as pd
@@ -21,12 +24,8 @@ from .annotations import get_entry, store_for_prefix
 from .column_names import COMPUTED_SUFFIX, active_all
 from .constants import SELECTOR_ROW_GRID, SELECTOR_ROW_TRIO, SELECTOR_SCREEN_TRACK
 from .data import (
-    TEXT_ID_COLUMNS,
-    TEXT_ID_MAPPED,
     assign_fingerprint,
-    distinct_key_codes,
     frame_fingerprint,
-    names_readings,
     text_column,
 )
 from .fields import labeled
@@ -39,16 +38,27 @@ from .readings import (
     compare_option_label,
     reading_key,
     reading_order,
+    reading_rows,
+    reading_sources,
     readings_by_trial,
     resolve_reading,
+    single_valued_columns,
     split_reading_key,
     trial_display_label,
     trial_id_help,
     trial_id_layout,
+    union_readings,
 )
 from .session_keys import COMPARE_IDENTITY_STATE_KEY
 from .styles import widen_menu
 from .widget_model import ModelMenu, commit_pending_choice, dataset_owner
+
+if TYPE_CHECKING:
+    from types import ModuleType
+
+    from streamlit.delta_generator import DeltaGenerator
+
+    from .annotations import Entry, Key
 
 # Annotation markers shown beside a trial in the pickers. Independent of
 # the same-text/same-participant markers and of each other — a trial can
@@ -58,7 +68,12 @@ TAGGED_MARKER = "🏷️"
 NOTE_MARKER = "📝"
 
 
-def annotation_markers(participant_id, trial_id, *, store=None) -> str:
+def annotation_markers(
+    participant_id: object,
+    trial_id: object,
+    *,
+    store: Mapping[Key, Entry] | None = None,
+) -> str:
     """Composable annotation markers (★ favorite · 🏷️ tagged · 📝 noted) for a
     trial, or ``""`` when it carries no annotations. Reads the session store —
     the open dataset's — or ``store``, another dataset's."""
@@ -82,21 +97,6 @@ def annotation_markers(participant_id, trial_id, *, store=None) -> str:
 # -----------------------------------------------------------------------------
 # Trial combo building
 # -----------------------------------------------------------------------------
-
-#: The identity columns `build_combo_options` reads off a frame (besides any
-#: composite-trial components) — all `combo_source` has to carry.
-_COMBO_ID_COLUMNS = (
-    "participant_id",
-    "trial_id",
-    "unique_trial_id",
-    "unique_text_id",
-    "text_id",
-    "unique_paragraph_id",
-    "paragraph_id",
-    "TRIAL_INDEX",
-    "trial_index",
-    TEXT_ID_MAPPED,
-)
 
 
 def combo_source(
@@ -123,14 +123,16 @@ def combo_source(
     which is all `build_combo_options` reads. ``composite_cols`` are the
     composite trial id's component columns, the open dataset's when left out.
     """
-    tables = [f for f in (fixations, words, raw_gaze) if f is not None and not f.empty]
+    tables = reading_sources(fixations, words, raw_gaze)
     if not tables:
-        return raw_gaze if raw_gaze is not None else pd.DataFrame()
-    primary, others = tables[0], tuple(f for f in tables[1:] if names_readings(f))
+        return raw_gaze if raw_gaze is not None and raw_gaze.empty else pd.DataFrame()
+    primary, others = tables[0], tables[1:]
     if not others:
         return primary
     if composite_cols is None:
-        composite_cols = tuple(st.session_state.get("_composite_trial_columns") or [])
+        composite_cols = tuple(
+            cast("list[str]", st.session_state.get("_composite_trial_columns") or [])
+        )
     cache_key = (frame_fingerprint(primary), *map(frame_fingerprint, others))
     combined = _combo_source_union(primary, others, composite_cols, cache_key=cache_key)
     if combined is None:
@@ -146,48 +148,13 @@ def _combo_source_union(
     _primary: pd.DataFrame,
     _others: tuple[pd.DataFrame, ...],
     composite_cols: tuple[str, ...],
-    cache_key,
+    cache_key: Hashable,
 ) -> pd.DataFrame | None:
     """`combo_source`'s identity rows, or ``None`` when no other table adds a
     trial."""
+    del cache_key  # explicit hash input for the underscore-prefixed frames
     progress.report()
-    # The common answer — the other tables add nothing — is one lookup over
-    # each table's distinct readings (`distinct_key_codes`, remembered for the
-    # app's frames, so a table the filters or a group already keyed costs
-    # nothing).
-    # Only a table that does add trials is deduplicated on every identity
-    # column (three full scans at 5M samples cost ~0.8 s).
-    known = distinct_key_codes(_primary)[1]
-    adding = []
-    for other in _others:
-        extra = distinct_key_codes(other)[1].difference(known, sort=False)
-        if len(extra):
-            adding.append((other, set(extra)))
-            known = known.union(extra, sort=False)
-    if not adding:
-        return None
-    wanted = list(dict.fromkeys([*_COMBO_ID_COLUMNS, *composite_cols]))
-    rows = _primary[[c for c in wanted if c in _primary.columns]].drop_duplicates()
-    parts = [rows]
-    for other, extra in adding:
-        other_rows = other[[c for c in wanted if c in other.columns]].drop_duplicates()
-        index = pd.MultiIndex.from_arrays(
-            [
-                other_rows["participant_id"].astype(str),
-                other_rows["trial_id"].astype(str),
-            ]
-        )
-        other_rows = other_rows[index.isin(extra)].copy()
-        # The picker keys on the primary frame's trial and text columns; a row
-        # that lacks one takes its own trial id / text id, which is what those
-        # columns mean for a normalized frame (`data.normalize`).
-        if "unique_trial_id" in rows.columns and "unique_trial_id" not in other_rows:
-            other_rows["unique_trial_id"] = other_rows["trial_id"]
-        for text_col in ("unique_text_id", "text_id", "unique_paragraph_id"):
-            if text_col in rows.columns and text_col not in other_rows.columns:
-                other_rows[text_col] = other_rows.get("text_id", other_rows["trial_id"])
-        parts.append(other_rows)
-    return pd.concat(parts, ignore_index=True)
+    return union_readings(_primary, _others, composite_cols)
 
 
 def build_combo_options(
@@ -225,74 +192,29 @@ def build_combo_options_for(
     )
 
 
-# The dataset card lists this step.
 @st.cache_data(show_spinner=False)
 def _build_combo_options_cached(
     _fixations: pd.DataFrame,
     composite_cols: tuple[str, ...],
-    cache_key,
+    cache_key: Hashable,
 ) -> tuple[pd.DataFrame, list[str], dict[str, tuple[str, str]]]:
+    del cache_key  # explicit hash input for the underscore-prefixed frame
     progress.report()  # a miss: real work, so a gated card over it may show
-    fixations = _fixations
-    trial_col = (
-        "unique_trial_id" if "unique_trial_id" in fixations.columns else "trial_id"
-    )
-    # The text/passage column is optional. Normalized frames carry a text_id (it
-    # falls back to trial_id when no text is mapped), but a frame may arrive with
-    # only the source name (e.g. unique_paragraph_id — the text id's older name,
-    # which can also be a composite-trial component). Detect it via the same
-    # priority list normalization uses, and *copy* it to text_id rather than
-    # renaming so a shared composite component column survives for the picker.
-    text_col = next((c for c in TEXT_ID_COLUMNS if c in fixations.columns), None)
-    combo_cols = ["participant_id", trial_col]
-    if text_col is not None and text_col not in combo_cols:
-        combo_cols.append(text_col)
-    # The text-mapped flag rides along, so a view reading texts off the
-    # combos (`data.text_column`) knows a trial-id fallback for what it is.
-    for col in [
-        "unique_trial_id",
-        "unique_text_id",
-        "TRIAL_INDEX",
-        "trial_index",
-        TEXT_ID_MAPPED,
-    ]:
-        if col in fixations.columns and col not in combo_cols:
-            combo_cols.append(col)
-    # Carry the composite trial id's component columns through, so the pickers
-    # can spell a composite id out part by part (`trial_id_layout`).
-    for col in composite_cols:
-        if col in fixations.columns and col not in combo_cols:
-            combo_cols.append(col)
-
-    # Preserve each trial's first appearance before the participant/id sort,
-    # so the ⇅ menu's data order reconstructs source-file order exactly.
-    combos = fixations[combo_cols].drop_duplicates().copy()
-    combos["_data_order"] = np.arange(len(combos), dtype=int)
-    combos = combos.rename(columns={trial_col: "trial_id"})
-    if "text_id" not in combos.columns:
-        combos["text_id"] = (
-            combos[text_col] if text_col is not None else combos["trial_id"]
-        )
-    if trial_col == "unique_trial_id" and "unique_trial_id" not in combos.columns:
-        combos["unique_trial_id"] = combos["trial_id"]
-    if text_col == "unique_text_id" and "unique_text_id" not in combos.columns:
-        combos["unique_text_id"] = combos["text_id"]
-    sort_cols = ["participant_id"]
-    if "TRIAL_INDEX" in combos.columns:
-        sort_cols.append("TRIAL_INDEX")
-    elif "trial_index" in combos.columns:
-        sort_cols.append("trial_index")
-    sort_cols.append("trial_id")
-    combos = combos.sort_values(sort_cols)
-
+    combos = reading_rows(_fixations, composite_cols)
     combo_labels = [
-        f"{row.participant_id} / {row.trial_id} · {row.text_id}"
+        f"{row.participant_id} / {row.trial_id}"
+        + (f" · {row.text_id}" if pd.notna(row.text_id) else "")
         for row in combos.itertuples()
     ]
     label_to_combo = dict(
         zip(
             combo_labels,
-            combos[["participant_id", "trial_id"]].itertuples(index=False, name=None),
+            cast(
+                "Iterable[tuple[str, str]]",
+                combos[["participant_id", "trial_id"]].itertuples(
+                    index=False, name=None
+                ),
+            ),
         )
     )
     return combos, combo_labels, label_to_combo
@@ -438,7 +360,7 @@ def _effective_trial_field(
     return None
 
 
-def _is_missing_scalar(value) -> bool:
+def _is_missing_scalar(value: object) -> bool:
     try:
         missing = pd.isna(value)
     except (TypeError, ValueError):
@@ -446,7 +368,7 @@ def _is_missing_scalar(value) -> bool:
     return bool(missing) if isinstance(missing, (bool, np.bool_)) else False
 
 
-def _same_sort_value(left, right) -> bool:
+def _same_sort_value(left: object, right: object) -> bool:
     """Scalar equality for reconciling the words and fixations tables."""
     if _is_missing_scalar(left) or _is_missing_scalar(right):
         # Partial missingness is not a conflict; the table carrying a value wins.
@@ -517,7 +439,7 @@ def _trial_level_columns_from_frame(
     if "participant_id" in scoped.columns and identity != "participant_id":
         group_cols.insert(0, "participant_id")
     grouped = scoped.groupby(group_cols, sort=False, dropna=False)
-    kept = _single_valued_columns(
+    kept = single_valued_columns(
         grouped,
         [
             col
@@ -539,27 +461,6 @@ def _trial_level_columns_from_frame(
             continue
         discovered[str(col)] = series
     return discovered
-
-
-def _single_valued_columns(grouped, columns: list[str]) -> list[str]:
-    """The ``columns`` with at most one value in every group, a missing cell
-    counting as a value. One pass over all of them; nested/list-like event
-    payloads fail it, and are then left out one column at a time."""
-    if not columns:
-        return []
-    try:
-        counts = grouped[columns].nunique(dropna=False)
-        return [col for col in columns if not (counts[col] > 1).any()]
-    except (TypeError, ValueError):
-        pass
-    kept = []
-    for col in columns:
-        try:
-            if not (grouped[col].nunique(dropna=False) > 1).any():
-                kept.append(col)
-        except (TypeError, ValueError):
-            continue
-    return kept
 
 
 def _merge_trial_level_sources(
@@ -599,7 +500,7 @@ def _trial_level_sort_columns_cached(
     _words: pd.DataFrame | None,
     _fixations: pd.DataFrame | None,
     trial_field: str,
-    cache_key,
+    cache_key: Hashable,
 ) -> dict[str, pd.Series]:
     """Cached metadata discovery over the participant-scoped picker frames."""
     del cache_key  # explicit hash input for the underscore-prefixed frames
@@ -631,7 +532,7 @@ def _pool_readings(
 
 
 def _per_reading_stats(
-    frame: pd.DataFrame,
+    frame: pd.DataFrame | None,
     trial_field: str,
     hows: Iterable[str],
     by_trial: dict[str, list[str]] | None = None,
@@ -754,7 +655,7 @@ def _trial_sort_stats_cached(
     _words: pd.DataFrame | None,
     _fixations: pd.DataFrame | None,
     trial_field: str,
-    cache_key,
+    cache_key: Hashable,
 ) -> dict[str, pd.Series]:
     """The computed sort keys (fixation count, reading time …), label → Series.
 
@@ -816,17 +717,18 @@ def _series_lookup(series: pd.Series) -> dict[str, Any]:
     return dict(zip(series.index.tolist(), series.tolist()))
 
 
-def _sort_scalar(value):
+def _sort_scalar(value: object) -> tuple[int, float | str]:
     """A comparable key for a cell that may be numeric, boolean or text."""
     if isinstance(value, bool):
         return (0, float(value))
     try:
-        return (0, float(value))
+        # Text that does not parse as a number raises, and sorts as text.
+        return (0, float(cast("SupportsFloat | str", value)))
     except (TypeError, ValueError):
         return (1, str(value))
 
 
-def format_sort_value(value) -> str:
+def format_sort_value(value: object) -> str:
     """A sort key's value, short enough to ride along in a picker option.
 
     Sorting the pool is only useful if you can *see* what you sorted by — an
@@ -858,7 +760,7 @@ def trial_sort_is_set(key_prefix: str) -> bool:
     default = st.session_state.get(trial_sort_default_key(key_prefix))
     if default is None:
         return False
-    choice = st.session_state.get(f"{key_prefix}_trial_sort", default)
+    choice = cast("str", st.session_state.get(f"{key_prefix}_trial_sort", default))
     if choice != default:
         return True
     return choice != TRIAL_SORT_DEFAULT and bool(
@@ -867,7 +769,7 @@ def trial_sort_is_set(key_prefix: str) -> bool:
 
 
 def _render_trial_sort_popover(
-    host,
+    host: DeltaGenerator,
     combos: pd.DataFrame,
     trial_field: str,
     key_prefix: str,
@@ -1079,7 +981,7 @@ def step_linked_compare(delta: int) -> None:
 _TRIAL_BY_DATASET_KEY = "_trial_by_dataset"
 
 
-def forget_trial_memory(session, dataset: str) -> None:
+def forget_trial_memory(session: MutableMapping[Any, Any], dataset: str) -> None:
     """Drop the readings each picker remembers for ``dataset`` once it is
     removed. A picker last drawn on ``dataset`` also lets go of the reading it
     holds, so a dataset that later takes the name opens on its own first trial
@@ -1100,7 +1002,11 @@ def forget_trial_memory(session, dataset: str) -> None:
             session.pop(f"{prefix}_trial_pos", None)
 
 
-def row_tail(column, key_prefix: str, reserve_screen_cell):
+def row_tail(
+    column: DeltaGenerator,
+    key_prefix: str,
+    reserve_screen_cell: Callable[[DeltaGenerator], None],
+) -> DeltaGenerator:
     """Lay out a selector row's last cell: the screen navigator, then the menus.
 
     ``reserve_screen_cell`` is handed the cell's container to keep a slot for
@@ -1123,7 +1029,7 @@ def row_tail(column, key_prefix: str, reserve_screen_cell):
 _MAIN_PICKER_PREFIX = "single"
 
 
-def _advanced_part(host, name: str, key_prefix: str):
+def _advanced_part(host: DeltaGenerator, name: str, key_prefix: str) -> DeltaGenerator:
     """``host``, or a Full-only container in it for the main picker.
 
     Essentials hides the container with CSS, so what it holds is still drawn and
@@ -1134,35 +1040,14 @@ def _advanced_part(host, name: str, key_prefix: str):
     return ui_mode.advanced_only(host, name)
 
 
-def _select_trial_none_mode(
-    combos: pd.DataFrame,
-    trial_field: str,
-    text_field: str,
-    key_prefix: str,
-    picker_host=None,
-    *,
-    words: pd.DataFrame | None = None,
-    fixations: pd.DataFrame | None = None,
-    leading_renderer=None,
-    filter_renderer=None,
-    trailing_renderer=None,
-) -> tuple[str | None, str | None, str | None]:
-    """The trial picker: **dataset + selectbox + scrubbing slider + ◀ ▶ steps + ⇅
-    sort + 🔎 filters**, all on one row. The slider thumb shows ``index/TOTAL · id``
-    (index first). The pool is narrowed upstream (the "Narrow by" multiselects +
-    the "More" filters), so this just picks one trial from it and orders it.
+def _reading_pool(
+    combos: pd.DataFrame, trial_field: str
+) -> tuple[pd.DataFrame, dict[str, int], list[str], dict[str, list[str]]]:
+    """The pool's readings, one row each; each reading key's row position;
+    the keys in reading order; and the keys under each trial id.
 
-    Creates its own row of columns, so call it where columns are allowed (the
-    Scanpath/Corpus body), not nested inside another column. ``picker_host``
-    (when given) is the container to render into; defaults to the current one.
-    ``words`` / ``fixations`` (optional) unlock the computed sort keys;
-    without them only column-based orderings are offered.
-
-    ``trailing_renderer`` (optional) is handed a slot in one more column at
-    the row's right end — the multipart screen navigator, which the caller can
-    only draw once the trial is resolved, so it keeps the slot and fills it
-    later. The row's ⇅ 🔎 ✏️ then move after it (``row_tail``)."""
-    host = picker_host if picker_host is not None else st
+    Stops the run with a warning when no reading is left to pick.
+    """
     # One option per *reading*, never one per trial id: cut to the first reader
     # of each id, a dataset that gives every reader the same Trial IDs would
     # offer one reader's readings alone.
@@ -1171,20 +1056,24 @@ def _select_trial_none_mode(
     )
     # Reading key → its row's position in `available_trials`.
     keys = combo_reading_keys(available_trials, trial_field)
-    position = dict(zip(keys.tolist(), range(len(keys))))
+    position = dict(zip(cast("list[str]", keys.tolist()), range(len(keys))))
     trial_options = sorted(position, key=reading_order)
     if not trial_options:
         st.warning(
             "No trials match the filters. Clear one, or use ✕ Clear all filters."
         )
         st.stop()
-    by_trial = readings_by_trial(trial_options)
+    return available_trials, position, trial_options, readings_by_trial(trial_options)
 
-    # Populated once the ⇅ popover has rendered (below), and read by the option
-    # labels — so an active ordering is *visible* in the picker itself rather than
-    # only inside the popover that set it.
-    sort_values: dict[str, str] = {}
 
+def _base_option_labels(
+    available_trials: pd.DataFrame,
+    trial_field: str,
+    trial_options: list[str],
+    by_trial: dict[str, list[str]],
+) -> tuple[dict[str, str], dict[str, tuple[str, str]], tuple[str, ...]]:
+    """Each reading's label, unique across the pool; its ``(participant,
+    trial)``; and the names of the trial id's parts, for the picker's help."""
     # Each id shown part by part, and the help says what the parts are.
     id_display, id_part_names = trial_id_layout(
         available_trials,
@@ -1198,54 +1087,80 @@ def _select_trial_none_mode(
     reading_of: dict[str, tuple[str, str]] = {}
     used_labels: set[str] = set()
     for key in trial_options:
-        participant, trial = reading_of[key] = split_reading_key(key)
+        participant, trial = reading_of[key] = cast(
+            "tuple[str, str]", split_reading_key(key)
+        )
         shown = id_display.get(trial) or trial_display_label(trial)
         if len(by_trial[trial]) > 1:
             shown = f"{shown} [{participant}]"
         base_labels[key] = allocate_label(shown, f"{shown} [{trial}]", used_labels)
+    return base_labels, reading_of, id_part_names
 
-    # Read once: a picker lists every trial in the pool, and going through the
-    # session for each one costs ~0.3 s a rerun at OneStop scale.
-    store = store_for_prefix()
 
-    def _option_label(value: str) -> str:
+@dataclass
+class _OptionLabels:
+    """The trial picker's option labels: each reading's base label, then its
+    annotation badges, then its sort value while the pool is sorted."""
+
+    base: dict[str, str]
+    reading_of: dict[str, tuple[str, str]]
+    position: dict[str, int]
+    by_trial: dict[str, list[str]]
+    #: Read once: a picker lists every trial in the pool, and going through the
+    #: session for each one costs ~0.3 s a rerun at OneStop scale.
+    store: Mapping[Key, Entry]
+    #: Filled once the ⇅ popover has rendered, so an active ordering is
+    #: *visible* in the picker itself rather than only inside the popover.
+    sort_values: dict[str, str]
+    #: Every label made once, when the order is final: Streamlit formats each
+    #: option more than once a run, and the slider's twice over.
+    made: dict[str, str]
+
+    def label(self, value: str) -> str:
+        """``value``'s label, made afresh."""
         key = (
             value
-            if value in reading_of
-            else resolve_reading(value, position, by_trial)[0]
+            if value in self.reading_of
+            else resolve_reading(value, self.position, self.by_trial)[0]
         )
         if key is None:
             return trial_display_label(value)
-        participant, trial = reading_of[key]
-        marks = annotation_markers(participant, trial, store=store)
-        base = base_labels[key]
+        participant, trial = self.reading_of[key]
+        marks = annotation_markers(participant, trial, store=self.store)
+        base = self.base[key]
         # The badges follow the trial, so a narrow picker cuts the badges
         # rather than the trial.
         label = f"{base} {marks}" if marks else base
-        shown = sort_values.get(key)
+        shown = self.sort_values.get(key)
         return f"{label}  ·  {shown}" if shown else label
 
-    # Every label made once, when the order is final (filled below): Streamlit
-    # formats each option more than once a run, and the slider's twice over.
-    option_labels: dict[str, str] = {}
+    def formatted(self, value: str) -> str:
+        """``value``'s label: the one made with the final order, else afresh."""
+        label = self.made.get(value)
+        return self.label(value) if label is None else label
 
-    def _format_option(value: str) -> str:
-        label = option_labels.get(value)
-        return _option_label(value) if label is None else label
 
-    n_trials = len(trial_options)
-    picker_label = "Select trial"
-    trial_id_key = f"{key_prefix}_trial_id" if key_prefix else "_trial_picker_selection"
-    slider_key = f"{key_prefix}_trial_pos" if key_prefix else "trial_pos"
+def _resolve_current_reading(
+    key_prefix: str,
+    trial_id_key: str,
+    trial_options: list[str],
+    position: dict[str, int],
+    by_trial: dict[str, list[str]],
+) -> tuple[str, bool, dict[str, str | None], str | None]:
+    """The reading the picker opens on, written back to ``trial_id_key``.
 
-    # The selectbox (`*_trial_id`) is the canonical selection — the deep-link /
-    # Save-&-restore code seeds it (`_restore_selection`). The slider mirrors it
-    # and ◀ ▶ step it; all stay in sync via the reading key.
+    Returns it, whether it was seeded (no reading was chosen, so the pool's
+    first stands in), the readings each picker and dataset were last on, and
+    the dataset open now.
+    """
     raw_value = st.session_state.get(trial_id_key)
     # The trial each dataset was last on, so switching away and back returns
     # to it rather than to the first trial.
     dataset = annotations_dataset(st.session_state)
-    remembered = st.session_state.setdefault(_TRIAL_BY_DATASET_KEY, {})
+    remembered = cast(
+        "dict[str, str | None]",
+        st.session_state.setdefault(_TRIAL_BY_DATASET_KEY, {}),
+    )
     last_dataset_key = f"{_TRIAL_BY_DATASET_KEY}_{key_prefix}"
     previous = st.session_state.get(last_dataset_key, dataset)
     st.session_state[last_dataset_key] = dataset
@@ -1268,129 +1183,316 @@ def _select_trial_none_mode(
     # Seeded rather than chosen: re-seeded to the *sorted* list's first trial
     # once the ⇅ order is known (data order's first, not the id's).
     seeded = current_label is None
-    if seeded:
+    if current_label is None:
         current_label = trial_options[0]
     st.session_state[trial_id_key] = current_label
+    return current_label, seeded, remembered, dataset
 
-    idx_of = {opt: i for i, opt in enumerate(trial_options)}
 
-    if n_trials > 1:
-
-        def _step_trial(delta: int) -> None:
-            # ◀ / ▶ : move the canonical selection one trial earlier/later.
-            commit_trial_choices(trial_id_key)
-            step_within(trial_options, trial_id_key, delta)
-            # While the link is armed, the same ±1 also moves scanpath B.
-            if compare_step_linked():
-                step_linked_compare(delta)
-
-        def _slider_label(value: str) -> str:
-            # index/TOTAL first, then the id — the slider doubles as the counter,
-            # so a separate "Trial X / N" caption is redundant.
-            return f"{idx_of.get(value, 0) + 1}/{n_trials}  ·  {_format_option(value)}"
-
-        # ONE row for everything: [dataset] [trial] [slider] [◀ ▶ ⇅ 🔎]. The
-        # trial filters live in the 🔎 popover at the end of this row. The
-        # dataset picker keeps its width on purpose (you may be comparing two
-        # datasets, and the label is what tells them apart) — the slider gives
-        # up the room instead, and the filter is an icon, which is what makes
-        # six controls fit.
-        #
-        # The three triggers share ONE trailing column as a `railbtn_*` cluster,
-        # which styles.py packs right at a uniform 3px spacing. A column each
-        # would put a full gutter between them, so a prev/next *pair* would not
-        # read as a pair.
-        lead_col, sel_col, slider_col, trail_col, *extra = host.columns(
+def _draw_stepping_row(
+    host: DeltaGenerator | ModuleType,
+    key_prefix: str,
+    *,
+    leading_renderer: Callable[[DeltaGenerator], None] | None,
+    filter_renderer: Callable[[DeltaGenerator], None] | None,
+    trailing_renderer: Callable[[DeltaGenerator], None] | None,
+) -> tuple[DeltaGenerator, DeltaGenerator, DeltaGenerator, DeltaGenerator]:
+    """Lay out the picker row of a pool of several trials, filling the
+    dataset cell and 🔎. Returns the selectbox's, the slider's, the ◀ ▶ and
+    the ⇅ cells, for the caller to fill."""
+    # ONE row for everything: [dataset] [trial] [slider] [◀ ▶ ⇅ 🔎]. The
+    # trial filters live in the 🔎 popover at the end of this row. The
+    # dataset picker keeps its width on purpose (you may be comparing two
+    # datasets, and the label is what tells them apart) — the slider gives
+    # up the room instead, and the filter is an icon, which is what makes
+    # six controls fit.
+    #
+    # The three triggers share ONE trailing column as a `railbtn_*` cluster,
+    # which styles.py packs right at a uniform 3px spacing. A column each
+    # would put a full gutter between them, so a prev/next *pair* would not
+    # read as a pair.
+    lead_col, sel_col, slider_col, trail_col, *extra = cast(
+        "list[DeltaGenerator]",
+        host.columns(
             SELECTOR_ROW_GRID + ([SELECTOR_SCREEN_TRACK] if trailing_renderer else []),
             vertical_alignment="bottom",
+        ),
+    )
+    if leading_renderer is not None:
+        leading_renderer(lead_col)
+    menus = (
+        row_tail(extra[0], key_prefix, trailing_renderer)
+        if trailing_renderer is not None
+        else None
+    )
+    trail = trail_col.container(
+        key=f"railbtn_{key_prefix}_trail{'_steps' if menus else ''}"
+    )
+    # Created in display order (◀ ▶ then ⇅) but filled out of order: the sort
+    # popover has to render first, because the order it returns is what the
+    # selectbox, the slider and the ◀ ▶ steps all walk. With a screen cell,
+    # ⇅ 🔎 ✏️ close the row after it, and ◀ ▶ stay by the slider.
+    step_col = trail.container(key=f"railbtn_{key_prefix}_step")
+    cluster = trail if menus is None else menus
+    sort_col = cluster.container(key=f"railbtn_{key_prefix}_sort")
+    filter_col = cluster.container(key=f"railbtn_{key_prefix}_filter")
+    # Filled by the caller, which owns the filter widgets — but created here,
+    # in display order, so 🔎 lands after ⇅ in the cluster.
+    if filter_renderer is not None:
+        filter_renderer(filter_col)
+    return sel_col, slider_col, step_col, sort_col
+
+
+def solo_row_columns(
+    host: DeltaGenerator | ModuleType,
+    key_prefix: str,
+    reserve_screen_cell: Callable[[DeltaGenerator], None] | None,
+) -> tuple[DeltaGenerator, DeltaGenerator, DeltaGenerator]:
+    """Dataset, trial and menus for a pool with no trial slider or step buttons.
+
+    The screen navigator shares the last column with the menus. A separate
+    empty step column would take the space reserved for a slider in a
+    four-column row.
+    """
+    lead, trial, actions = cast(
+        "list[DeltaGenerator]",
+        host.columns(SELECTOR_ROW_TRIO, vertical_alignment="bottom"),
+    )
+    if reserve_screen_cell is not None:
+        actions = row_tail(actions, key_prefix, reserve_screen_cell)
+    return lead, trial, actions
+
+
+def _sort_trial_pool(
+    sort_col: DeltaGenerator,
+    combos: pd.DataFrame,
+    trial_field: str,
+    key_prefix: str,
+    trial_options: list[str],
+    *,
+    sort_values: dict[str, str],
+    words: pd.DataFrame | None,
+    fixations: pd.DataFrame | None,
+) -> tuple[list[str], str] | None:
+    """Draw the ⇅ popover and order the pool by its choice.
+
+    Returns the ordered pool and the picker's label, which names an ordering
+    other than the default; ``None`` while the pool is unsorted. Fills
+    ``sort_values`` with each option's sort value for its label.
+    """
+    # Each of the three step/sort triggers goes in a `railbtn_*` container
+    # so styles.py can give the whole cluster above the plot one button
+    # shape, matching the pill-shaped labelled buttons on the rows above
+    # and below.
+    sort_key, sort_desc, sort_choice = _render_trial_sort_popover(
+        _advanced_part(sort_col, ui_mode.TRIAL_SORT, key_prefix),
+        combos,
+        trial_field,
+        key_prefix,
+        words=words,
+        fixations=fixations,
+    )
+    if sort_key is None:
+        return None
+    trial_options = sort_trial_options(trial_options, sort_key, descending=sort_desc)
+    # Data order is the default and its values are bare ranks,
+    # so it carries no per-option value and names itself only reversed.
+    if sort_choice != TRIAL_SORT_DATA_ORDER:
+        lookup = _series_lookup(sort_key)
+        sort_values.update(
+            {opt: format_sort_value(lookup.get(opt)) for opt in trial_options}
         )
-        if leading_renderer is not None:
-            leading_renderer(lead_col)
-        menus = (
-            row_tail(extra[0], key_prefix, trailing_renderer)
-            if trailing_renderer is not None
-            else None
+    picker_label = "Select trial"
+    if sort_choice != TRIAL_SORT_DATA_ORDER or sort_desc:
+        picker_label = f"Select trial  ·  by {sort_choice} {'↓' if sort_desc else '↑'}"
+    return trial_options, picker_label
+
+
+def _step_trial(trial_options: list[str], trial_id_key: str, delta: int) -> None:
+    """◀ / ▶ : move the canonical selection one trial earlier/later."""
+    commit_trial_choices(trial_id_key)
+    step_within(trial_options, trial_id_key, delta)
+    # While the link is armed, the same ±1 also moves scanpath B.
+    if compare_step_linked():
+        step_linked_compare(delta)
+
+
+def trial_slider_labels(
+    options: list[str], current_idx: int, previews: Mapping[str, str]
+) -> dict[str, str]:
+    """The dropdown shows the current ID. Preview other IDs while dragging."""
+    total = len(options)
+    return {
+        value: f"{i + 1}/{total}"
+        + ("" if i == current_idx else f" · {previews[value]}")
+        for i, value in enumerate(options)
+    }
+
+
+def _draw_trial_steps(
+    editor: ModelMenu,
+    slider_col: DeltaGenerator,
+    step_col: DeltaGenerator,
+    current_idx: int,
+    *,
+    trial_options: list[str],
+    labels: _OptionLabels,
+    vocabulary: tuple[tuple[str, str], ...],
+    key_prefix: str,
+    trial_id_key: str,
+    slider_key: str,
+) -> None:
+    """The scrubbing slider and the ◀ ▶ steps of a pool of several trials."""
+    n_trials = len(trial_options)
+    slider_labels = trial_slider_labels(trial_options, current_idx, labels.made)
+    with _advanced_part(slider_col, ui_mode.TRIAL_SLIDER, key_prefix):
+        editor.draw(
+            st.container(key=slider_key).select_slider,
+            "Trial",
+            vocabulary=vocabulary,
+            options=trial_options,
+            key=(trial_id_key, "__slider"),
+            help=f"Move through the {n_trials} trials. Drag to preview another "
+            "trial’s ID and sort value. To jump to an ID, use the dropdown.",
+            label_visibility="collapsed",
+            format_func=lambda value: slider_labels.get(value, value),
         )
-        trail = trail_col.container(
-            key=f"railbtn_{key_prefix}_trail{'_steps' if menus else ''}"
+    # Both step buttons in the keyed container reserved above, which styles.py
+    # lays out as a flex ROW (a Streamlit vertical block stacks its children
+    # by default).
+    # Linked, a button stays live until BOTH sides have run out — a
+    # side at the end of its own list just stays put while the other keeps
+    # stepping. `at_list_end` answers False for a list it can't see, so the
+    # worst case is a click that moves only one scanpath.
+    linked = compare_step_linked()
+    compare_snapshot = (
+        [row[0] for row in (st.session_state.get(COMPARE_OPTIONS_SNAPSHOT_KEY) or [])]
+        if linked
+        else []
+    )
+    step_help = " Linked: also steps the compared trial." if linked else ""
+    step = partial(_step_trial, trial_options, trial_id_key)
+    # `spoken` names the glyph buttons for screen readers.
+    step_col.button(
+        f"◀ {spoken('Previous trial')}",
+        key=f"{key_prefix}_prev_trial" if key_prefix else "prev_trial",
+        wrap=True,
+        on_click=step,
+        args=(-1,),
+        disabled=current_idx == 0
+        and (not linked or at_list_end(compare_snapshot, COMPARE_TRIAL_KEY, -1)),
+        help="Previous trial (Left arrow)." + step_help,
+    )
+    step_col.button(
+        f"▶ {spoken('Next trial')}",
+        key=f"{key_prefix}_next_trial" if key_prefix else "next_trial",
+        wrap=True,
+        on_click=step,
+        args=(1,),
+        disabled=current_idx == n_trials - 1
+        and (not linked or at_list_end(compare_snapshot, COMPARE_TRIAL_KEY, 1)),
+        help="Next trial (Right arrow)." + step_help,
+    )
+
+
+def _select_trial_none_mode(
+    combos: pd.DataFrame,
+    trial_field: str,
+    text_field: str,
+    key_prefix: str,
+    picker_host: DeltaGenerator | None = None,
+    *,
+    words: pd.DataFrame | None = None,
+    fixations: pd.DataFrame | None = None,
+    leading_renderer: Callable[[DeltaGenerator], None] | None = None,
+    filter_renderer: Callable[[DeltaGenerator], None] | None = None,
+    trailing_renderer: Callable[[DeltaGenerator], None] | None = None,
+) -> tuple[str | None, str | None, str | None]:
+    """The trial picker: **dataset + selectbox + scrubbing slider + ◀ ▶ steps + ⇅
+    sort + 🔎 filters**, all on one row. The slider thumb shows ``index/TOTAL · id``
+    (index first). The pool is narrowed upstream (the "Narrow by" multiselects +
+    the "More" filters), so this just picks one trial from it and orders it.
+
+    Creates its own row of columns, so call it where columns are allowed (the
+    Scanpath/Corpus body), not nested inside another column. ``picker_host``
+    (when given) is the container to render into; defaults to the current one.
+    ``words`` / ``fixations`` (optional) unlock the computed sort keys;
+    without them only column-based orderings are offered.
+
+    ``trailing_renderer`` (optional) reserves a slot in the row's last column
+    for the multipart screen navigator. The caller fills it once the trial is
+    resolved. The row's ⇅ 🔎 ✏️ follow the navigator (``row_tail``)."""
+    host = picker_host if picker_host is not None else st
+    available_trials, position, trial_options, by_trial = _reading_pool(
+        combos, trial_field
+    )
+    base_labels, reading_of, id_part_names = _base_option_labels(
+        available_trials, trial_field, trial_options, by_trial
+    )
+    labels = _OptionLabels(
+        base=base_labels,
+        reading_of=reading_of,
+        position=position,
+        by_trial=by_trial,
+        store=store_for_prefix(),
+        sort_values={},
+        made={},
+    )
+
+    n_trials = len(trial_options)
+    picker_label = "Select trial"
+    trial_id_key = f"{key_prefix}_trial_id" if key_prefix else "_trial_picker_selection"
+    slider_key = f"{key_prefix}_trial_pos" if key_prefix else "trial_pos"
+
+    # The selectbox (`*_trial_id`) is the canonical selection — the deep-link /
+    # Save-&-restore code seeds it (`_restore_selection`). The slider mirrors it
+    # and ◀ ▶ step it; all stay in sync via the reading key.
+    current_label, seeded, remembered, dataset = _resolve_current_reading(
+        key_prefix, trial_id_key, trial_options, position, by_trial
+    )
+
+    steps_at = None
+    if n_trials > 1:
+        sel_col, slider_col, step_col, sort_col = _draw_stepping_row(
+            host,
+            key_prefix,
+            leading_renderer=leading_renderer,
+            filter_renderer=filter_renderer,
+            trailing_renderer=trailing_renderer,
         )
-        # Created in display order (◀ ▶ then ⇅) but filled out of order: the sort
-        # popover has to render first, because the order it returns is what the
-        # selectbox, the slider and the ◀ ▶ steps all walk. With a screen cell,
-        # ⇅ 🔎 ✏️ close the row after it, and ◀ ▶ stay by the slider.
-        step_col = trail.container(key=f"railbtn_{key_prefix}_step")
-        cluster = trail if menus is None else menus
-        sort_col = cluster.container(key=f"railbtn_{key_prefix}_sort")
-        filter_col = cluster.container(key=f"railbtn_{key_prefix}_filter")
-        # Filled by the caller, which owns the filter widgets — but created here,
-        # in display order, so 🔎 lands after ⇅ in the cluster.
-        if filter_renderer is not None:
-            filter_renderer(filter_col)
         # Order the pool *before* the widgets read `trial_options`, so the
         # selectbox, the slider and the ◀ ▶ steps all walk the same order. The
         # canonical selection is a reading key, so re-sorting never changes which
         # trial is selected — only where it sits in the list.
-        # Each of the three step/sort triggers goes in a `railbtn_*` container
-        # so styles.py can give the whole cluster above the plot one button
-        # shape, matching the pill-shaped labelled buttons on the rows above
-        # and below.
-        sort_key, sort_desc, sort_choice = _render_trial_sort_popover(
-            _advanced_part(sort_col, ui_mode.TRIAL_SORT, key_prefix),
+        ordered = _sort_trial_pool(
+            sort_col,
             combos,
             trial_field,
             key_prefix,
+            trial_options,
+            sort_values=labels.sort_values,
             words=words,
             fixations=fixations,
         )
-        if sort_key is not None:
-            trial_options = sort_trial_options(
-                trial_options, sort_key, descending=sort_desc
-            )
-            idx_of = {opt: i for i, opt in enumerate(trial_options)}
-            # Data order is the default and its values are bare ranks,
-            # so it carries no per-option value and names itself only reversed.
-            if sort_choice != TRIAL_SORT_DATA_ORDER:
-                lookup = _series_lookup(sort_key)
-                sort_values.update(
-                    {opt: format_sort_value(lookup.get(opt)) for opt in trial_options}
-                )
-            if sort_choice != TRIAL_SORT_DATA_ORDER or sort_desc:
-                picker_label = (
-                    f"Select trial  ·  by {sort_choice} {'↓' if sort_desc else '↑'}"
-                )
+        if ordered is not None:
+            trial_options, picker_label = ordered
             if seeded:
                 current_label = trial_options[0]
                 st.session_state[trial_id_key] = current_label
-        current_idx = trial_options.index(current_label)
+        steps_at = (slider_col, step_col, trial_options.index(current_label))
     else:
-        # A one-trial pool has no slider (`st.select_slider` throws on a single
-        # option) and nothing to step through, but it still needs the dataset
-        # picker and the filters: a pool of one is *usually the result of a
-        # filter*, so this is exactly when the user reaches for them.
-        lead_col, sel_col, trail_col, *extra = host.columns(
-            SELECTOR_ROW_TRIO + ([SELECTOR_SCREEN_TRACK] if trailing_renderer else []),
-            vertical_alignment="bottom",
-        )
+        lead, sel_col, menus = solo_row_columns(host, key_prefix, trailing_renderer)
         if leading_renderer is not None:
-            leading_renderer(lead_col)
-        menus = (
-            row_tail(extra[0], key_prefix, trailing_renderer)
-            if trailing_renderer is not None
-            else None
-        )
+            leading_renderer(lead)
         if filter_renderer is not None:
-            filter_renderer(
-                (trail_col if menus is None else menus).container(
-                    key=f"railbtn_{key_prefix}_filter_solo"
-                )
-            )
+            filter_renderer(menus.container(key=f"railbtn_{key_prefix}_filter_solo"))
 
     # Publish the list as rendered (post-sort), so the *Compare To* picker's
     # linked ◀ ▶ can step this picker without rebuilding its ordering.
     st.session_state[trial_options_snapshot_key(key_prefix)] = list(trial_options)
     remembered[f"{key_prefix}|{dataset}"] = current_label
-    option_labels.update({opt: _option_label(opt) for opt in trial_options})
-    vocabulary = tuple(option_labels.items())
+    labels.made.update({opt: labels.label(opt) for opt in trial_options})
+    vocabulary = tuple(labels.made.items())
     editor = ModelMenu(owner=reading_owner)
 
     # The label is shown so its help "?" icon (the type-to-search hint) is visible
@@ -1401,7 +1503,7 @@ def _select_trial_none_mode(
         vocabulary=vocabulary,
         options=trial_options,
         key=trial_id_key,
-        format_func=_format_option,
+        format_func=labels.formatted,
         help=" ".join(
             filter(
                 None,
@@ -1414,63 +1516,18 @@ def _select_trial_none_mode(
             )
         ),
     )
-    widen_menu(trial_id_key, option_labels.values())
+    widen_menu(trial_id_key, labels.made.values())
 
-    if n_trials > 1:
-        slider_labels = {opt: _slider_label(opt) for opt in trial_options}
-        with _advanced_part(slider_col, ui_mode.TRIAL_SLIDER, key_prefix):
-            editor.draw(
-                st.container(key=slider_key).select_slider,
-                "Trial",
-                vocabulary=vocabulary,
-                options=trial_options,
-                key=(trial_id_key, "__slider"),
-                help=f"Move through the {n_trials} trials. Each shows its "
-                "index/total and id, plus the sort value when the list is "
-                "sorted. To jump to an id, use the dropdown.",
-                label_visibility="collapsed",
-                format_func=lambda value: (
-                    slider_labels.get(value) or _slider_label(value)
-                ),
-            )
-        # Both step buttons in the keyed container reserved above, which styles.py
-        # lays out as a flex ROW (a Streamlit vertical block stacks its children
-        # by default).
-        steps = step_col
-        # Linked, a button stays live until BOTH sides have run out — a
-        # side at the end of its own list just stays put while the other keeps
-        # stepping. `at_list_end` answers False for a list it can't see, so the
-        # worst case is a click that moves only one scanpath.
-        linked = compare_step_linked()
-        compare_snapshot = (
-            [
-                row[0]
-                for row in (st.session_state.get(COMPARE_OPTIONS_SNAPSHOT_KEY) or [])
-            ]
-            if linked
-            else []
-        )
-        step_help = " Linked: also steps the compared trial." if linked else ""
-        # `spoken` names the glyph buttons for screen readers.
-        steps.button(
-            f"◀ {spoken('Previous trial')}",
-            key=f"{key_prefix}_prev_trial" if key_prefix else "prev_trial",
-            wrap=True,
-            on_click=_step_trial,
-            args=(-1,),
-            disabled=current_idx == 0
-            and (not linked or at_list_end(compare_snapshot, COMPARE_TRIAL_KEY, -1)),
-            help="Previous trial (Left arrow)." + step_help,
-        )
-        steps.button(
-            f"▶ {spoken('Next trial')}",
-            key=f"{key_prefix}_next_trial" if key_prefix else "next_trial",
-            wrap=True,
-            on_click=_step_trial,
-            args=(1,),
-            disabled=current_idx == n_trials - 1
-            and (not linked or at_list_end(compare_snapshot, COMPARE_TRIAL_KEY, 1)),
-            help="Next trial (Right arrow)." + step_help,
+    if steps_at is not None:
+        _draw_trial_steps(
+            editor,
+            *steps_at,
+            trial_options=trial_options,
+            labels=labels,
+            vocabulary=vocabulary,
+            key_prefix=key_prefix,
+            trial_id_key=trial_id_key,
+            slider_key=slider_key,
         )
 
     selected_key = resolve_reading(selected_trial_label, position, by_trial)[0]
@@ -1479,7 +1536,10 @@ def _select_trial_none_mode(
 
     chosen = available_trials.iloc[position[selected_key]]
     selected_text = str(chosen[text_field]) if text_field in chosen.index else None
-    return chosen["participant_id"], chosen["trial_id"], selected_text
+    return cast(
+        "tuple[str | None, str | None, str | None]",
+        (chosen["participant_id"], chosen["trial_id"], selected_text),
+    )
 
 
 def render_empty_trial_row(
@@ -1554,18 +1614,18 @@ def render_empty_trial_row(
 def select_trial(
     combos: pd.DataFrame,
     key_prefix: str = "",
-    picker_host=None,
+    picker_host: DeltaGenerator | None = None,
     *,
     words: pd.DataFrame | None = None,
     fixations: pd.DataFrame | None = None,
-    leading_renderer=None,
-    filter_renderer=None,
-    trailing_renderer=None,
+    leading_renderer: Callable[[DeltaGenerator], None] | None = None,
+    filter_renderer: Callable[[DeltaGenerator], None] | None = None,
+    trailing_renderer: Callable[[DeltaGenerator], None] | None = None,
 ) -> tuple[str | None, str | None, str | None]:
     """Pick a specific trial from the (already-narrowed) pool.
 
     The pool is narrowed by the inline **Narrow by** Text / Participant
-    multiselects + the **More** filters (``controls.render_narrow_by`` /
+    multiselects + the **More** filters (``trial_filters_ui.render_narrow_by`` /
     ``render_trial_filters``), and this always picks one trial via the same
     selectbox + slider + ◀ ▶ arrows — whatever the Trial ID mapping looks like.
 
@@ -1708,11 +1768,18 @@ def build_comparison_options(
         key=lambda r: (0 if r["same_text"] else 1, 0 if r["same_participant"] else 1)
     )
 
+    # A trial id listed for several readers names each of them.
+    listed = Counter(str(r["trial_id"]) for r in rows)
+    shared = {trial for trial, count in listed.items() if count > 1}
     used_labels: set[str] = set()
     options: list[tuple[str, str, str, str]] = []
     for r in rows:
         label = compare_option_label(
-            r["participant_id"], r["trial_id"], r["markers"], used_labels
+            r["participant_id"],
+            r["trial_id"],
+            r["markers"],
+            used_labels,
+            shared=str(r["trial_id"]) in shared,
         )
         options.append((r["participant_id"], r["trial_id"], label, r["markers"]))
     return options

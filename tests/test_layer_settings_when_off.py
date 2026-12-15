@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import pytest
 
+from scanpath_studio import rail_form
 from tests.conftest import APP_SCRIPT, editor_key
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
@@ -24,18 +25,19 @@ AppTest = streamlit_testing.AppTest
 
 def _off_app():
     """One `Form.field` row and one slider, both inside an off layer."""
-    from scanpath_studio.controls import _SLIDER_W, _form, _layer_off, _numeric_slider
+    from scanpath_studio.controls import _layer_off, numeric_slider
+    from scanpath_studio.rail_form import SLIDER_W, current_form
 
     with _layer_off("↗️ Saccades", off=True):
-        _form().field(
+        current_form().field(
             "selectbox",
             "Line style",
             options=["solid", "dash"],
             key="global_saccade_style",
             help="Saccade line style.",
         )
-        _numeric_slider(
-            _form().row("Line width", split=_SLIDER_W),
+        numeric_slider(
+            current_form().row("Line width", split=SLIDER_W),
             "Line width",
             key="global_saccade_width",
             min_value=0.5,
@@ -46,10 +48,11 @@ def _off_app():
 
 def _on_app():
     """The same row with the layer on — nothing is greyed."""
-    from scanpath_studio.controls import _form, _layer_off
+    from scanpath_studio.controls import _layer_off
+    from scanpath_studio.rail_form import current_form
 
     with _layer_off("↗️ Saccades", off=False):
-        _form().field(
+        current_form().field(
             "selectbox",
             "Line style",
             options=["solid", "dash"],
@@ -145,7 +148,6 @@ def test_the_same_controls_are_live_with_the_layer_on(
 def test_a_greyed_rows_caption_says_why_as_its_title_does():
     """While a layer is off, a grouped row's caption carries the reason on its
     tooltip, as a plain row's title does."""
-    from scanpath_studio import controls
 
     class Host:
         def __init__(self) -> None:
@@ -159,9 +161,9 @@ def test_a_greyed_rows_caption_says_why_as_its_title_does():
 
     host = Host()
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(controls, "_HERE", host)
-        with controls._using(controls.Form(gate="Turn the layer on")):
-            controls._form().sub("Range", "What the range spans")
-            controls._form().row("Width", "How wide")
+        patch.setattr(rail_form, "_HERE", host)
+        with rail_form.using_form(rail_form.Form(gate="Turn the layer on")):
+            rail_form.current_form().sub("Range", "What the range spans")
+            rail_form.current_form().row("Width", "How wide")
     assert len(host.marks) == 2
     assert all("Turn the layer on" in mark for mark in host.marks)

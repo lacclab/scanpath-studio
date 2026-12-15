@@ -19,15 +19,15 @@ from scanpath_studio import (
     ui_mode,
 )
 from scanpath_studio.constants import (
-    _VIEW_CORPUS,
-    _VIEW_SCANPATH,
     AUTHOR_CHOICE,
     DATA_LIBRARY,
     DATA_WORKSPACE_KEY,
     DEMO_CHOICE,
     EXAMPLE_CHOICE,
     NO_DATASET_CHOICE,
+    VIEW_CORPUS,
     VIEW_DATA,
+    VIEW_SCANPATH,
     drift_correction_enabled,
 )
 from scanpath_studio.empty_start import OPEN_EMPTY_ENV, YOUR_DATASETS_SHOWN, opens_empty
@@ -159,7 +159,9 @@ def _shows_the_scanpath_page_without_a_scanpath(at: AppTest) -> None:
     assert "railbtn_single_filter" in keys_around(at, "no_dataset_data_panel_toggle")
     # The mode's subtabs under the frame, the open one saying what it needs.
     simple = at.session_state[ui_mode.UI_MODE] == ui_mode.SIMPLE
-    labels = subtab_labels_for(simple, line_assignment=drift_correction_enabled())
+    labels = subtab_labels_for(
+        simple=simple, line_assignment=drift_correction_enabled()
+    )
     assert [t.label for t in at.tabs][: len(labels)] == labels
     note = "Open a dataset to export." if simple else "Open a dataset to annotate"
     assert any(c.value.startswith(note) for c in at.caption)
@@ -232,7 +234,7 @@ class TestFirstVisit:
 
     def test_corpus_analysis_shows_the_panel_where_its_charts_stand(self, forced):
         at = AppTest.from_file(APP_SCRIPT, default_timeout=180)
-        pin_view(at, _VIEW_CORPUS)
+        pin_view(at, VIEW_CORPUS)
         _run(at)
         assert _shows_panel(at)
         assert at.selectbox(key="data_source_picker").value is None
@@ -340,6 +342,8 @@ class TestThePanelsWaysOut:
         _run(at)
         assert at.session_state["data_source_choice"] == AUTHOR_CHOICE
         assert "cancel_authoring" in _keys(at)
+        # A draft stays in the session: it closes, it does not cancel.
+        assert at.button(key="cancel_authoring").label == "✕ Close"
         at.button(key="cancel_authoring").click()
         _run(at)
         assert at.session_state["data_source_choice"] == NO_DATASET_CHOICE
@@ -377,7 +381,7 @@ class TestYourDatasets:
         at = _with_datasets("Pilot A", "Pilot B", data_source_choice="Pilot A")
         _remove(at, "Pilot A")
         assert at.session_state["data_source_choice"] == NO_DATASET_CHOICE
-        pin_view(at, _VIEW_SCANPATH)
+        pin_view(at, VIEW_SCANPATH)
         _run(at)
         assert _shows_panel(at)
         # The picker no longer shows the dataset just removed.
@@ -432,11 +436,11 @@ class TestWhereTheFilesGo:
 class TestSavedWhileEmpty:
     def test_a_change_made_while_empty_survives_a_reload(self, forced, saving):
         at = _fresh()
-        pin_view(at, _VIEW_CORPUS)
+        pin_view(at, VIEW_CORPUS)
         _run(at)
-        assert _saved_session(saving)["main_nav"] == _VIEW_CORPUS
+        assert _saved_session(saving)["main_nav"] == VIEW_CORPUS
         reloaded = _fresh()
-        assert reloaded.session_state["main_nav"] == _VIEW_CORPUS
+        assert reloaded.session_state["main_nav"] == VIEW_CORPUS
         assert reloaded.session_state["data_source_choice"] == NO_DATASET_CHOICE
         assert _shows_panel(reloaded)
 
@@ -467,7 +471,7 @@ def test_a_reload_restores_the_dataset_once_one_is_open(forced, monkeypatch):
     at = _fresh()
     at.button(key="open_recordings_example").click()
     _run(at)
-    pin_view(at, _VIEW_SCANPATH)
+    pin_view(at, VIEW_SCANPATH)
     _run(at)
     reloaded = _fresh()
     assert reloaded.session_state["data_source_choice"] == EXAMPLE_CHOICE

@@ -15,8 +15,8 @@ import pytest
 import streamlit as st
 from streamlit.testing.v1 import AppTest
 
-from scanpath_studio import controls
 from scanpath_studio import metadata as md
+from scanpath_studio import trial_filters_ui
 from scanpath_studio.data import filter_trials
 from scanpath_studio.trial_filters import Range, TrialFilters
 from tests.conftest import editor_key
@@ -42,17 +42,17 @@ def _frame():
 
 class TestTheKey:
     def test_it_sits_in_the_filter_layer_beside_its_range(self):
-        assert controls.keep_unknown_key("filter_score_range") == (
+        assert trial_filters_ui.keep_unknown_key("filter_score_range") == (
             "filter_keepunknown_score_range"
         )
-        assert controls.keep_unknown_key("cmpfilter_meta_age") == (
+        assert trial_filters_ui.keep_unknown_key("cmpfilter_meta_age") == (
             "cmpfilter_keepunknown_meta_age"
         )
 
     def test_clear_all_sweeps_it_and_leaves_the_other_layer(self):
         st.session_state["filter_keepunknown_score_range"] = False
         st.session_state["cmpfilter_keepunknown_score_range"] = False
-        controls.clear_trial_filters("")
+        trial_filters_ui.clear_trial_filters("")
         assert "filter_keepunknown_score_range" not in st.session_state
         assert st.session_state["cmpfilter_keepunknown_score_range"] is False
 
@@ -62,7 +62,7 @@ class TestTheKey:
         st.session_state["_trial_filters_raw"] = {
             "filter_keepunknown_score_range": False
         }
-        controls.clear_trial_filter("filter_score_range")
+        trial_filters_ui.clear_trial_filter("filter_score_range")
         assert "filter_keepunknown_score_range" not in st.session_state
         assert st.session_state["_trial_filters_raw"] == {}
 
@@ -87,7 +87,7 @@ class TestOrdinaryNumericFields:
                 }
             else:
                 st.session_state["filter_keepunknown_score_range"] = keep
-        return controls._compute_trial_filters(_frame(), _frame())
+        return trial_filters_ui._compute_trial_filters(_frame(), _frame())
 
     def test_kept_by_default(self):
         result = self._compute((0.0, 0.5))
@@ -113,7 +113,7 @@ def _filter_panel_app() -> None:
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.controls import render_trial_filters
+    from scanpath_studio.trial_filters_ui import render_trial_filters
 
     frame = pd.DataFrame(
         {
@@ -245,7 +245,7 @@ def _metadata_panel_app() -> None:
     import streamlit as st
 
     from scanpath_studio import metadata as md
-    from scanpath_studio.controls import render_trial_filters
+    from scanpath_studio.trial_filters_ui import render_trial_filters
 
     frame = pd.DataFrame(
         {
@@ -351,13 +351,15 @@ def test_the_metadata_ranges_are_not_recounted_on_every_rerun(monkeypatch):
 
 def test_the_cached_summary_matches_the_per_field_answers():
     built = _paired_trials()
-    summary = controls._metadata_numeric_summary(built, lambda: LOADED, ("pool", "one"))
+    summary = trial_filters_ui._metadata_numeric_summary(
+        built, lambda: LOADED, ("pool", "one")
+    )
     assert summary == {
         "score": (
             md.numeric_extent(built, "score"),
             md.unknown_count(built, "score", LOADED),
         )
     }
-    assert controls._metadata_numeric_summary(built)["score"][1] == md.unknown_count(
-        built, "score"
-    )
+    assert trial_filters_ui._metadata_numeric_summary(built)["score"][
+        1
+    ] == md.unknown_count(built, "score")

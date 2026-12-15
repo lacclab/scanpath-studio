@@ -16,10 +16,10 @@ import pandas as pd
 import pytest
 from plotly.io.json import to_json_plotly
 
-from scanpath_studio import api, data, tabs
+from scanpath_studio import api, data, plots, tabs
 from scanpath_studio.plots import (
-    _CONTROLS_MARGIN_PX,
     _CONTROLS_SAFETY_PX,
+    CONTROLS_MARGIN_PX,
     REPLAY_TOOLBAR_PX,
     _packed_frames_script,
     animation_player_post_script,
@@ -356,6 +356,52 @@ class TestValuesTheEncoderMustNotMisjudge:
         packed = pack_replay_frames([{"name": "0", "data": None}])
         assert packed == [{"name": "0", "data": None}]
 
+    def test_the_value_comparison_follows_json_not_python_equality(self):
+        class _RaisingEq:
+            def __eq__(self, other: object) -> bool:
+                raise ValueError
+
+        cases = [
+            # Scalars: the type decides first, then `==`, then a zero's sign.
+            (1, 1.0, False),
+            (True, 1, False),
+            ("a", "a", True),
+            ("a", "b", False),
+            (None, None, True),
+            (1.5, 1.5, True),
+            (0.0, 0.0, True),
+            (0.0, -0.0, False),
+            (pd.NA, pd.NA, False),
+            (_RaisingEq(), _RaisingEq(), False),
+            # Arrays: dtype, shape, then bytes, or elements for an object array.
+            (np.array([1, 2]), np.array([1, 2]), True),
+            (np.array([1, 2]), np.array([1.0, 2.0]), False),
+            (np.array([1, 2]), np.array([[1, 2]]), False),
+            (np.array([0.0]), np.array([-0.0]), False),
+            (np.array([1, "a"], dtype=object), np.array([1, "a"], dtype=object), True),
+            (np.array([1, "a"], dtype=object), np.array([1, "b"], dtype=object), False),
+            # Mappings: the same keys, each value the same.
+            ({"a": 1, "b": [2]}, {"a": 1, "b": [2]}, True),
+            ({"a": 1}, {"b": 1}, False),
+            ({"a": 0.0}, {"a": -0.0}, False),
+            # Sequences: length, `==`, each element's type, nesting, zero signs.
+            ([1, 2], [1, 2, 3], False),
+            ([1, 2], [1, 3], False),
+            ((1, "a"), (1, "a"), True),
+            ([1, 2.0], [1.0, 2], False),
+            ([None], [pd.NA], False),
+            ([1], [pd.NA], False),
+            ([np.array([1, 2])], [np.array([1, 2])], True),
+            ([np.array([1, 2])], [np.array([1, 3])], False),
+            ([[1], (2,), {"k": 3}], [[1], (2,), {"k": 3}], True),
+            ([{"a": 0.0}], [{"a": -0.0}], False),
+            ([0.0, 1.0], [0.0, 1.0], True),
+            ([0.0, 1.0], [-0.0, 1.0], False),
+            ([1.5, 2.5], [1.5, 2.5], True),
+        ]
+        for a, b, same in cases:
+            assert plots._same_value(a, b) is same, (a, b)
+
     @pytest.mark.parametrize(
         "custom", [{"traces": {"dtype": "i1", "bdata": "AQI="}}, {"baseframe": "0"}]
     )
@@ -462,7 +508,7 @@ class TestThePageDrawsTheToolbarAboveTheFigure:
         assert replay_page_box(fig.to_dict()) == replay_page_box(fig)
         # The figure itself keeps its controls and its band, for fig.show().
         assert fig.layout.height == static.layout.height + (
-            _CONTROLS_MARGIN_PX + _CONTROLS_SAFETY_PX
+            CONTROLS_MARGIN_PX + _CONTROLS_SAFETY_PX
         )
         assert fig.layout.updatemenus[0].visible is not False
         assert "scanpath_toolbar" not in fig.layout.meta
@@ -473,9 +519,9 @@ class TestThePageDrawsTheToolbarAboveTheFigure:
         page, _script = replay_page(fig)
         layout = page["layout"]
         assert layout["title"]["text"] == "A title"
-        assert layout["margin"]["t"] == fig.layout.margin.t - _CONTROLS_MARGIN_PX > 0
+        assert layout["margin"]["t"] == fig.layout.margin.t - CONTROLS_MARGIN_PX > 0
         assert layout["height"] == fig.layout.height - (
-            _CONTROLS_MARGIN_PX + _CONTROLS_SAFETY_PX
+            CONTROLS_MARGIN_PX + _CONTROLS_SAFETY_PX
         )
 
     def test_a_legend_above_the_plot_keeps_its_own_room(self):
@@ -542,11 +588,13 @@ class TestThePageDrawsTheToolbarAboveTheFigure:
             max_height=None,
             zoomable=True,
         )
-        assert '<div id="truescale-k-transport"' not in static_html
-        assert "var BAR = 0;" in static_html
+        assert '<div id="truescale-k-transport"' in static_html
+        assert "var BAR = 32;" in static_html
         zoom = static_html.index('id="zoombar-k"')
-        assert "position:absolute" in static_html[zoom : static_html.index(">", zoom)]
-        assert static_height == height + 12
+        assert (
+            "position:absolute" not in static_html[zoom : static_html.index(">", zoom)]
+        )
+        assert static_height == height + 12 + 32
 
     def test_a_first_replay_reserves_the_toolbar_not_the_band(self):
         from scanpath_studio import loading

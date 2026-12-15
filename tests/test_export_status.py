@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import io
 import re
 import threading
 from contextlib import contextmanager
@@ -555,6 +556,64 @@ def test_static_download_data_renders_on_call(monkeypatch, fmt, scale):
     assert calls == [{"fmt": fmt.lower(), "width": 900, "height": 480, "scale": scale}]
 
 
+def test_static_formats_keep_a_choice_and_restore_it(monkeypatch):
+    from scanpath_studio import tabs
+
+    monkeypatch.setattr(tabs, "chrome_available", lambda: True)
+    at = _static_export_run("SVG")
+
+    def format_picker():
+        return next(w for w in at.segmented_control if w.label == "Download format")
+
+    assert not at.exception, at.exception
+    assert format_picker().options == ["PNG", "SVG", "PDF", "TIFF", "HTML"]
+    assert format_picker().value == "SVG"
+    format_picker().set_value("TIFF").run()
+    assert not at.exception, at.exception
+    assert at.session_state["test_static_save_format"] == "TIFF"
+    assert _download_buttons(at)[0].label == "⬇ Download TIFF"
+    at.run()
+    assert format_picker().value == "TIFF"
+
+
+@pytest.mark.parametrize(("width", "dpi"), [(2, 300), (80, 50)])
+def test_tiff_captures_print_size_and_citation_for_the_download(
+    monkeypatch, width, dpi
+):
+    from PIL import Image
+
+    from scanpath_studio import tabs
+
+    calls = []
+
+    @contextmanager
+    def renderer(_count):
+        def draw(_figure, fmt, width, height, scale):
+            calls.append((fmt, width, height, scale))
+            out = io.BytesIO()
+            Image.new("RGB", (round(width * scale), round(height * scale))).save(
+                out, "PNG"
+            )
+            return out.getvalue()
+
+        yield draw
+
+    monkeypatch.setattr(export, "_figure_renderer", renderer)
+    settings = {"width": width, "unit": "in", "dpi": dpi}
+    monkeypatch.setattr(tabs, "_print_size_setting", lambda: settings)
+    save = tabs._figure_download_data(
+        _figure(), "TIFF", canvas_width=800, canvas_height=600
+    )
+    assert not calls
+    settings.clear()
+    with Image.open(io.BytesIO(save())) as image:
+        assert image.format == "TIFF"
+        assert image.size == (width * dpi, width * dpi * 3 // 4)
+        assert image.info["dpi"] == (dpi, dpi)
+        assert "Scanpath Studio" in image.tag_v2[270]
+    assert calls == [("png", 640, 480, width * dpi / 640)]
+
+
 def test_html_download_data_is_a_standalone_page():
     from scanpath_studio import tabs
 
@@ -577,15 +636,16 @@ def test_self_contained_html_embeds_the_library_and_requests_no_host():
     assert "plotly.js v" in html  # the library's own banner, inline
 
 
-def test_pdf_without_a_browser_warns_once_and_disables_download(monkeypatch):
+@pytest.mark.parametrize("fmt", ["PDF", "TIFF"])
+def test_without_a_browser_warns_once_and_disables_download(monkeypatch, fmt):
     from scanpath_studio import tabs
 
     monkeypatch.setattr(tabs, "chrome_available", lambda: False)
-    at = _static_export_run("PDF")
+    at = _static_export_run(fmt)
 
     assert not at.exception, at.exception
     warnings = "\n".join(warning.value for warning in at.warning)
-    assert warnings.count("PDF export needs Chrome, Chromium or Edge") == 1
+    assert warnings.count(f"{fmt} export needs Chrome, Chromium or Edge") == 1
     (button,) = _download_buttons(at)
     assert button.disabled
 
@@ -683,6 +743,9 @@ def test_the_export_panel_does_not_load_the_replay_on_a_rerun(monkeypatch, fmt):
     at = at.run(timeout=30)
 
     assert not at.exception, at.exception
+    formats = next(w for w in at.segmented_control if w.label == "Download format")
+    assert formats.options == ["HTML", "GIF", "MP4"]
+    assert formats.value == fmt
 
 
 def test_the_clip_lasts_what_the_figures_own_replay_does(monkeypatch):

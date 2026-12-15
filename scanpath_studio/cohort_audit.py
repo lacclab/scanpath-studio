@@ -23,7 +23,7 @@ COHORT_SNAPSHOT = DocumentFormat(
 _KEYS = ("participant_id", "trial_id", "screen_id", "word_id")
 
 
-def _cell(value):
+def _cell(value: object) -> object:
     if pd.isna(value):
         return None
     if isinstance(value, (float, np.floating)) and not np.isfinite(value):
@@ -31,7 +31,7 @@ def _cell(value):
     return jsonable(value)
 
 
-def _records(table):
+def _records(table: pd.DataFrame) -> list[dict[str, object]]:
     return [
         {column: _cell(value) for column, value in zip(table.columns, row)}
         for row in table.itertuples(index=False, name=None)
@@ -51,38 +51,39 @@ def profile_snapshot(
     return envelope(COHORT_SNAPSHOT, body)
 
 
+def _observations_by_key(
+    snapshot: dict[str, Any],
+) -> dict[tuple[Any, ...], list[dict[str, Any]]]:
+    """A snapshot's observations by reading and word, in a stable order."""
+    snapshot = decode(COHORT_SNAPSHOT, snapshot)
+    rows = snapshot.get("observations")
+    if not isinstance(rows, list) or not isinstance(snapshot.get("profile"), list):
+        raise ValueError("The snapshot is missing its observation or profile table.")
+    values: dict[tuple[Any, ...], list[dict[str, Any]]] = {}
+    for row in rows:
+        if (
+            not isinstance(row, dict)
+            or not {"participant_id", "word_id", "value"} <= row.keys()
+        ):
+            raise ValueError(
+                "A snapshot observation is missing its reader, word or value."
+            )
+        key = tuple(row.get(k) for k in _KEYS)
+        if any(type(part) not in (str, int, float, type(None)) for part in key):
+            raise ValueError("A snapshot reading or word has an invalid ID.")
+        values.setdefault(key, []).append(
+            {k: v for k, v in row.items() if k not in _KEYS}
+        )
+    for observations in values.values():
+        observations.sort(key=lambda row: json.dumps(row, sort_keys=True))
+    return values
+
+
 def compare_profiles(
     before: dict[str, Any], after: dict[str, Any]
 ) -> tuple[pd.DataFrame, str]:
     """Compare observations at their recorded grain, ignoring source row order."""
-
-    def group(snapshot):
-        snapshot = decode(COHORT_SNAPSHOT, snapshot)
-        rows = snapshot.get("observations")
-        if not isinstance(rows, list) or not isinstance(snapshot.get("profile"), list):
-            raise ValueError(
-                "The snapshot is missing its observation or profile table."
-            )
-        values = {}
-        for row in rows:
-            if (
-                not isinstance(row, dict)
-                or not {"participant_id", "word_id", "value"} <= row.keys()
-            ):
-                raise ValueError(
-                    "A snapshot observation is missing its reader, word or value."
-                )
-            key = tuple(row.get(k) for k in _KEYS)
-            if any(type(part) not in (str, int, float, type(None)) for part in key):
-                raise ValueError("A snapshot reading or word has an invalid ID.")
-            values.setdefault(key, []).append(
-                {k: v for k, v in row.items() if k not in _KEYS}
-            )
-        for observations in values.values():
-            observations.sort(key=lambda row: json.dumps(row, sort_keys=True))
-        return values
-
-    old, new = group(before), group(after)
+    old, new = _observations_by_key(before), _observations_by_key(after)
     changes = []
     for key in sorted(old.keys() | new.keys(), key=str):
         left, right = old.get(key), new.get(key)
@@ -135,6 +136,8 @@ def profile_methods(recipe: dict[str, Any]) -> str:
             f" ({a['requested_spread']} was selected; it cannot bracket a {agg},"
             " so the bootstrap interval was drawn)"
         )
+    if a.get("spread_min_readers") == 2:
+        spread += " for words with at least two contributing participants"
     return (
         "\n".join(
             [

@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
-from typing import Any
+from collections.abc import Iterable, Mapping, MutableMapping
+from typing import Any, cast
 from uuid import uuid4
 
 from .constants import DATASET_ALIASES_KEY
@@ -11,7 +11,7 @@ from .constants import DATASET_ALIASES_KEY
 DATASET_IDS_KEY = "_upload_dataset_ids"
 
 
-def dataset_share_id(session, token: str) -> str | None:
+def dataset_share_id(session: MutableMapping[Any, Any], token: str) -> str | None:
     """Give an upload a persistent ID. Legacy stores keep their original local key."""
     if token not in (session.get("_datasets") or {}):
         return None
@@ -19,11 +19,11 @@ def dataset_share_id(session, token: str) -> str | None:
     if token not in ids:
         ids = {**ids, token: uuid4().hex}
         session[DATASET_IDS_KEY] = ids
-    return ids[token]
+    return cast("str", ids[token])
 
 
 def resolve_dataset_reference(
-    session, name: str, share_id: str | None = None
+    session: Mapping[Any, Any], name: str, share_id: str | None = None
 ) -> str | None:
     """Prefer an exact local ID, then the portable name. Old files used store keys."""
     uploads = session.get("_datasets") or {}
@@ -34,7 +34,9 @@ def resolve_dataset_reference(
             if identifier == share_id
         ]
         if matches:
-            return matches[0] if len(matches) == 1 and matches[0] in uploads else None
+            if len(matches) == 1 and matches[0] in uploads:
+                return cast("str", matches[0])
+            return None
     elif name in uploads:
         return name
     return dataset_key_for_display_name(session, name)
@@ -50,12 +52,12 @@ def own_dataset_names(session: Mapping[Any, Any]) -> frozenset[str]:
     )
 
 
-def dataset_key_for_display_name(session, name: str) -> str | None:
+def dataset_key_for_display_name(session: Mapping[Any, Any], name: str) -> str | None:
     """Look up an upload by the name shown in the picker."""
     uploads = session.get("_datasets") or {}
     aliases = session.get(DATASET_ALIASES_KEY) or {}
     matches = [token for token in uploads if aliases.get(token, token) == name]
-    return matches[0] if len(matches) == 1 else None
+    return cast("str", matches[0]) if len(matches) == 1 else None
 
 
 def unique_name(requested: str, taken: Iterable[str], *, max_chars: int) -> str:
@@ -76,7 +78,7 @@ def unique_name(requested: str, taken: Iterable[str], *, max_chars: int) -> str:
     return name
 
 
-def forget_dataset_identity(session, token: str) -> None:
+def forget_dataset_identity(session: MutableMapping[Any, Any], token: str) -> None:
     """Release the display name and share ID after the last owner is removed."""
     for key in (DATASET_ALIASES_KEY, DATASET_IDS_KEY):
         values = session.get(key) or {}

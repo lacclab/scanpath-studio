@@ -124,7 +124,7 @@ class DatasetStore(Generic[V]):
         Only while the wizard's dataset is the selected one — relabelling
         another dataset's state as the new one's would move it — and the new
         dataset starts clean: a stale value left under its name is dropped,
-        not merged (``wizard._safe_dataset_name`` keeps such names from being
+        not merged (``wizard.safe_dataset_name`` keeps such names from being
         chosen). The next run's :meth:`activate` then has nothing to swap.
         """
         self.begin_pending(session)
@@ -152,7 +152,7 @@ class DatasetStore(Generic[V]):
         becomes (``app._save_authored_dataset``). Refuses — changing nothing —
         when ``new`` already holds a value of its own, which the move would
         otherwise overwrite; the saved dataset's key comes from
-        ``wizard._new_dataset_token``, which takes a fresh ``upload-…`` key, so
+        ``wizard.new_dataset_token``, which takes a fresh ``upload-…`` key, so
         it never does.
         """
         old, new = str(old), str(new)

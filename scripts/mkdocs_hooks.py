@@ -24,14 +24,21 @@ import re
 import shutil
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from mkdocs.plugins import event_priority
+
+if TYPE_CHECKING:
+    from mkdocs.config.defaults import MkDocsConfig
 
 _SCRIPTS = Path(__file__).resolve().parent
 
 
 @event_priority(100)
-def on_config(config, **kwargs):
+def on_config(
+    config: MkDocsConfig,
+    **kwargs: object,  # noqa: ARG001 — keywords a later MkDocs may pass
+) -> MkDocsConfig:
     """Make ``docs_support`` importable from the pages' fences. Done here, not
     at import: MkDocs restores ``sys.path`` after loading a hooks file."""
     if str(_SCRIPTS) not in sys.path:
@@ -70,7 +77,11 @@ def _icon_span(match: re.Match) -> str:
     return f'<span class="sps-icon" data-icon="{match.group(1)}" aria-hidden="true"></span>'
 
 
-def on_page_markdown(markdown: str, config=None, **kwargs) -> str:
+def on_page_markdown(
+    markdown: str,
+    config: MkDocsConfig | None = None,
+    **kwargs: object,  # noqa: ARG001 — the event's other keywords, unused here
+) -> str:
     """Turn each ``:material/…:`` shortcode outside code into its icon."""
     from scanpath_studio.build_info import DEV_APP_URL, STABLE_APP_URL
 
@@ -96,7 +107,10 @@ def _streamlit_icon_font() -> Path:
     return fonts[0]
 
 
-def on_post_build(config, **kwargs) -> None:
+def on_post_build(
+    config: MkDocsConfig,
+    **kwargs: object,  # noqa: ARG001 — keywords a later MkDocs may pass
+) -> None:
     """Ship ``plotly.min.js`` beside ``figures.js`` — the build the figure JSON
     was written for, since it comes from the same plotly package — and the
     icon font, the one the installed Streamlit draws its icons with."""

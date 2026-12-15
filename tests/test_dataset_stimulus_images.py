@@ -15,6 +15,7 @@ import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
+from scanpath_studio import uploads
 from scanpath_studio.constants import DATASET_STIMULUS_IMAGES_KEY
 from tests.conftest import editor_key, editor_owners
 
@@ -319,7 +320,7 @@ class TestTheAddScreen:
         app.set_dataset_stimulus_images("My corpus", "/imgs", "")
         wizard.rename_dataset("My corpus", "Pilot")
         assert set(session[DATASET_STIMULUS_IMAGES_KEY]) == {"My corpus"}
-        wizard._remove_dataset("My corpus")
+        wizard.remove_session_dataset("My corpus")
         assert session[DATASET_STIMULUS_IMAGES_KEY] == {}
 
 
@@ -354,8 +355,8 @@ class TestThePart:
             }
         )
         monkeypatch.setattr(
-            app,
-            "_read_uploaded_frame",
+            uploads,
+            "read_uploaded_frame",
             lambda **kw: (
                 words
                 if kw["state_prefix"] == "col_map_words"

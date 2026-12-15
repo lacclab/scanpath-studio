@@ -1,6 +1,6 @@
 """The deep link / Share contract for every public corpus.
 
-`url_state._SHAREABLE_SOURCES` gives a `?source=` token to the sources whose
+`url_state.SHAREABLE_SOURCES` gives a `?source=` token to the sources whose
 *identity is the token* — demo, synthetic, authored, the local env bundle.
 Every public corpus shares one generic token covering the whole of
 `dataset_registry.public_dataset_registry()`: `?source=corpus&corpus=<slug>`.
@@ -134,7 +134,8 @@ class TestAmbiguousSlugsResolveToNeither:
     ):
         """`_slugify_corpus` is not injective."""
         from scanpath_studio import dataset_registry
-        from scanpath_studio.url_state import corpus_choice_for_slug, corpus_slug
+        from scanpath_studio.url_state import corpus_choice_for_slug
+        from scanpath_studio.view_links import corpus_slug
 
         both = {_add_builtin(monkeypatch, short) for short in ("ZuCo-1", "ZuCo 1")}
 
@@ -156,7 +157,7 @@ class TestAmbiguousSlugsResolveToNeither:
         else, and the link falls back to the "can't be rebuilt" caveat.
         """
         from scanpath_studio import dataset_registry
-        from scanpath_studio.url_state import corpus_slug
+        from scanpath_studio.view_links import corpus_slug
 
         labels = [
             _add_builtin(monkeypatch, short) for short in ("日本語コーパス", "Корпус")
@@ -271,9 +272,9 @@ class TestShareEmitsTheCorpus:
 def _share_panel_app():
     """Render the Share subtab's body for whatever corpus is selected."""
     from scanpath_studio.constants import PUBLIC_DATASETS_CHOICE
-    from scanpath_studio.url_state import _render_share_body
+    from scanpath_studio.url_state import render_share_body
 
-    _render_share_body(PUBLIC_DATASETS_CHOICE)
+    render_share_body(PUBLIC_DATASETS_CHOICE)
 
 
 class TestTheCurrentLinkFollowsTheView:
@@ -568,5 +569,5 @@ def test_the_corpus_param_and_the_keys_it_writes_are_pinned_as_wire_format():
     assert CORPUS_SOURCE_TOKEN == "corpus"
     assert sk.URL_SOURCE_STATE_KEYS == {"data_source_choice", "public_dataset_choice"}
     assert not (sk.URL_SOURCE_STATE_KEYS & sk.URL_SEEDED_STATE_KEYS), (
-        "these are written by main()'s ?source= dispatch, not by _apply_url_preset"
+        "these are written by main()'s ?source= dispatch, not by apply_url_preset"
     )

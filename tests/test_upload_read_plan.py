@@ -11,9 +11,10 @@ narrowed frame.
 from __future__ import annotations
 
 import pandas as pd
+import pytest
 
-from scanpath_studio import app
-from scanpath_studio.app import _columns_chosen_in_state, upload_read_plan
+from scanpath_studio import uploads
+from scanpath_studio.uploads import _columns_chosen_in_state, upload_read_plan
 
 HEADER = [
     "RECORDING_SESSION_LABEL",
@@ -87,7 +88,7 @@ class TestUploadReadPlan:
 class TestUploadedTableRead:
     """The seam the wizard reads through, end to end.
 
-    The wizard's own flow tests monkeypatch ``app._read_uploaded_frame``, so
+    The wizard's own flow tests monkeypatch ``uploads.read_uploaded_frame``, so
     they run *past* the planning that happens inside it — these exercise it.
     """
 
@@ -114,7 +115,7 @@ class TestUploadedTableRead:
         return buf
 
     def test_parses_only_the_planned_columns(self, tmp_path):
-        frame = app._read_uploaded_table_cached(
+        frame = uploads._read_uploaded_table_cached(
             self._upload(tmp_path), ("id1", "ia.tsv", 1), kind="words"
         )
         assert "IA_DWELL_TIME" in frame.columns
@@ -123,7 +124,7 @@ class TestUploadedTableRead:
     def test_a_column_the_user_keeps_comes_back_on_the_next_read(self, tmp_path):
         """Ticking a column in 'Additional fields to keep' has to actually widen
         the frame — `chosen` is in the cache key, so the file is read again."""
-        frame = app._read_uploaded_table_cached(
+        frame = uploads._read_uploaded_table_cached(
             self._upload(tmp_path),
             ("id1", "ia.tsv", 1),
             kind="words",
@@ -132,7 +133,7 @@ class TestUploadedTableRead:
         assert "IA_AREA" in frame.columns
 
     def test_without_a_kind_it_reads_the_whole_table(self, tmp_path):
-        frame = app._read_uploaded_table_cached(
+        frame = uploads._read_uploaded_table_cached(
             self._upload(tmp_path), ("id2", "ia.tsv", 1)
         )
         assert "IA_AREA" in frame.columns
@@ -159,13 +160,13 @@ class TestUploadedTableRead:
         )
         buf = io.BytesIO(later.to_csv(sep="\t", index=False).encode())
         buf.name = "b.tsv"
-        header = app._upload_header([first, buf], multi=True)
+        header = uploads.upload_header([first, buf], multi=True)
         assert "ADDED_LATER" in header
 
     def test_a_multi_file_upload_plans_each_file(self, tmp_path):
-        uploads = [self._upload(tmp_path, "a.tsv"), self._upload(tmp_path, "b.tsv")]
-        frame = app._read_uploaded_tables_cached(
-            uploads, (("a", "a.tsv", 1), ("b", "b.tsv", 1)), kind="words"
+        files = [self._upload(tmp_path, "a.tsv"), self._upload(tmp_path, "b.tsv")]
+        frame = uploads._read_uploaded_tables_cached(
+            files, (("a", "a.tsv", 1), ("b", "b.tsv", 1)), kind="words"
         )
         assert len(frame) == 4
         assert "IA_AREA" not in frame.columns
@@ -186,18 +187,46 @@ class TestTheHeaderPassReadsEachFileOnce:
             calls.append(source.name)
             return ["a", "b"]
 
-        monkeypatch.setattr(app, "read_table_columns", fake_columns)
-        app._upload_columns_cached.clear()
+        monkeypatch.setattr(uploads, "read_table_columns", fake_columns)
+        uploads._upload_columns_cached.clear()
         upload = self._Upload("words.xls", "perf-header-1")
         for _ in range(3):
-            assert app._upload_header(upload, multi=False) == ["a", "b"]
+            assert uploads.upload_header(upload, multi=False) == ["a", "b"]
         assert calls == ["words.xls"]
 
     def test_a_new_file_is_read(self, monkeypatch):
         monkeypatch.setattr(
-            app, "read_table_columns", lambda source, kind=None: [source.name]
+            uploads, "read_table_columns", lambda source, kind=None: [source.name]
         )
-        app._upload_columns_cached.clear()
-        first = app._upload_header(self._Upload("a.xls", "perf-header-2"), multi=False)
-        second = app._upload_header(self._Upload("b.xls", "perf-header-3"), multi=False)
+        uploads._upload_columns_cached.clear()
+        first = uploads.upload_header(
+            self._Upload("a.xls", "perf-header-2"), multi=False
+        )
+        second = uploads.upload_header(
+            self._Upload("b.xls", "perf-header-3"), multi=False
+        )
         assert (first, second) == (["a.xls"], ["b.xls"])
+
+
+@pytest.mark.parametrize(
+    ("box", "match"),
+    [
+        (
+            {
+                "uploader_label": "Words",
+                "upload_help": "",
+                "state_prefix": "w",
+                "multi": True,
+                "multiple": True,
+            },
+            "unexpected keyword argument 'multiple'",
+        ),
+        (
+            {"uploader_label": "Words", "upload_help": "", "multi": True},
+            "missing required keyword argument 'state_prefix'",
+        ),
+    ],
+)
+def test_an_upload_box_refuses_keywords_as_a_signature_would(box, match):
+    with pytest.raises(TypeError, match=match):
+        uploads.read_uploaded_frame(**box)

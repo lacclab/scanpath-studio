@@ -10,12 +10,14 @@ render" checks there.
 
 from __future__ import annotations
 
+import json
 import re
 from unittest import mock
 
+import pandas as pd
 import pytest
 
-from scanpath_studio import controls, dialogs
+from scanpath_studio import controls, dialogs, trial_filters_ui, uploads
 from scanpath_studio import menu as menu_mod
 from scanpath_studio.constants import DATASET_NAME_MAX_CHARS, DEMO_CHOICE
 from scanpath_studio.data import read_sample_raw_gaze
@@ -154,13 +156,8 @@ class TestAppLaunches:
         ``st.sidebar`` would draw the whole filter panel into chrome the app
         never renders. The host is required, so forgetting it is a TypeError
         rather than a panel nobody can see."""
-        import inspect
-
-        from scanpath_studio import controls
-
-        host = inspect.signature(controls.render_trial_filters).parameters["host"]
-        assert host.default is inspect.Parameter.empty
-        assert host.kind is inspect.Parameter.KEYWORD_ONLY
+        with pytest.raises(TypeError, match="host"):
+            trial_filters_ui.render_trial_filters(pd.DataFrame(), pd.DataFrame())
 
     def test_the_session_entry_is_gone(self):
         """💾 Session is not in the nav, and no popover stands in for it.
@@ -259,8 +256,10 @@ class TestAppLaunches:
         at.session_state["single_animate"] = True
         at.session_state[SUBTAB_KEY] = SUBTAB_EXPORT  # open it to load it
         at.run(timeout=30)
-        fmt_radios = [r for r in at.radio if list(r.options) == ["HTML", "GIF", "MP4"]]
-        assert fmt_radios, "animation export-format radio not found"
+        assert any(
+            list(widget.options) == ["HTML", "GIF", "MP4"]
+            for widget in at.segmented_control
+        )
         at.session_state["anim_export_format"] = "MP4"
         # Re-pin the subtab: the tab bar is itself a widget, so any *other*
         # programmatic change lets it fall back to its default and the panel
@@ -398,7 +397,7 @@ class TestAppLaunches:
 
     def test_compare_styles_collected_from_popover_keys(self):
         # Per-scanpath comparison styling lives inside the Fixation/Saccade
-        # popovers. With Compare on, controls._collect_compare_styles reads the
+        # popovers. With Compare on, controls.collect_compare_styles reads the
         # cmp{idx}_* widget keys and threads them into the comparison figure (it
         # runs whenever single_compare_toggle is truthy, even single-trial). The
         # seeded values must survive (no inline default reset) and build cleanly.
@@ -566,7 +565,7 @@ class TestLazySubtabs:
             (comparisons_tab, "render_multiple_comparison_tab"),
             (comparisons_tab, "render_alignment_comparison_tab"),
             (scanpath_studio.app, "render_data_tables"),
-            (tabs_module, "_render_export_panel"),
+            (tabs_module, "_render_view_export"),
         ):
             real = getattr(module, name)
 
@@ -647,7 +646,7 @@ class TestDataInspectionTab:
         # Top-level navigation is Streamlit's own top nav — `st.navigation(
         # position="top")` — not a radio. `main_nav` is the mirror every other
         # reader (the tour, persistence) consults.
-        from scanpath_studio.constants import _VIEW_CORPUS, _VIEW_SCANPATH
+        from scanpath_studio.constants import VIEW_CORPUS, VIEW_SCANPATH
 
         at = _make_apptest(synthetic=True)
         at.run(timeout=60)
@@ -657,15 +656,15 @@ class TestDataInspectionTab:
             "top-level nav should not be a radio"
         )
         # The router lands on the default page, and `main_nav` mirrors it.
-        assert at.session_state["main_nav"] == _VIEW_SCANPATH
+        assert at.session_state["main_nav"] == VIEW_SCANPATH
 
-        # A view *requested* by writing `main_nav` (what `url_state._go_scanpath` and the
+        # A view *requested* by writing `main_nav` (what `url_state.go_scanpath` and the
         # tour do from `on_click` callbacks, where `st.switch_page` is illegal)
         # is honoured: `render_nav` reconciles the router to it.
-        at.session_state["main_nav"] = _VIEW_CORPUS
+        at.session_state["main_nav"] = VIEW_CORPUS
         at.run(timeout=60)
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
-        assert at.session_state["main_nav"] == _VIEW_CORPUS
+        assert at.session_state["main_nav"] == VIEW_CORPUS
 
     def test_nav_click_is_not_bounced_back_by_the_reconciler(self):
         """Clicking the nav must stick — it must not read as "go back".
@@ -678,18 +677,18 @@ class TestDataInspectionTab:
         and the nav would bounce straight back. The reconciler compares against
         what it last mirrored itself; this pins it.
         """
-        from scanpath_studio.constants import _VIEW_CORPUS, _VIEW_SCANPATH
+        from scanpath_studio.constants import VIEW_CORPUS, VIEW_SCANPATH
         from scanpath_studio.menu import _MIRROR_KEY, _NAV_PAGES, render_nav
 
         class _FakePage:
             def __init__(self, title):
                 self.title = title
 
-        state = {"main_nav": _VIEW_SCANPATH, _MIRROR_KEY: _VIEW_SCANPATH}
+        state = {"main_nav": VIEW_SCANPATH, _MIRROR_KEY: VIEW_SCANPATH}
         switched: list[str] = []
 
         # Stand in for the router: the user just clicked "Corpus Analysis".
-        clicked = _FakePage(_NAV_PAGES[_VIEW_CORPUS][0])
+        clicked = _FakePage(_NAV_PAGES[VIEW_CORPUS][0])
         with (
             mock.patch.object(menu_mod.st, "session_state", state),
             mock.patch.object(
@@ -702,9 +701,9 @@ class TestDataInspectionTab:
             ):
                 active = render_nav()
 
-        assert active == _VIEW_CORPUS, "the click must land on Corpus Analysis"
+        assert active == VIEW_CORPUS, "the click must land on Corpus Analysis"
         assert switched == [], f"the click was bounced back to {switched}"
-        assert state["main_nav"] == _VIEW_CORPUS
+        assert state["main_nav"] == VIEW_CORPUS
 
     def test_nav_pages_cover_every_view(self):
         """The nav offers every top-level entry, in order.
@@ -719,20 +718,21 @@ class TestDataInspectionTab:
         navigates to one and stays.
         """
         from scanpath_studio.constants import (
-            _VIEW_CORPUS,
-            _VIEW_SCANPATH,
+            VIEW_CORPUS,
             VIEW_DATA,
+            VIEW_SCANPATH,
         )
         from scanpath_studio.menu import _HELP_PAGES, _NAV_PAGES
 
         assert list(_NAV_PAGES) == [
-            _VIEW_SCANPATH,
-            _VIEW_CORPUS,
+            VIEW_SCANPATH,
+            VIEW_CORPUS,
             VIEW_DATA,
         ]
         assert list(_HELP_PAGES) == [
             "help_tutorials",
             "help_faq",
+            "help_shortcuts",
             "help_about",
             "help_feedback",
         ]
@@ -772,13 +772,13 @@ class TestLeavingTheWizard:
         widget `persist_state` cannot save) would lose its files before the
         question could be asked. The nav highlight is therefore allowed to sit on
         the view the user clicked while the page under it asks."""
-        from scanpath_studio.constants import _VIEW_SCANPATH
+        from scanpath_studio.constants import VIEW_SCANPATH
 
         at = self._in_wizard()
-        at.session_state["main_nav"] = _VIEW_SCANPATH
+        at.session_state["main_nav"] = VIEW_SCANPATH
         at.run(timeout=60)
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
-        assert armed_dialog(at) == dialogs.LeaveSetup(_VIEW_SCANPATH)
+        assert armed_dialog(at) == dialogs.LeaveSetup(VIEW_SCANPATH)
         assert at.session_state["_show_upload_wizard"] is True
         keys = {b.key for b in at.button}
         assert {"wizard_leave_stay", "wizard_leave_discard"} <= keys
@@ -1411,7 +1411,7 @@ class TestDatasetTable:
         assert any(
             "[Home page ↗](https://github.com/DiLi-Lab/PoTeC)" in c for c in captions
         )
-        assert any("EyeLink recordings for every screen" in c for c in captions)
+        assert any("original recordings for every screen" in c for c in captions)
         assert all("Fixation positions are reconstructed" not in c for c in captions)
         assert any("belong to the sample data" in msg.value for msg in at.info)
         # What an *About this dataset* popover would write (its own label is
@@ -1494,7 +1494,7 @@ class TestDatasetRename:
         _session[DATASET_DESCRIPTIONS_KEY] = {self.NAME: "A pilot."}
         wizard.rename_dataset(self.NAME, "Pilot")
         assert _session[DATASET_DESCRIPTIONS_KEY] == {self.NAME: "A pilot."}
-        wizard._remove_dataset(self.NAME)
+        wizard.remove_session_dataset(self.NAME)
         assert _session[DATASET_DESCRIPTIONS_KEY] == {}
         # Persisted as a session key, so it survives a restart without making
         # the recovery cache rewrite any stored frames.
@@ -1517,12 +1517,12 @@ class TestDatasetRename:
         annotations_mod.activate_dataset(_session, "Other")
         _session[ANNOTATIONS_STATE_KEY][("p1", "t1")] = dict(note)
         assert len(wizard.upload_annotations(self.NAME)) == 2
-        wizard._remove_dataset(self.NAME)
+        wizard.remove_session_dataset(self.NAME)
         assert set(_session[ANNOTATIONS_STATE_KEY]) == {("p1", "t1")}
         assert annotations_mod.store_for(_session, self.NAME) == {}
 
         # Removing the *selected* upload empties the store it leaves behind.
-        wizard._remove_dataset("Other")
+        wizard.remove_session_dataset("Other")
         assert _session[ANNOTATIONS_STATE_KEY] == {}
 
     def test_a_renamed_upload_keeps_its_annotations(self, _session):
@@ -1568,7 +1568,7 @@ class TestDatasetRename:
         labels = choices | set(dataset_registry.public_dataset_registry())
         assert labels <= app.reserved_source_names()
         for label in sorted(labels):
-            assert wizard._safe_dataset_name(label) != label, label
+            assert wizard.safe_dataset_name(label) != label, label
 
     def test_a_name_holding_another_datasets_annotations_is_taken(self, _session):
         """A stale store under a name must never be inherited."""
@@ -1578,7 +1578,7 @@ class TestDatasetRename:
         _session[annotations_mod.DATASET_STORE_KEY] = {
             "Pilot": {("p1", "t1"): {"star": True, "tags": [], "note": ""}}
         }
-        assert wizard._safe_dataset_name("Pilot") == "Pilot (2)"
+        assert wizard.safe_dataset_name("Pilot") == "Pilot (2)"
         self._store(_session, self.NAME)
         assert wizard.rename_dataset(self.NAME, "Pilot") == "Pilot (2)"
 
@@ -1647,7 +1647,7 @@ class TestDatasetRename:
         self._store(_session, self.NAME)
         original_id = dataset_share_id(_session, self.NAME)
         assert wizard.rename_dataset(self.NAME, "Pilot") == "Pilot"
-        token = wizard._new_dataset_token(wizard._safe_dataset_name(self.NAME))
+        token = wizard.new_dataset_token(wizard.safe_dataset_name(self.NAME))
         assert token != self.NAME
         _session["_datasets"][token] = {"words": "Another dataset"}
         assert dataset_share_id(_session, token) != original_id
@@ -1939,8 +1939,8 @@ class TestUnmappedRawDataView:
             {"reader": ["r0", "r0"], "stim": ["b0", "b0"], "token": ["Um", "das"]}
         )
         monkeypatch.setattr(
-            app,
-            "_read_uploaded_frame",
+            uploads,
+            "read_uploaded_frame",
             lambda **kw: (
                 raw_words if kw["state_prefix"] == "col_map_words" else pd.DataFrame()
             ),
@@ -2101,7 +2101,7 @@ class TestUnmappedRawDataView:
         )
         monkeypatch.setattr(datasets, "potec_present", lambda *a, **k: True)
         message = "Multipart reports contain orphan screens: no words for ['p2']"
-        normalize = app._normalize_pair
+        normalize = uploads.normalize_pair
 
         def _reject_potec(words_df, word_schema, fixations_df, fix_schema):
             # Only the PoTeC frames are rejected; the demo still normalizes.
@@ -2109,7 +2109,7 @@ class TestUnmappedRawDataView:
                 raise ValueError(message)
             return normalize(words_df, word_schema, fixations_df, fix_schema)
 
-        monkeypatch.setattr(app, "_normalize_pair", _reject_potec)
+        monkeypatch.setattr(uploads, "normalize_pair", _reject_potec)
 
         at = _make_apptest()
         potec_key = next(
@@ -2435,8 +2435,8 @@ class TestGroupedUploadMapping:
             "col_map_raw_gaze": sample_rg,
         }
         monkeypatch.setattr(
-            app,
-            "_read_uploaded_frame",
+            uploads,
+            "read_uploaded_frame",
             lambda **kw: frames.get(kw["state_prefix"], pd.DataFrame()),
         )
 
@@ -2469,8 +2469,8 @@ class TestGroupedUploadMapping:
 
         sample_words, _ = app.load_sample_data()
         monkeypatch.setattr(
-            app,
-            "_read_uploaded_frame",
+            uploads,
+            "read_uploaded_frame",
             lambda **kw: (
                 sample_words
                 if kw["state_prefix"] == "col_map_words"
@@ -2505,8 +2505,8 @@ class TestGroupedUploadMapping:
 
         sample_rg = read_sample_raw_gaze().head(100)
         monkeypatch.setattr(
-            app,
-            "_read_uploaded_frame",
+            uploads,
+            "read_uploaded_frame",
             lambda **kw: (
                 sample_rg
                 if kw["state_prefix"] == "col_map_raw_gaze"
@@ -2538,8 +2538,8 @@ def _box_mapping_script():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.controls import WORD_FIELD_SPECS, column_mapping_ui
     from scanpath_studio.data import propose_word_schema
+    from scanpath_studio.mapping_ui import WORD_FIELD_SPECS, column_mapping_ui
 
     df = pd.DataFrame(
         {
@@ -2566,7 +2566,7 @@ class TestColumnMappingBoxWidget:
     still returns all eight box keys (the inactive four set to None)."""
 
     def test_edges_default_and_full_mapping(self):
-        from scanpath_studio.controls import BOX_FORMAT_EDGES
+        from scanpath_studio.mapping_ui import BOX_FORMAT_EDGES
 
         at = AppTest.from_function(_box_mapping_script).run(timeout=30)
         assert not at.exception, f"Streamlit exceptions: {at.exception}"
@@ -2586,7 +2586,7 @@ class TestColumnMappingBoxWidget:
         assert mapping["width"] is None and mapping["height"] is None
 
     def test_switching_to_origin_drops_edge_columns(self):
-        from scanpath_studio.controls import BOX_FORMAT_ORIGIN
+        from scanpath_studio.mapping_ui import BOX_FORMAT_ORIGIN
 
         at = AppTest.from_function(_box_mapping_script).run(timeout=30)
         box_radio = next(
@@ -2623,16 +2623,16 @@ class TestSampleReading:
 
     @pytest.mark.parametrize("start", ["data", "corpus"])
     def test_replaying_a_sample_from_another_view_returns_to_that_view(self, start):
-        from scanpath_studio.constants import _VIEW_CORPUS, _VIEW_SCANPATH, VIEW_DATA
+        from scanpath_studio.constants import VIEW_CORPUS, VIEW_DATA, VIEW_SCANPATH
 
-        view = VIEW_DATA if start == "data" else _VIEW_CORPUS
+        view = VIEW_DATA if start == "data" else VIEW_CORPUS
         at = _make_apptest()
         pin_view(at, view)
         at.run(timeout=45)
         assert not at.exception, at.exception
         assert not any(b.key == "sample_invitation_replay" for b in at.button)
         _replay_tour(at)
-        assert at.session_state["main_nav"] == _VIEW_SCANPATH
+        assert at.session_state["main_nav"] == VIEW_SCANPATH
         assert at.session_state["single_animate"]
         at.button(key="tour_sp_close").click().run(timeout=45)
         assert not at.exception, at.exception
@@ -2692,7 +2692,7 @@ class TestSampleReading:
         at.checkbox(key=editor_key(at, "filter_favorites")).check().run(timeout=45)
         assert not at.exception, at.exception
         body = " ".join(m.value for m in at.markdown)
-        assert "No trials match your filters" in body and "Favorites only" in body
+        assert "No trials match your filters" in body and "Starred trials only" in body
         assert at.session_state["_tutorial_context"]["n_trials"] == 0
         assert not any(
             b.key in {"sample_invitation_replay", "tour_sp_next"} for b in at.button
@@ -2712,7 +2712,7 @@ class TestSampleReading:
         import pandas as pd
 
         from scanpath_studio import app, data, data_source
-        from scanpath_studio.constants import _VIEW_CORPUS, _VIEW_SCANPATH
+        from scanpath_studio.constants import VIEW_CORPUS, VIEW_SCANPATH
         from scanpath_studio.readings import reading_key
         from tests.conftest import edit_builtin_mapping
 
@@ -2730,7 +2730,7 @@ class TestSampleReading:
         selection = at.session_state["_share_selection"]
         original = reading_key(selection["participant_id"], selection["trial_id"])
         edit_builtin_mapping(at, {"col_map_fix_participant": "difficulty_level"})
-        pin_view(at, _VIEW_SCANPATH)
+        pin_view(at, VIEW_SCANPATH)
         at.run(timeout=45)
         picker = at.selectbox(key=editor_key(at, "single_trial_id"))
         replayable = next(
@@ -2749,7 +2749,7 @@ class TestSampleReading:
         assert not at.session_state["_tutorial_context"]["selected_has_fixations"]
         assert not any(b.key == "tour_sp_next" for b in at.button)
 
-        for view in (_VIEW_SCANPATH, _VIEW_CORPUS):
+        for view in (VIEW_SCANPATH, VIEW_CORPUS):
             pin_view(at, view)
             at.session_state[dialogs.OPEN_DIALOG_KEY] = dialogs.TaskGuides()
             at.run(timeout=45)
@@ -2821,8 +2821,8 @@ class TestSetupWizard:
             }
         )
         monkeypatch.setattr(
-            app,
-            "_read_uploaded_frame",
+            uploads,
+            "read_uploaded_frame",
             lambda **kw: (
                 raw_words
                 if kw["state_prefix"] == "col_map_words"
@@ -3049,8 +3049,8 @@ class TestSetupWizard:
             }
         )
         monkeypatch.setattr(
-            app,
-            "_read_uploaded_frame",
+            uploads,
+            "read_uploaded_frame",
             lambda **kw: (
                 raw_words
                 if kw["state_prefix"] == "col_map_words"
@@ -3281,8 +3281,8 @@ class TestSetupWizard:
             }
         )
         monkeypatch.setattr(
-            app,
-            "_read_uploaded_frame",
+            uploads,
+            "read_uploaded_frame",
             lambda **kw: (
                 raw_words
                 if kw["state_prefix"] == "col_map_words"
@@ -3331,8 +3331,8 @@ class TestSetupWizard:
             }
         )
         monkeypatch.setattr(
-            app,
-            "_read_uploaded_frame",
+            uploads,
+            "read_uploaded_frame",
             lambda **kw: (
                 raw_words
                 if kw["state_prefix"] == "col_map_words"
@@ -3383,8 +3383,8 @@ class TestSetupWizard:
             }
         )
         monkeypatch.setattr(
-            app,
-            "_read_uploaded_frame",
+            uploads,
+            "read_uploaded_frame",
             lambda **kw: (
                 raw_words
                 if kw["state_prefix"] == "col_map_words"
@@ -3454,13 +3454,13 @@ class TestSetupWizard:
         """
         import pandas as pd
 
-        from scanpath_studio import app, controls
+        from scanpath_studio import app, mapping_ui
 
         # No participant/trial/x/y the schema can auto-detect.
         raw_gaze = pd.DataFrame({"foo": [1, 2, 3], "bar": [4, 5, 6]})
         monkeypatch.setattr(
-            app,
-            "_read_uploaded_frame",
+            uploads,
+            "read_uploaded_frame",
             lambda **kw: (
                 raw_gaze if kw["state_prefix"] == "col_map_raw_gaze" else pd.DataFrame()
             ),
@@ -3473,9 +3473,11 @@ class TestSetupWizard:
         # Finalize is shown and pressable; the blocking problem mentions raw gaze.
         finalize = [b for b in at.button if b.key == "wizard_finalize"]
         assert finalize and not finalize[0].disabled
-        # The page says nothing about what is missing until the
-        # user tries — so on arrival there is no blocker text to find yet.
+        # Before a click, one quiet line under the button names the blocker;
+        # nothing is red yet.
         assert not [e for e in at.error if "Raw gaze" in e.value]
+        (needed,) = [c.value for c in at.caption if "Still needed:" in c.value]
+        assert "Raw gaze" in needed
 
         # The guarantee: pressing it stores no dataset, and the wizard stays up.
         finalize[0].click()
@@ -3491,8 +3493,66 @@ class TestSetupWizard:
             at.session_state["_datasets"] if "_datasets" in at.session_state else {}
         )
         assert not stored, stored
-        assert at.session_state[controls.ADD_ATTEMPTED_KEY] is True
+        assert at.session_state[mapping_ui.ADD_ATTEMPTED_KEY] is True
         assert [b for b in at.button if b.key == "wizard_finalize"]
+        # The red list replaces the quiet line.
+        assert not [c for c in at.caption if "Still needed:" in c.value]
+
+    @pytest.mark.parametrize(
+        ("uploaded", "expected"),
+        [
+            pytest.param((), None, id="nothing-uploaded"),
+            pytest.param(
+                ("col_map_words", "col_map_fix"),
+                ["Still needed: Recording setup: Screen"],
+                id="mapped-setup-unanswered",
+            ),
+            pytest.param(
+                ("col_map_raw_gaze",),
+                ["Raw gaze", " · Recording setup: Screen"],
+                id="mapping-and-setup",
+            ),
+        ],
+    )
+    def test_still_needed_line_names_every_blocker(
+        self, monkeypatch, uploaded, expected
+    ):
+        """The quiet line under ✅ Add dataset names the mapping problems and
+        the unanswered Recording-setup groups, and is absent when nothing is
+        uploaded (there is nothing to add yet, not something missing)."""
+        import pandas as pd
+
+        from scanpath_studio import app
+
+        sample_words, sample_fix = app.load_sample_data()
+        frames = {
+            "col_map_words": sample_words,
+            "col_map_fix": sample_fix,
+            "col_map_raw_gaze": pd.DataFrame({"foo": [1, 2, 3], "bar": [4, 5, 6]}),
+        }
+        monkeypatch.setattr(
+            uploads,
+            "read_uploaded_frame",
+            lambda **kw: (
+                frames[kw["state_prefix"]]
+                if kw["state_prefix"] in uploaded
+                else pd.DataFrame()
+            ),
+        )
+        at = _make_apptest()
+        at.session_state["data_source_choice"] = app.UPLOAD_CHOICE
+        # Every setup line starts answered; deselecting one leaves it open.
+        at.session_state[_SETUP_MODE_KEYS["screen"]] = None
+        at.run(timeout=60)
+        assert not at.exception, f"Streamlit exceptions: {at.exception}"
+
+        lines = [c.value for c in at.caption if "Still needed:" in c.value]
+        if expected is None:
+            assert not lines, lines
+            return
+        (line,) = lines
+        for part in expected:
+            assert part in line, line
 
     def test_composite_trial_dataset_restores_picker_on_switch_back(self, monkeypatch):
         """A stored dataset whose trial id is composite must restore
@@ -3530,8 +3590,8 @@ class TestSetupWizard:
             }
         )
         monkeypatch.setattr(
-            app,
-            "_read_uploaded_frame",
+            uploads,
+            "read_uploaded_frame",
             lambda **kw: (
                 raw_words
                 if kw["state_prefix"] == "col_map_words"
@@ -3803,6 +3863,24 @@ class TestCorpusAnalysisTab:
         assert "p =" not in text and "Mann" not in text and "Welch" not in text
         d = next(m for m in at.metric if m.label == "Standardized difference")
         assert d.value == "—"
+        # Laid out like Texts and Participants: the same "Reading measure"
+        # picker, a true minus sign, and their dot-and-range chart, one row
+        # per group.
+        picker = at.selectbox(key=editor_key(at, "cmp_measure"))
+        assert picker.label == "Reading measure"
+        diff = next(m for m in at.metric if m.label == "Difference (A − B)")
+        assert "-" not in diff.value, diff.value
+        from scanpath_studio.corpus_tab import _fmt_stat
+
+        assert _fmt_stat(-10.75) == "\N{MINUS SIGN}10.75"
+        charts = [json.loads(c.proto.spec) for c in at.get("plotly_chart")]
+        rows = [
+            trace["y"]
+            for chart in charts
+            for trace in chart["data"]
+            if trace.get("error_x")
+        ]
+        assert [len(r) for r in rows] == [2], rows
 
     def test_the_measure_and_error_bars_are_explained_in_place(self):
         """The Measure picker carries the register's definition, unit and
@@ -3817,10 +3895,13 @@ class TestCorpusAnalysisTab:
         captions = [c.value for c in at.caption]
         note = at.selectbox(key=editor_key(at, "ptext_measure")).proto.help
         assert "All time spent on a word" in note and "Unit: ms." in note
-        assert any(
-            "Each word's value is the mean across its participants." in c
-            for c in captions
-        )
+        (chart,) = at.get("plotly_chart")
+        layout = json.loads(chart.proto.spec)["layout"]
+        assert "Mean across participants, SEM band" in layout["title"]["text"]
+        assert "Title · 6 words" in layout["title"]["text"]
+        assert not any("words on this screen" in c for c in captions)
+        assert layout["yaxis"]["title"]["text"] in chart.proto.alt
+        assert not any("Each word's value is the mean" in c for c in captions)
         assert any(
             c.startswith("SEM: how precisely the center is known") for c in captions
         )
@@ -3976,8 +4057,8 @@ class TestGenericFilenamePowers:
         )
         frames = {"col_map_words": words, "col_map_fix": fix}
         monkeypatch.setattr(
-            app,
-            "_read_uploaded_frame",
+            uploads,
+            "read_uploaded_frame",
             lambda **kw: frames.get(kw["state_prefix"], pd.DataFrame()),
         )
         at = _make_apptest()
@@ -4025,8 +4106,8 @@ class TestGenericFilenamePowers:
             }
         )
         monkeypatch.setattr(
-            app,
-            "_read_uploaded_frame",
+            uploads,
+            "read_uploaded_frame",
             lambda **kw: fix if kw["state_prefix"] == "col_map_fix" else pd.DataFrame(),
         )
         at = _make_apptest()
@@ -4068,8 +4149,8 @@ class TestGenericFilenamePowers:
             }
         )
         monkeypatch.setattr(
-            app,
-            "_read_uploaded_frame",
+            uploads,
+            "read_uploaded_frame",
             lambda **kw: (
                 gaze if kw["state_prefix"] == "col_map_raw_gaze" else pd.DataFrame()
             ),
@@ -4136,8 +4217,8 @@ class TestGenericFilenamePowers:
             }
         )
         monkeypatch.setattr(
-            app,
-            "_read_uploaded_frame",
+            uploads,
+            "read_uploaded_frame",
             lambda **kw: (
                 gaze if kw["state_prefix"] == "col_map_raw_gaze" else pd.DataFrame()
             ),
@@ -4200,8 +4281,8 @@ class TestGenericFilenamePowers:
             }
         )
         monkeypatch.setattr(
-            app,
-            "_read_uploaded_frame",
+            uploads,
+            "read_uploaded_frame",
             lambda **kw: (
                 words if kw["state_prefix"] == "col_map_words" else pd.DataFrame()
             ),
@@ -4246,8 +4327,8 @@ class TestGenericFilenamePowers:
             }
         )
         monkeypatch.setattr(
-            app,
-            "_read_uploaded_frame",
+            uploads,
+            "read_uploaded_frame",
             lambda **kw: (
                 words if kw["state_prefix"] == "col_map_words" else pd.DataFrame()
             ),
@@ -4312,8 +4393,8 @@ class TestGenericFilenamePowers:
                 }
             )
         monkeypatch.setattr(
-            app,
-            "_read_uploaded_frame",
+            uploads,
+            "read_uploaded_frame",
             lambda **kw: frames.get(kw["state_prefix"], pd.DataFrame()),
         )
         at = _make_apptest()
@@ -4609,7 +4690,7 @@ class TestOpenTrialFromCorpusTable:
 
     The click arrives as a *callback*, before `main` rebuilds the trial pool, so
     it cannot seed the picker itself — `url_state.request_trial` parks it and
-    `_apply_pending_trial_selection` applies it once `combos` exists (the same
+    `apply_pending_trial_selection` applies it once `combos` exists (the same
     hop a `?trial_id=` deep link takes). This pins the whole hop, since the two
     halves live in different modules and neither is meaningful alone.
     """
@@ -4857,7 +4938,7 @@ class TestAnimationExportRasterBranch:
 class TestPendingTrialRequestDoesNotLinger:
     """A request the pool has answered "no" must not fire later.
 
-    `_apply_pending_trial_selection` holds a request over while `combos` is
+    `apply_pending_trial_selection` holds a request over while `combos` is
     *empty* (still loading), because dropping it there would lose the click. Once
     the pool exists the answer is final either way: leaving an unmatched request
     parked would silently re-point the trial picker the moment an unrelated
@@ -4871,14 +4952,14 @@ class TestPendingTrialRequestDoesNotLinger:
 
             from scanpath_studio.url_state import (
                 PENDING_TRIAL_KEY,
-                _apply_pending_trial_selection,
+                apply_pending_trial_selection,
             )
 
             st.session_state[PENDING_TRIAL_KEY] = {
                 "participant_id": None,
                 "trial_id": "nope",
             }
-            _apply_pending_trial_selection(pd.DataFrame())
+            apply_pending_trial_selection(pd.DataFrame())
             st.write("kept")
 
         from scanpath_studio.url_state import PENDING_TRIAL_KEY
@@ -4895,7 +4976,7 @@ class TestPendingTrialRequestDoesNotLinger:
 
             from scanpath_studio.url_state import (
                 PENDING_TRIAL_KEY,
-                _apply_pending_trial_selection,
+                apply_pending_trial_selection,
             )
 
             st.session_state[PENDING_TRIAL_KEY] = {
@@ -4905,7 +4986,7 @@ class TestPendingTrialRequestDoesNotLinger:
             combos = pd.DataFrame(
                 {"participant_id": ["p1"], "trial_id": ["t1"], "text_id": ["x"]}
             )
-            _apply_pending_trial_selection(combos)
+            apply_pending_trial_selection(combos)
             st.write(PENDING_TRIAL_KEY in st.session_state)
 
         from scanpath_studio.url_state import PENDING_TRIAL_KEY
@@ -4922,7 +5003,7 @@ class TestDeepLinkToAFilteredOutReader:
 
     It says why it could not land, is consumed rather than retried every rerun,
     and so does not jump the picker later when that reader re-enters the pool —
-    the same contract as the in-app Open (`_apply_pending_trial_selection`).
+    the same contract as the in-app Open (`apply_pending_trial_selection`).
     """
 
     def test_reports_once_and_does_not_fire_when_the_reader_returns(self):

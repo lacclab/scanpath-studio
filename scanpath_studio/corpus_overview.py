@@ -4,24 +4,36 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from functools import partial
-from typing import Any
+from typing import TYPE_CHECKING, Any, cast
 
 import pandas as pd
 import streamlit as st
 
 from . import corpus_navigation
-from .aggregation import MEASURES, Measure, available_measures, corpus_overview
+from .aggregation import (
+    MEASURES,
+    Measure,
+    available_measures,
+    corpus_overview,
+    text_screen_options,
+)
 from .analysis_recipe import OVERVIEW_VIEW
 from .column_names import active_all
 from .computations import measure_description
 from .constants import plural
-from .controls import _drop_stale
 from .corpus_figures import OVERVIEW_VISIBLE_ROWS, make_corpus_overview_figure
 from .data import AOI_TRIAL_ID, frame_fingerprint
 from .figure_style import PLOTLY_CONFIG
 from .icons import ICONS
+from .multipart import SCREEN_ID
+from .rail_form import drop_stale
 from .session_keys import CORPUS_MEASURE
 from .widget_model import commit_pending_choice, live_editor_key
+
+if TYPE_CHECKING:
+    from streamlit.delta_generator import DeltaGenerator
+
+    from .data import FrameKey
 
 PENDING_TEXT = "_corpus_overview_open_text"
 GROUP_MEANS_VIEW = "Group means & difference"
@@ -29,9 +41,22 @@ GROUP_MEANS_VIEW = "Group means & difference"
 
 @st.cache_data(show_spinner=False)
 def _summary(
-    _words: pd.DataFrame, words_key, measure_key: str, group_by: str
+    _words: pd.DataFrame,
+    words_key: FrameKey,  # noqa: ARG001 — the cache key
+    measure_key: str,
+    group_by: str,
 ) -> pd.DataFrame:
     return corpus_overview(_words, MEASURES[measure_key], group_by)
+
+
+@st.cache_data(show_spinner=False, max_entries=32)
+def profile_screens(
+    _words: pd.DataFrame,
+    words_key: FrameKey,  # noqa: ARG001 — the cache key
+    field: str,
+    selected: object,
+) -> list[str]:
+    return text_screen_options(_words, field, selected)
 
 
 def _open_profile(group_by: str) -> None:
@@ -45,6 +70,9 @@ def _open_profile(group_by: str) -> None:
     if group_by == "text":
         if identifier is not None:
             state[PENDING_TEXT] = identifier
+            if state.get("overview_screen_text") == identifier:
+                commit_pending_choice("overview_screen")
+                state["ptext_screen"] = state.get("overview_screen")
         state["ptext_view"] = "Cohort profile"
         state["ptext_measure"] = measure_label
     else:
@@ -90,12 +118,16 @@ def _format_value(value: float, measure: Measure) -> str:
     return f"{number} {measure.unit}" if measure.unit else number
 
 
-def _selection_details(host, row: pd.Series, group_by: str, measure: Measure) -> None:
+def _selection_details(
+    host: DeltaGenerator, row: pd.Series, group_by: str, measure: Measure
+) -> None:
     if row["n_values"]:
         mean = _format_value(row["value"], measure)
         text = f"**{mean}** mean"
         if row["lo"] < row["hi"]:
             text += f" · {_format_value(row['lo'], measure)} to {_format_value(row['hi'], measure)}"
+        if group_by == "text" and row["n_participants"] == 1:
+            text += " · One participant, no between-reader range"
         host.markdown(text)
         counts = plural(int(row["n_readings"]), "reading")
         if group_by == "text":
@@ -129,12 +161,95 @@ def _inspect_point(
             st.session_state[f"corpus_inspect_{group_by}"] = plotted_ids[position]
 
 
+def _measure_choice(words: pd.DataFrame, measure_host: DeltaGenerator) -> str:
+    """The reading measure picked in ``measure_host``, from the per-word
+    measures ``words`` has."""
+    keys = [m.key for m in available_measures(words, None, per_word_only=True)]
+    drop_stale(CORPUS_MEASURE, keys)
+    choice = corpus_navigation.edit_corpus_option(
+        measure_host.selectbox,
+        "Reading measure",
+        options=keys,
+        format_func=lambda k: MEASURES[k].label,
+        key=CORPUS_MEASURE,
+    )
+    # A selectbox with options and no blank entry always returns one of them.
+    return cast("str", choice)
+
+
+def _find_selection(lookup: DeltaGenerator, ids: list[Any], group_by: str) -> object:
+    """The text or participant picked in the find box, or ``None``."""
+    selection_key = f"corpus_inspect_{group_by}"
+    if st.session_state.get(selection_key) is not None:
+        drop_stale(selection_key, ids)
+    return corpus_navigation.edit_corpus_option(
+        lookup.selectbox,
+        f"Find a {group_by}",
+        options=ids,
+        index=None,
+        placeholder=f"Find a {group_by}…",
+        key=selection_key,
+        label_visibility="collapsed",
+        width=280,
+    )
+
+
+def _visible_page(
+    measured: pd.DataFrame, field: str, selected: object
+) -> tuple[int, pd.DataFrame]:
+    """The chart's page of rows: its first rank (counted from 0) and its rows,
+    the page holding ``selected`` or else the first."""
+    rank = (
+        int(pd.Index(measured[field]).get_indexer(pd.Index([selected]))[0])
+        if selected is not None
+        else 0
+    )
+    start = max(0, rank) // OVERVIEW_VISIBLE_ROWS * OVERVIEW_VISIBLE_ROWS
+    return start, measured.iloc[start : start + OVERVIEW_VISIBLE_ROWS]
+
+
+def _overview_detail(
+    lookup: DeltaGenerator,
+    words: pd.DataFrame,
+    table: pd.DataFrame,
+    selected: object,
+    *,
+    group_by: str,
+    measure: Measure,
+) -> None:
+    field = table.columns[0]
+    by_text = group_by == "text"
+    if selected is not None:
+        detail = lookup.container(key="corpus_overview_detail", width="stretch")
+        if by_text:
+            screens = profile_screens(words, frame_fingerprint(words), field, selected)
+            st.session_state["overview_screen_text"] = (
+                selected if len(screens) > 1 else None
+            )
+            if len(screens) > 1:
+                detail.caption(f"Mean per word across all {len(screens)} screens")
+                drop_stale("overview_screen", screens)
+                corpus_navigation.edit_corpus_option(
+                    detail.selectbox,
+                    "Screen for word profile",
+                    options=screens,
+                    key="overview_screen",
+                    help="This changes the profile you open. The summary still includes all screens.",
+                )
+        _selection_details(
+            detail,
+            table.loc[table[field] == selected].iloc[0],
+            group_by,
+            measure,
+        )
+
+
 def render_corpus_overview(
     words: pd.DataFrame,
     *,
     group_by: str,
-    profile_host,
-    measure_host,
+    profile_host: DeltaGenerator,
+    measure_host: DeltaGenerator,
     download: Callable[..., Any],
     canvas_width: int,
     base_font_size: int,
@@ -157,15 +272,7 @@ def render_corpus_overview(
         )
         return
     plot = st.container(key="corpus_overview_plot")
-    keys = [m.key for m in available_measures(words, None, per_word_only=True)]
-    _drop_stale(CORPUS_MEASURE, keys)
-    key = corpus_navigation.edit_corpus_option(
-        measure_host.selectbox,
-        "Reading measure",
-        options=keys,
-        format_func=lambda k: MEASURES[k].label,
-        key=CORPUS_MEASURE,
-    )
+    key = _measure_choice(words, measure_host)
     measure = MEASURES[key]
     contributors = "participants" if by_text else "readings"
     weighting = "Words with a recorded value are averaged within each reading. " + (
@@ -191,20 +298,7 @@ def render_corpus_overview(
     field = table.columns[0]
     chart = plot.container()
     lookup = st.container(horizontal=True, vertical_alignment="center")
-    ids = table[field].tolist()
-    selection_key = f"corpus_inspect_{group_by}"
-    if st.session_state.get(selection_key) is not None:
-        _drop_stale(selection_key, ids)
-    selected = corpus_navigation.edit_corpus_option(
-        lookup.selectbox,
-        f"Find a {group_by}",
-        options=ids,
-        index=None,
-        placeholder=f"Find a {group_by}…",
-        key=selection_key,
-        label_visibility="collapsed",
-        width=280,
-    )
+    selected = _find_selection(lookup, table[field].tolist(), group_by)
     profile_host.button(
         profile_label,
         key="corpus_open_profile",
@@ -212,14 +306,7 @@ def render_corpus_overview(
         on_click=_open_profile,
         args=(group_by,),
     )
-    if selected is not None:
-        detail = lookup.container(key="corpus_overview_detail", width="stretch")
-        _selection_details(
-            detail,
-            table.loc[table[field].eq(selected)].iloc[0],
-            group_by,
-            measure,
-        )
+    _overview_detail(lookup, words, table, selected, group_by=group_by, measure=measure)
     measured = table.loc[table["value"].notna()]
     if measured.empty:
         chart.info("This measure has no recorded values in the selected readings.")
@@ -228,13 +315,12 @@ def render_corpus_overview(
             f"Dots show means, with each {contributors.removesuffix('s')} counting "
             f"equally. Lines show the range across {contributors}."
         )
-        rank = (
-            pd.Index(measured[field]).get_indexer([selected])[0]
-            if selected is not None
-            else 0
-        )
-        start = max(0, rank) // OVERVIEW_VISIBLE_ROWS * OVERVIEW_VISIBLE_ROWS
-        page = measured.iloc[start : start + OVERVIEW_VISIBLE_ROWS]
+        explanation = (
+            "Each reading includes words from all screens. "
+            if SCREEN_ID in words
+            else ""
+        ) + explanation
+        start, page = _visible_page(measured, field, selected)
         if len(measured) > OVERVIEW_VISIBLE_ROWS:
             explanation += f" Showing ranks {start + 1:,}–{start + len(page):,} of {len(measured):,}."
         chart.caption(explanation + f" Select a dot to inspect a {group_by}.")

@@ -3,7 +3,7 @@
 The full IA + fixations reports are ~15GB CSV (5GB zipped) and take ~3 min to
 load into pandas. The scanpath app only ever shows ONE participant at a time
 when deep-linked from an external review tool (see
-`data.load_onestop_server_bundle` and `url_state._apply_url_preset`), so loading
+`data.load_onestop_server_bundle` and `url_state.apply_url_preset`), so loading
 the whole cohort is pure overhead.
 
 This script writes:
@@ -43,6 +43,7 @@ def _shard_one(
     csv_path: Path,
     out_dir: Path,
     kind: str,
+    *,
     rebuild: bool,
 ) -> tuple[int, int, int]:
     """Read one big CSV.zip, write one Parquet per participant_id.

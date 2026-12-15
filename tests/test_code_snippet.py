@@ -2479,9 +2479,9 @@ def test_the_materialized_rail_dicts_normalize_to_the_api_defaults():
     untouched figure looks *changed* in both, and the CLI half carries a
     permanent "no flag for fixation_flags" warning about a setting nobody set."""
     from scanpath_studio.figure_style import SACCADE_CLASS_COLORS
-    from scanpath_studio.tabs import _snippet_settings_at_api_defaults
+    from scanpath_studio.rail_settings import snippet_settings_at_api_defaults
 
-    stock = _snippet_settings_at_api_defaults(
+    stock = snippet_settings_at_api_defaults(
         {
             "fixation_flags": {
                 "short": {"mode": "Off", "threshold_ms": 80.0},
@@ -2496,9 +2496,9 @@ def test_the_materialized_rail_dicts_normalize_to_the_api_defaults():
 
 def test_a_real_choice_survives_the_normalization():
     from scanpath_studio.figure_style import SACCADE_CLASS_COLORS
-    from scanpath_studio.tabs import _snippet_settings_at_api_defaults
+    from scanpath_studio.rail_settings import snippet_settings_at_api_defaults
 
-    touched = _snippet_settings_at_api_defaults(
+    touched = snippet_settings_at_api_defaults(
         {
             "fixation_flags": {"short": {"mode": "Hide", "threshold_ms": 80.0}},
             "saccade_class_colors": {**SACCADE_CLASS_COLORS, "regression": "#000000"},
@@ -2540,7 +2540,7 @@ def test_hand_set_comparison_labels_reach_both_flavours():
     """A comparison labelled in the rail reproduces with its labels.
 
     `compare_scanpaths` takes them as a named `labels=` parameter, so
-    `api._COMPARISON_FIGURE_PARAMS` subtracts them and the settings merge can
+    `figure_defaults.COMPARISON_FIGURE_PARAMS` subtracts them and the settings merge can
     never carry them. They ride `Comparison` instead, beside `layout` and
     `compare_stimulus`, which have the same shape for the same reason."""
     code = cs.reproduction_code(DEMO, _compare_state(labels=("Reader A", "Reader B")))
@@ -2918,7 +2918,7 @@ def test_an_added_dataset_carries_its_manual_mapping(tmp_path, monkeypatch):
     fails."""
     _manual_files(tmp_path, monkeypatch)
     # Without the mapping, the files cannot be read at all.
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="Words column mapping problems"):
         api.load_scanpath_data("words.csv", "fixations.csv")
 
     source = _resolve_source("Lab", _datasets={"Lab": _manual_store()})

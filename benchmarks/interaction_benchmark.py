@@ -32,10 +32,21 @@ from contextlib import ExitStack
 from functools import wraps
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import TYPE_CHECKING, ParamSpec, TypeVar
 from unittest.mock import patch
 
 import pandas as pd
 import psutil
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from streamlit.testing.v1 import AppTest
+
+    from scanpath_studio.data import Hashed
+
+_P = ParamSpec("_P")
+_R = TypeVar("_R")
 
 INTERACTIONS = (
     "open_first_trial",
@@ -81,37 +92,30 @@ def _rss_mb() -> float:
     return psutil.Process().memory_info().rss / 1e6
 
 
-def profile_interactions(
-    dataset: dict[str, pd.DataFrame] | None = None, *, sessions: int = 2
-) -> dict:
-    from streamlit.testing.v1 import AppTest
+def _counted(
+    counts: Counter[str], name: str, original: Callable[_P, _R]
+) -> Callable[_P, _R]:
+    """`original`, counting each call under `name` in `counts`."""
 
-    from scanpath_studio import app, data, tabs
-    from scanpath_studio.readings import split_reading_key
+    @wraps(original)
+    def wrapped(*args: _P.args, **kwargs: _P.kwargs) -> _R:
+        counts[name] += 1
+        return original(*args, **kwargs)
 
-    stages = {
-        "read_demo": (data, "read_sample_tables"),
-        "normalize": (app, "_convert_pair_logged"),
-        "select_trial_rows": (tabs, "extract_trial"),
-        "build_figure": (tabs, "make_scanpath_figure"),
-    }
-    counts: Counter = Counter()
-    hashed: list[tuple[int, float, str]] = []
+    return wrapped
 
-    def counted(name, original):
-        @wraps(original)
-        def wrapped(*args, **kwargs):
-            counts[name] += 1
-            return original(*args, **kwargs)
 
-        return wrapped
-
-    full_hash = data._compute_frame_fingerprint
+def _timed_hash(
+    full_hash: Callable[[pd.DataFrame], Hashed],
+    hashed: list[tuple[int, float, str]],
+) -> Callable[[pd.DataFrame], Hashed]:
+    """`full_hash`, adding each frame's rows, seconds and (for a large frame)
+    call site to `hashed`."""
 
     @wraps(full_hash)
-    def timed_hash(frame, *args, **kwargs):
+    def timed_hash(frame: pd.DataFrame) -> Hashed:
         start = time.perf_counter()
-        value = full_hash(frame, *args, **kwargs)
+        value = full_hash(frame)
         elapsed = time.perf_counter() - start
         site = ""
         if len(frame) >= HASH_SITE_MIN_ROWS:
@@ -123,112 +127,170 @@ def profile_interactions(
         hashed.append((len(frame), elapsed, site))
         return value
 
+    return timed_hash
+
+
+def _readers(dataset: dict[str, pd.DataFrame] | None) -> list[str]:
+    """The participants of `dataset` (the bundled demo's when None), sorted."""
+    from scanpath_studio import data
+
     if dataset is None:
         readers = data.read_sample_tables()[1]["participant_id"]
     else:
         readers = dataset["fixations"]["participant_id"]
-    readers = sorted(readers.dropna().astype(str).unique())
+    return sorted(readers.dropna().astype(str).unique())
 
-    def open_session():
-        study = AppTest.from_file(
-            str(Path(__file__).resolve().parents[1] / "streamlit_app.py"),
-            default_timeout=900,
+
+def _open_session(dataset: dict[str, pd.DataFrame] | None) -> AppTest:
+    """A new app session in Full mode, on `dataset` when one is given."""
+    from streamlit.testing.v1 import AppTest
+
+    study = AppTest.from_file(
+        str(Path(__file__).resolve().parents[1] / "streamlit_app.py"),
+        default_timeout=900,
+    )
+    study.query_params["ui"] = "full"
+    if dataset is not None:
+        study.query_params["dataset"] = SCALED_DATASET
+        study.session_state["_datasets"] = {SCALED_DATASET: dict(dataset)}
+        study.session_state["tour_seen"] = True
+    return study
+
+
+def _run(study: AppTest, label: str) -> float:
+    """Rerun `study`; the seconds it took. Raises when the app failed."""
+    start = time.perf_counter()
+    study.run()
+    elapsed = time.perf_counter() - start
+    if study.exception or study.error:
+        raise RuntimeError(
+            f"{label}: {[e.value for e in [*study.exception, *study.error]]}"
         )
-        study.query_params["ui"] = "full"
-        if dataset is not None:
-            study.query_params["dataset"] = SCALED_DATASET
-            study.session_state["_datasets"] = {SCALED_DATASET: dict(dataset)}
-            study.session_state["tour_seen"] = True
-        return study
+    return elapsed
 
-    def run(study, label: str) -> float:
-        start = time.perf_counter()
-        study.run()
-        elapsed = time.perf_counter() - start
-        if study.exception or study.error:
-            raise RuntimeError(
-                f"{label}: {[e.value for e in [*study.exception, *study.error]]}"
-            )
-        return elapsed
 
-    with ExitStack() as hooks:
-        for name, (module, attr) in stages.items():
-            hooks.enter_context(
-                patch.object(module, attr, counted(name, getattr(module, attr)))
-            )
-        hooks.enter_context(
-            patch.object(data, "_compute_frame_fingerprint", timed_hash)
+def _perform(study: AppTest, interaction: str, readers: list[str]) -> list[str]:
+    """Set up `interaction` in `study` for its next run; the participants a
+    participant filter keeps (empty for any other interaction)."""
+    from scanpath_studio.readings import split_reading_key
+
+    kept_readers: list[str] = []
+    if interaction == "switch_trial":
+        study.button(key="single_next_trial").click()
+    elif interaction == "change_marker_color":
+        next(
+            box for box in study.selectbox if box.label == "Color fixations by"
+        ).set_value("line")
+    elif interaction == "filter_participants":
+        # The current reader and a sixth of the others: the reading
+        # stays, the pool every picker and filter reads shrinks.
+        current, _ = split_reading_key(study.session_state["single_trial_id"])
+        others = [r for r in readers if r != current]
+        kept_readers = [current, *others[: len(readers) // 6]]
+        next(m for m in study.multiselect if m.label == "Participant").set_value(
+            kept_readers
         )
-        study = open_session()
-        results = []
-        kept_readers: list[str] = []
-        for interaction in INTERACTIONS:
-            if interaction == "change_marker_color":
-                study.session_state["plot_menu_fix"] = True
-                run(study, "open_fixation_menu")
-            counts.clear()
-            hashed.clear()
-            if interaction == "switch_trial":
-                study.button(key="single_next_trial").click()
-            elif interaction == "change_marker_color":
-                next(
-                    box for box in study.selectbox if box.label == "Color fixations by"
-                ).set_value("line")
-            elif interaction == "filter_participants":
-                # The current reader and a sixth of the others: the reading
-                # stays, the pool every picker and filter reads shrinks.
-                current, _ = split_reading_key(study.session_state["single_trial_id"])
-                others = [r for r in readers if r != current]
-                kept_readers = [current, *others[: len(readers) // 6]]
-                next(
-                    m for m in study.multiselect if m.label == "Participant"
-                ).set_value(kept_readers)
-            elapsed = run(study, interaction)
-            if interaction == "filter_participants" and sorted(
-                study.session_state["_trial_filters"].select_params()[0] or ()
-            ) != sorted(kept_readers):
-                raise RuntimeError("The participant filter was not applied.")
-            participant, trial = split_reading_key(
-                study.session_state["single_trial_id"]
+    return kept_readers
+
+
+def _hash_summary(hashed: list[tuple[int, float, str]]) -> dict:
+    """The frames hashed in full during one run: count, rows, time and the
+    five most frequent large-frame call sites."""
+    sites = Counter()
+    for rows, _, site in hashed:
+        if site:
+            sites[f"{rows} rows: {site}"] += 1
+    return {
+        "frames": len(hashed),
+        "rows": sum(rows for rows, _, _ in hashed),
+        "largest_rows": max((rows for rows, _, _ in hashed), default=0),
+        "ms": round(sum(t for _, t, _ in hashed) * 1000, 2),
+        "sites": dict(sites.most_common(5)),
+    }
+
+
+def _interaction_result(
+    study: AppTest,
+    interaction: str,
+    elapsed: float,
+    stage_counts: dict[str, int],
+    hashed: list[tuple[int, float, str]],
+) -> dict:
+    """One interaction's record: its time, reading, color and work done."""
+    from scanpath_studio.readings import split_reading_key
+
+    participant, trial = split_reading_key(study.session_state["single_trial_id"])
+    return {
+        "interaction": interaction,
+        "elapsed_s": round(elapsed, 4),
+        "reading": {"participant": participant, "trial": trial},
+        "color_by": study.session_state["global_color_by"],
+        "stages": stage_counts,
+        "hashed": _hash_summary(hashed),
+    }
+
+
+def _measure_interactions(
+    study: AppTest,
+    readers: list[str],
+    counts: Counter[str],
+    hashed: list[tuple[int, float, str]],
+    stages: dict,
+) -> list[dict]:
+    """Perform each of `INTERACTIONS` in `study`, one record each."""
+    results = []
+    for interaction in INTERACTIONS:
+        if interaction == "change_marker_color":
+            study.session_state["plot_menu_fix"] = True
+            _run(study, "open_fixation_menu")
+        counts.clear()
+        hashed.clear()
+        kept_readers = _perform(study, interaction, readers)
+        elapsed = _run(study, interaction)
+        if interaction == "filter_participants" and sorted(
+            study.session_state["_trial_filters"].select_params()[0] or ()
+        ) != sorted(kept_readers):
+            raise RuntimeError("The participant filter was not applied.")
+        results.append(
+            _interaction_result(
+                study,
+                interaction,
+                elapsed,
+                {name: counts[name] for name in stages},
+                hashed,
             )
-            sites = Counter()
-            for rows, _, site in hashed:
-                if site:
-                    sites[f"{rows} rows: {site}"] += 1
-            results.append(
-                {
-                    "interaction": interaction,
-                    "elapsed_s": round(elapsed, 4),
-                    "reading": {"participant": participant, "trial": trial},
-                    "color_by": study.session_state["global_color_by"],
-                    "stages": {name: counts[name] for name in stages},
-                    "hashed": {
-                        "frames": len(hashed),
-                        "rows": sum(rows for rows, _, _ in hashed),
-                        "largest_rows": max((rows for rows, _, _ in hashed), default=0),
-                        "ms": round(sum(t for _, t, _ in hashed) * 1000, 2),
-                        "sites": dict(sites.most_common(5)),
-                    },
-                }
-            )
-            if interaction == "change_marker_color":
-                study.session_state["plot_menu_fix"] = False
-                run(study, "close_fixation_menu")
-        # Each further session holds what the server keeps per visitor; the
-        # earlier ones stay open, as they would on a shared server.
-        new_sessions = []
-        held = [study]
-        for index in range(sessions):
-            before = _rss_mb()
-            other = open_session()
-            elapsed = run(other, f"new session {index + 1}")
-            held.append(other)
-            new_sessions.append(
-                {
-                    "first_run_s": round(elapsed, 4),
-                    "rss_growth_mb": round(_rss_mb() - before, 1),
-                }
-            )
+        )
+        if interaction == "change_marker_color":
+            study.session_state["plot_menu_fix"] = False
+            _run(study, "close_fixation_menu")
+    return results
+
+
+def _open_further_sessions(
+    study: AppTest, dataset: dict[str, pd.DataFrame] | None, sessions: int
+) -> list[dict]:
+    """Open `sessions` more sessions beside `study`, keeping each open; each
+    one's first-run time and the resident memory it added."""
+    # Each further session holds what the server keeps per visitor; the
+    # earlier ones stay open, as they would on a shared server.
+    new_sessions = []
+    held = [study]
+    for index in range(sessions):
+        before = _rss_mb()
+        other = _open_session(dataset)
+        elapsed = _run(other, f"new session {index + 1}")
+        held.append(other)
+        new_sessions.append(
+            {
+                "first_run_s": round(elapsed, 4),
+                "rss_growth_mb": round(_rss_mb() - before, 1),
+            }
+        )
+    return new_sessions
+
+
+def _check_results(results: list[dict]) -> None:
+    """Raise when the trial switch or the marker color did not take."""
     if (
         results[0]["reading"] == results[1]["reading"]
         or results[1]["reading"] != results[2]["reading"]
@@ -240,6 +302,38 @@ def profile_interactions(
         or results[2]["color_by"] != "line"
     ):
         raise RuntimeError("The marker color control did not change.")
+
+
+def profile_interactions(
+    dataset: dict[str, pd.DataFrame] | None = None, *, sessions: int = 2
+) -> dict:
+    from scanpath_studio import data, tabs, uploads
+
+    stages = {
+        "read_demo": (data, "read_sample_tables"),
+        "normalize": (uploads, "_convert_pair_logged"),
+        "select_trial_rows": (tabs, "extract_trial"),
+        "build_figure": (tabs, "make_scanpath_figure"),
+    }
+    counts: Counter[str] = Counter()
+    hashed: list[tuple[int, float, str]] = []
+    timed_hash = _timed_hash(data._compute_frame_fingerprint, hashed)
+    readers = _readers(dataset)
+
+    with ExitStack() as hooks:
+        for name, (module, attr) in stages.items():
+            hooks.enter_context(
+                patch.object(
+                    module, attr, _counted(counts, name, getattr(module, attr))
+                )
+            )
+        hooks.enter_context(
+            patch.object(data, "_compute_frame_fingerprint", timed_hash)
+        )
+        study = _open_session(dataset)
+        results = _measure_interactions(study, readers, counts, hashed, stages)
+        new_sessions = _open_further_sessions(study, dataset, sessions)
+    _check_results(results)
     return {"interactions": results, "new_sessions": new_sessions}
 
 

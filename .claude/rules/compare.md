@@ -3,8 +3,10 @@ paths:
   - "scanpath_studio/data_source.py"
   - "scanpath_studio/trial_picker.py"
   - "scanpath_studio/readings.py"
+  - "scanpath_studio/compared_readings.py"
   - "scanpath_studio/similarity.py"
   - "scanpath_studio/controls.py"
+  - "scanpath_studio/trial_filters_ui.py"
   - "scanpath_studio/experimental_setup.py"
   - "scanpath_studio/plots.py"
   - "scanpath_studio/api.py"
@@ -12,6 +14,7 @@ paths:
   - "scanpath_studio/comparisons_tab.py"
   - "scanpath_studio/tabs.py"
   - "scanpath_studio/app.py"
+  - "scanpath_studio/dataset_setup.py"
   - "scanpath_studio/url_state.py"
   - "scanpath_studio/session_keys.py"
 ---
@@ -31,7 +34,7 @@ paths:
   (`experimental_setup.setups_comparable`): the app falls back to side by side,
   the API raises `IncomparableScreensError`, the CLI exits.
 - **Filter helpers are prefix-scoped**: B's use `cmp`, and
-  `controls.FILTER_PREFIXES` keeps clearing A's from wiping B's.
+  `trial_filters_ui.FILTER_PREFIXES` keeps clearing A's from wiping B's.
 
 The checklist form of these rules — the diff that triggers each, the check, and
 the bug behind it — is in [`REVIEW.md`](../../REVIEW.md).

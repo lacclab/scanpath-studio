@@ -691,8 +691,8 @@ class TestStimulusLevelWordsRemap:
         problems, saved = self._apply(entry, pending)
         assert problems and "words" in problems
         # Refused by the join itself (`StimulusJoinError`, via
-        # `app.mapping_failure_problem`), not by a later "no boxes" check.
-        from scanpath_studio.app import MAPPING_FAILURE_LEAD
+        # `uploads.mapping_failure_problem`), not by a later "no boxes" check.
+        from scanpath_studio.uploads import MAPPING_FAILURE_LEAD
 
         (problem,) = problems["words"]
         assert problem.startswith(MAPPING_FAILURE_LEAD)
@@ -1196,7 +1196,7 @@ _UPLOADED_FIXATIONS = pd.DataFrame(
 def added_through_the_upload_read(monkeypatch, uploads=None) -> dict:
     """The dataset ➕ Add dataset stores for ``uploads`` (by upload box; else
     the two reports), uploaded as the browser hands files over, read by the
-    add screen's own upload read (`app._read_upload`) under the mapping it
+    add screen's own upload read (`uploads._read_upload`) under the mapping it
     proposes, and added with the button."""
     at = _add_screen(monkeypatch, uploads)
     next(b for b in at.button if b.key == "wizard_finalize").click().run()
@@ -1210,6 +1210,7 @@ def _add_screen(monkeypatch, uploads=None):
     from streamlit.testing.v1 import AppTest
 
     from scanpath_studio import app
+    from scanpath_studio import uploads as uploads_mod
     from scanpath_studio.data import adopt_source
     from tests.conftest import APP_SCRIPT, answer_setup_step
 
@@ -1227,7 +1228,7 @@ def _add_screen(monkeypatch, uploads=None):
             return pd.DataFrame()
         uploaded = [upload] if kw["multi"] else upload
         st.session_state[f"{kw['state_prefix']}_upload"] = uploaded
-        frame = app._read_upload(
+        frame = uploads_mod._read_upload(
             uploaded,
             kw["state_prefix"],
             multi=kw["multi"],
@@ -1237,7 +1238,7 @@ def _add_screen(monkeypatch, uploads=None):
         adopt_source(frame)
         return frame
 
-    monkeypatch.setattr(app, "_read_uploaded_frame", read)
+    monkeypatch.setattr(uploads_mod, "read_uploaded_frame", read)
     at = AppTest.from_file(APP_SCRIPT, default_timeout=120)
     at.session_state["data_source_choice"] = app.UPLOAD_CHOICE
     answer_setup_step(at)
@@ -1386,7 +1387,7 @@ def test_raw_gaze_fields_that_come_to_hold_the_proposed_ids_read_nothing_again(
 
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio import app
+    from scanpath_studio import uploads
 
     gaze = pd.DataFrame(
         {
@@ -1398,20 +1399,20 @@ def test_raw_gaze_fields_that_come_to_hold_the_proposed_ids_read_nothing_again(
         }
     )
     reads = {"n": 0}
-    real = app.read_table
+    real = uploads.read_table
 
     def counted(*args, **kwargs):
         reads["n"] += 1
         return real(*args, **kwargs)
 
-    monkeypatch.setattr(app, "read_table", counted)
+    monkeypatch.setattr(uploads, "read_table", counted)
 
     def screen():
         import streamlit as st
 
-        from scanpath_studio import app
+        from scanpath_studio import uploads
 
-        app._read_upload(
+        uploads._read_upload(
             st.session_state["upload"],
             "col_map_raw_gaze",
             multi=False,
@@ -2152,7 +2153,7 @@ def test_a_head_read_shows_its_card_as_it_starts(monkeypatch):
     table = kept_table("fixations", Kept._raw()[1])
     for _ in range(2):
         dataset_editor._kept_head(table, TableKind.FIXATIONS, Kept._FIXATIONS)
-    assert done == [dataset_editor._TABLE_LABELS["fixations"], "read"]
+    assert done == [dataset_editor.TABLE_LABELS["fixations"], "read"]
 
 
 def test_a_utf16_export_opens_the_editor_on_its_copy():
@@ -2254,11 +2255,11 @@ def test_the_files_are_read_for_the_mapping_the_fields_hold():
     spelled as ✅ Save changes saves it, so Save finds that read."""
     import streamlit as st
 
-    from scanpath_studio.controls import NONE_OPTION
     from scanpath_studio.dataset_editor import (
         _edited_schemas,
         _editor_read_schema,
     )
+    from scanpath_studio.mapping_ui import NONE_OPTION
 
     Kept = TestEditingADatasetThatKeptItsUpload
     raw_w, raw_f = Kept._raw()
@@ -2434,17 +2435,17 @@ def _setup_file_restore_app():
     real ``column_mapping_ui`` for each table, its mapping in ``restored``."""
     import streamlit as st
 
-    from scanpath_studio.controls import (
+    from scanpath_studio.data import propose_fix_schema, propose_word_schema
+    from scanpath_studio.mapping_ui import (
         FIX_FIELD_SPECS,
         WORD_FIELD_SPECS,
         column_mapping_ui,
     )
-    from scanpath_studio.data import propose_fix_schema, propose_word_schema
-    from scanpath_studio.url_state import _seed_column_mapping
+    from scanpath_studio.url_state import seed_column_mapping
     from tests.test_remap import _setup_file_raw_tables
 
     if "restored" not in st.session_state:
-        _seed_column_mapping(st.session_state["file"], overwrite=True)
+        seed_column_mapping(st.session_state["file"], overwrite=True)
     raw_words, raw_fix = _setup_file_raw_tables()
     st.session_state["restored"] = {
         "words": column_mapping_ui(
@@ -2631,7 +2632,7 @@ class TestEditorSetupExport:
         rows line up; what a restore cannot reproduce is said beside it."""
         from streamlit.testing.v1 import AppTest
 
-        from scanpath_studio.wizard import _FOOTER_ROW_W
+        from scanpath_studio.wizard import FOOTER_ROW_W
         from tests.conftest import find_keyed, page_nodes
 
         at = AppTest.from_function(_setup_file_footer_app, default_timeout=30).run()
@@ -2639,7 +2640,7 @@ class TestEditorSetupExport:
         row, _ = find_keyed(at, "wizard_footer_row_edit")
         columns = [node for node, _ in page_nodes(row) if node.type == "column"]
         assert [c.weight for c in columns] == pytest.approx(
-            [w / sum(_FOOTER_ROW_W) for w in _FOOTER_ROW_W]
+            [w / sum(FOOTER_ROW_W) for w in FOOTER_ROW_W]
         )
         (download,) = [
             n for n, _ in page_nodes(columns[0]) if n.type == "download_button"

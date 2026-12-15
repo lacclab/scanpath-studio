@@ -154,7 +154,7 @@ class TestConvertedFields:
         def app():
             import pandas as pd
 
-            from scanpath_studio.export import render_export_options
+            from scanpath_studio.export_ui import render_export_options
 
             combos = pd.DataFrame(
                 {"participant_id": ["p1"], "trial_id": ["t1"], "text_id": ["x1"]}
@@ -178,7 +178,7 @@ class TestConvertedFields:
         )
         headings = " ".join(m.value for m in at.markdown)
         assert "### Trials to include" in headings
-        assert "### Figure formats" in headings
+        assert "### Figures" in headings
         assert "### File naming" in headings
         assert [p for p in at.get("popover") if p.proto.popover.label == "Placeholders"]
         assert not [e for e in at.expander if e.label == "Available fields"]
@@ -189,7 +189,7 @@ class TestConvertedFields:
         def app():
             import pandas as pd
 
-            from scanpath_studio.export import render_export_options
+            from scanpath_studio.export_ui import render_export_options
 
             combos = pd.DataFrame(
                 {"participant_id": ["p1"], "trial_id": ["t1"], "text_id": ["x1"]}

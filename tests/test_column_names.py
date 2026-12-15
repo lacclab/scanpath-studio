@@ -6,7 +6,7 @@ import pandas as pd
 import pytest
 
 from scanpath_studio import column_names as cn
-from scanpath_studio import data, data_page, dataset_editor
+from scanpath_studio import data, data_page, dataset_editor, uploads
 from scanpath_studio.column_names import ColumnNames, SourceName
 from scanpath_studio.data_fields import TableKind
 from tests.conftest import editor_key
@@ -286,8 +286,8 @@ def test_an_upload_stores_its_column_names(monkeypatch):
     from tests.conftest import APP_SCRIPT
 
     monkeypatch.setattr(
-        app,
-        "_read_uploaded_frame",
+        uploads,
+        "read_uploaded_frame",
         lambda **kw: {
             "col_map_words": _UPLOAD_WORDS,
             "col_map_fix": _UPLOAD_FIXATIONS,
@@ -327,8 +327,8 @@ def test_an_uploads_raw_gaze_columns_are_the_files_own(monkeypatch):
     from tests.conftest import APP_SCRIPT
 
     monkeypatch.setattr(
-        app,
-        "_read_uploaded_frame",
+        uploads,
+        "read_uploaded_frame",
         lambda **kw: {
             "col_map_words": _UPLOAD_WORDS,
             "col_map_fix": _UPLOAD_FIXATIONS,
@@ -648,8 +648,8 @@ def test_the_keep_picker_lists_the_files_own_names(monkeypatch):
 
     words = _UPLOAD_WORDS.assign(Reduced_POS=["NOUN", "VERB", "NOUN"])
     monkeypatch.setattr(
-        app,
-        "_read_uploaded_frame",
+        uploads,
+        "read_uploaded_frame",
         lambda **kw: {
             "col_map_words": words,
             "col_map_fix": _UPLOAD_FIXATIONS,
@@ -667,11 +667,9 @@ def test_the_keep_picker_lists_the_files_own_names(monkeypatch):
 def test_the_mapping_picker_takes_option_labels():
     """✏️ Edit dataset offers the stored *canonical* columns; it must show them
     by the user's names."""
-    import inspect
+    from scanpath_studio import mapping_ui
 
-    from scanpath_studio import controls
-
-    assert "option_labels" in inspect.signature(controls.column_mapping_ui).parameters
+    assert "option_labels" in mapping_ui.MappingForm.__annotations__
 
 
 @pytest.mark.timeout(240)
@@ -750,7 +748,7 @@ def test_active_all_reads_every_table_of_the_session():
 
 
 def test_a_chip_names_a_role_by_its_role_and_its_source_in_the_tooltip():
-    from scanpath_studio import controls
+    from scanpath_studio import trial_filters_ui
 
     names = ColumnNames(
         {
@@ -758,16 +756,19 @@ def test_a_chip_names_a_role_by_its_role_and_its_source_in_the_tooltip():
             "cond": SourceName(("CONDITION",)),
         }
     )
-    assert controls.chip_field_label("participant_id", names) == "Participant"
-    assert controls.field_help("participant_id", names) == (
+    assert trial_filters_ui.chip_field_label("participant_id", names) == "Participant"
+    assert trial_filters_ui.field_help("participant_id", names) == (
         "From RECORDING_SESSION_LABEL."
     )
     # The dataset's own extra column keeps its own name.
-    assert controls.chip_field_label("cond", names) == "CONDITION"
-    assert controls.field_help("cond", names) == ""
+    assert trial_filters_ui.chip_field_label("cond", names) == "CONDITION"
+    assert trial_filters_ui.field_help("cond", names) == ""
     # A summary statistic is the app's and keeps its name.
-    stat = next(iter(controls.SUMMARY_CHIP_FIELDS))
-    assert controls.chip_field_label(stat, names) == controls.SUMMARY_CHIP_FIELDS[stat]
+    stat = next(iter(trial_filters_ui.SUMMARY_CHIP_FIELDS))
+    assert (
+        trial_filters_ui.chip_field_label(stat, names)
+        == trial_filters_ui.SUMMARY_CHIP_FIELDS[stat]
+    )
 
 
 def test_the_trial_sort_lists_the_datasets_columns_before_the_computed_stats():

@@ -354,7 +354,7 @@ class CorpusSection(StrEnum):
 # corpus behind the picker's collapse of any registry label to
 # `PUBLIC_DATASETS_CHOICE`). Pinned here because a link writes them; they are
 # **not** in `URL_SEEDED_STATE_KEYS`, which is specifically what
-# `url_state._apply_url_preset` seeds.
+# `url_state.apply_url_preset` seeds.
 DATA_SOURCE_CHOICE = "data_source_choice"
 PUBLIC_DATASET_CHOICE = "public_dataset_choice"
 
@@ -541,7 +541,7 @@ SHARE_PARAMS: Mapping[str, str] = MappingProxyType(
     }
 )
 
-# Params `_apply_url_preset` / `_apply_url_trial_selection` accept but that are
+# Params `apply_url_preset` / `apply_url_trial_selection` accept but that are
 # not viz settings (the data source + which trial to land on).
 URL_SELECTION_PARAMS = frozenset(
     {
@@ -623,7 +623,7 @@ COMPARE_EXTRA_STYLE_PARAMS: Mapping[int, frozenset[str]] = MappingProxyType(
 
 # Session keys `app.main`'s `?source=` dispatch writes when a link names a data
 # source. Separate from `URL_SEEDED_STATE_KEYS` because they are seeded there,
-# after `_apply_url_preset` has returned the token — see PARAM_CORPUS above.
+# after `apply_url_preset` has returned the token — see PARAM_CORPUS above.
 URL_SOURCE_STATE_KEYS = frozenset({DATA_SOURCE_CHOICE, PUBLIC_DATASET_CHOICE})
 
 # Params the reader accepts and the writer emits only *when there is something to

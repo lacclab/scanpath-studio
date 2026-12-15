@@ -1,4 +1,4 @@
-"""Tests for the column-mapping UI (controls.column_mapping_ui).
+"""Tests for the column-mapping UI (mapping_ui.column_mapping_ui).
 
 The Trial ID field is multi-capable: selecting several columns means "build a
 unique trial ID on the fly by joining their values" (see data.trial_id_series).
@@ -21,8 +21,8 @@ def _mapping_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.controls import FIX_FIELD_SPECS, column_mapping_ui
     from scanpath_studio.data import propose_fix_schema
+    from scanpath_studio.mapping_ui import FIX_FIELD_SPECS, column_mapping_ui
 
     df = pd.DataFrame(
         {
@@ -120,8 +120,8 @@ class TestFixationFieldSpecs:
     hard-required."""
 
     def test_required_flags_match_validator(self):
-        from scanpath_studio.controls import FIX_FIELD_SPECS
         from scanpath_studio.data import validate_fix_schema
+        from scanpath_studio.mapping_ui import FIX_FIELD_SPECS
 
         required = {s["key"] for s in FIX_FIELD_SPECS if s.get("required")}
         assert required == {"trial"}
@@ -131,12 +131,12 @@ class TestFixationFieldSpecs:
         """`*` means "validation blocks without it", and no validator needs a
         Participant ID — so the add screen and ✏️ Edit dataset (which draws
         these specs) both show it without a star."""
-        from scanpath_studio.controls import (
+        from scanpath_studio.data import validate_raw_gaze_schema
+        from scanpath_studio.mapping_ui import (
             FIX_FIELD_SPECS,
             RAW_GAZE_FIELD_SPECS,
             WORD_FIELD_SPECS,
         )
-        from scanpath_studio.data import validate_raw_gaze_schema
 
         for specs in (FIX_FIELD_SPECS, WORD_FIELD_SPECS, RAW_GAZE_FIELD_SPECS):
             participant = next(s for s in specs if s["key"] == "participant")
@@ -168,8 +168,8 @@ class TestFixationFieldSpecs:
         # pass_index / saccade_type / saccade_amplitude / eye are not explicit
         # mapping fields — they ride the optional-keep registry (auto-detected,
         # kept, colour-by-able). noise_flag is in neither.
-        from scanpath_studio.controls import FIX_FIELD_SPECS
         from scanpath_studio.data import FIX_OPTIONAL_FIELDS
+        from scanpath_studio.mapping_ui import FIX_FIELD_SPECS
 
         spec_keys = {s["key"] for s in FIX_FIELD_SPECS}
         optional_dests = {dest for _src, dest, _kind, _cat in FIX_OPTIONAL_FIELDS}
@@ -198,8 +198,8 @@ class TestSwitchingToAnotherTable:
         import pandas as pd
         import streamlit as st
 
-        from scanpath_studio.controls import FIX_FIELD_SPECS, column_mapping_ui
         from scanpath_studio.data import propose_fix_schema
+        from scanpath_studio.mapping_ui import FIX_FIELD_SPECS, column_mapping_ui
 
         columns = {
             "participant_id": ["p1"],
@@ -286,8 +286,8 @@ class TestSwitchingToAnotherTable:
             import pandas as pd
             import streamlit as st
 
-            from scanpath_studio.controls import FIX_FIELD_SPECS, column_mapping_ui
             from scanpath_studio.data import propose_fix_schema
+            from scanpath_studio.mapping_ui import FIX_FIELD_SPECS, column_mapping_ui
             from scanpath_studio.wizard import _collect_column_mapping
 
             df = pd.DataFrame(
@@ -337,8 +337,8 @@ class TestConfirmingAnAutoDetectedField:
         import pandas as pd
         import streamlit as st
 
-        from scanpath_studio.controls import WORD_FIELD_SPECS, column_mapping_ui
         from scanpath_studio.data import propose_word_schema
+        from scanpath_studio.mapping_ui import WORD_FIELD_SPECS, column_mapping_ui
 
         df = pd.DataFrame(
             {
@@ -402,6 +402,100 @@ class TestConfirmingAnAutoDetectedField:
         assert at.session_state["_m"]["left"] == "IA_LEFT"
 
 
+class TestASavedMapping:
+    """✏️ Edit dataset opens on the dataset's saved mapping, which is a decision
+    already made: its fields draw plain, with no ✨ to confirm, and the lead-in
+    calls it the current mapping rather than suggestions to check."""
+
+    @staticmethod
+    def _app():
+        import pandas as pd
+        import streamlit as st
+
+        from scanpath_studio.mapping_ui import WORD_FIELD_SPECS, column_mapping_ui
+
+        df = pd.DataFrame(
+            {
+                "participant_id": ["p1"],
+                "trial": ["t1"],
+                "IA_ID": [1],
+                "word": ["a"],
+                "IA_LEFT": [0],
+                "IA_RIGHT": [10],
+                "IA_TOP": [0],
+                "IA_BOTTOM": [10],
+            }
+        )
+        saved = {
+            "trial": ["trial"],
+            "word_id": "IA_ID",
+            "left": "IA_LEFT",
+            "right": "IA_RIGHT",
+            "top": "IA_TOP",
+            "bottom": "IA_BOTTOM",
+        }
+        st.session_state["_m"] = column_mapping_ui(
+            df,
+            table_label="Words",
+            state_key_prefix="col_map_words",
+            field_specs=WORD_FIELD_SPECS,
+            proposed=saved,
+            use_expander=False,
+            columns_per_row=4,
+            saved_mapping=saved if st.session_state.get("_saved", True) else None,
+        )
+
+    def _run(self, *, saved: bool = True) -> AppTest:
+        at = AppTest.from_function(self._app)
+        at.session_state["_saved"] = saved
+        at.run(timeout=30)
+        assert not at.exception, at.exception
+        return at
+
+    def test_saved_fields_are_plain(self):
+        at = self._run()
+        confirms = [b.key for b in at.button if str(b.key).endswith("_confirm")]
+        assert confirms == [], f"a saved field offered a ✨ confirm: {confirms}"
+        assert not TestConfirmingAnAutoDetectedField._amber(at), (
+            "a saved field was tinted as a fresh guess"
+        )
+        assert at.session_state["_m"]["left"] == "IA_LEFT"
+
+    def test_the_lead_in_calls_it_the_current_mapping(self):
+        captions = [str(c.value) for c in self._run().caption]
+        assert any("current mapping" in c for c in captions), captions
+        assert not any("Suggested from" in c for c in captions), captions
+
+    def test_a_guessed_proposal_is_still_amber(self):
+        at = self._run(saved=False)
+        assert "col_map_words_left_cell_confirm" in {b.key for b in at.button}
+        captions = [str(c.value) for c in at.caption]
+        assert any("Suggested from" in c for c in captions), captions
+
+
+@pytest.mark.parametrize(
+    ("chosen", "touched", "expected"),
+    [
+        ("IA_LEFT", False, ("user", "")),
+        ("IA_LEFT", True, ("user", "")),
+        ("LEFT_EDGE", True, ("user", "currently mapped `IA_LEFT` · changed")),
+        (None, True, ("", "currently mapped `IA_LEFT` · not used")),
+    ],
+)
+def test_a_saved_default_is_never_amber(chosen, touched, expected):
+    from scanpath_studio.mapping_ui import _field_state, _FieldClaim
+
+    claim = _FieldClaim(
+        chosen=chosen,
+        default="IA_LEFT",
+        is_required=True,
+        attempted=False,
+        touched=touched,
+        saved=True,
+    )
+    assert _field_state(claim, "currently mapped") == expected
+
+
 class TestValuePreview:
     """A mapped column's first values, and what the app reads them as — so a
     plausible column name that holds the wrong thing shows it before saving."""
@@ -443,7 +537,7 @@ class TestValuePreview:
         import pandas as pd
         import streamlit as st
 
-        from scanpath_studio.controls import FIX_FIELD_SPECS, column_mapping_ui
+        from scanpath_studio.mapping_ui import FIX_FIELD_SPECS, column_mapping_ui
 
         df = pd.DataFrame(
             {

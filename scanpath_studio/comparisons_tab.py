@@ -27,7 +27,7 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 
-from scanpath_studio import alignment, chart_axes, loading, progress
+from scanpath_studio import alignment, chart_axes, loading, overlay, progress
 from scanpath_studio.column_names import (
     ROLE_LABELS,
     ColumnNames,
@@ -55,6 +55,7 @@ from scanpath_studio.plots import (
     make_readings_overlay_figure,
     overlay_reading_color,
 )
+from scanpath_studio.rail_settings import build_figure_settings
 from scanpath_studio.readings import trial_id_shown
 from scanpath_studio.session_keys import (
     MATCH_LINK_STATE_KEY,
@@ -72,8 +73,7 @@ from scanpath_studio.similarity import (
 )
 from scanpath_studio.tabs import (
     ChipReading,
-    _figure_alt,
-    build_figure_settings,
+    figure_alt,
     match_gaze_samples,
     panel_figure,
     render_matches_chip_table,
@@ -168,7 +168,7 @@ def _comparison_base_settings(
     viz_settings: dict[str, Any], screen: PanelScreen
 ) -> dict[str, Any]:
     """The rail's figure settings for a grid panel, without raw gaze."""
-    base_settings = build_figure_settings(viz_settings, False)
+    base_settings = build_figure_settings(viz_settings, effective_show_raw_gaze=False)
     base_settings["raw_gaze"] = None
     base_settings["line_spacing"] = screen.line_spacing
     base_settings["scale_text_to_boxes"] = screen.scale_text_to_boxes
@@ -371,7 +371,7 @@ def render_alignment_comparison_tab(
 
     # The text lines we snap to (shared with the per-algorithm panels). Fewer than
     # two lines → nothing to correct, so just show the original.
-    line_centers = alignment._line_centers(trial_words)
+    line_centers = alignment.line_centers(trial_words)
     single_line = len(line_centers) < 2
     if single_line:
         st.info(
@@ -623,9 +623,9 @@ def _check_match_link(options: list[str], names: ColumnNames) -> None:
         else:
             st.session_state["multi_gen_col"] = choice
     if link.get("rejected"):
-        from scanpath_studio.url_state import _warn_invalid_link_param
+        from scanpath_studio.url_state import warn_invalid_link_param
 
-        _warn_invalid_link_param(PARAM_MATCH, link["value"])
+        warn_invalid_link_param(PARAM_MATCH, link["value"])
 
 
 def _resolve_match(choice: str, fixations: pd.DataFrame) -> tuple[str, str | None]:
@@ -795,8 +795,7 @@ def _overlay_refusal(
     if "timestamp_ms" in axes:
         return (
             "An overlay on the session clock puts readings recorded at different "
-            "times far apart on one axis. Showing the grid: choose Seconds since "
-            "first fixation onset to overlay them."
+            f"times far apart on one axis. Choose {chart_axes.ELAPSED_LABEL} to overlay them."
         )
     if axes == ("x", "y") and not _all_read_the_selected_text(
         trial_fixations, frames, text_col
@@ -804,7 +803,7 @@ def _overlay_refusal(
         remedy = (
             "match on the text"
             if text_col is not None
-            else "map a Text ID on the fixations to match on the text"
+            else "map a Text ID to match on the text"
         )
         return (
             "An overlay on the screen draws every reading over the selected "
@@ -1511,7 +1510,7 @@ def _render_convergence_chart(
         fig,
         width="stretch",
         config={**PLOTLY_CONFIG, "responsive": True},
-        alt=_figure_alt(fig, "NLD convergence chart"),
+        alt=figure_alt(fig, "NLD convergence chart"),
     )
 
 
@@ -1627,8 +1626,8 @@ def render_multiple_comparison_tab(
         st.info(
             "No field to match trials on."
             if _match_text_column(pool.fixations) is not None
-            else "No field to match trials on: map a Text ID on the fixations "
-            "to match readings of the same text."
+            else "No field to match trials on: map a Text ID to match readings "
+            "of the same text."
         )
         return
     row = _render_match_row(match_options, names)
@@ -1680,6 +1679,22 @@ def render_multiple_comparison_tab(
             if row.overlay_chosen
             else None
         )
+        if (
+            row.overlay_chosen
+            and not overlay_refusal
+            and (axes == ("x", "y") or "word_id" in axes)
+        ):
+            mismatch = overlay.mismatch(
+                [
+                    (reading.words, reading.fixations),
+                    *((page_words[name], candidates[name]) for name in grid_names),
+                ],
+                word_axis="word_id" in axes,
+            )
+            if mismatch:
+                overlay_refusal = (
+                    f"{mismatch}. The grid keeps each reading with its own words."
+                )
         if overlay_refusal:
             st.info(overlay_refusal)
         page = _MatchPage(

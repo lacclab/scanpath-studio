@@ -531,7 +531,7 @@ class TestStringBooleans:
         assert _span_text(words, "is_in_aspan") == "yes"
 
     def test_bool_filter_sees_both_classes(self):
-        from scanpath_studio.controls import _column_present_bools
+        from scanpath_studio.trial_filters_ui import _column_present_bools
 
         df = pd.DataFrame({"c": pd.array([True, False, None], dtype="boolean")})
         assert _column_present_bools(df, "c", cache_key=("t", 1)) == {True, False}

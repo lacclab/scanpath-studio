@@ -20,7 +20,7 @@ import pandas as pd
 import pytest
 
 import scanpath_studio as sps
-from scanpath_studio import plots, tabs
+from scanpath_studio import plots, rail_settings, tabs
 from tests.conftest import editor_key
 
 AppTest = pytest.importorskip("streamlit.testing.v1").AppTest
@@ -96,12 +96,12 @@ def _rail_app():
 
     from scanpath_studio import api, controls
     from scanpath_studio.constants import DEMO_CHOICE
-    from scanpath_studio.url_state import _apply_url_preset, _build_share_query
+    from scanpath_studio.url_state import _build_share_query, apply_url_preset
 
     design = st.session_state.pop("_apply_design", None)
     if design:
         controls._apply_view_preset(design)  # a button on_click: runs first
-    _apply_url_preset()  # app.main's order: the link, then the widgets
+    apply_url_preset()  # app.main's order: the link, then the widgets
     words, fixations = (
         frame[frame["screen_id"] == "Paragraph"]
         for frame in api.load_sample_data(names="canonical")
@@ -138,7 +138,7 @@ def _rerun(at: AppTest) -> AppTest:
 
 def _app_settings(viz: dict) -> plots.FigureSettings:
     """The render contract the Scanpath view builds from the rail's dict."""
-    values = tabs.build_figure_settings(viz, False)
+    values = rail_settings.build_figure_settings(viz, effective_show_raw_gaze=False)
     values.update(x_field=viz["x_field"], y_field=viz["y_field"])
     return plots.FigureSettings.from_mapping(
         values,
@@ -343,7 +343,7 @@ class TestTheLink:
         ],
     )
     def test_auto_on_a_linked_page_is_not_undone_by_the_link(self, two_trials, params):
-        """`_apply_url_preset` re-seeds from the query string every rerun, so
+        """`apply_url_preset` re-seeds from the query string every rerun, so
         going back to auto has to take the param with it."""
         opened = AppTest.from_function(_rail_app)
         opened.session_state["plot_menu_fix"] = True
@@ -363,7 +363,7 @@ class TestTheLink:
 
 class TestADesign:
     def test_a_design_saved_on_auto_is_not_refilled_by_the_link(self, two_trials):
-        """`_apply_url_preset` re-applies a link on every rerun as `setdefault`,
+        """`apply_url_preset` re-applies a link on every rerun as `setdefault`,
         so a design that leaves the range unset — which is what *auto* is —
         would get the link's range back. Choosing a design takes the link's view
         params off the URL, as the built-in presets do."""
@@ -461,7 +461,9 @@ class TestTheSavedConfig:
             canvas_height=CANVAS[1],
             x_field="x",
             y_field="y",
-            figure_settings=tabs.build_figure_settings(viz, False),
+            figure_settings=rail_settings.build_figure_settings(
+                viz, effective_show_raw_gaze=False
+            ),
             viz_settings=viz,
             base_font_size=16,
             trial_raw_gaze=pd.DataFrame(),

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import Any
 
 import pandas as pd
@@ -13,8 +13,19 @@ from .data_fields import column_fields
 _READING = ["participant_id", "trial_id"]
 
 
+#: ``(label, decide, widget keys)``: one trial filter applied on its own.
+_Step = tuple[
+    str,
+    Callable[[pd.DataFrame, pd.DataFrame], tuple[pd.DataFrame, pd.DataFrame]],
+    object,
+]
+
+
 def inclusion_report(
-    words, fixations, kept, steps
+    words: pd.DataFrame,
+    fixations: pd.DataFrame,
+    kept: set[Any],
+    steps: Iterable[_Step],
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Count the actual pool once, and evaluate each individual rule on the full study."""
     all_keys = trial_keys(words) | trial_keys(fixations)
@@ -50,10 +61,12 @@ def inclusion_report(
     return summary, report
 
 
-def reconcile_run_sheet(
-    expected: pd.DataFrame, tables: Mapping[str, pd.DataFrame | None]
-) -> pd.DataFrame:
-    """Expected and extra reading keys, with the layers actually received."""
+#: A reading's ``(participant_id, trial_id, screen_id)``; ``""`` for no screen.
+_Reading = tuple[str, str, str]
+
+
+def _planned_readings(expected: pd.DataFrame) -> dict[_Reading, str]:
+    """Each planned reading key mapped to its planned omission (``""`` for none)."""
     if not set(_READING) <= set(expected):
         raise ValueError("The run sheet needs participant_id and trial_id columns.")
     expected = expected.copy()
@@ -70,13 +83,20 @@ def reconcile_run_sheet(
         raise ValueError(
             "Two rows for the same reading disagree about its planned omission."
         )
-    planned = dict(
+    return dict(
         zip(
             expected[keys].itertuples(index=False, name=None),
             expected["planned_omission"],
         )
     )
-    received = {}
+
+
+def _received_readings(
+    tables: Mapping[str, pd.DataFrame | None],
+) -> dict[_Reading, set[str]]:
+    """Each reading key found in ``tables`` mapped to the table names holding it."""
+    keys = [*_READING, "screen_id"]
+    received: dict[_Reading, set[str]] = {}
     for name, frame in tables.items():
         if frame is None or frame.empty or not set(_READING) <= set(frame):
             continue
@@ -92,6 +112,31 @@ def reconcile_run_sheet(
             ids["screen_id"] = ""
         for key in ids[keys].itertuples(index=False, name=None):
             received.setdefault(key, set()).add(name)
+    return received
+
+
+def _reading_status(*, scheduled: bool, omission: str, layers: set[str]) -> str:
+    """The run-sheet status of a reading from its plan and the layers received."""
+    if not scheduled:
+        return "Unscheduled"
+    if omission and layers:
+        return "Received despite planned omission"
+    if omission:
+        return "Planned omission"
+    if not layers:
+        return "Missing"
+    if layers == {"raw_gaze"}:
+        return "Raw gaze only"
+    return "Received"
+
+
+def reconcile_run_sheet(
+    expected: pd.DataFrame, tables: Mapping[str, pd.DataFrame | None]
+) -> pd.DataFrame:
+    """Expected and extra reading keys, with the layers actually received."""
+    keys = [*_READING, "screen_id"]
+    planned = _planned_readings(expected)
+    received = _received_readings(tables)
     parents = {}
     for (p, t, _), layers in received.items():
         parents.setdefault((p, t), set()).update(layers)
@@ -106,29 +151,21 @@ def reconcile_run_sheet(
         if not screen and key not in planned and (p, t) in planned_parents:
             status = "Screen unspecified"
             layers = received[key]
-        elif key not in planned:
-            status = "Unscheduled"
-        elif omission and layers:
-            status = "Received despite planned omission"
-        elif omission:
-            status = "Planned omission"
-        elif not layers:
-            status = "Missing"
-        elif layers == {"raw_gaze"}:
-            status = "Raw gaze only"
         else:
-            status = "Received"
+            status = _reading_status(
+                scheduled=key in planned, omission=omission, layers=layers
+            )
         rows.append([*key, status, ", ".join(sorted(layers)), omission])
     return pd.DataFrame(rows, columns=[*keys, "status", "tables", "planned_omission"])
 
 
 def compare_file_mapping(
-    filename, header, mapping: dict[str, Any]
+    filename: str, header: Sequence[object], mapping: dict[str, Any]
 ) -> list[dict[str, Any]]:
     """Report mapped input names missing from this file, including time-unit changes."""
     import re
 
-    def base(name):
+    def base(name: str) -> str:
         return re.sub(r"\s*[\[(][^\[\]()]*[\])]\s*$", "", name).strip().casefold()
 
     rows = []

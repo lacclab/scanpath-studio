@@ -18,6 +18,27 @@ from scanpath_studio.annotations import (
 )
 
 
+@pytest.mark.parametrize("mode", ["essentials", "full"])
+def test_empty_annotations_only_explains_the_route_when_the_button_is_hidden(mode):
+    from streamlit.testing.v1 import AppTest
+
+    def app():
+        from scanpath_studio.annotations_ui import render_dataset_annotations
+
+        render_dataset_annotations([], dataset_name="Study")
+
+    at = AppTest.from_function(app)
+    at.session_state["ui_mode"] = mode
+    at.run(timeout=30)
+    assert not at.exception
+    note = next(c.value for c in at.caption if "No annotations" in c.value)
+    assert ("Scanpath View" in note) == (mode == "essentials")
+    assert "Scanpath → Annotations" not in note
+    assert (
+        at.button(key="annotations_empty_open").label == "Open Scanpath → Annotations"
+    )
+
+
 def test_records_store_roundtrip():
     records = [
         {
@@ -315,7 +336,6 @@ class TestPerDatasetStore:
 
     def test_compare_b_reads_its_own_datasets_store(self, monkeypatch):
         """Compare's B filters (the ``cmp`` prefix) narrow by B's dataset."""
-        from types import SimpleNamespace
 
         from scanpath_studio.session_keys import COMPARE_SOURCE_STATE_KEY
 
@@ -324,9 +344,7 @@ class TestPerDatasetStore:
         session[KEY][("p1", "t1")] = {"star": False, "tags": ["B tag"], "note": ""}
         annotations_mod.activate_dataset(session, "A")
         session[KEY][("p1", "t1")] = dict(STAR)
-        monkeypatch.setattr(
-            annotations_mod, "st", SimpleNamespace(session_state=session)
-        )
+        monkeypatch.setattr(annotations_mod, "_session", lambda: session)
 
         session[COMPARE_SOURCE_STATE_KEY] = "B"
         assert "B tag" in annotations_mod.known_tags("cmp")
@@ -385,7 +403,7 @@ class TestPerDatasetStore:
 
         session: dict = {}
         fake_st = SimpleNamespace(session_state=session)
-        monkeypatch.setattr(annotations_mod, "st", fake_st)
+        monkeypatch.setattr(annotations_mod, "_session", lambda: session)
         monkeypatch.setattr(annotations_ui, "st", fake_st)
         annotations_mod.activate_dataset(session, "A")
         keys = ("annotrial_star_s", "annotrial_tags_s", "annotrial_note_s")
@@ -830,6 +848,8 @@ class TestEditorKeysAreTheStoreKeys:
         at.checkbox[0].check().run()
         at.radio[0].set_value("This screen").run()
         assert not at.exception, at.exception
+        assert "star this screen" in at.checkbox[0].label
+        assert "this screen" in at.text_area[0].placeholder
         records = annotations_mod.store_to_records(
             at.session_state[annotations_mod.ANNOTATIONS_STATE_KEY]
         )
@@ -908,7 +928,6 @@ class TestTrialFiltersAreTrialLevel:
     used only on screens, and the panel says where screen annotations are."""
 
     def _session(self, monkeypatch) -> dict:
-        from types import SimpleNamespace
 
         session: dict = {}
         annotations_mod.activate_dataset(session, "A")
@@ -918,9 +937,7 @@ class TestTrialFiltersAreTrialLevel:
             "note": "",
         }
         session[KEY][("p", "u")] = {"star": False, "tags": ["trial tag"], "note": ""}
-        monkeypatch.setattr(
-            annotations_mod, "st", SimpleNamespace(session_state=session)
-        )
+        monkeypatch.setattr(annotations_mod, "_session", lambda: session)
         return session
 
     def test_the_picker_offers_trial_level_tags_only(self, monkeypatch):

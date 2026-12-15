@@ -108,30 +108,29 @@ class TestTrialIdValues:
 class TestSafeDatasetName:
     def test_reserved_label_is_suffixed(self):
         assert (
-            wizard._safe_dataset_name(app.DEMO_CHOICE)
-            == f"{app.DEMO_CHOICE} (uploaded)"
+            wizard.safe_dataset_name(app.DEMO_CHOICE) == f"{app.DEMO_CHOICE} (uploaded)"
         )
 
     @pytest.mark.parametrize("name", ["sample data", "SAMPLE DATA", "bundled demo"])
     def test_reserved_label_in_another_case_is_suffixed(self, name):
         """Ignoring case, as `persistence.store_dataset` does: a file names a
         built-in source in any case, so an upload under one would be read as it."""
-        assert wizard._safe_dataset_name(name) == f"{name} (uploaded)"
+        assert wizard.safe_dataset_name(name) == f"{name} (uploaded)"
 
     def test_plain_name_passes_through_trimmed(self):
-        assert wizard._safe_dataset_name("  My data  ") == "My data"
+        assert wizard.safe_dataset_name("  My data  ") == "My data"
 
 
 def _seed_overwrite_app():
     import streamlit as st
 
-    from scanpath_studio.url_state import _seed_column_mapping
+    from scanpath_studio.url_state import seed_column_mapping
 
     # A widget already created these keys on a prior render of the wizard.
     st.session_state["col_map_trial_unified"] = ["default_col"]
     st.session_state["col_map_fix_x"] = "OLD_X"
     # The wizard restore must WIN over the already-set widget keys.
-    _seed_column_mapping(
+    seed_column_mapping(
         {
             "col_map_trial_unified": ["restored_a", "restored_b"],
             "col_map_fix_x": "NEW_X",
@@ -143,21 +142,21 @@ def _seed_overwrite_app():
 def _seed_setdefault_app():
     import streamlit as st
 
-    from scanpath_studio.url_state import _seed_column_mapping
+    from scanpath_studio.url_state import seed_column_mapping
 
     st.session_state["col_map_fix_x"] = "OLD_X"
     # The plot-config path runs before widgets render → must not clobber.
-    _seed_column_mapping({"col_map_fix_x": "NEW_X"})
+    seed_column_mapping({"col_map_fix_x": "NEW_X"})
 
 
 def _remove_dataset_app():
     import streamlit as st
 
-    from scanpath_studio.wizard import _remove_dataset
+    from scanpath_studio.wizard import remove_session_dataset
 
     st.session_state["_datasets"] = {"DS1": {"x": 1}, "DS2": {"y": 2}}
     st.session_state["data_source_choice"] = "DS1"
-    _remove_dataset("DS1")
+    remove_session_dataset("DS1")
 
 
 class TestWizardRestoreSeeding:
@@ -351,15 +350,15 @@ def _empty_wizard_setup_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.wizard import _wizard_setup_step
+    from scanpath_studio.wizard import wizard_setup_step
 
     st.session_state.setdefault("global_scale_text_to_boxes", True)
     st.session_state.setdefault("global_canvas_width", 1920)
-    _wizard_setup_step(
+    wizard_setup_step(
         st.container(),
         pd.DataFrame(),
         pd.DataFrame(),
-        False,
+        has_boxes=False,
         estimate=lambda: (2560, 1440),
         has_data=False,
     )
@@ -383,7 +382,7 @@ def _restore_then_words_app():
     import streamlit as st
 
     from scanpath_studio.experimental_setup import SetupSnapshot
-    from scanpath_studio.wizard import _apply_restored_setup, _wizard_setup_step
+    from scanpath_studio.wizard import _apply_restored_setup, wizard_setup_step
 
     if not st.session_state.get("_restored"):
         st.session_state["_restored"] = True
@@ -401,11 +400,11 @@ def _restore_then_words_app():
         )
         st.session_state["_wizard_restored_setup"] = snap.to_dict()
         _apply_restored_setup(snap)
-    _wizard_setup_step(
+    wizard_setup_step(
         st.container(),
         pd.DataFrame(),
         pd.DataFrame(),
-        bool(st.session_state.get("_has_words")),
+        has_boxes=bool(st.session_state.get("_has_words")),
         estimate=lambda: (800, 600),
         has_data=bool(st.session_state.get("_has_words")),
     )

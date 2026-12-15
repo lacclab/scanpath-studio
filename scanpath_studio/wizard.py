@@ -5,11 +5,11 @@ upload and map each table → recording setup → stimulus images → add) and t
 MultiplEYE format, which reads a session set from a folder or from uploaded
 files. The app opens the wizard from Data Management.
 
-A handful of data-IO / normalization helpers (``_read_uploaded_frame``,
-``_normalize_pair``, ``_stash_active_mapping``, ``_render_unmapped_view``) stay in
-``app.py`` and are reached via ``app.<name>`` at call time — that keeps the
-``app._read_uploaded_frame`` upload seam (monkeypatched in AppTests) intact and
-avoids an app⇄wizard import cycle.
+Reading the uploads and normalizing the mapped pair live in `uploads`, reached
+as ``uploads.<name>`` at call time so tests can patch the upload seam
+(``uploads.read_uploaded_frame``). The app's own steps (``_render_unmapped_view``,
+the dataset lifecycle) are reached as ``app.<name>`` at call time, which avoids
+an app⇄wizard import cycle.
 """
 
 from __future__ import annotations
@@ -18,11 +18,11 @@ import json
 import math
 import os
 import re
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Collection, Iterable, Iterator, Sequence
 from dataclasses import dataclass, replace
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, NamedTuple, assert_never
+from typing import TYPE_CHECKING, Any, Literal, NamedTuple, TypeVar, assert_never, cast
 
 import pandas as pd
 import streamlit as st
@@ -31,9 +31,11 @@ from . import (
     app,
     dataset_credit,
     dataset_registry,
+    dataset_setup,
     dialogs,
     loading,
     progress,
+    uploads,
     wizard_shell,
 )
 from .build_info import build_info
@@ -56,25 +58,6 @@ from .constants import (
     upload_identity,
     upload_limit_label,
     upload_limit_mb,
-)
-from .controls import (
-    _GRID_LABEL_W,
-    ADD_ATTEMPTED_KEY,
-    BOX_FORMAT_EDGES,
-    BOX_FORMAT_ORIGIN,
-    FIX_FIELD_SPECS,
-    RAW_GAZE_FIELD_SPECS,
-    TOUCHED_FIELDS_KEY,
-    WORD_FIELD_SPECS,
-    _mark_field_touched,
-    claim_mapping,
-    column_mapping_ui,
-    forget_mapping_for_other_table,
-    mapping_editor,
-    mark_cells,
-    multi_field_flag,
-    upload_file_ids,
-    value_preview_tip,
 )
 from .crash_report import guarded
 from .data import (
@@ -101,6 +84,7 @@ from .data import (
     mapping_blockers,
     normalization_issues,
     pick_column,
+    position_summary,
     propose_fix_schema,
     propose_raw_gaze_schema,
     propose_word_schema,
@@ -145,7 +129,28 @@ from .experimental_setup import (
 )
 from .fields import row_label, switch, tooltip
 from .figure_style import DEFAULT_FIGURE_SIZE, DEFAULT_LINE_SPACING, FONT_FAMILY
+from .html_embed import embed_html_iframe
 from .icons import ICONS, spoken
+from .mapping_ui import (
+    ADD_ATTEMPTED_KEY,
+    BOX_FORMAT_EDGES,
+    BOX_FORMAT_ORIGIN,
+    FIX_FIELD_SPECS,
+    GRID_LABEL_W,
+    RAW_GAZE_FIELD_SPECS,
+    TOUCHED_FIELDS_KEY,
+    UNMAPPED_PLACEHOLDER,
+    WORD_FIELD_SPECS,
+    claim_mapping,
+    column_mapping_ui,
+    forget_mapping_for_other_table,
+    mapping_editor,
+    mark_cells,
+    mark_field_touched,
+    multi_field_flag,
+    upload_file_ids,
+    value_preview_tip,
+)
 from .menu import view_label
 from .metadata_editor import commit_deferred_metadata, render_metadata_section
 from .multipart import (
@@ -158,6 +163,7 @@ from .settings_document import SETTINGS_FILE
 from .source_tables import (
     KEPT_UPLOAD_KEY,
     SPLIT_MODE,
+    Converted,
     DeriveLine,
     KeptFile,
     KeptTable,
@@ -178,7 +184,7 @@ from .tour import (
     render_spotlight_wizard_guide,
     render_wizard_guide_button,
 )
-from .url_state import _seed_column_mapping
+from .url_state import seed_column_mapping
 from .widget_model import (
     ModelMenu,
     commit_deferred_edits,
@@ -189,12 +195,17 @@ from .widget_model import (
 )
 
 if TYPE_CHECKING:
+    from types import ModuleType
+
     from streamlit.delta_generator import DeltaGenerator
+    from streamlit.runtime.uploaded_file_manager import UploadedFile
 
     from .datasets import MultiplEYEScreen
 
+_T = TypeVar("_T")
 
-class _UploadResult(NamedTuple):
+
+class UploadResult(NamedTuple):
     """Result of the grouped-upload flow.
 
     ``words``/``fixations``/``raw_gaze`` are normalized (empty when absent or, for
@@ -237,12 +248,12 @@ class _TableSpec:
     upload_help: str
     noun: str
     multi: bool
-    #: The report a zip's members are read for (`app.upload_zip_notes`).
+    #: The report a zip's members are read for (`uploads.upload_zip_notes`).
     read_kind: TableName | None
     #: The line above the row, and what it must map until a file is in.
     caption: str
     needs: str
-    #: Its mapping form's rows, as `controls.column_mapping_ui` reads them.
+    #: Its mapping form's rows, as `mapping_ui.column_mapping_ui` reads them.
     field_specs: list[dict[str, str | bool]]
     #: The extra columns it recognizes: ``(source, dest, kind, category)``.
     optional_fields: list[tuple[str, str, str, str]]
@@ -260,12 +271,12 @@ _TABLES = {
         title="Words table",
         label=WORDS_TABLE_LABEL,
         upload_label=f"{WORDS_TABLE_LABEL} table(s)",
-        upload_help="One row per word box (EyeLink Interest Area Report). You can "
+        upload_help="One row per word box (an interest-area report). You can "
         "upload several files.",
         noun="word",
         multi=True,
         read_kind="words",
-        caption="One row per word with its box, e.g. EyeLink's Interest Area Report.",
+        caption="One row per word with its box, e.g. a tracker's interest-area report.",
         needs="Needs a Trial ID, a Word ID and each word's box.",
         field_specs=WORD_FIELD_SPECS,
         optional_fields=WORD_OPTIONAL_FIELDS,
@@ -276,12 +287,12 @@ _TABLES = {
         title="Fixations",
         label="Fixations",
         upload_label="Fixations table(s)",
-        upload_help="One row per fixation (EyeLink Fixation Report). You can "
+        upload_help="One row per fixation (a fixation report). You can "
         "upload several files.",
         noun="fixation",
         multi=True,
         read_kind="fixations",
-        caption="One row per fixation, e.g. EyeLink's Fixation Report.",
+        caption="One row per fixation, e.g. a tracker's fixation report.",
         needs="Needs a Trial ID, a Duration, and X and Y or a Word ID.",
         field_specs=FIX_FIELD_SPECS,
         optional_fields=FIX_OPTIONAL_FIELDS,
@@ -300,7 +311,7 @@ _TABLES = {
         noun="gaze point",
         multi=False,
         read_kind=None,
-        caption="One row per gaze sample, e.g. EyeLink's Sample Report.",
+        caption="One row per gaze sample, e.g. a tracker's sample report.",
         needs="Needs a Trial ID, X and Y.",
         field_specs=RAW_GAZE_FIELD_SPECS,
         optional_fields=[],
@@ -351,7 +362,7 @@ class TableDraft:
                 self.proposal,
                 self.spec.prefix,
                 host,
-                keys,
+                keys=keys,
             )
         )
 
@@ -437,7 +448,7 @@ WIZARD_IMAGES_PATTERN_KEY = "wizard_stimulus_pattern"
 def upload_types_note() -> str:
     """The formats a table upload takes and the per-file limit, as one sentence."""
     return (
-        ", ".join(t.upper() for t in app._UPLOAD_TYPES)
+        ", ".join(t.upper() for t in uploads.UPLOAD_TYPES)
         + f". Up to {upload_limit_label()} per file."
     )
 
@@ -510,7 +521,7 @@ def _reset_wizard_widgets() -> None:
         st.session_state.pop(key, None)
 
 
-def _default_dataset_name() -> str:
+def default_dataset_name() -> str:
     """A unique 'Dataset N' name not already taken by a stored dataset."""
     existing = st.session_state.get("_datasets", {})
     n = len(existing) + 1
@@ -528,7 +539,9 @@ def _occupied_dataset_tokens() -> set[str]:
     from .persistence import failed_datasets
 
     session = st.session_state
-    tokens = set(session.get("_datasets") or {}) | set(failed_datasets(session))
+    tokens = set(cast("dict[str, object]", session.get("_datasets") or {})) | set(
+        failed_datasets(session)
+    )
     tokens.update(session.get(app.DATASET_ALIASES_KEY) or {})
     tokens.update(session.get(DATASET_IDS_KEY) or {})
     tokens.update(annotations_mod.dataset_names(session))
@@ -538,11 +551,11 @@ def _occupied_dataset_tokens() -> set[str]:
     return tokens
 
 
-def _safe_dataset_name(name: str | None, *, exclude: str | None = None) -> str:
+def safe_dataset_name(name: str | None, *, exclude: str | None = None) -> str:
     """Choose a unique display name, including labels held by unavailable datasets."""
     # The fields stop typing at the limit; a name from a setup file is cut to it.
     name = (name or "").strip()[:DATASET_NAME_MAX_CHARS].rstrip()
-    name = name or _default_dataset_name()
+    name = name or default_dataset_name()
     # Ignoring case, as `persistence.store_dataset` refuses one: a name read
     # back from a file matches a built-in source's in any case.
     if name.casefold() in {n.casefold() for n in app.reserved_source_names()}:
@@ -559,7 +572,7 @@ def _safe_dataset_name(name: str | None, *, exclude: str | None = None) -> str:
     )
 
 
-def _new_dataset_token(label: str) -> str:
+def new_dataset_token(label: str) -> str:
     """Allocate an immutable store key, including when a rename freed this label."""
     from uuid import uuid4
 
@@ -617,8 +630,8 @@ def _finalize_wizard_dataset() -> None:
     # pools this dataset actually ends up with. No UI here: a rerun follows
     # at once, and the next run draws the dataset.
     commit_deferred_metadata(payload)
-    ds_name = _new_dataset_token(
-        _safe_dataset_name(st.session_state.get("wizard_dataset_name"))
+    ds_name = new_dataset_token(
+        safe_dataset_name(st.session_state.get("wizard_dataset_name"))
     )
     # The sentence the 🗂️ Data page shows under its name. Kept
     # beside the store, not in its entry (see `DATASET_DESCRIPTIONS_KEY`).
@@ -650,13 +663,13 @@ def _finalize_wizard_dataset() -> None:
     store[ds_name] = payload
     # The dataset holds its raw gaze now; kept in the wizard's slot too, it
     # would outlive a later edit or removal of the dataset.
-    forget_frame_cache(app.RAW_GAZE_SLOT)
+    forget_frame_cache(uploads.RAW_GAZE_SLOT)
     dataset_share_id(st.session_state, ds_name)
     # Its recording setup is applied when it opens, on the next run, as every
     # added dataset's is (`app.seed_canvas_state`), and leaving it puts back
     # what the figure held before. What that is excludes the answers this
     # screen published while it was open: those are this dataset's.
-    app.restore_setup_before_wizard()
+    dataset_setup.restore_setup_before_wizard()
     # The tables just attached are this dataset's, not a session-wide slot —
     # hand them over before the switch, so the next run has nothing to swap
     # (and so the dataset this wizard was opened over keeps its own).
@@ -703,7 +716,7 @@ def upload_annotations(name: str) -> list[dict[str, Any]]:
     )
 
 
-def _remove_dataset(name: str) -> None:
+def remove_session_dataset(name: str) -> None:
     """Remove a previously added dataset (the ✕ button's ``on_click`` callback).
 
     Pops it from the ``_datasets`` store — with its description, its metadata
@@ -765,8 +778,8 @@ def _remove_dataset(name: str) -> None:
         # open it would sit on the next dataset holding this one's name and
         # mapping, and ✅ Save changes would apply them there. Nothing of the
         # removed dataset is restored on the way out.
-        st.session_state.pop(app._EDITOR_SNAPSHOT_KEY, None)
-        app._close_dataset_editor()
+        st.session_state.pop(app.EDITOR_SNAPSHOT_KEY, None)
+        app.close_dataset_editor()
         st.session_state["_pending_source_choice"] = app.fallback_source()
     app.clear_computation_cache()
 
@@ -782,7 +795,7 @@ def rename_dataset(token: str, requested: str) -> str | None:
     current = dataset_registry.dataset_display_name(token)
     if requested.strip() == current:
         return None
-    label = _safe_dataset_name(requested, exclude=token)
+    label = safe_dataset_name(requested, exclude=token)
     if label == current:
         return None
     st.session_state[app.DATASET_ALIASES_KEY] = {
@@ -869,7 +882,7 @@ def enter_add_data_wizard() -> None:
         st.session_state.get("data_source_choice") or app.fallback_source()
     )
     if not st.session_state.get("_show_upload_wizard"):
-        app.remember_setup_before_wizard()
+        dataset_setup.remember_setup_before_wizard()
     st.session_state["_show_upload_wizard"] = True
     st.session_state["setup_complete"] = False
     # A new dataset starts with no metadata tables — not the ones of the
@@ -889,7 +902,15 @@ def enter_add_data_wizard() -> None:
 
 
 def _map_section(
-    raw, specs, proposed, prefix, host, keys, *, per_row: int = 1, stacked: bool = True
+    raw: pd.DataFrame | None,
+    specs: list[dict[str, Any]],
+    proposed: _Proposal,
+    prefix: str,
+    host: DeltaGenerator,
+    *,
+    keys: list[str] | None,
+    per_row: int = 1,
+    stacked: bool = True,
 ) -> dict[str, Any]:
     """Render a subset of a table's mapping fields. Returns that partial mapping.
 
@@ -919,7 +940,9 @@ def _map_section(
     )
 
 
-def _default_trial_columns(proposed: dict[str, Any], present_cols) -> list[Any]:
+def _default_trial_columns(
+    proposed: dict[str, Any], present_cols: Collection[str]
+) -> list[Any]:
     """Default trial-id mapping for the wizard, restricted to ``present_cols`` (the
     columns common to every table).
 
@@ -972,7 +995,7 @@ def _default_trial_columns(proposed: dict[str, Any], present_cols) -> list[Any]:
 # -----------------------------------------------------------------------------
 
 
-def _mapping_key(mapping) -> tuple[Any, ...]:
+def _mapping_key(mapping: str | Sequence[str] | None) -> tuple[Any, ...]:
     """A hashable cache key for a column mapping (str | list | None)."""
     if mapping is None:
         return ()
@@ -983,19 +1006,24 @@ def _mapping_key(mapping) -> tuple[Any, ...]:
 
 @st.cache_data(show_spinner="Counting trials…")
 def _trial_id_values_cached(
-    _raw, _mapping, fingerprint: FrameKey, key: tuple[Any, ...]
+    _raw: pd.DataFrame,
+    _mapping: str | list[str],
+    fingerprint: FrameKey,  # noqa: ARG001 — the cache key
+    key: tuple[Any, ...],  # noqa: ARG001 — the cache key
 ) -> frozenset[Any]:
     return frozenset(trial_id_series(_raw, _mapping).unique())
 
 
-def _trial_id_values(raw, schema) -> set[Any] | None:
+def _trial_id_values(raw: pd.DataFrame | None, schema: _Schema) -> set[Any] | None:
     """Set of distinct trial-id strings for a raw frame + its trial mapping
     (composite mappings are joined, mirroring ``data.trial_id_series``). ``None``
     when the trial isn't mapped or its columns are absent."""
     return _id_values(raw, schema.get("trial"))
 
 
-def _id_values(raw, mapping) -> set[Any] | None:
+def _id_values(
+    raw: pd.DataFrame | None, mapping: str | list[str] | None
+) -> set[Any] | None:
     """Distinct values of one identifier mapping (one column or several,
     joined like ``data.trial_id_series``) on a raw frame; ``None`` when it is
     not mapped or its columns are absent."""
@@ -1068,7 +1096,9 @@ def case_only_hint(
 
 @st.cache_data(show_spinner="Detecting columns…")
 def _c_propose_schema(
-    kind: str, _raw: pd.DataFrame, fingerprint: FrameKey
+    kind: str,
+    _raw: pd.DataFrame,
+    fingerprint: FrameKey,  # noqa: ARG001 — the cache key
 ) -> _Proposal:
     return _TABLES[TableKind(kind)].propose(_raw)
 
@@ -1085,21 +1115,41 @@ def _proposed(draft: TableDraft) -> TableDraft:
 
 @st.cache_data(show_spinner="Scanning fields…")
 def _c_categorize_columns(
-    _raw, _schema, _registry, fingerprint: FrameKey, key: tuple[Any, ...]
-):
+    _raw: pd.DataFrame,
+    _schema: dict[str, Any],
+    _registry: list[Any],
+    fingerprint: FrameKey,  # noqa: ARG001 — the cache key
+    key: tuple[Any, ...],  # noqa: ARG001 — the cache key
+) -> dict[str, Any]:
     # Only ``fingerprint`` + ``key`` form the cache key; the frame, the mapping
     # dict and the module-level registry table all ride un-hashed.
     return categorize_columns(_raw, _schema, _registry)
 
 
 @st.cache_data(show_spinner="Aggregating character boxes…")
-def _c_aggregate_char_boxes(_raw, _schema, fingerprint: FrameKey, key: tuple[Any, ...]):
+def _c_aggregate_char_boxes(
+    _raw: pd.DataFrame,
+    _schema: dict[str, Any],
+    fingerprint: FrameKey,  # noqa: ARG001 — the cache key
+    key: tuple[Any, ...],  # noqa: ARG001 — the cache key
+) -> pd.DataFrame:
     return aggregate_char_boxes(_raw, _schema)
+
+
+@st.cache_data(show_spinner=False, max_entries=4)
+def _c_position_summary(
+    _fixations: pd.DataFrame,
+    fingerprint: FrameKey,  # noqa: ARG001 — the cache key
+) -> str | None:
+    return position_summary(_fixations, imported=False)
 
 
 @st.cache_data(show_spinner=False)
 def _c_words_with_several_boxes(
-    _raw, _schema, fingerprint: FrameKey, key: tuple[Any, ...]
+    _raw: pd.DataFrame,
+    _schema: dict[str, Any],
+    fingerprint: FrameKey,  # noqa: ARG001 — the cache key
+    key: tuple[Any, ...],  # noqa: ARG001 — the cache key
 ) -> int:
     return words_with_several_boxes(_raw, _schema)
 
@@ -1153,11 +1203,11 @@ def _text_word_id_issues(words: pd.DataFrame, fixations: pd.DataFrame) -> list[s
     """`data.text_word_id_issues` for the normalized pair, read once per pair.
 
     Whether the load set numeric fixation ids aside comes from its own rewrites
-    (`app.HARMONIZE_REWRITES_KEY`), so the wizard warns on exactly what the
+    (`uploads.HARMONIZE_REWRITES_KEY`), so the wizard warns on exactly what the
     load did. Free on numeric Word IDs, which no frame holds as keys."""
     if WORD_KEY not in words.columns and WORD_KEY not in fixations.columns:
         return []
-    set_aside = word_ids_set_aside(st.session_state.get(app.HARMONIZE_REWRITES_KEY))
+    set_aside = word_ids_set_aside(st.session_state.get(uploads.HARMONIZE_REWRITES_KEY))
     key = (frame_fingerprint(words), frame_fingerprint(fixations), set_aside)
     return frame_cache(
         "wizard_text_word_id_issues",
@@ -1168,7 +1218,11 @@ def _text_word_id_issues(words: pd.DataFrame, fixations: pd.DataFrame) -> list[s
 
 @st.cache_data(show_spinner=False)
 def _c_normalization_issues(
-    _raw, _schema, fingerprint: FrameKey, key: tuple[Any, ...], table: str
+    _raw: pd.DataFrame,
+    _schema: dict[str, Any],
+    fingerprint: FrameKey,
+    key: tuple[Any, ...],  # noqa: ARG001 — the cache key
+    table: str,
 ) -> list[Any]:
     # The fingerprint shares each column's reading with the mapping form's
     # field notes (`data.column_parse`).
@@ -1195,24 +1249,24 @@ def _schema_key(schema: dict[str, Any] | None) -> tuple[Any, ...]:
 
 #: The mapping fields the screen estimate reads — its cache keys on these alone,
 #: so an unrelated pick (the trial id, a kept field) does not re-estimate.
-_WORD_GEOMETRY_FIELDS = ("left", "right", "top", "bottom", "x", "y", "width", "height")
-_FIX_GEOMETRY_FIELDS = ("x", "y")
+WORD_GEOMETRY_FIELDS = ("left", "right", "top", "bottom", "x", "y", "width", "height")
+FIX_GEOMETRY_FIELDS = ("x", "y")
 
 
-def _geometry_key(
+def geometry_key(
     schema: dict[str, Any] | None, fields: tuple[Any, ...]
 ) -> tuple[Any, ...]:
     return _schema_key({k: (schema or {}).get(k) for k in fields} if schema else None)
 
 
 @st.cache_data(show_spinner=False)
-def _c_estimate_canvas(
-    _words,
-    _word_schema,
-    _fix,
-    _fix_schema,
-    fingerprints: tuple[FrameKey, ...],
-    keys: tuple[Any, ...],
+def c_estimate_canvas(
+    _words: pd.DataFrame | None,
+    _word_schema: dict[str, Any] | None,
+    _fix: pd.DataFrame | None,
+    _fix_schema: dict[str, Any] | None,
+    fingerprints: tuple[FrameKey, ...],  # noqa: ARG001 — the cache key
+    keys: tuple[Any, ...],  # noqa: ARG001 — the cache key
 ) -> tuple[int, int]:
     """The screen estimate from the mapped geometry of a raw upload.
 
@@ -1229,10 +1283,10 @@ def _render_identity_field(
     field_key: str,
     label: str,
     help_text: str,
+    *,
     core: list[TableDraft],
     rows: dict[TableKind, _TableRows],
     default_cols: list[Any],
-    *,
     required: bool = False,
 ) -> None:
     """One identifier (trial / participant / text), **one picker per table**.
@@ -1253,7 +1307,7 @@ def _render_identity_field(
     lays the row out, because a theme's fields share one row.
     """
 
-    def _mapping(chosen):
+    def _mapping(chosen: Sequence[str] | None) -> str | list[str] | None:
         if not chosen:
             return None
         return chosen[0] if len(chosen) == 1 else list(chosen)
@@ -1284,7 +1338,7 @@ def _render_identity_field(
         # whatever a `col_map_*` key already names decided to keep, and Trial
         # ID / Participant ID / Text ID are exactly the fields a composite
         # mapping is built from — the ones a narrow parse is most likely to
-        # have left out. Same fallback as `controls.column_mapping_ui`: empty
+        # have left out. Same fallback as `mapping_ui.column_mapping_ui`: empty
         # outside a real upload (this function also renders for a *stored*
         # dataset's already-normalized frames, which have no header to ask).
         full_header = st.session_state.get(f"{draft.spec.prefix}_header")
@@ -1303,7 +1357,7 @@ def _render_identity_field(
         # thing three times. The title shares its line with the ✨ flag, as a
         # select's does, so an auto-detected id can be seen and confirmed.
         label_col, flag_col = cell.container().columns(
-            _GRID_LABEL_W, gap=None, vertical_alignment="center"
+            GRID_LABEL_W, gap=None, vertical_alignment="center"
         )
         row_label(label_col, label, f"{help_text} ({table_label} table)")
         # A keyed wrapper so an empty *required* picker can be tinted the red
@@ -1319,9 +1373,11 @@ def _render_identity_field(
             key=key,
             help=help_text,
             label_visibility="collapsed",
+            # Empty, it reads like the single-column fields beside it.
+            placeholder=UNMAPPED_PLACEHOLDER,
             # An id is one column or a few, never every column.
             select_all=False,
-            on_change=partial(_mark_field_touched, key),
+            on_change=partial(mark_field_touched, key),
         )
         draft.schema[field_key] = _mapping(chosen)
         state = multi_field_flag(
@@ -1367,8 +1423,8 @@ META_ROW_CAPTIONS = {
 
 
 def _row_note(block: DeltaGenerator, spec: _TableSpec) -> DeltaGenerator:
-    """A caption line across the top of an upload row's mapping side, in
-    EyeLink's terms, returned so later notes for the row — a mixed ZIP's, a
+    """A caption line across the top of an upload row's mapping side, naming
+    the export the row takes, returned so later notes for the row — a mixed ZIP's, a
     file the readers refuse — land under it.
 
     Until a file is in it also says what the table must map (``spec.needs``):
@@ -1378,7 +1434,7 @@ def _row_note(block: DeltaGenerator, spec: _TableSpec) -> DeltaGenerator:
 
     Drawn right of the row's name column: that column is an overlay spanning
     the whole block (`styles.py`), so a full-width line would sit under it."""
-    note = block.columns(_META_ROW_W, gap="small")[1]
+    note = block.columns(META_ROW_W, gap="small")[1]
     text = spec.caption
     if not st.session_state.get(f"{spec.prefix}_upload"):
         text += f"  \n{spec.needs}"
@@ -1402,7 +1458,9 @@ _DERIVE_LINE_W = (0.14, 0.16, 0.15, 0.24, 0.09, 0.11, 0.11)
 _FILENAME_DERIVE_MEMO_KEY = "_wizard_filename_derive_memo"
 
 
-def _memo_derive(slot: tuple[Any, ...], key: tuple[Any, ...], compute):
+def _memo_derive(
+    slot: tuple[Any, ...], key: tuple[Any, ...], compute: Callable[[], _T]
+) -> _T:
     """``compute()``'s result for ``key``, reused while ``key`` is unchanged.
 
     ``key`` holds the input frame's fingerprint (`data.frame_fingerprint`, an
@@ -1412,7 +1470,7 @@ def _memo_derive(slot: tuple[Any, ...], key: tuple[Any, ...], compute):
     memo = st.session_state.setdefault(_FILENAME_DERIVE_MEMO_KEY, {})
     hit = memo.get(slot)
     if hit is not None and hit[0] == key:
-        return hit[1]
+        return cast("_T", hit[1])
     result = compute()
     memo[slot] = (key, result)
     return result
@@ -1439,6 +1497,321 @@ def _derivation_owner(table_key: str) -> tuple[Any, ...]:
     sources = st.session_state.get("_wizard_filename_sources", {})
     prefix, fingerprint = sources.get(table, ("", None))
     return (*dataset_owner(), table, fingerprint, upload_file_ids(prefix))
+
+
+class _DeriveLineDraw(NamedTuple):
+    """One drawn derivation line: its draft settings and its two button cells."""
+
+    draft: dict[str, Any]
+    another_col: DeltaGenerator
+    apply_col: DeltaGenerator
+
+
+def _derive_sources(draft: WizardDraft) -> tuple[dict[str, pd.DataFrame], list[str]]:
+    """Every table's frame by title, and the tables a line can pick from.
+
+    Records each uploaded table's prefix and fingerprint for the lines' editors
+    (`_derivation_owner`)."""
+    # Every table, always — including empty ones — so a line whose
+    # saved config named a table that has since lost its upload still has a
+    # defined (if inert) frame to look up below, no special-casing needed.
+    frames = {_TABLES[kind].title: draft[kind].raw for kind in _SCREEN_ORDER}
+    st.session_state["_wizard_filename_sources"] = {
+        _TABLES[kind].title: (_TABLES[kind].prefix, frame_fingerprint(draft[kind].raw))
+        for kind in _SCREEN_ORDER
+        if not draft[kind].raw.empty
+    }
+    table_options = [label for label, fr in frames.items() if not fr.empty] or [
+        "Fixations"
+    ]
+    return frames, table_options
+
+
+def _derive_regex_input(
+    input_col: DeltaGenerator,
+    lower_col: DeltaGenerator,
+    *,
+    keys: tuple[str, str],
+    line_editor: ModelMenu,
+    errors: DeltaGenerator,
+) -> tuple[str, bool]:
+    """A regex line's pattern box and its **Lowercase** switch. Returns the
+    pattern (``""`` while it does not compile) and the switch."""
+    regex_key, lower_key = keys
+    pattern = line_editor.draw(
+        input_col.text_input,
+        "Regex (named groups)",
+        value=_FILENAME_REGEX_EXAMPLE,
+        key=regex_key,
+        label_visibility="collapsed",
+        help=f"e.g. `{_FILENAME_REGEX_EXAMPLE}`. Each named group becomes "
+        "a column. Edit it to match your filenames.",
+    )
+    lower = switch(
+        lower_col,
+        "toggle",
+        "Lowercase",
+        key=lower_key,
+        editor=line_editor,
+        help="Lowercase the extracted values so they match across tables "
+        "(e.g. CamelCase scanpath names vs lowercase AOI names).",
+    )
+    if pattern:
+        try:
+            re.compile(pattern)
+        except re.error as exc:
+            errors.error(f"Invalid pattern: {exc}")
+            pattern = ""
+    # A toggle's value.
+    return pattern, cast("bool", lower)
+
+
+def _draw_derive_line(
+    controls_col: DeltaGenerator,
+    idx: int,
+    *,
+    table_options: list[str],
+    frames: dict[str, pd.DataFrame],
+    editor: ModelMenu,
+) -> _DeriveLineDraw:
+    """One derivation line: Table · Column · How · pattern · Lowercase, with
+    the two button cells it reserves."""
+    table_key, column_key, mode_key, delim_key, regex_key, lower_key = (
+        _derive_line_keys(idx)
+    )
+
+    if st.session_state.get(table_key) not in table_options:
+        st.session_state[table_key] = table_options[0]
+
+    (
+        table_col,
+        col_col,
+        mode_col,
+        input_col,
+        lower_col,
+        another_col,
+        apply_col,
+    ) = controls_col.columns(_DERIVE_LINE_W, gap="small", vertical_alignment="bottom")
+    selected_table = editor.draw(
+        table_col.selectbox,
+        "Table",
+        options=table_options,
+        vocabulary=tuple(table_options),
+        key=table_key,
+        label_visibility="collapsed",
+        help="Choose the table containing the text you want to extract from.",
+    )
+    table_frame = frames[selected_table or table_options[0]]
+    table_columns = (
+        list(table_frame.columns) if not table_frame.empty else [SOURCE_FILE_COLUMN]
+    )
+    default_column = (
+        SOURCE_FILE_COLUMN if SOURCE_FILE_COLUMN in table_columns else table_columns[0]
+    )
+    if st.session_state.get(column_key) not in table_columns:
+        st.session_state[column_key] = default_column
+
+    line_editor = ModelMenu(owner=lambda key=table_key: _derivation_owner(key))
+    source_column = line_editor.draw(
+        col_col.selectbox,
+        "Column",
+        options=table_columns,
+        vocabulary=tuple(table_columns),
+        key=column_key,
+        label_visibility="collapsed",
+        help="Choose the column containing the IDs. The default, "
+        "source_file, contains the uploaded filename.",
+    )
+    mode = line_editor.draw(
+        mode_col.selectbox,
+        "How",
+        options=["Split on a delimiter", "Extract with a regex"],
+        key=mode_key,
+        label_visibility="collapsed",
+        help="Choose how to extract values from the text.",
+    )
+    pattern = ""
+    lower = False
+    delimiter = "_"
+    if mode == "Split on a delimiter":
+        delimiter = (
+            line_editor.draw(
+                input_col.text_input,
+                "Delimiter",
+                value="_",
+                key=delim_key,
+                max_chars=8,
+                label_visibility="collapsed",
+                help="The characters to split the text on, e.g. "
+                "`reader0_b0_scanpath` → reader0 / b0 / scanpath.",
+            )
+            or "_"
+        )
+    else:
+        pattern, lower = _derive_regex_input(
+            input_col,
+            lower_col,
+            keys=(regex_key, lower_key),
+            line_editor=line_editor,
+            errors=controls_col,
+        )
+
+    line_draft = {
+        "table": selected_table,
+        "mode": mode,
+        "column": source_column,
+        "delimiter": delimiter if mode == "Split on a delimiter" else None,
+        "pattern": pattern if mode != "Split on a delimiter" else None,
+        "lower": lower,
+    }
+    return _DeriveLineDraw(line_draft, another_col, apply_col)
+
+
+def _derive_buttons(
+    another_col: DeltaGenerator,
+    apply_col: DeltaGenerator,
+    *,
+    line_count: int,
+    drafts: list[dict[str, Any]],
+) -> bool:
+    """➕ Add line and Apply, in the last line's cells. Returns whether Apply
+    was clicked."""
+    if another_col.button(
+        f"{ICONS['add']} Add line",
+        key="wizard_filename_another",
+        width="stretch",
+        help="Extract values from another column or table, or use another "
+        "pattern on the same column.",
+    ):
+        # `line_count` was already read (and the lines above already drawn
+        # with it) before this button was evaluated, so raising it here alone
+        # would only take effect on the *next* interaction — a click that
+        # visibly does nothing. `st.rerun()` restarts the script now, so
+        # the new line appears immediately, same run.
+        st.session_state[_FILENAME_DERIVE_LINE_COUNT_KEY] = line_count + 1
+        st.rerun()
+    return apply_col.button(
+        "Apply",
+        key="wizard_filename_apply",
+        width="stretch",
+        disabled=any(
+            d["mode"] == "Extract with a regex" and not d["pattern"] for d in drafts
+        ),
+        help="Create the columns from these patterns, then choose them in the "
+        "column mappings below.",
+    )
+
+
+def _regex_line_usable(
+    body: DeltaGenerator, target: pd.DataFrame, line_config: DeriveLine
+) -> bool:
+    """Whether an applied line can derive: a regex line needs a pattern, and
+    a group named after an existing column is flagged."""
+    if line_config.mode == SPLIT_MODE:
+        return True
+    if not line_config.pattern:
+        return False
+    # A group named after an existing column would be skipped (real
+    # data wins) — flag it so the user renames the group instead of
+    # silently getting the original column.
+    collisions = source_file_regex_collisions(target, line_config.pattern)
+    if collisions:
+        body.warning(
+            "These group names already exist as columns, so they were not "
+            f"extracted: {', '.join(sorted(collisions))}. Rename the "
+            "groups and click Apply again."
+        )
+    return True
+
+
+def _publish_derived_columns(
+    body: DeltaGenerator,
+    target_table: str,
+    target: pd.DataFrame,
+    *,
+    applied_column: str,
+    new_cols: list[str],
+) -> None:
+    """Offer a line's new columns to the table's pickers, and show them."""
+    # Publish the derived columns into the table's own header stash.
+    # `column_mapping_ui` offers `col_map_<slug>_header` over the live
+    # frame's own columns (an upload parses only the columns it needs),
+    # which is the *file's* header stashed at upload time — so a
+    # column synthesized in memory afterwards, like these, would never
+    # show up in the picker below even though the frame carries it.
+    header_key = f"{_TABLES[_KIND_BY_TITLE[target_table]].prefix}_header"
+    header = list(st.session_state.get(header_key) or target.columns)
+    missing = [c for c in new_cols if c not in header]
+    if missing:
+        st.session_state[header_key] = [*header, *missing]
+    body.caption(
+        f"Derived from **{target_table} · {applied_column}** "
+        "(first rows). Map them as ids below."
+    )
+    body.dataframe(
+        target[[applied_column, *new_cols]].drop_duplicates().head(),
+        width="stretch",
+        hide_index=True,
+    )
+
+
+def _apply_derive_lines(
+    body: DeltaGenerator,
+    frames: dict[str, pd.DataFrame],
+    applied: list[dict[str, Any]],
+) -> tuple[dict[str, list[Any]], dict[str, list[DeriveLine]]]:
+    """Derive every applied line's columns into ``frames`` (in place).
+
+    Returns the new columns per table and the lines that made columns per
+    table."""
+    # Seeded from the ORIGINAL upload, before any config in this pass
+    # has run, then grown as each config below claims names for its table —
+    # what makes a second split of the same column continue numbering rather
+    # than reusing (and silently overwriting) the first split's own columns.
+    existing_by_table = {label: set(fr.columns) for label, fr in frames.items()}
+    derived_by_table: dict[str, list[Any]] = {}
+    # The lines that made columns, per table, for the dataset's copy of its
+    # files to make them again (`source_tables.KeptTable.derive`).
+    lines_by_table: dict[str, list[DeriveLine]] = {}
+
+    for line, config in enumerate(applied):
+        # A column name; a line naming none is skipped just below.
+        applied_column = cast("str", config.get("column"))
+        target_table = config.get("table")
+        if target_table not in frames:
+            continue
+        target = frames[target_table]
+        if target.empty or applied_column not in target.columns:
+            continue
+        existing = existing_by_table.setdefault(target_table, set())
+        line_config = DeriveLine(
+            config["mode"],
+            applied_column,
+            config.get("delimiter"),
+            config.get("pattern"),
+            bool(config.get("lower")),
+        )
+        if not _regex_line_usable(body, target, line_config):
+            continue
+        target, new_cols = _memo_derive(
+            (target_table, line),
+            (frame_fingerprint(target), line_config, tuple(sorted(existing))),
+            partial(derive_line, target, line_config, frozenset(existing)),
+        )
+        existing.update(new_cols)
+        lines_by_table.setdefault(target_table, []).append(line_config)
+
+        frames[target_table] = target
+        if new_cols:
+            derived_by_table.setdefault(target_table, []).extend(new_cols)
+            _publish_derived_columns(
+                body,
+                target_table,
+                target,
+                applied_column=applied_column,
+                new_cols=new_cols,
+            )
+    return derived_by_table, lines_by_table
 
 
 def _wizard_filename_derive(body: DeltaGenerator, draft: WizardDraft) -> WizardDraft:
@@ -1487,18 +1860,7 @@ def _wizard_filename_derive(body: DeltaGenerator, draft: WizardDraft) -> WizardD
         st.session_state.pop(_DERIVED_ID_PROPOSALS_KEY, None)
         return draft
 
-    # Every table, always — including empty ones — so a line whose
-    # saved config named a table that has since lost its upload still has a
-    # defined (if inert) frame to look up below, no special-casing needed.
-    frames = {_TABLES[kind].title: draft[kind].raw for kind in _SCREEN_ORDER}
-    st.session_state["_wizard_filename_sources"] = {
-        _TABLES[kind].title: (_TABLES[kind].prefix, frame_fingerprint(draft[kind].raw))
-        for kind in _SCREEN_ORDER
-        if not draft[kind].raw.empty
-    }
-    table_options = [label for label, fr in frames.items() if not fr.empty] or [
-        "Fixations"
-    ]
+    frames, table_options = _derive_sources(draft)
 
     # One to many lines. Line 0 keeps unsuffixed widget keys
     # (`wizard_filename_column`, not `_0`), as setup files name them; the
@@ -1511,144 +1873,21 @@ def _wizard_filename_derive(body: DeltaGenerator, draft: WizardDraft) -> WizardD
     another_col = apply_col = None
     drafts: list[dict[str, Any]] = []
     for idx in range(line_count):
-        table_key, column_key, mode_key, delim_key, regex_key, lower_key = (
-            _derive_line_keys(idx)
+        drawn = _draw_derive_line(
+            controls_col,
+            idx,
+            table_options=table_options,
+            frames=frames,
+            editor=editor,
         )
-
-        if st.session_state.get(table_key) not in table_options:
-            st.session_state[table_key] = table_options[0]
-
-        (
-            table_col,
-            col_col,
-            mode_col,
-            input_col,
-            lower_col,
-            another_col,
-            apply_col,
-        ) = controls_col.columns(
-            _DERIVE_LINE_W, gap="small", vertical_alignment="bottom"
-        )
-        selected_table = editor.draw(
-            table_col.selectbox,
-            "Table",
-            options=table_options,
-            vocabulary=tuple(table_options),
-            key=table_key,
-            label_visibility="collapsed",
-            help="Choose the table containing the text you want to extract from.",
-        )
-        table_frame = frames[selected_table or table_options[0]]
-        table_columns = (
-            list(table_frame.columns) if not table_frame.empty else [SOURCE_FILE_COLUMN]
-        )
-        default_column = (
-            SOURCE_FILE_COLUMN
-            if SOURCE_FILE_COLUMN in table_columns
-            else table_columns[0]
-        )
-        if st.session_state.get(column_key) not in table_columns:
-            st.session_state[column_key] = default_column
-
-        line_editor = ModelMenu(owner=lambda key=table_key: _derivation_owner(key))
-        source_column = line_editor.draw(
-            col_col.selectbox,
-            "Column",
-            options=table_columns,
-            vocabulary=tuple(table_columns),
-            key=column_key,
-            label_visibility="collapsed",
-            help="Choose the column containing the IDs. The default, "
-            "source_file, contains the uploaded filename.",
-        )
-        mode = line_editor.draw(
-            mode_col.selectbox,
-            "How",
-            options=["Split on a delimiter", "Extract with a regex"],
-            key=mode_key,
-            label_visibility="collapsed",
-            help="Choose how to extract values from the text.",
-        )
-        pattern = ""
-        lower = False
-        delimiter = "_"
-        if mode == "Split on a delimiter":
-            delimiter = (
-                line_editor.draw(
-                    input_col.text_input,
-                    "Delimiter",
-                    value="_",
-                    key=delim_key,
-                    max_chars=8,
-                    label_visibility="collapsed",
-                    help="The characters to split the text on, e.g. "
-                    "`reader0_b0_scanpath` → reader0 / b0 / scanpath.",
-                )
-                or "_"
-            )
-        else:
-            pattern = line_editor.draw(
-                input_col.text_input,
-                "Regex (named groups)",
-                value=_FILENAME_REGEX_EXAMPLE,
-                key=regex_key,
-                label_visibility="collapsed",
-                help=f"e.g. `{_FILENAME_REGEX_EXAMPLE}`. Each named group becomes "
-                "a column. Edit it to match your filenames.",
-            )
-            lower = switch(
-                lower_col,
-                "toggle",
-                "Lowercase",
-                key=lower_key,
-                editor=line_editor,
-                help="Lowercase the extracted values so they match across tables "
-                "(e.g. CamelCase scanpath names vs lowercase AOI names).",
-            )
-            if pattern:
-                try:
-                    re.compile(pattern)
-                except re.error as exc:
-                    controls_col.error(f"Invalid pattern: {exc}")
-                    pattern = ""
-
-        drafts.append(
-            {
-                "table": selected_table,
-                "mode": mode,
-                "column": source_column,
-                "delimiter": delimiter if mode == "Split on a delimiter" else None,
-                "pattern": pattern if mode != "Split on a delimiter" else None,
-                "lower": lower,
-            }
-        )
+        drafts.append(drawn.draft)
+        another_col, apply_col = drawn.another_col, drawn.apply_col
 
     # line_count is at least 1 and every line reserves both cells; the last
     # line's get the buttons.
     assert another_col is not None and apply_col is not None
-    if another_col.button(
-        f"{ICONS['add']} Add line",
-        key="wizard_filename_another",
-        width="stretch",
-        help="Extract values from another column or table, or use another "
-        "pattern on the same column.",
-    ):
-        # `line_count` was already read (and the lines above already drawn
-        # with it) before this button was evaluated, so raising it here alone
-        # would only take effect on the *next* interaction — a click that
-        # visibly does nothing. `st.rerun()` restarts the script now, so
-        # the new line appears immediately, same run.
-        st.session_state[_FILENAME_DERIVE_LINE_COUNT_KEY] = line_count + 1
-        st.rerun()
-    apply_clicked = apply_col.button(
-        "Apply",
-        key="wizard_filename_apply",
-        width="stretch",
-        disabled=any(
-            d["mode"] == "Extract with a regex" and not d["pattern"] for d in drafts
-        ),
-        help="Create the columns from these patterns, then choose them in the "
-        "column mappings below.",
+    apply_clicked = _derive_buttons(
+        another_col, apply_col, line_count=line_count, drafts=drafts
     )
     if apply_clicked:
         st.session_state[_FILENAME_DERIVE_APPLIED_KEY] = drafts
@@ -1657,76 +1896,7 @@ def _wizard_filename_derive(body: DeltaGenerator, draft: WizardDraft) -> WizardD
     if not applied:
         st.session_state.pop(_DERIVED_ID_PROPOSALS_KEY, None)
         return draft
-    # Seeded from the ORIGINAL upload, before any config in this pass
-    # has run, then grown as each config below claims names for its table —
-    # what makes a second split of the same column continue numbering rather
-    # than reusing (and silently overwriting) the first split's own columns.
-    existing_by_table = {label: set(fr.columns) for label, fr in frames.items()}
-    derived_by_table: dict[str, list[Any]] = {}
-    # The lines that made columns, per table, for the dataset's copy of its
-    # files to make them again (`source_tables.KeptTable.derive`).
-    lines_by_table: dict[str, list[DeriveLine]] = {}
-
-    for line, config in enumerate(applied):
-        applied_column = config.get("column")
-        target_table = config.get("table")
-        if target_table not in frames:
-            continue
-        target = frames[target_table]
-        if target.empty or applied_column not in target.columns:
-            continue
-        existing = existing_by_table.setdefault(target_table, set())
-        line_config = DeriveLine(
-            config["mode"],
-            applied_column,
-            config.get("delimiter"),
-            config.get("pattern"),
-            bool(config.get("lower")),
-        )
-        if line_config.mode != SPLIT_MODE:
-            if not line_config.pattern:
-                continue
-            # A group named after an existing column would be skipped (real
-            # data wins) — flag it so the user renames the group instead of
-            # silently getting the original column.
-            collisions = source_file_regex_collisions(target, line_config.pattern)
-            if collisions:
-                body.warning(
-                    "These group names already exist as columns, so they were not "
-                    f"extracted: {', '.join(sorted(collisions))}. Rename the "
-                    "groups and click Apply again."
-                )
-        target, new_cols = _memo_derive(
-            (target_table, line),
-            (frame_fingerprint(target), line_config, tuple(sorted(existing))),
-            partial(derive_line, target, line_config, frozenset(existing)),
-        )
-        existing.update(new_cols)
-        lines_by_table.setdefault(target_table, []).append(line_config)
-
-        frames[target_table] = target
-        if new_cols:
-            derived_by_table.setdefault(target_table, []).extend(new_cols)
-            # Publish the derived columns into the table's own header stash.
-            # `column_mapping_ui` offers `col_map_<slug>_header` over the live
-            # frame's own columns (an upload parses only the columns it needs),
-            # which is the *file's* header stashed at upload time — so a
-            # column synthesized in memory afterwards, like these, would never
-            # show up in the picker below even though the frame carries it.
-            header_key = f"{_TABLES[_KIND_BY_TITLE[target_table]].prefix}_header"
-            header = list(st.session_state.get(header_key) or target.columns)
-            missing = [c for c in new_cols if c not in header]
-            if missing:
-                st.session_state[header_key] = [*header, *missing]
-            body.caption(
-                f"Derived from **{target_table} · {applied_column}** "
-                "(first rows). Map them as ids below."
-            )
-            body.dataframe(
-                target[[applied_column, *new_cols]].drop_duplicates().head(),
-                width="stretch",
-                hide_index=True,
-            )
+    derived_by_table, lines_by_table = _apply_derive_lines(body, frames, applied)
 
     proposals = _derived_id_proposals(derived_by_table)
     st.session_state[_DERIVED_ID_PROPOSALS_KEY] = {
@@ -1878,9 +2048,9 @@ def _wizard_trial_step(
         "Trial ID *",
         "The column that tells one participant's trials apart (e.g. TRIAL_INDEX), "
         "or several columns joined with `_`. Unique within a participant.",
-        core,
-        rows,
-        default_trial,
+        core=core,
+        rows=rows,
+        default_cols=default_trial,
         required=True,
     )
 
@@ -1915,12 +2085,17 @@ def _wizard_trial_step(
 
 @st.cache_data(show_spinner="Counting…")
 def _distinct_id_count_cached(
-    _raw, _mapping, fingerprint: FrameKey, key: tuple[Any, ...]
+    _raw: pd.DataFrame,
+    _mapping: str | list[str],
+    fingerprint: FrameKey,  # noqa: ARG001 — the cache key
+    key: tuple[Any, ...],  # noqa: ARG001 — the cache key
 ) -> int:
     return int(trial_id_series(_raw, _mapping).nunique())
 
 
-def _distinct_id_count(raw, mapping) -> int | None:
+def _distinct_id_count(
+    raw: pd.DataFrame | None, mapping: str | list[str] | None
+) -> int | None:
     """Distinct values of a single-column or composite identifier mapping."""
     if raw is None or getattr(raw, "empty", True) or not mapping:
         return None
@@ -1937,6 +2112,7 @@ def _wizard_participant_text_step(
     label: str,
     noun: str,
     help_text: str,
+    *,
     core: list[TableDraft],
     rows: dict[TableKind, _TableRows],
 ) -> None:
@@ -1946,7 +2122,9 @@ def _wizard_participant_text_step(
     uses. Writes each draft's schema in place."""
     default = core[0].proposal.get(field_key)
     default_cols = [default] if default in _common_columns(core) else []
-    _render_identity_field(field_key, label, help_text, core, rows, default_cols)
+    _render_identity_field(
+        field_key, label, help_text, core=core, rows=rows, default_cols=default_cols
+    )
     for draft in core:
         n = _distinct_id_count(draft.raw, draft.schema.get(field_key))
         if n is not None:
@@ -1955,7 +2133,7 @@ def _wizard_participant_text_step(
             rows[draft.kind].cells[field_key].caption(plural(n, noun))
 
 
-def _clean_multiselect_state(key: str, valid) -> None:
+def _clean_multiselect_state(key: str, valid: Iterable[Any]) -> None:
     """Drop session values for a multiselect that aren't valid options (e.g. a
     restored config from different data), so Streamlit doesn't raise on render."""
     stored = st.session_state.get(key)
@@ -1977,14 +2155,60 @@ def wide_frame_warning(n_extra_fields: int, n_rows: int) -> str | None:
     )
 
 
-def _row_body(host):
-    """Indent to where the field-mapping pickers start (`_MAP_ROW_W`'s name
+def _row_body(host: DeltaGenerator) -> DeltaGenerator:
+    """Indent to where the field-mapping pickers start (`MAP_ROW_W`'s name
     column), for a row that has no name of its own — the "Extra fields to
     keep" picker and the "Merge character boxes" toggle both describe the
     table above them rather than naming a new one, so they line up under the
     pickers rather than under the row-name label."""
-    _, body = host.columns([_MAP_ROW_W[0], 1 - _MAP_ROW_W[0]], gap="small")
+    _, body = host.columns([MAP_ROW_W[0], 1 - MAP_ROW_W[0]], gap="small")
     return body
+
+
+class _KeepOptions(NamedTuple):
+    """A table's "fields to keep" picker: its options, their labels, the
+    pre-kept ones, and the trial-level conditions' canonical names."""
+
+    opts: list[Any]
+    labels: dict[str, Any]
+    default: list[Any]
+    meta_dest_by_source: dict[str, Any]
+
+
+def _keep_options(
+    detected: list[Any],
+    unclaimed: list[Any],
+    *,
+    mapped: set[Any],
+    sample: pd.DataFrame,
+) -> _KeepOptions:
+    """The keep picker's options: the detected optional fields, then the
+    unclaimed columns, with which of them start kept."""
+    opts: list[Any] = []
+    labels: dict[str, Any] = {}
+    default: list[Any] = []
+    meta_dest_by_source: dict[str, Any] = {}
+    for d in detected:
+        src = d["source"]
+        opts.append(src)
+        # The field's own name, as the file spells it (`Reduced_POS`, not the
+        # canonical `reduced_pos`) — nothing is normalized yet. No category
+        # badge: each table's picker is its own.
+        labels[src] = src
+        # Trial-level conditions and linguistic features are pre-kept. Not the
+        # leftover measures: the ones the app uses are mapped on the *Reading
+        # measures* lines above, and pre-keeping the rest (last-run dwell,
+        # trial dwell/count, …) would only widen every table by default.
+        if d["category"] in ("meta", "linguistic") and src not in mapped:
+            default.append(src)
+        if d["category"] == "meta":
+            meta_dest_by_source[src] = d["dest"]
+    for col in unclaimed:
+        opts.append(col)
+        labels.setdefault(col, col)
+        if col in sample.columns and looks_like_condition(sample[col]):
+            default.append(col)
+    return _KeepOptions(opts, labels, default, meta_dest_by_source)
 
 
 def _wizard_table_keep_picker(
@@ -2010,7 +2234,7 @@ def _wizard_table_keep_picker(
     # holds only the columns the plan parsed, and the whole job of the picker
     # below is to offer the ones it didn't. Naming one here adds it to the
     # plan, and the file is read again under it.
-    header = app._uploaded_header(prefix)
+    header = uploads.uploaded_header(prefix)
     source = pd.DataFrame(columns=header) if header else raw
     cats = _c_categorize_columns(
         source,
@@ -2027,34 +2251,12 @@ def _wizard_table_keep_picker(
     # A column already mapped (TRIAL_INDEX as the Trial ID) is never
     # pre-kept, and an unmapped one that reads as a condition or an item id is.
     mapped = set(cats["mapped"])
-    sample = app.upload_sample(prefix, spec.read_kind)
+    sample = uploads.upload_sample(prefix, spec.read_kind)
     if sample.empty:
         sample = raw
-
-    opts: list[Any] = []
-    labels: dict[str, Any] = {}
-    default: list[Any] = []
-    meta_dest_by_source: dict[str, Any] = {}
-    for d in detected:
-        src = d["source"]
-        opts.append(src)
-        # The field's own name, as the file spells it (`Reduced_POS`, not the
-        # canonical `reduced_pos`) — nothing is normalized yet. No category
-        # badge: each table's picker is its own.
-        labels[src] = src
-        # Trial-level conditions and linguistic features are pre-kept. Not the
-        # leftover measures: the ones the app uses are mapped on the *Reading
-        # measures* lines above, and pre-keeping the rest (last-run dwell,
-        # trial dwell/count, …) would only widen every table by default.
-        if d["category"] in ("meta", "linguistic") and src not in mapped:
-            default.append(src)
-        if d["category"] == "meta":
-            meta_dest_by_source[src] = d["dest"]
-    for col in unclaimed:
-        opts.append(col)
-        labels.setdefault(col, col)
-        if col in sample.columns and looks_like_condition(sample[col]):
-            default.append(col)
+    opts, labels, default, meta_dest_by_source = _keep_options(
+        detected, unclaimed, mapped=mapped, sample=sample
+    )
 
     key = f"wizard_keep_{prefix}"
     if key not in st.session_state:
@@ -2282,6 +2484,43 @@ def _applied_summary(config: dict[str, Any]) -> str:
     return ", ".join(parts) if parts else "nothing this screen uses"
 
 
+def _apply_filename_derive_section(fd: dict[str, Any]) -> None:
+    """A setup's column derivation: the applied lines and the widgets' values."""
+    if isinstance(fd.get("applied"), list):
+        st.session_state[_FILENAME_DERIVE_APPLIED_KEY] = fd["applied"]
+    widgets = fd.get("widgets")
+    if isinstance(widgets, dict):
+        for key, value in widgets.items():
+            discard_editor_value(key)
+            if value is not None:
+                st.session_state[key] = value
+
+
+def _apply_keep_section(kf: dict[str, Any]) -> None:
+    """A setup's kept fields, as each table's keep picker value."""
+    # The per-table picks are the source of truth.
+    by_table = kf.get("wizard_keep_by_table")
+    if isinstance(by_table, dict):
+        for prefix, cols in by_table.items():
+            if isinstance(cols, list):
+                st.session_state[f"wizard_keep_{prefix}"] = list(cols)
+
+
+def _apply_experimental_setup_section(config: dict[str, Any]) -> None:
+    """A setup's recording setup, held for Recording setup to pre-answer."""
+    # A plot config keeps the canvas in a sibling `canvas_px` section; merge
+    # it in, or `_restored_setup_snapshot` would fall back to the class
+    # default and pre-answer the screen with a monitor nobody measured.
+    restored = dict(config["experimental_setup"])
+    canvas = config.get("canvas_px")
+    if isinstance(canvas, dict):
+        for key, src in (("canvas_width", "width"), ("canvas_height", "height")):
+            if canvas.get(src) is not None:
+                restored.setdefault(key, canvas[src])
+    st.session_state["_wizard_restored_setup"] = restored
+    st.session_state.pop("_wizard_setup_restored_applied", None)
+
+
 def _apply_setup_config(config: dict[str, Any], *, source: str, kind: str) -> None:
     """Fill the add screen in from a setup (``kind`` "file" or "dataset").
 
@@ -2298,7 +2537,7 @@ def _apply_setup_config(config: dict[str, Any], *, source: str, kind: str) -> No
         if key not in held:
             held[key] = (key in st.session_state, st.session_state.get(key))
     st.session_state[_RESTORE_UNDO_KEY] = held
-    _seed_column_mapping(
+    seed_column_mapping(
         config.get("column_mapping"),
         overwrite=True,
         dataset=WIZARD_MAPPING_DATASET,
@@ -2306,23 +2545,9 @@ def _apply_setup_config(config: dict[str, Any], *, source: str, kind: str) -> No
     # Filename/column-derive settings + keep/filter-field choices. Both
     # sections are optional (older files lack them).
     if isinstance(config.get("filename_derive"), dict):
-        fd = config["filename_derive"]
-        if isinstance(fd.get("applied"), list):
-            st.session_state[_FILENAME_DERIVE_APPLIED_KEY] = fd["applied"]
-        widgets = fd.get("widgets")
-        if isinstance(widgets, dict):
-            for key, value in widgets.items():
-                discard_editor_value(key)
-                if value is not None:
-                    st.session_state[key] = value
+        _apply_filename_derive_section(config["filename_derive"])
     if isinstance(config.get("keep_and_filter"), dict):
-        kf = config["keep_and_filter"]
-        # The per-table picks are the source of truth.
-        by_table = kf.get("wizard_keep_by_table")
-        if isinstance(by_table, dict):
-            for prefix, cols in by_table.items():
-                if isinstance(cols, list):
-                    st.session_state[f"wizard_keep_{prefix}"] = list(cols)
+        _apply_keep_section(config["keep_and_filter"])
     # The steps run on the uploaded tables (a list, possibly empty). A file
     # without the section predates it and leaves the switch as it is.
     if isinstance(config.get("steps"), list):
@@ -2330,17 +2555,7 @@ def _apply_setup_config(config: dict[str, Any], *, source: str, kind: str) -> No
             "aggregate_char_boxes" in config["steps"]
         )
     if isinstance(config.get("experimental_setup"), dict):
-        # A plot config keeps the canvas in a sibling `canvas_px` section; merge
-        # it in, or `_restored_setup_snapshot` would fall back to the class
-        # default and pre-answer the screen with a monitor nobody measured.
-        restored = dict(config["experimental_setup"])
-        canvas = config.get("canvas_px")
-        if isinstance(canvas, dict):
-            for key, src in (("canvas_width", "width"), ("canvas_height", "height")):
-                if canvas.get(src) is not None:
-                    restored.setdefault(key, canvas[src])
-        st.session_state["_wizard_restored_setup"] = restored
-        st.session_state.pop("_wizard_setup_restored_applied", None)
+        _apply_experimental_setup_section(config)
     st.session_state["_wizard_restored_meta"] = {
         "column_mapping": config.get("column_mapping") or {},
         "data_source": config.get("data_source") or source,
@@ -2387,7 +2602,7 @@ def _copy_dataset_setup() -> None:
         )
 
 
-def _wizard_restore_config(host) -> None:
+def _wizard_restore_config(host: DeltaGenerator) -> None:
     """*Start from → A setup file*: read the file once per upload and apply it
     (:func:`_apply_setup_config`), then rerun so the mapping widgets show it."""
     uploaded = host.file_uploader(
@@ -2436,15 +2651,15 @@ def _wizard_restore_config(host) -> None:
     st.rerun()
 
 
-def _render_start_from(host) -> None:
+def _render_start_from(host: DeltaGenerator) -> None:
     """Part 2's first line: start from an empty form, or from a setup that
     exists."""
-    uploads = [
+    added = [
         name
         for name, entry in (st.session_state.get("_datasets") or {}).items()
         if not is_multipleye_entry(entry)
     ]
-    options = [_START_SCRATCH, *([_START_DATASET] if uploads else []), _START_FILE]
+    options = [_START_SCRATCH, *([_START_DATASET] if added else []), _START_FILE]
     if st.session_state.get(_START_FROM_KEY) not in options:
         st.session_state[_START_FROM_KEY] = _START_SCRATCH
     row = host.container(
@@ -2475,11 +2690,11 @@ def _render_start_from(host) -> None:
         on_change=_start_from_changed,
     )
     if choice == _START_DATASET:
-        if st.session_state.get(_COPY_FROM_KEY) not in uploads:
-            st.session_state[_COPY_FROM_KEY] = uploads[0]
+        if st.session_state.get(_COPY_FROM_KEY) not in added:
+            st.session_state[_COPY_FROM_KEY] = added[0]
         row.selectbox(
             "Dataset to copy from",
-            uploads,
+            added,
             format_func=dataset_registry.dataset_display_name,
             key=_COPY_FROM_KEY,
             label_visibility="collapsed",
@@ -2503,7 +2718,7 @@ def _render_start_from(host) -> None:
     _render_restored_config_caption(host)
 
 
-def _render_restored_config_caption(host) -> None:
+def _render_restored_config_caption(host: DeltaGenerator) -> None:
     """Under *Start from*: what was applied, from where, with Undo."""
     meta = st.session_state.get("_wizard_restored_meta")
     if not meta:
@@ -2653,7 +2868,7 @@ def current_setup_section() -> dict[str, Any] | None:
     return dict(payload) if isinstance(payload, dict) else None
 
 
-def _render_setup_download(host) -> None:
+def _render_setup_download(host: DeltaGenerator) -> None:
     """Export the current column mapping as a JSON setup file, so it can be
     re-applied later via the wizard's *Start from → A setup file*. Rendered
     beside the **Add dataset** button."""
@@ -2675,7 +2890,7 @@ def _render_setup_download(host) -> None:
 #: The wizard's footer row: the two things you do with a finished setup, side
 #: by side at the same narrow width, with the rest of the line left empty — so
 #: it reads as "two buttons".
-_FOOTER_ROW_W = (1.4, 1.4, 8.0)
+FOOTER_ROW_W = (1.4, 1.4, 8.0)
 
 
 #: Set by ✅ Add dataset's click; the add itself runs in `_wizard_footer`.
@@ -2695,7 +2910,7 @@ def _request_wizard_add() -> None:
 
 
 def _wizard_footer(
-    host,
+    host: DeltaGenerator,
     *,
     disabled: bool,
     help_text: str,
@@ -2719,7 +2934,7 @@ def _wizard_footer(
     it is the page's one commit.
 
     The row is keyed so `styles.py` can widen the two button columns (and
-    shrink the empty `_rest` one) on a narrow screen — `_FOOTER_ROW_W`'s
+    shrink the empty `_rest` one) on a narrow screen — `FOOTER_ROW_W`'s
     compact desktop width leaves each button too few pixels there, and the
     labels wrap to two lines.
 
@@ -2735,7 +2950,7 @@ def _wizard_footer(
     host.divider(gap=WIZARD_FOOTER_DIVIDER_GAP)
     row = host.container(key="wizard_footer_row")
     save_col, add_col, _rest = row.columns(
-        _FOOTER_ROW_W, gap="small", vertical_alignment="center"
+        FOOTER_ROW_W, gap="small", vertical_alignment="center"
     )
     if setup_file:
         _render_setup_download(save_col)
@@ -2750,6 +2965,13 @@ def _wizard_footer(
         width="stretch",
         help=help_text,
     )
+
+
+def _still_needed(host: DeltaGenerator, needed: str | None) -> None:
+    """Name what still blocks ✅ Add dataset, in a quiet line under the footer,
+    so it is known before the click."""
+    if needed:
+        host.caption(f"{ICONS['warning']} Still needed: {needed}")
 
 
 # -----------------------------------------------------------------------------
@@ -2828,14 +3050,15 @@ _SETUP_PROVENANCE = {
 }
 
 
-def _recalled(field: str, fallback):
+def _recalled(field: str, fallback: _T) -> _T:
     """A value remembered from the previous dataset set up this session.
 
     Answers are recalled across datasets as *pre-filled values with
     the radio reset* — fast for a second export from the same lab, but the user
     still has to assert that the setup applies to this dataset too.
     """
-    return (st.session_state.get("_wizard_setup_recall") or {}).get(field, fallback)
+    recall = st.session_state.get("_wizard_setup_recall") or {}
+    return cast("_T", recall.get(field, fallback))
 
 
 def _remember_setup(values: dict[str, Any]) -> None:
@@ -2871,7 +3094,7 @@ _SETUP_ROW_W = (0.13, 0.47, 0.40)
 _SETUP_AUTO_KEY = "_wizard_setup_auto"
 #: How each provenance is said beside a value, and in what colour: green for
 #: what the user or the data said, orange for what the app had to assume.
-_SETUP_BADGES = {
+_SETUP_BADGES: dict[str, tuple[str, Literal["green", "orange", "gray"], str]] = {
     "entered": ("You entered it", "green", "confirm"),
     "data": ("From your data", "green", "confirm"),
     "estimated": ("Estimated (lower bound)", "orange", "warning"),
@@ -2881,16 +3104,20 @@ _SETUP_BADGES = {
 }
 
 
-def _setup_badge(host, kind: str, help_text: str | None = None) -> None:
+def _setup_badge(host: DeltaGenerator, kind: str, help_text: str | None = None) -> None:
     text, color, icon = _SETUP_BADGES[kind]
     host.badge(text, color=color, icon=ICONS[icon], help=help_text)
 
 
-def _setup_row(host, label: str, help_text: str):
+def _setup_row(
+    host: DeltaGenerator | ModuleType, label: str, help_text: str
+) -> tuple[DeltaGenerator, DeltaGenerator]:
     """One line of the Recording setup: its name, then the value and answer
     columns, returned for the caller to fill."""
-    label_col, value_col, how_col = host.columns(
-        _SETUP_ROW_W, gap="small", vertical_alignment="center"
+    # A module host (``st``) types its widgets as ``Any``.
+    label_col, value_col, how_col = cast(
+        "list[DeltaGenerator]",
+        host.columns(_SETUP_ROW_W, gap="small", vertical_alignment="center"),
     )
     row_label(label_col, label, help_text)
     return value_col, how_col
@@ -2909,7 +3136,9 @@ def _seed_setup_answer(key: str, value: str) -> None:
     st.session_state[_SETUP_AUTO_KEY] = auto
 
 
-def _setup_choice(host, label: str, options: list[Any], key: str, editor: ModelMenu):
+def _setup_choice(
+    host: DeltaGenerator, label: str, options: list[Any], key: str, editor: ModelMenu
+) -> str | None:
     """A line's answers, as one row of buttons."""
     return editor.draw(
         host.segmented_control,
@@ -2923,47 +3152,48 @@ def _setup_choice(host, label: str, options: list[Any], key: str, editor: ModelM
     )
 
 
-def _wizard_setup_step(
-    host,
-    words_raw,
-    fix_raw,
-    has_boxes: bool,
-    *,
-    key_prefix: str = "wizard",
-    initial: SetupSnapshot | None = None,
-    publish: bool = True,
-    estimate=None,
-    has_data: bool = True,
-) -> SetupSnapshot:
-    """Render the Recording setup and resolve it to a snapshot.
+@dataclass(frozen=True, eq=False)
+class _SetupForm:
+    """What every line of the Recording setup form draws with."""
 
-    Four lines, each already answered with the answer that
-    invents nothing: the screen **estimated** from the data, degrees of visual
-    angle **off**, the text **fitted to the word boxes**, the font **not set**.
-    Beside each value, how it is known (*You entered it*, *From your data*,
-    *Estimated*, *Assumed*, *Off*), which is the provenance saved with the
-    dataset. A line still on an estimate or a default says so above the four,
-    asking for the real value — but nothing waits on it: Add dataset is never
-    held up by this part.
+    host: DeltaGenerator | ModuleType
+    editor: ModelMenu
+    key_prefix: str
+    #: The saved snapshot the ✏️ Edit dataset form starts from, else ``None``.
+    initial: SetupSnapshot | None
 
-    ``estimate`` is a zero-argument callable giving the *Estimate from
-    my data* size; when it is ``None``, ``words_raw`` / ``fix_raw`` must already
-    carry canonical coordinates (the editor's stored frames) and are measured
-    directly. ``has_data`` is False on the add screen before a Fixations or
-    Words table is in: there is nothing yet to estimate from, so the line says
-    so rather than showing the fallback size as an estimate.
+    def mode_key(self, group: str) -> str:
+        """The session key of a line's answer."""
+        return f"{self.key_prefix}_setup_{group}_mode"
 
-    Writes the resolved values into the ``global_*`` wire-format keys. Safe to
-    write here because the wizard owns the page: ``app.main``
-    returns before the rail renders, so no widget on a ``global_*`` key exists
-    this run.
-    """
-    editor = ModelMenu(owner=dataset_owner)
-    screen_key = f"{key_prefix}_setup_screen_mode"
-    geom_key = f"{key_prefix}_setup_geometry_mode"
-    text_key = f"{key_prefix}_setup_text_mode"
-    font_key = f"{key_prefix}_setup_font_mode"
 
+class _ScreenAnswer(NamedTuple):
+    mode: str | None
+    width: Any
+    height: Any
+
+
+class _GeometryAnswer(NamedTuple):
+    mode: str | None
+    monitor_mm: Any
+    distance_mm: float
+
+
+class _TextAnswer(NamedTuple):
+    mode: str | None
+    scale_to_boxes: bool
+    base_font: Any
+    line_spacing: Any
+    font_family: str
+
+
+def _seed_setup_modes(form: _SetupForm, *, has_boxes: bool) -> None:
+    """Start the screen, geometry and text lines on their answers: the saved
+    snapshot's on ✏️ Edit dataset, else the answers that invent nothing."""
+    initial = form.initial
+    screen_key = form.mode_key("screen")
+    geom_key = form.mode_key("geometry")
+    text_key = form.mode_key("text")
     if initial is not None:
         # The Data Management editor reuses this exact layout, seeded from the
         # saved snapshot once.
@@ -2998,13 +3228,109 @@ def _wizard_setup_step(
         _seed_setup_answer(geom_key, _GEOM_SKIP)
         _seed_setup_answer(text_key, _TEXT_BOXES if has_boxes else _TEXT_DEFAULT)
 
-    # A line on an estimate or a default asks for the real value, above the
-    # four — reserved first, filled once the answers are known.
-    nudge = host.container()
 
-    # --- Screen -------------------------------------------------------------
+def _screen_known(
+    value_col: DeltaGenerator, form: _SetupForm, size: tuple[Any, Any]
+) -> tuple[Any, Any]:
+    """*I know the resolution*: the width × height boxes. Returns the size."""
+    canvas_w, canvas_h = size
+    key_prefix, editor = form.key_prefix, form.editor
+    w_col, x_col, h_col, badge_col = value_col.columns(
+        [0.3, 0.06, 0.3, 0.34], gap="xsmall", vertical_alignment="center"
+    )
+    canvas_w = editor.draw(
+        w_col.number_input,
+        "Width (px)",
+        min_value=100,
+        max_value=10000,
+        value=int(canvas_w),
+        key=f"{key_prefix}_setup_screen_w",
+        label_visibility="collapsed",
+    )
+    x_col.markdown("×")
+    canvas_h = editor.draw(
+        h_col.number_input,
+        "Height (px)",
+        min_value=100,
+        max_value=10000,
+        value=int(canvas_h),
+        key=f"{key_prefix}_setup_screen_h",
+        label_visibility="collapsed",
+    )
+    _setup_badge(badge_col, "entered")
+    return canvas_w, canvas_h
+
+
+def _screen_estimated(
+    value_col: DeltaGenerator,
+    form: _SetupForm,
+    *,
+    measure: Callable[[], tuple[int, int]],
+    has_data: bool,
+) -> tuple[int, int]:
+    """*Estimate from my data*: the estimated size, or the saved one on ✏️ Edit
+    dataset with a **Re-estimate** button. Returns the size."""
+    key_prefix, initial = form.key_prefix, form.initial
+    # On ✏️ Edit dataset, a screen that was *saved* as an estimate
+    # keeps the size it was saved with — a ✅ Save changes with nothing
+    # touched must not rewrite the canvas of every figure. A fresh estimate
+    # is one click away, and is made only then: it can read every row of
+    # the files the dataset was added from.
+    reestimate_key = f"{key_prefix}_setup_reestimate"
+    saved = (
+        (int(initial.canvas_width), int(initial.canvas_height))
+        if initial is not None and initial.screen_provenance is Provenance.ESTIMATED
+        else None
+    )
+    keep_saved = saved is not None and not st.session_state.get(reestimate_key)
+    if keep_saved:
+        canvas_w, canvas_h = saved
+    else:
+        canvas_w, canvas_h = measure()
+    line = value_col.container(
+        horizontal=True, vertical_alignment="center", gap="small"
+    )
+    if not has_data:
+        line.caption(
+            ("An estimate will appear after you upload a Fixations or Words table."),
+            width="content",
+        )
+    else:
+        line.markdown(f"**{canvas_w} × {canvas_h} px**", width="content")
+    _setup_badge(
+        line,
+        "estimated",
+        "Estimated from the extent of the word boxes and fixations. Text "
+        "rarely fills the whole screen, so the real screen is probably "
+        "larger. Choose *I know it* to enter it.",
+    )
+    if keep_saved:
+        line.button(
+            "Re-estimate",
+            key=f"{key_prefix}_setup_reestimate_btn",
+            icon=ICONS["refresh"],
+            on_click=lambda: st.session_state.update({reestimate_key: True}),
+            help="Estimate the screen again from this dataset's mapped data. "
+            "Nothing changes until you save.",
+        )
+    elif has_data and (canvas_w, canvas_h) == saved:
+        line.caption(
+            f"Matches the current screen of {canvas_w} × {canvas_h} px.",
+            width="content",
+        )
+    return canvas_w, canvas_h
+
+
+def _setup_screen_line(
+    form: _SetupForm,
+    *,
+    measure: Callable[[], tuple[int, int]],
+    has_data: bool,
+) -> _ScreenAnswer:
+    """The *Screen* line: its answer and the resolution it gives."""
+    initial = form.initial
     value_col, how_col = _setup_row(
-        host,
+        form.host,
         SETUP_GROUP_LABELS["screen"],
         "The presentation monitor's resolution in pixels. Figures are drawn in "
         "these coordinates.",
@@ -3013,8 +3339,8 @@ def _wizard_setup_step(
         how_col,
         SETUP_GROUP_LABELS["screen"],
         [_SCREEN_KNOW, _SCREEN_ESTIMATE, _SCREEN_DEFAULT],
-        screen_key,
-        editor,
+        form.mode_key("screen"),
+        form.editor,
     )
     canvas_w = (
         initial.canvas_width
@@ -3027,83 +3353,11 @@ def _wizard_setup_step(
         else _recalled("canvas_height", DEFAULT_FIGURE_SIZE[1])
     )
     if screen_mode == _SCREEN_KNOW:
-        w_col, x_col, h_col, badge_col = value_col.columns(
-            [0.3, 0.06, 0.3, 0.34], gap="xsmall", vertical_alignment="center"
-        )
-        canvas_w = editor.draw(
-            w_col.number_input,
-            "Width (px)",
-            min_value=100,
-            max_value=10000,
-            value=int(canvas_w),
-            key=f"{key_prefix}_setup_screen_w",
-            label_visibility="collapsed",
-        )
-        x_col.markdown("×")
-        canvas_h = editor.draw(
-            h_col.number_input,
-            "Height (px)",
-            min_value=100,
-            max_value=10000,
-            value=int(canvas_h),
-            key=f"{key_prefix}_setup_screen_h",
-            label_visibility="collapsed",
-        )
-        _setup_badge(badge_col, "entered")
+        canvas_w, canvas_h = _screen_known(value_col, form, (canvas_w, canvas_h))
     elif screen_mode == _SCREEN_ESTIMATE:
-        # On ✏️ Edit dataset, a screen that was *saved* as an estimate
-        # keeps the size it was saved with — a ✅ Save changes with nothing
-        # touched must not rewrite the canvas of every figure. A fresh estimate
-        # is one click away, and is made only then: it can read every row of
-        # the files the dataset was added from.
-        reestimate_key = f"{key_prefix}_setup_reestimate"
-        saved = (
-            (int(initial.canvas_width), int(initial.canvas_height))
-            if initial is not None and initial.screen_provenance is Provenance.ESTIMATED
-            else None
+        canvas_w, canvas_h = _screen_estimated(
+            value_col, form, measure=measure, has_data=has_data
         )
-        keep_saved = saved is not None and not st.session_state.get(reestimate_key)
-        if keep_saved:
-            canvas_w, canvas_h = saved
-        else:
-            canvas_w, canvas_h = (
-                estimate()
-                if estimate is not None
-                else compute_canvas_size(words_raw, fix_raw)
-            )
-        line = value_col.container(
-            horizontal=True, vertical_alignment="center", gap="small"
-        )
-        if not has_data:
-            line.caption(
-                (
-                    "An estimate will appear after you upload a Fixations or Words table."
-                ),
-                width="content",
-            )
-        else:
-            line.markdown(f"**{canvas_w} × {canvas_h} px**", width="content")
-        _setup_badge(
-            line,
-            "estimated",
-            "Estimated from the extent of the word boxes and fixations. Text "
-            "rarely fills the whole screen, so the real screen is probably "
-            "larger. Choose *I know it* to enter it.",
-        )
-        if keep_saved:
-            line.button(
-                "Re-estimate",
-                key=f"{key_prefix}_setup_reestimate_btn",
-                icon=ICONS["refresh"],
-                on_click=lambda: st.session_state.__setitem__(reestimate_key, True),
-                help="Estimate the screen again from this dataset's mapped data. "
-                "Nothing changes until you save.",
-            )
-        elif has_data and (canvas_w, canvas_h) == saved:
-            line.caption(
-                f"Matches the current screen of {canvas_w} × {canvas_h} px.",
-                width="content",
-            )
     else:
         canvas_w, canvas_h = DEFAULT_FIGURE_SIZE
         line = value_col.container(
@@ -3111,15 +3365,19 @@ def _wizard_setup_step(
         )
         line.markdown(f"**{canvas_w} × {canvas_h} px**", width="content")
         _setup_badge(line, "assumed", "A common 1440p monitor, not this study's.")
+    return _ScreenAnswer(screen_mode, canvas_w, canvas_h)
 
-    # --- Monitor width ----------------------------------------------------
+
+def _setup_geometry_line(form: _SetupForm) -> _GeometryAnswer:
+    """The *Monitor width* line: its answer, the width and the viewing distance."""
+    initial, editor = form.initial, form.editor
     # Nothing draws in degrees, so the only thing the physical size does is
     # turn a point-sized font into pixels (the DPI). The viewing distance is
     # not asked: the snapshot keeps the value it already had (the dataset's, or
     # the default) so anything that converts to degrees still finds one, and
     # its provenance says how the *width* is known.
     value_col, how_col = _setup_row(
-        host,
+        form.host,
         SETUP_GROUP_LABELS["geometry"],
         "The monitor's physical width (the visible display area, not the "
         "diagonal). It gives the screen's DPI, which converts a font size in "
@@ -3129,7 +3387,7 @@ def _wizard_setup_step(
         how_col,
         SETUP_GROUP_LABELS["geometry"],
         [_GEOM_KNOW, _GEOM_DEFAULT, _GEOM_SKIP],
-        geom_key,
+        form.mode_key("geometry"),
         editor,
     )
     mon_mm = float(
@@ -3152,7 +3410,7 @@ def _wizard_setup_step(
             min_value=50.0,
             max_value=2000.0,
             value=mon_mm,
-            key=f"{key_prefix}_setup_monitor_mm",
+            key=f"{form.key_prefix}_setup_monitor_mm",
         )
         _setup_badge(badge_col, "entered")
     elif geom_mode == _GEOM_DEFAULT:
@@ -3172,18 +3430,12 @@ def _wizard_setup_step(
             "off",
             "This dataset has no DPI, so a font size in points is read as pixels.",
         )
+    return _GeometryAnswer(geom_mode, mon_mm, dist_mm)
 
-    # --- Text size ------------------------------------------------------------
-    # The same choices, units and words as 📄 Stimulus → Text — *Fit to
-    # word boxes* with its line spacing, or a size in px or pt.
-    value_col, how_col = _setup_row(
-        host,
-        SETUP_GROUP_LABELS["text"],
-        "How big the reading text was drawn. Word labels use this size so the "
-        "figure matches what the participant saw. **Fit to word boxes** takes "
-        "it from the boxes: the distance between lines ÷ the line spacing. Line "
-        "spacing is in font sizes (3 means a blank line above and below).",
-    )
+
+def _text_options(form: _SetupForm, *, has_boxes: bool) -> list[str]:
+    """The *Text size* line's answers, with its answer kept among them."""
+    text_key = form.mode_key("text")
     text_options = [_TEXT_FONT, _TEXT_DEFAULT]
     if has_boxes:
         # Only offered when there are boxes to scale to — otherwise it is an
@@ -3194,11 +3446,135 @@ def _wizard_setup_step(
         # the default stands in as the screen's own answer, so the boxes are
         # picked again the moment they arrive (`_seed_setup_answer`).
         st.session_state[text_key] = _TEXT_DEFAULT
-        if initial is None:
+        if form.initial is None:
             auto = dict(st.session_state.get(_SETUP_AUTO_KEY) or {})
             auto[text_key] = _TEXT_DEFAULT
             st.session_state[_SETUP_AUTO_KEY] = auto
-    text_mode = _setup_choice(how_col, "Text size", text_options, text_key, editor)
+    return text_options
+
+
+def _text_line_spacing(
+    value_col: DeltaGenerator, form: _SetupForm, line_spacing: float
+) -> float:
+    """*Scale to the word boxes*: the line-spacing box. Returns its value."""
+    cap_col, spacing_col, badge_col = value_col.columns(
+        [0.3, 0.22, 0.48], gap="xsmall", vertical_alignment="center"
+    )
+    cap_col.markdown("Line spacing", width="content")
+    line_spacing = form.editor.draw(
+        spacing_col.number_input,
+        "Line spacing",
+        min_value=1.0,
+        max_value=10.0,
+        value=min(max(line_spacing, 1.0), 10.0),
+        step=0.5,
+        key=f"{form.key_prefix}_setup_line_spacing",
+        label_visibility="collapsed",
+    )
+    _setup_badge(
+        badge_col,
+        "data",
+        "Each word is sized from its box: the distance between lines ÷ the "
+        "line spacing.",
+    )
+    return line_spacing
+
+
+def _text_font_size(
+    value_col: DeltaGenerator,
+    form: _SetupForm,
+    *,
+    dpi: float | None,
+    base_font: int,
+) -> int:
+    """*I know the font size*: the size and its unit. Returns the size in px."""
+    key_prefix, editor, initial = form.key_prefix, form.editor, form.initial
+    unit_key = f"{key_prefix}_setup_font_unit"
+    st.session_state.setdefault(unit_key, "pt")
+    size_col, unit_col, note_col = value_col.columns(
+        [0.26, 0.22, 0.52], gap="xsmall", vertical_alignment="center"
+    )
+    unit = editor.draw(
+        unit_col.segmented_control,
+        "Font unit",
+        options=list(FONT_UNITS),
+        key=unit_key,
+        required=True,
+        label_visibility="collapsed",
+    )
+    if unit == "pt":
+        initial_size = float(_recalled("stimulus_font_pt", 12.0))
+        if initial is not None:
+            initial_size = (
+                float(initial.base_font_size) * 72.0 / dpi
+                if dpi
+                else float(initial.base_font_size)
+            )
+        size = editor.draw(
+            size_col.number_input,
+            "Font size (pt)",
+            min_value=FONT_PT_RANGE[0],
+            max_value=FONT_PT_RANGE[1],
+            value=min(max(initial_size, FONT_PT_RANGE[0]), FONT_PT_RANGE[1]),
+            step=0.5,
+            key=f"{key_prefix}_setup_font_pt",
+            label_visibility="collapsed",
+        )
+    else:
+        size = editor.draw(
+            size_col.number_input,
+            "Font size (px)",
+            min_value=FONT_PX_RANGE[0],
+            max_value=FONT_PX_RANGE[1],
+            value=min(max(int(base_font), FONT_PX_RANGE[0]), FONT_PX_RANGE[1]),
+            step=1,
+            key=f"{key_prefix}_setup_font_px",
+            label_visibility="collapsed",
+        )
+    # ``required=True`` on a seeded key: the unit is always one of the options.
+    base_font = font_size_px(size, cast("str", unit), dpi)
+    note = note_col.container(horizontal=True, vertical_alignment="center", gap="small")
+    if unit == "pt" and dpi is None:
+        note.markdown(f"read as **{base_font} px**", width="content")
+        _setup_badge(
+            note,
+            "entered",
+            "Points are converted to pixels with the monitor's width, set "
+            "under *Monitor width → I know it*. Without it, the size is read "
+            "as pixels.",
+        )
+    elif unit == "pt":
+        note.markdown(f"= **{base_font} px** at {dpi:.0f} DPI", width="content")
+        _setup_badge(note, "entered")
+    else:
+        _setup_badge(note, "entered")
+    return base_font
+
+
+def _setup_text_line(
+    form: _SetupForm,
+    *,
+    has_boxes: bool,
+    geometry: _GeometryAnswer,
+    canvas_w: float,
+) -> _TextAnswer:
+    """The *Text size* line: its answer, the size, the line spacing and the
+    typeface the font line starts from."""
+    initial = form.initial
+    # The same choices, units and words as 📄 Stimulus → Text — *Fit to
+    # word boxes* with its line spacing, or a size in px or pt.
+    value_col, how_col = _setup_row(
+        form.host,
+        SETUP_GROUP_LABELS["text"],
+        "How big the reading text was drawn. Word labels use this size so the "
+        "figure matches what the participant saw. **Fit to word boxes** takes "
+        "it from the boxes: the distance between lines ÷ the line spacing. Line "
+        "spacing is in font sizes (3 means a blank line above and below).",
+    )
+    text_options = _text_options(form, has_boxes=has_boxes)
+    text_mode = _setup_choice(
+        how_col, "Text size", text_options, form.mode_key("text"), form.editor
+    )
     scale_to_boxes = True
     base_font = int(
         initial.base_font_size
@@ -3220,93 +3596,15 @@ def _wizard_setup_step(
     )
     if text_mode == _TEXT_BOXES:
         scale_to_boxes = True
-        cap_col, spacing_col, badge_col = value_col.columns(
-            [0.3, 0.22, 0.48], gap="xsmall", vertical_alignment="center"
-        )
-        cap_col.markdown("Line spacing", width="content")
-        line_spacing = editor.draw(
-            spacing_col.number_input,
-            "Line spacing",
-            min_value=1.0,
-            max_value=10.0,
-            value=min(max(line_spacing, 1.0), 10.0),
-            step=0.5,
-            key=f"{key_prefix}_setup_line_spacing",
-            label_visibility="collapsed",
-        )
-        _setup_badge(
-            badge_col,
-            "data",
-            "Each word is sized from its box: the distance between lines ÷ the "
-            "line spacing.",
-        )
+        line_spacing = _text_line_spacing(value_col, form, line_spacing)
     elif text_mode == _TEXT_FONT:
         scale_to_boxes = False
         # pt→px needs a DPI, which needs the physical width. With the physical
         # size off there is no honest DPI, so a point size is read as pixels.
         dpi = None
-        if geom_mode != _GEOM_SKIP and mon_mm > 0:
-            dpi = dpi_from_width(float(canvas_w), float(mon_mm))
-        unit_key = f"{key_prefix}_setup_font_unit"
-        st.session_state.setdefault(unit_key, "pt")
-        size_col, unit_col, note_col = value_col.columns(
-            [0.26, 0.22, 0.52], gap="xsmall", vertical_alignment="center"
-        )
-        unit = editor.draw(
-            unit_col.segmented_control,
-            "Font unit",
-            options=list(FONT_UNITS),
-            key=unit_key,
-            required=True,
-            label_visibility="collapsed",
-        )
-        if unit == "pt":
-            initial_size = float(_recalled("stimulus_font_pt", 12.0))
-            if initial is not None:
-                initial_size = (
-                    float(initial.base_font_size) * 72.0 / dpi
-                    if dpi
-                    else float(initial.base_font_size)
-                )
-            size = editor.draw(
-                size_col.number_input,
-                "Font size (pt)",
-                min_value=FONT_PT_RANGE[0],
-                max_value=FONT_PT_RANGE[1],
-                value=min(max(initial_size, FONT_PT_RANGE[0]), FONT_PT_RANGE[1]),
-                step=0.5,
-                key=f"{key_prefix}_setup_font_pt",
-                label_visibility="collapsed",
-            )
-        else:
-            size = editor.draw(
-                size_col.number_input,
-                "Font size (px)",
-                min_value=FONT_PX_RANGE[0],
-                max_value=FONT_PX_RANGE[1],
-                value=min(max(int(base_font), FONT_PX_RANGE[0]), FONT_PX_RANGE[1]),
-                step=1,
-                key=f"{key_prefix}_setup_font_px",
-                label_visibility="collapsed",
-            )
-        base_font = font_size_px(size, unit, dpi)
-        note = note_col.container(
-            horizontal=True, vertical_alignment="center", gap="small"
-        )
-        if unit == "pt" and dpi is None:
-            note.markdown(f"read as **{base_font} px**", width="content")
-            _setup_badge(
-                note,
-                "entered",
-                "Points are converted to pixels with the monitor's width, set "
-                "under *Monitor width → I know it*. Without it, the size is read "
-                "as pixels.",
-            )
-        elif unit == "pt":
-            note.markdown(f"= **{base_font} px** at {dpi:.0f} DPI", width="content")
-            _setup_badge(note, "entered")
-        else:
-            _setup_badge(note, "entered")
+        if geometry.mode != _GEOM_SKIP and geometry.monitor_mm > 0:
+            dpi = dpi_from_width(float(canvas_w), float(geometry.monitor_mm))
+        base_font = _text_font_size(value_col, form, dpi=dpi, base_font=base_font)
     else:
         scale_to_boxes = False
         base_font = 16
@@ -3315,15 +3613,20 @@ def _wizard_setup_step(
         )
         line.markdown("**16 px**", width="content")
         _setup_badge(line, "assumed", "A common reading size, not this study's.")
+    return _TextAnswer(text_mode, scale_to_boxes, base_font, line_spacing, font_family)
 
-    # --- Font ------------------------------------------------------------------
+
+def _setup_font_line(form: _SetupForm, font_family: str) -> str:
+    """The *Font* line. Returns the typeface's CSS family."""
+    key_prefix, editor = form.key_prefix, form.editor
+    font_key = form.mode_key("font")
     # Which typeface the words were shown in. The labels are drawn in it, so a
     # known font makes them match the stimulus letter for letter; the generic
     # monospace the browser picks otherwise can be several percent narrower.
     # The list is 📄 Stimulus → Text's, less its generic font (this
     # line's *Not sure*).
     value_col, how_col = _setup_row(
-        host,
+        form.host,
         "Font",
         "The typeface the text was shown in. Word labels are drawn in it to "
         "match the stimulus. *Not sure* uses a generic monospace font. You can "
@@ -3366,7 +3669,8 @@ def _wizard_setup_step(
                 placeholder="e.g. Source Code Pro",
                 label_visibility="collapsed",
             )
-        font_family = font_choice_css(picked, typed)
+        # A selectbox over a non-empty list always holds one of its options.
+        font_family = font_choice_css(cast("str", picked), typed)
         _setup_badge(
             badge_col,
             "entered",
@@ -3379,30 +3683,15 @@ def _wizard_setup_step(
         )
         line.markdown("Generic monospace", width="content")
         _setup_badge(line, "generic")
+    return font_family
 
-    snapshot = SetupSnapshot(
-        canvas_width=int(canvas_w),
-        canvas_height=int(canvas_h),
-        monitor_width_mm=float(mon_mm),
-        viewing_distance_mm=float(dist_mm),
-        viewing_distance_provenance=(
-            initial.viewing_distance_provenance
-            if initial is not None
-            else (
-                _restored_setup_snapshot() or SetupSnapshot()
-            ).viewing_distance_provenance
-        ),
-        base_font_size=int(base_font),
-        font_family=font_family,
-        line_spacing=float(line_spacing),
-        scale_text_to_boxes=bool(scale_to_boxes),
-        screen_provenance=_SETUP_PROVENANCE.get(screen_mode),
-        geometry_provenance=_SETUP_PROVENANCE.get(geom_mode),
-        text_provenance=_SETUP_PROVENANCE.get(text_mode),
-    )
 
-    # The ask for real values: only while a line is on an estimate or a
-    # default. Monitor width *off* is an answer, not a guess, so it is not one.
+def _setup_nudge(
+    nudge: DeltaGenerator, snapshot: SetupSnapshot, *, editing: bool
+) -> None:
+    """The ask for real values: only while a line is on an estimate or a
+    default."""
+    # Monitor width *off* is an answer, not a guess, so it is not one.
     guessed = [
         SETUP_GROUP_LABELS[group]
         for group, provenance in snapshot.provenance.items()
@@ -3417,16 +3706,49 @@ def _wizard_setup_step(
             + ", choose *I know it*. These settings determine how figures are drawn."
             + (
                 " You can also add the dataset now and change them later."
-                if initial is None
+                if not editing
                 else ""
             )
         )
 
-    # Publish the snapshot for the save/restore + export writers.
-    if publish:
-        st.session_state["_wizard_setup_snapshot"] = (
-            snapshot.to_dict() if snapshot.is_answered() else None
-        )
+
+def _publish_setup_groups(snapshot: SetupSnapshot, key_prefix: str) -> dict[str, Any]:
+    """Write each group the user answered into the ``global_*`` keys. Returns
+    the values to remember for the next dataset."""
+    auto = st.session_state.get(_SETUP_AUTO_KEY) or {}
+
+    def _chosen(group: str) -> bool:
+        return f"{key_prefix}_setup_{group}_mode" not in auto
+
+    recall: dict[str, Any] = {}
+    if _chosen("screen") and snapshot.screen_provenance is not None:
+        st.session_state["global_canvas_width"] = snapshot.canvas_width
+        st.session_state["global_canvas_height"] = snapshot.canvas_height
+        if snapshot.screen_provenance is Provenance.MEASURED:
+            recall["canvas_width"] = snapshot.canvas_width
+            recall["canvas_height"] = snapshot.canvas_height
+    if _chosen("geometry") and snapshot.geometry_provenance not in (
+        None,
+        Provenance.SKIPPED,
+    ):
+        st.session_state["global_monitor_width_mm"] = snapshot.monitor_width_mm
+        st.session_state["global_viewing_distance_mm"] = snapshot.viewing_distance_mm
+        if snapshot.geometry_provenance is Provenance.MEASURED:
+            recall["monitor_width_mm"] = snapshot.monitor_width_mm
+            recall["viewing_distance_mm"] = snapshot.viewing_distance_mm
+    if _chosen("text") and snapshot.text_provenance is not None:
+        st.session_state.update(text_setup_values(snapshot))
+        recall["base_font_size"] = snapshot.base_font_size
+        recall["line_spacing"] = snapshot.line_spacing
+    return recall
+
+
+def _publish_setup(snapshot: SetupSnapshot, key_prefix: str) -> None:
+    """Publish the snapshot for the save/restore and export writers, and each
+    answered group's values into the wire-format ``global_*`` keys."""
+    st.session_state["_wizard_setup_snapshot"] = (
+        snapshot.to_dict() if snapshot.is_answered() else None
+    )
 
     # Publish each group's values as soon as it is answered, into the
     # wire-format `global_*` keys the rest of the app reads — a user who has
@@ -3437,41 +3759,109 @@ def _wizard_setup_step(
     # A line the screen answered itself writes nothing to the figure's
     # settings: those keys are shared. Leaving the screen, by adding the
     # dataset or by cancelling, puts back what they held when it opened
-    # (`app.restore_setup_before_wizard`), so the dataset you came from never
+    # (`dataset_setup.restore_setup_before_wizard`), so the dataset you came from never
     # keeps this one's answers; the new dataset gets its whole recorded setup
-    # each time it is opened (`app.upload_setup_values`).
-    auto = st.session_state.get(_SETUP_AUTO_KEY) or {}
-
-    def _chosen(group: str) -> bool:
-        return f"{key_prefix}_setup_{group}_mode" not in auto
-
-    recall: dict[str, Any] = {}
-    if publish and _chosen("screen") and snapshot.screen_provenance is not None:
-        st.session_state["global_canvas_width"] = snapshot.canvas_width
-        st.session_state["global_canvas_height"] = snapshot.canvas_height
-        if snapshot.screen_provenance is Provenance.MEASURED:
-            recall["canvas_width"] = snapshot.canvas_width
-            recall["canvas_height"] = snapshot.canvas_height
-    if (
-        publish
-        and _chosen("geometry")
-        and snapshot.geometry_provenance not in (None, Provenance.SKIPPED)
-    ):
-        st.session_state["global_monitor_width_mm"] = snapshot.monitor_width_mm
-        st.session_state["global_viewing_distance_mm"] = snapshot.viewing_distance_mm
-        if snapshot.geometry_provenance is Provenance.MEASURED:
-            recall["monitor_width_mm"] = snapshot.monitor_width_mm
-            recall["viewing_distance_mm"] = snapshot.viewing_distance_mm
-    if publish and _chosen("text") and snapshot.text_provenance is not None:
-        st.session_state.update(text_setup_values(snapshot))
-        recall["base_font_size"] = snapshot.base_font_size
-        recall["line_spacing"] = snapshot.line_spacing
-    if publish:
-        # Its own question, always answered (Not sure is an answer).
-        st.session_state["global_font_family"] = snapshot.font_family
-        recall["font_family"] = snapshot.font_family
-    if publish and recall:
+    # each time it is opened (`dataset_setup.upload_setup_values`).
+    recall = _publish_setup_groups(snapshot, key_prefix)
+    # Its own question, always answered (Not sure is an answer).
+    st.session_state["global_font_family"] = snapshot.font_family
+    recall["font_family"] = snapshot.font_family
+    if recall:
         _remember_setup(recall)
+
+
+def wizard_setup_step(
+    host: DeltaGenerator | ModuleType,
+    words_raw: pd.DataFrame | None,
+    fix_raw: pd.DataFrame | None,
+    *,
+    has_boxes: bool,
+    key_prefix: str = "wizard",
+    initial: SetupSnapshot | None = None,
+    publish: bool = True,
+    estimate: Callable[[], tuple[int, int]] | None = None,
+    has_data: bool = True,
+) -> SetupSnapshot:
+    """Render the Recording setup and resolve it to a snapshot.
+
+    Four lines, each already answered with the answer that
+    invents nothing: the screen **estimated** from the data, degrees of visual
+    angle **off**, the text **fitted to the word boxes**, the font **not set**.
+    Beside each value, how it is known (*You entered it*, *From your data*,
+    *Estimated*, *Assumed*, *Off*), which is the provenance saved with the
+    dataset. A line still on an estimate or a default says so above the four,
+    asking for the real value — but nothing waits on it: Add dataset is never
+    held up by this part.
+
+    ``estimate`` is a zero-argument callable giving the *Estimate from
+    my data* size; when it is ``None``, ``words_raw`` / ``fix_raw`` must already
+    carry canonical coordinates (the editor's stored frames) and are measured
+    directly. ``has_data`` is False on the add screen before a Fixations or
+    Words table is in: there is nothing yet to estimate from, so the line says
+    so rather than showing the fallback size as an estimate.
+
+    Writes the resolved values into the ``global_*`` wire-format keys. Safe to
+    write here because the wizard owns the page: ``app.main``
+    returns before the rail renders, so no widget on a ``global_*`` key exists
+    this run.
+    """
+    form = _SetupForm(
+        host, ModelMenu(owner=dataset_owner), key_prefix=key_prefix, initial=initial
+    )
+    _seed_setup_modes(form, has_boxes=has_boxes)
+
+    # A line on an estimate or a default asks for the real value, above the
+    # four — reserved first, filled once the answers are known.
+    nudge = host.container()
+
+    # --- Screen -------------------------------------------------------------
+    screen = _setup_screen_line(
+        form,
+        measure=estimate
+        if estimate is not None
+        else partial(compute_canvas_size, words_raw, fix_raw),
+        has_data=has_data,
+    )
+
+    # --- Monitor width ----------------------------------------------------
+    geometry = _setup_geometry_line(form)
+
+    # --- Text size ------------------------------------------------------------
+    text = _setup_text_line(
+        form, has_boxes=has_boxes, geometry=geometry, canvas_w=screen.width
+    )
+
+    # --- Font ------------------------------------------------------------------
+    font_family = _setup_font_line(form, text.font_family)
+
+    snapshot = SetupSnapshot(
+        canvas_width=int(screen.width),
+        canvas_height=int(screen.height),
+        monitor_width_mm=float(geometry.monitor_mm),
+        viewing_distance_mm=float(geometry.distance_mm),
+        viewing_distance_provenance=(
+            initial.viewing_distance_provenance
+            if initial is not None
+            else (
+                _restored_setup_snapshot() or SetupSnapshot()
+            ).viewing_distance_provenance
+        ),
+        base_font_size=int(text.base_font),
+        font_family=font_family,
+        line_spacing=float(text.line_spacing),
+        scale_text_to_boxes=bool(text.scale_to_boxes),
+        screen_provenance=cast("Provenance", _SETUP_PROVENANCE.get(screen.mode)),
+        # `None` on an unanswered line, as the setup blockers expect.
+        geometry_provenance=cast("Provenance", _SETUP_PROVENANCE.get(geometry.mode)),
+        text_provenance=cast("Provenance", _SETUP_PROVENANCE.get(text.mode)),
+    )
+
+    # The ask for real values: only while a line is on an estimate or a
+    # default.
+    _setup_nudge(nudge, snapshot, editing=initial is not None)
+
+    if publish:
+        _publish_setup(snapshot, key_prefix)
     return snapshot
 
 
@@ -3512,7 +3902,7 @@ def _restored_setup_answerable_groups() -> set[Any]:
     provenance = payload.get("provenance")
     if isinstance(provenance, dict) and provenance.get("geometry") == "measured":
         try:
-            width = float(width)
+            width = float(cast("float | str", width))
         except (TypeError, ValueError):
             width = 0.0
         if not math.isfinite(width) or width <= 0:
@@ -3520,12 +3910,9 @@ def _restored_setup_answerable_groups() -> set[Any]:
     return groups
 
 
-def _apply_restored_setup(snapshot: SetupSnapshot) -> None:
-    """Pre-answer the Recording-setup radios from a restored file (once)."""
-    if st.session_state.get("_wizard_setup_restored_applied"):
-        return
-    st.session_state["_wizard_setup_restored_applied"] = True
-    answerable = _restored_setup_answerable_groups()
+def _restore_setup_modes(snapshot: SetupSnapshot, answerable: set[Any]) -> None:
+    """Set each answerable group's Recording-setup answer from the restored
+    snapshot's provenance, as the setup's own answer rather than a default."""
     by_prov = {
         "screen": {
             Provenance.MEASURED: _SCREEN_KNOW,
@@ -3559,6 +3946,15 @@ def _apply_restored_setup(snapshot: SetupSnapshot) -> None:
             # The setup's answer, not the screen's own default: kept.
             auto.pop(_SETUP_MODE_KEYS[group], None)
     st.session_state[_SETUP_AUTO_KEY] = auto
+
+
+def _apply_restored_setup(snapshot: SetupSnapshot) -> None:
+    """Pre-answer the Recording-setup radios from a restored file (once)."""
+    if st.session_state.get("_wizard_setup_restored_applied"):
+        return
+    st.session_state["_wizard_setup_restored_applied"] = True
+    answerable = _restored_setup_answerable_groups()
+    _restore_setup_modes(snapshot, answerable)
     # The font question, from the file's font: a named one is "I know the font".
     choice = font_choice(snapshot.font_family)
     known = choice != GENERIC_FONT
@@ -3676,7 +4072,10 @@ def _multipleye_folder_signature(root: str) -> tuple[Any, ...]:
 
 
 @st.cache_data(show_spinner="Reading the MultiplEYE session set…", max_entries=4)
-def _c_multipleye_folder(root: str, signature: tuple[Any, ...]):
+def _c_multipleye_folder(
+    root: str,
+    signature: tuple[Any, ...],  # noqa: ARG001 — the cache key
+) -> tuple[pd.DataFrame, pd.DataFrame, MultiplEYEScreen]:
     from scanpath_studio.datasets import multipleye_raw_frames, multipleye_screen
 
     # Read once, and handed to the loader, so the frames are placed with the
@@ -3688,13 +4087,13 @@ def _c_multipleye_folder(root: str, signature: tuple[Any, ...]):
 
 @st.cache_data(show_spinner="Reading the MultiplEYE files…", max_entries=4)
 def _c_multipleye_uploads(
-    _fixations,
-    _aoi,
-    _questions,
-    _participants,
-    fingerprints: tuple[FrameKey, ...],
-    screen,
-):
+    _fixations: pd.DataFrame,
+    _aoi: pd.DataFrame | None,
+    _questions: pd.DataFrame | None,
+    _participants: pd.DataFrame | None,
+    fingerprints: tuple[FrameKey, ...],  # noqa: ARG001 — the cache key
+    screen: MultiplEYEScreen,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
     from scanpath_studio.datasets import multipleye_frames_from_uploads
 
     return stamp_source(
@@ -3708,7 +4107,9 @@ def _c_multipleye_uploads(
     )
 
 
-def _multipleye_screen_from_uploads(files) -> MultiplEYEScreen:
+def _multipleye_screen_from_uploads(
+    files: Iterable[UploadedFile] | None,
+) -> MultiplEYEScreen:
     """The `datasets.MultiplEYEScreen` the uploaded config files describe."""
     from scanpath_studio.datasets import multipleye_screen_from_texts
 
@@ -3723,7 +4124,7 @@ def _multipleye_screen_from_uploads(files) -> MultiplEYEScreen:
     return multipleye_screen_from_texts(config, lab)
 
 
-def _multipleye_folder_field(host, active: bool) -> str:
+def _multipleye_folder_field(host: DeltaGenerator, *, active: bool) -> str:
     """*Session set folder*: the path box and the folder picker on one line.
 
     Titled like the add screen's other fields, with its help on the title's
@@ -3800,7 +4201,7 @@ def _multipleye_from_folder(host: DeltaGenerator, *, active: bool) -> _SessionSe
     what they need."""
     from scanpath_studio.datasets import MultiplEYEScreen
 
-    root = _multipleye_folder_field(host, active)
+    root = _multipleye_folder_field(host, active=active)
     recipe = {"root": root}
     unread = partial(_SessionSet.unread, MultiplEYEScreen(), recipe)
     if not root:
@@ -3827,7 +4228,7 @@ def _multipleye_from_folder(host: DeltaGenerator, *, active: bool) -> _SessionSe
 def _multipleye_from_uploads(host: DeltaGenerator, *, active: bool) -> _SessionSet:
     """The upload boxes, and what they read."""
 
-    fix_df = app._read_uploaded_frame(
+    fix_df = uploads.read_uploaded_frame(
         uploader_label="Scanpath or fixation CSVs",
         upload_help="The per-trial *_scanpath.csv files (they map each "
         "fixation to its word) or *_fixation.csv files. Add as many as you like.",
@@ -3835,7 +4236,7 @@ def _multipleye_from_uploads(host: DeltaGenerator, *, active: bool) -> _SessionS
         multi=True,
         container=host,
     )
-    aoi_df = app._read_uploaded_frame(
+    aoi_df = uploads.read_uploaded_frame(
         uploader_label="Word AOI CSVs (optional)",
         upload_help="The per-stimulus *_aoi.csv files (character areas of "
         "interest). Without them there are fixations but no word boxes. For the "
@@ -3846,7 +4247,7 @@ def _multipleye_from_uploads(host: DeltaGenerator, *, active: bool) -> _SessionS
         multi=True,
         container=host,
     )
-    questions_df = app._read_uploaded_frame(
+    questions_df = uploads.read_uploaded_frame(
         uploader_label="Comprehension questions (optional)",
         upload_help="The multipleye_comprehension_questions_*.xlsx workbook, "
         "shown under the stimulus text.",
@@ -3854,7 +4255,7 @@ def _multipleye_from_uploads(host: DeltaGenerator, *, active: bool) -> _SessionS
         multi=False,
         container=host,
     )
-    participant_df = app._read_uploaded_frame(
+    participant_df = uploads.read_uploaded_frame(
         uploader_label="participant_data.csv (optional)",
         upload_help="Participant metadata (age, gender, languages, …), shown "
         "beside each trial and usable as a filter.",
@@ -3880,7 +4281,7 @@ def _multipleye_from_uploads(host: DeltaGenerator, *, active: bool) -> _SessionS
     if fix_df.empty:
         return unread(_MULTIPLEYE_UPLOAD_PROMPT)
 
-    def optional(frame):
+    def optional(frame: pd.DataFrame) -> pd.DataFrame | None:
         return frame if not frame.empty else None
 
     try:
@@ -3907,7 +4308,7 @@ def _multipleye_from_uploads(host: DeltaGenerator, *, active: bool) -> _SessionS
     return _SessionSet(words, fixations, screen, recipe)
 
 
-def _apply_multipleye_screen(screen) -> None:
+def _apply_multipleye_screen(screen: MultiplEYEScreen) -> None:
     """Pre-answer Recording setup from a session set's config, once per screen.
 
     Each value the config gives becomes the answer *I know it* holds: the
@@ -3939,7 +4340,7 @@ def _apply_multipleye_screen(screen) -> None:
     remembered: dict[str, Any] = {}
     # The values reach the number boxes as their starting values
     # (`_recalled`), as a restored setup's do; only the answers are written.
-    if screen.placed:
+    if screen.placed and screen.monitor_px is not None:
         ss[_SETUP_MODE_KEYS["screen"]] = _SCREEN_KNOW
         remembered["canvas_width"] = int(screen.monitor_px[0])
         remembered["canvas_height"] = int(screen.monitor_px[1])
@@ -3964,18 +4365,24 @@ def _apply_multipleye_screen(screen) -> None:
     _remember_setup(remembered)
 
 
-def _render_multipleye_setup(body, s1, active: bool, part) -> _UploadResult:
-    """Parts 2 and 3 and the footer for the MultiplEYE format.
+@dataclass(frozen=True, eq=False)
+class _NormalizedSessionSet:
+    """A MultiplEYE session set after normalization, and what it was read with."""
 
-    Part 2 reads the session set from a folder (a local install only) or from
-    uploaded files; Recording setup comes after it, pre-answered from the
-    session set's config (`_apply_multipleye_screen`). The frames normalize like
-    any dataset's and finalize through `_finalize_wizard_dataset`, so a
-    MultiplEYE dataset is stored, listed, edited and removed like any other.
-    Its ``source_recipe["multipleye"]`` records where it came from, which is
-    what Share → Code reproduces (`code_snippet.multipleye_source`)."""
-    from scanpath_studio.datasets import multipleye_fix_schema, multipleye_word_schema
+    words: pd.DataFrame
+    fixations: pd.DataFrame
+    column_names: dict[str, ColumnNames]
+    word_schema: dict[str, Any] | None
+    fix_schema: dict[str, Any]
+    keep_words: set[Any] | None
+    keep_fix: set[Any] | None
+    #: Why it cannot be added yet, or ``None``.
+    problem: str | None
 
+
+def _multipleye_files_choice(s1: DeltaGenerator, *, active: bool) -> bool:
+    """*Files*: a folder (a local install only) or uploads. Returns whether
+    the session set is read from a folder."""
     local = dataset_registry.local_filesystem_enabled()
     if not local:
         # A folder path means nothing to a visitor of a shared server.
@@ -3993,16 +4400,76 @@ def _render_multipleye_setup(body, s1, active: bool, part) -> _UploadResult:
             list(_FROM_LABELS),
             key=MULTIPLEYE_FROM_KEY,
             required=True,
-            format_func=_FROM_LABELS.get,
+            format_func=_FROM_LABELS.__getitem__,
             disabled=not active,
             help=files_help,
             label_visibility="collapsed",
         )
-    from_folder = st.session_state.get(MULTIPLEYE_FROM_KEY) == MULTIPLEYE_FROM_FOLDER
-    read = (_multipleye_from_folder if from_folder else _multipleye_from_uploads)(
-        s1, active=active
+    return bool(st.session_state.get(MULTIPLEYE_FROM_KEY) == MULTIPLEYE_FROM_FOLDER)
+
+
+def _multipleye_keep_columns(
+    words_raw: pd.DataFrame,
+    word_schema: dict[str, Any] | None,
+    fix_schema: dict[str, Any],
+) -> tuple[set[Any] | None, set[Any]]:
+    """The (words, fixations) columns normalization keeps beyond the mapped
+    ones: the corpus' facets and side data."""
+    # Normalization keeps only named columns, so the corpus' facets and
+    # side data are named here to survive it.
+    keep_fix = compute_keep_columns(
+        fix_schema,
+        keep_columns={
+            "genre",
+            "session",
+            "participant",
+            "is_practice",
+            "trial_num",
+            "image_path",
+            "image_x",
+            "image_y",
+            "stimulus_font_px",
+            "stimulus_font_family",
+            "pp_age",
+            "pp_gender",
+            "pp_native_language",
+            "pp_years_education",
+            "pp_education_level",
+            # A trial mixes reading pages and question screens, so what
+            # tells them apart must survive too.
+            "screen_kind",
+        },
     )
-    words_raw, fix_raw, screen = read.words, read.fixations, read.screen
+    keep_words = (
+        compute_keep_columns(
+            word_schema,
+            keep_columns={
+                "genre",
+                "comprehension_questions",
+                "image_path",
+                "image_x",
+                "image_y",
+                "stimulus_font_px",
+                "stimulus_font_family",
+                "screen_kind",
+                "aoi_block",
+                # The session set's own reading measures (`reading_measures/`,
+                # a folder read), as EyeLink-named `IA_*` columns, for
+                # Corpus Analysis.
+                *(c for c in words_raw.columns if str(c).startswith("IA_")),
+            },
+        )
+        if word_schema is not None
+        else None
+    )
+    return keep_words, keep_fix
+
+
+def _normalize_multipleye(read: _SessionSet) -> _NormalizedSessionSet:
+    """Normalize a session set's tables, or say why they cannot be."""
+    from scanpath_studio.datasets import multipleye_fix_schema, multipleye_word_schema
+
+    words_raw, fix_raw = read.words, read.fixations
     problem = read.problem
 
     words_norm, fixations_norm = empty_words_frame(), empty_fixations_frame()
@@ -4012,96 +4479,140 @@ def _render_multipleye_setup(body, s1, active: bool, part) -> _UploadResult:
     fix_schema = multipleye_fix_schema(fix_raw)
     keep_fix = keep_words = None
     if problem is None:
-        # Normalization keeps only named columns, so the corpus' facets and
-        # side data are named here to survive it.
-        keep_fix = compute_keep_columns(
-            fix_schema,
-            keep_columns={
-                "genre",
-                "session",
-                "participant",
-                "is_practice",
-                "trial_num",
-                "image_path",
-                "image_x",
-                "image_y",
-                "stimulus_font_px",
-                "stimulus_font_family",
-                "pp_age",
-                "pp_gender",
-                "pp_native_language",
-                "pp_years_education",
-                "pp_education_level",
-                # A trial mixes reading pages and question screens, so what
-                # tells them apart must survive too.
-                "screen_kind",
-            },
-        )
-        keep_words = (
-            compute_keep_columns(
-                word_schema,
-                keep_columns={
-                    "genre",
-                    "comprehension_questions",
-                    "image_path",
-                    "image_x",
-                    "image_y",
-                    "stimulus_font_px",
-                    "stimulus_font_family",
-                    "screen_kind",
-                    "aoi_block",
-                    # The session set's own reading measures (`reading_measures/`,
-                    # a folder read), as EyeLink-named `IA_*` columns, for
-                    # Corpus Analysis.
-                    *(c for c in words_raw.columns if str(c).startswith("IA_")),
-                },
-            )
-            if word_schema is not None
-            else None
+        keep_words, keep_fix = _multipleye_keep_columns(
+            words_raw, word_schema, fix_schema
         )
         try:
-            pair = app._normalize_pair(
+            pair = uploads.normalize_pair(
                 words_raw if has_words else empty_words_frame(),
                 word_schema,
                 fix_raw,
                 fix_schema,
-                keep_words=keep_words,
-                keep_fix=keep_fix,
+                keeps=(keep_words, keep_fix),
             )
             words_norm, fixations_norm = pair.words, pair.fixations
             column_names = pair.names
         except Exception as exc:
             # A rejected set is a blocked part, not a dead app: the fields above
             # stay on screen to fix it.
-            problem = app.mapping_failure_problem(exc)
+            problem = uploads.mapping_failure_problem(exc)
+    return _NormalizedSessionSet(
+        words_norm,
+        fixations_norm,
+        column_names,
+        word_schema,
+        fix_schema,
+        keep_words,
+        keep_fix,
+        problem,
+    )
 
-    if active and problem is not None:
+
+def _multipleye_read_summary(
+    s1: DeltaGenerator, read: _SessionSet, norm: _NormalizedSessionSet
+) -> None:
+    """Under the session set's fields: why it cannot be added, or what it holds
+    and what its config leaves out."""
+    screen, problem = read.screen, norm.problem
+    if problem is not None:
         prompt = problem in (_MULTIPLEYE_FOLDER_PROMPT, _MULTIPLEYE_UPLOAD_PROMPT)
         (s1.caption if prompt else s1.error)(problem)
-    elif active:
-        boxes = (
-            f" · **{len(words_norm):,}** word boxes"
-            if has_words
-            else " · no word boxes (add the *_aoi.csv files for them)"
-        )
-        s1.success(
-            f"**{fixations_norm['participant_id'].nunique()}** sessions · "
-            f"**{fixations_norm['trial_id'].nunique()}** readings of "
-            f"**{fixations_norm['text_id'].nunique()}** stimuli · "
-            f"**{len(fixations_norm):,}** fixations" + boxes
-        )
-        if missing := screen.missing():
-            s1.caption(
-                f"{ICONS['info']} The session set's config doesn't give "
-                + ", ".join(missing)
-                + ". "
-                + (
-                    "The coordinates stay relative to the stimulus image. "
-                    if not screen.placed
-                    else ""
-                )
-                + "Fill in what you know under Recording setup."
+        return
+    words_norm, fixations_norm = norm.words, norm.fixations
+    boxes = (
+        f" · **{len(words_norm):,}** word boxes"
+        if not read.words.empty
+        else " · no word boxes (add the *_aoi.csv files for them)"
+    )
+    s1.success(
+        f"**{fixations_norm['participant_id'].nunique()}** sessions · "
+        f"**{fixations_norm['trial_id'].nunique()}** readings of "
+        f"**{fixations_norm['text_id'].nunique()}** stimuli · "
+        f"**{len(fixations_norm):,}** fixations" + boxes
+    )
+    if missing := screen.missing():
+        s1.caption(
+            f"{ICONS['info']} The session set's config doesn't give "
+            + ", ".join(missing)
+            + ". "
+            + (
+                "The coordinates stay relative to the stimulus image. "
+                if not screen.placed
+                else ""
             )
+            + "Fill in what you know under Recording setup."
+        )
+
+
+def _multipleye_finalize_payload(
+    read: _SessionSet,
+    norm: _NormalizedSessionSet,
+    *,
+    filter_fields: list[str],
+    setup_snapshot: SetupSnapshot,
+) -> dict[str, Any]:
+    """What ✅ Add dataset stores for a normalized session set."""
+    has_words = not read.words.empty
+    schemas = {
+        "words": norm.word_schema,
+        "fixations": norm.fix_schema,
+        "raw_gaze": None,
+    }
+    return {
+        "words": norm.words,
+        "fixations": norm.fixations,
+        "raw_gaze": pd.DataFrame(),
+        "filter_fields": filter_fields,
+        "composite_trial_columns": [],
+        "schemas": schemas,
+        # Share → Code reads the session set's folder from here, and loads
+        # it with `load_multipleye` (`code_snippet.multipleye_source`).
+        "source_recipe": {"schemas": {}, "steps": [], "multipleye": read.recipe},
+        # The loader-built frames' names: MultiplEYE's own files carry no
+        # identity columns.
+        "column_names": {
+            table: names.to_payload() for table, names in norm.column_names.items()
+        },
+        "dropped_columns": {
+            "words": dropped_columns(read.words, keep=norm.keep_words)
+            if has_words
+            else [],
+            "fixations": dropped_columns(read.fixations, keep=norm.keep_fix),
+            "raw_gaze": [],
+        },
+        "setup": setup_snapshot.to_dict(),
+    }
+
+
+def _render_multipleye_setup(
+    body: DeltaGenerator,
+    s1: DeltaGenerator,
+    *,
+    active: bool,
+    part: Callable[[str], DeltaGenerator],
+) -> UploadResult:
+    """Parts 2 and 3 and the footer for the MultiplEYE format.
+
+    Part 2 reads the session set from a folder (a local install only) or from
+    uploaded files; Recording setup comes after it, pre-answered from the
+    session set's config (`_apply_multipleye_screen`). The frames normalize like
+    any dataset's and finalize through `_finalize_wizard_dataset`, so a
+    MultiplEYE dataset is stored, listed, edited and removed like any other.
+    Its ``source_recipe["multipleye"]`` records where it came from, which is
+    what Share → Code reproduces (`code_snippet.multipleye_source`)."""
+    from_folder = _multipleye_files_choice(s1, active=active)
+    read = (_multipleye_from_folder if from_folder else _multipleye_from_uploads)(
+        s1, active=active
+    )
+    words_raw, fix_raw, screen = read.words, read.fixations, read.screen
+
+    norm = _normalize_multipleye(read)
+    problem = norm.problem
+    words_norm, fixations_norm = norm.words, norm.fixations
+    has_words = not words_raw.empty
+
+    if active:
+        _multipleye_read_summary(s1, read, norm)
 
     s_setup = part("setup")
     _apply_multipleye_screen(screen)
@@ -4110,7 +4621,7 @@ def _render_multipleye_setup(body, s1, active: bool, part) -> _UploadResult:
             f"{ICONS['success']} Filled in from the session set's config. Check "
             "it below."
         )
-    setup_snapshot = _wizard_setup_step(
+    setup_snapshot = wizard_setup_step(
         s_setup,
         words_norm,
         fixations_norm,
@@ -4130,7 +4641,7 @@ def _render_multipleye_setup(body, s1, active: bool, part) -> _UploadResult:
                 setup_file=False,
                 help_text=problem,
             )
-        return _UploadResult(
+        return UploadResult(
             empty_words_frame(),
             empty_fixations_frame(),
             pd.DataFrame(),
@@ -4141,34 +4652,15 @@ def _render_multipleye_setup(body, s1, active: bool, part) -> _UploadResult:
 
     filter_fields = ["genre", "session", "is_practice"]
     st.session_state["wizard_filter_fields"] = filter_fields
-    schemas = {"words": word_schema, "fixations": fix_schema, "raw_gaze": None}
-    app._stash_active_mapping("words", word_schema, column_names.get("words"))
-    app._stash_active_mapping("fixations", fix_schema, column_names.get("fixations"))
+    column_names = norm.column_names
+    uploads.stash_active_mapping("words", norm.word_schema, column_names.get("words"))
+    uploads.stash_active_mapping(
+        "fixations", norm.fix_schema, column_names.get("fixations")
+    )
     if active:
-        st.session_state["_wizard_finalize_payload"] = {
-            "words": words_norm,
-            "fixations": fixations_norm,
-            "raw_gaze": pd.DataFrame(),
-            "filter_fields": filter_fields,
-            "composite_trial_columns": [],
-            "schemas": schemas,
-            # Share → Code reads the session set's folder from here, and loads
-            # it with `load_multipleye` (`code_snippet.multipleye_source`).
-            "source_recipe": {"schemas": {}, "steps": [], "multipleye": read.recipe},
-            # The loader-built frames' names: MultiplEYE's own files carry no
-            # identity columns.
-            "column_names": {
-                table: names.to_payload() for table, names in column_names.items()
-            },
-            "dropped_columns": {
-                "words": dropped_columns(words_raw, keep=keep_words)
-                if has_words
-                else [],
-                "fixations": dropped_columns(fix_raw, keep=keep_fix),
-                "raw_gaze": [],
-            },
-            "setup": setup_snapshot.to_dict(),
-        }
+        st.session_state["_wizard_finalize_payload"] = _multipleye_finalize_payload(
+            read, norm, filter_fields=filter_fields, setup_snapshot=setup_snapshot
+        )
         _wizard_footer(
             s6,
             disabled=bool(setup_blockers),
@@ -4178,7 +4670,9 @@ def _render_multipleye_setup(body, s1, active: bool, part) -> _UploadResult:
             if setup_blockers
             else "Store this dataset and switch to it.",
         )
-    return _UploadResult(
+        if setup_blockers:
+            _still_needed(s6, "Recording setup: " + ", ".join(setup_blockers))
+    return UploadResult(
         words_norm, fixations_norm, pd.DataFrame(), words_raw, fix_raw, []
     )
 
@@ -4189,7 +4683,7 @@ def _render_multipleye_setup(body, s1, active: bool, part) -> _UploadResult:
 #: name it holds. The name column is wider than its uploader overlay (13.5%,
 #: `styles.py`) on purpose: the gap reads as breathing room between the divider
 #: and the first picker.
-_MAP_ROW_W = (0.155, *([0.845 / 4] * 4))
+MAP_ROW_W = (0.155, *([0.845 / 4] * 4))
 
 #: What each table maps, line by line. Line 1 is the same for every table —
 #: what identifies a row — so the tables' IDs line up down the page; then the
@@ -4228,10 +4722,14 @@ MEASURE_ROWS = (READING_MEASURE_KEYS[:7], READING_MEASURE_KEYS[7:])
 #: The metadata rows' own two-cell grid — same name-column width as
 #: every other table's row 1, one wide cell for the id-column + keep-fields
 #: picker stack (there is nothing to split across several picker cells here).
-_META_ROW_W = (0.155, 0.845)
+META_ROW_W = (0.155, 0.845)
 
 
-def _map_cells(block, first_row, lines) -> dict[str, Any]:
+def _map_cells(
+    block: DeltaGenerator,
+    first_row: Sequence[DeltaGenerator],
+    lines: Sequence[tuple[str, ...]],
+) -> dict[str, Any]:
     """``{field: cell}`` over one table's mapping lines (`MAP_LINES`).
 
     ``first_row`` is the line the uploader sits in, already drawn; the others
@@ -4241,7 +4739,7 @@ def _map_cells(block, first_row, lines) -> dict[str, Any]:
     cells = dict(zip(lines[0], first_row[1:]))
     for keys in lines[1:]:
         row = block.columns(
-            _META_ROW_W if keys == ("box",) else _MAP_ROW_W,
+            META_ROW_W if keys == ("box",) else MAP_ROW_W,
             gap="small",
             vertical_alignment="bottom",
         )
@@ -4313,7 +4811,7 @@ def _mark_add_attempted() -> None:
     st.session_state[ADD_ATTEMPTED_KEY] = True
 
 
-def _wizard_name_header(host, active: bool) -> None:
+def _wizard_name_header(host: DeltaGenerator, *, active: bool) -> None:
     """The dataset's name, its own numbered part.
 
     The name is what the whole dataset is *called*, so it belongs to neither
@@ -4322,7 +4820,7 @@ def _wizard_name_header(host, active: bool) -> None:
     """
     if not active:
         return
-    st.session_state.setdefault("wizard_dataset_name", _default_dataset_name())
+    st.session_state.setdefault("wizard_dataset_name", default_dataset_name())
     box = host.container(key="wiz_name_box")
     name_help = "Shown in the dataset list so you can switch back to it."
     # Titled *Name* like ✏️ Edit dataset's field and the setup guide's card,
@@ -4391,7 +4889,7 @@ def _wizard_statuses() -> dict[str, wizard_shell.StepStatus]:
         ss.get(f"wizard_keep_{prefix}") for prefix in _WIZARD_MAPPING_PREFIXES
     )
 
-    def required(done: bool) -> wizard_shell.StepStatus:
+    def required(*, done: bool) -> wizard_shell.StepStatus:
         if done:
             return S.DONE
         # ACTION ("blocked on something specific") only once there is data to act
@@ -4400,9 +4898,9 @@ def _wizard_statuses() -> dict[str, wizard_shell.StepStatus]:
 
     statuses = {
         "name": S.DONE if (ss.get("wizard_dataset_name") or "").strip() else S.TODO,
-        "identity": required(trial_mapped),
-        "geometry": required(uploaded_any and not problems),
-        "setup": required(setup_answered),
+        "identity": required(done=trial_mapped),
+        "geometry": required(done=uploaded_any and not problems),
+        "setup": required(done=setup_answered),
         # Optional until a table is actually attached. Reads the parsed
         # frame, not the uploader widget — the frame is what survives a rerun.
         "readers": (
@@ -4419,7 +4917,7 @@ def _wizard_statuses() -> dict[str, wizard_shell.StepStatus]:
     statuses["data"] = (
         S.DONE
         if uploaded_any and all(statuses[k] is S.DONE for k in ("identity", "geometry"))
-        else required(False)
+        else required(done=False)
     )
     return statuses
 
@@ -4455,7 +4953,7 @@ def _upload_box(
     # ellipsise. The accessible name and the uploader's own tooltip still carry
     # the full label and help.
     row_label(host, spec.label, help_text, emphasis=True)
-    frame = app._read_uploaded_frame(
+    frame = uploads.read_uploaded_frame(
         uploader_label=spec.upload_label,
         upload_help=help_text,
         state_prefix=spec.prefix,
@@ -4471,7 +4969,7 @@ def _upload_box(
     # The upload parses only the columns the mapping needs, so the frame's own
     # width is the *plan*, not the file's. Count the header, which is what the
     # user is being asked to check against their export.
-    n_columns = len(app._uploaded_header(spec.prefix)) or len(frame.columns)
+    n_columns = len(uploads.uploaded_header(spec.prefix)) or len(frame.columns)
     # A small caption, like the metadata tables' own "✓ N identified", not a
     # full-width banner. The preview trigger and the count sit in one `stats`
     # container (`styles.py` turns it into a packed flex row, the same trick
@@ -4508,7 +5006,7 @@ def _upload_box(
     # A zip holding both EyeLink reports reads only the ones this row takes —
     # say which, and where the rest go. Drawn beside the row (`notes_host`),
     # not in this narrow column.
-    for note in app.upload_zip_notes(
+    for note in uploads.upload_zip_notes(
         st.session_state.get(f"{spec.prefix}_upload"), spec.read_kind
     ):
         notes_host.caption(f"{ICONS['info']} {note}")
@@ -4549,10 +5047,10 @@ def _render_table_rows(
         block = host.container(key=f"wiz_map_block_{spec.prefix}")
         if kind is TableKind.RAW_GAZE:
             block.markdown(_BLOCK_GAP, unsafe_allow_html=True)
-        # Which export goes in this row, in EyeLink's own terms.
+        # Which export goes in this row.
         note = _row_note(block, spec)
         # Line 1: the identity line every table opens with (`MAP_LINES`).
-        first_row = block.columns(_MAP_ROW_W, gap="small", vertical_alignment="center")
+        first_row = block.columns(MAP_ROW_W, gap="small", vertical_alignment="center")
         raw = _upload_box(
             first_row[0].container(key=f"wiz_map_upload_{spec.prefix}"),
             spec,
@@ -4602,13 +5100,13 @@ def _render_metadata_uploads(meta_host: DeltaGenerator, *, active: bool) -> None
     # for the three rows below it. `styles.py` gives this specific title
     # its own, more prominent look instead of adding a third
     # `row_label` style shared with (and so muddying) every
-    # other caller. Confined to the left column (`_META_ROW_W[0]`, same
+    # other caller. Confined to the left column (`META_ROW_W[0]`, same
     # split `_row_body` uses) and centered within it, rather than
     # spanning — and centering across — the whole row: this heading
     # belongs to the Participants/Trials/Texts *titles* below it, which
     # live in that same narrow column, not to the wide mapping side.
     meta_heading_row = meta_host.columns(
-        [_META_ROW_W[0], 1 - _META_ROW_W[0]], gap="small"
+        [META_ROW_W[0], 1 - META_ROW_W[0]], gap="small"
     )
     meta_heading = meta_heading_row[0].container(key="wiz_map_meta_heading")
     row_label(
@@ -4626,7 +5124,7 @@ def _render_metadata_uploads(meta_host: DeltaGenerator, *, active: bool) -> None
         if grain is not metadata_mod.Grain.PARTICIPANT:
             meta_host.markdown(_BLOCK_GAP, unsafe_allow_html=True)
         block = meta_host.container(key=f"wiz_map_block_meta_{grain}")
-        row = block.columns(_META_ROW_W, gap="small")
+        row = block.columns(META_ROW_W, gap="small")
         # What the table is for, until one is attached.
         if not st.session_state.get(metadata_mod.upload_key(grain)):
             row[1].caption(META_ROW_CAPTIONS[grain])
@@ -4712,7 +5210,9 @@ def _map_core_tables(
     for table in core:
         table.map_fields(rows[table.kind].cells["screen_id"], ["screen_id"])
     for field_key, label, noun, help_text in _SHARED_IDS:
-        _wizard_participant_text_step(field_key, label, noun, help_text, core, rows)
+        _wizard_participant_text_step(
+            field_key, label, noun, help_text, core=core, rows=rows
+        )
     # A Words table with no Participant ID is stimulus-level and
     # attaches by Text ID when the trial ids differ, so disjoint trial ids
     # are no mapping error there: the join is stated (or refused) above
@@ -4745,6 +5245,8 @@ def _map_word_extras(words: TableDraft, rows: _TableRows) -> None:
     # AOI file. Indented to where the pickers above start (`_row_body`), not
     # the row-name label — this line has no name of its own, it describes the
     # AOI table above it.
+    # `_render_table_rows` reserves the Words table's extra line.
+    assert rows.extra is not None
     aoi_extra = _row_body(rows.extra)
     if switch(
         aoi_extra,
@@ -4781,15 +5283,15 @@ def _estimate_canvas(draft: WizardDraft) -> tuple[int, int]:
     upload, whose `IA_LEFT` / `CURRENT_FIX_X` it cannot read."""
     words = draft.words.raw if draft.words.present else None
     fixations = draft.fixations.raw if draft.fixations.present else None
-    return _c_estimate_canvas(
+    return c_estimate_canvas(
         words,
         draft.words.mapping(),
         fixations,
         draft.fixations.mapping(),
         (frame_fingerprint(words), frame_fingerprint(fixations)),
         (
-            _geometry_key(draft.words.mapping(), _WORD_GEOMETRY_FIELDS),
-            _geometry_key(draft.fixations.mapping(), _FIX_GEOMETRY_FIELDS),
+            geometry_key(draft.words.mapping(), WORD_GEOMETRY_FIELDS),
+            geometry_key(draft.fixations.mapping(), FIX_GEOMETRY_FIELDS),
         ),
     )
 
@@ -4855,7 +5357,7 @@ def _kept_upload(sources: SourceTables, draft: WizardDraft) -> KeptUpload | None
             columns=tuple(
                 map(
                     str,
-                    app._upload_header(
+                    uploads.upload_header(
                         files if spec.multi else files[0],
                         multi=spec.multi,
                         kind=spec.read_kind,
@@ -4878,18 +5380,18 @@ def _with_copied_files(payload: dict[str, Any]) -> dict[str, Any]:
     kept = kept_upload(payload)
     if kept is None:
         return payload
-    uploads = {kind: _uploads(kind) for kind in kept.tables}
-    if any(files is None for files in uploads.values()):
+    by_table = {kind: _uploads(kind) for kind in kept.tables}
+    if any(files is None for files in by_table.values()):
         return {k: v for k, v in payload.items() if k != KEPT_UPLOAD_KEY}
-    total = sum(len(files or ()) for files in uploads.values())
+    total = sum(len(files or ()) for files in by_table.values())
     done = 0
     tables = {}
     with loading.card(
         st.empty(), key="wizard_copy_files", title="Keeping a copy of the files"
     ):
         for kind, table in kept.tables.items():
-            spec, files = _TABLES[kind], uploads[kind] or []
-            as_text = app.upload_text_columns(
+            spec, files = _TABLES[kind], by_table[kind] or []
+            as_text = uploads.upload_text_columns(
                 files if spec.multi else files[0],
                 spec.prefix,
                 multi=spec.multi,
@@ -4908,125 +5410,126 @@ def _with_copied_files(payload: dict[str, Any]) -> dict[str, Any]:
     return {**payload, KEPT_UPLOAD_KEY: replace(kept, tables=tables)}
 
 
-def _render_data_setup(active: bool) -> _UploadResult:
-    """The Add-dataset wizard: the numbered parts of `wizard_shell.STEPS`, in
-    order, then the footer. The parts are what the setup guide targets.
-
-    ``active`` is the guided wizard; ``active=False`` is the compact collapsed
-    *Data & mapping* review panel, where `wizard_shell.step_panel` draws each
-    step as a plain heading (that panel is itself an expander, and Streamlit
-    forbids nesting one inside another).
-
-    The wizard draws closed steps too, so their uploaded files remain available.
-    """
-    statuses = _wizard_statuses()
-    if active:
-        # ONE row, and it stays put while the page scrolls: the title, the
-        # setup help, and the way out. Nothing else stacks above the wizard.
-        #
-        # Keyed so `styles.py` can pin it; the CSS is scoped to this key alone,
-        # so only the add-dataset screen gets a sticky bar.
-        bar = st.container(key="wiz_sticky_bar")
-        # Help and Cancel sit together at the right, each as wide as its
-        # label, so the help pill is not a long empty pill beside the way out.
-        title_col, actions_col = bar.columns([7.2, 3.6], vertical_alignment="center")
-        help_col = cancel_col = actions_col.container(
-            horizontal=True,
-            horizontal_alignment="right",
-            vertical_alignment="center",
-            gap="small",
+def _render_sticky_bar() -> None:
+    """The add screen's top row, which stays put while the page scrolls: the
+    title, the setup help, and the way out."""
+    # ONE row, and it stays put while the page scrolls: the title, the
+    # setup help, and the way out. Nothing else stacks above the wizard.
+    #
+    # Keyed so `styles.py` can pin it; the CSS is scoped to this key alone,
+    # so only the add-dataset screen gets a sticky bar.
+    bar = st.container(key="wiz_sticky_bar")
+    # Help and Cancel sit together at the right, each as wide as its
+    # label, so the help pill is not a long empty pill beside the way out.
+    title_col, actions_col = bar.columns([7.2, 3.6], vertical_alignment="center")
+    help_col = cancel_col = actions_col.container(
+        horizontal=True,
+        horizontal_alignment="right",
+        vertical_alignment="center",
+        gap="small",
+    )
+    title_col.markdown(
+        '<div class="sps-wiz-title">Set up your dataset</div>',
+        unsafe_allow_html=True,
+    )
+    # A requested guide draws outside the sticky bar so it can float beside the form.
+    render_spotlight_wizard_guide()
+    # One ❓ popover for the setup guide and the docs — a popover, not a
+    # dialog, since it is a two-item chooser with no modal weight to it.
+    # "Setup help", not "Help": the nav's ❓ Help is on screen too, and this
+    # one holds only the setup guide and the loading-data docs.
+    # Its two entries are menu rows — tertiary, icon + label, left-aligned
+    # — and the same kind of control as each other: a content-width
+    # button stacked over a stretched link button would read as two
+    # unrelated widgets of two different widths.
+    with help_col.popover(
+        f"{ICONS['help']} Setup help",
+        key=WIZARD_HELP_KEY,
+        on_change="rerun",
+        width="content",
+    ):
+        render_wizard_guide_button(st)
+        # A real `link_button`, not an in-app navigation: it opens in a new
+        # tab and so cannot lose an in-progress upload the way switching
+        # views would — the same reason the leave prompt exists.
+        st.link_button(
+            "Read the import guide ↗",
+            f"{build_info().docs_url}guides/loading-data/",
+            icon=ICONS["docs"],
+            type="tertiary",
+            help=(
+                "Learn which tables you can import, how to map their columns, and how to "
+                "enter the recording setup."
+            ),
         )
-        title_col.markdown(
-            '<div class="sps-wiz-title">Set up your dataset</div>',
-            unsafe_allow_html=True,
-        )
-        # A requested guide draws outside the sticky bar so it can float beside the form.
-        render_spotlight_wizard_guide()
-        # One ❓ popover for the setup guide and the docs — a popover, not a
-        # dialog, since it is a two-item chooser with no modal weight to it.
-        # "Setup help", not "Help": the nav's ❓ Help is on screen too, and this
-        # one holds only the setup guide and the loading-data docs.
-        # Its two entries are menu rows — tertiary, icon + label, left-aligned
-        # — and the same kind of control as each other: a content-width
-        # button stacked over a stretched link button would read as two
-        # unrelated widgets of two different widths.
-        with help_col.popover(
-            f"{ICONS['help']} Setup help",
-            key=WIZARD_HELP_KEY,
-            on_change="rerun",
-            width="content",
-        ):
-            render_wizard_guide_button(st)
-            # A real `link_button`, not an in-app navigation: it opens in a new
-            # tab and so cannot lose an in-progress upload the way switching
-            # views would — the same reason the leave prompt exists.
-            st.link_button(
-                "Read the import guide ↗",
-                f"{build_info().docs_url}guides/loading-data/",
-                icon=ICONS["docs"],
-                type="tertiary",
-                help=(
-                    "Learn which tables you can import, how to map their columns, and how to "
-                    "enter the recording setup."
-                ),
-            )
-        # The way out, on the row that stays on screen.
-        #
-        # Checked by return value, not `on_click` — arms the same leave-prompt
-        # the nav-triggered leave uses (opened just below, in this same run),
-        # rather than calling `app.leave_add_data_wizard` straight away, which
-        # would discard an in-progress upload with no confirmation at all. It
-        # has to be the return-value form here: `app.main`'s hold-the-view
-        # prologue closes a `dialogs.LeaveSetup` at the top of every run
-        # whenever the nav is already on 🗂️ Data — true for the whole time the
-        # wizard is open — so an `on_click` callback (which runs *before* that
-        # prologue) would see it closed before it opened. Arming it here, after
-        # the prologue has already run this pass, is what makes it stick.
-        if cancel_col.button(
-            "✕ Cancel",
-            key="cancel_add_data",
-            # Secondary: a filled button here would put the page's loudest
-            # control on the way out, at the top, before anything is added.
-            type="secondary",
-            help="Leave the wizard and go back to the dataset you were on.",
-            width="content",
-        ):
-            dialogs.arm(dialogs.LeaveSetup(VIEW_DATA))
-        if isinstance(leave := dialogs.armed(), dialogs.LeaveSetup):
-            _leave_prompt_dialog(leave.destination)
-        # No progress chips: the parts are linear, so there is nothing to flip
-        # between and a chip row would be a menu with one path through it.
-        body = st.container()
-    else:
-        panel = st.expander(f"{ICONS['data_mapping']} Data & mapping", expanded=False)
-        body = panel
-        if panel.button(
-            f"{ICONS['settings']} Change dataset / mapping",
-            key="wizard_reconfigure",
-            help="Re-open the setup wizard.",
-        ):
-            st.session_state["setup_complete"] = False
-            st.rerun()
+    # The way out, on the row that stays on screen.
+    #
+    # Checked by return value, not `on_click` — arms the same leave-prompt
+    # the nav-triggered leave uses (opened just below, in this same run),
+    # rather than calling `app.leave_add_data_wizard` straight away, which
+    # would discard an in-progress upload with no confirmation at all. It
+    # has to be the return-value form here: `app.main`'s hold-the-view
+    # prologue closes a `dialogs.LeaveSetup` at the top of every run
+    # whenever the nav is already on 🗂️ Data — true for the whole time the
+    # wizard is open — so an `on_click` callback (which runs *before* that
+    # prologue) would see it closed before it opened. Arming it here, after
+    # the prologue has already run this pass, is what makes it stick.
+    if cancel_col.button(
+        "✕ Cancel",
+        key="cancel_add_data",
+        # Secondary: a filled button here would put the page's loudest
+        # control on the way out, at the top, before anything is added.
+        type="secondary",
+        help="Leave the wizard and go back to the dataset you were on.",
+        width="content",
+    ):
+        dialogs.arm(dialogs.LeaveSetup(VIEW_DATA))
+    if isinstance(leave := dialogs.armed(), dialogs.LeaveSetup):
+        _leave_prompt_dialog(leave.destination)
 
-    # The linear parts. `part()` while the wizard is active — a one-line
-    # numbered headline, no expander — and `step_panel`'s bold heading in the
-    # collapsed *Data & mapping* review panel, which is itself an expander.
-    def _part(step_id: str, *, trailing=None):
+
+def _render_review_panel() -> DeltaGenerator:
+    """The collapsed *Data & mapping* review panel, returned as the parts' body."""
+    panel = st.expander(f"{ICONS['data_mapping']} Data & mapping", expanded=False)
+    if panel.button(
+        f"{ICONS['settings']} Change dataset / mapping",
+        key="wizard_reconfigure",
+        help="Re-open the setup wizard.",
+    ):
+        st.session_state["setup_complete"] = False
+        st.rerun()
+    return panel
+
+
+@dataclass(frozen=True, eq=False)
+class _Parts:
+    """Draws the wizard's linear parts into ``body``.
+
+    `wizard_shell.part` while the wizard is active — a one-line numbered
+    headline, no expander — and `step_panel`'s bold heading in the collapsed
+    *Data & mapping* review panel, which is itself an expander."""
+
+    body: DeltaGenerator
+    statuses: dict[str, wizard_shell.StepStatus]
+    active: bool
+
+    def __call__(
+        self,
+        step_id: str,
+        *,
+        trailing: Callable[[DeltaGenerator], object] | None = None,
+    ) -> DeltaGenerator:
         step = wizard_shell.STEPS_BY_ID[step_id]
-        status = statuses.get(step_id, wizard_shell.StepStatus.TODO)
-        if active:
+        status = self.statuses.get(step_id, wizard_shell.StepStatus.TODO)
+        if self.active:
             # No status badge: on the headline a ⚠️ would only nag about a field
             # visible on the same screen.
-            return wizard_shell.part(body, step, trailing=trailing)
-        return wizard_shell.step_panel(body, step, status)
+            return wizard_shell.part(self.body, step, trailing=trailing)
+        return wizard_shell.step_panel(self.body, step, status)
 
-    # The dataset's **name** is its own numbered part — it
-    # names the whole thing, so it belongs to neither the upload nor the
-    # mapping — rendered first since nothing after it makes sense without one.
-    s_name = _part("name")
-    _wizard_name_header(s_name, active)
 
-    s1 = _part("data")
+def _render_format_choice(s1: DeltaGenerator, *, active: bool) -> None:
+    """*Dataset format*: your own tables or a MultiplEYE session set."""
     # Your own tables are mapped column by column; a MultiplEYE session set is
     # read the way the corpus lays it out, and branches off here. Drawn on every
     # run, collapsed review panel included, so the choice survives it. The
@@ -5048,13 +5551,15 @@ def _render_data_setup(active: bool) -> _UploadResult:
             list(_FORMAT_LABELS),
             key=_FORMAT_KEY,
             required=True,
-            format_func=_FORMAT_LABELS.get,
+            format_func=_FORMAT_LABELS.__getitem__,
             disabled=not active,
             help=format_help,
             label_visibility="collapsed",
         )
-    if st.session_state.get(_FORMAT_KEY) == FORMAT_MULTIPLEYE:
-        return _render_multipleye_setup(body, s1, active, _part)
+
+
+def _render_upload_intro(s1: DeltaGenerator, *, active: bool) -> None:
+    """*Start from*, then the note that opens the upload rows."""
     if active:
         _render_start_from(s1)
     # === Data tables & column mapping: intro note ======================================
@@ -5062,48 +5567,60 @@ def _render_data_setup(active: bool) -> _UploadResult:
     # child here shifts the element tree mid-parse and Streamlit leaves a
     # greyed-out ghost of the whole upload group on screen.
     intro = s1.container()
-    if active and not _uploads_attached():
-        # A small caption near the part title, not a boxed alert — the
-        # three tables below say the same thing at their own titles' hover, this
-        # is just the nudge to open with.
-        guide = intro.container(
-            key="wiz_upload_intro",
-            horizontal=True,
-            vertical_alignment="center",
-            gap="small",
+    if not active or _uploads_attached():
+        return
+    # A small caption near the part title, not a boxed alert — the
+    # three tables below say the same thing at their own titles' hover, this
+    # is just the nudge to open with.
+    guide = intro.container(
+        key="wiz_upload_intro",
+        horizontal=True,
+        vertical_alignment="center",
+        gap="small",
+    )
+    guide.caption(
+        f"{ICONS['upload']} Upload at least one of **Fixations**, "
+        f"**{WORDS_TABLE_LABEL}**, or "
+        "**Raw gaze** below to get started.",
+        width="content",
+    )
+    # Before the first upload, not only in the hover help: a file in another
+    # format is refused by the browser without a word.
+    intro.caption(f"{ICONS['info']} Accepted: {upload_types_note()}", width="content")
+    app_url = str(st.context.url or "")
+    if not is_loopback_url(app_url):
+        # Said from this server's own state, as the About line and the FAQ
+        # do: a self-hosted server may keep a recovery copy, and only the
+        # online demo is Community Cloud.
+        kept = "a recovery copy is kept there" if persistence_enabled() else "not kept"
+        intro.markdown(
+            f"{ICONS['tip']} Uploads are processed on the server this app "
+            "runs on (Streamlit Community Cloud, for the online demo) and "
+            f"{kept}. **Working with your own data?** Use the "
+            f"[desktop app]({CITATION['desktop_url']}) ↗ (Windows, macOS, "
+            "Linux). It keeps your data on your computer and handles larger "
+            "datasets than this hosted copy. Or install it with pip:\n\n"
+            "```bash\npip install scanpath-studio\nscanpath-studio\n```"
         )
-        guide.caption(
-            f"{ICONS['upload']} Upload at least one of **Fixations**, "
-            f"**{WORDS_TABLE_LABEL}**, or "
-            "**Raw gaze** below to get started.",
-            width="content",
-        )
-        # Before the first upload, not only in the hover help: a file in another
-        # format is refused by the browser without a word.
-        intro.caption(
-            f"{ICONS['info']} Accepted: {upload_types_note()}", width="content"
-        )
-        app_url = str(st.context.url or "")
-        if not is_loopback_url(app_url):
-            # Said from this server's own state, as the About line and the FAQ
-            # do: a self-hosted server may keep a recovery copy, and only the
-            # online demo is Community Cloud.
-            kept = (
-                "a recovery copy is kept there" if persistence_enabled() else "not kept"
-            )
-            intro.markdown(
-                f"{ICONS['tip']} Uploads are processed on the server this app "
-                "runs on (Streamlit Community Cloud, for the online demo) and "
-                f"{kept}. **Working with your own data?** Use the "
-                f"[desktop app]({CITATION['desktop_url']}) ↗ (Windows, macOS, "
-                "Linux). It keeps your data on your computer and handles larger "
-                "datasets than this hosted copy. Or install it with pip:\n\n"
-                "```bash\npip install scanpath-studio\nscanpath-studio\n```"
-            )
-            # A dropped connection can hand the page a new, empty session
-            # mid-upload (see `wizard_watch`).
-            intro.caption(f"{ICONS['info']} {HOSTED_CONNECTION_NOTE}", width="content")
+        # A dropped connection can hand the page a new, empty session
+        # mid-upload (see `wizard_watch`).
+        intro.caption(f"{ICONS['info']} {HOSTED_CONNECTION_NOTE}", width="content")
 
+
+class _MappedTables(NamedTuple):
+    """The upload rows once drawn and mapped."""
+
+    draft: WizardDraft
+    rows: dict[TableKind, _TableRows]
+    #: What the files themselves held, per table, before any derivation.
+    uploaded_columns: dict[str, set[str]]
+    #: Reserved under the tables' blocks for the metadata rows.
+    meta_host: DeltaGenerator
+
+
+def _render_tables_and_mapping(s1: DeltaGenerator, *, active: bool) -> _MappedTables:
+    """The per-table upload and mapping rows, with *Derive columns from text*
+    above them."""
     # === Data tables & column mapping: per-table upload + mapping rows ================
 
     # This screen's dropdowns hold column names, so their option lists
@@ -5175,7 +5692,14 @@ def _render_data_setup(active: bool) -> _UploadResult:
         # Its lines (`MAP_LINES`), with no Duration: raw gaze has no such concept.
         for key, cell in rows[TableKind.RAW_GAZE].cells.items():
             draft.raw_gaze.map_fields(cell, [key])
+    return _MappedTables(draft, rows, uploaded_columns, meta_host)
 
+
+def _render_keep_pickers(
+    draft: WizardDraft, rows: dict[TableKind, _TableRows]
+) -> dict[TableKind, set[Any]]:
+    """Each present table's "Extra fields to keep" picker. Returns the kept
+    columns per table, and records the trial-filter conditions they hold."""
     # Each table's "Extra fields to keep" decision sits directly under that
     # table's own mapping, in the row reserved for it. Raw gaze's offers every
     # unmapped column as a plain extra: there is no raw-gaze equivalent of
@@ -5192,7 +5716,22 @@ def _render_data_setup(active: bool) -> _UploadResult:
     # tables — `_wizard_table_keep_picker` decides per table, so de-dup here,
     # order-preserving.
     st.session_state["wizard_filter_fields"] = list(dict.fromkeys(filter_fields))
+    return kept
 
+
+class _MappingProblems(NamedTuple):
+    """What blocks ✅ Add dataset in the tables' mappings."""
+
+    #: ``(title, prefix, issues)`` per table that can block the add.
+    groups: list[Any]
+    #: One line per blocking table.
+    problems: list[str]
+    #: Raw gaze's own issues, which leave it out beside the other tables.
+    raw_gaze_problems: list[str]
+
+
+def _mapping_problems(draft: WizardDraft) -> _MappingProblems:
+    """Each present table's mapping blockers, recorded for the step badges."""
     issues = {
         d.kind: mapping_blockers(d.kind.value, d.schema) for d in draft if d.present
     }
@@ -5210,21 +5749,13 @@ def _render_data_setup(active: bool) -> _UploadResult:
         if found
     ]
     st.session_state["_wizard_problems_last"] = list(problems)
+    return _MappingProblems(groups, problems, raw_gaze_problems)
 
-    # No auto-detect summary card: every field shows its own state in place —
-    # the ✨ flag and the select's tint say detected-or-not per row, and a
-    # genuinely missing required field turns red and is listed above ✅ Add
-    # dataset.
 
-    # The participant, trial and text metadata tables render as three more
-    # rows of this same part — they are uploads, and they belong with the
-    # others. Called down here, after the identity pickers have resolved the
-    # real mapping, so the join report reads the up-to-date
-    # schema rather than the `{}` an earlier call would have had to use.
-    _render_metadata_uploads(meta_host, active=active)
-
+def _render_setup_part(part: _Parts, draft: WizardDraft) -> SetupSnapshot:
+    """The *Recording setup* part, pre-answered from a restored setup."""
     # "Recording setup" is its own numbered part.
-    s_setup = _part("setup")
+    s_setup = part("setup")
     restored_setup = _restored_setup_snapshot()
     if restored_setup is not None:
         _apply_restored_setup(restored_setup)
@@ -5235,7 +5766,7 @@ def _render_data_setup(active: bool) -> _UploadResult:
             + ". Check it below."
         )
 
-    setup_snapshot = _wizard_setup_step(
+    return wizard_setup_step(
         s_setup,
         draft.words.raw,
         draft.fixations.raw,
@@ -5244,100 +5775,110 @@ def _render_data_setup(active: bool) -> _UploadResult:
         has_data=bool(draft.core),
     )
 
+
+class _ImagesPart(NamedTuple):
+    """The *Stimulus images* part's typed folder and pattern, and where the
+    line of how many rows they find an image for goes."""
+
+    typed: tuple[str, str]
+    note: DeltaGenerator
+
+
+def _render_images_part(part: _Parts, *, active: bool) -> _ImagesPart | None:
+    """Part 4, *Stimulus images*, on a local install only."""
     # Part 4, *Stimulus images*: optional, last, and only on a local
     # install, where a folder path means something. ✏️ Edit dataset asks the
     # same question with the same fields. How many rows it finds an image for
     # needs the normalized tables, so that line is filled further down.
-    images_note = None
-    if active and dataset_registry.local_filesystem_enabled():
-        s_images = _part("images")
-        images_typed = app.render_stimulus_images_fields(
-            s_images, WIZARD_IMAGES_FOLDER_KEY, WIZARD_IMAGES_PATTERN_KEY
-        )
-        images_note = s_images.container()
+    if not (active and dataset_registry.local_filesystem_enabled()):
+        return None
+    s_images = part("images")
+    images_typed = app.render_stimulus_images_fields(
+        s_images, WIZARD_IMAGES_FOLDER_KEY, WIZARD_IMAGES_PATTERN_KEY
+    )
+    return _ImagesPart(images_typed, s_images.container())
 
-    # The foot of the wizard: what is still missing, then the button. The
-    # alerts sit *directly above* **Add dataset** — a blocker listed a screen
-    # away from the control it blocks is a blocker the user reads after
-    # clicking. It trails every part, not just the upload/mapping one.
-    s6 = body.container()
 
-    setup_blockers = [
-        SETUP_GROUP_LABELS[g] for g, p in setup_snapshot.provenance.items() if p is None
-    ]
-    # `nothing_uploaded` is its own term (not folded into `problems`/
-    # `setup_blockers`): a restored setup config can answer every group with
-    # nothing uploaded, which must still block — there is nothing to add.
-    blocked = draft.nothing_uploaded or bool(problems) or bool(setup_blockers)
-    both = draft.words.present and draft.fixations.present
+def _render_case_hint(s6: DeltaGenerator, draft: WizardDraft) -> None:
+    """The note when the two tables' ids differ only in case."""
+    # Ids that differ only in case attach nothing, and neither the join's
+    # own line below nor the error that refuses it can say why.
+    hint = case_only_hint(
+        draft.words, draft.fixations, lowercase_offered=_regex_derive_applied()
+    )
+    if hint:
+        s6.warning(hint)
 
-    if active and both:
-        # Ids that differ only in case attach nothing, and neither the join's
-        # own line below nor the error that refuses it can say why.
-        hint = case_only_hint(
-            draft.words, draft.fixations, lowercase_offered=_regex_derive_applied()
-        )
-        if hint:
-            s6.warning(hint)
 
-    # No review table: every figure is stated where it is decided — row counts
-    # beside each upload, the trial count under the trial picker
-    # (`_wizard_trial_step`), the mapped column beside its own field, and each
-    # setup value beside its provenance. Repeating them here would make a
-    # second screen out of things the user has just read.
+def _render_problems_footer(
+    s6: DeltaGenerator,
+    mapping: _MappingProblems,
+    setup_blockers: Sequence[str],
+) -> None:
+    """The footer while the mapping still has blockers: the button that marks
+    them, and the blockers, linked to their fields once the user has tried."""
+    problems = mapping.problems
+    # "I pressed Add and nothing happened" needs an answer before and
+    # after the click — and for some blockers there is
+    # nothing else to see: a raw-gaze-only upload whose trial id cannot
+    # be mapped has no required field on screen to turn red, so with no
+    # message at all the button is a dead end.
+    #
+    # So the problems are stated: in a quiet line under the button
+    # from the start, and red, linked to their fields, once the user
+    # has tried.
+    attempted = bool(st.session_state.get(ADD_ATTEMPTED_KEY))
+    if attempted:
+        links, targets = _mapping_blocker_links(mapping.groups)
+        for line in links:
+            s6.error(line)
+        embed_html_iframe(_mapping_focus_script(targets), height=0)
+    # Enabled, not disabled. A disabled button cannot be *tried*,
+    # and "red when you try to add with it empty" needs the attempt: the
+    # click sets ADD_ATTEMPTED_KEY, which is what turns every unmapped
+    # required row red on the rerun. It still cannot finalize — the
+    # caller returns the problems either way.
+    _wizard_footer(
+        s6,
+        disabled=False,
+        on_add=_mark_add_attempted,
+        help_text="Some required fields are still empty. Click to mark them in red.",
+    )
+    if setup_blockers:
+        problems_line = [
+            *problems,
+            "Recording setup: " + ", ".join(setup_blockers),
+        ]
+    else:
+        problems_line = problems
+    _still_needed(s6, None if attempted else " · ".join(problems_line))
 
-    # No "Still to do" list, and no status badges on the part headlines above:
-    # they would say again what a field the user can see is empty already
-    # shows. What points at the problem is the click: ✅ Add dataset sets
-    # `ADD_ATTEMPTED_KEY`, which turns every unmapped required row **red in
-    # place**. `blocked` gates finalizing without narrating.
 
-    if problems:
-        if active:
-            # Nothing prints here on arrival, but "I pressed Add and nothing
-            # happened" needs an answer — and for some blockers there is
-            # nothing else to see: a raw-gaze-only upload whose trial id cannot
-            # be mapped has no required field on screen to turn red, so with no
-            # message at all the button is a dead end.
-            #
-            # So the problems are stated: red, and only once the user has
-            # actually tried. Before that the page stays quiet.
-            if st.session_state.get(ADD_ATTEMPTED_KEY):
-                from .html_embed import embed_html_iframe
+class _Sources(NamedTuple):
+    """The tables as normalization receives them, and their mapping."""
 
-                links, targets = _mapping_blocker_links(groups)
-                for line in links:
-                    s6.error(line)
-                embed_html_iframe(_mapping_focus_script(targets), height=0)
-            # Enabled, not disabled. A disabled button cannot be *tried*,
-            # and "red when you try to add with it empty" needs the attempt: the
-            # click sets ADD_ATTEMPTED_KEY, which is what turns every unmapped
-            # required row red on the rerun. It still cannot finalize — this
-            # branch returns the problems either way.
-            _wizard_footer(
-                s6,
-                disabled=False,
-                on_add=_mark_add_attempted,
-                help_text="Some required fields are still empty. Click to mark "
-                "them in red.",
-            )
-        st.session_state["_composite_trial_columns"] = None
-        return _UploadResult(
-            empty_words_frame(),
-            empty_fixations_frame(),
-            pd.DataFrame(),
-            draft.words.raw,
-            draft.fixations.raw,
-            problems,
-        )
+    draft: WizardDraft
+    sources: SourceTables
+    schemas: dict[str, dict[str, Any] | None]
 
+
+def _wizard_sources(
+    draft: WizardDraft,
+    rows: dict[TableKind, _TableRows],
+    *,
+    kept: dict[TableKind, set[Any]],
+    uploaded_columns: dict[str, set[str]],
+    raw_gaze_problems: list[str],
+) -> _Sources:
+    """Record the complete mapping and assemble the tables to convert, with
+    the Words table's character boxes merged when that is on."""
     # Record the mapping so the Data Inspection tab shows it once the wizard is
     # collapsed (active=False) and the tabs render with this upload.
     wizard_schemas = {
         d.kind.value: dict(d.schema) if d.present else None for d in draft
     }
     for table, schema in wizard_schemas.items():
-        app._stash_active_mapping(table, schema)
+        uploads.stash_active_mapping(table, schema)
 
     # Char→word aggregation: collapse character-level AOIs to one box per word
     # using the final word mapping, before normalization (which expects one row
@@ -5366,71 +5907,74 @@ def _render_data_setup(active: bool) -> _UploadResult:
         assign_derived(words_raw, "aggregate_char_boxes", characters, word_key)
         # A table with no identifiable words still carries its upload and mapping.
         draft = draft.with_table(replace(draft.words, raw=words_raw))
+    return _Sources(draft, sources, wizard_schemas)
 
-    try:
-        converted = app.convert_tables(sources, wizard_schemas)
-    except Exception as exc:
-        # The mapping is complete but the pipeline rejects the combination
-        # (see app.mapping_failure_problem). Blocked exactly like an
-        # incomplete one: the wizard stays up, ✅ Add dataset stays off, and
-        # the review step's badge reads from `_wizard_problems_last`.
-        problem = app.mapping_failure_problem(exc)
-        st.session_state["_wizard_problems_last"] = [problem]
-        st.session_state["_composite_trial_columns"] = None
-        if active:
-            s6.error(problem)
-            _wizard_footer(s6, disabled=True, help_text=problem)
-        return _UploadResult(
-            empty_words_frame(),
-            empty_fixations_frame(),
-            pd.DataFrame(),
-            draft.words.raw,
-            draft.fixations.raw,
-            [problem],
-        )
-    words_norm, fixations_norm = converted.words, converted.fixations
 
-    if images_note is not None:
-        app.render_stimulus_images_preview(
-            images_note, *images_typed, (words_norm, fixations_norm)
-        )
-
+def _conversion_failed(
+    s6: DeltaGenerator, exc: Exception, draft: WizardDraft, *, active: bool
+) -> UploadResult:
+    """Block the add when the pipeline rejects a complete mapping."""
+    # The mapping is complete but the pipeline rejects the combination
+    # (see uploads.mapping_failure_problem). Blocked exactly like an
+    # incomplete one: the wizard stays up, ✅ Add dataset stays off, and
+    # the review step's badge reads from `_wizard_problems_last`.
+    problem = uploads.mapping_failure_problem(exc)
+    st.session_state["_wizard_problems_last"] = [problem]
+    st.session_state["_composite_trial_columns"] = None
     if active:
-        # A complete mapping can still meet rows it cannot
-        # use — a numeric column that did not parse (a decimal-comma export, a
-        # text column picked as a coordinate), a row with no trial id. The load
-        # carries on without them, so say which and what was done, where the
-        # other blockers are: directly above ✅ Add dataset.
-        for d in (draft.words, draft.fixations):
-            if not d.present:
-                continue
-            for line in _c_normalization_issues(
-                d.raw,
-                d.schema,
-                frame_fingerprint(d.raw),
-                _schema_key(d.schema),
-                d.spec.title,
-            ):
-                s6.warning(f"{ICONS['warning']} {line}")
-        # Text Word IDs are matched across the two tables, so what the match
-        # left on no word is said here too; the load's own warning reaches only
-        # the terminal.
-        if both:
-            for line in _text_word_id_issues(words_norm, fixations_norm):
-                s6.warning(f"{ICONS['warning']} {line}")
-            # A screen with word boxes but no fixations loads (a gap in the
-            # recording), so it is said here rather than blocking ✅ Add dataset.
-            if missing := _screens_without_fixations(words_norm, fixations_norm):
-                s6.warning(
-                    f"{ICONS['warning']} {screens_without_fixations_notice(missing)}"
-                )
+        s6.error(problem)
+        _wizard_footer(s6, disabled=True, help_text=problem)
+    return UploadResult(
+        empty_words_frame(),
+        empty_fixations_frame(),
+        pd.DataFrame(),
+        draft.words.raw,
+        draft.fixations.raw,
+        [problem],
+    )
+
+
+def _render_normalization_notes(s6: DeltaGenerator, draft: WizardDraft) -> None:
+    """What normalization left out of the Words and Fixations tables."""
+    # A complete mapping can still meet rows it cannot
+    # use — a numeric column that did not parse (a decimal-comma export, a
+    # text column picked as a coordinate), a row with no trial id. The load
+    # carries on without them, so say which and what was done, where the
+    # other blockers are: directly above ✅ Add dataset.
+    for d in (draft.words, draft.fixations):
+        if not d.present:
+            continue
+        for line in _c_normalization_issues(
+            d.raw,
+            d.schema,
+            frame_fingerprint(d.raw),
+            _schema_key(d.schema),
+            d.spec.title,
+        ):
+            s6.warning(f"{ICONS['warning']} {line}")
+
+
+def _render_pair_notes(
+    s6: DeltaGenerator, words_norm: pd.DataFrame, fixations_norm: pd.DataFrame
+) -> None:
+    """How the normalized Words and Fixations tables join, and where they
+    do not."""
+    # Text Word IDs are matched across the two tables, so what the match
+    # left on no word is said here too; the load's own warning reaches only
+    # the terminal.
+    for line in _text_word_id_issues(words_norm, fixations_norm):
+        s6.warning(f"{ICONS['warning']} {line}")
+    # A screen with word boxes but no fixations loads (a gap in the
+    # recording), so it is said here rather than blocking ✅ Add dataset.
+    if missing := _screens_without_fixations(words_norm, fixations_norm):
+        s6.warning(f"{ICONS['warning']} {screens_without_fixations_notice(missing)}")
 
     # A Words table with no Participant ID is shared by the readings
     # of its texts, so say which key attached it — the trial ID or the Text
     # ID — and how many readings got boxes. A join that reaches none never
-    # gets here: `_normalize_pair` raised, and the error above blocks the add.
-    join = st.session_state.get(app.STIMULUS_JOIN_KEY) if both else None
-    if active and join is not None:
+    # gets here: `normalize_pair` raised, and the error above blocks the add.
+    join = st.session_state.get(uploads.STIMULUS_JOIN_KEY)
+    if join is not None:
         # Anything worth acting on — readings without boxes, Text IDs that
         # disagree with their boxes' — is a warning, never the green caption.
         if join.needs_warning:
@@ -5438,7 +5982,7 @@ def _render_data_setup(active: bool) -> _UploadResult:
         else:
             s6.caption(f"{ICONS['confirm']} {join.describe()}")
 
-    if active and both and _readers_do_not_line_up(words_norm, fixations_norm):
+    if _readers_do_not_line_up(words_norm, fixations_norm):
         # The trial-id check above compares trial ids alone, so a pair of
         # tables that share every trial but spell the readers differently
         # passes it — and every scanpath would then draw over no text.
@@ -5449,70 +5993,235 @@ def _render_data_setup(active: bool) -> _UploadResult:
             "way, in both tables."
         )
 
-    if active:
-        # Stash the assembled, already-normalized dataset for ✅ Add dataset,
-        # which the footer carries out once the button has asked for it
-        # (`_request_wizard_add`). A real st.file_uploader can swallow an inline
-        # `if button:` click (the click reruns, the uploader re-renders, and the
-        # handler is never reached); the request is session state, so it
-        # outlives that extra run.
-        st.session_state["_wizard_finalize_payload"] = {
-            # The frames, the mapping and what it read, the columns left out,
-            # the recipe Share → Code loads the files with, and the tables as
-            # uploaded, which ✏️ Edit dataset converts again
-            # (`source_tables.stored_entry`).
-            **stored_entry(
-                sources, wizard_schemas, converted, _kept_upload(sources, draft)
-            ),
-            "filter_fields": list(st.session_state.get("wizard_filter_fields", [])),
-            # The geometry this dataset was set up with, plus how each group
-            # came to be known — without it, switching to a stored upload would
-            # leave the canvas on the previous source's monitor.
-            "setup": setup_snapshot.to_dict(),
-            # What *Start from → A dataset you added* copies besides the
-            # mapping and the setup: how columns were derived, and which
-            # extra fields were kept.
-            WIZARD_CHOICES_FIELD: {
-                "filename_derive": _filename_derive_section(),
-                "keep_and_filter": _keep_and_filter_section(),
-            },
-        }
-        for table, names in converted.names.items():
-            app._stash_active_mapping(table, wizard_schemas.get(table), names)
-        # Files attached, and none gave a row — each says why beside its own
-        # upload. "Upload a table to get started" would contradict a page that
-        # already holds some, so the button's reason says what is really
-        # wrong, and is said above it too: a disabled button's hover is easy
-        # never to find.
-        rowless = draft.nothing_uploaded and _uploads_attached()
-        rowless_reason = (
-            "None of the uploaded tables has any rows to add. The message beside "
-            "each upload says why."
+
+def _render_add_footer(
+    s6: DeltaGenerator,
+    prepared: _Sources,
+    converted: Converted,
+    *,
+    setup_snapshot: SetupSnapshot,
+    setup_blockers: Sequence[str],
+    blocked: bool,
+) -> None:
+    """Stash the finished dataset for ✅ Add dataset, and draw the footer."""
+    draft, sources, wizard_schemas = prepared
+    # Stash the assembled, already-normalized dataset for ✅ Add dataset,
+    # which the footer carries out once the button has asked for it
+    # (`_request_wizard_add`). A real st.file_uploader can swallow an inline
+    # `if button:` click (the click reruns, the uploader re-renders, and the
+    # handler is never reached); the request is session state, so it
+    # outlives that extra run.
+    st.session_state["_wizard_finalize_payload"] = {
+        # The frames, the mapping and what it read, the columns left out,
+        # the recipe Share → Code loads the files with, and the tables as
+        # uploaded, which ✏️ Edit dataset converts again
+        # (`source_tables.stored_entry`).
+        **stored_entry(
+            sources, wizard_schemas, converted, _kept_upload(sources, draft)
+        ),
+        "filter_fields": list(st.session_state.get("wizard_filter_fields", [])),
+        # The geometry this dataset was set up with, plus how each group
+        # came to be known — without it, switching to a stored upload would
+        # leave the canvas on the previous source's monitor.
+        "setup": setup_snapshot.to_dict(),
+        # What *Start from → A dataset you added* copies besides the
+        # mapping and the setup: how columns were derived, and which
+        # extra fields were kept.
+        WIZARD_CHOICES_FIELD: {
+            "filename_derive": _filename_derive_section(),
+            "keep_and_filter": _keep_and_filter_section(),
+        },
+    }
+    for table, names in converted.names.items():
+        uploads.stash_active_mapping(table, wizard_schemas.get(table), names)
+    # Files attached, and none gave a row — each says why beside its own
+    # upload. "Upload a table to get started" would contradict a page that
+    # already holds some, so the button's reason says what is really
+    # wrong, and is said above it too: a disabled button's hover is easy
+    # never to find.
+    rowless = draft.nothing_uploaded and _uploads_attached()
+    rowless_reason = (
+        "None of the uploaded tables has any rows to add. The message beside "
+        "each upload says why."
+    )
+    if rowless:
+        s6.warning(
+            f"{ICONS['warning']} **{ICONS['confirm']} Add dataset** is off: "
+            + rowless_reason
         )
-        if rowless:
-            s6.warning(
-                f"{ICONS['warning']} **{ICONS['confirm']} Add dataset** is off: "
-                + rowless_reason
-            )
-        # The two things you can do with a finished setup share one row — save
-        # it for next time, or add it — the same on all three endings.
-        _wizard_footer(
-            s6,
-            disabled=blocked,
-            on_add=_finalize_wizard_dataset,
-            help_text=(
-                rowless_reason
-                if rowless
-                else f"Upload a Fixations, {WORDS_TABLE_LABEL} or Raw gaze table "
-                "above to get started."
-                if draft.nothing_uploaded
-                else "Answer Recording setup first: " + ", ".join(setup_blockers)
-                if setup_blockers
-                else "Store this dataset and switch to it."
+    if summary := _c_position_summary(
+        converted.fixations, frame_fingerprint(converted.fixations)
+    ):
+        s6.warning(
+            summary + ". Rows without positions stay in the tables. "
+            "[Review X mapping](#sps-map-col_map_fix-x) · [Review Y mapping](#sps-map-col_map_fix-y)"
+        )
+        embed_html_iframe(
+            _mapping_focus_script(
+                {
+                    f"sps-map-col_map_fix-{axis}": [f"col_map_fix_{axis}"]
+                    for axis in ("x", "y")
+                }
             ),
+            height=0,
+        )
+    # The two things you can do with a finished setup share one row — save
+    # it for next time, or add it — the same on all three endings.
+    _wizard_footer(
+        s6,
+        disabled=blocked,
+        on_add=_finalize_wizard_dataset,
+        help_text=(
+            rowless_reason
+            if rowless
+            else f"Upload a Fixations, {WORDS_TABLE_LABEL} or Raw gaze table "
+            "above to get started."
+            if draft.nothing_uploaded
+            else "Answer Recording setup first: " + ", ".join(setup_blockers)
+            if setup_blockers
+            else "Store this dataset and switch to it."
+        ),
+    )
+    if setup_blockers and not draft.nothing_uploaded:
+        _still_needed(s6, "Recording setup: " + ", ".join(setup_blockers))
+
+
+def render_data_setup(*, active: bool) -> UploadResult:
+    """The Add-dataset wizard: the numbered parts of `wizard_shell.STEPS`, in
+    order, then the footer. The parts are what the setup guide targets.
+
+    ``active`` is the guided wizard; ``active=False`` is the compact collapsed
+    *Data & mapping* review panel, where `wizard_shell.step_panel` draws each
+    step as a plain heading (that panel is itself an expander, and Streamlit
+    forbids nesting one inside another).
+
+    The wizard draws closed steps too, so their uploaded files remain available.
+    """
+    statuses = _wizard_statuses()
+    if active:
+        _render_sticky_bar()
+        # No progress chips: the parts are linear, so there is nothing to flip
+        # between and a chip row would be a menu with one path through it.
+        body = st.container()
+    else:
+        body = _render_review_panel()
+
+    # The linear parts. `part()` while the wizard is active — a one-line
+    # numbered headline, no expander — and `step_panel`'s bold heading in the
+    # collapsed *Data & mapping* review panel, which is itself an expander.
+    part = _Parts(body, statuses, active)
+
+    # The dataset's **name** is its own numbered part — it
+    # names the whole thing, so it belongs to neither the upload nor the
+    # mapping — rendered first since nothing after it makes sense without one.
+    s_name = part("name")
+    _wizard_name_header(s_name, active=active)
+
+    s1 = part("data")
+    _render_format_choice(s1, active=active)
+    if st.session_state.get(_FORMAT_KEY) == FORMAT_MULTIPLEYE:
+        return _render_multipleye_setup(body, s1, active=active, part=part)
+    _render_upload_intro(s1, active=active)
+    draft, rows, uploaded_columns, meta_host = _render_tables_and_mapping(
+        s1, active=active
+    )
+    kept = _render_keep_pickers(draft, rows)
+    mapping = _mapping_problems(draft)
+    problems = mapping.problems
+
+    # No auto-detect summary card: every field shows its own state in place —
+    # the ✨ flag and the select's tint say detected-or-not per row, and a
+    # genuinely missing required field turns red and is listed above ✅ Add
+    # dataset.
+
+    # The participant, trial and text metadata tables render as three more
+    # rows of this same part — they are uploads, and they belong with the
+    # others. Called down here, after the identity pickers have resolved the
+    # real mapping, so the join report reads the up-to-date
+    # schema rather than the `{}` an earlier call would have had to use.
+    _render_metadata_uploads(meta_host, active=active)
+
+    setup_snapshot = _render_setup_part(part, draft)
+    images = _render_images_part(part, active=active)
+
+    # The foot of the wizard: warnings and, once the user has tried, the red
+    # blockers sit *directly above* **Add dataset** — a blocker listed a screen
+    # away from the control it blocks is a blocker the user reads after
+    # clicking. Before a click, one quiet "Still needed" line sits under it.
+    # The foot trails every part, not just the upload/mapping one.
+    s6 = body.container()
+
+    setup_blockers = [
+        SETUP_GROUP_LABELS[g] for g, p in setup_snapshot.provenance.items() if p is None
+    ]
+    # `nothing_uploaded` is its own term (not folded into `problems`/
+    # `setup_blockers`): a restored setup config can answer every group with
+    # nothing uploaded, which must still block — there is nothing to add.
+    blocked = draft.nothing_uploaded or bool(problems) or bool(setup_blockers)
+    both = draft.words.present and draft.fixations.present
+
+    if active and both:
+        _render_case_hint(s6, draft)
+
+    # No review table: every figure is stated where it is decided — row counts
+    # beside each upload, the trial count under the trial picker
+    # (`_wizard_trial_step`), the mapped column beside its own field, and each
+    # setup value beside its provenance. Repeating them here would make a
+    # second screen out of things the user has just read.
+
+    # No status badges on the part headlines above. Before a click, one quiet
+    # "Still needed" line under ✅ Add dataset names what blocks it, since the
+    # empty fields may sit far up a long page. The click sets
+    # `ADD_ATTEMPTED_KEY`, which turns every unmapped required row **red in
+    # place** and lists them, linked, above the button. `blocked` gates
+    # finalizing.
+
+    if problems:
+        if active:
+            _render_problems_footer(s6, mapping, setup_blockers)
+        st.session_state["_composite_trial_columns"] = None
+        return UploadResult(
+            empty_words_frame(),
+            empty_fixations_frame(),
+            pd.DataFrame(),
+            draft.words.raw,
+            draft.fixations.raw,
+            problems,
         )
 
-    return _UploadResult(
+    prepared = _wizard_sources(
+        draft,
+        rows,
+        kept=kept,
+        uploaded_columns=uploaded_columns,
+        raw_gaze_problems=mapping.raw_gaze_problems,
+    )
+    draft = prepared.draft
+    try:
+        converted = uploads.convert_tables(prepared.sources, prepared.schemas)
+    except Exception as exc:
+        return _conversion_failed(s6, exc, draft, active=active)
+    words_norm, fixations_norm = converted.words, converted.fixations
+
+    if images is not None:
+        app.render_stimulus_images_preview(
+            images.note, *images.typed, (words_norm, fixations_norm)
+        )
+
+    if active:
+        _render_normalization_notes(s6, draft)
+        if both:
+            _render_pair_notes(s6, words_norm, fixations_norm)
+        _render_add_footer(
+            s6,
+            prepared,
+            converted,
+            setup_snapshot=setup_snapshot,
+            setup_blockers=setup_blockers,
+            blocked=blocked,
+        )
+
+    return UploadResult(
         words_norm,
         fixations_norm,
         converted.raw_gaze,

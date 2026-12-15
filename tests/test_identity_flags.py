@@ -4,7 +4,8 @@ Trial, Participant and Text ID are multiselects (several columns can compose an
 id), not selects, so they need their own path to the selects' amber tint and ✨
 confirm button — without it an auto-detected id reads exactly like one somebody
 has checked. An auto-detected id is amber with a ✨ button until it is confirmed
-or changed, on the add screen and in the ✏️ Edit dataset grid alike.
+or changed; a saved one in ✏️ Edit dataset draws plain, like a saved select
+(`tests/test_column_mapping.py`).
 """
 
 from __future__ import annotations
@@ -12,6 +13,7 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
+from scanpath_studio import uploads
 from tests.conftest import APP_SCRIPT
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
@@ -23,8 +25,8 @@ def _boot(monkeypatch):
     words, fixations = app.load_sample_data()
     frames = {"col_map_words": words, "col_map_fix": fixations}
     monkeypatch.setattr(
-        app,
-        "_read_uploaded_frame",
+        uploads,
+        "read_uploaded_frame",
         lambda **kw: frames.get(kw["state_prefix"], pd.DataFrame()),
     )
     at = streamlit_testing.AppTest.from_file(APP_SCRIPT)
@@ -44,7 +46,7 @@ def test_an_auto_detected_id_offers_a_confirm_button(monkeypatch):
 
 @pytest.mark.timeout(240)
 def test_confirming_it_clears_the_mark(monkeypatch):
-    from scanpath_studio.controls import TOUCHED_FIELDS_KEY
+    from scanpath_studio.mapping_ui import TOUCHED_FIELDS_KEY
 
     at = _boot(monkeypatch)
     at.button(key="col_map_words_trial_cell_confirm").click().run(timeout=90)

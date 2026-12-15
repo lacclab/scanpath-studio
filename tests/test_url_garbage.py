@@ -113,14 +113,14 @@ def _choice_params() -> dict[str, str]:
     feature this build has off is ignored silently, by design, so it is left
     out."""
     from scanpath_studio.settings_kinds import LINK_PARAMS
-    from scanpath_studio.url_state import _GATED_URL_PARAMS
+    from scanpath_studio.view_links import GATED_URL_PARAMS
 
     checked = _checked_keys()
     return {
         url_key: state_key
         for url_key, state_key in LINK_PARAMS.items()
         if state_key in checked
-        and (url_key not in _GATED_URL_PARAMS or _GATED_URL_PARAMS[url_key]())
+        and (url_key not in GATED_URL_PARAMS or GATED_URL_PARAMS[url_key]())
     }
 
 
@@ -236,7 +236,7 @@ class TestTheParsers:
     def test_anything_else_raises(self, raw):
         from scanpath_studio.settings_kinds import coerce_bool
 
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="not an on/off value"):
             coerce_bool(raw)
 
     def test_share_writes_only_spellings_the_reader_accepts(self):
@@ -255,10 +255,16 @@ class TestTheParsers:
         )
 
         for parse in (_parse_finite_float, _parse_int):
-            with pytest.raises(ValueError):
+            with pytest.raises(
+                ValueError,
+                match="not a finite number|could not convert string to float",
+            ):
                 parse(raw)
         for parse in (_parse_int_range, _parse_float_range):
-            with pytest.raises(ValueError):
+            with pytest.raises(
+                ValueError,
+                match="not a finite number|could not convert string to float",
+            ):
                 parse(f"1,{raw}")
 
     def test_whole_numbers_and_pairs_still_read(self):
@@ -270,11 +276,11 @@ class TestTheParsers:
 
         assert _parse_int("12") == 12
         assert _parse_int("12.0") == 12
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="not a whole number"):
             _parse_int("12.5")
         assert _parse_int_range("20,5") == (5, 20)
         assert _parse_float_range("0.5,-1") == (-1.0, 0.5)
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="not a lo,hi pair"):
             _parse_int_range("1,2,3")
 
     def test_figure_text_is_capped(self):
@@ -286,7 +292,9 @@ class TestTheParsers:
         fits = "a" * _MAX_LINK_TEXT_CHARS
         assert _parse_figure_text(fits) == fits
         assert _parse_figure_text("<b>{trial_id}</b>") == "{trial_id}"
-        with pytest.raises(ValueError):
+        with pytest.raises(
+            ValueError, match=f"longer than {_MAX_LINK_TEXT_CHARS} characters"
+        ):
             _parse_figure_text(fits + "a")
 
 
@@ -332,22 +340,13 @@ _MENUS_NOT_DRAWN_HERE: dict[str, str] = {
 }
 
 
-@pytest.mark.timeout(300)
-def test_every_value_a_menu_offers_survives_a_link(monkeypatch):
-    """The other side of the garbage check: a link reads back every value the
-    rail's menus offer, as they offer it. A choice check narrower than its menu
-    would drop a real choice from every link that carries it."""
+def _record_menu_options(monkeypatch, drawn: dict[str, list]) -> None:
+    """Patch every menu widget to add the options it draws to `drawn`, by key."""
     from functools import partial
 
     import streamlit
     from streamlit.delta_generator import DeltaGenerator
-    from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio.settings_kinds import sanitize_session_value
-
-    checked = _checked_keys()
-    offered: dict[str, list] = {}
-    drawn: dict[str, list] = {}
     menus = ("selectbox", "radio", "segmented_control", "pills", "multiselect")
     for name in (*menus, "select_slider"):
         real = getattr(DeltaGenerator, name)
@@ -361,6 +360,55 @@ def test_every_value_a_menu_offers_survives_a_link(monkeypatch):
         # which is bound to the main container when Streamlit is imported.
         monkeypatch.setattr(DeltaGenerator, name, recording)
         monkeypatch.setattr(streamlit, name, partial(recording, streamlit._main))
+
+
+def _note_offered(at, drawn: dict[str, list], checked, offered: dict[str, list]):
+    """Add the options each checked setting's menu drew in `at` to `offered`."""
+    owners = editor_owners(at)
+    for widget, options in drawn.items():
+        key = owners.get(widget, widget)
+        if key in checked:
+            seen = offered.setdefault(key, [])
+            seen.extend(option for option in options if option not in seen)
+
+
+def _reads_back(parse, value) -> bool:
+    """Whether a link reader returns `value` unchanged."""
+    try:
+        return parse(value) == value
+    except ValueError:  # the link reader's "not one of the options"
+        return False
+
+
+def _refused_menu_values(offered: dict[str, list]) -> dict[str, list]:
+    """The offered values a link would not read back, by setting."""
+    from functools import partial
+
+    from scanpath_studio.settings_kinds import sanitize_session_value
+
+    refused = {}
+    for key, options in offered.items():
+        parse = partial(sanitize_session_value, key)
+        values = (
+            [[option] for option in options] if key.endswith("_classes") else options
+        )
+        dropped = [value for value in values if not _reads_back(parse, value)]
+        if dropped:
+            refused[key] = dropped
+    return refused
+
+
+@pytest.mark.timeout(300)
+def test_every_value_a_menu_offers_survives_a_link(monkeypatch):
+    """The other side of the garbage check: a link reads back every value the
+    rail's menus offer, as they offer it. A choice check narrower than its menu
+    would drop a real choice from every link that carries it."""
+    from streamlit.testing.v1 import AppTest
+
+    checked = _checked_keys()
+    offered: dict[str, list] = {}
+    drawn: dict[str, list] = {}
+    _record_menu_options(monkeypatch, drawn)
     for state in ({}, {"single_compare_toggle": True}, {"single_animate": True}):
         drawn.clear()
         at = AppTest.from_file(APP_SCRIPT, default_timeout=180)
@@ -382,12 +430,7 @@ def test_every_value_a_menu_offers_survives_a_link(monkeypatch):
             at.session_state[key] = value
         at.run()
         assert not at.exception, at.exception
-        owners = editor_owners(at)
-        for widget, options in drawn.items():
-            key = owners.get(widget, widget)
-            if key in checked:
-                seen = offered.setdefault(key, [])
-                seen.extend(option for option in options if option not in seen)
+        _note_offered(at, drawn, checked, offered)
     unseen = checked - set(offered)
     assert unseen == set(_MENUS_NOT_DRAWN_HERE), (
         "every checked menu is drawn here or listed in _MENUS_NOT_DRAWN_HERE "
@@ -395,19 +438,5 @@ def test_every_value_a_menu_offers_survives_a_link(monkeypatch):
         f"now drawn {sorted(set(_MENUS_NOT_DRAWN_HERE) - unseen)}"
     )
 
-    def reads_back(parse, value) -> bool:
-        try:
-            return parse(value) == value
-        except ValueError:  # the link reader's "not one of the options"
-            return False
-
-    refused = {}
-    for key, options in offered.items():
-        parse = partial(sanitize_session_value, key)
-        values = (
-            [[option] for option in options] if key.endswith("_classes") else options
-        )
-        dropped = [value for value in values if not reads_back(parse, value)]
-        if dropped:
-            refused[key] = dropped
+    refused = _refused_menu_values(offered)
     assert not refused, f"a link would drop these menu values: {refused}"

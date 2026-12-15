@@ -290,11 +290,11 @@ def test_group_means_select_only_the_reader_and_measure(monkeypatch):
     def difference():
         return next(m.value for m in at.metric if m.label == "Difference (A − B)")
 
-    assert difference() == "-200.00 ms"
+    assert difference() == "\N{MINUS SIGN}200.00 ms"
     # A rerun with the same groups reads the cached means.
     at.run()
     assert selected == expected
-    assert difference() == "-200.00 ms"
+    assert difference() == "\N{MINUS SIGN}200.00 ms"
     # Swapping the groups selects their readings again.
     at.session_state["cmp_setA_difficulty_level"] = ["Ele"]
     at.session_state["cmp_setB_difficulty_level"] = ["Adv"]

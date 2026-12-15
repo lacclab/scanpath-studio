@@ -24,10 +24,10 @@ from streamlit.testing.v1 import AppTest
 
 from scanpath_studio import api, app, dialogs
 from scanpath_studio.constants import (
-    _VIEW_SCANPATH,
     DATA_LIBRARY,
     DATASET_EDITOR_OPEN_KEY,
     DEMO_CHOICE,
+    VIEW_SCANPATH,
 )
 from scanpath_studio.readings import reading_key
 from tests.conftest import APP_SCRIPT, editor_key, pin_data_view, pin_view
@@ -114,14 +114,14 @@ def _session(**state) -> AppTest:
     at.session_state["_datasets"] = {TOKEN: _upload()}
     for key, value in state.items():
         at.session_state[key] = value
-    pin_view(at, _VIEW_SCANPATH)
+    pin_view(at, VIEW_SCANPATH)
     at.run()
     assert not at.exception, at.exception
     return at
 
 
 def _back_on_scanpath(at: AppTest) -> None:
-    pin_view(at, _VIEW_SCANPATH)
+    pin_view(at, VIEW_SCANPATH)
     at.run()
     at.run()
     assert not at.exception, at.exception
@@ -280,7 +280,7 @@ def test_a_trip_to_another_dataset_keeps_choices_it_cannot_show():
     at.session_state["plot_menu_fix"] = True
     for key, value in _DEMO_ONLY_CHOICES.items():
         at.session_state[key] = value
-    pin_view(at, _VIEW_SCANPATH)
+    pin_view(at, VIEW_SCANPATH)
     at.run()
     at.run()
     assert not at.exception, at.exception
@@ -304,7 +304,7 @@ def test_a_choice_made_on_the_other_dataset_wins():
     at = AppTest.from_file(APP_SCRIPT, default_timeout=120)
     at.session_state["_datasets"] = {"Other": _other_study()}
     at.session_state["global_word_hover_fields"] = ["text", "gpt2_surprisal"]
-    pin_view(at, _VIEW_SCANPATH)
+    pin_view(at, VIEW_SCANPATH)
     at.run()
     _switch(at, "Other")
     at.session_state["global_word_hover_fields"] = ["word_id"]
@@ -388,12 +388,12 @@ def test_other_pickers_drop_what_their_options_lack(rail):
     """Only the rail's column choices are held. The participant, text and
     Corpus Analysis pickers change options with every filter, so theirs are
     dropped, as before."""
-    from scanpath_studio import controls
+    from scanpath_studio import controls, rail_form
 
     rail.state["pgrp_view"] = "gone"
-    controls._drop_stale("pgrp_view", ["kept"])
+    rail_form.drop_stale("pgrp_view", ["kept"])
     rail.state["corpus_fields"] = ["kept", "gone"]
-    controls._drop_stale_multi("corpus_fields", ["kept"])
+    rail_form.drop_stale_multi("corpus_fields", ["kept"])
     assert "pgrp_view" not in rail.state
     assert rail.state["corpus_fields"] == ["kept"]
     assert controls._SET_ASIDE_KEY not in rail.state

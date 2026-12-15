@@ -88,12 +88,13 @@ def _replay(*, speed: float = 1.0, autoplay: bool = True):
     )
 
 
-def _run(fig, steps, tmp_path) -> dict:
+def _run(fig, steps, tmp_path, *, reduce_motion: bool = False) -> dict:
     config = {
         "script": animation_player_post_script(fig),
         "meta": fig.layout.meta,
         "frames": len(fig.frames),
         "steps": steps,
+        "reduceMotion": reduce_motion,
     }
     path = tmp_path / "config.json"
     path.write_text(json.dumps(config), encoding="utf-8")
@@ -207,6 +208,16 @@ class TestPlayTakesOverPlotlysQueue:
         first = _first_shown(log)
         assert min(first.values()) >= 3010
         assert first[len(times) - 1] == pytest.approx(3010 + times[-1], abs=TICK_MS)
+
+    def test_reduced_motion_holds_autoplay_until_play(self, tmp_path):
+        fig = _replay()
+        log = _run(
+            fig,
+            [["run_until", 3010], ["click", "play"], ["run_until", 6000]],
+            tmp_path,
+            reduce_motion=True,
+        )
+        assert min(_first_shown(log).values()) >= 3010
 
 
 class TestTransport:
@@ -341,7 +352,7 @@ class TestTransport:
 
 class TestToolbar:
     """A page from `plots.replay_page` hides the figure's own controls; the
-    player draws one row above the figure and drives the replay from it."""
+    player draws a wrapping toolbar above the figure and drives the replay from it."""
 
     def test_the_toolbar_carries_the_figures_own_labels(self, tmp_path):
         fig = _replay(autoplay=False)
@@ -351,7 +362,8 @@ class TestToolbar:
         # No slot on the page: it goes straight above the plot, as wide.
         assert not bar["in_slot"] and bar["inserted"] == 1
         assert bar["width"] == "960px"
-        assert bar["height"] == f"{REPLAY_TOOLBAR_PX}px"
+        assert bar["height"] == "auto" and bar["wrap"] == "wrap"
+        assert bar["minHeight"] == f"{REPLAY_TOOLBAR_PX}px"
         assert bar["attributes"]["aria-label"] == "Replay controls"
         assert bar["buttons"] == [
             b.label for b in fig.layout.updatemenus[0].buttons
@@ -366,6 +378,7 @@ class TestToolbar:
     def test_an_embedders_slot_takes_the_toolbar(self, tmp_path):
         log = _run_page(_replay(), [["run_until", 100]], tmp_path, slot=True)
         assert log["toolbar"]["in_slot"] and log["toolbar"]["inserted"] == 0
+        assert log["toolbar"]["zoomLast"], "zoom should follow playback in tab order"
 
     def test_play_keeps_real_time_and_the_readout_follows(self, tmp_path):
         fig = _replay(autoplay=False)

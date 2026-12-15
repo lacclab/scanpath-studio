@@ -10,7 +10,7 @@ feeding **three** figure builders, picked by the Animation and Compare trials sw
 
 | mode | builder | thread |
 | --- | --- | --- |
-| static, single reading | `plots.make_scanpath_figure` | `tabs.build_figure_settings` → `_cached_scanpath_figure` |
+| static, single reading | `plots.make_scanpath_figure` | `rail_settings.build_figure_settings` → `_cached_scanpath_figure` |
 | **Animate** | `plots.make_scanpath_animation` | `tabs._build_and_render_animation` |
 | **Compare** | `plots.make_comparison_figure` (each reading a `Track` with its `SideStyle`, placed by `_overlay_comparison`, `_split_comparison` or, on reading-chart axes, `_chart_comparison`) | `tabs._render_comparison_figure` |
 | **Animate + Compare** | `make_scanpath_animation(fixations_b=…)` — the co-animation | same as Animate |

@@ -8,7 +8,7 @@ import math
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import pandas as pd
@@ -270,7 +270,7 @@ def example_reading_draft(
     fixations = passage(read_table("fixations")).sort_values("timestamp_ms")
     xs = fixations["x"].to_numpy(float)
     ys = fixations["y"].to_numpy(float)
-    inside = word_box_contains(xs[:, None], ys[:, None], x0, y0, x1, y1)
+    inside = word_box_contains(xs[:, None], ys[:, None], (x0, y0, x1, y1))
     events = []
     durations = fixations["duration_ms"].to_numpy(int)
     for order, (x, y, duration, hits) in enumerate(
@@ -293,7 +293,7 @@ def example_reading_draft(
     return text, layout, pd.DataFrame(events, columns=EVENT_COLUMNS)
 
 
-def _number(value: Any) -> float | None:
+def _number(value: Any) -> float | None:  # noqa: ANN401 — float() needs a convertible type; it rejects the rest at run time
     try:
         number = float(value)
     except (TypeError, ValueError):
@@ -301,11 +301,16 @@ def _number(value: Any) -> float | None:
     return number if math.isfinite(number) else None
 
 
-def _positive_int(value: Any) -> int | None:
+def _positive_int(value: object) -> int | None:
     number = _number(value)
-    if number is None or number <= 0 or not number.is_integer():
+    if number is None or number <= 0 or not float(number).is_integer():
         return None
     return int(number)
+
+
+def _event_records(events: pd.DataFrame) -> list[dict[str, Any]]:
+    """The rows of ``events`` as dicts keyed by column name."""
+    return cast("list[dict[str, Any]]", events.to_dict("records"))
 
 
 def event_target_word(event: Mapping[str, Any]) -> int | None:
@@ -341,13 +346,13 @@ def normalize_event_table(events: pd.DataFrame | None) -> pd.DataFrame:
     return frame
 
 
-def _is_scalar_cell(value: Any) -> bool:
+def _is_scalar_cell(value: object) -> bool:
     return value is None or (
         isinstance(value, (str, int, float)) and not isinstance(value, bool)
     )
 
 
-def event_records_frame(records: Any) -> pd.DataFrame:
+def event_records_frame(records: object) -> pd.DataFrame:
     """Build the normalized event table from untrusted JSON records.
 
     ``records`` comes from a link or a file, so its shape is checked before
@@ -433,6 +438,60 @@ def reconcile_event_table(
     return frame, selected
 
 
+def _add_fixation(frame: pd.DataFrame, event: Mapping[str, Any]) -> int:
+    """Append the fixation an ``add`` event places, in place; its new id."""
+    x, y = _number(event.get("x")), _number(event.get("y"))
+    if x is None or y is None:
+        raise ValueError("A new fixation needs finite X and Y coordinates.")
+    existing_ids = [_positive_int(value) or 0 for value in frame["fixation_id"]]
+    existing_orders = [_positive_int(value) or 0 for value in frame["order_in_trial"]]
+    fixation_id = max(existing_ids, default=0) + 1
+    frame.loc[len(frame)] = {
+        "fixation_id": fixation_id,
+        "order_in_trial": max(existing_orders, default=0) + 1,
+        "word_id": event_target_word(event),
+        "x": x,
+        "y": y,
+        "duration_ms": 220,
+    }
+    return fixation_id
+
+
+def _edit_fixation(
+    frame: pd.DataFrame,
+    event: Mapping[str, Any],
+    action: str,
+    fixation_id: int | None,
+) -> None:
+    """Write a ``move`` or ``update`` event's fields onto its fixation, in
+    place; a missing or unknown fixation id raises."""
+    if fixation_id is None:
+        raise ValueError("The canvas edit has no valid fixation id.")
+    matches = frame.index[
+        frame["fixation_id"].map(_positive_int).eq(fixation_id)
+    ].tolist()
+    if not matches:
+        raise ValueError(f"Fixation {fixation_id} no longer exists.")
+    allowed = (
+        {"x", "y"}
+        if action == "move"
+        else {
+            "x",
+            "y",
+            "word_id",
+            "duration_ms",
+            "order_in_trial",
+        }
+    )
+    for field in allowed:
+        if field in event:
+            if field in {"x", "y", "duration_ms"}:
+                frame[field] = pd.to_numeric(frame[field], errors="coerce").astype(
+                    float
+                )
+            frame.at[matches[0], field] = event[field]
+
+
 def apply_authoring_event(
     events: pd.DataFrame | None,
     event: Mapping[str, Any],
@@ -444,49 +503,9 @@ def apply_authoring_event(
     action = str(event.get("type", ""))
     fixation_id = _positive_int(event.get("fixation_id"))
     if action == "add":
-        x, y = _number(event.get("x")), _number(event.get("y"))
-        if x is None or y is None:
-            raise ValueError("A new fixation needs finite X and Y coordinates.")
-        existing_ids = [_positive_int(value) or 0 for value in frame["fixation_id"]]
-        existing_orders = [
-            _positive_int(value) or 0 for value in frame["order_in_trial"]
-        ]
-        fixation_id = max(existing_ids, default=0) + 1
-        frame.loc[len(frame)] = {
-            "fixation_id": fixation_id,
-            "order_in_trial": max(existing_orders, default=0) + 1,
-            "word_id": event_target_word(event),
-            "x": x,
-            "y": y,
-            "duration_ms": 220,
-        }
-        selected = fixation_id
+        selected = _add_fixation(frame, event)
     elif action in {"move", "update"}:
-        if fixation_id is None:
-            raise ValueError("The canvas edit has no valid fixation id.")
-        matches = frame.index[
-            frame["fixation_id"].map(_positive_int).eq(fixation_id)
-        ].tolist()
-        if not matches:
-            raise ValueError(f"Fixation {fixation_id} no longer exists.")
-        allowed = (
-            {"x", "y"}
-            if action == "move"
-            else {
-                "x",
-                "y",
-                "word_id",
-                "duration_ms",
-                "order_in_trial",
-            }
-        )
-        for field in allowed:
-            if field in event:
-                if field in {"x", "y", "duration_ms"}:
-                    frame[field] = pd.to_numeric(frame[field], errors="coerce").astype(
-                        float
-                    )
-                frame.at[matches[0], field] = event[field]
+        _edit_fixation(frame, event, action, fixation_id)
         selected = fixation_id
     elif action == "delete":
         if fixation_id is not None:
@@ -501,7 +520,7 @@ def apply_authoring_event(
     return reconcile_event_table(frame, selected)
 
 
-def _word_key(text: Any) -> str:
+def _word_key(text: object) -> str:
     """A word as a target names it: letters and digits, case folded — so a
     punctuation or capitalisation fix leaves the target where it was."""
     return "".join(char for char in str(text).casefold() if char.isalnum())
@@ -532,7 +551,7 @@ def stale_target_words(
         return {}
     before, after = _target_keys(old_words), _target_keys(new_words)
     stale: dict[int, tuple[int, str]] = {}
-    for event in normalize_event_table(events).to_dict("records"):
+    for event in _event_records(normalize_event_table(events)):
         word_id = event_target_word(event)
         fixation_id = _positive_int(event.get("fixation_id"))
         if word_id is None or fixation_id is None or word_id not in before:
@@ -554,7 +573,7 @@ def unresolved_targets(
     current = _target_keys(words)
     targets = {
         _positive_int(event.get("fixation_id")): event_target_word(event)
-        for event in normalize_event_table(events).to_dict("records")
+        for event in _event_records(normalize_event_table(events))
     }
     return {
         fixation_id: word_id
@@ -573,7 +592,7 @@ def unusable_event_rows(words: pd.DataFrame, events: pd.DataFrame) -> list[int]:
         else set()
     )
     unusable: list[int] = []
-    for number, event in enumerate(events.to_dict("records"), start=1):
+    for number, event in enumerate(_event_records(events), start=1):
         has_xy = (
             _number(event.get("x")) is not None and _number(event.get("y")) is not None
         )
@@ -613,11 +632,16 @@ def authored_fixations(words: pd.DataFrame, events: pd.DataFrame) -> pd.DataFram
     ).sort_values(["_order", "_row"], kind="stable")
     rows: list[dict[str, Any]] = []
     timestamp = 0.0
-    for event in frame.to_dict("records"):
+    for event in _event_records(frame):
         word_id = event_target_word(event)
         x, y = _number(event.get("x")), _number(event.get("y"))
-        if (x is None or y is None) and word_id in centers.index:
-            x, y = float(centers.loc[word_id, "x"]), float(centers.loc[word_id, "y"])
+        if (
+            (x is None or y is None)
+            and word_id is not None
+            and word_id in centers.index
+        ):
+            x = float(cast("float", centers.loc[word_id, "x"]))
+            y = float(cast("float", centers.loc[word_id, "y"]))
         if x is None or y is None:
             continue
         duration = _number(event.get("duration_ms"))

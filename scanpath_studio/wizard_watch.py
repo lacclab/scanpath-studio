@@ -26,11 +26,15 @@ The component draws nothing visible; ``styles.py`` hides its slot.
 from __future__ import annotations
 
 import uuid
-from typing import Any
+from typing import TYPE_CHECKING
 
 import streamlit as st
 
 from .icons import ICONS
+
+if TYPE_CHECKING:
+    from streamlit.components.v2.types import ComponentRenderer
+    from streamlit.delta_generator import DeltaGenerator
 
 #: The component's widget key. Its element is hidden by ``styles.py``.
 WATCH_KEY = "wizard_watch"
@@ -93,7 +97,7 @@ export default function (component) {
 """.replace("__MARKER_KEY__", MARKER_KEY)
 
 
-def _component() -> Any:
+def _component() -> ComponentRenderer:
     """Register once per script run (the v2 registry is run-scoped in AppTest)."""
     return st.components.v2.component("scanpath_wizard_watch", html="", js=JS)
 
@@ -118,10 +122,10 @@ def wizard_holds_work() -> bool:
         or str(ss.get("wizard_dataset_description") or "").strip()
     ):
         return True
-    from .wizard import _default_dataset_name
+    from .wizard import default_dataset_name
 
     name = str(ss.get("wizard_dataset_name") or "").strip()
-    return bool(name) and name != _default_dataset_name()
+    return bool(name) and name != default_dataset_name()
 
 
 def note_lost() -> None:
@@ -135,7 +139,7 @@ def clear_lost() -> None:
     st.session_state.pop(UPLOAD_LOST_KEY, None)
 
 
-def render(host) -> None:
+def render(host: DeltaGenerator) -> None:
     """Draw the watcher into ``host``. Call on every run, before anything that
     may stop the run, so the browser always hears the wizard's current state."""
     session = st.session_state.setdefault(_SESSION_TOKEN_KEY, uuid.uuid4().hex)
@@ -151,7 +155,7 @@ def render(host) -> None:
         )
 
 
-def render_lost_notice(host, *, on_data_view: bool) -> bool:
+def render_lost_notice(host: DeltaGenerator, *, on_data_view: bool) -> bool:
     """Show :data:`LOST_MESSAGE` in ``host`` while it is armed.
 
     It belongs to the 🗂️ Data page the lost session left the user on: moving to

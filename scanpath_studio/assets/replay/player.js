@@ -245,8 +245,12 @@
         }
       });
     });
+    // A page that asks for reduced motion stays paused: the reader starts
+    // the replay with ▶ or Space.
+    var reduceMotion = typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     Promise.resolve(Plotly.relayout(gd, edit)).then(function () {
-      if (meta.scanpath_autoplay) { play(); }
+      if (meta.scanpath_autoplay && !reduceMotion) { play(); }
     });
 
     // The colour scheme of the page showing the replay. Inside the app the
@@ -286,11 +290,13 @@
       slot.setAttribute('aria-label', 'Replay controls');
       var st = slot.style;
       st.display = 'flex';
-      st.overflowX = 'auto';
+      st.flexWrap = 'wrap';
+      st.rowGap = '4px';
       st.alignItems = 'center';
       st.gap = '6px';
       st.boxSizing = 'border-box';
-      st.height = px + 'px';
+      st.height = 'auto';
+      st.minHeight = px + 'px';
       st.fontFamily = (menu.font && menu.font.family) || 'sans-serif';
       st.fontSize = '13px';
       st.color = '#444';
@@ -308,7 +314,8 @@
           b.setAttribute('aria-label', b.title);
         }
         var bs = b.style;
-        bs.height = (px - 8) + 'px';
+        bs.height = Math.max(24, px - 8) + 'px';
+        bs.minWidth = '24px';
         bs.padding = '0 8px';
         bs.font = 'inherit';
         bs.color = 'inherit';
@@ -369,7 +376,7 @@
       range.setAttribute('aria-label', 'Replay time');
       range.setAttribute('aria-keyshortcuts', 'Space');
       range.title = 'Use the arrow keys to step one frame, Home or End to jump, and Space to play or pause.';
-      range.style.flex = '1 1 auto';
+      range.style.flex = '1 1 88px';
       range.style.minWidth = '80px';
       range.style.margin = '0 4px';
       // Grabbing the handle stops the clock; dragging it shows each frame.
@@ -416,6 +423,9 @@
       detail.style.overflow = 'hidden';
       detail.style.clipPath = 'inset(50%)';
       slot.appendChild(detail);
+      // Keep keyboard navigation in the same order as the wrapped rows.
+      var zoom = slot.querySelector('[data-toolbar]');
+      if (zoom) slot.appendChild(zoom);
       function at(k, announcement) {
         var text = prefix + ((steps[k] && steps[k].label) || '');
         range.value = String(k);

@@ -310,7 +310,7 @@ def _naming_panel():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio.export import render_export_options
+    from scanpath_studio.export_ui import render_export_options
 
     combos = pd.DataFrame({"participant_id": ["p1"], "trial_id": ["t1"]})
     render_export_options(st, combos, key_prefix="bulk")
@@ -397,7 +397,7 @@ def _real_bundle_panel():
     import pandas as pd
 
     from scanpath_studio import api
-    from scanpath_studio.tabs import _render_bulk_export
+    from scanpath_studio.export_ui import BundleSpec, ExportPool, render_bulk_export
 
     combos = pd.DataFrame({"participant_id": ["p1", "p2"], "trial_id": ["t1", "t2"]})
     demo = api.build_authored_scanpath("Cat")
@@ -411,14 +411,8 @@ def _real_bundle_panel():
         )
         for frame in demo
     )
-    _render_bulk_export(
-        combos,
-        words,
-        fixations,
-        combos,
-        words,
-        fixations,
-        pd.DataFrame(),
+    pool = ExportPool(combos, words, fixations, pd.DataFrame())
+    spec = BundleSpec(
         canvas_width=800,
         canvas_height=400,
         base_font_size=16,
@@ -426,9 +420,8 @@ def _real_bundle_panel():
         x_field="x",
         y_field="y",
         figure_settings={},
-        selected_participant="p2",
-        selected_trial="t2",
     )
+    render_bulk_export(pool, pool, spec, selected=("p2", "t2"))
 
 
 @pytest.mark.parametrize("disk_download", [True, False])
@@ -494,7 +487,7 @@ def test_invalid_pattern_disables_build_and_preview_matches_real_html_and_table_
 def test_the_contents_preview_is_planned_once_per_choice(monkeypatch):
     from streamlit.testing.v1 import AppTest
 
-    from scanpath_studio import tabs
+    from scanpath_studio import export_ui
 
     planned = []
 
@@ -502,9 +495,9 @@ def test_the_contents_preview_is_planned_once_per_choice(monkeypatch):
         planned.append(options.path_pattern)
         return real(request, options)
 
-    real = tabs.bundle_contents
-    monkeypatch.setattr(tabs, "bundle_contents", plan)
-    tabs._c_bundle_contents.clear()
+    real = export_ui.bundle_contents
+    monkeypatch.setattr(export_ui, "bundle_contents", plan)
+    export_ui._c_bundle_contents.clear()
     at = AppTest.from_function(_real_bundle_panel)
     at.session_state["bulk_export_contents"] = True
     at.run()
@@ -571,6 +564,36 @@ def test_a_replaced_disk_bundle_stays_downloadable_for_a_grace_period(monkeypatc
     assert not second.exists()
 
 
+def test_rebuild_failure_replaces_the_previous_bundle_and_clears_on_success(
+    monkeypatch,
+):
+    from streamlit.testing.v1 import AppTest
+
+    from scanpath_studio import export_ui
+
+    def fail(*args, **kwargs):
+        raise OSError("No disk space")
+
+    at = AppTest.from_function(_real_bundle_panel).run()
+    at.pills(key=editor_key(at, "bulk_export_figfmts")).set_value(["HTML"]).run()
+
+    def build():
+        next(b for b in at.button if b.label == "Build export").click().run()
+        assert not at.exception and not at.status and not at.progress
+
+    build()
+    assert at.get("download_button")
+    with monkeypatch.context() as patch:
+        patch.setattr(export_ui, "build_download", fail)
+        build()
+    assert not at.get("download_button") and not at.success
+    assert [note.value for note in at.warning] == [
+        "Couldn't build the export bundle: No disk space"
+    ]
+    build()
+    assert at.get("download_button") and not at.warning
+
+
 def test_partial_bundle_immediately_offers_retry_and_removes_it_after_repair(
     monkeypatch,
 ):
@@ -595,6 +618,8 @@ def test_partial_bundle_immediately_offers_retry_and_removes_it_after_repair(
     monkeypatch.setattr(export, "_figure_renderer", renderer)
     at = AppTest.from_function(_real_bundle_panel).run()
     next(b for b in at.button if b.label == "Build export").click().run()
+    assert not at.status and not at.progress
+    assert sum(note.value.startswith("Partly built ·") for note in at.warning) == 1
     retry = next(b for b in at.button if b.label == "Retry failed figure files")
     assert (
         len(calls) == 2
@@ -602,6 +627,9 @@ def test_partial_bundle_immediately_offers_retry_and_removes_it_after_repair(
     )
     retry.click().run()
     assert not at.exception
+    assert not at.status and not at.progress
+    assert not any(note.value.startswith("Partly built ·") for note in at.warning)
+    assert sum(note.value.startswith("Ready ·") for note in at.success) == 1
     assert len(calls) == 3
     assert at.session_state["_bulk_export_cache"]["progress"].retryable_figures == 0
     assert all(b.label != "Retry failed figure files" for b in at.button)

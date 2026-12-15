@@ -23,7 +23,7 @@ from pathlib import Path
 
 import streamlit
 from capture_docs_screenshots import find_chrome, free_port, start_app
-from playwright.sync_api import Page, sync_playwright
+from playwright.sync_api import Browser, Page, sync_playwright
 from record_app_demo import HIDE_CSS, settle
 from record_workflow_demos import (
     HUD_MAX_WIDTH,
@@ -83,7 +83,7 @@ EDITS = {
 }
 
 
-def capture_stills(browser) -> None:
+def capture_stills(browser: Browser) -> None:
     """The Export tab's PDF scenes: the format choice, PDF picked, PDF saved."""
     port = free_port()
     app = start_app(port)
@@ -116,7 +116,9 @@ def capture_stills(browser) -> None:
 
         scroll_to_tabs()
         page.screenshot(path=STILLS / "pdf-format.png")
-        page.locator('[data-testid="stRadio"] label').filter(has_text="PDF").click()
+        page.get_by_role("radiogroup", name="Download format").get_by_text(
+            "PDF", exact=True
+        ).click()
         settle(page)
         scroll_to_tabs()
         page.screenshot(path=STILLS / "pdf-selected.png")
@@ -153,7 +155,7 @@ def render_caption(page: Page, caption: str, label: str, out: Path) -> tuple[int
     return round(clip["x"] * SCALE), round(clip["y"] * SCALE)
 
 
-def caption_page(browser) -> Page:
+def caption_page(browser: Browser) -> Page:
     """A blank page at the recordings' viewport, with the recorder's overlay."""
     page = browser.new_page(viewport=VIEWPORT, device_scale_factor=SCALE)
     font = base64.b64encode(FONT_FILE.read_bytes()).decode()

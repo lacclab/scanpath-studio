@@ -7,7 +7,7 @@ from functools import partial
 import pandas as pd
 import pytest
 
-from scanpath_studio import export
+from scanpath_studio import export_ui
 from scanpath_studio import metadata as md
 from tests.conftest import editor_key
 
@@ -52,21 +52,21 @@ def _texts():
 #: (picker, session key for the attached table, its fields, the widget's key suffix)
 _GRAINS = [
     pytest.param(
-        partial(export._render_metadata_field_picker, grain="participant"),
+        partial(export_ui._render_metadata_field_picker, grain="participant"),
         md.SESSION_KEY,
         _participants,
         "_meta_fields",
         id="participant",
     ),
     pytest.param(
-        partial(export._render_metadata_field_picker, grain="trial"),
+        partial(export_ui._render_metadata_field_picker, grain="trial"),
         md.TRIAL_SESSION_KEY,
         _trials,
         "_trial_meta_fields",
         id="trial",
     ),
     pytest.param(
-        partial(export._render_metadata_field_picker, grain="text"),
+        partial(export_ui._render_metadata_field_picker, grain="text"),
         md.TEXT_SESSION_KEY,
         _texts,
         "_text_meta_fields",
@@ -127,7 +127,7 @@ def _publication_picker_app():
     import pandas as pd
     import streamlit as st
 
-    from scanpath_studio import export
+    from scanpath_studio import export, export_ui
     from scanpath_studio import metadata as md
 
     replacement = st.toggle("Replace tables")
@@ -158,9 +158,9 @@ def _publication_picker_app():
         include_png=False,
         include_svg=False,
         include_plot_config=False,
-        metadata_fields=export._render_metadata_field_picker("bulk", "participant"),
-        trial_metadata_fields=export._render_metadata_field_picker("bulk", "trial"),
-        text_metadata_fields=export._render_metadata_field_picker("bulk", "text"),
+        metadata_fields=export_ui._render_metadata_field_picker("bulk", "participant"),
+        trial_metadata_fields=export_ui._render_metadata_field_picker("bulk", "trial"),
+        text_metadata_fields=export_ui._render_metadata_field_picker("bulk", "text"),
     )
     if st.button("Build"):
         st.session_state["zip"], _ = export.bulk_export(

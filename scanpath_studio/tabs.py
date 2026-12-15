@@ -39,7 +39,6 @@ from scanpath_studio import (
     alignment,
     chart_axes,
     data_panel,
-    dataset_credit,
     loading,
     progress,
     replay_frames,
@@ -63,7 +62,6 @@ from scanpath_studio.animation_export import (
     mime_for,
 )
 from scanpath_studio.annotations_ui import render_trial_annotations
-from scanpath_studio.cite_button import render_cite_button
 from scanpath_studio.code_snippet import (
     SNIPPET_STATE_KEY,
     UNPUBLISHED_SETTINGS,
@@ -115,7 +113,6 @@ from scanpath_studio.controls import (
     render_plot_controls,
     render_viz_reset,
     retake_design_baseline,
-    selected_hover_text,
     shadow_widget_key,
     shown_compare_scanpaths,
     static_plot_view,
@@ -157,38 +154,20 @@ from scanpath_studio.export import (
     DEFAULT_PRINT_DPI,
     HTML_SELF_CONTAINED_KEY,
     MAX_RASTER_PIXELS,
-    BundleContents,
-    ExportOptions,
-    ExportRequest,
-    PreviousBundle,
-    Scope,
     annotate_figure,
-    bulk_export,
-    bundle_contents,
-    count_export,
-    describe_plan,
     figure_text_style,
     html_plotlyjs,
-    naming_example,
     pattern_fields,
-    plan_from_counts,
     print_width_px,
     reading_label,
-    render_export_options,
     render_pattern,
     render_static_figure_bytes,
     render_tiff,
-    scoped_trials,
-    screen_choices,
-    summarize_export,
 )
-from scanpath_studio.export_archive import DiskBundle, build_download
 from scanpath_studio.export_status import (
     EXPORTER_VERSION,
-    ExportStage,
     ExportStatus,
     export_signature,
-    progress_caption,
 )
 from scanpath_studio.fields import (
     LABEL_GAP,
@@ -355,6 +334,7 @@ from scanpath_studio.widget_model import (
     submitted_choice,
 )
 
+from . import export_ui
 from .annotations import store_for_prefix
 from .data import trial_filter_conflict_note
 
@@ -368,7 +348,6 @@ if TYPE_CHECKING:
     from streamlit.elements.lib.mutable_tab_container import TabContainer
 
     from scanpath_studio.experimental_setup import SetupSnapshot
-    from scanpath_studio.export import NamingExample
 
 
 _LOGGER = logging.getLogger(__name__)
@@ -1870,27 +1849,6 @@ def _clip_progress_caption(status: ExportStatus) -> str:
     return f"Rendering frame {status.completed}/{status.total}{elapsed}"
 
 
-@dataclass
-class _ExportIndicator:
-    """Show one step at a time for a clip or bundle, in the final result's slot."""
-
-    slot: DeltaGenerator
-    caption: Callable[[ExportStatus], str]
-    elapsed_s: float = 0.0
-
-    def update(self, status: ExportStatus) -> None:
-        self.elapsed_s = status.elapsed_s
-        if status.stage in (ExportStage.READY, ExportStage.ERROR):
-            self.slot.empty()
-        elif status.stage != ExportStage.FINALIZING and status.fraction is not None:
-            # ZIP compression can carry the final reading count, but the count
-            # says nothing about how much compression is left.
-            self.slot.progress(status.fraction, text=self.caption(status))
-        else:
-            elapsed = f" · {self.elapsed_s:.1f}s" if self.elapsed_s else ""
-            self.slot.status(f"{status.message}{elapsed}")
-
-
 class _ClipRender(NamedTuple):
     """One GIF/MP4 render's choices and the signature its bytes are cached under."""
 
@@ -1906,7 +1864,7 @@ def _render_clip(
 ) -> dict[str, Any] | None:
     """Render and cache the clip, returning None if the export failed."""
     slot.status("Preparing animation export…")
-    progress = _ExportIndicator(slot, _clip_progress_caption)
+    progress = export_ui.ExportIndicator(slot, _clip_progress_caption)
     fmt = clip.fmt
     try:
         data = export_animation(
@@ -6702,14 +6660,6 @@ def _build_and_render_animation(
     return view, save_slug, file_stem
 
 
-def _dataset_table_names() -> dict[str, ColumnNames]:
-    """The open dataset's column-name map per table, as the exporters take it."""
-    return {
-        table: active_column_names(st.session_state, table)
-        for table in ("fixations", "words", "raw_gaze")
-    }
-
-
 def subtab_labels_for(*, simple: bool, line_assignment: bool) -> list[str]:
     """The per-trial subtab bar's labels, in order, for the interface mode.
 
@@ -6724,288 +6674,6 @@ def subtab_labels_for(*, simple: bool, line_assignment: bool) -> list[str]:
     if line_assignment:
         labels.append(SUBTAB_LINE_ASSIGNMENT)
     return labels + [SUBTAB_EXPORT, SUBTAB_SHARE]
-
-
-def _render_redaction_notes(
-    words_filtered: pd.DataFrame,
-    fixations_filtered: pd.DataFrame,
-    viz_settings: dict[str, Any],
-) -> None:
-    """With redaction on, name what a saved HTML can still show: the selected
-    tooltip fields and the stimulus image."""
-    if not viz_settings.get("redact_text"):
-        return
-    selected = selected_hover_text(
-        words_filtered,
-        fixations_filtered,
-        viz_settings.get("word_hover_fields"),
-        viz_settings.get("fixation_hover_fields"),
-    )
-    if selected:
-        st.caption(
-            "These selected tooltip fields can appear in saved HTML. Review them under Figure → Hover fields."
-        )
-        st.text(", ".join(selected))
-    if viz_settings.get("show_stimulus_image"):
-        st.caption(
-            "The stimulus image can contain readable text. Turn it off under Stimulus to omit it."
-        )
-
-
-class _QuickExport(NamedTuple):
-    """What the Current figure's quick export saves, and under which names."""
-
-    animate: bool
-    replay: _ReplayView | None
-    file_stem: str | None
-    save_slug: str
-    plot_key: str
-    canvas: tuple[int, int]
-
-
-def _render_quick_export(
-    displayed_fig: go.Figure | None,
-    spec: _QuickExport,
-    figure_settings: Callable[[], dict[str, Any]],
-) -> None:
-    """The Current figure's save buttons: the replay's clip while animating,
-    else the static figure's (and a two-panel figure's manuscript proof)."""
-    if spec.animate and spec.replay is not None:
-        _render_animation_export(spec.replay, file_stem=spec.file_stem or "animation")
-        render_cite_button(st, key="anim_export", what="this replay")
-    elif spec.animate or displayed_fig is None:
-        st.caption("Select a trial to export its figure.")
-    else:
-        _render_save_plot_button(
-            displayed_fig,
-            canvas_width=int(spec.canvas[0]),
-            canvas_height=int(spec.canvas[1]),
-            slug=spec.save_slug,
-            key_prefix="single",
-            plot_key=spec.plot_key,
-        )
-        render_cite_button(st, key="single_export")
-        if (displayed_fig.layout.meta or {}).get("scanpath_panels"):
-            from . import panel_proof_ui
-
-            panel_proof_ui.render(displayed_fig, _print_size_setting(), figure_settings)
-
-
-def _bundle_expander(*, editing: bool) -> ExpanderContainer | None:
-    """The Export bundle expander, or None while the publication editor is open
-    and the bundle's expander is closed."""
-    if editing:
-        bundle = st.expander(
-            "Export bundle", key="publication_bundle", on_change="rerun"
-        )
-        if not bundle.open:
-            return None
-        return bundle
-    return st.expander("Export bundle")
-
-
-def _bundle_figure_settings(
-    viz_settings: dict[str, Any],
-    *,
-    line_spacing: float,
-    scale_text_to_boxes: bool,
-) -> dict[str, Any]:
-    """The settings every figure of the export bundle is rebuilt with."""
-    # The batch draws raw gaze when the rail does — forced off, a
-    # raw-gaze-only dataset would export blank figures. Each trial's own
-    # samples are handed to its figure inside `bulk_export`.
-    bulk_settings = build_figure_settings(
-        viz_settings, effective_show_raw_gaze=bool(viz_settings.get("show_raw_gaze"))
-    )
-    bulk_settings["line_spacing"] = line_spacing
-    bulk_settings["scale_text_to_boxes"] = scale_text_to_boxes
-    bulk_settings.update(
-        {
-            key: viz_settings[key]
-            for key in (
-                "show_stimulus_image",
-                "stimulus_image_upload_uri",
-                "stimulus_image_opacity",
-                "stimulus_image_offset_x",
-                "stimulus_image_offset_y",
-                "stimulus_image_scale",
-                "illustration_label",
-            )
-            if key in viz_settings
-        }
-    )
-    bulk_settings["data_source"] = st.session_state.get("data_source_choice")
-    bulk_settings["data_source_label"] = current_dataset_name()
-    bulk_settings["dataset_references"] = dataset_credit.references(st.session_state)
-    bulk_settings["synthetic_source"] = (
-        bulk_settings["data_source"] in GENERATED_SOURCES
-    )
-    # The bulk export rebuilds every figure from scratch, so the drift
-    # correction must ride along or the batch silently differs from
-    # the corrected figure on screen. Applied per trial inside `bulk_export`
-    # (figures only — the exported tables stay uncorrected by design).
-    bulk_settings["align_algorithm"] = viz_settings.get("align_algorithm", "Off")
-    bulk_settings["align_connectors"] = bool(viz_settings.get("align_connectors"))
-    # The rail's title/caption pattern is the single source of truth —
-    # bulk export reads it back rather than keeping its own copy.
-    bulk_settings["title_pattern"] = viz_settings.get("title_pattern", "")
-    bulk_settings["caption_pattern"] = viz_settings.get("caption_pattern", "")
-    bulk_settings["preprocessing"] = dict(
-        st.session_state.get("_preprocessing_settings") or {}
-    )
-    report = st.session_state.get("_preprocessing_report")
-    bulk_settings["preprocessing_report"] = (
-        report.to_dict("records") if isinstance(report, pd.DataFrame) else []
-    )
-    return bulk_settings
-
-
-def _bundle_metadata(bulk_settings: dict[str, Any]) -> dict[Any, Any]:
-    """Each attached metadata table by grain, its fingerprint stamped on
-    ``bulk_settings``."""
-    # No `pixels_per_degree`: the export's saccade table gives amplitudes in px
-    # only, with no visual-angle conversion.
-    # Ship each attached metadata table with the bundle, as its own file.
-    #
-    # The **fingerprint** goes in the settings dict, not the frame. `sig` below
-    # hashes `figure_settings` through `json.dumps(..., default=str)`, and
-    # `default=str` on a DataFrame falls through to `repr(df)`, which pandas
-    # truncates past 60 rows — so re-uploading a corrected table of the same
-    # shape would produce an identical signature and serve the *stale* cached
-    # zip, with the pre-edit `metadata/participants.csv` inside it. The frame itself
-    # goes to the bundle beside the settings, unhashed. Each grain has its own
-    # fingerprint: the tables can be attached, replaced or cleared
-    # independently, so one shared signature would serve a stale zip whenever
-    # only one of them changed.
-    metadata = {}
-    for grain in _metadata_mod.Grain:
-        attached = _metadata_mod.active(grain)
-        if attached is not None and not attached.frame.empty:
-            bulk_settings[f"{grain}_metadata_fingerprint"] = frame_fingerprint(
-                attached.frame
-            )
-            metadata[grain] = attached.frame
-    return metadata
-
-
-def _render_export_panel(
-    displayed_fig: go.Figure | None,
-    *,
-    animate: bool,
-    save_slug: str,
-    file_stem: str | None,
-    combos: pd.DataFrame,
-    words_filtered: pd.DataFrame,
-    fixations_filtered: pd.DataFrame,
-    combos_all: pd.DataFrame,
-    words_all: pd.DataFrame,
-    fixations_all: pd.DataFrame,
-    raw_gaze: pd.DataFrame,
-    canvas_width: int,
-    canvas_height: int,
-    base_font_size: int,
-    font_family: str,
-    viz_settings: dict[str, Any],
-    raw_gaze_all: pd.DataFrame | None = None,
-    line_spacing: float,
-    scale_text_to_boxes: bool,
-    selected_participant: str,
-    selected_trial: str,
-    plot_key: str = "single",
-    replay: _ReplayView | None = None,
-    include_bundle: bool = True,
-) -> None:
-    """Consolidated Export subtab: the currently-viewed figure on top, then a
-    bulk multi-trial export below (left out when ``include_bundle`` is false).
-
-    "Current figure" exports the live figure (PNG/SVG/PDF/TIFF/HTML, or
-    the HTML/GIF/MP4 animation when animating) so the on-screen view — including
-    a comparison or animation — round-trips exactly; the bulk section rebuilds
-    static figures across many trials."""
-    st.markdown("#### Current figure")
-    _render_redaction_notes(words_filtered, fixations_filtered, viz_settings)
-    quick_export = st.container()
-    from . import publication_ui
-
-    def figure_settings() -> dict[str, Any]:
-        return _current_figure_config(
-            selected_participant,
-            selected_trial,
-            canvas_width,
-            canvas_height,
-            x_field=viz_settings.get("x_field", "x"),
-            y_field=viz_settings.get("y_field", "y"),
-            figure_settings=build_figure_settings(
-                viz_settings,
-                effective_show_raw_gaze=bool(viz_settings.get("show_raw_gaze")),
-            ),
-            viz_settings=viz_settings,
-            base_font_size=base_font_size,
-            trial_raw_gaze=raw_gaze,
-            font_family=font_family,
-        )
-
-    reading = f"Participant {selected_participant} · Trial {selected_trial}"
-    title = figure_alt(displayed_fig, reading) if displayed_fig is not None else reading
-    editing = publication_ui.render(
-        displayed_fig,
-        title=title,
-        kind="replay" if animate else "scanpath",
-        plot_id=_true_scale_plot_id(plot_key),
-        replay=replay,
-        settings_for=figure_settings,
-    )
-
-    if not editing:
-        with quick_export:
-            _render_quick_export(
-                displayed_fig,
-                _QuickExport(
-                    animate=animate,
-                    replay=replay,
-                    file_stem=file_stem,
-                    save_slug=save_slug,
-                    plot_key=plot_key,
-                    canvas=(canvas_width, canvas_height),
-                ),
-                figure_settings,
-            )
-
-    if not include_bundle:
-        ui_mode.render_export_pointer(st)
-        return
-    st.divider()
-    bundle = _bundle_expander(editing=editing)
-    if bundle is None:
-        return
-    if animate or st.session_state.get(SINGLE_COMPARE_TOGGLE):
-        bundle.caption("The bundle exports static, single-trial figures.")
-    bulk_settings = _bundle_figure_settings(
-        viz_settings, line_spacing=line_spacing, scale_text_to_boxes=scale_text_to_boxes
-    )
-    metadata = _bundle_metadata(bulk_settings)
-    with bundle:
-        _render_bulk_export(
-            combos,
-            words_filtered,
-            fixations_filtered,
-            combos_all,
-            words_all,
-            fixations_all=fixations_all,
-            raw_gaze=raw_gaze,
-            raw_gaze_all=raw_gaze if raw_gaze_all is None else raw_gaze_all,
-            canvas_width=int(canvas_width),
-            canvas_height=int(canvas_height),
-            base_font_size=int(base_font_size),
-            font_family=font_family,
-            x_field=viz_settings["x_field"],
-            y_field=viz_settings["y_field"],
-            figure_settings=bulk_settings,
-            metadata=metadata,
-            selected_participant=selected_participant,
-            selected_trial=selected_trial,
-        )
-    render_cite_button(st, key="bulk_export", what="these figures and tables")
 
 
 _CHIP_NEUTRAL_BG = "#EEF2F7"
@@ -11295,31 +10963,97 @@ def _render_view_export(
     frames = inputs.frames
     canvas_width, canvas_height = ctx.trial.reading.canvas
     selected_participant, selected_trial, _ = ctx.selected
-    _render_export_panel(
-        drawn.fig,
+
+    filtered = export_ui.ExportPool(
+        frames.combos,
+        frames.words,
+        frames.fixations,
+        frames.raw_gaze if frames.raw_gaze is not None else pd.DataFrame(),
+    )
+
+    def figure_settings() -> dict[str, Any]:
+        return _current_figure_config(
+            selected_participant,
+            selected_trial,
+            canvas_width,
+            canvas_height,
+            x_field=viz_settings.get("x_field", "x"),
+            y_field=viz_settings.get("y_field", "y"),
+            figure_settings=build_figure_settings(
+                viz_settings,
+                effective_show_raw_gaze=bool(viz_settings.get("show_raw_gaze")),
+            ),
+            viz_settings=viz_settings,
+            base_font_size=inputs.base_font_size,
+            trial_raw_gaze=filtered.raw_gaze,
+            font_family=inputs.font_family,
+        )
+
+    def save() -> None:
+        if ctx.compare.animate and drawn.replay is not None:
+            _render_animation_export(
+                drawn.replay, file_stem=drawn.file_stem or "animation"
+            )
+        elif drawn.fig is not None:
+            _render_save_plot_button(
+                drawn.fig,
+                canvas_width=int(canvas_width),
+                canvas_height=int(canvas_height),
+                slug=drawn.save_slug,
+                key_prefix="single",
+                plot_key=drawn.plot_key,
+            )
+
+    reading = f"Participant {selected_participant} · Trial {selected_trial}"
+    current = export_ui.CurrentFigure(
+        figure=drawn.fig,
         animate=ctx.compare.animate,
         replay=drawn.replay,
-        save_slug=drawn.save_slug,
-        file_stem=drawn.file_stem,
-        combos=frames.combos,
-        words_filtered=frames.words,
-        fixations_filtered=frames.fixations,
-        combos_all=frames.combos_all,
-        words_all=frames.words_all,
-        fixations_all=frames.fixations_all,
-        raw_gaze=frames.raw_gaze if frames.raw_gaze is not None else pd.DataFrame(),
-        raw_gaze_all=frames.raw_gaze_all,
-        canvas_width=canvas_width,
-        canvas_height=canvas_height,
-        base_font_size=inputs.base_font_size,
-        font_family=inputs.font_family,
-        viz_settings=viz_settings,
-        line_spacing=inputs.line_spacing,
-        scale_text_to_boxes=inputs.scale_text_to_boxes,
-        selected_participant=selected_participant,
-        selected_trial=selected_trial,
-        plot_key=drawn.plot_key,
-        include_bundle=include_bundle,
+        title=figure_alt(drawn.fig, reading) if drawn.fig is not None else reading,
+        plot_id=_true_scale_plot_id(drawn.plot_key),
+        settings_for=figure_settings,
+        save=save,
+        print_size=_print_size_setting,
+    )
+    editing = export_ui.render_current(current, filtered, viz_settings)
+    if not include_bundle:
+        ui_mode.render_export_pointer(st)
+        return
+    whole = export_ui.ExportPool(
+        frames.combos_all,
+        frames.words_all,
+        frames.fixations_all,
+        frames.raw_gaze_all if frames.raw_gaze_all is not None else filtered.raw_gaze,
+    )
+
+    def spec_for() -> export_ui.BundleSpec:
+        settings = export_ui.bundle_figure_settings(
+            viz_settings,
+            line_spacing=inputs.line_spacing,
+            scale_text_to_boxes=inputs.scale_text_to_boxes,
+        )
+        return export_ui.BundleSpec(
+            canvas_width=int(canvas_width),
+            canvas_height=int(canvas_height),
+            base_font_size=int(inputs.base_font_size),
+            font_family=inputs.font_family,
+            x_field=viz_settings["x_field"],
+            y_field=viz_settings["y_field"],
+            figure_settings=settings,
+            metadata=export_ui.bundle_metadata(settings),
+            color_categories=_dataset_color_categories(
+                settings.get("color_by"), whole.fixations
+            ),
+            stimulus_image_resolver=_reading_stimulus_image,
+        )
+
+    export_ui.render_bundle(
+        filtered,
+        whole,
+        editing=editing,
+        animate=ctx.compare.animate,
+        selected=(selected_participant, selected_trial),
+        spec_for=spec_for,
     )
 
 
@@ -11437,601 +11171,6 @@ def render_single_trial_tab(
     drawn = _draw_view_figure(ctx, rail, figure)
     _render_view_data_panel(ctx, figure)
     _render_view_subtabs(ctx, rail.viz_settings, drawn)
-
-
-#: Set by Stop on a running bundle build, read (and dropped) by the next run
-#: of the Export panel, which says the build was stopped. Internal: never on
-#: the wire, never in the recovery cache.
-_BULK_EXPORT_STOPPED = "_bulk_export_stopped"
-
-#: The session's replaced disk bundle, which `DiskBundle.retire` keeps on disk
-#: for a while so a download already under way can finish. One per session.
-#: Internal: never on the wire, never in the recovery cache.
-_BULK_EXPORT_RETIRED = "_bulk_export_retired"
-
-
-def _retire_bulk_bundle(bundle: bytes | DiskBundle | None) -> None:
-    """Let go of a replaced bundle without cutting off its download.
-
-    A disk bundle is deleted after a grace period, or at once when the session
-    retires another. A bundle held in memory needs nothing."""
-    if not isinstance(bundle, DiskBundle):
-        return
-    earlier = st.session_state.get(_BULK_EXPORT_RETIRED)
-    if earlier is not None and earlier is not bundle:
-        earlier.close()
-    st.session_state[_BULK_EXPORT_RETIRED] = bundle
-    bundle.retire()
-
-
-def _drop_bulk_export_cache() -> None:
-    """Forget the session's bundle; its download keeps working for a while."""
-    cache = st.session_state.pop("_bulk_export_cache", None)
-    if cache:
-        _retire_bulk_bundle(cache["data"])
-
-
-def _bulk_export_task_key() -> tuple[Any, ...]:
-    """The bundle build's progress task — one per session."""
-    return ("bulk_export", loading.session_id())
-
-
-def _stop_bulk_export(task_key: tuple[Any, ...], *, retry: bool = False) -> None:
-    """Stop the build. A cancelled retry leaves its original download available."""
-    progress.cancel(task_key)
-    st.session_state[_BULK_EXPORT_STOPPED] = "retry" if retry else "build"
-    if not retry:
-        _drop_bulk_export_cache()
-
-
-@st.cache_data(show_spinner=False, max_entries=16)
-def _c_export_unit_count(
-    _combos: pd.DataFrame,
-    _words: pd.DataFrame,
-    _fixations: pd.DataFrame,
-    _raw_gaze: pd.DataFrame | None,
-    frame_keys: tuple[FrameKey, ...],  # noqa: ARG001 — the cache key
-    scope: Scope,
-    screens: tuple[str, ...] | None,
-) -> tuple[int, int] | None:
-    """``(trials, screen units)`` the bundle will export, for the plan line
-    above Build export. Cached on the four frames' fingerprints
-    (``frame_keys``), the scope and the screens, since it walks every trial.
-
-    ``None`` when screens contradict each other (Build export reports it) —
-    returned, not raised, so that answer is cached too rather than re-walked
-    on every rerun."""
-    scoped = scoped_trials(_combos, scope)
-    try:
-        return count_export(scoped, _words, _fixations, _raw_gaze, screens)
-    except ValueError:
-        return None
-
-
-@st.cache_data(show_spinner=False, max_entries=4)
-def _c_bundle_contents(
-    _request: ExportRequest,
-    _options: ExportOptions,
-    axes: tuple[str, str],  # noqa: ARG001 — the cache key
-    frame_keys: tuple[FrameKey, ...],  # noqa: ARG001 — the cache key
-    key: tuple[Any, ...],  # noqa: ARG001 — the cache key
-) -> BundleContents | str:
-    """*Preview bundle contents*, which walks every reading and takes seconds
-    over a large corpus for a custom path pattern. Cached on the four frames'
-    fingerprints (``frame_keys``), the axes and ``key``: the options, the
-    settings (with the attached metadata tables' fingerprints), the names of
-    the metadata fields a pattern can use, the column names and the annotations.
-
-    An invalid plan's message is returned, not raised, so it is cached too."""
-    try:
-        return bundle_contents(_request, _options)
-    except ValueError as error:
-        return str(error)
-
-
-@st.cache_data(show_spinner=False, max_entries=8)
-def _c_export_screen_choices(
-    _words: pd.DataFrame,
-    _fixations: pd.DataFrame,
-    _raw_gaze: pd.DataFrame | None,
-    frame_keys: tuple[FrameKey, ...],  # noqa: ARG001 — the cache key
-) -> list[str]:
-    """The Export panel's *Screens* options, cached on the frames' fingerprints."""
-    return screen_choices(_words, _fixations, _raw_gaze)
-
-
-@dataclass(frozen=True, eq=False)
-class _BundleFrames:
-    """The frames a bundle exports — the filtered pool's, or the whole
-    dataset's — and their fingerprints."""
-
-    combos: pd.DataFrame
-    words: pd.DataFrame
-    fixations: pd.DataFrame
-    raw_gaze: pd.DataFrame | None
-    keys: tuple[FrameKey, ...]
-
-
-@dataclass(frozen=True, eq=False)
-class _BundleSpec:
-    """How the bundle draws its figures: the screen, the axes, the figure
-    settings, the whole dataset's fixations (for category colours) and the
-    attached metadata tables."""
-
-    canvas_width: int
-    canvas_height: int
-    base_font_size: int
-    font_family: str
-    x_field: str
-    y_field: str
-    figure_settings: dict[str, Any]
-    fixations_all: pd.DataFrame
-    metadata: dict[Any, Any] | None
-
-
-def _bundle_frames(
-    options: ExportOptions,
-    filtered: tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataFrame],
-    whole: tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataFrame | None],
-) -> _BundleFrames:
-    """The frames the options' scope exports. ``filtered`` and ``whole`` are
-    the combos, words, fixations and raw gaze of the filtered pool and of the
-    whole dataset."""
-    combos, words_filtered, fixations_filtered, raw_gaze = filtered
-    combos_all, words_all, fixations_all, raw_gaze_all = whole
-    # Tick "Export the whole dataset" → export the unfiltered frames.
-    active_raw_gaze = raw_gaze
-    if options.export_unfiltered:
-        active_combos, active_words, active_fix = combos_all, words_all, fixations_all
-        # The whole dataset's samples too, or its samples-only trials
-        # would reach `bulk_export` with nothing to draw and be skipped.
-        if raw_gaze_all is not None:
-            active_raw_gaze = raw_gaze_all
-    else:
-        active_combos, active_words, active_fix = (
-            combos,
-            words_filtered,
-            fixations_filtered,
-        )
-    frame_keys = (
-        frame_fingerprint(active_combos),
-        frame_fingerprint(active_words),
-        frame_fingerprint(active_fix),
-        frame_fingerprint(active_raw_gaze),
-    )
-    return _BundleFrames(
-        active_combos, active_words, active_fix, active_raw_gaze, frame_keys
-    )
-
-
-def _bundle_unit_count(
-    active: _BundleFrames, options: ExportOptions
-) -> tuple[int, int] | None:
-    """``(trials, screen units)`` the bundle will export, or None."""
-    if active.combos.empty:
-        return None
-    # What Build export is about to write: a parent trial can hold many
-    # screens, and each screen one file per format (and per layer).
-    return _c_export_unit_count(
-        active.combos,
-        active.words,
-        active.fixations,
-        active.raw_gaze,
-        active.keys,
-        options.scope,
-        options.screens,
-    )
-
-
-class _BuildRow(NamedTuple):
-    """Build export and the slots that replace the previous run's messages."""
-
-    run: bool
-    stop_slot: DeltaGenerator
-    warning_slot: DeltaGenerator
-    status_slot: DeltaGenerator
-
-
-def _render_build_button(
-    options: ExportOptions,
-    active: _BundleFrames,
-    counts: tuple[int, int] | None,
-) -> _BuildRow:
-    """Build export, disabled with the reason when there is nothing to build."""
-    run_col, info_col = st.columns([1, 3])
-    with run_col:
-        nothing_ticked = not (
-            options.needs_figure()
-            or options.include_plot_config
-            or options.include_annotations
-            or options.any_table()
-        )
-        blocked = (
-            "Correct the file path pattern above."
-            if not options.path_pattern
-            else "Choose at least one file to include."
-            if nothing_ticked
-            else "No trial matches the selected scope and screens."
-            if active.combos.empty or counts == (0, 0)
-            else None
-        )
-        run = st.button(
-            "Build export",
-            type="primary",
-            disabled=bool(blocked),
-            help=blocked,
-        )
-        stop_slot = st.empty()
-    if counts is not None:
-        info_col.caption(describe_plan(plan_from_counts(*counts, options)))
-    return _BuildRow(run, stop_slot, info_col.empty(), info_col.empty())
-
-
-def _handle_interrupted_build(row: _BuildRow) -> None:
-    """Stop a build an earlier run left going, or report a stop the user requested."""
-    task_key = _bulk_export_task_key()
-    if not row.run and progress.running(task_key):
-        # A build an earlier run left going — the user clicked something else
-        # mid-build. That run can no longer hand its bundle over, so stop it.
-        progress.cancel(task_key)
-    stopped = st.session_state.pop(_BULK_EXPORT_STOPPED, None)
-    if stopped and not row.run:
-        row.warning_slot.warning(
-            "Retry stopped. The previous bundle is still available."
-            if stopped == "retry"
-            else "Export stopped, so no bundle was built. Click **Build export** to start again.",
-            icon=ICONS["warning"],
-        )
-
-
-class _BundleRequest(NamedTuple):
-    """The bundle's request, and the keys its cached contents and its built
-    zip are held under."""
-
-    request: ExportRequest
-    settings_key: str
-    annotations_key: str
-    names_key: str
-    annotation_dataset: str | None
-    color_categories: Any
-
-
-def _bundle_request(
-    active: _BundleFrames, spec: _BundleSpec, options: ExportOptions
-) -> _BundleRequest:
-    """What the bundle exports, with the session's annotations when it asks
-    for them and the dataset's column names."""
-    figure_settings = spec.figure_settings
-    # The session's annotations, only when the bundle asks for them —
-    # and in the cache key then, so a note edited after a build is not served
-    # from the stale zip.
-    import scanpath_studio.annotations as _annotations_mod
-
-    annotation_records = (
-        _annotations_mod.current_records() if options.include_annotations else None
-    )
-    # The file names the dataset its annotations were made on, as the
-    # one 🗂️ Data → Annotations exports does.
-    from scanpath_studio.dataset_registry import dataset_display_name
-    from scanpath_studio.dataset_setup import active_setup_snapshot
-
-    annotation_owner = _annotations_mod.current_dataset(st.session_state)
-    annotation_dataset = None
-    if annotation_owner is not None:
-        annotation_dataset = dataset_display_name(annotation_owner)
-    settings_key = json.dumps(figure_settings, sort_keys=True, default=str)
-    # The figure on screen assigns category colours over the whole dataset's
-    # labels, whichever trials the bundle exports.
-    color_categories = _dataset_color_categories(
-        figure_settings.get("color_by"), spec.fixations_all
-    )
-    annotations_key = json.dumps(annotation_records, sort_keys=True, default=str)
-    table_names = _dataset_table_names()
-    # A renamed column changes every table's header.
-    names_key = json.dumps(
-        {t: n.to_payload() for t, n in table_names.items()}, sort_keys=True
-    )
-    request = ExportRequest(
-        active.combos,
-        active.words,
-        active.fixations,
-        canvas_width=spec.canvas_width,
-        canvas_height=spec.canvas_height,
-        base_font_size=spec.base_font_size,
-        font_family=spec.font_family,
-        x_field=spec.x_field,
-        y_field=spec.y_field,
-        # Each exported reading determines its own Illustration label.
-        settings={
-            k: v for k, v in figure_settings.items() if k != "illustration_reasons"
-        },
-        raw_gaze=active.raw_gaze,
-        # The tables go out under the dataset's own names.
-        column_names=table_names,
-        metadata=spec.metadata or {},
-        # Each trial's metadata rows, for `{table.field}`.
-        metadata_rows_for=_metadata_mod.pattern_rows,
-        annotation_records=annotation_records,
-        annotation_dataset=annotation_dataset,
-        stimulus_image_resolver=_reading_stimulus_image,
-        color_categories=color_categories,
-        # Each settings file states the dataset's setup, as Share's does.
-        setup=active_setup_snapshot(),
-    )
-    return _BundleRequest(
-        request,
-        settings_key,
-        annotations_key,
-        names_key,
-        annotation_dataset,
-        color_categories,
-    )
-
-
-def _render_bundle_preview(
-    bundle: _BundleRequest,
-    options: ExportOptions,
-    active: _BundleFrames,
-    axes: tuple[str, str],
-) -> None:
-    """*Preview bundle contents*: the files the bundle will hold, while open."""
-    preview = st.expander(
-        "Preview bundle contents", key="bulk_export_contents", on_change="rerun"
-    )
-    if preview.open and options.path_pattern:
-        # The settings carry the attached tables' fingerprints; a pattern can
-        # also name a field the table declares.
-        metadata_fields = tuple(
-            None if table is None else table.names
-            for table in map(_metadata_mod.active, _metadata_mod.Grain)
-        )
-        contents = _c_bundle_contents(
-            bundle.request,
-            options,
-            axes,
-            active.keys,
-            (
-                repr(options),
-                bundle.settings_key,
-                metadata_fields,
-                bundle.names_key,
-                bundle.annotations_key,
-            ),
-        )
-        if isinstance(contents, str):
-            preview.error(contents)
-        else:
-            if options.print_width_mm and options.raster_formats():
-                sizing = f"{options.print_width_mm:g} mm wide"
-                if options.include_png or options.include_tiff:
-                    sizing += f" · {options.print_dpi} dpi for raster figures"
-                preview.caption(sizing)
-            for note in contents.notes:
-                preview.caption(note)
-            preview.dataframe(pd.DataFrame(contents.files), hide_index=True)
-
-
-def _build_bundle(
-    row: _BuildRow,
-    request: ExportRequest,
-    options: ExportOptions,
-    *,
-    cache: dict[str, Any] | None,
-    retry: bool,
-    sig: tuple[Any, ...],
-) -> dict[str, Any] | None:
-    """Build or repair a bundle and return the session's resulting cache."""
-    task_key = _bulk_export_task_key()
-    row.status_slot.status("Preparing the export bundle…")
-    indicator = _ExportIndicator(row.status_slot, progress_caption)
-    row.stop_slot.button(
-        "Stop",
-        key="bulk_export_stop",
-        on_click=_stop_bulk_export,
-        args=(task_key,),
-        kwargs={"retry": retry},
-        help="Stop this retry and keep the existing bundle."
-        if retry
-        else "Stop after the current reading or screen.",
-    )
-    try:
-        with progress.task(task_key, title="Building the export bundle"):
-            # A retry repairs the bundle this same signature built.
-            bundle, built_progress = build_download(
-                bulk_export,
-                request,
-                options,
-                resume=PreviousBundle(
-                    cast("dict[str, Any]", cache)["data"],
-                    cast("dict[str, Any]", cache)["progress"],
-                )
-                if retry
-                else None,
-                status_callback=indicator.update,
-            )
-    except Exception as exc:
-        if not retry:
-            _drop_bulk_export_cache()
-            cache = None
-        row.warning_slot.warning(f"Couldn't build the export bundle: {exc}")
-        return cache
-    finally:
-        row.stop_slot.empty()
-        row.status_slot.empty()
-    replaced = cache["data"] if cache else None
-    cache = {"sig": sig, "data": bundle, "progress": built_progress}
-    st.session_state["_bulk_export_cache"] = cache
-    # A retry with nothing left to repair hands back the same bundle.
-    if replaced is not bundle:
-        _retire_bulk_bundle(replaced)
-    return cache
-
-
-def _render_bundle_download(cache: dict[str, Any], status_slot: DeltaGenerator) -> None:
-    """The built bundle: what was made and what failed, Retry for failed
-    figures, and its download — a partial zip still downloads."""
-    bundle = cache["data"]
-    built_progress = cache["progress"]
-    # What was made and what failed; a partial zip still downloads.
-    built = summarize_export(built_progress, len(bundle))
-    getattr(status_slot, built.level)(built.message, icon=ICONS[built.level])
-    if built_progress.errors:
-        with st.expander(
-            f"Export errors ({len(built_progress.errors):,})",
-            expanded=built.expand_errors,
-        ):
-            for err in built_progress.errors:
-                st.write(err)
-    if built_progress.retryable_figures:
-        st.button(
-            "Retry failed figure files",
-            on_click=st.session_state.__setitem__,
-            args=("_bulk_retry_requested", True),
-            help="Keep the successful files and retry the failed figures and layers.",
-        )
-    filename = f"scanpath_export_{pd.Timestamp.now():%Y%m%d_%H%M%S}.zip"  # local time
-    if isinstance(bundle, DiskBundle):
-        st.link_button(
-            "⬇ Download bundle (zip)",
-            bundle.download_url(filename),
-            type="primary",
-        )
-    else:
-        st.download_button(
-            "⬇ Download bundle (zip)",
-            data=bundle,
-            file_name=filename,
-            mime="application/zip",
-            type="primary",
-        )
-
-
-def _render_bulk_export(
-    combos: pd.DataFrame,
-    words_filtered: pd.DataFrame,
-    fixations_filtered: pd.DataFrame,
-    combos_all: pd.DataFrame,
-    words_all: pd.DataFrame,
-    *,
-    fixations_all: pd.DataFrame,
-    raw_gaze: pd.DataFrame,
-    canvas_width: int,
-    canvas_height: int,
-    base_font_size: int,
-    font_family: str,
-    x_field: str,
-    y_field: str,
-    figure_settings: dict[str, Any],
-    selected_participant: str,
-    selected_trial: str,
-    raw_gaze_all: pd.DataFrame | None = None,
-    metadata: dict[Any, Any] | None = None,
-) -> None:
-    """Render configurable bulk-export UI (artifact picker + run + download).
-
-    ``metadata`` holds the attached metadata table of each grain, which the
-    bundle writes beside the trials' files."""
-    # The whole dataset's screens, so the picker does not change with the scope.
-    every_raw_gaze = raw_gaze_all if raw_gaze_all is not None else raw_gaze
-    screen_options = _c_export_screen_choices(
-        words_all,
-        fixations_all,
-        every_raw_gaze,
-        (
-            frame_fingerprint(words_all),
-            frame_fingerprint(fixations_all),
-            frame_fingerprint(every_raw_gaze),
-        ),
-    )
-
-    def example_for(options: ExportOptions, scoped: pd.DataFrame) -> NamingExample:
-        frames = (
-            (words_all, fixations_all, every_raw_gaze)
-            if options.export_unfiltered
-            else (words_filtered, fixations_filtered, raw_gaze)
-        )
-        return naming_example(
-            options,
-            scoped,
-            *frames,
-            settings=figure_settings,
-            axes=(x_field, y_field),
-            column_names=active_all(st.session_state),
-            metadata_rows_for=_metadata_mod.pattern_rows,
-        )
-
-    options = render_export_options(
-        st,
-        combos,
-        key_prefix="bulk_export",
-        combos_all=combos_all,
-        title_pattern=figure_settings.get("title_pattern", ""),
-        caption_pattern=figure_settings.get("caption_pattern", ""),
-        selected_participant=selected_participant,
-        selected_trial=selected_trial,
-        screen_options=screen_options,
-        example_for=example_for,
-    )
-    active = _bundle_frames(
-        options,
-        (combos, words_filtered, fixations_filtered, raw_gaze),
-        (combos_all, words_all, fixations_all, raw_gaze_all),
-    )
-    counts = _bundle_unit_count(active, options)
-    row = _render_build_button(options, active, counts)
-    _handle_interrupted_build(row)
-    bundle = _bundle_request(
-        active,
-        _BundleSpec(
-            canvas_width,
-            canvas_height,
-            base_font_size,
-            font_family,
-            x_field,
-            y_field,
-            figure_settings,
-            fixations_all,
-            metadata,
-        ),
-        options,
-    )
-    _render_bundle_preview(bundle, options, active, (x_field, y_field))
-    sig = (
-        *active.keys,
-        int(canvas_width),
-        int(canvas_height),
-        int(base_font_size),
-        str(font_family),
-        str(x_field),
-        str(y_field),
-        bundle.settings_key,
-        bundle.color_categories,
-        repr(options),
-        bundle.annotations_key,
-        bundle.annotation_dataset,
-        EXPORTER_VERSION,
-        bundle.names_key,
-    )
-    cache: dict[str, Any] | None = st.session_state.get("_bulk_export_cache")
-    if cache and cache.get("sig") != sig:
-        _drop_bulk_export_cache()
-        cache = None
-
-    retry = bool(
-        st.session_state.pop("_bulk_retry_requested", False)
-        and cache
-        and cache["progress"].retryable_figures
-    )
-    # Clear the previous download and retry controls before a new build can block.
-    download_slot = st.empty()
-    if row.run or retry:
-        cache = _build_bundle(
-            row, bundle.request, options, cache=cache, retry=retry, sig=sig
-        )
-
-    if cache and cache.get("sig") == sig:
-        with download_slot.container():
-            _render_bundle_download(cache, row.status_slot)
 
 
 def _comparison_image_b(

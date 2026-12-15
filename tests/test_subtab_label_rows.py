@@ -154,7 +154,7 @@ class TestConvertedFields:
         def app():
             import pandas as pd
 
-            from scanpath_studio.export import render_export_options
+            from scanpath_studio.export_ui import render_export_options
 
             combos = pd.DataFrame(
                 {"participant_id": ["p1"], "trial_id": ["t1"], "text_id": ["x1"]}
@@ -189,7 +189,7 @@ class TestConvertedFields:
         def app():
             import pandas as pd
 
-            from scanpath_studio.export import render_export_options
+            from scanpath_studio.export_ui import render_export_options
 
             combos = pd.DataFrame(
                 {"participant_id": ["p1"], "trial_id": ["t1"], "text_id": ["x1"]}

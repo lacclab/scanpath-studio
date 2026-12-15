@@ -704,15 +704,15 @@ class TestTheApp:
         nothing in it was recorded."""
         from streamlit.testing.v1 import AppTest
 
-        from scanpath_studio import tabs
+        from scanpath_studio import export_ui
         from scanpath_studio.code_snippet import SNIPPET_STATE_KEY
         from tests.conftest import APP_SCRIPT, SUBTAB_EXPORT, SUBTAB_KEY
 
         bulk: list[dict] = []
         monkeypatch.setattr(
-            tabs,
-            "_render_bulk_export",
-            lambda *args, figure_settings, **kwargs: bulk.append(figure_settings),
+            export_ui,
+            "render_bulk_export",
+            lambda filtered, whole, spec, **kwargs: bulk.append(spec.figure_settings),
         )
         at = AppTest.from_file(APP_SCRIPT, default_timeout=180)
         at.query_params["source"] = "example"

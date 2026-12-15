@@ -72,6 +72,8 @@ For a walkthrough inside the import wizard, choose **Setup help → Show setup g
 1. Optionally, in the desktop app or a local install, attach the stimulus images from a folder.
 1. Click **Add dataset**, then **Open in Scanpath View** to see its first trial. You can also open the figure from **Data Management → Current dataset**.
 
+When some fixations have no usable position, the import reports how many it can plot. This count includes positions recovered from matching word boxes. Review the X and Y mappings or use **Open tables** after import to inspect the rows. You can still use a chart such as duration by fixation index without positions.
+
 To import similar files again, click **Download setup file** before **Add dataset**. Next time, choose **Start from** → **A setup file** and upload your tables: the column mapping, derived columns, character-box merge and recording setup are filled in.
 
 \[!\[

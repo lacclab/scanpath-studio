@@ -46,6 +46,7 @@ class TestAnalysisChoices:
             "aggregation": "mean",
             "normalization": "z-score per participant",
             "spread": "SEM",
+            "spread_min_readers": 2,
             "min_readers": 2,
         }
 
@@ -462,6 +463,24 @@ def test_source_recipe_replays_mapping_filename_ids_and_merged_boxes(tmp_path):
     output = tmp_path / "cohort.csv"
     cli.main(["recipe", str(saved), "--words", str(words), "-o", str(output)])
     assert pd.read_csv(output)["value"].tolist() == [120]
+
+
+def test_recipe_reproduces_its_spread_convention_for_single_readers():
+    from scanpath_studio import run_analysis_recipe
+
+    recipe = _cohort_recipe()
+    words = _profile_words().iloc[:1]
+    assert recipe["analysis"]["spread_min_readers"] == 2
+    current = run_analysis_recipe(recipe, words)
+    assert current.iloc[0]["value"] == 100
+    assert current[["lo", "hi"]].isna().all().all()
+
+    del recipe["analysis"]["spread_min_readers"]
+    original = run_analysis_recipe(recipe, words)
+    assert original[["value", "lo", "hi"]].eq(100).all().all()
+    recipe["analysis"]["spread_min_readers"] = True
+    with pytest.raises(ValueError, match="spread band"):
+        run_analysis_recipe(recipe, words)
 
 
 def test_replay_refuses_different_values_with_the_same_row_count():

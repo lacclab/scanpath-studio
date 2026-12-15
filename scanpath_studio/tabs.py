@@ -143,6 +143,9 @@ from scanpath_studio.data import (
     user_columns,
     with_onset_provenance,
 )
+from scanpath_studio.data import (
+    display_mask as _flag_mask,
+)
 from scanpath_studio.data_page import figure_draws_positions, render_data_health_notice
 from scanpath_studio.data_source import (
     COMPARE_SOURCE_KEY,
@@ -4307,13 +4310,6 @@ def _is_boolish(series: pd.Series) -> bool:
         "true",
         "false",
     }
-
-
-def _flag_mask(series: pd.Series) -> pd.Series:
-    """A span / flag column as a plain mask: true only where the value means
-    true — the string ``"False"`` is false, and an unknown spelling is not true
-    (``astype(bool)`` would read every non-empty string as true)."""
-    return coerce_bool_or_na(series).fillna(value=False).astype(bool)
 
 
 def _detect_span_columns(trial_words: pd.DataFrame) -> list[str]:

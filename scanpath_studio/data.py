@@ -7752,6 +7752,13 @@ def coerce_bool_or_na(col: pd.Series) -> pd.Series:
     return out
 
 
+def display_mask(series: pd.Series) -> pd.Series:
+    """A span / flag column as a plain mask: true only where the value means
+    true — the string ``"False"`` is false, and an unknown spelling is not true
+    (``astype(bool)`` would read every non-empty string as true)."""
+    return coerce_bool_or_na(series).fillna(value=False).astype(bool)
+
+
 def coerce_measure_flag(col: pd.Series) -> pd.Series:
     """A supplied reading-measure flag (skip, regression in/out) as a nullable
     boolean: true, false, or missing.

@@ -1447,17 +1447,17 @@ def get_app_css() -> str:
         margin-left: 0 !important;
     }
     /* The floors under the `SELECTOR_ROW_GRID` tracks
-       (`SELECTOR_ROW_FLOORS_REM`). A row of this grid is a column row whose
-       last column holds a `railbtn_*` cluster directly (◀ ▶ ⇅ 🔎 on the trial
-       rows, ◀ ▶ on the screen navigator, ✏️ on the chip strip). The nested
-       `_step` / `_sort` containers don't count.
+       (`SELECTOR_ROW_FLOORS_REM`). A selector row has a column holding a
+       `railbtn_*` cluster or the screen navigator and menus (`_row_tail`).
+       With just one trial and a screen picker, all the buttons are inside
+       that tail. Match only direct children to leave enclosing rows alone.
        - Every column gets `min-width: 0` first. Otherwise a column's automatic
          minimum is its content, and A's dataset cell (dropdown + "+") would stop
          at a different width than B's, so the two rows drift apart.
        - Then each track gets the same floor on every row: the dataset track on
-         any row of three or four columns, the trial track on four-column rows
-         only (on a three-column row the second column is trial + scrubber
-         merged), and the actions track wherever it is. A column holding its
+         rows of at least three columns, the separate trial track on rows of
+         at least four columns (a three-column row combines the trial and
+         scrubber tracks), and the actions track wherever it is. A column holding its
          floor leaves the rest of the shrinking to the columns beside it, so
          the tracks still share their edges.
        - The row stays on one line, compressing (the scrubber gives first,
@@ -1475,20 +1475,14 @@ def get_app_css() -> str:
        so each floor outranks the `min-width: 0`. The `flex-wrap` rules keep
        their specificity, since they have to outrank Streamlit's own. */
     @media (min-width: 640px) {
-        [data-testid="stLayoutWrapper"]:has(> [data-testid="stHorizontalBlock"]
-            > [data-testid="stColumn"] > [data-testid="stVerticalBlock"]
-            > [data-testid="stLayoutWrapper"] > [class*="st-key-railbtn_"]) {
+        [data-testid="stLayoutWrapper"]:has(> [data-testid="stHorizontalBlock"] > __SELECTOR_ROW_END__) {
             container-type: inline-size;
         }
-        [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]
-            > [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"]
-            > [class*="st-key-railbtn_"]) {
+        [data-testid="stHorizontalBlock"]:has(> __SELECTOR_ROW_END__) {
             flex-wrap: nowrap;
         }
         @container (max-width: __SELECTOR_ROW_WRAP__) {
-            [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]
-                > [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"]
-                > [class*="st-key-railbtn_"]) {
+            [data-testid="stHorizontalBlock"]:has(> __SELECTOR_ROW_END__) {
                 flex-wrap: wrap;
                 row-gap: 0.5rem;
             }
@@ -1513,6 +1507,14 @@ def get_app_css() -> str:
                 min-width: 0 !important;
                 max-width: 100%;
             }
+            /* On a single-trial row the screen column can fit beside the
+               trial picker. Give it the same width on both rows so B's
+               shorter menu doesn't pull its screen up a line before A's. */
+            [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:nth-child(3):has(
+                > [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"]
+                > [class*="_row_tail"]) {
+                width: min(__SELECTOR_SCREEN_FLOOR__, 100%) !important;
+            }
             [class*="_row_tail"][class*="_row_tail"] {
                 flex-wrap: wrap !important;
                 row-gap: 0.5rem;
@@ -1528,29 +1530,25 @@ def get_app_css() -> str:
                Matched without `:where()`, to outrank the capped floors below.
                The ◀ ▶ and screen-tail tracks keep the sizes the rules above
                give them. */
-            [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]
-                > [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"]
-                > [class*="st-key-railbtn_"]):has(> [data-testid="stColumn"]:nth-child(3))
+            [data-testid="stHorizontalBlock"]:has(> __SELECTOR_ROW_END__):has(
+                > [data-testid="stColumn"]:nth-child(3))
                 > [data-testid="stColumn"]:first-child {
                 min-width: min(__SELECTOR_WHOLE_FLOOR_0__, 100%);
             }
-            [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]
-                > [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"]
-                > [class*="st-key-railbtn_"]):has(> [data-testid="stColumn"]:nth-child(4))
+            [data-testid="stHorizontalBlock"]:has(> __SELECTOR_ROW_END__):has(
+                > [data-testid="stColumn"]:nth-child(4))
                 > [data-testid="stColumn"]:nth-child(2) {
                 min-width: min(__SELECTOR_WHOLE_FLOOR_1__, 100%);
             }
-            [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]
-                > [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"]
-                > [class*="st-key-railbtn_"]):has(> [data-testid="stColumn"]:nth-child(4))
+            [data-testid="stHorizontalBlock"]:has(> __SELECTOR_ROW_END__):has(
+                > [data-testid="stColumn"]:nth-child(4))
                 > [data-testid="stColumn"]:nth-child(3) {
                 flex: 6 1 __SELECTOR_SCRUB_MIN__ !important;
                 min-width: __SELECTOR_SCRUB_MIN__;
             }
             /* The three-track row's middle column is trial + scrubber. */
-            [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]
-                > [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"]
-                > [class*="st-key-railbtn_"]):has(> [data-testid="stColumn"]:nth-child(3):last-child)
+            [data-testid="stHorizontalBlock"]:has(> __SELECTOR_ROW_END__):has(
+                > [data-testid="stColumn"]:nth-child(3):last-child)
                 > [data-testid="stColumn"]:nth-child(2) {
                 flex: 6 1 min(__SELECTOR_WHOLE_FLOOR_1__, 100%) !important;
                 min-width: min(__SELECTOR_WHOLE_FLOOR_1__, 100%);
@@ -1563,20 +1561,16 @@ def get_app_css() -> str:
                 flex-basis: __SELECTOR_SCREEN_PICKER_WRAPPED__ !important;
             }
         }
-        :where([data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]
-            > [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"]
-            > [class*="st-key-railbtn_"])) > [data-testid="stColumn"] {
+        :where([data-testid="stHorizontalBlock"]:has(> __SELECTOR_ROW_END__)) > [data-testid="stColumn"] {
             min-width: 0;
         }
-        :where([data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]
-            > [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"]
-            > [class*="st-key-railbtn_"])):has(> [data-testid="stColumn"]:nth-child(3))
+        :where([data-testid="stHorizontalBlock"]:has(> __SELECTOR_ROW_END__)):has(
+            > [data-testid="stColumn"]:nth-child(3))
             > [data-testid="stColumn"]:first-child {
             min-width: __SELECTOR_FLOOR_0__;
         }
-        :where([data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]
-            > [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"]
-            > [class*="st-key-railbtn_"])):has(> [data-testid="stColumn"]:nth-child(4))
+        :where([data-testid="stHorizontalBlock"]:has(> __SELECTOR_ROW_END__)):has(
+            > [data-testid="stColumn"]:nth-child(4))
             > [data-testid="stColumn"]:nth-child(2) {
             min-width: __SELECTOR_FLOOR_1__;
         }
@@ -3007,6 +3001,11 @@ def get_app_css() -> str:
     }
     </style>
     """
+    css = css.replace(
+        "__SELECTOR_ROW_END__",
+        '[data-testid="stColumn"] > [data-testid="stVerticalBlock"] '
+        '> [data-testid="stLayoutWrapper"] > :is([class*="st-key-railbtn_"], [class*="_row_tail"])',
+    )
     for i in (0, 1, 3):
         css = css.replace(f"__SELECTOR_FLOOR_{i}__", selector_track_floor(i))
     for i in (0, 1):

@@ -565,7 +565,7 @@ class TestLazySubtabs:
             (comparisons_tab, "render_multiple_comparison_tab"),
             (comparisons_tab, "render_alignment_comparison_tab"),
             (scanpath_studio.app, "render_data_tables"),
-            (tabs_module, "_render_export_panel"),
+            (tabs_module, "_render_view_export"),
         ):
             real = getattr(module, name)
 

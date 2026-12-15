@@ -469,6 +469,15 @@ ONESTOP_REGIME_SOURCE_TOKENS = {
     regime: f"onestop_{regime}" for regime in ONESTOP_REGIME_LABELS
 }
 
+#: Stable short names shared by the public corpus registry and script links.
+PUBLIC_CORPUS_NAMES = {
+    POTEC_CHOICE: "PoTeC",
+    **{
+        ONESTOP_REGIME_CHOICES[regime]: f"OneStop · {label}"
+        for regime, label in ONESTOP_REGIME_LABELS.items()
+    },
+}
+
 #: Every built-in data-source label, which no added dataset may take: the
 #: fixed sources and every public corpus. ``app.reserved_source_names`` reads
 #: the same set from the live registry; this copy is for callers that must not

@@ -34,6 +34,7 @@ from .constants import RECORDED_SACCADE_ENDS, SAMPLE_INDEX, WORD_KEY
 # Re-exported: scripts copied from the gallery's "Across the experiment" recipe
 # import the trend chart from this module.
 from .corpus_figures import make_trend_figure  # noqa: F401
+from .data import display_mask
 from .figure_fields import FigureSettings, choice_key
 from .figure_fields import parse as parse_field
 from .figure_style import (
@@ -3316,7 +3317,7 @@ def build_critical_span_overlay(
     """
     if not column or column not in words.columns:
         return []
-    mask = words[column].fillna(False).astype(bool)
+    mask = display_mask(words[column])
     if not mask.any():
         return []
     from .measures import cluster_word_lines, word_box_bounds
@@ -4262,7 +4263,7 @@ def _marked_words(words: pd.DataFrame, settings: FigureSettings) -> np.ndarray |
         and settings.critical_span_style in ("Mark text", "Underline")
     ):
         return None
-    marked = words[column].fillna(False).to_numpy(dtype=bool)
+    marked = display_mask(words[column]).to_numpy(dtype=bool)
     return marked if marked.any() else None
 
 

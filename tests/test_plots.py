@@ -3503,3 +3503,52 @@ class TestDeclaredStimulusFont:
             scale_text_to_boxes=False,
         )
         assert px == pytest.approx(20.0)
+
+
+@pytest.mark.parametrize(
+    "flags", [["False", "True", "False"], ["no", "yes", None], [False, True, False]]
+)
+def test_custom_span_flags(flags):
+    from scanpath_studio import api, plots
+
+    raw = pd.DataFrame(
+        dict(
+            participant_id="p",
+            trial_id="t",
+            word_id=[1, 2, 3],
+            text=["one", "two", "three"],
+            x=[0, 100, 200],
+            y=20,
+            width=80,
+            height=20,
+            answer_span=flags,
+        )
+    )
+    fix = pd.DataFrame(
+        dict(participant_id=["p"], trial_id=["t"], x=[110], y=[30], duration_ms=[200])
+    )
+    words, fixations = api.load_scanpath_data(
+        raw, fix, names="canonical", keep_columns=["answer_span"]
+    )
+    fig = api.plot_scanpath(
+        words,
+        fixations,
+        "p",
+        "t",
+        show_words=False,
+        critical_span_style="Mark border",
+        highlight_column="answer_span",
+    )
+    assert [
+        (shape.x0, shape.x1)
+        for shape in fig.layout.shapes
+        if shape.name == plots._shape_layer_tag("word_boxes")
+    ] == [(100, 180)]
+    settings = plots.FigureSettings(
+        canvas_width=500,
+        canvas_height=400,
+        base_font_size=16,
+        critical_span_style="Mark text",
+        highlight_column="answer_span",
+    )
+    assert list(plots._marked_words(words, settings)) == [False, True, False]

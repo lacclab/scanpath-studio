@@ -7771,6 +7771,13 @@ def coerce_bool_or_na(col: pd.Series) -> pd.Series:
     return out
 
 
+def display_mask(series: pd.Series) -> pd.Series:
+    """A span / flag column as a plain mask: true only where the value means
+    true — the string ``"False"`` is false, and an unknown spelling is not true
+    (``astype(bool)`` would read every non-empty string as true)."""
+    return coerce_bool_or_na(series).fillna(value=False).astype(bool)
+
+
 def coerce_measure_flag(col: pd.Series) -> pd.Series:
     """A supplied reading-measure flag (skip, regression in/out) as a nullable
     boolean: true, false, or missing.
@@ -8032,9 +8039,8 @@ def _read_trial(
             df, source, trial[0], record_base=kind == TableKind.FIXATIONS
         )
     if len(trial) > 1 or "unique_trial_id" in source.columns:
-        # The mapped id *is* the unique trial id — never the raw column's own
-        # values, which the trial picker would otherwise key on
-        # (`trial_picker.build_combo_options` prefers `unique_trial_id`).
+        # The visible picker prefers unique_trial_id when present. Keep it
+        # aligned with the mapped reading, including any repeat suffix.
         df["unique_trial_id"] = df["trial_id"]
     return df, unsuffixed
 
@@ -9596,6 +9602,11 @@ def names_readings(frame: pd.DataFrame | None) -> TypeGuard[pd.DataFrame]:
     )
 
 
+def first_reading_rows(rows: pd.DataFrame) -> pd.Series:
+    """Keep the first occurrence of each reading on a compact frame of IDs."""
+    return ~rows[list(READING_KEY_COLUMNS)].astype(str).duplicated()
+
+
 def trial_pool(*frames: pd.DataFrame | None) -> pd.DataFrame:
     """The ``(participant_id, trial_id)`` readings any of ``frames`` has.
 
@@ -9608,14 +9619,14 @@ def trial_pool(*frames: pd.DataFrame | None) -> pd.DataFrame:
     :func:`names_readings` adds none. One deduplication per table, on its id
     columns only.
     """
-    columns = ["participant_id", "trial_id"]
+    columns = list(READING_KEY_COLUMNS)
     parts = [f[columns].drop_duplicates() for f in frames if names_readings(f)]
     if not parts:
         return pd.DataFrame(columns=columns)
     combined = pd.concat(parts, ignore_index=True)
     # Compared as strings, as `trial_keys` does: a table read with numeric ids
     # names the same reading as one read with text ids.
-    return combined[~combined.astype(str).duplicated()].reset_index(drop=True)
+    return combined[first_reading_rows(combined)].reset_index(drop=True)
 
 
 def text_ids(*frames: pd.DataFrame | None) -> set[str]:

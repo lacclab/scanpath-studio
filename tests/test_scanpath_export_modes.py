@@ -120,9 +120,9 @@ def test_bundle_progress_counts_finished_readings_once_until_compression():
             ExportStatus,
             progress_caption,
         )
-        from scanpath_studio.tabs import _ExportIndicator
+        from scanpath_studio.export_ui import ExportIndicator
 
-        report = _ExportIndicator(st.empty(), progress_caption).update
+        report = ExportIndicator(st.empty(), progress_caption).update
         report(ExportStatus(ExportStage.PREPARING, "Preparing…"))
         report(
             ExportStatus(ExportStage.RASTERIZING, "Rendering 11 of 100…", 10, 100, 20.0)
@@ -155,9 +155,10 @@ def test_clip_progress_replaces_the_spinner_until_encoding():
         import streamlit as st
 
         from scanpath_studio.export_status import ExportStage, ExportStatus
-        from scanpath_studio.tabs import _clip_progress_caption, _ExportIndicator
+        from scanpath_studio.export_ui import ExportIndicator
+        from scanpath_studio.tabs import _clip_progress_caption
 
-        report = _ExportIndicator(st.empty(), _clip_progress_caption).update
+        report = ExportIndicator(st.empty(), _clip_progress_caption).update
         report(ExportStatus(ExportStage.PREPARING, "Preparing…"))
         report(ExportStatus(ExportStage.RASTERIZING, "Drawing", 1, 4, 2.3))
         if stage != "drawing":

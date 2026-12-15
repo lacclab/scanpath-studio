@@ -33,7 +33,8 @@ from .session_keys import CorpusSection
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from .api import ScanpathData, TablesLike
+    from .api import ScanpathData
+    from .caller_frames import TablesLike
     from .data import ReadPlan
     from .data_fields import Measure
     from .metadata import MetadataTable
@@ -424,8 +425,9 @@ def _metadata_matches(
     *,
     raw_gaze: pd.DataFrame | None,
 ) -> set[Any]:
-    from . import api, data
+    from . import data
     from . import metadata as md
+    from .caller_frames import as_dataframe
 
     if supplied is None:
         raise ValueError(
@@ -444,7 +446,7 @@ def _metadata_matches(
             )
         )
 
-    frame = api._as_dataframe(
+    frame = as_dataframe(
         supplied,
         f"{grain} metadata",
         plan_for=plan,
@@ -925,24 +927,25 @@ def _source_frames(
 ) -> dict[str, pd.DataFrame]:
     """The supplied source tables read as they were uploaded, by the name the
     recipe's column derivations give them."""
-    from . import api, data
+    from . import data
+    from .caller_frames import as_dataframe
 
     frames = {}
     if fixations is not None:
-        frames["Fixations"] = api._as_dataframe(
+        frames["Fixations"] = as_dataframe(
             fixations,
             "fixations",
             kind="fixations",
             plan_for=lambda header: data.identity_text_plan(header, fix_schema),
         )
-    frames["Words table"] = api._as_dataframe(
+    frames["Words table"] = as_dataframe(
         words,
         "words",
         kind="words",
         plan_for=lambda header: data.verbatim_text_plan(header, word_schema),
     )
     if raw_gaze is not None:
-        frames["Raw gaze"] = api._as_dataframe(
+        frames["Raw gaze"] = as_dataframe(
             raw_gaze,
             "raw gaze",
             plan_for=lambda header: data.identity_text_plan(

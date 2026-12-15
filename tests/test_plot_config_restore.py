@@ -1237,3 +1237,38 @@ def test_restore_empty_class_filters_on_each_reading():
     at.run()
     assert at.session_state["global_saccade_classes"] == ["forward"]
     assert at.session_state["cmp1_saccade_classes"] == ["none"]
+
+
+@pytest.mark.parametrize(
+    ("window", "expected"),
+    [([1.0, 2.0], (1, 2)), ([0, 2], (2, 3)), ([3, 2], (2, 3)), (None, None)],
+)
+def test_file_restore_reports_bad_windows_and_keeps_the_previous_selection(
+    window, expected
+):
+    config = {
+        "schema": 11,
+        "mode": "comparison",
+        "settings": {},
+        "selection": {
+            "participant_id": "p1",
+            "trial_id": "t2",
+            "fixation_window": window,
+            "compare": {
+                "participant_id": "p1",
+                "trial_id": "t1",
+                "fixation_window": window,
+            },
+        },
+    }
+    at = _run(
+        _restore_app,
+        _config=config,
+        single_fix_range=(2, 3),
+        single_compare_fix_range=(2, 3),
+    )
+    for key in ("single_fix_range", "single_compare_fix_range"):
+        assert at.session_state[key] == expected
+    assert ("fixation index window" in at.session_state["_skipped"]) == (
+        expected == (2, 3)
+    )

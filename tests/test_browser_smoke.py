@@ -1940,3 +1940,82 @@ def test_a_subtab_switch_keeps_the_tab_bar_in_place(app_url, browser):
         assert not page.errors
     finally:
         page.context.close()
+
+
+def test_download_tracks_the_displayed_trial_and_comparison(app_url, browser, tmp_path):
+    """A replaced plot and a round trip through Essentials both update the offline figure."""
+    page = _open(browser, f"{app_url}/?ui=full&animate=0")
+
+    def points(plot):
+        plot.locator(".main-svg").first.wait_for()
+        return plot.evaluate(
+            """gd => gd._fullData.filter(t => t.mode?.includes("markers") && t.x && t.y)
+                .map(t => Array.from(t.x, (x, i) => [x, t.y[i]]))"""
+        )
+
+    def download(key, filename):
+        page.get_by_role("tab", name=re.compile("Export")).click()
+        live = points(_plot_frame(page, key).locator(f"#truescale-{key}"))
+        assert any(live)
+        with page.expect_download(timeout=60_000) as saved:
+            page.get_by_role("button", name=re.compile("Download HTML")).first.click()
+        target = tmp_path / filename
+        saved.value.save_as(target)
+        offline = page.context.new_page()
+        try:
+            offline.route(re.compile(r"^https?://"), lambda route: route.abort())
+            offline.goto(target.as_uri())
+            assert points(offline.locator(".js-plotly-plot")) == live
+        finally:
+            offline.close()
+        return saved.value.suggested_filename, live
+
+    try:
+        page.get_by_role("tab", name=re.compile("Export")).click()
+        page.locator('[data-testid="stButtonGroup"]').get_by_text(
+            "HTML", exact=True
+        ).first.click()
+        _settle(page)
+        embed = page.get_by_role(
+            "checkbox", name=re.compile("Self-contained HTML")
+        ).first
+        if not embed.is_checked():
+            embed.click(force=True)
+            _settle(page)
+        name, first = download("single", "first.html")
+        page.locator(".st-key-single_next_trial button").first.click()
+        _settle(page)
+        next_name, second = download("single", "second.html")
+        assert name != next_name and first != second
+        page.locator(".st-key-single_compare_toggle label").click()
+        _settle(page)
+        for mode in ("Essentials", "Full"):
+            page.locator(".st-key-ui_mode_switch").get_by_text(mode, exact=True).click()
+            _settle(page)
+        assert page.locator(".st-key-single_compare_toggle input").is_checked()
+        compare_name, comparison = download("compare", "comparison.html")
+        assert compare_name != next_name and comparison != second
+        assert page.errors == []
+    finally:
+        page.context.close()
+
+
+def test_fixation_click_selects_the_matching_table_row(app_url, browser):
+    page = _open(
+        browser, f"{app_url}/?ui=full&source=synthetic&animate=0&data_panel=fixations"
+    )
+    try:
+        page.locator(".st-key-data_panel_grid").wait_for()
+        for index in (6, 2):
+            frame = _plot_frame(page, "single")
+            uid = frame.evaluate(
+                """document.getElementById('truescale-single')._fullData.find(t => t.name === 'Fixations').uid"""
+            )
+            frame.locator(f".trace{uid} .point").nth(index).click(force=True)
+            sync_api.expect(
+                page.get_by_text(f"Fixation {index + 1}", exact=True)
+            ).to_be_visible(timeout=30000)
+            _settle(page)
+        assert page.errors == []
+    finally:
+        page.context.close()

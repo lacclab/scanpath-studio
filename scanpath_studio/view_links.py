@@ -5,7 +5,7 @@ figure in the API's own vocabulary — the keywords `api.plot_scanpath` takes �
 and the app reads a link in the rail's: session keys behind URL params. This
 module is the translation, figure keyword → the session keys the rail would
 hold for it (:func:`options_state`), after which the Share → Link writer's own
-sweep (`url_state.settings_params`) spells the params. So a link written here
+sweep (`settings_params`) spells the params. So a link written here
 and one copied from 🔗 Share are the same link for the same view, and the reader
 (`url_state.apply_url_preset`) needs nothing new.
 
@@ -17,10 +17,25 @@ holds that every session key a link carries is the one the reader seeds.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
+from .constants import (
+    AUTHOR_CHOICE,
+    BUILTIN_SHOWN_NAMES,
+    DEMO_CHOICE,
+    EXAMPLE_CHOICE,
+    HEBREW_SAMPLE_CHOICE,
+    MANUAL_SAMPLE_CHOICE,
+    ONESTOP_CHOICE,
+    ONESTOP_REGIME_CHOICES,
+    ONESTOP_REGIME_SOURCE_TOKENS,
+    PUBLIC_CORPUS_NAMES,
+    SYNTHETIC_CHOICE,
+    drift_correction_enabled,
+)
 from .figure_fields import BY_NAME, Context
 from .figure_style import (
     BACKGROUND_PRESETS,
@@ -33,6 +48,8 @@ from .figure_style import (
     SACCADE_DASH_OPTIONS,
 )
 from .session_keys import (
+    LEGEND_PARAMS,
+    PARAM_CORPUS,
     PARAM_DATASET,
     PARAM_DATASET_DIGEST,
     PARAM_DATASET_ID,
@@ -186,7 +203,6 @@ def _legend_layout(value: Mapping[str, Any] | None) -> dict[str, Any]:
     """The legends moved off *Auto*; a link says nothing of the others, as
     Share writes it."""
     from .plots import legend_is_moved, normalize_legend_layout
-    from .url_state import legend_state
 
     state = {}
     for kind, spec in normalize_legend_layout(value).items():
@@ -350,7 +366,6 @@ def _check_link_values(params: Mapping[str, str]) -> None:
         MAX_LINK_VALUE_CHARS,
         read_link_value,
     )
-    from .url_state import shown_link_value
 
     for param, raw in params.items():
         name = LINK_ALIASES.get(param, param)
@@ -436,7 +451,6 @@ def link_query(
     `builtin_source_params`), the reading, the Comparisons subtab's *Match
     field* when ``match`` names one, then the figure settings.
     """
-    from .url_state import settings_params
 
     params = source.params(aliases)
     if view.participant:
@@ -460,6 +474,142 @@ def link_query(
     return encode_link(params)
 
 
+#: How much of a rejected value the reader's notice echoes back.
+_NOTICE_VALUE_CHARS = 80
+
+
+#: URL params that belong to a gated feature. Each maps to the predicate
+#: that says whether it is exposed; while it isn't, the param is neither read nor
+#: emitted. Kept *in* the contract (`session_keys.py` still pins it, the parser
+#: still knows how to read it) — this is a visibility gate, not a wire-format
+#: change, so turning the flag on makes existing links work again.
+GATED_URL_PARAMS = {
+    "align_algorithm": drift_correction_enabled,
+    "align_connectors": drift_correction_enabled,
+}
+
+
+# data_choice → ?source= value, for the built-in sources a URL can fully rebuild.
+# Private uploads travel by reference to files the recipient already holds.
+# Public corpora are covered by the generic `corpus` token below instead of
+# one entry each. Mirrors the `source` handling in `main()`.
+AUTHORING_LINK_SOURCES = {
+    "author": AUTHOR_CHOICE,
+    "manual_sample": MANUAL_SAMPLE_CHOICE,
+    "manual_sample_he": HEBREW_SAMPLE_CHOICE,
+}
+#: The datasets every build ships, by token: `app._source_token_choice` opens
+#: them from a link as they are, and Share writes the same tokens.
+BUILTIN_LINK_SOURCES = {
+    "demo": DEMO_CHOICE,
+    "example": EXAMPLE_CHOICE,
+    "synthetic": SYNTHETIC_CHOICE,
+}
+SHAREABLE_SOURCES = {
+    **{choice: token for token, choice in AUTHORING_LINK_SOURCES.items()},
+    **{choice: token for token, choice in BUILTIN_LINK_SOURCES.items()},
+    ONESTOP_CHOICE: "onestop",
+    # The public OneStop corpus (OSF download-on-demand) is shareable too: one
+    # dataset per regime, each its own token (`onestop_<regime>`).
+    **{
+        ONESTOP_REGIME_CHOICES[regime]: token
+        for regime, token in ONESTOP_REGIME_SOURCE_TOKENS.items()
+    },
+}
+
+
+CORPUS_SOURCE_TOKEN = "corpus"
+
+# What gets slugged is the entry's **stable identifier** — its registry `short`
+# — never its display label, which carries em-dashes and is the thing most
+# likely to be reworded. A link has to survive a rewording.
+
+
+def slugify_corpus(value: str) -> str:
+    """Lowercase, ASCII-safe, hyphen-joined form of a corpus identifier."""
+    return re.sub(r"[^a-z0-9]+", "-", str(value).strip().lower()).strip("-")
+
+
+def corpus_slug(label: str, spec: Mapping[str, Any]) -> str:
+    """The ``?corpus=`` slug for one `public_dataset_registry()` entry, or ``""``.
+
+    Empty for an identifier with nothing sluggable in it (one written in a
+    non-Latin script): not shareable is honest, and is already a supported
+    state.
+    """
+    return slugify_corpus(str(spec.get("short") or label))
+
+
+def shown_link_value(raw: object) -> str:
+    """A link value as the reader's notice echoes it, cut to a readable length."""
+    text = str(raw)
+    if len(text) > _NOTICE_VALUE_CHARS:
+        return f"{text[:_NOTICE_VALUE_CHARS]}… ({len(text):,} characters)"
+    return text
+
+
+def legend_state(kind: str, spec: dict[str, Any]) -> dict[str, Any]:
+    """One legend's three session keys, from a parsed spec."""
+    return {
+        f"global_legend_{kind}_position": spec.get("position", "auto"),
+        f"global_legend_{kind}_arrangement": spec.get("arrangement", "auto"),
+        f"global_legend_{kind}_size": spec.get("size"),
+    }
+
+
+def _legend_query(params: dict[str, Any], state: Mapping[str, Any]) -> None:
+    """Write ``legend_<kind>`` for each legend moved off Auto (the inverse)."""
+    from .plots import legend_is_moved, legend_spec_text, normalize_legend_layout
+
+    layout = {
+        kind: {
+            "position": state.get(f"global_legend_{kind}_position") or "auto",
+            "arrangement": state.get(f"global_legend_{kind}_arrangement") or "auto",
+            "size": state.get(f"global_legend_{kind}_size"),
+        }
+        for kind in LEGEND_PARAMS.values()
+    }
+    try:
+        layout = normalize_legend_layout(layout)
+    except (ValueError, TypeError):
+        return
+    for param, kind in LEGEND_PARAMS.items():
+        if legend_is_moved(layout[kind]):
+            params[param] = legend_spec_text(layout[kind])
+
+
+def settings_params(state: Mapping[Any, Any]) -> dict[str, str]:
+    """The link params for the figure settings in ``state`` (session keys →
+    values), as Share → Link writes them.
+
+    The settings half of `_build_share_query`, with nothing in it that needs a
+    running app, so `view_links.link_query` writes a link from a script with
+    the same code. Settings a link carries only beside a comparison, a trial
+    or a source are pruned by the caller, which knows whether it has one.
+    """
+    params: dict[str, str] = {}
+    missing = object()
+    for option in LINK_FIELDS:
+        gate = GATED_URL_PARAMS.get(option.released)
+        if gate is not None and not gate():
+            continue
+        value = state.get(option.state_key, missing)
+        if value is not missing and (encoded := option.encode(value)):
+            key, value = encoded
+            params[key] = value
+    _legend_query(params, state)
+    return params
+
+
+def corpus_slugs(registry: Mapping[str, Mapping[str, Any]]) -> dict[str, str]:
+    """Only emit identifiers that uniquely name one corpus."""
+    claimed: dict[str, list[Any]] = {}
+    for label, spec in registry.items():
+        if slug := corpus_slug(label, spec):
+            claimed.setdefault(slug, []).append(str(label))
+    return {labels[0]: slug for slug, labels in claimed.items() if len(labels) == 1}
+
+
 def builtin_source_params(
     name: str, aliases: Mapping[str, str] | None = None
 ) -> dict[str, str] | None:
@@ -473,21 +623,15 @@ def builtin_source_params(
     short name (``PoTeC``) and a renamed one by its new name, from ``aliases``
     (``{source: name}``); its full registry label is accepted too.
     """
-    from .dataset_registry import picker_name_for, public_dataset_registry
-    from .url_state import (
-        CORPUS_SOURCE_TOKEN,
-        PARAM_CORPUS,
-        SHAREABLE_SOURCES,
-        registry_corpus_slugs,
-    )
-
-    registry = public_dataset_registry()
+    registry = {
+        choice: {"short": short} for choice, short in PUBLIC_CORPUS_NAMES.items()
+    }
     wanted = name.casefold()
 
     def named(choice: str) -> bool:
         shown = (
             choice,
-            picker_name_for(choice, registry),
+            PUBLIC_CORPUS_NAMES.get(choice, BUILTIN_SHOWN_NAMES.get(choice, choice)),
             aliases.get(choice) if aliases else None,
         )
         return any(str(n).casefold() == wanted for n in shown if n)
@@ -495,7 +639,7 @@ def builtin_source_params(
     for choice, token in SHAREABLE_SOURCES.items():
         if named(choice):
             return {"source": token}
-    for label, slug in registry_corpus_slugs().items():
+    for label, slug in corpus_slugs(registry).items():
         if named(label):
             return {"source": CORPUS_SOURCE_TOKEN, PARAM_CORPUS: slug}
     return None

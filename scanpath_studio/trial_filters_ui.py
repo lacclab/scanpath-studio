@@ -27,6 +27,7 @@ from .data import INTERNAL_COLUMNS, coerce_bool_or_na, frame_fingerprint, text_c
 from .icons import ICONS, spoken
 from .keyword_check import check_keywords
 from .rail_form import current_form, drop_stale_multi, rail_column_names
+from .readings import single_valued_columns
 from .session_keys import COMPARE_SOURCE_STATE_KEY
 from .widget_model import ModelMenu
 
@@ -275,6 +276,8 @@ FILTER_PREFIXES: tuple[str, ...] = ("", "cmp")
 def read_trial_filters(
     prefix: str = "",
     frames: tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame | None] | None = None,
+    *,
+    fields: Sequence[str] | None = None,
 ) -> tf.TrialFilters:
     """The trial filters to apply this run.
 
@@ -299,7 +302,9 @@ def read_trial_filters(
         return stored
     if stored is None or frames is None:
         return tf.TrialFilters()
-    st.session_state[key] = derived = _compute_trial_filters(*frames, prefix=prefix)
+    st.session_state[key] = derived = _compute_trial_filters(
+        *frames, prefix=prefix, fields=fields
+    )
     return derived
 
 
@@ -346,7 +351,10 @@ def _own_filter_keys(prefix: str) -> list[Any]:
 
 
 def clear_trial_filter(
-    *keys: str, prefix: str = "", frames: tuple[Any, ...] | None = None
+    *keys: str,
+    prefix: str = "",
+    frames: tuple[Any, ...] | None = None,
+    fields: Sequence[str] | None = None,
 ) -> None:
     """Reset *one* trial filter — the same mechanism as the reset-all.
 
@@ -377,7 +385,7 @@ def clear_trial_filter(
     for key, value in mirror.items():
         st.session_state.setdefault(key, value)
     st.session_state[f"{prefix}_trial_filters"] = _compute_trial_filters(
-        *frames, prefix=prefix
+        *frames, prefix=prefix, fields=fields
     )
 
 
@@ -596,39 +604,24 @@ _CHIP_DEFAULT_SUMMARY = (
 
 
 def _trial_level_columns(words: pd.DataFrame, fixations: pd.DataFrame) -> set[Any]:
-    """Columns that are constant within a trial (so a single chip value is
-    meaningful), sampled from the first trial only — cheap, and trial-level-ness
-    is essentially a property of the dataset, not the specific trial. A column
-    counts as trial-level when it has ≤1 distinct value within that sample trial.
-    """
-    level: set[Any] = set()
-    src = fixations if (fixations is not None and not fixations.empty) else words
-    if (
-        src is None
-        or src.empty
-        or "participant_id" not in src.columns
-        or "trial_id" not in src.columns
-    ):
-        return level
-    pid, tid = str(src["participant_id"].iloc[0]), str(src["trial_id"].iloc[0])
+    """Fields holding one value per reading in each table carrying them."""
+    keys = ["participant_id", "trial_id"]
+    possible: set[str] = set()
+    varying: set[str] = set()
     for frame in (words, fixations):
-        if (
-            frame is None
-            or frame.empty
-            or "participant_id" not in frame.columns
-            or "trial_id" not in frame.columns
-        ):
+        if frame is None or frame.empty or not set(keys) <= set(frame):
             continue
-        sub = frame[
-            (frame["participant_id"].astype(str) == pid)
-            & (frame["trial_id"].astype(str) == tid)
-        ]
-        if sub.empty:
-            continue
-        for col in sub.columns:
-            if sub[col].nunique(dropna=True) <= 1:
-                level.add(col)
-    return level
+        possible.update(frame.columns)
+        # Reject event-level columns on a small prefix before grouping full
+        # corpora. Confirm every survivor across all readings, as for sorting.
+        candidates = list(frame.columns.difference(keys, sort=False))
+        if len(frame) > 1024:
+            first = frame.iloc[:1024].groupby(keys, sort=False, dropna=False)
+            candidates = single_valued_columns(first, candidates)
+        grouped = frame.groupby(keys, sort=False, dropna=False)
+        kept = single_valued_columns(grouped, candidates)
+        varying.update(set(frame.columns).difference(keys, kept))
+    return possible - varying
 
 
 def _chip_field_options(
@@ -746,12 +739,9 @@ def render_trial_chip_picker(
 
     Only *trial-level* fields are offered (constant within a trial) plus the
     computed summary stats, so a chip never shows a per-word column whose single
-    value would mislead. The trial-level set is computed once (sampling the first
-    trial) and cached per column-signature; a **Refresh** button recomputes it.
-    Default seeded once (participant + text + common conditions + summary)."""
-    # Cached per column-signature (stable across trials / filters within a
-    # dataset), recomputed on a dataset/column change or Refresh. Shared with
-    # the numeric range filters, which gate on the same answer.
+    value would mislead. Check every reading and cache the result by the two
+    frames' fingerprints. Refresh clears this cache for chips and range filters.
+    The initial selection includes participant, text, common conditions and summaries."""
     # The field universe also depends on the attached participant table, so it
     # is part of the signature — attaching or detaching a table changes what the
     # picker offers, and without this the component would keep a drag order
@@ -948,39 +938,40 @@ def _seed_range_widget(col: str, lo: float, hi: float, *, prefix: str = "") -> N
         st.session_state[key] = (lo, hi)
 
 
-def _filter_fields_for(words: pd.DataFrame, fixations: pd.DataFrame) -> list[Any]:
+def _filter_fields_for(
+    words: pd.DataFrame,
+    fixations: pd.DataFrame,
+    fields: Sequence[str] | None = None,
+    *,
+    prefix: str = "",
+) -> Sequence[str]:
     """Trial-level condition columns to offer as filters (wizard-chosen for an
     upload, else the built-in defaults present in the data)."""
-    filter_fields = st.session_state.get("wizard_filter_fields")
+    filter_fields = (
+        fields
+        if fields is not None or prefix
+        else st.session_state.get("wizard_filter_fields")
+    )
     if filter_fields is None:
         filter_fields = [
             c
             for c in _DEFAULT_FILTER_FIELDS
             if c in words.columns or c in fixations.columns
         ]
-    return filter_fields
+    return cast("Sequence[str]", filter_fields)
 
 
 def cached_trial_level_columns(
     words: pd.DataFrame, fixations: pd.DataFrame
 ) -> set[Any]:
-    """``_trial_level_columns`` memoized per column-signature for this session.
-
-    Trial-level-ness is a property of the dataset's shape, so the signature is
-    the two frames' column tuples — stable across trials and filters. Shared by
-    the ✏️ Edit chips picker and the numeric range filters, which need the *same*
-    answer: a column that varies inside a trial would filter rows rather than
-    trials, silently cutting a scanpath in half.
-    """
-    signature = (tuple(words.columns), tuple(fixations.columns))
-    cache = st.session_state.get("_trial_level_cache")
-    if not cache or cache.get("signature") != signature:
-        cache = {
-            "signature": signature,
-            "fields": _trial_level_columns(words, fixations),
-        }
-        st.session_state["_trial_level_cache"] = cache
-    return cast("set[Any]", cache["fields"])
+    """Keep the classifications of both active datasets across reruns."""
+    key = (frame_fingerprint(words), frame_fingerprint(fixations))
+    cache = st.session_state.setdefault("_trial_level_cache", {})
+    if key not in cache:
+        if len(cache) >= 4:
+            cache.pop(next(iter(cache)))
+        cache[key] = _trial_level_columns(words, fixations)
+    return cache[key]
 
 
 def _range_filter_key(col: str, prefix: str = "") -> str:
@@ -1074,7 +1065,7 @@ def _render_fixed_value(
 
 
 def _numeric_filter_fields(
-    words: pd.DataFrame, fixations: pd.DataFrame
+    words: pd.DataFrame, fixations: pd.DataFrame, offered: Sequence[str] | None = None
 ) -> dict[str, tuple[Any, ...]]:
     """Which of the offered filter fields render as a *range*, and over what.
 
@@ -1084,14 +1075,13 @@ def _numeric_filter_fields(
     two-ended slider instead of a multiselect with one option per distinct float.
     That also bounds the panel's size: a range takes the row the field had anyway.
 
-    Two gates, both load-bearing. **Trial-level**: a column that varies inside a
-    trial (fixation duration, word surprisal) would filter *rows*, not trials —
-    that is the plot's Filters & highlights territory, not this one. **Two
-    distinct finite values**: fewer, and there is no range to pick.
+    A range compares one value per reading. A column that varies within a
+    reading (fixation duration, word surprisal) has no single value to compare.
+    At least two distinct finite values are needed to choose a range.
     """
     trial_level = cached_trial_level_columns(words, fixations)
     fields: dict[str, tuple[Any, ...]] = {}
-    for col in _filter_fields_for(words, fixations):
+    for col in _filter_fields_for(words, fixations, offered):
         if col not in trial_level:
             continue
         frame = words if col in words.columns else fixations
@@ -1446,6 +1436,7 @@ def _compute_trial_filters(
     raw_gaze: pd.DataFrame | None = None,
     *,
     prefix: str = "",
+    fields: Sequence[str] | None = None,
 ) -> tf.TrialFilters:
     """Derive the filters in force from the live filter-widget values.
 
@@ -1463,7 +1454,12 @@ def _compute_trial_filters(
         (
             *_participant_filters(words, fixations, raw_gaze, prefix, tables),
             *_text_filters(text_field, text_frame, prefix),
-            *_condition_filters(words, fixations, prefix),
+            *_condition_filters(
+                words,
+                fixations,
+                prefix,
+                _filter_fields_for(words, fixations, fields, prefix=prefix),
+            ),
             *_reading_filters(words, fixations, raw_gaze, prefix, tables),
             *_annotation_filters(prefix),
         )
@@ -1537,7 +1533,7 @@ def _text_filters(
 
 
 def _condition_filters(
-    words: pd.DataFrame, fixations: pd.DataFrame, prefix: str
+    words: pd.DataFrame, fixations: pd.DataFrame, prefix: str, fields: Sequence[str]
 ) -> Iterator[tf.Filter]:
     """The condition filters that narrow, in the panel's order: a `Range` per
     numeric trial-level column, then a `Membership` per categorical or boolean
@@ -1545,7 +1541,7 @@ def _condition_filters(
     # A slider still at full extent is "no filter" and contributes nothing.
     # With *Keep unknown values* off, even the full extent narrows: it leaves
     # out the trials with no value.
-    numeric_fields = _numeric_filter_fields(words, fixations)
+    numeric_fields = _numeric_filter_fields(words, fixations, fields)
     for col, (_frame, lo, hi) in numeric_fields.items():
         key = _range_filter_key(col, prefix)
         chosen = st.session_state.get(key)
@@ -1556,7 +1552,7 @@ def _condition_filters(
             sel_lo, sel_hi = float(lo), float(hi)
         if not (sel_lo <= lo and sel_hi >= hi and keep):
             yield tf.Range(col, sel_lo, sel_hi, keep, (key,))
-    for col in _filter_fields_for(words, fixations):
+    for col in fields:
         frame = words if col in words.columns else fixations
         if col in numeric_fields or col not in frame.columns:
             continue
@@ -1698,6 +1694,7 @@ class NarrowBy(TypedDict, total=False):
 
     #: The pool the filters narrow: ``""`` for scanpath A, ``"cmp"`` for B.
     prefix: str
+    fields: Sequence[str] | None
     #: Where the Text and the Participant pickers draw; inline by default.
     text_host: DeltaGenerator | None
     part_host: DeltaGenerator | None
@@ -1716,11 +1713,12 @@ def render_narrow_by(
     Start empty = no narrowing; pick values to narrow."""
     check_keywords(where, NarrowBy, (), "render_narrow_by")
     prefix = where.get("prefix", "")
+    fields = _filter_fields_for(words, fixations, where.get("fields"), prefix=prefix)
     text_host, part_host = where.get("text_host"), where.get("part_host")
 
     def _apply() -> None:
         st.session_state[f"{prefix}_trial_filters"] = _compute_trial_filters(
-            words, fixations, raw_gaze, prefix=prefix
+            words, fixations, raw_gaze, prefix=prefix, fields=fields
         )
 
     th = text_host if text_host is not None else st
@@ -1771,6 +1769,7 @@ def trial_filter_labels(
     numeric_fields: dict[str, Any] | None = None,
     *,
     names: cn.ColumnNames | None = None,
+    fields: Sequence[str] | None = None,
 ) -> dict[str, str]:
     """``{column: title}`` for the trial-filter panel's data-column filters.
 
@@ -1781,12 +1780,16 @@ def trial_filter_labels(
     editor's rule (`unique_field_labels`).
     """
     if numeric_fields is None:
-        numeric_fields = _numeric_filter_fields(words, fixations)
+        numeric_fields = _numeric_filter_fields(words, fixations, fields)
     if names is None:
         names = rail_column_names()
     columns = [
         *numeric_fields,
-        *(c for c in _filter_fields_for(words, fixations) if c not in numeric_fields),
+        *(
+            c
+            for c in _filter_fields_for(words, fixations, fields)
+            if c not in numeric_fields
+        ),
     ]
     return unique_field_labels(columns, names.field_label)
 
@@ -1797,6 +1800,7 @@ class TrialFilterPanel(TypedDict, total=False):
     host: Required[DeltaGenerator]
     #: The pool the filters narrow: ``""`` for scanpath A, ``"cmp"`` for B.
     prefix: str
+    fields: Sequence[str] | None
     #: Whose column names title the filters; the open dataset's by default.
     names: cn.ColumnNames | None
 
@@ -1824,11 +1828,12 @@ def render_trial_filters(
     """
     check_keywords(where, TrialFilterPanel, ("host",), "render_trial_filters")
     prefix = where.get("prefix", "")
+    fields = _filter_fields_for(words, fixations, where.get("fields"), prefix=prefix)
     names = where.get("names")
 
     def _apply() -> None:
         st.session_state[f"{prefix}_trial_filters"] = _compute_trial_filters(
-            words, fixations, raw_gaze, prefix=prefix
+            words, fixations, raw_gaze, prefix=prefix, fields=fields
         )
 
     panel = _FilterPanel(where["host"], prefix, _apply)
@@ -1838,15 +1843,19 @@ def render_trial_filters(
     # A numeric trial-level column gets a two-ended range slider instead
     # of a multiselect over its distinct floats. Rendered first, as extra rows
     # among the categorical ones rather than in a section of their own.
-    numeric_fields = _numeric_filter_fields(words, fixations)
-    labels = trial_filter_labels(words, fixations, numeric_fields, names=names)
+    numeric_fields = _numeric_filter_fields(words, fixations, fields)
+    labels = trial_filter_labels(
+        words, fixations, numeric_fields, names=names, fields=fields
+    )
     _draw_range_filters(panel, numeric_fields, labels, names)
     _draw_column_filters(panel, (words, fixations), numeric_fields, labels, names)
     for grain in ("participant", "trial", "text"):
         _render_metadata_filters(panel, grain, (words, fixations, raw_gaze))
     _draw_annotation_filters(panel)
-    _mirror_filter_selections(prefix, (words, fixations), numeric_fields)
-    result = _compute_trial_filters(words, fixations, raw_gaze, prefix=prefix)
+    _mirror_filter_selections(prefix, fields, numeric_fields)
+    result = _compute_trial_filters(
+        words, fixations, raw_gaze, prefix=prefix, fields=fields
+    )
     st.session_state[f"{prefix}_trial_filters"] = result
     return result
 
@@ -1902,14 +1911,13 @@ def _draw_column_filters(
     boolean one)."""
     words, fixations = frames
     host, prefix = panel.host, panel.prefix
-    for col in _filter_fields_for(words, fixations):
+    for col, label in labels.items():
         if col in numeric_fields:
             continue
         frame = words if col in words.columns else fixations
         if col not in frame.columns:
             continue
         spec = _FILTER_FIELD_LABELS.get(col, {})
-        label = labels[col]
         if pd.api.types.is_bool_dtype(frame[col]):
             _bool_metadata_filter(
                 panel,
@@ -2021,11 +2029,11 @@ def _draw_annotation_filters(panel: _FilterPanel) -> None:
 
 def _mirror_filter_selections(
     prefix: str,
-    frames: tuple[pd.DataFrame, pd.DataFrame],
+    fields: Sequence[str],
     numeric_fields: dict[str, tuple[Any, ...]],
 ) -> None:
     """Snapshot these selections for per-dataset switching."""
-    words, fixations = frames
+
     keys = (
         [
             f"{prefix}filter_participants",
@@ -2033,7 +2041,7 @@ def _mirror_filter_selections(
             f"{prefix}filter_req_tags",
             f"{prefix}filter_exc_tags",
         ]
-        + [f"{prefix}filter_{c}" for c in _filter_fields_for(words, fixations)]
+        + [f"{prefix}filter_{c}" for c in fields]
         + [_range_filter_key(c, prefix) for c in numeric_fields]
         # Mirrored like any other filter, so a metadata narrowing
         # survives a run where the popover didn't render.

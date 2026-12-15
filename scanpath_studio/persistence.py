@@ -439,6 +439,10 @@ def persistence_enabled(
     env = os.environ if environ is None else environ
     if (override := env_switch(PERSIST_ENV_VAR, env)) is not None:
         return override
+    # A running server has already imported Streamlit. Scripts building a
+    # link can check their local cache without starting the UI dependency.
+    if "streamlit" not in sys.modules:
+        return is_loopback_url(url)
     try:
         from streamlit import runtime
 

@@ -11,6 +11,7 @@ from .compared_readings import (
     B_SLOT,
     COMPARED,
     ComparedReading,
+    chosen_window,
     compared_entries,
     shared_extras,
     window_pair,
@@ -49,21 +50,8 @@ from .view_request import ViewRequest
 def _saved_window(
     state: Mapping[str, Any], key: str, full_key: str
 ) -> list[int] | None:
-    """Only save a deliberate window. Untouched slider bounds describe the data."""
-    bounds = state.get(key)
-    if (
-        not state.get(f"{key}_user_set")
-        or not isinstance(bounds, (list, tuple))
-        or len(bounds) != 2
-    ):
-        return None
-    full = (state.get("_share_selection") or {}).get(full_key)
-    sticky = key == SINGLE_FIX_RANGE and state.get("single_fix_range_all_trials")
-    return (
-        list(map(int, bounds))
-        if sticky or full is None or tuple(bounds) != tuple(full)
-        else None
-    )
+    chosen = chosen_window(state, key, full_key)
+    return list(chosen) if chosen else None
 
 
 def _saved_extras(state: Mapping[str, Any]) -> list[ComparedReading]:
@@ -72,16 +60,7 @@ def _saved_extras(state: Mapping[str, Any]) -> list[ComparedReading]:
     saved: list[ComparedReading] = []
     for reading in shared_extras(state):
         key = COMPARE_EXTRA_FIX_RANGES[reading.slot]
-        bounds = state.get(key)
-        chosen = (
-            window_pair(list(map(int, bounds)))
-            if state.get(f"{key}_user_set")
-            and isinstance(bounds, (list, tuple))
-            and len(bounds) == 2
-            else None
-        )
-        if chosen is not None and chosen == reading.full_window:
-            chosen = None
+        chosen = chosen_window(state, key, full=reading.full_window)
         saved.append(replace(reading, window=chosen))
     return saved
 

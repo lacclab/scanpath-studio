@@ -408,7 +408,6 @@ from scanpath_studio.trial_picker import build_combo_options, combo_source
 from scanpath_studio.upload_ui import say_read_error
 from scanpath_studio.url_state import (
     AUTHORING_LINK_SOURCES,
-    BUILTIN_LINK_SOURCES,
     CORPUS_SOURCE_TOKEN,
     TrialMiss,
     apply_pending_preprocessing,
@@ -428,6 +427,7 @@ from scanpath_studio.url_state import (
     resolve_link_dataset,
     scope_link_setup,
 )
+from scanpath_studio.view_links import BUILTIN_LINK_SOURCES
 
 from .dataset_identity import dataset_share_id, unique_name
 from .widget_model import (

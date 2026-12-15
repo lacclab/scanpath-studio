@@ -50,6 +50,7 @@ from scanpath_studio import (
     settings_kinds,
     trial_filters_ui,
     url_state,
+    view_links,
 )
 from scanpath_studio import annotations as annotations_file
 from scanpath_studio import metadata as md
@@ -371,7 +372,7 @@ def test_a_shared_source_token_opens_the_dataset_it_was_written_for(item):
     choice, token = item
     assert url_state._source_choice_for_param(token) == choice
     assert url_state._source_choice_for_param(token.upper()) == choice
-    if token in {**url_state.BUILTIN_LINK_SOURCES, **url_state.AUTHORING_LINK_SOURCES}:
+    if token in {**view_links.BUILTIN_LINK_SOURCES, **url_state.AUTHORING_LINK_SOURCES}:
         assert app._source_token_choice(token) == choice
 
 

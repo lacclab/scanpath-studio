@@ -276,6 +276,7 @@ from scanpath_studio.readings import (
     align_compare_frames,
     compute_trial_stats,
     extract_trial,
+    fixation_range,
     friendly_trial_label,
     qualified_participant,
     qualify_for_compare,
@@ -3294,7 +3295,7 @@ def _render_compare_extra(
 
     The pickers edit plain session values (`ModelMenu`), so a slot keeps its
     reading through runs that do not draw it."""
-    from scanpath_studio.url_state import compare_value, parse_compare_value
+    from scanpath_studio.compared_readings import compare_value, parse_compare_value
 
     state = st.session_state
     slot = COMPARE_EXTRA_SLOTS[position]
@@ -10327,16 +10328,6 @@ class _FixWindow(NamedTuple):
     timed_a: pd.DataFrame | None
 
 
-def _full_fix_range(fixations: pd.DataFrame) -> tuple[int, int] | None:
-    """The trial's own ``(first, last)`` fixation index, or None."""
-    if fixations.empty or "order_in_trial" not in fixations.columns:
-        return None
-    order = pd.to_numeric(fixations["order_in_trial"], errors="coerce").dropna()
-    if order.empty:
-        return None
-    return (int(order.min()), int(order.max()))
-
-
 def _window_fixations(ctx: _ViewContext, viz_settings: dict[str, Any]) -> _FixWindow:
     """A's fixations within its fixation window, with A's and B's full ranges
     published for the Share link."""
@@ -10355,7 +10346,7 @@ def _window_fixations(ctx: _ViewContext, viz_settings: dict[str, Any]) -> _FixWi
     # multipart trial ``order_in_trial`` is parent-global, so a later screen's
     # full range starts at 509, not 1, and a second derivation from the
     # unsliced trial would disagree.
-    full_fix_range = _full_fix_range(trial_fixations)
+    full_fix_range = fixation_range(trial_fixations)
     if full_fix_range is not None:
         selection = st.session_state.get("_share_selection")
         if isinstance(selection, dict):

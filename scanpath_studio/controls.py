@@ -4260,16 +4260,9 @@ def _fix_range_bounds(fixations: pd.DataFrame | None) -> tuple[int, int]:
     own range, stamping every screen after the first with the Illustration
     "fixation subset" disclosure.
     """
-    if (
-        fixations is None
-        or fixations.empty
-        or "order_in_trial" not in fixations.columns
-    ):
-        return (0, 0)
-    order = pd.to_numeric(fixations["order_in_trial"], errors="coerce").dropna()
-    if order.empty:
-        return (0, 0)
-    return (int(order.min()), int(order.max()))
+    from .readings import fixation_range
+
+    return fixation_range(fixations) or (0, 0)
 
 
 def _fix_range_trial_key(fixations: pd.DataFrame | None) -> tuple[Any, ...] | None:
@@ -4335,9 +4328,6 @@ def prepare_fix_range(
     *chosen* — see the ``FIX_RANGE_PARAM`` block in
     ``url_state._build_share_query`` — because the untouched default is the
     trial's own full range and would otherwise re-window every recipient.
-    ``tabs._build_studio_config`` does not write one: a saved config is
-    restored onto whatever trial is open, where a fixation window means even
-    less than it does on a link.
 
     The link and file writers use ``single_fix_range_user_set`` to distinguish
     a chosen window from the trial's full range. Restoring a saved window also

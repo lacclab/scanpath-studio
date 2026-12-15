@@ -2231,10 +2231,7 @@ def _comparison_extras(args: argparse.Namespace) -> tuple[ComparedReading, ...]:
         )
     if not _check_extra_flags(args, values, screens):
         return ()
-    # `api` first: it quiets Streamlit's warnings for a script with no app,
-    # and `url_state` imports Streamlit.
-    from . import api  # noqa: F401
-    from .url_state import parse_compare_value
+    from .compared_readings import parse_compare_value
 
     extras: list[ComparedReading] = []
     for position, value in enumerate(values):

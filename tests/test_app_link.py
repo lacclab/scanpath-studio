@@ -593,3 +593,12 @@ def test_ready_requires_streamlit_health_body(monkeypatch, status, body, ready):
 
     monkeypatch.setattr("urllib.request.urlopen", reply)
     assert cli._app_running(8123) is ready
+
+
+def test_script_corpus_names_cover_the_live_registry():
+    from scanpath_studio import constants, dataset_registry
+
+    assert constants.PUBLIC_CORPUS_NAMES == {
+        label: spec["short"]
+        for label, spec in dataset_registry.public_dataset_registry().items()
+    }

@@ -73,6 +73,7 @@ from scanpath_studio.persistence import (
     server_bound_to_loopback,
 )
 
+from .constants import PUBLIC_CORPUS_NAMES
 from .widget_model import (
     edit_model,
 )
@@ -968,7 +969,7 @@ def _onestop_regime_entry(regime: str) -> dict[str, Any]:
         monitor=ONESTOP_MONITOR,
         # Distinct per regime: `short` is the stable identifier a Share link's
         # corpus slug and the code snippet are derived from.
-        short=f"OneStop · {label}",
+        short=PUBLIC_CORPUS_NAMES[ONESTOP_REGIME_CHOICES[regime]],
         onestop_regime=regime,
         language="English (L1)",
         size=f"{label} · all screens, from the OSF release",
@@ -1026,7 +1027,7 @@ PUBLIC_DATASET_REGISTRY: dict[str, Any] = {
         # one: reader + text, not the text name every reader shares.
         declared_schemas=(POTEC_WORD_SCHEMA, POTEC_FIX_SCHEMA),
         monitor=POTEC_MONITOR,
-        short="PoTeC",
+        short=PUBLIC_CORPUS_NAMES[POTEC_CHOICE],
         language="German",
         size="75 participants · 12 texts",
         description="Potsdam Textbook Corpus: German experts and novices "

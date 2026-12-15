@@ -796,3 +796,43 @@ def test_bundle_converts_numpy_values_to_json_scalars(sample, tmp_path):
         "line_spacing": 1.25,
         "hollow_fixations": True,
     }
+
+
+def test_saved_windows_accept_whole_numbers_for_all_readings(sample):
+    from scanpath_studio.documents import envelope
+    from scanpath_studio.settings_document import SETTINGS_FILE
+
+    selection = _file()["selection"]
+    selection["fixation_window"] = [25.0, 28.0]
+    config = envelope(
+        SETTINGS_FILE,
+        dict(
+            mode="comparison",
+            selection=dict(selection, compared=[selection.copy() for _ in range(3)]),
+            settings={},
+        ),
+    )
+    request = read_view(config)
+    assert request.fix_index_range == request.fix_index_range_b == (25, 28)
+    assert [other.window for other in request.compare.extras] == [(25, 28), (25, 28)]
+    assert api.figure_from_settings(*sample, config).data
+
+
+@pytest.mark.parametrize("indices", [[0, 2], [2, 1], [2.5, 3], [1], ["x", 2], False])
+@pytest.mark.parametrize("slot", range(4))
+def test_saved_window_is_checked_in_every_slot(indices, slot):
+    from scanpath_studio.documents import envelope
+    from scanpath_studio.settings_document import SETTINGS_FILE
+
+    readings = [_file()["selection"] for _ in range(4)]
+    readings[slot]["fixation_window"] = indices
+    config = envelope(
+        SETTINGS_FILE,
+        dict(
+            mode="comparison",
+            selection=dict(readings[0], compared=readings[1:]),
+            settings={},
+        ),
+    )
+    with pytest.raises(ValueError, match="fix_index_range|fixation_window"):
+        read_view(config)

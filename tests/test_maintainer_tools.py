@@ -151,6 +151,21 @@ def test_interaction_benchmark_distinguishes_real_data_work_and_reruns(tmp_path)
     ] * 2
 
 
+def test_scaled_trial_switch_does_not_rehash_the_input_tables():
+    from benchmarks.interaction_benchmark import profile_interactions, scaled_corpus
+
+    dataset = scaled_corpus(2, 1)
+    first, switch, color, narrowed = profile_interactions(dataset, sessions=0)[
+        "interactions"
+    ]
+    assert (
+        first["reading"] != switch["reading"] == color["reading"] == narrowed["reading"]
+    )
+    smallest_table = min(len(table) for table in dataset.values())
+    for event in (switch, color, narrowed):
+        assert event["hashed"]["largest_rows"] < smallest_table, event["hashed"]
+
+
 def test_corpus_paper_uses_canonical_passage_ids_and_breaks_ties(tmp_path, monkeypatch):
     import pandas as pd
 

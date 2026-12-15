@@ -130,7 +130,7 @@ from .experimental_setup import (
 from .fields import row_label, switch, tooltip
 from .figure_style import DEFAULT_FIGURE_SIZE, DEFAULT_LINE_SPACING, FONT_FAMILY
 from .html_embed import embed_html_iframe
-from .icons import ICONS, spoken
+from .icons import ICONS, md_literal, spoken
 from .mapping_ui import (
     ADD_ATTEMPTED_KEY,
     BOX_FORMAT_EDGES,
@@ -1527,6 +1527,25 @@ def _derive_sources(draft: WizardDraft) -> tuple[dict[str, pd.DataFrame], list[s
     return frames, table_options
 
 
+def _pattern_error(error: re.error) -> str:
+    """Lead with a repair. Keep the original diagnostic and its zero-based offset."""
+    message = error.msg
+    position = f" at character {error.pos + 1}" if error.pos is not None else ""
+    if "unterminated subpattern" in message:
+        hint = f"Close the group that starts{position} with `)`."
+    elif "unterminated character set" in message:
+        hint = f"Close the character set that starts{position} with `]`."
+    elif "unbalanced parenthesis" in message:
+        hint = f"Remove the extra `)`{position} or escape it as `\\)`."
+    elif "redefinition of group name" in message:
+        hint = "Give each column a different group name."
+    elif "group name" in message or "unknown extension" in message:
+        hint = "Name the column inside a group, for example `(?P<reader>.+)`."
+    else:
+        hint = f"Check the filename pattern{position}. Try a named group such as `(?P<reader>.+)`."
+    return f"{hint}\n\nPattern error · {md_literal(error)}"
+
+
 def _derive_regex_input(
     input_col: DeltaGenerator,
     lower_col: DeltaGenerator,
@@ -1560,7 +1579,7 @@ def _derive_regex_input(
         try:
             re.compile(pattern)
         except re.error as exc:
-            errors.error(f"Invalid pattern: {exc}")
+            errors.error(_pattern_error(exc))
             pattern = ""
     # A toggle's value.
     return pattern, cast("bool", lower)

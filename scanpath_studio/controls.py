@@ -62,7 +62,7 @@ from .fields import (
     LABEL_GAP,
     row_label,
 )
-from .figure_fields import INDEX_LABEL_OPTIONS, choice
+from .figure_fields import INDEX_LABEL_OPTIONS, choice, drawn_in
 from .figure_fields import bounds as field_bounds
 from .figure_fields import default as field_default
 from .figure_mode import Mode
@@ -567,11 +567,7 @@ def _mode_gate(
         modes.append("**Compare**")
     if not modes:
         return False, ""
-    return True, (
-        f"{ICONS['warning']} Not used in "
-        + " / ".join(modes)
-        + " mode. Your value is kept."
-    )
+    return True, (f"{ICONS['warning']} Not used in " + " / ".join(modes) + " mode.")
 
 
 def _compared_have_durations(
@@ -612,8 +608,7 @@ def _layer_off(
         yield
         return
     text = reason or (
-        f"{ICONS['warning']} **{label}** is off. Turn the layer on to change "
-        "this. Your settings are kept."
+        f"{ICONS['warning']} **{label}** is off. Turn the layer on to change this."
     )
     with using_form(replace(current_form(), gate=text)):
         if caption:
@@ -4157,7 +4152,7 @@ def render_compare_filters(
                 show_markers=markers,
                 disabled=not (markers or ((mode.animates or chart) and lines)),
             )
-        _cls_dis, _cls_reason = _mode_gate(mode, in_animation=False)
+        _cls_dis, _cls_reason = _saccade_filter_gate(mode)
         with (
             _rail_subsection(
                 st,
@@ -4812,8 +4807,14 @@ def corpus_style_controls(
 
 #: What an unavailable layer switch says during replay.
 _ANIMATE_GREYS = {
-    "heatmap": "Choose a static view to show the heatmap.",
+    "heatmap": "Turn off Playback to use the heatmap.",
+    "saccade_classes": "Turn off Playback to filter saccades by type.",
 }
+
+
+def _saccade_filter_gate(mode: Mode) -> tuple[bool, str]:
+    disabled = not drawn_in(("saccade_classes",), mode)
+    return disabled, _ANIMATE_GREYS["saccade_classes"] if disabled else ""
 
 
 def _greyed_help(*reasons: tuple[bool, str]) -> str | None:
@@ -5482,7 +5483,7 @@ def _draw_labels_popover(
 
 
 _SCREEN_HELP = "Choose screen X and Y to draw this layer."
-_RAW_AXIS_HELP = "Both axes must be fields available in the raw samples."
+_RAW_AXIS_HELP = "Choose two axes available in the raw samples to show raw gaze."
 _REPLAY_LAYER_HELP = "Keep one replay layer on. Turn another on first."
 #: `_mode_gate`'s arguments for a setting only the static figure honours, and
 #: for one Compare does not.
@@ -5610,7 +5611,8 @@ class _RawGazeGate(NamedTuple):
 
 def _heatmap_gate(facts: _RailFacts) -> _HeatmapGate:
     """The Heatmap layer's gate, which its row and its menu share."""
-    heat_disabled, heat_reason = _mode_gate(facts.mode, in_animation=False)
+    heat_disabled = not drawn_in(("show_heatmap",), facts.mode)
+    heat_reason = _ANIMATE_GREYS["heatmap"] if heat_disabled else ""
     heat_nothing = not facts.has_fixations and not facts.has_words
     heat_nothing_note = (
         f"{ICONS['warning']} This {facts.where} has no fixations and no word boxes."
@@ -5628,7 +5630,8 @@ def _raw_gaze_gate(facts: _RailFacts) -> _RawGazeGate:
     share."""
     raw_disabled = facts.mode.animates and facts.has_raw_gaze and not facts.timed_gaze
     raw_reason = (
-        "Playback needs samples with recorded timestamps and screen coordinates."
+        "Playback needs gaze samples with timestamps and screen coordinates. "
+        "Turn off Playback to inspect samples without timing."
         if raw_disabled
         else ""
     )
@@ -5742,10 +5745,8 @@ def _draw_layer_rows(
                 heat.nothing,
                 f"This {facts.where} has no fixations and no word boxes.",
             ),
-            (heat.disabled, _ANIMATE_GREYS["heatmap"]),
+            (heat.disabled, heat.reason),
         ),
-        # Nothing to draw: the popover body's own `_layer_off` caption says it.
-        note="" if heat.nothing else heat.reason,
     )
     last_replay_raw = bool(
         facts.gaze_on and not (facts.has_fixations and (show_fix or show_saccades))
@@ -6629,7 +6630,7 @@ def _draw_saccade_filters(
     # for. The static and comparison builders honour it (Compare per scanpath);
     # the animation has no classification to filter on, so the picker greys out
     # there rather than silently dropping the filter (see `RENDER_PATHS.md`).
-    _cls_dis, _cls_reason = _mode_gate(facts.mode, in_animation=False)
+    _cls_dis, _cls_reason = _saccade_filter_gate(facts.mode)
     with (
         _rail_subsection(
             slot,
@@ -6640,7 +6641,7 @@ def _draw_saccade_filters(
             f"{ICONS['saccades']} Saccades",
             off=facts.chart_axes or not shown or not facts.has_fixations,
             reason=(
-                "Saccade styles apply to screen X and Y."
+                "Choose screen X and Y to filter saccades by type."
                 if facts.chart_axes
                 else facts.no_fixations_note or None
             ),
@@ -6959,12 +6960,12 @@ def _draw_heatmap_menu(facts: _RailFacts, layer: _Layer, gate: _HeatmapGate) -> 
         layer.menu,
         _layer_off(
             f"{ICONS['heatmap']} Heatmap",
-            off=facts.chart_axes or not layer.shown or gate.nothing,
+            off=facts.chart_axes or gate.disabled or not layer.shown or gate.nothing,
             reason=_SCREEN_HELP
             if facts.chart_axes
             else gate.nothing_note
             if gate.nothing
-            else None,
+            else gate.reason or None,
         ),
         popover_rows("heatmap") as form,
     ):

@@ -2,7 +2,22 @@
 
 ## In development
 
-There are no unreleased changes listed.
+### Added
+
+- Hide Plot controls to give the reading more room while keeping trial navigation available.
+- Playback can highlight each fixation’s word and clear the highlight between fixations. The online scanpath example uses the app’s zoom controls.
+- In Full mode, mark consecutive words in the AOI table or Stimulus & context. Select a saved phrase or a highlighted span from Word highlights to see its rows. The underline follows the same passage across readers in this session.
+
+### Changed
+
+- When a control changes, the app updates screen reader labels in that part of the page and keeps a lone icon available to name its button.
+- The version command and --version start faster by loading only the code that identifies the installed build.
+- Heatmap help explains how to return to the saved settings during playback. Filename pattern errors suggest a repair and keep the original diagnostic.
+- MP4 export sends frames to the encoder as they are drawn, so a long replay no longer holds all of its temporary PNGs in memory.
+
+### Fixed
+
+- The interaction benchmark now treats scaled recordings like imported datasets when timing trial changes.
 
 ## Release v0.52.0
 

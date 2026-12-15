@@ -3026,6 +3026,7 @@ pencil (<span class="sps-icon" data-icon="edit" aria-hidden="true"></span>), whi
 </tbody>
 </table>
 <h2 id="plot-controls">Plot controls<a class="headerlink" href="#plot-controls" title="Permanent link">&para;</a></h2>
+<p>Choose <strong>Hide</strong> beside <strong>Plot controls</strong> to give the plot more room. You can still move between trials and screens. Choose <strong>Show</strong> in the same spot to bring the controls back. The exported figure keeps its size.</p>
 <p><a class="sps-ctl sps-ctl--menu" href="../../../assets/screenshots/controls/plot-controls.webp" title="Open full size"><img src="../../../assets/screenshots/controls/plot-controls.webp" alt="The Plot controls column" loading="lazy"></a></p>
 <p>The column has four parts: <strong>Presets</strong>, <strong>Palette</strong>, <strong>Modes</strong> and <strong>Customize</strong>. The <strong>Presets</strong> and <strong>Palette</strong> tiles appear in both modes, and in Full, <strong>My presets</strong> sits below the preset tiles. Click <span class="sps-icon" data-icon="expand_less" aria-hidden="true"></span> beside any of the four labels to fold that part away, and the browser remembers it for your next visit. A folded <strong>Presets</strong>, <strong>Palette</strong> or <strong>Modes</strong> line still names the current choice. Under <strong>Modes</strong>, the switches turn on comparison and, in Full, <strong>Playback</strong>, and the arrow beside each switch opens its settings. Beside a tall figure, the column scrolls on its own.</p>
 <ul>
@@ -3084,6 +3085,10 @@ keyboard, see <a href="../#keyboard-shortcuts">Keyboard shortcuts</a>. Open <str
 <tr>
 <td><strong>Fade by age</strong></td>
 <td>Trail and Full history initially keep the layer opacity. Turn on fading to draw older points more faintly.</td>
+</tr>
+<tr>
+<td><strong>Current word</strong> → <strong>Highlight</strong></td>
+<td>Highlight the assigned word in place until its fixation ends. The dot stays where the eye landed. Hide Fixations and Saccades to follow the words alone. The highlight clears in gaps and for unassigned fixations. It needs visible, unredacted word labels. In a comparison the word must match the displayed text and box. A brief fixation can fall between GIF or MP4 frames. Use HTML to follow each fixation or step through them. Use <code>v=2&amp;tab=animation&amp;highlight_current_word=1</code> in a link, <code>--animate --highlight-current-word</code> on the command line or <code>highlight_current_word=True</code> in Python.</td>
 </tr>
 <tr>
 <td><strong>Current fixation</strong> → <strong>Grow over its duration</strong></td>
@@ -3373,7 +3378,7 @@ Recording setup. Click <strong>Stimulus</strong> to adjust the text or image for
 <td>Choose the stimulus text color.</td>
 </tr>
 <tr>
-<td><strong>Word highlights</strong> → <strong>Show</strong></td>
+<td><strong>Word highlights</strong> → <strong>Highlight words</strong></td>
 <td>Highlight words in the stimulus text, such as the answer span.</td>
 </tr>
 <tr>
@@ -3383,6 +3388,14 @@ Recording setup. Click <strong>Stimulus</strong> to adjust the text or image for
 <tr>
 <td><strong>Word highlights</strong> → <strong>Style</strong></td>
 <td><strong>Mark text</strong> changes the color of the selected words. <strong>Mark border</strong> outlines the span. Both have a color picker. <strong>Underline</strong> draws a line beneath each selected word in the current text color. A border can stay visible with text and ordinary word boxes hidden. Each split panel outlines its own stimulus.</td>
+</tr>
+<tr>
+<td><strong>Word highlights</strong> → <strong>Select highlighted <abbr title="Areas of interest: here, the words' bounding boxes">AOIs</abbr></strong></td>
+<td>Open the <abbr title="Area of interest: here, a word's bounding box">AOI</abbr> table with the words flagged by the selected column. To give a continuous span a name, choose <strong>Mark as phrase</strong> below the table.</td>
+</tr>
+<tr>
+<td><strong>Word highlights</strong> → <strong>Passage phrases</strong></td>
+<td>Select a saved phrase to underline it, choose <strong>No phrase</strong> to hide it or use <strong>Select in <abbr title="Areas of interest: here, the words' bounding boxes">AOIs</abbr></strong> to see its rows. You can also open the <abbr title="Area of interest: here, a word's bounding box">AOI</abbr> table and select the words yourself.</td>
 </tr>
 <tr>
 <td><strong>Stimulus image</strong> → <strong>Show</strong></td>
@@ -3781,6 +3794,11 @@ several menus split into a <strong>Scanpath A</strong> and a <strong>Scanpath B<
 <td></td>
 <td><span class="sps-icon" data-icon="settings" aria-hidden="true"></span> <strong>Fields</strong> → <strong>Highlighted spans</strong></td>
 <td>Choose true/false word columns to highlight in the text, each with a summary line.</td>
+</tr>
+<tr>
+<td></td>
+<td><strong>Mark a phrase</strong></td>
+<td>In Full, choose the first and last words and name the phrase. You can also select consecutive rows in the <strong><abbr title="Areas of interest: here, the words' bounding boxes">AOIs</abbr></strong> table and choose <strong>Mark as phrase</strong>. The underline follows the same words on the same screen across readers. It appears in this panel and on single static plots with visible words. Marks stay in this session and are omitted from links and exports.</td>
 </tr>
 <tr>
 <td><span class="sps-icon" data-icon="difference" aria-hidden="true"></span> <strong>Comparisons</strong></td>

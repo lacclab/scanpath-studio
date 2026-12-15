@@ -1,1 +1,0 @@
-Export shows one trial count after screen selection and one Cite menu. The dataset editor distinguishes screens from trials. Trial selection, comparison tables, column mapping, annotations and word profiles repeat fewer labels.

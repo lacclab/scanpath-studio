@@ -115,7 +115,7 @@
             
   <nav class="sps-docs-channel" aria-label="Documentation edition">
     
-      <strong>Stable documentation &middot; v0.51.0</strong>
+      <strong>Stable documentation &middot; v0.52.0</strong>
       <a href="https://lacclab.github.io/scanpath-studio/dev/">Dev docs home &rarr;</a>
     
   </nav>
@@ -2717,7 +2717,7 @@
 Essentials offers <strong>Current figure</strong> for the figure or replay on screen.</p>
 <p>For step-by-step instructions, see the <a href="../../tutorials/exporting-figures/">export tutorials</a>.</p>
 <h2 id="prepare-a-paper-figure-or-slide">Prepare a paper figure or slide<a class="headerlink" href="#prepare-a-paper-figure-or-slide" title="Permanent link">&para;</a></h2>
-<p>Open <strong>Scanpath → Export → Prepare figure for export</strong>. The preview shows the current reading, comparison or replay still. For a corpus chart, open <strong>Prepare figure for export</strong> directly beneath the chart. Choose <strong>Download PNG</strong> for a slide or document, or switch the file format to SVG, PDF or TIFF.</p>
+<p>Open <strong>Scanpath → Export → Prepare figure for export</strong>. The preview shows the current reading, comparison or replay still. For a corpus chart, open <strong>Prepare figure for export</strong> directly beneath the chart. Choose <strong>Download PNG</strong> for a slide or document, or switch the file format to SVG, PDF, TIFF or HTML. Click <strong>Download HTML</strong>, then <strong>Save offline editor</strong> below the preview to save the edited figure and its plotted data in a page you can reopen offline.</p>
 <ul>
 <li><strong>Crop</strong> lets you draw a rectangle, select a word span when words are available, or use the scanpath’s current zoom. Under <strong>Label events</strong>, pin a fixation or saccade and drag its label into position.</li>
 <li><strong>Caption and description</strong> suggests a caption and alternative text. Edit them, download both as text, or include the caption below the artwork.</li>
@@ -2737,7 +2737,7 @@ the original release lets the recipient verify the table byte for byte.</p>
 <p>Files saved through <strong>Export</strong> include citation information in their metadata.
 To add a visible credit to the figure, use <strong>Figure</strong> → <strong>Title &amp; labels</strong> → <strong>Credit</strong>.</p>
 <ul>
-<li><span class="sps-icon" data-icon="format_quote" aria-hidden="true"></span> <strong>Cite</strong>, under each download and in
+<li><span class="sps-icon" data-icon="format_quote" aria-hidden="true"></span> <strong>Cite</strong>, in <strong>Export</strong> and in
   <span class="sps-icon" data-icon="share" aria-hidden="true"></span> <strong>Share</strong> → <strong>Code</strong>, gives a one-line figure credit, the
   APA reference and BibTeX, and <code>.bib</code> and <code>.ris</code> files for Zotero, Mendeley or
   EndNote. For the sample data, OneStop or PoTeC, it cites the corpus too.</li>
@@ -2777,8 +2777,8 @@ save each layer to a separate file with <code>save_figure_layers</code> or
 <p>In the app, <strong>Export bundle</strong> → <strong>Trials to include</strong> picks the trials:
 <strong>This trial</strong>, <strong>All filtered trials</strong>, <strong>All trials of one participant</strong>,
 <strong>All trials of one text</strong> or <strong>All trials, ignoring filters</strong>. <strong>All trials
-of one text</strong> needs a mapped Text ID: without one, each reading's text ID is its
-own trial ID. Open <strong>Preview
+of one text</strong> needs a Text ID mapped on the fixations or the Words table:
+without one, each reading's text ID is its own trial ID. Open <strong>Preview
 bundle contents</strong> to see the selected readings, their filenames and the columns
 in their tables. A word-measures CSV can contain the original stimulus words
 even when the figure masks them. When you select specific screens, the bundle

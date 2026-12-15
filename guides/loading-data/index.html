@@ -115,7 +115,7 @@
             
   <nav class="sps-docs-channel" aria-label="Documentation edition">
     
-      <strong>Stable documentation &middot; v0.51.0</strong>
+      <strong>Stable documentation &middot; v0.52.0</strong>
       <a href="https://lacclab.github.io/scanpath-studio/dev/">Dev docs home &rarr;</a>
     
   </nav>
@@ -2778,6 +2778,10 @@ EyeLink's <code>IA_*</code> columns are detected.</p>
    Scanpath View</strong> to see its first trial. You can also open the figure from
    <strong>Data Management → Current dataset</strong>.</li>
 </ol>
+<p>When some fixations have no usable position, the import reports how many it can
+plot. This count includes positions recovered from matching word boxes. Review
+the X and Y mappings or use <strong>Open tables</strong> after import to inspect the rows.
+You can still use a chart such as duration by fixation index without positions.</p>
 <p>To import similar files again, click <span class="sps-icon" data-icon="download" aria-hidden="true"></span> <strong>Download setup file</strong>
 before <strong>Add dataset</strong>. Next time, choose <strong>Start from</strong> → <strong>A setup file</strong> and
 upload your tables: the column mapping, derived columns, character-box merge

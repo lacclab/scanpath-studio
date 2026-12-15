@@ -115,7 +115,7 @@
             
   <nav class="sps-docs-channel" aria-label="Documentation edition">
     
-      <strong>Stable documentation &middot; v0.51.0</strong>
+      <strong>Stable documentation &middot; v0.52.0</strong>
       <a href="https://lacclab.github.io/scanpath-studio/dev/">Dev docs home &rarr;</a>
     
   </nav>
@@ -2590,6 +2590,7 @@ The app remembers your choice in this browser.</p>
 <li>the dataset and trial pickers with <strong>◀ ▶</strong>;</li>
 <li>the plot, which starts with a replay on a new visit;</li>
 <li>the <strong>Animation</strong> tile, five static views and the <strong>Palette</strong> tiles;</li>
+<li><strong>Undo</strong>, <strong>Redo</strong> and <strong>Reset</strong> at the foot of the plot controls;</li>
 <li>the <strong>Export</strong> tab, for the figure on screen, and <strong>Share</strong>.</li>
 </ul>
 <p>The <span class="sps-icon" data-icon="add" aria-hidden="true"></span> <strong>More</strong> buttons show which additional controls are available
@@ -2638,6 +2639,16 @@ each control.</p>
 <td>Play or pause the replay</td>
 </tr>
 <tr>
+<td>Anything but a text field</td>
+<td><span class="keys"><kbd class="key-control">Ctrl</kbd><span>+</span><kbd class="key-z">Z</kbd></span> / <span class="keys"><kbd class="key-command">Cmd</kbd><span>+</span><kbd class="key-z">Z</kbd></span></td>
+<td>Undo the last plot change</td>
+</tr>
+<tr>
+<td>Anything but a text field</td>
+<td><span class="keys"><kbd class="key-shift">Shift</kbd><span>+</span><kbd class="key-control">Ctrl</kbd><span>+</span><kbd class="key-z">Z</kbd></span> / <span class="keys"><kbd class="key-shift">Shift</kbd><span>+</span><kbd class="key-command">Cmd</kbd><span>+</span><kbd class="key-z">Z</kbd></span>, or <span class="keys"><kbd class="key-control">Ctrl</kbd><span>+</span><kbd class="key-y">Y</kbd></span></td>
+<td>Redo it</td>
+</tr>
+<tr>
 <td>The <strong>Replay time</strong> slider</td>
 <td><span class="keys"><kbd class="key-arrow-left">Left</kbd></span> / <span class="keys"><kbd class="key-arrow-right">Right</kbd></span></td>
 <td>Pause and step one frame</td>
@@ -2654,7 +2665,7 @@ each control.</p>
 </tr>
 </tbody>
 </table>
-<p>With <strong>A and B together</strong> on, either pair of trial shortcuts steps both
+<p><strong>Help → Keyboard shortcuts</strong> lists them in the app. With <strong>A and B together</strong> on, either pair of trial shortcuts steps both
 readings. Use <span class="keys"><kbd class="key-tab">Tab</kbd></span> and <span class="keys"><kbd class="key-shift">Shift</kbd><span>+</span><kbd class="key-tab">Tab</kbd></span> to reach the replay controls. The slider keys
 also work in downloaded HTML replays.</p>
 <h2 id="control-the-layers">Control the layers<a class="headerlink" href="#control-the-layers" title="Permanent link">&para;</a></h2>
@@ -2665,8 +2676,8 @@ reading by fixation order or time. <strong>Figure</strong> holds the settings fo
 plot, including framing, titles and legends.</p>
 <p><strong>Gaze over time</strong> plots elapsed seconds along the horizontal axis and horizontal
 screen position in pixels on the vertical axis. The length of each horizontal
-bar shows how long the fixation lasted. Turn <strong>Animation</strong> on to replay the
-reading on the text, then off to return to the same chart. <strong>Custom</strong> brings
+bar shows how long the fixation lasted. Choose <strong>Animation</strong> to replay the
+reading on the text, and <strong>Gaze over time</strong> to come back to the chart. <strong>Custom</strong> brings
 back your last hand-edited figure.</p>
 <table>
 <thead>
@@ -2678,7 +2689,7 @@ back your last hand-edited figure.</p>
 <tbody>
 <tr>
 <td><strong>Presets</strong></td>
-<td>switch <strong>Animation</strong> on or off, or choose <strong>Scanpath</strong>, <strong>Heatmap</strong>, <strong>Illustration</strong>, <strong>Gaze over time</strong> or <strong>Custom</strong></td>
+<td>choose one: <strong>Animation</strong> (the replay), <strong>Scanpath</strong>, <strong>Heatmap</strong>, <strong>Illustration</strong>, <strong>Gaze over time</strong> or <strong>Custom</strong></td>
 </tr>
 <tr>
 <td><span class="sps-icon" data-icon="palette" aria-hidden="true"></span> <strong>My presets</strong></td>
@@ -2765,7 +2776,7 @@ setting in each menu.</p>
 </tr>
 <tr>
 <td><strong>Export</strong></td>
-<td>Download the figure on screen (PNG, SVG, PDF or HTML) or its replay (HTML, GIF or MP4), or build a zip bundle of figures and data for many trials.</td>
+<td>Download the figure on screen (PNG, SVG, PDF, TIFF or HTML) or its replay (HTML, GIF or MP4), or build a zip bundle of figures and data for many trials.</td>
 </tr>
 <tr>
 <td><strong>Share</strong></td>

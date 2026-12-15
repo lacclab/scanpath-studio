@@ -42,7 +42,7 @@ No. It changes only what the figure draws. Your tables and measures stay as they
 
 ### Image or video export fails
 
-These exports need Chrome, Chromium or Edge on the computer that runs Scanpath Studio: PDF, GIF and MP4 files, static images from Python or the CLI, and export bundles with images. Installing one of these browsers is enough. With a pip install you can instead run `plotly_get_chrome -y` once. HTML files, and the current figure's PNG and SVG, work without a browser.
+These exports need Chrome, Chromium or Edge on the computer that runs Scanpath Studio: PDF, GIF and MP4 files, TIFF from **Current figure**, static images from Python or the CLI, and export bundles with images. Installing one of these browsers is enough. With a pip install you can instead run `plotly_get_chrome -y` once. HTML files, and the current figure's PNG and SVG, work without a browser.
 
 ### Can someone else open my share link?
 
@@ -92,4 +92,4 @@ Not necessarily. Until version 1.0, any release may change the app, its share li
 
 ### How do I cite Scanpath Studio?
 
-See [Cite Scanpath Studio](https://lacclab.github.io/scanpath-studio/about/#cite-scanpath-studio) for BibTeX and APA entries, and [Sample data](https://lacclab.github.io/scanpath-studio/about/#sample-data) for the sample data's source. In the app, **Cite** under each download gives the same entries, and every exported file carries the citation in its metadata ([Cite what you export](https://lacclab.github.io/scanpath-studio/guides/exporting/#cite)).
+See [Cite Scanpath Studio](https://lacclab.github.io/scanpath-studio/about/#cite-scanpath-studio) for BibTeX and APA entries, and [Sample data](https://lacclab.github.io/scanpath-studio/about/#sample-data) for the sample data's source. In the app, **Cite** on the **Export** tab gives the same entries, and every exported file carries the citation in its metadata ([Cite what you export](https://lacclab.github.io/scanpath-studio/guides/exporting/#cite)).

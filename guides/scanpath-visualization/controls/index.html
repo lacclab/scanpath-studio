@@ -115,7 +115,7 @@
             
   <nav class="sps-docs-channel" aria-label="Documentation edition">
     
-      <strong>Stable documentation &middot; v0.51.0</strong>
+      <strong>Stable documentation &middot; v0.52.0</strong>
       <a href="https://lacclab.github.io/scanpath-studio/dev/">Dev docs home &rarr;</a>
     
   </nav>
@@ -2987,8 +2987,8 @@ pencil (<span class="sps-icon" data-icon="edit" aria-hidden="true"></span>), whi
 <td>The same, for the columns of an attached metadata table.</td>
 </tr>
 <tr>
-<td><span class="sps-icon" data-icon="filter_alt" aria-hidden="true"></span> → <strong>Favorites only</strong></td>
-<td>Keep only starred trials.</td>
+<td><span class="sps-icon" data-icon="filter_alt" aria-hidden="true"></span> → <strong>Starred trials only</strong></td>
+<td>Keep readings starred under <strong>Whole trial</strong>. To find individual screens, open <strong>Data Management → Annotations</strong> and choose <strong>Starred screens only</strong>.</td>
 </tr>
 <tr>
 <td><span class="sps-icon" data-icon="filter_alt" aria-hidden="true"></span> → <strong>With any of these tags</strong></td>
@@ -3044,9 +3044,19 @@ pencil (<span class="sps-icon" data-icon="edit" aria-hidden="true"></span>), whi
 <p>If you switch to Essentials while comparing readings, the comparison switch stays available.</p>
 <h3 id="animate-play-the-reading-as-a-video"><span class="sps-icon" data-icon="movie" aria-hidden="true"></span> Playback settings<a class="headerlink" href="#animate-play-the-reading-as-a-video" title="Permanent link">&para;</a></h3>
 <p><a class="sps-ctl sps-ctl--menu" href="../../../assets/screenshots/controls/animate.webp" title="Open full size"><img src="../../../assets/screenshots/controls/animate.webp" alt="Playback settings" loading="lazy"></a></p>
-<p>Turn on the <strong>Animation</strong> tile, or the <strong>Playback</strong> switch under <strong>Modes</strong>, to replay the reading. Use the play and pause buttons and
-the time slider above the plot. Switch <strong>Animation</strong> off to return to your figure.
-For a saccades-only replay, open <strong>Full</strong>, leave <strong>Saccades</strong> on, and turn
+<p>Choose the <strong>Animation</strong> tile to replay the scanpath, or turn on the <strong>Playback</strong> switch under <strong>Modes</strong> to replay whatever
+layers are on. Use the play and pause buttons and the time slider above the plot. To return to the still figure, choose
+your design's tile (<strong>Scanpath</strong>, <strong>Custom</strong>, …) or turn <strong>Playback</strong> off. While a saved preset replays, choose
+<strong>Animation</strong> again to return to it.
+On a multipart recording, <strong>Screen time</strong> starts at the first fixation on the
+selected screen. <strong>Screen duration</strong> covers that screen. The elapsed-time axis
+starts at the first fixation of the whole trial. Select a fixation in the data
+panel to see both offsets and find the recorded timestamp in the row. A shorter
+window starts its own clock. With raw gaze, the replay starts at the earlier
+of the first sample and the first recorded fixation.</p>
+<p>Use <strong>Switch to a single static plot</strong> in the data panel to highlight selected
+rows. It stops playback and closes Compare.</p>
+<p>For a saccades-only replay, open <strong>Full</strong>, leave <strong>Saccades</strong> on, and turn
 <strong>Fixations</strong> off. Each line appears when the reading reaches its next fixation.
 Turn on <strong>Raw gaze</strong> to replay timestamped samples, either alongside fixations or on their own. The default shows the latest measured point. Use the arrows above the figure to inspect individual samples at their recorded times, including samples between frames. A timestamped row without a usable position is labelled <strong>Tracking lost</strong>, even when the whole selected window falls inside a blink. If the reading also has fixations, choose <strong>Gaze samples</strong> or <strong>Fixations</strong> beside the arrows. In a comparison, choose the reading whose samples you want to step through. When fixation onsets are missing, fixations play back to back from the first sample. Their alignment with the samples is approximate. A shortened fixation window shows only samples between the selected fixations’ first recorded onset and last recorded end. If those times are missing, the window shows fixations alone. <strong>Heatmap</strong> is available in static views. For playback and frame stepping from the
 keyboard, see <a href="../#keyboard-shortcuts">Keyboard shortcuts</a>. Open <strong>Playback settings</strong> in Full for these controls:</p>
@@ -3064,7 +3074,7 @@ keyboard, see <a href="../#keyboard-shortcuts">Keyboard shortcuts</a>. Open <str
 </tr>
 <tr>
 <td><strong>Autoplay</strong></td>
-<td>Start playing the animation as soon as the plot is shown. Otherwise it starts when you click play.</td>
+<td>Start playing the animation as soon as the plot is shown. Otherwise it starts when you click play. A computer set to reduce motion always waits for play.</td>
 </tr>
 <tr>
 <td><strong>Gaze history</strong></td>
@@ -3141,7 +3151,7 @@ Pick B in the <a href="#trial-control-bar">trial control bar</a>, above the plot
 </tr>
 <tr>
 <td><strong>Overlay text</strong></td>
-<td>In an overlay, whose word boxes and text are drawn: <strong>Both</strong>, <strong>A</strong> or <strong>B</strong>.</td>
+<td>Choose <strong>Both</strong>, <strong>A</strong> or <strong>B</strong>. During playback, <strong>Both</strong> uses A’s words. When screens, words or positions differ, the figure warns you. Choose <strong>Stop playback and show side by side</strong> to see each reading on its own stimulus.</td>
 </tr>
 <tr>
 <td><strong>Reading labels</strong> → <strong>Label A</strong> / <strong>Label B</strong></td>
@@ -3175,7 +3185,7 @@ saved:</p>
 </tr>
 <tr>
 <td><span class="sps-icon" data-icon="show_chart" aria-hidden="true"></span> <strong>Gaze over time</strong></td>
-<td>Plot horizontal fixation position (pixels) against time (seconds since the first fixation onset). Each bar spans one fixation. Each displayed reading needs recorded fixation onsets. Compare shows the two readings in separate panels, with time starting at each reading’s first fixation.</td>
+<td>Plot horizontal fixation position (pixels) against time (seconds since the trial's first fixation onset). Each bar spans one fixation. Each displayed reading needs recorded fixation onsets. Compare shows the two readings in separate panels, with time starting at each reading’s first fixation.</td>
 </tr>
 <tr>
 <td><span class="sps-icon" data-icon="build" aria-hidden="true"></span> <strong>Custom</strong></td>
@@ -3465,7 +3475,7 @@ Recording setup. Click <strong>Stimulus</strong> to adjust the text or image for
 </tr>
 <tr>
 <td><strong>Smoothing and scale</strong> → <strong>Range</strong></td>
-<td>A word-box legend gives the reading’s dwell-time or count limits. Choose <strong>Use this heatmap range for other trials</strong> above the plot to keep those limits. Smoothed heatmaps scale to each figure’s peak.</td>
+<td>A word-box legend gives the reading’s dwell-time or count limits. Choose <strong>Use this heatmap range for other trials</strong> under the plot to keep those limits. Smoothed heatmaps scale to each figure’s peak.</td>
 </tr>
 <tr>
 <td><strong>Opacity</strong></td>
@@ -3655,7 +3665,7 @@ Recording setup. Click <strong>Stimulus</strong> to adjust the text or image for
 </table>
 <h3 id="reset"><span class="sps-icon" data-icon="restart_alt" aria-hidden="true"></span> Reset<a class="headerlink" href="#reset" title="Permanent link">&para;</a></h3>
 <p><a class="sps-ctl sps-ctl--menu" href="../../../assets/screenshots/controls/reset.webp" title="Open full size"><img src="../../../assets/screenshots/controls/reset.webp" alt="Undo and Redo arrows beside Reset" loading="lazy"></a></p>
-<p>At the foot of <strong>Full</strong> plot controls, use the arrows beside <strong>Reset</strong> to step through your last 30 plot changes. Presets and a confirmed reset each count as one change.</p>
+<p>At the foot of the plot controls, in <strong>Essentials</strong> and <strong>Full</strong>, use the arrows beside <strong>Reset</strong> (or <span class="keys"><kbd class="key-control">Ctrl</kbd><span>+</span><kbd class="key-z">Z</kbd></span> / <span class="keys"><kbd class="key-command">Cmd</kbd><span>+</span><kbd class="key-z">Z</kbd></span> and <span class="keys"><kbd class="key-shift">Shift</kbd><span>+</span><kbd class="key-control">Ctrl</kbd><span>+</span><kbd class="key-z">Z</kbd></span> / <span class="keys"><kbd class="key-shift">Shift</kbd><span>+</span><kbd class="key-command">Cmd</kbd><span>+</span><kbd class="key-z">Z</kbd></span>) to step through your last 30 plot changes. Presets and a confirmed reset each count as one change.</p>
 <table>
 <thead>
 <tr>
@@ -3757,7 +3767,7 @@ several menus split into a <strong>Scanpath A</strong> and a <strong>Scanpath B<
 <tr>
 <td><span class="sps-icon" data-icon="edit_note" aria-hidden="true"></span> <strong>Annotations</strong></td>
 <td><span class="sps-icon" data-icon="star" aria-hidden="true"></span> <strong>Favorite</strong></td>
-<td>Star the trial as a favorite, to find it again with <strong>Favorites only</strong> in the trial filters.</td>
+<td>Choose <strong>Whole trial</strong> or <strong>This screen</strong>, then star it. The trial filter uses whole-trial stars. <strong>Open</strong> in the dataset’s annotations returns to the exact saved screen.</td>
 </tr>
 <tr>
 <td></td>
@@ -3787,7 +3797,7 @@ several menus split into a <strong>Scanpath A</strong> and a <strong>Scanpath B<
 <tr>
 <td></td>
 <td><strong>View</strong></td>
-<td><strong>Grid</strong> draws each match in its own panel. <strong>Overlay</strong> draws the selected trial and the page's matches on one figure, each in its own colour, named in the legend and in the chip table. A Share link copied from Comparisons keeps it (<code>match_view=overlay</code>). On screen axes an overlay needs readings of the same text; on a reading chart it warns when a word axis lines up different texts.</td>
+<td><strong>Grid</strong> draws each match in its own panel. <strong>Overlay</strong> draws the selected trial and the page's matches on one figure, each in its own colour, named in the legend and in the chip table. A Share link copied from Comparisons keeps it (<code>match_view=overlay</code>). When the words or screen layout differ, the grid keeps the readings separate. A word-number axis also needs corresponding words.</td>
 </tr>
 <tr>
 <td></td>
@@ -3797,12 +3807,12 @@ several menus split into a <strong>Scanpath A</strong> and a <strong>Scanpath B<
 <tr>
 <td><span class="sps-icon" data-icon="file_export" aria-hidden="true"></span> <strong>Export</strong></td>
 <td><strong>Download format</strong></td>
-<td>Export (download) the figure on screen as PNG, SVG, PDF or HTML, or the animation as an HTML, GIF or MP4 video.</td>
+<td>Export (download) the figure on screen as PNG, SVG, PDF, TIFF or HTML, or the animation as an HTML, GIF or MP4 video.</td>
 </tr>
 <tr>
 <td></td>
 <td><strong>Width</strong>, unit, <strong><abbr title="Dots per inch: how many image pixels fill one inch of the printed figure">DPI</abbr></strong></td>
-<td>Set the PNG export size for print: width (mm or in) and resolution (<abbr title="Dots per inch: how many image pixels fill one inch of the printed figure">DPI</abbr>). A blank width writes the figure at three times its screen size.</td>
+<td>Set the print width (mm or in) and resolution (<abbr title="Dots per inch: how many image pixels fill one inch of the printed figure">DPI</abbr>) for PNG or TIFF. A blank width writes the figure at three times its screen size.</td>
 </tr>
 <tr>
 <td></td>

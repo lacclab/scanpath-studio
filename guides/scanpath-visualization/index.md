@@ -23,6 +23,7 @@ Essentials shows:
 - the dataset and trial pickers with **◀ ▶**;
 - the plot, which starts with a replay on a new visit;
 - the **Animation** tile, five static views and the **Palette** tiles;
+- **Undo**, **Redo** and **Reset** at the foot of the plot controls;
 - the **Export** tab, for the figure on screen, and **Share**.
 
 The **More** buttons show which additional controls are available in Full and offer **Switch to Full**. Both modes keep the selected view and palette. An active comparison keeps its switch in Essentials. Settings you chose in Full, such as trial filters, remain active in Essentials; a short note tells you when they apply. Starting a tutorial from **Help** switches to Full for the current visit. **Corpus Analysis** and **Data Management** are the same in both modes.
@@ -39,39 +40,41 @@ Pick a trial in **Select trial** above the plot, or step through the list with *
 
 ### Keyboard shortcuts
 
-| With focus on                                    | Keys                             | Action                                                    |
-| ------------------------------------------------ | -------------------------------- | --------------------------------------------------------- |
-| The page, plot background or trial arrow buttons | `Left` / `Right`                 | Previous or next trial in the current list (A in Compare) |
-| The page, plot background or trial arrow buttons | `Shift`+`Left` / `Shift`+`Right` | Previous or next trial for B in Compare                   |
-| The page or plot background                      | `Space`                          | Play or pause the replay                                  |
-| The **Replay time** slider                       | `Left` / `Right`                 | Pause and step one frame                                  |
-| The **Replay time** slider                       | `Home` / `End`                   | Jump to the first or last frame                           |
-| The **Replay time** slider                       | `Space`                          | Play or pause from the current frame                      |
+| With focus on                                    | Keys                                                  | Action                                                    |
+| ------------------------------------------------ | ----------------------------------------------------- | --------------------------------------------------------- |
+| The page, plot background or trial arrow buttons | `Left` / `Right`                                      | Previous or next trial in the current list (A in Compare) |
+| The page, plot background or trial arrow buttons | `Shift`+`Left` / `Shift`+`Right`                      | Previous or next trial for B in Compare                   |
+| The page or plot background                      | `Space`                                               | Play or pause the replay                                  |
+| Anything but a text field                        | `Ctrl`+`Z` / `Cmd`+`Z`                                | Undo the last plot change                                 |
+| Anything but a text field                        | `Shift`+`Ctrl`+`Z` / `Shift`+`Cmd`+`Z`, or `Ctrl`+`Y` | Redo it                                                   |
+| The **Replay time** slider                       | `Left` / `Right`                                      | Pause and step one frame                                  |
+| The **Replay time** slider                       | `Home` / `End`                                        | Jump to the first or last frame                           |
+| The **Replay time** slider                       | `Space`                                               | Play or pause from the current frame                      |
 
-With **A and B together** on, either pair of trial shortcuts steps both readings. Use `Tab` and `Shift`+`Tab` to reach the replay controls. The slider keys also work in downloaded HTML replays.
+**Help → Keyboard shortcuts** lists them in the app. With **A and B together** on, either pair of trial shortcuts steps both readings. Use `Tab` and `Shift`+`Tab` to reach the replay controls. The slider keys also work in downloaded HTML replays.
 
 ## Control the layers
 
 Both modes start with the same **Presets** tiles and **Palette**. In Full, use **Find a setting** to jump to a control by name, or open **Layers** to change what appears in the plot. Click a layer’s name to edit its settings or its switch to show or hide it. Choose **Axes** to chart the reading by fixation order or time. **Figure** holds the settings for the whole plot, including framing, titles and legends.
 
-**Gaze over time** plots elapsed seconds along the horizontal axis and horizontal screen position in pixels on the vertical axis. The length of each horizontal bar shows how long the fixation lasted. Turn **Animation** on to replay the reading on the text, then off to return to the same chart. **Custom** brings back your last hand-edited figure.
+**Gaze over time** plots elapsed seconds along the horizontal axis and horizontal screen position in pixels on the vertical axis. The length of each horizontal bar shows how long the fixation lasted. Choose **Animation** to replay the reading on the text, and **Gaze over time** to come back to the chart. **Custom** brings back your last hand-edited figure.
 
-| Section                  | What it controls                                                                                                        |
-| ------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
-| **Presets**              | switch **Animation** on or off, or choose **Scanpath**, **Heatmap**, **Illustration**, **Gaze over time** or **Custom** |
-| **My presets**           | save a named preset, apply it to another reading, or share it                                                           |
-| **Palette**              | choose **Colorblind-safe**, **Grayscale**, or **High contrast**                                                         |
-| **Compare trials**       | add a second reading over this one, beside it, or below it                                                              |
-| **Playback settings**    | set playback speed, autoplay, and frame quality                                                                         |
-| **Fixations**            | the fixation markers: color, shape and size, and the fixation index                                                     |
-| **Saccades**             | the saccade lines and arrows, in one color, by direction or by saccade type                                             |
-| **Stimulus**             | the text (or redacted blocks), highlighted words, the stimulus image, the font and the background                       |
-| **Word boxes**           | each word's box: outline and fill, color and opacity                                                                    |
-| **Heatmap**              | where fixations concentrate, by fixation count or duration                                                              |
-| **Raw gaze**             | the gaze samples as recorded                                                                                            |
-| **Filters & highlights** | which fixations and saccades are drawn, and which stand out                                                             |
-| **Axes**                 | chart presets, X and Y fields, and the coordinate grid                                                                  |
-| **Figure**               | screen framing, title and labels, hover fields and legends                                                              |
+| Section                  | What it controls                                                                                                      |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------- |
+| **Presets**              | choose one: **Animation** (the replay), **Scanpath**, **Heatmap**, **Illustration**, **Gaze over time** or **Custom** |
+| **My presets**           | save a named preset, apply it to another reading, or share it                                                         |
+| **Palette**              | choose **Colorblind-safe**, **Grayscale**, or **High contrast**                                                       |
+| **Compare trials**       | add a second reading over this one, beside it, or below it                                                            |
+| **Playback settings**    | set playback speed, autoplay, and frame quality                                                                       |
+| **Fixations**            | the fixation markers: color, shape and size, and the fixation index                                                   |
+| **Saccades**             | the saccade lines and arrows, in one color, by direction or by saccade type                                           |
+| **Stimulus**             | the text (or redacted blocks), highlighted words, the stimulus image, the font and the background                     |
+| **Word boxes**           | each word's box: outline and fill, color and opacity                                                                  |
+| **Heatmap**              | where fixations concentrate, by fixation count or duration                                                            |
+| **Raw gaze**             | the gaze samples as recorded                                                                                          |
+| **Filters & highlights** | which fixations and saccades are drawn, and which stand out                                                           |
+| **Axes**                 | chart presets, X and Y fields, and the coordinate grid                                                                |
+| **Figure**               | screen framing, title and labels, hover fields and legends                                                            |
 
 [All controls → Plot controls](https://lacclab.github.io/scanpath-studio/guides/scanpath-visualization/controls/#plot-controls) describes every setting in each menu.
 
@@ -86,7 +89,7 @@ Both modes start with the same **Presets** tiles and **Palette**. In Full, use *
 | **Annotations**        | Star, tag and write notes on the trial, to find or filter it later.                                                                                                                                              |
 | **Stimulus & context** | The trial's context, such as its title, question and answers, and its highlighted word spans.                                                                                                                    |
 | **Comparisons**        | Show the other trials that share a field with this one, such as other readings of the same text, in a grid of small figures.                                                                                     |
-| **Export**             | Download the figure on screen (PNG, SVG, PDF or HTML) or its replay (HTML, GIF or MP4), or build a zip bundle of figures and data for many trials.                                                               |
+| **Export**             | Download the figure on screen (PNG, SVG, PDF, TIFF or HTML) or its replay (HTML, GIF or MP4), or build a zip bundle of figures and data for many trials.                                                         |
 | **Share**              | **Link** reopens this trial with these settings for anyone who has the same dataset. **Code** gives the Python or CLI code that redraws the figure. **Settings file** saves the plot settings and restores them. |
 
 [All controls → Under the plot](https://lacclab.github.io/scanpath-studio/guides/scanpath-visualization/controls/#under-the-plot) lists each tab's controls.

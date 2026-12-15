@@ -21,9 +21,11 @@ Text summaries use the Text ID mapped in the Words table. Without one, **Partici
 
 Beside **Texts**, choose **Open word profile** to see where in a passage the measure changes. Beside **Participants**, **Open participant profile** compares one reader’s word values with the rest of the selected participants. If you selected a dot or used the search box, the profile opens for that text or participant. It uses the measure shown in the summary. Use **Back to texts** or **Back to participants** to return to the comparison.
 
+The text mean covers all screens of each reading. For a text with several screens, select the dot and choose **Screen for word profile** before opening the profile. The profile describes just that screen, so its mean may differ from the dot.
+
 In a participant profile, the wider parts of a violin show where more duration observations fall. A skip or regression rate has a percentage and the word counts behind it. Each measured word counts equally here, so longer readings can carry more weight than in the participant summary.
 
-Open **Chart settings** to change the **View**. In a word profile, **Aggregate** sets how values are combined, **Spread** controls the shaded band, and **Min participants per word** sets how many readers must contribute.
+Open **Chart settings** to change the **View**. In a word profile, **Aggregate** sets how values are combined, **Spread** controls the shaded band, and **Min participants per word** sets how many readers must contribute. Hover over a word to see the reader count. With one reader, the value stays visible at the default threshold and the spread columns are blank in the CSV. When several readers give identical values, the band has zero width.
 
 **Readings behind a word** shows the source measurements and the value each participant contributes after combining repeated readings. A blank or infinite measurement contributes no value. The profile leaves a gap at a word below the participant threshold. When two readings of a text differ in their wording or layout, **Measure on the stimulus** lets you choose which version to tint.
 
@@ -33,7 +35,7 @@ Word-level views use the [reading measures in your data](https://lacclab.github.
 
 ## Compare groups
 
-Choose **Groups** to see the two group means and their difference. Open **Edit groups** to change which readings belong to A and B. **Split a field** uses the values of a column. **Independent filter sets** lets you choose participants, texts or conditions separately for each group. To examine the first group on its own, turn off **Compare two groups**. For skip and regression rates, **Group means & difference** shows each mean as a percentage and their difference in percentage points. A word-by-word comparison across readings needs a shared Text ID in the Words table.
+Choose **Groups** to see the two group means and their difference, with the same dot-and-range chart as Texts and Participants, one row per group. Open **Edit groups** to change which readings belong to A and B. **Split a field** uses the values of a column. **Independent filter sets** lets you choose participants, texts or conditions separately for each group. To examine the first group on its own, turn off **Compare two groups**. For skip and regression rates, **Group means & difference** shows each mean as a percentage and their difference in percentage points. A word-by-word comparison across readings needs a shared Text ID in the Words table.
 
 For a repeated-measures design, **Within-participant contrast** shows each participant's mean in A and B and the difference A − B. The summary averages only complete pairs. The CSV keeps readers who are missing either condition.
 

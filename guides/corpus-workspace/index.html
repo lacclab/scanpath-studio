@@ -115,7 +115,7 @@
             
   <nav class="sps-docs-channel" aria-label="Documentation edition">
     
-      <strong>Stable documentation &middot; v0.51.0</strong>
+      <strong>Stable documentation &middot; v0.52.0</strong>
       <a href="https://lacclab.github.io/scanpath-studio/dev/">Dev docs home &rarr;</a>
     
   </nav>
@@ -2611,13 +2611,20 @@ one reader’s word values with the rest of the selected participants.
 If you selected a dot or used the search box, the profile opens for that text
 or participant. It uses the measure shown in the summary. Use <strong>Back to texts</strong> or
 <strong>Back to participants</strong> to return to the comparison.</p>
+<p>The text mean covers all screens of each reading. For a text with several
+screens, select the dot and choose <strong>Screen for word profile</strong> before opening
+the profile. The profile describes just that screen, so its mean may differ
+from the dot.</p>
 <p>In a participant profile, the wider parts of a violin show where more duration
 observations fall. A skip or regression rate has a percentage and the word
 counts behind it. Each measured word counts equally here, so longer readings
 can carry more weight than in the participant summary.</p>
 <p>Open <strong>Chart settings</strong> to change the <strong>View</strong>. In a word profile,
 <strong>Aggregate</strong> sets how values are combined, <strong>Spread</strong> controls the shaded band,
-and <strong>Min participants per word</strong> sets how many readers must contribute.</p>
+and <strong>Min participants per word</strong> sets how many readers must contribute.
+Hover over a word to see the reader count. With one reader, the value stays
+visible at the default threshold and the spread columns are blank in the CSV.
+When several readers give identical values, the band has zero width.</p>
 <p><strong>Readings behind a word</strong> shows the source measurements and the value each
 participant contributes after combining repeated readings. A blank or infinite
 measurement contributes no value. The profile leaves a gap at a word below
@@ -2629,7 +2636,8 @@ such as first fixation duration or total fixation duration. Map those columns
 when you import. Views of single fixations, such as <strong>Fixation duration over
 time</strong>, use the Fixations table.</p>
 <h2 id="compare-groups">Compare groups<a class="headerlink" href="#compare-groups" title="Permanent link">&para;</a></h2>
-<p>Choose <strong>Groups</strong> to see the two group means and their difference. Open
+<p>Choose <strong>Groups</strong> to see the two group means and their difference, with the
+same dot-and-range chart as Texts and Participants, one row per group. Open
 <strong>Edit groups</strong> to change which readings belong to A and B. <strong>Split a field</strong>
 uses the values of a column. <strong>Independent filter sets</strong> lets you choose
 participants, texts or conditions separately for each group. To examine the

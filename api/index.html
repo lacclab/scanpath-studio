@@ -115,7 +115,7 @@
             
   <nav class="sps-docs-channel" aria-label="Documentation edition">
     
-      <strong>Stable documentation &middot; v0.51.0</strong>
+      <strong>Stable documentation &middot; v0.52.0</strong>
       <a href="https://lacclab.github.io/scanpath-studio/dev/">Dev docs home &rarr;</a>
     
   </nav>
@@ -4902,7 +4902,7 @@ columns of that opt-in fixation frame.</p>
     <ul>
         <li class="doc-section-item field-body">
             <b><code>words</code></b>
-              (<code><span title="scanpath_studio.api.TablesLike">TablesLike</span> | None</code>, default:
+              (<code><span title="scanpath_studio.caller_frames.TablesLike">TablesLike</span> | None</code>, default:
                   <code>None</code>
 )
           –
@@ -4916,7 +4916,7 @@ participant and/or text) are concatenated, with each file's stem in a
         </li>
         <li class="doc-section-item field-body">
             <b><code>fixations</code></b>
-              (<code><span title="scanpath_studio.api.TablesLike">TablesLike</span> | None</code>, default:
+              (<code><span title="scanpath_studio.caller_frames.TablesLike">TablesLike</span> | None</code>, default:
                   <code>None</code>
 )
           –
@@ -5171,7 +5171,7 @@ find one: edit the dict and pass it back as <code>word_schema=</code> or <code>f
     <ul>
         <li class="doc-section-item field-body">
             <b><code>table</code></b>
-              (<code><span title="scanpath_studio.api.TablesLike">TablesLike</span></code>)
+              (<code><span title="scanpath_studio.caller_frames.TablesLike">TablesLike</span></code>)
           –
           <div class="doc-md-description">
             <p>A raw, not yet normalized table: a DataFrame, a path, a glob or a list of
@@ -5356,7 +5356,7 @@ tracked eye, pupil area and pupil diameter in the recording's own units.
     <ul>
         <li class="doc-section-item field-body">
             <b><code>table</code></b>
-              (<code><span title="scanpath_studio.api.TablesLike">TablesLike</span></code>)
+              (<code><span title="scanpath_studio.caller_frames.TablesLike">TablesLike</span></code>)
           –
           <div class="doc-md-description">
             <p>A DataFrame, path, glob or list of paths, as
@@ -5434,7 +5434,7 @@ internal ones.</p>
     <ul>
         <li class="doc-section-item field-body">
             <b><code>table</code></b>
-              (<code><span title="scanpath_studio.api.TablesLike">TablesLike</span></code>)
+              (<code><span title="scanpath_studio.caller_frames.TablesLike">TablesLike</span></code>)
           –
           <div class="doc-md-description">
             <p>A DataFrame, or a path or glob to a CSV, TSV, Parquet or Excel file, or a
@@ -5522,7 +5522,7 @@ Nothing in a file says which a corpus is, so this is never inferred.</p>
     <ul>
         <li class="doc-section-item field-body">
             <b><code>table</code></b>
-              (<code><span title="scanpath_studio.api.TablesLike">TablesLike</span></code>)
+              (<code><span title="scanpath_studio.caller_frames.TablesLike">TablesLike</span></code>)
           –
           <div class="doc-md-description">
             <p>A DataFrame or file(s), as <code>load_participant_metadata</code> takes, stacked
@@ -5612,7 +5612,7 @@ keyed by participant. Nothing is broadcast onto the words or fixations frames.</
     <ul>
         <li class="doc-section-item field-body">
             <b><code>table</code></b>
-              (<code><span title="scanpath_studio.api.TablesLike">TablesLike</span></code>)
+              (<code><span title="scanpath_studio.caller_frames.TablesLike">TablesLike</span></code>)
           –
           <div class="doc-md-description">
             <p>A DataFrame or file(s), as <code>load_participant_metadata</code> takes, stacked
@@ -6667,7 +6667,7 @@ the tracker recorded samples and no fixations.</p>
         </li>
         <li class="doc-section-item field-body">
             <b><code>participant_metadata</code></b>
-              (<code><span title="scanpath_studio.api.TablesLike">TablesLike</span> | None</code>, default:
+              (<code><span title="scanpath_studio.caller_frames.TablesLike">TablesLike</span> | None</code>, default:
                   <code>None</code>
 )
           –
@@ -6677,7 +6677,7 @@ the tracker recorded samples and no fixations.</p>
         </li>
         <li class="doc-section-item field-body">
             <b><code>trial_metadata</code></b>
-              (<code><span title="scanpath_studio.api.TablesLike">TablesLike</span> | None</code>, default:
+              (<code><span title="scanpath_studio.caller_frames.TablesLike">TablesLike</span> | None</code>, default:
                   <code>None</code>
 )
           –
@@ -6687,7 +6687,7 @@ the tracker recorded samples and no fixations.</p>
         </li>
         <li class="doc-section-item field-body">
             <b><code>text_metadata</code></b>
-              (<code><span title="scanpath_studio.api.TablesLike">TablesLike</span> | None</code>, default:
+              (<code><span title="scanpath_studio.caller_frames.TablesLike">TablesLike</span> | None</code>, default:
                   <code>None</code>
 )
           –
@@ -7476,7 +7476,7 @@ them.</p>
 
   &lt;span class=&quot;doc doc-labels&quot;&gt;
       &lt;small class=&quot;doc doc-label doc-label-dataclass&quot;&gt;&lt;code&gt;dataclass&lt;/code&gt;&lt;/small&gt;
-  &lt;/span&gt; (&lt;code&gt;scanpath_studio.api.CompareScanpath&lt;/code&gt;)" href="#scanpath_studio.api.CompareScanpath">CompareScanpath</a> | <a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple">tuple</a>[<a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a>, <a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a>]]</code>, default:
+  &lt;/span&gt; (&lt;code&gt;scanpath_studio.compared_readings.CompareScanpath&lt;/code&gt;)" href="#scanpath_studio.api.CompareScanpath">CompareScanpath</a> | <a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple">tuple</a>[<a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a>, <a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a>]]</code>, default:
                   <code>()</code>
 )
           –
@@ -7922,7 +7922,7 @@ reads.</p>
 
   &lt;span class=&quot;doc doc-labels&quot;&gt;
       &lt;small class=&quot;doc doc-label doc-label-dataclass&quot;&gt;&lt;code&gt;dataclass&lt;/code&gt;&lt;/small&gt;
-  &lt;/span&gt; (&lt;code&gt;scanpath_studio.api.CompareScanpath&lt;/code&gt;)" href="#scanpath_studio.api.CompareScanpath">CompareScanpath</a> | <a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple">tuple</a>[<a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a>, <a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a>]]</code>, default:
+  &lt;/span&gt; (&lt;code&gt;scanpath_studio.compared_readings.CompareScanpath&lt;/code&gt;)" href="#scanpath_studio.api.CompareScanpath">CompareScanpath</a> | <a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple">tuple</a>[<a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a>, <a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a>]]</code>, default:
                   <code>()</code>
 )
           –
@@ -11482,7 +11482,7 @@ the editor then offers only the columns the dataset kept.</p>
         </li>
         <li class="doc-section-item field-body">
             <b><code>words</code></b>
-              (<code><span title="scanpath_studio.api.TablesLike">TablesLike</span> | None</code>, default:
+              (<code><span title="scanpath_studio.caller_frames.TablesLike">TablesLike</span> | None</code>, default:
                   <code>None</code>
 )
           –
@@ -11492,7 +11492,7 @@ the editor then offers only the columns the dataset kept.</p>
         </li>
         <li class="doc-section-item field-body">
             <b><code>fixations</code></b>
-              (<code><span title="scanpath_studio.api.TablesLike">TablesLike</span> | None</code>, default:
+              (<code><span title="scanpath_studio.caller_frames.TablesLike">TablesLike</span> | None</code>, default:
                   <code>None</code>
 )
           –
@@ -11502,7 +11502,7 @@ the editor then offers only the columns the dataset kept.</p>
         </li>
         <li class="doc-section-item field-body">
             <b><code>raw_gaze</code></b>
-              (<code><span title="scanpath_studio.api.TablesLike">TablesLike</span> | None</code>, default:
+              (<code><span title="scanpath_studio.caller_frames.TablesLike">TablesLike</span> | None</code>, default:
                   <code>None</code>
 )
           –
@@ -11805,7 +11805,7 @@ trial, or the reading it last showed.</p>
 column as the dataset names it (one kept with <code>add_dataset</code>'s
 <code>keep_columns</code>, say), or <code>"same_text"</code> / <code>"same_participant"</code>
 for the two choices before the columns, which a dataset offers
-when its fixations map a Text ID. The link opens in Full,
+when it maps a Text ID. The link opens in Full,
 the only mode with that subtab. A field the dataset doesn't offer
 is ignored with a notice.</p>
           </div>

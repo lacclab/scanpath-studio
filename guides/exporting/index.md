@@ -18,7 +18,7 @@ For step-by-step instructions, see the [export tutorials](https://lacclab.github
 
 ## Prepare a paper figure or slide
 
-Open **Scanpath → Export → Prepare figure for export**. The preview shows the current reading, comparison or replay still. For a corpus chart, open **Prepare figure for export** directly beneath the chart. Choose **Download PNG** for a slide or document, or switch the file format to SVG, PDF or TIFF.
+Open **Scanpath → Export → Prepare figure for export**. The preview shows the current reading, comparison or replay still. For a corpus chart, open **Prepare figure for export** directly beneath the chart. Choose **Download PNG** for a slide or document, or switch the file format to SVG, PDF, TIFF or HTML. Click **Download HTML**, then **Save offline editor** below the preview to save the edited figure and its plotted data in a page you can reopen offline.
 
 - **Crop** lets you draw a rectangle, select a word span when words are available, or use the scanpath’s current zoom. Under **Label events**, pin a fixation or saccade and drag its label into position.
 - **Caption and description** suggests a caption and alternative text. Edit them, download both as text, or include the caption below the artwork.
@@ -41,7 +41,7 @@ The commands recreate a figure and a two-word results table. A checksum from the
 
 Files saved through **Export** include citation information in their metadata. To add a visible credit to the figure, use **Figure** → **Title & labels** → **Credit**.
 
-- **Cite**, under each download and in **Share** → **Code**, gives a one-line figure credit, the APA reference and BibTeX, and `.bib` and `.ris` files for Zotero, Mendeley or EndNote. For the sample data, OneStop or PoTeC, it cites the corpus too.
+- **Cite**, in **Export** and in **Share** → **Code**, gives a one-line figure credit, the APA reference and BibTeX, and `.bib` and `.ris` files for Zotero, Mendeley or EndNote. For the sample data, OneStop or PoTeC, it cites the corpus too.
 - Each export bundle includes `CITATION.bib` and citation instructions in `README.md`.
 - **Figure** → **Title & labels** → **Credit** adds a small *Made with Scanpath Studio* line under the plot, for a figure shared without its caption. In code, pass `show_credit=True`, or `--credit` to `render`.
 - In code, cite and `scanpath-studio cite` print the citation.
@@ -60,7 +60,7 @@ For a PNG at print size, pass `width_mm` and `dpi` to `save_figure`, or `--width
 
 ## Batch export
 
-In the app, **Export bundle** → **Trials to include** picks the trials: **This trial**, **All filtered trials**, **All trials of one participant**, **All trials of one text** or **All trials, ignoring filters**. **All trials of one text** needs a mapped Text ID: without one, each reading's text ID is its own trial ID. Open **Preview bundle contents** to see the selected readings, their filenames and the columns in their tables. A word-measures CSV can contain the original stimulus words even when the figure masks them. When you select specific screens, the bundle includes notes on those screens and their parent trials.
+In the app, **Export bundle** → **Trials to include** picks the trials: **This trial**, **All filtered trials**, **All trials of one participant**, **All trials of one text** or **All trials, ignoring filters**. **All trials of one text** needs a Text ID mapped on the fixations or the Words table: without one, each reading's text ID is its own trial ID. Open **Preview bundle contents** to see the selected readings, their filenames and the columns in their tables. A word-measures CSV can contain the original stimulus words even when the figure masks them. When you select specific screens, the bundle includes notes on those screens and their parent trials.
 
 When you export all screens, rows with no Screen ID are included once in the trial’s tables. Selecting specific screens includes only rows assigned to those screens. A screen with raw gaze alone has its own sample table.
 

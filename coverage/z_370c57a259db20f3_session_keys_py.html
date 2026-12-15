@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_370c57a259db20f3_settings_document_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-14 11:54 +0000
+            created at 2026-12-15 14:43 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -436,7 +436,7 @@
     <p class="pln"><span class="n"><a id="t354" href="#t354">354</a></span><span class="t"><span class="com"># corpus behind the picker&#x27;s collapse of any registry label to</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t355" href="#t355">355</a></span><span class="t"><span class="com"># `PUBLIC_DATASETS_CHOICE`). Pinned here because a link writes them; they are</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t356" href="#t356">356</a></span><span class="t"><span class="com"># **not** in `URL_SEEDED_STATE_KEYS`, which is specifically what</span>&nbsp;</span><span class="r"></span></p>
-    <p class="pln"><span class="n"><a id="t357" href="#t357">357</a></span><span class="t"><span class="com"># `url_state._apply_url_preset` seeds.</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t357" href="#t357">357</a></span><span class="t"><span class="com"># `url_state.apply_url_preset` seeds.</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t358" href="#t358">358</a></span><span class="t"><span class="nam">DATA_SOURCE_CHOICE</span> <span class="op">=</span> <span class="str">&quot;data_source_choice&quot;</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t359" href="#t359">359</a></span><span class="t"><span class="nam">PUBLIC_DATASET_CHOICE</span> <span class="op">=</span> <span class="str">&quot;public_dataset_choice&quot;</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t360" href="#t360">360</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
@@ -623,7 +623,7 @@
     <p class="run run2"><span class="n"><a id="t541" href="#t541">541</a></span><span class="t">    <span class="op">}</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t542" href="#t542">542</a></span><span class="t"><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t543" href="#t543">543</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
-    <p class="pln"><span class="n"><a id="t544" href="#t544">544</a></span><span class="t"><span class="com"># Params `_apply_url_preset` / `_apply_url_trial_selection` accept but that are</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t544" href="#t544">544</a></span><span class="t"><span class="com"># Params `apply_url_preset` / `apply_url_trial_selection` accept but that are</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t545" href="#t545">545</a></span><span class="t"><span class="com"># not viz settings (the data source + which trial to land on).</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t546" href="#t546">546</a></span><span class="t"><span class="nam">URL_SELECTION_PARAMS</span> <span class="op">=</span> <span class="nam">frozenset</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t547" href="#t547">547</a></span><span class="t">    <span class="op">{</span>&nbsp;</span><span class="r"></span></p>
@@ -705,7 +705,7 @@
     <p class="pln"><span class="n"><a id="t623" href="#t623">623</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t624" href="#t624">624</a></span><span class="t"><span class="com"># Session keys `app.main`&#x27;s `?source=` dispatch writes when a link names a data</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t625" href="#t625">625</a></span><span class="t"><span class="com"># source. Separate from `URL_SEEDED_STATE_KEYS` because they are seeded there,</span>&nbsp;</span><span class="r"></span></p>
-    <p class="pln"><span class="n"><a id="t626" href="#t626">626</a></span><span class="t"><span class="com"># after `_apply_url_preset` has returned the token &#8212; see PARAM_CORPUS above.</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t626" href="#t626">626</a></span><span class="t"><span class="com"># after `apply_url_preset` has returned the token &#8212; see PARAM_CORPUS above.</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t627" href="#t627">627</a></span><span class="t"><span class="nam">URL_SOURCE_STATE_KEYS</span> <span class="op">=</span> <span class="nam">frozenset</span><span class="op">(</span><span class="op">{</span><span class="nam">DATA_SOURCE_CHOICE</span><span class="op">,</span> <span class="nam">PUBLIC_DATASET_CHOICE</span><span class="op">}</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t628" href="#t628">628</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t629" href="#t629">629</a></span><span class="t"><span class="com"># Params the reader accepts and the writer emits only *when there is something to</span>&nbsp;</span><span class="r"></span></p>
@@ -955,7 +955,7 @@
             <a class="nav" href="z_370c57a259db20f3_settings_document_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.18.0">coverage.py v7.18.0</a>,
-            created at 2026-12-14 11:54 +0000
+            created at 2026-12-15 14:43 +0000
         </p>
     </div>
 </footer>

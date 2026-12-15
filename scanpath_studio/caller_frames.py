@@ -12,6 +12,8 @@ there is none. The API, the CLI and the settings-file reader share them.
 from __future__ import annotations
 
 import difflib
+from collections.abc import Callable, Sequence
+from pathlib import Path
 from typing import Any, TypedDict, Unpack
 
 import pandas as pd
@@ -20,8 +22,36 @@ from . import chart_axes
 from . import column_names as _cn
 from . import data as _data
 from .column_names import ColumnNames
+from .data_fields import TableName
 from .keyword_check import check_keywords
 from .multipart import SCREEN_ID, part_catalog, screen_rows
+
+TableLike = pd.DataFrame | str | Path
+TablesLike = TableLike | list["TableLike"]
+
+
+def as_dataframe(
+    table: TablesLike,
+    label: str,
+    *,
+    plan_for: Callable[[Sequence[str]], _data.ReadPlan] | None = None,
+    kind: TableName | None = None,
+) -> pd.DataFrame:
+    """Read paths, archives or normalized caller frames for the API and recipes."""
+    if isinstance(table, pd.DataFrame):
+        # A frame this API returned under the dataset's own names goes back to
+        # the internal names it was normalized under, so loading it again
+        # round-trips (a converted width sits beside a renamed left edge, which
+        # no detection would pair up).
+        return _cn.to_canonical_frame(table)
+    items = _data.expand_table_inputs(table)
+    for item in items:
+        if not isinstance(item, pd.DataFrame) and not Path(item).is_file():
+            raise FileNotFoundError(
+                f"{label} table not found: {item} (looked in {Path.cwd()})"
+            )
+    # A zip holding both EyeLink reports gives each table its own.
+    return _data.read_tables(items, plan_for=plan_for, kind=kind)
 
 
 def column_preview(frame: pd.DataFrame, limit: int = 40) -> str:

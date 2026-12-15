@@ -524,7 +524,6 @@ def _private_references(source: str) -> set[tuple[str, str]]:
 #: loses its underscore or the caller stops needing it. The list only shrinks,
 #: except that renaming a listed name renames its entry.
 PRIVATE_REFERENCES: dict[tuple[str, str], set[str]] = {
-    ("analysis_recipe", "api"): {"_as_dataframe"},
     ("cli", "api"): {
         "_BundleFailureWarning",
         "_health_findings",

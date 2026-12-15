@@ -74,6 +74,9 @@ from . import export_formats as _export_formats  # noqa: E402
 from .authoring import is_authored  # noqa: E402
 from .build_info import BuildInfo  # noqa: E402
 from .caller_frames import (  # noqa: E402
+    TableLike,  # noqa: F401 - public table input alias
+    TablesLike,
+    as_dataframe,
     call_names,
     column_preview,
     draws_positions,
@@ -309,33 +312,6 @@ def load_authored_scanpath(
         document.events,
         **document.layout,
     )
-
-
-TableLike = pd.DataFrame | str | Path
-TablesLike = TableLike | list["TableLike"]
-
-
-def _as_dataframe(
-    table: TablesLike,
-    label: str,
-    *,
-    plan_for: Callable[[Sequence[str]], _data.ReadPlan] | None = None,
-    kind: TableName | None = None,
-) -> pd.DataFrame:
-    if isinstance(table, pd.DataFrame):
-        # A frame this API returned under the dataset's own names goes back to
-        # the internal names it was normalized under, so loading it again
-        # round-trips (a converted width sits beside a renamed left edge, which
-        # no detection would pair up).
-        return _cn.to_canonical_frame(table)
-    items = _data.expand_table_inputs(table)
-    for item in items:
-        if not isinstance(item, pd.DataFrame) and not Path(item).is_file():
-            raise FileNotFoundError(
-                f"{label} table not found: {item} (looked in {Path.cwd()})"
-            )
-    # A zip holding both EyeLink reports gives each table its own.
-    return _data.read_tables(items, plan_for=plan_for, kind=kind)
 
 
 # ---------------------------------------------------------------------------
@@ -632,7 +608,7 @@ def propose_schema(table: TablesLike, kind: str = "words") -> dict[str, Any]:
         raise ValueError(
             f"Unknown kind {kind!r}; choose one of {', '.join(_SCHEMA_SPECS)}."
         )
-    frame = _as_dataframe(
+    frame = as_dataframe(
         table,
         _SCHEMA_SPECS[TableKind(kind)].noun,
         kind=kind if kind in ("words", "fixations") else None,
@@ -921,7 +897,7 @@ def _load_table(
     words = kind is TableKind.WORDS
     # The text plan reads the words verbatim: a word spelled "None" or "NA" is
     # a word, not a missing cell.
-    frame = _as_dataframe(table, name, plan_for=_text_plan(kind, schema), kind=name)
+    frame = as_dataframe(table, name, plan_for=_text_plan(kind, schema), kind=name)
     explicit = schema is not None
     if words:
         schema = schema or _data.propose_word_schema(frame)
@@ -1181,7 +1157,7 @@ def _load_metadata(
     """
     from . import metadata as _metadata
 
-    frame = _as_dataframe(
+    frame = as_dataframe(
         table,
         f"{grain} metadata",
         plan_for=grain.read_plan(id_column, participant_column),
@@ -1319,7 +1295,7 @@ def load_raw_gaze(
         ```
     """
     _check_names_choice(names)
-    frame = _as_dataframe(
+    frame = as_dataframe(
         table,
         "raw gaze",
         plan_for=_text_plan(TableKind.RAW_GAZE, raw_gaze_schema),

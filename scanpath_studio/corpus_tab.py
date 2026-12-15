@@ -2089,17 +2089,21 @@ def _render_per_sentence_tab(ctx: CorpusContext) -> None:
 # -----------------------------------------------------------------------------
 
 
-def _chart(fig: go.Figure) -> None:
+def _chart(fig: go.Figure, *, measure_label: str | None = None) -> None:
     """Render a non-spatial Plotly figure stretched to the column width."""
+    title = figure_alt(fig, "Corpus analysis chart")
+    # Profiles name the text on the chart. Include the measure for screen
+    # readers and for saved figures, which the publication editor names here.
+    if measure_label:
+        title = f"{measure_label} · {title}"
     st.plotly_chart(  # noqa: TID251 — a chart, no screen coordinates
         fig,
         width="stretch",
         config={**PLOTLY_CONFIG},
-        alt=figure_alt(fig, "Corpus analysis chart"),
+        alt=title,
     )
     from . import publication_ui
 
-    title = figure_alt(fig, "Corpus chart")
     publication_ui.render(
         fig, title=title, kind="chart", key=publication_ui.chart_key(fig)
     )
@@ -2502,16 +2506,21 @@ def _text_measure(
     normalize = _normalize_toggle(
         t.options, key="ptext_norm", disabled=measure.is_rate or not normalizes
     )
-    st.caption(
-        f"**{t.view}** · "
-        + (
-            f"Each value is one participant on one word (the {agg} of their "
-            "trials of this text)."
-            if per_reader
-            else f"Each word's value is the {agg} across its participants."
+    # The cohort profile carries the aggregate and spread in its subtitle.
+    if t.view == "Cohort profile":
+        if normalize:
+            st.caption(_Z_NOTE.strip())
+    else:
+        st.caption(
+            f"**{t.view}** · "
+            + (
+                f"Each value is one participant on one word (the {agg} of their "
+                "trials of this text)."
+                if per_reader
+                else f"Each word's value is the {agg} across its participants."
+            )
+            + (_Z_NOTE if normalize else ""),
         )
-        + (_Z_NOTE if normalize else ""),
-    )
     return _MeasureChoice(measure, agg, normalize)
 
 
@@ -2631,6 +2640,11 @@ def _render_text_heatmap(t: _TextScope) -> None:
     )
 
 
+def _profile_subject(text_id: object, screen_id: object | None) -> str:
+    """Identify the profiled passage even when the figure leaves the app."""
+    return f"Text {text_id}" + (f" · {screen_id}" if screen_id is not None else "")
+
+
 def _render_text_cohort_profile(t: _TextScope) -> None:
     """Cohort profile: each word's value across participants, with its spread."""
     m = _text_measure(t)
@@ -2665,19 +2679,22 @@ def _render_text_cohort_profile(t: _TextScope) -> None:
                 "No word meets **Min participants per word**. Lower it in **Chart settings** or include more readers with **Edit filters**."
             )
     else:
+        measure_label = measure.value_label(normalize=m.normalize)
         _chart(
             make_word_profile_figure(
                 {
                     f"Cohort ({measure.value_label(normalize=True) if m.normalize and not measure.is_rate else measure.label})": prof
                 },
-                measure_label=measure.value_label(normalize=m.normalize),
+                measure_label=measure_label,
+                subject=_profile_subject(t.text_id, t.screen_id),
                 spread_label="95% bootstrap CI"
                 if effective_spread(spread, m.agg) == "Bootstrap CI"
                 else spread,
                 aggregate=m.agg,
                 colors=t.ctx.colors,
                 **t.ctx.fonts,
-            )
+            ),
+            measure_label=measure_label,
         )
     choices = {**m.choices(), "spread": spread, "min_readers": min_readers}
     _download_tidy(
@@ -3460,11 +3477,13 @@ def _render_group_word_profile(g: _GroupScope) -> None:
         make_word_profile_figure(
             {g.label: prof},
             measure_label=measure.axis_label,
+            subject=_profile_subject(text_id, screen),
             spread_label=effective_spread(spread, agg),
             aggregate=agg,
             colors=g.ctx.colors,
             **g.ctx.fonts,
-        )
+        ),
+        measure_label=measure.axis_label,
     )
     _download_tidy(
         st,

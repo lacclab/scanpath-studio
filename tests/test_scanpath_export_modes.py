@@ -84,6 +84,17 @@ def _export_view() -> AppTest:
     return at
 
 
+def test_bundle_plan_counts_only_trials_with_the_selected_screen():
+    at = _export_view()
+    at.multiselect(key=editor_key(at, "bulk_export_screens")).set_value(["Title"])
+    at.run()
+    assert not at.exception, at.exception
+    captions = [note.value for note in at.caption]
+    assert "Exports 4 of 24 trials: 4 figure files." in captions
+    assert not any("will be exported" in note for note in captions)
+    assert len([p for p in at.get("popover") if p.proto.popover.label == "Cite"]) == 1
+
+
 def test_the_bundle_builds_and_previews():
     """One participant's fixations, previewed and then built: the plan, the
     preview, the status and the download."""

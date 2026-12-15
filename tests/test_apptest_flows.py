@@ -797,7 +797,7 @@ class TestBulkExportFlow:
         at.run(timeout=60)
         _clean(at, "after picking HTML + SVG:")
         captions = " ".join(str(c.value) for c in at.caption)
-        assert "Exports 1 trial: 2 figure files." in captions
+        assert "Exports 1 of 24 trials: 2 figure files." in captions
 
         next(b for b in at.button if b.label == "Build export").click()
         at.run(timeout=120)

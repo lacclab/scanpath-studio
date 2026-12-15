@@ -50,7 +50,7 @@ the original release lets the recipient verify the table byte for byte.
 Files saved through **Export** include citation information in their metadata.
 To add a visible credit to the figure, use **Figure** → **Title & labels** → **Credit**.
 
-- :material/format_quote: **Cite**, under each download and in
+- :material/format_quote: **Cite**, in **Export** and in
   :material/share: **Share** → **Code**, gives a one-line figure credit, the
   APA reference and BibTeX, and `.bib` and `.ris` files for Zotero, Mendeley or
   EndNote. For the sample data, OneStop or PoTeC, it cites the corpus too.

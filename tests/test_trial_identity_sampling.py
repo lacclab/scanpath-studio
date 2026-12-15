@@ -96,6 +96,20 @@ class TestSampling:
 
 
 class TestWarningWording:
+    def test_multipart_warnings_count_screens_within_the_sampled_trials(self):
+        words, fixations = _corpus(set(range(TRIALS)))
+        screens = pd.DataFrame({"screen_id": ["a", "b"]})
+        report = diagnose_trial_identity(
+            words.merge(screens, how="cross"),
+            fixations.merge(screens, how="cross"),
+            sample_trials=10,
+        )
+        assert report["parent_trials"] == 10
+        assert (
+            "20 of 20 screens across 10 sampled trials (out of 60)"
+            in trial_identity_warning(report)
+        )
+
     def test_says_when_the_figure_came_from_a_sample(self):
         words, fixations = _corpus(set(range(TRIALS)))
         warning = trial_identity_warning(

@@ -2835,6 +2835,7 @@ def _table_schema(
     mapping_host: DeltaGenerator | None,
     mapping_dataset: object,
     held_schemas: dict[str, Any] | None,
+    show_guidance: bool,
 ) -> tuple[dict[str, Any], dict[str, Any] | None, list[str]]:
     """One table's mapping for `prepare_data`: ``(schema, draft, problems)``.
 
@@ -2876,6 +2877,7 @@ def _table_schema(
             # Drawn only in ✏️ Edit dataset, over the mapping the dataset
             # keeps until ✅ Save changes: nothing in it is a guess to check.
             saved_mapping=_held_table(held_schemas, kind),
+            show_guidance=show_guidance,
         )
     schema: dict[str, Any] = draft
     if held_schemas and held_schemas.get(kind) is not None:
@@ -2940,9 +2942,13 @@ def prepare_data(
         ("words", words_df, declared_word_schema, "Words table"),
         ("fixations", fixations_df, declared_fix_schema, "Fixations"),
     )
+    # Saved mappings and suggestions need different instructions. Show each
+    # instruction at the first table it applies to, including one-table data.
+    guidance_seen: set[bool] = set()
     for kind, frame, declared, problem_label in tables:
         if frame.empty:
             continue
+        saved = _held_table(held_schemas, kind) is not None
         schema, draft, table_problems = _table_schema(
             kind,
             frame,
@@ -2952,7 +2958,9 @@ def prepare_data(
             mapping_host=mapping_host,
             mapping_dataset=mapping_dataset,
             held_schemas=held_schemas,
+            show_guidance=saved not in guidance_seen,
         )
+        guidance_seen.add(saved)
         schemas[kind] = schema
         if allow_override:
             pending[kind] = draft

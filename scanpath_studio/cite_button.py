@@ -1,4 +1,4 @@
-"""The **Cite** button drawn under every figure, replay and bundle download.
+"""The **Cite** popover shared by the export and sharing controls.
 
 One popover with what a reader of the file needs to credit it: a sentence for a
 figure caption, the APA reference, the BibTeX entry, and ``.bib`` / ``.ris``

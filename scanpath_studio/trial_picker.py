@@ -1462,12 +1462,16 @@ def _step_trial(trial_options: list[str], trial_id_key: str, delta: int) -> None
         step_linked_compare(delta)
 
 
-def _slider_option_label(
-    value: str, *, idx_of: Mapping[str, int], n_trials: int, labels: _OptionLabels
-) -> str:
-    """``index/TOTAL · label``: index first, then the id — the slider doubles
-    as the counter, so a separate "Trial X / N" caption is redundant."""
-    return f"{idx_of.get(value, 0) + 1}/{n_trials}  ·  {labels.formatted(value)}"
+def trial_slider_labels(
+    options: list[str], current_idx: int, previews: Mapping[str, str]
+) -> dict[str, str]:
+    """The dropdown shows the current ID. Preview other IDs while dragging."""
+    total = len(options)
+    return {
+        value: f"{i + 1}/{total}"
+        + ("" if i == current_idx else f" · {previews[value]}")
+        for i, value in enumerate(options)
+    }
 
 
 def _draw_trial_steps(
@@ -1485,13 +1489,7 @@ def _draw_trial_steps(
 ) -> None:
     """The scrubbing slider and the ◀ ▶ steps of a pool of several trials."""
     n_trials = len(trial_options)
-    slider_label = partial(
-        _slider_option_label,
-        idx_of={opt: i for i, opt in enumerate(trial_options)},
-        n_trials=n_trials,
-        labels=labels,
-    )
-    slider_labels = {opt: slider_label(opt) for opt in trial_options}
+    slider_labels = trial_slider_labels(trial_options, current_idx, labels.made)
     with _advanced_part(slider_col, ui_mode.TRIAL_SLIDER, key_prefix):
         editor.draw(
             st.container(key=slider_key).select_slider,
@@ -1499,11 +1497,10 @@ def _draw_trial_steps(
             vocabulary=vocabulary,
             options=trial_options,
             key=(trial_id_key, "__slider"),
-            help=f"Move through the {n_trials} trials. Each shows its "
-            "index/total and id, plus the sort value when the list is "
-            "sorted. To jump to an id, use the dropdown.",
+            help=f"Move through the {n_trials} trials. Drag to preview another "
+            "trial’s ID and sort value. To jump to an ID, use the dropdown.",
             label_visibility="collapsed",
-            format_func=lambda value: slider_labels.get(value) or slider_label(value),
+            format_func=lambda value: slider_labels.get(value, value),
         )
     # Both step buttons in the keyed container reserved above, which styles.py
     # lays out as a flex ROW (a Streamlit vertical block stacks its children

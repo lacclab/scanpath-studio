@@ -1617,7 +1617,9 @@ def _render_scope_picker(
         label_visibility="collapsed",
     )
     active = combos_all if label == "All" and combos_all is not None else combos
-    scope = _pick_scope(
+    # The plan beside Build export counts only trials that have a selected
+    # screen. A count here, before Screens, can promise files we won't write.
+    return _pick_scope(
         st,
         label,
         active,
@@ -1625,11 +1627,6 @@ def _render_scope_picker(
         selected_participant=selected_participant,
         selected_trial=selected_trial,
     )
-    # Close the Scope section with a live count of what will be exported.
-    n_export = len(scoped_trials(active, scope))
-    n_total = len(combos_all) if combos_all is not None else len(combos)
-    st.caption(f"**{n_export:,}** of **{n_total:,}** trials will be exported.")
-    return scope
 
 
 def _pick_scope(
@@ -2284,7 +2281,7 @@ def _render_bundle_figures(st: ModuleType, key_prefix: str) -> ExportOptions:
     """Collect formats and print settings before the optional tables and layers."""
     # Figures are the headline artifact, so they lead with a single
     # multi-select of formats (pills) rather than a column of checkboxes.
-    st.markdown("### Figure formats")
+    st.markdown("### Figures")
     fig_formats = (
         _bundle_field(
             st,
@@ -2867,13 +2864,15 @@ def plan_from_counts(trials: int, units: int, options: ExportOptions) -> ExportP
     )
 
 
-def describe_plan(plan: ExportPlan) -> str:
+def describe_plan(plan: ExportPlan, *, total_trials: int | None = None) -> str:
     """One line for the panel: what Build export is about to write."""
 
     def plural(n: int, word: str) -> str:
         return f"{n:,} {word}{'' if n == 1 else 's'}"
 
     readings = plural(plan.trials, "trial")
+    if total_trials is not None and plan.trials < total_trials:
+        readings = f"{plan.trials:,} of {plural(total_trials, 'trial')}"
     if plan.units != plan.trials:
         readings += f" ({plural(plan.units, 'screen')})"
     parts = []

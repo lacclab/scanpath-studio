@@ -3895,10 +3895,11 @@ class TestCorpusAnalysisTab:
         captions = [c.value for c in at.caption]
         note = at.selectbox(key=editor_key(at, "ptext_measure")).proto.help
         assert "All time spent on a word" in note and "Unit: ms." in note
-        assert any(
-            "Each word's value is the mean across its participants." in c
-            for c in captions
-        )
+        (chart,) = at.get("plotly_chart")
+        layout = json.loads(chart.proto.spec)["layout"]
+        assert "Mean across participants, SEM band" in layout["title"]["text"]
+        assert layout["yaxis"]["title"]["text"] in chart.proto.alt
+        assert not any("Each word's value is the mean" in c for c in captions)
         assert any(
             c.startswith("SEM: how precisely the center is known") for c in captions
         )

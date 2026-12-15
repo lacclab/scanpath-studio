@@ -691,6 +691,8 @@ class MappingForm(TypedDict, total=False):
     only_keys: list[str] | None
     #: Draw the form's title and lead-in (default on).
     header: bool
+    #: Omit a lead-in already shown for the preceding table.
+    show_guidance: bool
     #: What the ✨ hover calls the proposed column (default "auto-detected").
     detected_label: str
     #: The dataset's saved mapping. Fields are measured against it instead of
@@ -901,7 +903,7 @@ class _MappingFormRun:
         with section:
             if not use_expander and header:
                 st.markdown(f"**Column mapping — {form['table_label']}**")
-            if header:
+            if header and form.get("show_guidance", True):
                 st.caption(
                     "This dataset's current mapping. Change any column that "
                     "needs correcting."

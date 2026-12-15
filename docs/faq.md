@@ -176,6 +176,6 @@ used and install that one: `pip install scanpath-studio==<version>`.
 
 See [Cite Scanpath Studio](about.md#cite-scanpath-studio) for BibTeX and APA
 entries, and [Sample data](about.md#sample-data) for the sample data's
-source. In the app, :material/format_quote: **Cite** under each download gives
+source. In the app, :material/format_quote: **Cite** on the **Export** tab gives
 the same entries, and every exported file carries the citation in its metadata
 ([Cite what you export](guides/exporting/index.md#cite)).

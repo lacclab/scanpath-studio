@@ -3476,7 +3476,7 @@ def _with_stimulus_folder(source: SnippetSource) -> SnippetSource:
     """``source`` with the local folder the app matched its stimulus pages
     from: the snippet then loads them with `attach_stimulus_images`, which it
     writes when the figure draws a page through ``show_stimulus_image``."""
-    from scanpath_studio.app import active_stimulus_folder
+    from .data_source import active_stimulus_folder
 
     folder = active_stimulus_folder()
     if folder is None:

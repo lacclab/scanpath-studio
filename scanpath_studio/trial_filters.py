@@ -5,9 +5,27 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from functools import cached_property
-from typing import Literal, TypedDict, assert_never
+from typing import Any, Literal, TypedDict, assert_never
 
-from .data import set_digest
+import pandas as pd
+
+from .annotations import Entry, Key, select_keys
+from .data import (
+    assign_derived,
+    empty_words_frame,
+    filter_frame_to_keys,
+    filter_to_keys_cached,
+    filter_trials,
+    forget_frame_cache,
+    frame_cache,
+    frame_fingerprint,
+    hashable_key,
+    raw_gaze_in_pool,
+    raw_gaze_trial_keys,
+    select_trials_cached,
+    set_digest,
+    trial_keys,
+)
 
 #: A reading: ``(participant_id, trial_id)``.
 Reading = tuple[str, str]
@@ -150,3 +168,208 @@ class TrialFilters:
                 case Annotation(keyword="required_tags" | "excluded_tags" as keyword):
                     keywords[keyword] = list(f.tags)
         return keywords
+
+
+#: The `frame_cache` slots the annotation filter keeps its copies of the pool in.
+ANNOTATION_FILTER_SLOTS = (
+    "annotation_filter_readings",
+    "annotation_filter",
+    "raw_gaze_annotations",
+)
+
+POOL_FILTER_SLOTS = (
+    "trial_filters",
+    "trial_metadata_filter",
+    *ANNOTATION_FILTER_SLOTS,
+    "raw_gaze_narrowed",
+    "raw_gaze_pool",
+)
+
+
+def _narrowed_raw_gaze(
+    raw_gaze: pd.DataFrame,
+    filters: TrialFilters,
+    *,
+    by_condition: bool,
+    slot: str = "raw_gaze_narrowed",
+) -> pd.DataFrame:
+    """The samples table narrowed by the trial filters that apply to it.
+
+    The participant filter always, the condition filters only ``by_condition``
+    (a raw-gaze-only dataset), and the trial-metadata readings. With no filter
+    set it is ``raw_gaze`` itself; otherwise it is built once per filter change
+    in a `frame_cache` and the same object is handed back on every rerun after
+    that, rather than re-masking every sample each time. ``slot`` is the
+    `frame_cache` slot the copy is kept in: scanpath B narrows its own samples
+    in one of its own, so A's and B's do not evict each other."""
+    participants, metadata, ranges, drop_unknown = filters.select_params()
+    if not by_condition:
+        metadata, ranges, drop_unknown = {}, {}, ()
+    readings = filters.readings
+    if raw_gaze.empty:
+        forget_frame_cache(slot)
+        return raw_gaze
+    if participants is None and not metadata and not ranges and readings is None:
+        forget_frame_cache(slot)
+        return raw_gaze
+
+    def _build() -> pd.DataFrame:
+        _, narrowed = filter_trials(
+            _EMPTY_WORDS,
+            raw_gaze,
+            participants=participants,
+            metadata=metadata,
+            ranges=ranges,
+            drop_unknown=drop_unknown,
+        )
+        if readings is not None:
+            narrowed = filter_frame_to_keys(narrowed, readings)
+        return narrowed
+
+    key = (
+        frame_fingerprint(raw_gaze),
+        hashable_key(participants),
+        hashable_key(metadata),
+        hashable_key(ranges),
+        filters.readings_digest,
+        hashable_key(drop_unknown),
+    )
+    return frame_cache(slot, key, _build)
+
+
+#: The words frame `filter_trials` is handed beside the samples — built once.
+_EMPTY_WORDS = empty_words_frame()
+
+
+def _annotation_scoped(
+    words_df: pd.DataFrame,
+    fixations_df: pd.DataFrame,
+    raw_gaze_df: pd.DataFrame,
+    trial_filters: TrialFilters,
+    *,
+    annotations: dict[Key, Entry],
+    prefix: str,
+) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    """The three tables narrowed by the annotation filters (favorites, tags).
+
+    The raw-gaze samples table has to travel through the same annotation
+    filter as words + fixations, or a sample row for an unstarred trial
+    survives "⭐ Favorites only" — which would also keep the all-three-empty
+    guard from ever firing, leaving the empty-pool panel unreachable.
+    """
+    raw_gaze_scoped = raw_gaze_df
+    if trial_filters.annotations and not (
+        fixations_df.empty and words_df.empty and raw_gaze_scoped.empty
+    ):
+        # Trials live in fixations normally; for words-only datasets the words
+        # frame carries them, and for raw-gaze-only ones the samples table —
+        # union all three so every frame's trials get judged by the filter.
+        sample_key = frame_fingerprint(raw_gaze_df)
+        sample_trials = raw_gaze_trial_keys(raw_gaze_df, cache_key=sample_key)
+        # Both steps read every row of both frames, so each is kept until its
+        # inputs change: a click elsewhere must not mask the corpus again.
+        pool_key = (frame_fingerprint(words_df), frame_fingerprint(fixations_df))
+        present_keys = frame_cache(
+            prefix + "annotation_filter_readings",
+            (*pool_key, sample_key),
+            lambda: trial_keys(words_df) | trial_keys(fixations_df) | sample_trials,
+        )
+        kept = set(
+            select_keys(annotations, list(present_keys), **trial_filters.annotations)
+        )
+        kept_digest = set_digest(kept)  # once: the set can be the whole corpus
+        words_df, fixations_df = filter_to_keys_cached(
+            words_df,
+            fixations_df,
+            kept,
+            slot=prefix + "annotation_filter",
+            digest=kept_digest,
+        )
+        if not sample_trials.issubset(kept):
+            raw_gaze_scoped = frame_cache(
+                prefix + "raw_gaze_annotations",
+                (sample_key, kept_digest),
+                lambda: filter_frame_to_keys(raw_gaze_df, kept),
+            )
+        else:
+            # Every sample's reading is kept: no copy of the samples to hold.
+            forget_frame_cache(prefix + "raw_gaze_annotations")
+    else:
+        # The filtered copies of the pool are not kept once the filter is off.
+        for slot in ANNOTATION_FILTER_SLOTS:
+            forget_frame_cache(prefix + slot)
+    return words_df, fixations_df, raw_gaze_scoped
+
+
+@dataclass(frozen=True, eq=False)
+class FilteredPool:
+    """The three tables and diagnostics for the view presenting them."""
+
+    words: pd.DataFrame
+    fixations: pd.DataFrame
+    raw_gaze: pd.DataFrame
+    conflicts: dict[str, Any]
+    samples_outside_pool: bool
+
+
+def narrow_pool(
+    words: pd.DataFrame,
+    fixations: pd.DataFrame,
+    raw_gaze: pd.DataFrame | None,
+    filters: TrialFilters,
+    *,
+    annotations: dict[Key, Entry],
+    slot_prefix: str = "",
+) -> FilteredPool:
+    """Apply conditions, metadata and annotations to the same readings on every side.
+
+    Each side owns its annotation store and cache slots. A condition applies
+    directly to samples only if they are the sole table. Otherwise the samples
+    follow the decision made from the words and fixations.
+    """
+    selected = select_trials_cached(
+        words, fixations, filters, slot=slot_prefix + "trial_filters"
+    )
+    assign_derived(
+        (selected.words, selected.fixations),
+        "filter_trials",
+        (words, fixations),
+        filters.select_params(),
+    )
+    kept_words, kept_fix = filter_to_keys_cached(
+        selected.words,
+        selected.fixations,
+        filters.readings,
+        slot=slot_prefix + "trial_metadata_filter",
+        digest=filters.readings_digest,
+    )
+    samples = _narrowed_raw_gaze(
+        raw_gaze if raw_gaze is not None else pd.DataFrame(),
+        filters,
+        by_condition=words.empty and fixations.empty,
+        slot=slot_prefix + "raw_gaze_narrowed",
+    )
+    kept_words, kept_fix, samples = _annotation_scoped(
+        kept_words,
+        kept_fix,
+        samples,
+        filters,
+        annotations=annotations,
+        prefix=slot_prefix,
+    )
+    kept_samples = raw_gaze_in_pool(
+        samples,
+        words,
+        fixations,
+        kept_words,
+        kept_fix,
+        keep_unknown=selected.selection is None or selected.selection.keeps_unknown,
+        slot=slot_prefix + "raw_gaze_pool",
+    )
+    return FilteredPool(
+        kept_words,
+        kept_fix,
+        kept_samples,
+        selected.conflicts,
+        not samples.empty and kept_samples.empty,
+    )

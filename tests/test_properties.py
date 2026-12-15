@@ -2015,7 +2015,9 @@ def test_clearing_one_trial_filter_leaves_the_others_as_they_were(prefix, widget
             expected[name] = "Annotation"
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(trial_filters_ui.st, "session_state", dict(session))
-        derived = trial_filters_ui._compute_trial_filters(*_TEXT_POOL, prefix=prefix)
+        derived = trial_filters_ui._compute_trial_filters(
+            *_TEXT_POOL, prefix=prefix, fields=session["wizard_filter_fields"]
+        )
         assert {
             key.removeprefix(f"{prefix}filter_"): type(f).__name__
             for f in derived.filters
@@ -2024,7 +2026,10 @@ def test_clearing_one_trial_filter_leaves_the_others_as_they_were(prefix, widget
         for cleared in derived.filters:
             patch.setattr(trial_filters_ui.st, "session_state", dict(session))
             trial_filters_ui.clear_trial_filter(
-                *cleared.widget_keys, prefix=prefix, frames=_TEXT_POOL
+                *cleared.widget_keys,
+                prefix=prefix,
+                frames=_TEXT_POOL,
+                fields=session["wizard_filter_fields"],
             )
             after = trial_filters_ui.read_trial_filters(prefix)
             assert after.filters == tuple(f for f in derived.filters if f != cleared)

@@ -62,7 +62,6 @@ from scanpath_studio.animation_export import (
     export_animation,
     mime_for,
 )
-from scanpath_studio.annotations import filter_keys
 from scanpath_studio.annotations_ui import render_trial_annotations
 from scanpath_studio.cite_button import render_cite_button
 from scanpath_studio.code_snippet import (
@@ -129,17 +128,10 @@ from scanpath_studio.data import (
     declared_font_family,
     empty_fixations_frame,
     empty_words_frame,
-    filter_frame_to_keys,
-    filter_to_keys_cached,
     forget_frame_cache,
     frame_cache,
     frame_fingerprint,
-    raw_gaze_in_pool,
-    raw_gaze_trial_keys,
-    select_trials_cached,
-    set_digest,
     text_column,
-    trial_keys,
     user_columns,
     with_onset_provenance,
 )
@@ -318,7 +310,7 @@ from scanpath_studio.session_keys import (
     compare_state_keys,
 )
 from scanpath_studio.styles import widen_menu
-from scanpath_studio.trial_filters import TrialFilters
+from scanpath_studio.trial_filters import POOL_FILTER_SLOTS, TrialFilters, narrow_pool
 from scanpath_studio.trial_filters_ui import (
     FILTER_POPOVER_KEY,
     SUMMARY_CHIP_FIELDS,
@@ -361,6 +353,9 @@ from scanpath_studio.widget_model import (
     retire_model_editor,
     submitted_choice,
 )
+
+from .annotations import store_for_prefix
+from .data import trial_filter_conflict_note
 
 if TYPE_CHECKING:
     from types import ModuleType
@@ -2954,6 +2949,7 @@ def _compare_pool(source: SecondaryDataset, chosen: str) -> SecondaryDataset:
             *pool_filter_frames(source.words, source.fixations, source.raw_gaze),
             source.raw_gaze,
         ),
+        fields=source.filter_fields,
     )
     if st.session_state.get(_COMPARE_SOURCE_RESOLVED_KEY) != chosen:
         filters = TrialFilters()
@@ -2965,10 +2961,10 @@ def _offer_demo_download(
     host: DeltaGenerator, chosen: str, ready: dict[str, bool], *, key: str
 ) -> None:
     """Under a compare picker set to the demo before its sample data is here,
-    the download that makes it ready (`app.sample_data_download_button`)."""
+    the download that makes it ready (`dataset_registry.sample_data_download_button`)."""
     if chosen != DEMO_CHOICE or ready.get(chosen, True):
         return
-    from scanpath_studio.app import sample_data_download_button
+    from scanpath_studio.dataset_registry import sample_data_download_button
 
     sample_data_download_button(host, key=key)
 
@@ -2981,8 +2977,6 @@ def _render_compare_dataset_cell(
     Sits under A's dataset picker, on the same grid track, so the two control
     lines read down the page as *which dataset → which trial → scrub → act*.
     """
-    # Lazy, like every other `app` reach from this module: app imports tabs, so
-    # a module-level import would close the cycle.
     labels = {
         token: _dataset_label(token)
         if ready_by_name.get(token, True)
@@ -3062,6 +3056,7 @@ def _render_compare_filters(host: DeltaGenerator, source: SecondaryDataset) -> N
         fixations,
         source.raw_gaze,
         prefix=_COMPARE_FILTER_PREFIX,
+        fields=source.filter_fields,
         text_host=box,
         part_host=box,
     )
@@ -3070,21 +3065,14 @@ def _render_compare_filters(host: DeltaGenerator, source: SecondaryDataset) -> N
         fixations,
         source.raw_gaze,
         prefix=_COMPARE_FILTER_PREFIX,
+        fields=source.filter_fields,
         host=box,
         names=across_tables(source.column_names),
     )
 
 
 #: The `frame_cache` slots `_narrow_secondary` keeps its copies of B's pool in.
-COMPARE_NARROWING_SLOTS = (
-    "cmp_trial_filters",
-    "cmp_trial_metadata_filter",
-    "cmp_annotation_filter_readings",
-    "cmp_annotation_filter",
-    "cmp_raw_gaze_narrowed",
-    "cmp_raw_gaze_annotations",
-    "cmp_raw_gaze_pool",
-)
+COMPARE_NARROWING_SLOTS = tuple("cmp_" + name for name in POOL_FILTER_SLOTS)
 
 
 def _forget_compare_narrowing() -> None:
@@ -3097,102 +3085,24 @@ def _forget_compare_narrowing() -> None:
 def _narrow_secondary(
     source: SecondaryDataset, filters: TrialFilters
 ) -> SecondaryDataset:
-    """Apply B's own (``cmp``-prefixed) trial filters to a comparison source.
-
-    B's pool is narrowed as A's is in `app._AppRun._filter`: its words and fixations
-    by every filter, its samples by participant, trial-metadata keys and
-    annotations (by condition too when they are B's only table), then to the
-    readings the other two tables kept or never knew (`data.raw_gaze_in_pool`).
-    Its picker lists every reading any of the three narrowed tables has
-    (`trial_picker.combo_source`), so a reading B has no fixations for is still
-    offered and draws without that layer.
-
-    Its ⭐ / tag filters read B's own dataset's annotations
-    (``annotations.store_for_prefix("cmp")``): the open dataset's for
-    "This dataset", and another corpus' own when B comes from one — never A's,
-    whose matching-looking ids name other trials.
-    """
-    from scanpath_studio.app import narrowed_raw_gaze
-
-    # Each step names its new frames by its inputs and settings, as A's chain
-    # does, so B's pool is not re-hashed per rerun. Every copy is kept in a
-    # slot of its own, or A's and B's would evict each other each run.
-    selected = select_trials_cached(
-        source.words, source.fixations, filters, slot="cmp_trial_filters"
+    """Apply the shared reading filters with B's store and cache slots."""
+    selected = narrow_pool(
+        source.words,
+        source.fixations,
+        source.raw_gaze,
+        filters,
+        annotations=store_for_prefix(_COMPARE_FILTER_PREFIX)
+        if filters.annotations
+        else {},
+        slot_prefix="cmp_",
     )
     words, fixations = selected.words, selected.fixations
-    assign_derived(
-        (words, fixations),
-        "filter_trials",
-        (source.words, source.fixations),
-        filters.select_params(),
-    )
-    words, fixations = filter_to_keys_cached(
-        words,
-        fixations,
-        filters.readings,
-        slot="cmp_trial_metadata_filter",
-        digest=filters.readings_digest,
-    )
-    samples = source.raw_gaze
-    if samples is not None and not samples.empty:
-        samples = narrowed_raw_gaze(
-            samples,
-            filters,
-            by_condition=source.words.empty and source.fixations.empty,
-            slot="cmp_raw_gaze_narrowed",
-        )
-    else:
-        samples = None
-    kept = None
-    if filters.annotations:
-        sample_key = frame_fingerprint(samples) if samples is not None else None
-        sample_trials = (
-            raw_gaze_trial_keys(samples, cache_key=sample_key)
-            if samples is not None
-            else set()
-        )
-        present = frame_cache(
-            "cmp_annotation_filter_readings",
-            (frame_fingerprint(words), frame_fingerprint(fixations), sample_key),
-            lambda: trial_keys(words) | trial_keys(fixations) | sample_trials,
-        )
-        kept = set(
-            filter_keys(
-                list(present), **filters.annotations, prefix=_COMPARE_FILTER_PREFIX
-            )
-        )
-        if samples is not None and not sample_trials.issubset(kept):
-            narrowed = samples
-            samples = frame_cache(
-                "cmp_raw_gaze_annotations",
-                (sample_key, set_digest(kept)),
-                lambda: filter_frame_to_keys(narrowed, kept),
-            )
-        else:
-            forget_frame_cache("cmp_raw_gaze_annotations")
-    else:
-        forget_frame_cache("cmp_annotation_filter_readings")
-        forget_frame_cache("cmp_raw_gaze_annotations")
-    words, fixations = filter_to_keys_cached(
-        words, fixations, kept, slot="cmp_annotation_filter"
-    )
-    if samples is not None:
-        samples = raw_gaze_in_pool(
-            samples,
-            source.words,
-            source.fixations,
-            words,
-            fixations,
-            keep_unknown=selected.selection is None or selected.selection.keeps_unknown,
-            slot="cmp_raw_gaze_pool",
-        )
-        if samples.empty:
-            samples = None
+    samples = None if selected.raw_gaze.empty else selected.raw_gaze
     if (
         fixations is source.fixations
         and words is source.words
         and samples is source.raw_gaze
+        and not selected.conflicts
     ):
         return source
     pool = combo_source(
@@ -3204,7 +3114,12 @@ def _narrow_secondary(
         fixations if pool.empty else pool, source.composite_trial_columns
     )
     return replace(
-        source, words=words, fixations=fixations, raw_gaze=samples, combos=combos
+        source,
+        words=words,
+        fixations=fixations,
+        raw_gaze=samples,
+        combos=combos,
+        filter_conflicts=selected.conflicts,
     )
 
 
@@ -3663,6 +3578,9 @@ def _this_dataset_candidates(
         composite_trial_columns=tuple(
             st.session_state.get("_composite_trial_columns") or ()
         ),
+        filter_fields=tuple(fields)
+        if (fields := st.session_state.get("wizard_filter_fields")) is not None
+        else None,
         raw_gaze=(
             raw_gaze_all
             if raw_gaze_all is not None and not raw_gaze_all.empty
@@ -3772,6 +3690,15 @@ def _render_compare_notices(
 ) -> bool:
     """The dataset's notice under B's row and, when B has no candidates,
     why. Returns whether B has candidates."""
+    if (pool := cands.pool) is not None and pool.filter_conflicts:
+        st.warning(
+            trial_filter_conflict_note(
+                pool.filter_conflicts,
+                across_tables(pool.column_names).label,
+                subject=f"the filter for scanpath B ({md_literal(_dataset_label(pool.name))})",
+            ),
+            icon=ICONS["warning"],
+        )
     if source_notice:
         notice = st.container()
         notice.caption(source_notice)

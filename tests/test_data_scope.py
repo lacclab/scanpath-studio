@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 
+from scanpath_studio import trial_filters
 from scanpath_studio.icons import md_literal
 from tests.conftest import APP_SCRIPT, editor_key, pin_data_view, pin_view
 
@@ -90,7 +91,7 @@ def test_a_star_added_under_favorites_only_joins_the_pool():
 
 @pytest.mark.timeout(180)
 def test_the_annotation_filter_keeps_its_copies_of_the_pool_only_while_on():
-    from scanpath_studio import api, app, data
+    from scanpath_studio import api, data
 
     words, fixations = api.load_sample_data(names="canonical")
     starred = tuple(map(str, api.list_trials(words, fixations).iloc[0, :2]))
@@ -107,9 +108,9 @@ def test_the_annotation_filter_keeps_its_copies_of_the_pool_only_while_on():
         at.run(timeout=90)
         assert not at.exception, at.exception
         store = at.session_state[data._FRAME_CACHE_KEY]
-        return {slot for slot in app.ANNOTATION_FILTER_SLOTS if slot in store}
+        return {slot for slot in trial_filters.ANNOTATION_FILTER_SLOTS if slot in store}
 
-    assert kept_after(True) == set(app.ANNOTATION_FILTER_SLOTS)
+    assert kept_after(True) == set(trial_filters.ANNOTATION_FILTER_SLOTS)
     assert kept_after(False) == set()
 
 

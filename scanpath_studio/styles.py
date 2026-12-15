@@ -691,6 +691,23 @@ def get_app_css() -> str:
     .sps-sk-chart { height: 22rem; }
     .sps-sk-table { display: flex; flex-direction: column; gap: 0.4rem; }
     .sps-sk-table .sps-sk-row { height: 2rem; }
+    /* The warning and its action share one background. On narrow plots
+       the action can wrap inside the banner, still aligned to the right. */
+    .st-key-overlay_warning {
+        background: light-dark(#fff9e6, #332b15);
+        border-radius: 0.5rem;
+        padding: 0.5rem 0.75rem;
+        gap: 0.5rem !important;
+    }
+    .st-key-overlay_warning > [data-testid="stElementContainer"]:has([data-testid="stAlert"]) {
+        flex: 1 1 11rem !important;
+        min-width: 0 !important;
+    }
+    .st-key-overlay_warning [data-testid="stAlertContainer"] {
+        background: transparent;
+        padding: 0;
+        text-wrap: balance;
+    }
     /* The Scanpath plot area is a stage: its first child (the loading
        card) and its second (the figure) share one cell, so a card can open over
        a figure already on screen without moving it. Notes written after the
@@ -1543,8 +1560,8 @@ def get_app_css() -> str:
             [data-testid="stHorizontalBlock"]:has(> __SELECTOR_ROW_END__):has(
                 > [data-testid="stColumn"]:nth-child(4))
                 > [data-testid="stColumn"]:nth-child(3) {
-                flex: 6 1 __SELECTOR_SCRUB_MIN__ !important;
-                min-width: __SELECTOR_SCRUB_MIN__;
+                flex: 6 1 min(5.75rem, __SELECTOR_SCRUB_MIN__) !important;
+                min-width: min(5.75rem, __SELECTOR_SCRUB_MIN__);
             }
             /* The three-track row's middle column is trial + scrubber. */
             [data-testid="stHorizontalBlock"]:has(> __SELECTOR_ROW_END__):has(
@@ -1621,66 +1638,42 @@ def get_app_css() -> str:
         width: auto !important;
         min-width: 0 !important;
     }
-    /* The screen named in a line of text: a phone's stand-in for the
-       dropdown, hidden (wrapper and all, so it leaves no gap) wherever the
-       dropdown fits. */
-    [class*="_screen_cell"] > [data-testid="stLayoutWrapper"]:has(
-        > [class*="_screen_brief"]) {
-        display: none !important;
-    }
-    /* On a phone the trial's ◀ ▶ and the screen cell (with the row's menus)
-       share one line, as ◀ ▶ and the menus do on a trial without screens, so
-       a multi-screen trial does not push the figure's view choices down a
-       row. The cell drops its dropdown and label for the line of text above;
-       its own ◀ ▶ step the screens, and the dropdown is back on a wider
-       window. The text ellipsises, so a long screen name cannot wrap the
-       line either. */
+    /* Keep each navigator with its step buttons. Let secondary actions wrap
+       before shrinking a phone's screen picker to an unreadable value. */
     @media (max-width: 639px) {
-        [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]
-            > [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"]
-            > [class*="_row_tail"]) {
-            column-gap: 0.25rem !important;
-            justify-content: flex-end;
+        [data-testid="stHorizontalBlock"]:has(> __SELECTOR_ROW_END__) {
+            column-gap: 0.35rem !important;
+            row-gap: 0.4rem !important;
         }
         [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:has(
             > [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"]
-            > [class*="_trail_steps"]),
+            > [class*="_row_tail"]) {
+            flex: 1 0 100% !important;
+            width: 100% !important;
+            min-width: 0 !important;
+        }
+        [data-testid="stHorizontalBlock"]:has(> __SELECTOR_ROW_END__):has(> [data-testid="stColumn"]:nth-child(5))
+            > [data-testid="stColumn"]:nth-child(3) {
+            flex: 1 1 calc(100% - 6rem) !important;
+            min-width: 0 !important;
+        }
         [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:has(
             > [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"]
-            > [class*="_row_tail"]) {
+            > [class*="_trail_steps"]) {
             flex: 0 0 auto !important;
             width: auto !important;
             min-width: 0 !important;
-            max-width: 100%;
         }
-        [class*="_screen_cell"] > [data-testid="stLayoutWrapper"]:has(> [class*="_screen_id"]) {
-            display: none !important;
+        [class*="_row_tail"][class*="_row_tail"] {
+            flex-wrap: wrap !important;
+            gap: 0.25rem !important;
         }
-        /* Without its dropdown the cell is only as wide as what it holds,
-           and it and the menus sit close, so the line holds ◀ ▶ too. */
-        [class*="_row_tail"] > [data-testid="stLayoutWrapper"]:has(
+        [class*="_row_tail"][class*="_row_tail"] > [data-testid="stLayoutWrapper"]:has(
             [class*="screen_picker"]) {
-            flex: 0 1 auto !important;
+            flex: 1 0 min(var(--sps-screen-min, 16rem), 100%) !important;
         }
-        [class*="_row_tail"], [class*="_screen_cell"] {
+        [class*="_screen_cell"] {
             column-gap: 0.25rem !important;
-        }
-        [class*="_screen_cell"] > [data-testid="stLayoutWrapper"]:has(
-            > [class*="_screen_brief"]) {
-            display: flex !important;
-            flex: 0 1 auto !important;
-            width: auto !important;
-            max-width: 4.25rem;
-            min-width: 0 !important;
-            align-self: center;
-        }
-        [class*="_screen_brief"] :is([data-testid="stMarkdownContainer"], p) {
-            margin: 0 !important;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            white-space: nowrap;
-            font-size: 0.85rem;
-            line-height: 1.2;
         }
     }
     /* A slider's end labels stay on one line. The trial scrubber's

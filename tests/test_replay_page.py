@@ -588,11 +588,13 @@ class TestThePageDrawsTheToolbarAboveTheFigure:
             max_height=None,
             zoomable=True,
         )
-        assert '<div id="truescale-k-transport"' not in static_html
-        assert "var BAR = 0;" in static_html
+        assert '<div id="truescale-k-transport"' in static_html
+        assert "var BAR = 32;" in static_html
         zoom = static_html.index('id="zoombar-k"')
-        assert "position:absolute" in static_html[zoom : static_html.index(">", zoom)]
-        assert static_height == height + 12
+        assert (
+            "position:absolute" not in static_html[zoom : static_html.index(">", zoom)]
+        )
+        assert static_height == height + 12 + 32
 
     def test_a_first_replay_reserves_the_toolbar_not_the_band(self):
         from scanpath_studio import loading

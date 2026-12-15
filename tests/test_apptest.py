@@ -2692,7 +2692,7 @@ class TestSampleReading:
         at.checkbox(key=editor_key(at, "filter_favorites")).check().run(timeout=45)
         assert not at.exception, at.exception
         body = " ".join(m.value for m in at.markdown)
-        assert "No trials match your filters" in body and "Favorites only" in body
+        assert "No trials match your filters" in body and "Starred trials only" in body
         assert at.session_state["_tutorial_context"]["n_trials"] == 0
         assert not any(
             b.key in {"sample_invitation_replay", "tour_sp_next"} for b in at.button
@@ -3898,6 +3898,8 @@ class TestCorpusAnalysisTab:
         (chart,) = at.get("plotly_chart")
         layout = json.loads(chart.proto.spec)["layout"]
         assert "Mean across participants, SEM band" in layout["title"]["text"]
+        assert "Title · 6 words" in layout["title"]["text"]
+        assert not any("words on this screen" in c for c in captions)
         assert layout["yaxis"]["title"]["text"] in chart.proto.alt
         assert not any("Each word's value is the mean" in c for c in captions)
         assert any(

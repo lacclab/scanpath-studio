@@ -639,7 +639,7 @@ def test_finding_a_setting_opens_its_editor_and_keeps_the_chart(app_url, browser
             )
 
         expected = [
-            "Seconds since the trial's first fixation onset",
+            "Time since first trial fixation (s)",
             "Horizontal screen position (px)",
         ]
         assert axes() == expected
@@ -1111,7 +1111,7 @@ def _turn_order_labels_on_off_and_on(page, click, chart):
     first = chart()
     assert first["axes"] == [
         "Fixation order",
-        "Seconds since the trial's first fixation onset",
+        "Time since first trial fixation (s)",
     ]
     assert first["mode"] == "markers+text"
     click("viz_undo")

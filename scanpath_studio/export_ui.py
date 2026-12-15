@@ -1411,7 +1411,9 @@ def render_current(
         if current.animate and current.replay is not None:
             current.save()
         elif current.animate or current.figure is None:
-            st.caption("Select a trial to export its figure.")
+            st.caption(
+                "No figure to export for this selection. You can still export the tables in Export bundle."
+            )
         else:
             current.save()
             if (current.figure.layout.meta or {}).get("scanpath_panels"):

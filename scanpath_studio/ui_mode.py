@@ -288,6 +288,22 @@ def mode_css(mode: str) -> str:
             f" {cell}:has({sort}) {{ display: none !important; }}"
             f" {cell}:first-child:has({sort}) + div {{ margin-left: 0 !important; }}"
         )
+        # With no scrubber the trial picker can share its row with its arrows.
+        # Hide the empty filter and chip cells so the full screen name fits.
+        rules += """
+        @media (max-width: 639px) {
+            [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]:nth-child(4)
+                > [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"]
+                > [class*="_trail_steps"]) > [data-testid="stColumn"]:nth-child(2) {
+                flex: 1 1 calc(100% - 6rem) !important;
+                min-width: 0 !important;
+            }
+            [class*="st-key-railbtn_"] > div:has(> [class*="st-key-adv_only_"]:only-child) {
+                display: none !important;
+            }
+            [class*="_row_tail"] { --sps-screen-min: 13rem; }
+        }
+        """
     return f"<style>{rules}</style>"
 
 

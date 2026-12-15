@@ -65,7 +65,14 @@ class FakeElement {
   setAttribute(key, value) {
     this.attributes[key] = String(value);
   }
+  querySelector(selector) {
+    if (selector !== "[data-toolbar]") throw new Error(`unknown selector ${selector}`);
+    return this.children.find((child) => "data-toolbar" in child.attributes) || null;
+  }
   appendChild(child) {
+    // Appending an existing child moves it to the end, as in the browser.
+    const index = this.children.indexOf(child);
+    if (index !== -1) this.children.splice(index, 1);
     this.children.push(child);
     return child;
   }
@@ -79,6 +86,11 @@ class FakeElement {
   }
 }
 const slot = config.slot ? new FakeElement("div") : null;
+if (slot) {
+  const zoom = new FakeElement("div");
+  zoom.setAttribute("data-toolbar", "");
+  slot.appendChild(zoom);
+}
 const inserted = [];
 
 // Named like the figure's own buttons (`plots._animation_play_buttons`).
@@ -289,6 +301,9 @@ function setHidden(hidden) {
         inserted: inserted.length,
         attributes: bar.attributes,
         height: bar.style.height,
+        minHeight: bar.style.minHeight,
+        wrap: bar.style.flexWrap,
+        zoomLast: bar.children.at(-1) === bar.querySelector("[data-toolbar]"),
         width: bar.style.width,
         font: bar.style.fontFamily,
         buttons: bar.children.filter((c) => c.tagName === "button").map((c) => c.textContent),
@@ -300,4 +315,7 @@ function setHidden(hidden) {
       }
     : null;
   process.stdout.write(JSON.stringify(log));
-})();
+})().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});

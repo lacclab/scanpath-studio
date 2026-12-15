@@ -324,6 +324,7 @@ STREAMLIT_FREE = frozenset(
         "model_scanpaths",
         "multipart",
         "onestop_shard",
+        "overlay",
         "panel_proof",
         "persistence",
         "plot_config",

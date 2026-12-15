@@ -40,6 +40,7 @@ from scanpath_studio import (
     chart_axes,
     data_panel,
     loading,
+    overlay,
     progress,
     replay_frames,
     ui_mode,
@@ -129,6 +130,7 @@ from scanpath_studio.data import (
     forget_frame_cache,
     frame_cache,
     frame_fingerprint,
+    position_summary,
     text_column,
     user_columns,
     with_onset_provenance,
@@ -470,14 +472,6 @@ def _render_screen_navigator(
     )
     # Narrow, but its menu opens as wide as the longest screen name.
     widen_menu(id_key, labels.values())
-    # On a phone this line of text stands in for the dropdown (`styles.py`), so
-    # the screen steps fit on the trial's ◀ ▶ line without making it taller.
-    # The dropdown's label leaves with it, so a screen reader hears it here.
-    whose = _screen_label(key_prefix)
-    cell.container(key=f"{key_prefix}_screen_brief").markdown(
-        f'<span class="sps-sr-only">{whose} </span>{md_literal(labels[str(selected)])}',
-        unsafe_allow_html=True,
-    )
     # Both steps in ONE keyed `railbtn_*` container, so they take the pill
     # shape and 3px spacing of the ◀ ▶ ⇅ cluster beside them.
     trail = cell.container(key=f"railbtn_{key_prefix}_screen_trail", width="content")
@@ -737,6 +731,7 @@ _TRUE_SCALE_TEMPLATE = """
   // One uniform transform for fit x zoom: boxes, fixations, labels and stroke
   // widths all magnify together, so the figure stays true to scale.
   function render() {
+    if (transport) { BAR = transport.offsetHeight; }
     base = baseScale();
     var s = base * zoom;
     box.style.transform = "scale(" + s + ")";
@@ -776,6 +771,9 @@ _TRUE_SCALE_TEMPLATE = """
     outer.scrollTop = (outer.scrollTop + ay) * ratio - ay;
   }
   render();
+  if (transport && window.ResizeObserver) {
+    new ResizeObserver(render).observe(transport);
+  }
   window.addEventListener("resize", render);
   // The column's width is the frame's own, but the height cap is the browser
   // window's, which can change without this frame resizing.
@@ -1020,7 +1018,7 @@ _ZOOM_TOOLBAR = """
 
 _ZOOM_BUTTON_CSS = (
     "border:1px solid #ddd;background:#fff;border-radius:3px;cursor:pointer;"
-    "width:18px;height:18px;line-height:1;padding:0;color:#444;font-size:12px;"
+    "width:24px;height:24px;line-height:1;padding:0;color:#444;font-size:12px;"
 )
 
 
@@ -1048,7 +1046,8 @@ def _true_scale_html(
     the transform, for the replay player to draw it in — at its own size,
     neither scaled nor zoomed with the figure.
     """
-    toolbar = max(int(toolbar or 0), 0)
+    # Static figures also need a row clear of the axes and title.
+    toolbar = max(int(toolbar or 0), 32 if zoomable else 0)
     if max_height is not None:
         scale_js = f"Math.min(1, avail / W, {int(max_height)} / H)"
         iframe_height = int(max_height) + 12 + toolbar
@@ -1306,15 +1305,8 @@ def _different_texts_note(
     dataset without a text column must not be nagged about something it cannot
     answer.
 
-    Only an overlay asks for it: it draws both scanpaths over **one** set of word
-    boxes, so a mismatched pair is actively misleading — it invites you to read
-    one reading's fixations against the other's words. A split layout gives each
-    panel its own stimulus, where comparing two texts is an ordinary thing to
-    want, so it says nothing.
-
-    Rendered under the figure (both the static comparison and the animated
-    co-replay) rather than inside the rail's popover: a caveat about what the
-    figure *means* has to be where the figure is.
+    A split layout gives each reading its own stimulus. An overlay can put
+    a fixation from one reading on a word from another.
 
     ``word_axis`` is an overlay on a reading chart with a word-id axis, which
     draws no boxes but puts word *n* of one text on word *n* of the other.
@@ -1325,14 +1317,11 @@ def _different_texts_note(
         return (
             f"**A** reads `{text_a}` and **B** reads `{text_b}`. An overlay puts "
             "both on one word axis, so word *n* of one text sits on word *n* of "
-            "the other. Compare two trials of the same text, or set **View** to "
-            "**Side by side**."
+            "the other. Separate panels show each reading individually."
         )
     return (
-        f"**A** reads `{text_a}` and **B** reads `{text_b}`. An overlay draws both "
-        "scanpaths over one set of word boxes, so it doesn't show where each "
-        "reader looked. Compare two trials of the same text, or set **View** to "
-        "**Side by side**."
+        f"**A** reads `{text_a}` and **B** reads `{text_b}`. "
+        "Using one set of word boxes for both can put a fixation on the wrong word."
     )
 
 
@@ -2097,7 +2086,7 @@ def _slice_fix_range(
         and "order_in_trial" in fix.columns
     ):
         lo, hi = fix_range
-        return fix[(fix["order_in_trial"] >= lo) & (fix["order_in_trial"] <= hi)]
+        return chart_axes.fixation_window(fix, lo, hi)
     return fix
 
 
@@ -2374,6 +2363,8 @@ def _figure_input_key(
             parts.append((k, frame_fingerprint(v)))
             if "_gaze_time_bounds" in v.attrs:
                 parts.append((k, v.attrs["_gaze_time_bounds"]))
+                parts.append((k, v.attrs.get("_gaze_screen", False)))
+                parts.append((k, v.attrs.get("_gaze_identity")))
                 # Tracking-loss timestamps may differ even for identical coordinates.
                 parts.append((k, v.attrs.get("_gaze_missing_digest")))
         elif isinstance(v, dict):
@@ -5025,6 +5016,12 @@ def _trial_duration_ms(trial_fixations: pd.DataFrame) -> float | None:
     return float((onsets + duration.to_numpy(dtype=float)).max())
 
 
+def _duration_label(fixations: pd.DataFrame) -> str:
+    if SCREEN_ID in fixations and fixations[SCREEN_ID].nunique() == 1:
+        return "Screen duration (s)"
+    return SUMMARY_CHIP_FIELDS["@trial_duration_s"]
+
+
 def _summary_rows(
     trial_words: pd.DataFrame,
     trial_fixations: pd.DataFrame,
@@ -5073,7 +5070,7 @@ def _summary_rows(
     if duration_ms is not None:
         rows.append(
             {
-                "Field": SUMMARY_CHIP_FIELDS["@trial_duration_s"],
+                "Field": _duration_label(trial_fixations),
                 "Value": f"{duration_ms / 1000:.1f}",
             }
         )
@@ -5764,8 +5761,6 @@ def _render_anim_info(
     else:
         span = _replay_span_text({"": summary})
     timing_host.caption(f"{span} · Playback {playback_ms / 1000:.1f} s")
-    # The different-texts caveat is under the figure
-    # (`_different_texts_note`), where it is actually read.
     if dual and (compare_participant, compare_trial) == (
         selected_participant,
         selected_trial,
@@ -5808,19 +5803,23 @@ def _replay_span_text(parts: dict[str, dict[str, Any]]) -> str:
     def span(label: str) -> str:
         return f"{parts[label]['reading_span_ms'] / 1000:.1f} s"
 
-    if len(set(recorded.values())) > 1:
+    labels = {
+        label: part.get("time_scope", "Trial")
+        if recorded[label]
+        else _REPLAY_SPAN_NAMES[recorded[label]]
+        for label, part in parts.items()
+    }
+    if len(set(labels.values())) > 1:
         # A mix (two datasets): each side's span under its own name.
         return " · ".join(
-            f"**{label}** {_REPLAY_SPAN_NAMES[rec].lower()} {span(label)}"
-            for label, rec in recorded.items()
+            f"**{label}** {labels[label].lower()} {span(label)}" for label in recorded
         )
     rec = next(iter(recorded.values()))
+    scope = next(iter(labels.values()))
     if list(parts) == [""]:
-        text = f"{_REPLAY_SPAN_NAMES[rec]} {span('')}"
+        text = f"{scope} {span('')}"
     else:
-        text = f"{_REPLAY_SPAN_NAMES[rec]} " + " · ".join(
-            f"**{label}** {span(label)}" for label in parts
-        )
+        text = f"{scope} " + " · ".join(f"**{label}** {span(label)}" for label in parts)
     if rec is None:
         return f"{text} (fixations play back to back from the first sample)"
     return text if rec else f"{text} ({_NO_ONSETS_NOTE})"
@@ -6865,7 +6864,11 @@ def _trial_chip_entries(
                         gaze_samples=gaze_samples,
                     )
                 }
-            label = SUMMARY_CHIP_FIELDS[col]
+            label = (
+                _duration_label(trial_fixations)
+                if col == "@trial_duration_s"
+                else SUMMARY_CHIP_FIELDS[col]
+            )
             value = summary_lookup.get(label)
             if value in (None, ""):
                 # Not measured for this trial: no fixations to count, no
@@ -6947,6 +6950,17 @@ def _chip_row_label(name: str | None, color: str | None) -> str:
     return f'<th scope="row" class="sps-ct-side">{dot}{html.escape(name or "")}</th>'
 
 
+def _label_mixed_durations(sides: list[dict[str, ChipEntry]]) -> None:
+    key = "@trial_duration_s"
+    if len({side[key].label for side in sides if key in side}) > 1:
+        for side in sides:
+            if entry := side.get(key):
+                scope = entry.label.split()[0].lower()
+                side[key] = replace(
+                    entry, label="Duration (s)", value=f"{entry.value} ({scope})"
+                )
+
+
 def _chip_table_html(
     *sides: tuple[str | None, str | None, list[ChipEntry]],
     order: Sequence[str],
@@ -6972,6 +6986,7 @@ def _chip_table_html(
     Built as one line of HTML: `st.markdown` would read an indented line as code.
     """
     by_side = [{e.col: e for e in entries} for _name, _color, entries in sides]
+    _label_mixed_durations(by_side)
     columns = [col for col in order if any(col in side for side in by_side)]
 
     numeric = {
@@ -7712,7 +7727,7 @@ def _render_compare_mode(
             form.field(
                 "segmented_control",
                 "Stimulus from",
-                display="Overlay text",
+                display="Replay text (Both uses A)" if animate else "Overlay text",
                 options=["Both", "A", "B"],
                 key=SINGLE_COMPARE_STIMULUS,
                 editor=ModelMenu(),
@@ -8139,17 +8154,6 @@ def _replay_compare_note(readings: _ReplayReadings) -> None:
             if readings.compare_fix.empty
             else "Scanpath B’s index range contains no fixations. Only scanpath A is replayed."
         )
-    elif readings.mode is Mode.CO_REPLAY and readings.compare_meta:
-        # A co-replay is always one coordinate space (its layout is forced to
-        # overlay), so the overlay wording applies.
-        text_note = _different_texts_note(
-            _named_text_id(readings.fixations, readings.words),
-            _named_text_id(
-                readings.compare_meta["fixations"], readings.compare_meta["words"]
-            ),
-        )
-        if text_note:
-            st.warning(text_note, icon=ICONS["warning"])
 
 
 @dataclass(frozen=True)
@@ -9117,7 +9121,7 @@ def _resolve_reading_a(
         st.session_state.get("global_x_field"),
         st.session_state.get("global_y_field"),
     )
-    if elapsed_axis:
+    if elapsed_axis or SCREEN_ID in parent_fixations:
         parent_fixations = chart_axes.with_origin(parent_fixations)
     parent_raw_gaze = pd.DataFrame()
     if frames.raw_gaze is not None and not frames.raw_gaze.empty:
@@ -9358,6 +9362,7 @@ class _TabInputs:
     #: Renders the data-source picker into the picker row's first cell.
     data_source_renderer: Callable[[DeltaGenerator], None] | None
     canvas_renderer: Callable[[Any], None] | None
+    render_position_actions: Callable[[], None]
 
 
 class _Selection(NamedTuple):
@@ -10580,6 +10585,65 @@ def _render_view_anim_info(
         )
 
 
+def _show_separate_panels() -> None:
+    leave_animation()
+    st.session_state[SINGLE_COMPARE_LAYOUT] = "Side by side"
+
+
+def _overlay_warning(ctx: _ViewContext, figure: _FigurePlan) -> None:
+    cmp = ctx.compare
+    replay = cmp.mode is Mode.CO_REPLAY
+    fields = figure.base.fields
+    if cmp.meta is None or not (
+        replay
+        or (
+            cmp.mode is Mode.COMPARISON
+            and figure.compare.layout == "overlay"
+            and (fields == ("x", "y") or "word_id" in fields)
+        )
+    ):
+        return
+    reading = ctx.trial.reading
+    pages = [
+        (reading.words, reading.fixations),
+        *((m["words"], m["fixations"]) for m in (cmp.meta, *cmp.selection.extra_metas)),
+    ]
+    note = overlay.warning(
+        pages,
+        figure.settings.with_overrides(compare_stimulus=figure.compare.stimulus),
+        replay=replay,
+        word_axis=not replay and "word_id" in fields,
+        samples=(figure.window.timed_a, cmp.window.timed_b)
+        if replay and ctx.trial.raw_shown
+        else (),
+    )
+    if note:
+        host = ctx.selection.layout.plot_notes_slot
+        if note.startswith("Different texts"):
+            detail = _different_texts_note(
+                _named_text_id(reading.fixations, reading.words),
+                _named_text_id(cmp.meta["fixations"], cmp.meta["words"]),
+                word_axis=not replay and "word_id" in fields,
+            )
+            if detail:
+                note = (
+                    detail if "word_id" in fields and not replay else f"{note} {detail}"
+                )
+        banner = host.container(
+            key="overlay_warning",
+            horizontal=True,
+            horizontal_alignment="right",
+            vertical_alignment="center",
+            gap="small",
+        )
+        banner.warning(note, icon=ICONS["warning"])
+        banner.button(
+            "Stop playback and show side by side" if replay else "Show side by side",
+            key="separate_mismatched_readings",
+            on_click=_show_separate_panels,
+        )
+
+
 def _render_plot_notes(ctx: _ViewContext, figure: _FigurePlan) -> None:
     """The notes above the figure: raw gaze it cannot draw, a reading
     without fixations, and the fixation windows."""
@@ -10587,6 +10651,7 @@ def _render_plot_notes(ctx: _ViewContext, figure: _FigurePlan) -> None:
     reading = trial.reading
     raw_gaze = ctx.inputs.frames.raw_gaze
     plot_notes_slot = ctx.selection.layout.plot_notes_slot
+    _overlay_warning(ctx, figure)
     compare_raw_gaze = figure.compare.raw_gaze
     window = figure.window
     any_samples = (
@@ -10650,6 +10715,27 @@ class _DrawnFigure(NamedTuple):
     replay: Any
 
 
+def _no_spatial_data(ctx: _ViewContext, figure: _FigurePlan) -> bool:
+    reading = ctx.trial.reading
+    return (
+        not ctx.compare.mode.compares
+        and (ctx.compare.mode.animates or figure.base.fields == ("x", "y"))
+        and not figure.window.fixations.empty
+        and not chart_axes.drawable_fixations(("x", "y"), figure.window.fixations)
+        and not chart_axes.has_word_boxes(reading.words)
+        and not (
+            figure.base.effective_show_raw_gaze
+            and chart_axes.drawable_raw_samples(
+                ("x", "y"),
+                figure.window.timed_a
+                if ctx.compare.mode.animates
+                else reading.raw_gaze,
+            )
+        )
+        and not figure.settings.background_image
+    )
+
+
 def _draw_view_figure(
     ctx: _ViewContext, rail: _RailResult, figure: _FigurePlan
 ) -> _DrawnFigure:
@@ -10670,6 +10756,13 @@ def _draw_view_figure(
         if not cmp.animate:
             _abandon_animation_task()
         _render_plot_notes(ctx, figure)
+        if _no_spatial_data(ctx, figure):
+            _abandon_animation_task()
+            st.warning(
+                f"{position_summary(figure.window.fixations, imported=False)}. This selection has no screen positions to plot. You can still inspect the rows or chart duration by fixation index."
+            )
+            ctx.inputs.render_position_actions()
+            return _DrawnFigure(None, "single", save_slug, None, None)
         if mode.animates:
             anim_view, save_slug, anim_file_stem = _render_replay(
                 _ReplayReadings(
@@ -10796,7 +10889,8 @@ def _render_view_data_panel(ctx: _ViewContext, figure: _FigurePlan) -> None:
     window = figure.window
     plot_fixations = figure.drift.plot_fixations
     spatial = figure.base.fields == ("x", "y")
-    if data_panel_slot is None and mode is Mode.STATIC:
+    linkable = mode is Mode.STATIC and not _no_spatial_data(ctx, figure)
+    if data_panel_slot is None and linkable:
         data_panel.render_closed_link(
             layout.plot_notes_slot,
             reading.words,
@@ -10814,7 +10908,6 @@ def _render_view_data_panel(ctx: _ViewContext, figure: _FigurePlan) -> None:
             ),
         )
     if data_panel_slot is not None:
-        linkable = mode is Mode.STATIC
         data_panel.render_panel(
             data_panel_slot,
             reading.words,
@@ -10822,8 +10915,9 @@ def _render_view_data_panel(ctx: _ViewContext, figure: _FigurePlan) -> None:
             data_panel.FigureLink(
                 plot_id=_true_scale_plot_id(DATA_PANEL_PLOT_KEY) if linkable else None,
                 spatial=spatial,
-                note="The table is linked to the figure in the static view, "
-                "without Animate or Compare.",
+                note=None
+                if mode is Mode.STATIC
+                else "Select rows here. To highlight them in the figure, use a single static plot.",
             ),
             (
                 st.session_state.get("data_source_choice"),
@@ -11096,6 +11190,7 @@ def render_single_trial_tab(
     # Passed by ``app.main`` (which owns the source list + wizard hooks).
     data_source_renderer: Callable[[DeltaGenerator], None] | None = None,
     canvas_renderer: Callable[[Any], None] | None = None,
+    render_position_actions: Callable[[], None],
     on_reading_selected: Callable[[bool], None] | None = None,
 ) -> None:
     """Render the main Scanpath Visualization screen (static + animated).
@@ -11146,6 +11241,7 @@ def render_single_trial_tab(
         share_renderer=share_renderer,
         data_source_renderer=data_source_renderer,
         canvas_renderer=canvas_renderer,
+        render_position_actions=render_position_actions,
     )
     selection = _render_selection(inputs)
     selected_participant, selected_trial, selected_text = selection.reading
@@ -11538,6 +11634,8 @@ def _apply_comparison_pages(
     primary_text_id = labels.primary_text_id
     own_b = _own_page_b(viz_settings, compare_meta)
     if view.layout in {"side_by_side", "stacked"}:
+        a_words = extract_trial(inp.words, selected_participant, selected_trial)
+        b_words = (compare_meta or {}).get("words", pd.DataFrame())
         # B's panel over B's page. Only a split layout draws that slot, so an
         # overlay leaves it empty rather than carry (and quote) a page it hides.
         overrides.update(
@@ -11549,13 +11647,8 @@ def _apply_comparison_pages(
                     not inp.cross_dataset
                     and primary_text_id is not None
                     and primary_text_id == labels.compare_text_id
-                    and _first_str(
-                        extract_trial(inp.words, selected_participant, selected_trial),
-                        SCREEN_ID,
-                    )
-                    == _first_str(
-                        (compare_meta or {}).get("words", pd.DataFrame()), SCREEN_ID
-                    )
+                    and _first_str(a_words, SCREEN_ID) == _first_str(b_words, SCREEN_ID)
+                    and overlay.mismatch([(a_words, None), (b_words, None)]) is None
                 ),
             )
         )
@@ -11600,31 +11693,10 @@ def _drop_unshared_metrics(
 def _render_comparison_notes(
     inp: _ComparisonInput,
     view: _ComparisonView,
-    labels: _ComparisonLabels,
     resolved: _ComparisonOverrides,
 ) -> None:
-    """The notes under the comparison: two texts overlaid, what of a B
-    without fixations is drawn, the two screens' sizes, a dropped metric."""
-    settings = view.settings
+    """What was drawn when a reading lacks fixations or a shared metric."""
     compare_meta = inp.compare_meta
-    # Only where the figure is misleading (see the note's docstring): a split
-    # layout comparing two texts is a legitimate thing to do, and a reading
-    # chart draws no word boxes to stack.
-    fields = (settings.x_field, settings.y_field)
-    word_axis = "word_id" in fields
-    overlaid = view.layout == "overlay" and (fields == ("x", "y") or word_axis)
-    text_note = (
-        _different_texts_note(
-            # A trial-id fallback names no text (`data.text_column`).
-            labels.primary_text_id if text_column(inp.combos) is not None else None,
-            labels.compare_text_id,
-            word_axis=word_axis,
-        )
-        if overlaid
-        else None
-    )
-    if text_note:
-        st.warning(text_note, icon=ICONS["warning"])
     if compare_meta is not None and compare_meta["fixations"].empty:
         _render_b_drawn_note(compare_meta, view.raw_gaze)
     _render_screen_sizes_note(inp, view, resolved)
@@ -11862,5 +11934,5 @@ def _render_comparison_figure(
     render_true_scale_chart(
         fig_compare, key="compare", download_name=download_name, fit_window=True
     )
-    _render_comparison_notes(inp, view, labels, resolved)
+    _render_comparison_notes(inp, view, resolved)
     return fig_compare

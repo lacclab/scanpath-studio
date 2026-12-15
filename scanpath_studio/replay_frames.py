@@ -9,8 +9,9 @@ from typing import TYPE_CHECKING, Any, cast
 import numpy as np
 import pandas as pd
 
-from . import js_assets
+from . import js_assets, overlay
 from .figure_style import DEFAULT_FADE_OPACITY, DEFAULT_GROW_START, DRAWABLE_PX_LIMIT
+from .multipart import SCREEN_ID
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -51,6 +52,9 @@ def timed_samples(samples: pd.DataFrame | None) -> pd.DataFrame | None:
     ).all(axis=1)
     result = values.assign(_valid_until_ms=until).loc[valid]
     result.attrs["_gaze_time_bounds"] = (float(times[0]), float(times[-1]))
+    # The compact sample table drops identifiers, even during tracking loss.
+    result.attrs["_gaze_screen"] = SCREEN_ID in samples
+    result.attrs["_gaze_identity"] = overlay.identity((None, samples.iloc[:1]))
     # Only missing observations need a second index. Immutable buffers stay
     # cheap when pandas copies attrs onto a trial slice or the legend trace.
     missing = np.flatnonzero(~valid.to_numpy(dtype=bool))

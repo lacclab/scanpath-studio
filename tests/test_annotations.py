@@ -848,6 +848,8 @@ class TestEditorKeysAreTheStoreKeys:
         at.checkbox[0].check().run()
         at.radio[0].set_value("This screen").run()
         assert not at.exception, at.exception
+        assert "star this screen" in at.checkbox[0].label
+        assert "this screen" in at.text_area[0].placeholder
         records = annotations_mod.store_to_records(
             at.session_state[annotations_mod.ANNOTATIONS_STATE_KEY]
         )

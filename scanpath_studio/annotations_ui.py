@@ -167,6 +167,7 @@ def render_trial_annotations(
         )
         if scope == "This screen":
             annotation_screen = str(screen_id)
+    unit = "screen" if annotation_screen is not None else "trial"
     entry = get_entry(participant_id, trial_id, annotation_screen)
     slug = widget_slug(participant_id, trial_id, annotation_screen)
     star_key = f"{WIDGET_PREFIX}star_{slug}"
@@ -212,7 +213,7 @@ def render_trial_annotations(
         star = panel_field(
             st,
             "checkbox",
-            f"{ICONS['favorite']} Favorite (star this trial)",
+            f"{ICONS['favorite']} Favorite (star this {unit})",
             display=f"{ICONS['favorite']} Favorite",
             key=star_key,
             help="Star this trial (with scope *This screen*, this screen only).",
@@ -263,7 +264,7 @@ def render_trial_annotations(
             "Notes",
             align="top",
             key=note_key,
-            placeholder="Researcher notes for this trial…",
+            placeholder=f"Researcher notes for this {unit}…",
             height=100,
             on_change=_save_entry_callback,
             args=save_args,
@@ -662,11 +663,20 @@ def render_dataset_annotations(
             f"{'it' if elsewhere == 1 else 'them'} to another dataset, "
             "**Export** here and **Import** there."
         )
+    starred = [r for r in records if r.get("screen_id") is not None and r["star"]]
+    subset = ""
+    if starred and st.checkbox(
+        f"Starred screens only ({len(starred)})",
+        key="annotation_starred_screens",
+        help="Show screen stars in this table. Export still includes all annotations.",
+    ):
+        records = starred
+        subset = "_screens"
     frame = _annotations_frame(records, trials, trial_labels)
     column_config = {}
     if open_trials is not None:
         frame.insert(0, "Open", _OPEN_LABEL)
-        open_key = _dataset_widget_key("open")
+        open_key = _dataset_widget_key("open" + subset)
         column_config["Open"] = st.column_config.ButtonColumn(
             "",
             type="tertiary",
@@ -683,7 +693,7 @@ def render_dataset_annotations(
         width="stretch",
         on_select="rerun",
         selection_mode="multi-row",
-        key=_dataset_widget_key("table"),
+        key=_dataset_widget_key("table" + subset),
         column_config={
             **column_config,
             "Favorite": st.column_config.CheckboxColumn("Favorite", width="small"),

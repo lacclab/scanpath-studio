@@ -97,7 +97,9 @@ def test_the_next_step_dialogs_act_on_return_values():
             and isinstance(node.test, ast.Call)
             and ast.unparse(node.test.func).endswith(".button")
         ]
-        assert len(branches) == 2, dialog.name
+        assert len(branches) == (4 if dialog.name == "_dataset_added_dialog" else 2), (
+            dialog.name
+        )
         for branch in branches:
             last = branch.body[-1]
             assert isinstance(last, ast.Expr) and isinstance(last.value, ast.Call), (

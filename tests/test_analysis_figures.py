@@ -273,6 +273,18 @@ class TestPerTextFigures:
         assert _TFD.axis_label not in fig.layout.title.text
         assert fig.layout.yaxis.title.text == _TFD.axis_label
 
+    def test_named_profile_keeps_the_single_reader_warning(self, demo):
+        prof = cohort_word_profile(demo.words, demo.text_col, demo.text_id, _TFD)
+        fig = corpus_figures.make_word_profile_figure(
+            {"Cohort": prof.assign(n=1)},
+            measure_label=_TFD.axis_label,
+            subject="Text A · Title",
+            **_FW,
+        )
+        assert fig.layout.title.text.startswith("Text A · Title")
+        assert "spread unavailable" in fig.layout.title.text
+        assert not any(trace.fill for trace in fig.data)
+
     def test_profile_names_distinguish_measures_in_saved_work(self, demo, monkeypatch):
         from scanpath_studio import corpus_tab, publication_ui
 

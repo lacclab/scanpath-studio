@@ -86,7 +86,6 @@ from scanpath_studio.aggregation import (
     saccade_vs_duration,
     stimulus_revisions,
     text_read_counts,
-    text_screen_options,
     trial_summary_table,
     two_group_values,
     two_group_word_profiles,
@@ -2266,7 +2265,7 @@ def _screen_picker(
     measured against their own screen's origin. Pooling would stack two canvases.
     ``text`` is the ``(text_col, text_id)`` pair `_text_picker` returns.
     """
-    options = text_screen_options(words, *text)
+    options = corpus_overview.profile_screens(words, frame_fingerprint(words), *text)
     if len(options) < 2:
         return options[0] if options else None
     host = host or st
@@ -2640,9 +2639,12 @@ def _render_text_heatmap(t: _TextScope) -> None:
     )
 
 
-def _profile_subject(text_id: object, screen_id: object | None) -> str:
+def _profile_subject(text_id: object, screen_id: object | None, word_count: int) -> str:
     """Identify the profiled passage even when the figure leaves the app."""
-    return f"Text {text_id}" + (f" · {screen_id}" if screen_id is not None else "")
+    subject = f"Text {text_id}"
+    if screen_id is not None:
+        subject += f" · {screen_id} · {plural(word_count, 'word')}"
+    return subject
 
 
 def _render_text_cohort_profile(t: _TextScope) -> None:
@@ -2662,10 +2664,17 @@ def _render_text_cohort_profile(t: _TextScope) -> None:
     _spread_note(t.options, spread, m.agg)
     min_readers = _min_readers_input(t.options, key="ptext3_min")
     prof = t.cohort_profile(m, spread, min_readers)
+    # For a single reader throughout, the figure explains the missing band.
+    if not prof.empty and prof["n"].eq(1).any() and prof["n"].gt(1).any():
+        st.caption(
+            "The band compares readers at each word. A word with only one reader has a value but no between-reader spread."
+        )
     supported = _apply_min_readers(st, prof, min_readers)
     if not supported.empty:
         supported = supported[supported["enough"]]
     if supported.empty:
+        if t.screen_id is not None:
+            st.caption(f"{t.screen_id} · {plural(len(prof), 'word')} on this screen")
         if prof.empty:
             st.info(
                 "There are no words with Word IDs in this selection. Choose another text or screen."
@@ -2686,7 +2695,7 @@ def _render_text_cohort_profile(t: _TextScope) -> None:
                     f"Cohort ({measure.value_label(normalize=True) if m.normalize and not measure.is_rate else measure.label})": prof
                 },
                 measure_label=measure_label,
-                subject=_profile_subject(t.text_id, t.screen_id),
+                subject=_profile_subject(t.text_id, t.screen_id, len(prof)),
                 spread_label="95% bootstrap CI"
                 if effective_spread(spread, m.agg) == "Bootstrap CI"
                 else spread,
@@ -3448,9 +3457,6 @@ def _render_group_word_profile(g: _GroupScope) -> None:
         options=_SPREAD_OPTIONS,
         key="pgrp15_spread",
     )
-    st.caption(
-        f"Each point shows the {agg} for one word across the group’s participants."
-    )
     _spread_note(settings, spread, agg)
     min_readers = _min_readers_input(settings, key="pgrp15_min")
     # Same single-screen scoping as the Per text views. There is no free column
@@ -3458,7 +3464,9 @@ def _render_group_word_profile(g: _GroupScope) -> None:
     # reading order) stands and the caption names it — a profile pooled across
     # screens would be keyed on a `word_id` that means a different word per
     # screen.
-    screens = text_screen_options(words, text_col, text_id)
+    screens = corpus_overview.profile_screens(
+        words, frame_fingerprint(words), text_col, text_id
+    )
     screen = screens[0] if screens else None
     prof = _c_cohort_profile(
         words,
@@ -3477,7 +3485,7 @@ def _render_group_word_profile(g: _GroupScope) -> None:
         make_word_profile_figure(
             {g.label: prof},
             measure_label=measure.axis_label,
-            subject=_profile_subject(text_id, screen),
+            subject=_profile_subject(text_id, screen, len(prof)),
             spread_label=effective_spread(spread, agg),
             aggregate=agg,
             colors=g.ctx.colors,

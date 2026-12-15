@@ -47,6 +47,11 @@ If you selected a dot or used the search box, the profile opens for that text
 or participant. It uses the measure shown in the summary. Use **Back to texts** or
 **Back to participants** to return to the comparison.
 
+The text mean covers all screens of each reading. For a text with several
+screens, select the dot and choose **Screen for word profile** before opening
+the profile. The profile describes just that screen, so its mean may differ
+from the dot.
+
 In a participant profile, the wider parts of a violin show where more duration
 observations fall. A skip or regression rate has a percentage and the word
 counts behind it. Each measured word counts equally here, so longer readings
@@ -55,6 +60,9 @@ can carry more weight than in the participant summary.
 Open **Chart settings** to change the **View**. In a word profile,
 **Aggregate** sets how values are combined, **Spread** controls the shaded band,
 and **Min participants per word** sets how many readers must contribute.
+Hover over a word to see the reader count. With one reader, the value stays
+visible at the default threshold and the spread columns are blank in the CSV.
+When several readers give identical values, the band has zero width.
 
 **Readings behind a word** shows the source measurements and the value each
 participant contributes after combining repeated readings. A blank or infinite

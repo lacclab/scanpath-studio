@@ -7467,16 +7467,7 @@ def _axis_presets(
 ) -> tuple[dict[str, tuple[str, str]], dict[str, tuple[str, str]], bool]:
     """The Axis layout shortcuts, those that chart the raw samples, and whether
     the samples carry recorded times."""
-    presets = {
-        "Screen X and Y": ("x", "y"),
-        "Horizontal position over time": charts.GAZE_OVER_TIME,
-        "Vertical position over time": (charts.ELAPSED, "y"),
-        "Horizontal position by fixation index": ("order_in_trial", "x"),
-        "Vertical position by fixation index": ("order_in_trial", "y"),
-        "Duration by fixation index": ("order_in_trial", "duration_ms"),
-        "Elapsed time by fixation index": ("order_in_trial", charts.ELAPSED),
-        "Fixation index by word number": ("word_id", "order_in_trial"),
-    }
+    presets = charts.AXIS_LAYOUTS.copy()
     # A tracker can timestamp its samples even when it recorded no
     # fixation onsets. Only the fixation clock supplies elapsed seconds.
     samples = facts.trial_samples if facts.trial_samples is not None else facts.raw_gaze
@@ -7609,7 +7600,9 @@ def _draw_axis_field_rows(
             key=field_key,
             vocabulary=tuple((field, axis_labels[field]) for field in axis_options),
             disabled=axis_disabled,
-            help=axis_help if axis_disabled else None,
+            help=axis_help
+            if axis_disabled
+            else "Elapsed time counts seconds since the first recorded fixation onset of the entire trial, including earlier screens.",
         )
     reverse_reason = (
         axis_help

@@ -136,6 +136,8 @@ def profile_methods(recipe: dict[str, Any]) -> str:
             f" ({a['requested_spread']} was selected; it cannot bracket a {agg},"
             " so the bootstrap interval was drawn)"
         )
+    if a.get("spread_min_readers") == 2:
+        spread += " for words with at least two contributing participants"
     return (
         "\n".join(
             [

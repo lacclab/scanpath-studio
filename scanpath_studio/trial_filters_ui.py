@@ -399,7 +399,7 @@ def has_active_trial_filters(prefix: str = "") -> bool:
 _FILTER_KEY_LABELS = {
     "filter_participants": "Participant",
     "filter_text_id": "Text",
-    "filter_favorites": "Favorites only",
+    "filter_favorites": "Starred trials only",
     "filter_req_tags": "With any of these tags",
     "filter_exc_tags": "Excluding tags",
 }
@@ -438,7 +438,7 @@ def describe_filter_keys(
     A key whose value no longer narrows (an emptied multiselect) is skipped, so
     the list says exactly what is constraining the pool. A range is a
     two-number tuple, or a two-number list under a range or metadata key —
-    a categorical multiselect also holds a list. ``Favorites only`` has
+    a categorical multiselect also holds a list. ``Starred trials only`` has
     neither values nor range: it is on or absent.
 
     A range also says what happens to the records with no value —
@@ -516,7 +516,7 @@ def active_filter_items(
 
 
 def format_filter_item(item: dict[str, Any], *, max_values: int = 3) -> str:
-    """``Participant: p1, p2`` / ``Trial index: 3–10`` / ``Favorites only``.
+    """``Participant: p1, p2`` / ``Trial index: 3–10`` / ``Starred trials only``.
 
     A filter that leaves out the records with no value says so:
     ``Score: 80–100 (unknown values excluded)``.
@@ -1952,7 +1952,7 @@ def _draw_column_filters(
 
 
 def _draw_annotation_filters(panel: _FilterPanel) -> None:
-    """*Favorites only* and the tag pickers, then the panel's *Clear all*."""
+    """*Starred trials only* and the tag pickers, then the panel's *Clear all*."""
     host, prefix = panel.host, panel.prefix
     # The annotation filters are trial level: they read the trial's own star
     # and tags, never a screen's (`annotations.select_keys`), so the picker
@@ -1966,7 +1966,7 @@ def _draw_annotation_filters(panel: _FilterPanel) -> None:
         )
     current_form().field(
         "checkbox",
-        f"{ICONS['favorite']} Favorites only",
+        f"{ICONS['favorite']} Starred trials only",
         host=host,
         editor=_filter_editor(prefix),
         key=f"{prefix}filter_favorites",
@@ -2009,7 +2009,7 @@ def _draw_annotation_filters(panel: _FilterPanel) -> None:
         )
     if has_screen_annotations(prefix):
         host.caption(
-            "These filters ignore screen annotations. You can find those on "
+            "These filters use whole-trial annotations. Find screen stars and notes in "
             f"{ICONS['view_data']} **Data Management → Annotations**."
         )
 

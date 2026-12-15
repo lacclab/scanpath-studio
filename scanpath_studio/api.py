@@ -1966,9 +1966,9 @@ def _apply_fix_index_range(
             "load_scanpath_data() adds during normalization — pass the frames it "
             "returns."
         )
-    order = trial_fixations["order_in_trial"]
-    windowed = trial_fixations[(order >= lo) & (order <= hi)]
+    windowed = chart_axes.fixation_window(trial_fixations, lo, hi)
     if windowed.empty:
+        order = trial_fixations["order_in_trial"]
         raise ValueError(
             f"fix_index_range=({lo}, {hi}) selects no fixations: participant={pid!r}, "
             f"trial={tid!r} has {len(trial_fixations)} fixations "

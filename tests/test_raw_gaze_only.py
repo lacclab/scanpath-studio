@@ -998,7 +998,8 @@ class TestScanpathView:
             not at.toggle(key=editor_key(at, "global_show_fixations")).value
             or at.toggle(key=editor_key(at, "global_show_fixations")).disabled
         )
-        assert any("Playback" in c.value and "Trial" in c.value for c in at.caption)
+        assert "screen_id" in raw_gaze
+        assert any("Playback" in c.value and "Screen" in c.value for c in at.caption)
 
     def test_a_recording_with_only_tracking_loss_opens_its_replay(self, raw_gaze):
         at = self._open(
@@ -1008,7 +1009,8 @@ class TestScanpathView:
         assert not at.exception, at.exception
         assert at.session_state[tabs.SNIPPET_STATE_KEY].mode.animates
         assert not at.selectbox(key=editor_key(at, "global_gaze_history")).disabled
-        assert any("Playback" in c.value and "Trial" in c.value for c in at.caption)
+        assert "screen_id" in raw_gaze
+        assert any("Playback" in c.value and "Screen" in c.value for c in at.caption)
 
     def test_raw_only_secondary_reading_follows_the_gaze_switch(self, raw_gaze):
         from streamlit.testing.v1 import AppTest

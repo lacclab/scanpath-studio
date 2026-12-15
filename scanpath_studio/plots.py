@@ -27,7 +27,7 @@ import pandas as pd
 import plotly.graph_objects as go
 from plotly.validator_cache import ValidatorCache
 
-from . import chart_axes, js_assets, progress, replay_frames
+from . import chart_axes, js_assets, overlay, progress, replay_frames
 from .column_names import humanize_column
 from .constants import RECORDED_SACCADE_ENDS, SAMPLE_INDEX, WORD_KEY
 
@@ -6824,6 +6824,27 @@ class _ReplayLayers:
         return index
 
 
+def _time_scope(
+    fixations: Sequence[pd.DataFrame | None], samples: Sequence[pd.DataFrame | None]
+) -> str:
+    """Name the replay origin, which can precede the first fixation."""
+    active = [f for f in fixations if f is not None and not f.empty]
+    gaze = [s for s in samples if s is not None and "_gaze_time_bounds" in s.attrs]
+    if active and gaze:
+        return "Replay"
+    sides = {
+        (
+            "Window"
+            if chart_axes.SCREEN_START in frame.attrs
+            else "Screen"
+            if SCREEN_ID in frame or frame.attrs.get("_gaze_screen")
+            else "Trial"
+        )
+        for frame in active or gaze
+    }
+    return sides.pop() if len(sides) == 1 else "Replay"
+
+
 def animation_timeline_summary(
     fixations_list: Sequence[pd.DataFrame | None],
     playback_speed: float,
@@ -6840,7 +6861,7 @@ def animation_timeline_summary(
 
     Returns ``{"n_frames", "step_ms", "requested_step_ms", "max_frames",
     "coarsened", "frame_duration_ms", "reading_span_ms", "playback_ms",
-    "recorded_clock"}`` — ``max_frames`` being the limit in force, so a caller
+    "recorded_clock", "time_scope"}`` — ``max_frames`` being the limit in force, so a caller
     can name it. ``recorded_clock`` is ``True`` only when every scanpath plays
     on its recorded onsets; otherwise ``reading_span_ms`` is (at least partly)
     summed fixation time, which the side panel must not call a trial duration.
@@ -6870,6 +6891,7 @@ def animation_timeline_summary(
         "reading_span_ms": float(reading_span_ms),
         "playback_ms": float(reading_span_ms) / max(playback_speed, 1e-6),
         "recorded_clock": _recorded_clock(specs),
+        "time_scope": _time_scope(fixations_list, samples),
     }
 
 
@@ -7435,6 +7457,7 @@ def _animation_time_slider(
     total_ms: float,
     *,
     recorded_clock: bool | None = True,
+    scope: str = "Trial",
 ) -> list[dict[str, Any]]:
     """Linear time-scrubber slider.
 
@@ -7462,7 +7485,9 @@ def _animation_time_slider(
                 font=dict(size=14, color="#444", family=_REPLAY_UI_FONT),
                 # The trial's own clock, first fixation onward —
                 # or, without onsets, the fixation time.
-                prefix=_REPLAY_CLOCK_PREFIX[recorded_clock],
+                prefix=f"{scope} time "
+                if recorded_clock
+                else _REPLAY_CLOCK_PREFIX[recorded_clock],
                 visible=True,
                 xanchor="right",
             ),
@@ -7910,7 +7935,10 @@ def _render_scanpath_animation(
 
     sliders = (
         _animation_time_slider(
-            frame_times, reading_span_ms, recorded_clock=_recorded_clock(timeline)
+            frame_times,
+            reading_span_ms,
+            recorded_clock=_recorded_clock(timeline),
+            scope=_time_scope(all_fixations, samples),
         )
         if frame_times
         else []
@@ -10482,6 +10510,16 @@ def build_scanpath_replay(
     )
     if size_range is not None:
         maybe_add_duration_key(fig, resolved, size_range, *all_fixations)
+    if has_b:
+        overlay.caption(
+            fig,
+            overlay.warning(
+                pages,
+                replace(resolved, compare_stimulus="ABCD"[shown].lower()),
+                replay=True,
+                samples=(raw_gaze, raw_gaze_b),
+            ),
+        )
     return fig, frame_step_ms
 
 
@@ -10768,6 +10806,15 @@ def make_comparison_figure(
             drawn = _compare_stimulus_sides(resolved.compare_stimulus, len(trials))
             shown = trials[drawn.index(True)] if drawn.count(True) == 1 else trial_a
             resolved = _with_stimulus_pages(resolved, page(shown))
+    note = None
+    fields = (resolved.x_field, resolved.y_field)
+    if resolved.layout == "overlay" and (fields == ("x", "y") or "word_id" in fields):
+        note = overlay.warning(
+            [(_reading_rows(words, r), _reading_rows(fixations, r)) for r in trials],
+            resolved,
+            replay=False,
+            word_axis="word_id" in fields,
+        )
     words = _finite_for_plotting(words, drop_on=_WORD_BOX_COLUMNS)
     if resolved.redact_text:
         words, fixations = redact_word_text(words), without_word_keys(fixations)
@@ -10800,6 +10847,7 @@ def make_comparison_figure(
         )
     ):
         maybe_add_duration_key(fig, resolved, size_range, fixations)
+    overlay.caption(fig, note)
     return fig
 
 

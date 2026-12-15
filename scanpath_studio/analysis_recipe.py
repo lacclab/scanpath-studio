@@ -212,6 +212,10 @@ def analysis_choices(
     )
     if min_readers is not None:
         out["min_readers"] = int(min_readers)
+    if spread and view == "Cohort profile":
+        from .aggregation import MIN_SPREAD_READERS
+
+        out["spread_min_readers"] = MIN_SPREAD_READERS
     out.update(
         (name, choice)
         for name, choice in (("feature", feature), ("x_axis", x_axis))
@@ -841,6 +845,11 @@ def _profile_table(
         version = _recipe_word_version(
             a.get("word_version"), words, field, text_id, screen
         )
+        # Recipes without a separate spread threshold recorded both bounds
+        # at the word's value for a single reader.
+        spread_min = a.get("spread_min_readers", 1)
+        if type(spread_min) is not int or spread_min not in (1, 2):
+            raise ValueError("Unsupported minimum reader count for the spread band.")
         table = cohort_word_profile(
             words,
             field,
@@ -848,6 +857,7 @@ def _profile_table(
             measure,
             agg=agg,
             spread=cast("str", spread),
+            spread_min_readers=spread_min,
             normalize=norm != "none",
             min_readers=minimum,
             screen_id=screen,

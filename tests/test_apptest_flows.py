@@ -430,7 +430,7 @@ class TestTrialFilterFlow:
         assert "No trials match your filters" in body
         # The count has to say what it counts — not a bare "(dataset has 1)".
         assert "**1 trial** before filtering; **0** after filtering." in body
-        assert "★ Favorites only" in body
+        assert "★ Starred trials only" in body
         assert _trial_ids(at) == []
         assert [b for b in at.button if b.key == "clear_all_trial_filters"], (
             "the empty state must offer a one-click reset"

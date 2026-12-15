@@ -195,7 +195,7 @@ def render_open_recordings(host: DeltaGenerator) -> None:
         )
         others.caption("Or look around first:", width="content")
         others.button(
-            EXAMPLE_NAME,
+            f"{EXAMPLE_NAME} · simulated readers",
             icon=ICONS["demo"],
             key="open_recordings_example",
             on_click=_open_dataset,
@@ -203,7 +203,7 @@ def render_open_recordings(host: DeltaGenerator) -> None:
             help="Six made-up readers, built into the app.",
         )
         others.button(
-            SAMPLE_DATA_NAME,
+            f"{SAMPLE_DATA_NAME} · recorded gaze",
             icon=ICONS["demo"],
             key="open_recordings_sample",
             on_click=_open_sample_data,

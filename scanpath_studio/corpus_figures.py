@@ -383,7 +383,10 @@ def make_word_profile_figure(
             lo = prof["lo"].to_numpy()
             hi = prof["hi"].to_numpy()
             # Runs use positions in the word catalog: IDs need not be consecutive.
-            positions = np.flatnonzero(supported & np.isfinite(lo) & np.isfinite(hi))
+            covered = supported & np.isfinite(lo) & np.isfinite(hi)
+            if "n" in prof:
+                covered &= prof["n"].ge(2)
+            positions = np.flatnonzero(covered)
             for run in np.split(positions, np.flatnonzero(np.diff(positions) > 1) + 1):
                 if run.size:
                     fig.add_trace(
@@ -410,14 +413,18 @@ def make_word_profile_figure(
                 customdata=prof["word_text"].to_numpy()
                 if "word_text" in prof
                 else None,
+                text=prof["n"].to_numpy() if "n" in prof else None,
                 hovertemplate=(
                     "word %{x}"
                     + ("  %{customdata}" if "word_text" in prof else "")
+                    + ("<br>Readers n = %{text}" if "n" in prof else "")
                     + f"<br>{measure_label}: %{{y:.3~g}}<extra></extra>"
                 ),
             )
         )
     band = f", {spread_label} band" if any(t.fill == "toself" for t in fig.data) else ""
+    if single and "n" in entries[0][1] and entries[0][1]["n"].max() == 1:
+        band = " · One reader per word · between-reader spread unavailable"
     fig.update_layout(
         height=height,
         width=canvas_width,

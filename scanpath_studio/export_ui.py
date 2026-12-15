@@ -1411,7 +1411,9 @@ def render_current(
             current.save()
             render_cite_button(st, key="anim_export", what="this replay")
         elif current.animate or current.figure is None:
-            st.caption("Select a trial to export its figure.")
+            st.caption(
+                "No figure to export for this selection. You can still export the tables in Export bundle."
+            )
         else:
             current.save()
             render_cite_button(st, key="single_export")

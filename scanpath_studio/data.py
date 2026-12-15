@@ -6602,6 +6602,25 @@ def _key_examples(values: pd.Series, limit: int = 2) -> str:
     return ", ".join(f"'{v}'" for v in shown)
 
 
+def position_summary(fixations: pd.DataFrame, *, imported: bool = True) -> str | None:
+    """Count drawable rows after harmonization, including word-center placements."""
+    if fixations.empty:
+        return None
+    count = 0
+    if {"x", "y"} <= set(fixations):
+        count = int(
+            (
+                (fixations["x"].abs() <= DRAWABLE_PX_LIMIT)
+                & (fixations["y"].abs() <= DRAWABLE_PX_LIMIT)
+            ).sum()
+        )
+    if count == len(fixations):
+        return None
+    noun = "fixation" if len(fixations) == 1 else "fixations"
+    verb = "has" if count == 1 else "have"
+    return f"{len(fixations):,} {noun}{' imported' if imported else ''} · {count:,} {verb} usable positions"
+
+
 def _positioned(fixations: pd.DataFrame) -> pd.Series:
     """The fixations that have an X and a Y."""
     if not {"x", "y"} <= set(fixations.columns):

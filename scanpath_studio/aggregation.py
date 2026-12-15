@@ -575,6 +575,9 @@ def _reader_word_aggregate(
     return out.sort_values(["participant_id", "word_id"]).reset_index(drop=True)
 
 
+MIN_SPREAD_READERS = 2
+
+
 def cohort_word_profile(
     words: pd.DataFrame,
     text_col: str,
@@ -585,6 +588,7 @@ def cohort_word_profile(
     spread: str = "SD",
     normalize: bool = False,
     min_readers: int = 1,
+    spread_min_readers: int = MIN_SPREAD_READERS,
     screen_id: object = None,
     version: object = None,
 ) -> pd.DataFrame:
@@ -611,7 +615,13 @@ def cohort_word_profile(
     for wid, grp in per.groupby("word_id"):
         vals = grp["value"].to_numpy()
         center = aggregate_value(vals, agg)
-        lo, hi = spread_bounds(vals, center, spread, agg=agg)
+        # A single reader has no between-reader spread. Reproducing a saved
+        # table uses the threshold recorded by its recipe.
+        lo, hi = (
+            spread_bounds(vals, center, spread, agg=agg)
+            if np.isfinite(vals).sum() >= spread_min_readers
+            else (np.nan, np.nan)
+        )
         rows.append(
             {
                 "word_id": wid,

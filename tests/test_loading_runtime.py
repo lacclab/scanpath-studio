@@ -47,6 +47,8 @@ def test_a_revealed_card_shows_its_steps_and_a_working_cancel(monkeypatch):
     assert not at.exception
     text = _markdown(at)
     assert "Building the thing" in text and "sps-steps" in text
+    assert text.count('class="sps-ring"') == 1
+    assert 'sps-step-now"><span class="sps-ring"' in text
     assert "sps-reveal" in text
     cancel = at.button(key="sps_cancel_t")
     assert cancel.label == "Stop it"

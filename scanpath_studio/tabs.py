@@ -366,7 +366,6 @@ if TYPE_CHECKING:
     from streamlit.components.v2.types import ComponentRenderer
     from streamlit.delta_generator import DeltaGenerator
     from streamlit.elements.lib.mutable_expander_container import ExpanderContainer
-    from streamlit.elements.lib.mutable_status_container import StatusContainer
     from streamlit.elements.lib.mutable_tab_container import TabContainer
 
     from scanpath_studio.experimental_setup import SetupSnapshot
@@ -1867,24 +1866,29 @@ def _render_clip_note(
         )
 
 
+def _clip_progress_caption(status: ExportStatus) -> str:
+    elapsed = f" · {status.elapsed_s:.1f}s" if status.elapsed_s else ""
+    return f"Rendering frame {status.completed}/{status.total}{elapsed}"
+
+
 @dataclass
-class _ClipProgress:
-    """Show one export step at a time and keep the total for the ready note."""
+class _ExportIndicator:
+    """Show one step at a time for a clip or bundle, in the final result's slot."""
 
     slot: DeltaGenerator
+    caption: Callable[[ExportStatus], str]
     elapsed_s: float = 0.0
 
     def update(self, status: ExportStatus) -> None:
         self.elapsed_s = status.elapsed_s
-        elapsed = f" · {self.elapsed_s:.1f}s" if self.elapsed_s else ""
-        if status.stage == ExportStage.RASTERIZING and status.fraction is not None:
-            self.slot.progress(
-                status.fraction,
-                text=f"Rendering frame {status.completed}/{status.total}{elapsed}",
-            )
-        elif status.stage in (ExportStage.READY, ExportStage.ERROR):
+        if status.stage in (ExportStage.READY, ExportStage.ERROR):
             self.slot.empty()
+        elif status.stage != ExportStage.FINALIZING and status.fraction is not None:
+            # ZIP compression can carry the final reading count, but the count
+            # says nothing about how much compression is left.
+            self.slot.progress(status.fraction, text=self.caption(status))
         else:
+            elapsed = f" · {self.elapsed_s:.1f}s" if self.elapsed_s else ""
             self.slot.status(f"{status.message}{elapsed}")
 
 
@@ -1903,7 +1907,7 @@ def _render_clip(
 ) -> dict[str, Any] | None:
     """Render and cache the clip, returning None if the export failed."""
     slot.status("Preparing animation export…")
-    progress = _ClipProgress(slot)
+    progress = _ExportIndicator(slot, _clip_progress_caption)
     fmt = clip.fmt
     try:
         data = export_animation(
@@ -11706,12 +11710,12 @@ def _bundle_unit_count(
 
 
 class _BuildRow(NamedTuple):
-    """Build export's row: whether it was pressed, the slot for Stop, and the
-    column beside it for the plan and the build's status."""
+    """Build export and the slots that replace the previous run's messages."""
 
     run: bool
     stop_slot: DeltaGenerator
-    info_col: DeltaGenerator
+    warning_slot: DeltaGenerator
+    status_slot: DeltaGenerator
 
 
 def _render_build_button(
@@ -11744,26 +11748,21 @@ def _render_build_button(
             help=blocked,
         )
         stop_slot = st.empty()
-    return _BuildRow(run, stop_slot, info_col)
+    if counts is not None:
+        info_col.caption(describe_plan(plan_from_counts(*counts, options)))
+    return _BuildRow(run, stop_slot, info_col.empty(), info_col.empty())
 
 
-def _render_build_notes(
-    row: _BuildRow,
-    task_key: tuple[Any, ...],
-    counts: tuple[int, int] | None,
-    options: ExportOptions,
-) -> None:
-    """Stop a build an earlier run left going, then the plan line and a
-    stopped build's note beside Build export."""
+def _handle_interrupted_build(row: _BuildRow) -> None:
+    """Stop a build an earlier run left going, or report a stop the user requested."""
+    task_key = _bulk_export_task_key()
     if not row.run and progress.running(task_key):
         # A build an earlier run left going — the user clicked something else
         # mid-build. That run can no longer hand its bundle over, so stop it.
         progress.cancel(task_key)
-    if counts is not None:
-        row.info_col.caption(describe_plan(plan_from_counts(*counts, options)))
     stopped = st.session_state.pop(_BULK_EXPORT_STOPPED, None)
     if stopped and not row.run:
-        row.info_col.warning(
+        row.warning_slot.warning(
             "Retry stopped. The previous bundle is still available."
             if stopped == "retry"
             else "Export stopped, so no bundle was built. Click **Build export** to start again.",
@@ -11898,36 +11897,6 @@ def _render_bundle_preview(
             preview.dataframe(pd.DataFrame(contents.files), hide_index=True)
 
 
-def _bundle_status_callback(
-    status_box: StatusContainer, progress_slot: DeltaGenerator
-) -> Callable[[ExportStatus], None]:
-    """A build's status callback: the status box's label and state, and a
-    progress bar once the build counts its units."""
-    progress_bar = None
-
-    def on_status(status: ExportStatus) -> None:
-        nonlocal progress_bar
-        elapsed = f" · {status.elapsed_s:.1f}s" if status.elapsed_s else ""
-        state = (
-            "complete"
-            if status.stage == ExportStage.READY
-            else "error"
-            if status.stage == ExportStage.ERROR
-            else "running"
-        )
-        status_box.update(label=f"{status.message}{elapsed}", state=state)
-        if status.fraction is not None:
-            # Over a real corpus this runs for hours, so the bar
-            # carries the rate and the time left, not just the count.
-            text = progress_caption(status)
-            if progress_bar is None:
-                progress_bar = progress_slot.progress(status.fraction, text=text)
-            else:
-                progress_bar.progress(status.fraction, text=text)
-
-    return on_status
-
-
 def _build_bundle(
     row: _BuildRow,
     request: ExportRequest,
@@ -11937,12 +11906,10 @@ def _build_bundle(
     retry: bool,
     sig: tuple[Any, ...],
 ) -> dict[str, Any] | None:
-    """Build the bundle, or retry its failed figures, under Stop and a status
-    box. Returns the session's bundle cache as the build leaves it."""
+    """Build or repair a bundle and return the session's resulting cache."""
     task_key = _bulk_export_task_key()
-    status_box = row.info_col.status("Preparing the export bundle…", expanded=True)
-    progress_slot = row.info_col.empty()
-    on_status = _bundle_status_callback(status_box, progress_slot)
+    row.status_slot.status("Preparing the export bundle…")
+    indicator = _ExportIndicator(row.status_slot, progress_caption)
     row.stop_slot.button(
         "Stop",
         key="bulk_export_stop",
@@ -11966,44 +11933,34 @@ def _build_bundle(
                 )
                 if retry
                 else None,
-                status_callback=on_status,
+                status_callback=indicator.update,
             )
     except Exception as exc:
-        row.stop_slot.empty()
-        progress_slot.empty()
-        status_box.update(label="Export failed", state="error")
         if not retry:
             _drop_bulk_export_cache()
             cache = None
-        st.warning(f"Couldn't build the export bundle: {exc}")
+        row.warning_slot.warning(f"Couldn't build the export bundle: {exc}")
         return cache
-    row.stop_slot.empty()
-    progress_slot.empty()
+    finally:
+        row.stop_slot.empty()
+        row.status_slot.empty()
     replaced = cache["data"] if cache else None
     cache = {"sig": sig, "data": bundle, "progress": built_progress}
     st.session_state["_bulk_export_cache"] = cache
     # A retry with nothing left to repair hands back the same bundle.
     if replaced is not bundle:
         _retire_bulk_bundle(replaced)
-    # The status box's last word is the bundle's, not
-    # "ready" over a zip whose figures failed.
-    built = summarize_export(built_progress, len(bundle))
-    status_box.update(
-        label=built.message,
-        state="error" if built.level == "error" else "complete",
-        expanded=False,
-    )
     return cache
 
 
-def _render_bundle_download(cache: dict[str, Any], info_col: DeltaGenerator) -> None:
+def _render_bundle_download(cache: dict[str, Any], status_slot: DeltaGenerator) -> None:
     """The built bundle: what was made and what failed, Retry for failed
     figures, and its download — a partial zip still downloads."""
     bundle = cache["data"]
     built_progress = cache["progress"]
     # What was made and what failed; a partial zip still downloads.
     built = summarize_export(built_progress, len(bundle))
-    getattr(info_col, built.level)(built.message, icon=ICONS[built.level])
+    getattr(status_slot, built.level)(built.message, icon=ICONS[built.level])
     if built_progress.errors:
         with st.expander(
             f"Export errors ({len(built_progress.errors):,})",
@@ -12108,7 +12065,7 @@ def _render_bulk_export(
     )
     counts = _bundle_unit_count(active, options)
     row = _render_build_button(options, active, counts)
-    _render_build_notes(row, _bulk_export_task_key(), counts, options)
+    _handle_interrupted_build(row)
     bundle = _bundle_request(
         active,
         _BundleSpec(
@@ -12151,13 +12108,16 @@ def _render_bulk_export(
         and cache
         and cache["progress"].retryable_figures
     )
+    # Clear the previous download and retry controls before a new build can block.
+    download_slot = st.empty()
     if row.run or retry:
         cache = _build_bundle(
             row, bundle.request, options, cache=cache, retry=retry, sig=sig
         )
 
     if cache and cache.get("sig") == sig:
-        _render_bundle_download(cache, row.info_col)
+        with download_slot.container():
+            _render_bundle_download(cache, row.status_slot)
 
 
 def _comparison_image_b(

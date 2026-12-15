@@ -108,8 +108,10 @@ def format_count(done: int | None, total: int | None, unit: str) -> str:
     return f"{done:,}{suffix}"
 
 
-def head_html(snap: Snapshot, *, last: float | None = None) -> str:
-    """The card's first line: spinner, title, elapsed (+ the last load's time).
+def head_html(
+    snap: Snapshot, *, last: float | None = None, step_list: bool = False
+) -> str:
+    """The title and time, with a spinner unless the step list carries it.
 
     Its live region (``role="status"``) is the title and the current step's
     label only — the label visually hidden, since the detail line or the step
@@ -124,9 +126,14 @@ def head_html(snap: Snapshot, *, last: float | None = None) -> str:
     spoken = _esc(snap.title)
     if step:
         spoken += f'<span class="sps-sr-only"> · {_esc(step)}</span>'
+    spinner = (
+        ""
+        if step_list or snap.finished
+        else '<span class="sps-ring" aria-hidden="true"></span>'
+    )
     return (
         '<div class="sps-card-head">'
-        '<span class="sps-ring" aria-hidden="true"></span>'
+        f"{spinner}"
         f'<span class="sps-card-title" role="status" aria-live="polite">{spoken}</span>'
         f'<span class="sps-card-time">{_esc(when)}</span></div>'
     )
@@ -603,8 +610,12 @@ class Card:
         assert task is not None and head is not None
         assert detail is not None and bar is not None
         snap = task.snapshot()
-        head.markdown(head_html(snap, last=self._last_duration), unsafe_allow_html=True)
-        body = steps_html(snap) if self._step_list and snap.steps else detail_html(snap)
+        step_list = self._step_list and bool(snap.steps)
+        head.markdown(
+            head_html(snap, last=self._last_duration, step_list=step_list),
+            unsafe_allow_html=True,
+        )
+        body = steps_html(snap) if step_list else detail_html(snap)
         if body:
             detail.markdown(body, unsafe_allow_html=True)
         else:

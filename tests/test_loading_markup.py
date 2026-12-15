@@ -72,13 +72,15 @@ def test_the_head_carries_title_time_and_last_load_and_escapes_the_title():
     assert "Load &lt;b&gt;x&lt;/b&gt;" in html
     assert "4.2 s · last load 6.0 s" in html
     assert 'role="status"' in html
+    assert 'class="sps-ring"' in html
 
 
 def test_the_live_region_announces_the_title_and_step_not_the_clock():
     """The head repaints about four times a second. A live region around the
     elapsed time would have a screen reader read the clock out on every tick;
     around the title and the current step, it speaks once per step."""
-    html = loading.head_html(_snap(), last=6.0)
+    html = loading.head_html(_snap(), last=6.0, step_list=True)
+    assert "sps-ring" not in html
     live = _LiveRegions()
     live.feed(html)
     (said,) = live.regions

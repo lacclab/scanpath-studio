@@ -82,7 +82,7 @@ def format_duration(seconds: float | None) -> str:
 
 
 def progress_caption(status: ExportStatus) -> str:
-    """One line under the bar: how far, how fast, how much longer.
+    """One line above the bundle bar: how far, how fast, how much longer.
 
     A bulk export over a real corpus runs for hours, and "1,203 / 20,000" only
     answers the first of those. The rate is what makes the estimate legible —
@@ -100,7 +100,10 @@ def progress_caption(status: ExportStatus) -> str:
         parts.append(
             "finishing…" if remaining < 1 else f"{format_duration(remaining)} left"
         )
-    parts.append(status.message)
+    # The exporter's message already counts readings for standalone listeners.
+    # The bar reports completed readings, even while drawing the next one.
+    if status.elapsed_s:
+        parts.append(f"{status.elapsed_s:.1f}s elapsed")
     return " · ".join(parts)
 
 

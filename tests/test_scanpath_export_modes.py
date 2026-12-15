@@ -101,6 +101,8 @@ def test_the_bundle_builds_and_previews():
     next(b for b in at.button if b.label == "Build export").click()
     at.run()
     assert not at.exception, at.exception
+    assert not at.status and not at.progress
+    assert sum(note.value.startswith("Ready ·") for note in at.success) == 1
     write_snapshot("export-bundle-built", _stable(snapshot(at)))
     # The whole dataset, ignoring the filters, with the bundle built above.
     at.radio(key=editor_key(at, "bulk_export_scope")).set_value("All")
@@ -109,14 +111,53 @@ def test_the_bundle_builds_and_previews():
     write_snapshot("export-bundle-whole-dataset", _stable(snapshot(at)))
 
 
+def test_bundle_progress_counts_finished_readings_once_until_compression():
+    def app(compress):
+        import streamlit as st
+
+        from scanpath_studio.export_status import (
+            ExportStage,
+            ExportStatus,
+            progress_caption,
+        )
+        from scanpath_studio.tabs import _ExportIndicator
+
+        report = _ExportIndicator(st.empty(), progress_caption).update
+        report(ExportStatus(ExportStage.PREPARING, "Preparing…"))
+        report(
+            ExportStatus(ExportStage.RASTERIZING, "Rendering 11 of 100…", 10, 100, 20.0)
+        )
+        if compress:
+            report(
+                ExportStatus(
+                    ExportStage.FINALIZING,
+                    "Compressing the zip archive…",
+                    100,
+                    100,
+                    180.0,
+                )
+            )
+
+    drawing = AppTest.from_function(app, args=(False,)).run(timeout=30)
+    assert not drawing.exception and not drawing.status
+    (bar,) = drawing.progress
+    assert bar.value == 10
+    assert bar.text == "10/100 done · 0.5/s · 3m 0s left · 20.0s elapsed"
+
+    compressing = AppTest.from_function(app, args=(True,)).run(timeout=30)
+    assert not compressing.exception and not compressing.progress
+    (spinner,) = compressing.status
+    assert spinner.label == "Compressing the zip archive… · 180.0s"
+
+
 def test_clip_progress_replaces_the_spinner_until_encoding():
     def app(stage):
         import streamlit as st
 
         from scanpath_studio.export_status import ExportStage, ExportStatus
-        from scanpath_studio.tabs import _ClipProgress
+        from scanpath_studio.tabs import _clip_progress_caption, _ExportIndicator
 
-        report = _ClipProgress(st.empty()).update
+        report = _ExportIndicator(st.empty(), _clip_progress_caption).update
         report(ExportStatus(ExportStage.PREPARING, "Preparing…"))
         report(ExportStatus(ExportStage.RASTERIZING, "Drawing", 1, 4, 2.3))
         if stage != "drawing":

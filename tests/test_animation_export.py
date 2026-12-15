@@ -360,14 +360,43 @@ class TestGifPixelBudget:
         monkeypatch.setattr(ae, "GIF_PIXEL_BUDGET_HOSTED", 1)
         monkeypatch.setattr(
             ae,
-            "render_png_frames",
-            lambda fig, **kw: ([_png((1, 2, 3))] * len(kw["frame_indices"]), (48, 32)),
+            "_iter_png_frames",
+            lambda fig, **kw: (_png((1, 2, 3)) for _ in kw["frame_indices"]),
         )
         monkeypatch.setattr(ae, "encode_mp4", lambda pngs, dur: b"ftyp-stub")
         assert export_animation(anim_fig, fmt="mp4", frame_duration_ms=40.0)
 
 
 class TestEncodeMp4:
+    def test_encoder_pulls_one_at_a_time_and_releases_the_browser_on_failure(
+        self, monkeypatch, anim_fig
+    ):
+        events = []
+
+        def render(*a, **kw):
+            try:
+                for i in kw["frame_indices"]:
+                    events.append(i)
+                    yield b"frame"
+            finally:
+                events.append("closed")
+
+        def fail(pngs, dur):
+            assert events == []
+            assert next(pngs) == b"frame"
+            assert events == [0]
+            raise AnimationExportError("encoder stopped")
+
+        monkeypatch.setattr(ae, "_iter_png_frames", render)
+        monkeypatch.setattr(ae, "encode_mp4", fail)
+        with pytest.raises(AnimationExportError, match="encoder stopped"):
+            export_animation(anim_fig, fmt="mp4", frame_duration_ms=40)
+        assert events == [0, "closed"]
+
+    def test_stream_and_list_encode_identically(self):
+        frames = _solid_frames(4)
+        assert encode_mp4(iter(frames), 41.5) == encode_mp4(frames, 41.5)
+
     def test_produces_valid_mp4(self):
         data = encode_mp4(_solid_frames(3), 100.0)
         assert b"ftyp" in data[:64]
@@ -449,13 +478,15 @@ class TestDownsampleDurationPreserved:
         def fake_render(
             fig, *, scale, show_elapsed, frame_indices, progress_callback=None
         ):
-            return [_png((1, 2, 3))] * len(frame_indices), (48, 32)
+            yield from (_png((1, 2, 3)) for _ in frame_indices)
 
-        monkeypatch.setattr(ae, "render_png_frames", fake_render)
+        monkeypatch.setattr(ae, "_iter_png_frames", fake_render)
         monkeypatch.setattr(
             ae,
             "encode_mp4",
-            lambda pngs, dur: captured.update(n=len(pngs), dur=dur) or b"ftyp-stub",
+            lambda pngs, dur: (
+                captured.update(n=len(list(pngs)), dur=dur) or b"ftyp-stub"
+            ),
         )
 
         n = len(anim_fig.frames)
@@ -478,11 +509,16 @@ class TestRealTimeClip:
             return [_png((0, 0, 0))] * len(frame_indices), (48, 32)
 
         def fake_encode(pngs, duration_ms, **kwargs):
-            captured["n"] = len(pngs)
+            captured["n"] = len(list(pngs))
             captured["dur"] = duration_ms
             return b"stub"
 
         monkeypatch.setattr(ae, "render_png_frames", fake_render)
+
+        def stream(*args, **kwargs):
+            yield from fake_render(*args, **kwargs)[0]
+
+        monkeypatch.setattr(ae, "_iter_png_frames", stream)
         monkeypatch.setattr(ae, f"encode_{fmt}", fake_encode)
         return captured
 

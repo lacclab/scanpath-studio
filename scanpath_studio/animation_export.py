@@ -34,7 +34,9 @@ from __future__ import annotations
 import io
 import queue
 import threading
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Generator, Iterable, Iterator
+from contextlib import closing
+from itertools import chain
 from time import perf_counter
 from typing import TYPE_CHECKING, Any, cast
 
@@ -485,6 +487,26 @@ def render_png_frames(
     Raises :class:`AnimationExportError` if the figure has no frames, Kaleido is
     missing, the browser won't start, or a frame fails to render (e.g. no Chrome).
     """
+    frames = _iter_png_frames(
+        fig,
+        scale=scale,
+        show_elapsed=show_elapsed,
+        frame_indices=frame_indices,
+        progress_callback=progress_callback,
+    )
+    with closing(frames):
+        return list(frames), (int(fig.layout.width or 900), _static_height(fig))
+
+
+def _iter_png_frames(
+    fig: go.Figure,
+    *,
+    scale: float,
+    show_elapsed: bool,
+    frame_indices: list[int] | None,
+    progress_callback: ProgressCallback | None,
+) -> Generator[bytes]:
+    """Keep a warm browser while the consumer takes frames. Close on early exit."""
     kaleido = _import_kaleido()
 
     n_frames = _frame_count(fig)
@@ -513,7 +535,6 @@ def render_png_frames(
         except Exception:
             cold_fallback = True
 
-        pngs: list[bytes] = []
         try:
             for done, (k, updates) in enumerate(_frame_updates(fig, indices), start=1):
                 for trace_idx, change in updates:
@@ -526,14 +547,12 @@ def render_png_frames(
                     png = _render_frame(base, options, cold_fallback=cold_fallback)
                 except Exception as exc:
                     raise _frame_error(k, n_frames, exc) from exc
-                pngs.append(png)
                 if progress_callback is not None:
                     progress_callback(done, len(indices))
+                yield png
         finally:
             if not cold_fallback:
                 _stop_sync_server(kaleido)
-
-    return pngs, (width, height)
 
 
 def _load_rgb_frames(pngs: list[bytes]) -> list[np.ndarray]:
@@ -608,7 +627,7 @@ def encode_gif(
     return stamp(buf.getvalue(), "gif")
 
 
-def encode_mp4(pngs: list[bytes], frame_duration_ms: float) -> bytes:
+def encode_mp4(pngs: Iterable[bytes], frame_duration_ms: float) -> bytes:
     """Encode PNG frames into an H.264 MP4 whose runtime matches the on-screen replay.
 
     Every frame is held for ``frame_duration_ms``. An MP4 plays at one constant
@@ -617,8 +636,8 @@ def encode_mp4(pngs: list[bytes], frame_duration_ms: float) -> bytes:
     with shorter frames renders fewer of them, see :func:`clip_frame_count`). That
     reproduces durations from ~16 ms to several hundred ms accurately — the repeated
     frames are identical, so H.264 compresses them to near-nothing. Frames stream
-    through the writer one at a time (repeats reuse the same array), so memory stays
-    flat regardless of clip length. H.264 ``yuv420p`` needs even dimensions, so each
+    through the writer one at a time (repeats reuse the same array). The final
+    download still takes its size in memory. H.264 ``yuv420p`` needs even dimensions, so each
     frame is edge-padded to even width/height.
     """
     import os
@@ -626,7 +645,9 @@ def encode_mp4(pngs: list[bytes], frame_duration_ms: float) -> bytes:
 
     import imageio
 
-    if not pngs:
+    frames = iter(pngs)
+    first = next(frames, None)
+    if first is None:
         raise AnimationExportError("No frames to encode.")
 
     dt_ms = 1000.0 / _MP4_FPS
@@ -654,7 +675,7 @@ def encode_mp4(pngs: list[bytes], frame_duration_ms: float) -> bytes:
             # target time so rounding never accumulates into runtime drift: the
             # clip lands on round(n * frame_duration / dt) video frames exactly.
             emitted = 0
-            for i, b in enumerate(pngs):
+            for i, b in enumerate(chain((first,), frames)):
                 arr = _load_rgb_frames([b])[0]
                 if pad is None:
                     h, w = arr.shape[:2]
@@ -799,24 +820,42 @@ def export_animation(
                 total=total,
             )
 
-        pngs, _size = render_png_frames(
-            fig,
-            scale=scale,
-            show_elapsed=show_elapsed,
-            frame_indices=indices,
-            progress_callback=_on_frame,
-        )
-        emit_status(
-            status_callback,
-            ExportStage.ENCODING_WRITING,
-            f"Encoding {fmt.upper()}…",
-            started_at=started,
-        )
-        result = (
-            encode_gif(pngs, effective_duration)
-            if fmt == "gif"
-            else encode_mp4(pngs, effective_duration)
-        )
+            if done == total and fmt == "mp4":
+                emit_status(
+                    status_callback,
+                    ExportStage.ENCODING_WRITING,
+                    "Finishing the MP4…",
+                    started_at=started,
+                )
+
+        if fmt == "gif":
+            pngs, _size = render_png_frames(
+                fig,
+                scale=scale,
+                show_elapsed=show_elapsed,
+                frame_indices=indices,
+                progress_callback=_on_frame,
+            )
+            emit_status(
+                status_callback,
+                ExportStage.ENCODING_WRITING,
+                "Encoding GIF…",
+                started_at=started,
+            )
+            result = encode_gif(pngs, effective_duration)
+        else:
+            # Explicitly close the suspended producer on a writer failure or
+            # cancellation, releasing the browser and its process-wide lock.
+            with closing(
+                _iter_png_frames(
+                    fig,
+                    scale=scale,
+                    show_elapsed=show_elapsed,
+                    frame_indices=indices,
+                    progress_callback=_on_frame,
+                )
+            ) as frames:
+                result = encode_mp4(frames, effective_duration)
         emit_status(
             status_callback,
             ExportStage.FINALIZING,

@@ -360,14 +360,43 @@ class TestGifPixelBudget:
         monkeypatch.setattr(ae, "GIF_PIXEL_BUDGET_HOSTED", 1)
         monkeypatch.setattr(
             ae,
-            "render_png_frames",
-            lambda fig, **kw: ([_png((1, 2, 3))] * len(kw["frame_indices"]), (48, 32)),
+            "_iter_png_frames",
+            lambda fig, **kw: (_png((1, 2, 3)) for _ in kw["frame_indices"]),
         )
         monkeypatch.setattr(ae, "encode_mp4", lambda pngs, dur: b"ftyp-stub")
         assert export_animation(anim_fig, fmt="mp4", frame_duration_ms=40.0)
 
 
 class TestEncodeMp4:
+    def test_encoder_pulls_one_at_a_time_and_releases_the_browser_on_failure(
+        self, monkeypatch, anim_fig
+    ):
+        events = []
+
+        def render(*a, **kw):
+            try:
+                for i in kw["frame_indices"]:
+                    events.append(i)
+                    yield b"frame"
+            finally:
+                events.append("closed")
+
+        def fail(pngs, dur):
+            assert events == []
+            assert next(pngs) == b"frame"
+            assert events == [0]
+            raise AnimationExportError("encoder stopped")
+
+        monkeypatch.setattr(ae, "_iter_png_frames", render)
+        monkeypatch.setattr(ae, "encode_mp4", fail)
+        with pytest.raises(AnimationExportError, match="encoder stopped"):
+            export_animation(anim_fig, fmt="mp4", frame_duration_ms=40)
+        assert events == [0, "closed"]
+
+    def test_stream_and_list_encode_identically(self):
+        frames = _solid_frames(4)
+        assert encode_mp4(iter(frames), 41.5) == encode_mp4(frames, 41.5)
+
     def test_produces_valid_mp4(self):
         data = encode_mp4(_solid_frames(3), 100.0)
         assert b"ftyp" in data[:64]
@@ -422,7 +451,13 @@ class TestDownsampleDurationPreserved:
         captured = {}
 
         def fake_render(
-            fig, *, scale, show_elapsed, frame_indices, progress_callback=None
+            fig,
+            *,
+            scale,
+            show_elapsed,
+            frame_indices,
+            reading_times=None,
+            progress_callback=None,
         ):
             return [_png((0, 0, 0))] * len(frame_indices), (48, 32)
 
@@ -447,15 +482,23 @@ class TestDownsampleDurationPreserved:
         captured = {}
 
         def fake_render(
-            fig, *, scale, show_elapsed, frame_indices, progress_callback=None
+            fig,
+            *,
+            scale,
+            show_elapsed,
+            frame_indices,
+            reading_times=None,
+            progress_callback=None,
         ):
-            return [_png((1, 2, 3))] * len(frame_indices), (48, 32)
+            yield from (_png((1, 2, 3)) for _ in frame_indices)
 
-        monkeypatch.setattr(ae, "render_png_frames", fake_render)
+        monkeypatch.setattr(ae, "_iter_png_frames", fake_render)
         monkeypatch.setattr(
             ae,
             "encode_mp4",
-            lambda pngs, dur: captured.update(n=len(pngs), dur=dur) or b"ftyp-stub",
+            lambda pngs, dur: (
+                captured.update(n=len(list(pngs)), dur=dur) or b"ftyp-stub"
+            ),
         )
 
         n = len(anim_fig.frames)
@@ -472,17 +515,28 @@ class TestRealTimeClip:
         captured = {}
 
         def fake_render(
-            fig, *, scale, show_elapsed, frame_indices, progress_callback=None
+            fig,
+            *,
+            scale,
+            show_elapsed,
+            frame_indices,
+            reading_times=None,
+            progress_callback=None,
         ):
             captured["indices"] = list(frame_indices)
             return [_png((0, 0, 0))] * len(frame_indices), (48, 32)
 
         def fake_encode(pngs, duration_ms, **kwargs):
-            captured["n"] = len(pngs)
+            captured["n"] = len(list(pngs))
             captured["dur"] = duration_ms
             return b"stub"
 
         monkeypatch.setattr(ae, "render_png_frames", fake_render)
+
+        def stream(*args, **kwargs):
+            yield from fake_render(*args, **kwargs)[0]
+
+        monkeypatch.setattr(ae, "_iter_png_frames", stream)
         monkeypatch.setattr(ae, f"encode_{fmt}", fake_encode)
         return captured
 
@@ -685,6 +739,82 @@ def test_dense_history_draws_only_requested_movie_frames(monkeypatch):
     ae.render_png_frames(fig, frame_indices=[0, n_frames - 1])
     assert calls == [0, count - 1]
     assert rasterized == [1, count]
+
+
+@pytest.mark.parametrize("fmt", ["gif", "mp4"])
+@pytest.mark.parametrize("compact", [True, False])
+@pytest.mark.parametrize("words_only", [True, False])
+def test_movie_samples_the_word_at_output_time(monkeypatch, fmt, compact, words_only):
+    import kaleido
+
+    from scanpath_studio import plots, synthetic
+
+    words, fixations = synthetic.load_synthetic_data()
+    fig, _ = plots.build_scanpath_replay(
+        words,
+        fixations.iloc[:3].assign(
+            timestamp_ms=[0, 145, 300],
+            duration_ms=[80, 30, 260],
+            word_id=[None, 1, None],
+        ),
+        canvas_width=800,
+        canvas_height=600,
+        base_font_size=16,
+        compact=compact,
+        anim_grid_step_ms=100,
+        highlight_current_word=True,
+        show_fixations=not words_only,
+        show_saccades=False,
+        fade_fixations=True,
+    )
+    # The entire 145–175 ms fixation is between slider ticks, but both
+    # encoders display an image during it. The next image must clear it.
+    drawn = []
+
+    def capture(frame, options):
+        outline = next(t for t in frame.data if t.name == "Current word")
+        drawn.append((outline.x[0], frame.layout.annotations[-1].text))
+        return _png("white")
+
+    monkeypatch.setattr(ae, "chromium_browser_path", lambda: "unused-browser")
+    monkeypatch.setattr(kaleido, "start_sync_server", lambda **kw: None)
+    monkeypatch.setattr(kaleido, "stop_sync_server", lambda **kw: None)
+    monkeypatch.setattr(ae, "warm_calc_fig", capture)
+    monkeypatch.setattr(ae, f"encode_{fmt}", lambda frames, ms: b"".join(frames))
+    export_animation(fig, fmt=fmt)
+    assert [x for x, _ in drawn] == [None, None, 200, None, None, None, None]
+    assert ("0.160" if fmt == "gif" else "0.167") in drawn[2][1]
+    if words_only:
+        with pytest.raises(AnimationExportError, match="HTML replay"):
+            export_animation(fig, fmt=fmt, max_frames=2)
+
+
+@pytest.mark.parametrize("fmt", ["gif", "mp4"])
+@pytest.mark.parametrize("dots", [False, True])
+def test_final_movie_interval_still_belongs_to_the_last_fixation(fmt, dots):
+    from scanpath_studio import plots, synthetic
+
+    words, fixations = synthetic.load_synthetic_data()
+    fig, _ = plots.build_scanpath_replay(
+        words,
+        fixations.iloc[:2].assign(
+            timestamp_ms=[0, 500], duration_ms=[400, 100], word_id=[None, 1]
+        ),
+        canvas_width=800,
+        canvas_height=600,
+        base_font_size=16,
+        anim_grid_step_ms=100,
+        highlight_current_word=True,
+        show_fixations=dots,
+        show_saccades=False,
+    )
+    indices, _, times = ae._clip_grid(
+        fig, fmt, plots.animation_clip_frame_ms(fig), None
+    )
+    assert 500 <= times[-1] < 600
+    updates = [dict(frame) for _, frame in ae._frame_updates(fig, indices, times)]
+    slot = next(i for i, t in enumerate(fig.data) if t.name == "Current word")
+    assert updates[-1][slot]["x"][0] == 200
 
 
 def test_native_movie_frames_accept_arbitrary_plotly_metadata():

@@ -473,6 +473,22 @@ def test_a_rerun_that_changes_nothing_does_no_work(view, work):
     _rerun_does_no_work(view, work)
 
 
+def test_an_unavailable_words_only_replay_is_not_rebuilt(work, monkeypatch):
+    from scanpath_studio import replay_frames
+
+    monkeypatch.setattr(replay_frames, "word_regions", lambda *args, **kwargs: {})
+    at = _rerun_does_no_work(
+        "replay",
+        work,
+        {
+            "global_highlight_current_word": True,
+            "global_show_fixations": False,
+            "global_show_saccades": False,
+        },
+    )
+    assert any("Turn on Fixations" in message.value for message in at.info)
+
+
 #: The views drawn again with the sample data where an installed copy finds
 #: it: each table the demo reads, its raw gaze, and B's.
 INSTALLED_VIEWS = [

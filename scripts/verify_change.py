@@ -120,9 +120,12 @@ def _check_cli(render_args: str, out_dir: Path) -> tuple[str, bool, str]:
     return ("cli: render --sample " + render_args).strip(), ok, detail
 
 
-def _check_api(api_kwargs: dict, out_dir: Path) -> tuple[str, bool, str]:
+def _check_api(
+    api_kwargs: dict, out_dir: Path, *, animate: bool = False
+) -> tuple[str, bool, str]:
     import scanpath_studio as sps
 
+    builder = sps.animate_scanpath if animate else sps.plot_scanpath
     start = time.perf_counter()
     try:
         words, fixations = sps.load_sample_data()
@@ -132,7 +135,7 @@ def _check_api(api_kwargs: dict, out_dir: Path) -> tuple[str, bool, str]:
             "trial": first.get("unique_trial_id", first.get("trial_id")),
             **api_kwargs,
         }
-        fig = sps.plot_scanpath(words, fixations, **kwargs)
+        fig = builder(words, fixations, **kwargs)
         out = out_dir / "api.html"
         with tempfile.TemporaryDirectory(dir=out_dir) as scratch:
             candidate = Path(scratch) / out.name
@@ -141,10 +144,10 @@ def _check_api(api_kwargs: dict, out_dir: Path) -> tuple[str, bool, str]:
                 raise ValueError("This invocation produced no figure.")
             candidate.replace(out)
     except Exception as exc:  # the report is the point; never hide the cause
-        return ("api: plot_scanpath", False, f"{type(exc).__name__}: {exc}")
+        return (f"api: {builder.__name__}", False, f"{type(exc).__name__}: {exc}")
     took = time.perf_counter() - start
     return (
-        f"api: plot_scanpath(**{api_kwargs})" if api_kwargs else "api: plot_scanpath",
+        f"api: {builder.__name__}" + (f"(**{api_kwargs})" if api_kwargs else ""),
         True,
         f"{took:.1f}s, {len(fig.data)} traces → {out}",
     )
@@ -221,11 +224,18 @@ def main(argv: list[str] | None = None) -> int:
         "--render-args", default="", help="Extra `render` flags, one string."
     )
     parser.add_argument(
-        "--api-kwargs", default="{}", help="Extra `plot_scanpath` keywords, JSON."
+        "--api-kwargs",
+        default="{}",
+        help="Figure keywords in JSON. With --animate in --render-args, use animate_scanpath.",
     )
     parser.add_argument("--skip-app", action="store_true")
     parser.add_argument("--skip-cli", action="store_true")
     parser.add_argument("--skip-api", action="store_true")
+    parser.add_argument(
+        "--prove-option",
+        choices=["fixation_opacity", "highlight_current_word"],
+        help="Run a controlled edit, reopen Share, and compare the same rendered property in all four outputs.",
+    )
     parser.add_argument(
         "--out-dir", type=Path, help="Where to write the figures (default: a temp dir)."
     )
@@ -235,6 +245,23 @@ def main(argv: list[str] | None = None) -> int:
     out_dir = args.out_dir or Path(tempfile.mkdtemp(prefix="sps-verify-"))
     out_dir.mkdir(parents=True, exist_ok=True)
     _isolate_state(out_dir / "state")
+    if args.prove_option:
+        if (
+            query
+            or args.render_args
+            or args.api_kwargs != "{}"
+            or args.skip_app
+            or args.skip_api
+            or args.skip_cli
+        ):
+            parser.error(
+                "--prove-option supplies its own sample, inputs and four checks."
+            )
+        if __package__:
+            from .setting_proof import prove
+        else:
+            from setting_proof import prove
+        return prove(args.prove_option, out_dir, _check_cli, _check_api)
 
     results: list[tuple[str, bool, str]] = []
     if not args.skip_app:
@@ -242,7 +269,13 @@ def main(argv: list[str] | None = None) -> int:
     if not args.skip_cli:
         results.append(_check_cli(args.render_args, out_dir))
     if not args.skip_api:
-        results.append(_check_api(json.loads(args.api_kwargs), out_dir))
+        results.append(
+            _check_api(
+                json.loads(args.api_kwargs),
+                out_dir,
+                animate="--animate" in shlex.split(args.render_args),
+            )
+        )
 
     for name, ok, detail in results:
         print(f"{'PASS' if ok else 'FAIL'}  {name}  ({detail})")

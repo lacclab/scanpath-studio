@@ -80,6 +80,7 @@ from scanpath_studio.compared_readings import (
     ReadingFiles,
     shared_extras,
 )
+from scanpath_studio.comprehension import parse_comprehension_questions
 from scanpath_studio.constants import (
     DEMO_CHOICE,
     GENERATED_SOURCES,
@@ -212,6 +213,8 @@ from scanpath_studio.multipart import (
     screen_canvas_size,
     screen_rows,
 )
+from scanpath_studio.phrases import Phrase
+from scanpath_studio.phrases_ui import marked_words, render_phrase
 from scanpath_studio.plot_navigation import detail_section
 from scanpath_studio.plots import (
     COMPARE_FILTER_STYLE_KEYS,
@@ -673,6 +676,13 @@ _TRUE_SCALE_TEMPLATE = """
     if (fsOn) {
       var availH = (window.innerHeight || H) - 8 - BAR;
       return Math.min(avail / W, availH / H);
+    }
+    // Hiding the rail explicitly asks to use the full width. The normal
+    // height cap can otherwise leave the picture exactly the same size.
+    if (FIT && window.frameElement) {
+      var workspace = window.frameElement.closest(".st-key-scanpath_workspace");
+      var browse = workspace && workspace.querySelector(".sps-browse[open]");
+      if (browse && browse.getClientRects().length) { return avail / W; }
     }
     return __SCALE_JS__;
   }
@@ -2647,7 +2657,7 @@ def _cached_replay_view(
     plot_key: str,
     download_name: str,
     _finished_figure: Callable[[], Any],
-) -> _ReplayView:
+) -> _ReplayView | str:
     """The replay's `_ReplayView`, keyed on everything in the figure.
 
     ``clip_inputs`` is all that goes into a GIF/MP4 of it — the replay cache's
@@ -2660,8 +2670,13 @@ def _cached_replay_view(
     Entries are small: the view is compressed. No spinner — the plot's loading
     card covers the build.
     """
+    try:
+        figure = _finished_figure()
+    except replay_frames.NoWordPlaybackError as exc:
+        # An unavailable words-only replay is as stable as a drawable one.
+        return str(exc)
     return _ReplayView.from_figure(
-        _finished_figure(),
+        figure,
         plot_key=plot_key,
         download_name=download_name,
         signature=hashlib.sha256(repr(clip_inputs).encode("utf-8")).hexdigest(),
@@ -4446,81 +4461,6 @@ def _answer_mark(*, value: bool, yes: str, no: str) -> str:
     return f'<span style="color:{color};">{text}</span>'
 
 
-@dataclass(frozen=True)
-class _Question:
-    """One structured comprehension question, every field already text."""
-
-    number: str
-    condition: str
-    question: str
-    target: str
-    distractors: tuple[str, ...]
-
-
-def _question_text(value: object) -> str | None:
-    """A question field as text: ``""`` when absent, ``None`` when it is not a
-    scalar (a list or an object where text belongs)."""
-    if value is None:
-        return ""
-    if isinstance(value, float) and not np.isfinite(value):
-        return ""
-    if isinstance(value, (str, int, float, bool)):
-        return str(value).strip()
-    return None
-
-
-def _parse_comprehension_questions(raw: str) -> tuple[list[_Question], int]:
-    """``comprehension_questions`` JSON → ``(questions, records skipped)``.
-
-    The column is data, so its shape is checked rather than assumed (a JSON
-    *object* would iterate as its keys and crash every rerun of the trial).
-    The root must be a list; each record an object whose fields are
-    scalars and whose ``distractors`` is a list of scalars. A record that is
-    not is skipped and counted; a value that is not JSON at all counts as one.
-    """
-    try:
-        items = json.loads(raw)
-    except (ValueError, TypeError):
-        return [], 1
-    if items in (None, "", [], {}):
-        return [], 0
-    if not isinstance(items, list):
-        return [], 1
-    questions: list[_Question] = []
-    skipped = 0
-    for i, item in enumerate(items, 1):
-        if not isinstance(item, dict):
-            skipped += 1
-            continue
-        fields = {
-            key: _question_text(item.get(key))
-            for key in ("question_no", "condition", "question", "target")
-        }
-        distractors = item.get("distractors")
-        if distractors is None:
-            distractors = []
-        texts = (
-            [_question_text(d) for d in distractors]
-            if isinstance(distractors, list)
-            else [None]
-        )
-        if any(v is None for v in (*fields.values(), *texts)):
-            skipped += 1
-            continue
-        fields = cast("dict[str, str]", fields)
-        condition = fields["condition"]
-        questions.append(
-            _Question(
-                number=fields["question_no"] or str(i),
-                condition="" if condition.lower() == "nan" else condition,
-                question=fields["question"],
-                target=fields["target"],
-                distractors=tuple(t for t in texts if t),
-            )
-        )
-    return questions, skipped
-
-
 def _render_comprehension_questions(trial_words: pd.DataFrame) -> None:
     """Render structured comprehension questions for the trial's stimulus.
 
@@ -4529,11 +4469,11 @@ def _render_comprehension_questions(trial_words: pd.DataFrame) -> None:
     corpus records no per-reader answer, so the target is shown as the key only —
     not as a 'selected'/'correct' result. No-op when the column is absent or
     empty; records it cannot read are skipped with one warning
-    (:func:`_parse_comprehension_questions`)."""
+    (:func:`parse_comprehension_questions`)."""
     raw = _first_str(trial_words, "comprehension_questions")
     if not raw:
         return
-    questions, skipped = _parse_comprehension_questions(raw)
+    questions, skipped = parse_comprehension_questions(raw)
     if skipped:
         st.warning(
             f"{plural(skipped, 'comprehension question record')} in this trial's "
@@ -4577,7 +4517,10 @@ def _ordered_words(trial_words: pd.DataFrame) -> pd.DataFrame:
 
 
 def _render_paragraph_with_spans(
-    trial_words: pd.DataFrame, span_bg: dict[str, Any] | None = None
+    trial_words: pd.DataFrame,
+    span_bg: dict[str, Any] | None = None,
+    *,
+    phrase: Phrase | None = None,
 ) -> None:
     """Render the stimulus text with each detected span column highlighted.
 
@@ -4599,6 +4542,8 @@ def _render_paragraph_with_spans(
     parts: list[str] = []
     for i, raw_word in enumerate(texts):
         word = html.escape(raw_word)
+        if phrase and phrase.start <= i <= phrase.end:
+            word = f'<u style="text-underline-offset:3px;text-decoration-thickness:3px">{word}</u>'
         bg = ""
         for col in active:  # first matching span wins (known spans listed first)
             if masks[col][i]:
@@ -4772,7 +4717,10 @@ def _render_paragraph_panel(
         text_col, picker_col = st.columns([9, 1.4], vertical_alignment="top")
         _render_stimulus_field_picker(picker_col, span_options, qa_options)
         with text_col:
-            _render_paragraph_with_spans(trial_words, span_bg)
+            phrase = (
+                render_phrase(trial_words, data_panel.select_aois) if bare else None
+            )
+            _render_paragraph_with_spans(trial_words, span_bg, phrase=phrase)
 
         # Breathing room between the stimulus text and the question block (generic
         # Q&A fields and/or MultiplEYE's structured comprehension questions).
@@ -6420,6 +6368,7 @@ def _plan_replay(
         gaze_trail_ms=viz_settings.get("gaze_trail_ms", 250),
         gaze_hold=viz_settings.get("gaze_hold", False),
         gaze_fade=viz_settings.get("gaze_fade", False),
+        highlight_current_word=bool(viz_settings.get("highlight_current_word")),
         grow_fixations=bool(viz_settings.get("anim_grow_fixations")),
         fade_fixations=bool(viz_settings.get("anim_fade_fixations")),
         grow_start=float(viz_settings.get("anim_grow_start", DEFAULT_GROW_START)),
@@ -6510,7 +6459,7 @@ def _build_and_render_animation(
     viz_settings: dict[str, Any],
     plan: _ReplayPlan,
     dataset_name_b: str = "",
-) -> tuple[_ReplayView, str, str]:
+) -> tuple[_ReplayView | None, str, str]:
     """Build + render the animation figure (single or dual co-animation) in the
     main column. Returns ``(view, save_slug, file_stem)`` — the replay's
     `_ReplayView`, whose ``figure()`` is the finished figure.
@@ -6646,6 +6595,9 @@ def _build_and_render_animation(
         download_name=download_name,
         _finished_figure=finished_figure,
     )
+    if isinstance(view, str):
+        st.info(view)
+        return None, save_slug, file_stem
     _amend_snippet_title_caption(title, caption, replay_frames=view.n_frames)
     _render_true_scale_plot(
         view.plot_html,
@@ -7276,6 +7228,7 @@ class _PlaybackFacts:
     raw_gaze_shown: bool
     #: Why the fixation marks can't grow or fade ("" when they can).
     marks_reason: str
+    word_reason: str = ""
 
 
 def _replay_marks_reason(
@@ -7329,6 +7282,17 @@ def _render_playback_settings(
         )
         if facts.has_gaze_clock:
             _playback_gaze_rows(form, facts)
+        form.check(
+            "Current word",
+            "Highlight the assigned word until the fixation ends. Gaps and "
+            "unassigned fixations have no highlight."
+            + (f" {facts.word_reason}" if facts.word_reason else ""),
+            label="Highlight",
+            split=_ANIM_CHECK_W,
+            key="global_highlight_current_word",
+            editor=ModelMenu(),
+            disabled=anim_disabled or bool(facts.word_reason),
+        )
         _playback_fixation_rows(form, facts)
         # The duration depends on both readings when comparing.
         anim_timing_slot = st.container() if facts.animate else None
@@ -8466,6 +8430,7 @@ class _ModesFacts:
     #: Compare is switched on, and B has resolved to a reading.
     compare_requested: bool
     comparing: bool
+    has_words: bool = False
     #: ``"screen"`` when the view shows one of the trial's screens, else ``"trial"``.
     where: str = "trial"
 
@@ -8479,6 +8444,24 @@ class _ModesRow(NamedTuple):
     anim_timing_slot: DeltaGenerator | None
     anim_frames_slot: DeltaGenerator | None
     compare_labels: ExpanderContainer
+
+
+def _word_playback_reason(facts: _ModesFacts) -> str:
+    """Explain why there is no word to highlight without clearing the choice."""
+    ss = st.session_state
+    if not facts.has_words:
+        return "This reading has no word boxes."
+    if not facts.has_fixations and not (
+        facts.compare_meta and not facts.compare_meta["fixations"].empty
+    ):
+        return "This replay has no fixations."
+    if ss.get("global_redact_text"):
+        return "Text is redacted."
+    if not ss.get("global_show_stimulus", True) or not ss.get(
+        "global_show_word_labels", True
+    ):
+        return "Turn on the stimulus and word labels."
+    return ""
 
 
 def _render_modes_section(modes: DeltaGenerator, facts: _ModesFacts) -> _ModesRow:
@@ -8522,6 +8505,7 @@ def _render_modes_section(modes: DeltaGenerator, facts: _ModesFacts) -> _ModesRo
             timed=facts.timed,
             has_gaze_clock=facts.has_raw_gaze or facts.b_has_clock,
             raw_gaze_shown=facts.raw_gaze_shown,
+            word_reason=_word_playback_reason(facts),
             marks_reason=_replay_marks_reason(
                 trial_has_fixations=facts.has_fixations,
                 compare_meta=facts.compare_meta,
@@ -9397,6 +9381,16 @@ def _render_selection(inputs: _TabInputs) -> _Selection:
     # Rail containers filled after the rail itself (B's filters).
     rail_slots: dict[str, Any] = {}
     with rail_col:
+        # A sibling of the rail keeps focus when the controls disappear. The
+        # native disclosure resizes the existing plot without a Streamlit rerun.
+        with st.container(key="rail_disclosure"):
+            st.html(
+                '<details class="sps-browse"><summary>'
+                '<i aria-hidden="true"></i><span>Hide<span> controls</span></span>'
+                "<span>Show<span> controls</span></span>"
+                "</summary></details>",
+                width="content",
+            )
         rail = st.container(key="scanpath_rail")
 
     with plot_col:
@@ -9708,6 +9702,13 @@ def _render_view_rail(ctx: _ViewContext) -> _RailResult:
                     b_has_clock=cmp.window.b_has_clock,
                     raw_gaze_shown=trial.raw_shown,
                     has_fixations=trial.has_fixations,
+                    has_words=chart_axes.has_word_boxes(
+                        compare_meta["words"]
+                        if cmp.mode is Mode.CO_REPLAY
+                        and compare_meta is not None
+                        and st.session_state.get(SINGLE_COMPARE_STIMULUS) == "B"
+                        else trial_words
+                    ),
                     samples_play=trial.samples_play,
                     compare_meta=compare_meta,
                     compare_requested=cmp.compare_requested,
@@ -9753,6 +9754,7 @@ def _render_view_rail(ctx: _ViewContext) -> _RailResult:
             has_words=chart_axes.has_word_boxes(trial_words),
             on_screen=reading.screen is not None,
             words=frames.words,
+            trial_words=trial_words,
             # The selected trial's fixations size the fixation-index window
             # slider (its max is this trial's fixation count).
             fix_range_fixations=trial_fixations,
@@ -10581,7 +10583,13 @@ def _render_view_anim_info(
             raw_gaze_b=cmp.window.timed_b
             if trial.raw_shown and cmp.mode is Mode.CO_REPLAY
             else None,
-            show_events=figure.settings.show_fixations or figure.settings.show_saccades,
+            show_events=figure.settings.show_fixations
+            or figure.settings.show_saccades
+            or bool(
+                viz_settings.get("highlight_current_word")
+                and figure.settings.show_word_labels
+                and not figure.settings.redact_text
+            ),
         )
 
 
@@ -10890,42 +10898,42 @@ def _render_view_data_panel(ctx: _ViewContext, figure: _FigurePlan) -> None:
     plot_fixations = figure.drift.plot_fixations
     spatial = figure.base.fields == ("x", "y")
     linkable = mode is Mode.STATIC and not _no_spatial_data(ctx, figure)
-    if data_panel_slot is None and linkable:
+    marks = None
+    if (
+        linkable
+        and spatial
+        and not ui_mode.is_simple()
+        and figure.settings.show_word_labels
+        and not figure.settings.redact_text
+        and (marked := marked_words(reading.words)) is not None
+    ):
+        marks = data_panel.aoi_boxes(marked)
+    link = data_panel.FigureLink(
+        plot_id=_true_scale_plot_id(DATA_PANEL_PLOT_KEY) if linkable else None,
+        spatial=spatial,
+        marks=marks,
+        note=None
+        if mode is Mode.STATIC
+        else "Select rows here. To highlight them in the figure, use a single static plot.",
+    )
+    scope = (
+        st.session_state.get("data_source_choice"),
+        selected_participant,
+        selected_trial,
+        reading.screen,
+        window.fix_range if window.windowed else None,
+    )
+    if data_panel_slot is None:
         data_panel.render_closed_link(
-            layout.plot_notes_slot,
-            reading.words,
-            plot_fixations,
-            data_panel.FigureLink(
-                plot_id=_true_scale_plot_id(DATA_PANEL_PLOT_KEY),
-                spatial=spatial,
-            ),
-            (
-                st.session_state.get("data_source_choice"),
-                selected_participant,
-                selected_trial,
-                reading.screen,
-                window.fix_range if window.windowed else None,
-            ),
+            layout.plot_notes_slot, reading.words, plot_fixations, link, scope
         )
-    if data_panel_slot is not None:
+    else:
         data_panel.render_panel(
             data_panel_slot,
             reading.words,
             plot_fixations if linkable else window.fixations,
-            data_panel.FigureLink(
-                plot_id=_true_scale_plot_id(DATA_PANEL_PLOT_KEY) if linkable else None,
-                spatial=spatial,
-                note=None
-                if mode is Mode.STATIC
-                else "Select rows here. To highlight them in the figure, use a single static plot.",
-            ),
-            (
-                st.session_state.get("data_source_choice"),
-                selected_participant,
-                selected_trial,
-                reading.screen,
-                window.fix_range if window.windowed else None,
-            ),
+            link,
+            scope,
         )
 
 

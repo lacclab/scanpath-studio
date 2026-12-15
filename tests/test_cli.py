@@ -5,6 +5,24 @@ import pytest
 from scanpath_studio import __version__, cli
 
 
+@pytest.mark.parametrize("arg", ["-V", "--version", "version"])
+def test_version_entry_never_imports_the_render_stack(arg, capsys):
+    import subprocess
+    import sys
+
+    cli.main([arg])
+    expected = capsys.readouterr().out
+    probe = """
+import runpy, sys
+runpy.run_module("scanpath_studio", run_name="__main__")
+assert not {"streamlit", "plotly", "pandas", "numpy"}.intersection(sys.modules)
+"""
+    assert (
+        subprocess.check_output([sys.executable, "-c", probe, arg], text=True)
+        == expected
+    )
+
+
 def test_version(capsys):
     cli.main(["--version"])
     assert capsys.readouterr().out.strip() == __version__

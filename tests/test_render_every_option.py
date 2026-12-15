@@ -165,6 +165,7 @@ NON_DEFAULT = {
     "gaze_trail_ms": 450,
     "gaze_hold": True,
     "gaze_fade": True,
+    "highlight_current_word": True,
     "anim_grid_step_ms": 50.0,
     "anim_max_frames": 200,
     "grow_fixations": True,

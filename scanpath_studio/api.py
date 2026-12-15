@@ -2910,7 +2910,9 @@ def animate_scanpath(
     options (``figure_options("animation")``), and the ones they share default alike, so
     the replay matches the static figure. Set ``show_fixations=False`` to replay the
     saccades alone. Pass timestamped raw gaze to reveal samples alongside fixations
-    or to replay a samples-only recording.
+    or to replay a samples-only recording. Set ``highlight_current_word=True``
+    to outline each assigned word during its fixation. Keep the word labels
+    visible. With both dots and lines off the words alone can carry the replay.
 
     **Two scanpaths.** ``trial_b`` co-animates a second trial, like the app's Animate +
     Compare. Both readings are drawn in A's coordinates, so a co-animation is an
@@ -3044,9 +3046,15 @@ def animate_scanpath(
         animation_overrides, names, words=word_side
     )
     named = _canonical_options(named, names, words=word_side)
-    show_events = animation_overrides.get(
-        "show_fixations", True
-    ) or animation_overrides.get("show_saccades", True)
+    show_events = (
+        animation_overrides.get("show_fixations", True)
+        or animation_overrides.get("show_saccades", True)
+        or (
+            animation_overrides.get("highlight_current_word", False)
+            and animation_overrides.get("show_word_labels", True)
+            and not animation_overrides.get("redact_text", False)
+        )
+    )
     reading_a = _select_replay_a(
         _ReplayRequestA(
             participant=participant,

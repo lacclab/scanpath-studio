@@ -424,6 +424,8 @@ DEFAULT_SACCADE_ARROW_SIZE = 12.0
 # faded one keeps this share of its opacity.
 DEFAULT_GROW_START = 0.15
 DEFAULT_FADE_OPACITY = 0.3
+CURRENT_WORD_OUTLINE = "#B56C00"
+CURRENT_WORD_FILL = "rgba(255,193,38,0.32)"
 #: The replay speeds the ⚙ Playback slider offers. A link's or settings file's
 #: ``playback_speed`` must be one of them: the slider raises on any other value.
 PLAYBACK_SPEED_OPTIONS = (0.25, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 6.0, 8.0)

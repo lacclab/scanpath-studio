@@ -639,6 +639,7 @@ def _restore_config_app():
             "gaze_trail_ms": 333,
             "gaze_hold": True,
             "gaze_fade": True,
+            "highlight_current_word": True,
         },
         # Figure → Legends: every legend, as the writer saves them.
         "legends": {

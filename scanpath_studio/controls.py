@@ -46,9 +46,11 @@ from .constants import (
 )
 from .crash_report import guarded
 from .data import (
+    display_mask,
     frame_fingerprint,
     user_columns,
 )
+from .data_panel import select_aois
 from .data_source import current_dataset_name
 from .documents import DocumentError
 from .export import (
@@ -62,7 +64,7 @@ from .fields import (
     LABEL_GAP,
     row_label,
 )
-from .figure_fields import INDEX_LABEL_OPTIONS, choice
+from .figure_fields import INDEX_LABEL_OPTIONS, choice, drawn_in
 from .figure_fields import bounds as field_bounds
 from .figure_fields import default as field_default
 from .figure_mode import Mode
@@ -154,6 +156,7 @@ from .figure_style import (
 )
 from .icons import ICONS, icons_to_html, md_literal, spoken
 from .measures import has_durations
+from .phrases_ui import render_phrase
 from .plot_navigation import detail_section, render_setting_finder
 from .rail_form import (
     POPOVER_LABEL_W,
@@ -567,11 +570,7 @@ def _mode_gate(
         modes.append("**Compare**")
     if not modes:
         return False, ""
-    return True, (
-        f"{ICONS['warning']} Not used in "
-        + " / ".join(modes)
-        + " mode. Your value is kept."
-    )
+    return True, (f"{ICONS['warning']} Not used in " + " / ".join(modes) + " mode.")
 
 
 def _compared_have_durations(
@@ -612,8 +611,7 @@ def _layer_off(
         yield
         return
     text = reason or (
-        f"{ICONS['warning']} **{label}** is off. Turn the layer on to change "
-        "this. Your settings are kept."
+        f"{ICONS['warning']} **{label}** is off. Turn the layer on to change this."
     )
     with using_form(replace(current_form(), gate=text)):
         if caption:
@@ -710,6 +708,7 @@ _VIZ_WIDGET_DEFAULTS = {
     "global_gaze_trail_ms": 250,
     "global_gaze_hold": False,
     "global_gaze_fade": False,
+    "global_highlight_current_word": False,
     "global_grow_fixations": False,
     "global_fade_fixations": False,
     "global_grow_start": DEFAULT_GROW_START,
@@ -1699,6 +1698,7 @@ _VIEW_MODE_KEYS = frozenset(
         SINGLE_PLAYBACK_SPEED,
         # How the replay plays.
         "global_autoplay",
+        "global_highlight_current_word",
         "global_grow_fixations",
         "global_fade_fixations",
         "global_grow_start",
@@ -1990,6 +1990,7 @@ def on_animation_change() -> None:
         ss.get("global_show_fixations", True)
         or ss.get("global_show_saccades", True)
         or ss.get("global_show_raw_gaze")
+        or _word_replay_on()
     ):
         ss["global_show_fixations"] = True
         ss[AUTO_REPLAY_FIXATIONS] = True
@@ -4157,7 +4158,7 @@ def render_compare_filters(
                 show_markers=markers,
                 disabled=not (markers or ((mode.animates or chart) and lines)),
             )
-        _cls_dis, _cls_reason = _mode_gate(mode, in_animation=False)
+        _cls_dis, _cls_reason = _saccade_filter_gate(mode)
         with (
             _rail_subsection(
                 st,
@@ -4812,8 +4813,14 @@ def corpus_style_controls(
 
 #: What an unavailable layer switch says during replay.
 _ANIMATE_GREYS = {
-    "heatmap": "Choose a static view to show the heatmap.",
+    "heatmap": "Turn off Playback to use the heatmap.",
+    "saccade_classes": "Turn off Playback to filter saccades by type.",
 }
+
+
+def _saccade_filter_gate(mode: Mode) -> tuple[bool, str]:
+    disabled = not drawn_in(("saccade_classes",), mode)
+    return disabled, _ANIMATE_GREYS["saccade_classes"] if disabled else ""
 
 
 def _greyed_help(*reasons: tuple[bool, str]) -> str | None:
@@ -5482,7 +5489,7 @@ def _draw_labels_popover(
 
 
 _SCREEN_HELP = "Choose screen X and Y to draw this layer."
-_RAW_AXIS_HELP = "Both axes must be fields available in the raw samples."
+_RAW_AXIS_HELP = "Choose two axes available in the raw samples to show raw gaze."
 _REPLAY_LAYER_HELP = "Keep one replay layer on. Turn another on first."
 #: `_mode_gate`'s arguments for a setting only the static figure honours, and
 #: for one Compare does not.
@@ -5504,6 +5511,7 @@ class _RailFacts:
     trial_fixations: pd.DataFrame
     fix_range_fixations: pd.DataFrame | None
     words: pd.DataFrame | None
+    trial_words: pd.DataFrame | None
     #: A's raw gaze on this trial, and the samples of the trials shown.
     trial_samples: pd.DataFrame | None
     raw_gaze: pd.DataFrame | None
@@ -5610,7 +5618,8 @@ class _RawGazeGate(NamedTuple):
 
 def _heatmap_gate(facts: _RailFacts) -> _HeatmapGate:
     """The Heatmap layer's gate, which its row and its menu share."""
-    heat_disabled, heat_reason = _mode_gate(facts.mode, in_animation=False)
+    heat_disabled = not drawn_in(("show_heatmap",), facts.mode)
+    heat_reason = _ANIMATE_GREYS["heatmap"] if heat_disabled else ""
     heat_nothing = not facts.has_fixations and not facts.has_words
     heat_nothing_note = (
         f"{ICONS['warning']} This {facts.where} has no fixations and no word boxes."
@@ -5628,7 +5637,8 @@ def _raw_gaze_gate(facts: _RailFacts) -> _RawGazeGate:
     share."""
     raw_disabled = facts.mode.animates and facts.has_raw_gaze and not facts.timed_gaze
     raw_reason = (
-        "Playback needs samples with recorded timestamps and screen coordinates."
+        "Playback needs gaze samples with timestamps and screen coordinates. "
+        "Turn off Playback to inspect samples without timing."
         if raw_disabled
         else ""
     )
@@ -5645,6 +5655,17 @@ def _raw_gaze_gate(facts: _RailFacts) -> _RawGazeGate:
     return _RawGazeGate(bool(raw_disabled), raw_reason, bool(raw_axis_off))
 
 
+def _word_replay_on() -> bool:
+    """A word highlight can carry playback on its own while text is visible."""
+    ss = st.session_state
+    return bool(
+        ss.get("global_highlight_current_word")
+        and ss.get("global_show_stimulus", True)
+        and ss.get("global_show_word_labels", True)
+        and not ss.get("global_redact_text")
+    )
+
+
 def _draw_layer_rows(
     layers: DeltaGenerator,
     facts: _RailFacts,
@@ -5653,16 +5674,10 @@ def _draw_layer_rows(
 ) -> _LayerRows:
     """The Layers tab's rows: each layer's menu beside its switch."""
     ss = st.session_state
-    last_replay_fix = (
-        facts.mode.animates
-        and not facts.gaze_on
-        and not ss.get("global_show_saccades", True)
-    )
-    last_replay_sac = (
-        facts.mode.animates
-        and not facts.gaze_on
-        and not ss.get("global_show_fixations", True)
-    )
+    word_on = facts.has_fixations and facts.has_words and _word_replay_on()
+    needs_path = facts.mode.animates and not facts.gaze_on and not word_on
+    last_replay_fix = needs_path and not ss.get("global_show_saccades", True)
+    last_replay_sac = needs_path and not ss.get("global_show_fixations", True)
     show_fix, fix_grp = _layer_row(
         layers,
         "Fixations",
@@ -5742,13 +5757,13 @@ def _draw_layer_rows(
                 heat.nothing,
                 f"This {facts.where} has no fixations and no word boxes.",
             ),
-            (heat.disabled, _ANIMATE_GREYS["heatmap"]),
+            (heat.disabled, heat.reason),
         ),
-        # Nothing to draw: the popover body's own `_layer_off` caption says it.
-        note="" if heat.nothing else heat.reason,
     )
     last_replay_raw = bool(
-        facts.gaze_on and not (facts.has_fixations and (show_fix or show_saccades))
+        facts.gaze_on
+        and not word_on
+        and not (facts.has_fixations and (show_fix or show_saccades))
     )
     # The switch is one setting for every trial, so a trial with no samples of
     # its own keeps it live while the dataset has samples elsewhere: switched on
@@ -6629,7 +6644,7 @@ def _draw_saccade_filters(
     # for. The static and comparison builders honour it (Compare per scanpath);
     # the animation has no classification to filter on, so the picker greys out
     # there rather than silently dropping the filter (see `RENDER_PATHS.md`).
-    _cls_dis, _cls_reason = _mode_gate(facts.mode, in_animation=False)
+    _cls_dis, _cls_reason = _saccade_filter_gate(facts.mode)
     with (
         _rail_subsection(
             slot,
@@ -6640,7 +6655,7 @@ def _draw_saccade_filters(
             f"{ICONS['saccades']} Saccades",
             off=facts.chart_axes or not shown or not facts.has_fixations,
             reason=(
-                "Saccade styles apply to screen X and Y."
+                "Choose screen X and Y to filter saccades by type."
                 if facts.chart_axes
                 else facts.no_fixations_note or None
             ),
@@ -6828,6 +6843,25 @@ def _draw_word_highlight_rows(
             disabled=span_off_disabled or not show_labels,
             label_visibility="collapsed",
         )
+    _draw_phrase_rows(facts.trial_words, span_on=span_on)
+
+
+def _draw_phrase_rows(words: pd.DataFrame | None, *, span_on: bool) -> None:
+    """Use the same per-word mask as the plot, scoped to the visible passage."""
+    if words is not None and not words.empty:
+        column = st.session_state.get("global_highlight_column")
+        if span_on and column in words:
+            rows = (
+                display_mask(words[column]).to_numpy(dtype=bool).nonzero()[0].tolist()
+            )
+            st.button(
+                "Select highlighted AOIs",
+                on_click=select_aois,
+                args=(rows,),
+                disabled=not rows,
+                key="span_select_aois",
+            )
+        render_phrase(words, select_aois, in_rail=True)
 
 
 def _draw_stimulus_image_rows(form: Form, facts: _RailFacts, layer: _Layer) -> None:
@@ -6959,12 +6993,12 @@ def _draw_heatmap_menu(facts: _RailFacts, layer: _Layer, gate: _HeatmapGate) -> 
         layer.menu,
         _layer_off(
             f"{ICONS['heatmap']} Heatmap",
-            off=facts.chart_axes or not layer.shown or gate.nothing,
+            off=facts.chart_axes or gate.disabled or not layer.shown or gate.nothing,
             reason=_SCREEN_HELP
             if facts.chart_axes
             else gate.nothing_note
             if gate.nothing
-            else None,
+            else gate.reason or None,
         ),
         popover_rows("heatmap") as form,
     ):
@@ -7643,6 +7677,7 @@ def _rail_facts(
     trial_fixations: pd.DataFrame,
     fix_range_fixations: pd.DataFrame | None,
     words: pd.DataFrame | None,
+    trial_words: pd.DataFrame | None = None,
     trial_samples: pd.DataFrame | None,
     raw_gaze: pd.DataFrame | None,
     compare_meta: dict[str, Any] | None,
@@ -7712,6 +7747,7 @@ def _rail_facts(
         ss.get("global_show_fixations", True)
         or ss.get("global_show_saccades", True)
         or gaze_on
+        or (has_fixations and (primary_words or b_has_words) and _word_replay_on())
     ):
         ss["global_show_fixations"] = True
         ss[AUTO_REPLAY_FIXATIONS] = True
@@ -7722,6 +7758,7 @@ def _rail_facts(
         trial_fixations=trial_fixations,
         fix_range_fixations=fix_range_fixations,
         words=words,
+        trial_words=trial_words,
         trial_samples=trial_samples,
         raw_gaze=raw_gaze,
         compare_meta=compare_meta,
@@ -7763,6 +7800,7 @@ def render_plot_controls(
     raw_gaze: pd.DataFrame | None = None,
     words: pd.DataFrame | None = None,
     fix_range_fixations: pd.DataFrame | None = None,
+    trial_words: pd.DataFrame | None = None,
     canvas_renderer: Callable[..., None] | None = None,
     slots: dict[str, Any] | None = None,
     has_fixations: bool = True,
@@ -7851,6 +7889,7 @@ def render_plot_controls(
         trial_fixations=trial_fixations,
         fix_range_fixations=fix_range_fixations,
         words=words,
+        trial_words=trial_words,
         trial_samples=trial_samples,
         raw_gaze=raw_gaze,
         compare_meta=compare_meta,

@@ -18,8 +18,6 @@ injecting markup into the page.
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
 from streamlit.proto.LabelVisibility_pb2 import LabelVisibility
 
@@ -303,13 +301,6 @@ def test_the_stylesheet_opens_a_marked_tooltip_upward():
     )
 
 
-def test_fixation_controls_drop_the_linear_reading_subheading():
-    """The snap setting keeps its row, without a redundant mini-heading."""
-    source = (Path(APP_SCRIPT).parent / "scanpath_studio" / "controls.py").read_text()
-    assert 'st.caption("Linear-reading schematic")' not in source
-    assert '"global_fixation_snap_to_line"' in source
-
-
 @pytest.mark.timeout(180)
 class TestTheRealRail:
     """The whole rail, through the app, not one control in isolation."""
@@ -321,6 +312,11 @@ class TestTheRealRail:
         at.session_state["plot_menu_hover"] = True
         at.run()
         assert not at.exception, at.exception
+        assert not any("Linear-reading schematic" in c.value for c in at.caption)
+        assert (
+            at.checkbox(key=editor_key(at, "global_fixation_snap_to_line")).label
+            == "To line"
+        )
 
         keys = (
             {s.key for s in at.selectbox}

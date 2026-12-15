@@ -1664,6 +1664,7 @@ def _add_replay_flags(viz: argparse._ArgumentGroup) -> None:
         "gaze_trail_ms",
         "gaze_hold",
         "gaze_fade",
+        "highlight_current_word",
         "grow_fixations",
         "fade_fixations",
         "grow_start",
@@ -5984,6 +5985,7 @@ _EXPORT_SKIPPED_FLAGS = frozenset(
         "grow_fixations",
         "grow_start",
         "height",
+        "highlight_current_word",
         "playback_speed",
         "print_code",
         "print_code_explicit",
@@ -6813,13 +6815,9 @@ def version(argv: list[str]) -> None:
     Exits 1 only when the check itself could not be made.
     """
     args = _version_parser().parse_args(argv)
-    from .build_info import INSTALL_KINDS, build_info, install_kind
+    from .build_info import version_report
 
-    info = build_info()
-    print(f"scanpath-studio {info.version}")
-    print(f"Channel:    {info.channel.title()}")
-    print(f"Build:      {info.describe()}")
-    print(f"Installed:  {INSTALL_KINDS[install_kind(info)]}")
+    print(version_report())
     if not args.check:
         return
     from .updates import check_for_updates

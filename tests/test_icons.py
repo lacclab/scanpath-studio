@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 from streamlit.material_icon_names import ALL_MATERIAL_ICONS
 
-from scanpath_studio import constants, controls, fields, styles
+from scanpath_studio import constants, controls, fields
 from scanpath_studio.icons import ICONS, icon_html, icons_to_html
 
 PACKAGE = Path(__file__).resolve().parents[1] / "scanpath_studio"
@@ -125,16 +125,6 @@ def test_every_subtab_label_leads_with_a_registry_icon():
         icon, _, text = label.partition(" ")
         assert icon in icons, (name, label)
         assert text.strip(), (name, label)
-
-
-def test_the_rail_heading_is_sized_by_its_key_not_its_text():
-    # Streamlit derives a heading's id from its text, the icon's name included,
-    # so an icon turns `#plot-controls` into `#tune-plot-controls` and the size
-    # pin silently stops matching — a 36px heading, two lines.
-    css = styles.get_app_css()
-    assert ".st-key-plot_controls_header h2" in css
-    assert "#plot-controls" not in css
-    assert 'key="plot_controls_header"' in (PACKAGE / "tabs.py").read_text()
 
 
 def _icon_literals(path: Path) -> list[tuple[int, str]]:

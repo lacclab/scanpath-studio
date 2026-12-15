@@ -453,6 +453,7 @@ def test_phone_view_choices_stay_with_figure_in_both_modes(app_url, browser):
         below("tour_grp_subtabs", "rail_palette_tiles")
         views = box("tour_grp_views")
         assert views["y"] + views["height"] <= 844
+        sync_api.expect(page.locator(".sps-browse summary")).to_be_hidden()
         page.get_by_role("button", name="Heatmap", exact=True).click()
         _settle(page)
         page.locator(".st-key-ui_mode_switch").get_by_text("Full", exact=True).click()
@@ -505,6 +506,78 @@ def _assert_rail_section_order(page, grid, palette):
     compare_row = page.locator(".st-key-split_mode_compare").bounding_box()
     assert tiles_box["y"] + tiles_box["height"] <= modes_title["y"]
     assert modes_title["y"] + modes_title["height"] <= compare_row["y"]
+
+
+def test_browsing_widens_the_live_figure_and_restores_the_heading(page):
+    page.set_viewport_size({"width": 1280, "height": 720})
+    toggle = page.locator(".sps-browse summary")
+    heading = page.locator(".st-key-plot_controls_header h2")
+    sync_api.expect(heading).to_be_visible()
+    sync_api.expect(toggle).to_have_accessible_name("Hide controls")
+    button = toggle.bounding_box()
+    title = heading.bounding_box()
+    assert abs(button["y"] - title["y"]) < 10
+    assert button["x"] > title["x"]
+    assert button["height"] >= 32
+    # A heading's height includes padding. Measure just its lines and check
+    # for clipping as well as wrapping.
+    assert heading.evaluate("""e => {
+        const css = getComputedStyle(e);
+        const height = e.clientHeight - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom);
+        return height <= parseFloat(css.lineHeight) + 1 && e.scrollWidth <= e.clientWidth + 1;
+    }""")
+    frame = next(f for f in page.frames if f.locator(".js-plotly-plot").count())
+    graph = frame.locator(".js-plotly-plot").first
+    before = graph.bounding_box()["width"]
+    toggle.focus()
+    toggle.press("Enter")
+    sync_api.expect(heading).to_be_hidden()
+    sync_api.expect(toggle).to_be_focused()
+    sync_api.expect(toggle).to_have_accessible_name("Show controls")
+    assert toggle.bounding_box() == pytest.approx(button, abs=1)
+    frame.wait_for_function(
+        "w => document.querySelector('.js-plotly-plot').getBoundingClientRect().width > w",
+        arg=before + 10,
+    )
+    sync_api.expect(
+        page.get_by_role("button", name=re.compile(r"Next trial$")).first
+    ).to_be_visible()
+    toggle.press("Space")
+    sync_api.expect(heading).to_be_visible()
+    assert not frame.is_detached()
+    page.set_viewport_size({"width": 1440, "height": 900})
+
+
+def test_updated_labels_reach_their_icons_and_upload_buttons(page):
+    # Exercise the page's real observer across text removal, an attribute
+    # replacement and a change to the uploader's field name.
+    page.evaluate("""() => {
+        const area = document.createElement('div');
+        area.id = 'name-probe';
+        area.innerHTML = `
+            <button><span data-testid="stIconMaterial">add</span><b>Add</b></button>
+            <div data-testid="stFileUploader">
+              <label>Words table</label>
+              <div data-testid="stFileUploaderDropzone"><button>Browse</button></div>
+            </div>`;
+        document.body.appendChild(area);
+    }""")
+    area = page.locator("#name-probe")
+    icon = area.locator("span")
+    button = area.locator("button").first
+    upload = area.locator("button").last
+    try:
+        sync_api.expect(icon).to_have_attribute("aria-hidden", "true")
+        sync_api.expect(upload).to_have_accessible_name("Upload words")
+        area.locator("b").evaluate("e => e.remove()")
+        sync_api.expect(button).to_have_accessible_name("add")
+        button.evaluate("e => e.setAttribute('aria-label', ':material/add: **New**')")
+        area.locator("label").evaluate("e => e.firstChild.data = 'Fixations table'")
+        sync_api.expect(icon).to_have_attribute("aria-hidden", "true")
+        sync_api.expect(button).to_have_accessible_name("New")
+        sync_api.expect(upload).to_have_accessible_name("Upload fixations")
+    finally:
+        area.evaluate("e => e.remove()")
 
 
 def test_shared_controls_keep_their_positions_and_selection(app_url, browser):
@@ -801,6 +874,10 @@ def test_figure_and_filter_menus_stay_editable_after_undo(app_url, browser):
 def test_a_trial_change_covers_the_figure_until_the_next_one_draws(page):
     """▶ puts the page's own card over the figure at the click — before the
     rerun has even reached the server — and the new figure's draw takes it down."""
+    toggle = page.locator(".sps-browse summary")
+    toggle.click()
+    heading = page.locator(".st-key-plot_controls_header h2")
+    sync_api.expect(heading).to_be_hidden()
     old = _plot_frame(page, "single")
     old.evaluate("window.__previousTrial = true")
     page.locator(".st-key-single_next_trial button").first.click()
@@ -814,6 +891,9 @@ def test_a_trial_change_covers_the_figure_until_the_next_one_draws(page):
     frame = _plot_frame(page, "single")
     assert not frame.evaluate("!!window.__previousTrial")
     assert frame.locator("#truescale-single .main-svg").count() >= 1
+    sync_api.expect(heading).to_be_hidden()
+    toggle.click()
+    sync_api.expect(heading).to_be_visible()
 
 
 def test_a_new_figure_keeps_the_old_one_on_screen_until_it_draws(page):
@@ -1314,10 +1394,14 @@ def test_the_rail_fits_between_the_header_and_the_window_edge(app_url, browser):
     view, opens on a click."""
     page = _open(browser, f"{app_url}/?ui=full")
     rail = """() => {
-        const col = document.querySelector('.st-key-scanpath_rail')
-            .closest('[data-testid="stColumn"]');
+        const controls = document.querySelector('.st-key-scanpath_rail');
+        const col = controls.closest('[data-testid="stColumn"]');
         const box = col.getBoundingClientRect();
         return {
+            sticky: getComputedStyle(col).position === 'sticky',
+            scrollable: ['auto', 'scroll'].includes(getComputedStyle(col).overflowY),
+            clipped: controls.clientHeight < controls.scrollHeight - 1,
+            mask: getComputedStyle(controls).maskImage,
             top: box.top,
             bottom: box.bottom,
             header: document.querySelector('[data-testid="stHeader"]')
@@ -1340,6 +1424,8 @@ def test_the_rail_fits_between_the_header_and_the_window_edge(app_url, browser):
         at_end = page.evaluate(rail)
         assert at_end["page"] > 0, "the page no longer scrolls; the check is moot"
         for where in (at_top, at_end):
+            assert where["sticky"] and where["scrollable"], where
+            assert not where["clipped"] and where["mask"] == "none", where
             assert where["top"] >= where["header"], where
             assert where["bottom"] <= where["window"], where
         page.locator('[data-testid="stMain"]').evaluate(
@@ -1996,6 +2082,65 @@ def test_download_tracks_the_displayed_trial_and_comparison(app_url, browser, tm
         compare_name, comparison = download("compare", "comparison.html")
         assert compare_name != next_name and comparison != second
         assert page.errors == []
+    finally:
+        page.context.close()
+
+
+def test_a_phrase_underlines_words_without_changing_fixations(app_url, browser):
+    page = _open(browser, f"{app_url}/?source=demo&ui=full&animate=0")
+    try:
+
+        def points():
+            return _plot_frame(page, "single").evaluate("""() => {
+                const trace = document.getElementById("truescale-single")._fullData.find(
+                    t => t.name === "Fixations");
+                return [Array.from(trace.x), Array.from(trace.y)];
+            }""")
+
+        before = points()
+        assert len(before[0]) > 1
+        page.get_by_role("tab", name=re.compile("Stimulus.*context")).first.click()
+        page.get_by_role("button", name="Mark a phrase", exact=True).click()
+        end = page.get_by_role("combobox", name="Last word", exact=True)
+        end.click()
+        end.press("ArrowDown")
+        end.press("Enter")
+        _settle(page)
+        page.get_by_role("textbox", name="Phrase name").fill("Opening")
+        page.get_by_role("button", name="Save phrase", exact=True).click()
+        page.get_by_text("Phrase saved.", exact=False).wait_for()
+        page.keyboard.press("Escape")
+        _settle(page)
+        sync_api.expect(
+            _plot_frame(page, "single").locator(".sps-phrase")
+        ).to_have_count(2)
+        assert points() == before
+        page.get_by_role("button", name="Select in AOIs", exact=True).click()
+        panel = page.locator(".st-key-data_panel")
+        sync_api.expect(panel.get_by_text("2 word boxes", exact=True)).to_be_visible()
+        mark = panel.get_by_role("button", name="Mark as phrase")
+        mark.click()
+        name = page.get_by_role("textbox", name="Phrase name")
+        name.fill("Second name")
+        page.keyboard.press("Escape")
+        for mode in ("Essentials", "Full"):
+            page.locator(".st-key-ui_mode_switch").get_by_text(mode, exact=True).click()
+            _settle(page)
+            if mode == "Essentials":
+                sync_api.expect(mark).to_be_hidden()
+        mark.click()
+        sync_api.expect(name).to_have_value("Second name")
+        page.keyboard.press("Escape")
+        _settle(page)
+        assert points() == before
+        page.get_by_role("tab", name=re.compile("Stimulus.*context")).first.click()
+        page.get_by_role("button", name="Remove mark", exact=True).click()
+        _settle(page)
+        sync_api.expect(
+            _plot_frame(page, "single").locator(".sps-phrase")
+        ).to_have_count(0)
+        assert points() == before
+        assert not page.errors
     finally:
         page.context.close()
 

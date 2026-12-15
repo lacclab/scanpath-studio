@@ -9,6 +9,12 @@ a row when a check here turned out to be wrong.
 
 ## Header and views
 
+For fixation opacity or current-word highlighting, run
+`uv run --extra test python scripts/verify_change.py --prove-option fixation_opacity --out-dir /tmp/sps-proof`
+or use `--prove-option highlight_current_word`. Inspect `proof.json` for the
+selected trial, revision, observed trace values and any unobserved paths.
+The check uses a real widget edit and a new app session to open its Share link.
+
 | Feature | Where | Drive it by | Works when |
 | --- | --- | --- | --- |
 | Three views | Header: Scanpath View · Corpus Analysis · Data Management | `main_nav` session key (`constants.VIEW_*`) | Each draws with no exception and no "this is a bug" note |
@@ -49,11 +55,13 @@ a row when a check here turned out to be wrong.
 | Raw gaze | Full → Layers → **Raw gaze** | `global_show_raw_gaze` | Samples drawn; on by default when raw gaze is the only table. In Playback, switch between Current point, Trail and Full history. Check hold during gaps, fading, sample and fixation steps, and exact export with Sampled preview on. |
 | Raw gaze legend | Full → Layers → **Raw gaze** menu → **Legend** | `global_show_raw_gaze_legend` | Off by default; on, the static figure and the replay name the samples. In Playback the entry must stay through a blink. |
 | Filters & highlights | Full → Layers → **Filters & highlights** | its popover's keys | Active marks a filtered or highlighted reading; the fixation range slices the trail |
+| Browse trials | Hide controls → Next trial → Show controls | Page layout only | The live figure widens. Keep the settings, zoom and playback position on resize. |
 | Figure | Full → Figure | `global_legend_<kind>_*`, title and framing keys | Open each named menu. A title, framing change and legend position reach the plot. |
 | Sample charts | Full → Axes → Axis layout | `global_x_field`, `global_y_field`, `global_show_raw_gaze` | Pupil and position presets draw samples against the recorded clock or sample number. A screen covered only by samples is selectable and exportable. |
 | Saccades-only replay | Animation → Full → **Fixations** off, **Saccades** on | `global_show_fixations`, `global_show_saccades` | Lines appear as the reading reaches each fixation. Direction arrows follow their lines. |
 | Growing and fading replay | Playback settings → Current fixation · Earlier fixations | `global_grow_fixations`, `global_fade_fixations`, `global_grow_start`, `global_fade_opacity` | In the replay the current fixation starts small and reaches full size over its own duration, and earlier fixations, their numbers and the saccades are drawn faded (`anim_grow_fixations` / `anim_fade_fixations` link params, `--grow-fixations` / `--fade-fixations`, `grow_fixations` / `fade_fixations`). Both off leaves the replay unchanged. |
 | Animation | Animation tile or the Playback switch beside Playback settings | `single_animate` | Switch from a custom figure to the replay and back in either mode. Its axes and layers come back. |
+| Current word | Playback settings → Current word → Highlight | `global_highlight_current_word` | With `tab=animation&highlight_current_word=1`, `--animate --highlight-current-word` or `animate_scanpath(..., highlight_current_word=True)`, check that a gap clears the outline, stepping restores it and hiding dots and lines leaves the word moving. |
 | Gaze over time and Custom | Third row of Plot controls | `viz_view_gaze_over_time`, `viz_view_custom`, `global_x_field`, `global_y_field` | Plot elapsed seconds against horizontal position, visit another view, then restore the last manual design with Custom. |
 | Views and Palette | Top of Plot controls | `viz_view_*`, `global_palette` | Both modes show Presets and Palette tiles. Full has My presets between them. The replay tile and Playback switch control the same replay. |
 | Find a setting | Full → Find a setting | `plot_setting_finder` | Search for a legend position, axis field or frame limit and reach its editable controls. The current figure and Undo history stay in place. |
@@ -76,6 +84,7 @@ Annotations, Stimulus & context and Comparisons are absent in Essentials.
 | --- | --- |
 | Annotations | Favourite / tag / note a reading; it survives a dataset switch and comes back |
 | Stimulus & context | The text and its metadata for the reading |
+| Mark a phrase | In Full, select a highlighted span in AOIs, save the selected words, then find the mark in Stimulus & context and Word highlights. Check the reverse selection, including sorted rows and a gap. A matching reader sees the underline on a single static plot with visible words. Marks stay in this session and preserve every point. |
 | Comparisons | Full only; NLD similarity scores only with `SCANPATH_EXPERIMENTAL=1` |
 | Line assignment | Experimental only |
 | Export | Figures + tables for the filtered trials; every file carries the citation |

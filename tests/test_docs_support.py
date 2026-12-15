@@ -239,6 +239,21 @@ def test_an_embedded_figure_cannot_leave_its_attribute():
     assert json.loads(html.unescape(found.group(1)))["data"][0]["name"] == name
 
 
+def test_the_homepage_replay_starts_paused_and_highlights_the_current_word():
+    import html
+    import json
+
+    page = docs_support.first_sentence_replay()
+    payload = json.loads(
+        html.unescape(re.search(r'data-figure="([^"]*)"', page).group(1))
+    )
+    assert payload["layout"]["meta"]["scanpath_autoplay"] is False
+    assert payload["layout"]["dragmode"] is False
+    for axis in ("xaxis", "yaxis"):
+        assert payload["layout"][axis]["fixedrange"] is True
+    assert any(trace.get("name") == "Current word" for trace in payload["data"])
+
+
 def test_an_embedded_replay_carries_the_replay_player():
     # The Gallery's ▶ Play keeps real time on the app's own player —
     # figures.js runs it against the drawn plot — and a static figure has none.

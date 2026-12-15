@@ -120,6 +120,7 @@ from scanpath_studio.controls import (
     viz_settings_from_state,
 )
 from scanpath_studio.data import (
+    TEXT_ID_COLUMNS,
     FrameKey,
     assign_derived,
     coerce_bool_or_na,
@@ -253,6 +254,7 @@ from scanpath_studio.readings import (
     COMPARE_DATASET_SEP,
     SAME_PARTICIPANT_MARKER,
     SAME_TEXT_MARKER,
+    TRIAL_ID_PART_SEPARATOR,
     align_compare_columns,
     align_compare_frames,
     compute_trial_stats,
@@ -324,6 +326,7 @@ from scanpath_studio.trial_picker import (
     sort_trial_options,
     step_within,
     trial_options_snapshot_key,
+    trial_slider_labels,
     trial_sort_is_set,
     trial_sort_keys,
 )
@@ -571,10 +574,9 @@ def _scanpath_alt(
 def _plain_title(title: str | None) -> str:
     """A Plotly title as words for a screen reader: ``<br>`` / ``<sup>``
     markup and entities removed."""
-    text = html.unescape(
-        re.sub(r"<br\s*/?>", " — ", str(title or ""), flags=re.IGNORECASE)
-    )
-    return " ".join(re.sub(r"<[^>]+>", "", text).split())
+    text = re.sub(r"<br\s*/?>", " — ", str(title or ""), flags=re.IGNORECASE)
+    # Strip the figure's markup before decoding literal IDs such as &lt;A&gt;.
+    return " ".join(html.unescape(re.sub(r"<[^>]+>", "", text)).split())
 
 
 # Plotly's own zoom only rescales the *axes*, so the word boxes and saccades
@@ -3965,7 +3967,6 @@ def _render_compare_steps(
     labels = lab.labels
     label_to_id = lab.label_to_id
     n = len(labels)
-    idx_of = {lbl: i for i, lbl in enumerate(labels)}
 
     def _step_compare(delta: int) -> None:
         commit_trial_choices(SINGLE_TRIAL_ID)
@@ -3983,6 +3984,7 @@ def _render_compare_steps(
             )
 
     current_idx = labels.index(current)
+    slider_labels = trial_slider_labels(labels, current_idx, label_to_id)
     with cast("DeltaGenerator", cells.slider_col):
         editor.draw(
             st.container(key="single_compare_pos").select_slider,
@@ -3992,9 +3994,7 @@ def _render_compare_steps(
             key=(sel_key, "__slider"),
             on_change=remember_compare_identity,
             label_visibility="collapsed",
-            format_func=lambda v: (
-                f"{idx_of.get(v, 0) + 1}/{n} · {label_to_id.get(v, v)}"
-            ),
+            format_func=lambda value: slider_labels.get(value, value),
             help=f"Move through the {n} trials scanpath B can show.",
         )
     # Mirror of the main picker — linked, a button dies only when
@@ -4055,8 +4055,8 @@ def _render_compare_selector(
     """The compare-trial (B) selector, rendered above the chips.
 
     Mirrors the main trial picker: a ``selectbox`` showing the trial id (+ 📄/👤
-    markers) and a scrubbing ``select_slider`` showing ``"index/TOTAL · <trial
-    id>"``, plus ◀ ▶ step buttons and a sort picker. The sort picker uses
+    markers) and a ``select_slider`` showing the position and previewing other
+    IDs while dragging, plus ◀ ▶ step buttons and a sort picker. The sort picker uses
     the main trial picker's generated choices; only its default differs, keeping
     same-text trials first, then same-participant trials, then the rest. The
     overlay layout + A/B-legend config live in the rail's **⚙️ Compare** popover
@@ -7038,7 +7038,7 @@ def _chip_table_html(
     )
 
 
-#: The Trial ID column Compare's table always leads with — not a chip field, so
+#: The Trial ID column Compare's table can lead with — not a chip field, so
 #: it cannot collide with one (the ``trial_id`` field itself is left out there).
 _TRIAL_ID_COLUMN = "@trial_id_shown"
 
@@ -7099,6 +7099,19 @@ def _c_gaze_sample_count(
     return len(frame) or None
 
 
+def _trial_id_repeats_fields(trial_id: str, entries: list[ChipEntry]) -> bool:
+    """Only omit an automatic ID exactly spelled out by the visible fields."""
+    values = {e.col: e.value for e in entries if e.trial_level}
+    if "participant_id" not in values or "trial_id" in values:
+        return False
+    return any(
+        trial_id
+        == TRIAL_ID_PART_SEPARATOR.join((values["participant_id"], values[col]))
+        for col in TEXT_ID_COLUMNS
+        if col in values
+    )
+
+
 def _render_compare_chip_table(
     fields: Sequence[str] | None,
     *,
@@ -7123,13 +7136,18 @@ def _render_compare_chip_table(
         )
         names.append(COMPARE_SIDE_LETTERS[idx])
         readings_shown.append(reading)
-    sides = []
-    for name, color, reading in zip(names, colors, readings_shown, strict=True):
-        entries = reading.entries(fields)
-        trial_id = ChipEntry(_TRIAL_ID_COLUMN, "Trial ID", reading.trial_shown)
-        sides.append(
-            (name, color, [trial_id, *(e for e in entries if e.col != "trial_id")])
-        )
+    rows = [reading.entries(fields) for reading in readings_shown]
+    # Keep the whole column if even one ID adds information, e.g. a repeat.
+    if not all(
+        _trial_id_repeats_fields(reading.trial_shown, entries)
+        for reading, entries in zip(readings_shown, rows, strict=True)
+    ):
+        for reading, entries in zip(readings_shown, rows, strict=True):
+            entries.append(ChipEntry(_TRIAL_ID_COLUMN, "Trial ID", reading.trial_shown))
+    sides = [
+        (name, color, [e for e in entries if e.col != "trial_id"])
+        for name, color, entries in zip(names, colors, rows, strict=True)
+    ]
     st.markdown(
         _chip_table_html(*sides, order=[_TRIAL_ID_COLUMN, *(fields or [])]),
         unsafe_allow_html=True,

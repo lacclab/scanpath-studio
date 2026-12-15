@@ -9886,7 +9886,10 @@ TRIAL_IDENTITY_SAMPLE = 2000
 class TrialIdentityReport(TypedDict):
     """Counts and evidence returned by diagnose_trial_identity."""
 
+    # The checks count screens on multipart data. Sampling always picks
+    # whole trials, so keep their count alongside the screen count.
     trials: int
+    parent_trials: int | None
     affected_trials: int
     duplicate_word_rows: int
     repeated_fixation_id_trials: int
@@ -9933,6 +9936,7 @@ def diagnose_trial_identity(
     """
     report: TrialIdentityReport = {
         "trials": 0,
+        "parent_trials": None,
         "affected_trials": 0,
         "duplicate_word_rows": 0,
         "repeated_fixation_id_trials": 0,
@@ -9951,7 +9955,10 @@ def diagnose_trial_identity(
         words, fixations, sample_trials, seed
     )
     report["sampled_from"] = sampled_from
-    report["trials"] = len(_all_trial_keys(words, fixations))
+    checked = _all_trial_keys(words, fixations)
+    report["trials"] = len(checked)
+    if SCREEN_ID in key:
+        report["parent_trials"] = len({reading[:2] for reading in checked})
     flagged: set[Any] = set()
 
     # (1) Structural: one word row per word per reading.
@@ -10091,6 +10098,20 @@ def _as_tuple(key: object) -> tuple[Any, ...]:
     return key if isinstance(key, tuple) else (key,)
 
 
+def trial_identity_scope(report: TrialIdentityReport) -> str:
+    """The check's denominator, including the whole trials a sample came from."""
+    total = report["trials"]
+    parents = report.get("parent_trials")
+    sampled_from = report.get("sampled_from")
+    count = total if parents is None else parents
+    scope = plural(count, "trial")
+    if sampled_from:
+        scope = f"{plural(count, 'sampled trial')} (out of {sampled_from:,})"
+    if parents is not None:
+        return f"{plural(total, 'screen')} across {scope}"
+    return scope
+
+
 def trial_identity_warning(report: TrialIdentityReport | None) -> str | None:
     """One line naming the problem and the remedy, or ``None`` when all clear.
 
@@ -10101,15 +10122,10 @@ def trial_identity_warning(report: TrialIdentityReport | None) -> str | None:
     if not report or not report.get("affected_trials"):
         return None
     affected = int(report["affected_trials"])
-    total = int(report.get("trials") or 0)
-    sampled_from = report.get("sampled_from")
-    scope = (
-        f"of {total:,} sampled trials (out of {int(sampled_from):,})"
-        if sampled_from
-        else f"of {total:,} trials"
-    )
+    unit = "screen" if report.get("parent_trials") is not None else "trial"
     lead = (
-        f"**{affected:,} {scope} look like several trials merged "
+        f"**{affected:,} of {trial_identity_scope(report)} "
+        f"{'looks' if affected == 1 else 'look'} like several trials merged "
         f"under the current Trial ID.**"
     )
     multi = report.get("multi_valued_columns") or {}
@@ -10123,8 +10139,8 @@ def trial_identity_warning(report: TrialIdentityReport | None) -> str | None:
     if multi:
         col, count = next(iter(multi.items()))
         return (
-            f"{lead} `{col}` takes more than one value within a trial "
-            f"({plural(count, 'trial')}). Add it to the Trial ID mapping to "
+            f"{lead} `{col}` takes more than one value within {plural(count, unit)}. "
+            "Add it to the Trial ID mapping to "
             "separate them."
         )
     parts = []
@@ -10132,12 +10148,12 @@ def trial_identity_warning(report: TrialIdentityReport | None) -> str | None:
         parts.append(plural(report["duplicate_word_rows"], "duplicated word row"))
     if report.get("repeated_fixation_id_trials"):
         parts.append(
-            f"{plural(report['repeated_fixation_id_trials'], 'trial')} with a "
+            f"{plural(report['repeated_fixation_id_trials'], unit)} with a "
             "repeated fixation ID"
         )
     if report.get("backwards_clock_trials"):
         parts.append(
-            f"{plural(report['backwards_clock_trials'], 'trial')} whose fixation "
+            f"{plural(report['backwards_clock_trials'], unit)} whose fixation "
             "onsets run backwards"
         )
     return f"{lead} Evidence: {', '.join(parts)}."

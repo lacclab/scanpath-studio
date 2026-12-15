@@ -2225,13 +2225,15 @@ def plan_from_counts(trials: int, units: int, options: ExportOptions) -> ExportP
     )
 
 
-def describe_plan(plan: ExportPlan) -> str:
+def describe_plan(plan: ExportPlan, *, total_trials: int | None = None) -> str:
     """One line for the panel: what Build export is about to write."""
 
     def plural(n: int, word: str) -> str:
         return f"{n:,} {word}{'' if n == 1 else 's'}"
 
     readings = plural(plan.trials, "trial")
+    if total_trials is not None and plan.trials < total_trials:
+        readings = f"{plan.trials:,} of {plural(total_trials, 'trial')}"
     if plan.units != plan.trials:
         readings += f" ({plural(plan.units, 'screen')})"
     parts = []

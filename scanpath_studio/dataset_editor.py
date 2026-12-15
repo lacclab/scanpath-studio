@@ -85,6 +85,7 @@ from scanpath_studio.data import (
     repeat_bases,
     schema_source_columns,
     trial_id_series,
+    trial_identity_scope,
     trial_mapping_columns,
     unplaced_fixations_issue,
     user_columns,
@@ -3567,17 +3568,13 @@ def render_trial_identity_section() -> None:
     ID mapping is sufficient, and the fix it names is an edit to that mapping,
     so it sits beside the mapping rather than under the counts.
     """
-    report = st.session_state.get("_trial_identity_report") or {}
-    total = int(report.get("trials") or 0)
-    if not total:
+    report = st.session_state.get("_trial_identity_report")
+    if not report or not report.get("trials"):
         st.caption("No trials loaded, so there is nothing to check.")
         return
-    # On a large corpus the check screens a deterministic sample, so
-    # every figure below is "out of `total`" — say so, and offer the census.
     sampled_from = report.get("sampled_from")
-    scope = (
-        plural(total, "trial") if not sampled_from else plural(total, "sampled trial")
-    )
+    scope = trial_identity_scope(report)
+    unit = "screen" if report.get("parent_trials") is not None else "trial"
     affected = int(report.get("affected_trials") or 0)
     if not affected:
         st.success(
@@ -3586,7 +3583,7 @@ def render_trial_identity_section() -> None:
         )
     else:
         st.warning(
-            f"**{affected} of {scope} look like more than one reading.** "
+            f"**{affected:,} of {scope} {'looks' if affected == 1 else 'look'} like more than one reading.** "
             "When the Trial ID doesn't fully identify a reading, several readings "
             "are joined into one scanpath, which looks like an ordinary scanpath "
             "with many regressions. Add a column that tells the readings apart "
@@ -3596,7 +3593,6 @@ def render_trial_identity_section() -> None:
         )
     if sampled_from:
         st.caption(
-            f"Checked {total:,} of this dataset's {int(sampled_from):,} trials. "
             "Choose **Check every trial** to check the whole dataset and get "
             "a complete count."
         )
@@ -3611,19 +3607,19 @@ def render_trial_identity_section() -> None:
         {
             "Check": "Duplicated word rows",
             "Count": int(report.get("duplicate_word_rows") or 0),
-            "What it means": "A word box appears more than once in one trial. "
-            "Each word should have one row per trial.",
+            "What it means": f"A word box appears more than once in the same {unit}. "
+            f"Each word should have one row per {unit}.",
         },
         {
-            "Check": "Trials with a repeated fixation id",
+            "Check": f"{unit.capitalize()}s with a repeated fixation ID",
             "Count": int(report.get("repeated_fixation_id_trials") or 0),
-            "What it means": "Two fixations in one trial share an id. This "
+            "What it means": f"Two fixations in one {unit} share an ID. This "
             "check needs no word boxes.",
         },
         {
-            "Check": "Trials whose clock runs backwards",
+            "Check": f"{unit.capitalize()}s whose clock runs backwards",
             "Count": int(report.get("backwards_clock_trials") or 0),
-            "What it means": "The timestamp jumps back mid-trial, which usually "
+            "What it means": f"The timestamp jumps back within a {unit}, which usually "
             "means a second recording started.",
         },
     ]
@@ -3635,19 +3631,22 @@ def render_trial_identity_section() -> None:
         st.dataframe(rows, hide_index=True, width="stretch")
         if multi:
             st.markdown(
-                "**Columns that should be constant within a trial but aren't.** "
+                f"**Columns that should be constant within a {unit} but aren't.** "
                 "Each may tell apart readings that the Trial ID merges."
             )
             st.dataframe(
                 [
-                    {"Column": col, "Trials with more than one value": count}
+                    {
+                        "Column": col,
+                        f"{unit.capitalize()}s with more than one value": count,
+                    }
                     for col, count in multi.items()
                 ],
                 hide_index=True,
                 width="stretch",
             )
         st.caption(
-            "Checked on the whole dataset, before any filtering. Trials with "
+            "Checked before any trial filters are applied. Trials with "
             "several screens are checked screen by screen, since word ids restart "
             "on each screen."
         )

@@ -271,6 +271,17 @@ class TestBsSampleCount:
         assert self._count(samples, screen="page_1") is None
 
 
+def test_only_an_exact_duplicate_of_the_visible_fields_can_lose_its_id():
+    fields = [_entry("participant_id", "p1"), _entry("text_id", "passage")]
+    label = "p1 · passage"
+    assert tabs._trial_id_repeats_fields(label, fields)
+    assert not tabs._trial_id_repeats_fields(label + " · 2", fields)
+    assert not tabs._trial_id_repeats_fields(label, fields[:1])
+    assert not tabs._trial_id_repeats_fields(
+        label, [*fields, _entry("trial_id", label)]
+    )
+
+
 @pytest.mark.timeout(180)
 class TestTheAppDrawsTheTable:
     def test_compare_mode_shows_one_ab_table(self):
@@ -285,7 +296,8 @@ class TestTheAppDrawsTheTable:
         bodies = [m.value for m in at.markdown]
         tables = [b for b in bodies if TABLE in b]
         assert len(tables) == 1
-        assert "Trial ID" in tables[0]
+        assert "Trial ID" not in tables[0]
+        assert "Participant" in tables[0] and "Text" in tables[0]
         assert ">A</th>" in tables[0] and ">B</th>" in tables[0]
 
     def test_scanpaths_c_and_d_get_rows_of_their_own(self):

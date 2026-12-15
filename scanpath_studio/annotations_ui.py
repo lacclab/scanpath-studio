@@ -640,10 +640,10 @@ def render_dataset_annotations(
     if not records:
         from scanpath_studio import ui_mode
 
-        st.caption(
-            "No annotations on this dataset yet. Star, tag or note a trial on "
-            f"{ICONS['view_scanpath']} **Scanpath → Annotations**."
-        )
+        note = "No annotations on this dataset yet. Star a trial, add a tag or write a note."
+        if ui_mode.is_simple():
+            note += " Open **Scanpath View**, switch to **Full**, then choose **Annotations**."
+        st.caption(note)
         # Full only: Essentials has no Annotations subtab to open.
         # `st`'s own container functions are its main DeltaGenerator's.
         main = cast("DeltaGenerator", st)

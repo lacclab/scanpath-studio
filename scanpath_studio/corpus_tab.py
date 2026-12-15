@@ -2088,17 +2088,21 @@ def _render_per_sentence_tab(ctx: CorpusContext) -> None:
 # -----------------------------------------------------------------------------
 
 
-def _chart(fig: go.Figure) -> None:
+def _chart(fig: go.Figure, *, measure_label: str | None = None) -> None:
     """Render a non-spatial Plotly figure stretched to the column width."""
+    title = figure_alt(fig, "Corpus analysis chart")
+    # Profiles name the text on the chart. Include the measure for screen
+    # readers and for saved figures, which the publication editor names here.
+    if measure_label:
+        title = f"{measure_label} · {title}"
     st.plotly_chart(  # noqa: TID251 — a chart, no screen coordinates
         fig,
         width="stretch",
         config={**PLOTLY_CONFIG},
-        alt=figure_alt(fig, "Corpus analysis chart"),
+        alt=title,
     )
     from . import publication_ui
 
-    title = figure_alt(fig, "Corpus chart")
     publication_ui.render(
         fig, title=title, kind="chart", key=publication_ui.chart_key(fig)
     )
@@ -2501,16 +2505,21 @@ def _text_measure(
     normalize = _normalize_toggle(
         t.options, key="ptext_norm", disabled=measure.is_rate or not normalizes
     )
-    st.caption(
-        f"**{t.view}** · "
-        + (
-            f"Each value is one participant on one word (the {agg} of their "
-            "trials of this text)."
-            if per_reader
-            else f"Each word's value is the {agg} across its participants."
+    # The cohort profile carries the aggregate and spread in its subtitle.
+    if t.view == "Cohort profile":
+        if normalize:
+            st.caption(_Z_NOTE.strip())
+    else:
+        st.caption(
+            f"**{t.view}** · "
+            + (
+                f"Each value is one participant on one word (the {agg} of their "
+                "trials of this text)."
+                if per_reader
+                else f"Each word's value is the {agg} across its participants."
+            )
+            + (_Z_NOTE if normalize else ""),
         )
-        + (_Z_NOTE if normalize else ""),
-    )
     return _MeasureChoice(measure, agg, normalize)
 
 
@@ -2630,6 +2639,14 @@ def _render_text_heatmap(t: _TextScope) -> None:
     )
 
 
+def _profile_subject(text_id: object, screen_id: object | None, word_count: int) -> str:
+    """Identify the profiled passage even when the figure leaves the app."""
+    subject = f"Text {text_id}"
+    if screen_id is not None:
+        subject += f" · {screen_id} · {plural(word_count, 'word')}"
+    return subject
+
+
 def _render_text_cohort_profile(t: _TextScope) -> None:
     """Cohort profile: each word's value across participants, with its spread."""
     m = _text_measure(t)
@@ -2647,9 +2664,8 @@ def _render_text_cohort_profile(t: _TextScope) -> None:
     _spread_note(t.options, spread, m.agg)
     min_readers = _min_readers_input(t.options, key="ptext3_min")
     prof = t.cohort_profile(m, spread, min_readers)
-    if t.screen_id is not None:
-        st.caption(f"{t.screen_id} · {len(prof):,} words on this screen")
-    if not prof.empty and prof["n"].eq(1).any():
+    # For a single reader throughout, the figure explains the missing band.
+    if not prof.empty and prof["n"].eq(1).any() and prof["n"].gt(1).any():
         st.caption(
             "The band compares readers at each word. A word with only one reader has a value but no between-reader spread."
         )
@@ -2657,6 +2673,8 @@ def _render_text_cohort_profile(t: _TextScope) -> None:
     if not supported.empty:
         supported = supported[supported["enough"]]
     if supported.empty:
+        if t.screen_id is not None:
+            st.caption(f"{t.screen_id} · {plural(len(prof), 'word')} on this screen")
         if prof.empty:
             st.info(
                 "There are no words with Word IDs in this selection. Choose another text or screen."
@@ -2670,19 +2688,22 @@ def _render_text_cohort_profile(t: _TextScope) -> None:
                 "No word meets **Min participants per word**. Lower it in **Chart settings** or include more readers with **Edit filters**."
             )
     else:
+        measure_label = measure.value_label(normalize=m.normalize)
         _chart(
             make_word_profile_figure(
                 {
                     f"Cohort ({measure.value_label(normalize=True) if m.normalize and not measure.is_rate else measure.label})": prof
                 },
-                measure_label=measure.value_label(normalize=m.normalize),
+                measure_label=measure_label,
+                subject=_profile_subject(t.text_id, t.screen_id, len(prof)),
                 spread_label="95% bootstrap CI"
                 if effective_spread(spread, m.agg) == "Bootstrap CI"
                 else spread,
                 aggregate=m.agg,
                 colors=t.ctx.colors,
                 **t.ctx.fonts,
-            )
+            ),
+            measure_label=measure_label,
         )
     choices = {**m.choices(), "spread": spread, "min_readers": min_readers}
     _download_tidy(
@@ -3436,9 +3457,6 @@ def _render_group_word_profile(g: _GroupScope) -> None:
         options=_SPREAD_OPTIONS,
         key="pgrp15_spread",
     )
-    st.caption(
-        f"Each point shows the {agg} for one word across the group’s participants."
-    )
     _spread_note(settings, spread, agg)
     min_readers = _min_readers_input(settings, key="pgrp15_min")
     # Same single-screen scoping as the Per text views. There is no free column
@@ -3467,11 +3485,13 @@ def _render_group_word_profile(g: _GroupScope) -> None:
         make_word_profile_figure(
             {g.label: prof},
             measure_label=measure.axis_label,
+            subject=_profile_subject(text_id, screen, len(prof)),
             spread_label=effective_spread(spread, agg),
             aggregate=agg,
             colors=g.ctx.colors,
             **g.ctx.fonts,
-        )
+        ),
+        measure_label=measure.axis_label,
     )
     _download_tidy(
         st,

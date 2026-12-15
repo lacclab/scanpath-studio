@@ -18,6 +18,27 @@ from scanpath_studio.annotations import (
 )
 
 
+@pytest.mark.parametrize("mode", ["essentials", "full"])
+def test_empty_annotations_only_explains_the_route_when_the_button_is_hidden(mode):
+    from streamlit.testing.v1 import AppTest
+
+    def app():
+        from scanpath_studio.annotations_ui import render_dataset_annotations
+
+        render_dataset_annotations([], dataset_name="Study")
+
+    at = AppTest.from_function(app)
+    at.session_state["ui_mode"] = mode
+    at.run(timeout=30)
+    assert not at.exception
+    note = next(c.value for c in at.caption if "No annotations" in c.value)
+    assert ("Scanpath View" in note) == (mode == "essentials")
+    assert "Scanpath → Annotations" not in note
+    assert (
+        at.button(key="annotations_empty_open").label == "Open Scanpath → Annotations"
+    )
+
+
 def test_records_store_roundtrip():
     records = [
         {

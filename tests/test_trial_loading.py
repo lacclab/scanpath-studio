@@ -74,6 +74,13 @@ def test_the_keys_the_card_listens_on_are_the_trial_controls_keys():
         control = at.selectbox(key=editor_key(at, key))
         assert key in keys_around(at, control.key)
     slider = at.select_slider(key=editor_key(at, "single_trial_id", "__slider"))
+    assert slider.options[0] == "1/24"
+    assert slider.options[1].startswith("2/24") and "·" in slider.options[1]
+    other = at.select_slider(
+        key=editor_key(at, trial_picker.COMPARE_TRIAL_KEY, "__slider")
+    )
+    assert other.options[1] == "2/24"
+    assert "·" in other.options[0]
     assert set(loading.TRIAL_SLIDER_KEYS) <= set(keys_around(at, slider.key))
 
 

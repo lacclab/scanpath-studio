@@ -162,6 +162,7 @@ class TestMultipartIsNotAFalsePositive:
 
     def test_restarted_word_ids_are_not_flagged(self):
         report = diagnose_trial_identity(self._two_screens(), pd.DataFrame())
+        assert report["trials"] == 2 and report["parent_trials"] == 1
         assert report["duplicate_word_rows"] == 0
         assert report["affected_trials"] == 0
 
@@ -259,7 +260,12 @@ def test_data_inspection_reports_the_verdict():
         if str(m.value).startswith('<div class="sps-wiz-part"')
     ]
     assert any("Trial identity" in part for part in parts), parts
-    assert any("No signs of merged readings were found" in s.value for s in at.success)
+    assert sum("current mapping" in c.value for c in at.caption) == 1
+    assert any(
+        "Checked 124 screens across 24 trials. No signs of merged readings were found"
+        in s.value
+        for s in at.success
+    )
     assert any(e.label == "What was checked" for e in at.expander)
 
 

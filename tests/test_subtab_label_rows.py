@@ -178,7 +178,7 @@ class TestConvertedFields:
         )
         headings = " ".join(m.value for m in at.markdown)
         assert "### Trials to include" in headings
-        assert "### Figure formats" in headings
+        assert "### Figures" in headings
         assert "### File naming" in headings
         assert [p for p in at.get("popover") if p.proto.popover.label == "Placeholders"]
         assert not [e for e in at.expander if e.label == "Available fields"]

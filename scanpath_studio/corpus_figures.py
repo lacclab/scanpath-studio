@@ -8,6 +8,7 @@ Each builder takes a tidy frame from ``aggregation.py`` plus the usual
 
 from __future__ import annotations
 
+import html
 import itertools
 from collections.abc import Iterable, Sequence
 from typing import Any
@@ -341,6 +342,7 @@ def make_word_profile_figure(
     profiles: dict[str, Any],
     *,
     measure_label: str,
+    subject: str | None = None,
     canvas_width: int,
     base_font_size: int,
     font_family: str,
@@ -353,7 +355,8 @@ def make_word_profile_figure(
 
     ``profiles`` maps a label → ``[word_id, value, lo, hi]`` (see
     ``aggregation.cohort_word_profile``). One entry draws the "average reader of
-    this text" with uncertainty; several overlay (e.g. two groups).
+    this text" with uncertainty; several overlay (e.g. two groups). When the
+    text and screen are known, ``subject`` names them above the labelled axes.
     """
     entries = [
         (str(k), v)
@@ -425,6 +428,11 @@ def make_word_profile_figure(
     band = f", {spread_label} band" if any(t.fill == "toself" for t in fig.data) else ""
     if single and "n" in entries[0][1] and entries[0][1]["n"].max() == 1:
         band = " · One reader per word · between-reader spread unavailable"
+    title = (
+        f"{html.escape(subject)}<br><sup>{aggregate.capitalize()} across participants{band}</sup>"
+        if subject
+        else f"{measure_label}<br><sup>By word · cohort {aggregate}{band}</sup>"
+    )
     fig.update_layout(
         height=height,
         width=canvas_width,
@@ -432,7 +440,7 @@ def make_word_profile_figure(
         margin=dict(l=60, r=10, t=65, b=45),
         template="plotly_white",
         font=dict(family=font_family or FONT_FAMILY, size=base_font_size),
-        title=f"{measure_label}<br><sup>By word · cohort {aggregate}{band}</sup>",
+        title=title,
         xaxis=dict(title="Word (reading order)"),
         yaxis=dict(title=measure_label),
         showlegend=not single,

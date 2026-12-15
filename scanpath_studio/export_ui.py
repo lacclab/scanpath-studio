@@ -155,7 +155,9 @@ def _render_scope_picker(
         label_visibility="collapsed",
     )
     active = combos_all if label == "All" and combos_all is not None else combos
-    scope = _pick_scope(
+    # The plan beside Build export counts only trials that have a selected
+    # screen. A count here, before Screens, can promise files we won't write.
+    return _pick_scope(
         st,
         label,
         active,
@@ -163,11 +165,6 @@ def _render_scope_picker(
         selected_participant=selected_participant,
         selected_trial=selected_trial,
     )
-    # Close the Scope section with a live count of what will be exported.
-    n_export = len(scoped_trials(active, scope))
-    n_total = len(combos_all) if combos_all is not None else len(combos)
-    st.caption(f"**{n_export:,}** of **{n_total:,}** trials will be exported.")
-    return scope
 
 
 def _pick_scope(
@@ -384,7 +381,7 @@ def _render_bundle_figures(st: ModuleType, key_prefix: str) -> ExportOptions:
     """Collect formats and print settings before the optional tables and layers."""
     # Figures are the headline artifact, so they lead with a single
     # multi-select of formats (pills) rather than a column of checkboxes.
-    st.markdown("### Figure formats")
+    st.markdown("### Figures")
     fig_formats = (
         _bundle_field(
             st,
@@ -999,6 +996,7 @@ def _render_build_button(
     options: ExportOptions,
     active: ExportPool,
     counts: tuple[int, int] | None,
+    total_trials: int,
 ) -> _BuildRow:
     """Build export, disabled with the reason when there is nothing to build."""
     run_col, info_col = st.columns([1, 3])
@@ -1026,7 +1024,8 @@ def _render_build_button(
         )
         stop_slot = st.empty()
     if counts is not None:
-        info_col.caption(describe_plan(plan_from_counts(*counts, options)))
+        plan = plan_from_counts(*counts, options)
+        info_col.caption(describe_plan(plan, total_trials=total_trials))
     return _BuildRow(run, stop_slot, info_col.empty(), info_col.empty())
 
 
@@ -1331,7 +1330,7 @@ def render_bulk_export(
     )
     active = whole if options.export_unfiltered else filtered
     counts = _bundle_unit_count(active, options)
-    row = _render_build_button(options, active, counts)
+    row = _render_build_button(options, active, counts, len(whole.combos))
     _handle_interrupted_build(row)
     bundle = _bundle_request(active, spec, options)
     _render_bundle_preview(bundle, options, active, (x_field, y_field))
@@ -1404,19 +1403,19 @@ def render_current(
         replay=current.replay,
         settings_for=current.settings_for,
     )
+    # The credit and references are shared by all downloads in this tab.
+    render_cite_button(st, key="single_export", what="these exports")
     if editing:
         return True
     with quick_export:
         if current.animate and current.replay is not None:
             current.save()
-            render_cite_button(st, key="anim_export", what="this replay")
         elif current.animate or current.figure is None:
             st.caption(
                 "No figure to export for this selection. You can still export the tables in Export bundle."
             )
         else:
             current.save()
-            render_cite_button(st, key="single_export")
             if (current.figure.layout.meta or {}).get("scanpath_panels"):
                 from . import panel_proof_ui
 
@@ -1444,4 +1443,3 @@ def render_bundle(
         bundle.caption("The bundle exports static, single-trial figures.")
     with bundle:
         render_bulk_export(filtered, whole, spec_for(), selected=selected)
-    render_cite_button(st, key="bulk_export", what="these figures and tables")

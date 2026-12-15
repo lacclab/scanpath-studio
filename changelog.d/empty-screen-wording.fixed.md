@@ -1,1 +1,0 @@
-A screen with no fixations, in a trial whose data has screens, now says "This screen has no fixations" in the note above the plot, on the greyed plot controls, in Scanpath B's note and in the replay error from the API and `render --screen`, instead of naming the whole trial.

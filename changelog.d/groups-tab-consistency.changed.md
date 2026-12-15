@@ -1,1 +1,0 @@
-Corpus Analysis Groups matches Texts and Participants: its Reading measure picker sits beside Figure style under the same name, Group means shows their dot-and-range chart with one row per group (its CSV gains min and max columns), and differences use a true minus sign; Side-by-side summary bars picks its measures in Chart settings.

@@ -1,1 +1,0 @@
-Scanpath View warns about mismatched overlays in the app and saved figures, distinguishes screen and trial time, and keeps controls within reach on narrow screens. Imports flag missing positions, and Corpus Analysis clarifies which screens and readers contribute to each summary.

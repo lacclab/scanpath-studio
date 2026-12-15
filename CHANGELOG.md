@@ -8,6 +8,52 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Changes not yet released are one file each in [`changelog.d/`](changelog.d/);
 `scripts/changelog_fragments.py release` writes them in here.
 
+## [0.52.0] - 2026-12-15
+
+### Added
+- Undo and Redo sit at the foot of the plot controls in Essentials too, Cmd/Ctrl+Z and Shift+Cmd/Ctrl+Z (or Ctrl+Y) undo and redo a plot change, and Help lists the keyboard shortcuts. ([#937](https://github.com/lacclab/scanpath-studio/issues/937))
+
+### Changed
+- Using the Python API (`import scanpath_studio.api`, or the first `sps.…` call) no longer loads Streamlit, so a script or notebook starts faster. ([#918](https://github.com/lacclab/scanpath-studio/issues/918))
+- The README now leads with the released app and links to the Dev build from its pip install section. ([#928](https://github.com/lacclab/scanpath-studio/issues/928))
+- Open word profile and Open participant profile show a forward arrow instead of the external-link icon, and the wizard's empty ID fields read Not mapped like the fields beside them. ([#935](https://github.com/lacclab/scanpath-studio/issues/935))
+- A replay no longer starts playing by itself when the computer asks for reduced motion; press ▶ to play it. ([#935](https://github.com/lacclab/scanpath-studio/issues/935))
+- The import wizard and the Sample data description describe their tables without naming an eye-tracker brand. ([#935](https://github.com/lacclab/scanpath-studio/issues/935))
+- The Animation preset is now one choice among the presets, the only tile lit while the replay plays. Choosing it from Heatmap, Illustration or Gaze over time replays the Scanpath design, and choosing a static tile ends the replay. While a saved preset replays, choosing Animation again returns to it. ([#936](https://github.com/lacclab/scanpath-studio/issues/936))
+- The dataset wizard names what still blocks Add dataset in a line under the button. ([#939](https://github.com/lacclab/scanpath-studio/issues/939))
+- Switching to Heatmap, a palette or the next trial keeps the old figure on screen, dimmed, until the new one draws, the trial's info row dims while the next trial loads, and Use this heatmap range for other trials sits under the figure so the figure no longer jumps down. ([#940](https://github.com/lacclab/scanpath-studio/issues/940))
+- ✏️ Edit dataset shows the dataset's saved column mapping plainly instead of as amber suggestions to check; only a table added in the editor is marked as guessed. ([#945](https://github.com/lacclab/scanpath-studio/issues/945))
+- Draw a scanpath asks for a passage on its empty canvas and shows the clicking hint once there are words; its Zoom and Prepare figure's File format are rows of buttons instead of browser selects, and Draw's Back button is now ✕ Close (✕ Cancel when it discards edits to a saved drawing). ([#946](https://github.com/lacclab/scanpath-studio/issues/946))
+- Corpus Analysis Groups matches Texts and Participants: its Reading measure picker sits beside Figure style under the same name, Group means shows their dot-and-range chart with one row per group (its CSV gains min and max columns), and differences use a true minus sign; Side-by-side summary bars picks its measures in Chart settings. ([#953](https://github.com/lacclab/scanpath-studio/issues/953))
+- Find a setting now matches what you type as one piece of text, so "font" no longer lists unrelated settings; the Export tab's Current figure heading is a section heading rather than a page title; and Share's Copy link button looks like the app's other buttons. ([#966](https://github.com/lacclab/scanpath-studio/issues/966))
+- The Gaze over time axis reads "Seconds since the trial's first fixation onset", which is what it counts on every screen of a trial. ([#971](https://github.com/lacclab/scanpath-studio/issues/971))
+- Trial filters show “All values” when no category is excluded. ([#975](https://github.com/lacclab/scanpath-studio/issues/975))
+- Current figure and Prepare figure now offer the same five formats. You can download a TIFF directly or save an edited figure as an offline HTML page. ([#976](https://github.com/lacclab/scanpath-studio/issues/976))
+- GIF and MP4 exports show the frame count and elapsed time once, above the progress bar. ([#979](https://github.com/lacclab/scanpath-studio/issues/979))
+
+### Fixed
+- Corpus Analysis → Groups with Compare two groups off no longer regroups the group's words and fixations on every widget change, so its views respond faster on a large corpus. ([#892](https://github.com/lacclab/scanpath-studio/issues/892))
+- A fixation report that maps no Text ID beside a Words table that does now takes each reading's text from the Words table (saved datasets too, when they open), so Comparisons' Same text, Export by text (`export --text`, the API's `OneText`) and Scanpath Compare's same-text marker see the same texts as Narrow by text and Corpus Analysis. ([#909](https://github.com/lacclab/scanpath-studio/issues/909))
+- Compare's Trial B, C and D pickers name the participant on every reading of a trial ID several readers share, the first one included, instead of leaving one of them as the bare trial ID. ([#922](https://github.com/lacclab/scanpath-studio/issues/922))
+- Compare's summary table above the plot has a row for scanpaths C and D, in their colours, as it has for A and B. ([#922](https://github.com/lacclab/scanpath-studio/issues/922))
+- The data panel's Word column names the word box a fixation falls in when the data gives the fixation no Word ID, as the reading measures do, instead of leaving it blank. ([#922](https://github.com/lacclab/scanpath-studio/issues/922))
+- A screen with no fixations, in a trial whose data has screens, now says "This screen has no fixations" in the note above the plot, on the greyed plot controls, in Scanpath B's note and in the replay error from the API and `render --screen`, instead of naming the whole trial. ([#934](https://github.com/lacclab/scanpath-studio/issues/934))
+- The selected option of a segmented control (such as Essentials | Full) now has enough contrast to meet WCAG AA. ([#935](https://github.com/lacclab/scanpath-studio/issues/935))
+- The dataset and Screen pickers show their whole value, such as Sample data or 3/6 · Paragraph, instead of cutting it off. ([#935](https://github.com/lacclab/scanpath-studio/issues/935))
+- A link or Open button whose trial the dataset doesn't have now says so, instead of blaming the trial filters; when the filters do hide it, a Clear filters and open button opens it. ([#938](https://github.com/lacclab/scanpath-studio/issues/938))
+- In narrow windows, the dataset and trial pickers stay readable when filters leave a single trial with multiple screens, including in Compare. ([#941](https://github.com/lacclab/scanpath-studio/issues/941))
+- In a window about 700 to 1000 px wide, the dataset and trial pickers keep their width when the trial row wraps, the dataset picker taking a line of its own if it must, instead of shrinking to a sliver. ([#942](https://github.com/lacclab/scanpath-studio/issues/942))
+- In the dark theme, primary buttons and blue text on the page (links, the Data page's table names, a selected tab) are now readable at WCAG AA contrast, and keyboard focus in the header shows a ring instead of looking like the current page. ([#943](https://github.com/lacclab/scanpath-studio/issues/943))
+- A settings file that can't be applied now says why under the Restore settings box, and keeps saying it until the file is removed, instead of only in a brief notice at the top of the page. ([#969](https://github.com/lacclab/scanpath-studio/issues/969))
+- Bulk exports show progress and the result once and hide the previous download during a rebuild. Dataset loading and desktop updates show a single spinner beside the active step. ([#980](https://github.com/lacclab/scanpath-studio/issues/980))
+- Scanpath B uses its own dataset’s filter fields and reports readings excluded because the tables disagree. Numeric filters and chips now check every reading in the current dataset. ([#981](https://github.com/lacclab/scanpath-studio/issues/981))
+- Saved fixation windows use the same one-based indices for every reading in a comparison, including whole numbers written with a decimal point. ([#981](https://github.com/lacclab/scanpath-studio/issues/981))
+- The open command checks for Streamlit’s ready response before using an existing server. A truncated response no longer interrupts startup in the CLI or desktop app. ([#981](https://github.com/lacclab/scanpath-studio/issues/981))
+- The trial picker and export bundle count each reading once even when its text ID is missing on some rows or varies within the reading. ([#981](https://github.com/lacclab/scanpath-studio/issues/981))
+- Highlight borders, text and underlines now interpret true and false strings in custom word columns consistently with the stimulus panel. ([#981](https://github.com/lacclab/scanpath-studio/issues/981))
+- Scanpath View warns about mismatched overlays in the app and saved figures, distinguishes screen and trial time, and keeps controls within reach on narrow screens. Imports flag missing positions, and Corpus Analysis clarifies which screens and readers contribute to each summary. ([#982](https://github.com/lacclab/scanpath-studio/issues/982))
+- Export shows one trial count after screen selection and one Cite menu. The dataset editor distinguishes screens from trials. Trial selection, comparison tables, column mapping, annotations and word profiles repeat fewer labels. ([#983](https://github.com/lacclab/scanpath-studio/issues/983))
+
 ## [0.51.0] - 2026-12-14
 
 ### Added

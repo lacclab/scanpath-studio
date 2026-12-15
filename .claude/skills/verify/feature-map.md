@@ -49,6 +49,7 @@ a row when a check here turned out to be wrong.
 | Raw gaze | Full → Layers → **Raw gaze** | `global_show_raw_gaze` | Samples drawn; on by default when raw gaze is the only table. In Playback, switch between Current point, Trail and Full history. Check hold during gaps, fading, sample and fixation steps, and exact export with Sampled preview on. |
 | Raw gaze legend | Full → Layers → **Raw gaze** menu → **Legend** | `global_show_raw_gaze_legend` | Off by default; on, the static figure and the replay name the samples. In Playback the entry must stay through a blink. |
 | Filters & highlights | Full → Layers → **Filters & highlights** | its popover's keys | Active marks a filtered or highlighted reading; the fixation range slices the trail |
+| Browse trials | Hide controls → Next trial → Show controls | Page layout only | The live figure widens. Keep the settings, zoom and playback position on resize. |
 | Figure | Full → Figure | `global_legend_<kind>_*`, title and framing keys | Open each named menu. A title, framing change and legend position reach the plot. |
 | Sample charts | Full → Axes → Axis layout | `global_x_field`, `global_y_field`, `global_show_raw_gaze` | Pupil and position presets draw samples against the recorded clock or sample number. A screen covered only by samples is selectable and exportable. |
 | Saccades-only replay | Animation → Full → **Fixations** off, **Saccades** on | `global_show_fixations`, `global_show_saccades` | Lines appear as the reading reaches each fixation. Direction arrows follow their lines. |

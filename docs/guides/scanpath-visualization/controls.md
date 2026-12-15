@@ -62,6 +62,8 @@ pencil (:material/edit:), which are in Full.
 
 ## Plot controls
 
+Choose **Hide** beside **Plot controls** to give the plot more room. You can still move between trials and screens. Choose **Show** in the same spot to bring the controls back. The exported figure keeps its size.
+
 <a class="sps-ctl sps-ctl--menu" href="../../../assets/screenshots/controls/plot-controls.webp" title="Open full size"><img src="../../../assets/screenshots/controls/plot-controls.webp" alt="The Plot controls column" loading="lazy"></a>
 
 

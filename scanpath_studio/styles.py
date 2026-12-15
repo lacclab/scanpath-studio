@@ -2381,6 +2381,81 @@ def get_app_css() -> str:
        put a second surface behind rows that already carry their own outline. A
        hair more breathing room between the stacked toggles than the app-wide
        gap:0 rule. */
+    .sps-browse summary {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.35rem;
+        cursor: pointer;
+        list-style: none;
+        border: 1px solid var(--sps-border);
+        border-radius: 0.55rem;
+        height: 2.25rem;
+        width: var(--browse-width);
+        font-size: 0.86rem;
+        font-weight: 600;
+        background: color-mix(in srgb, currentColor 4%, transparent);
+    }
+    .sps-browse summary::-webkit-details-marker { display: none; }
+    .sps-browse summary:is(:hover, :focus-visible) {
+        color: var(--st-primary-color, #1f77b4);
+        border-color: currentColor;
+        background: color-mix(in srgb, currentColor 10%, transparent);
+    }
+    .sps-browse summary:focus-visible { outline: 2px solid currentColor; }
+    .sps-browse[open] summary > span:first-of-type,
+    .sps-browse:not([open]) summary > span:last-of-type { display: none; }
+    .sps-browse i {
+        width: 1.1rem;
+        height: 0.95rem;
+        border: 1.5px solid;
+        border-radius: 3px;
+        display: flex;
+        align-items: center;
+        box-shadow: inset -4px 0 currentColor;
+    }
+    .sps-browse i::after {
+        content: "";
+        width: 0.28rem;
+        height: 0.28rem;
+        margin-left: 0.15rem;
+        border: solid currentColor;
+        border-width: 1.5px 1.5px 0 0;
+        transform: rotate(45deg);
+    }
+    .sps-browse[open] i::after {
+        margin-left: 0.25rem;
+        transform: rotate(-135deg);
+    }
+    .sps-browse summary span span {
+        position: absolute;
+        clip-path: inset(50%);
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+    }
+    @media (min-width: 640px) {
+        .st-key-scanpath_workspace { --browse-width: 4.9rem; }
+        .st-key-rail_disclosure {
+            position: absolute;
+            right: 0.25rem;
+            top: 0.35rem;
+            width: var(--browse-width) !important;
+            z-index: 1;
+        }
+        __WORKSPACE_ROW__:has(.sps-browse[open]) { column-gap: 0.6rem !important; }
+        __WORKSPACE_ROW__ > __RAIL_COLUMN__:has(.sps-browse[open]) {
+            flex: 0 0 calc(var(--browse-width) + 0.5rem) !important;
+            min-width: 0 !important;
+            min-height: 2.75rem;
+        }
+        __WORKSPACE_ROW__:has(.sps-browse[open]) .st-key-scanpath_rail {
+            display: none !important;
+        }
+        __WORKSPACE_ROW__:has(.sps-browse[open]) > [data-testid="stColumn"]:first-child {
+            flex: 1 1 0 !important;
+        }
+    }
     .st-key-scanpath_rail {
         border-left: 1px solid var(--sps-border);
         padding: 0.1rem 0.35rem 1.5rem 1rem;
@@ -2409,7 +2484,7 @@ def get_app_css() -> str:
        the hosted server's backup reminder) starts the rail that much lower,
        until the page has scrolled past it. */
     @media (min-width: 640px) {
-        [data-testid="stColumn"]:has(> [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"] > .st-key-scanpath_rail) {
+        __WORKSPACE_ROW__ > __RAIL_COLUMN__ {
             position: sticky;
             top: 7.5rem;
             align-self: flex-start;
@@ -2897,13 +2972,17 @@ def get_app_css() -> str:
        Lift the two columns' contents into the same flex flow so opening a
        tall subtab can never put Export between the figure and its controls. */
     @media (max-width: 639px) {
-        .st-key-scanpath_workspace > [data-testid="stLayoutWrapper"] > [data-testid="stHorizontalBlock"] {
+        /* The plot already spans the window in this layout. */
+        .st-key-rail_disclosure {
+            display: none !important;
+        }
+        __WORKSPACE_ROW__ {
             flex-direction: column;
             gap: 0.3rem !important;
             reading-flow: flex-visual;
         }
-        .st-key-scanpath_workspace > [data-testid="stLayoutWrapper"] > [data-testid="stHorizontalBlock"] > [data-testid="stColumn"],
-        .st-key-scanpath_workspace > [data-testid="stLayoutWrapper"] > [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] > [data-testid="stVerticalBlock"],
+        __WORKSPACE_ROW__ > [data-testid="stColumn"],
+        __WORKSPACE_ROW__ > [data-testid="stColumn"] > [data-testid="stVerticalBlock"],
         .st-key-scanpath_workspace [data-testid="stLayoutWrapper"]:has(> .st-key-scanpath_rail),
         .st-key-scanpath_rail {
             display: contents;
@@ -2994,6 +3073,12 @@ def get_app_css() -> str:
     }
     </style>
     """
+    # Streamlit owns the wrappers between the keyed workspace and its two
+    # columns. Sticky, stacked and collapsed layouts must follow the same row.
+    css = css.replace(
+        "__WORKSPACE_ROW__",
+        '.st-key-scanpath_workspace > [data-testid="stLayoutWrapper"] > [data-testid="stHorizontalBlock"]',
+    ).replace("__RAIL_COLUMN__", '[data-testid="stColumn"]:has(.st-key-scanpath_rail)')
     css = css.replace(
         "__SELECTOR_ROW_END__",
         '[data-testid="stColumn"] > [data-testid="stVerticalBlock"] '

@@ -675,6 +675,13 @@ _TRUE_SCALE_TEMPLATE = """
       var availH = (window.innerHeight || H) - 8 - BAR;
       return Math.min(avail / W, availH / H);
     }
+    // Hiding the rail explicitly asks to use the full width. The normal
+    // height cap can otherwise leave the picture exactly the same size.
+    if (FIT && window.frameElement) {
+      var workspace = window.frameElement.closest(".st-key-scanpath_workspace");
+      var browse = workspace && workspace.querySelector(".sps-browse[open]");
+      if (browse && browse.getClientRects().length) { return avail / W; }
+    }
     return __SCALE_JS__;
   }
   // How tall the figure may grow above true size: most of the browser
@@ -9323,6 +9330,16 @@ def _render_selection(inputs: _TabInputs) -> _Selection:
     # Rail containers filled after the rail itself (B's filters).
     rail_slots: dict[str, Any] = {}
     with rail_col:
+        # A sibling of the rail keeps focus when the controls disappear. The
+        # native disclosure resizes the existing plot without a Streamlit rerun.
+        with st.container(key="rail_disclosure"):
+            st.html(
+                '<details class="sps-browse"><summary>'
+                '<i aria-hidden="true"></i><span>Hide<span> controls</span></span>'
+                "<span>Show<span> controls</span></span>"
+                "</summary></details>",
+                width="content",
+            )
         rail = st.container(key="scanpath_rail")
 
     with plot_col:

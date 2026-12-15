@@ -90,6 +90,24 @@ the figure with the same view rendered by the CLI and Python. Inspect
 `proof.json` alongside the saved outputs. This checks the named property
 on a single reading. Check playback timing in a browser separately.
 
+### Reviewing CI evidence for a candidate
+
+Save the jobs from the candidate's CI run. Use the exact commit that ran.
+
+```bash
+gh api --paginate --slurp "repos/lacclab/scanpath-studio/actions/runs/$RUN_ID/jobs" > /tmp/ci-jobs.json
+uv run --extra docs python scripts/release_evidence.py HEAD --jobs /tmp/ci-jobs.json --scope pr
+```
+
+The script reads the workflow at the named revision and checks the supplied
+results offline. Local edits are excluded. Repeat `--jobs` to include more
+runs. Choose `docs` for a Markdown-only PR, `pr` for a code PR, or `release`
+(the default) to include the Python version matrix. Missing, conflicting,
+unlinked or stale results remain outstanding and cause a nonzero exit.
+Use `--decision "…"` for each question the maintainer should consider.
+The report covers CI only. Follow the release checklist for builds, manual
+checks and publication.
+
 ## Mutation testing
 
 Mutation testing changes the code one small edit at a time and reruns its

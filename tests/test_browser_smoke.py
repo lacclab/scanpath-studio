@@ -1231,60 +1231,79 @@ def test_a_narrow_full_window_gives_the_pickers_their_width(
     scrubber gives way first, so a row takes no more lines than it must."""
     page = _open(browser, f"{app_url}/?ui=full{query}")
     try:
-        page.set_viewport_size({"width": width, "height": 900})
-        _next_frame(page)
-        boxes = page.evaluate(
-            """() => {
-            const box = (el) => el && el.getBoundingClientRect();
-            const picker = (key) => box(document.querySelector(
-                `.st-key-${key} [data-testid="stSelectbox"] [role="group"]`));
-            const label = [...document.querySelectorAll('label')]
-                .find((l) => l.textContent.trim() === 'Select dataset');
-            const rail = document.querySelector('.st-key-scanpath_rail');
-            const rows = [...document.querySelectorAll(
-                '[data-testid="stHorizontalBlock"]')].filter((row) =>
-                row.querySelector(':scope > [data-testid="stColumn"] > '
-                    + '[data-testid="stVerticalBlock"] > '
-                    + '[data-testid="stLayoutWrapper"] > [class*="st-key-railbtn_"]'));
-            const column = (key) => {
-                const cell = document.querySelector(`.st-key-${key}`);
-                const col = cell && cell.closest('[data-testid="stColumn"]');
-                return col && {
-                    width: col.getBoundingClientRect().width,
-                    row: col.parentElement.getBoundingClientRect().width,
-                };
-            };
-            return {
-                dataset: picker('data_source_picker'),
-                trial: picker('single_trial_id'),
-                datasetColumn: column('data_source_picker'),
-                trialColumn: column('single_trial_id'),
-                label: box(label),
-                rem: parseFloat(getComputedStyle(document.documentElement).fontSize),
-                rail: rail && box(rail.closest('[data-testid="stColumn"]')).left,
-                lines: rows.map((row) => new Set([...row.children].map(
-                    (col) => Math.round(col.getBoundingClientRect().top))).size),
-            };
-        }"""
-        )
-        for name in ("dataset", "trial", "label", "rail", "datasetColumn"):
-            assert boxes[name], f"no {name} on the page: {boxes}"
-        rem = boxes["rem"]
-        # A one-line label, and each picker track at its whole floor (or the
-        # whole row, when the row is narrower than that).
-        assert boxes["label"]["height"] < 2 * rem, boxes
-        for column, floor in (
-            ("datasetColumn", SELECTOR_ROW_FLOORS_REM[0]),
-            ("trialColumn", SELECTOR_ROW_FLOORS_REM[1]),
-        ):
-            width, row = boxes[column]["width"], boxes[column]["row"]
-            assert width >= min(floor * rem, row) - 1, (column, boxes)
-        for key in ("dataset", "trial"):
-            assert boxes[key]["right"] <= boxes["rail"], boxes
-        assert boxes["lines"] and max(boxes["lines"]) <= most_lines, boxes
-        assert page.errors == []
+        _check_picker_widths(page, width, most_lines, compare="&compare=" in query)
     finally:
         page.context.close()
+
+
+def test_one_trial_with_screens_keeps_both_pickers_wide(app_url, browser):
+    """Filter each reading to one trial, leaving only its screen navigator."""
+    page = _open(browser, f"{app_url}/?ui=full&source=example&compare=p02:ferry")
+    try:
+        for target, reader in (("trials", "p01"), ("compare", "p02")):
+            page.locator(f".st-key-iconpop_filter_{target} button").first.click()
+            for label, option in (("Text", "ferry"), ("Participant", reader)):
+                page.get_by_role("combobox", name=label, exact=True).fill(option)
+                page.get_by_role("option", name=option, exact=True).click()
+                _settle(page)
+            page.keyboard.press("Escape")
+
+        screen_a = page.locator(".st-key-single_screen_id")
+        screen_b = page.locator(".st-key-single_compare_screen_id")
+        assert screen_a.is_visible() and screen_b.is_visible()
+        assert not page.locator(
+            ".st-key-single_trial_pos, .st-key-single_compare_pos"
+        ).count()
+        for width, most_lines in ((700, 3), (1000, 2), (1280, 2), (1440, 1), (1900, 1)):
+            _check_picker_widths(page, width, most_lines, compare=True)
+            # Both navigators wrap together even though B has fewer buttons.
+            assert screen_a.bounding_box()["x"] == pytest.approx(
+                screen_b.bounding_box()["x"], abs=1
+            ), width
+    finally:
+        page.context.close()
+
+
+def _check_picker_widths(page, width, most_lines, *, compare):
+    page.set_viewport_size({"width": width, "height": 900})
+    _next_frame(page)
+    rows = [("data_source_picker", "single_trial_id")]
+    if compare:
+        rows.append(("cmp_dataset", "single_compare_trial"))
+    for dataset, trial in rows:
+        boxes = page.evaluate(
+            """([dataset, trial]) => {
+            const box = el => el.getBoundingClientRect();
+            const picker = key => document.querySelector(`.st-key-${key}`);
+            const column = key => picker(key).closest('[data-testid="stColumn"]');
+            const row = column(dataset).parentElement;
+            const rail = document.querySelector('.st-key-scanpath_rail');
+            return {
+                rem: parseFloat(getComputedStyle(document.documentElement).fontSize),
+                rail: box(rail.closest('[data-testid="stColumn"]')).left,
+                row: box(row).width,
+                right: Math.max(...[...row.children].map(col => box(col).right)),
+                lines: new Set([...row.children].map(col => Math.round(box(col).top))).size,
+                label: box(picker(dataset).querySelector("label")).height,
+                pickers: [dataset, trial].map(key => ({
+                    key,
+                    width: box(column(key)).width,
+                    right: box(picker(key).querySelector('[data-testid="stSelectbox"] [role="group"]')).right,
+                })),
+            };
+        }""",
+            [dataset, trial],
+        )
+        rem = boxes["rem"]
+        assert boxes["label"] < 2 * rem, boxes
+        for picker, floor in zip(
+            boxes["pickers"], SELECTOR_ROW_FLOORS_REM[:2], strict=True
+        ):
+            assert picker["width"] >= min(floor * rem, boxes["row"]) - 1, boxes
+            assert picker["right"] <= boxes["rail"], boxes
+        assert boxes["right"] <= boxes["rail"], boxes
+        assert boxes["lines"] <= most_lines, boxes
+    assert page.errors == []
 
 
 def test_the_rail_fits_between_the_header_and_the_window_edge(app_url, browser):

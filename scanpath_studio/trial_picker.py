@@ -1388,41 +1388,24 @@ def _draw_stepping_row(
     return sel_col, slider_col, step_col, sort_col
 
 
-def _draw_solo_row(
+def solo_row_columns(
     host: DeltaGenerator | ModuleType,
     key_prefix: str,
-    *,
-    leading_renderer: Callable[[DeltaGenerator], None] | None,
-    filter_renderer: Callable[[DeltaGenerator], None] | None,
-    trailing_renderer: Callable[[DeltaGenerator], None] | None,
-) -> DeltaGenerator:
-    """Lay out the picker row of a one-trial pool, filling the dataset cell
-    and 🔎. Returns the selectbox's cell."""
-    # A one-trial pool has no slider (`st.select_slider` throws on a single
-    # option) and nothing to step through, but it still needs the dataset
-    # picker and the filters: a pool of one is *usually the result of a
-    # filter*, so this is exactly when the user reaches for them.
-    lead_col, sel_col, trail_col, *extra = cast(
+    reserve_screen_cell: Callable[[DeltaGenerator], None] | None,
+) -> tuple[DeltaGenerator, DeltaGenerator, DeltaGenerator]:
+    """Dataset, trial and menus for a pool with no trial slider or step buttons.
+
+    The screen navigator shares the last column with the menus. A separate
+    empty step column would take the space reserved for a slider in a
+    four-column row.
+    """
+    lead, trial, actions = cast(
         "list[DeltaGenerator]",
-        host.columns(
-            SELECTOR_ROW_TRIO + ([SELECTOR_SCREEN_TRACK] if trailing_renderer else []),
-            vertical_alignment="bottom",
-        ),
+        host.columns(SELECTOR_ROW_TRIO, vertical_alignment="bottom"),
     )
-    if leading_renderer is not None:
-        leading_renderer(lead_col)
-    menus = (
-        row_tail(extra[0], key_prefix, trailing_renderer)
-        if trailing_renderer is not None
-        else None
-    )
-    if filter_renderer is not None:
-        filter_renderer(
-            (trail_col if menus is None else menus).container(
-                key=f"railbtn_{key_prefix}_filter_solo"
-            )
-        )
-    return sel_col
+    if reserve_screen_cell is not None:
+        actions = row_tail(actions, key_prefix, reserve_screen_cell)
+    return lead, trial, actions
 
 
 def _sort_trial_pool(
@@ -1584,10 +1567,9 @@ def _select_trial_none_mode(
     ``words`` / ``fixations`` (optional) unlock the computed sort keys;
     without them only column-based orderings are offered.
 
-    ``trailing_renderer`` (optional) is handed a slot in one more column at
-    the row's right end — the multipart screen navigator, which the caller can
-    only draw once the trial is resolved, so it keeps the slot and fills it
-    later. The row's ⇅ 🔎 ✏️ then move after it (``row_tail``)."""
+    ``trailing_renderer`` (optional) reserves a slot in the row's last column
+    for the multipart screen navigator. The caller fills it once the trial is
+    resolved. The row's ⇅ 🔎 ✏️ follow the navigator (``row_tail``)."""
     host = picker_host if picker_host is not None else st
     available_trials, position, trial_options, by_trial = _reading_pool(
         combos, trial_field
@@ -1647,13 +1629,11 @@ def _select_trial_none_mode(
                 st.session_state[trial_id_key] = current_label
         steps_at = (slider_col, step_col, trial_options.index(current_label))
     else:
-        sel_col = _draw_solo_row(
-            host,
-            key_prefix,
-            leading_renderer=leading_renderer,
-            filter_renderer=filter_renderer,
-            trailing_renderer=trailing_renderer,
-        )
+        lead, sel_col, menus = solo_row_columns(host, key_prefix, trailing_renderer)
+        if leading_renderer is not None:
+            leading_renderer(lead)
+        if filter_renderer is not None:
+            filter_renderer(menus.container(key=f"railbtn_{key_prefix}_filter_solo"))
 
     # Publish the list as rendered (post-sort), so the *Compare To* picker's
     # linked ◀ ▶ can step this picker without rebuilding its ordering.

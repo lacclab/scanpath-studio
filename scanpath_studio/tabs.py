@@ -86,7 +86,6 @@ from scanpath_studio.constants import (
     DEMO_CHOICE,
     GENERATED_SOURCES,
     SELECTOR_ROW_GRID,
-    SELECTOR_ROW_TRIO,
     SELECTOR_SCREEN_TRACK,
     SUBTAB_ANNOTATIONS,
     SUBTAB_COMPARISONS,
@@ -344,6 +343,7 @@ from scanpath_studio.trial_picker import (
     render_empty_trial_row,
     row_tail,
     select_trial,
+    solo_row_columns,
     sort_trial_options,
     step_within,
     trial_options_snapshot_key,
@@ -3724,41 +3724,32 @@ def _render_compare_row(
             cands.source.raw_gaze if cands.source else None,
         )
     )
-    extra_track = [SELECTOR_SCREEN_TRACK] if screen_track else []
+
+    def _reserve(host: DeltaGenerator) -> None:
+        if screen_cells is not None:
+            screen_cells["b"] = host.container(key="tour_grp_compare_screen_picker")
+
+    step_col = sort_col = None
     if n > 1:
+        extra_track = [SELECTOR_SCREEN_TRACK] if screen_track else []
         lead_col, sel_col, slider_col, trail_col, *extra = st.columns(
             SELECTOR_ROW_GRID + extra_track, vertical_alignment="bottom"
         )
-    else:
-        lead_col, sel_col, trail_col, *extra = st.columns(
-            SELECTOR_ROW_TRIO + extra_track, vertical_alignment="bottom"
+        # The ◀ ▶ stay beside the slider. Sort and filter follow the screen
+        # navigator when present, otherwise they share the ◀ ▶ cluster.
+        trail = trail_col.container(
+            key=f"railbtn_single_compare_trail{'_steps' if extra else ''}"
         )
-    menus = None
-    if extra:
-
-        def _reserve(host: DeltaGenerator) -> None:
-            if screen_cells is not None:
-                screen_cells["b"] = host.container(key="tour_grp_compare_screen_picker")
-
-        menus = row_tail(extra[0], "single_compare", _reserve)
-    _render_compare_dataset_cell(lead_col, names, ready_by_name)
-    trail = trail_col.container(
-        key=f"railbtn_single_compare_trail{'_steps' if menus else ''}"
-    )
-    # ⇅ and the filter close the row after B's screen cell when there is one.
-    cluster = trail if menus is None else menus
-    # Candidate sorting is visually LAST in the row, after the step buttons.
-    # It still executes before the selectbox/slider below, so a change applies
-    # to their list on the same run. As in the main trial picker, ◀ / ▶ / ⇅ and
-    # the filter share one right-packed `railbtn_*` pill cluster.
-    # The sort is UI-only: it never travels in a deep link or saved config.
-    step_col = sort_col = None
-    if n > 1:
-        # Created in display order, then filled out of order: the ordering
-        # popover has to run first because its result is the list the selectbox,
-        # the slider and the ◀ ▶ steps all walk.
+        cluster = row_tail(extra[0], "single_compare", _reserve) if extra else trail
         step_col = trail.container(key="railbtn_single_compare_step")
         sort_col = cluster.container(key="railbtn_single_compare_sort")
+    else:
+        lead_col, sel_col, cluster = solo_row_columns(
+            st, "single_compare", _reserve if screen_track else None
+        )
+        if not screen_track:
+            cluster = cluster.container(key="railbtn_single_compare_trail")
+    _render_compare_dataset_cell(lead_col, names, ready_by_name)
     # B always has its own filter set. For "This dataset" it starts from the
     # unfiltered active frames, so narrowing B never changes scanpath A.
     if cands.filter_source is not None:

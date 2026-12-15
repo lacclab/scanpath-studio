@@ -23,6 +23,7 @@
 - The Gaze over time axis reads "Seconds since the trial's first fixation onset", which is what it counts on every screen of a trial.
 - Trial filters show “All values” when no category is excluded.
 - Current figure and Prepare figure now offer the same five formats. You can download a TIFF directly or save an edited figure as an offline HTML page.
+- GIF and MP4 exports show the frame count and elapsed time once, above the progress bar.
 
 ### Fixed
 

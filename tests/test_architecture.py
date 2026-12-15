@@ -327,6 +327,7 @@ STREAMLIT_FREE = frozenset(
         "onestop_shard",
         "overlay",
         "panel_proof",
+        "phrases",
         "persistence",
         "plot_config",
         "plots",

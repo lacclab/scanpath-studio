@@ -77,6 +77,7 @@ Annotations, Stimulus & context and Comparisons are absent in Essentials.
 | --- | --- |
 | Annotations | Favourite / tag / note a reading; it survives a dataset switch and comes back |
 | Stimulus & context | The text and its metadata for the reading |
+| Mark a phrase | In Full, select a highlighted span in AOIs, save the selected words, then find the mark in Stimulus & context and Word highlights. Check the reverse selection, including sorted rows and a gap. A matching reader sees the underline on a single static plot with visible words. Marks stay in this session and preserve every point. |
 | Comparisons | Full only; NLD similarity scores only with `SCANPATH_EXPERIMENTAL=1` |
 | Line assignment | Experimental only |
 | Export | Figures + tables for the filtered trials; every file carries the citation |

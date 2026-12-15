@@ -26,12 +26,13 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 
-from . import chart_axes
+from . import chart_axes, ui_mode
 from .constants import WORD_KEY
 from .data import PER_TRIAL_CACHE_ENTRIES, FrameKey, frame_fingerprint
 from .icons import ICONS, spoken
 from .measures import assign_fixations_to_words, fixation_clock, word_box_bounds
 from .multipart import SCREEN_ID, grouping_columns
+from .phrases_ui import render_aoi_phrase
 from .session_keys import SINGLE_COMPARE_TOGGLE, SINGLE_DATA_PANEL
 from .widget_model import edit_model
 
@@ -300,6 +301,14 @@ def forget_dataset(session: MutableMapping[Any, Any], token: str) -> None:
         session.pop(_SCROLL_KEY, None)
 
 
+def select_aois(rows: list[int]) -> None:
+    """Show the words chosen in Word highlights or Stimulus & context."""
+    st.session_state[SINGLE_DATA_PANEL] = PANEL_AOIS
+    if rows:
+        _select(PANEL_AOIS, rows)
+        st.session_state[_SCROLL_KEY] = True
+
+
 def _on_pick() -> None:
     """``on_pick_change``: a click or a box/lasso selection in the figure.
 
@@ -493,13 +502,27 @@ export default function (component) {
     }
     g.replaceChildren();
     const d = link.data;
-    if (!d.open) return;
     const make = (tag, attrs) => {
       const el = gd.ownerDocument.createElementNS(SVGNS, tag);
       for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
       g.appendChild(el);
       return el;
     };
+    // A saved phrase is independent of the table selection. Keep the
+    // underline within the axes while panning or zooming the live plot.
+    for (const box of d.marks || []) {
+      if (!box) continue;
+      const [left, topY] = toPx(gd, box[0], box[1]);
+      const [right, bottom] = toPx(gd, box[2], box[3]);
+      const { xaxis: x, yaxis: y } = gd._fullLayout;
+      const x1 = Math.max(x._offset, Math.min(left, right));
+      const x2 = Math.min(x._offset + x._length, Math.max(left, right));
+      const line = Math.max(topY, bottom) - 2;
+      if (x2 <= x1 || line < y._offset || line > y._offset + y._length) continue;
+      make('line', { class: 'sps-phrase', x1, x2, y1: line, y2: line,
+                     stroke: '#0072B2', 'stroke-width': 3 });
+    }
+    if (!d.open) return;
     const ring = { fill: 'none', 'stroke-linejoin': 'round' };
     const drawn = d.table === 'Fixations' ? markers(gd) : null;
     for (const row of d.selected || []) drawRow(gd, d, row, drawn, make, ring);
@@ -690,6 +713,7 @@ class FigureLink(NamedTuple):
     plot_id: str | None
     spatial: bool
     note: str | None = None
+    marks: list[list[float] | None] | None = None
 
 
 def _link_single_plot() -> None:
@@ -708,7 +732,7 @@ def render_panel(
 ) -> None:
     """Draw the open panel into ``host``. ``scope`` names the reading; a new
     one clears the selection."""
-    plot_id, spatial, unlinked_note = figure
+    plot_id, spatial, unlinked_note = figure.plot_id, figure.spatial, figure.note
     table = panel_table()
     if table is None:
         return
@@ -765,6 +789,9 @@ def render_panel(
         selected = _valid_rows(
             getattr(getattr(event, "selection", None), "rows", None), len(frame)
         )
+        if table == PANEL_AOIS and not frame.empty:
+            with ui_mode.advanced_only(host, "aoi_phrase"):
+                render_aoi_phrase(words, selected)
         if plot_id is None:
             st.session_state.pop(_SCROLL_KEY, None)
             return
@@ -811,6 +838,7 @@ def _render_link(
             "selected": selected,
             "orders": orders,
             "boxes": boxes,
+            "marks": figure.marks,
             "spatial": figure.spatial,
             "scroll": bool(st.session_state.pop(_SCROLL_KEY, False)),
             "grid_key": GRID_CONTAINER_KEY,
@@ -834,9 +862,11 @@ def render_closed_link(
     first, and on a figure without screen axes, where word boxes can't be
     found).
     """
+    # Track the reading even in playback. A phrase can open AOIs there, and
+    # the first render of the panel must preserve that new selection.
+    _forget_selection_on_new_reading(scope)
     if figure.plot_id is None or panel_table() is not None:
         return
-    _forget_selection_on_new_reading(scope)
     last = st.session_state.get(_LAST_TABLE_KEY)
     table = PANEL_AOIS if last == PANEL_AOIS and figure.spatial else PANEL_FIXATIONS
     if table == PANEL_FIXATIONS:

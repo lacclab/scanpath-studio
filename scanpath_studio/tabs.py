@@ -213,6 +213,8 @@ from scanpath_studio.multipart import (
     screen_canvas_size,
     screen_rows,
 )
+from scanpath_studio.phrases import Phrase
+from scanpath_studio.phrases_ui import marked_words, render_phrase
 from scanpath_studio.plot_navigation import detail_section
 from scanpath_studio.plots import (
     COMPARE_FILTER_STYLE_KEYS,
@@ -4510,7 +4512,10 @@ def _ordered_words(trial_words: pd.DataFrame) -> pd.DataFrame:
 
 
 def _render_paragraph_with_spans(
-    trial_words: pd.DataFrame, span_bg: dict[str, Any] | None = None
+    trial_words: pd.DataFrame,
+    span_bg: dict[str, Any] | None = None,
+    *,
+    phrase: Phrase | None = None,
 ) -> None:
     """Render the stimulus text with each detected span column highlighted.
 
@@ -4532,6 +4537,8 @@ def _render_paragraph_with_spans(
     parts: list[str] = []
     for i, raw_word in enumerate(texts):
         word = html.escape(raw_word)
+        if phrase and phrase.start <= i <= phrase.end:
+            word = f'<u style="text-underline-offset:3px;text-decoration-thickness:3px">{word}</u>'
         bg = ""
         for col in active:  # first matching span wins (known spans listed first)
             if masks[col][i]:
@@ -4705,7 +4712,10 @@ def _render_paragraph_panel(
         text_col, picker_col = st.columns([9, 1.4], vertical_alignment="top")
         _render_stimulus_field_picker(picker_col, span_options, qa_options)
         with text_col:
-            _render_paragraph_with_spans(trial_words, span_bg)
+            phrase = (
+                render_phrase(trial_words, data_panel.select_aois) if bare else None
+            )
+            _render_paragraph_with_spans(trial_words, span_bg, phrase=phrase)
 
         # Breathing room between the stimulus text and the question block (generic
         # Q&A fields and/or MultiplEYE's structured comprehension questions).
@@ -9696,6 +9706,7 @@ def _render_view_rail(ctx: _ViewContext) -> _RailResult:
             has_words=chart_axes.has_word_boxes(trial_words),
             on_screen=reading.screen is not None,
             words=frames.words,
+            trial_words=trial_words,
             # The selected trial's fixations size the fixation-index window
             # slider (its max is this trial's fixation count).
             fix_range_fixations=trial_fixations,
@@ -10833,42 +10844,42 @@ def _render_view_data_panel(ctx: _ViewContext, figure: _FigurePlan) -> None:
     plot_fixations = figure.drift.plot_fixations
     spatial = figure.base.fields == ("x", "y")
     linkable = mode is Mode.STATIC and not _no_spatial_data(ctx, figure)
-    if data_panel_slot is None and linkable:
+    marks = None
+    if (
+        linkable
+        and spatial
+        and not ui_mode.is_simple()
+        and figure.settings.show_word_labels
+        and not figure.settings.redact_text
+        and (marked := marked_words(reading.words)) is not None
+    ):
+        marks = data_panel.aoi_boxes(marked)
+    link = data_panel.FigureLink(
+        plot_id=_true_scale_plot_id(DATA_PANEL_PLOT_KEY) if linkable else None,
+        spatial=spatial,
+        marks=marks,
+        note=None
+        if mode is Mode.STATIC
+        else "Select rows here. To highlight them in the figure, use a single static plot.",
+    )
+    scope = (
+        st.session_state.get("data_source_choice"),
+        selected_participant,
+        selected_trial,
+        reading.screen,
+        window.fix_range if window.windowed else None,
+    )
+    if data_panel_slot is None:
         data_panel.render_closed_link(
-            layout.plot_notes_slot,
-            reading.words,
-            plot_fixations,
-            data_panel.FigureLink(
-                plot_id=_true_scale_plot_id(DATA_PANEL_PLOT_KEY),
-                spatial=spatial,
-            ),
-            (
-                st.session_state.get("data_source_choice"),
-                selected_participant,
-                selected_trial,
-                reading.screen,
-                window.fix_range if window.windowed else None,
-            ),
+            layout.plot_notes_slot, reading.words, plot_fixations, link, scope
         )
-    if data_panel_slot is not None:
+    else:
         data_panel.render_panel(
             data_panel_slot,
             reading.words,
             plot_fixations if linkable else window.fixations,
-            data_panel.FigureLink(
-                plot_id=_true_scale_plot_id(DATA_PANEL_PLOT_KEY) if linkable else None,
-                spatial=spatial,
-                note=None
-                if mode is Mode.STATIC
-                else "Select rows here. To highlight them in the figure, use a single static plot.",
-            ),
-            (
-                st.session_state.get("data_source_choice"),
-                selected_participant,
-                selected_trial,
-                reading.screen,
-                window.fix_range if window.windowed else None,
-            ),
+            link,
+            scope,
         )
 
 

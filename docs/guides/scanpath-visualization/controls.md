@@ -217,9 +217,11 @@ Recording setup. Click **Stimulus** to adjust the text or image for this figure.
 | **Text appearance** → **Size** | With **Fit to word boxes** on: the size of the axis and legend text, in px. Off: the stimulus text's size too, in px or pt. |
 | **Text appearance** → **Font** | Choose the stimulus text font (typeface). *Other font…* takes any font name. |
 | **Text appearance** → **Color** → text color | Choose the stimulus text color. |
-| **Word highlights** → **Show** | Highlight words in the stimulus text, such as the answer span. |
+| **Word highlights** → **Highlight words** | Highlight words in the stimulus text, such as the answer span. |
 | **Word highlights** → word column | Choose which words to highlight: a true/false word column, such as the critical span. |
 | **Word highlights** → **Style** | **Mark text** changes the color of the selected words. **Mark border** outlines the span. Both have a color picker. **Underline** draws a line beneath each selected word in the current text color. A border can stay visible with text and ordinary word boxes hidden. Each split panel outlines its own stimulus. |
+| **Word highlights** → **Select highlighted AOIs** | Open the AOI table with the words flagged by the selected column. To give a continuous span a name, choose **Mark as phrase** below the table. |
+| **Word highlights** → **Passage phrases** | Select a saved phrase to underline it, choose **No phrase** to hide it or use **Select in AOIs** to see its rows. You can also open the AOI table and select the words yourself. |
 | **Stimulus image** → **Show** | Show the stimulus image, the screen as shown in the experiment, under the scanpath. |
 | **Stimulus image** → **File** | Upload a stimulus image (PNG, JPEG, GIF or WebP) to draw under the scanpath. It replaces the dataset's image and is not included in Share links. |
 | **Stimulus image** → **Opacity** | Set the stimulus image opacity. Lower it so the scanpath reads over it. |
@@ -384,6 +386,7 @@ The tabs under the figure. Essentials has **Export**, for the current figure, an
 | | **Notes** | Write a free-text note on the trial. |
 | :material/article: **Stimulus & context** | :material/settings: **Fields** → **Context fields** | Choose the trial context to show, such as the text's title, a question or an answer. |
 | | :material/settings: **Fields** → **Highlighted spans** | Choose true/false word columns to highlight in the text, each with a summary line. |
+| | **Mark a phrase** | In Full, choose the first and last words and name the phrase. You can also select consecutive rows in the **AOIs** table and choose **Mark as phrase**. The underline follows the same words on the same screen across readers. It appears in this panel and on single static plots with visible words. Marks stay in this session and are omitted from links and exports. |
 | :material/difference: **Comparisons** | **Match field** | Compare with other trials: show the trials that share this trial's value of a field, such as the same text (offered when the dataset maps a Text ID). A Share link copied after opening this tab reopens it on the same field (`match=same_text`, `match=same_participant` or a column name). The panels use the plot's axes; on a reading chart they share one horizontal range. |
 | | **View** | **Grid** draws each match in its own panel. **Overlay** draws the selected trial and the page's matches on one figure, each in its own colour, named in the legend and in the chip table. A Share link copied from Comparisons keeps it (`match_view=overlay`). When the words or screen layout differ, the grid keeps the readings separate. A word-number axis also needs corresponding words. |
 | | **Columns** | Set how many comparison panels per row, from 1 to 4. |

@@ -46,9 +46,11 @@ from .constants import (
 )
 from .crash_report import guarded
 from .data import (
+    display_mask,
     frame_fingerprint,
     user_columns,
 )
+from .data_panel import select_aois
 from .data_source import current_dataset_name
 from .documents import DocumentError
 from .export import (
@@ -154,6 +156,7 @@ from .figure_style import (
 )
 from .icons import ICONS, icons_to_html, md_literal, spoken
 from .measures import has_durations
+from .phrases_ui import render_phrase
 from .plot_navigation import detail_section, render_setting_finder
 from .rail_form import (
     POPOVER_LABEL_W,
@@ -5505,6 +5508,7 @@ class _RailFacts:
     trial_fixations: pd.DataFrame
     fix_range_fixations: pd.DataFrame | None
     words: pd.DataFrame | None
+    trial_words: pd.DataFrame | None
     #: A's raw gaze on this trial, and the samples of the trials shown.
     trial_samples: pd.DataFrame | None
     raw_gaze: pd.DataFrame | None
@@ -6829,6 +6833,25 @@ def _draw_word_highlight_rows(
             disabled=span_off_disabled or not show_labels,
             label_visibility="collapsed",
         )
+    _draw_phrase_rows(facts.trial_words, span_on=span_on)
+
+
+def _draw_phrase_rows(words: pd.DataFrame | None, *, span_on: bool) -> None:
+    """Use the same per-word mask as the plot, scoped to the visible passage."""
+    if words is not None and not words.empty:
+        column = st.session_state.get("global_highlight_column")
+        if span_on and column in words:
+            rows = (
+                display_mask(words[column]).to_numpy(dtype=bool).nonzero()[0].tolist()
+            )
+            st.button(
+                "Select highlighted AOIs",
+                on_click=select_aois,
+                args=(rows,),
+                disabled=not rows,
+                key="span_select_aois",
+            )
+        render_phrase(words, select_aois, in_rail=True)
 
 
 def _draw_stimulus_image_rows(form: Form, facts: _RailFacts, layer: _Layer) -> None:
@@ -7644,6 +7667,7 @@ def _rail_facts(
     trial_fixations: pd.DataFrame,
     fix_range_fixations: pd.DataFrame | None,
     words: pd.DataFrame | None,
+    trial_words: pd.DataFrame | None = None,
     trial_samples: pd.DataFrame | None,
     raw_gaze: pd.DataFrame | None,
     compare_meta: dict[str, Any] | None,
@@ -7723,6 +7747,7 @@ def _rail_facts(
         trial_fixations=trial_fixations,
         fix_range_fixations=fix_range_fixations,
         words=words,
+        trial_words=trial_words,
         trial_samples=trial_samples,
         raw_gaze=raw_gaze,
         compare_meta=compare_meta,
@@ -7764,6 +7789,7 @@ def render_plot_controls(
     raw_gaze: pd.DataFrame | None = None,
     words: pd.DataFrame | None = None,
     fix_range_fixations: pd.DataFrame | None = None,
+    trial_words: pd.DataFrame | None = None,
     canvas_renderer: Callable[..., None] | None = None,
     slots: dict[str, Any] | None = None,
     has_fixations: bool = True,
@@ -7852,6 +7878,7 @@ def render_plot_controls(
         trial_fixations=trial_fixations,
         fix_range_fixations=fix_range_fixations,
         words=words,
+        trial_words=trial_words,
         trial_samples=trial_samples,
         raw_gaze=raw_gaze,
         compare_meta=compare_meta,

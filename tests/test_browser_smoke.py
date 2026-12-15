@@ -2086,6 +2086,65 @@ def test_download_tracks_the_displayed_trial_and_comparison(app_url, browser, tm
         page.context.close()
 
 
+def test_a_phrase_underlines_words_without_changing_fixations(app_url, browser):
+    page = _open(browser, f"{app_url}/?source=demo&ui=full&animate=0")
+    try:
+
+        def points():
+            return _plot_frame(page, "single").evaluate("""() => {
+                const trace = document.getElementById("truescale-single")._fullData.find(
+                    t => t.name === "Fixations");
+                return [Array.from(trace.x), Array.from(trace.y)];
+            }""")
+
+        before = points()
+        assert len(before[0]) > 1
+        page.get_by_role("tab", name=re.compile("Stimulus.*context")).first.click()
+        page.get_by_role("button", name="Mark a phrase", exact=True).click()
+        end = page.get_by_role("combobox", name="Last word", exact=True)
+        end.click()
+        end.press("ArrowDown")
+        end.press("Enter")
+        _settle(page)
+        page.get_by_role("textbox", name="Phrase name").fill("Opening")
+        page.get_by_role("button", name="Save phrase", exact=True).click()
+        page.get_by_text("Phrase saved.", exact=False).wait_for()
+        page.keyboard.press("Escape")
+        _settle(page)
+        sync_api.expect(
+            _plot_frame(page, "single").locator(".sps-phrase")
+        ).to_have_count(2)
+        assert points() == before
+        page.get_by_role("button", name="Select in AOIs", exact=True).click()
+        panel = page.locator(".st-key-data_panel")
+        sync_api.expect(panel.get_by_text("2 word boxes", exact=True)).to_be_visible()
+        mark = panel.get_by_role("button", name="Mark as phrase")
+        mark.click()
+        name = page.get_by_role("textbox", name="Phrase name")
+        name.fill("Second name")
+        page.keyboard.press("Escape")
+        for mode in ("Essentials", "Full"):
+            page.locator(".st-key-ui_mode_switch").get_by_text(mode, exact=True).click()
+            _settle(page)
+            if mode == "Essentials":
+                sync_api.expect(mark).to_be_hidden()
+        mark.click()
+        sync_api.expect(name).to_have_value("Second name")
+        page.keyboard.press("Escape")
+        _settle(page)
+        assert points() == before
+        page.get_by_role("tab", name=re.compile("Stimulus.*context")).first.click()
+        page.get_by_role("button", name="Remove mark", exact=True).click()
+        _settle(page)
+        sync_api.expect(
+            _plot_frame(page, "single").locator(".sps-phrase")
+        ).to_have_count(0)
+        assert points() == before
+        assert not page.errors
+    finally:
+        page.context.close()
+
+
 def test_fixation_click_selects_the_matching_table_row(app_url, browser):
     page = _open(
         browser, f"{app_url}/?ui=full&source=synthetic&animate=0&data_panel=fixations"

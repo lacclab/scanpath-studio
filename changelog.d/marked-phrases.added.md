@@ -1,1 +1,0 @@
-In Full mode, mark consecutive words in the AOI table or Stimulus & context. Select a saved phrase or a highlighted span from Word highlights to see its rows. The underline follows the same passage across readers in this session.

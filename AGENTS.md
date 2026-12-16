@@ -646,7 +646,9 @@ and update its notes in the same PR.
 
 ## Releasing
 
-Run `/release`: it rolls the `changelog.d/` fragments into `CHANGELOG.md`,
+Run `/release`. Start each version in `CHANGELOG.md` with a short
+`### Feature highlights` section, illustrated when the UI changes.
+The release workflow rolls the `changelog.d/` fragments into `CHANGELOG.md`,
 re-captures the app's media when the UI changed, bumps `__release__` in
 `scanpath_studio/__init__.py` and `version` + `date-released` in `CITATION.cff`
 together (`tests/test_citation.py` enforces parity), lands the bump through a

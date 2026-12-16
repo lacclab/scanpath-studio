@@ -27,6 +27,27 @@ AppTest = streamlit_testing.AppTest
 # --- Words at several positions -------------------------------------------
 
 
+@pytest.mark.parametrize(
+    ("pattern", "repair"),
+    [
+        ("abc(", "character 4"),
+        ("abc)", "extra"),
+        ("[ab", "character set"),
+        ("(?P<reader>.+)(?P<reader>.+)", "different group name"),
+    ],
+)
+def test_filename_pattern_suggests_a_repair_and_keeps_the_diagnostic(pattern, repair):
+    import re
+
+    from scanpath_studio.icons import md_literal
+    from scanpath_studio.wizard import _pattern_error
+
+    with pytest.raises(re.error) as failure:
+        re.compile(pattern)
+    hint, diagnostic = _pattern_error(failure.value).split("\n\n")
+    assert repair in hint and md_literal(failure.value) in diagnostic
+
+
 def _char_rows(**extra) -> pd.DataFrame:
     """Two words, two characters each, side by side on one line."""
     return pd.DataFrame(

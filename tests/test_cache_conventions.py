@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import ast
 import re
+from functools import lru_cache
 from pathlib import Path
 
 import scanpath_studio
@@ -40,24 +41,34 @@ _TABLE_NAME = re.compile(
 )
 
 
+@lru_cache(maxsize=192)
+def _decorated(source):
+    """Share only the read-only matches. A changed source gets its own scan."""
+    found = []
+    for fn in ast.walk(ast.parse(source)):
+        if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        for decorator in fn.decorator_list:
+            target = decorator.func if isinstance(decorator, ast.Call) else decorator
+            name = (
+                target.attr
+                if isinstance(target, ast.Attribute)
+                else getattr(target, "id", None)
+            )
+            if name in _CACHING:
+                found.append(fn)
+                break
+    return tuple(found)
+
+
+def teardown_module():
+    _decorated.cache_clear()
+
+
 def _cached_functions():
     for path in sorted(PACKAGE.glob("*.py")):
-        tree = ast.parse(path.read_text(encoding="utf-8"))
-        for fn in ast.walk(tree):
-            if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                continue
-            for decorator in fn.decorator_list:
-                target = (
-                    decorator.func if isinstance(decorator, ast.Call) else decorator
-                )
-                name = (
-                    target.attr
-                    if isinstance(target, ast.Attribute)
-                    else getattr(target, "id", None)
-                )
-                if name in _CACHING:
-                    yield path.name, fn
-                    break
+        for fn in _decorated(path.read_text(encoding="utf-8")):
+            yield path.name, fn
 
 
 def _holds_a_table(arg: ast.arg) -> bool:

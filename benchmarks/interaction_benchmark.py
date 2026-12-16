@@ -7,8 +7,8 @@ Run in a fresh process:
 
 The default run uses the bundled demo. ``--scale`` copies the demo's words and
 fixations that many times, and ``--gaze-scale`` its raw gaze, renaming each
-copy's participants and trials, and opens the result as an added dataset: the
-per-reading and per-row costs that the two-reader demo hides show there.
+copy's participants and trials. The scaled tables receive the same stable
+identities as an added dataset. Import and normalization precede the timer.
 
 Each interaction records the elapsed time of Streamlit's Python rerun (a
 browser's layout and paint are outside it), the stage counts (real work inside
@@ -84,6 +84,9 @@ def scaled_corpus(copies: int, gaze_copies: int) -> dict[str, pd.DataFrame]:
         if gaze_copies
         else pd.DataFrame()
     )
+    # Like Add dataset, keep these normalized tables unchanged across reruns.
+    # Register only our own fixtures. A caller's frames may still change.
+    data.assign_new((words, fixations, gaze), "added")
     return {"words": words, "fixations": fixations, "raw_gaze": gaze}
 
 

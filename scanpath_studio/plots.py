@@ -45,6 +45,8 @@ from .figure_style import (
     COMPARISON_PALETTE,
     CURRENT_FIX_COLOR,
     CURRENT_FIX_OUTLINE,
+    CURRENT_WORD_FILL,
+    CURRENT_WORD_OUTLINE,
     DEFAULT_COLORBAR_THICKNESS,
     DEFAULT_FIXATION_COLOR,
     DEFAULT_FIXATION_HOVER_FIELDS,
@@ -7892,7 +7894,12 @@ def _render_scanpath_animation(
     font_settings = _figure_font(settings)
 
     samples = [raw_gaze, raw_gaze_b, *([None] * (count - 2))]
-    if not show_fixations and not show_saccades:
+    follow_words = (
+        settings.highlight_current_word
+        and settings.show_word_labels
+        and not settings.redact_text
+    )
+    if not show_fixations and not show_saccades and not follow_words:
         all_fixations = [None if f is None else f.iloc[:0] for f in all_fixations]
     view = _replay_view(all_fixations, all_words, samples, settings)
     stimulus_words = _replay_stimulus_words(
@@ -7907,6 +7914,8 @@ def _render_scanpath_animation(
         compact=compact,
     )
     timeline = [*scene.specs, *scene.sample_clocks]
+    if follow_words:
+        _add_word_highlights(scene, stimulus_words)
     sample_indices = _add_replay_traces(scene)
 
     if compact:
@@ -7929,6 +7938,8 @@ def _render_scanpath_animation(
         readings = _replay_readings(
             scene, frame_times, sample_indices, fade=fade, compact=compact
         )
+    if follow_words and not (show_fixations or show_saccades or scene.sample_clocks):
+        replay_frames.require_word_playback(readings)
 
     if settings.show_plot_frame:
         shapes.append(_plot_frame(view.x_range, view.y_range, settings))
@@ -8166,7 +8177,11 @@ def _cast_replay(
     for spec in specs:
         side = spec["side"]
         spec.update(
-            words=entry_words[side], flags=entry_flags[side], style=styles[side]
+            words=entry_words[side],
+            flags=entry_flags[side],
+            style=styles[side],
+            # Flag geometry can fall back to A. Assigned words cannot.
+            assignment_words=all_words[side],
         )
     sample_clocks = replay_frames.sample_clocks(specs, samples)
     if compact:
@@ -8179,6 +8194,44 @@ def _cast_replay(
         # given, so the replay matches the static figure (and the palette).
         specs[0]["color"] = settings.fixation_color or COMPARISON_PALETTE[0]
     return _ReplayCast(canvas, words, specs, styles, sample_clocks, dual)
+
+
+def _add_word_highlights(scene: _ReplayCast, stimulus: pd.DataFrame) -> None:
+    """One moving box per reader, under the dots and over the displayed words.
+
+    Co-replays share a single stimulus. A reader's other page can have the
+    same IDs for different words, so require matching text and screen bounds.
+    """
+    visible = replay_frames.word_regions(stimulus)
+    if not visible:
+        return
+    regions = set(visible.values())
+    for spec in scene.specs:
+        words = spec["assignment_words"]
+        if words is None or words.empty:
+            continue
+        local = visible if words is stimulus else replay_frames.word_regions(words)
+        boxes = {key: region[1:] for key, region in local.items() if region in regions}
+        if not boxes:
+            continue
+        color, fill = CURRENT_WORD_OUTLINE, CURRENT_WORD_FILL
+        if scene.dual:
+            color = spec["color"]
+            tint = _faded_and_full(color, 0.18)
+            fill = tint[0] if tint else _TRANSPARENT
+        spec["word_boxes"] = boxes
+        spec["idx_word"] = scene.canvas.layers.add(
+            dict(x=[None] * 5, y=[None] * 5),
+            visible=0,
+            mode="lines",
+            line=dict(color=color, width=2),
+            fill="toself",
+            fillcolor=fill,
+            showlegend=False,
+            legendgroup=spec["label"],
+            name="Current word",
+            hoverinfo="skip",
+        )
 
 
 def _add_replay_traces(scene: _ReplayCast) -> list[int]:
@@ -8269,6 +8322,18 @@ def _add_replay_legend_entries(
                 else _RAW_GAZE_LEGEND_COLOR
             )
             fig.add_trace(_raw_gaze_legend_entry(trace, color, settings))
+    if (
+        dual
+        and settings.show_legend
+        and not (settings.show_fixations or settings.show_saccades)
+    ):
+        for spec in scene.specs:
+            if "idx_word" in spec:
+                fig.add_trace(
+                    _track_legend_entry(
+                        spec["label"], spec["color"], "square", coloured=False
+                    )
+                )
     if settings.show_fixations and dual and settings.show_legend and own_entries:
         for spec in scene.specs:
             fig.add_trace(
@@ -8346,7 +8411,7 @@ def _replay_readings(
             )
         layers.indices.append(idx)
     terminal = _replay_terminal(layers.traces, layers.indices)
-    if scene.sample_clocks:
+    if scene.sample_clocks or any("word_slot" in run for run in readings):
         initial = replay_frames.at_time(terminal, readings, 0.0, "0")
         for idx, trace in zip(initial["traces"], initial["data"]):
             fig.data[idx].update(trace)

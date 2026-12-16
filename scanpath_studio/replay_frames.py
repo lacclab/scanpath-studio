@@ -21,6 +21,29 @@ READINGS = "scanpath_fixation_steps"
 COMPACT = "_scanpath_terminal_frame"
 
 
+class NoWordPlaybackError(ValueError):
+    """No visible interval remains in a replay of words alone."""
+
+
+def require_word_playback(readings: list[dict[str, Any]]) -> None:
+    # Playback uses the last fixation at each onset. Manual stepping can
+    # still visit earlier ties, but those words never appear during playback.
+    if not any(
+        box is not None
+        and duration is not None
+        and duration > 0
+        and (i + 1 == len(run["times"]) or run["times"][i] < run["times"][i + 1])
+        for run in readings
+        for i, (box, duration) in enumerate(
+            zip(run.get("word_boxes", ()), run["durations"])
+        )
+    ):
+        raise NoWordPlaybackError(
+            "No fixation with a known duration matches a visible word here. "
+            "Turn on Fixations or Saccades, or choose another reading."
+        )
+
+
 def timed_samples(samples: pd.DataFrame | None) -> pd.DataFrame | None:
     """Screen positions with recorded times, in stable playback order."""
     fields = ["timestamp_ms", "x", "y"]
@@ -153,6 +176,34 @@ def sample_clocks(
     return clocks
 
 
+def word_regions(
+    words: pd.DataFrame,
+) -> dict[Any, tuple[str, float, float, float, float]]:
+    """Word identity and box on one screen. Never guess among duplicate IDs."""
+    from .measures import word_box_bounds
+
+    if words.empty or not {"word_id", "text", "x", "y", "width", "height"} <= set(
+        words
+    ):
+        return {}
+    valid = words.dropna(subset=["word_id", "text"]).drop_duplicates(
+        "word_id", keep=False
+    )
+    left, top, right, bottom = word_box_bounds(valid)
+    usable = (
+        (right > left)
+        & (bottom > top)
+        & (np.abs([left, top, right, bottom]) <= DRAWABLE_PX_LIMIT).all(axis=0)
+    )
+    return {
+        key: (str(text), float(x0), float(y0), float(x1), float(y1))
+        for key, text, x0, y0, x1, y1, ok in zip(
+            valid["word_id"], valid["text"], left, top, right, bottom, usable
+        )
+        if ok and str(text).strip()
+    }
+
+
 def reading(
     spec: dict[str, Any],
     slots: dict[int, int],
@@ -168,8 +219,9 @@ def reading(
     """Trace positions and recorded details for stepping through one reading."""
     from .measures import assign_fixations_to_words
 
-    words = spec.get("words")
+    words = spec.get("assignment_words", spec.get("words"))
     assigned_words = []
+    word_track: dict[str, Any] = {}
     if (
         not redact
         and words is not None
@@ -179,16 +231,23 @@ def reading(
         ids = assign_fixations_to_words(spec["ordered"], words)["word_id"]
         labels = (
             words.dropna(subset=["word_id"])
-            .drop_duplicates("word_id")
+            .drop_duplicates("word_id", keep=False)
             .set_index("word_id")["text"]
         )
         assigned_words = ids.map(labels).fillna("").astype(str).tolist()
+        if "idx_word" in spec:
+            boxes = spec["word_boxes"]
+            word_track = {
+                "word_slot": slots[spec["idx_word"]],
+                "word_boxes": [boxes.get(key) for key in ids],
+            }
     prefix = [
         *spec["idx_trails"],
         spec["idx_order"],
         *spec["idx_flags"],
     ]
     run = {
+        **word_track,
         "label": spec["label"] if comparing else "",
         "times": spec["onsets"].tolist(),
         "durations": [
@@ -255,6 +314,9 @@ def _restyle_trail(
         changes["size"] = sizes
     if fade is not None:
         opacity = marker.get("opacity")
+        # A native replay's final frame already faded all but its last point.
+        if isinstance(opacity, list):
+            opacity = opacity[-1] if opacity else None
         full = 1.0 if opacity is None else float(opacity)
         changes["opacity"] = [full * fade] * i + [full] * (len(sizes) - i)
     if not changes:
@@ -332,6 +394,43 @@ def _sample_frame(run: dict[str, Any], time_ms: float) -> dict[str, Any]:
     return trace
 
 
+def _active_box(run: dict[str, Any], i: int, time_ms: float) -> Sequence[float] | None:
+    if i < 0 or "word_slot" not in run:
+        return None
+    duration = run["durations"][i]
+    if duration and time_ms < run["times"][i] + duration:
+        return cast("Sequence[float] | None", run["word_boxes"][i])
+    return None
+
+
+def movie_shows_a_word(readings: list[dict[str, Any]], times: list[float]) -> bool:
+    """Does at least one movie frame land inside an assigned fixation?"""
+    return any(
+        _active_box(run, bisect_right(run["times"], ms) - 1, ms)
+        for run in readings
+        if "word_slot" in run
+        for ms in times
+    )
+
+
+def _move_word_outline(
+    data: list[dict[str, Any]], run: dict[str, Any], i: int, time_ms: float
+) -> None:
+    """The assigned word is active on [onset, end), even on an exact step."""
+    if "word_slot" not in run:
+        return
+    slot = run["word_slot"]
+    if bounds := _active_box(run, i, time_ms):
+        x0, y0, x1, y1 = bounds
+        data[slot] = {
+            **data[slot],
+            "x": [x0, x1, x1, x0, x0],
+            "y": [y0, y0, y1, y1, y0],
+        }
+    else:
+        data[slot] = {**data[slot], "x": [None] * 5, "y": [None] * 5}
+
+
 def at_time(
     terminal: dict[str, Any], readings: list[dict[str, Any]], time_ms: float, name: str
 ) -> dict[str, Any]:
@@ -355,6 +454,7 @@ def at_time(
             data[run["sample_slot"]] = _sample_frame(run, time_ms)
             continue
         count = bisect_right(run["times"], time_ms)
+        _move_word_outline(data, run, count - 1, time_ms)
         for slot in run["points"]:
             reveal(slot, count)
         if run["saccades"] is not None:

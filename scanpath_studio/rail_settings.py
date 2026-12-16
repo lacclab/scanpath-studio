@@ -523,6 +523,7 @@ def resolve_settings(
         gaze_trail_ms=int(ss.get("global_gaze_trail_ms", 250)),
         gaze_hold=bool(ss.get("global_gaze_hold", False)),
         gaze_fade=bool(ss.get("global_gaze_fade", False)),
+        highlight_current_word=bool(ss.get("global_highlight_current_word", False)),
         anim_grow_fixations=bool(ss.get("global_grow_fixations")),
         anim_fade_fixations=bool(ss.get("global_fade_fixations")),
         anim_grow_start=float(ss.get("global_grow_start", DEFAULT_GROW_START)),

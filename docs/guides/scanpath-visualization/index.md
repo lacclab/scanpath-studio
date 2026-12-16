@@ -90,6 +90,17 @@ its settings or its switch to show or hide it. Choose **Axes** to chart the
 reading by fixation order or time. **Figure** holds the settings for the whole
 plot, including framing, titles and legends.
 
+??? example "Inspect a scanpath here"
+
+    Hover over a fixation to read its details. Use **+** to zoom in, then
+    drag to move around the passage. Choose **↻** to reset the zoom.
+
+    ```python exec="true" html="true"
+    from gallery_examples import gallery_figure
+
+    print(gallery_figure("scanpath"))
+    ```
+
 **Gaze over time** plots elapsed seconds along the horizontal axis and horizontal
 screen position in pixels on the vertical axis. The length of each horizontal
 bar shows how long the fixation lasted. Choose **Animation** to replay the

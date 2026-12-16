@@ -386,8 +386,43 @@ def gallery_cards() -> str:
     return '<div class="sps-gallery-grid">' + "".join(cards) + "</div>"
 
 
+_SCANPATH_PAGE = "assets/scanpath.html"
+
+
+def _write_scanpath_page(site: Path) -> None:
+    """Use the app's own plot and zoom toolbar in the guide and gallery."""
+    from scanpath_studio.plots import replay_page_box
+    from scanpath_studio.tabs import _true_scale_html, _true_scale_plot_html
+
+    figure = _build("scanpath")["fig"]
+    width, height, _ = replay_page_box(figure)
+    markup, _ = _true_scale_html(
+        '<script src="../javascripts/plotly.min.js"></script>'
+        + _true_scale_plot_html(figure, key="example"),
+        key="example",
+        width=width,
+        height=height,
+        max_height=None,
+        zoomable=True,
+    )
+    target = site / _SCANPATH_PAGE
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(
+        '<!doctype html><meta charset="utf-8"><title>Scanpath example</title>' + markup,
+        encoding="utf-8",
+    )
+
+
 def gallery_figure(slug: str) -> str:
     """The full interactive figure, including the replay player when needed."""
+    if slug == "scanpath":
+        # Both pages sit two directories below the site root. The app's
+        # frame fits itself to the available width, including after a resize.
+        return (
+            f'<iframe src="../../{_SCANPATH_PAGE}" aria-label="Interactive scanpath" '
+            'class="sps-figure" loading="lazy" allowfullscreen '
+            'style="display:block;width:100%;border:0;aspect-ratio:16/9"></iframe>'
+        )
     legend = saccade_class_legend() if slug == "saccade-types" else None
     return embed(_build(slug)["fig"], legend=legend)
 
@@ -402,7 +437,8 @@ def gallery_python(slug: str) -> str:
 
 
 def write_gallery_assets(site: Path) -> None:
-    """Downloadable data and scripts used by the gallery’s shell recipes."""
+    """The interactive scanpath and the gallery recipes' downloadable files."""
+    _write_scanpath_page(site)
     for slug in ("illustration", "hearts-arrows"):
         target = site / "gallery" / slug
         target.mkdir(parents=True, exist_ok=True)

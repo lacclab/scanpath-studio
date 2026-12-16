@@ -58,6 +58,17 @@
       r.times.forEach(function (ms, index) { events.push({ms: ms, side: side, index: index}); });
     });
     events.sort(function (a, b) { return a.ms - b.ms || a.side - b.side || a.index - b.index; });
+    // A fixation or its following gap can fit completely between grid frames.
+    // Redraw at those boundaries without changing the movie grid or its slider.
+    var wordEdges = [];
+    readings.forEach(function (run) {
+      if (run.word_slot == null) { return; }
+      run.times.forEach(function (ms, i) {
+        wordEdges.push(ms);
+        if (run.durations[i] > 0) { wordEdges.push(ms + run.durations[i]); }
+      });
+    });
+    wordEdges.sort(function (a, b) { return a - b; });
     var template = terminal;
     var sampleRuns = readings.filter(function (r) { return r.sample_times && (r.sample_times.length || (r.missing_steps || []).length); });
     var stepRun = !events.length && sampleRuns.length ? sampleRuns[0] : null;
@@ -87,11 +98,11 @@
       return lo - 1;
     }
 
-    function frameAt(ms) {  // the last frame whose reading time has been reached
-      var lo = 0, hi = last;
+    function frameAt(ms, grid = times) {  // the last frame whose reading time has been reached
+      var lo = 0, hi = grid.length - 1;
       while (lo < hi) {
         var mid = (lo + hi + 1) >> 1;
-        if (times[mid] <= ms) { lo = mid; } else { hi = mid - 1; }
+        if (grid[mid] <= ms) { lo = mid; } else { hi = mid - 1; }
       }
       return lo;
     }
@@ -129,8 +140,15 @@
     // A late tick skips frames rather than falling behind the clock.
     function tick() {
       if (!gd.isConnected) { raf = null; leave(); return; }
-      var k = frameAt((performance.now() - t0) * speed);
-      if (k !== shown) { show(k); }
+      var ms = (performance.now() - t0) * speed, k = frameAt(ms);
+      var edge = wordEdges.length ? wordEdges[frameAt(ms, wordEdges)] : -1;
+      if (edge > times[k] && edge <= ms && k < last) {
+        if (exactTime !== edge) {
+          shown = k; exactTime = edge; eventIndex = -1;
+          animate(frameAtTime(frameTemplate(), readings, edge, 'word-edge', previewLimit), jump);
+          if (bar) { bar.at(k); }
+        }
+      } else if (k !== shown) { show(k); }
       raf = k < last ? requestAnimationFrame(tick) : null;
     }
     function stop() {
@@ -140,6 +158,12 @@
       if (raf !== null) { return; }  // already playing: keep the clock
       var start = exactTime;
       if (start === null) { show(shown < last ? shown : 0); start = times[shown]; }
+      else if (eventIndex >= 0 && wordEdges.length) {
+        // Return from a manual step to the actual interval at this time.
+        eventIndex = -1;
+        animate(frameAtTime(frameTemplate(), readings, start, 'resume', previewLimit), jump);
+        if (bar) { bar.at(shown); }
+      }
       t0 = performance.now() - start / speed;
       raf = requestAnimationFrame(tick);
     }
@@ -189,7 +213,7 @@
       i = Math.max(0, Math.min(i + direction, events.length - 1));
       var e = events[i], r = readings[e.side], j = e.index;
       selectedSample = null; eventIndex = i; exactTime = e.ms; shown = frameAt(e.ms);
-      var frame = frameAtTime(frameTemplate(), readings, e.ms, 'fixation-step', previewLimit);
+      var frame = frameAtTime(frameTemplate(), readings, e.ms, 'fixation-step', previewLimit, null, {run: r, index: j});
       animate(frame, leap);
       var words = r.words[j], duration = r.durations[j];
       var detail = (r.label ? r.label + ' · ' : '') + 'Fixation ' + (r.ids[j] || (j + 1)) +
@@ -410,7 +434,15 @@
       readout.style.padding = '2px 4px';
       readout.style.whiteSpace = 'nowrap';
       readout.style.fontVariantNumeric = 'tabular-nums';
-      var widest = prefix + ((steps[last] && steps[last].label) || '');
+      function clockText(k, ms) {
+        // The slider's tenths of a second cannot represent a word appearing
+        // or disappearing between steps. Use the actual draw time throughout.
+        if (wordEdges.length) {
+          return prefix + (ms / 1000).toFixed(3) + ' / ' + (times[last] / 1000).toFixed(3) + ' s';
+        }
+        return prefix + ((steps[k] && steps[k].label) || '');
+      }
+      var widest = clockText(last, times[last]);
       readout.style.minWidth = widest.length + 'ch';
       readout.style.textAlign = 'right';
       slot.appendChild(readout);
@@ -427,7 +459,17 @@
       var zoom = slot.querySelector('[data-toolbar]');
       if (zoom) slot.appendChild(zoom);
       function at(k, announcement) {
-        var text = prefix + ((steps[k] && steps[k].label) || '');
+        var ms = exactTime === null ? times[k] : exactTime;
+        var text = clockText(k, ms);
+        // While playing, show a short index beside the time. Only deliberate
+        // steps announce the full details through the live region.
+        if (!announcement && wordEdges.length && readings.length === 1) {
+          var run = readings[0];
+          var i = frameAt(ms, run.times);
+          if (run.times[i] <= ms && ms < run.times[i] + run.durations[i]) {
+            text = 'Fixation ' + (run.ids[i] || (i + 1)) + ' · ' + text;
+          }
+        }
         range.value = String(k);
         range.setAttribute('aria-valuetext', text);
         readout.textContent = announcement || text;

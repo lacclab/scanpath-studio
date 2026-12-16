@@ -378,6 +378,19 @@ def build_info() -> BuildInfo:
     return resolve(__release__)
 
 
+def version_report() -> str:
+    """The offline build details printed by the version command."""
+    info = build_info()
+    return "\n".join(
+        (
+            f"scanpath-studio {info.version}",
+            f"Channel:    {info.channel.title()}",
+            f"Build:      {info.describe()}",
+            f"Installed:  {INSTALL_KINDS[install_kind(info)]}",
+        )
+    )
+
+
 def install_kind(
     info: BuildInfo | None = None,
     *,

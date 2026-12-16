@@ -3,7 +3,7 @@
  * reader of a compact replay page and the player's fixation steps. Its output
  * is checked trace for trace against the public Plotly figure.
  */
-function frameAtTime(terminal, readings, ms, name, previewLimit, selectedSample) {
+function frameAtTime(terminal, readings, ms, name, previewLimit, selectedSample, selectedFixation) {
   if (!terminal.data) { return Object.assign({}, terminal, {name: name}); }
   var data = terminal.data.slice();
   function upper(values, bound) {
@@ -55,7 +55,17 @@ function frameAtTime(terminal, readings, ms, name, previewLimit, selectedSample)
       data[run.sample_slot] = samples;
       return;
     }
-    var count = upper(run.times, ms), i = count - 1;
+    // The user can step through individual fixations with identical timestamps.
+    var picked = selectedFixation && selectedFixation.run === run;
+    var count = picked ? selectedFixation.index + 1 : upper(run.times, ms), i = count - 1;
+    if (run.word_slot != null) {
+      var box = run.word_boxes[i], duration = run.durations[i];
+      var active = box && (picked || (duration > 0 && ms < run.times[i] + duration));
+      data[run.word_slot] = Object.assign({}, data[run.word_slot], {
+        x: active ? [box[0], box[2], box[2], box[0], box[0]] : Array(5).fill(null),
+        y: active ? [box[1], box[1], box[3], box[3], box[1]] : Array(5).fill(null)
+      });
+    }
     run.points.forEach(function (slot) { reveal(slot, count); });
     if (run.saccades != null) { reveal(run.saccades, Math.max(0, i) * 3); }
     if (run.arrows != null) { reveal(run.arrows, upper(run.segments, i - 1)); }

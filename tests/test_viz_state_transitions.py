@@ -462,3 +462,13 @@ def test_animate_says_why_layers_are_greyed():
     heatmap = at.toggle(key=editor_key(at, "global_show_heatmap"))
     assert heatmap.disabled
     assert heatmap.help == controls._ANIMATE_GREYS["heatmap"]
+    assert heatmap.help == "Turn off Playback to use the heatmap."
+    types = next(w for w in at.multiselect if w.label == "Show saccade types")
+    assert (
+        types.disabled and "Turn off Playback to filter saccades by type." in types.help
+    )
+    assert "is kept" not in types.help
+    assert (
+        sum("Turn off Playback to use the heatmap" in c.value for c in at.caption) == 1
+    )
+    assert not any("Heatmap** is off" in c.value for c in at.caption)

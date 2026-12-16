@@ -2003,6 +2003,13 @@ def _restore_text_value(
 def _restore_animation(restore: _RestoreContext) -> None:
     """The animation frame grid and the replay speed."""
     animation = restore.section("animation")
+    # An older saved replay has no word highlight. A partial settings edit
+    # with no replay mode leaves the current preference alone.
+    if (
+        "highlight_current_word" not in animation
+        and restore.section("mode").get("animate") is True
+    ):
+        restore.put("global_highlight_current_word", False)
     if "gaze_history" in animation:
         _restore_text_value(
             restore,
@@ -2010,7 +2017,7 @@ def _restore_animation(restore: _RestoreContext) -> None:
             animation["gaze_history"],
             "gaze history",
         )
-    for key in ("gaze_hold", "gaze_fade"):
+    for key in ("gaze_hold", "gaze_fade", "highlight_current_word"):
         if key in animation:
             try:
                 restore.put("global_" + key, coerce_bool(animation[key]))

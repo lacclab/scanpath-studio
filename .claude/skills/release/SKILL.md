@@ -54,6 +54,16 @@ like any other change, and the tag is cut on `main` *after* that PR merges.
    the script refuses one ("no merged PR found"), it did not land through a
    PR — rename it to the issue or PR it belongs to. Read the section it wrote;
    tidy wording there if needed.
+
+   **Feature highlights.** Start every release section in `CHANGELOG.md` with
+   `### Feature highlights`. Pick the changes a reader is most likely to use.
+   Describe what they can do and where to find it, in a short paragraph per
+   highlight. For a visible change, show it with a screenshot from this build
+   and descriptive alt text. Link to the image at the merged media commit so
+   it stays available as the UI changes. Keep the detailed groups below.
+   Preview `python scripts/changelog_notes.py <version> --format markdown` and
+   run `pytest tests/test_changelog_notes.py` in the project environment.
+   GitHub and the docs' *What's new* page both use this section.
 3. **Version bump** — set `__release__` in `scanpath_studio/__init__.py`. This
    is the single source of truth; `pyproject.toml` reads it dynamically — do
    NOT edit a version in `pyproject.toml`.

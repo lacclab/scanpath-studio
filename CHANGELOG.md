@@ -8,7 +8,47 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Changes not yet released are one file each in [`changelog.d/`](changelog.d/);
 `scripts/changelog_fragments.py release` writes them in here.
 
+## [0.53.0] - 2026-12-16
+
+### Feature highlights
+
+**Follow the word as someone reads.** In Playback, turn on **Highlight** next to **Current word**. An outline marks the word assigned to each fixation, while the dot stays where the eye landed. The outline clears as soon as the fixation ends. To follow the words alone, hide Fixations and Saccades.
+
+![Replay paused at fixation 28 with the word “Between” outlined and the dot at the recorded gaze position](https://raw.githubusercontent.com/lacclab/scanpath-studio/596e6cd1b369641a982253d8914d38583436329a/.github/release-highlights/current-word.png)
+
+**Mark a phrase across readers.** In Full mode, select consecutive rows in the AOIs table and choose **Mark as phrase**. Name a phrase like “two paw prints” once. The underline stays on the static plot when you switch to another reader on the same screen of the passage. Marks last for the session.
+
+![The three words “two paw prints” selected in the AOIs table and on the plot, ready to mark as a phrase](https://raw.githubusercontent.com/lacclab/scanpath-studio/596e6cd1b369641a982253d8914d38583436329a/.github/release-highlights/mark-phrase.png)
+
+**Give the plot more room.** Choose **Hide** beside Plot controls. You can still switch trials. Choose **Show** to bring the controls back with your settings intact.
+
+### Added
+- Hide Plot controls to give the reading more room while keeping trial navigation available. ([#986](https://github.com/lacclab/scanpath-studio/issues/986))
+- Playback can highlight each fixation’s word and clear the highlight between fixations. The online scanpath example uses the app’s zoom controls. ([#986](https://github.com/lacclab/scanpath-studio/issues/986))
+- In Full mode, mark consecutive words in the AOI table or Stimulus & context. Select a saved phrase or a highlighted span from Word highlights to see its rows. The underline follows the same passage across readers in this session. ([#986](https://github.com/lacclab/scanpath-studio/issues/986))
+
+### Changed
+- When a control changes, the app updates screen reader labels only in that part of the page. Buttons that contain just an icon keep their accessible name. ([#986](https://github.com/lacclab/scanpath-studio/issues/986))
+- `scanpath-studio version` and `scanpath-studio --version` start faster by loading only the code that identifies the installed build. ([#986](https://github.com/lacclab/scanpath-studio/issues/986))
+- Heatmap help explains how to return to your saved settings during playback. If a filename pattern is invalid, the error message suggests a fix and includes the original error. ([#986](https://github.com/lacclab/scanpath-studio/issues/986))
+- MP4 export sends frames to the encoder as they are drawn, so a long replay no longer holds all of its temporary PNGs in memory. ([#986](https://github.com/lacclab/scanpath-studio/issues/986))
+
+### Fixed
+- The interaction benchmark now treats scaled recordings like imported datasets when timing trial changes. ([#986](https://github.com/lacclab/scanpath-studio/issues/986))
+
 ## [0.52.0] - 2026-12-15
+
+### Feature highlights
+
+**Undo a plot change in Essentials.** Use the arrows at the foot of Plot controls, or press Cmd+Z on Mac or Ctrl+Z on Windows and Linux. Add Shift to redo the change. Find the full list under Help → Keyboard shortcuts.
+
+![Keyboard shortcuts for navigating trials, playing a replay and undoing plot changes](https://github.com/lacclab/scanpath-studio/releases/download/v0.52.0/highlight-keyboard-shortcuts.png)
+
+**Export a figure for print or for the browser.** Download a TIFF directly from Current figure, or use Prepare figure to crop the plot, add a caption and save an interactive HTML page you can open offline.
+
+![Prepare figure with TIFF selected beside PNG, SVG, PDF and HTML](https://github.com/lacclab/scanpath-studio/releases/download/v0.52.0/highlight-figure-export.png)
+
+**See what’s missing during import.** The “Still needed” line under Add dataset tells you what to fill in before you can finish.
 
 ### Added
 - Undo and Redo sit at the foot of the plot controls in Essentials too, Cmd/Ctrl+Z and Shift+Cmd/Ctrl+Z (or Ctrl+Y) undo and redo a plot change, and Help lists the keyboard shortcuts. ([#937](https://github.com/lacclab/scanpath-studio/issues/937))

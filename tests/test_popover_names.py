@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import ast
 import re
+from functools import lru_cache
 from pathlib import Path
 
 from scanpath_studio.icons import spoken
@@ -71,16 +72,35 @@ def _joined_label_text(node: ast.JoinedStr) -> str | None:
     return "".join(parts)
 
 
-def _calls():
-    for path in sorted(PACKAGE.glob("*.py")):
-        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-            if (
-                isinstance(node, ast.Call)
-                and isinstance(node.func, ast.Attribute)
-                and node.func.attr in _BUTTONS | {"popover"}
-                and node.args
-            ):
-                yield f"{path.name}:{node.lineno}", node
+@lru_cache(maxsize=192)
+def _controls(source):
+    """Keep only the calls inspected by the naming checks, keyed by file contents."""
+    return tuple(
+        node
+        for node in ast.walk(ast.parse(source))
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr in _BUTTONS | {"popover"}
+        and node.args
+    )
+
+
+def teardown_module():
+    _controls.cache_clear()
+
+
+def _calls(package=PACKAGE):
+    for path in sorted(package.glob("*.py")):
+        for node in _controls(path.read_text(encoding="utf-8")):
+            yield f"{path.name}:{node.lineno}", node
+
+
+def test_an_edit_invalidates_the_named_control_scan(tmp_path):
+    path = tmp_path / "menu.py"
+    path.write_text("st.popover('Details')")
+    assert len(list(_calls(tmp_path))) == 1
+    path.write_text("st.text('Details')")
+    assert not list(_calls(tmp_path))
 
 
 def _keyword(node, name):

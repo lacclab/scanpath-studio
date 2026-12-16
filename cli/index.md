@@ -494,20 +494,21 @@ Every `render` flag, generated from the command's parser, with the defaults and 
 
 ### Animate
 
-| Option                                   | Value                     | Default | Description                                                                                                                   |
-| ---------------------------------------- | ------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `--playback-speed`                       | `X`                       | `1.0`   | Animation speed multiplier for `--animate` (default: 1.0 = real time).                                                        |
-| `--autoplay` `--no-autoplay`             | switch                    | —       | Start the replay when its HTML file opens.                                                                                    |
-| `--gaze-history`                         | `current`, `trail`, `all` | —       | Raw gaze during replay: current point, timed trail, or all samples so far.                                                    |
-| `--gaze-trail-ms`                        | `MS`                      | —       | Length of the raw gaze trail in milliseconds of recording time.                                                               |
-| `--gaze-hold` `--no-gaze-hold`           | switch                    | —       | Hold the last current gaze point through missing samples.                                                                     |
-| `--gaze-fade` `--no-gaze-fade`           | switch                    | —       | Fade older raw gaze samples in a trail or full history.                                                                       |
-| `--grow-fixations` `--no-grow-fixations` | switch                    | —       | With `--animate`: the current fixation starts small and reaches its full size when its duration has passed.                   |
-| `--fade-fixations` `--no-fade-fixations` | switch                    | —       | With `--animate`: draw the fixations before the current one, their numbers and the saccades faded.                            |
-| `--grow-start`                           | `SHARE`                   | —       | With `--grow-fixations`: the share of its full size a fixation starts at, 0.05–1 (default: 0.15).                             |
-| `--fade-opacity`                         | `SHARE`                   | —       | With `--fade-fixations`: the share of its opacity what has faded keeps, 0–1 (default: 0.3).                                   |
-| `--anim-grid-step-ms`                    | `MS`                      | —       | With `--animate`: one frame per MS of reading time (default: 100). A smaller step is smoother and makes a larger file.        |
-| `--anim-max-frames`                      | `N`                       | —       | With `--animate`: at most N frames (default: 360). A trial too long for that many at `--anim-grid-step-ms` gets a wider step. |
+| Option                                                   | Value                     | Default | Description                                                                                                                   |
+| -------------------------------------------------------- | ------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `--playback-speed`                                       | `X`                       | `1.0`   | Animation speed multiplier for `--animate` (default: 1.0 = real time).                                                        |
+| `--autoplay` `--no-autoplay`                             | switch                    | —       | Start the replay when its HTML file opens.                                                                                    |
+| `--gaze-history`                                         | `current`, `trail`, `all` | —       | Raw gaze during replay: current point, timed trail, or all samples so far.                                                    |
+| `--gaze-trail-ms`                                        | `MS`                      | —       | Length of the raw gaze trail in milliseconds of recording time.                                                               |
+| `--gaze-hold` `--no-gaze-hold`                           | switch                    | —       | Hold the last current gaze point through missing samples.                                                                     |
+| `--gaze-fade` `--no-gaze-fade`                           | switch                    | —       | Fade older raw gaze samples in a trail or full history.                                                                       |
+| `--highlight-current-word` `--no-highlight-current-word` | switch                    | —       | Highlight the word assigned to each fixation during playback. The highlight clears when the fixation ends.                    |
+| `--grow-fixations` `--no-grow-fixations`                 | switch                    | —       | With `--animate`: the current fixation starts small and reaches its full size when its duration has passed.                   |
+| `--fade-fixations` `--no-fade-fixations`                 | switch                    | —       | With `--animate`: draw the fixations before the current one, their numbers and the saccades faded.                            |
+| `--grow-start`                                           | `SHARE`                   | —       | With `--grow-fixations`: the share of its full size a fixation starts at, 0.05–1 (default: 0.15).                             |
+| `--fade-opacity`                                         | `SHARE`                   | —       | With `--fade-fixations`: the share of its opacity what has faded keeps, 0–1 (default: 0.3).                                   |
+| `--anim-grid-step-ms`                                    | `MS`                      | —       | With `--animate`: one frame per MS of reading time (default: 100). A smaller step is smoother and makes a larger file.        |
+| `--anim-max-frames`                                      | `N`                       | —       | With `--animate`: at most N frames (default: 360). A trial too long for that many at `--anim-grid-step-ms` gets a wider step. |
 
 ### Size and export
 

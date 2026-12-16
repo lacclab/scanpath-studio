@@ -115,7 +115,7 @@
             
   <nav class="sps-docs-channel" aria-label="Documentation edition">
     
-      <strong>Stable documentation &middot; v0.52.0</strong>
+      <strong>Stable documentation &middot; v0.53.0</strong>
       <a href="https://lacclab.github.io/scanpath-studio/dev/">Dev docs home &rarr;</a>
     
   </nav>
@@ -7177,7 +7177,9 @@ plays it on Plotly's frame queue, which runs slower than the reading did.</p>
 options (<code>figure_options("animation")</code>), and the ones they share default alike, so
 the replay matches the static figure. Set <code>show_fixations=False</code> to replay the
 saccades alone. Pass timestamped raw gaze to reveal samples alongside fixations
-or to replay a samples-only recording.</p>
+or to replay a samples-only recording. Set <code>highlight_current_word=True</code>
+to outline each assigned word during its fixation. Keep the word labels
+visible. With both dots and lines off the words alone can carry the replay.</p>
 <p><strong>Two scanpaths.</strong> <code>trial_b</code> co-animates a second trial, like the app's Animate +
 Compare. Both readings are drawn in A's coordinates, so a co-animation is an
 overlay, and a trial from another dataset has to share A's screen. Name that dataset
@@ -8732,7 +8734,7 @@ subset), or <code>"comparison"</code> for
 </tr>
 <tr>
 <td>Single replay, Compare + Animate</td>
-<td><code>anim_grid_step_ms</code>, <code>anim_max_frames</code>, <code>gaze_history</code>, <code>gaze_trail_ms</code>, <code>gaze_hold</code>, <code>gaze_fade</code>, <code>grow_fixations</code>, <code>fade_fixations</code>, <code>grow_start</code>, <code>fade_opacity</code></td>
+<td><code>highlight_current_word</code>, <code>anim_grid_step_ms</code>, <code>anim_max_frames</code>, <code>gaze_history</code>, <code>gaze_trail_ms</code>, <code>gaze_hold</code>, <code>gaze_fade</code>, <code>grow_fixations</code>, <code>fade_fixations</code>, <code>grow_start</code>, <code>fade_opacity</code></td>
 </tr>
 <tr>
 <td>Compare, Compare + Animate</td>
@@ -9453,6 +9455,11 @@ subset), or <code>"comparison"</code> for
 </tr>
 </thead>
 <tbody>
+<tr>
+<td><code>highlight_current_word</code><br><code>--no-highlight-current-word</code><br><code>--highlight-current-word</code></td>
+<td><code>False</code></td>
+<td>Highlight the word assigned to each fixation during playback. The highlight clears when the fixation ends.<br><em>Single replay, Compare + Animate.</em></td>
+</tr>
 <tr>
 <td><code>anim_grid_step_ms</code><br><code>--anim-grid-step-ms</code></td>
 <td><code>None</code></td>

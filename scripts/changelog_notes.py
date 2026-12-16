@@ -107,9 +107,8 @@ _ITEM = re.compile(r"^[-*] ")
 def counts(changelog: str, version: str) -> dict[str, int]:
     """Return how many items each group of *version*'s section lists.
 
-    Only the headline half is counted — ``### Details`` repeats every item at
-    length. Groups keep the order the section lists them in; an unknown
-    version gives ``{}``.
+    Feature highlights and Details describe changes already listed in the
+    groups. Count each change once, keeping the order of the groups.
     """
     notes = extract(changelog, version, "markdown")
     split = _DETAILS.search(notes)
@@ -121,6 +120,9 @@ def counts(changelog: str, version: str) -> dict[str, int]:
         heading = _GROUP.match(line)
         if heading:
             group = heading.group(1)
+            if group == "Feature highlights":
+                group = None
+                continue
             found.setdefault(group, 0)
         elif group is not None and _ITEM.match(line):
             found[group] += 1

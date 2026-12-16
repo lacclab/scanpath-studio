@@ -44,6 +44,19 @@ CHANGELOG = f"""# Changelog
 """
 
 
+def test_current_release_opens_with_feature_highlights():
+    from scanpath_studio import __release__
+
+    path = Path(__file__).resolve().parents[1] / "CHANGELOG.md"
+    notes = extract(path.read_text(encoding="utf-8"), __release__, "markdown")
+    first_section, _, _ = notes.partition("\n### ")
+    heading, _, highlights = first_section.partition("\n")
+    assert heading == "### Feature highlights", (
+        f"Add feature highlights for v{__release__}"
+    )
+    assert highlights.strip(), f"Write the highlights for v{__release__}"
+
+
 class TestNoCap:
     def test_returns_the_whole_section_by_default(self):
         notes = extract(CHANGELOG, "9.9.0", "markdown")
@@ -118,6 +131,12 @@ class TestCap:
 
 
 class TestCounts:
+    def test_highlights_do_not_double_count_the_changes(self):
+        text = CHANGELOG.replace(
+            "### Added", "### Feature highlights\n\n- A short headline\n\n### Added", 1
+        )
+        assert changelog_notes.counts(text, "9.9.0") == {"Added": 2}
+
     def test_counts_items_per_group_in_the_headline_half_only(self):
         assert changelog_notes.counts(CHANGELOG, "9.9.0") == {"Added": 2}
 

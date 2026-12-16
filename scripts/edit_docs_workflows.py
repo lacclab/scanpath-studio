@@ -25,13 +25,7 @@ import streamlit
 from capture_docs_screenshots import find_chrome, free_port, start_app
 from playwright.sync_api import Browser, Page, sync_playwright
 from record_app_demo import HIDE_CSS, settle
-from record_workflow_demos import (
-    HUD_MAX_WIDTH,
-    HUD_RIGHT,
-    LOCAL_PATHS_CSS,
-    OVERLAY_JS,
-    VIEWPORT,
-)
+from record_workflow_demos import LOCAL_PATHS_CSS, OVERLAY_JS, VIEWPORT
 
 from scanpath_studio.tour import TOUR_OPTOUT_COOKIE
 
@@ -44,10 +38,6 @@ WIDTH, HEIGHT = 1280, 800
 SCALE = WIDTH / VIEWPORT["width"]
 #: Room around the pill for its shadow.
 SHADOW = 16
-#: Where a source clip's own bar can be, in the montage's frame: the header
-#: strip from its widest left edge to its right edge, shadow included.
-BAR_LEFT = round((VIEWPORT["width"] - HUD_RIGHT - HUD_MAX_WIDTH - SHADOW) * SCALE)
-BAR_RIGHT = round((VIEWPORT["width"] - HUD_RIGHT + SHADOW // 2) * SCALE)
 #: The face the app and the recorder's bar are set in, from Streamlit's own
 #: static files, so the caption renders the same on any machine.
 FONT_FILE = next(
@@ -192,11 +182,12 @@ def main() -> None:
                 inputs = ["-loop", "1"] if is_still else ["-ss", str(start)]
                 filters = (
                     f"[0:v]scale={WIDTH}:{HEIGHT}:force_original_aspect_ratio=decrease,"
-                    f"pad={WIDTH}:{HEIGHT}:(ow-iw)/2:(oh-ih)/2:white,setsar=1,fps=20,"
-                    # Cover the source clip's own bar, whose click count would
-                    # describe that clip rather than the montage.
-                    f"drawbox=x={BAR_LEFT}:y=0:w={BAR_RIGHT - BAR_LEFT}:h=56:"
-                    "color=white:t=fill[base];"
+                    f"pad={WIDTH}:{HEIGHT}:(ow-iw)/2:(oh-ih)/2:white,setsar=1,fps=20[clip];"
+                    # All scenes share the Scanpath header. Restore it from a
+                    # still without a click counter so Help stays visible even
+                    # where the original caption overlapped it.
+                    f"[2:v]scale={WIDTH}:{HEIGHT},crop=iw:48:0:0[header];"
+                    "[clip][header]overlay=0:0[base];"
                     f"[base][1:v]overlay=x={x}:y={y}:shortest=1"
                 )
                 run(
@@ -207,6 +198,8 @@ def main() -> None:
                     "1",
                     "-i",
                     str(pill),
+                    "-i",
+                    str(STILLS / "pdf-format.png"),
                     "-t",
                     str(duration),
                     "-filter_complex",

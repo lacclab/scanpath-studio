@@ -2732,6 +2732,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#scanpath_studio.api.plot_analysis_recipe" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        <code class="doc-symbol doc-symbol-toc doc-symbol-function"></code>&nbsp;plot_analysis_recipe
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -3852,6 +3863,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#scanpath_studio.api.plot_analysis_recipe" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        <code class="doc-symbol doc-symbol-toc doc-symbol-function"></code>&nbsp;plot_analysis_recipe
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -4647,6 +4669,10 @@ builders also take the <a href="#figure-options">figure options</a> as keywords.
 <tr>
 <td><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;plot_corpus_figure&lt;/span&gt;" href="#scanpath_studio.api.plot_corpus_figure"><code>plot_corpus_figure</code></a></td>
 <td>Plot a corpus overview, profile, distribution or difference from a tidy table.</td>
+</tr>
+<tr>
+<td><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;plot_analysis_recipe&lt;/span&gt;" href="#scanpath_studio.api.plot_analysis_recipe"><code>plot_analysis_recipe</code></a></td>
+<td>Redraw the chart a Corpus Analysis recipe was saved beside, from its table.</td>
 </tr>
 <tr>
 <td><strong>Figure options</strong></td>
@@ -8434,13 +8460,37 @@ fixations to replay, or a replay of a trial no screen of which has any.</p>
 <a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>    <span class="n">canvas_width</span><span class="o">=</span><span class="mi">1000</span><span class="p">,</span>
 <a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>    <span class="n">base_font_size</span><span class="o">=</span><span class="mi">14</span><span class="p">,</span>
 <a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>    <span class="n">font_family</span><span class="o">=</span><span class="n">FONT_FAMILY</span><span class="p">,</span>
-<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="p">)</span>
+<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>    <span class="n">group_labels</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>    <span class="n">height</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>    <span class="n">chart_title</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>    <span class="n">x_axis_title</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a>    <span class="n">y_axis_title</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a>    <span class="n">y_axis_title_position</span><span class="o">=</span><span class="s2">"side"</span><span class="p">,</span>
+<a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a>    <span class="n">x_tick_count</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a>    <span class="n">y_tick_count</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a>    <span class="n">x_tick_step</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a>    <span class="n">y_tick_step</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a>    <span class="n">x_tick_suffix</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-24" name="__codelineno-0-24" href="#__codelineno-0-24"></a>    <span class="n">y_tick_suffix</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-25" name="__codelineno-0-25" href="#__codelineno-0-25"></a>    <span class="n">x_range</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-26" name="__codelineno-0-26" href="#__codelineno-0-26"></a>    <span class="n">y_range</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-27" name="__codelineno-0-27" href="#__codelineno-0-27"></a>    <span class="n">legend</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-28" name="__codelineno-0-28" href="#__codelineno-0-28"></a>    <span class="n">legend_names_colored</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+<a id="__codelineno-0-29" name="__codelineno-0-29" href="#__codelineno-0-29"></a>    <span class="n">font_color</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-30" name="__codelineno-0-30" href="#__codelineno-0-30"></a>    <span class="n">marker_size</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-31" name="__codelineno-0-31" href="#__codelineno-0-31"></a>    <span class="n">error_bar_thickness</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-32" name="__codelineno-0-32" href="#__codelineno-0-32"></a>    <span class="n">error_bar_width</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-33" name="__codelineno-0-33" href="#__codelineno-0-33"></a><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents first">
 
         <p>Plot a corpus overview, profile, distribution or difference from a tidy table.</p>
-<p>The headless form of Corpus Analysis's figures, in the same colors.</p>
+<p>The headless form of Corpus Analysis's figures, in the same colors. The
+style options are those of the app's :material/grid_on: <strong>Chart layout</strong>, and
+an analysis recipe's <code>figure</code> entry holds this call's keyword arguments
+(<code>plot_analysis_recipe</code>). Each style option left at its default keeps the
+figure's own choice.</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -8509,7 +8559,7 @@ hover labels. Supply values and bounds on the 0–1 scale.</p>
         </li>
         <li class="doc-section-item field-body">
             <b><code>colors</code></b>
-              (<code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple">tuple</a>[<a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a>, ...] | None</code>, default:
+              (<code><a class="autorefs autorefs-external" title="&lt;code&gt;collections.abc.Sequence&lt;/code&gt;" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Sequence">Sequence</a>[<a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a>] | None</code>, default:
                   <code>None</code>
 )
           –
@@ -8534,7 +8584,7 @@ hover labels. Supply values and bounds on the 0–1 scale.</p>
 )
           –
           <div class="doc-md-description">
-            <p>The base font size in px.</p>
+            <p>The base font size in px, for tick labels, titles and legend.</p>
           </div>
         </li>
         <li class="doc-section-item field-body">
@@ -8545,6 +8595,214 @@ hover labels. Supply values and bounds on the 0–1 scale.</p>
           –
           <div class="doc-md-description">
             <p>The font family.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>group_labels</code></b>
+              (<code><a class="autorefs autorefs-external" title="&lt;code&gt;collections.abc.Sequence&lt;/code&gt;" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Sequence">Sequence</a>[<a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a>] | None</code>, default:
+                  <code>None</code>
+)
+          –
+          <div class="doc-md-description">
+            <p>A difference's two groups, A then B, as its color bar names them.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>height</code></b>
+              (<code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/functions.html#int">int</a> | None</code>, default:
+                  <code>None</code>
+)
+          –
+          <div class="doc-md-description">
+            <p>The figure's height in px. Left out, the figure's own.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>chart_title</code></b>
+              (<code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a> | None</code>, default:
+                  <code>None</code>
+)
+          –
+          <div class="doc-md-description">
+            <p>The title above the chart. <code>""</code> hides it; left out, the
+figure's own.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>x_axis_title</code></b>
+              (<code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a> | None</code>, default:
+                  <code>None</code>
+)
+          –
+          <div class="doc-md-description">
+            <p>The x axis's title. <code>""</code> hides it; left out, the figure's own.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>y_axis_title</code></b>
+              (<code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a> | None</code>, default:
+                  <code>None</code>
+)
+          –
+          <div class="doc-md-description">
+            <p>The y axis's title. <code>""</code> hides it; left out, the figure's own.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>y_axis_title_position</code></b>
+              (<code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a></code>, default:
+                  <code>&#39;side&#39;</code>
+)
+          –
+          <div class="doc-md-description">
+            <p><code>"side"</code> draws the y title rotated beside the axis;
+<code>"above"</code> draws it as one line above the plot, starting over the tick
+labels.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>x_tick_count</code></b>
+              (<code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/functions.html#int">int</a> | None</code>, default:
+                  <code>None</code>
+)
+          –
+          <div class="doc-md-description">
+            <p>At most this many x ticks.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>y_tick_count</code></b>
+              (<code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/functions.html#int">int</a> | None</code>, default:
+                  <code>None</code>
+)
+          –
+          <div class="doc-md-description">
+            <p>At most this many y ticks.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>x_tick_step</code></b>
+              (<code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/functions.html#float">float</a> | None</code>, default:
+                  <code>None</code>
+)
+          –
+          <div class="doc-md-description">
+            <p>The distance between x ticks, in the axis's units.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>y_tick_step</code></b>
+              (<code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/functions.html#float">float</a> | None</code>, default:
+                  <code>None</code>
+)
+          –
+          <div class="doc-md-description">
+            <p>The distance between y ticks, in the axis's units.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>x_tick_suffix</code></b>
+              (<code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a> | None</code>, default:
+                  <code>None</code>
+)
+          –
+          <div class="doc-md-description">
+            <p>Text after each x tick label, such as <code>" ms"</code>.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>y_tick_suffix</code></b>
+              (<code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a> | None</code>, default:
+                  <code>None</code>
+)
+          –
+          <div class="doc-md-description">
+            <p>Text after each y tick label.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>x_range</code></b>
+              (<code><a class="autorefs autorefs-external" title="&lt;code&gt;collections.abc.Sequence&lt;/code&gt;" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Sequence">Sequence</a>[<a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/functions.html#float">float</a>] | None</code>, default:
+                  <code>None</code>
+)
+          –
+          <div class="doc-md-description">
+            <p><code>(low, high)</code>. On a profile or a difference, the first and last
+word drawn (by <code>word_id</code>); on an overview or a distribution, the x
+axis's limits.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>y_range</code></b>
+              (<code><a class="autorefs autorefs-external" title="&lt;code&gt;collections.abc.Sequence&lt;/code&gt;" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Sequence">Sequence</a>[<a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/functions.html#float">float</a>] | None</code>, default:
+                  <code>None</code>
+)
+          –
+          <div class="doc-md-description">
+            <p><code>(low, high)</code>, the y axis's limits.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>legend</code></b>
+              (<code><a class="autorefs autorefs-external" title="&lt;code&gt;collections.abc.Mapping&lt;/code&gt;" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Mapping">Mapping</a>[<a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a>, <a class="autorefs autorefs-external" title="&lt;code&gt;typing.Any&lt;/code&gt;" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>] | <a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a> | None</code>, default:
+                  <code>None</code>
+)
+          –
+          <div class="doc-md-description">
+            <p>Where the legend goes, as <code>render --legend</code> spells it
+(<code>"top-right-inside,stacked,14"</code>: a position, then an arrangement and
+a text size in px) or as <code>{"position", "arrangement", "size"}</code>.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>legend_names_colored</code></b>
+              (<code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/functions.html#bool">bool</a></code>, default:
+                  <code>False</code>
+)
+          –
+          <div class="doc-md-description">
+            <p>Draw the legend as each series' name in its own
+color after a dot, with no line or marker sample.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>font_color</code></b>
+              (<code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a> | None</code>, default:
+                  <code>None</code>
+)
+          –
+          <div class="doc-md-description">
+            <p>The <code>#rrggbb</code> color of every title, tick label and legend.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>marker_size</code></b>
+              (<code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/functions.html#float">float</a> | None</code>, default:
+                  <code>None</code>
+)
+          –
+          <div class="doc-md-description">
+            <p>The size in px of each dot (an overview's means, a profile's words).</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>error_bar_thickness</code></b>
+              (<code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/functions.html#float">float</a> | None</code>, default:
+                  <code>None</code>
+)
+          –
+          <div class="doc-md-description">
+            <p>An overview's range line width, in px.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>error_bar_width</code></b>
+              (<code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/functions.html#float">float</a> | None</code>, default:
+                  <code>None</code>
+)
+          –
+          <div class="doc-md-description">
+            <p>The width in px of the caps on an overview's range line.</p>
           </div>
         </li>
     </ul>
@@ -8569,7 +8827,81 @@ hover labels. Supply values and bounds on the 0–1 scale.</p>
             –
           <div class="doc-md-description">
             <p>The table lacks a column its <code>kind</code> reads (the message names it
-and the columns present), or <code>kind</code> is unknown.</p>
+and the columns present), <code>kind</code> is unknown, or a style option has a
+value it does not take.</p>
+          </div>
+        </li>
+    </ul>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="scanpath_studio.api.plot_analysis_recipe" class="doc doc-heading">
+<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <span class="doc doc-object-name doc-function-name">plot_analysis_recipe</span>
+
+
+<a href="#scanpath_studio.api.plot_analysis_recipe" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">plot_analysis_recipe</span><span class="p">(</span><span class="n">recipe</span><span class="p">,</span> <span class="n">table</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents first">
+
+        <p>Redraw the chart a Corpus Analysis recipe was saved beside, from its table.</p>
+<p>The recipe's <code>figure</code> entry holds the chart's kind, colors, fonts and its
+:material/grid_on: <strong>Chart layout</strong> style, as <code>plot_corpus_figure</code>'s keyword
+arguments, so the figure matches the one on screen. Recipes from the
+Overview, a Cohort profile, a Difference word profile and Overlaid word
+profiles carry one.</p>
+
+
+<p><span class="doc-section-title">Parameters:</span></p>
+    <ul>
+        <li class="doc-section-item field-body">
+            <b><code>recipe</code></b>
+              (<code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#dict">dict</a>[<a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a>, <a class="autorefs autorefs-external" title="&lt;code&gt;typing.Any&lt;/code&gt;" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>] | <a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a> | <a class="autorefs autorefs-external" title="&lt;code&gt;pathlib.Path&lt;/code&gt;" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path">Path</a></code>)
+          –
+          <div class="doc-md-description">
+            <p>The downloaded recipe JSON path or its decoded object.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>table</code></b>
+              (<code><a class="autorefs autorefs-external" title="&lt;code&gt;pandas.DataFrame&lt;/code&gt;" href="https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html#pandas.DataFrame">DataFrame</a> | <a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a> | <a class="autorefs autorefs-external" title="&lt;code&gt;pathlib.Path&lt;/code&gt;" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path">Path</a></code>)
+          –
+          <div class="doc-md-description">
+            <p>The recipe's table: the CSV downloaded beside it (its path or
+frame), or what <code>run_analysis_recipe</code> returns.</p>
+          </div>
+        </li>
+    </ul>
+
+
+<p><span class="doc-section-title">Returns:</span></p>
+    <ul>
+        <li class="doc-section-item field-body">
+              <code><a class="autorefs autorefs-external" title="&lt;code&gt;plotly.graph_objects.Figure&lt;/code&gt;" href="https://plotly.com/python-api-reference/generated/plotly.graph_objects.html#plotly.graph_objects.Figure">Figure</a></code>
+          –
+          <div class="doc-md-description">
+            <p>The figure.</p>
+          </div>
+        </li>
+    </ul>
+
+
+<p><span class="doc-section-title">Raises:</span></p>
+    <ul>
+        <li class="doc-section-item field-body">
+              <code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/exceptions.html#ValueError">ValueError</a></code>
+            –
+          <div class="doc-md-description">
+            <p>The recipe has no figure, or its figure has a setting
+<code>plot_corpus_figure</code> does not take, or the table lacks the figure's
+columns.</p>
           </div>
         </li>
     </ul>

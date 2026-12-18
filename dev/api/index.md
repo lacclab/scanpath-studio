@@ -53,6 +53,7 @@ Every function on this page is importable from `scanpath_studio`. The figure bui
 | CompareScanpath                                                                                               | A scanpath after B in compare_scanpaths and animate_scanpath: C or D.                 |
 | render_parent_trial                                                                                           | Render every screen of one multipart trial, each in its own coordinates.              |
 | plot_corpus_figure                                                                                            | Plot a corpus overview, profile, distribution or difference from a tidy table.        |
+| plot_analysis_recipe                                                                                          | Redraw the chart a Corpus Analysis recipe was saved beside, from its table.           |
 | **Figure options**                                                                                            |                                                                                       |
 | figure_options                                                                                                | List figure options and their default values.                                         |
 | **Reproduce a figure in code**                                                                                |                                                                                       |
@@ -1108,12 +1109,32 @@ plot_corpus_figure(
     canvas_width=1000,
     base_font_size=14,
     font_family=FONT_FAMILY,
+    group_labels=None,
+    height=None,
+    chart_title=None,
+    x_axis_title=None,
+    y_axis_title=None,
+    y_axis_title_position="side",
+    x_tick_count=None,
+    y_tick_count=None,
+    x_tick_step=None,
+    y_tick_step=None,
+    x_tick_suffix=None,
+    y_tick_suffix=None,
+    x_range=None,
+    y_range=None,
+    legend=None,
+    legend_names_colored=False,
+    font_color=None,
+    marker_size=None,
+    error_bar_thickness=None,
+    error_bar_width=None,
 )
 ```
 
 Plot a corpus overview, profile, distribution or difference from a tidy table.
 
-The headless form of Corpus Analysis's figures, in the same colors.
+The headless form of Corpus Analysis's figures, in the same colors. The style options are those of the app's :material/grid_on: **Chart layout**, and an analysis recipe's `figure` entry holds this call's keyword arguments (`plot_analysis_recipe`). Each style option left at its default keeps the figure's own choice.
 
 Parameters:
 
@@ -1123,10 +1144,30 @@ Parameters:
 - **`series_col`** (`str`, default: `'series'` ) – The group ID for an overview, or the column naming each overlaid series.
 - **`value_col`** (`str`, default: `'value'` ) – The column holding the values.
 - **`as_percent`** (`bool`, default: `False` ) – Display overview proportions as percentages on the axis and in hover labels. Supply values and bounds on the 0–1 scale.
-- **`colors`** (`tuple[str, ...] | None`, default: `None` ) – The series' colors, in order. Left out, the app's palette.
+- **`colors`** (`Sequence[str] | None`, default: `None` ) – The series' colors, in order. Left out, the app's palette.
 - **`canvas_width`** (`int`, default: `1000` ) – The figure's width in px.
-- **`base_font_size`** (`int`, default: `14` ) – The base font size in px.
+- **`base_font_size`** (`int`, default: `14` ) – The base font size in px, for tick labels, titles and legend.
 - **`font_family`** (`str`, default: `FONT_FAMILY` ) – The font family.
+- **`group_labels`** (`Sequence[str] | None`, default: `None` ) – A difference's two groups, A then B, as its color bar names them.
+- **`height`** (`int | None`, default: `None` ) – The figure's height in px. Left out, the figure's own.
+- **`chart_title`** (`str | None`, default: `None` ) – The title above the chart. "" hides it; left out, the figure's own.
+- **`x_axis_title`** (`str | None`, default: `None` ) – The x axis's title. "" hides it; left out, the figure's own.
+- **`y_axis_title`** (`str | None`, default: `None` ) – The y axis's title. "" hides it; left out, the figure's own.
+- **`y_axis_title_position`** (`str`, default: `'side'` ) – "side" draws the y title rotated beside the axis; "above" draws it as one line above the plot, starting over the tick labels.
+- **`x_tick_count`** (`int | None`, default: `None` ) – At most this many x ticks.
+- **`y_tick_count`** (`int | None`, default: `None` ) – At most this many y ticks.
+- **`x_tick_step`** (`float | None`, default: `None` ) – The distance between x ticks, in the axis's units.
+- **`y_tick_step`** (`float | None`, default: `None` ) – The distance between y ticks, in the axis's units.
+- **`x_tick_suffix`** (`str | None`, default: `None` ) – Text after each x tick label, such as " ms".
+- **`y_tick_suffix`** (`str | None`, default: `None` ) – Text after each y tick label.
+- **`x_range`** (`Sequence[float] | None`, default: `None` ) – (low, high). On a profile or a difference, the first and last word drawn (by word_id); on an overview or a distribution, the x axis's limits.
+- **`y_range`** (`Sequence[float] | None`, default: `None` ) – (low, high), the y axis's limits.
+- **`legend`** (`Mapping[str, Any] | str | None`, default: `None` ) – Where the legend goes, as render --legend spells it ("top-right-inside,stacked,14": a position, then an arrangement and a text size in px) or as {"position", "arrangement", "size"}.
+- **`legend_names_colored`** (`bool`, default: `False` ) – Draw the legend as each series' name in its own color after a dot, with no line or marker sample.
+- **`font_color`** (`str | None`, default: `None` ) – The #rrggbb color of every title, tick label and legend.
+- **`marker_size`** (`float | None`, default: `None` ) – The size in px of each dot (an overview's means, a profile's words).
+- **`error_bar_thickness`** (`float | None`, default: `None` ) – An overview's range line width, in px.
+- **`error_bar_width`** (`float | None`, default: `None` ) – The width in px of the caps on an overview's range line.
 
 Returns:
 
@@ -1134,7 +1175,30 @@ Returns:
 
 Raises:
 
-- `ValueError` – The table lacks a column its kind reads (the message names it and the columns present), or kind is unknown.
+- `ValueError` – The table lacks a column its kind reads (the message names it and the columns present), kind is unknown, or a style option has a value it does not take.
+
+### plot_analysis_recipe
+
+```
+plot_analysis_recipe(recipe, table)
+```
+
+Redraw the chart a Corpus Analysis recipe was saved beside, from its table.
+
+The recipe's `figure` entry holds the chart's kind, colors, fonts and its :material/grid_on: **Chart layout** style, as `plot_corpus_figure`'s keyword arguments, so the figure matches the one on screen. Recipes from the Overview, a Cohort profile, a Difference word profile and Overlaid word profiles carry one.
+
+Parameters:
+
+- **`recipe`** (`dict[str, Any] | str | Path`) – The downloaded recipe JSON path or its decoded object.
+- **`table`** (`DataFrame | str | Path`) – The recipe's table: the CSV downloaded beside it (its path or frame), or what run_analysis_recipe returns.
+
+Returns:
+
+- `Figure` – The figure.
+
+Raises:
+
+- `ValueError` – The recipe has no figure, or its figure has a setting plot_corpus_figure does not take, or the table lacks the figure's columns.
 
 ## Figure options
 

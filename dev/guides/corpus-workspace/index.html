@@ -2657,8 +2657,10 @@ IDs and measurements. After correcting a source file, open an earlier
 snapshot there to see which readings or word values changed.</p>
 <h3 id="rerun-a-cohort-or-group-difference-profile">Rerun an overview or word profile<a class="headerlink" href="#rerun-a-cohort-or-group-difference-profile" title="Permanent link">&para;</a></h3>
 <p>Save the recipe alongside the CSV from a text or participant summary, a <strong>Cohort profile</strong>,
-or <strong>Groups → Difference word profile</strong>. For a difference profile, the recipe
-records each group’s constraints and which group was subtracted.
+or <strong>Groups → Difference word profile</strong> or <strong>Overlaid word profiles</strong>. For two
+groups, the recipe records each group’s name and constraints, and for a
+difference which group was subtracted. Add <code>--figure profile.pdf</code> to draw the
+chart as Corpus Analysis drew it, with its <strong>Chart layout</strong>.
 New recipes save the column mappings, filename-derived columns and character-box
 merges used at import. Supply the original files to reproduce the CSV.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>scanpath-studio<span class="w"> </span>recipe<span class="w"> </span>profile.recipe.json<span class="w"> </span>--words<span class="w"> </span>words.csv<span class="w"> </span>--fixations<span class="w"> </span>fixations.csv<span class="w"> </span>-o<span class="w"> </span>profile.csv
@@ -2673,7 +2675,10 @@ the command reports the mismatch before writing the output. A recipe
 without a checksum skips this check. Supply its original mappings if needed, and download a
 fresh recipe when one of its filter labels is ambiguous. In Python, pass
 the decoded recipe or its path and the normalized frames to
-<a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;run_analysis_recipe&lt;/span&gt;" href="../../api/#scanpath_studio.api.run_analysis_recipe"><code>run_analysis_recipe</code></a>.</p>
+<a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;run_analysis_recipe&lt;/span&gt;" href="../../api/#scanpath_studio.api.run_analysis_recipe"><code>run_analysis_recipe</code></a>, and the
+recipe and its table to
+<a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;plot_analysis_recipe&lt;/span&gt;" href="../../api/#scanpath_studio.api.plot_analysis_recipe"><code>plot_analysis_recipe</code></a> for the
+figure.</p>
 <h2 id="plot-a-summary-in-code">Plot a summary in code<a class="headerlink" href="#plot-a-summary-in-code" title="Permanent link">&para;</a></h2>
 <p>Start from a tidy summary table, such as a <strong>Cohort profile</strong> table downloaded
 from Corpus Analysis. A word profile needs <code>word_id</code> and <code>value</code> columns, with

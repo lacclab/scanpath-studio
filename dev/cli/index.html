@@ -6044,6 +6044,14 @@ whose ID column is named <code>reader</code>.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a>scanpath-studio<span class="w"> </span>corpus<span class="w"> </span>--input<span class="w"> </span>overview.csv<span class="w"> </span>--kind<span class="w"> </span>overview<span class="w"> </span>--series-col<span class="w"> </span>reader<span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a><span class="w">  </span>--measure-label<span class="w"> </span><span class="s2">"Total fixation duration (ms)"</span><span class="w"> </span>-o<span class="w"> </span>overview.html
 </code></pre></div>
+<p>The chart layout flags set what Corpus Analysis's <strong>Chart layout</strong> does: size,
+fonts, titles, ticks, axis ranges, legend and dot sizes. With <code>--recipe</code>, the
+command redraws the figure a recipe was saved beside from its CSV, and any
+flag given changes that figure.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a>scanpath-studio<span class="w"> </span>corpus<span class="w"> </span>--input<span class="w"> </span>profiles.csv<span class="w"> </span>--recipe<span class="w"> </span>profiles.recipe.json<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a><span class="w">  </span>--chart-title<span class="w"> </span><span class="s1">''</span><span class="w"> </span>--y-axis-title-position<span class="w"> </span>above<span class="w"> </span>-o<span class="w"> </span>profiles.pdf
+</code></pre></div>
+<p><strong>Options</strong></p>
 <div class="sps-reference-table sps-flag-table">
 <table>
 <thead>
@@ -6062,10 +6070,16 @@ whose ID column is named <code>reader</code>.</p>
 <td>The CSV. profile reads word_id and the value column, plus optional lo and hi; distribution reads the value column; difference reads word_id and diff. Overview reads the group column (<code>--series-col</code>), the mean (<code>--value-col</code>), lo and hi.</td>
 </tr>
 <tr>
+<td><code>--recipe</code></td>
+<td><code>RECIPE.json</code></td>
+<td>—</td>
+<td>The analysis recipe downloaded beside the CSV: draw its figure, with its kind, colors, fonts and chart layout.</td>
+</tr>
+<tr>
 <td><code>--kind</code></td>
 <td><code>overview</code>, <code>profile</code>, <code>distribution</code>, <code>difference</code></td>
-<td>required</td>
-<td>A corpus overview, per-word profile, distribution or difference profile.</td>
+<td>—</td>
+<td>A corpus overview, per-word profile, distribution or difference profile. Required without <code>--recipe</code>.</td>
 </tr>
 <tr>
 <td><code>-o</code><br><code>--output</code></td>
@@ -6076,19 +6090,19 @@ whose ID column is named <code>reader</code>.</p>
 <tr>
 <td><code>--measure-label</code></td>
 <td><code>MEASURE_LABEL</code></td>
-<td><code>Value</code></td>
+<td>—</td>
 <td>Axis and legend label for the value (default: Value).</td>
 </tr>
 <tr>
 <td><code>--series-col</code></td>
 <td><code>SERIES_COL</code></td>
-<td><code>series</code></td>
+<td>—</td>
 <td>Group ID for an overview, or column naming the overlaid series (default: series).</td>
 </tr>
 <tr>
 <td><code>--value-col</code></td>
 <td><code>VALUE_COL</code></td>
-<td><code>value</code></td>
+<td>—</td>
 <td>The value column (default: value).</td>
 </tr>
 <tr>
@@ -6106,20 +6120,174 @@ whose ID column is named <code>reader</code>.</p>
 <tr>
 <td><code>--secondary-color</code></td>
 <td><code>SECONDARY_COLOR</code></td>
-<td><code>#e45756</code></td>
+<td>—</td>
 <td>Second series color (default: #e45756).</td>
+</tr>
+<tr>
+<td><code>--group-labels</code></td>
+<td><code>A B</code></td>
+<td>—</td>
+<td>A difference's two groups, as its color bar names them.</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p><strong>Chart layout</strong></p>
+<div class="sps-reference-table sps-flag-table">
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Value</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--width</code></td>
+<td><code>PX</code></td>
+<td>—</td>
+<td>Figure width in px (default: 1000).</td>
+</tr>
+<tr>
+<td><code>--height</code></td>
+<td><code>PX</code></td>
+<td>—</td>
+<td>Figure height in px.</td>
+</tr>
+<tr>
+<td><code>--font-size</code></td>
+<td><code>PX</code></td>
+<td>—</td>
+<td>Base font size in px (default: 14).</td>
+</tr>
+<tr>
+<td><code>--font-family</code></td>
+<td><code>FONT_FAMILY</code></td>
+<td>—</td>
+<td>Font family, as CSS names it.</td>
+</tr>
+<tr>
+<td><code>--font-color</code></td>
+<td><code>#RRGGBB</code></td>
+<td>—</td>
+<td>Color of every title, tick label and legend.</td>
+</tr>
+<tr>
+<td><code>--chart-title</code></td>
+<td><code>TEXT</code></td>
+<td>—</td>
+<td>Title above the chart; '' hides it.</td>
+</tr>
+<tr>
+<td><code>--x-axis-title</code></td>
+<td><code>TEXT</code></td>
+<td>—</td>
+<td>The x axis's title; '' hides it.</td>
+</tr>
+<tr>
+<td><code>--x-tick-count</code></td>
+<td><code>N</code></td>
+<td>—</td>
+<td>At most N x ticks.</td>
+</tr>
+<tr>
+<td><code>--x-tick-step</code></td>
+<td><code>STEP</code></td>
+<td>—</td>
+<td>Distance between x ticks, in the axis's units.</td>
+</tr>
+<tr>
+<td><code>--x-tick-suffix</code></td>
+<td><code>TEXT</code></td>
+<td>—</td>
+<td>Text after each x tick label, such as ' ms'.</td>
+</tr>
+<tr>
+<td><code>--y-axis-title</code></td>
+<td><code>TEXT</code></td>
+<td>—</td>
+<td>The y axis's title; '' hides it.</td>
+</tr>
+<tr>
+<td><code>--y-tick-count</code></td>
+<td><code>N</code></td>
+<td>—</td>
+<td>At most N y ticks.</td>
+</tr>
+<tr>
+<td><code>--y-tick-step</code></td>
+<td><code>STEP</code></td>
+<td>—</td>
+<td>Distance between y ticks, in the axis's units.</td>
+</tr>
+<tr>
+<td><code>--y-tick-suffix</code></td>
+<td><code>TEXT</code></td>
+<td>—</td>
+<td>Text after each y tick label, such as ' ms'.</td>
+</tr>
+<tr>
+<td><code>--y-axis-title-position</code></td>
+<td><code>side</code>, <code>above</code></td>
+<td>—</td>
+<td>Side: rotated beside the axis (default); above: one line above the plot.</td>
+</tr>
+<tr>
+<td><code>--x-range</code></td>
+<td><code>LOW HIGH</code></td>
+<td>—</td>
+<td>On a profile or a difference, the first and last word drawn; otherwise the x axis's limits.</td>
+</tr>
+<tr>
+<td><code>--y-range</code></td>
+<td><code>LOW HIGH</code></td>
+<td>—</td>
+<td>The y axis's limits.</td>
+</tr>
+<tr>
+<td><code>--legend</code></td>
+<td><code>SPEC</code></td>
+<td>—</td>
+<td>Where the legend goes, as render <code>--legend</code> spells it: a position (top-right-inside, bottom-center-outside, …), then an arrangement (stacked, side-by-side) and a text size in px, e.g. top-right-inside,stacked,14.</td>
+</tr>
+<tr>
+<td><code>--legend-names-colored</code></td>
+<td>switch</td>
+<td>—</td>
+<td>Draw the legend as each series' name in its own color, with no sample line.</td>
+</tr>
+<tr>
+<td><code>--marker-size</code></td>
+<td><code>PX</code></td>
+<td>—</td>
+<td>Size of each dot.</td>
+</tr>
+<tr>
+<td><code>--error-bar-thickness</code></td>
+<td><code>PX</code></td>
+<td>—</td>
+<td>Width of an overview's range lines.</td>
+</tr>
+<tr>
+<td><code>--error-bar-width</code></td>
+<td><code>PX</code></td>
+<td>—</td>
+<td>Width of the caps on an overview's range lines.</td>
 </tr>
 </tbody>
 </table>
 </div>
 <h2 id="recipe">recipe<a class="headerlink" href="#recipe" title="Permanent link">&para;</a></h2>
-<p>Recreate an <strong>Overview</strong>, <strong>Cohort profile</strong> or <strong>Difference word profile</strong> CSV
-from its downloaded JSON recipe and source tables. Recipes include the original column mappings. If raw gaze
+<p>Recreate an <strong>Overview</strong>, <strong>Cohort profile</strong>, <strong>Difference word profile</strong> or
+<strong>Overlaid word profiles</strong> CSV from its downloaded JSON recipe and source
+tables, and with <code>--figure</code> its chart. Recipes include the original column mappings. If raw gaze
 supplied the text IDs used by a metadata filter, pass its files with <code>--raw-gaze</code>.
 The command identifies any missing metadata or annotation input and verifies
 the regenerated CSV against the checksum in the recipe when available.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a>scanpath-studio<span class="w"> </span>recipe<span class="w"> </span>profile.recipe.json<span class="w"> </span>--words<span class="w"> </span>words.csv<span class="w"> </span>--fixations<span class="w"> </span>fixations.csv<span class="w"> </span>-o<span class="w"> </span>profile.csv
-<a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a>scanpath-studio<span class="w"> </span>recipe<span class="w"> </span>profile.recipe.json<span class="w"> </span>--example<span class="w"> </span>-o<span class="w"> </span>profile.csv
+<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a>scanpath-studio<span class="w"> </span>recipe<span class="w"> </span>profile.recipe.json<span class="w"> </span>--words<span class="w"> </span>words.csv<span class="w"> </span>--fixations<span class="w"> </span>fixations.csv<span class="w"> </span>-o<span class="w"> </span>profile.csv
+<a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a>scanpath-studio<span class="w"> </span>recipe<span class="w"> </span>profile.recipe.json<span class="w"> </span>--example<span class="w"> </span>-o<span class="w"> </span>profile.csv
 </code></pre></div>
 <p><strong>Positional arguments</strong></p>
 <div class="sps-reference-table sps-flag-table">
@@ -6238,6 +6406,12 @@ the regenerated CSV against the checksum in the recipe when available.</p>
 <td>required</td>
 <td>Where to write the reproduced CSV.</td>
 </tr>
+<tr>
+<td><code>--figure</code></td>
+<td><code>PATH</code></td>
+<td>—</td>
+<td>Also draw the recipe's figure from the reproduced CSV, as Corpus Analysis drew it: .html, .png, .svg or .pdf.</td>
+</tr>
 </tbody>
 </table>
 </div>
@@ -6246,8 +6420,8 @@ the regenerated CSV against the checksum in the recipe when available.</p>
 draft: its passage in the study's own lines and its fixations, the JSON the
 app's <strong>Draw a scanpath</strong> editor saves. Edit it, render it with
 <code>render --authoring</code>, or open it in the app with <strong>Load a saved draft</strong>.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a>scanpath-studio<span class="w"> </span>draft<span class="w"> </span>--example<span class="w"> </span>p02<span class="w"> </span>bees<span class="w"> </span>-o<span class="w"> </span>bees.json
-<a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--authoring<span class="w"> </span>bees.json<span class="w"> </span>-o<span class="w"> </span>bees.png
+<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a>scanpath-studio<span class="w"> </span>draft<span class="w"> </span>--example<span class="w"> </span>p02<span class="w"> </span>bees<span class="w"> </span>-o<span class="w"> </span>bees.json
+<a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a>scanpath-studio<span class="w"> </span>render<span class="w"> </span>--authoring<span class="w"> </span>bees.json<span class="w"> </span>-o<span class="w"> </span>bees.png
 </code></pre></div>
 <div class="sps-reference-table sps-flag-table">
 <table>
@@ -6281,8 +6455,8 @@ without opening the app. Run <code>scanpath-studio</code> afterwards and the app
 the new dataset. If the app is already open, reload its browser tab right away:
 changes you make in it before the reload are not saved. It works for an app on
 your own computer, not a hosted one.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a>scanpath-studio<span class="w"> </span>add<span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>--words<span class="w"> </span>ia.csv<span class="w"> </span>--fixations<span class="w"> </span>fixations.csv<span class="w"> </span>--canvas<span class="w"> </span>1920x1080
-<a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a>scanpath-studio<span class="w"> </span>add<span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>--fixations<span class="w"> </span>fixations_v2.csv<span class="w"> </span>--replace
+<div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a>scanpath-studio<span class="w"> </span>add<span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>--words<span class="w"> </span>ia.csv<span class="w"> </span>--fixations<span class="w"> </span>fixations.csv<span class="w"> </span>--canvas<span class="w"> </span>1920x1080
+<a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a>scanpath-studio<span class="w"> </span>add<span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>--fixations<span class="w"> </span>fixations_v2.csv<span class="w"> </span>--replace
 </code></pre></div>
 <p>A name that is already saved is an error unless you pass <code>--replace</code>, which
 swaps the dataset's tables and keeps its annotations, metadata tables, share
@@ -6409,8 +6583,8 @@ dataset list. Its annotations, metadata tables and description go with it, as
 its <strong>Remove</strong> on the <strong><span class="sps-icon" data-icon="database" aria-hidden="true"></span> Data Management</strong> page does. Built-in
 and public datasets can't be removed. If the app last had it open, it next
 opens on its default dataset.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a>scanpath-studio<span class="w"> </span>remove<span class="w"> </span><span class="s2">"Pilot 3"</span>
-<a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a>scanpath-studio<span class="w"> </span>remove<span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>--missing-ok<span class="w">   </span><span class="c1"># no error if it isn't there</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a>scanpath-studio<span class="w"> </span>remove<span class="w"> </span><span class="s2">"Pilot 3"</span>
+<a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a>scanpath-studio<span class="w"> </span>remove<span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>--missing-ok<span class="w">   </span><span class="c1"># no error if it isn't there</span>
 </code></pre></div>
 <p>In Python, use <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;remove_dataset&lt;/span&gt;" href="../api/#scanpath_studio.api.remove_dataset"><code>remove_dataset</code></a>.</p>
 <p><strong>Positional arguments</strong></p>
@@ -6461,8 +6635,8 @@ sample data, a public corpus), at one reading, with the figure set
 by the same flags <a href="#render-flags"><code>render</code></a> takes. If the app is running on this
 computer, the link opens in your browser. Otherwise <code>open</code> starts the app and
 opens the link once it is up. <code>--print</code> prints the link instead.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a>scanpath-studio<span class="w"> </span>open<span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>-p<span class="w"> </span>p07<span class="w"> </span>-t<span class="w"> </span>t12
-<a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a>scanpath-studio<span class="w"> </span>open<span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>-p<span class="w"> </span>p07<span class="w"> </span>-t<span class="w"> </span>t12<span class="w"> </span>--heatmap<span class="w"> </span>--saccade-style<span class="w"> </span>dash<span class="w"> </span>--print
+<div class="highlight"><pre><span></span><code><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a>scanpath-studio<span class="w"> </span>open<span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>-p<span class="w"> </span>p07<span class="w"> </span>-t<span class="w"> </span>t12
+<a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a>scanpath-studio<span class="w"> </span>open<span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>-p<span class="w"> </span>p07<span class="w"> </span>-t<span class="w"> </span>t12<span class="w"> </span>--heatmap<span class="w"> </span>--saccade-style<span class="w"> </span>dash<span class="w"> </span>--print
 </code></pre></div>
 <p>The link is the one <span class="sps-icon" data-icon="share" aria-hidden="true"></span> <strong>Share</strong> → <strong>Link</strong> writes for the same view.
 Settings it leaves out keep the values the app has. It names the dataset, so a
@@ -6570,8 +6744,8 @@ differs from the app's <strong>Import</strong>, which keeps or swaps a reading's
 when none of the file's readings is in the dataset. Readings the dataset does not have are listed
 and left out; on a public corpus or a hand-drawn sample, which are not loaded to
 check, every reading in the file is saved. If the app is open, reload its browser tab to see the new ones.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a>scanpath-studio<span class="w"> </span>annotations<span class="w"> </span>import<span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>qc_flags.csv
-<a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a>scanpath-studio<span class="w"> </span>annotations<span class="w"> </span><span class="nb">export</span><span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>-o<span class="w"> </span>annotations.json
+<div class="highlight"><pre><span></span><code><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a>scanpath-studio<span class="w"> </span>annotations<span class="w"> </span>import<span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>qc_flags.csv
+<a id="__codelineno-19-2" name="__codelineno-19-2" href="#__codelineno-19-2"></a>scanpath-studio<span class="w"> </span>annotations<span class="w"> </span><span class="nb">export</span><span class="w"> </span><span class="s2">"Pilot 3"</span><span class="w"> </span>-o<span class="w"> </span>annotations.json
 </code></pre></div>
 <p>In Python, use <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;write_annotations&lt;/span&gt;" href="../api/#scanpath_studio.api.write_annotations"><code>write_annotations</code></a> and
 <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;read_annotations&lt;/span&gt;" href="../api/#scanpath_studio.api.read_annotations"><code>read_annotations</code></a>.</p>
@@ -6674,10 +6848,10 @@ compressed copy of the files a dataset was added from where it keeps one
 (<a href="../guides/loading-data/#manage-datasets">which keep one</a>), column
 mappings, view settings, saved designs, metadata tables and annotations.
 <code>cache</code> shows what is stored and can delete it.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a>scanpath-studio<span class="w"> </span>cache<span class="w">            </span><span class="c1"># datasets, rows, size, folder, last written</span>
-<a id="__codelineno-19-2" name="__codelineno-19-2" href="#__codelineno-19-2"></a>scanpath-studio<span class="w"> </span>cache<span class="w"> </span>--path<span class="w">     </span><span class="c1"># just the folder</span>
-<a id="__codelineno-19-3" name="__codelineno-19-3" href="#__codelineno-19-3"></a>scanpath-studio<span class="w"> </span>cache<span class="w"> </span>--json<span class="w">     </span><span class="c1"># the same status as JSON</span>
-<a id="__codelineno-19-4" name="__codelineno-19-4" href="#__codelineno-19-4"></a>scanpath-studio<span class="w"> </span>cache<span class="w"> </span>--clear<span class="w">    </span><span class="c1"># delete the recovery cache</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a>scanpath-studio<span class="w"> </span>cache<span class="w">            </span><span class="c1"># datasets, rows, size, folder, last written</span>
+<a id="__codelineno-20-2" name="__codelineno-20-2" href="#__codelineno-20-2"></a>scanpath-studio<span class="w"> </span>cache<span class="w"> </span>--path<span class="w">     </span><span class="c1"># just the folder</span>
+<a id="__codelineno-20-3" name="__codelineno-20-3" href="#__codelineno-20-3"></a>scanpath-studio<span class="w"> </span>cache<span class="w"> </span>--json<span class="w">     </span><span class="c1"># the same status as JSON</span>
+<a id="__codelineno-20-4" name="__codelineno-20-4" href="#__codelineno-20-4"></a>scanpath-studio<span class="w"> </span>cache<span class="w"> </span>--clear<span class="w">    </span><span class="c1"># delete the recovery cache</span>
 </code></pre></div>
 <div class="sps-reference-table sps-flag-table">
 <table>
@@ -6741,8 +6915,8 @@ app closed.</p>
 <p><code>version</code> says which build this is and how it was installed. <code>--check</code> also
 asks GitHub whether a newer release is out and says how to update your install.
 Only <code>--check</code> uses the network.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a>scanpath-studio<span class="w"> </span>version<span class="w">           </span><span class="c1"># the build, and how it was installed</span>
-<a id="__codelineno-20-2" name="__codelineno-20-2" href="#__codelineno-20-2"></a>scanpath-studio<span class="w"> </span>version<span class="w"> </span>--check<span class="w">   </span><span class="c1"># …and whether a newer release is out</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a>scanpath-studio<span class="w"> </span>version<span class="w">           </span><span class="c1"># the build, and how it was installed</span>
+<a id="__codelineno-21-2" name="__codelineno-21-2" href="#__codelineno-21-2"></a>scanpath-studio<span class="w"> </span>version<span class="w"> </span>--check<span class="w">   </span><span class="c1"># …and whether a newer release is out</span>
 </code></pre></div>
 <div class="sps-reference-table sps-flag-table">
 <table>
@@ -6778,9 +6952,9 @@ app, open <strong><span class="sps-icon" data-icon="help" aria-hidden="true"></s
 <h2 id="cite">cite<a class="headerlink" href="#cite" title="Permanent link">&para;</a></h2>
 <p><code>cite</code> prints how to cite Scanpath Studio. <code>--corpus</code> adds the citation of the
 public corpus you used.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a>scanpath-studio<span class="w"> </span>cite<span class="w">                           </span><span class="c1"># BibTeX</span>
-<a id="__codelineno-21-2" name="__codelineno-21-2" href="#__codelineno-21-2"></a>scanpath-studio<span class="w"> </span>cite<span class="w"> </span>--format<span class="w"> </span>apa<span class="w"> </span>--corpus<span class="w"> </span>onestop
-<a id="__codelineno-21-3" name="__codelineno-21-3" href="#__codelineno-21-3"></a>scanpath-studio<span class="w"> </span>cite<span class="w"> </span>--format<span class="w"> </span>credit<span class="w">           </span><span class="c1"># one sentence for a figure caption</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-22-1" name="__codelineno-22-1" href="#__codelineno-22-1"></a>scanpath-studio<span class="w"> </span>cite<span class="w">                           </span><span class="c1"># BibTeX</span>
+<a id="__codelineno-22-2" name="__codelineno-22-2" href="#__codelineno-22-2"></a>scanpath-studio<span class="w"> </span>cite<span class="w"> </span>--format<span class="w"> </span>apa<span class="w"> </span>--corpus<span class="w"> </span>onestop
+<a id="__codelineno-22-3" name="__codelineno-22-3" href="#__codelineno-22-3"></a>scanpath-studio<span class="w"> </span>cite<span class="w"> </span>--format<span class="w"> </span>credit<span class="w">           </span><span class="c1"># one sentence for a figure caption</span>
 </code></pre></div>
 <div class="sps-reference-table sps-flag-table">
 <table>

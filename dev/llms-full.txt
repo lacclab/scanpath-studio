@@ -153,6 +153,12 @@ Choose **Texts** to compare passages or **Participants** to compare readers. Sel
 
 Open **Table and downloads** under a text or participant comparison. In a detailed analysis that produces a table, use **Download results**. The CSV saves the values. **Download recipe (JSON)** saves the dataset name, the trial filters, the analysis choices and the counts. Keep the source data alongside the recipe so you can reproduce the result.
 
+The text and participant summaries, **Cohort profile**, **Difference word profile** and **Overlaid word profiles** also have **Chart layout** beside **Figure style**: the chart's height, font and text color, its title and axis titles (a y title can sit above the plot), ticks, axis ranges (on a word profile, the first and last word drawn), legend and dot sizes. Their recipe keeps the chart as drawn, so the figure can be redrawn from the CSV and recipe alone:
+
+```
+scanpath-studio corpus --input profiles.csv --recipe profiles.recipe.json -o profiles.pdf
+```
+
 To draw a summary with Python or the CLI, see [Plot a summary in code](https://lacclab.github.io/scanpath-studio/dev/guides/corpus-workspace/#plot-a-summary-in-code).
 
 # Analyze one text
@@ -178,13 +184,13 @@ If your data has no mapped **Text ID**, open **Texts** to inspect a single readi
 To compare two reading conditions in the sample data, use the advanced (**Adv**) and elementary (**Ele**) versions of its texts.
 
 1. [Select the trials](https://lacclab.github.io/scanpath-studio/dev/tutorials/corpus-analysis/#before-you-start), then open **Corpus Analysis** and select **Groups**. Choose a measure.
-1. In **Edit groups**, use **Split a field** and choose `difficulty_level`. Select **Adv** for Group A and **Ele** for Group B. Each group needs at least one value. To choose participants, texts or conditions separately for each group, use **Independent filter sets**. A group with no filters includes all selected trials.
+1. In **Edit groups**, use **Split a field** and choose `difficulty_level`. Select **Adv** for Group A and **Ele** for Group B. Each group needs at least one value. Name each group in **Group A name** and **Group B name**; charts, tables and recipes then call it by that name instead of `difficulty_level = Adv`. To choose participants, texts or conditions separately for each group, use **Independent filter sets**. A group with no filters includes all selected trials.
 1. Read **Difference (A − B)**. For total fixation duration, a difference of 20 ms means that Group A spent 20 ms longer per word on average. The counts show how many participants contributed a value to each mean. For a rate, a change from 30% in B to 40% in A is a difference of 10 percentage points.
 1. [Download the table and recipe](https://lacclab.github.io/scanpath-studio/dev/tutorials/corpus-analysis/#keep-the-result).
 
 For a different comparison, open **Chart settings** and choose a **View**. To explore Group A on its own, turn off **Compare two groups**.
 
-The word views (**Difference word profile** and **Two-group word heatmap**) compare both groups on the same words. If the groups' participants saw different words under the same word IDs, a **Word version** menu appears, as it does in [Analyze one text](https://lacclab.github.io/scanpath-studio/dev/tutorials/corpus-analysis/analyze-one-text/index.md).
+The word views (**Difference word profile**, **Overlaid word profiles** and **Two-group word heatmap**) compare both groups on the same words. **Overlaid word profiles** draws each group's line along the text with its spread band. If the groups' participants saw different words under the same word IDs, a **Word version** menu appears, as it does in [Analyze one text](https://lacclab.github.io/scanpath-studio/dev/tutorials/corpus-analysis/analyze-one-text/index.md).
 
 For each participant, **Group means & difference** averages the words with a recorded value across all their selected trials. A trial with more measured words has more weight in that participant's mean. The group mean then gives each participant equal weight. In **Participants**, each reading contributes one mean to the summary, so the two views can give different values.
 
@@ -547,13 +553,13 @@ A cohort profile's **Methods draft** records its measure, grouping, normalizatio
 
 ### Rerun an overview or word profile
 
-Save the recipe alongside the CSV from a text or participant summary, a **Cohort profile**, or **Groups → Difference word profile**. For a difference profile, the recipe records each group’s constraints and which group was subtracted. New recipes save the column mappings, filename-derived columns and character-box merges used at import. Supply the original files to reproduce the CSV.
+Save the recipe alongside the CSV from a text or participant summary, a **Cohort profile**, or **Groups → Difference word profile** or **Overlaid word profiles**. For two groups, the recipe records each group’s name and constraints, and for a difference which group was subtracted. Add `--figure profile.pdf` to draw the chart as Corpus Analysis drew it, with its **Chart layout**. New recipes save the column mappings, filename-derived columns and character-box merges used at import. Supply the original files to reproduce the CSV.
 
 ```
 scanpath-studio recipe profile.recipe.json --words words.csv --fixations fixations.csv -o profile.csv
 ```
 
-For the sample data, use `--sample` in place of the table paths, and for the example study `--example`. If you filtered by participant, trial or text metadata, supply the original table with `--participant-metadata`, `--trial-metadata` or `--text-metadata`. For a star or tag filter, supply the dataset’s exported annotations with `--annotations`. A recipe also records a checksum of the CSV. If the rows or values differ, the command reports the mismatch before writing the output. A recipe without a checksum skips this check. Supply its original mappings if needed, and download a fresh recipe when one of its filter labels is ambiguous. In Python, pass the decoded recipe or its path and the normalized frames to run_analysis_recipe.
+For the sample data, use `--sample` in place of the table paths, and for the example study `--example`. If you filtered by participant, trial or text metadata, supply the original table with `--participant-metadata`, `--trial-metadata` or `--text-metadata`. For a star or tag filter, supply the dataset’s exported annotations with `--annotations`. A recipe also records a checksum of the CSV. If the rows or values differ, the command reports the mismatch before writing the output. A recipe without a checksum skips this check. Supply its original mappings if needed, and download a fresh recipe when one of its filter labels is ambiguous. In Python, pass the decoded recipe or its path and the normalized frames to run_analysis_recipe, and the recipe and its table to plot_analysis_recipe for the figure.
 
 ## Plot a summary in code
 
@@ -1531,6 +1537,7 @@ Every function on this page is importable from `scanpath_studio`. The figure bui
 | CompareScanpath                                                                                               | A scanpath after B in compare_scanpaths and animate_scanpath: C or D.                 |
 | render_parent_trial                                                                                           | Render every screen of one multipart trial, each in its own coordinates.              |
 | plot_corpus_figure                                                                                            | Plot a corpus overview, profile, distribution or difference from a tidy table.        |
+| plot_analysis_recipe                                                                                          | Redraw the chart a Corpus Analysis recipe was saved beside, from its table.           |
 | **Figure options**                                                                                            |                                                                                       |
 | figure_options                                                                                                | List figure options and their default values.                                         |
 | **Reproduce a figure in code**                                                                                |                                                                                       |
@@ -2586,12 +2593,32 @@ plot_corpus_figure(
     canvas_width=1000,
     base_font_size=14,
     font_family=FONT_FAMILY,
+    group_labels=None,
+    height=None,
+    chart_title=None,
+    x_axis_title=None,
+    y_axis_title=None,
+    y_axis_title_position="side",
+    x_tick_count=None,
+    y_tick_count=None,
+    x_tick_step=None,
+    y_tick_step=None,
+    x_tick_suffix=None,
+    y_tick_suffix=None,
+    x_range=None,
+    y_range=None,
+    legend=None,
+    legend_names_colored=False,
+    font_color=None,
+    marker_size=None,
+    error_bar_thickness=None,
+    error_bar_width=None,
 )
 ```
 
 Plot a corpus overview, profile, distribution or difference from a tidy table.
 
-The headless form of Corpus Analysis's figures, in the same colors.
+The headless form of Corpus Analysis's figures, in the same colors. The style options are those of the app's :material/grid_on: **Chart layout**, and an analysis recipe's `figure` entry holds this call's keyword arguments (`plot_analysis_recipe`). Each style option left at its default keeps the figure's own choice.
 
 Parameters:
 
@@ -2601,10 +2628,30 @@ Parameters:
 - **`series_col`** (`str`, default: `'series'` ) – The group ID for an overview, or the column naming each overlaid series.
 - **`value_col`** (`str`, default: `'value'` ) – The column holding the values.
 - **`as_percent`** (`bool`, default: `False` ) – Display overview proportions as percentages on the axis and in hover labels. Supply values and bounds on the 0–1 scale.
-- **`colors`** (`tuple[str, ...] | None`, default: `None` ) – The series' colors, in order. Left out, the app's palette.
+- **`colors`** (`Sequence[str] | None`, default: `None` ) – The series' colors, in order. Left out, the app's palette.
 - **`canvas_width`** (`int`, default: `1000` ) – The figure's width in px.
-- **`base_font_size`** (`int`, default: `14` ) – The base font size in px.
+- **`base_font_size`** (`int`, default: `14` ) – The base font size in px, for tick labels, titles and legend.
 - **`font_family`** (`str`, default: `FONT_FAMILY` ) – The font family.
+- **`group_labels`** (`Sequence[str] | None`, default: `None` ) – A difference's two groups, A then B, as its color bar names them.
+- **`height`** (`int | None`, default: `None` ) – The figure's height in px. Left out, the figure's own.
+- **`chart_title`** (`str | None`, default: `None` ) – The title above the chart. "" hides it; left out, the figure's own.
+- **`x_axis_title`** (`str | None`, default: `None` ) – The x axis's title. "" hides it; left out, the figure's own.
+- **`y_axis_title`** (`str | None`, default: `None` ) – The y axis's title. "" hides it; left out, the figure's own.
+- **`y_axis_title_position`** (`str`, default: `'side'` ) – "side" draws the y title rotated beside the axis; "above" draws it as one line above the plot, starting over the tick labels.
+- **`x_tick_count`** (`int | None`, default: `None` ) – At most this many x ticks.
+- **`y_tick_count`** (`int | None`, default: `None` ) – At most this many y ticks.
+- **`x_tick_step`** (`float | None`, default: `None` ) – The distance between x ticks, in the axis's units.
+- **`y_tick_step`** (`float | None`, default: `None` ) – The distance between y ticks, in the axis's units.
+- **`x_tick_suffix`** (`str | None`, default: `None` ) – Text after each x tick label, such as " ms".
+- **`y_tick_suffix`** (`str | None`, default: `None` ) – Text after each y tick label.
+- **`x_range`** (`Sequence[float] | None`, default: `None` ) – (low, high). On a profile or a difference, the first and last word drawn (by word_id); on an overview or a distribution, the x axis's limits.
+- **`y_range`** (`Sequence[float] | None`, default: `None` ) – (low, high), the y axis's limits.
+- **`legend`** (`Mapping[str, Any] | str | None`, default: `None` ) – Where the legend goes, as render --legend spells it ("top-right-inside,stacked,14": a position, then an arrangement and a text size in px) or as {"position", "arrangement", "size"}.
+- **`legend_names_colored`** (`bool`, default: `False` ) – Draw the legend as each series' name in its own color after a dot, with no line or marker sample.
+- **`font_color`** (`str | None`, default: `None` ) – The #rrggbb color of every title, tick label and legend.
+- **`marker_size`** (`float | None`, default: `None` ) – The size in px of each dot (an overview's means, a profile's words).
+- **`error_bar_thickness`** (`float | None`, default: `None` ) – An overview's range line width, in px.
+- **`error_bar_width`** (`float | None`, default: `None` ) – The width in px of the caps on an overview's range line.
 
 Returns:
 
@@ -2612,7 +2659,30 @@ Returns:
 
 Raises:
 
-- `ValueError` – The table lacks a column its kind reads (the message names it and the columns present), or kind is unknown.
+- `ValueError` – The table lacks a column its kind reads (the message names it and the columns present), kind is unknown, or a style option has a value it does not take.
+
+### plot_analysis_recipe
+
+```
+plot_analysis_recipe(recipe, table)
+```
+
+Redraw the chart a Corpus Analysis recipe was saved beside, from its table.
+
+The recipe's `figure` entry holds the chart's kind, colors, fonts and its :material/grid_on: **Chart layout** style, as `plot_corpus_figure`'s keyword arguments, so the figure matches the one on screen. Recipes from the Overview, a Cohort profile, a Difference word profile and Overlaid word profiles carry one.
+
+Parameters:
+
+- **`recipe`** (`dict[str, Any] | str | Path`) – The downloaded recipe JSON path or its decoded object.
+- **`table`** (`DataFrame | str | Path`) – The recipe's table: the CSV downloaded beside it (its path or frame), or what run_analysis_recipe returns.
+
+Returns:
+
+- `Figure` – The figure.
+
+Raises:
+
+- `ValueError` – The recipe has no figure, or its figure has a setting plot_corpus_figure does not take, or the table lacks the figure's columns.
 
 ## Figure options
 
@@ -4425,21 +4495,59 @@ scanpath-studio corpus --input overview.csv --kind overview --series-col reader 
   --measure-label "Total fixation duration (ms)" -o overview.html
 ```
 
-| Option              | Value                                               | Default   | Description                                                                                                                                                                                                                                  |
-| ------------------- | --------------------------------------------------- | --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--input`           | `PATH`                                              | required  | The CSV. profile reads word_id and the value column, plus optional lo and hi; distribution reads the value column; difference reads word_id and diff. Overview reads the group column (`--series-col`), the mean (`--value-col`), lo and hi. |
-| `--kind`            | `overview`, `profile`, `distribution`, `difference` | required  | A corpus overview, per-word profile, distribution or difference profile.                                                                                                                                                                     |
-| `-o` `--output`     | `PATH`                                              | required  | Output file: .html, .png, .svg or .pdf.                                                                                                                                                                                                      |
-| `--measure-label`   | `MEASURE_LABEL`                                     | `Value`   | Axis and legend label for the value (default: Value).                                                                                                                                                                                        |
-| `--series-col`      | `SERIES_COL`                                        | `series`  | Group ID for an overview, or column naming the overlaid series (default: series).                                                                                                                                                            |
-| `--value-col`       | `VALUE_COL`                                         | `value`   | The value column (default: value).                                                                                                                                                                                                           |
-| `--percent`         | switch                                              | —         | Show overview values and bounds stored as proportions (0–1) as percentages.                                                                                                                                                                  |
-| `--primary-color`   | `PRIMARY_COLOR`                                     | —         | First series color (overview: #0072B2, other figures: #1f77b4).                                                                                                                                                                              |
-| `--secondary-color` | `SECONDARY_COLOR`                                   | `#e45756` | Second series color (default: #e45756).                                                                                                                                                                                                      |
+The chart layout flags set what Corpus Analysis's **Chart layout** does: size, fonts, titles, ticks, axis ranges, legend and dot sizes. With `--recipe`, the command redraws the figure a recipe was saved beside from its CSV, and any flag given changes that figure.
+
+```
+scanpath-studio corpus --input profiles.csv --recipe profiles.recipe.json \
+  --chart-title '' --y-axis-title-position above -o profiles.pdf
+```
+
+**Options**
+
+| Option              | Value                                               | Default  | Description                                                                                                                                                                                                                                  |
+| ------------------- | --------------------------------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--input`           | `PATH`                                              | required | The CSV. profile reads word_id and the value column, plus optional lo and hi; distribution reads the value column; difference reads word_id and diff. Overview reads the group column (`--series-col`), the mean (`--value-col`), lo and hi. |
+| `--recipe`          | `RECIPE.json`                                       | —        | The analysis recipe downloaded beside the CSV: draw its figure, with its kind, colors, fonts and chart layout.                                                                                                                               |
+| `--kind`            | `overview`, `profile`, `distribution`, `difference` | —        | A corpus overview, per-word profile, distribution or difference profile. Required without `--recipe`.                                                                                                                                        |
+| `-o` `--output`     | `PATH`                                              | required | Output file: .html, .png, .svg or .pdf.                                                                                                                                                                                                      |
+| `--measure-label`   | `MEASURE_LABEL`                                     | —        | Axis and legend label for the value (default: Value).                                                                                                                                                                                        |
+| `--series-col`      | `SERIES_COL`                                        | —        | Group ID for an overview, or column naming the overlaid series (default: series).                                                                                                                                                            |
+| `--value-col`       | `VALUE_COL`                                         | —        | The value column (default: value).                                                                                                                                                                                                           |
+| `--percent`         | switch                                              | —        | Show overview values and bounds stored as proportions (0–1) as percentages.                                                                                                                                                                  |
+| `--primary-color`   | `PRIMARY_COLOR`                                     | —        | First series color (overview: #0072B2, other figures: #1f77b4).                                                                                                                                                                              |
+| `--secondary-color` | `SECONDARY_COLOR`                                   | —        | Second series color (default: #e45756).                                                                                                                                                                                                      |
+| `--group-labels`    | `A B`                                               | —        | A difference's two groups, as its color bar names them.                                                                                                                                                                                      |
+
+**Chart layout**
+
+| Option                    | Value           | Default | Description                                                                                                                                                                                                          |
+| ------------------------- | --------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--width`                 | `PX`            | —       | Figure width in px (default: 1000).                                                                                                                                                                                  |
+| `--height`                | `PX`            | —       | Figure height in px.                                                                                                                                                                                                 |
+| `--font-size`             | `PX`            | —       | Base font size in px (default: 14).                                                                                                                                                                                  |
+| `--font-family`           | `FONT_FAMILY`   | —       | Font family, as CSS names it.                                                                                                                                                                                        |
+| `--font-color`            | `#RRGGBB`       | —       | Color of every title, tick label and legend.                                                                                                                                                                         |
+| `--chart-title`           | `TEXT`          | —       | Title above the chart; '' hides it.                                                                                                                                                                                  |
+| `--x-axis-title`          | `TEXT`          | —       | The x axis's title; '' hides it.                                                                                                                                                                                     |
+| `--x-tick-count`          | `N`             | —       | At most N x ticks.                                                                                                                                                                                                   |
+| `--x-tick-step`           | `STEP`          | —       | Distance between x ticks, in the axis's units.                                                                                                                                                                       |
+| `--x-tick-suffix`         | `TEXT`          | —       | Text after each x tick label, such as ' ms'.                                                                                                                                                                         |
+| `--y-axis-title`          | `TEXT`          | —       | The y axis's title; '' hides it.                                                                                                                                                                                     |
+| `--y-tick-count`          | `N`             | —       | At most N y ticks.                                                                                                                                                                                                   |
+| `--y-tick-step`           | `STEP`          | —       | Distance between y ticks, in the axis's units.                                                                                                                                                                       |
+| `--y-tick-suffix`         | `TEXT`          | —       | Text after each y tick label, such as ' ms'.                                                                                                                                                                         |
+| `--y-axis-title-position` | `side`, `above` | —       | Side: rotated beside the axis (default); above: one line above the plot.                                                                                                                                             |
+| `--x-range`               | `LOW HIGH`      | —       | On a profile or a difference, the first and last word drawn; otherwise the x axis's limits.                                                                                                                          |
+| `--y-range`               | `LOW HIGH`      | —       | The y axis's limits.                                                                                                                                                                                                 |
+| `--legend`                | `SPEC`          | —       | Where the legend goes, as render `--legend` spells it: a position (top-right-inside, bottom-center-outside, …), then an arrangement (stacked, side-by-side) and a text size in px, e.g. top-right-inside,stacked,14. |
+| `--legend-names-colored`  | switch          | —       | Draw the legend as each series' name in its own color, with no sample line.                                                                                                                                          |
+| `--marker-size`           | `PX`            | —       | Size of each dot.                                                                                                                                                                                                    |
+| `--error-bar-thickness`   | `PX`            | —       | Width of an overview's range lines.                                                                                                                                                                                  |
+| `--error-bar-width`       | `PX`            | —       | Width of the caps on an overview's range lines.                                                                                                                                                                      |
 
 ## recipe
 
-Recreate an **Overview**, **Cohort profile** or **Difference word profile** CSV from its downloaded JSON recipe and source tables. Recipes include the original column mappings. If raw gaze supplied the text IDs used by a metadata filter, pass its files with `--raw-gaze`. The command identifies any missing metadata or annotation input and verifies the regenerated CSV against the checksum in the recipe when available.
+Recreate an **Overview**, **Cohort profile**, **Difference word profile** or **Overlaid word profiles** CSV from its downloaded JSON recipe and source tables, and with `--figure` its chart. Recipes include the original column mappings. If raw gaze supplied the text IDs used by a metadata filter, pass its files with `--raw-gaze`. The command identifies any missing metadata or annotation input and verifies the regenerated CSV against the checksum in the recipe when available.
 
 ```
 scanpath-studio recipe profile.recipe.json --words words.csv --fixations fixations.csv -o profile.csv
@@ -4470,6 +4578,7 @@ scanpath-studio recipe profile.recipe.json --example -o profile.csv
 | `--text-metadata`        | `TEXT_METADATA`             | —        | The text metadata table used by the recipe's filters.                                                                                                                                                                                                                                                                                                               |
 | `--annotations`          | `ANNOTATIONS`               | —        | Annotations JSON used for favorites or tag filters.                                                                                                                                                                                                                                                                                                                 |
 | `-o` `--output`          | `OUTPUT`                    | required | Where to write the reproduced CSV.                                                                                                                                                                                                                                                                                                                                  |
+| `--figure`               | `PATH`                      | —        | Also draw the recipe's figure from the reproduced CSV, as Corpus Analysis drew it: .html, .png, .svg or .pdf.                                                                                                                                                                                                                                                       |
 
 ## draft
 
@@ -5373,6 +5482,8 @@ Developed with AI assistance. Cross-check results before publishing.
 
 - The screen view's axis limits can be set by hand (Figure → Screen & framing → Axis range), instead of the whole screen or the crop to the data, on every surface: `x_range` / `y_range` in a link, a settings file and Python, `--x-range` / `--y-range` on the command line.
 - The replay can keep only the last few fixations before the current one (Playback settings → Fixation trail), with their numbers and saccades, on every surface: `trail_fixations` / `trail_length` in a link, a settings file and Python, `--trail-fixations` / `--trail-length` on the command line.
+- Corpus Analysis charts have a Chart layout (height, font and text color, chart and axis titles with the y title beside the axis or above the plot, ticks, axis ranges or a word window, legend placement, dot and range-line sizes), saved in the analysis recipe so `scanpath-studio recipe --figure`, `scanpath-studio corpus --recipe` and `api.plot_analysis_recipe` redraw the chart; `plot_corpus_figure` and `scanpath-studio corpus` take the same options.
+- Groups → Overlaid word profiles draws both groups' word profiles along one text with their spread bands, and its recipe replays the table; split groups can be given their own names (Group A name, Group B name), which charts, tables and recipes use.
 
 ### Changed
 

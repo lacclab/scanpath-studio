@@ -66,7 +66,8 @@ GRID = (
 N_OPTIONS = "100+"  # api.figure_options() lists 107
 N_CORPUS_VIEWS = "20+"  # Corpus Analysis renders 27 charts and tables
 MEASURE = aggregation.MEASURES["tfd"]
-GROUPS = ("L1", "L2")  # the example study's reader groups
+GROUPS = ("L1", "L2")  # the example study's reader groups, as its data names them
+GROUP_LABELS = ("Native", "Non-native")  # and as the figure names them
 GROUP_TEXT = "bees"  # the example text the two groups are drawn along
 GROUP_WORDS = 25  # its first words: enough to see the two groups part
 
@@ -188,8 +189,8 @@ def _thumbnail(
 # wolves 10, out. 11.
 READINGS: dict[str, tuple[tuple[int, float, int], ...]] = {
     READER: (
-        (1, 0.5, 120), (2, 0.35, 260), (3, 0.35, 340), (5, 0.45, 180),
-        (3, 0.75, 220), (6, 0.5, 300),
+        (1, 0.5, 120), (2, 0.35, 260), (3, 0.2, 340), (5, 0.45, 180),
+        (3, 0.85, 220), (6, 0.5, 300),
         (8, 0.4, 280), (10, 0.35, 380), (10, 0.75, 160), (11, 0.4, 240),
     ),
     OTHER: (
@@ -336,19 +337,36 @@ def _scanpath_views(
             **trial_1,
         ),
         # Right margin room for the last tick's label, "3 s", centered on the edge.
-        "time": _thumbnail(time, "", nticks=3, font_size=84).update_layout(margin_r=70),
-        "illustration": sps.plot_scanpath(
-            *reader,
-            illustration=True,
-            illustration_label="hide",
-            fixation_snap_position=-0.3,
-            show_order=True,
-            order_font_size=34,
-            show_saccade_arrows=True,
-            saccade_arrow_size=18,
-            **screen,
+        "time": _thumbnail(time, "", "Position<br>(px)", nticks=3, font_size=84)
+        .update_yaxes(title_standoff=40)
+        .update_layout(margin_r=70),
+        "illustration": _headroom(
+            sps.plot_scanpath(
+                *reader,
+                illustration=True,
+                illustration_label="hide",
+                fixation_snap_position=-0.3,
+                show_order=True,
+                order_font_size=44,
+                show_saccade_arrows=True,
+                saccade_arrow_size=18,
+                # The panel's own frame stands in for the plot's border, which
+                # the headroom would leave as a second line under it.
+                show_plot_frame=False,
+                **screen,
+            )
         ),
     }
+
+
+def _headroom(fig: go.Figure, px: float = 50) -> go.Figure:
+    """Extend a screen chart ``px`` above its top, and the figure's height with
+    it, so an arc that rises above the text (a return sweep) isn't cut flat by
+    the plot's edge."""
+    bottom, top = fig.layout.yaxis.range  # screen y: the range runs top-down
+    span = bottom - top
+    fig.update_yaxes(range=[bottom, top - px])
+    return fig.update_layout(height=round(fig.layout.height * (span + px) / span))
 
 
 GROUP_COLORS = ("#55a868", "#dd8452")  # the two reader groups, apart from the trials'
@@ -368,8 +386,8 @@ def _corpus_views() -> dict[str, go.Figure]:
     profiles = [
         aggregation.cohort_word_profile(
             words[words["reader_group"].eq(group)], "text_id", GROUP_TEXT, MEASURE
-        ).assign(series=group)
-        for group in GROUPS
+        ).assign(series=label)
+        for group, label in zip(GROUPS, GROUP_LABELS, strict=True)
     ]
     profile = pd.concat(profiles)
     profile = profile[profile["word_id"].le(GROUP_WORDS)]
@@ -383,7 +401,7 @@ def _corpus_views() -> dict[str, go.Figure]:
         "along_text": _thumbnail(
             along_text,
             "",
-            "Time (ms)",
+            "Reading time<br>(ms)",
             height=480,
             showlegend=False,
         ),
@@ -746,7 +764,7 @@ def _summary_block(canvas: _Canvas, rect: Rect, views: dict[str, View]) -> None:
                 canvas,
                 tx + thumb_w - 0.08,
                 y + LABEL_H / 2 + 0.13,
-                GROUPS,
+                GROUP_LABELS,
                 GROUP_COLORS,
             )
         tx += thumb_w + THUMB_GAP
@@ -769,7 +787,7 @@ def _export_block(canvas: _Canvas, rect: Rect) -> None:
     """Block 3: what leaves the tool."""
     x, top, w, h = rect
     canvas.block(rect, "3", "Export and share")
-    annotate = (("star", "stars"), ("tag", "tags"), ("note-pencil", "notes"))
+    annotate = (("star", "Stars"), ("tag", "Tags"), ("note-pencil", "Notes"))
     sections = (
         ("Export", (("image", "Figures", "PNG, SVG, PDF"),
                     ("film-strip", "Replays", "GIF, MP4"),

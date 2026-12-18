@@ -1455,6 +1455,7 @@ def _add_design_flags(viz: argparse._ArgumentGroup) -> None:
         "highlight_text_color",
         "span_border_color",
         "background_color",
+        "font_color",
     )
     _add_field_flag(viz, "show_plot_frame")
     _add_field_flags(
@@ -1470,6 +1471,18 @@ def _add_design_flags(viz: argparse._ArgumentGroup) -> None:
     )
     _add_field_flag(viz, "reverse_x_axis")
     _add_field_flag(viz, "reverse_y_axis")
+    _add_field_flags(
+        viz,
+        "x_axis_title",
+        "y_axis_title",
+        "y_axis_title_position",
+        "x_tick_step",
+        "y_tick_step",
+        "x_tick_suffix",
+        "y_tick_suffix",
+        "chart_x_range",
+        "chart_y_range",
+    )
     _add_field_flag(viz, "fit_to_monitor")
     _add_field_flag(viz, "crop_margin")
     _add_field_flags(viz, "x_range", "y_range")
@@ -5163,6 +5176,12 @@ def _recipe_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "-o", "--output", required=True, help="Where to write the reproduced CSV."
     )
+    parser.add_argument(
+        "--figure",
+        metavar="PATH",
+        help="Also draw the recipe's figure from the reproduced CSV, as Corpus "
+        "Analysis drew it: .html, .png, .svg or .pdf.",
+    )
     return parser
 
 
@@ -5273,7 +5292,10 @@ def recipe(argv: list[str]) -> None:
             annotations=args.annotations,
         )
         result.to_csv(args.output, index=False, lineterminator="\n")
-    except (ValueError, OSError) as exc:
+        if args.figure:
+            fig = api.plot_analysis_recipe(saved, result)
+            print(f"Wrote {api.save_figure(fig, args.figure)}")
+    except (ValueError, OSError, RuntimeError) as exc:
         raise SystemExit(str(exc)) from exc
 
 
@@ -5282,7 +5304,9 @@ def _corpus_parser() -> argparse.ArgumentParser:
     parser = _ShortErrorParser(
         prog="scanpath-studio corpus",
         description="Render a styled corpus figure from a tidy CSV you already "
-        "have (api.plot_corpus_figure).",
+        "have (api.plot_corpus_figure). With --recipe, redraw the figure a "
+        "Corpus Analysis recipe was saved beside from its CSV "
+        "(api.plot_analysis_recipe); any other flag given changes that figure.",
     )
     parser.add_argument(
         "--input",
@@ -5294,10 +5318,16 @@ def _corpus_parser() -> argparse.ArgumentParser:
         "the mean (--value-col), lo and hi.",
     )
     parser.add_argument(
+        "--recipe",
+        metavar="RECIPE.json",
+        help="The analysis recipe downloaded beside the CSV: draw its figure, "
+        "with its kind, colors, fonts and chart layout.",
+    )
+    parser.add_argument(
         "--kind",
         choices=["overview", "profile", "distribution", "difference"],
-        required=True,
-        help="A corpus overview, per-word profile, distribution or difference profile.",
+        help="A corpus overview, per-word profile, distribution or difference "
+        "profile. Required without --recipe.",
     )
     parser.add_argument(
         "-o",
@@ -5308,22 +5338,20 @@ def _corpus_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--measure-label",
-        default="Value",
         help="Axis and legend label for the value (default: Value).",
     )
     parser.add_argument(
         "--series-col",
-        default="series",
         help="Group ID for an overview, or column naming the overlaid series (default: series).",
     )
     parser.add_argument(
         "--value-col",
-        default="value",
         help="The value column (default: value).",
     )
     parser.add_argument(
         "--percent",
         action="store_true",
+        default=None,
         help="Show overview values and bounds stored as proportions (0–1) as percentages.",
     )
     parser.add_argument(
@@ -5332,43 +5360,222 @@ def _corpus_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--secondary-color",
-        default="#e45756",
         help="Second series color (default: #e45756).",
     )
+    parser.add_argument(
+        "--group-labels",
+        nargs=2,
+        metavar=("A", "B"),
+        help="A difference's two groups, as its color bar names them.",
+    )
+    _add_corpus_style_flags(parser)
     return parser
 
 
-def corpus(argv: list[str]) -> None:
-    """Render a styled corpus figure from a tidy CSV."""
-    args = _corpus_parser().parse_args(argv)
-    from . import api
+def _add_corpus_style_flags(parser: argparse.ArgumentParser) -> None:
+    """The figure's size, fonts and Chart layout flags: each named after its
+    ``plot_corpus_figure`` keyword, but ``--width`` (``canvas_width``) and
+    ``--font-size`` (``base_font_size``)."""
+    style = parser.add_argument_group(
+        "chart layout", "Corpus Analysis's Chart layout. Left out, the figure's own."
+    )
+    style.add_argument(
+        "--width",
+        type=int,
+        dest="canvas_width",
+        metavar="PX",
+        help="Figure width in px (default: 1000).",
+    )
+    style.add_argument("--height", type=int, metavar="PX", help="Figure height in px.")
+    style.add_argument(
+        "--font-size",
+        type=int,
+        dest="base_font_size",
+        metavar="PX",
+        help="Base font size in px (default: 14).",
+    )
+    style.add_argument("--font-family", help="Font family, as CSS names it.")
+    style.add_argument(
+        "--font-color",
+        metavar="#RRGGBB",
+        help="Color of every title, tick label and legend.",
+    )
+    style.add_argument(
+        "--chart-title", metavar="TEXT", help="Title above the chart; '' hides it."
+    )
+    for axis in ("x", "y"):
+        style.add_argument(
+            f"--{axis}-axis-title",
+            metavar="TEXT",
+            help=f"The {axis} axis's title; '' hides it.",
+        )
+        style.add_argument(
+            f"--{axis}-tick-count",
+            type=int,
+            metavar="N",
+            help=f"At most N {axis} ticks.",
+        )
+        style.add_argument(
+            f"--{axis}-tick-step",
+            type=float,
+            metavar="STEP",
+            help=f"Distance between {axis} ticks, in the axis's units.",
+        )
+        style.add_argument(
+            f"--{axis}-tick-suffix",
+            metavar="TEXT",
+            help=f"Text after each {axis} tick label, such as ' ms'.",
+        )
+    style.add_argument(
+        "--y-axis-title-position",
+        choices=["side", "above"],
+        help="side: rotated beside the axis (default); above: one line above the plot.",
+    )
+    style.add_argument(
+        "--x-range",
+        nargs=2,
+        type=float,
+        metavar=("LOW", "HIGH"),
+        help="On a profile or a difference, the first and last word drawn; "
+        "otherwise the x axis's limits.",
+    )
+    style.add_argument(
+        "--y-range",
+        nargs=2,
+        type=float,
+        metavar=("LOW", "HIGH"),
+        help="The y axis's limits.",
+    )
+    style.add_argument(
+        "--legend",
+        metavar="SPEC",
+        help="Where the legend goes, as render --legend spells it: a position "
+        "(top-right-inside, bottom-center-outside, …), then an arrangement "
+        "(stacked, side-by-side) and a text size in px, e.g. "
+        "top-right-inside,stacked,14.",
+    )
+    style.add_argument(
+        "--legend-names-colored",
+        action="store_true",
+        default=None,
+        help="Draw the legend as each series' name in its own color, with no sample line.",
+    )
+    style.add_argument(
+        "--marker-size", type=float, metavar="PX", help="Size of each dot."
+    )
+    style.add_argument(
+        "--error-bar-thickness",
+        type=float,
+        metavar="PX",
+        help="Width of an overview's range lines.",
+    )
+    style.add_argument(
+        "--error-bar-width",
+        type=float,
+        metavar="PX",
+        help="Width of the caps on an overview's range lines.",
+    )
 
-    # Each of these would otherwise end in a traceback — a missing or
-    # unparseable --input, a table without the columns --kind reads, an output
-    # extension save_figure doesn't write.
+
+#: The `corpus` flags that are `plot_corpus_figure` keywords of the same name.
+_CORPUS_KEYWORDS = (
+    "kind",
+    "measure_label",
+    "series_col",
+    "value_col",
+    "canvas_width",
+    "base_font_size",
+    "font_family",
+    "group_labels",
+    "height",
+    "chart_title",
+    "x_axis_title",
+    "y_axis_title",
+    "y_axis_title_position",
+    "x_tick_count",
+    "y_tick_count",
+    "x_tick_step",
+    "y_tick_step",
+    "x_tick_suffix",
+    "y_tick_suffix",
+    "x_range",
+    "y_range",
+    "legend",
+    "legend_names_colored",
+    "font_color",
+    "marker_size",
+    "error_bar_thickness",
+    "error_bar_width",
+)
+
+
+def _corpus_keywords(args: argparse.Namespace) -> dict[str, Any]:
+    """The ``plot_corpus_figure`` keywords the flags given set."""
+    kwargs: dict[str, Any] = {
+        name: getattr(args, name)
+        for name in _CORPUS_KEYWORDS
+        if getattr(args, name) is not None
+    }
+    if args.percent is not None:
+        kwargs["as_percent"] = args.percent
+    # A recipe's figure keeps its colors; `corpus` changes the ones flagged.
+    if not args.recipe:
+        kind = kwargs.get("kind")
+        kwargs["colors"] = (
+            args.primary_color
+            or (DEFAULT_FIXATION_COLOR if kind == "overview" else "#1f77b4"),
+            args.secondary_color or "#e45756",
+        )
+    return kwargs
+
+
+def _flagged_colors(args: argparse.Namespace, saved: object) -> list[str] | None:
+    """A recipe's series colors with ``--primary-color`` /
+    ``--secondary-color`` in place of its first and second."""
+    colors = [str(c) for c in saved] if isinstance(saved, list) else []
+    for index, flag in enumerate((args.primary_color, args.secondary_color)):
+        if flag:
+            colors[index : index + 1] = [flag]
+    return colors or None
+
+
+def _corpus_table(path: str, kind: str, series_col: str) -> pd.DataFrame:
+    """The `corpus` command's CSV, an overview's group IDs read as text."""
     try:
-        if args.kind == "overview":
+        if kind == "overview":
             from .data import ReadPlan, read_table
 
-            data = read_table(args.input, plan=ReadPlan(identity=(args.series_col,)))
-        else:
-            data = pd.read_csv(args.input)
+            return read_table(path, plan=ReadPlan(identity=(series_col,)))
+        return pd.read_csv(path)
     except (OSError, ValueError) as exc:
-        raise SystemExit(f"--input: could not read {args.input!r}: {exc}") from exc
+        raise SystemExit(f"--input: could not read {path!r}: {exc}") from exc
+
+
+def corpus(argv: list[str]) -> None:
+    """Render a styled corpus figure from a tidy CSV, or a recipe's figure."""
+    parser = _corpus_parser()
+    args = parser.parse_args(argv)
+    if not (args.kind or args.recipe):
+        parser.error("--kind is required without --recipe.")
+    from . import api
+
+    kwargs = _corpus_keywords(args)
+    # Each of these would otherwise end in a traceback — a missing or
+    # unparseable --input or --recipe, a table without the columns its kind
+    # reads, an output extension save_figure doesn't write.
     try:
-        fig = api.plot_corpus_figure(
-            data,
-            kind=args.kind,
-            measure_label=args.measure_label,
-            series_col=args.series_col,
-            value_col=args.value_col,
-            as_percent=args.percent,
-            colors=(
-                args.primary_color
-                or (DEFAULT_FIXATION_COLOR if args.kind == "overview" else "#1f77b4"),
-                args.secondary_color,
-            ),
-        )
+        if args.recipe:
+            from .analysis_recipe import read_recipe_table, recipe_figure
+
+            saved = json.loads(Path(args.recipe).read_bytes())
+            table, figure = recipe_figure(saved, read_recipe_table(saved, args.input))
+            # The flags given change the recipe's figure.
+            for name, value in figure.items():
+                kwargs.setdefault(name, value)
+            kwargs["colors"] = _flagged_colors(args, figure.get("colors"))
+        else:
+            table = _corpus_table(args.input, args.kind, args.series_col or "series")
+        fig = api.plot_corpus_figure(table, **kwargs)
         out = api.save_figure(fig, args.output)
     except (ValueError, RuntimeError, OSError) as exc:
         raise SystemExit(str(exc)) from exc

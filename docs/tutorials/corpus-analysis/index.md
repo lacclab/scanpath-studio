@@ -38,5 +38,17 @@ detailed analysis that produces a table, use **Download results**. The CSV
 saves the values. **Download recipe (JSON)** saves the dataset name, the trial filters, the analysis choices and the
 counts. Keep the source data alongside the recipe so you can reproduce the result.
 
+The text and participant summaries, **Cohort profile**, **Difference word
+profile** and **Overlaid word profiles** also have :material/grid_on: **Chart
+layout** beside **Figure style**: the chart's height, font and text color, its
+title and axis titles (a y title can sit above the plot), ticks, axis ranges
+(on a word profile, the first and last word drawn), legend and dot sizes. Their
+recipe keeps the chart as drawn, so the figure can be redrawn from the CSV and
+recipe alone:
+
+```bash
+scanpath-studio corpus --input profiles.csv --recipe profiles.recipe.json -o profiles.pdf
+```
+
 To draw a summary with Python or the CLI, see
 [Plot a summary in code](../../guides/corpus-workspace/index.md#plot-a-summary-in-code).

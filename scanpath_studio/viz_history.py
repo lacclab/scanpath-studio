@@ -146,6 +146,8 @@ class Edit:
             "global_trail_length": "replay trail length",
             "global_x_range": "horizontal axis range",
             "global_y_range": "vertical axis range",
+            "global_chart_x_range": "horizontal chart axis range",
+            "global_chart_y_range": "vertical chart axis range",
             "global_x_field": "horizontal axis",
             "global_y_field": "vertical axis",
         }.get(key) or (

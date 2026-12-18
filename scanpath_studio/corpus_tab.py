@@ -87,6 +87,7 @@ from scanpath_studio.aggregation import (
     stimulus_revisions,
     text_read_counts,
     trial_summary_table,
+    two_group_cohort_profiles,
     two_group_values,
     two_group_word_profiles,
     within_reader_contrast,
@@ -96,6 +97,7 @@ from scanpath_studio.aggregation import (
     word_versions,
 )
 from scanpath_studio.analysis_recipe import (
+    OVERLAID_PROFILES_VIEW,
     REPLAYABLE_VIEWS,
     analysis_choices,
     build_analysis_recipe,
@@ -134,6 +136,7 @@ from scanpath_studio.corpus_figures import (
     make_word_profile_figure,
     make_word_rate_figure,
 )
+from scanpath_studio.corpus_layout_ui import chart_layout
 from scanpath_studio.data import (
     AOI_TRIAL_ID,
     TEXT_ID_MAPPED,
@@ -1000,7 +1003,7 @@ def _render_tidy_downloads(
         else (
             "A record of the dataset name, trial filters, analysis choices and counts"
             " used for this table. Keep your data separately; the recipe contains no "
-            "data rows or figure settings."
+            "data rows."
         ),
     )
 
@@ -1023,13 +1026,15 @@ def _recipe_json(
 
     ``recipe["groups"]`` holds ``(label, spec)`` pairs, resolved here: a
     trial-metadata cohort's spec lists every matching reading, too many to
-    serialize on every rerun.
+    serialize on every rerun. ``recipe["figure"]``, where the view drew a chart
+    a recipe redraws, is the chart (`corpus_layout_ui.ChartLayout.figure`).
     """
     from datetime import datetime
 
     from scanpath_studio import __version__
 
     recipe = dict(recipe)
+    figure = recipe.pop("figure", None)
     if recipe.get("groups"):
         recipe["groups"] = [group_definition(*pair) for pair in recipe["groups"]]
     analysis = analysis_choices(section=context.get("section"), **recipe)
@@ -1050,6 +1055,7 @@ def _recipe_json(
             table_file=name,
             counts=counts,
             exported_at=datetime.now().isoformat(timespec="seconds"),
+            figure=figure,
         ),
         indent=2,
     )
@@ -1642,8 +1648,8 @@ def _render_field_split(
         return (
             _group_spec(col, a, words, fixations),
             _group_spec(col, b, words, fixations),
-            _group_name(col, a),
-            _group_name(col, b),
+            _split_group_label(host, "Group A name", _group_name(col, a), f"{key}_a"),
+            _split_group_label(host, "Group B name", _group_name(col, b), f"{key}_b"),
         )
     drop_stale_multi(f"{key}_g", vals)
     sel = edit_model(
@@ -1657,7 +1663,34 @@ def _render_field_split(
     if not sel:
         st.info("Open **Edit group** and choose at least one value to see its results.")
         return None, "Group"
-    return _group_spec(col, sel, words, fixations), _group_name(col, sel)
+    return (
+        _group_spec(col, sel, words, fixations),
+        _split_group_label(host, "Group name", _group_name(col, sel), f"{key}_g"),
+    )
+
+
+def _split_group_label(
+    host: DeltaGenerator | ModuleType, label: str, automatic: str, key: str
+) -> str:
+    """A split group's name: the one typed, else its field and values.
+
+    Charts, tables and the recipe carry it; a legend reads *Native* where the
+    field and value would read *Reader group = L1*. A name belongs to the
+    field and values it was typed for: choosing others clears it."""
+    state = st.session_state
+    named_for = f"{key}_label_for"
+    if state.get(named_for) not in (None, automatic):
+        state.pop(f"{key}_label", None)
+    state[named_for] = automatic
+    name = edit_model(
+        host.text_input,
+        label,
+        placeholder=automatic,
+        key=f"{key}_label",
+        help="The name charts, tables and recipes give this group. Left blank, "
+        "its field and values.",
+    )
+    return str(name).strip() or automatic
 
 
 def _resolve_cohort(
@@ -1826,6 +1859,9 @@ class CorpusContext:
     group_by: str = "text"
     profile_host: Any = None
     measure_host: Any = None
+    #: Where a view puts its chart's *Chart layout* panel: the page's figure
+    #: controls row (`corpus_layout_ui.chart_layout`).
+    layout_host: Any = None
 
     @property
     def fonts(self) -> dict[str, Any]:
@@ -1948,6 +1984,7 @@ def _render_corpus_analysis_body(ctx: CorpusContext, page: CorpusPage) -> None:
                 group_by=group_by,
                 profile_host=destinations,
                 measure_host=measure_host,
+                layout_host=figure_controls,
             )
         )
     corpus_navigation.update_bookmark(has_text=has_text, measures=measures)
@@ -1962,6 +1999,7 @@ def _render_overview(ctx: CorpusContext) -> None:
         measure_host=ctx.measure_host,
         download=_download_summary,
         colors=ctx.colors,
+        layout_host=ctx.layout_host,
         **ctx.fonts,
     )
 
@@ -2687,22 +2725,29 @@ def _render_text_cohort_profile(t: _TextScope) -> None:
             st.info(
                 "No word meets **Min participants per word**. Lower it in **Chart settings** or include more readers with **Edit filters**."
             )
-    else:
+    figure = None
+    if not supported.empty:
         measure_label = measure.value_label(normalize=m.normalize)
-        _chart(
-            make_word_profile_figure(
-                {
-                    f"Cohort ({measure.value_label(normalize=True) if m.normalize and not measure.is_rate else measure.label})": prof
-                },
-                measure_label=measure_label,
-                subject=_profile_subject(t.text_id, t.screen_id, len(prof)),
-                spread_label="95% bootstrap CI"
-                if effective_spread(spread, m.agg) == "Bootstrap CI"
-                else spread,
-                aggregate=m.agg,
-                colors=t.ctx.colors,
-                **t.ctx.fonts,
-            ),
+        layout = chart_layout(
+            t.ctx.layout_host, key="ptext3", kind="profile", fonts=t.ctx.fonts
+        )
+        series = f"Cohort ({measure.value_label(normalize=True) if m.normalize and not measure.is_rate else measure.label})"
+        fig = make_word_profile_figure(
+            {series: layout.window(prof)},
+            measure_label=measure_label,
+            subject=_profile_subject(t.text_id, t.screen_id, len(prof)),
+            spread_label="95% bootstrap CI"
+            if effective_spread(spread, m.agg) == "Bootstrap CI"
+            else spread,
+            aggregate=m.agg,
+            colors=t.ctx.colors,
+            **layout.fonts,
+        )
+        _chart(layout.apply(fig), measure_label=measure_label)
+        figure = layout.figure(
+            fig,
+            columns=list(supported.columns),
+            colors=t.ctx.colors,
             measure_label=measure_label,
         )
     choices = {**m.choices(), "spread": spread, "min_readers": min_readers}
@@ -2711,7 +2756,7 @@ def _render_text_cohort_profile(t: _TextScope) -> None:
         supported,
         name=f"cohort_profile_{measure.key}_{t.text_id}.csv",
         key="dl_ptext3",
-        recipe=t.recipe(**choices),
+        recipe=t.recipe(**choices, figure=figure),
     )
     _render_profile_readings(t, m, prof)
     _render_profile_revisions(t, m, supported, choices)
@@ -3888,22 +3933,125 @@ def _render_difference_profile(g: _GroupsScope) -> None:
             "The groups use different word text at one or more word IDs. The CSV includes both labels for those positions."
         )
     diff = _apply_min_readers(st, diff, min_readers)
-    _chart(
-        make_difference_profile_figure(
-            diff,
-            measure_label=measure.axis_label,
-            label_a=g.label_a,
-            label_b=g.label_b,
-            colors=g.ctx.colors,
-            **g.ctx.fonts,
-        )
+    layout = chart_layout(
+        g.ctx.layout_host, key="cmp19", kind="difference", fonts=g.ctx.fonts
+    )
+    fig = make_difference_profile_figure(
+        layout.window(diff),
+        measure_label=measure.axis_label,
+        label_a=g.label_a,
+        label_b=g.label_b,
+        colors=g.ctx.colors,
+        **layout.fonts,
+    )
+    _chart(layout.apply(fig))
+    figure = layout.figure(
+        fig,
+        columns=list(diff.columns),
+        colors=g.ctx.colors,
+        measure_label=measure.axis_label,
+        group_labels=[g.label_a, g.label_b],
     )
     _download_tidy(
         st,
         diff,
         name=f"difference_{measure.key}_{w.text_id}.csv",
         key="dl_cmp19",
-        recipe=g.recipe(**w.choices(), aggregation=agg, min_readers=min_readers),
+        recipe=g.recipe(
+            **w.choices(), aggregation=agg, min_readers=min_readers, figure=figure
+        ),
+    )
+
+
+def _render_overlaid_profiles(g: _GroupsScope) -> None:
+    """Overlaid word profiles: both groups' value at each word of one text,
+    each with its spread band."""
+    w = _two_group_text(g)
+    if w is None:
+        return
+    agg = _aggregate_select(
+        g.settings,
+        key="cmp23_agg",
+        help_text="How each word's value is combined across each group's participants.",
+    )
+    spread = corpus_navigation.edit_corpus_option(
+        g.settings.selectbox,
+        "Spread",
+        options=_SPREAD_OPTIONS,
+        key="cmp23_spread",
+        help="The band drawn around each group's value at each word: SD, SEM, "
+        "IQR or a 95% bootstrap confidence interval.",
+    )
+    _spread_note(g.settings, spread, agg)
+    min_readers = _min_readers_input(
+        g.settings, key="cmp23_min", label="Min participants per group"
+    )
+    st.caption(
+        f"**{g.view}** · Each line is one group: the {agg} across its "
+        "participants at each word, with its spread band."
+    )
+    profiles = two_group_cohort_profiles(
+        w.words,
+        w.text_col,
+        w.text_id,
+        w.measure,
+        spec_a=g.use_a,
+        spec_b=g.use_b,
+        agg=agg,
+        spread=spread,
+        min_readers=min_readers,
+        label_a=g.label_a,
+        label_b=g.label_b,
+        screen_id=w.screen_id,
+        version=w.version,
+    )
+    supported = _apply_min_readers(st, profiles, min_readers)
+    supported = supported.loc[supported["enough"].eq(True)]
+    if supported.empty:
+        st.info(
+            "No word has a value in this selection. Choose another text or "
+            "measure, or lower **Min participants per group**."
+        )
+        return
+    layout = chart_layout(
+        g.ctx.layout_host, key="cmp23", kind="profile", fonts=g.ctx.fonts
+    )
+    fig = make_word_profile_figure(
+        {
+            str(label): layout.window(rows)
+            for label, rows in supported.groupby("group", sort=False)
+        },
+        measure_label=w.measure.axis_label,
+        subject=_profile_subject(
+            w.text_id, w.screen_id, int(supported["word_id"].nunique())
+        ),
+        spread_label="95% bootstrap CI"
+        if effective_spread(spread, agg) == "Bootstrap CI"
+        else spread,
+        aggregate=agg,
+        colors=g.ctx.colors,
+        **layout.fonts,
+    )
+    _chart(layout.apply(fig), measure_label=w.measure.axis_label)
+    figure = layout.figure(
+        fig,
+        columns=list(supported.columns),
+        colors=g.ctx.colors,
+        measure_label=w.measure.axis_label,
+        series_col="group",
+    )
+    _download_tidy(
+        st,
+        supported,
+        name=f"overlaid_profiles_{w.measure.key}_{w.text_id}.csv",
+        key="dl_cmp23",
+        recipe=g.recipe(
+            **w.choices(),
+            aggregation=agg,
+            spread=spread,
+            min_readers=min_readers,
+            figure=figure,
+        ),
     )
 
 
@@ -4194,6 +4342,7 @@ _GROUPS_VIEWS: tuple[CorpusView[_GroupsScope], ...] = (
     CorpusView(corpus_overview.GROUP_MEANS_VIEW, _render_group_means),
     CorpusView("Overlaid distributions", _render_overlaid_distributions),
     CorpusView("Difference word profile", _render_difference_profile),
+    CorpusView(OVERLAID_PROFILES_VIEW, _render_overlaid_profiles),
     CorpusView("Side-by-side summary bars", _render_summary_bars),
     CorpusView("Within-participant contrast", _render_within_contrast),
     CorpusView("Two-group word heatmap", _render_two_group_heatmap),

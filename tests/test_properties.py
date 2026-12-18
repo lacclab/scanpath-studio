@@ -33,6 +33,7 @@ from scanpath_studio import (
     authoring,
     cohort_audit,
     controls,
+    corpus_style,
     data,
     dataset_table,
     dialogs,
@@ -40,6 +41,7 @@ from scanpath_studio import (
     export,
     eyelink,
     figure_fields,
+    figure_style,
     mapping_ui,
     measures,
     persistence,
@@ -4224,3 +4226,49 @@ def test_a_position_over_time_sequence_rests_flat_for_each_fixation(
     assert np.asarray(places).tolist() == np.repeat(pos[order], 2).tolist()
     assert np.allclose(np.asarray(times)[0::2], onset[order])
     assert np.allclose(np.asarray(times)[1::2], end[order])
+
+
+_STYLE_TEXT = st.text(
+    st.characters(blacklist_categories=("Cs",), blacklist_characters="<>"), max_size=40
+)
+_STYLE_NUMBER = st.floats(min_value=0.01, max_value=1e6, allow_nan=False)
+_STYLE_RANGE = st.tuples(
+    st.floats(-1e6, 1e6, allow_nan=False), st.floats(0.01, 1e6, allow_nan=False)
+).map(lambda pair: [pair[0], pair[0] + pair[1]])
+
+
+@given(
+    st.fixed_dictionaries(
+        {},
+        optional={
+            "height": st.integers(1, 4000),
+            "chart_title": _STYLE_TEXT,
+            "x_axis_title": _STYLE_TEXT,
+            "y_axis_title": _STYLE_TEXT,
+            "y_axis_title_position": st.sampled_from(["side", "above"]),
+            "x_tick_count": st.integers(1, 50),
+            "y_tick_step": _STYLE_NUMBER,
+            "x_tick_suffix": _STYLE_TEXT,
+            "x_range": _STYLE_RANGE,
+            "y_range": _STYLE_RANGE,
+            "legend": st.fixed_dictionaries(
+                {
+                    "position": st.sampled_from(figure_style.LEGEND_POSITIONS),
+                    "arrangement": st.sampled_from(figure_style.LEGEND_ARRANGEMENTS),
+                    "size": st.none() | st.integers(1, 200),
+                }
+            ),
+            "legend_names_colored": st.booleans(),
+            "font_color": st.from_regex(r"#[0-9a-f]{6}", fullmatch=True),
+            "marker_size": _STYLE_NUMBER,
+            "error_bar_width": _STYLE_NUMBER,
+        },
+    )
+)
+def test_a_corpus_figure_style_round_trips_through_a_recipe(values):
+    """What a recipe's ``figure`` entry records, read back, is the same style,
+    and writing it again writes the same entry."""
+    style = corpus_style.from_mapping(values)
+    written = json.loads(json.dumps(style.to_mapping()))
+    assert corpus_style.from_mapping(written) == style
+    assert corpus_style.from_mapping(written).to_mapping() == written

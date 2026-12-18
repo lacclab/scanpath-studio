@@ -114,8 +114,10 @@ snapshot there to see which readings or word values changed.
 ### Rerun an overview or word profile { #rerun-a-cohort-or-group-difference-profile }
 
 Save the recipe alongside the CSV from a text or participant summary, a **Cohort profile**,
-or **Groups → Difference word profile**. For a difference profile, the recipe
-records each group’s constraints and which group was subtracted.
+or **Groups → Difference word profile** or **Overlaid word profiles**. For two
+groups, the recipe records each group’s name and constraints, and for a
+difference which group was subtracted. Add `--figure profile.pdf` to draw the
+chart as Corpus Analysis drew it, with its **Chart layout**.
 New recipes save the column mappings, filename-derived columns and character-box
 merges used at import. Supply the original files to reproduce the CSV.
 
@@ -133,7 +135,10 @@ the command reports the mismatch before writing the output. A recipe
 without a checksum skips this check. Supply its original mappings if needed, and download a
 fresh recipe when one of its filter labels is ambiguous. In Python, pass
 the decoded recipe or its path and the normalized frames to
-[`run_analysis_recipe`][scanpath_studio.api.run_analysis_recipe].
+[`run_analysis_recipe`][scanpath_studio.api.run_analysis_recipe], and the
+recipe and its table to
+[`plot_analysis_recipe`][scanpath_studio.api.plot_analysis_recipe] for the
+figure.
 
 ## Plot a summary in code
 

@@ -394,6 +394,12 @@ CANVAS_PAD_FRACTION = 0.05
 #: *Auto* is unticked, and the range a link or settings file is held to.
 DEFAULT_CROP_MARGIN_PX = 50.0
 CROP_MARGIN_BOUNDS = (0.0, 2000.0)
+#: The distance between two chart ticks, in the axis's units: an index's,
+#: a duration's in ms, a time's in s or a position's in px.
+TICK_STEP_BOUNDS = (0.001, 100_000.0)
+#: Where a chart's y-axis title goes: rotated beside the tick labels, or as
+#: one line above the plot (`axis_style`).
+Y_TITLE_POSITIONS = ("side", "above")
 #: The print width and dpi every surface accepts: Export → Current figure's
 #: boxes, a link or settings file (clamped), `render` and `save_figure` (refused
 #: outside them).
@@ -418,6 +424,9 @@ CAPTION_FONT_SIZE_BOUNDS = (6, 36)
 DEFAULT_CAPTION_COLOR = "#555555"
 #: The static figure's border round the plot area.
 DEFAULT_PLOT_FRAME_COLOR = "#000000"
+#: The figure's own text (axis titles, tick labels, legends, colour bars):
+#: the colour of Plotly's white template, which the figures start from.
+DEFAULT_FONT_COLOR = "#2a3f5f"
 #: The saccades' direction arrowheads, in px.
 DEFAULT_SACCADE_ARROW_SIZE = 12.0
 # The replay's growing fixation starts at this share of its full size, and a

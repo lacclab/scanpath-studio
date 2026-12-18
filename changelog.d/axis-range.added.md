@@ -1,0 +1,1 @@
+The screen view's axis limits can be set by hand (Figure → Screen & framing → Axis range), instead of the whole screen or the crop to the data, on every surface: `x_range` / `y_range` in a link, a settings file and Python, `--x-range` / `--y-range` on the command line.

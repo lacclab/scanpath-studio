@@ -176,10 +176,13 @@ def test_url_bounded_state_keys_frozen():
         for kind in ("INT", "FLOAT", "INT_RANGE", "FLOAT_RANGE")
         for key in groups[kind].values()
     }
-    # Data and the playback-speed choices supply these limits at runtime.
+    # Data and the playback-speed choices supply these limits at runtime, and
+    # an axis range may reach past the screen.
     data_or_choice = {
         "global_fixation_color_range",
         "global_heatmap_range",
+        "global_x_range",
+        "global_y_range",
         "single_compare_fix_range",
         "single_compare2_fix_range",
         "single_compare3_fix_range",
@@ -640,6 +643,8 @@ def _restore_config_app():
             "gaze_hold": True,
             "gaze_fade": True,
             "highlight_current_word": True,
+            "trail_fixations": True,
+            "trail_length": 5,
         },
         # Figure → Legends: every legend, as the writer saves them.
         "legends": {
@@ -673,6 +678,8 @@ def _restore_config_app():
             "coordinate_grid_spacing": 250.0,
             "crop_margin_auto": False,
             "crop_margin_px": 40.0,
+            "x_range": [100.0, 900.0],
+            "y_range": [50.0, 600.0],
         },
         "text": {
             "scale_text_to_boxes": True,

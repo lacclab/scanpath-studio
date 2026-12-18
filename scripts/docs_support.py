@@ -453,6 +453,8 @@ OPTION_TOPICS: dict[str, tuple[str, ...]] = {
         "background_color",
         "fit_to_monitor",
         "crop_margin",
+        "x_range",
+        "y_range",
         "show_plot_frame",
         "plot_frame_color",
     ),
@@ -497,6 +499,8 @@ OPTION_TOPICS: dict[str, tuple[str, ...]] = {
         "fade_fixations",
         "grow_start",
         "fade_opacity",
+        "trail_fixations",
+        "trail_length",
     ),
     "Compare": (
         "label_a",

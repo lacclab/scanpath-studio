@@ -1472,6 +1472,7 @@ def _add_design_flags(viz: argparse._ArgumentGroup) -> None:
     _add_field_flag(viz, "reverse_y_axis")
     _add_field_flag(viz, "fit_to_monitor")
     _add_field_flag(viz, "crop_margin")
+    _add_field_flags(viz, "x_range", "y_range")
     _add_field_flag(viz, "show_fixation_colorbar")
     _add_field_flags(
         viz,
@@ -1669,6 +1670,8 @@ def _add_replay_flags(viz: argparse._ArgumentGroup) -> None:
         "fade_fixations",
         "grow_start",
         "fade_opacity",
+        "trail_fixations",
+        "trail_length",
         "anim_grid_step_ms",
         "anim_max_frames",
     )
@@ -5996,6 +5999,8 @@ _EXPORT_SKIPPED_FLAGS = frozenset(
         "stimulus_image_origin",
         "stimulus_image_size",
         "title",
+        "trail_fixations",
+        "trail_length",
         "width",
         "width_in",
         "width_mm",

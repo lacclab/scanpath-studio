@@ -49,6 +49,7 @@ from .figure_style import (
     DEFAULT_SACCADE_WIDTH,
     DEFAULT_SNAP_POSITION,
     DEFAULT_TITLE_FONT_SIZE,
+    DEFAULT_TRAIL_LENGTH,
     DEFAULT_WORD_HOVER_MEASURE,
     FIXATION_OUTLINE_WIDTH_BOUNDS,
     FIXATION_SYMBOLS,
@@ -65,6 +66,7 @@ from .figure_style import (
     SACCADE_SOURCES,
     SACCADE_WIDTH_BOUNDS,
     TITLE_FONT_SIZE_BOUNDS,
+    TRAIL_LENGTH_BOUNDS,
     UNIFORM_COLOR_FIELD,
     WORD_BOX_COLOR,
     WORD_BOX_FILL_COLOR,
@@ -244,6 +246,12 @@ class FigureSettings:
     #: cropped to it (``fit_to_monitor`` off). ``None`` is the automatic one:
     #: 5% of the data's extent on each axis, at least ``CANVAS_PAD_MIN_PX``.
     crop_margin: float | None = None
+    #: The screen view's axis limits, in screen px: ``(left, right)`` and
+    #: ``(top, bottom)``. Either replaces that axis's range, whether the view
+    #: shows the full screen or crops to the data; ``None`` leaves it to them.
+    #: Chart axes (another ``x_field`` / ``y_field``) ignore both.
+    x_range: tuple[float, float] | None = None
+    y_range: tuple[float, float] | None = None
     #: The static figure's border round the plot area.
     show_plot_frame: bool = True
     plot_frame_color: str = DEFAULT_PLOT_FRAME_COLOR
@@ -286,6 +294,11 @@ class FigureSettings:
     grow_start: float = DEFAULT_GROW_START
     #: The share of its opacity a faded fixation, number or saccade keeps.
     fade_opacity: float = DEFAULT_FADE_OPACITY
+    #: Replay only: of the fixations before the current one, only the last
+    #: ``trail_length`` stay drawn, with their numbers and the saccades
+    #: between them; the older ones disappear.
+    trail_fixations: bool = False
+    trail_length: int = DEFAULT_TRAIL_LENGTH
     label_a: str = "Scanpath A"
     label_b: str = "Scanpath B"
     show_legend: bool = False
@@ -480,6 +493,9 @@ class Pair(_Field):
 
     #: A command line takes whole numbers only.
     integer: bool = False
+    #: Two different finite numbers, read as a ``(low, high)`` pair of floats
+    #: in whichever order they are given.
+    ordered: bool = False
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -977,6 +993,20 @@ FIELDS: tuple[Field, ...] = (
         "--crop-to-data.",
         metavar="PX",
     ),
+    Pair(
+        "x_range",
+        ordered=True,
+        help="Show the screen from LEFT to RIGHT px across, instead of the full "
+        "screen or the crop to the data. Screen axes only.",
+        metavar=("LEFT", "RIGHT"),
+    ),
+    Pair(
+        "y_range",
+        ordered=True,
+        help="Show the screen from TOP to BOTTOM px down, instead of the full "
+        "screen or the crop to the data. Screen axes only.",
+        metavar=("TOP", "BOTTOM"),
+    ),
     Switch("show_plot_frame", help="Draw the border around the plot area."),
     Color(
         "plot_frame_color",
@@ -1128,6 +1158,22 @@ FIELDS: tuple[Field, ...] = (
         f"keeps, {_OPACITY[0]:g}–{_OPACITY[1]:g} "
         f"(default: {DEFAULT_FADE_OPACITY:g}).",
         metavar="SHARE",
+    ),
+    Switch(
+        "trail_fixations",
+        views=REPLAY,
+        help="With --animate: keep only the last --trail-length fixations before "
+        "the current one, with their numbers and saccades; older ones disappear.",
+    ),
+    Number(
+        "trail_length",
+        bounds=TRAIL_LENGTH_BOUNDS,
+        integer=True,
+        views=REPLAY,
+        help="With --trail-fixations: how many fixations before the current one "
+        f"stay drawn, {TRAIL_LENGTH_BOUNDS[0]}–{TRAIL_LENGTH_BOUNDS[1]} "
+        f"(default: {DEFAULT_TRAIL_LENGTH}; 0 keeps only the current one).",
+        metavar="N",
     ),
     Text("label_a", views=CO_REPLAY),
     Text("label_b", views=CO_REPLAY),
@@ -1454,8 +1500,23 @@ def _parse_as(name: str, label: str, value: object) -> object:
         case Number(integer=whole, bounds=(lo, hi)) if value is not None:
             number = _in_bounds(label, lo, hi, _as_float(value), value)
             return int(number) if whole and number % 1 == 0 else number
+        case Pair(ordered=True) if value is not None:
+            return _ordered_pair(label, value)
         case _:
             return value
+
+
+def _ordered_pair(label: str, value: object) -> tuple[float, float]:
+    """Two different finite numbers as a sorted ``(low, high)``."""
+    if isinstance(value, (str, bytes)) or not isinstance(value, Iterable):
+        raise ValueError(f"{label}: expected two numbers, got {value!r}")
+    items = list(value)
+    if len(items) != 2:
+        raise ValueError(f"{label}: expected two numbers, got {value!r}")
+    a, b = (_as_float(item) for item in items)
+    if not (math.isfinite(a) and math.isfinite(b)) or a == b:
+        raise ValueError(f"{label}: expected two different numbers, got {value!r}")
+    return (min(a, b), max(a, b))
 
 
 def parse(name: str, value: object) -> object:

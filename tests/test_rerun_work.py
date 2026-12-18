@@ -175,6 +175,14 @@ VIEWS = {
         {"_data_panel_last_table": "AOIs"},
     ),
     "replay": (VIEW_SCANPATH, {"single_animate": True}),
+    "replay · trail": (
+        VIEW_SCANPATH,
+        {"single_animate": True, "global_trail_fixations": True},
+    ),
+    "scanpath · axis range": (
+        VIEW_SCANPATH,
+        {"global_x_range": (100.0, 900.0), "global_y_range": (50.0, 600.0)},
+    ),
     "compare": (VIEW_SCANPATH, {"single_compare_toggle": True}),
     "compare · raw gaze": (
         VIEW_SCANPATH,

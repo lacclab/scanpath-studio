@@ -3421,15 +3421,18 @@ def _span_borders(
 # `_LAYER_SHAPE_TAG`-prefixed `name`, traces are classified by their (stable) name,
 # and the single `layout.image` is the stimulus.
 _LAYER_SHAPE_TAG = "__sps_layer:"
-# Draw order (bottom → top), matching how make_scanpath_figure stacks them.
+# Stacking order (bottom → top) for the exported layers: the stimulus, then the
+# samples, then the scanpath, the order make_scanpath_figure and the comparison
+# add their traces in. The word boxes and the frame are layout shapes, so this is
+# only their place in the exported stack.
 SCANPATH_LAYER_ORDER = (
     "stimulus_image",
     "heatmap",
     "word_boxes",
+    "labels",
+    "raw_gaze",
     "saccades",
     "fixations",
-    "raw_gaze",
-    "labels",
     "frame",
 )
 _TRANSPARENT = "rgba(0,0,0,0)"
@@ -10021,9 +10024,10 @@ def _split_comparison(cmp: _Comparison, settings: FigureSettings) -> go.Figure:
             all_shapes.append(
                 _plot_frame(x_range, y_range, settings, xref=xref, yref=yref)
             )
-        _add_track(fig, track, settings, cmp.scales.for_track(idx), cell)
+        # The panel's text under its scanpath, as on a single reading's figure.
         if settings.show_word_labels:
             _add_word_labels(fig, track.words, settings, panel_scale, cell)
+        _add_track(fig, track, settings, cmp.scales.for_track(idx), cell)
         xaxis, yaxis = _spatial_axes(
             x_range,
             y_range,
@@ -10302,16 +10306,19 @@ def _overlay_comparison(cmp: _Comparison, settings: FigureSettings) -> go.Figure
     scale = _display_scale(x_range, y_range, fitted_w, fitted_h)
 
     draws_stimulus = _compare_stimulus_sides(settings.compare_stimulus, len(tracks))
-    # Every reading's samples before any scanpath, so no cloud covers another
-    # reading's fixations.
-    for track in tracks:
-        _add_track_raw_gaze(fig, track, settings)
-    for idx, (track, drawn) in enumerate(zip(tracks, draws_stimulus, strict=True)):
-        _add_comparison_fixation_trace(fig, track, settings, cmp.scales.for_track(idx))
+    # The layers from the bottom up, as on a single reading's figure: every
+    # reading's text, then every reading's samples, then the scanpaths. A
+    # reading's text or redaction blocks drawn after an earlier scanpath would
+    # cover its fixations, and a sample cloud another reading's.
+    for track, drawn in zip(tracks, draws_stimulus, strict=True):
         if settings.show_words and drawn:
             layout_shapes += track.word_boxes()
         if settings.show_word_labels and drawn:
             _add_word_labels(fig, track.words, settings, scale)
+    for track in tracks:
+        _add_track_raw_gaze(fig, track, settings)
+    for idx, track in enumerate(tracks):
+        _add_comparison_fixation_trace(fig, track, settings, cmp.scales.for_track(idx))
     # Keep the selected outlines above both readings' word-box fills.
     for track, drawn in zip(tracks, draws_stimulus, strict=True):
         if drawn:

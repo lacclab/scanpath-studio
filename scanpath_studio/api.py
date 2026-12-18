@@ -5346,12 +5346,13 @@ def save_figure_layers(
 ) -> dict[str, Path]:
     """Save a scanpath figure as one file per layer, for editing.
 
-    Each *visible* layer (stimulus image, heatmap, word boxes, saccades, fixations, raw
-    gaze, labels, frame) is the full figure with only that layer's elements, on a
-    transparent background, at the same size and axis ranges. The files line up when
-    stacked in Illustrator or Inkscape. The app's Export bundle writes the same files
-    under *Layers as separate files*. A successful revision replaces this format's
-    previous exported layers. An inventory in the directory identifies the owned files.
+    Each *visible* layer (stimulus image, heatmap, word boxes, labels, raw gaze,
+    saccades, fixations, frame) is the full figure with only that layer's elements, on
+    a transparent background, at the same size and axis ranges. The files line up when
+    stacked in Illustrator or Inkscape, in that order from the bottom. The app's Export
+    bundle writes the same files under *Layers as separate files*. A successful
+    revision replaces this format's previous exported layers. An inventory in the
+    directory identifies the owned files.
 
     Args:
         fig: A scanpath figure.

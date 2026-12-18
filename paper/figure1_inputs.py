@@ -10,7 +10,9 @@ open in Scanpath Studio, so each one can be made again in the app:
   ``figure_from_settings``).
 - ``figure1/texts/``: the example study's Words and Fixations tables, with its
   texts named Text 1 to Text 4 (by mean reading time per word, highest first)
-  and its reader groups named Native and Non-native.
+  and its reader groups named Native and Non-native. Its ``recipes/`` are the
+  analysis recipes the two Corpus Analysis views downloaded in the app, with
+  their chart layout; this script leaves them as they are.
 
 The readings are made up so each view shows its point; their words sit in the
 sample data's monospace layout (its left edge, character width and line box).
@@ -87,6 +89,8 @@ TEXT_NAMES = {
 GROUP_NAMES = {"L1": "Native", "L2": "Non-native"}
 
 TRIAL_COLORS = ("#1f77b4", "#e45756")  # Compare's first and second reading
+INK = "#111111"  # Figure 1's text
+FONT_FAMILY = "Carlito, Calibri, DejaVu Sans"  # Figure 1's font, Calibri's metrics
 SCREEN = {"canvas_size": figure_style.DEFAULT_FIGURE_SIZE, "fit_to_monitor": False}
 TRIAL_1 = {
     "fixation_color": TRIAL_COLORS[0],
@@ -121,6 +125,27 @@ PANELS: dict[str, dict[str, Any]] = {
         "show_saccades": False,
         "show_words": False,
         **SCREEN,
+        **TRIAL_1,
+    },
+    # Drawn about as wide for its height as the two lines, so it sits in the
+    # grid; whole seconds up to 3 s, past the last fixation, so the axis ends
+    # on a tick; the y title on one line over the plot, as a short panel has
+    # no height for it beside the axis.
+    "time": {
+        "x_field": "@elapsed_seconds",
+        "y_field": "x",
+        "canvas_size": (1600, 440),
+        "marker_size_range": (6, 6),
+        "x_axis_title": "",
+        "x_tick_step": 1,
+        "x_tick_suffix": " s",
+        "chart_x_range": (-0.05, 3.05),
+        "y_axis_title": "Position (px)",
+        "y_axis_title_position": "above",
+        "y_tick_step": 200,
+        "base_font_size": 84,
+        "font_family": FONT_FAMILY,
+        "font_color": INK,
         **TRIAL_1,
     },
     "illustration": {

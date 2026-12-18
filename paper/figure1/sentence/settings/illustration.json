@@ -43,6 +43,8 @@
   "caption_color": "#555555",
   "caption_font_size": 13,
   "caption_pattern": "",
+  "chart_x_range": null,
+  "chart_y_range": null,
   "color_by": "(uniform)",
   "color_by_line": false,
   "compare_stimulus": "Both",
@@ -77,6 +79,7 @@
   "fixation_snap_position": -0.3,
   "fixation_snap_to_line": true,
   "fixation_symbol": "circle",
+  "font_color": "#2a3f5f",
   "font_family": "'Lucida Sans Typewriter', monospace",
   "gaze_fade": false,
   "gaze_history": "current",
@@ -195,6 +198,8 @@
   "show_title": false,
   "show_word_labels": true,
   "show_words": false,
+  "show_x_axis_title": true,
+  "show_y_axis_title": true,
   "span_border_color": "#000000",
   "stimulus_image_offset_x": 0.0,
   "stimulus_image_offset_y": 0.0,
@@ -215,15 +220,22 @@
    "total_fixation_duration_ms"
   ],
   "word_hover_measure": "total_fixation_duration_ms",
+  "x_axis_title": "",
   "x_field": "x",
   "x_range": [
    329.5,
    956.5
   ],
+  "x_tick_step": null,
+  "x_tick_suffix": "",
+  "y_axis_title": "",
+  "y_axis_title_position": "side",
   "y_field": "y",
   "y_range": [
    89.7,
    324.5
-  ]
+  ],
+  "y_tick_step": null,
+  "y_tick_suffix": ""
  }
 }

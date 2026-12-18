@@ -17,7 +17,6 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
-import re
 import tempfile
 from dataclasses import dataclass
 from functools import cache
@@ -25,7 +24,6 @@ from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
-import pandas as pd
 import plotly.graph_objects as go
 from matplotlib import font_manager
 from matplotlib.font_manager import FontProperties
@@ -35,8 +33,7 @@ from matplotlib.text import Text
 from PIL import Image, ImageChops
 
 import scanpath_studio as sps
-from scanpath_studio import aggregation
-from scanpath_studio.api import plot_corpus_figure, save_figure
+from scanpath_studio.api import save_figure
 
 INK = "#111111"
 MUTED = "#555555"
@@ -48,6 +45,8 @@ FONTS = ("Carlito", "Calibri", "DejaVu Sans")
 # The files every panel is drawn from (written by figure1_inputs.py): the
 # made-up sentence, its two readings and a settings file per Scanpath View panel.
 SENTENCE_DIR = Path(__file__).resolve().parent / "figure1" / "sentence"
+# The example study's tables and the two Corpus Analysis panels' recipes.
+TEXTS_DIR = Path(__file__).resolve().parent / "figure1" / "texts"
 Rect = tuple[float, float, float, float]
 # compare_scanpaths' colors for the first and second trial; Trial 1's is also
 # the single-trial views' color, so the views read as the same trial.
@@ -59,11 +58,6 @@ GRID = (
 )
 N_OPTIONS = "100+"  # api.figure_options() lists 107
 N_CORPUS_VIEWS = "20+"  # Corpus Analysis renders 27 charts and tables
-MEASURE = aggregation.MEASURES["tfd"]
-GROUPS = ("L1", "L2")  # the example study's reader groups, as its data names them
-GROUP_LABELS = ("Native", "Non-native")  # and as the figure names them
-GROUP_TEXT = "bees"  # the example text the two groups are drawn along
-GROUP_WORDS = 25  # its first words: enough to see the two groups part
 
 WIDTH = 6.27  # in, the manuscript's text width
 MARGIN = 0.02  # in, between the figure edge and a block
@@ -145,128 +139,33 @@ def _content_box(png: Path, pad: int = 20, edge: int = 4) -> Rect:
     )
 
 
-def _unjoined(s: str) -> str:
-    """``s`` with each t that a letter follows in a span of its own.
-
-    The browser that renders Plotly's PDFs sets Carlito's ligatures, and a PDF
-    reader extracts its "ti" as one unknown character, so "Position" can't be
-    searched or copied. A ligature does not form across two spans; the span's
-    style restates the default, so the text looks the same."""
-    return re.sub(r"t(?=[a-z])", '<span style="font-style:normal">t</span>', s)
-
-
-def _y_title_above(fig: go.Figure, title: str, font_size: int) -> go.Figure:
-    """The y-axis title as one line above the plot, starting over the tick
-    labels: a rotated title longer than a short panel is tall won't fit."""
-    fig.add_annotation(
-        text=_unjoined(title),
-        xref="paper",
-        yref="paper",
-        x=0,
-        y=1,
-        xanchor="left",
-        yanchor="bottom",
-        xshift=-1.7 * font_size,  # back over three-digit tick labels
-        yshift=4,
-        showarrow=False,
-        font={"family": ", ".join(FONTS), "size": font_size, "color": INK},
-    )
-    return fig.update_layout(margin_t=round(1.5 * font_size))
-
-
-def _thumbnail(
-    fig: go.Figure,
-    x_title: str,
-    y_title: str = "",
-    nticks: int = 5,
-    font_size: int = 60,
-    **layout: object,
-) -> go.Figure:
-    """Fit a chart to a thumbnail: no chart title (the panel's label says what it
-    shows), short axis titles, and ticks in the figure's own font at a size that
-    reads once the chart is scaled down (``font_size`` px on the chart's canvas)."""
-    font = {"family": ", ".join(FONTS), "size": font_size, "color": INK}
-    x_title, y_title = _unjoined(x_title), _unjoined(y_title)
-    fig.update_xaxes(title_text=x_title, title_font=font, tickfont=font, nticks=nticks)
-    fig.update_yaxes(title_text=y_title, title_font=font, tickfont=font, nticks=nticks)
-    fig.update_layout(
-        title_text="", margin={"l": 10, "r": 20, "t": 10, "b": 10}, **layout
-    )
-    return fig
-
-
 def _scanpath_views() -> dict[str, go.Figure]:
     """The view block: a made-up trial, and four other views of it, each drawn
     from its settings file in ``figure1/sentence``."""
     words, fixations = sps.load_scanpath_data(
         SENTENCE_DIR / "words.csv", SENTENCE_DIR / "fixations.csv"
     )
-    views = {
+    return {
         name: sps.figure_from_settings(
             words, fixations, SENTENCE_DIR / "settings" / f"{name}.json"
         )
-        for name in ("scanpath", "compare", "heatmap", "illustration")
+        for name in ("scanpath", "compare", "heatmap", "time", "illustration")
     }
-    # Drawn about as wide for its height as the two lines, so it sits in the grid.
-    time = sps.plot_scanpath(
-        words,
-        fixations,
-        "P1",
-        "Trial 1",
-        x_field="@elapsed_seconds",
-        y_field="x",
-        canvas_size=(1600, 440),
-        marker_size_range=(6, 6),
-        fixation_color=TRIAL_COLORS[0],
-        saccade_color=TRIAL_COLORS[0],
-        show_fixation_colorbar=False,
-        show_heatmap_colorbar=False,
-    )
-    # Whole seconds up to 3 s, past the last fixation, so the axis ends on a tick.
-    time.update_xaxes(ticksuffix=" s", range=[-0.05, 3.05], tickmode="linear",
-                      tick0=0, dtick=1)  # fmt: skip
-    # Right margin room for the last tick's label, "3 s", centered on the edge.
-    views["time"] = _y_title_above(
-        _thumbnail(time, "", nticks=3, font_size=84), "Position (px)", 84
-    ).update_layout(margin_r=70)
-    return views
-
-
-GROUP_COLORS = ("#55a868", "#dd8452")  # the two reader groups, apart from the trials'
 
 
 def _corpus_views() -> dict[str, go.Figure]:
     """The Corpus Analysis block: the measure by text, and word by word along one
-    text for two reader groups, from the example study (L1 and L2 readers)."""
-    words, _ = sps.load_example_data(names="canonical")
-    overview = aggregation.corpus_overview(words, MEASURE, "text")
-    # Generic names: the example study's text titles mean nothing to a reader.
-    overview[overview.columns[0]] = [f"Text {k}" for k in range(1, len(overview) + 1)]
-    by_text = plot_corpus_figure(
-        overview, kind="overview", series_col=overview.columns[0], canvas_width=1000
+    text for two reader groups, each rerun from its analysis recipe in
+    ``figure1/texts`` and drawn as the recipe saved its chart."""
+    words, fixations = sps.load_scanpath_data(
+        TEXTS_DIR / "words.csv", TEXTS_DIR / "fixations.csv"
     )
-    by_text.update_traces(marker_size=18, error_x_thickness=3, error_x_width=8)
-    profiles = [
-        aggregation.cohort_word_profile(
-            words[words["reader_group"].eq(group)], "text_id", GROUP_TEXT, MEASURE
-        ).assign(series=label)
-        for group, label in zip(GROUPS, GROUP_LABELS, strict=True)
-    ]
-    profile = pd.concat(profiles)
-    profile = profile[profile["word_id"].le(GROUP_WORDS)]
-    along_text = plot_corpus_figure(
-        profile, kind="profile", canvas_width=1000, colors=GROUP_COLORS
-    )
-    # Headroom above the bands for the group key drawn over the chart's corner.
-    along_text.update_yaxes(range=[0, 1.3 * profile["hi"].max()])
-    return {
-        "by_text": _thumbnail(by_text, "", height=480),
-        "along_text": _y_title_above(
-            _thumbnail(along_text, "", height=480, showlegend=False),
-            "Reading time (ms)",
-            60,
-        ).update_yaxes(nticks=3),  # a short plot: three ticks read, five crowd
-    }
+    views = {}
+    for name, recipe in (("by_text", "by_text"), ("along_text", "two_groups")):
+        path = TEXTS_DIR / "recipes" / f"{recipe}.json"
+        table = sps.run_analysis_recipe(path, words, fixations)
+        views[name] = sps.plot_analysis_recipe(path, table)
+    return views
 
 
 def _render_views(workdir: Path) -> dict[str, View]:
@@ -594,13 +493,6 @@ def _view_height(views: dict[str, View]) -> float:
     return PAD + hero_h + rows + ROW_H + 0.08
 
 
-X_TITLE_H = 0.12  # in, under a Corpus Analysis panel, for its x-axis title
-X_TITLES = {
-    "by_text": "Reading time per word (ms)",
-    "along_text": "Word position in text",
-}
-
-
 def _summary_block(canvas: _Canvas, rect: Rect, views: dict[str, View]) -> None:
     """Block 2b: two Corpus Analysis summaries, and how far they reach."""
     x, top = rect[:2]
@@ -614,19 +506,9 @@ def _summary_block(canvas: _Canvas, rect: Rect, views: dict[str, View]) -> None:
         canvas.line(tx, y, label, 8, weight="bold", color=INK)
         thumb_w = thumb_h * views[name].aspect
         view_top = y + LABEL_H / 2 + 0.02
-        canvas.view((tx, view_top, thumb_w, thumb_h), views[name], below=X_TITLE_H)
-        # The x-axis title, centered on the whole panel: Plotly centers it on the
-        # plot area, which the y labels push right.
-        canvas.line(tx + thumb_w / 2, view_top + thumb_h + X_TITLE_H / 2 - 0.02,
-                    X_TITLES[name], 6.8, color=INK, ha="center")  # fmt: skip
-        if name == "along_text":
-            # Stacked in the chart's top-right corner, beside the y title's line.
-            for k, (label, color) in enumerate(zip(GROUP_LABELS, GROUP_COLORS,
-                                                   strict=True)):  # fmt: skip
-                canvas.line(tx + thumb_w - 0.06, view_top + 0.08 + 0.11 * k,
-                            f"● {label}", 7, color=color, ha="right")  # fmt: skip
+        canvas.view((tx, view_top, thumb_w, thumb_h), views[name])
         tx += thumb_w + THUMB_GAP
-    y += LABEL_H / 2 + 0.02 + thumb_h + X_TITLE_H + ROW_H / 2 + 0.03
+    y += LABEL_H / 2 + 0.02 + thumb_h + ROW_H / 2 + 0.03
     canvas.item(
         x,
         y,
@@ -638,7 +520,7 @@ def _summary_block(canvas: _Canvas, rect: Rect, views: dict[str, View]) -> None:
 
 def _summary_height(views: dict[str, View]) -> float:
     thumb_h = _thumb_height(views, ["by_text", "along_text"])
-    return PAD + LABEL_H + 0.02 + thumb_h + X_TITLE_H + ROW_H + 0.06
+    return PAD + LABEL_H + 0.02 + thumb_h + ROW_H + 0.06
 
 
 def _export_block(canvas: _Canvas, rect: Rect) -> None:

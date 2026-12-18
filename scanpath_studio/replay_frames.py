@@ -269,7 +269,7 @@ def reading(
         "sizes": (spec["sizes"] + 8).tolist() if spec["idx_curr"] is not None else [],
     }
     if trail is not None:
-        run["trail"] = int(trail)
+        run["trail_length"] = int(trail)
     # Only a replay that grows or fades carries these keys; one that does
     # neither carries none of them. The flag highlights grow and fade with the
     # markers they ring.
@@ -465,7 +465,7 @@ def at_time(
         _move_word_outline(data, run, count - 1, time_ms)
         # The first fixation still drawn: a trail drops the older ones, with
         # the saccades that leave them.
-        first = max(0, count - 1 - run["trail"]) if "trail" in run else 0
+        first = max(0, count - 1 - run["trail_length"]) if "trail_length" in run else 0
         for slot in run["points"]:
             reveal(slot, count, first)
         if run["saccades"] is not None:

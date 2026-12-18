@@ -196,3 +196,12 @@ def test_the_caption_names_the_range_shown():
         {"fit_to_monitor": True, "x_range": (100.0, 900.0)}, 2560, 1440
     )
     assert "X 100–900 px" in note and "2560×1440" in note and "Y" not in note
+
+
+@pytest.mark.parametrize("key", ["global_x_range", "global_y_range"])
+def test_a_link_range_with_no_width_is_refused(key):
+    from scanpath_studio.settings_kinds import read_text
+
+    assert read_text(key, "900,100") == (100.0, 900.0)
+    with pytest.raises(ValueError, match="two different ends"):
+        read_text(key, "5,5")

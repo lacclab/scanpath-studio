@@ -2871,11 +2871,13 @@ def _render_color_range(
     number_format: str = "%d",
     step: float = 1.0,
     auto_text: str | None = None,
+    distinct_ends: bool = False,
 ) -> None:
     """*Auto* checkbox + the ``[lo, hi]``-bounded range slider, in ``host``.
 
     ``auto_text`` says what *Auto* does, on the row's tooltip; a colour
-    range's by default.
+    range's by default. ``distinct_ends`` ignores an edit that brings the two
+    ends together, which an axis range can't draw.
 
     ``slider_format`` labels the handles, e.g. ``"%d ms"`` for a range in ms;
     the number boxes beside it keep a bare number.
@@ -2918,7 +2920,9 @@ def _render_color_range(
 
     def _commit_view(view: object) -> None:
         if isinstance(view, (tuple, list)) and len(view) == 2:
-            ss[state_key] = (float(min(view)), float(max(view)))
+            lo, hi = float(min(view)), float(max(view))
+            if not (distinct_ends and lo == hi):
+                ss[state_key] = (lo, hi)
 
     def _toggle_auto() -> None:
         if shadow_key_missing(auto_key):
@@ -7441,7 +7445,8 @@ def _draw_screen_menu(
     with menu, popover_rows("screen"):
         if facts.chart_axes:
             st.caption(
-                "To crop the screen or draw a border, choose **Screen X and Y** under **Axes**."
+                "To crop the screen, set an axis range or draw a border, choose "
+                "**Screen X and Y** under **Axes**."
             )
         # The box reads "crop", the wire key "fit to monitor" — its inverse. The
         # box is a shadow re-seeded from the key every run, so links, configs and
@@ -7559,6 +7564,7 @@ def _draw_axis_limit_rows(facts: _RailFacts, chart_reason: str) -> None:
             reason=chart_reason,
             help=help_text,
             auto_text=auto_text,
+            distinct_ends=True,
         )
 
 

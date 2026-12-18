@@ -6431,6 +6431,12 @@ def _plan_replay(
         # B's flags only matter to a replay that draws B — the same rule
         # as `fixations_b` below, so a lone replay's key never carries them.
         **({} if dual else {"fixation_flags_b": None}),
+        # The trail's length is read only while the trail is on.
+        **(
+            {}
+            if animation_settings.trail_fixations
+            else {"trail_length": DEFAULT_TRAIL_LENGTH}
+        ),
         # Two readings name their samples with `show_legend` instead.
         **({"show_raw_gaze_legend": False} if dual else {}),
         # A co-animation wears `style_a` / `style_b` (the rail always fills
@@ -7444,7 +7450,7 @@ def _playback_fixation_rows(form: Form, facts: _PlaybackFacts) -> None:
     # A trail hides markers and saccades rather than restyling them, so it
     # works with a glyph shape and with the saccades alone.
     form.check(
-        "Trail",
+        "Fixation trail",
         "Keep only the last few fixations before the current one, with their "
         "numbers and the saccades between them. Older ones disappear.",
         label="Keep only the last",

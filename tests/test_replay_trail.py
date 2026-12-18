@@ -33,7 +33,7 @@ def _drawn(trace) -> list[int]:
 @pytest.mark.parametrize("length", [0, 1, 3])
 def test_only_the_last_fixations_and_their_saccades_stay_drawn(length):
     fig, run = _replay(trail_fixations=True, trail_length=length)
-    assert run["trail"] == length
+    assert run["trail_length"] == length
     times = fig.layout.meta["scanpath_frame_times_ms"]
     for k, ms in enumerate(times):
         count = bisect_right(run["times"], ms)
@@ -45,12 +45,14 @@ def test_only_the_last_fixations_and_their_saccades_stay_drawn(length):
         kept = [i for i in _drawn(saccades) if i % 3 == 0]
         assert kept == [3 * i for i in range(first, max(first, count - 1))]
         arrows = fig.frames[k].data[run["arrows"]]
-        assert all(first <= run["segments"][i] <= count - 2 for i in _drawn(arrows))
+        assert _drawn(arrows) == [
+            i for i, s in enumerate(run["segments"]) if first <= s <= count - 2
+        ]
 
 
 def test_off_keeps_every_earlier_fixation():
     fig, run = _replay(trail_length=1)
-    assert "trail" not in run
+    assert "trail_length" not in run
     last = fig.frames[-1].data[run["points"][0]]
     assert _drawn(last) == list(range(len(run["times"])))
 

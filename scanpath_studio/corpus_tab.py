@@ -2888,6 +2888,8 @@ def _render_text_stimulus(t: _TextScope) -> None:
             scale_text_to_boxes=ctx.scale_text_to_boxes,
             fit_to_monitor=viz_settings.get("fit_to_monitor", True),
             crop_margin=viz_settings.get("crop_margin"),
+            x_range=viz_settings.get("x_range"),
+            y_range=viz_settings.get("y_range"),
             word_heatmap_col="value",
             word_heatmap_title=measure.axis_label,
         ),

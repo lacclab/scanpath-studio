@@ -2575,7 +2575,7 @@ def test_a_replay_trail_shows_the_current_fixation_and_at_most_its_length_before
         "saccades": 1,
         "arrows": None,
         "current": None,
-        "trail": trail,
+        "trail_length": trail,
     }
     frame = replay_frames.at_time(terminal, [run], time_ms, "f")
     shown = [i for i, x in enumerate(frame["data"][0]["x"]) if x is not None]

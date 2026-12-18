@@ -76,8 +76,8 @@ function frameAtTime(terminal, readings, ms, name, previewLimit, selectedSample,
         y: active ? [box[1], box[1], box[3], box[3], box[1]] : Array(5).fill(null)
       });
     }
-    // A trail keeps only the last `run.trail` fixations before the current one.
-    var first = run.trail != null ? Math.max(0, i - run.trail) : 0;
+    // A trail keeps only the last `run.trail_length` fixations before the current one.
+    var first = run.trail_length != null ? Math.max(0, i - run.trail_length) : 0;
     run.points.forEach(function (slot) { reveal(slot, count, first); });
     if (run.saccades != null) { reveal(run.saccades, Math.max(0, i) * 3, first * 3); }
     if (run.arrows != null) { reveal(run.arrows, upper(run.segments, i - 1), lower(run.segments, first)); }

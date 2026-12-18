@@ -1,1 +1,1 @@
-The replay can keep only the last few fixations before the current one (Playback settings → Trail), with their numbers and saccades, on every surface: `trail_fixations` / `trail_length` in a link and in Python, `--trail-fixations` / `--trail-length` on the command line.
+The replay can keep only the last few fixations before the current one (Playback settings → Fixation trail), with their numbers and saccades, on every surface: `trail_fixations` / `trail_length` in a link, a settings file and Python, `--trail-fixations` / `--trail-length` on the command line.

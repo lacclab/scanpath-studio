@@ -65,7 +65,6 @@ GRID = (
 )
 N_OPTIONS = "100+"  # api.figure_options() lists 107
 N_CORPUS_VIEWS = "20+"  # Corpus Analysis renders 27 charts and tables
-N_MEASURES = len(aggregation.MEASURES)  # the reading measures it summarizes
 MEASURE = aggregation.MEASURES["tfd"]
 GROUPS = ("L1", "L2")  # the example study's reader groups
 GROUP_TEXT = "bees"  # the example text the two groups are drawn along
@@ -370,7 +369,8 @@ def _corpus_views() -> dict[str, go.Figure]:
     text for two reader groups, from the example study (L1 and L2 readers)."""
     words, _ = sps.load_example_data(names="canonical")
     overview = aggregation.corpus_overview(words, MEASURE, "text")
-    overview[overview.columns[0]] = overview[overview.columns[0]].map(_unjoined)
+    # Generic names: the example study's text titles mean nothing to a reader.
+    overview[overview.columns[0]] = [f"Text {k}" for k in range(1, len(overview) + 1)]
     by_text = plot_corpus_figure(
         overview, kind="overview", series_col=overview.columns[0], canvas_width=1000
     )
@@ -765,7 +765,7 @@ def _summary_block(canvas: _Canvas, rect: Rect, views: dict[str, View]) -> None:
         x,
         y,
         "squares-four",
-        f"{N_CORPUS_VIEWS} more charts and tables, for any of {N_MEASURES} measures",
+        f"{N_CORPUS_VIEWS} charts and tables, by text, participant, group or sentence",
         size=8.5,
     )
 

@@ -8,6 +8,7 @@
 - The replay can keep only the last few fixations before the current one (Playback settings → Fixation trail), with their numbers and saccades, on every surface: `trail_fixations` / `trail_length` in a link, a settings file and Python, `--trail-fixations` / `--trail-length` on the command line.
 - Corpus Analysis charts have a Chart layout (height, font and text color, chart and axis titles with the y title beside the axis or above the plot, ticks, axis ranges or a word window, legend placement, dot and range-line sizes), saved in the analysis recipe so `scanpath-studio recipe --figure`, `scanpath-studio corpus --recipe` and `api.plot_analysis_recipe` redraw the chart; `plot_corpus_figure` and `scanpath-studio corpus` take the same options.
 - Groups → Overlaid word profiles draws both groups' word profiles along one text with their spread bands, and its recipe replays the table; split groups can be given their own names (Group A name, Group B name), which charts, tables and recipes use.
+- Charts in the Scanpath View take your own axis titles (or none), a vertical title above the plot, a tick step and suffix and a fixed axis range, and every figure takes an axis and legend text color, in the app, links, settings files, `render` and the API.
 
 ### Changed
 

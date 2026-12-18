@@ -9055,7 +9055,7 @@ subset), or <code>"comparison"</code> for
 </tr>
 <tr>
 <td>Single plot, Compare</td>
-<td><code>saccade_source</code>, <code>show_heatmap</code>, <code>heatmap_metric</code>, <code>heatmap_colorscale</code>, <code>heatmap_norm</code>, <code>heatmap_range</code>, <code>heatmap_opacity</code>, <code>show_heatmap_colorbar</code>, <code>heatmap_colorbar_orientation</code>, <code>heatmap_colorbar_length</code>, <code>heatmap_colorbar_thickness</code>, <code>heatmap_colorbar_tickangle</code>, <code>heatmap_colorbar_tickfont_size</code>, <code>saccade_classes</code>, <code>x_field</code>, <code>y_field</code>, <code>reverse_x_axis</code>, <code>reverse_y_axis</code>, <code>illustration_reasons</code></td>
+<td><code>saccade_source</code>, <code>show_heatmap</code>, <code>heatmap_metric</code>, <code>heatmap_colorscale</code>, <code>heatmap_norm</code>, <code>heatmap_range</code>, <code>heatmap_opacity</code>, <code>show_heatmap_colorbar</code>, <code>heatmap_colorbar_orientation</code>, <code>heatmap_colorbar_length</code>, <code>heatmap_colorbar_thickness</code>, <code>heatmap_colorbar_tickangle</code>, <code>heatmap_colorbar_tickfont_size</code>, <code>saccade_classes</code>, <code>x_field</code>, <code>y_field</code>, <code>reverse_x_axis</code>, <code>reverse_y_axis</code>, <code>x_axis_title</code>, <code>x_tick_step</code>, <code>x_tick_suffix</code>, <code>chart_x_range</code>, <code>y_axis_title</code>, <code>y_axis_title_position</code>, <code>y_tick_step</code>, <code>y_tick_suffix</code>, <code>chart_y_range</code>, <code>illustration_reasons</code></td>
 </tr>
 <tr>
 <td>Single replay, Compare + Animate</td>
@@ -9324,6 +9324,11 @@ subset), or <code>"comparison"</code> for
 <td><code>text_color</code><br><code>--text-color</code></td>
 <td><code>'#000000'</code></td>
 <td>Stimulus text color.</td>
+</tr>
+<tr>
+<td><code>font_color</code><br><code>--font-color</code></td>
+<td><code>'#2a3f5f'</code></td>
+<td>Color of the figure's own text: a chart's axis titles and tick labels, legends and color bars.</td>
 </tr>
 <tr>
 <td><code>highlight_column</code><br><code>--highlight-column</code></td>
@@ -9663,6 +9668,51 @@ subset), or <code>"comparison"</code> for
 <td><code>reverse_y_axis</code><br><code>--no-reverse-y-axis</code><br><code>--reverse-y-axis</code></td>
 <td><code>False</code></td>
 <td>Reverse the vertical axis of a static chart.<br><em>Single plot, Compare.</em></td>
+</tr>
+<tr>
+<td><code>x_axis_title</code><br><code>--x-axis-title</code></td>
+<td><code>None</code></td>
+<td>The title of a static chart's horizontal axis, instead of its field's name ('' hides it).<br><em>Single plot, Compare.</em></td>
+</tr>
+<tr>
+<td><code>x_tick_step</code><br><code>--x-tick-step</code></td>
+<td><code>None</code></td>
+<td>The distance between two ticks on a static chart's horizontal axis, in the axis's units.<br><em>Single plot, Compare.</em></td>
+</tr>
+<tr>
+<td><code>x_tick_suffix</code><br><code>--x-tick-suffix</code></td>
+<td><code>''</code></td>
+<td>Text after each tick label on a static chart's horizontal axis, e.g. ' s'.<br><em>Single plot, Compare.</em></td>
+</tr>
+<tr>
+<td><code>chart_x_range</code><br><code>--chart-x-range</code></td>
+<td><code>None</code></td>
+<td>Show a static chart's horizontal axis from LOW to HIGH, in the axis's units, instead of fitting what is drawn.<br><em>Single plot, Compare.</em></td>
+</tr>
+<tr>
+<td><code>y_axis_title</code><br><code>--y-axis-title</code></td>
+<td><code>None</code></td>
+<td>The title of a static chart's vertical axis, instead of its field's name ('' hides it).<br><em>Single plot, Compare.</em></td>
+</tr>
+<tr>
+<td><code>y_axis_title_position</code><br><code>--y-axis-title-position</code></td>
+<td><code>'side'</code></td>
+<td>The title of a static chart's vertical axis: rotated beside the tick labels (side, default) or as one line above the plot (above). One of <code>'side'</code>, <code>'above'</code>.<br><em>Single plot, Compare.</em></td>
+</tr>
+<tr>
+<td><code>y_tick_step</code><br><code>--y-tick-step</code></td>
+<td><code>None</code></td>
+<td>The distance between two ticks on a static chart's vertical axis, in the axis's units.<br><em>Single plot, Compare.</em></td>
+</tr>
+<tr>
+<td><code>y_tick_suffix</code><br><code>--y-tick-suffix</code></td>
+<td><code>''</code></td>
+<td>Text after each tick label on a static chart's vertical axis, e.g. ' s'.<br><em>Single plot, Compare.</em></td>
+</tr>
+<tr>
+<td><code>chart_y_range</code><br><code>--chart-y-range</code></td>
+<td><code>None</code></td>
+<td>Show a static chart's vertical axis from LOW to HIGH, in the axis's units, instead of fitting what is drawn.<br><em>Single plot, Compare.</em></td>
 </tr>
 </tbody>
 </table>

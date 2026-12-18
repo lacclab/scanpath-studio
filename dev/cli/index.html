@@ -4556,6 +4556,12 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td>Box color under <code>--critical-span-style</code> mark-border (default: #000000).</td>
 </tr>
 <tr>
+<td><code>--font-color</code></td>
+<td><code>COLOR</code></td>
+<td>—</td>
+<td>Color of the figure's own text: a chart's axis titles and tick labels, legends and color bars (default: #2a3f5f, with black legends).</td>
+</tr>
+<tr>
 <td><code>--line-spacing</code></td>
 <td><code>N</code></td>
 <td>—</td>
@@ -4986,6 +4992,60 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td>switch</td>
 <td>—</td>
 <td>Reverse the vertical axis of a static chart.</td>
+</tr>
+<tr>
+<td><code>--x-axis-title</code></td>
+<td><code>TEXT</code></td>
+<td>—</td>
+<td>The title of a static chart's horizontal axis, instead of its field's name ('' hides it).</td>
+</tr>
+<tr>
+<td><code>--y-axis-title</code></td>
+<td><code>TEXT</code></td>
+<td>—</td>
+<td>The title of a static chart's vertical axis, instead of its field's name ('' hides it).</td>
+</tr>
+<tr>
+<td><code>--y-axis-title-position</code></td>
+<td><code>side</code>, <code>above</code></td>
+<td>—</td>
+<td>The title of a static chart's vertical axis: rotated beside the tick labels (side, default) or as one line above the plot (above).</td>
+</tr>
+<tr>
+<td><code>--x-tick-step</code></td>
+<td><code>STEP</code></td>
+<td>—</td>
+<td>The distance between two ticks on a static chart's horizontal axis, in the axis's units (default: automatic).</td>
+</tr>
+<tr>
+<td><code>--y-tick-step</code></td>
+<td><code>STEP</code></td>
+<td>—</td>
+<td>The distance between two ticks on a static chart's vertical axis, in the axis's units (default: automatic).</td>
+</tr>
+<tr>
+<td><code>--x-tick-suffix</code></td>
+<td><code>TEXT</code></td>
+<td>—</td>
+<td>Text after each tick label on a static chart's horizontal axis, e.g. ' s'.</td>
+</tr>
+<tr>
+<td><code>--y-tick-suffix</code></td>
+<td><code>TEXT</code></td>
+<td>—</td>
+<td>Text after each tick label on a static chart's vertical axis, e.g. ' s'.</td>
+</tr>
+<tr>
+<td><code>--chart-x-range</code></td>
+<td><code>LOW HIGH</code></td>
+<td>—</td>
+<td>Show a static chart's horizontal axis from LOW to HIGH, in the axis's units, instead of fitting what is drawn.</td>
+</tr>
+<tr>
+<td><code>--chart-y-range</code></td>
+<td><code>LOW HIGH</code></td>
+<td>—</td>
+<td>Show a static chart's vertical axis from LOW to HIGH, in the axis's units, instead of fitting what is drawn.</td>
 </tr>
 </tbody>
 </table>

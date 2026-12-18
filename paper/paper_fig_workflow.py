@@ -475,18 +475,15 @@ def _polyline(
 
 
 def _glyph_raw(canvas: _Canvas, x: float, y: float) -> None:
-    """Raw gaze: one thin, jittery trace that tangles where the eye rests and runs
-    straight along the jumps between; no circles, unlike fixations."""
+    """Raw gaze: a cloud of tiny samples on each word, unlike the single sized
+    circle a fixation draws."""
     _glyph_text(canvas, x, y)
     rng = np.random.default_rng(4)
-    points = []
     for cx in _centers(x):
-        points += list(
-            zip(
-                cx + rng.normal(0, 0.011, 20), y + rng.normal(0, 0.014, 20), strict=True
-            )
+        points = zip(
+            cx + rng.normal(0, 0.01, 16), y + rng.normal(0, 0.012, 16), strict=True
         )
-    _polyline(canvas, points, lw=0.35)
+        _polyline(canvas, list(points), lw=0, marker="o", ms=1.0, mew=0)
 
 
 def _glyph_fixations(canvas: _Canvas, x: float, y: float) -> None:

@@ -2,7 +2,9 @@
 
 ## In development
 
-There are no unreleased changes listed.
+### Changed
+
+- On position-over-time charts the fixation sequence line is now a staircase: flat for each fixation's duration, then a jump to the next fixation, as in the eye-tracking literature.
 
 ## Release v0.53.0
 

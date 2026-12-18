@@ -61,7 +61,7 @@ Inspect a scanpath here
 
 Hover over a fixation to read its details. Use **+** to zoom in, then drag to move around the passage. Choose **↻** to reset the zoom.
 
-**Gaze over time** plots elapsed seconds along the horizontal axis and horizontal screen position in pixels on the vertical axis. The length of each horizontal bar shows how long the fixation lasted. Choose **Animation** to replay the reading on the text, and **Gaze over time** to come back to the chart. **Custom** brings back your last hand-edited figure.
+**Gaze over time** plots elapsed seconds along the horizontal axis and horizontal screen position in pixels on the vertical axis. The line steps through the reading: it stays flat for as long as each fixation lasts, then jumps to the next fixation, so a forward saccade is a rise and a regression or return sweep a drop. Choose **Animation** to replay the reading on the text, and **Gaze over time** to come back to the chart. **Custom** brings back your last hand-edited figure.
 
 | Section                  | What it controls                                                                                                      |
 | ------------------------ | --------------------------------------------------------------------------------------------------------------------- |

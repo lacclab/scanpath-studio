@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../../assets/icon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -61,7 +61,7 @@
     
       <link rel="stylesheet" href="../../../stylesheets/theme.css">
     
-    <script>__md_scope=new URL("../../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -3183,7 +3183,7 @@ saved:</p>
 </tr>
 <tr>
 <td><span class="sps-icon" data-icon="show_chart" aria-hidden="true"></span> <strong>Gaze over time</strong></td>
-<td>Plot horizontal fixation position (pixels) against time (seconds since the trial's first fixation onset). Each bar spans one fixation. Each displayed reading needs recorded fixation onsets. Compare shows the two readings in separate panels, with time starting at each reading’s first fixation.</td>
+<td>Plot horizontal fixation position (pixels) against time (seconds since the trial's first fixation onset). The line stays flat for each fixation's duration, then jumps to the next fixation. Each displayed reading needs recorded fixation onsets. Compare shows the two readings in separate panels, with time starting at each reading’s first fixation.</td>
 </tr>
 <tr>
 <td><span class="sps-icon" data-icon="build" aria-hidden="true"></span> <strong>Custom</strong></td>
@@ -3578,7 +3578,7 @@ Recording setup. Click <strong>Stimulus</strong> to adjust the text or image for
 <tbody>
 <tr>
 <td><strong>Axis layout</strong></td>
-<td>Plot horizontal or vertical screen position by fixation index or elapsed time, compare fixation index with elapsed time or duration, or plot fixation index by the word each fixation landed on. <strong>Reverse horizontal axis</strong> and <strong>Reverse vertical axis</strong> run a chart axis the other way, for example to put the first fixation at the top; the screen view keeps the stimulus as shown. <strong>Connect fixations in order</strong> joins each reading’s fixations in reading order on any chart, including with fixation markers hidden. <strong>Hide</strong> filters also apply to the line. On an elapsed-time chart, each bar spans one fixation’s duration. Zero is the trial’s first recorded onset, including when viewing a later screen or a narrower fixation window.</td>
+<td>Plot horizontal or vertical screen position by fixation index or elapsed time, compare fixation index with elapsed time or duration, or plot fixation index by the word each fixation landed on. <strong>Reverse horizontal axis</strong> and <strong>Reverse vertical axis</strong> run a chart axis the other way, for example to put the first fixation at the top; the screen view keeps the stimulus as shown. <strong>Connect fixations in order</strong> joins each reading’s fixations in reading order on any chart, including with fixation markers hidden. <strong>Hide</strong> filters also apply to the line. On a position-over-time chart the line is a staircase, flat for each fixation’s duration, and each bar spans that duration. Zero is the trial’s first recorded onset, including when viewing a later screen or a narrower fixation window.</td>
 </tr>
 <tr>
 <td><strong>Choose axis fields</strong> → horizontal / vertical</td>

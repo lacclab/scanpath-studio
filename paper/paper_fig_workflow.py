@@ -51,16 +51,16 @@ TEXT = "2_2_4_Ele"  # a four-line paragraph read by both sample participants
 READER = "l7_183"  # Trial 1's participant, also the trial drawn alone
 OTHER = "l37_273"
 # The scanpath shows the paragraph's first two lines up to this x (screen px), so
-# the words can be drawn large; the fixations outside that part are left out.
+# the words can be drawn large; READINGS below are made-up readings of them.
 HERO_LINES = 2
 HERO_RIGHT = 1000
 Rect = tuple[float, float, float, float]
-# The overlay and heatmap thumbnails show the left part of those two lines.
-DETAIL: Rect = (0, 0, 0.66, 1)
-ZOOM: dict[str, Rect] = {"compare": DETAIL, "heatmap": DETAIL}
 # compare_scanpaths' colors for the first and second trial; Trial 1's is also
 # the single-trial views' color, so the views read as the same trial.
 TRIAL_COLORS = ("#1f77b4", "#e45756")
+THUMBS = {"compare": "Compare trials", "heatmap": "Heatmap"}
+MORE_VIEWS = (("chart-line", "Gaze over time"), ("pencil-line", "Illustration"),
+              ("play-circle", "Animation"))  # fmt: skip
 MEASURE = aggregation.MEASURES["tfd"]
 OVERVIEW_ROWS = 6  # texts in the overview thumbnail, enough to read as a ranking
 
@@ -122,8 +122,8 @@ def _icons() -> tuple[FontProperties, dict[str, str]]:
 # ------------------------------------------------------------------ renders
 
 
-def _content_box(png: Path, zoom: Rect, pad: int = 20, edge: int = 4) -> Rect:
-    """The non-white part of a render, cut to ``zoom``, as fractions of the page.
+def _content_box(png: Path, pad: int = 20, edge: int = 4) -> Rect:
+    """The non-white part of a render, as fractions of the page.
 
     The outermost ``edge`` pixels are left out of the search, since a scanpath's
     canvas has a frame around the whole page."""
@@ -137,55 +137,94 @@ def _content_box(png: Path, zoom: Rect, pad: int = 20, edge: int = 4) -> Rect:
     )
     left, top = max(left - pad, 0), max(top - pad, 0)
     right, bottom = min(right + pad, image.width), min(bottom + pad, image.height)
-    w, h = right - left, bottom - top
-    zl, zt, zr, zb = zoom
     return (
-        (left + zl * w) / image.width,
-        (top + zt * h) / image.height,
-        (left + zr * w) / image.width,
-        (top + zb * h) / image.height,
+        left / image.width,
+        top / image.height,
+        right / image.width,
+        bottom / image.height,
     )
 
 
-def _thumbnail(fig: go.Figure, tick_size: int, **layout: object) -> go.Figure:
-    """Fit a chart to a thumbnail: ticks a reader can see, and no titles (the
-    panel's label and the figure's caption say what the chart shows)."""
-    fig.update_xaxes(title_text="", tickfont_size=tick_size)
-    fig.update_yaxes(title_text="", tickfont_size=tick_size)
+def _thumbnail(
+    fig: go.Figure, x_title: str, y_title: str = "", **layout: object
+) -> go.Figure:
+    """Fit a chart to a thumbnail: no chart title (the panel's label says what it
+    shows), short axis titles, and ticks in the figure's own font at a size that
+    reads once the chart is scaled down."""
+    font = {"family": ", ".join(FONTS), "size": 52, "color": INK}
+    fig.update_xaxes(title_text=x_title, title_font=font, tickfont=font, nticks=5)
+    fig.update_yaxes(title_text=y_title, title_font=font, tickfont=font, nticks=5)
     fig.update_layout(
-        title_text="", margin={"l": 10, "r": 10, "t": 10, "b": 10}, **layout
+        title_text="", margin={"l": 10, "r": 20, "t": 10, "b": 10}, **layout
     )
     return fig
 
 
-def _two_short_lines(
+# Two made-up readings of those lines, as (word ID, where in the word from its left
+# edge, duration in ms): a careful reader who refixates and regresses, and a fast
+# one who skips and regresses once. Made up so each view shows its point clearly.
+READINGS: dict[str, tuple[tuple[int, float, int], ...]] = {
+    READER: (
+        (1, 0.5, 150), (2, 0.4, 220), (3, 0.3, 240), (3, 0.75, 180), (4, 0.4, 260),
+        (2, 0.5, 200), (4, 0.55, 210), (15, 0.3, 230), (16, 0.45, 200),
+        (17, 0.4, 250), (19, 0.4, 210), (20, 0.5, 190),
+    ),
+    OTHER: (
+        (2, 0.35, 190), (3, 0.45, 210), (4, 0.5, 200), (15, 0.4, 200),
+        (17, 0.35, 230), (16, 0.6, 180), (17, 0.6, 170), (18, 0.4, 140),
+        (20, 0.4, 200),
+    ),
+}  # fmt: skip
+SACCADE_MS = 30
+Y_JITTER = (
+    -6,
+    4,
+    -2,
+    7,
+    0,
+    -5,
+    3,
+    -3,
+    6,
+    -1,
+    2,
+    -4,
+)  # px, so a line isn't ruler-straight
+
+
+def _made_up_reading(
     words: pd.DataFrame, fixations: pd.DataFrame
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """The paragraph's first lines up to ``HERO_RIGHT``, and the fixations on them
-    until the reader moves on to the next line.
+    """The paragraph's first lines up to ``HERO_RIGHT``, and ``READINGS`` of them.
 
-    The fixations are cut by position, not by their word, so a reading that leaves
-    the part and comes back draws as one saccade between the two fixations."""
+    Each made-up fixation copies its trial's first real one for the columns the
+    plots don't read, so the tables keep the shape the API loaded."""
     text = words[words["text_id"].eq(TEXT)]
     lines = sorted(text["y"].unique())[:HERO_LINES]
     kept = text[text["y"].isin(lines) & (text["x"] + text["width"]).le(HERO_RIGHT)]
-    right = (kept["x"] + kept["width"]).max()
-    bottom = (kept["y"] + kept["height"]).max()
-    trials = fixations[fixations["trial_id"].isin(kept["trial_id"])]
-    trials = trials.sort_values(["trial_id", "order_in_trial"])
-    moved_on = trials["y"].gt(bottom).groupby(trials["trial_id"]).cummax()
-    inside = (
-        ~moved_on
-        & trials["x"].between(kept["x"].min(), right)
-        & trials["y"].ge(kept["y"].min())
-    )
-    return kept, trials[inside]
+    rows = []
+    for participant, reading in READINGS.items():
+        trial_words = kept[kept["participant_id"].eq(participant)].set_index("word_id")
+        trial = trial_words["trial_id"].iloc[0]
+        template = fixations[fixations["trial_id"].eq(trial)].iloc[0]
+        start = 0
+        for k, (word_id, where, duration) in enumerate(reading):
+            word = trial_words.loc[word_id]
+            row = template.copy()
+            row["x"] = word["x"] + where * word["width"]
+            row["y"] = word["y"] + 0.45 * word["height"] + Y_JITTER[k % len(Y_JITTER)]
+            row["duration_ms"], row["timestamp_ms"] = duration, start
+            row["fixation_id"] = row["order_in_trial"] = k + 1
+            row["word_id"] = float(word_id)
+            rows.append(row)
+            start += duration + SACCADE_MS
+    return kept, pd.DataFrame(rows).reset_index(drop=True)
 
 
 def _scanpath_views(
     words: pd.DataFrame, fixations: pd.DataFrame
 ) -> dict[str, go.Figure]:
-    """The view block: part of one trial, then three other views of it."""
+    """The view block: a made-up trial, compared with a second, and its heatmap."""
     trials = words[["participant_id", "trial_id", "text_id"]].drop_duplicates()
     trial = dict(
         trials[trials.text_id == TEXT][["participant_id", "trial_id"]].itertuples(
@@ -199,21 +238,7 @@ def _scanpath_views(
         "show_fixation_colorbar": False,
         "show_heatmap_colorbar": False,
     }
-    # Gaze over time keeps the whole trial: its sweeps line by line are the point.
-    time = sps.plot_scanpath(
-        words,
-        fixations,
-        READER,
-        trial[READER],
-        x_field="@elapsed_seconds",
-        y_field="x",
-        canvas_size=(1500, 700),
-        marker_size_range=(4, 4),
-        **trial_1,
-    )
-    time.update_xaxes(nticks=6, ticksuffix=" s")
-    time.update_yaxes(nticks=4)
-    words, fixations = _two_short_lines(words, fixations)
+    words, fixations = _made_up_reading(words, fixations)
     reader = (words, fixations, READER, trial[READER])
     return {
         "scanpath": sps.plot_scanpath(*reader, show_words=False, **screen, **trial_1),
@@ -236,7 +261,6 @@ def _scanpath_views(
             **screen,
             **trial_1,
         ),
-        "time": _thumbnail(time, 40),
     }
 
 
@@ -248,10 +272,13 @@ def _corpus_views() -> dict[str, go.Figure]:
     paragraph the block above draws."""
     words, _ = sps.load_sample_data(names="canonical")
     overview = aggregation.corpus_overview(words, MEASURE, "text").head(OVERVIEW_ROWS)
+    # The sample's text IDs mean nothing to a reader; number the texts instead.
+    ids = overview.columns[0]
+    overview[ids] = [f"Text {k + 1}" for k in range(len(overview))]
     by_text = plot_corpus_figure(
         overview,
         kind="overview",
-        series_col=overview.columns[0],
+        series_col=ids,
         canvas_width=1000,
         base_font_size=30,
     )
@@ -263,8 +290,14 @@ def _corpus_views() -> dict[str, go.Figure]:
     )
     along_text = plot_corpus_figure(profile, kind="profile", canvas_width=1000)
     return {
-        "by_text": _thumbnail(by_text, 30, height=480),
-        "along_text": _thumbnail(along_text, 30, height=480, showlegend=False),
+        "by_text": _thumbnail(by_text, "Mean TFD per word (ms)", height=480),
+        "along_text": _thumbnail(
+            along_text,
+            "Word position in text",
+            "TFD (ms)",
+            height=480,
+            showlegend=False,
+        ),
     }
 
 
@@ -277,7 +310,7 @@ def _render_views(workdir: Path) -> dict[str, View]:
         png, pdf = workdir / f"{name}.png", workdir / f"{name}.pdf"
         save_figure(fig, str(png), scale=1)
         save_figure(fig, str(pdf))
-        views[name] = View(pdf, _content_box(png, ZOOM.get(name, (0, 0, 1, 1))))
+        views[name] = View(pdf, _content_box(png))
     return views
 
 
@@ -328,7 +361,7 @@ class _Canvas:
     def block(self, rect: Rect, number: int, title: str, page: str = "") -> None:
         """A framed block with its title above it: number, title, the app's page."""
         x, top = rect[:2]
-        self.box(rect, fc="white", ec=FRAME, lw=1.0)
+        self.box(rect, fc="none", ec=FRAME, lw=1.0)
         y = top - TITLE_H / 2 - 0.01
         badge = (x + 0.08, self.height - y)  # inches from the bottom-left corner
         self.fig.add_artist(
@@ -384,7 +417,7 @@ class _Canvas:
         """Save the frame, then place each view's PDF into its slot as vectors."""
         import pymupdf
 
-        self.fig.savefig(out, metadata={"CreationDate": None})
+        self.fig.savefig(out, metadata={"CreationDate": None}, transparent=True)
         plt.close(self.fig)
         with pymupdf.open(out) as doc:
             page = doc[0]
@@ -401,7 +434,8 @@ class _Canvas:
                     target = pymupdf.Rect(
                         x * 72, top * 72, (x + w) * 72, (top + h) * 72
                     )
-                    page.show_pdf_page(target, src, 0, clip=clip)
+                    # Under the frame's own drawing, so labels can sit on a view.
+                    page.show_pdf_page(target, src, 0, clip=clip, overlay=False)
                     page.draw_rect(target, color=(0.71, 0.71, 0.71), width=0.5)
             doc.save(out.with_suffix(".tmp.pdf"), garbage=4, deflate=True)
         out.with_suffix(".tmp.pdf").replace(out)
@@ -525,9 +559,15 @@ def _load_block(canvas: _Canvas, rect: Rect) -> None:
 
 
 def _view_block(canvas: _Canvas, rect: Rect, views: dict[str, View]) -> None:
-    """Step 2: how trials are found, part of one trial, and three other views."""
+    """Step 2: how trials are found, one trial, two other views and what else there is."""
     x, top = rect[:2]
     canvas.block(rect, 2, "View and compare", "Scanpath View")
+    title_y = top - TITLE_H / 2 - 0.01
+    tag = canvas.line(x + rect[2], title_y, "Highly customizable", 8.5, color=NAVY,
+                      ha="right", weight="bold")  # fmt: skip
+    canvas.icon(
+        x + rect[2] - canvas.width(tag) - 0.1, title_y, "sliders-horizontal", 10.5
+    )
     x += PAD
     y = top + PAD + ROW_H / 2
     canvas.icon(x + 0.07, y, "funnel-simple", 9.5)
@@ -540,25 +580,28 @@ def _view_block(canvas: _Canvas, rect: Rect, views: dict[str, View]) -> None:
     hero_h = INNER / views["scanpath"].aspect
     canvas.view((x, y, INNER, hero_h), views["scanpath"])
     y += hero_h + LABEL_H + 0.02
-    thumbs = (("compare", "Compare trials"), ("heatmap", "Heatmap"),
-              ("time", "Gaze over time"))  # fmt: skip
-    thumb_h = _thumb_height(views, [n for n, _ in thumbs])
+    thumb_h = _thumb_height(views, list(THUMBS))
     tx = x
-    for name, label in thumbs:
+    for name, label in THUMBS.items():
         thumb_w = thumb_h * views[name].aspect
         canvas.line(tx, y - LABEL_H / 2 - 0.01, label, 8, weight="bold", color=INK)
         canvas.view((tx, y, thumb_w, thumb_h), views[name])
+        if name == "compare":
+            # The overlay's own legend lies outside the crop, so name the trials here.
+            right = tx + thumb_w
+            for k in (1, 0):
+                key = canvas.line(right, y - LABEL_H / 2 - 0.01, f"● Trial {k + 1}",
+                                  7.5, color=TRIAL_COLORS[k], ha="right")  # fmt: skip
+                right -= canvas.width(key) + 0.08
         tx += thumb_w + THUMB_GAP
-    y += thumb_h + ROW_H / 2 + 0.01
-    for k, color in enumerate(TRIAL_COLORS):
-        canvas.line(x + 0.5 * k, y, f"● Trial {k + 1}", 7.5, color=color)
-    more = [canvas.line(x + INNER, y, "Animation", 7.5, color=MUTED, ha="right")]
-    right = x + INNER - canvas.width(more[0])
-    canvas.icon(right - 0.08, y, "play-circle", 9)
-    illus = canvas.line(right - 0.2, y, "Illustration", 7.5, color=MUTED, ha="right")
-    right -= 0.2 + canvas.width(illus)
-    canvas.icon(right - 0.08, y, "pencil-line", 9)
-    canvas.line(right - 0.2, y, "+ more:", 7.5, color=MUTED, ha="right")
+    y += thumb_h + ROW_H / 2 + 0.02
+    right = x + INNER
+    for icon, label in reversed(MORE_VIEWS):
+        text = canvas.line(right, y, label, 8, color=MUTED, ha="right")
+        right -= canvas.width(text) + 0.2
+        canvas.icon(right + 0.09, y, icon, 9.5)
+        right -= 0.1
+    canvas.line(right, y, "+ more:", 8, color=MUTED, ha="right")
 
 
 def _thumb_height(views: dict[str, View], names: list[str]) -> float:
@@ -569,7 +612,7 @@ def _thumb_height(views: dict[str, View], names: list[str]) -> float:
 
 def _view_height(views: dict[str, View]) -> float:
     hero_h = INNER / views["scanpath"].aspect
-    thumb_h = _thumb_height(views, ["compare", "heatmap", "time"])
+    thumb_h = _thumb_height(views, list(THUMBS))
     return PAD + ROW_H + 0.04 + hero_h + LABEL_H + 0.02 + thumb_h + ROW_H + 0.02
 
 

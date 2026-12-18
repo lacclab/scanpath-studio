@@ -127,6 +127,8 @@ VIZ_FIELDS = (
     *COLORBAR_DEFAULTS,
     "fixation_color_range",
     "heatmap_range",
+    "x_range",
+    "y_range",
     "fixation_colorscale",
     "heatmap_colorscale",
     "critical_span_style",
@@ -267,6 +269,18 @@ def ordered_saccade_classes(ss: Mapping[Any, Any], key: str) -> list[str]:
     a cleared one reads as every class, i.e. no filter."""
     chosen = set(ss.get(key) or SACCADE_CLASS_ORDER)
     return [cls_name for cls_name in SACCADE_CLASS_ORDER if cls_name in chosen]
+
+
+def axis_limits(ss: Mapping[str, Any]) -> dict[str, tuple[float, float] | None]:
+    """The screen view's ``x_range`` / ``y_range``: each axis's stored limits,
+    or ``None`` while it is Auto. A pair with no width is no limit. Kept on
+    chart axes, as the crop is: the builders draw a chart from its own
+    values, and the limits come back with the screen axes."""
+    limits: dict[str, tuple[float, float] | None] = {}
+    for name in ("x_range", "y_range"):
+        pair = explicit_pair(ss.get(f"global_{name}"))
+        limits[name] = pair if pair is not None and pair[0] < pair[1] else None
+    return limits
 
 
 def explicit_pair(val: object) -> tuple[Any, ...] | None:
@@ -486,6 +500,7 @@ def resolve_settings(
         ),
         fixation_color_range=fixation_color_range,
         heatmap_range=heatmap_range,
+        **axis_limits(ss),
         fixation_colorscale=ss.get("global_fixation_colorscale")
         or DEFAULT_FIXATION_COLORSCALE,
         heatmap_colorscale=ss.get("global_heatmap_colorscale")

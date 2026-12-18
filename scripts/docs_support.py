@@ -453,6 +453,8 @@ OPTION_TOPICS: dict[str, tuple[str, ...]] = {
         "background_color",
         "fit_to_monitor",
         "crop_margin",
+        "x_range",
+        "y_range",
         "show_plot_frame",
         "plot_frame_color",
     ),

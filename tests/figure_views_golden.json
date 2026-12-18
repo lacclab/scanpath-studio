@@ -94,6 +94,8 @@
    "show_stimulus_image",
    "fit_to_monitor",
    "crop_margin",
+   "x_range",
+   "y_range",
    "show_plot_frame",
    "plot_frame_color",
    "show_coordinate_grid",
@@ -207,6 +209,8 @@
    "show_stimulus_image",
    "fit_to_monitor",
    "crop_margin",
+   "x_range",
+   "y_range",
    "show_plot_frame",
    "plot_frame_color",
    "show_coordinate_grid",
@@ -307,6 +311,8 @@
    "show_stimulus_image",
    "fit_to_monitor",
    "crop_margin",
+   "x_range",
+   "y_range",
    "show_plot_frame",
    "plot_frame_color",
    "show_coordinate_grid",
@@ -458,7 +464,9 @@
    "word_hover_fields",
    "word_hover_measure",
    "x_field",
-   "y_field"
+   "x_range",
+   "y_field",
+   "y_range"
   ],
   "comparison": [
    "background_color",
@@ -562,7 +570,9 @@
    "word_hover_fields",
    "word_hover_measure",
    "x_field",
-   "y_field"
+   "x_range",
+   "y_field",
+   "y_range"
   ],
   "replay": [
    "anim_grid_step_ms",
@@ -658,7 +668,9 @@
    "word_box_fill_opacity",
    "word_box_line_opacity",
    "word_hover_fields",
-   "word_hover_measure"
+   "word_hover_measure",
+   "x_range",
+   "y_range"
   ],
   "co_replay": [
    "anim_grid_step_ms",
@@ -756,7 +768,9 @@
    "word_box_fill_opacity",
    "word_box_line_opacity",
    "word_hover_fields",
-   "word_hover_measure"
+   "word_hover_measure",
+   "x_range",
+   "y_range"
   ]
  }
 }

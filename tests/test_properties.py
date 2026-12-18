@@ -2529,6 +2529,63 @@ def test_a_growing_fixation_never_shrinks_and_stays_in_its_bounds(
     assert replay_frames.growth(run, 0, onset + duration) == pytest.approx(1.0)
 
 
+_ENDS = st.floats(-1e7, 1e7, allow_nan=False)
+
+
+@given(name=st.sampled_from(["x_range", "y_range"]), a=_ENDS, b=_ENDS)
+def test_an_axis_range_reads_as_a_sorted_pair_and_reads_again_the_same(name, a, b):
+    """Any two different numbers are an axis range, low to high in either
+    order; reading the result again changes nothing. Equal ends are refused."""
+    if a == b:
+        with pytest.raises(ValueError, match=name):
+            figure_fields.parse(name, (a, b))
+        return
+    read = figure_fields.parse(name, (a, b))
+    assert read == (min(a, b), max(a, b))
+    assert figure_fields.parse(name, read) == read
+    assert figure_fields.parse(name, [b, a]) == read
+
+
+@given(
+    count=st.integers(1, 30),
+    trail=st.integers(0, 40),
+    time_ms=st.floats(-10, 400, allow_nan=False),
+)
+def test_a_replay_trail_shows_the_current_fixation_and_at_most_its_length_before(
+    count, trail, time_ms
+):
+    """Each frame of a trail shows a run of consecutive fixations ending at the
+    current one, at most ``trail`` + 1 long, and the saccades between them."""
+    from scanpath_studio import replay_frames
+
+    xs = [float(i) for i in range(count)]
+    terminal = {
+        "traces": [0, 1],
+        "data": [
+            {"x": xs, "y": xs},
+            {
+                "x": [v for i in range(count - 1) for v in (xs[i], xs[i + 1], None)],
+                "y": [v for i in range(count - 1) for v in (xs[i], xs[i + 1], None)],
+            },
+        ],
+    }
+    run = {
+        "times": [10.0 * i for i in range(count)],
+        "points": [0],
+        "saccades": 1,
+        "arrows": None,
+        "current": None,
+        "trail": trail,
+    }
+    frame = replay_frames.at_time(terminal, [run], time_ms, "f")
+    shown = [i for i, x in enumerate(frame["data"][0]["x"]) if x is not None]
+    reached = sum(t <= time_ms for t in run["times"])
+    expected = list(range(max(0, reached - 1 - trail), reached))
+    assert shown == expected
+    lines = [x for x in frame["data"][1]["x"] if x is not None]
+    assert len(lines) == 2 * max(0, len(expected) - 1)
+
+
 _CHOICES = [f for f in figure_fields.FIELDS if isinstance(f, figure_fields.Choice)]
 _BOUNDED = [
     f

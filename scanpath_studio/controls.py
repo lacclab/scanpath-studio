@@ -2870,8 +2870,12 @@ def _render_color_range(
     slider_format: str = "%d",
     number_format: str = "%d",
     step: float = 1.0,
+    auto_text: str | None = None,
 ) -> None:
     """*Auto* checkbox + the ``[lo, hi]``-bounded range slider, in ``host``.
+
+    ``auto_text`` says what *Auto* does, on the row's tooltip; a colour
+    range's by default.
 
     ``slider_format`` labels the handles, e.g. ``"%d ms"`` for a range in ms;
     the number boxes beside it keep a bare number.
@@ -2924,7 +2928,7 @@ def _render_color_range(
         else:
             _commit_view(shown)
 
-    auto_text = (
+    auto_text = auto_text or (
         "Auto (default): the range fits each trial's values; in Compare, A and "
         "B share one range. Off: the same range applies to every trial. Dragging "
         "the range turns Auto off."
@@ -7462,6 +7466,7 @@ def _draw_screen_menu(
                 chart_reason,
             ),
         )
+        _draw_axis_limit_rows(facts, chart_reason)
         frame_shown = edit_model(
             st.checkbox,
             "Show plot border",
@@ -7500,6 +7505,61 @@ def _draw_screen_menu(
         )
         screen_rows = st.container(key="rail_rows_fig_screen_canvas")
     return screen_rows
+
+
+def _draw_axis_limit_rows(facts: _RailFacts, chart_reason: str) -> None:
+    """*Axis range*: each screen axis's own limits, or Auto (the full
+    screen or the crop to the data). The title has a line of its own, so each
+    axis's row has the popover's width for its range and its two ends."""
+    form = current_form()
+    ss = st.session_state
+    auto_text = (
+        "Auto (default): the axis follows Crop to data, showing the whole "
+        "screen or the data with its margin. Off: the axis shows exactly this "
+        "range, in screen pixels, on every trial. Dragging the range or typing "
+        "an end turns Auto off."
+    )
+    form.heading(
+        "Axis range (px)",
+        gated_help(
+            "Set the part of the screen each axis shows yourself, instead of "
+            "following Crop to data.",
+            chart_reason if facts.chart_axes else None,
+        ),
+    )
+    for axis, extent, help_text in (
+        (
+            "x",
+            ss.get("global_canvas_width"),
+            "The part of the screen to show, left to right, in pixels.",
+        ),
+        (
+            "y",
+            ss.get("global_canvas_height"),
+            "The part of the screen to show, top to bottom, in pixels.",
+        ),
+    ):
+        # The slider spans the screen; the boxes take any end, past it too.
+        size = (
+            float(extent)
+            if isinstance(extent, (int, float))
+            and not isinstance(extent, bool)
+            and extent > 0
+            else 1000.0
+        )
+        caption, field = split_row(st.container(), 0.6, 9.4)
+        row_label(caption, axis.upper(), form.grey(False, help_text)[1], muted=True)
+        _render_color_range(
+            field,
+            f"{axis.upper()} axis range",
+            f"global_{axis}_range",
+            0.0,
+            size,
+            disabled=facts.chart_axes,
+            reason=chart_reason,
+            help=help_text,
+            auto_text=auto_text,
+        )
 
 
 def _axis_presets(

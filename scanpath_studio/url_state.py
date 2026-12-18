@@ -2108,7 +2108,34 @@ def _restore_axes(
             val = axes.get(cfg_key)
             if val is not None:
                 restore.put_valid(state_key, val, label, valid=val in numeric)
+    _restore_axis_limits(restore, axes)
     restore.put_plain("axes", axes)
+
+
+def _restore_axis_limits(restore: _RestoreContext, axes: dict[str, Any]) -> None:
+    """The screen view's own axis limits: a stored pair sets them, and a
+    ``null`` puts that axis back to Auto, as the file's figure drew it."""
+    for cfg_key, label in (
+        ("x_range", "horizontal axis range"),
+        ("y_range", "vertical axis range"),
+    ):
+        pair = axes.get(cfg_key)
+        state_key = "global_" + cfg_key
+        if cfg_key not in axes:
+            continue
+        if pair is None:
+            forget_color_range(state_key)
+            continue
+        ends = (
+            [restore.number(end) for end in pair]
+            if isinstance(pair, (list, tuple)) and len(pair) == 2
+            else []
+        )
+        lo, hi = (ends + [None, None])[:2]
+        if lo is None or hi is None or lo == hi:
+            restore.skipped.append(label)
+        else:
+            restore.put(state_key, (min(lo, hi), max(lo, hi)))
 
 
 def _is_field_list(value: object) -> TypeGuard[list[str]]:

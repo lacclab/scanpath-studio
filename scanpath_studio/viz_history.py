@@ -144,6 +144,8 @@ class Edit:
             "global_fade_opacity": "replay faded opacity",
             "global_trail_fixations": "replay trail",
             "global_trail_length": "replay trail length",
+            "global_x_range": "horizontal axis range",
+            "global_y_range": "vertical axis range",
             "global_x_field": "horizontal axis",
             "global_y_field": "vertical axis",
         }.get(key) or (

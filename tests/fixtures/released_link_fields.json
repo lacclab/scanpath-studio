@@ -50,7 +50,9 @@
   },
   "FLOAT_RANGE": {
     "fixation_color_range": "global_fixation_color_range",
-    "heatmap_color_range": "global_heatmap_color_range"
+    "heatmap_color_range": "global_heatmap_color_range",
+    "x_range": "global_x_range",
+    "y_range": "global_y_range"
   },
   "INT": {
     "anim_grid_step_ms": "global_anim_grid_step_ms",

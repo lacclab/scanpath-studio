@@ -4928,9 +4928,12 @@ def _no_fixations_note(
 def _full_screen_note(
     viz_settings: dict[str, Any], canvas_width: float, canvas_height: float
 ) -> str:
-    """The caption under a figure *cropped* to its data, else ``""``: what is
-    shown is part of the screen, and where to see all of it."""
-    if viz_settings.get("fit_to_monitor", True):
+    """The caption under a figure that shows part of the screen, cropped to
+    its data or to its own axis ranges, else ``""``: what is shown, and where
+    to see all of it."""
+    limits = [(axis, viz_settings.get(f"{axis}_range")) for axis in ("x", "y")]
+    set_limits = [(axis, pair) for axis, pair in limits if pair is not None]
+    if not set_limits and viz_settings.get("fit_to_monitor", True):
         return ""
     try:
         width, height = int(canvas_width), int(canvas_height)
@@ -4938,6 +4941,15 @@ def _full_screen_note(
         return ""
     if width <= 0 or height <= 0:
         return ""
+    if set_limits:
+        shown = ", ".join(
+            f"{axis.upper()} {pair[0]:g}–{pair[1]:g} px" for axis, pair in set_limits
+        )
+        return (
+            f"Axis range set: {shown}. The full screen is {width}×{height}; set "
+            "**Figure → Screen & framing → Axis range** back to Auto to follow "
+            "the screen or the crop."
+        )
     return (
         f"Cropped to the data. The full screen is {width}×{height}; turn off "
         "**Figure → Screen & framing → Crop to data** to show all of it."

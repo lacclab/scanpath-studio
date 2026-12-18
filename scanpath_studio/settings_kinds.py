@@ -721,6 +721,9 @@ def _settings() -> dict[str, Setting | None]:
         "global_marker_duration_range": Range(MARKER_DURATION_BOUNDS),
         "global_fixation_color_range": Range(),
         "global_heatmap_range": Range(),
+        # The screen view's own axis limits: absent while the axis is Auto.
+        "global_x_range": Range(),
+        "global_y_range": Range(),
     }
 
 

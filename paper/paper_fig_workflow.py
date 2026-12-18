@@ -64,6 +64,8 @@ GRID = (
     {"time": "Gaze over time", "illustration": "Illustration"},
 )
 N_OPTIONS = "100+"  # api.figure_options() lists 107
+N_CORPUS_VIEWS = "20+"  # Corpus Analysis renders 27 charts and tables
+N_MEASURES = len(aggregation.MEASURES)  # the reading measures it summarizes
 MEASURE = aggregation.MEASURES["tfd"]
 GROUPS = ("L1", "L2")  # the example study's reader groups
 GROUP_TEXT = "bees"  # the example text the two groups are drawn along
@@ -759,7 +761,13 @@ def _summary_block(canvas: _Canvas, rect: Rect, views: dict[str, View]) -> None:
             )
         tx += thumb_w + THUMB_GAP
     y += LABEL_H / 2 + 0.02 + thumb_h + X_TITLE_H + ROW_H / 2 + 0.03
-    canvas.item(x, y, "squares-four", "Any measure, by text, reader or word", size=8.5)
+    canvas.item(
+        x,
+        y,
+        "squares-four",
+        f"{N_CORPUS_VIEWS} more charts and tables, for any of {N_MEASURES} measures",
+        size=8.5,
+    )
 
 
 def _summary_height(views: dict[str, View]) -> float:

@@ -3,8 +3,9 @@ trials and summarize the corpus, then annotate, export and share.
 
 Produces ``fig_scanpath_studio_workflow.pdf`` (into paper/figures, or
 $PAPER_FIGURES_DIR). The views in the two middle blocks are Scanpath Studio's own
-PDF exports, rendered through the headless API from the sample data, and placed
-into the figure as vector graphics. The icons are Phosphor's (MIT), read from the
+PDF exports, drawn through the headless API from the files in ``figure1/`` (see
+``figure1_inputs.py``), so each can be made again in the app, and placed into
+the figure as vector graphics. The icons are Phosphor's (MIT), read from the
 font file qtawesome ships; nothing of Qt is imported.
 
 Run from the repo root:
@@ -17,7 +18,6 @@ import importlib.util
 import json
 import os
 import re
-import sys
 import tempfile
 from dataclasses import dataclass
 from functools import cache
@@ -35,11 +35,8 @@ from matplotlib.text import Text
 from PIL import Image, ImageChops
 
 import scanpath_studio as sps
-from scanpath_studio import aggregation, figure_style
+from scanpath_studio import aggregation
 from scanpath_studio.api import plot_corpus_figure, save_figure
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from paper_figs import paragraph_demo
 
 INK = "#111111"
 MUTED = "#555555"
@@ -48,12 +45,9 @@ FRAME = "#222222"
 # Carlito is metric-compatible with Calibri; the first one installed is used.
 FONTS = ("Carlito", "Calibri", "DejaVu Sans")
 
-TEXT = "2_2_4_Ele"  # a paragraph both sample participants read; its layout is kept
-READER = "l7_183"  # Trial 1's participant, also the trial drawn alone
-OTHER = "l37_273"
-# The made-up text the scanpath views draw, one string per line, set in the
-# study's monospace layout (its left edge, character width and line box).
-SENTENCE = ("The farmers built a new fence", "to keep the wolves out.")
+# The files every panel is drawn from (written by figure1_inputs.py): the
+# made-up sentence, its two readings and a settings file per Scanpath View panel.
+SENTENCE_DIR = Path(__file__).resolve().parent / "figure1" / "sentence"
 Rect = tuple[float, float, float, float]
 # compare_scanpaths' colors for the first and second trial; Trial 1's is also
 # the single-trial views' color, so the views read as the same trial.
@@ -201,191 +195,41 @@ def _thumbnail(
     return fig
 
 
-# Two made-up readings of SENTENCE, as (word number, where in the word from its
-# left edge, duration in ms): a careful reader who refixates and regresses, and a
-# fast one who skips and regresses once. Made up so each view shows its point.
-# Words: The 1, farmers 2, built 3, a 4, new 5, fence 6 / to 7, keep 8, the 9,
-# wolves 10, out. 11.
-READINGS: dict[str, tuple[tuple[int, float, int], ...]] = {
-    READER: (
-        (1, 0.5, 120), (2, 0.35, 260), (3, 0.2, 340), (5, 0.45, 180),
-        (3, 0.85, 220), (6, 0.5, 300),
-        (8, 0.4, 280), (10, 0.35, 380), (10, 0.75, 160), (11, 0.4, 240),
-    ),
-    OTHER: (
-        (2, 0.4, 160), (3, 0.5, 230), (6, 0.4, 300), (2, 0.6, 130),
-        (6, 0.5, 190), (8, 0.5, 250), (10, 0.4, 320), (11, 0.3, 170),
-    ),
-}  # fmt: skip
-SACCADE_MS = 30
-LINE_BOX = 64  # px of each word box kept, of the study's 111
-# Fixation size by duration: 100 to 400 ms drawn 8 to 40 px, linearly, so the
-# made-up durations' spread shows at thumbnail size.
-SIZE_BY_DURATION = {
-    "marker_size_range": (8, 40),
-    "marker_size_scale": "linear",
-    "marker_duration_range": (100, 400),
-}
-Y_JITTER = (
-    -6,
-    4,
-    -2,
-    7,
-    0,
-    -5,
-    3,
-    -3,
-    6,
-    -1,
-    2,
-    -4,
-)  # px, so a line isn't ruler-straight
-
-
-def _made_up_reading(
-    words: pd.DataFrame, fixations: pd.DataFrame
-) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """``SENTENCE`` laid out as the study lays out ``TEXT``, and ``READINGS`` of it.
-
-    Each made-up word and fixation copies a real one of its trial for the columns
-    the plots don't read, so the tables keep the shape the API loaded. The lines
-    sit closer than the study's double spacing: each box keeps the middle
-    ``LINE_BOX`` px of the study's line height, and the next line starts below it."""
-    text = words[words["text_id"].eq(TEXT)].sort_values("word_id")
-    first = text[text["word_id"].eq(text["word_id"].min())]
-    char_w = float((first["width"] / (first["text"].str.len() + 1)).iloc[0])
-    left = float(first["x"].iloc[0])
-    top = float(first["y"].iloc[0] + (first["height"].iloc[0] - LINE_BOX) / 2)
-    made = []
-    for template in first.itertuples(index=False):
-        word_id = 0
-        for line, line_text in enumerate(SENTENCE):
-            x = left
-            for token in line_text.split():
-                word_id += 1
-                width = (len(token) + 1) * char_w
-                made.append(template._asdict() | {
-                    "word_id": word_id, "text": token, "line_idx": line + 1,
-                    "word_length": len(token), "x": x, "y": top + line * LINE_BOX,
-                    "width": width, "height": LINE_BOX,
-                })  # fmt: skip
-                x += width
-    kept = pd.DataFrame(made, columns=words.columns)
-    rows = []
-    for participant, reading in READINGS.items():
-        trial_words = kept[kept["participant_id"].eq(participant)].set_index("word_id")
-        trial = trial_words["trial_id"].iloc[0]
-        template = fixations[fixations["trial_id"].eq(trial)].iloc[0]
-        start = 0
-        for k, (word_id, where, duration) in enumerate(reading):
-            word = trial_words.loc[word_id]
-            row = template.copy()
-            row["x"] = word["x"] + where * word["width"]
-            row["y"] = word["y"] + 0.5 * word["height"] + Y_JITTER[k % len(Y_JITTER)]
-            row["duration_ms"], row["timestamp_ms"] = duration, start
-            row["fixation_id"] = row["order_in_trial"] = k + 1
-            row["word_id"] = float(word_id)
-            rows.append(row)
-            start += duration + SACCADE_MS
-    return kept, pd.DataFrame(rows).reset_index(drop=True)
-
-
-def _scanpath_views(
-    words: pd.DataFrame, fixations: pd.DataFrame
-) -> dict[str, go.Figure]:
-    """The view block: a made-up trial, and four other views of it."""
-    trials = words[["participant_id", "trial_id", "text_id"]].drop_duplicates()
-    trial = dict(
-        trials[trials.text_id == TEXT][["participant_id", "trial_id"]].itertuples(
-            index=False
-        )
+def _scanpath_views() -> dict[str, go.Figure]:
+    """The view block: a made-up trial, and four other views of it, each drawn
+    from its settings file in ``figure1/sentence``."""
+    words, fixations = sps.load_scanpath_data(
+        SENTENCE_DIR / "words.csv", SENTENCE_DIR / "fixations.csv"
     )
-    screen = {"canvas_size": figure_style.DEFAULT_FIGURE_SIZE, "fit_to_monitor": False}
-    trial_1 = {
-        "fixation_color": TRIAL_COLORS[0],
-        "saccade_color": TRIAL_COLORS[0],
-        "show_fixation_colorbar": False,
-        "show_heatmap_colorbar": False,
+    views = {
+        name: sps.figure_from_settings(
+            words, fixations, SENTENCE_DIR / "settings" / f"{name}.json"
+        )
+        for name in ("scanpath", "compare", "heatmap", "illustration")
     }
-    words, fixations = _made_up_reading(words, fixations)
-    reader = (words, fixations, READER, trial[READER])
     # Drawn about as wide for its height as the two lines, so it sits in the grid.
     time = sps.plot_scanpath(
-        *reader,
+        words,
+        fixations,
+        "P1",
+        "Trial 1",
         x_field="@elapsed_seconds",
         y_field="x",
         canvas_size=(1600, 440),
         marker_size_range=(6, 6),
-        **trial_1,
+        fixation_color=TRIAL_COLORS[0],
+        saccade_color=TRIAL_COLORS[0],
+        show_fixation_colorbar=False,
+        show_heatmap_colorbar=False,
     )
     # Whole seconds up to 3 s, past the last fixation, so the axis ends on a tick.
     time.update_xaxes(ticksuffix=" s", range=[-0.05, 3.05], tickmode="linear",
                       tick0=0, dtick=1)  # fmt: skip
-    return {
-        "scanpath": sps.plot_scanpath(
-            *reader,
-            show_words=False,
-            **SIZE_BY_DURATION,
-            **screen,
-            **trial_1,
-        ),
-        "compare": sps.compare_scanpaths(
-            words,
-            fixations,
-            (READER, trial[READER]),
-            (OTHER, trial[OTHER]),
-            labels=("Trial 1", "Trial 2"),
-            show_words=False,
-            show_legend=False,
-            # Two overlaid readings: the words become light blocks, so the two
-            # scanpaths drawn over them carry the comparison.
-            redact_text=True,
-            text_color="#d9d9d9",
-            saccade_opacity=0.8,
-            fixation_opacity=1.0,
-            **SIZE_BY_DURATION,
-            **screen,
-        ),
-        "heatmap": sps.plot_scanpath(
-            *reader,
-            show_heatmap=True,
-            show_fixations=False,
-            show_saccades=False,
-            show_words=False,
-            **screen,
-            **trial_1,
-        ),
-        # Right margin room for the last tick's label, "3 s", centered on the edge.
-        "time": _y_title_above(
-            _thumbnail(time, "", nticks=3, font_size=84), "Position (px)", 84
-        ).update_layout(margin_r=70),
-        "illustration": _headroom(
-            sps.plot_scanpath(
-                *reader,
-                illustration=True,
-                illustration_label="hide",
-                fixation_snap_position=-0.3,
-                show_order=True,
-                order_font_size=44,
-                show_saccade_arrows=True,
-                saccade_arrow_size=18,
-                # The panel's own frame stands in for the plot's border, which
-                # the headroom would leave as a second line under it.
-                show_plot_frame=False,
-                **screen,
-            )
-        ),
-    }
-
-
-def _headroom(fig: go.Figure, px: float = 50) -> go.Figure:
-    """Extend a screen chart ``px`` above its top, and the figure's height with
-    it, so an arc that rises above the text (a return sweep) isn't cut flat by
-    the plot's edge."""
-    bottom, top = fig.layout.yaxis.range  # screen y: the range runs top-down
-    span = bottom - top
-    fig.update_yaxes(range=[bottom, top - px])
-    return fig.update_layout(height=round(fig.layout.height * (span + px) / span))
+    # Right margin room for the last tick's label, "3 s", centered on the edge.
+    views["time"] = _y_title_above(
+        _thumbnail(time, "", nticks=3, font_size=84), "Position (px)", 84
+    ).update_layout(margin_r=70)
+    return views
 
 
 GROUP_COLORS = ("#55a868", "#dd8452")  # the two reader groups, apart from the trials'
@@ -427,8 +271,7 @@ def _corpus_views() -> dict[str, go.Figure]:
 
 def _render_views(workdir: Path) -> dict[str, View]:
     """Export every panel through the API, as PDF and PNG."""
-    words, fixations = paragraph_demo()
-    figures = _scanpath_views(words, fixations) | _corpus_views()
+    figures = _scanpath_views() | _corpus_views()
     views = {}
     for name, fig in figures.items():
         png, pdf = workdir / f"{name}.png", workdir / f"{name}.pdf"
@@ -629,7 +472,7 @@ def _glyph_fixations(canvas: _Canvas, x: float, y: float) -> None:
                   mew=0.3)  # fmt: skip
 
 
-AOI_WORDS = ("to", "keep")  # two neighbours from SENTENCE
+AOI_WORDS = ("to", "keep")  # two neighbours from the made-up sentence
 
 
 def _glyph_aois(canvas: _Canvas, x: float, y: float) -> None:

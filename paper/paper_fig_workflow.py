@@ -1,26 +1,35 @@
-"""Draw the manuscript's overview figure: load → view and compare → summarize →
-annotate, export and share.
+"""Draw the manuscript's overview figure: load, then view and compare single
+trials and summarize the corpus, then annotate, export and share.
 
 Produces ``fig_scanpath_studio_workflow.pdf`` (into paper/figures, or
-$PAPER_FIGURES_DIR). The views in the second and third bands are Scanpath
-Studio's own PDF exports, rendered through the headless API from the sample data,
-and placed into the figure as vector graphics.
+$PAPER_FIGURES_DIR). The views in the two middle blocks are Scanpath Studio's own
+PDF exports, rendered through the headless API from the sample data, and placed
+into the figure as vector graphics. The icons are Phosphor's (MIT), read from the
+font file qtawesome ships; nothing of Qt is imported.
 
-Run from the repo root:  uv run --with pymupdf python paper/paper_fig_workflow.py
+Run from the repo root:
+  uv run --with pymupdf --with matplotlib --with qtawesome python paper/paper_fig_workflow.py
 """
 
 from __future__ import annotations
 
+import importlib.util
+import json
 import os
 import sys
 import tempfile
 from dataclasses import dataclass
+from functools import cache
 from pathlib import Path
 
 import matplotlib.pyplot as plt
+import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
-from matplotlib.patches import FancyArrowPatch, FancyBboxPatch
+from matplotlib import font_manager
+from matplotlib.font_manager import FontProperties
+from matplotlib.lines import Line2D
+from matplotlib.patches import Circle, FancyArrowPatch, FancyBboxPatch
 from matplotlib.text import Text
 from PIL import Image, ImageChops
 
@@ -31,41 +40,46 @@ from scanpath_studio.api import plot_corpus_figure, save_figure
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from paper_figs import paragraph_demo
 
-INK = "#1f2d3a"
-MUTED = "#5b6770"
-RULE = "#c9d1d6"
-ACCENT = "#0f7466"
-PANEL_FILL = "#f6f8f8"
+INK = "#111111"
+MUTED = "#555555"
+NAVY = "#1f3864"  # the block headers
+FRAME = "#222222"
+# Carlito is metric-compatible with Calibri; the first one installed is used.
+FONTS = ("Carlito", "Calibri", "DejaVu Sans")
 
 TEXT = "2_2_4_Ele"  # a four-line paragraph read by both sample participants
 READER = "l7_183"  # Trial 1's participant, also the trial drawn alone
 OTHER = "l37_273"
+# The scanpath shows the paragraph's first two lines up to this x (screen px), so
+# the words can be drawn large; the fixations outside that part are left out.
+HERO_LINES = 2
+HERO_RIGHT = 1000
 Rect = tuple[float, float, float, float]
-# The overlay and heatmap thumbnails show the left end of the paragraph's first
-# three lines, at a size where the words can be read.
-DETAIL: Rect = (0, 0.02, 0.5, 0.78)
+# The overlay and heatmap thumbnails show the left part of those two lines.
+DETAIL: Rect = (0, 0, 0.66, 1)
 ZOOM: dict[str, Rect] = {"compare": DETAIL, "heatmap": DETAIL}
 # compare_scanpaths' colors for the first and second trial; Trial 1's is also
 # the single-trial views' color, so the views read as the same trial.
 TRIAL_COLORS = ("#1f77b4", "#e45756")
-MORE_VIEWS = "and more: Illustration, Animation, raw gaze"
 MEASURE = aggregation.MEASURES["tfd"]
 OVERVIEW_ROWS = 6  # texts in the overview thumbnail, enough to read as a ranking
 
 WIDTH = 6.27  # in, the manuscript's text width
-MARGIN = 0.03  # in, between the figure edge and a card
-PAD = 0.12  # in, inside a card
-GAP = 0.17  # in, between cards, where the arrows are
-HEAD = 0.42  # in, from a card's top to its content
-CARD_W = WIDTH - 2 * MARGIN
-CARD_RIGHT = MARGIN + CARD_W
-INNER = CARD_W - 2 * PAD  # a card's content width
-LOAD_H = 0.9  # in, the Load card
-SUMMARY_THUMB_H = 0.85  # in, the Corpus Analysis thumbnails
-SUMMARY_H = HEAD + 0.22 + SUMMARY_THUMB_H + PAD  # in, the Summarize card
-EXPORT_H = 0.93  # in, the last card
-THUMB_GAP = 0.15  # in, between thumbnails in a row
-VIEW_ROW_GAP = 0.3  # in, from the scanpath to the thumbnails, their labels between
+MARGIN = 0.02  # in, between the figure edge and a block
+PAD = 0.08  # in, inside a block
+ARROW = 0.2  # in, between columns, where the arrows are
+LOAD_W = 1.17  # in, the Load block
+EXPORT_W = 1.27  # in, the Export block
+MID_W = WIDTH - 2 * MARGIN - LOAD_W - EXPORT_W - 2 * ARROW  # in, the two view blocks
+MID_X = MARGIN + LOAD_W + ARROW
+INNER = MID_W - 2 * PAD  # a view block's content width
+TITLE_H = 0.27  # in, a block's title above it
+ROW_H = 0.2  # in, a row of icon-labelled items in a view block
+SIDE_ROW_H = 0.28  # in, the same in a side block
+LABEL_H = 0.15  # in, a thumbnail's label above it
+BAR_H = 0.17  # in, a navy header bar
+THUMB_GAP = 0.1  # in, between thumbnails in a row
+BLOCK_GAP = 0.08  # in, between the two middle blocks
 
 
 @dataclass(frozen=True)
@@ -93,14 +107,34 @@ def _figures_dir() -> Path:
     return out
 
 
+@cache
+def _icons() -> tuple[FontProperties, dict[str, str]]:
+    """Phosphor's font and its name → glyph map, from qtawesome's package folder."""
+    spec = importlib.util.find_spec("qtawesome")
+    if spec is None or not spec.submodule_search_locations:
+        raise SystemExit("The icons need qtawesome: add `--with qtawesome` to uv run.")
+    fonts = Path(next(iter(spec.submodule_search_locations))) / "fonts"
+    charmap = json.loads(next(fonts.glob("phosphor-charmap-*.json")).read_text())
+    glyphs = {name: chr(int(code, 16)) for name, code in charmap.items()}
+    return FontProperties(fname=next(fonts.glob("phosphor-*.ttf"))), glyphs
+
+
 # ------------------------------------------------------------------ renders
 
 
-def _content_box(png: Path, zoom: Rect, pad: int = 12) -> Rect:
-    """The non-white part of a render, cut to ``zoom``, as fractions of the page."""
+def _content_box(png: Path, zoom: Rect, pad: int = 20, edge: int = 4) -> Rect:
+    """The non-white part of a render, cut to ``zoom``, as fractions of the page.
+
+    The outermost ``edge`` pixels are left out of the search, since a scanpath's
+    canvas has a frame around the whole page."""
     image = Image.open(png).convert("RGB")
-    bbox = ImageChops.difference(image, Image.new("RGB", image.size, "white")).getbbox()
-    left, top, right, bottom = bbox or (0, 0, image.width, image.height)
+    inner = image.crop((edge, edge, image.width - edge, image.height - edge))
+    bbox = ImageChops.difference(inner, Image.new("RGB", inner.size, "white")).getbbox()
+    left, top, right, bottom = (
+        (bbox[0] + edge, bbox[1] + edge, bbox[2] + edge, bbox[3] + edge)
+        if bbox
+        else (0, 0, image.width, image.height)
+    )
     left, top = max(left - pad, 0), max(top - pad, 0)
     right, bottom = min(right + pad, image.width), min(bottom + pad, image.height)
     w, h = right - left, bottom - top
@@ -124,10 +158,34 @@ def _thumbnail(fig: go.Figure, tick_size: int, **layout: object) -> go.Figure:
     return fig
 
 
+def _two_short_lines(
+    words: pd.DataFrame, fixations: pd.DataFrame
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """The paragraph's first lines up to ``HERO_RIGHT``, and the fixations on them
+    until the reader moves on to the next line.
+
+    The fixations are cut by position, not by their word, so a reading that leaves
+    the part and comes back draws as one saccade between the two fixations."""
+    text = words[words["text_id"].eq(TEXT)]
+    lines = sorted(text["y"].unique())[:HERO_LINES]
+    kept = text[text["y"].isin(lines) & (text["x"] + text["width"]).le(HERO_RIGHT)]
+    right = (kept["x"] + kept["width"]).max()
+    bottom = (kept["y"] + kept["height"]).max()
+    trials = fixations[fixations["trial_id"].isin(kept["trial_id"])]
+    trials = trials.sort_values(["trial_id", "order_in_trial"])
+    moved_on = trials["y"].gt(bottom).groupby(trials["trial_id"]).cummax()
+    inside = (
+        ~moved_on
+        & trials["x"].between(kept["x"].min(), right)
+        & trials["y"].ge(kept["y"].min())
+    )
+    return kept, trials[inside]
+
+
 def _scanpath_views(
     words: pd.DataFrame, fixations: pd.DataFrame
 ) -> dict[str, go.Figure]:
-    """The Scanpath View band: one trial, then three other views of the same text."""
+    """The view block: part of one trial, then three other views of it."""
     trials = words[["participant_id", "trial_id", "text_id"]].drop_duplicates()
     trial = dict(
         trials[trials.text_id == TEXT][["participant_id", "trial_id"]].itertuples(
@@ -141,9 +199,12 @@ def _scanpath_views(
         "show_fixation_colorbar": False,
         "show_heatmap_colorbar": False,
     }
-    reader = (words, fixations, READER, trial[READER])
+    # Gaze over time keeps the whole trial: its sweeps line by line are the point.
     time = sps.plot_scanpath(
-        *reader,
+        words,
+        fixations,
+        READER,
+        trial[READER],
         x_field="@elapsed_seconds",
         y_field="x",
         canvas_size=(1500, 700),
@@ -152,6 +213,8 @@ def _scanpath_views(
     )
     time.update_xaxes(nticks=6, ticksuffix=" s")
     time.update_yaxes(nticks=4)
+    words, fixations = _two_short_lines(words, fixations)
+    reader = (words, fixations, READER, trial[READER])
     return {
         "scanpath": sps.plot_scanpath(*reader, show_words=False, **screen, **trial_1),
         "compare": sps.compare_scanpaths(
@@ -178,11 +241,11 @@ def _scanpath_views(
 
 
 def _corpus_views() -> dict[str, go.Figure]:
-    """The Corpus Analysis band: the measure by text, and word by word along one text.
+    """The Corpus Analysis block: the measure by text, and word by word along one text.
 
     Corpus Analysis summarizes every screen of a trial, so the overview reads the
     whole sample data, as the app's own overview does; the profile follows the
-    paragraph the band above draws."""
+    paragraph the block above draws."""
     words, _ = sps.load_sample_data(names="canonical")
     overview = aggregation.corpus_overview(words, MEASURE, "text").head(OVERVIEW_ROWS)
     by_text = plot_corpus_figure(
@@ -200,8 +263,8 @@ def _corpus_views() -> dict[str, go.Figure]:
     )
     along_text = plot_corpus_figure(profile, kind="profile", canvas_width=1000)
     return {
-        "by_text": _thumbnail(by_text, 30, height=420),
-        "along_text": _thumbnail(along_text, 30, height=420, showlegend=False),
+        "by_text": _thumbnail(by_text, 30, height=480),
+        "along_text": _thumbnail(along_text, 30, height=480, showlegend=False),
     }
 
 
@@ -236,6 +299,18 @@ class _Canvas:
         # The keywords are Matplotlib's own, passed through untyped.
         return self.fig.text(*self.xy(x, y), s, **kw)  # ty: ignore[invalid-argument-type] — passed through
 
+    def line(self, x: float, y: float, s: str, size: float, **kw: object) -> Text:
+        """Text whose capitals are centered on ``y``.
+
+        Matplotlib's ``va="center"`` centers the line's full height, descender
+        room included, which sets capitals and lowercase visibly high in a box."""
+        cap = 0.64 * size / 72  # in, Carlito's cap height
+        return self.text(x, y + cap / 2, s, fontsize=size, va="baseline", **kw)
+
+    def width(self, artist: Text) -> float:
+        renderer = self.fig.canvas.get_renderer()  # ty: ignore[unresolved-attribute] — Agg canvas
+        return artist.get_window_extent(renderer).width / self.fig.dpi
+
     def box(self, rect: Rect, zorder: float = -1, **style: object) -> None:
         x, top, w, h = rect
         self.fig.add_artist(
@@ -243,81 +318,67 @@ class _Canvas:
                 self.xy(x, top + h),
                 w / WIDTH,
                 h / self.height,
-                boxstyle="round,pad=0,rounding_size=0.01",
+                boxstyle="square,pad=0",
                 transform=self.fig.transFigure,
                 zorder=zorder,
                 **style,  # ty: ignore[invalid-argument-type]
             )
         )
 
-    def card(self, top: float, height: float) -> None:
-        self.box((MARGIN, top, CARD_W, height), fc=PANEL_FILL, ec=RULE, lw=0.8)
-
-    def heading(self, top: float, number: int, title: str, subtitle: str = "") -> None:
-        x = MARGIN + PAD
-        badge = {"boxstyle": "circle,pad=0.25", "fc": ACCENT, "ec": "none"}
-        self.text(x + 0.06, top, str(number), ha="center", va="center", fontsize=9,
-                  weight="bold", color="white", bbox=badge)  # fmt: skip
-        self.text(
-            x + 0.2, top, title, fontsize=10, weight="bold", color=INK, va="center"
+    def block(self, rect: Rect, number: int, title: str, page: str = "") -> None:
+        """A framed block with its title above it: number, title, the app's page."""
+        x, top = rect[:2]
+        self.box(rect, fc="white", ec=FRAME, lw=1.0)
+        y = top - TITLE_H / 2 - 0.01
+        badge = (x + 0.08, self.height - y)  # inches from the bottom-left corner
+        self.fig.add_artist(
+            Circle(badge, 0.075, transform=self.fig.dpi_scale_trans, fc=NAVY, ec="none")
         )
-        if subtitle:
-            self.text(
-                x + 0.2, top + 0.18, subtitle, fontsize=7.5, color=MUTED, va="center"
-            )
+        self.line(x + 0.08, y, str(number), 7.5, ha="center", weight="bold",
+                  color="white")  # fmt: skip
+        head = self.line(x + 0.2, y, title, 10.5, weight="bold", color=INK)
+        if page:
+            self.line(x + 0.26 + self.width(head), y, page, 8, color=MUTED,
+                      style="italic")  # fmt: skip
 
-    def label(self, x: float, y: float, s: str, **kw: object) -> Text:
-        """A panel's or a group's bold label."""
-        style = {"fontsize": 7.5, "weight": "bold", "color": INK, "va": "center"}
-        return self.text(x, y, s, **(style | kw))
+    def bar(self, x: float, top: float, w: float, s: str) -> float:
+        """A navy header across a block; returns the y below it."""
+        self.box((x, top, w, BAR_H), zorder=0, fc=NAVY, ec="none")
+        self.line(x + w / 2, top + BAR_H / 2, s, 8, ha="center", weight="bold",
+                  color="white")  # fmt: skip
+        return top + BAR_H
 
-    def note(self, x: float, y: float, s: str, **kw: object) -> Text:
-        """A muted line of small print."""
-        style = {"fontsize": 7, "color": MUTED, "va": "center"}
-        return self.text(x, y, s, **(style | kw))
+    def icon(
+        self, x: float, y: float, name: str, size: float = 9, **kw: object
+    ) -> Text:
+        """A Phosphor icon centered on (x, y)."""
+        font, glyphs = _icons()
+        style = {"color": NAVY, "ha": "center", "va": "center"} | kw
+        return self.text(x, y, glyphs[name], fontproperties=font, fontsize=size,
+                         **style)  # fmt: skip
 
-    def arrow_down(self, top: float) -> None:
-        x = MARGIN + CARD_W / 2
+    def item(self, x: float, y: float, icon: str, label: str, size: float = 8) -> float:
+        """An icon and its label; returns the x after them."""
+        self.icon(x + 0.07, y, icon, size + 1.5)
+        text = self.line(x + 0.17, y, label, size, color=INK)
+        return x + 0.17 + self.width(text)
+
+    def arrow(self, x0: float, x1: float, y: float) -> None:
         self.fig.add_artist(
             FancyArrowPatch(
-                self.xy(x, top + 0.015),
-                self.xy(x, top + GAP - 0.015),
+                self.xy(x0 + 0.02, y),
+                self.xy(x1 - 0.02, y),
                 transform=self.fig.transFigure,
                 arrowstyle="-|>",
-                mutation_scale=11,
-                lw=1.5,
-                color=ACCENT,
+                mutation_scale=8,
+                lw=1.0,
+                color=INK,
             )
         )
 
-    def extent(self, artists: list[Text]) -> Rect:
-        """The inches box (left, top, right, bottom) around ``artists``, label boxes included."""
-        # The Agg canvas has a renderer; the canvas base class does not declare one.
-        renderer = self.fig.canvas.get_renderer()  # ty: ignore[unresolved-attribute] — Agg canvas
-        boxes = []
-        for artist in artists:
-            patch = artist.get_bbox_patch()
-            artist.update_bbox_position_size(renderer)
-            boxes.append((patch or artist).get_window_extent(renderer))
-        dpi = self.fig.dpi
-        return (
-            min(b.x0 for b in boxes) / dpi,
-            self.height - max(b.y1 for b in boxes) / dpi,
-            max(b.x1 for b in boxes) / dpi,
-            self.height - min(b.y0 for b in boxes) / dpi,
-        )
-
-    def align_right(self, artists: list[Text], right: float) -> None:
-        """Move ``artists`` together so that their right edge is at ``right``."""
-        shift = (right - self.extent(artists)[2]) / WIDTH
-        for artist in artists:
-            x, y = artist.get_position()
-            artist.set_position((x + shift, y))
-
     def view(self, rect: Rect, view: View) -> None:
-        """Reserve ``rect`` for a vector view, framed; it is placed after saving."""
+        """Reserve ``rect`` for a vector view; it is placed, and framed, after saving."""
         self.slots.append((rect, view))
-        self.box(rect, fc="white", ec="none")
 
     def save(self, out: Path) -> None:
         """Save the frame, then place each view's PDF into its slot as vectors."""
@@ -341,166 +402,244 @@ class _Canvas:
                         x * 72, top * 72, (x + w) * 72, (top + h) * 72
                     )
                     page.show_pdf_page(target, src, 0, clip=clip)
+                    page.draw_rect(target, color=(0.71, 0.71, 0.71), width=0.5)
             doc.save(out.with_suffix(".tmp.pdf"), garbage=4, deflate=True)
         out.with_suffix(".tmp.pdf").replace(out)
 
 
-def _chips(
-    canvas: _Canvas,
-    at: tuple[float, float],
-    labels: tuple[str, ...],
-    *,
-    optional: bool = False,
-    joiner: str = "",
-) -> list[Text]:
-    """A row of rounded labels; an optional group's are dashed and muted.
-    Returns the row's texts, joiners included."""
-    x, y = at
-    style = {
-        "boxstyle": "round,pad=0.35,rounding_size=0.5",
-        "fc": "white",
-        "ec": MUTED if optional else ACCENT,
-        "lw": 0.8,
-        "ls": (0, (2.5, 1.5)) if optional else "-",
-    }
-    renderer = canvas.fig.canvas.get_renderer()  # ty: ignore[unresolved-attribute]
-    texts = []
-    for label in labels:
-        text = canvas.text(
-            x, y, label, fontsize=7, color=MUTED if optional else INK, va="center",
-            bbox=style,
-        )  # fmt: skip
-        texts.append(text)
-        x += text.get_window_extent(renderer).width / canvas.fig.dpi + 0.12
-        if joiner and label != labels[-1]:
-            texts.append(
-                canvas.text(x - 0.01, y, joiner, fontsize=8, color=MUTED, va="center",
-                            ha="center")
-            )  # fmt: skip
-            x += 0.11
-    return texts
+# ------------------------------------------------------------- glyphs
+
+# A line of four words for the input glyphs: each word's left edge and width, in.
+GLYPH_WORDS = ((0.0, 0.09), (0.11, 0.13), (0.26, 0.06), (0.34, 0.09))
+GLYPH_W = 0.43  # in
 
 
-def _load_card(canvas: _Canvas, top: float) -> None:
-    """Step 1: the tables a researcher brings and the two things the import asks."""
-    canvas.card(top, LOAD_H)
-    canvas.heading(top + 0.2, 1, "Load", "Data Management")
-    groups = (
-        (1.4, "Recording and stimulus tables", ("Raw gaze", "Fixations", "AOIs"), False),
-        (3.33, "Optional metadata", ("Participants", "Trials", "Texts"), True),
-    )  # fmt: skip
-    for x, title, labels, optional in groups:
-        canvas.label(x, top + 0.14, title)
-        _chips(canvas, (x + 0.04, top + 0.35), labels, optional=optional)
-    y = top + 0.68
-    canvas.label(1.4, y, "At import")
-    _chips(canvas, (2.04, y), ("Column mapping", "Recording setup"), joiner="+")
+def _glyph_text(canvas: _Canvas, x: float, y: float) -> None:
+    """The words a glyph draws its gaze over, as grey bars."""
+    for left, w in GLYPH_WORDS:
+        canvas.box((x + left, y - 0.022, w, 0.044), zorder=0, fc="#c8ccd2", ec="none")
 
 
-def _view_card(
-    canvas: _Canvas, top: float, views: dict[str, View], height: float
+def _centers(x: float) -> list[float]:
+    return [x + left + w / 2 for left, w in GLYPH_WORDS]
+
+
+def _polyline(
+    canvas: _Canvas, points: list[tuple[float, float]], **style: object
 ) -> None:
-    """Step 2: how trials are found, one trial's scanpath, and three other views."""
-    canvas.card(top, height)
-    canvas.heading(top + 0.2, 2, "View and compare", "Scanpath View")
-    found_by = [
-        canvas.note(3.0, top + 0.2, "Find trials by"),
-        *_chips(canvas, (3.78, top + 0.2), ("metadata", "statistics", "annotations")),
+    xy = [canvas.xy(px, py) for px, py in points]
+    canvas.fig.add_artist(
+        Line2D(*zip(*xy, strict=True), transform=canvas.fig.transFigure,
+               color=TRIAL_COLORS[0], zorder=2, **style)  # ty: ignore[invalid-argument-type]
+    )  # fmt: skip
+
+
+def _glyph_raw(canvas: _Canvas, x: float, y: float) -> None:
+    """Raw gaze: dense samples that cluster where the eye rests."""
+    _glyph_text(canvas, x, y)
+    rng = np.random.default_rng(4)
+    points = []
+    for cx in _centers(x):
+        cluster = cx + np.sort(rng.normal(0, 0.012, 9))
+        points += list(zip(cluster, y + rng.normal(0, 0.01, 9), strict=True))
+    _polyline(canvas, points, lw=0.3, marker=".", ms=1.6)
+
+
+def _glyph_fixations(canvas: _Canvas, x: float, y: float) -> None:
+    """Fixations: circles sized by duration, joined by saccades, one regression."""
+    _glyph_text(canvas, x, y)
+    c = _centers(x)
+    points = [
+        (c[0], y),
+        (c[1], y + 0.005),
+        (c[0] + 0.02, y - 0.006),
+        (c[2], y),
+        (c[3], y),
     ]
-    canvas.align_right(found_by, CARD_RIGHT - PAD)
-    x, y = MARGIN + PAD, top + HEAD
+    _polyline(canvas, points, lw=0.6)
+    for (px, py), size in zip(points, (3.5, 5.5, 2.8, 3.0, 4.5), strict=True):
+        _polyline(canvas, [(px, py)], marker="o", ms=size, alpha=0.85, mec="white",
+                  mew=0.3)  # fmt: skip
+
+
+def _glyph_aois(canvas: _Canvas, x: float, y: float) -> None:
+    """Word AOIs: one box around each word."""
+    _glyph_text(canvas, x, y)
+    for left, w in GLYPH_WORDS:
+        canvas.box((x + left - 0.008, y - 0.06, w + 0.016, 0.12), zorder=1, fc="none",
+                   ec=NAVY, lw=0.7)  # fmt: skip
+
+
+GLYPHS = {"raw": _glyph_raw, "fixations": _glyph_fixations, "aois": _glyph_aois}
+
+
+# --------------------------------------------------------------- blocks
+
+
+def _spread(top: float, bottom: float, heights: list[float]) -> list[float]:
+    """The tops of sections of ``heights`` spread evenly between ``top`` and ``bottom``."""
+    gap = (bottom - top - sum(heights)) / len(heights)
+    tops: list[float] = []
+    y = top + gap / 2
+    for h in heights:
+        tops.append(y)
+        y += h + gap
+    return tops
+
+
+def _load_block(canvas: _Canvas, rect: Rect) -> None:
+    """Step 1: the tables a researcher brings, and what the import asks."""
+    x, top, w, h = rect
+    canvas.block(rect, 1, "Load")
+    inputs = (("raw", "Raw gaze"), ("fixations", "Fixations"), ("aois", "AOIs"))
+    metadata = (("user", "Participants"), ("list-bullets", "Trials"),
+                ("file-text", "Texts"))  # fmt: skip
+    setup = (("columns", "Column mapping"), ("monitor", "Screen setup"))
+    sections = [
+        ("Recordings", len(inputs)),
+        ("+ Metadata", len(metadata)),
+        ("At import", len(setup)),
+    ]
+    heights = [BAR_H + 0.05 + n * SIDE_ROW_H for _, n in sections]
+    tops = _spread(top + 0.02, top + h - 0.02, heights)
+    rows = (inputs, metadata, setup)
+    for (title, _), section_top, items in zip(sections, tops, rows, strict=True):
+        y = canvas.bar(x + PAD, section_top, w - 2 * PAD, title)
+        y += 0.05 + SIDE_ROW_H / 2
+        for icon, label in items:
+            if icon in GLYPHS:
+                GLYPHS[icon](canvas, x + PAD + 0.01, y)
+                canvas.line(x + PAD + GLYPH_W + 0.07, y, label, 8.5, color=INK)
+            else:
+                canvas.item(x + PAD + 0.01, y, icon, label, size=8.5)
+            y += SIDE_ROW_H
+
+
+def _view_block(canvas: _Canvas, rect: Rect, views: dict[str, View]) -> None:
+    """Step 2: how trials are found, part of one trial, and three other views."""
+    x, top = rect[:2]
+    canvas.block(rect, 2, "View and compare", "Scanpath View")
+    x += PAD
+    y = top + PAD + ROW_H / 2
+    canvas.icon(x + 0.07, y, "funnel-simple", 9.5)
+    find = canvas.line(x + 0.17, y, "Find trials by", 8, color=MUTED)
+    tx = x + 0.27 + canvas.width(find)
+    for icon, label in (("tag", "metadata"), ("chart-bar", "statistics"),
+                        ("star", "annotations")):  # fmt: skip
+        tx = canvas.item(tx, y, icon, label) + 0.1
+    y = top + PAD + ROW_H + 0.04
     hero_h = INNER / views["scanpath"].aspect
     canvas.view((x, y, INNER, hero_h), views["scanpath"])
-    y += hero_h + VIEW_ROW_GAP
-    thumbs = (
-        ("compare", "Compare trials"),
-        ("heatmap", "Heatmap"),
-        ("time", "Gaze over time"),
-    )
-    thumb_h = _thumb_height(views)
+    y += hero_h + LABEL_H + 0.02
+    thumbs = (("compare", "Compare trials"), ("heatmap", "Heatmap"),
+              ("time", "Gaze over time"))  # fmt: skip
+    thumb_h = _thumb_height(views, [n for n, _ in thumbs])
     tx = x
     for name, label in thumbs:
-        w = thumb_h * views[name].aspect
-        canvas.label(tx, y - 0.09, label)
-        canvas.view((tx, y, w, thumb_h), views[name])
-        tx += w + THUMB_GAP
-    # The overlay's own legend lies outside the detail, so name the trials here.
+        thumb_w = thumb_h * views[name].aspect
+        canvas.line(tx, y - LABEL_H / 2 - 0.01, label, 8, weight="bold", color=INK)
+        canvas.view((tx, y, thumb_w, thumb_h), views[name])
+        tx += thumb_w + THUMB_GAP
+    y += thumb_h + ROW_H / 2 + 0.01
     for k, color in enumerate(TRIAL_COLORS):
-        canvas.note(x + 0.52 * k, y + thumb_h + 0.13, f"● Trial {k + 1}", color=color)
-    canvas.note(x + INNER, y + thumb_h + 0.13, MORE_VIEWS, ha="right")
+        canvas.line(x + 0.5 * k, y, f"● Trial {k + 1}", 7.5, color=color)
+    more = [canvas.line(x + INNER, y, "Animation", 7.5, color=MUTED, ha="right")]
+    right = x + INNER - canvas.width(more[0])
+    canvas.icon(right - 0.08, y, "play-circle", 9)
+    illus = canvas.line(right - 0.2, y, "Illustration", 7.5, color=MUTED, ha="right")
+    right -= 0.2 + canvas.width(illus)
+    canvas.icon(right - 0.08, y, "pencil-line", 9)
+    canvas.line(right - 0.2, y, "+ more:", 7.5, color=MUTED, ha="right")
 
 
-def _thumb_height(views: dict[str, View]) -> float:
-    """One height for the thumbnail row, each thumbnail as wide as its aspect asks."""
-    return (INNER - 2 * THUMB_GAP) / sum(
-        views[n].aspect for n in ("compare", "heatmap", "time")
-    )
+def _thumb_height(views: dict[str, View], names: list[str]) -> float:
+    """One height for a row of thumbnails, each as wide as its aspect asks."""
+    gaps = (len(names) - 1) * THUMB_GAP
+    return (INNER - gaps) / sum(views[n].aspect for n in names)
 
 
-def _view_card_height(views: dict[str, View]) -> float:
+def _view_height(views: dict[str, View]) -> float:
     hero_h = INNER / views["scanpath"].aspect
-    return HEAD + hero_h + VIEW_ROW_GAP + _thumb_height(views) + 0.26
+    thumb_h = _thumb_height(views, ["compare", "heatmap", "time"])
+    return PAD + ROW_H + 0.04 + hero_h + LABEL_H + 0.02 + thumb_h + ROW_H + 0.02
 
 
-def _summary_card(canvas: _Canvas, top: float, views: dict[str, View]) -> None:
+def _summary_block(canvas: _Canvas, rect: Rect, views: dict[str, View]) -> None:
     """Step 3: two Corpus Analysis summaries and the other groupings on offer."""
-    canvas.card(top, SUMMARY_H)
-    canvas.heading(top + 0.2, 3, "Summarize", "Corpus Analysis")
-    x, y = MARGIN + PAD, top + HEAD + 0.22
-    for name, label in (("by_text", "By text"), ("along_text", "Along a text")):
-        w = SUMMARY_THUMB_H * views[name].aspect
-        canvas.label(x, y - 0.09, label)
-        canvas.view((x, y, w, SUMMARY_THUMB_H), views[name])
-        x += w + THUMB_GAP
-    canvas.label(x, y - 0.09, "Also by")
-    for k, grouping in enumerate(("participant", "word property", "two groups")):
-        _chips(canvas, (x + 0.04, y + 0.12 + 0.24 * k), (grouping,))
+    x, top = rect[:2]
+    canvas.block(rect, 3, "Summarize", "Corpus Analysis")
+    x += PAD
+    y = top + PAD + LABEL_H / 2
+    names = ["by_text", "along_text"]
+    thumb_h = _thumb_height(views, names)
+    tx = x
+    for name, label in zip(names, ("By text", "Word by word"), strict=True):
+        canvas.line(tx, y, label, 8, weight="bold", color=INK)
+        thumb_w = thumb_h * views[name].aspect
+        canvas.view((tx, y + LABEL_H / 2 + 0.02, thumb_w, thumb_h), views[name])
+        tx += thumb_w + THUMB_GAP
+    y += LABEL_H / 2 + 0.02 + thumb_h + ROW_H / 2 + 0.02
+    also = canvas.line(x, y, "Also by", 8, color=MUTED)
+    tx = x + 0.08 + canvas.width(also)
+    for icon, label in (("user", "participant"), ("text-aa", "word property"),
+                        ("users", "two groups")):  # fmt: skip
+        tx = canvas.item(tx, y, icon, label) + 0.1
 
 
-def _export_card(canvas: _Canvas, top: float) -> None:
+def _summary_height(views: dict[str, View]) -> float:
+    thumb_h = _thumb_height(views, ["by_text", "along_text"])
+    return PAD + LABEL_H + 0.02 + thumb_h + ROW_H + 0.06
+
+
+def _export_block(canvas: _Canvas, rect: Rect) -> None:
     """Step 4: what leaves the tool."""
-    canvas.card(top, EXPORT_H)
-    canvas.heading(top + 0.2, 4, "Annotate, export and share")
-    items = (
-        ("Annotations", "stars, tags,\nnotes"),
-        ("Figures", "PNG, SVG,\nPDF, HTML"),
-        ("Replays", "GIF, MP4,\nHTML"),
-        ("Many trials", "one ZIP file"),
-        ("Settings file", "redraws a figure\non other trials"),
-        ("Link", "reopens a trial\nand its view"),
-    )  # fmt: skip
-    weights = [
-        max(len(head), *map(len, detail.split("\n"))) + 3 for head, detail in items
-    ]
-    unit = INNER / sum(weights)
-    y = top + 0.47
-    for k, (head, detail) in enumerate(items):
-        x = MARGIN + PAD + sum(weights[:k]) * unit
-        canvas.label(x, y, head)
-        canvas.note(x, y + 0.1, detail, va="top", linespacing=1.3)
+    x, top, w, h = rect
+    canvas.block(rect, 4, "Export and share")
+    annotate = (("star", "stars"), ("tag", "tags"), ("note-pencil", "notes"))
+    export = (("image", "Figures", "PNG, SVG, PDF"), ("film-strip", "Replays", "GIF, MP4"),
+              ("archive", "Many trials", "one ZIP"))  # fmt: skip
+    share = (("sliders-horizontal", "Settings", "for other trials"),
+             ("link", "Link", "reopens the view"))  # fmt: skip
+    heights = [BAR_H + 0.4, BAR_H + 0.05 + 3 * 0.34, BAR_H + 0.05 + 2 * 0.34]
+    tops = _spread(top + 0.02, top + h - 0.02, heights)
+    inner = w - 2 * PAD
+    y = canvas.bar(x + PAD, tops[0], inner, "Annotate") + 0.2
+    for k, (icon, label) in enumerate(annotate):
+        cx = x + PAD + inner * (k + 0.5) / 3
+        canvas.icon(cx, y - 0.04, icon, 14)
+        canvas.line(cx, y + 0.13, label, 8, color=INK, ha="center")
+    for section, items, section_top in (("Export", export, tops[1]),
+                                        ("Share", share, tops[2])):  # fmt: skip
+        y = canvas.bar(x + PAD, section_top, inner, section) + 0.05 + 0.17
+        for icon, label, detail in items:
+            canvas.icon(x + PAD + 0.11, y, icon, 15)
+            canvas.line(x + PAD + 0.28, y - 0.06, label, 8.5, color=INK, weight="bold")
+            canvas.line(x + PAD + 0.28, y + 0.075, detail, 7.5, color=MUTED)
+            y += 0.34
 
 
 def workflow_fig(views: dict[str, View], out: Path) -> None:
-    plt.rcParams["font.family"] = "DejaVu Sans"
+    installed = {font.name for font in font_manager.fontManager.ttflist}
+    plt.rcParams["font.family"] = next(f for f in FONTS if f in installed)
     plt.rcParams["pdf.fonttype"] = 42
-    view_h = _view_card_height(views)
-    cards_h = LOAD_H + view_h + SUMMARY_H + EXPORT_H + 3 * GAP
-    canvas = _Canvas(cards_h + 2 * MARGIN)
+    view_h, summary_h = _view_height(views), _summary_height(views)
+    top = MARGIN + TITLE_H
+    body_h = view_h + BLOCK_GAP + TITLE_H + summary_h
+    canvas = _Canvas(top + body_h + MARGIN)
 
-    top = MARGIN
-    _load_card(canvas, top)
-    top += LOAD_H
-    canvas.arrow_down(top)
-    top += GAP
-    _view_card(canvas, top, views, view_h)
-    top += view_h
-    canvas.arrow_down(top)
-    top += GAP
-    _summary_card(canvas, top, views)
-    top += SUMMARY_H
-    canvas.arrow_down(top)
-    top += GAP
-    _export_card(canvas, top)
+    load = (MARGIN, top, LOAD_W, body_h)
+    view = (MID_X, top, MID_W, view_h)
+    summary = (MID_X, top + view_h + BLOCK_GAP + TITLE_H, MID_W, summary_h)
+    export = (MID_X + MID_W + ARROW, top, EXPORT_W, body_h)
+    _load_block(canvas, load)
+    _view_block(canvas, view, views)
+    _summary_block(canvas, summary, views)
+    _export_block(canvas, export)
+    # Loaded data opens in both views, and both lead to the exports.
+    for _, block_top, _, block_h in (view, summary):
+        y = block_top + block_h / 2
+        canvas.arrow(MARGIN + LOAD_W, MID_X, y)
+        canvas.arrow(MID_X + MID_W, export[0], y)
     canvas.save(out)
 
 

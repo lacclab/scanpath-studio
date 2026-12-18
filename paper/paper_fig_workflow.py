@@ -487,10 +487,12 @@ def _glyph_raw(canvas: _Canvas, x: float, y: float) -> None:
 
 
 def _glyph_fixations(canvas: _Canvas, x: float, y: float) -> None:
-    """Fixations: one circle per word, sized by duration, with no lines between."""
+    """Fixations: one circle per word, sized by duration, joined by saccades."""
     _glyph_text(canvas, x, y)
-    for px, size in zip(_centers(x), (3.5, 5.5, 2.8, 4.5), strict=True):
-        _polyline(canvas, [(px, y)], marker="o", ms=size, alpha=0.85, mec="white",
+    points = [(px, y) for px in _centers(x)]
+    _polyline(canvas, points, lw=0.6)
+    for point, size in zip(points, (3.5, 5.5, 2.8, 4.5), strict=True):
+        _polyline(canvas, [point], marker="o", ms=size, alpha=0.85, mec="white",
                   mew=0.3)  # fmt: skip
 
 

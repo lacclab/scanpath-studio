@@ -47,13 +47,12 @@ FRAME = "#222222"
 # Carlito is metric-compatible with Calibri; the first one installed is used.
 FONTS = ("Carlito", "Calibri", "DejaVu Sans")
 
-TEXT = "2_2_4_Ele"  # a four-line paragraph read by both sample participants
+TEXT = "2_2_4_Ele"  # a paragraph both sample participants read; its layout is kept
 READER = "l7_183"  # Trial 1's participant, also the trial drawn alone
 OTHER = "l37_273"
-# The scanpath shows the paragraph's first two lines up to this x (screen px), so
-# the words can be drawn large; READINGS below are made-up readings of them.
-HERO_LINES = 2
-HERO_RIGHT = 1000
+# The made-up text the scanpath views draw, one string per line, set in the
+# study's monospace layout (its left edge, character width and line box).
+SENTENCE = ("The farmers built a new fence", "to keep the wolves out.")
 Rect = tuple[float, float, float, float]
 # compare_scanpaths' colors for the first and second trial; Trial 1's is also
 # the single-trial views' color, so the views read as the same trial.
@@ -164,19 +163,20 @@ def _thumbnail(
     return fig
 
 
-# Two made-up readings of those lines, as (word ID, where in the word from its left
-# edge, duration in ms): a careful reader who refixates and regresses, and a fast
-# one who skips and regresses once. Made up so each view shows its point clearly.
+# Two made-up readings of SENTENCE, as (word number, where in the word from its
+# left edge, duration in ms): a careful reader who refixates and regresses, and a
+# fast one who skips and regresses once. Made up so each view shows its point.
+# Words: The 1, farmers 2, built 3, a 4, new 5, fence 6 / to 7, keep 8, the 9,
+# wolves 10, out. 11.
 READINGS: dict[str, tuple[tuple[int, float, int], ...]] = {
     READER: (
-        (1, 0.5, 150), (2, 0.4, 220), (3, 0.3, 240), (3, 0.75, 180), (4, 0.4, 260),
-        (2, 0.5, 200), (4, 0.55, 210), (15, 0.3, 230), (16, 0.45, 200),
-        (17, 0.4, 250), (19, 0.4, 210), (20, 0.5, 190),
+        (1, 0.5, 150), (2, 0.35, 220), (3, 0.4, 240), (5, 0.45, 200),
+        (6, 0.3, 230), (6, 0.75, 180), (3, 0.5, 210), (6, 0.55, 190),
+        (8, 0.4, 230), (10, 0.35, 250), (10, 0.75, 180), (11, 0.4, 200),
     ),
     OTHER: (
-        (2, 0.35, 190), (3, 0.45, 210), (4, 0.5, 200), (15, 0.4, 200),
-        (17, 0.35, 230), (16, 0.6, 180), (17, 0.6, 170), (18, 0.4, 140),
-        (20, 0.4, 200),
+        (2, 0.4, 200), (3, 0.5, 190), (6, 0.4, 210), (2, 0.6, 180),
+        (6, 0.5, 170), (8, 0.5, 200), (10, 0.4, 220), (11, 0.3, 190),
     ),
 }  # fmt: skip
 SACCADE_MS = 30
@@ -201,25 +201,32 @@ Y_JITTER = (
 def _made_up_reading(
     words: pd.DataFrame, fixations: pd.DataFrame
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """The paragraph's first lines up to ``HERO_RIGHT``, and ``READINGS`` of them.
+    """``SENTENCE`` laid out as the study lays out ``TEXT``, and ``READINGS`` of it.
 
-    Each made-up fixation copies its trial's first real one for the columns the
-    plots don't read, so the tables keep the shape the API loaded."""
-    text = words[words["text_id"].eq(TEXT)]
-    lines = sorted(text["y"].unique())[:HERO_LINES]
-    kept = text[text["y"].isin(lines) & (text["x"] + text["width"]).le(HERO_RIGHT)]
-    # Tighter lines than the study's double spacing: each box keeps its middle
-    # LINE_BOX px of height, and the lines move up to meet.
-    kept = kept.assign(
-        y=lambda t: (
-            t["y"]
-            + (t["height"] - LINE_BOX) / 2
-            - t["y"].map(
-                {y: k * (t["height"].iloc[0] - LINE_BOX) for k, y in enumerate(lines)}
-            )
-        ),
-        height=LINE_BOX,
-    )
+    Each made-up word and fixation copies a real one of its trial for the columns
+    the plots don't read, so the tables keep the shape the API loaded. The lines
+    sit closer than the study's double spacing: each box keeps the middle
+    ``LINE_BOX`` px of the study's line height, and the next line starts below it."""
+    text = words[words["text_id"].eq(TEXT)].sort_values("word_id")
+    first = text[text["word_id"].eq(text["word_id"].min())]
+    char_w = float((first["width"] / (first["text"].str.len() + 1)).iloc[0])
+    left = float(first["x"].iloc[0])
+    top = float(first["y"].iloc[0] + (first["height"].iloc[0] - LINE_BOX) / 2)
+    made = []
+    for template in first.itertuples(index=False):
+        word_id = 0
+        for line, line_text in enumerate(SENTENCE):
+            x = left
+            for token in line_text.split():
+                word_id += 1
+                width = (len(token) + 1) * char_w
+                made.append(template._asdict() | {
+                    "word_id": word_id, "text": token, "line_idx": line + 1,
+                    "word_length": len(token), "x": x, "y": top + line * LINE_BOX,
+                    "width": width, "height": LINE_BOX,
+                })  # fmt: skip
+                x += width
+    kept = pd.DataFrame(made, columns=words.columns)
     rows = []
     for participant, reading in READINGS.items():
         trial_words = kept[kept["participant_id"].eq(participant)].set_index("word_id")
@@ -230,7 +237,7 @@ def _made_up_reading(
             word = trial_words.loc[word_id]
             row = template.copy()
             row["x"] = word["x"] + where * word["width"]
-            row["y"] = word["y"] + 0.45 * word["height"] + Y_JITTER[k % len(Y_JITTER)]
+            row["y"] = word["y"] + 0.5 * word["height"] + Y_JITTER[k % len(Y_JITTER)]
             row["duration_ms"], row["timestamp_ms"] = duration, start
             row["fixation_id"] = row["order_in_trial"] = k + 1
             row["word_id"] = float(word_id)
@@ -553,7 +560,7 @@ def _glyph_fixations(canvas: _Canvas, x: float, y: float) -> None:
                   mew=0.3)  # fmt: skip
 
 
-AOI_WORDS = ("wolf", "kills")  # from the paragraph the views draw
+AOI_WORDS = ("the", "wolves")  # two neighbours from SENTENCE
 
 
 def _glyph_aois(canvas: _Canvas, x: float, y: float) -> None:

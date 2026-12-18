@@ -113,3 +113,12 @@ def test_category_labels_place_the_title_above() -> None:
     style_axes(fig, y_title_position="above")
     (note,) = _above(fig)
     assert note.xshift < -len("A longer name") * 0.5 * 10
+
+
+def test_named_ticks_keep_their_names() -> None:
+    fig = go.Figure(go.Scatter(x=[180, 200], y=[0, 1])).update_yaxes(
+        tickmode="array", tickvals=[0, 1], ticktext=["Text 1", "Text 2"]
+    )
+    style_axes(fig, y=AxisText(tick_step=1, tick_count=3, tick_suffix="!"))
+    assert fig.layout.yaxis.tickmode == "array"
+    assert tick_labels(fig, "y") == ["Text 1!", "Text 2!"]

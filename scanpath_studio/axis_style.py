@@ -49,7 +49,7 @@ class AxisText:
     #: The axis title: ``None`` keeps the builder's, ``""`` hides it.
     title: str | None = None
     #: The distance between two ticks in the axis's units; it wins over
-    #: ``tick_count``.
+    #: ``tick_count``. An axis whose builder named its ticks ignores both.
     tick_step: float | None = None
     #: At most this many ticks, Plotly choosing round values.
     tick_count: int | None = None
@@ -114,7 +114,12 @@ def _style_axis(
     update: dict[str, Any] = {}
     if text.title is not None:
         update["title_text"] = text.title or None
-    if text.tick_step is not None and text.tick_step > 0:
+    # An axis whose builder named its ticks (category rows drawn at 0..n-1)
+    # keeps them: a step or count would number them instead.
+    named = axis.tickmode == "array" or axis.tickvals is not None
+    if named:
+        update["tickmode"] = "array"
+    elif text.tick_step is not None and text.tick_step > 0:
         update.update(tickmode="linear", dtick=text.tick_step, tick0=axis.tick0 or 0)
     elif text.tick_count is not None and text.tick_count > 0:
         update.update(tickmode="auto", nticks=int(text.tick_count))

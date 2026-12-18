@@ -2062,6 +2062,54 @@ def group_word_difference(
     return out[cols].sort_values("word_id").reset_index(drop=True)
 
 
+def two_group_cohort_profiles(
+    words: pd.DataFrame,
+    text_col: str,
+    text_id: object,
+    measure: Measure,
+    *,
+    spec_a: GroupSpec,
+    spec_b: GroupSpec,
+    agg: str = "mean",
+    spread: str = "SD",
+    min_readers: int = 1,
+    label_a: str = "Group A",
+    label_b: str = "Group B",
+    screen_id: object = None,
+    version: object = None,
+) -> pd.DataFrame:
+    """Both cohorts' word profiles on one text, for overlaid word profiles.
+
+    Long ``[group, word_id, value, lo, hi, n, enough, word_text]``: each
+    cohort's :func:`cohort_word_profile` of one screen and one word version,
+    chosen over both cohorts as in :func:`group_word_difference`, under its
+    label."""
+    label_a, label_b = distinct_group_labels(label_a, label_b)
+    cols = ["group", "word_id", "value", "lo", "hi", "n", "enough", "word_text"]
+    screen_id = _shared_screen(words, text_col, text_id, screen_id)
+    version = _shared_version(
+        words, text_col, text_id, screen_id, version, specs=(spec_a, spec_b)
+    )
+    frames = [
+        cohort_word_profile(
+            apply_group(words, spec),
+            text_col,
+            text_id,
+            measure,
+            agg=agg,
+            spread=spread,
+            min_readers=min_readers,
+            screen_id=screen_id,
+            version=version,
+        ).assign(group=label)
+        for spec, label in ((spec_a, label_a), (spec_b, label_b))
+    ]
+    frames = [frame for frame in frames if not frame.empty]
+    if not frames:
+        return pd.DataFrame(columns=cols)
+    return pd.concat(frames, ignore_index=True)[cols]
+
+
 def two_group_word_profiles(
     words: pd.DataFrame,
     text_col: str,

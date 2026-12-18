@@ -22,6 +22,7 @@ from .column_names import active_all
 from .computations import measure_description
 from .constants import plural
 from .corpus_figures import OVERVIEW_VISIBLE_ROWS, make_corpus_overview_figure
+from .corpus_layout_ui import chart_layout
 from .data import AOI_TRIAL_ID, frame_fingerprint
 from .figure_style import PLOTLY_CONFIG
 from .icons import ICONS
@@ -100,6 +101,7 @@ def keep_first_group() -> None:
         state[f"{target}_field"] = field
         old_values, new_values = ("pgrp_g", "cmp_a") if adding else ("cmp_a", "pgrp_g")
         state[new_values] = state.get(old_values, [])
+        state[f"{new_values}_label"] = state.get(f"{old_values}_label", "")
     else:
         old, new = (
             ("pgrp_set0_", "cmp_setA_") if adding else ("cmp_setA_", "pgrp_set0_")
@@ -255,6 +257,7 @@ def render_corpus_overview(
     base_font_size: int,
     font_family: str,
     colors: tuple[str, str],
+    layout_host: DeltaGenerator | None = None,
 ) -> None:
     shared = words[AOI_TRIAL_ID].notna() if AOI_TRIAL_ID in words else None
     by_text = group_by == "text"
@@ -308,6 +311,7 @@ def render_corpus_overview(
     )
     _overview_detail(lookup, words, table, selected, group_by=group_by, measure=measure)
     measured = table.loc[table["value"].notna()]
+    figure = None
     if measured.empty:
         chart.info("This measure has no recorded values in the selected readings.")
     else:
@@ -324,18 +328,36 @@ def render_corpus_overview(
         if len(measured) > OVERVIEW_VISIBLE_ROWS:
             explanation += f" Showing ranks {start + 1:,}–{start + len(page):,} of {len(measured):,}."
         chart.caption(explanation + f" Select a dot to inspect a {group_by}.")
+        layout = chart_layout(
+            layout_host,
+            key="corpus_overview",
+            kind="overview",
+            fonts=dict(
+                canvas_width=canvas_width,
+                base_font_size=base_font_size,
+                font_family=font_family,
+            ),
+        )
         fig = make_corpus_overview_figure(
             page,
             group_col=field,
             measure_label=measure.axis_label,
             as_percent=measure.is_rate,
             colors=colors,
-            canvas_width=canvas_width,
-            base_font_size=base_font_size,
-            font_family=font_family,
+            **layout.fonts,
         )
         # On touchscreens Plotly keeps its toolbar visible above the first point.
         fig.update_layout(margin_t=32)
+        layout.apply(fig)
+        figure = layout.figure(
+            fig,
+            columns=list(table.columns),
+            colors=colors,
+            measure_label=measure.axis_label,
+            series_col=field,
+            value_col="value",
+            as_percent=measure.is_rate,
+        )
         page_ids = page[field].tolist()
         if selected is not None:
             fig.update_traces(
@@ -376,6 +398,7 @@ def render_corpus_overview(
                     group_by=group_by,
                     measure=measure,
                     aggregation="mean",
+                    figure=figure,
                 ),
             )
 

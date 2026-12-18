@@ -45,6 +45,7 @@ __all__ = [
     "load_text_metadata",
     "load_trial_metadata",
     "main",
+    "plot_analysis_recipe",
     "plot_corpus_figure",
     "plot_scanpath",
     "propose_schema",

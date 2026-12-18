@@ -8,12 +8,14 @@ definitions) and the counts behind the result.
 
 It **references** the dataset by name and never embeds it: no table rows, and
 no annotation notes (a *Favorites only* or tag filter is recorded as the filter
-it is, not as the annotations behind it). Filters and figure settings are kept
-apart on purpose — this file holds the filters and no styling; the figure
-settings file (🔗 Share → Settings file) holds styling and no filters — so the recipe
-says so in ``excludes`` rather than leaving a reader to guess.
+it is, not as the annotations behind it). A view that draws its table as a
+chart also records the chart (``figure``: its kind, colors, fonts and the
+*Chart layout* style), so the recipe redraws the figure as well as the table.
+The Scanpath View's settings file (🔗 Share → Settings file) holds that view's
+styling and no filters; the recipe says so in ``excludes``.
 
-Overview tables and word profiles can be rerun with the original data and filter inputs.
+Overview tables and word profiles can be rerun with the original data and
+filter inputs, and their figures redrawn from the table (`recipe_figure`).
 
 Pure — no Streamlit; ``corpus_tab._render_tidy_downloads`` assembles the inputs.
 """
@@ -21,8 +23,15 @@ Pure — no Streamlit; ``corpus_tab._render_tidy_downloads`` assembles the input
 from __future__ import annotations
 
 import math
-from collections.abc import Collection, Hashable, Iterable, Mapping, Sequence
-from typing import TYPE_CHECKING, Any, cast, overload
+from collections.abc import (
+    Callable,
+    Collection,
+    Hashable,
+    Iterable,
+    Mapping,
+    Sequence,
+)
+from typing import TYPE_CHECKING, Any, NamedTuple, cast, overload
 
 import numpy as np
 import pandas as pd
@@ -52,17 +61,21 @@ ANALYSIS_RECIPE = DocumentFormat(
 )
 
 OVERVIEW_VIEW = "Mean and range"
+#: Groups' view of both groups' word profiles on one chart.
+OVERLAID_PROFILES_VIEW = "Overlaid word profiles"
 REPLAYABLE_VIEWS = (
     (CorpusSection.OVERVIEW, OVERVIEW_VIEW),
     (CorpusSection.PER_TEXT, "Cohort profile"),
     (CorpusSection.GROUPS, "Difference word profile"),
+    (CorpusSection.GROUPS, OVERLAID_PROFILES_VIEW),
 )
 
 #: What the recipe deliberately leaves out, written into every one.
 EXCLUDES = {
     "figure_settings": (
-        "Palette, canvas and fonts are in the settings file (Scanpath → "
-        "Share → Settings file). That file has no trial filters."
+        "The figure entry holds this chart's style. The Scanpath View's "
+        "palette, canvas and fonts are in the settings file (Scanpath → "
+        "Share → Settings file), which has no trial filters."
     ),
     "data": (
         "The recipe has no table rows or annotation notes. It names the "
@@ -312,6 +325,7 @@ def build_analysis_recipe(
     exported_at: str | None = None,
     selection: Mapping[str, Any] | None = None,
     inputs: Mapping[str, Any] | None = None,
+    figure: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """The recipe for one Corpus Analysis table.
 
@@ -320,7 +334,9 @@ def build_analysis_recipe(
     range also carries ``"unknown": "kept" | "excluded"`` — what it does with
     the records that have no value); an
     empty list is an unfiltered pool. ``pool`` holds its trial and reader
-    counts against the dataset's.
+    counts against the dataset's. ``figure`` is the chart drawn from the
+    table: ``api.plot_corpus_figure``'s keyword arguments, plus ``columns``,
+    the table's columns as the figure reads them (`recipe_figure`).
     """
     recipe = {
         **envelope(ANALYSIS_RECIPE, {}, app=str(app_version)),
@@ -343,6 +359,8 @@ def build_analysis_recipe(
         recipe["inputs"] = jsonable(inputs)
     if selection is not None:
         recipe["selection"] = jsonable(selection)
+    if figure is not None:
+        recipe["figure"] = jsonable(dict(figure))
     if exported_at is None:
         del recipe["exported_at"]
     return recipe
@@ -720,7 +738,8 @@ def analysis_recipe_table(
     view = (a.get("section"), a.get("view"))
     if view not in REPLAYABLE_VIEWS:
         raise ValueError(
-            "The recipe runner supports Overview, Per text → Cohort profile and Groups → Difference word profile."
+            "The recipe runner supports Overview, Per text → Cohort profile, and "
+            "Groups → Difference word profile and Overlaid word profiles."
         )
     key = _object(a.get("measure"), "measure").get("key")
     measure = MEASURES.get(key) if isinstance(key, str) else None
@@ -788,14 +807,10 @@ def _profile_table(
     fixations: pd.DataFrame,
     measure: Measure,
 ) -> pd.DataFrame:
-    from .aggregation import (
-        cohort_word_profile,
-        group_word_difference,
-        text_screen_options,
-        two_group_rows,
-    )
+    from .aggregation import text_screen_options
 
     difference = a["view"] == "Difference word profile"
+    two_groups = difference or a["view"] == OVERLAID_PROFILES_VIEW
     text = _object(a.get("text"), "text")
     field, text_id = text.get("field"), text.get("id")
     if (
@@ -806,7 +821,7 @@ def _profile_table(
         raise ValueError(
             "The recipe needs a text ID and its matching column in the Words table."
         )
-    agg, spread, norm, minimum = _profile_options(a, measure, difference=difference)
+    options = _profile_options(a, measure, difference=difference)
     screen = a.get("screen")
     if screen is not None and str(screen) not in text_screen_options(
         words, field, text_id
@@ -814,83 +829,150 @@ def _profile_table(
         raise ValueError(
             f"Screen {screen!r} of text {text_id!r} is missing after filtering."
         )
-    if difference:
-        groups = a.get("groups")
-        if not isinstance(groups, list) or len(groups) != 2:
-            raise ValueError(
-                "A difference word profile needs exactly two group definitions."
-            )
-        spec_a, spec_b = (_recipe_group(group, words, fixations) for group in groups)
-        # Chosen over the two cohorts' readings, as the app chose it.
-        version = _recipe_word_version(
-            a.get("word_version"),
-            two_group_rows(words, spec_a, spec_b),
-            field,
-            text_id,
-            screen,
-        )
-        table = group_word_difference(
-            words,
-            field,
-            text_id,
-            measure,
-            spec_a=spec_a,
-            spec_b=spec_b,
-            agg=agg,
-            min_readers=minimum,
-            screen_id=screen,
-            version=version,
+    where = _RecipeText(field, text_id, screen)
+    if two_groups:
+        table = _two_group_table(
+            a, words, fixations, measure, where=where, options=options
         )
     else:
-        version = _recipe_word_version(
-            a.get("word_version"), words, field, text_id, screen
-        )
-        # Recipes without a separate spread threshold recorded both bounds
-        # at the word's value for a single reader.
-        spread_min = a.get("spread_min_readers", 1)
-        if type(spread_min) is not int or spread_min not in (1, 2):
-            raise ValueError("Unsupported minimum reader count for the spread band.")
-        table = cohort_word_profile(
-            words,
-            field,
-            text_id,
-            measure,
-            agg=agg,
-            spread=cast("str", spread),
-            spread_min_readers=spread_min,
-            normalize=norm != "none",
-            min_readers=minimum,
-            screen_id=screen,
-            version=version,
-        )
-    if minimum > 1 or not difference:
+        table = _cohort_table(a, words, measure, where, options)
+    if options.min_readers > 1 or not difference:
         table = table.loc[table["enough"].eq(True)]
     return table
 
 
+class _RecipeText(NamedTuple):
+    """The text a profile recipe reads: its ID column, its ID and its screen."""
+
+    field: str
+    text_id: Any
+    screen: Any
+
+
+class _ProfileOptions(NamedTuple):
+    """A profile recipe's aggregation, spread, normalization and minimum
+    readers, checked."""
+
+    agg: str
+    spread: str | None
+    normalization: str
+    min_readers: int
+
+
+def _cohort_table(
+    a: Mapping[str, Any],
+    words: pd.DataFrame,
+    measure: Measure,
+    where: _RecipeText,
+    options: _ProfileOptions,
+) -> pd.DataFrame:
+    """A cohort profile recipe's table."""
+    from .aggregation import cohort_word_profile
+
+    version = _recipe_word_version(
+        a.get("word_version"), words, where.field, where.text_id, where.screen
+    )
+    # Recipes without a separate spread threshold recorded both bounds
+    # at the word's value for a single reader.
+    spread_min = a.get("spread_min_readers", 1)
+    if type(spread_min) is not int or spread_min not in (1, 2):
+        raise ValueError("Unsupported minimum reader count for the spread band.")
+    return cohort_word_profile(
+        words,
+        where.field,
+        where.text_id,
+        measure,
+        agg=options.agg,
+        spread=cast("str", options.spread),
+        spread_min_readers=spread_min,
+        normalize=options.normalization != "none",
+        min_readers=options.min_readers,
+        screen_id=where.screen,
+        version=version,
+    )
+
+
+def _two_group_table(
+    a: Mapping[str, Any],
+    words: pd.DataFrame,
+    fixations: pd.DataFrame,
+    measure: Measure,
+    *,
+    where: _RecipeText,
+    options: _ProfileOptions,
+) -> pd.DataFrame:
+    """A difference or overlaid word profiles recipe's table."""
+    from .aggregation import (
+        group_word_difference,
+        two_group_cohort_profiles,
+        two_group_rows,
+    )
+
+    groups = a.get("groups")
+    if not isinstance(groups, list) or len(groups) != 2:
+        raise ValueError(f"A {a['view'].lower()} needs exactly two group definitions.")
+    spec_a, spec_b = (_recipe_group(group, words, fixations) for group in groups)
+    # Chosen over the two cohorts' readings, as the app chose it.
+    version = _recipe_word_version(
+        a.get("word_version"),
+        two_group_rows(words, spec_a, spec_b),
+        where.field,
+        where.text_id,
+        where.screen,
+    )
+    if a["view"] != OVERLAID_PROFILES_VIEW:
+        return group_word_difference(
+            words,
+            where.field,
+            where.text_id,
+            measure,
+            spec_a=spec_a,
+            spec_b=spec_b,
+            agg=options.agg,
+            min_readers=options.min_readers,
+            screen_id=where.screen,
+            version=version,
+        )
+    # The labels name the chart's series: text from a file, kept link-free.
+    label_a, label_b = (
+        _figure_text(_object(group, "group").get("label"), "group label")
+        for group in groups
+    )
+    return two_group_cohort_profiles(
+        words,
+        where.field,
+        where.text_id,
+        measure,
+        spec_a=spec_a,
+        spec_b=spec_b,
+        agg=options.agg,
+        spread=cast("str", options.spread),
+        min_readers=options.min_readers,
+        label_a=label_a,
+        label_b=label_b,
+        screen_id=where.screen,
+        version=version,
+    )
+
+
 def _profile_options(
     a: Mapping[str, Any], measure: Measure, *, difference: bool
-) -> tuple[Any, Any, Any, int]:
+) -> _ProfileOptions:
     """The recipe's aggregation, spread, normalization and minimum readers,
-    checked; a difference profile's normalization is always ``"none"``."""
+    checked. Two groups' profiles are unnormalized, and a difference has no
+    spread band."""
     agg, spread, norm, minimum = (
         a.get(k) for k in ("aggregation", "spread", "normalization", "min_readers")
     )
-    if difference:
-        if norm not in (None, "none") or spread is not None:
+    if a["view"] in ("Difference word profile", OVERLAID_PROFILES_VIEW):
+        if norm not in (None, "none") or (difference and spread is not None):
             raise ValueError(
-                "Difference word profiles use unnormalized group values and have no spread band."
+                "Two groups' word profiles use unnormalized group values, and a "
+                "difference has no spread band."
             )
         norm = "none"
     if agg not in ("mean", "median", "sum") or (
-        not difference
-        and spread
-        not in (
-            "SD",
-            "SEM",
-            "IQR",
-            "Bootstrap CI",
-        )
+        not difference and spread not in ("SD", "SEM", "IQR", "Bootstrap CI")
     ):
         raise ValueError(
             "Unsupported aggregation or spread in the cohort profile recipe."
@@ -901,7 +983,7 @@ def _profile_options(
         raise ValueError("Unsupported normalization in the cohort profile recipe.")
     if type(minimum) is not int or minimum < 1:
         raise ValueError("Min participants per word must be a positive integer.")
-    return agg, spread, norm, minimum
+    return _ProfileOptions(agg, spread, norm, minimum)
 
 
 def _check_column_mapping(schema: object) -> None:
@@ -1061,3 +1143,128 @@ def load_recipe_sources(
         else None
     )
     return tables, samples
+
+
+#: The figures a recipe's ``figure`` entry draws (``api.plot_corpus_figure``).
+FIGURE_KINDS = ("overview", "profile", "distribution", "difference")
+
+
+def _figure_text(value: object, what: str) -> str:
+    from .corpus_style import safe_text
+
+    return safe_text(value, what)
+
+
+def _figure_switch(value: object, what: str) -> bool:
+    if not isinstance(value, bool):
+        raise ValueError(f"The recipe's figure {what} must be true or false.")
+    return value
+
+
+def _figure_size(value: object, what: str) -> int:
+    if type(value) is not int or value <= 0:
+        raise ValueError(f"The recipe's figure {what} must be a positive whole number.")
+    return value
+
+
+def _figure_colors(value: object, what: str) -> list[str]:
+    from .settings_kinds import HEX_COLOR
+
+    colors = cast("list[str]", _list(value, what))
+    if not colors or not all(HEX_COLOR.fullmatch(c) for c in colors):
+        raise ValueError(f"The recipe's figure {what} must be #rrggbb colors.")
+    return colors
+
+
+def _figure_labels(value: object, what: str) -> list[str]:
+    labels = _list(value, what)
+    if len(labels) != 2:
+        raise ValueError(f"The recipe's figure {what} must name two groups.")
+    return [_figure_text(label, what) for label in labels]
+
+
+def _figure_kind(value: object, what: str) -> str:
+    if value not in FIGURE_KINDS:
+        raise ValueError(
+            f"The recipe's figure {what} must be one of {', '.join(FIGURE_KINDS)}."
+        )
+    return cast("str", value)
+
+
+#: Each of the figure entry's own settings and its reader.
+_FIGURE_READERS: dict[str, Callable[[object, str], object]] = {
+    "kind": _figure_kind,
+    "measure_label": _figure_text,
+    "series_col": _figure_text,
+    "value_col": _figure_text,
+    "as_percent": _figure_switch,
+    "colors": _figure_colors,
+    "canvas_width": _figure_size,
+    "base_font_size": _figure_size,
+    "font_family": _figure_text,
+    "group_labels": _figure_labels,
+}
+
+
+def read_recipe_table(recipe: Mapping[str, Any], path: str | Path) -> pd.DataFrame:
+    """The CSV a recipe was saved beside, an overview's group IDs read as
+    text (``007`` stays ``007``)."""
+    from .data import ReadPlan, read_table
+
+    figure = recipe.get("figure")
+    series = figure.get("series_col") if isinstance(figure, Mapping) else None
+    if isinstance(figure, Mapping) and figure.get("kind") == "overview" and series:
+        columns = figure.get("columns")
+        header = _object(recipe.get("result"), "result").get("headers")
+        # The CSV's own name for the figure's group column, by position.
+        if isinstance(columns, list) and isinstance(header, list) and series in columns:
+            index = columns.index(series)
+            series = header[index] if index < len(header) else series
+        return read_table(path, plan=ReadPlan(identity=(str(series),)))
+    return pd.read_csv(path)
+
+
+def recipe_figure(
+    recipe: Mapping[str, Any], table: pd.DataFrame
+) -> tuple[pd.DataFrame, dict[str, Any]]:
+    """The recipe's table as its figure reads it, and the figure's
+    ``api.plot_corpus_figure`` keyword arguments.
+
+    ``table`` is the recipe's CSV, as downloaded or as `analysis_recipe_table`
+    reproduced it under the dataset's column names: its columns are renamed to
+    the ones the figure reads, in order. Raises ``ValueError`` when the recipe
+    has no figure, or its figure has a setting the call does not take; the
+    style options are checked by ``plot_corpus_figure``.
+    """
+    from .corpus_style import STYLE_FIELDS
+
+    recipe = decode(ANALYSIS_RECIPE, recipe)
+    if recipe.get("figure") is None:
+        raise ValueError(
+            "This recipe has no figure: its view draws no chart a recipe "
+            "redraws, or an older version of Scanpath Studio saved it. Download "
+            "the recipe again from Corpus Analysis."
+        )
+    figure = dict(_object(recipe["figure"], "figure"))
+    columns = figure.pop("columns", None)
+    if unknown := set(figure) - set(_FIGURE_READERS) - set(STYLE_FIELDS):
+        raise ValueError(
+            f"Unsupported figure setting(s) in the recipe: {', '.join(sorted(unknown))}."
+        )
+    if "kind" not in figure:
+        raise ValueError("The recipe's figure needs its kind.")
+    kwargs = {
+        name: _FIGURE_READERS[name](value, name.replace("_", " "))
+        if name in _FIGURE_READERS
+        else value
+        for name, value in figure.items()
+    }
+    if columns is not None:
+        columns = _list(columns, "figure columns")
+        if len(columns) != len(table.columns):
+            raise ValueError(
+                f"The figure reads {len(columns)} columns; the table has "
+                f"{len(table.columns)}. Supply the CSV the recipe was saved beside."
+            )
+        table = table.set_axis(columns, axis="columns")
+    return table, kwargs

@@ -25,7 +25,11 @@ from typing import TYPE_CHECKING, Any, Literal, cast
 
 import numpy as np
 
-from .figure_style import LEGEND_ARRANGEMENTS, canonical_legend_position
+from .figure_style import (
+    LEGEND_ARRANGEMENTS,
+    Y_TITLE_POSITIONS,
+    canonical_legend_position,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -33,9 +37,6 @@ if TYPE_CHECKING:
     import pandas as pd
     import plotly.graph_objects as go
 
-#: Where a y-axis title goes: rotated beside the axis, or one line above the
-#: plot, starting over the tick labels.
-Y_TITLE_POSITIONS = ("side", "above")
 #: A recipe's or a link's ``#rrggbb``.
 _HEX = re.compile(r"#[0-9A-Fa-f]{6}")
 #: A link in text read from a file: Plotly draws ``<a href>`` as a clickable

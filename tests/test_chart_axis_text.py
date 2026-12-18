@@ -26,7 +26,7 @@ from scanpath_studio.view_links import options_state
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest
 
-#: Today's "Gaze over time" panel of the paper's Figure 1.
+#: The "Gaze over time" panel of the paper's Figure 1.
 PANEL = {
     "x_axis_title": "",
     "x_tick_step": 1,
@@ -71,6 +71,19 @@ class TestTheBuilders:
         assert fig.layout.xaxis.dtick is None
         assert fig.layout.font.color is None
         assert _above(fig) == []
+
+    def test_a_title_of_only_spaces_is_the_fields_name(self, sample):
+        fig = api.plot_scanpath(*sample, **CHART, x_axis_title="   ")
+        assert fig.layout.xaxis.title.text == "Time since first trial fixation (s)"
+
+    @pytest.mark.parametrize("view", [CHART, {}])
+    def test_the_text_colour_reaches_the_legends(self, sample, view):
+        fig = api.plot_scanpath(
+            *sample, **view, font_color="#ff0000", color_by="duration_ms"
+        )
+        assert fig.layout.legend.font.color == "#ff0000"
+        default = api.plot_scanpath(*sample, **view)
+        assert default.layout.legend.font.color == "#000000"
 
     def test_a_reversed_chart_axis_keeps_its_direction(self, sample):
         fig = api.plot_scanpath(

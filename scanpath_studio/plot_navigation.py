@@ -86,7 +86,7 @@ _DESTINATIONS = {
         None,
         "plot_detail_axis_fields",
     ),
-    "Chart axis titles, tick step and suffix, and range": (
+    "Chart axis titles, tick step and suffix, range, and axis and legend text color": (
         "Axes",
         "plot_menu_axis_text",
         None,

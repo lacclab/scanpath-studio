@@ -1,8 +1,7 @@
 """Titles, ticks and limits a user sets on a chart's two axes.
 
-Any Plotly figure with one x and one y axis takes them: the Scanpath View's
-charts (another ``x_field`` / ``y_field`` than the screen's) and the Corpus
-Analysis figures. Each value left at its default keeps what the figure's
+Any Plotly figure with cartesian axes takes them, such as the Scanpath
+View's charts (another ``x_field`` / ``y_field`` than the screen's). Each value left at its default keeps what the figure's
 builder drew, so a figure styled with defaults is the builder's own.
 """
 

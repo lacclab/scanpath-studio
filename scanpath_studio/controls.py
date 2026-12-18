@@ -7801,6 +7801,14 @@ def _draw_axis_text_popover(menu: PopoverContainer, facts: _RailFacts) -> None:
     ss = st.session_state
     with menu, popover_rows("axis_text"):
         editor = ModelMenu("plot_menu_axis_text")
+        editor.draw(
+            st.color_picker,
+            "Axis and legend text color",
+            key="global_font_color",
+            help="The figure's own text: a chart's axis titles and tick labels, "
+            "legends and color bars. The reading text and the coordinate "
+            "grid keep their own colors.",
+        )
         if disabled:
             st.caption(reason)
         for axis, direction, field in (

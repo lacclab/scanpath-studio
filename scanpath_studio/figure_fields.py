@@ -241,8 +241,9 @@ class FigureSettings:
     #: carries the layout of the text but none of its words.
     redact_text: bool = False
     background_color: str | None = None
-    #: The figure's own text: axis titles, tick labels, legends and colour
-    #: bars. Word labels and fixation numbers keep their own colours.
+    #: The figure's own text: a chart's axis titles and tick labels, legends
+    #: and colour bars. Word labels, fixation numbers and the coordinate grid
+    #: keep their own colours.
     font_color: str = DEFAULT_FONT_COLOR
     color_by_line: bool = False
     fixation_flags: dict[str, dict[str, object]] | None = None
@@ -1017,8 +1018,9 @@ FIELDS: tuple[Field, ...] = (
     ),
     Color(
         "font_color",
-        help="Color of the figure's own text: axis titles, tick labels, legends "
-        f"and color bars (default: {DEFAULT_FONT_COLOR}).",
+        help="Color of the figure's own text: a chart's axis titles and tick "
+        "labels, legends and color bars "
+        f"(default: {DEFAULT_FONT_COLOR}, with black legends).",
         metavar="COLOR",
     ),
     Switch(

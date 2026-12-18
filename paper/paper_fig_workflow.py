@@ -309,21 +309,24 @@ def _scanpath_views(
             **screen,
             **trial_1,
         ),
-        "compare": sps.compare_scanpaths(
-            words,
-            fixations,
-            (READER, trial[READER]),
-            (OTHER, trial[OTHER]),
-            labels=("Trial 1", "Trial 2"),
-            show_words=False,
-            show_legend=False,
-            # Two overlaid readings: the fixations carry the comparison, so the
-            # saccades and the text step back.
-            saccade_opacity=0.45,
-            fixation_opacity=0.9,
-            text_color="#8a8a8a",
-            **SIZE_BY_DURATION,
-            **screen,
+        "compare": _words_below(
+            sps.compare_scanpaths(
+                words,
+                fixations,
+                (READER, trial[READER]),
+                (OTHER, trial[OTHER]),
+                labels=("Trial 1", "Trial 2"),
+                show_words=False,
+                show_legend=False,
+                # Two overlaid readings: the words become light blocks, so the two
+                # scanpaths drawn over them carry the comparison.
+                redact_text=True,
+                text_color="#d9d9d9",
+                saccade_opacity=0.8,
+                fixation_opacity=1.0,
+                **SIZE_BY_DURATION,
+                **screen,
+            )
         ),
         "heatmap": sps.plot_scanpath(
             *reader,
@@ -342,12 +345,20 @@ def _scanpath_views(
             illustration_label="hide",
             fixation_snap_position=-0.3,
             show_order=True,
-            order_font_size=26,
+            order_font_size=34,
             show_saccade_arrows=True,
             saccade_arrow_size=18,
             **screen,
         ),
     }
+
+
+def _words_below(fig: go.Figure) -> go.Figure:
+    """Draw the text layer first. The overlay adds each reading's words after
+    that reading's scanpath, so the second side's word blocks cover the first
+    side's fixations."""
+    fig.data = sorted(fig.data, key=lambda trace: trace.name != "words")
+    return fig
 
 
 def _staircase(fig: go.Figure) -> None:
@@ -761,7 +772,7 @@ def _summary_block(canvas: _Canvas, rect: Rect, views: dict[str, View]) -> None:
             )
         tx += thumb_w + THUMB_GAP
     y += LABEL_H / 2 + 0.02 + thumb_h + X_TITLE_H + ROW_H / 2 + 0.03
-    canvas.item(x, y, "squares-four", "Any measure, any grouping", size=8.5)
+    canvas.item(x, y, "squares-four", "Any measure, by text, reader or word", size=8.5)
 
 
 def _summary_height(views: dict[str, View]) -> float:
@@ -808,6 +819,40 @@ def _export_block(canvas: _Canvas, rect: Rect) -> None:
         y += SECTION_GAP - row_h / 2
 
 
+LOOP_H = 0.32  # in, under the blocks, for the arrow back from Export to Load
+LOOP_LABEL = "Reopen from the settings file: same data, same view, same figure"
+
+
+def _reopen_loop(canvas: _Canvas, bottom: float, export: Rect) -> None:
+    """Reproducibility as a round trip: an arrow from Export back to Load,
+    under the blocks, labelled with what the settings file brings back."""
+    y = bottom + LOOP_H / 2 - 0.01
+    x_from = export[0] + export[2] / 2
+    x_to = MARGIN + LOAD_W / 2
+    to_fig = canvas.fig.transFigure
+    path = (canvas.xy(x_from, bottom), canvas.xy(x_from, y), canvas.xy(x_to, y))
+    canvas.fig.add_artist(Line2D(*zip(*path, strict=True), color=NAVY, lw=1.4,
+                                 transform=to_fig))  # fmt: skip
+    canvas.fig.add_artist(
+        FancyArrowPatch(
+            canvas.xy(x_to, y),
+            canvas.xy(x_to, bottom),
+            transform=to_fig,
+            arrowstyle="-|>,head_length=4,head_width=2.5",
+            color=NAVY,
+            lw=1.4,
+            shrinkA=0,
+            shrinkB=0,
+        )
+    )
+    # The label sits on the line, on a white patch that breaks it.
+    label_w = canvas.measure(LOOP_LABEL, 9) + 0.3
+    left = WIDTH / 2 - label_w / 2
+    canvas.box((left, y - 0.1, label_w, 0.2), zorder=2, fc="white", ec="none")
+    canvas.icon(left + 0.12, y, "arrows-counter-clockwise", 11, zorder=3)
+    canvas.line(left + 0.25, y, LOOP_LABEL, 9, color=INK, zorder=3)
+
+
 def workflow_fig(views: dict[str, View], out: Path) -> None:
     installed = {font.name for font in font_manager.fontManager.ttflist}
     plt.rcParams["font.family"] = next(f for f in FONTS if f in installed)
@@ -815,7 +860,7 @@ def workflow_fig(views: dict[str, View], out: Path) -> None:
     view_h, summary_h = _view_height(views), _summary_height(views)
     top = MARGIN + TITLE_H
     body_h = view_h + BLOCK_GAP + TITLE_H + summary_h
-    canvas = _Canvas(top + body_h + MARGIN)
+    canvas = _Canvas(top + body_h + LOOP_H)
 
     load = (MARGIN, top, LOAD_W, body_h)
     view = (MID_X, top, MID_W, view_h)
@@ -830,6 +875,7 @@ def workflow_fig(views: dict[str, View], out: Path) -> None:
         y = block_top + block_h / 2
         canvas.arrow(MARGIN + LOAD_W, MID_X, y)
         canvas.arrow(MID_X + MID_W, export[0], y)
+    _reopen_loop(canvas, top + body_h, export)
     canvas.save(out)
 
 

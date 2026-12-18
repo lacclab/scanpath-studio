@@ -109,6 +109,7 @@ from .figure_style import (
     DEFAULT_SACCADE_WIDTH,
     DEFAULT_SNAP_POSITION,
     DEFAULT_TITLE_FONT_SIZE,
+    DEFAULT_TRAIL_LENGTH,
     DEFAULT_WORD_HOVER_MEASURE,
     FIXATION_FLAG_CATEGORIES,
     FIXATION_FLAG_MARKERS,
@@ -713,6 +714,9 @@ _VIZ_WIDGET_DEFAULTS = {
     "global_fade_fixations": False,
     "global_grow_start": DEFAULT_GROW_START,
     "global_fade_opacity": DEFAULT_FADE_OPACITY,
+    # Only the last few fixations before the current one stay drawn.
+    "global_trail_fixations": False,
+    "global_trail_length": DEFAULT_TRAIL_LENGTH,
     # The animation frame grid. Step = smoothness; max frames = the ceiling that
     # keeps a long reading's GIF/MP4 bounded (it coarsens the step, and the popover
     # says so).
@@ -1703,6 +1707,8 @@ _VIEW_MODE_KEYS = frozenset(
         "global_fade_fixations",
         "global_grow_start",
         "global_fade_opacity",
+        "global_trail_fixations",
+        "global_trail_length",
         "global_anim_quality",
         "global_anim_grid_step_ms",
         "global_anim_max_frames",

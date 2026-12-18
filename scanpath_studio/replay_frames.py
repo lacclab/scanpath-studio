@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import hashlib
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 from typing import TYPE_CHECKING, Any, cast
 
 import numpy as np
@@ -215,8 +215,12 @@ def reading(
     order_colors: tuple[str, str] | None = None,
     grow_start: float = DEFAULT_GROW_START,
     fade_opacity: float = DEFAULT_FADE_OPACITY,
+    trail: int | None = None,
 ) -> dict[str, Any]:
-    """Trace positions and recorded details for stepping through one reading."""
+    """Trace positions and recorded details for stepping through one reading.
+
+    ``trail`` keeps only that many fixations before the current one drawn,
+    with the saccades and arrowheads between them; ``None`` keeps them all."""
     from .measures import assign_fixations_to_words
 
     words = spec.get("assignment_words", spec.get("words"))
@@ -264,6 +268,8 @@ def reading(
         "current": slots.get(spec["idx_curr"]),
         "sizes": (spec["sizes"] + 8).tolist() if spec["idx_curr"] is not None else [],
     }
+    if trail is not None:
+        run["trail"] = int(trail)
     # Only a replay that grows or fades carries these keys; one that does
     # neither carries none of them. The flag highlights grow and fade with the
     # markers they ring.
@@ -439,12 +445,14 @@ def at_time(
         return {**terminal, "name": name}
     data = terminal["data"].copy()
 
-    def reveal(slot: int, count: int) -> None:
+    def reveal(slot: int, count: int, start: int = 0) -> None:
         trace = data[slot]
         data[slot] = {
             **trace,
             **{
-                axis: trace[axis][:count] + [None] * (len(trace[axis]) - count)
+                axis: [None] * start
+                + trace[axis][start:count]
+                + [None] * (len(trace[axis]) - max(count, start))
                 for axis in ("x", "y")
             },
         }
@@ -455,12 +463,19 @@ def at_time(
             continue
         count = bisect_right(run["times"], time_ms)
         _move_word_outline(data, run, count - 1, time_ms)
+        # The first fixation still drawn: a trail drops the older ones, with
+        # the saccades that leave them.
+        first = max(0, count - 1 - run["trail"]) if "trail" in run else 0
         for slot in run["points"]:
-            reveal(slot, count)
+            reveal(slot, count, first)
         if run["saccades"] is not None:
-            reveal(run["saccades"], 3 * max(0, count - 1))
+            reveal(run["saccades"], 3 * max(0, count - 1), 3 * first)
         if run["arrows"] is not None:
-            reveal(run["arrows"], bisect_right(run["segments"], count - 2))
+            reveal(
+                run["arrows"],
+                bisect_right(run["segments"], count - 2),
+                bisect_left(run["segments"], first),
+            )
         if count == 0:
             if run["current"] is not None:
                 reveal(run["current"], 0)

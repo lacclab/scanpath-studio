@@ -14,10 +14,20 @@ function frameAtTime(terminal, readings, ms, name, previewLimit, selectedSample,
     }
     return lo;
   }
-  function reveal(slot, count) {
+  function lower(values, bound) {
+    var lo = 0, hi = values.length;
+    while (lo < hi) {
+      var mid = (lo + hi) >>> 1;
+      if (values[mid] < bound) { lo = mid + 1; } else { hi = mid; }
+    }
+    return lo;
+  }
+  function reveal(slot, count, start) {
     var t = data[slot];
+    start = start || 0;
     function masked(values) {
-      return values.slice(0, count).concat(Array(values.length - count).fill(null));
+      return Array(start).fill(null).concat(values.slice(start, count))
+        .concat(Array(values.length - Math.max(count, start)).fill(null));
     }
     data[slot] = Object.assign({}, t, {x: masked(t.x), y: masked(t.y)});
   }
@@ -66,9 +76,11 @@ function frameAtTime(terminal, readings, ms, name, previewLimit, selectedSample,
         y: active ? [box[1], box[1], box[3], box[3], box[1]] : Array(5).fill(null)
       });
     }
-    run.points.forEach(function (slot) { reveal(slot, count); });
-    if (run.saccades != null) { reveal(run.saccades, Math.max(0, i) * 3); }
-    if (run.arrows != null) { reveal(run.arrows, upper(run.segments, i - 1)); }
+    // A trail keeps only the last `run.trail` fixations before the current one.
+    var first = run.trail != null ? Math.max(0, i - run.trail) : 0;
+    run.points.forEach(function (slot) { reveal(slot, count, first); });
+    if (run.saccades != null) { reveal(run.saccades, Math.max(0, i) * 3, first * 3); }
+    if (run.arrows != null) { reveal(run.arrows, upper(run.segments, i - 1), lower(run.segments, first)); }
     if (!count) {
       if (run.current != null) { reveal(run.current, 0); }
       return;

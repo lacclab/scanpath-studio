@@ -172,6 +172,8 @@ NON_DEFAULT = {
     "fade_fixations": True,
     "grow_start": 0.4,
     "fade_opacity": 0.5,
+    "trail_fixations": True,
+    "trail_length": 1,
     # The comparison's (and the co-animation's).
     "show_legend": False,  # on by default
     "compare_stimulus": "b",

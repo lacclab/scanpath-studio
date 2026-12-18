@@ -8397,6 +8397,7 @@ def _replay_readings(
             ),
             grow_start=settings.grow_start,
             fade_opacity=settings.fade_opacity,
+            trail=settings.trail_length if settings.trail_fixations else None,
         )
         for s in scene.specs
     ]

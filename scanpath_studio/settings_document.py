@@ -58,7 +58,8 @@ _SECTIONS = {
         reasons="illustration_reasons",
     ),
     "animation": _fields(
-        "playback_speed gaze_history gaze_trail_ms gaze_hold gaze_fade highlight_current_word",
+        "playback_speed gaze_history gaze_trail_ms gaze_hold gaze_fade highlight_current_word "
+        "trail_fixations trail_length",
         grid_step_ms="anim_grid_step_ms",
         max_frames="anim_max_frames",
     ),

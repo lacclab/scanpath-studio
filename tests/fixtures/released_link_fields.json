@@ -77,7 +77,8 @@
     "heatmap_colorbar_tickangle": "global_heatmap_colorbar_tickangle",
     "heatmap_colorbar_tickfont_size": "global_heatmap_colorbar_tickfont_size",
     "order_font_size": "global_order_font_size",
-    "title_font_size": "global_title_font_size"
+    "title_font_size": "global_title_font_size",
+    "trail_length": "global_trail_length"
   },
   "INT_RANGE": {
     "cmp_a_marker_size_range": "cmp0_marker_size_range",
@@ -109,10 +110,10 @@
     "fixation_colorbar_length_auto": "global_fixation_colorbar_length_auto",
     "gaze_fade": "global_gaze_fade",
     "gaze_hold": "global_gaze_hold",
-    "highlight_current_word": "global_highlight_current_word",
     "heatmap_colorbar_length_auto": "global_heatmap_colorbar_length_auto",
     "heatmap_opacity_auto": "global_heatmap_opacity_auto",
     "heatmap_sigma_auto": "global_heatmap_sigma_auto",
+    "highlight_current_word": "global_highlight_current_word",
     "hollow_fixations": "global_hollow_fixations",
     "preproc_blink_adjacent": "global_preproc_blink_adjacent",
     "preproc_enabled": "global_preproc_enabled",
@@ -143,6 +144,7 @@
     "show_title": "global_show_title",
     "show_words": "global_show_words",
     "snap_fixations": "global_fixation_snap_to_line",
+    "trail_fixations": "global_trail_fixations",
     "use_stimulus_font_pt": "global_use_stimulus_font_pt"
   },
   "VALUE": {

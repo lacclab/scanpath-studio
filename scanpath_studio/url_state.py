@@ -1513,7 +1513,7 @@ _PLAIN_SECTIONS = {
     "heatmap_colorbar_tickangle heatmap_colorbar_tickfont_size",
     "sizing": "marker_size_scale duration_size_legend order_font_size "
     "order_label_position order_font_color base_font_size",
-    "animation": "gaze_trail_ms grid_step_ms max_frames",
+    "animation": "gaze_trail_ms grid_step_ms max_frames trail_length",
     "export": "dpi=export_dpi",
     "canvas_px": "width=canvas_width height=canvas_height",
     "axes": "reverse_x reverse_y coordinate_grid coordinate_grid_auto "
@@ -2017,7 +2017,7 @@ def _restore_animation(restore: _RestoreContext) -> None:
             animation["gaze_history"],
             "gaze history",
         )
-    for key in ("gaze_hold", "gaze_fade", "highlight_current_word"):
+    for key in ("gaze_hold", "gaze_fade", "highlight_current_word", "trail_fixations"):
         if key in animation:
             try:
                 restore.put("global_" + key, coerce_bool(animation[key]))

@@ -49,6 +49,7 @@ from .figure_style import (
     DEFAULT_SACCADE_WIDTH,
     DEFAULT_SNAP_POSITION,
     DEFAULT_TITLE_FONT_SIZE,
+    DEFAULT_TRAIL_LENGTH,
     DEFAULT_WORD_HOVER_MEASURE,
     FIXATION_OUTLINE_WIDTH_BOUNDS,
     FIXATION_SYMBOLS,
@@ -65,6 +66,7 @@ from .figure_style import (
     SACCADE_SOURCES,
     SACCADE_WIDTH_BOUNDS,
     TITLE_FONT_SIZE_BOUNDS,
+    TRAIL_LENGTH_BOUNDS,
     UNIFORM_COLOR_FIELD,
     WORD_BOX_COLOR,
     WORD_BOX_FILL_COLOR,
@@ -286,6 +288,11 @@ class FigureSettings:
     grow_start: float = DEFAULT_GROW_START
     #: The share of its opacity a faded fixation, number or saccade keeps.
     fade_opacity: float = DEFAULT_FADE_OPACITY
+    #: Replay only: of the fixations before the current one, only the last
+    #: ``trail_length`` stay drawn, with their numbers and the saccades
+    #: between them; the older ones disappear.
+    trail_fixations: bool = False
+    trail_length: int = DEFAULT_TRAIL_LENGTH
     label_a: str = "Scanpath A"
     label_b: str = "Scanpath B"
     show_legend: bool = False
@@ -1128,6 +1135,22 @@ FIELDS: tuple[Field, ...] = (
         f"keeps, {_OPACITY[0]:g}–{_OPACITY[1]:g} "
         f"(default: {DEFAULT_FADE_OPACITY:g}).",
         metavar="SHARE",
+    ),
+    Switch(
+        "trail_fixations",
+        views=REPLAY,
+        help="With --animate: keep only the last --trail-length fixations before "
+        "the current one, with their numbers and saccades; older ones disappear.",
+    ),
+    Number(
+        "trail_length",
+        bounds=TRAIL_LENGTH_BOUNDS,
+        integer=True,
+        views=REPLAY,
+        help="With --trail-fixations: how many fixations before the current one "
+        f"stay drawn, {TRAIL_LENGTH_BOUNDS[0]}–{TRAIL_LENGTH_BOUNDS[1]} "
+        f"(default: {DEFAULT_TRAIL_LENGTH}; 0 keeps only the current one).",
+        metavar="N",
     ),
     Text("label_a", views=CO_REPLAY),
     Text("label_b", views=CO_REPLAY),

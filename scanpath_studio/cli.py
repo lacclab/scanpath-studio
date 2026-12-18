@@ -1669,6 +1669,8 @@ def _add_replay_flags(viz: argparse._ArgumentGroup) -> None:
         "fade_fixations",
         "grow_start",
         "fade_opacity",
+        "trail_fixations",
+        "trail_length",
         "anim_grid_step_ms",
         "anim_max_frames",
     )
@@ -5993,6 +5995,8 @@ _EXPORT_SKIPPED_FLAGS = frozenset(
         "scale",
         "separable_layers",
         "stimulus_image",
+        "trail_fixations",
+        "trail_length",
         "stimulus_image_origin",
         "stimulus_image_size",
         "title",

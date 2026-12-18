@@ -640,6 +640,8 @@ def _restore_config_app():
             "gaze_hold": True,
             "gaze_fade": True,
             "highlight_current_word": True,
+            "trail_fixations": True,
+            "trail_length": 5,
         },
         # Figure → Legends: every legend, as the writer saves them.
         "legends": {

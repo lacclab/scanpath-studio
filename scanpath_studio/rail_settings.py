@@ -55,6 +55,7 @@ from .figure_style import (
     DEFAULT_SACCADE_WIDTH,
     DEFAULT_SNAP_POSITION,
     DEFAULT_TITLE_FONT_SIZE,
+    DEFAULT_TRAIL_LENGTH,
     DEFAULT_WORD_HOVER_MEASURE,
     LEGEND_ARRANGEMENT_LABELS,
     LEGEND_KINDS,
@@ -528,6 +529,8 @@ def resolve_settings(
         anim_fade_fixations=bool(ss.get("global_fade_fixations")),
         anim_grow_start=float(ss.get("global_grow_start", DEFAULT_GROW_START)),
         anim_fade_opacity=float(ss.get("global_fade_opacity", DEFAULT_FADE_OPACITY)),
+        trail_fixations=bool(ss.get("global_trail_fixations")),
+        trail_length=int(ss.get("global_trail_length", DEFAULT_TRAIL_LENGTH)),
         # The animation frame grid (smoothness vs. frame count).
         anim_grid_step_ms=float(ss.get("global_anim_grid_step_ms", 100) or 100),
         anim_max_frames=int(ss.get("global_anim_max_frames", 360) or 360),

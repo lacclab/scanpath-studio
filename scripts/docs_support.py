@@ -497,6 +497,8 @@ OPTION_TOPICS: dict[str, tuple[str, ...]] = {
         "fade_fixations",
         "grow_start",
         "fade_opacity",
+        "trail_fixations",
+        "trail_length",
     ),
     "Compare": (
         "label_a",

@@ -388,10 +388,10 @@ def _corpus_views() -> dict[str, go.Figure]:
     # Headroom above the bands for the group key drawn over the chart's corner.
     along_text.update_yaxes(range=[0, 1.3 * profile["hi"].max()], title_standoff=45)
     return {
-        "by_text": _thumbnail(by_text, "Reading time per word (ms)", height=480),
+        "by_text": _thumbnail(by_text, "", height=480),
         "along_text": _thumbnail(
             along_text,
-            "Word position in text",
+            "",
             "Time (ms)",
             height=480,
             showlegend=False,
@@ -515,9 +515,10 @@ class _Canvas:
             )
         )
 
-    def view(self, rect: Rect, view: View) -> None:
-        """Reserve ``rect`` for a vector view; it is placed, and framed, after saving."""
-        self.slots.append((rect, view))
+    def view(self, rect: Rect, view: View, below: float = 0.0) -> None:
+        """Reserve ``rect`` for a vector view; it is placed, and framed, after
+        saving. The frame reaches ``below`` in further down, for a caption."""
+        self.slots.append((rect, view, below))
 
     def save(self, out: Path) -> None:
         """Save the frame, then place each view's PDF into its slot as vectors."""
@@ -527,7 +528,7 @@ class _Canvas:
         plt.close(self.fig)
         with pymupdf.open(out) as doc:
             page = doc[0]
-            for (x, top, w, h), view in self.slots:
+            for (x, top, w, h), view, below in self.slots:
                 with pymupdf.open(view.pdf) as src:
                     size = src[0].rect
                     left, upper, right, lower = view.clip
@@ -542,7 +543,8 @@ class _Canvas:
                     )
                     # Under the frame's own drawing, so labels can sit on a view.
                     page.show_pdf_page(target, src, 0, clip=clip, overlay=False)
-                    page.draw_rect(target, color=(0.71, 0.71, 0.71), width=0.5)
+                    frame = target + (0, 0, 0, below * 72)
+                    page.draw_rect(frame, color=(0.71, 0.71, 0.71), width=0.5)
             doc.save(out.with_suffix(".tmp.pdf"), garbage=4, deflate=True)
         out.with_suffix(".tmp.pdf").replace(out)
 
@@ -724,6 +726,13 @@ def _view_height(views: dict[str, View]) -> float:
     return PAD + hero_h + rows + ROW_H + 0.08
 
 
+X_TITLE_H = 0.12  # in, under a Corpus Analysis panel, for its x-axis title
+X_TITLES = {
+    "by_text": "Reading time per word (ms)",
+    "along_text": "Word position in text",
+}
+
+
 def _summary_block(canvas: _Canvas, rect: Rect, views: dict[str, View]) -> None:
     """Block 2b: two Corpus Analysis summaries, and how far they reach."""
     x, top = rect[:2]
@@ -736,7 +745,12 @@ def _summary_block(canvas: _Canvas, rect: Rect, views: dict[str, View]) -> None:
     for name, label in zip(names, ("By text", "Two groups, word by word"), strict=True):
         canvas.line(tx, y, label, 8, weight="bold", color=INK)
         thumb_w = thumb_h * views[name].aspect
-        canvas.view((tx, y + LABEL_H / 2 + 0.02, thumb_w, thumb_h), views[name])
+        view_top = y + LABEL_H / 2 + 0.02
+        canvas.view((tx, view_top, thumb_w, thumb_h), views[name], below=X_TITLE_H)
+        # The x-axis title, centered on the whole panel: Plotly centers it on the
+        # plot area, which the y labels push right.
+        canvas.line(tx + thumb_w / 2, view_top + thumb_h + X_TITLE_H / 2 - 0.02,
+                    X_TITLES[name], 6.8, color=INK, ha="center")  # fmt: skip
         if name == "along_text":
             _key(
                 canvas,
@@ -746,13 +760,13 @@ def _summary_block(canvas: _Canvas, rect: Rect, views: dict[str, View]) -> None:
                 GROUP_COLORS,
             )
         tx += thumb_w + THUMB_GAP
-    y += LABEL_H / 2 + 0.02 + thumb_h + ROW_H / 2 + 0.03
+    y += LABEL_H / 2 + 0.02 + thumb_h + X_TITLE_H + ROW_H / 2 + 0.03
     canvas.item(x, y, "squares-four", "Any measure, any grouping", size=8.5)
 
 
 def _summary_height(views: dict[str, View]) -> float:
     thumb_h = _thumb_height(views, ["by_text", "along_text"])
-    return PAD + LABEL_H + 0.02 + thumb_h + ROW_H + 0.06
+    return PAD + LABEL_H + 0.02 + thumb_h + X_TITLE_H + ROW_H + 0.06
 
 
 def _export_block(canvas: _Canvas, rect: Rect) -> None:

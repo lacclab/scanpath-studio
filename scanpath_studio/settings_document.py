@@ -31,7 +31,8 @@ def _fields(names: str, **aliases: str) -> dict[str, str]:
 # name identifies just one value, including the fixed values kept behind Auto.
 _SECTIONS = {
     "axes": _fields(
-        "x_field y_field coordinate_grid_auto coordinate_grid_spacing crop_margin_auto",
+        "x_field y_field coordinate_grid_auto coordinate_grid_spacing crop_margin_auto "
+        "x_range y_range",
         reverse_x="reverse_x_axis",
         reverse_y="reverse_y_axis",
         coordinate_grid="show_coordinate_grid",
@@ -58,7 +59,8 @@ _SECTIONS = {
         reasons="illustration_reasons",
     ),
     "animation": _fields(
-        "playback_speed gaze_history gaze_trail_ms gaze_hold gaze_fade highlight_current_word",
+        "playback_speed gaze_history gaze_trail_ms gaze_hold gaze_fade highlight_current_word "
+        "trail_fixations trail_length",
         grid_step_ms="anim_grid_step_ms",
         max_frames="anim_max_frames",
     ),

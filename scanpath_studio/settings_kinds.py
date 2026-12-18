@@ -361,6 +361,14 @@ class Range:
     bounds are). Without bounds the rail draws the range as given."""
 
     bounds: tuple[float, float] | None = None
+    #: Two equal ends are refused: an axis range needs a width.
+    distinct: bool = False
+
+
+def _distinct(setting: Range, pair: tuple[float, float]) -> tuple[float, float]:
+    if setting.distinct and pair[0] == pair[1]:
+        raise ValueError(f"a range needs two different ends: {pair!r}")
+    return pair
 
 
 def _whole(bounds: tuple[float | None, float | None] | None) -> bool:
@@ -721,6 +729,9 @@ def _settings() -> dict[str, Setting | None]:
         "global_marker_duration_range": Range(MARKER_DURATION_BOUNDS),
         "global_fixation_color_range": Range(),
         "global_heatmap_range": Range(),
+        # The screen view's own axis limits: absent while the axis is Auto.
+        "global_x_range": Range(distinct=True),
+        "global_y_range": Range(distinct=True),
     }
 
 
@@ -899,7 +910,8 @@ def _read_number(setting: Bounded | Range, raw: str) -> object:
             return _parse_int(raw) if whole else _parse_finite_float(raw)
         case Range():
             whole = _whole(setting.bounds)
-            return _parse_int_range(raw) if whole else _parse_float_range(raw)
+            pair = _parse_int_range(raw) if whole else _parse_float_range(raw)
+            return _distinct(setting, pair)
 
 
 def read_text(key: str, raw: str) -> object:
@@ -965,10 +977,10 @@ def _check_pair(setting: Range | Window, value: object) -> object:
     match setting:
         case Range(bounds=(lo, hi)):
             a, b = _bounded_number(a, lo, hi), _bounded_number(b, lo, hi)
-            return (min(a, b), max(a, b))
+            return _distinct(setting, (min(a, b), max(a, b)))
         case Range():
             a, b = _bounded_number(a, None, None), _bounded_number(b, None, None)
-            return (min(a, b), max(a, b))
+            return _distinct(setting, (min(a, b), max(a, b)))
     a, b = int(_bounded_number(a, None, None)), int(_bounded_number(b, None, None))
     return (min(a, b), max(a, b))
 

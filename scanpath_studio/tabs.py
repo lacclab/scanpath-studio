@@ -197,6 +197,7 @@ from scanpath_studio.figure_style import (
     DEFAULT_PALETTE,
     DEFAULT_SACCADE_WIDTH,
     DEFAULT_SNAP_POSITION,
+    DEFAULT_TRAIL_LENGTH,
     FIXATION_GLYPH_SYMBOLS,
     PLAYBACK_SPEED_OPTIONS,
     PLOTLY_CONFIG,
@@ -4927,9 +4928,12 @@ def _no_fixations_note(
 def _full_screen_note(
     viz_settings: dict[str, Any], canvas_width: float, canvas_height: float
 ) -> str:
-    """The caption under a figure *cropped* to its data, else ``""``: what is
-    shown is part of the screen, and where to see all of it."""
-    if viz_settings.get("fit_to_monitor", True):
+    """The caption under a figure that shows part of the screen, cropped to
+    its data or to its own axis ranges, else ``""``: what is shown, and where
+    to see all of it."""
+    limits = [(axis, viz_settings.get(f"{axis}_range")) for axis in ("x", "y")]
+    set_limits = [(axis, pair) for axis, pair in limits if pair is not None]
+    if not set_limits and viz_settings.get("fit_to_monitor", True):
         return ""
     try:
         width, height = int(canvas_width), int(canvas_height)
@@ -4937,6 +4941,15 @@ def _full_screen_note(
         return ""
     if width <= 0 or height <= 0:
         return ""
+    if set_limits:
+        shown = ", ".join(
+            f"{axis.upper()} {pair[0]:g}–{pair[1]:g} px" for axis, pair in set_limits
+        )
+        return (
+            f"Axis range set: {shown}. The full screen is {width}×{height}; set "
+            "**Figure → Screen & framing → Axis range** back to Auto to follow "
+            "the screen or the crop."
+        )
     return (
         f"Cropped to the data. The full screen is {width}×{height}; turn off "
         "**Figure → Screen & framing → Crop to data** to show all of it."
@@ -6373,6 +6386,8 @@ def _plan_replay(
         fade_fixations=bool(viz_settings.get("anim_fade_fixations")),
         grow_start=float(viz_settings.get("anim_grow_start", DEFAULT_GROW_START)),
         fade_opacity=float(viz_settings.get("anim_fade_opacity", DEFAULT_FADE_OPACITY)),
+        trail_fixations=bool(viz_settings.get("trail_fixations")),
+        trail_length=int(viz_settings.get("trail_length", DEFAULT_TRAIL_LENGTH)),
         anim_grid_step_ms=grid_step_ms,
         anim_max_frames=max_frames,
         # The co-animation wears the rail's per-scanpath styles, as the static
@@ -6416,6 +6431,12 @@ def _plan_replay(
         # B's flags only matter to a replay that draws B — the same rule
         # as `fixations_b` below, so a lone replay's key never carries them.
         **({} if dual else {"fixation_flags_b": None}),
+        # The trail's length is read only while the trail is on.
+        **(
+            {}
+            if animation_settings.trail_fixations
+            else {"trail_length": DEFAULT_TRAIL_LENGTH}
+        ),
         # Two readings name their samples with `show_legend` instead.
         **({"show_raw_gaze_legend": False} if dual else {}),
         # A co-animation wears `style_a` / `style_b` (the rail always fills
@@ -7362,10 +7383,11 @@ def _playback_gaze_rows(form: Form, facts: _PlaybackFacts) -> None:
 
 
 def _playback_fixation_rows(form: Form, facts: _PlaybackFacts) -> None:
-    """Growing the current fixation and fading the earlier ones.
+    """Growing the current fixation, fading the earlier ones and keeping
+    only the last few.
 
-    Both restyle the fixation markers, so they do nothing while fixations
-    are hidden or drawn as a glyph (♥, a text layer).
+    Growing and fading restyle the fixation markers, so they do nothing while
+    fixations are hidden or drawn as a glyph (♥, a text layer).
     """
     anim_disabled = not facts.animate
     marks_reason = facts.marks_reason
@@ -7424,6 +7446,32 @@ def _playback_fixation_rows(form: Form, facts: _PlaybackFacts) -> None:
         slider_format="%.2f",
         disabled=anim_disabled or bool(marks_reason) or fade_off,
         help=fade_help,
+    )
+    # A trail hides markers and saccades rather than restyling them, so it
+    # works with a glyph shape and with the saccades alone.
+    form.check(
+        "Fixation trail",
+        "Keep only the last few fixations before the current one, with their "
+        "numbers and the saccades between them. Older ones disappear.",
+        label="Keep only the last",
+        split=_ANIM_CHECK_W,
+        key="global_trail_fixations",
+        editor=ModelMenu(),
+        disabled=anim_disabled,
+    )
+    trail_off = not st.session_state.get("global_trail_fixations")
+    form.field(
+        "number_input",
+        "Fixations kept",
+        min_value=field_bounds("trail_length")[0],
+        max_value=field_bounds("trail_length")[1],
+        step=1,
+        key="global_trail_length",
+        editor=ModelMenu(),
+        disabled=anim_disabled or trail_off,
+        help="How many fixations before the current one stay drawn. 0 keeps "
+        "only the current one."
+        + (" Used only with **Keep only the last** on." if trail_off else ""),
     )
 
 

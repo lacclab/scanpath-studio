@@ -2529,6 +2529,63 @@ def test_a_growing_fixation_never_shrinks_and_stays_in_its_bounds(
     assert replay_frames.growth(run, 0, onset + duration) == pytest.approx(1.0)
 
 
+_ENDS = st.floats(-1e7, 1e7, allow_nan=False)
+
+
+@given(name=st.sampled_from(["x_range", "y_range"]), a=_ENDS, b=_ENDS)
+def test_an_axis_range_reads_as_a_sorted_pair_and_reads_again_the_same(name, a, b):
+    """Any two different numbers are an axis range, low to high in either
+    order; reading the result again changes nothing. Equal ends are refused."""
+    if a == b:
+        with pytest.raises(ValueError, match=name):
+            figure_fields.parse(name, (a, b))
+        return
+    read = figure_fields.parse(name, (a, b))
+    assert read == (min(a, b), max(a, b))
+    assert figure_fields.parse(name, read) == read
+    assert figure_fields.parse(name, [b, a]) == read
+
+
+@given(
+    count=st.integers(1, 30),
+    trail=st.integers(0, 40),
+    time_ms=st.floats(-10, 400, allow_nan=False),
+)
+def test_a_replay_trail_shows_the_current_fixation_and_at_most_its_length_before(
+    count, trail, time_ms
+):
+    """Each frame of a trail shows a run of consecutive fixations ending at the
+    current one, at most ``trail`` + 1 long, and the saccades between them."""
+    from scanpath_studio import replay_frames
+
+    xs = [float(i) for i in range(count)]
+    terminal = {
+        "traces": [0, 1],
+        "data": [
+            {"x": xs, "y": xs},
+            {
+                "x": [v for i in range(count - 1) for v in (xs[i], xs[i + 1], None)],
+                "y": [v for i in range(count - 1) for v in (xs[i], xs[i + 1], None)],
+            },
+        ],
+    }
+    run = {
+        "times": [10.0 * i for i in range(count)],
+        "points": [0],
+        "saccades": 1,
+        "arrows": None,
+        "current": None,
+        "trail_length": trail,
+    }
+    frame = replay_frames.at_time(terminal, [run], time_ms, "f")
+    shown = [i for i, x in enumerate(frame["data"][0]["x"]) if x is not None]
+    reached = sum(t <= time_ms for t in run["times"])
+    expected = list(range(max(0, reached - 1 - trail), reached))
+    assert shown == expected
+    lines = [x for x in frame["data"][1]["x"] if x is not None]
+    assert len(lines) == 2 * max(0, len(expected) - 1)
+
+
 _CHOICES = [f for f in figure_fields.FIELDS if isinstance(f, figure_fields.Choice)]
 _BOUNDED = [
     f
@@ -4117,3 +4174,53 @@ def test_texts_taken_from_the_words_go_back_to_their_fallback(readings):
     restored = data._drop_adopted_texts(adopted)
     assert restored["text_id"].tolist() == fixations["text_id"].tolist()
     assert not restored[data.TEXT_ID_MAPPED].any()
+
+
+@given(
+    st.lists(
+        st.tuples(
+            st.floats(0, 2000, allow_nan=False),
+            st.floats(0, 5, allow_nan=False),
+            st.one_of(st.floats(-50, 2000, allow_nan=False), st.just(math.nan)),
+        ),
+        min_size=2,
+        max_size=30,
+    ),
+    st.sampled_from(["x", "y"]),
+    st.booleans(),
+)
+def test_a_position_over_time_sequence_rests_flat_for_each_fixation(
+    rows, position, time_across
+):
+    """On a position-over-time chart the sequence line is a staircase: for every
+    fixation, in reading order, a flat step at its position from its onset to its
+    end (its onset alone when the duration is unknown), whichever axis is time."""
+    from scanpath_studio.chart_axes import ELAPSED
+
+    pos, onset, duration = (np.array(column, dtype=float) for column in zip(*rows))
+    fixations = pd.DataFrame(
+        {
+            "order_in_trial": np.arange(len(rows))[::-1],
+            position: pos,
+            ELAPSED: onset,
+            "duration_ms": duration,
+        }
+    )
+    fields = (ELAPSED, position) if time_across else (position, ELAPSED)
+    (line,) = plots._chart_lines(
+        fixations,
+        fields,
+        show_saccades=True,
+        show_fixations=False,
+        saccade_color="black",
+        saccade_style="solid",
+        saccade_width=1.0,
+        opacity=1.0,
+        fixation_color=None,
+    )
+    times, places = (line.x, line.y) if time_across else (line.y, line.x)
+    order = np.argsort(fixations["order_in_trial"].to_numpy(), kind="stable")
+    end = onset + np.where(duration >= 0, duration / 1000, 0.0)
+    assert np.asarray(places).tolist() == np.repeat(pos[order], 2).tolist()
+    assert np.allclose(np.asarray(times)[0::2], onset[order])
+    assert np.allclose(np.asarray(times)[1::2], end[order])

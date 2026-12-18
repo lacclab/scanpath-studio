@@ -424,6 +424,10 @@ DEFAULT_SACCADE_ARROW_SIZE = 12.0
 # faded one keeps this share of its opacity.
 DEFAULT_GROW_START = 0.15
 DEFAULT_FADE_OPACITY = 0.3
+#: How many fixations before the current one a replay's trail keeps, and the
+#: most it can be set to keep.
+DEFAULT_TRAIL_LENGTH = 3
+TRAIL_LENGTH_BOUNDS = (0, 100)
 CURRENT_WORD_OUTLINE = "#B56C00"
 CURRENT_WORD_FILL = "rgba(255,193,38,0.32)"
 #: The replay speeds the ⚙ Playback slider offers. A link's or settings file's

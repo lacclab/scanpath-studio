@@ -336,6 +336,42 @@ def compute_axis_ranges(
     word_frames: Iterable[pd.DataFrame] = (),
     fit_to_monitor: bool = False,
     crop_margin: float | None = None,
+    x_limits: tuple[float, float] | None = None,
+    y_limits: tuple[float, float] | None = None,
+) -> tuple[
+    list[Any], list[Any], float | None, float | None, float | None, float | None
+]:
+    """Compute padded x/y ranges from any number of (frame, x_col, y_col) tuples,
+    with an axis given its own ``(low, high)`` limits shown exactly so.
+
+    ``x_limits`` / ``y_limits`` (the ``x_range`` / ``y_range`` figure options)
+    replace that axis's range whatever ``fit_to_monitor`` and ``crop_margin``
+    say; ``y_limits`` is ``(top, bottom)`` and returned inverted like the rest.
+    The data mins/maxs are the data's own either way.
+    """
+    x_range, y_range, *extent = _fitted_axis_ranges(
+        canvas_width,
+        canvas_height,
+        *frames_with_xy,
+        word_frames=word_frames,
+        fit_to_monitor=fit_to_monitor,
+        crop_margin=crop_margin,
+    )
+    if x_limits is not None:
+        x_range = [float(x_limits[0]), float(x_limits[1])]
+    if y_limits is not None:
+        y_range = [float(y_limits[1]), float(y_limits[0])]
+    x_min, x_max, y_min, y_max = extent
+    return x_range, y_range, x_min, x_max, y_min, y_max
+
+
+def _fitted_axis_ranges(
+    canvas_width: int,
+    canvas_height: int,
+    *frames_with_xy: tuple[pd.DataFrame | None, str, str],
+    word_frames: Iterable[pd.DataFrame] = (),
+    fit_to_monitor: bool = False,
+    crop_margin: float | None = None,
 ) -> tuple[
     list[Any], list[Any], float | None, float | None, float | None, float | None
 ]:
@@ -5110,6 +5146,25 @@ def discard_flagged_fixations(
     return with_onset_provenance(fixations)[~drop]
 
 
+def _staircase(
+    path: pd.DataFrame, fields: tuple[str, str]
+) -> tuple[np.ndarray, np.ndarray]:
+    """A position-over-time chart's sequence line as the usual staircase: flat
+    at each fixation's position from its onset to its end, then a jump to the
+    next fixation's onset, the saccade. A fixation without a duration is one
+    point on the line, at its onset."""
+    x_field, y_field = fields
+    onset = path[chart_axes.ELAPSED].to_numpy(dtype=float)
+    duration = pd.to_numeric(
+        path.get("duration_ms", pd.Series(np.nan, index=path.index)), errors="coerce"
+    ).to_numpy(float)
+    end = onset + np.where(duration >= 0, duration / 1000, 0.0)
+    times = np.column_stack((onset, end)).ravel()
+    position_field = y_field if x_field == chart_axes.ELAPSED else x_field
+    positions = np.repeat(path[position_field].to_numpy(dtype=float), 2)
+    return (times, positions) if x_field == chart_axes.ELAPSED else (positions, times)
+
+
 def _chart_lines(
     ordered: pd.DataFrame,
     fields: tuple[str, str],
@@ -5136,9 +5191,14 @@ def _chart_lines(
             path[list(fields)].apply(pd.to_numeric, errors="coerce").to_numpy(float)
         ).all(axis=1)
         path = path[placed]
+        x, y = (
+            _staircase(path, fields)
+            if chart_axes.position_chart(fields, chart_axes.ELAPSED)
+            else (path[x_field].to_numpy(), path[y_field].to_numpy())
+        )
         yield go.Scatter(
-            x=path[x_field],
-            y=path[y_field],
+            x=x,
+            y=y,
             mode="lines",
             line=dict(color=saccade_color, width=saccade_width, dash=saccade_style),
             opacity=opacity,
@@ -5345,6 +5405,8 @@ def _static_ranges(
         word_frames=[words] if not words.empty else [],
         fit_to_monitor=settings.fit_to_monitor,
         crop_margin=settings.crop_margin,
+        x_limits=settings.x_range,
+        y_limits=settings.y_range,
     )
     return x_range, y_range, tuple(extent)
 
@@ -8018,6 +8080,8 @@ def _replay_view(
         word_frames=word_frames,
         fit_to_monitor=settings.fit_to_monitor,
         crop_margin=settings.crop_margin,
+        x_limits=settings.x_range,
+        y_limits=settings.y_range,
     )
 
     # Fix the display size first so word labels are sized in the data->screen
@@ -8397,6 +8461,7 @@ def _replay_readings(
             ),
             grow_start=settings.grow_start,
             fade_opacity=settings.fade_opacity,
+            trail=settings.trail_length if settings.trail_fixations else None,
         )
         for s in scene.specs
     ]
@@ -10059,6 +10124,8 @@ def _split_geometry(
             word_frames=[track.words] if not track.words.empty else [],
             fit_to_monitor=settings.fit_to_monitor,
             crop_margin=settings.crop_margin,
+            x_limits=settings.x_range,
+            y_limits=settings.y_range,
         )
         panel_ranges.append((x_range, y_range))
         panel_fits.append(
@@ -10220,6 +10287,8 @@ def _overlay_comparison(cmp: _Comparison, settings: FigureSettings) -> go.Figure
         word_frames=[track.words for track in tracks if not track.words.empty],
         fit_to_monitor=settings.fit_to_monitor,
         crop_margin=settings.crop_margin,
+        x_limits=settings.x_range,
+        y_limits=settings.y_range,
     )
     # Both trials are overlaid on one shared canvas, so one display scale sizes
     # every word label true-to-scale (geometry is identical across the readings).

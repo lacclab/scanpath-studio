@@ -94,6 +94,8 @@
    "show_stimulus_image",
    "fit_to_monitor",
    "crop_margin",
+   "x_range",
+   "y_range",
    "show_plot_frame",
    "plot_frame_color",
    "show_coordinate_grid",
@@ -207,6 +209,8 @@
    "show_stimulus_image",
    "fit_to_monitor",
    "crop_margin",
+   "x_range",
+   "y_range",
    "show_plot_frame",
    "plot_frame_color",
    "show_coordinate_grid",
@@ -307,6 +311,8 @@
    "show_stimulus_image",
    "fit_to_monitor",
    "crop_margin",
+   "x_range",
+   "y_range",
    "show_plot_frame",
    "plot_frame_color",
    "show_coordinate_grid",
@@ -330,6 +336,8 @@
    "fade_fixations",
    "grow_start",
    "fade_opacity",
+   "trail_fixations",
+   "trail_length",
    "label_a",
    "label_b",
    "show_legend",
@@ -456,7 +464,9 @@
    "word_hover_fields",
    "word_hover_measure",
    "x_field",
-   "y_field"
+   "x_range",
+   "y_field",
+   "y_range"
   ],
   "comparison": [
    "background_color",
@@ -560,7 +570,9 @@
    "word_hover_fields",
    "word_hover_measure",
    "x_field",
-   "y_field"
+   "x_range",
+   "y_field",
+   "y_range"
   ],
   "replay": [
    "anim_grid_step_ms",
@@ -649,12 +661,16 @@
    "span_border_color",
    "text_color",
    "title_font_size",
+   "trail_fixations",
+   "trail_length",
    "word_box_color",
    "word_box_fill_color",
    "word_box_fill_opacity",
    "word_box_line_opacity",
    "word_hover_fields",
-   "word_hover_measure"
+   "word_hover_measure",
+   "x_range",
+   "y_range"
   ],
   "co_replay": [
    "anim_grid_step_ms",
@@ -745,12 +761,16 @@
    "styles_extra",
    "text_color",
    "title_font_size",
+   "trail_fixations",
+   "trail_length",
    "word_box_color",
    "word_box_fill_color",
    "word_box_fill_opacity",
    "word_box_line_opacity",
    "word_hover_fields",
-   "word_hover_measure"
+   "word_hover_measure",
+   "x_range",
+   "y_range"
   ]
  }
 }

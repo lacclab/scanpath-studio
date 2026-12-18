@@ -55,6 +55,7 @@ from .figure_style import (
     DEFAULT_SACCADE_WIDTH,
     DEFAULT_SNAP_POSITION,
     DEFAULT_TITLE_FONT_SIZE,
+    DEFAULT_TRAIL_LENGTH,
     DEFAULT_WORD_HOVER_MEASURE,
     LEGEND_ARRANGEMENT_LABELS,
     LEGEND_KINDS,
@@ -126,6 +127,8 @@ VIZ_FIELDS = (
     *COLORBAR_DEFAULTS,
     "fixation_color_range",
     "heatmap_range",
+    "x_range",
+    "y_range",
     "fixation_colorscale",
     "heatmap_colorscale",
     "critical_span_style",
@@ -266,6 +269,18 @@ def ordered_saccade_classes(ss: Mapping[Any, Any], key: str) -> list[str]:
     a cleared one reads as every class, i.e. no filter."""
     chosen = set(ss.get(key) or SACCADE_CLASS_ORDER)
     return [cls_name for cls_name in SACCADE_CLASS_ORDER if cls_name in chosen]
+
+
+def axis_limits(ss: Mapping[str, Any]) -> dict[str, tuple[float, float] | None]:
+    """The screen view's ``x_range`` / ``y_range``: each axis's stored limits,
+    or ``None`` while it is Auto. A pair with no width is no limit. Kept on
+    chart axes, as the crop is: the builders draw a chart from its own
+    values, and the limits come back with the screen axes."""
+    limits: dict[str, tuple[float, float] | None] = {}
+    for name in ("x_range", "y_range"):
+        pair = explicit_pair(ss.get(f"global_{name}"))
+        limits[name] = pair if pair is not None and pair[0] < pair[1] else None
+    return limits
 
 
 def explicit_pair(val: object) -> tuple[Any, ...] | None:
@@ -485,6 +500,7 @@ def resolve_settings(
         ),
         fixation_color_range=fixation_color_range,
         heatmap_range=heatmap_range,
+        **axis_limits(ss),
         fixation_colorscale=ss.get("global_fixation_colorscale")
         or DEFAULT_FIXATION_COLORSCALE,
         heatmap_colorscale=ss.get("global_heatmap_colorscale")
@@ -528,6 +544,8 @@ def resolve_settings(
         anim_fade_fixations=bool(ss.get("global_fade_fixations")),
         anim_grow_start=float(ss.get("global_grow_start", DEFAULT_GROW_START)),
         anim_fade_opacity=float(ss.get("global_fade_opacity", DEFAULT_FADE_OPACITY)),
+        trail_fixations=bool(ss.get("global_trail_fixations")),
+        trail_length=int(ss.get("global_trail_length", DEFAULT_TRAIL_LENGTH)),
         # The animation frame grid (smoothness vs. frame count).
         anim_grid_step_ms=float(ss.get("global_anim_grid_step_ms", 100) or 100),
         anim_max_frames=int(ss.get("global_anim_max_frames", 360) or 360),

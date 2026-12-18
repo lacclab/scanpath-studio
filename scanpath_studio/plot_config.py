@@ -182,6 +182,8 @@ def _portable_options(view: ViewRequest, choices: Mapping[str, Any]) -> dict[str
         "marker_duration_range",
         "fixation_color_range",
         "heatmap_range",
+        "x_range",
+        "y_range",
         "word_hover_fields",
         "fixation_hover_fields",
     ):

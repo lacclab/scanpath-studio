@@ -109,6 +109,7 @@ from .figure_style import (
     DEFAULT_SACCADE_WIDTH,
     DEFAULT_SNAP_POSITION,
     DEFAULT_TITLE_FONT_SIZE,
+    DEFAULT_TRAIL_LENGTH,
     DEFAULT_WORD_HOVER_MEASURE,
     FIXATION_FLAG_CATEGORIES,
     FIXATION_FLAG_MARKERS,
@@ -713,6 +714,9 @@ _VIZ_WIDGET_DEFAULTS = {
     "global_fade_fixations": False,
     "global_grow_start": DEFAULT_GROW_START,
     "global_fade_opacity": DEFAULT_FADE_OPACITY,
+    # Only the last few fixations before the current one stay drawn.
+    "global_trail_fixations": False,
+    "global_trail_length": DEFAULT_TRAIL_LENGTH,
     # The animation frame grid. Step = smoothness; max frames = the ceiling that
     # keeps a long reading's GIF/MP4 bounded (it coarsens the step, and the popover
     # says so).
@@ -1703,6 +1707,8 @@ _VIEW_MODE_KEYS = frozenset(
         "global_fade_fixations",
         "global_grow_start",
         "global_fade_opacity",
+        "global_trail_fixations",
+        "global_trail_length",
         "global_anim_quality",
         "global_anim_grid_step_ms",
         "global_anim_max_frames",
@@ -1935,7 +1941,7 @@ _VIEW_TILES = {
         "Gaze over time",
         "gaze_over_time",
         "Plot horizontal fixation position against seconds since the first fixation. "
-        "Each horizontal bar spans one fixation’s duration.",
+        "The line stays flat for each fixation’s duration, then jumps to the next.",
     ),
     _CUSTOM_VIEW: (
         "Custom",
@@ -2864,8 +2870,14 @@ def _render_color_range(
     slider_format: str = "%d",
     number_format: str = "%d",
     step: float = 1.0,
+    auto_text: str | None = None,
+    distinct_ends: bool = False,
 ) -> None:
     """*Auto* checkbox + the ``[lo, hi]``-bounded range slider, in ``host``.
+
+    ``auto_text`` says what *Auto* does, on the row's tooltip; a colour
+    range's by default. ``distinct_ends`` ignores an edit that brings the two
+    ends together, which an axis range can't draw.
 
     ``slider_format`` labels the handles, e.g. ``"%d ms"`` for a range in ms;
     the number boxes beside it keep a bare number.
@@ -2908,7 +2920,9 @@ def _render_color_range(
 
     def _commit_view(view: object) -> None:
         if isinstance(view, (tuple, list)) and len(view) == 2:
-            ss[state_key] = (float(min(view)), float(max(view)))
+            lo, hi = float(min(view)), float(max(view))
+            if not (distinct_ends and lo == hi):
+                ss[state_key] = (lo, hi)
 
     def _toggle_auto() -> None:
         if shadow_key_missing(auto_key):
@@ -2918,7 +2932,7 @@ def _render_color_range(
         else:
             _commit_view(shown)
 
-    auto_text = (
+    auto_text = auto_text or (
         "Auto (default): the range fits each trial's values; in Compare, A and "
         "B share one range. Off: the same range applies to every trial. Dragging "
         "the range turns Auto off."
@@ -7431,7 +7445,8 @@ def _draw_screen_menu(
     with menu, popover_rows("screen"):
         if facts.chart_axes:
             st.caption(
-                "To crop the screen or draw a border, choose **Screen X and Y** under **Axes**."
+                "To crop the screen, set an axis range or draw a border, choose "
+                "**Screen X and Y** under **Axes**."
             )
         # The box reads "crop", the wire key "fit to monitor" — its inverse. The
         # box is a shadow re-seeded from the key every run, so links, configs and
@@ -7456,6 +7471,7 @@ def _draw_screen_menu(
                 chart_reason,
             ),
         )
+        _draw_axis_limit_rows(facts, chart_reason)
         frame_shown = edit_model(
             st.checkbox,
             "Show plot border",
@@ -7494,6 +7510,62 @@ def _draw_screen_menu(
         )
         screen_rows = st.container(key="rail_rows_fig_screen_canvas")
     return screen_rows
+
+
+def _draw_axis_limit_rows(facts: _RailFacts, chart_reason: str) -> None:
+    """*Axis range*: each screen axis's own limits, or Auto (the full
+    screen or the crop to the data). The title has a line of its own, so each
+    axis's row has the popover's width for its range and its two ends."""
+    form = current_form()
+    ss = st.session_state
+    auto_text = (
+        "Auto (default): the axis follows Crop to data, showing the whole "
+        "screen or the data with its margin. Off: the axis shows exactly this "
+        "range, in screen pixels, on every trial. Dragging the range or typing "
+        "an end turns Auto off."
+    )
+    form.heading(
+        "Axis range (px)",
+        gated_help(
+            "Set the part of the screen each axis shows yourself, instead of "
+            "following Crop to data.",
+            chart_reason if facts.chart_axes else None,
+        ),
+    )
+    for axis, extent, help_text in (
+        (
+            "x",
+            ss.get("global_canvas_width"),
+            "The part of the screen to show, left to right, in pixels.",
+        ),
+        (
+            "y",
+            ss.get("global_canvas_height"),
+            "The part of the screen to show, top to bottom, in pixels.",
+        ),
+    ):
+        # The slider spans the screen; the boxes take any end, past it too.
+        size = (
+            float(extent)
+            if isinstance(extent, (int, float))
+            and not isinstance(extent, bool)
+            and extent > 0
+            else 1000.0
+        )
+        caption, field = split_row(st.container(), 0.6, 9.4)
+        row_label(caption, axis.upper(), form.grey(False, help_text)[1], muted=True)
+        _render_color_range(
+            field,
+            f"{axis.upper()} axis range",
+            f"global_{axis}_range",
+            0.0,
+            size,
+            disabled=facts.chart_axes,
+            reason=chart_reason,
+            help=help_text,
+            auto_text=auto_text,
+            distinct_ends=True,
+        )
 
 
 def _axis_presets(

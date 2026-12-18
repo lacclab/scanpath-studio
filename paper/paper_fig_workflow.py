@@ -161,6 +161,25 @@ def _unjoined(s: str) -> str:
     return re.sub(r"t(?=[a-z])", '<span style="font-style:normal">t</span>', s)
 
 
+def _y_title_above(fig: go.Figure, title: str, font_size: int) -> go.Figure:
+    """The y-axis title as one line above the plot, starting over the tick
+    labels: a rotated title longer than a short panel is tall won't fit."""
+    fig.add_annotation(
+        text=_unjoined(title),
+        xref="paper",
+        yref="paper",
+        x=0,
+        y=1,
+        xanchor="left",
+        yanchor="bottom",
+        xshift=-1.7 * font_size,  # back over three-digit tick labels
+        yshift=4,
+        showarrow=False,
+        font={"family": ", ".join(FONTS), "size": font_size, "color": INK},
+    )
+    return fig.update_layout(margin_t=round(1.5 * font_size))
+
+
 def _thumbnail(
     fig: go.Figure,
     x_title: str,
@@ -337,9 +356,9 @@ def _scanpath_views(
             **trial_1,
         ),
         # Right margin room for the last tick's label, "3 s", centered on the edge.
-        "time": _thumbnail(time, "", "Position<br>(px)", nticks=3, font_size=84)
-        .update_yaxes(title_standoff=40)
-        .update_layout(margin_r=70),
+        "time": _y_title_above(
+            _thumbnail(time, "", nticks=3, font_size=84), "Position (px)", 84
+        ).update_layout(margin_r=70),
         "illustration": _headroom(
             sps.plot_scanpath(
                 *reader,
@@ -395,16 +414,14 @@ def _corpus_views() -> dict[str, go.Figure]:
         profile, kind="profile", canvas_width=1000, colors=GROUP_COLORS
     )
     # Headroom above the bands for the group key drawn over the chart's corner.
-    along_text.update_yaxes(range=[0, 1.3 * profile["hi"].max()], title_standoff=45)
+    along_text.update_yaxes(range=[0, 1.3 * profile["hi"].max()])
     return {
         "by_text": _thumbnail(by_text, "", height=480),
-        "along_text": _thumbnail(
-            along_text,
-            "",
-            "Reading time<br>(ms)",
-            height=480,
-            showlegend=False,
-        ),
+        "along_text": _y_title_above(
+            _thumbnail(along_text, "", height=480, showlegend=False),
+            "Reading time (ms)",
+            60,
+        ).update_yaxes(nticks=3),  # a short plot: three ticks read, five crowd
     }
 
 
@@ -760,13 +777,11 @@ def _summary_block(canvas: _Canvas, rect: Rect, views: dict[str, View]) -> None:
         canvas.line(tx + thumb_w / 2, view_top + thumb_h + X_TITLE_H / 2 - 0.02,
                     X_TITLES[name], 6.8, color=INK, ha="center")  # fmt: skip
         if name == "along_text":
-            _key(
-                canvas,
-                tx + thumb_w - 0.08,
-                y + LABEL_H / 2 + 0.13,
-                GROUP_LABELS,
-                GROUP_COLORS,
-            )
+            # Stacked in the chart's top-right corner, beside the y title's line.
+            for k, (label, color) in enumerate(zip(GROUP_LABELS, GROUP_COLORS,
+                                                   strict=True)):  # fmt: skip
+                canvas.line(tx + thumb_w - 0.06, view_top + 0.08 + 0.11 * k,
+                            f"● {label}", 7, color=color, ha="right")  # fmt: skip
         tx += thumb_w + THUMB_GAP
     y += LABEL_H / 2 + 0.02 + thumb_h + X_TITLE_H + ROW_H / 2 + 0.03
     canvas.item(

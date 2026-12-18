@@ -187,8 +187,8 @@ def _thumbnail(
 # wolves 10, out. 11.
 READINGS: dict[str, tuple[tuple[int, float, int], ...]] = {
     READER: (
-        (1, 0.5, 120), (2, 0.35, 260), (3, 0.4, 340), (5, 0.45, 180),
-        (6, 0.3, 300), (6, 0.8, 140), (2, 0.75, 220), (4, 0.3, 110),
+        (1, 0.5, 120), (2, 0.35, 260), (3, 0.35, 340), (5, 0.45, 180),
+        (3, 0.75, 220), (6, 0.5, 300),
         (8, 0.4, 280), (10, 0.35, 380), (10, 0.75, 160), (11, 0.4, 240),
     ),
     OTHER: (
@@ -706,9 +706,8 @@ def _view_block(canvas: _Canvas, rect: Rect, views: dict[str, View]) -> None:
             tx += thumb_w + THUMB_GAP
         y += thumb_h
     y += ROW_H / 2 + 0.03
-    canvas.item(x, y, "sliders-horizontal", f"{N_OPTIONS} customization options",
-                size=8.5)  # fmt: skip
-    canvas.item(x + INNER / 2 + THUMB_GAP / 2, y, "play-circle", "Animated replay",
+    canvas.item(x, y, "sliders-horizontal",
+                f"{N_OPTIONS} customization options, and an animated replay",
                 size=8.5)  # fmt: skip
 
 

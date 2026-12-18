@@ -183,8 +183,9 @@ def test_the_screen_menu_draws_an_auto_row_per_axis():
     at.run(timeout=60)
     assert not at.exception, at.exception
     autos = {w.key: w.value for w in at.checkbox if w.key and "_range_auto" in w.key}
-    x_auto = next(value for key, value in autos.items() if "x_range_auto" in key)
-    y_auto = next(value for key, value in autos.items() if "y_range_auto" in key)
+    # The chart axes' own Auto rows (`_chart_x_range_auto…`) are not these.
+    x_auto = next(value for key, value in autos.items() if key.startswith("_x_range"))
+    y_auto = next(value for key, value in autos.items() if key.startswith("_y_range"))
     assert x_auto is True
     assert y_auto is False
 

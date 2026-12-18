@@ -115,6 +115,8 @@ print(words[columns].head(3))
 
 ::: scanpath_studio.api.plot_corpus_figure
 
+::: scanpath_studio.api.plot_analysis_recipe
+
 ## Figure options
 
 Set layers, colors, sizes and legends with keyword arguments to `plot_scanpath`,

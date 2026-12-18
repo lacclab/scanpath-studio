@@ -286,6 +286,7 @@ STREAMLIT_FREE = frozenset(
         "computations",
         "constants",
         "corpus_figures",
+        "corpus_style",
         "data",
         "data_fields",
         "data_health",

@@ -271,6 +271,7 @@ STREAMLIT_FREE = frozenset(
         "api",
         "atomic_write",
         "authoring",
+        "axis_style",
         "build_info",
         "bulk_renderer",
         "caller_frames",

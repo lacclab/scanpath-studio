@@ -300,7 +300,6 @@ def _scanpath_views(
     # Whole seconds up to 3 s, past the last fixation, so the axis ends on a tick.
     time.update_xaxes(ticksuffix=" s", range=[-0.05, 3.05], tickmode="linear",
                       tick0=0, dtick=1)  # fmt: skip
-    _staircase(time)
     return {
         "scanpath": sps.plot_scanpath(
             *reader,
@@ -359,17 +358,6 @@ def _words_below(fig: go.Figure) -> go.Figure:
     side's fixations."""
     fig.data = sorted(fig.data, key=lambda trace: trace.name != "words")
     return fig
-
-
-def _staircase(fig: go.Figure) -> None:
-    """Join each fixation's end to the next one's start, the usual position-over-
-    time plot: flat while the eye rests, a near-vertical jump for each saccade.
-    The chart joins onsets, which cuts across the duration bars."""
-    bars = next(t for t in fig.data if t.name == "Fixation duration")
-    path = next(t for t in fig.data if t.name == "Fixation sequence")
-    keep = [k for k in range(len(bars.x)) if k % 3 != 2]  # drop the gaps
-    path.x = [bars.x[k] for k in keep]
-    path.y = [bars.y[k] for k in keep]
 
 
 GROUP_COLORS = ("#55a868", "#dd8452")  # the two reader groups, apart from the trials'

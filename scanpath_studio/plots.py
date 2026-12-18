@@ -28,6 +28,7 @@ import plotly.graph_objects as go
 from plotly.validator_cache import ValidatorCache
 
 from . import chart_axes, js_assets, overlay, progress, replay_frames
+from .axis_style import ABOVE_TITLE_NAME, AxisText, YTitlePosition, style_axes
 from .column_names import humanize_column
 from .constants import RECORDED_SACCADE_ENDS, SAMPLE_INDEX, WORD_KEY
 
@@ -54,6 +55,7 @@ from .figure_style import (
     DEFAULT_FIXATION_OUTLINE_COLOR,
     DEFAULT_FIXATION_OUTLINE_WIDTH,
     DEFAULT_FIXATION_SYMBOL,
+    DEFAULT_FONT_COLOR,
     DEFAULT_GRID_FONT_SIZE,
     DEFAULT_MARKER_DURATION_RANGE,
     DEFAULT_MARKER_SIZE_RANGE,
@@ -813,10 +815,54 @@ def _colorbar_style(
 
 def _figure_font(settings: FigureSettings) -> dict[str, Any]:
     """The figure's body font: its family, the house font when unset, at the
-    base size. A new dict each call, so a caller can restyle its copy."""
-    return dict(
+    base size, in the axis and legend text colour. A new dict each call, so a
+    caller can restyle its copy."""
+    font = dict(
         family=settings.font_family or FONT_FAMILY, size=settings.base_font_size
     )
+    # The white template the figures start from draws its text in the
+    # default colour already; only another one is written out.
+    if settings.font_color and settings.font_color.lower() != DEFAULT_FONT_COLOR:
+        font["color"] = settings.font_color
+    return font
+
+
+def _typed_axis_title(title: str | None) -> str | None:
+    """A typed axis title, ``None`` (the field's name) when it is only
+    spaces, as the app's box and a link read it; ``""`` stays hidden."""
+    return title if not title or title.strip() else None
+
+
+def _style_chart_axes(fig: go.Figure, settings: FigureSettings) -> go.Figure:
+    """A chart's axis titles, ticks and limits as the settings set them; the
+    builder's own where they are left at their defaults."""
+    style_axes(
+        fig,
+        AxisText(
+            title=_typed_axis_title(settings.x_axis_title),
+            tick_step=settings.x_tick_step,
+            tick_suffix=settings.x_tick_suffix,
+            range=settings.chart_x_range,
+        ),
+        AxisText(
+            title=_typed_axis_title(settings.y_axis_title),
+            tick_step=settings.y_tick_step,
+            tick_suffix=settings.y_tick_suffix,
+            range=settings.chart_y_range,
+        ),
+        y_title_position=cast("YTitlePosition", settings.y_axis_title_position),
+    )
+    # A split comparison names each panel on its top edge: a y title above
+    # the plot goes over the name.
+    lift = _panel_names_px(fig)
+    if not lift:
+        return fig
+    for note in fig.layout.annotations or ():
+        if str(note.name or "").startswith(ABOVE_TITLE_NAME):
+            note.yshift = float(note.yshift or 0) + lift
+            top = note.yshift + 1.5 * float(note.font.size or settings.base_font_size)
+            fig.layout.margin.t = max(float(fig.layout.margin.t or 0), math.ceil(top))
+    return fig
 
 
 def _colorbar_owners(fig: go.Figure) -> list[Any]:
@@ -2022,8 +2068,16 @@ _LEGEND_IDS = {"compare": "legend2", "saccades": "legend3", "colors": "legend4"}
 _LEGEND_GAP_PX = 8
 #: Every legend's text: entries, group titles and the size key's labels.
 LEGEND_TEXT_COLOR = "#000000"
+
 #: Spots whose legend reads as a row by default; the rest stack.
 _ROW_SPOTS = ("top-center", "bottom-center")
+
+
+def _legend_text_color(fig: go.Figure) -> str:
+    """The legends' and keys' text colour: the figure's text colour when one
+    was chosen (`_figure_font` writes it only then), else black."""
+    chosen = fig.layout.font.color if fig.layout.font else None
+    return str(chosen) if chosen else LEGEND_TEXT_COLOR
 
 
 def normalize_legend_layout(layout: Mapping[str, Any] | None) -> dict[str, Any]:
@@ -2598,8 +2652,8 @@ def apply_legend_layout(
             if _trace_legend_kind(trace, comparing=comparing) == "colors":
                 trace.showlegend = False
     # Every legend's text is black, the default one's included (the template's
-    # is a grey-blue).
-    fig.update_layout(legend_font_color=LEGEND_TEXT_COLOR)
+    # is a grey-blue), unless a text colour was chosen for the figure.
+    fig.update_layout(legend_font_color=_legend_text_color(fig))
     specs = normalize_legend_layout(layout)
     moved = {
         kind
@@ -2705,7 +2759,7 @@ def _moved_legend_config(
         # A grouped legend gives each group a column of its own, so the
         # saccade types would still stack; "normal" runs them as one row.
         cfg["traceorder"] = "normal"
-    font: dict[str, Any] = {"color": LEGEND_TEXT_COLOR}
+    font: dict[str, Any] = {"color": _legend_text_color(fig)}
     cfg["font"] = font
     if spec["size"]:
         font["size"] = font_px
@@ -2823,7 +2877,7 @@ def _add_duration_size_key(
             yanchor="middle",
             font=dict(
                 size=label_font,
-                color=LEGEND_TEXT_COLOR,
+                color=_legend_text_color(fig),
                 family=font_family or FONT_FAMILY,
             ),
             name=_SIZE_KEY_NAME,
@@ -3943,7 +3997,7 @@ def _add_highlight_key(
         text=text,
         showarrow=False,
         align="left",
-        font=dict(size=12, color=LEGEND_TEXT_COLOR),
+        font=dict(size=12, color=_legend_text_color(fig)),
         bgcolor="rgba(255,255,255,0.75)",
         name=_HIGHLIGHT_KEY_NAME,
     )
@@ -6119,6 +6173,8 @@ def _render_scanpath_figure(
     )
     # One assignment, no merge: nothing else in the build puts a shape on.
     fig.layout.shapes = (*(fig.layout.shapes or ()), *shapes)
+    if not view.spatial:
+        _style_chart_axes(fig, settings)
     add_illustration_label(
         fig, settings.illustration_reasons, text=settings.illustration_text
     )
@@ -9915,7 +9971,7 @@ def _chart_comparison(cmp: _Comparison, settings: FigureSettings) -> go.Figure:
         paper_bgcolor=settings.background_color,
         margin=dict(t=90 if overlaid else 62, l=70, r=55, b=70),
     )
-    return fig
+    return _style_chart_axes(fig, settings)
 
 
 def _split_comparison(cmp: _Comparison, settings: FigureSettings) -> go.Figure:

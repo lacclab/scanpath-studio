@@ -211,6 +211,21 @@ def _legend_layout(value: Mapping[str, Any] | None) -> dict[str, Any]:
     return state
 
 
+def _axis_title(axis: str) -> Callable[[object], dict[str, Any]]:
+    """A chart axis's title: ``""`` turns its switch off, and text sets the
+    title with the switch on."""
+
+    def keys(value: object) -> dict[str, Any]:
+        if value == "":
+            return {f"global_show_{axis}_axis_title": False}
+        return {
+            f"global_{axis}_axis_title": str(value),
+            f"global_show_{axis}_axis_title": True,
+        }
+
+    return keys
+
+
 #: Keywords that become more than one session key, or a key in another form.
 _CONVERTED: dict[str, Callable[[Any], dict[str, Any]]] = {
     "saccade_style": _saccade_style,
@@ -222,6 +237,8 @@ _CONVERTED: dict[str, Callable[[Any], dict[str, Any]]] = {
     "saccade_classes": _saccade_classes,
     "illustration_label": _illustration_label,
     "fix_index_range": _fix_index_range,
+    "x_axis_title": _axis_title("x"),
+    "y_axis_title": _axis_title("y"),
     # Word labels and the stimulus page are drawn under the 📄 Stimulus
     # switch, so asking for one asks for the switch too.
     "show_word_labels": lambda v: {
@@ -295,6 +312,8 @@ _NONE_KEEPS = frozenset(
         "saccade_classes",
         "illustration_label",
         "fix_index_range",
+        "x_axis_title",
+        "y_axis_title",
     }
 )
 

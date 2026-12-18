@@ -25,7 +25,9 @@ def _chart() -> go.Figure:
 
 
 def _above(fig: go.Figure) -> list[go.layout.Annotation]:
-    return [a for a in fig.layout.annotations if a.name == ABOVE_TITLE_NAME]
+    return [
+        a for a in fig.layout.annotations if str(a.name).startswith(ABOVE_TITLE_NAME)
+    ]
 
 
 def test_defaults_leave_the_builders_figure_as_it_was() -> None:
@@ -81,6 +83,7 @@ def test_y_title_above_the_plot_over_the_tick_labels(title: str | None) -> None:
     assert note.text == (title or "Horizontal position (px)")
     assert fig.layout.yaxis.title.text is None
     assert (note.x, note.y, note.xanchor, note.yanchor) == (0, 1, "left", "bottom")
+    assert (note.xref, note.yref) == ("x domain", "y domain")
     # Back over "400", the widest label, and room above the plot for the line.
     assert note.xshift < -3 * 0.5 * 20
     assert fig.layout.margin.t >= 1.5 * 20
@@ -122,3 +125,28 @@ def test_named_ticks_keep_their_names() -> None:
     style_axes(fig, y=AxisText(tick_step=1, tick_count=3, tick_suffix="!"))
     assert fig.layout.yaxis.tickmode == "array"
     assert tick_labels(fig, "y") == ["Text 1!", "Text 2!"]
+
+
+def test_every_panel_of_a_figure_of_several() -> None:
+    from plotly.subplots import make_subplots
+
+    fig = make_subplots(rows=1, cols=2)
+    fig.add_scatter(x=[0, 1], y=[400, 800], row=1, col=1)
+    fig.add_scatter(x=[0, 2], y=[300, 900], row=1, col=2)
+    fig.update_yaxes(title_text="Position (px)")
+    style_axes(
+        fig,
+        AxisText(tick_suffix=" s", range=(0, 3)),
+        AxisText(tick_step=200),
+        y_title_position="above",
+    )
+    assert fig.layout.xaxis2.ticksuffix == " s"
+    assert fig.layout.xaxis2.range == (0, 3)
+    assert fig.layout.yaxis2.dtick == 200
+    assert sorted((a.xref, a.yref) for a in _above(fig)) == [
+        ("x domain", "y domain"),
+        ("x2 domain", "y2 domain"),
+    ]
+    style_axes(fig)
+    assert _above(fig) == []
+    assert fig.layout.yaxis2.title.text == "Position (px)"

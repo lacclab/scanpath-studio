@@ -188,11 +188,11 @@ scanpath_studio/
 │  ├─ figure_style.py    figure defaults: font, colours, scales, fixation and saccade styles, each
 │  │                     design setting's bounds, `PLOTLY_CONFIG`, the palettes, the legend layout
 │  ├─ plots.py           the Scanpath view's Plotly builders + layer split
+│  ├─ axis_style.py      a chart's axis titles (beside or above the plot), tick step, suffix and range
 │  ├─ overlay.py         checks for mismatched screens, texts and word boxes in shared plots and replays
 │  ├─ corpus_figures.py  the Corpus Analysis figures, which `api.plot_corpus_figure` draws headless
 │  ├─ corpus_style.py    Streamlit-free: `CorpusStyle`, a Corpus figure's saved layout (titles, ticks, ranges,
 │  │                     legend, mark sizes), read from a recipe and applied to a drawn figure
-│  ├─ axis_style.py      Streamlit-free: axis titles, ticks and limits applied to a Plotly figure's axes
 │  ├─ code_snippet.py    the Python / CLI code that reproduces the figure on screen
 │  ├─ figure_output.py   what a figure file accepts: the output a path and its size options name
 │  ├─ export_ui.py       the Current figure and Export bundle panels, scope, preview and download controls

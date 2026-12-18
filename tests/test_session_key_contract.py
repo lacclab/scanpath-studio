@@ -183,6 +183,8 @@ def test_url_bounded_state_keys_frozen():
         "global_heatmap_range",
         "global_x_range",
         "global_y_range",
+        "global_chart_x_range",
+        "global_chart_y_range",
         "single_compare_fix_range",
         "single_compare2_fix_range",
         "single_compare3_fix_range",
@@ -394,6 +396,7 @@ def test_deep_link_seeds_frozen_state_keys():
             "saccade_render_mode": "Arc",
             "saccade_source": "Recorded",
             "saccade_style": "Dashed",
+            "y_axis_title_position": "above",
         }
     )
     # A per-scanpath line style is the selectbox's own label.
@@ -680,12 +683,24 @@ def _restore_config_app():
             "crop_margin_px": 40.0,
             "x_range": [100.0, 900.0],
             "y_range": [50.0, 600.0],
+            "x_axis_title": "Time",
+            "show_x_axis_title": True,
+            "x_tick_step": 1.0,
+            "x_tick_suffix": " s",
+            "chart_x_range": [0.0, 3.0],
+            "y_axis_title": "Position (px)",
+            "show_y_axis_title": True,
+            "y_axis_title_position": "above",
+            "y_tick_step": 200.0,
+            "y_tick_suffix": "",
+            "chart_y_range": [300.0, 900.0],
         },
         "text": {
             "scale_text_to_boxes": True,
             "line_spacing": 3.0,
             "font_family": "Arial",
             "text_color": "#010203",
+            "font_color": "#111111",
             "redact_text": True,
         },
         "highlighting": {

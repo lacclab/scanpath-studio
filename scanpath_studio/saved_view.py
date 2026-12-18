@@ -637,6 +637,13 @@ def _saved_options(
     ):
         if key in allowed and options.get(auto) is True:
             result[key] = None
+    # A chart axis's title is typed text (blank: the field's name) behind its
+    # own switch; the builder takes "" for a hidden title and None for the
+    # field's name.
+    for key in ("x_axis_title", "y_axis_title"):
+        if key in allowed and (key in result or f"show_{key}" in options):
+            shown = options.get(f"show_{key}", True) is not False
+            result[key] = (result.get(key) or None) if shown else ""
     if not options.get("show_stimulus", True):
         result.update(show_word_labels=False, show_stimulus_image=False)
     result.update(

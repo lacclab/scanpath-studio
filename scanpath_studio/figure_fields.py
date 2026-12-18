@@ -33,6 +33,7 @@ from .figure_style import (
     DEFAULT_FIXATION_OUTLINE_COLOR,
     DEFAULT_FIXATION_OUTLINE_WIDTH,
     DEFAULT_FIXATION_SYMBOL,
+    DEFAULT_FONT_COLOR,
     DEFAULT_GRID_FONT_SIZE,
     DEFAULT_GROW_START,
     DEFAULT_HEATMAP_COLORSCALE,
@@ -65,6 +66,7 @@ from .figure_style import (
     SACCADE_DASH_OPTIONS,
     SACCADE_SOURCES,
     SACCADE_WIDTH_BOUNDS,
+    TICK_STEP_BOUNDS,
     TITLE_FONT_SIZE_BOUNDS,
     TRAIL_LENGTH_BOUNDS,
     UNIFORM_COLOR_FIELD,
@@ -73,6 +75,7 @@ from .figure_style import (
     WORD_BOX_FILL_OPACITY,
     WORD_BOX_LINE_OPACITY,
     WORD_LABEL_COLOR,
+    Y_TITLE_POSITIONS,
 )
 
 
@@ -102,6 +105,22 @@ class FigureSettings:
     #: view always draws the stimulus as it was shown.
     reverse_x_axis: bool = False
     reverse_y_axis: bool = False
+    #: A chart axis's title (``None`` names the axis's field, ``""`` hides
+    #: it), the distance between two ticks in the axis's units (``None`` lets
+    #: Plotly choose), the text after each tick label (``" s"``) and the
+    #: axis's limits in its units (``None`` fits what is drawn; a reversed
+    #: axis keeps running high to low between them). Chart axes only.
+    x_axis_title: str | None = None
+    x_tick_step: float | None = None
+    x_tick_suffix: str = ""
+    chart_x_range: tuple[float, float] | None = None
+    y_axis_title: str | None = None
+    #: The y title rotated beside the tick labels (``"side"``) or as one line
+    #: above the plot, left-aligned over them (``"above"``).
+    y_axis_title_position: str = "side"
+    y_tick_step: float | None = None
+    y_tick_suffix: str = ""
+    chart_y_range: tuple[float, float] | None = None
     show_words: bool = True
     #: The word boxes' outline colour at ``word_box_line_opacity``, and their
     #: fill — a colour drawn at ``word_box_fill_opacity``. A comparison outlines
@@ -222,6 +241,10 @@ class FigureSettings:
     #: carries the layout of the text but none of its words.
     redact_text: bool = False
     background_color: str | None = None
+    #: The figure's own text: a chart's axis titles and tick labels, legends
+    #: and colour bars. Word labels, fixation numbers and the coordinate grid
+    #: keep their own colours.
+    font_color: str = DEFAULT_FONT_COLOR
     color_by_line: bool = False
     fixation_flags: dict[str, dict[str, object]] | None = None
     #: Scanpath B's own flags in a co-animation (Animate + Compare);
@@ -524,6 +547,55 @@ _GROW_START = (0.05, 1.0)
 _COLORBAR_ORIENTATIONS = ("Vertical", "Horizontal")
 
 
+def _chart_axis_text(axis: str, direction: str) -> tuple[Field, ...]:
+    """A chart axis's title, ticks and limits (``axis`` ``"x"`` or ``"y"``)."""
+    chart = f"a static chart's {direction} axis"
+    position = (
+        (
+            Choice(
+                "y_axis_title_position",
+                values=Y_TITLE_POSITIONS,
+                views=STILL,
+                help=f"The title of {chart}: rotated beside the tick labels "
+                "(side, default) or as one line above the plot (above).",
+            ),
+        )
+        if axis == "y"
+        else ()
+    )
+    return (
+        Text(
+            f"{axis}_axis_title",
+            views=STILL,
+            help=f"The title of {chart}, instead of its field's name ('' hides it).",
+            metavar="TEXT",
+        ),
+        *position,
+        Number(
+            f"{axis}_tick_step",
+            bounds=TICK_STEP_BOUNDS,
+            views=STILL,
+            help=f"The distance between two ticks on {chart}, in the axis's "
+            "units (default: automatic).",
+            metavar="STEP",
+        ),
+        Text(
+            f"{axis}_tick_suffix",
+            views=STILL,
+            help=f"Text after each tick label on {chart}, e.g. ' s'.",
+            metavar="TEXT",
+        ),
+        Pair(
+            f"chart_{axis}_range",
+            ordered=True,
+            views=STILL,
+            help=f"Show {chart} from LOW to HIGH, in the axis's units, instead "
+            "of fitting what is drawn.",
+            metavar=("LOW", "HIGH"),
+        ),
+    )
+
+
 def _colorbar_style(bar: str, views: frozenset[Mode]) -> tuple[Field, ...]:
     """The fixations' (``bar="fixation"``) or the heatmap's colour bar style."""
     title = f"{bar.capitalize()} color bar:"
@@ -601,6 +673,8 @@ FIELDS: tuple[Field, ...] = (
         views=STILL,
         help="Reverse the vertical axis of a static chart.",
     ),
+    *_chart_axis_text("x", "horizontal"),
+    *_chart_axis_text("y", "vertical"),
     Switch("show_words", help="Draw the word boxes."),
     Color(
         "word_box_color",
@@ -940,6 +1014,13 @@ FIELDS: tuple[Field, ...] = (
     Color(
         "background_color",
         help="Plot background color (default: #ffffff).",
+        metavar="COLOR",
+    ),
+    Color(
+        "font_color",
+        help="Color of the figure's own text: a chart's axis titles and tick "
+        "labels, legends and color bars "
+        f"(default: {DEFAULT_FONT_COLOR}, with black legends).",
         metavar="COLOR",
     ),
     Switch(

@@ -4474,6 +4474,7 @@ class TestFigureAndCanvasSubGroups:
         at.session_state["plot_menu_stim"] = True
         at.session_state["plot_menu_labels"] = True
         at.session_state["plot_menu_grid"] = True
+        at.session_state["plot_menu_axis_text"] = True
         at.run(timeout=30)
         assert not at.exception
         editor = next(
@@ -4483,8 +4484,10 @@ class TestFigureAndCanvasSubGroups:
         assert [tab.label for tab in editor.tabs] == ["Layers", "Axes", "Figure"]
         assert axes.selectbox(key=editor_key(at, "global_x_field")).value == "x"
         assert axes.selectbox(key=editor_key(at, "global_y_field")).value == "y"
-        (grid,) = axes.get("popover")
+        axis_text, grid = axes.get("popover")
         assert grid.proto.popover.label == "Coordinate grid"
+        assert axis_text.proto.popover.label == "Titles and ticks"
+        assert any(w.label == "Tick step" for w in axis_text.number_input)
         assert any(w.label == "Show coordinate grid" for w in grid.checkbox)
         menus = {menu.proto.popover.label: menu for menu in figure.get("popover")}
         assert list(menus) == [

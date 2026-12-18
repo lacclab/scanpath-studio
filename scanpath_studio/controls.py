@@ -94,6 +94,7 @@ from .figure_style import (
     DEFAULT_FIXATION_OUTLINE_COLOR,
     DEFAULT_FIXATION_OUTLINE_WIDTH,
     DEFAULT_FIXATION_SYMBOL,
+    DEFAULT_FONT_COLOR,
     DEFAULT_GRID_FONT_SIZE,
     DEFAULT_GROW_START,
     DEFAULT_HEATMAP_COLORSCALE,
@@ -145,12 +146,14 @@ from .figure_style import (
     SELF_SCALED_HEATMAP_STYLES,
     SNAP_POSITION_BOUNDS,
     STIMULUS_IMAGE_OFFSET_BOUNDS,
+    TICK_STEP_BOUNDS,
     TITLE_FONT_SIZE_BOUNDS,
     UNIFORM_COLOR_FIELD,
     WORD_BOX_COLOR,
     WORD_BOX_FILL_COLOR,
     WORD_BOX_FILL_OPACITY,
     WORD_BOX_LINE_OPACITY,
+    Y_TITLE_POSITIONS,
     compare_palette_color,
     default_word_hover_fields,
     palette_tile_key,
@@ -635,6 +638,18 @@ _VIZ_WIDGET_DEFAULTS = {
     "global_y_field": "y",
     "global_reverse_x_axis": False,
     "global_reverse_y_axis": False,
+    # A chart axis's title (blank: the field's name) and ticks; a tick step
+    # is None while Auto, and a range is absent until one is chosen.
+    "global_show_x_axis_title": True,
+    "global_show_y_axis_title": True,
+    "global_x_axis_title": "",
+    "global_y_axis_title": "",
+    "global_y_axis_title_position": "side",
+    "global_x_tick_suffix": "",
+    "global_y_tick_suffix": "",
+    "global_x_tick_step": None,
+    "global_y_tick_step": None,
+    "global_font_color": DEFAULT_FONT_COLOR,
     "global_show_words": False,
     "global_show_word_labels": True,
     "global_redact_text": False,
@@ -7675,6 +7690,12 @@ def _draw_axes_tab(axes: DeltaGenerator, facts: _RailFacts, *, raw_shown: bool) 
             axis_gate=(axis_disabled, axis_help),
             preset=current,
         )
+    _draw_axis_text_popover(
+        _plot_menu(
+            axes, "Titles and ticks", icon=ICONS["labels"], slug="axis_text", lazy=True
+        ),
+        facts,
+    )
 
 
 def _draw_axis_field_rows(
@@ -7741,6 +7762,125 @@ def _draw_axis_field_rows(
         st.caption(
             "Both axes show fixation order. Choose Duration or Word ID on one axis to see how it changes over the reading."
         )
+
+
+def _chart_extent(facts: _RailFacts, field: str) -> tuple[float, float]:
+    """The span of ``field`` over the reading's fixations, or its samples for
+    a sample field, for a chart axis's range slider; ``(0, 1)`` when nothing
+    has it."""
+    fixations, samples = charts.comparison_coordinates(
+        facts.trial_fixations, facts.trial_samples, (field, field)
+    )
+    frame = fixations if field in fixations else samples
+    if frame is None or field not in frame:
+        return (0.0, 1.0)
+    values = pd.to_numeric(frame[field], errors="coerce").to_numpy(dtype=float)
+    values = values[np.isfinite(values)]
+    if not len(values):
+        return (0.0, 1.0)
+    lo, hi = float(math.floor(values.min())), float(math.ceil(values.max()))
+    return (lo, hi if hi > lo else lo + 1.0)
+
+
+def _draw_axis_text_popover(menu: PopoverContainer, facts: _RailFacts) -> None:
+    """The *Titles and ticks* menu: each chart axis's title, where the
+    vertical one goes, its tick step and suffix, and its range. Greyed for
+    the screen view and the replay, which have no chart axes."""
+    if not _menu_drawn(menu):
+        return
+    disabled = facts.mode.animates or not facts.chart_axes
+    reason = (
+        "Animation uses screen coordinates. Choose a static view to edit the axes."
+        if facts.mode.animates
+        else "The screen view has no axis titles or ticks. Choose a chart under "
+        "**Axis layout** to set them."
+    )
+    axis_labels = rail_column_names().option_labels(facts.numeric_fields, roles=True)
+    axis_labels[charts.ELAPSED] = charts.ELAPSED_LABEL
+    form = current_form()
+    ss = st.session_state
+    with menu, popover_rows("axis_text"):
+        editor = ModelMenu("plot_menu_axis_text")
+        if disabled:
+            st.caption(reason)
+        for axis, direction, field in (
+            ("x", "Horizontal", facts.fields[0]),
+            ("y", "Vertical", facts.fields[1]),
+        ):
+            form.heading(f"{direction} axis")
+            shown = editor.draw(
+                st.checkbox,
+                f"Show {direction.lower()} axis title",
+                key=f"global_show_{axis}_axis_title",
+                disabled=disabled,
+            )
+            editor.draw(
+                st.text_input,
+                f"{direction} axis title",
+                key=f"global_{axis}_axis_title",
+                placeholder=axis_labels.get(field, field),
+                disabled=disabled or not shown,
+                help="Blank: the field's name.",
+            )
+            if axis == "y":
+                editor.draw(
+                    st.selectbox,
+                    "Vertical title position",
+                    options=list(Y_TITLE_POSITIONS),
+                    format_func={
+                        "side": "Beside the axis",
+                        "above": "Above the plot",
+                    }.get,
+                    key="global_y_axis_title_position",
+                    disabled=disabled or not shown,
+                    help="Above the plot: one line, left-aligned over the tick "
+                    "labels, for a title longer than a short chart is tall.",
+                )
+            step_col, suffix_col = split_row(st.container(), 0.5, 0.5)
+            editor.draw(
+                step_col.number_input,
+                "Tick step",
+                min_value=TICK_STEP_BOUNDS[0],
+                max_value=TICK_STEP_BOUNDS[1],
+                format="%g",
+                placeholder="Auto",
+                key=f"global_{axis}_tick_step",
+                disabled=disabled,
+                help="The distance between two ticks, in the axis's units. "
+                "Blank: chosen for you.",
+            )
+            editor.draw(
+                suffix_col.text_input,
+                "Tick suffix",
+                key=f"global_{axis}_tick_suffix",
+                placeholder="e.g. ' s'",
+                disabled=disabled,
+                help="Text after each tick label, such as a unit.",
+            )
+            lo, hi = _chart_extent(facts, field) if not disabled else (0.0, 1.0)
+            pair = rail_settings.explicit_pair(ss.get(f"global_chart_{axis}_range"))
+            whole = hi - lo > 10 and (
+                pair is None or all(float(end).is_integer() for end in pair)
+            )
+            caption, row = split_row(st.container(), 1.2, 8.8)
+            row_label(caption, "Range", muted=True)
+            _render_color_range(
+                row,
+                f"{direction} axis range",
+                f"global_chart_{axis}_range",
+                lo,
+                hi,
+                disabled=disabled,
+                reason=reason,
+                help="The part of the axis to show, in its units.",
+                auto_text="Auto (default): the axis fits what is drawn on each "
+                "trial. Off: it shows exactly this range on every trial. "
+                "Dragging the range or typing an end turns Auto off.",
+                distinct_ends=True,
+                step=1.0 if whole else 0.01,
+                slider_format="%d" if whole else "%.2f",
+                number_format="%d" if whole else "%.2f",
+            )
 
 
 def _rail_facts(
@@ -7919,7 +8059,11 @@ def render_plot_controls(
     """
     # Seed every widget's default before any widget renders (see `seed_default`).
     begin_widget_render(
-        "plot_menu_grid", "plot_menu_labels", "plot_menu_legends", "plot_menu_hover"
+        "plot_menu_grid",
+        "plot_menu_axis_text",
+        "plot_menu_labels",
+        "plot_menu_legends",
+        "plot_menu_hover",
     )
     color_fields, numeric_fields, highlight_options = _seed_viz_state(
         trial_fixations, words, raw_gaze

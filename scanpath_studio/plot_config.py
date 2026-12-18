@@ -117,6 +117,16 @@ def _editor_choices(viz: Mapping[str, Any], state: Mapping[str, Any]) -> dict[st
         "show_caption": bool(state.get("global_show_caption", False)),
         "reverse_x_axis": bool(state.get("global_reverse_x_axis", False)),
         "reverse_y_axis": bool(state.get("global_reverse_y_axis", False)),
+        # A chart axis's title as typed (blank: the field's name) and its
+        # switch, which the figure's own value folds into one.
+        **{
+            name: str(state.get(f"global_{name}") or "")
+            for name in ("x_axis_title", "y_axis_title")
+        },
+        **{
+            f"show_{name}": bool(state.get(f"global_show_{name}", True))
+            for name in ("x_axis_title", "y_axis_title")
+        },
         "coordinate_grid_auto": bool(viz.get("coordinate_grid_auto", True)),
         "coordinate_grid_spacing": float(
             state.get("global_coordinate_grid_spacing", 100.0)
@@ -184,6 +194,8 @@ def _portable_options(view: ViewRequest, choices: Mapping[str, Any]) -> dict[str
         "heatmap_range",
         "x_range",
         "y_range",
+        "chart_x_range",
+        "chart_y_range",
         "word_hover_fields",
         "fixation_hover_fields",
     ):
@@ -382,6 +394,12 @@ def render_plot_config(
             settings.get("show_stimulus_image") or settings.get("background_image")
         ),
         "show_title": bool(settings.get("title_pattern")),
+        # A hidden chart title is "", the field's own None.
+        **{name: settings.get(name) or "" for name in ("x_axis_title", "y_axis_title")},
+        **{
+            f"show_{name}": settings.get(name) != ""
+            for name in ("x_axis_title", "y_axis_title")
+        },
         "show_caption": bool(settings.get("caption_pattern")),
         "heatmap_metric": settings.get("heatmap_metric") or "counts",
         "heatmap_opacity_auto": settings.get("heatmap_opacity") is None,

@@ -43,6 +43,7 @@ from .figure_style import (
     DEFAULT_FIXATION_OUTLINE_COLOR,
     DEFAULT_FIXATION_OUTLINE_WIDTH,
     DEFAULT_FIXATION_SYMBOL,
+    DEFAULT_FONT_COLOR,
     DEFAULT_GRID_FONT_SIZE,
     DEFAULT_GROW_START,
     DEFAULT_HEATMAP_COLORSCALE,
@@ -70,6 +71,7 @@ from .figure_style import (
     WORD_BOX_FILL_OPACITY,
     WORD_BOX_LINE_OPACITY,
     WORD_LABEL_COLOR,
+    Y_TITLE_POSITIONS,
     canonical_legend_position,
 )
 from .plots import FigureSettings
@@ -93,6 +95,20 @@ DESIGN_CHOICE_FIELDS = tuple(
     )
     for param in group
     if param in BY_NAME and param not in COLORBAR_DEFAULTS
+)
+
+
+#: A chart axis's title, ticks and limits, as the figure options name them.
+CHART_AXIS_FIELDS = (
+    "x_axis_title",
+    "x_tick_step",
+    "x_tick_suffix",
+    "chart_x_range",
+    "y_axis_title",
+    "y_axis_title_position",
+    "y_tick_step",
+    "y_tick_suffix",
+    "chart_y_range",
 )
 
 
@@ -129,6 +145,7 @@ VIZ_FIELDS = (
     "heatmap_range",
     "x_range",
     "y_range",
+    *CHART_AXIS_FIELDS,
     "fixation_colorscale",
     "heatmap_colorscale",
     "critical_span_style",
@@ -157,6 +174,7 @@ VIZ_FIELDS = (
     "fixation_flags",
     "span_border_color",
     "background_color",
+    "font_color",
     "word_hover_measure",
     "word_hover_fields",
     "fixation_hover_fields",
@@ -281,6 +299,37 @@ def axis_limits(ss: Mapping[str, Any]) -> dict[str, tuple[float, float] | None]:
         pair = explicit_pair(ss.get(f"global_{name}"))
         limits[name] = pair if pair is not None and pair[0] < pair[1] else None
     return limits
+
+
+def chart_axis_text(ss: Mapping[str, Any]) -> dict[str, Any]:
+    """A chart axis's title, ticks and limits from the rail's keys.
+
+    A title is ``""`` while its switch is off, else the text typed, or
+    ``None`` (the field's name) while the box is blank or only spaces. A blank step is
+    Plotly's own, and a range with no width is no range."""
+    text: dict[str, Any] = {}
+    for axis in ("x", "y"):
+        typed = str(ss.get(f"global_{axis}_axis_title") or "").strip()
+        shown = bool(ss.get(f"global_show_{axis}_axis_title", True))
+        step = ss.get(f"global_{axis}_tick_step")
+        pair = explicit_pair(ss.get(f"global_chart_{axis}_range"))
+        text |= {
+            f"{axis}_axis_title": (typed or None) if shown else "",
+            f"{axis}_tick_step": float(step)
+            if isinstance(step, (int, float))
+            and not isinstance(step, bool)
+            and step > 0
+            else None,
+            f"{axis}_tick_suffix": str(ss.get(f"global_{axis}_tick_suffix") or ""),
+            f"chart_{axis}_range": pair
+            if pair is not None and pair[0] < pair[1]
+            else None,
+        }
+    position = ss.get("global_y_axis_title_position")
+    text["y_axis_title_position"] = (
+        position if position in Y_TITLE_POSITIONS else "side"
+    )
+    return text
 
 
 def explicit_pair(val: object) -> tuple[Any, ...] | None:
@@ -501,6 +550,7 @@ def resolve_settings(
         fixation_color_range=fixation_color_range,
         heatmap_range=heatmap_range,
         **axis_limits(ss),
+        **chart_axis_text(ss),
         fixation_colorscale=ss.get("global_fixation_colorscale")
         or DEFAULT_FIXATION_COLORSCALE,
         heatmap_colorscale=ss.get("global_heatmap_colorscale")
@@ -564,6 +614,7 @@ def resolve_settings(
         # for the picker to come back on the right entry and for export captions.
         highlight_text_color=ss.get("global_highlight_text_color"),
         text_color=ss.get("global_text_color", WORD_LABEL_COLOR),
+        font_color=ss.get("global_font_color") or DEFAULT_FONT_COLOR,
         redact_text=bool(ss.get("global_redact_text")),
         color_by_line=color_by == "line",
         # Fixation classification + compare-overlay legend.

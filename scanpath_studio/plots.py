@@ -28,6 +28,7 @@ import plotly.graph_objects as go
 from plotly.validator_cache import ValidatorCache
 
 from . import chart_axes, js_assets, overlay, progress, replay_frames
+from .axis_style import ABOVE_TITLE_NAME, AxisText, YTitlePosition, style_axes
 from .column_names import humanize_column
 from .constants import RECORDED_SACCADE_ENDS, SAMPLE_INDEX, WORD_KEY
 
@@ -54,6 +55,7 @@ from .figure_style import (
     DEFAULT_FIXATION_OUTLINE_COLOR,
     DEFAULT_FIXATION_OUTLINE_WIDTH,
     DEFAULT_FIXATION_SYMBOL,
+    DEFAULT_FONT_COLOR,
     DEFAULT_GRID_FONT_SIZE,
     DEFAULT_MARKER_DURATION_RANGE,
     DEFAULT_MARKER_SIZE_RANGE,
@@ -813,10 +815,46 @@ def _colorbar_style(
 
 def _figure_font(settings: FigureSettings) -> dict[str, Any]:
     """The figure's body font: its family, the house font when unset, at the
-    base size. A new dict each call, so a caller can restyle its copy."""
-    return dict(
+    base size, in the axis and legend text colour. A new dict each call, so a
+    caller can restyle its copy."""
+    font = dict(
         family=settings.font_family or FONT_FAMILY, size=settings.base_font_size
     )
+    # The white template the figures start from draws its text in the
+    # default colour already; only another one is written out.
+    if settings.font_color and settings.font_color.lower() != DEFAULT_FONT_COLOR:
+        font["color"] = settings.font_color
+    return font
+
+
+def _style_chart_axes(fig: go.Figure, settings: FigureSettings) -> go.Figure:
+    """A chart's axis titles, ticks and limits as the settings set them; the
+    builder's own where they are left at their defaults."""
+    style_axes(
+        fig,
+        AxisText(
+            title=settings.x_axis_title,
+            tick_step=settings.x_tick_step,
+            tick_suffix=settings.x_tick_suffix,
+            range=settings.chart_x_range,
+        ),
+        AxisText(
+            title=settings.y_axis_title,
+            tick_step=settings.y_tick_step,
+            tick_suffix=settings.y_tick_suffix,
+            range=settings.chart_y_range,
+        ),
+        y_title_position=cast("YTitlePosition", settings.y_axis_title_position),
+    )
+    # A split comparison names each panel on its top edge: a y title above
+    # the plot goes over the name.
+    lift = _panel_names_px(fig)
+    for note in fig.layout.annotations or () if lift else ():
+        if str(note.name or "").startswith(ABOVE_TITLE_NAME):
+            note.yshift = float(note.yshift or 0) + lift
+            top = note.yshift + 1.5 * float(note.font.size or settings.base_font_size)
+            fig.layout.margin.t = max(float(fig.layout.margin.t or 0), math.ceil(top))
+    return fig
 
 
 def _colorbar_owners(fig: go.Figure) -> list[Any]:
@@ -6119,6 +6157,8 @@ def _render_scanpath_figure(
     )
     # One assignment, no merge: nothing else in the build puts a shape on.
     fig.layout.shapes = (*(fig.layout.shapes or ()), *shapes)
+    if not view.spatial:
+        _style_chart_axes(fig, settings)
     add_illustration_label(
         fig, settings.illustration_reasons, text=settings.illustration_text
     )
@@ -9915,7 +9955,7 @@ def _chart_comparison(cmp: _Comparison, settings: FigureSettings) -> go.Figure:
         paper_bgcolor=settings.background_color,
         margin=dict(t=90 if overlaid else 62, l=70, r=55, b=70),
     )
-    return fig
+    return _style_chart_axes(fig, settings)
 
 
 def _split_comparison(cmp: _Comparison, settings: FigureSettings) -> go.Figure:

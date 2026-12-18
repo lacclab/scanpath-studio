@@ -17,10 +17,10 @@ import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 
-#: Where the y axis's title goes: rotated beside the tick labels (Plotly's
-#: own place), or as one line above the plot, left-aligned over the labels.
-#: A title too long for a short chart's height fits above it.
-Y_TITLE_POSITIONS = ("side", "above")
+#: Where the y axis's title goes (`figure_style.Y_TITLE_POSITIONS`): rotated
+#: beside the tick labels (Plotly's own place), or as one line above the
+#: plot, left-aligned over the labels. A title too long for a short chart's
+#: height fits above it.
 YTitlePosition = Literal["side", "above"]
 
 #: The annotation that draws a y title above the plot; styling again
@@ -72,21 +72,43 @@ def style_axes(
     y_title_position: YTitlePosition = "side",
     color: str | None = None,
 ) -> go.Figure:
-    """``fig`` with ``x`` and ``y`` applied to its axes, in place.
+    """``fig`` with ``x`` and ``y`` applied to its axes, in place: to every
+    panel's, in a figure of several.
 
-    ``y_title_position="above"`` moves the y title, the builder's or
-    ``y.title``, to one line above the plot, starting over the widest tick
-    label, and grows the top margin to hold it. ``color`` colours the tick
-    labels and both titles; ``None`` keeps the figure's font colour."""
+    ``y_title_position="above"`` moves each y title, the builder's or
+    ``y.title``, to one line above its plot, starting over the widest tick
+    label, and grows the margins to hold it. ``color`` colours the tick
+    labels and the titles; ``None`` keeps the figure's font colour."""
     x, y = x or AxisText(), y or AxisText()
-    _drop_above_title(fig)
-    _style_axis(fig, "x", x, color)
-    _style_axis(fig, "y", y, color)
+    _drop_above_titles(fig)
+    for name in _axis_names(fig, "x"):
+        _style_axis(fig.layout[name], x, color)
+    for name in _axis_names(fig, "y"):
+        _style_axis(fig.layout[name], y, color)
     if not x.is_default:
         _room_for_last_x_label(fig)
     if y_title_position == "above":
-        _move_y_title_above(fig, color)
+        for name in _axis_names(fig, "y"):
+            _move_y_title_above(fig, name, color)
     return fig
+
+
+def _axis_names(fig: go.Figure, coordinate: str) -> list[str]:
+    """The layout keys of ``fig``'s ``coordinate`` axes: ``xaxis``, then a
+    subplot's ``xaxis2``, …"""
+    prefix = f"{coordinate}axis"
+    names = [
+        key
+        for key in fig.layout
+        if key == prefix or (key.startswith(prefix) and key[len(prefix) :].isdigit())
+    ]
+    return sorted({prefix, *names}, key=lambda k: int(k[len(prefix) :] or 1))
+
+
+def _axis_id(name: str) -> str:
+    """``"y"`` for ``"yaxis"``, ``"y2"`` for ``"yaxis2"``: how a trace or an
+    annotation names the axis."""
+    return name[0] + name[len("xaxis") :]
 
 
 def _grow_margin(fig: go.Figure, side: str, px: float) -> None:
@@ -101,23 +123,22 @@ def _grow_margin(fig: go.Figure, side: str, px: float) -> None:
 def _room_for_last_x_label(fig: go.Figure) -> None:
     """Margin right of the plot for half of the last x tick label, which is
     centred on its tick, so a range that ends on a tick keeps its label."""
-    labels = tick_labels(fig, "x")
-    if labels:
-        font = _font(fig, fig.layout.xaxis.tickfont)
-        _grow_margin(fig, "r", _text_px(labels[-1], font) / 2 + _LABEL_GAP_PX)
+    for name in _axis_names(fig, "x"):
+        labels = tick_labels(fig, _axis_id(name))
+        if labels:
+            font = _font(fig, fig.layout[name].tickfont)
+            _grow_margin(fig, "r", _text_px(labels[-1], font) / 2 + _LABEL_GAP_PX)
 
 
 def _style_axis(
-    fig: go.Figure, coordinate: str, text: AxisText, color: str | None
+    axis: go.layout.XAxis | go.layout.YAxis, text: AxisText, color: str | None
 ) -> None:
-    axis = fig.layout[f"{coordinate}axis"]
     update: dict[str, Any] = {}
     if text.title is not None:
         update["title_text"] = text.title or None
     # An axis whose builder named its ticks (category rows drawn at 0..n-1)
     # keeps them: a step or count would number them instead.
-    named = axis.tickmode == "array" or axis.tickvals is not None
-    if named:
+    if axis.tickmode == "array" or axis.tickvals is not None:
         update["tickmode"] = "array"
     elif text.tick_step is not None and text.tick_step > 0:
         update.update(tickmode="linear", dtick=text.tick_step, tick0=axis.tick0 or 0)
@@ -143,20 +164,26 @@ def _reversed(axis: go.layout.XAxis | go.layout.YAxis) -> bool:
     return bool(limits is not None and len(limits) == 2 and limits[0] > limits[1])
 
 
-def _drop_above_title(fig: go.Figure) -> None:
-    """Take a y title drawn above the plot back to the axis, so styling a
-    figure again starts from the builder's title."""
+def _is_above_title(note: go.layout.Annotation) -> bool:
+    return str(note.name or "").startswith(ABOVE_TITLE_NAME)
+
+
+def _drop_above_titles(fig: go.Figure) -> None:
+    """Take each y title drawn above a plot back to its axis, so styling a
+    figure again starts from the builder's titles."""
     notes = fig.layout.annotations or ()
-    above = [a for a in notes if a.name == ABOVE_TITLE_NAME]
+    above = [note for note in notes if _is_above_title(note)]
     if not above:
         return
-    fig.layout.annotations = [a for a in notes if a.name != ABOVE_TITLE_NAME]
-    if not fig.layout.yaxis.title.text:
-        fig.layout.yaxis.title.text = above[0].text
+    fig.layout.annotations = [note for note in notes if not _is_above_title(note)]
+    for note in above:
+        axis = fig.layout[str(note.name)[len(ABOVE_TITLE_NAME) + 1 :]]
+        if not axis.title.text:
+            axis.title.text = note.text
 
 
-def _move_y_title_above(fig: go.Figure, color: str | None) -> None:
-    axis = fig.layout.yaxis
+def _move_y_title_above(fig: go.Figure, name: str, color: str | None) -> None:
+    axis = fig.layout[name]
     title = axis.title.text if axis.title else None
     if not title:
         return
@@ -165,15 +192,15 @@ def _move_y_title_above(fig: go.Figure, color: str | None) -> None:
     if color:
         font["color"] = color
     label_px = max(
-        (_text_px(label, tick_font) for label in tick_labels(fig, "y")),
+        (_text_px(label, tick_font) for label in tick_labels(fig, _axis_id(name))),
         default=0.0,
     )
     axis.update(title_text=None)
     fig.add_annotation(
-        name=ABOVE_TITLE_NAME,
+        name=f"{ABOVE_TITLE_NAME}:{name}",
         text=title,
-        xref="paper",
-        yref="paper",
+        xref=f"{axis.anchor or 'x'} domain",
+        yref=f"{_axis_id(name)} domain",
         x=0,
         y=1,
         xanchor="left",
@@ -216,11 +243,11 @@ def _text_px(text: str, font: dict[str, Any]) -> float:
     return len(text) * em * float(font["size"])
 
 
-def tick_labels(fig: go.Figure, coordinate: str) -> list[str]:
-    """The tick labels ``fig``'s ``coordinate`` axis draws, as near as
-    Plotly's own choice can be told without drawing it: a category axis's
-    names, else round values over the axis's range."""
-    axis = fig.layout[f"{coordinate}axis"]
+def tick_labels(fig: go.Figure, axis_id: str) -> list[str]:
+    """The tick labels ``fig``'s axis ``axis_id`` (``"x"``, ``"y2"``, …)
+    draws, as near as Plotly's own choice can be told without drawing it: a
+    category axis's names, else round values over the axis's range."""
+    axis = fig.layout[f"{axis_id[0]}axis{axis_id[1:]}"]
     if axis.showticklabels is False:
         return []
     suffix = axis.ticksuffix or ""
@@ -228,7 +255,7 @@ def tick_labels(fig: go.Figure, coordinate: str) -> list[str]:
     if axis.tickvals is not None:
         texts = axis.ticktext if axis.ticktext is not None else axis.tickvals
         return [f"{prefix}{t}{suffix}" for t in texts]
-    values = list(_axis_values(fig, coordinate))
+    values = list(_axis_values(fig, axis_id))
     numbers = pd.to_numeric(pd.Series(values, dtype=object), errors="coerce")
     if axis.type == "category" or (len(values) and numbers.isna().all()):
         names = axis.categoryarray if axis.categoryarray is not None else values
@@ -257,10 +284,10 @@ def tick_labels(fig: go.Figure, coordinate: str) -> list[str]:
     ]
 
 
-def _axis_values(fig: go.Figure, coordinate: str) -> Iterable[object]:
-    axis_id = coordinate  # traces on the figure's first axes
+def _axis_values(fig: go.Figure, axis_id: str) -> Iterable[object]:
+    coordinate = axis_id[0]
     for trace in fig.data:
-        if (getattr(trace, f"{coordinate}axis", None) or axis_id) != axis_id:
+        if (getattr(trace, f"{coordinate}axis", None) or coordinate) != axis_id:
             continue
         values = getattr(trace, coordinate, None)
         if values is not None:

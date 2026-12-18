@@ -6586,6 +6586,13 @@ def _rail_text_rows(
             key="global_text_color",
             disabled=disabled,
         )
+        edit_model(
+            st.color_picker,
+            "Axis and legend text color",
+            key="global_font_color",
+            help="The figure's own text: axis titles, tick labels, legends and "
+            "color bars. The reading text keeps its own color.",
+        )
 
         if "right_to_left" in words_filtered and words_filtered["right_to_left"].any():
             st.caption(

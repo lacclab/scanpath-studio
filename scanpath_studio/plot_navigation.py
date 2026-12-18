@@ -86,6 +86,11 @@ _DESTINATIONS = {
         None,
         "plot_detail_axis_fields",
     ),
+    "Chart axis titles, tick step and suffix, and range": (
+        "Axes",
+        "plot_menu_axis_text",
+        None,
+    ),
     "Coordinate grid spacing and labels": (
         "Axes",
         "plot_menu_grid",

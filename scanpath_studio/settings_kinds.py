@@ -53,6 +53,7 @@ from .figure_style import (
     SACCADE_DASH_OPTIONS,
     SNAP_POSITION_BOUNDS,
     STIMULUS_IMAGE_OFFSET_BOUNDS,
+    TICK_STEP_BOUNDS,
     canonical_legend_position,
 )
 from .link_names import LINK_ALIASES, option_name, state_key
@@ -524,6 +525,8 @@ def _settings() -> dict[str, Setting | None]:
                     "heatmap_sigma_auto",
                     "show_title",
                     "show_caption",
+                    "show_x_axis_title",
+                    "show_y_axis_title",
                     "coordinate_grid_auto",
                     "crop_margin_auto",
                     "preproc_enabled",
@@ -732,6 +735,26 @@ def _settings() -> dict[str, Setting | None]:
         # The screen view's own axis limits: absent while the axis is Auto.
         "global_x_range": Range(distinct=True),
         "global_y_range": Range(distinct=True),
+        # A chart axis's title (blank: the field's name), shown unless its
+        # switch is off; its ticks (a blank step lets Plotly choose) and its
+        # limits, absent while the axis fits what is drawn.
+        **dict.fromkeys(
+            (
+                "global_x_axis_title",
+                "global_y_axis_title",
+                "global_x_tick_suffix",
+                "global_y_tick_suffix",
+            ),
+            Text(),
+        ),
+        **{
+            f"global_{axis}_tick_step": Bounded(
+                TICK_STEP_BOUNDS, field=f"{axis}_tick_step", blank_ok=True
+            )
+            for axis in ("x", "y")
+        },
+        "global_chart_x_range": Range(distinct=True),
+        "global_chart_y_range": Range(distinct=True),
     }
 
 

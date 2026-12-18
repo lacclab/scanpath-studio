@@ -1517,8 +1517,10 @@ _PLAIN_SECTIONS = {
     "export": "dpi=export_dpi",
     "canvas_px": "width=canvas_width height=canvas_height",
     "axes": "reverse_x reverse_y coordinate_grid coordinate_grid_auto "
-    "coordinate_grid_spacing crop_margin_auto crop_margin_px",
-    "text": "scale_text_to_boxes line_spacing text_color redact_text",
+    "coordinate_grid_spacing crop_margin_auto crop_margin_px x_axis_title "
+    "show_x_axis_title x_tick_suffix y_axis_title show_y_axis_title "
+    "y_axis_title_position y_tick_suffix",
+    "text": "scale_text_to_boxes line_spacing text_color font_color redact_text",
     "labels": "show_title show_caption title_pattern caption_pattern",
     "highlighting": "critical_span_style highlight_text_color span_border_color",
     "raw_gaze": "color marker_size opacity",
@@ -2113,11 +2115,22 @@ def _restore_axes(
 
 
 def _restore_axis_limits(restore: _RestoreContext, axes: dict[str, Any]) -> None:
-    """The screen view's own axis limits: a stored pair sets them, and a
-    ``null`` puts that axis back to Auto, as the file's figure drew it."""
+    """The screen view's own axis limits and a chart axis's: a stored pair
+    sets them, and a ``null`` puts that axis back to Auto, as the file's
+    figure drew it. A chart's tick step is the same: ``null`` lets Plotly
+    choose."""
+    for cfg_key in ("x_tick_step", "y_tick_step"):
+        if cfg_key in axes:
+            label = f"{cfg_key[0]} tick step"
+            if axes[cfg_key] is None:
+                restore.put("global_" + cfg_key, None)
+            else:
+                restore.put_number(axes[cfg_key], "global_" + cfg_key, label)
     for cfg_key, label in (
         ("x_range", "horizontal axis range"),
         ("y_range", "vertical axis range"),
+        ("chart_x_range", "horizontal chart axis range"),
+        ("chart_y_range", "vertical chart axis range"),
     ):
         pair = axes.get(cfg_key)
         state_key = "global_" + cfg_key

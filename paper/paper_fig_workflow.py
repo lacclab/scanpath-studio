@@ -629,7 +629,7 @@ def _view_height(views: dict[str, View]) -> float:
 def _summary_block(canvas: _Canvas, rect: Rect, views: dict[str, View]) -> None:
     """Step 3: two Corpus Analysis summaries and the other groupings on offer."""
     x, top = rect[:2]
-    canvas.block(rect, 3, "Summarize", "Corpus Analysis")
+    canvas.block(rect, 3, "Corpus Analysis")
     x += PAD
     y = top + PAD + LABEL_H / 2
     names = ["by_text", "along_text"]

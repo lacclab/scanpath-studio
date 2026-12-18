@@ -37,7 +37,7 @@ from dataclasses import field as dc_field
 from functools import partial
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import TYPE_CHECKING, Any, Self, assert_never, cast
+from typing import TYPE_CHECKING, Any, NamedTuple, Self, assert_never, cast
 
 import pandas as pd
 import plotly.graph_objects as go
@@ -66,7 +66,7 @@ for _name in (
 ):
     logging.getLogger(_name).addFilter(_streamlit_message)
 
-from . import atomic_write, chart_axes  # noqa: E402
+from . import atomic_write, chart_axes, corpus_style  # noqa: E402
 from . import column_names as _cn  # noqa: E402
 from . import data as _data  # noqa: E402
 from . import export as _export  # noqa: E402
@@ -190,6 +190,7 @@ from .plots import (  # noqa: E402
     make_comparison_figure,
     make_scanpath_animation,
     make_scanpath_figure,
+    parse_legend_spec,
     replay_page,
     resolve_trial_display_name,
     split_scanpath_layers,
@@ -1834,6 +1835,41 @@ def run_analysis_recipe(
     return table
 
 
+def plot_analysis_recipe(
+    recipe: dict[str, Any] | str | Path,
+    table: pd.DataFrame | str | Path,
+) -> go.Figure:
+    """Redraw the chart a Corpus Analysis recipe was saved beside, from its table.
+
+    The recipe's ``figure`` entry holds the chart's kind, colors, fonts and its
+    :material/grid_on: **Chart layout** style, as `plot_corpus_figure`'s keyword
+    arguments, so the figure matches the one on screen. Recipes from the
+    Overview, a Cohort profile, a Difference word profile and Overlaid word
+    profiles carry one.
+
+    Args:
+        recipe: The downloaded recipe JSON path or its decoded object.
+        table: The recipe's table: the CSV downloaded beside it (its path or
+            frame), or what `run_analysis_recipe` returns.
+
+    Returns:
+        The figure.
+
+    Raises:
+        ValueError: The recipe has no figure, or its figure has a setting
+            `plot_corpus_figure` does not take, or the table lacks the figure's
+            columns.
+    """
+    from .analysis_recipe import read_recipe_table, recipe_figure
+
+    if isinstance(recipe, (str, Path)):
+        recipe = json.loads(Path(recipe).read_bytes())
+    if isinstance(table, (str, Path)):
+        table = read_recipe_table(recipe, table)
+    table, kwargs = recipe_figure(recipe, table)
+    return plot_corpus_figure(table, **kwargs)
+
+
 def plot_corpus_figure(
     data: pd.DataFrame,
     *,
@@ -1842,14 +1878,38 @@ def plot_corpus_figure(
     series_col: str = "series",
     value_col: str = "value",
     as_percent: bool = False,
-    colors: tuple[str, ...] | None = None,
+    colors: Sequence[str] | None = None,
     canvas_width: int = 1000,
     base_font_size: int = 14,
     font_family: str = FONT_FAMILY,
+    group_labels: Sequence[str] | None = None,
+    height: int | None = None,
+    chart_title: str | None = None,
+    x_axis_title: str | None = None,
+    y_axis_title: str | None = None,
+    y_axis_title_position: str = "side",
+    x_tick_count: int | None = None,
+    y_tick_count: int | None = None,
+    x_tick_step: float | None = None,
+    y_tick_step: float | None = None,
+    x_tick_suffix: str | None = None,
+    y_tick_suffix: str | None = None,
+    x_range: Sequence[float] | None = None,
+    y_range: Sequence[float] | None = None,
+    legend: Mapping[str, Any] | str | None = None,
+    legend_names_colored: bool = False,
+    font_color: str | None = None,
+    marker_size: float | None = None,
+    error_bar_thickness: float | None = None,
+    error_bar_width: float | None = None,
 ) -> go.Figure:
     """Plot a corpus overview, profile, distribution or difference from a tidy table.
 
-    The headless form of Corpus Analysis's figures, in the same colors.
+    The headless form of Corpus Analysis's figures, in the same colors. The
+    style options are those of the app's :material/grid_on: **Chart layout**, and
+    an analysis recipe's ``figure`` entry holds this call's keyword arguments
+    (`plot_analysis_recipe`). Each style option left at its default keeps the
+    figure's own choice.
 
     Args:
         data: The tidy table. ``kind="profile"`` reads ``word_id`` and ``value_col``
@@ -1866,74 +1926,147 @@ def plot_corpus_figure(
             hover labels. Supply values and bounds on the 0–1 scale.
         colors: The series' colors, in order. Left out, the app's palette.
         canvas_width: The figure's width in px.
-        base_font_size: The base font size in px.
+        base_font_size: The base font size in px, for tick labels, titles and legend.
         font_family: The font family.
+        group_labels: A difference's two groups, A then B, as its color bar names them.
+        height: The figure's height in px. Left out, the figure's own.
+        chart_title: The title above the chart. ``""`` hides it; left out, the
+            figure's own.
+        x_axis_title: The x axis's title. ``""`` hides it; left out, the figure's own.
+        y_axis_title: The y axis's title. ``""`` hides it; left out, the figure's own.
+        y_axis_title_position: ``"side"`` draws the y title rotated beside the axis;
+            ``"above"`` draws it as one line above the plot, starting over the tick
+            labels.
+        x_tick_count: At most this many x ticks.
+        y_tick_count: At most this many y ticks.
+        x_tick_step: The distance between x ticks, in the axis's units.
+        y_tick_step: The distance between y ticks, in the axis's units.
+        x_tick_suffix: Text after each x tick label, such as ``" ms"``.
+        y_tick_suffix: Text after each y tick label.
+        x_range: ``(low, high)``. On a profile or a difference, the first and last
+            word drawn (by ``word_id``); on an overview or a distribution, the x
+            axis's limits.
+        y_range: ``(low, high)``, the y axis's limits.
+        legend: Where the legend goes, as ``render --legend`` spells it
+            (``"top-right-inside,stacked,14"``: a position, then an arrangement and
+            a text size in px) or as ``{"position", "arrangement", "size"}``.
+        legend_names_colored: Draw the legend as each series' name in its own
+            color after a dot, with no line or marker sample.
+        font_color: The ``#rrggbb`` color of every title, tick label and legend.
+        marker_size: The size in px of each dot (an overview's means, a profile's words).
+        error_bar_thickness: An overview's range line width, in px.
+        error_bar_width: The width in px of the caps on an overview's range line.
 
     Returns:
         The figure.
 
     Raises:
         ValueError: The table lacks a column its ``kind`` reads (the message names it
-            and the columns present), or ``kind`` is unknown.
+            and the columns present), ``kind`` is unknown, or a style option has a
+            value it does not take.
     """
     kind = str(kind).lower()
     _require_corpus_columns(data, kind, value_col, series_col)
     if as_percent and kind != "overview":
         raise ValueError("Percentage formatting is available for overview figures.")
+    if isinstance(legend, str):
+        legend = parse_legend_spec(legend)
+    style = corpus_style.from_mapping(
+        {
+            name: value
+            for name, value in (
+                ("height", height),
+                ("chart_title", chart_title),
+                ("x_axis_title", x_axis_title),
+                ("y_axis_title", y_axis_title),
+                ("y_axis_title_position", y_axis_title_position),
+                ("x_tick_count", x_tick_count),
+                ("y_tick_count", y_tick_count),
+                ("x_tick_step", x_tick_step),
+                ("y_tick_step", y_tick_step),
+                ("x_tick_suffix", x_tick_suffix),
+                ("y_tick_suffix", y_tick_suffix),
+                ("x_range", x_range),
+                ("y_range", y_range),
+                ("legend", legend),
+                ("legend_names_colored", legend_names_colored or None),
+                ("font_color", font_color),
+                ("marker_size", marker_size),
+                ("error_bar_thickness", error_bar_thickness),
+                ("error_bar_width", error_bar_width),
+            )
+            if value is not None
+        }
+    )
+    data = corpus_style.word_window(data, style, kind)
+    fonts = dict(
+        canvas_width=canvas_width,
+        base_font_size=base_font_size,
+        font_family=font_family,
+        colors=colors,
+    )
+    fig = _corpus_figure(
+        data,
+        kind,
+        _CorpusColumns(measure_label, series_col, value_col),
+        as_percent=as_percent,
+        group_labels=group_labels,
+        fonts=fonts,
+    )
+    return corpus_style.apply(fig, style, kind)
+
+
+class _CorpusColumns(NamedTuple):
+    """What a corpus figure reads its values and series from."""
+
+    measure_label: str
+    series_col: str
+    value_col: str
+
+
+def _series(data: pd.DataFrame, columns: _CorpusColumns) -> dict[str, pd.DataFrame]:
+    """The table's rows per overlaid series, by name, with the values in ``value``."""
+    label, series_col, value_col = columns
+    table = data.rename(columns={value_col: "value"})
+    if series_col not in data:
+        return {label: table}
+    return {str(name): group for name, group in table.groupby(series_col, sort=False)}
+
+
+def _corpus_figure(
+    data: pd.DataFrame,
+    kind: str,
+    columns: _CorpusColumns,
+    *,
+    as_percent: bool,
+    group_labels: Sequence[str] | None,
+    fonts: dict[str, Any],
+) -> go.Figure:
+    """`plot_corpus_figure`'s figure of ``kind``, before its style."""
+    label = columns.measure_label
     if kind == "overview":
         return make_corpus_overview_figure(
             data,
-            group_col=series_col,
-            value_col=value_col,
+            group_col=columns.series_col,
+            value_col=columns.value_col,
             as_percent=as_percent,
-            measure_label=measure_label,
-            canvas_width=canvas_width,
-            base_font_size=base_font_size,
-            font_family=font_family,
-            colors=colors,
+            measure_label=label,
+            **fonts,
         )
     if kind == "profile":
-        profiles = (
-            {
-                str(name): group.rename(columns={value_col: "value"})
-                for name, group in data.groupby(series_col, sort=False)
-            }
-            if series_col in data
-            else {measure_label: data.rename(columns={value_col: "value"})}
-        )
         return make_word_profile_figure(
-            profiles,
-            measure_label=measure_label,
-            canvas_width=canvas_width,
-            base_font_size=base_font_size,
-            font_family=font_family,
-            colors=colors,
+            _series(data, columns), measure_label=label, **fonts
         )
     if kind == "distribution":
-        groups = (
-            {
-                str(name): group[value_col].dropna().to_numpy()
-                for name, group in data.groupby(series_col, sort=False)
-            }
-            if series_col in data
-            else {measure_label: data[value_col].dropna().to_numpy()}
-        )
-        return make_distribution_figure(
-            groups,
-            metric_label=measure_label,
-            canvas_width=canvas_width,
-            base_font_size=base_font_size,
-            font_family=font_family,
-            colors=colors,
-        )
+        groups = {
+            name: group["value"].dropna().to_numpy()
+            for name, group in _series(data, columns).items()
+        }
+        return make_distribution_figure(groups, metric_label=label, **fonts)
     if kind == "difference":
+        label_a, label_b = group_labels or ("Group A", "Group B")
         return make_difference_profile_figure(
-            data,
-            measure_label=measure_label,
-            canvas_width=canvas_width,
-            base_font_size=base_font_size,
-            font_family=font_family,
-            colors=colors,
+            data, measure_label=label, label_a=label_a, label_b=label_b, **fonts
         )
     raise ValueError(
         "kind must be 'overview', 'profile', 'distribution', or 'difference'."

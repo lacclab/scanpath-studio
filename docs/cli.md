@@ -388,6 +388,16 @@ scanpath-studio corpus --input overview.csv --kind overview --series-col reader 
   --measure-label "Total fixation duration (ms)" -o overview.html
 ```
 
+The chart layout flags set what Corpus Analysis's **Chart layout** does: size,
+fonts, titles, ticks, axis ranges, legend and dot sizes. With `--recipe`, the
+command redraws the figure a recipe was saved beside from its CSV, and any
+flag given changes that figure.
+
+```bash
+scanpath-studio corpus --input profiles.csv --recipe profiles.recipe.json \
+  --chart-title '' --y-axis-title-position above -o profiles.pdf
+```
+
 ```python exec="true"
 from docs_support import cli_reference
 
@@ -396,8 +406,9 @@ print(cli_reference("corpus"))
 
 ## recipe
 
-Recreate an **Overview**, **Cohort profile** or **Difference word profile** CSV
-from its downloaded JSON recipe and source tables. Recipes include the original column mappings. If raw gaze
+Recreate an **Overview**, **Cohort profile**, **Difference word profile** or
+**Overlaid word profiles** CSV from its downloaded JSON recipe and source
+tables, and with `--figure` its chart. Recipes include the original column mappings. If raw gaze
 supplied the text IDs used by a metadata filter, pass its files with `--raw-gaze`.
 The command identifies any missing metadata or annotation input and verifies
 the regenerated CSV against the checksum in the recipe when available.

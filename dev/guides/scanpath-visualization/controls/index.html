@@ -3107,6 +3107,14 @@ keyboard, see <a href="../#keyboard-shortcuts">Keyboard shortcuts</a>. Open <str
 <td>How much of its opacity what has faded keeps: 0.3 by default, 0 hides it, 1 leaves it as it is. Link: <code>v=2&amp;fade_opacity=0.5</code>; command line: <code>--fade-opacity 0.5</code>; Python: <code>fade_opacity=0.5</code>.</td>
 </tr>
 <tr>
+<td><strong>Fixation trail</strong> → <strong>Keep only the last</strong></td>
+<td>Keep only the last few fixations before the current one, with their numbers and the saccades between them; older ones disappear as the reading moves on. It works with <strong>Fade</strong>, which then dims the ones kept. Link: <code>v=2&amp;trail_fixations=1</code>; command line: <code>--trail-fixations</code>; Python: <code>trail_fixations=True</code>.</td>
+</tr>
+<tr>
+<td><strong>Fixations kept</strong></td>
+<td>How many fixations before the current one stay drawn: 3 by default, 0 keeps only the current one. Link: <code>v=2&amp;trail_length=5</code>; command line: <code>--trail-length 5</code>; Python: <code>trail_length=5</code>.</td>
+</tr>
+<tr>
 <td><strong>Duration</strong></td>
 <td>For information only: the trial's reading time, and how long the video runs at this speed.</td>
 </tr>
@@ -3622,6 +3630,10 @@ Recording setup. Click <strong>Stimulus</strong> to adjust the text or image for
 <tr>
 <td><strong>Margins and border color</strong> → crop margin</td>
 <td>Set the crop margin: the space around the data when cropping. <strong>Auto</strong> uses 5% of the data's width and height, at least 20 px.</td>
+</tr>
+<tr>
+<td><strong>Axis range</strong> → <strong>X</strong>, <strong>Y</strong></td>
+<td>Set the part of the screen each axis shows, in screen pixels, instead of the whole screen or the crop: X from left to right, Y from top to bottom. Untick <strong>Auto</strong> and drag the range or type its ends, which may lie past the screen. <strong>Auto</strong> puts the axis back to following <strong>Crop to data</strong>. The same range applies to every trial, the replay and Compare; reading charts ignore it. Link: <code>x_range=100,900&amp;y_range=50,400</code>; command line: <code>--x-range 100 900 --y-range 50 400</code>; Python: <code>x_range=(100, 900), y_range=(50, 400)</code>.</td>
 </tr>
 <tr>
 <td><strong>Show plot border</strong>, <strong>Margins and border color</strong></td>

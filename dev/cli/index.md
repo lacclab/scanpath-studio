@@ -433,16 +433,18 @@ Every `render` flag, generated from the command's parser, with the defaults and 
 
 ### Screen & framing
 
-| Option                                     | Value   | Default | Description                                                                                                                                                                          |
-| ------------------------------------------ | ------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `--canvas`                                 | `WxH`   | —       | Screen size in px, e.g. 2560x1440 (default: the dataset's own screen size for `--sample`, `--example`, `--potec`, `--onestop` and `--authoring`, otherwise estimated from the data). |
-| `--background-color`                       | `COLOR` | —       | Plot background color (default: #ffffff).                                                                                                                                            |
-| `--show-plot-frame` `--no-show-plot-frame` | switch  | —       | Draw the border around the plot area.                                                                                                                                                |
-| `--no-plot-frame`                          | switch  | —       | Alias for `--no-show-plot-frame`.                                                                                                                                                    |
-| `--plot-frame-color`                       | `COLOR` | —       | Color of the border around the plot area (default: #000000).                                                                                                                         |
-| `--fit-to-monitor` `--no-fit-to-monitor`   | switch  | —       | Frame the plot on the full screen. Turn this off to crop to the data.                                                                                                                |
-| `--crop-to-data` `--no-full-monitor`       | switch  | —       | Alias for `--no-fit-to-monitor`.                                                                                                                                                     |
-| `--crop-margin`                            | `PX`    | —       | The margin around the data, in screen px, when cropping to it (default: 5% of the data's extent, at least 20 px). Implies `--crop-to-data`.                                          |
+| Option                                     | Value        | Default | Description                                                                                                                                                                          |
+| ------------------------------------------ | ------------ | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `--canvas`                                 | `WxH`        | —       | Screen size in px, e.g. 2560x1440 (default: the dataset's own screen size for `--sample`, `--example`, `--potec`, `--onestop` and `--authoring`, otherwise estimated from the data). |
+| `--background-color`                       | `COLOR`      | —       | Plot background color (default: #ffffff).                                                                                                                                            |
+| `--show-plot-frame` `--no-show-plot-frame` | switch       | —       | Draw the border around the plot area.                                                                                                                                                |
+| `--no-plot-frame`                          | switch       | —       | Alias for `--no-show-plot-frame`.                                                                                                                                                    |
+| `--plot-frame-color`                       | `COLOR`      | —       | Color of the border around the plot area (default: #000000).                                                                                                                         |
+| `--fit-to-monitor` `--no-fit-to-monitor`   | switch       | —       | Frame the plot on the full screen. Turn this off to crop to the data.                                                                                                                |
+| `--crop-to-data` `--no-full-monitor`       | switch       | —       | Alias for `--no-fit-to-monitor`.                                                                                                                                                     |
+| `--crop-margin`                            | `PX`         | —       | The margin around the data, in screen px, when cropping to it (default: 5% of the data's extent, at least 20 px). Implies `--crop-to-data`.                                          |
+| `--x-range`                                | `LEFT RIGHT` | —       | Show the screen from LEFT to RIGHT px across, instead of the full screen or the crop to the data. Screen axes only.                                                                  |
+| `--y-range`                                | `TOP BOTTOM` | —       | Show the screen from TOP to BOTTOM px down, instead of the full screen or the crop to the data. Screen axes only.                                                                    |
 
 ### Axes
 
@@ -494,21 +496,23 @@ Every `render` flag, generated from the command's parser, with the defaults and 
 
 ### Animate
 
-| Option                                                   | Value                     | Default | Description                                                                                                                   |
-| -------------------------------------------------------- | ------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `--playback-speed`                                       | `X`                       | `1.0`   | Animation speed multiplier for `--animate` (default: 1.0 = real time).                                                        |
-| `--autoplay` `--no-autoplay`                             | switch                    | —       | Start the replay when its HTML file opens.                                                                                    |
-| `--gaze-history`                                         | `current`, `trail`, `all` | —       | Raw gaze during replay: current point, timed trail, or all samples so far.                                                    |
-| `--gaze-trail-ms`                                        | `MS`                      | —       | Length of the raw gaze trail in milliseconds of recording time.                                                               |
-| `--gaze-hold` `--no-gaze-hold`                           | switch                    | —       | Hold the last current gaze point through missing samples.                                                                     |
-| `--gaze-fade` `--no-gaze-fade`                           | switch                    | —       | Fade older raw gaze samples in a trail or full history.                                                                       |
-| `--highlight-current-word` `--no-highlight-current-word` | switch                    | —       | Highlight the word assigned to each fixation during playback. The highlight clears when the fixation ends.                    |
-| `--grow-fixations` `--no-grow-fixations`                 | switch                    | —       | With `--animate`: the current fixation starts small and reaches its full size when its duration has passed.                   |
-| `--fade-fixations` `--no-fade-fixations`                 | switch                    | —       | With `--animate`: draw the fixations before the current one, their numbers and the saccades faded.                            |
-| `--grow-start`                                           | `SHARE`                   | —       | With `--grow-fixations`: the share of its full size a fixation starts at, 0.05–1 (default: 0.15).                             |
-| `--fade-opacity`                                         | `SHARE`                   | —       | With `--fade-fixations`: the share of its opacity what has faded keeps, 0–1 (default: 0.3).                                   |
-| `--anim-grid-step-ms`                                    | `MS`                      | —       | With `--animate`: one frame per MS of reading time (default: 100). A smaller step is smoother and makes a larger file.        |
-| `--anim-max-frames`                                      | `N`                       | —       | With `--animate`: at most N frames (default: 360). A trial too long for that many at `--anim-grid-step-ms` gets a wider step. |
+| Option                                                   | Value                     | Default | Description                                                                                                                                    |
+| -------------------------------------------------------- | ------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--playback-speed`                                       | `X`                       | `1.0`   | Animation speed multiplier for `--animate` (default: 1.0 = real time).                                                                         |
+| `--autoplay` `--no-autoplay`                             | switch                    | —       | Start the replay when its HTML file opens.                                                                                                     |
+| `--gaze-history`                                         | `current`, `trail`, `all` | —       | Raw gaze during replay: current point, timed trail, or all samples so far.                                                                     |
+| `--gaze-trail-ms`                                        | `MS`                      | —       | Length of the raw gaze trail in milliseconds of recording time.                                                                                |
+| `--gaze-hold` `--no-gaze-hold`                           | switch                    | —       | Hold the last current gaze point through missing samples.                                                                                      |
+| `--gaze-fade` `--no-gaze-fade`                           | switch                    | —       | Fade older raw gaze samples in a trail or full history.                                                                                        |
+| `--highlight-current-word` `--no-highlight-current-word` | switch                    | —       | Highlight the word assigned to each fixation during playback. The highlight clears when the fixation ends.                                     |
+| `--grow-fixations` `--no-grow-fixations`                 | switch                    | —       | With `--animate`: the current fixation starts small and reaches its full size when its duration has passed.                                    |
+| `--fade-fixations` `--no-fade-fixations`                 | switch                    | —       | With `--animate`: draw the fixations before the current one, their numbers and the saccades faded.                                             |
+| `--grow-start`                                           | `SHARE`                   | —       | With `--grow-fixations`: the share of its full size a fixation starts at, 0.05–1 (default: 0.15).                                              |
+| `--fade-opacity`                                         | `SHARE`                   | —       | With `--fade-fixations`: the share of its opacity what has faded keeps, 0–1 (default: 0.3).                                                    |
+| `--trail-fixations` `--no-trail-fixations`               | switch                    | —       | With `--animate`: keep only the last `--trail-length` fixations before the current one, with their numbers and saccades; older ones disappear. |
+| `--trail-length`                                         | `N`                       | —       | With `--trail-fixations`: how many fixations before the current one stay drawn, 0–100 (default: 3; 0 keeps only the current one).              |
+| `--anim-grid-step-ms`                                    | `MS`                      | —       | With `--animate`: one frame per MS of reading time (default: 100). A smaller step is smoother and makes a larger file.                         |
+| `--anim-max-frames`                                      | `N`                       | —       | With `--animate`: at most N frames (default: 360). A trial too long for that many at `--anim-grid-step-ms` gets a wider step.                  |
 
 ### Size and export
 

@@ -8727,7 +8727,7 @@ subset), or <code>"comparison"</code> for
 </tr>
 <tr>
 <td>Single replay, Compare + Animate</td>
-<td><code>highlight_current_word</code>, <code>anim_grid_step_ms</code>, <code>anim_max_frames</code>, <code>gaze_history</code>, <code>gaze_trail_ms</code>, <code>gaze_hold</code>, <code>gaze_fade</code>, <code>grow_fixations</code>, <code>fade_fixations</code>, <code>grow_start</code>, <code>fade_opacity</code></td>
+<td><code>highlight_current_word</code>, <code>anim_grid_step_ms</code>, <code>anim_max_frames</code>, <code>gaze_history</code>, <code>gaze_trail_ms</code>, <code>gaze_hold</code>, <code>gaze_fade</code>, <code>grow_fixations</code>, <code>fade_fixations</code>, <code>grow_start</code>, <code>fade_opacity</code>, <code>trail_fixations</code>, <code>trail_length</code></td>
 </tr>
 <tr>
 <td>Compare, Compare + Animate</td>
@@ -9264,6 +9264,16 @@ subset), or <code>"comparison"</code> for
 <td>The margin around the data, in screen px, when cropping to it. Implies <code>--crop-to-data</code>.</td>
 </tr>
 <tr>
+<td><code>x_range</code><br><code>--x-range</code></td>
+<td><code>None</code></td>
+<td>Show the screen from LEFT to RIGHT px across, instead of the full screen or the crop to the data. Screen axes only.</td>
+</tr>
+<tr>
+<td><code>y_range</code><br><code>--y-range</code></td>
+<td><code>None</code></td>
+<td>Show the screen from TOP to BOTTOM px down, instead of the full screen or the crop to the data. Screen axes only.</td>
+</tr>
+<tr>
 <td><code>show_plot_frame</code><br><code>--no-show-plot-frame</code><br><code>--show-plot-frame</code></td>
 <td><code>True</code></td>
 <td>Draw the border around the plot area.</td>
@@ -9502,6 +9512,16 @@ subset), or <code>"comparison"</code> for
 <td><code>fade_opacity</code><br><code>--fade-opacity</code></td>
 <td><code>0.3</code></td>
 <td>With <code>--fade-fixations</code>: the share of its opacity what has faded keeps, 0–1.<br><em>Single replay, Compare + Animate.</em></td>
+</tr>
+<tr>
+<td><code>trail_fixations</code><br><code>--no-trail-fixations</code><br><code>--trail-fixations</code></td>
+<td><code>False</code></td>
+<td>With <code>--animate</code>: keep only the last <code>--trail-length</code> fixations before the current one, with their numbers and saccades; older ones disappear.<br><em>Single replay, Compare + Animate.</em></td>
+</tr>
+<tr>
+<td><code>trail_length</code><br><code>--trail-length</code></td>
+<td><code>3</code></td>
+<td>With <code>--trail-fixations</code>: how many fixations before the current one stay drawn, 0–100.<br><em>Single replay, Compare + Animate.</em></td>
 </tr>
 </tbody>
 </table>
@@ -11843,7 +11863,8 @@ an option given beside it wins.</p>
 its <code>fix_index_range</code> and <code>illustration_label</code>, plus <code>palette</code>
 and the replay's <code>anim_grid_step_ms</code>, <code>anim_max_frames</code>,
 <code>grow_fixations</code>, <code>fade_fixations</code>, <code>grow_start</code>,
-<code>fade_opacity</code>, <code>playback_speed</code> and <code>autoplay</code>. <code>None</code> leaves the app's own
+<code>fade_opacity</code>, <code>trail_fixations</code>, <code>trail_length</code>,
+<code>playback_speed</code> and <code>autoplay</code>. <code>None</code> leaves the app's own
 value, except where it is a choice of its own (<code>heatmap_metric</code>
 counts fixations, <code>fixation_flags</code> turns them off). A link carries
 no file, so <code>background_image</code> and its size and origin are

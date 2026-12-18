@@ -4117,3 +4117,53 @@ def test_texts_taken_from_the_words_go_back_to_their_fallback(readings):
     restored = data._drop_adopted_texts(adopted)
     assert restored["text_id"].tolist() == fixations["text_id"].tolist()
     assert not restored[data.TEXT_ID_MAPPED].any()
+
+
+@given(
+    st.lists(
+        st.tuples(
+            st.floats(0, 2000, allow_nan=False),
+            st.floats(0, 5, allow_nan=False),
+            st.one_of(st.floats(-50, 2000, allow_nan=False), st.just(math.nan)),
+        ),
+        min_size=2,
+        max_size=30,
+    ),
+    st.sampled_from(["x", "y"]),
+    st.booleans(),
+)
+def test_a_position_over_time_sequence_rests_flat_for_each_fixation(
+    rows, position, time_across
+):
+    """On a position-over-time chart the sequence line is a staircase: for every
+    fixation, in reading order, a flat step at its position from its onset to its
+    end (its onset alone when the duration is unknown), whichever axis is time."""
+    from scanpath_studio.chart_axes import ELAPSED
+
+    pos, onset, duration = (np.array(column, dtype=float) for column in zip(*rows))
+    fixations = pd.DataFrame(
+        {
+            "order_in_trial": np.arange(len(rows))[::-1],
+            position: pos,
+            ELAPSED: onset,
+            "duration_ms": duration,
+        }
+    )
+    fields = (ELAPSED, position) if time_across else (position, ELAPSED)
+    (line,) = plots._chart_lines(
+        fixations,
+        fields,
+        show_saccades=True,
+        show_fixations=False,
+        saccade_color="black",
+        saccade_style="solid",
+        saccade_width=1.0,
+        opacity=1.0,
+        fixation_color=None,
+    )
+    times, places = (line.x, line.y) if time_across else (line.y, line.x)
+    order = np.argsort(fixations["order_in_trial"].to_numpy(), kind="stable")
+    end = onset + np.where(duration >= 0, duration / 1000, 0.0)
+    assert np.asarray(places).tolist() == np.repeat(pos[order], 2).tolist()
+    assert np.allclose(np.asarray(times)[0::2], onset[order])
+    assert np.allclose(np.asarray(times)[1::2], end[order])

@@ -1935,7 +1935,7 @@ _VIEW_TILES = {
         "Gaze over time",
         "gaze_over_time",
         "Plot horizontal fixation position against seconds since the first fixation. "
-        "Each horizontal bar spans one fixation’s duration.",
+        "The line stays flat for each fixation’s duration, then jumps to the next.",
     ),
     _CUSTOM_VIEW: (
         "Custom",

@@ -5110,6 +5110,25 @@ def discard_flagged_fixations(
     return with_onset_provenance(fixations)[~drop]
 
 
+def _staircase(
+    path: pd.DataFrame, fields: tuple[str, str]
+) -> tuple[np.ndarray, np.ndarray]:
+    """A position-over-time chart's sequence line as the usual staircase: flat
+    at each fixation's position from its onset to its end, then a jump to the
+    next fixation's onset, the saccade. A fixation without a duration is one
+    point on the line, at its onset."""
+    x_field, y_field = fields
+    onset = path[chart_axes.ELAPSED].to_numpy(dtype=float)
+    duration = pd.to_numeric(
+        path.get("duration_ms", pd.Series(np.nan, index=path.index)), errors="coerce"
+    ).to_numpy(float)
+    end = onset + np.where(duration >= 0, duration / 1000, 0.0)
+    times = np.column_stack((onset, end)).ravel()
+    position_field = y_field if x_field == chart_axes.ELAPSED else x_field
+    positions = np.repeat(path[position_field].to_numpy(dtype=float), 2)
+    return (times, positions) if x_field == chart_axes.ELAPSED else (positions, times)
+
+
 def _chart_lines(
     ordered: pd.DataFrame,
     fields: tuple[str, str],
@@ -5136,9 +5155,14 @@ def _chart_lines(
             path[list(fields)].apply(pd.to_numeric, errors="coerce").to_numpy(float)
         ).all(axis=1)
         path = path[placed]
+        x, y = (
+            _staircase(path, fields)
+            if chart_axes.position_chart(fields, chart_axes.ELAPSED)
+            else (path[x_field].to_numpy(), path[y_field].to_numpy())
+        )
         yield go.Scatter(
-            x=path[x_field],
-            y=path[y_field],
+            x=x,
+            y=y,
             mode="lines",
             line=dict(color=saccade_color, width=saccade_width, dash=saccade_style),
             opacity=opacity,

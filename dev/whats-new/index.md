@@ -11,6 +11,10 @@
 
 - On position-over-time charts the fixation sequence line is now a staircase: flat for each fixation's duration, then a jump to the next fixation, as in the eye-tracking literature.
 
+### Fixed
+
+- Compare trials draws every reading's text under the scanpaths, so text or redaction blocks no longer cover fixations, in the overlay and in side-by-side and stacked panels. Exported figure layers are listed in the same bottom-to-top order.
+
 ## Release v0.53.0
 
 ### Feature highlights

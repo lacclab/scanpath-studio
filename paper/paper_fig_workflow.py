@@ -309,24 +309,22 @@ def _scanpath_views(
             **screen,
             **trial_1,
         ),
-        "compare": _words_below(
-            sps.compare_scanpaths(
-                words,
-                fixations,
-                (READER, trial[READER]),
-                (OTHER, trial[OTHER]),
-                labels=("Trial 1", "Trial 2"),
-                show_words=False,
-                show_legend=False,
-                # Two overlaid readings: the words become light blocks, so the two
-                # scanpaths drawn over them carry the comparison.
-                redact_text=True,
-                text_color="#d9d9d9",
-                saccade_opacity=0.8,
-                fixation_opacity=1.0,
-                **SIZE_BY_DURATION,
-                **screen,
-            )
+        "compare": sps.compare_scanpaths(
+            words,
+            fixations,
+            (READER, trial[READER]),
+            (OTHER, trial[OTHER]),
+            labels=("Trial 1", "Trial 2"),
+            show_words=False,
+            show_legend=False,
+            # Two overlaid readings: the words become light blocks, so the two
+            # scanpaths drawn over them carry the comparison.
+            redact_text=True,
+            text_color="#d9d9d9",
+            saccade_opacity=0.8,
+            fixation_opacity=1.0,
+            **SIZE_BY_DURATION,
+            **screen,
         ),
         "heatmap": sps.plot_scanpath(
             *reader,
@@ -351,14 +349,6 @@ def _scanpath_views(
             **screen,
         ),
     }
-
-
-def _words_below(fig: go.Figure) -> go.Figure:
-    """Draw the text layer first. The overlay adds each reading's words after
-    that reading's scanpath, so the second side's word blocks cover the first
-    side's fixations."""
-    fig.data = sorted(fig.data, key=lambda trace: trace.name != "words")
-    return fig
 
 
 GROUP_COLORS = ("#55a868", "#dd8452")  # the two reader groups, apart from the trials'

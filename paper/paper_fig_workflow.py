@@ -187,18 +187,24 @@ def _thumbnail(
 # wolves 10, out. 11.
 READINGS: dict[str, tuple[tuple[int, float, int], ...]] = {
     READER: (
-        (1, 0.5, 150), (2, 0.35, 220), (3, 0.4, 240), (5, 0.45, 200),
-        (6, 0.3, 230), (6, 0.8, 180), (2, 0.75, 210), (4, 0.3, 190),
-        (8, 0.4, 230), (10, 0.35, 250), (10, 0.75, 180), (11, 0.4, 200),
+        (1, 0.5, 120), (2, 0.35, 260), (3, 0.4, 340), (5, 0.45, 180),
+        (6, 0.3, 300), (6, 0.8, 140), (2, 0.75, 220), (4, 0.3, 110),
+        (8, 0.4, 280), (10, 0.35, 380), (10, 0.75, 160), (11, 0.4, 240),
     ),
     OTHER: (
-        (2, 0.4, 200), (3, 0.5, 190), (6, 0.4, 210), (2, 0.6, 180),
-        (6, 0.5, 170), (8, 0.5, 200), (10, 0.4, 220), (11, 0.3, 190),
+        (2, 0.4, 160), (3, 0.5, 230), (6, 0.4, 300), (2, 0.6, 130),
+        (6, 0.5, 190), (8, 0.5, 250), (10, 0.4, 320), (11, 0.3, 170),
     ),
 }  # fmt: skip
 SACCADE_MS = 30
 LINE_BOX = 64  # px of each word box kept, of the study's 111
-MARKERS = (12, 32)  # fixation sizes, a little larger than the default to read small
+# Fixation size by duration: 100 to 400 ms drawn 8 to 40 px, linearly, so the
+# made-up durations' spread shows at thumbnail size.
+SIZE_BY_DURATION = {
+    "marker_size_range": (8, 40),
+    "marker_size_scale": "linear",
+    "marker_duration_range": (100, 400),
+}
 Y_JITTER = (
     -6,
     4,
@@ -299,11 +305,7 @@ def _scanpath_views(
         "scanpath": sps.plot_scanpath(
             *reader,
             show_words=False,
-            show_order=True,
-            order_font_size=26,
-            show_saccade_arrows=True,
-            saccade_arrow_size=18,
-            marker_size_range=MARKERS,
+            **SIZE_BY_DURATION,
             **screen,
             **trial_1,
         ),
@@ -315,7 +317,12 @@ def _scanpath_views(
             labels=("Trial 1", "Trial 2"),
             show_words=False,
             show_legend=False,
-            marker_size_range=MARKERS,
+            # Two overlaid readings: the fixations carry the comparison, so the
+            # saccades and the text step back.
+            saccade_opacity=0.45,
+            fixation_opacity=0.9,
+            text_color="#8a8a8a",
+            **SIZE_BY_DURATION,
             **screen,
         ),
         "heatmap": sps.plot_scanpath(
@@ -334,6 +341,10 @@ def _scanpath_views(
             illustration=True,
             illustration_label="hide",
             fixation_snap_position=-0.3,
+            show_order=True,
+            order_font_size=26,
+            show_saccade_arrows=True,
+            saccade_arrow_size=18,
             **screen,
         ),
     }

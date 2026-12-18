@@ -463,20 +463,24 @@ def _polyline(
 ) -> None:
     xy = [canvas.xy(px, py) for px, py in points]
     canvas.fig.add_artist(
-        Line2D(*zip(*xy, strict=True), transform=canvas.fig.transFigure,
-               color=TRIAL_COLORS[0], zorder=2, **style)  # ty: ignore[invalid-argument-type]
+        Line2D(*zip(*xy, strict=True), transform=canvas.fig.transFigure, zorder=2,
+               **({"color": TRIAL_COLORS[0]} | style))  # ty: ignore[invalid-argument-type]
     )  # fmt: skip
 
 
 def _glyph_raw(canvas: _Canvas, x: float, y: float) -> None:
-    """Raw gaze: dense samples that cluster where the eye rests."""
+    """Raw gaze: one thin, jittery trace that tangles where the eye rests and runs
+    straight along the jumps between; no circles, unlike fixations."""
     _glyph_text(canvas, x, y)
     rng = np.random.default_rng(4)
     points = []
     for cx in _centers(x):
-        cluster = cx + np.sort(rng.normal(0, 0.012, 9))
-        points += list(zip(cluster, y + rng.normal(0, 0.01, 9), strict=True))
-    _polyline(canvas, points, lw=0.3, marker=".", ms=1.6)
+        points += list(
+            zip(
+                cx + rng.normal(0, 0.011, 20), y + rng.normal(0, 0.014, 20), strict=True
+            )
+        )
+    _polyline(canvas, points, lw=0.35)
 
 
 def _glyph_fixations(canvas: _Canvas, x: float, y: float) -> None:

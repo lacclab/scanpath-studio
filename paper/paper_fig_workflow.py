@@ -505,7 +505,8 @@ AOI_WORDS = ("wolf", "kills")  # from the paragraph the views draw
 
 
 def _glyph_aois(canvas: _Canvas, x: float, y: float) -> None:
-    """Word boxes: the words of a line, one box around each."""
+    """Word boxes: the words of a line, one box around each; neighbours share an
+    edge, as a line's word boxes do."""
     texts = [canvas.line(0, y, word, 7, color=INK)
              for word in AOI_WORDS]  # fmt: skip
     widths = [canvas.width(text) for text in texts]
@@ -513,7 +514,7 @@ def _glyph_aois(canvas: _Canvas, x: float, y: float) -> None:
     left = x + gap / 2
     for text, w in zip(texts, widths, strict=True):
         text.set_x(canvas.xy(left, y)[0])
-        canvas.box((left - gap / 2 + 0.006, y - 0.065, w + gap - 0.012, 0.13),
+        canvas.box((left - gap / 2, y - 0.065, w + gap, 0.13),
                    zorder=1, fc="none", ec=NAVY, lw=0.7)  # fmt: skip
         left += w + gap
 

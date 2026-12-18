@@ -121,3 +121,28 @@ def test_every_trace_has_a_switch(demo):
         assert not _drawn(_figure(demo, variant, **off))
     for layout in ("overlay", "side_by_side"):
         assert not _drawn(_comparison(demo, layout, **off))
+
+
+#: The layers drawn over the reading's text.
+_OVER_THE_TEXT = {"fixations", "saccades", "raw_gaze"}
+
+
+@pytest.mark.parametrize("redact_text", [False, True])
+@pytest.mark.parametrize("layout", [None, "overlay", "side_by_side", "stacked"])
+def test_the_text_is_drawn_under_every_scanpath(demo, layout, redact_text):
+    """In each panel, every reading's text (or its redaction blocks) comes
+    before every reading's samples and scanpath, so no text covers a fixation:
+    a later reading's text drawn after an earlier scanpath would hide it."""
+    fig = (
+        _figure(demo, {}, redact_text=redact_text)
+        if layout is None
+        else _comparison(demo, layout, redact_text=redact_text)
+    )
+    by_panel: dict[str, list[str]] = {}
+    for trace in fig.data:
+        by_panel.setdefault(trace.xaxis or "x", []).append(plots._trace_layer(trace))
+    for panel, layers in by_panel.items():
+        assert "labels" in layers, panel
+        last_text = max(i for i, layer in enumerate(layers) if layer == "labels")
+        first_over = min(i for i, layer in enumerate(layers) if layer in _OVER_THE_TEXT)
+        assert last_text < first_over, (panel, layers)

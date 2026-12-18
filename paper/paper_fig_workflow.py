@@ -68,7 +68,7 @@ WIDTH = 6.27  # in, the manuscript's text width
 MARGIN = 0.02  # in, between the figure edge and a block
 PAD = 0.08  # in, inside a block
 ARROW = 0.2  # in, between columns, where the arrows are
-LOAD_W = 1.17  # in, the Load block
+LOAD_W = 1.22  # in, the Load block
 EXPORT_W = 1.27  # in, the Export block
 MID_W = WIDTH - 2 * MARGIN - LOAD_W - EXPORT_W - 2 * ARROW  # in, the two view blocks
 MID_X = MARGIN + LOAD_W + ARROW
@@ -410,8 +410,8 @@ class _Canvas:
 # ------------------------------------------------------------- glyphs
 
 # A line of four words for the input glyphs: each word's left edge and width, in.
-GLYPH_WORDS = ((0.0, 0.09), (0.11, 0.13), (0.26, 0.06), (0.34, 0.09))
-GLYPH_W = 0.43  # in
+GLYPH_WORDS = ((0.0, 0.08), (0.1, 0.11), (0.23, 0.05), (0.3, 0.08))
+GLYPH_W = 0.38  # in
 
 
 def _glyph_text(canvas: _Canvas, x: float, y: float) -> None:
@@ -462,12 +462,21 @@ def _glyph_fixations(canvas: _Canvas, x: float, y: float) -> None:
                   mew=0.3)  # fmt: skip
 
 
+AOI_WORDS = ("wolf", "kills")  # from the paragraph the views draw
+
+
 def _glyph_aois(canvas: _Canvas, x: float, y: float) -> None:
-    """Word AOIs: one box around each word."""
-    _glyph_text(canvas, x, y)
-    for left, w in GLYPH_WORDS:
-        canvas.box((x + left - 0.008, y - 0.06, w + 0.016, 0.12), zorder=1, fc="none",
-                   ec=NAVY, lw=0.7)  # fmt: skip
+    """Word boxes: the words of a line, one box around each."""
+    texts = [canvas.line(0, y, word, 7, color=INK)
+             for word in AOI_WORDS]  # fmt: skip
+    widths = [canvas.width(text) for text in texts]
+    gap = (GLYPH_W - sum(widths)) / len(widths)
+    left = x + gap / 2
+    for text, w in zip(texts, widths, strict=True):
+        text.set_x(canvas.xy(left, y)[0])
+        canvas.box((left - gap / 2 + 0.006, y - 0.065, w + gap - 0.012, 0.13),
+                   zorder=1, fc="none", ec=NAVY, lw=0.7)  # fmt: skip
+        left += w + gap
 
 
 GLYPHS = {"raw": _glyph_raw, "fixations": _glyph_fixations, "aois": _glyph_aois}
@@ -491,14 +500,14 @@ def _load_block(canvas: _Canvas, rect: Rect) -> None:
     """Step 1: the tables a researcher brings, and what the import asks."""
     x, top, w, h = rect
     canvas.block(rect, 1, "Load")
-    inputs = (("raw", "Raw gaze"), ("fixations", "Fixations"), ("aois", "AOIs"))
+    inputs = (("raw", "Raw gaze"), ("fixations", "Fixations"), ("aois", "Word boxes"))
     metadata = (("user", "Participants"), ("list-bullets", "Trials"),
                 ("file-text", "Texts"))  # fmt: skip
     setup = (("columns", "Column mapping"), ("monitor", "Screen setup"))
     sections = [
         ("Recordings", len(inputs)),
         ("+ Metadata", len(metadata)),
-        ("At import", len(setup)),
+        ("Import settings", len(setup)),
     ]
     heights = [BAR_H + 0.05 + n * SIDE_ROW_H for _, n in sections]
     tops = _spread(top + 0.02, top + h - 0.02, heights)

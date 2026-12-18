@@ -75,7 +75,6 @@ MID_X = MARGIN + LOAD_W + ARROW
 INNER = MID_W - 2 * PAD  # a view block's content width
 TITLE_H = 0.27  # in, a block's title above it
 ROW_H = 0.2  # in, a row of icon-labelled items in a view block
-SIDE_ROW_H = 0.28  # in, the same in a side block
 LABEL_H = 0.15  # in, a thumbnail's label above it
 BAR_H = 0.17  # in, a navy header bar
 THUMB_GAP = 0.1  # in, between thumbnails in a row
@@ -390,6 +389,13 @@ class _Canvas:
         return self.text(x, y, glyphs[name], fontproperties=font, fontsize=size,
                          **style)  # fmt: skip
 
+    def measure(self, s: str, size: float, **kw: object) -> float:
+        """The width of ``s`` set at ``size``, in inches."""
+        text = self.text(0, 0, s, fontsize=size, **kw)
+        width = self.width(text)
+        text.remove()
+        return width
+
     def item(self, x: float, y: float, icon: str, label: str, size: float = 8) -> float:
         """An icon and its label; returns the x after them."""
         self.icon(x + 0.07, y, icon, size + 1.5)
@@ -523,43 +529,48 @@ GLYPHS = {"raw": _glyph_raw, "fixations": _glyph_fixations, "aois": _glyph_aois}
 # --------------------------------------------------------------- blocks
 
 
-def _spread(top: float, bottom: float, heights: list[float]) -> list[float]:
-    """The tops of sections of ``heights`` spread evenly between ``top`` and ``bottom``."""
-    gap = (bottom - top - sum(heights)) / len(heights)
-    tops: list[float] = []
-    y = top + gap / 2
-    for h in heights:
-        tops.append(y)
-        y += h + gap
-    return tops
+SIDE_PAD = 0.1  # in, above the first and below the last section of a side block
+SECTION_GAP = 0.14  # in, between the sections of a side block
+SIDE_SIZE = 9  # pt, a side block's labels
+
+
+def _rows(h: float, sections: int, units: float) -> float:
+    """The row height that fills a side block of height ``h``: its sections' bars
+    and gaps take what they need, and ``units`` rows share the rest."""
+    return (h - 2 * SIDE_PAD - sections * BAR_H - (sections - 1) * SECTION_GAP) / units
 
 
 def _load_block(canvas: _Canvas, rect: Rect) -> None:
     """Step 1: the tables a researcher brings, and what the import asks."""
     x, top, w, h = rect
     canvas.block(rect, 1, "Load")
-    inputs = (("raw", "Raw gaze"), ("fixations", "Fixations"), ("aois", "Word boxes"))
-    metadata = (("user", "Participants"), ("list-bullets", "Trials"),
-                ("file-text", "Texts"))  # fmt: skip
-    setup = (("columns", "Column mapping"), ("monitor", "Screen setup"))
-    sections = [
-        ("Recordings", len(inputs)),
-        ("+ Metadata", len(metadata)),
-        ("Import settings", len(setup)),
-    ]
-    heights = [BAR_H + 0.05 + n * SIDE_ROW_H for _, n in sections]
-    tops = _spread(top + 0.02, top + h - 0.02, heights)
-    rows = (inputs, metadata, setup)
-    for (title, _), section_top, items in zip(sections, tops, rows, strict=True):
-        y = canvas.bar(x + PAD, section_top, w - 2 * PAD, title)
-        y += 0.05 + SIDE_ROW_H / 2
+    sections = (
+        ("Recordings", (("raw", "Raw gaze"), ("fixations", "Fixations"),
+                        ("aois", "Word boxes"))),
+        ("+ Metadata", (("user", "Participants"), ("list-bullets", "Trials"),
+                        ("file-text", "Texts"))),
+        ("Import settings", (("columns", "Column mapping"),
+                             ("monitor", "Screen setup"))),
+    )  # fmt: skip
+    row_h = _rows(h, len(sections), sum(len(items) for _, items in sections))
+    # Each label starts after its icon or glyph; the widest row sets the list's
+    # width, and the list is centered in the block.
+    offsets = {icon: GLYPH_W + 0.07 if icon in GLYPHS else 0.2
+               for _, items in sections for icon, _ in items}  # fmt: skip
+    list_w = max(offsets[icon] + canvas.measure(label, SIDE_SIZE)
+                 for _, items in sections for icon, label in items)  # fmt: skip
+    left = x + (w - list_w) / 2
+    y = top + SIDE_PAD
+    for title, items in sections:
+        y = canvas.bar(x + PAD, y, w - 2 * PAD, title) + row_h / 2
         for icon, label in items:
             if icon in GLYPHS:
-                GLYPHS[icon](canvas, x + PAD + 0.01, y)
-                canvas.line(x + PAD + GLYPH_W + 0.07, y, label, 8.5, color=INK)
+                GLYPHS[icon](canvas, left, y)
             else:
-                canvas.item(x + PAD + 0.01, y, icon, label, size=8.5)
-            y += SIDE_ROW_H
+                canvas.icon(left + 0.08, y, icon, SIDE_SIZE + 2.5)
+            canvas.line(left + offsets[icon], y, label, SIDE_SIZE, color=INK)
+            y += row_h
+        y += SECTION_GAP - row_h / 2
 
 
 def _view_block(canvas: _Canvas, rect: Rect, views: dict[str, View]) -> None:
@@ -652,26 +663,38 @@ def _export_block(canvas: _Canvas, rect: Rect) -> None:
     x, top, w, h = rect
     canvas.block(rect, 4, "Export and share")
     annotate = (("star", "stars"), ("tag", "tags"), ("note-pencil", "notes"))
-    export = (("image", "Figures", "PNG, SVG, PDF"), ("film-strip", "Replays", "GIF, MP4"),
-              ("archive", "Many trials", "one ZIP"))  # fmt: skip
-    share = (("sliders-horizontal", "Settings", "for other trials"),
-             ("link", "Link", "reopens the view"))  # fmt: skip
-    heights = [BAR_H + 0.4, BAR_H + 0.05 + 3 * 0.34, BAR_H + 0.05 + 2 * 0.34]
-    tops = _spread(top + 0.02, top + h - 0.02, heights)
+    sections = (
+        ("Export", (("image", "Figures", "PNG, SVG, PDF"),
+                    ("film-strip", "Replays", "GIF, MP4"),
+                    ("archive", "Many trials", "one ZIP"))),
+        ("Share", (("sliders-horizontal", "Settings", "for other trials"),
+                   ("link", "Link", "reopens the view"))),
+    )  # fmt: skip
+    annotate_units = 1.5  # the icon row, its labels below, counted in rows
+    row_h = _rows(h, 3, annotate_units + sum(len(items) for _, items in sections))
     inner = w - 2 * PAD
-    y = canvas.bar(x + PAD, tops[0], inner, "Annotate") + 0.2
+    y = canvas.bar(x + PAD, top + SIDE_PAD, inner, "Annotate")
+    y += annotate_units * row_h / 2
     for k, (icon, label) in enumerate(annotate):
         cx = x + PAD + inner * (k + 0.5) / 3
-        canvas.icon(cx, y - 0.04, icon, 14)
-        canvas.line(cx, y + 0.13, label, 8, color=INK, ha="center")
-    for section, items, section_top in (("Export", export, tops[1]),
-                                        ("Share", share, tops[2])):  # fmt: skip
-        y = canvas.bar(x + PAD, section_top, inner, section) + 0.05 + 0.17
+        canvas.icon(cx, y - 0.07, icon, 16)
+        canvas.line(cx, y + 0.13, label, SIDE_SIZE, color=INK, ha="center")
+    y += annotate_units * row_h / 2 + SECTION_GAP
+    list_w = 0.3 + max(
+        max(canvas.measure(label, SIDE_SIZE + 0.5, weight="bold"),
+            canvas.measure(detail, SIDE_SIZE - 1))
+        for _, items in sections for _, label, detail in items
+    )  # fmt: skip
+    left = x + (w - list_w) / 2
+    for title, items in sections:
+        y = canvas.bar(x + PAD, y, inner, title) + row_h / 2
         for icon, label, detail in items:
-            canvas.icon(x + PAD + 0.11, y, icon, 15)
-            canvas.line(x + PAD + 0.28, y - 0.06, label, 8.5, color=INK, weight="bold")
-            canvas.line(x + PAD + 0.28, y + 0.075, detail, 7.5, color=MUTED)
-            y += 0.34
+            canvas.icon(left + 0.11, y, icon, 17)
+            canvas.line(left + 0.3, y - 0.065, label, SIDE_SIZE + 0.5, color=INK,
+                        weight="bold")  # fmt: skip
+            canvas.line(left + 0.3, y + 0.08, detail, SIDE_SIZE - 1, color=MUTED)
+            y += row_h
+        y += SECTION_GAP - row_h / 2
 
 
 def workflow_fig(views: dict[str, View], out: Path) -> None:

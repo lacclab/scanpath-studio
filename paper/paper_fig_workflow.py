@@ -571,7 +571,7 @@ def _load_block(canvas: _Canvas, rect: Rect) -> None:
 def _view_block(canvas: _Canvas, rect: Rect, views: dict[str, View]) -> None:
     """Step 2: how trials are found, one trial, two other views and what else there is."""
     x, top = rect[:2]
-    canvas.block(rect, 2, "View and compare", "Scanpath View")
+    canvas.block(rect, 2, "Scanpath View")
     title_y = top - TITLE_H / 2 - 0.01
     tag = canvas.line(x + rect[2], title_y, "Highly customizable", 8.5, color=NAVY,
                       ha="right", weight="bold")  # fmt: skip

@@ -58,11 +58,16 @@ Rect = tuple[float, float, float, float]
 # compare_scanpaths' colors for the first and second trial; Trial 1's is also
 # the single-trial views' color, so the views read as the same trial.
 TRIAL_COLORS = ("#1f77b4", "#e45756")
-THUMBS = {"compare": "Compare trials", "heatmap": "Heatmap"}
-MORE_VIEWS = (("chart-line", "Gaze over time"), ("pencil-line", "Illustration"),
-              ("play-circle", "Animation"))  # fmt: skip
+# The views under the scanpath, two to a row.
+GRID = (
+    {"compare": "Compare trials", "heatmap": "Heatmap"},
+    {"time": "Gaze over time", "illustration": "Illustration"},
+)
+N_OPTIONS = "100+"  # api.figure_options() lists 107
 MEASURE = aggregation.MEASURES["tfd"]
-OVERVIEW_ROWS = 6  # texts in the overview thumbnail, enough to read as a ranking
+GROUPS = ("L1", "L2")  # the example study's reader groups
+GROUP_TEXT = "bees"  # the example text the two groups are drawn along
+GROUP_WORDS = 25  # its first words: enough to see the two groups part
 
 WIDTH = 6.27  # in, the manuscript's text width
 MARGIN = 0.02  # in, between the figure edge and a block
@@ -145,14 +150,14 @@ def _content_box(png: Path, pad: int = 20, edge: int = 4) -> Rect:
 
 
 def _thumbnail(
-    fig: go.Figure, x_title: str, y_title: str = "", **layout: object
+    fig: go.Figure, x_title: str, y_title: str = "", nticks: int = 5, **layout: object
 ) -> go.Figure:
     """Fit a chart to a thumbnail: no chart title (the panel's label says what it
     shows), short axis titles, and ticks in the figure's own font at a size that
     reads once the chart is scaled down."""
     font = {"family": ", ".join(FONTS), "size": 52, "color": INK}
-    fig.update_xaxes(title_text=x_title, title_font=font, tickfont=font, nticks=5)
-    fig.update_yaxes(title_text=y_title, title_font=font, tickfont=font, nticks=5)
+    fig.update_xaxes(title_text=x_title, title_font=font, tickfont=font, nticks=nticks)
+    fig.update_yaxes(title_text=y_title, title_font=font, tickfont=font, nticks=nticks)
     fig.update_layout(
         title_text="", margin={"l": 10, "r": 20, "t": 10, "b": 10}, **layout
     )
@@ -223,7 +228,7 @@ def _made_up_reading(
 def _scanpath_views(
     words: pd.DataFrame, fixations: pd.DataFrame
 ) -> dict[str, go.Figure]:
-    """The view block: a made-up trial, compared with a second, and its heatmap."""
+    """The view block: a made-up trial, and four other views of it."""
     trials = words[["participant_id", "trial_id", "text_id"]].drop_duplicates()
     trial = dict(
         trials[trials.text_id == TEXT][["participant_id", "trial_id"]].itertuples(
@@ -239,6 +244,16 @@ def _scanpath_views(
     }
     words, fixations = _made_up_reading(words, fixations)
     reader = (words, fixations, READER, trial[READER])
+    # Drawn about as wide for its height as the two lines, so it sits in the grid.
+    time = sps.plot_scanpath(
+        *reader,
+        x_field="@elapsed_seconds",
+        y_field="x",
+        canvas_size=(1600, 440),
+        marker_size_range=(6, 6),
+        **trial_1,
+    )
+    time.update_xaxes(ticksuffix=" s")
     return {
         "scanpath": sps.plot_scanpath(*reader, show_words=False, **screen, **trial_1),
         "compare": sps.compare_scanpaths(
@@ -260,34 +275,38 @@ def _scanpath_views(
             **screen,
             **trial_1,
         ),
+        "time": _thumbnail(time, "", "Position (px)", nticks=4),
+        "illustration": sps.plot_scanpath(
+            *reader, illustration=True, illustration_label="hide", **screen
+        ),
     }
 
 
-def _corpus_views() -> dict[str, go.Figure]:
-    """The Corpus Analysis block: the measure by text, and word by word along one text.
+GROUP_COLORS = ("#4c72b0", "#dd8452")  # the two reader groups, apart from the trials'
 
-    Corpus Analysis summarizes every screen of a trial, so the overview reads the
-    whole sample data, as the app's own overview does; the profile follows the
-    paragraph the block above draws."""
-    words, _ = sps.load_sample_data(names="canonical")
-    overview = aggregation.corpus_overview(words, MEASURE, "text").head(OVERVIEW_ROWS)
-    # The sample's text IDs mean nothing to a reader; number the texts instead.
-    ids = overview.columns[0]
-    overview[ids] = [f"Text {k + 1}" for k in range(len(overview))]
+
+def _corpus_views() -> dict[str, go.Figure]:
+    """The Corpus Analysis block: the measure by text, and word by word along one
+    text for two reader groups, from the example study (L1 and L2 readers)."""
+    words, _ = sps.load_example_data(names="canonical")
+    overview = aggregation.corpus_overview(words, MEASURE, "text")
     by_text = plot_corpus_figure(
-        overview,
-        kind="overview",
-        series_col=ids,
-        canvas_width=1000,
-        base_font_size=30,
+        overview, kind="overview", series_col=overview.columns[0], canvas_width=1000
     )
     by_text.update_traces(marker_size=18, error_x_thickness=3, error_x_width=8)
-    # The interquartile band stays within the observed values, as the overview's
-    # range does; a standard-deviation band around two readers dips below zero.
-    profile = aggregation.cohort_word_profile(
-        words, "text_id", TEXT, MEASURE, spread="IQR", screen_id="Paragraph"
+    profiles = [
+        aggregation.cohort_word_profile(
+            words[words["reader_group"].eq(group)], "text_id", GROUP_TEXT, MEASURE
+        ).assign(series=group)
+        for group in GROUPS
+    ]
+    profile = pd.concat(profiles)
+    profile = profile[profile["word_id"].le(GROUP_WORDS)]
+    along_text = plot_corpus_figure(
+        profile, kind="profile", canvas_width=1000, colors=GROUP_COLORS
     )
-    along_text = plot_corpus_figure(profile, kind="profile", canvas_width=1000)
+    # Headroom above the bands for the group key drawn over the chart's corner.
+    along_text.update_yaxes(range=[0, 1.3 * profile["hi"].max()])
     return {
         "by_text": _thumbnail(by_text, "Mean TFD per word (ms)", height=480),
         "along_text": _thumbnail(
@@ -570,49 +589,43 @@ def _load_block(canvas: _Canvas, rect: Rect) -> None:
 
 
 def _view_block(canvas: _Canvas, rect: Rect, views: dict[str, View]) -> None:
-    """Step 2: how trials are found, one trial, two other views and what else there is."""
+    """Step 2: one trial large, four other views of it, and how far it can be tuned."""
     x, top = rect[:2]
     canvas.block(rect, 2, "Scanpath View")
-    title_y = top - TITLE_H / 2 - 0.01
-    tag = canvas.line(x + rect[2], title_y, "Highly customizable", 8.5, color=NAVY,
-                      ha="right", weight="bold")  # fmt: skip
-    canvas.icon(
-        x + rect[2] - canvas.width(tag) - 0.1, title_y, "sliders-horizontal", 10.5
-    )
     x += PAD
-    y = top + PAD + ROW_H / 2
-    canvas.icon(x + 0.07, y, "funnel-simple", 9.5)
-    find = canvas.line(x + 0.17, y, "Find trials by", 8, color=MUTED)
-    tx = x + 0.27 + canvas.width(find)
-    for icon, label in (("tag", "metadata"), ("chart-bar", "statistics"),
-                        ("star", "annotations")):  # fmt: skip
-        tx = canvas.item(tx, y, icon, label) + 0.1
-    y = top + PAD + ROW_H + 0.04
+    y = top + PAD
     hero_h = INNER / views["scanpath"].aspect
     canvas.view((x, y, INNER, hero_h), views["scanpath"])
-    y += hero_h + LABEL_H + 0.02
-    thumb_h = _thumb_height(views, list(THUMBS))
-    tx = x
-    for name, label in THUMBS.items():
-        thumb_w = thumb_h * views[name].aspect
-        canvas.line(tx, y - LABEL_H / 2 - 0.01, label, 8, weight="bold", color=INK)
-        canvas.view((tx, y, thumb_w, thumb_h), views[name])
-        if name == "compare":
-            # The overlay's own legend lies outside the crop, so name the trials here.
-            right = tx + thumb_w
-            for k in (1, 0):
-                key = canvas.line(right, y - LABEL_H / 2 - 0.01, f"● Trial {k + 1}",
-                                  7.5, color=TRIAL_COLORS[k], ha="right")  # fmt: skip
-                right -= canvas.width(key) + 0.08
-        tx += thumb_w + THUMB_GAP
-    y += thumb_h + ROW_H / 2 + 0.02
-    right = x + INNER
-    for icon, label in reversed(MORE_VIEWS):
-        text = canvas.line(right, y, label, 8, color=MUTED, ha="right")
-        right -= canvas.width(text) + 0.2
-        canvas.icon(right + 0.09, y, icon, 9.5)
-        right -= 0.1
-    canvas.line(right, y, "+ more:", 8, color=MUTED, ha="right")
+    y += hero_h
+    for row in GRID:
+        y += LABEL_H + 0.02
+        thumb_h = _thumb_height(views, list(row))
+        tx = x
+        for name, label in row.items():
+            thumb_w = thumb_h * views[name].aspect
+            canvas.line(tx, y - LABEL_H / 2 - 0.01, label, 8, weight="bold", color=INK)
+            canvas.view((tx, y, thumb_w, thumb_h), views[name])
+            if name == "compare":
+                # The overlay's own legend lies outside the crop; name the trials here.
+                _key(canvas, tx + thumb_w, y - LABEL_H / 2 - 0.01,
+                     ("Trial 1", "Trial 2"), TRIAL_COLORS)  # fmt: skip
+            tx += thumb_w + THUMB_GAP
+        y += thumb_h
+    canvas.item(x, y + ROW_H / 2 + 0.03, "sliders-horizontal",
+                f"{N_OPTIONS} customization options", size=8.5)  # fmt: skip
+
+
+def _key(
+    canvas: _Canvas,
+    right: float,
+    y: float,
+    labels: tuple[str, ...],
+    colors: tuple[str, ...],
+) -> None:
+    """A one-line color key, right-aligned at ``right``."""
+    for label, color in reversed(list(zip(labels, colors, strict=True))):
+        key = canvas.line(right, y, f"● {label}", 7.5, color=color, ha="right")
+        right -= canvas.width(key) + 0.08
 
 
 def _thumb_height(views: dict[str, View], names: list[str]) -> float:
@@ -623,12 +636,12 @@ def _thumb_height(views: dict[str, View], names: list[str]) -> float:
 
 def _view_height(views: dict[str, View]) -> float:
     hero_h = INNER / views["scanpath"].aspect
-    thumb_h = _thumb_height(views, list(THUMBS))
-    return PAD + ROW_H + 0.04 + hero_h + LABEL_H + 0.02 + thumb_h + ROW_H + 0.02
+    rows = sum(LABEL_H + 0.02 + _thumb_height(views, list(row)) for row in GRID)
+    return PAD + hero_h + rows + ROW_H + 0.08
 
 
 def _summary_block(canvas: _Canvas, rect: Rect, views: dict[str, View]) -> None:
-    """Step 3: two Corpus Analysis summaries and the other groupings on offer."""
+    """Step 3: two Corpus Analysis summaries, and how far they reach."""
     x, top = rect[:2]
     canvas.block(rect, 3, "Corpus Analysis")
     x += PAD
@@ -636,17 +649,21 @@ def _summary_block(canvas: _Canvas, rect: Rect, views: dict[str, View]) -> None:
     names = ["by_text", "along_text"]
     thumb_h = _thumb_height(views, names)
     tx = x
-    for name, label in zip(names, ("By text", "Word by word"), strict=True):
+    for name, label in zip(names, ("By text", "Two groups, word by word"), strict=True):
         canvas.line(tx, y, label, 8, weight="bold", color=INK)
         thumb_w = thumb_h * views[name].aspect
         canvas.view((tx, y + LABEL_H / 2 + 0.02, thumb_w, thumb_h), views[name])
+        if name == "along_text":
+            _key(
+                canvas,
+                tx + thumb_w - 0.08,
+                y + LABEL_H / 2 + 0.13,
+                GROUPS,
+                GROUP_COLORS,
+            )
         tx += thumb_w + THUMB_GAP
-    y += LABEL_H / 2 + 0.02 + thumb_h + ROW_H / 2 + 0.02
-    also = canvas.line(x, y, "Also by", 8, color=MUTED)
-    tx = x + 0.08 + canvas.width(also)
-    for icon, label in (("user", "participant"), ("text-aa", "word property"),
-                        ("users", "two groups")):  # fmt: skip
-        tx = canvas.item(tx, y, icon, label) + 0.1
+    y += LABEL_H / 2 + 0.02 + thumb_h + ROW_H / 2 + 0.03
+    canvas.item(x, y, "squares-four", "Any measure, any grouping", size=8.5)
 
 
 def _summary_height(views: dict[str, View]) -> float:

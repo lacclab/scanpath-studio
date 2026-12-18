@@ -180,6 +180,8 @@ READINGS: dict[str, tuple[tuple[int, float, int], ...]] = {
     ),
 }  # fmt: skip
 SACCADE_MS = 30
+LINE_BOX = 64  # px of each word box kept, of the study's 111
+MARKERS = (12, 32)  # fixation sizes, a little larger than the default to read small
 Y_JITTER = (
     -6,
     4,
@@ -206,6 +208,18 @@ def _made_up_reading(
     text = words[words["text_id"].eq(TEXT)]
     lines = sorted(text["y"].unique())[:HERO_LINES]
     kept = text[text["y"].isin(lines) & (text["x"] + text["width"]).le(HERO_RIGHT)]
+    # Tighter lines than the study's double spacing: each box keeps its middle
+    # LINE_BOX px of height, and the lines move up to meet.
+    kept = kept.assign(
+        y=lambda t: (
+            t["y"]
+            + (t["height"] - LINE_BOX) / 2
+            - t["y"].map(
+                {y: k * (t["height"].iloc[0] - LINE_BOX) for k, y in enumerate(lines)}
+            )
+        ),
+        height=LINE_BOX,
+    )
     rows = []
     for participant, reading in READINGS.items():
         trial_words = kept[kept["participant_id"].eq(participant)].set_index("word_id")
@@ -254,8 +268,11 @@ def _scanpath_views(
         **trial_1,
     )
     time.update_xaxes(ticksuffix=" s")
+    _staircase(time)
     return {
-        "scanpath": sps.plot_scanpath(*reader, show_words=False, **screen, **trial_1),
+        "scanpath": sps.plot_scanpath(
+            *reader, show_words=False, marker_size_range=MARKERS, **screen, **trial_1
+        ),
         "compare": sps.compare_scanpaths(
             words,
             fixations,
@@ -264,6 +281,7 @@ def _scanpath_views(
             labels=("Trial 1", "Trial 2"),
             show_words=False,
             show_legend=False,
+            marker_size_range=MARKERS,
             **screen,
         ),
         "heatmap": sps.plot_scanpath(
@@ -277,9 +295,24 @@ def _scanpath_views(
         ),
         "time": _thumbnail(time, "", "Position (px)", nticks=4),
         "illustration": sps.plot_scanpath(
-            *reader, illustration=True, illustration_label="hide", **screen
+            *reader,
+            illustration=True,
+            illustration_label="hide",
+            fixation_snap_position=-0.3,
+            **screen,
         ),
     }
+
+
+def _staircase(fig: go.Figure) -> None:
+    """Join each fixation's end to the next one's start, the usual position-over-
+    time plot: flat while the eye rests, a near-vertical jump for each saccade.
+    The chart joins onsets, which cuts across the duration bars."""
+    bars = next(t for t in fig.data if t.name == "Fixation duration")
+    path = next(t for t in fig.data if t.name == "Fixation sequence")
+    keep = [k for k in range(len(bars.x)) if k % 3 != 2]  # drop the gaps
+    path.x = [bars.x[k] for k in keep]
+    path.y = [bars.y[k] for k in keep]
 
 
 GROUP_COLORS = ("#4c72b0", "#dd8452")  # the two reader groups, apart from the trials'

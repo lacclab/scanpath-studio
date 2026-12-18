@@ -171,7 +171,7 @@ def _thumbnail(
 READINGS: dict[str, tuple[tuple[int, float, int], ...]] = {
     READER: (
         (1, 0.5, 150), (2, 0.35, 220), (3, 0.4, 240), (5, 0.45, 200),
-        (6, 0.3, 230), (6, 0.75, 180), (3, 0.5, 210), (6, 0.55, 190),
+        (6, 0.3, 230), (6, 0.8, 180), (2, 0.75, 210), (4, 0.3, 190),
         (8, 0.4, 230), (10, 0.35, 250), (10, 0.75, 180), (11, 0.4, 200),
     ),
     OTHER: (
@@ -278,7 +278,15 @@ def _scanpath_views(
     _staircase(time)
     return {
         "scanpath": sps.plot_scanpath(
-            *reader, show_words=False, marker_size_range=MARKERS, **screen, **trial_1
+            *reader,
+            show_words=False,
+            show_order=True,
+            order_font_size=22,
+            show_saccade_arrows=True,
+            saccade_arrow_size=18,
+            marker_size_range=MARKERS,
+            **screen,
+            **trial_1,
         ),
         "compare": sps.compare_scanpaths(
             words,

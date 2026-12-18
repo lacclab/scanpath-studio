@@ -16,6 +16,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import re
 import sys
 import tempfile
 from dataclasses import dataclass
@@ -148,13 +149,29 @@ def _content_box(png: Path, pad: int = 20, edge: int = 4) -> Rect:
     )
 
 
+def _unjoined(s: str) -> str:
+    """``s`` with each t that a letter follows in a span of its own.
+
+    The browser that renders Plotly's PDFs sets Carlito's ligatures, and a PDF
+    reader extracts its "ti" as one unknown character, so "Position" can't be
+    searched or copied. A ligature does not form across two spans; the span's
+    style restates the default, so the text looks the same."""
+    return re.sub(r"t(?=[a-z])", '<span style="font-style:normal">t</span>', s)
+
+
 def _thumbnail(
-    fig: go.Figure, x_title: str, y_title: str = "", nticks: int = 5, **layout: object
+    fig: go.Figure,
+    x_title: str,
+    y_title: str = "",
+    nticks: int = 5,
+    font_size: int = 60,
+    **layout: object,
 ) -> go.Figure:
     """Fit a chart to a thumbnail: no chart title (the panel's label says what it
     shows), short axis titles, and ticks in the figure's own font at a size that
-    reads once the chart is scaled down."""
-    font = {"family": ", ".join(FONTS), "size": 52, "color": INK}
+    reads once the chart is scaled down (``font_size`` px on the chart's canvas)."""
+    font = {"family": ", ".join(FONTS), "size": font_size, "color": INK}
+    x_title, y_title = _unjoined(x_title), _unjoined(y_title)
     fig.update_xaxes(title_text=x_title, title_font=font, tickfont=font, nticks=nticks)
     fig.update_yaxes(title_text=y_title, title_font=font, tickfont=font, nticks=nticks)
     fig.update_layout(
@@ -274,14 +291,16 @@ def _scanpath_views(
         marker_size_range=(6, 6),
         **trial_1,
     )
-    time.update_xaxes(ticksuffix=" s")
+    # Whole seconds up to 3 s, past the last fixation, so the axis ends on a tick.
+    time.update_xaxes(ticksuffix=" s", range=[-0.05, 3.05], tickmode="linear",
+                      tick0=0, dtick=1)  # fmt: skip
     _staircase(time)
     return {
         "scanpath": sps.plot_scanpath(
             *reader,
             show_words=False,
             show_order=True,
-            order_font_size=22,
+            order_font_size=26,
             show_saccade_arrows=True,
             saccade_arrow_size=18,
             marker_size_range=MARKERS,
@@ -308,7 +327,8 @@ def _scanpath_views(
             **screen,
             **trial_1,
         ),
-        "time": _thumbnail(time, "", "Position (px)", nticks=4),
+        # Right margin room for the last tick's label, "3 s", centered on the edge.
+        "time": _thumbnail(time, "", nticks=3, font_size=84).update_layout(margin_r=70),
         "illustration": sps.plot_scanpath(
             *reader,
             illustration=True,
@@ -330,7 +350,7 @@ def _staircase(fig: go.Figure) -> None:
     path.y = [bars.y[k] for k in keep]
 
 
-GROUP_COLORS = ("#4c72b0", "#dd8452")  # the two reader groups, apart from the trials'
+GROUP_COLORS = ("#55a868", "#dd8452")  # the two reader groups, apart from the trials'
 
 
 def _corpus_views() -> dict[str, go.Figure]:
@@ -338,6 +358,7 @@ def _corpus_views() -> dict[str, go.Figure]:
     text for two reader groups, from the example study (L1 and L2 readers)."""
     words, _ = sps.load_example_data(names="canonical")
     overview = aggregation.corpus_overview(words, MEASURE, "text")
+    overview[overview.columns[0]] = overview[overview.columns[0]].map(_unjoined)
     by_text = plot_corpus_figure(
         overview, kind="overview", series_col=overview.columns[0], canvas_width=1000
     )
@@ -354,13 +375,13 @@ def _corpus_views() -> dict[str, go.Figure]:
         profile, kind="profile", canvas_width=1000, colors=GROUP_COLORS
     )
     # Headroom above the bands for the group key drawn over the chart's corner.
-    along_text.update_yaxes(range=[0, 1.3 * profile["hi"].max()])
+    along_text.update_yaxes(range=[0, 1.3 * profile["hi"].max()], title_standoff=45)
     return {
-        "by_text": _thumbnail(by_text, "Mean TFD per word (ms)", height=480),
+        "by_text": _thumbnail(by_text, "Reading time per word (ms)", height=480),
         "along_text": _thumbnail(
             along_text,
             "Word position in text",
-            "TFD (ms)",
+            "Time (ms)",
             height=480,
             showlegend=False,
         ),
@@ -424,7 +445,7 @@ class _Canvas:
             )
         )
 
-    def block(self, rect: Rect, number: int, title: str, page: str = "") -> None:
+    def block(self, rect: Rect, number: str, title: str, page: str = "") -> None:
         """A framed block with its title above it: number, title, the app's page."""
         x, top = rect[:2]
         self.box(rect, fc="none", ec=FRAME, lw=1.0)
@@ -433,8 +454,9 @@ class _Canvas:
         self.fig.add_artist(
             Circle(badge, 0.075, transform=self.fig.dpi_scale_trans, fc=NAVY, ec="none")
         )
-        self.line(x + 0.08, y, str(number), 7.5, ha="center", weight="bold",
-                  color="white")  # fmt: skip
+        # Two characters (2a) set smaller, to stay inside the badge.
+        self.line(x + 0.08, y, number, 7.5 if len(number) == 1 else 6.3,
+                  ha="center", weight="bold", color="white")  # fmt: skip
         head = self.line(x + 0.2, y, title, 10.5, weight="bold", color=INK)
         if page:
             self.line(x + 0.26 + self.width(head), y, page, 8, color=MUTED,
@@ -568,7 +590,7 @@ def _glyph_fixations(canvas: _Canvas, x: float, y: float) -> None:
                   mew=0.3)  # fmt: skip
 
 
-AOI_WORDS = ("the", "wolves")  # two neighbours from SENTENCE
+AOI_WORDS = ("to", "keep")  # two neighbours from SENTENCE
 
 
 def _glyph_aois(canvas: _Canvas, x: float, y: float) -> None:
@@ -604,13 +626,13 @@ def _rows(h: float, sections: int, units: float) -> float:
 
 
 def _load_block(canvas: _Canvas, rect: Rect) -> None:
-    """Step 1: the tables a researcher brings, and what the import asks."""
+    """Block 1: the tables a researcher brings, and what the import asks."""
     x, top, w, h = rect
-    canvas.block(rect, 1, "Load")
+    canvas.block(rect, "1", "Load")
     sections = (
         ("Recordings", (("raw", "Raw gaze"), ("fixations", "Fixations"),
                         ("aois", "Word boxes"))),
-        ("+ Metadata", (("user", "Participants"), ("list-bullets", "Trials"),
+        ("Metadata (optional)", (("user", "Participants"), ("list-bullets", "Trials"),
                         ("file-text", "Texts"))),
         ("Import settings", (("columns", "Column mapping"),
                              ("monitor", "Screen setup"))),
@@ -637,9 +659,9 @@ def _load_block(canvas: _Canvas, rect: Rect) -> None:
 
 
 def _view_block(canvas: _Canvas, rect: Rect, views: dict[str, View]) -> None:
-    """Step 2: one trial large, four other views of it, and how far it can be tuned."""
+    """Block 2a: one trial large, four other views of it, and how far it can be tuned."""
     x, top = rect[:2]
-    canvas.block(rect, 2, "Scanpath View")
+    canvas.block(rect, "2a", "Scanpath View")
     x += PAD
     y = top + PAD
     hero_h = INNER / views["scanpath"].aspect
@@ -659,8 +681,11 @@ def _view_block(canvas: _Canvas, rect: Rect, views: dict[str, View]) -> None:
                      ("Trial 1", "Trial 2"), TRIAL_COLORS)  # fmt: skip
             tx += thumb_w + THUMB_GAP
         y += thumb_h
-    canvas.item(x, y + ROW_H / 2 + 0.03, "sliders-horizontal",
-                f"{N_OPTIONS} customization options", size=8.5)  # fmt: skip
+    y += ROW_H / 2 + 0.03
+    canvas.item(x, y, "sliders-horizontal", f"{N_OPTIONS} customization options",
+                size=8.5)  # fmt: skip
+    canvas.item(x + INNER / 2 + THUMB_GAP / 2, y, "play-circle", "Animated replay",
+                size=8.5)  # fmt: skip
 
 
 def _key(
@@ -689,9 +714,9 @@ def _view_height(views: dict[str, View]) -> float:
 
 
 def _summary_block(canvas: _Canvas, rect: Rect, views: dict[str, View]) -> None:
-    """Step 3: two Corpus Analysis summaries, and how far they reach."""
+    """Block 2b: two Corpus Analysis summaries, and how far they reach."""
     x, top = rect[:2]
-    canvas.block(rect, 3, "Corpus Analysis")
+    canvas.block(rect, "2b", "Corpus Analysis")
     x += PAD
     y = top + PAD + LABEL_H / 2
     names = ["by_text", "along_text"]
@@ -720,15 +745,15 @@ def _summary_height(views: dict[str, View]) -> float:
 
 
 def _export_block(canvas: _Canvas, rect: Rect) -> None:
-    """Step 4: what leaves the tool."""
+    """Block 3: what leaves the tool."""
     x, top, w, h = rect
-    canvas.block(rect, 4, "Export and share")
+    canvas.block(rect, "3", "Export and share")
     annotate = (("star", "stars"), ("tag", "tags"), ("note-pencil", "notes"))
     sections = (
         ("Export", (("image", "Figures", "PNG, SVG, PDF"),
                     ("film-strip", "Replays", "GIF, MP4"),
                     ("archive", "Many trials", "one ZIP"))),
-        ("Share", (("sliders-horizontal", "Settings", "for other trials"),
+        ("Share", (("sliders-horizontal", "Settings", "apply to any trial"),
                    ("link", "Link", "reopens the view"))),
     )  # fmt: skip
     annotate_units = 1.5  # the icon row, its labels below, counted in rows

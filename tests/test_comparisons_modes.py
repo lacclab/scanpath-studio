@@ -131,3 +131,51 @@ def test_the_subtab_draws_in_every_mode(name, monkeypatch):
     # offer falls back to the first.
     assert at.session_state[SUBTAB_KEY] == CASES[name].subtab
     write_snapshot(f"subtab-{name}", snapshot(at))
+
+
+def test_grid_cells_take_the_height_of_the_cropped_panels(monkeypatch):
+    """An axis range that crops each panel to the text block shortens the
+    grid's cells to match, so no band of the full screen's height is left
+    under each row."""
+    from scanpath_studio import comparisons_tab
+
+    caps: dict[str, list[int]] = {}
+
+    def record(fig, *, key, max_height=None, **_kwargs):
+        caps.setdefault(key, []).append(max_height)
+
+    monkeypatch.setattr(comparisons_tab, "render_true_scale_chart", record)
+    for crop in ({}, {"y_range": "190,560", "x_range": "200,1720"}):
+        at = AppTest.from_file(APP_SCRIPT, default_timeout=240)
+        for param, value in {
+            "source": "example",
+            "participant": "p04",
+            "trial_id": "bees",
+            "screen": "passage",
+            "match": "same_text",
+            **crop,
+        }.items():
+            at.query_params[param] = value
+        at.run()
+        assert not at.exception, [e.value for e in at.exception]
+    full, cropped = caps["multi_gen_0"][0], caps["multi_gen_0"][-1]
+    # Two panels to a row, 600 px each: the passage screen is 16:9, the crop
+    # 1520 × 370 of it, about 146 px tall at 600 px wide.
+    assert full == 600 * 9 // 16 + 24
+    assert cropped < 600 * 370 / 1520 + 24 + 60
+    assert cropped < full * 0.6
+
+
+def test_a_panel_s_cap_follows_its_own_aspect():
+    """A short panel (one line of text under Crop to data) gets a short cap,
+    a tall one a tall cap; the grid gives each row its tallest panel's."""
+    import plotly.graph_objects as go
+
+    from scanpath_studio import comparisons_tab
+
+    short = go.Figure(layout={"width": 960, "height": 80})
+    tall = go.Figure(layout={"width": 960, "height": 400})
+    assert comparisons_tab._panel_height(short, 600) == 50 + 24
+    assert comparisons_tab._panel_height(tall, 600) == 250 + 24
+    # Never sized past the figure's own width, which a capped panel keeps.
+    assert comparisons_tab._panel_height(tall, 1200) == 400 + 24

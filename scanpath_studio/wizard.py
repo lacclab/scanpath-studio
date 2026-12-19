@@ -99,8 +99,6 @@ from .data import (
 )
 from .data_fields import (
     PARTICIPANT_CANDIDATES,
-    TEXT_ID_CANDIDATES,
-    TRIAL_CANDIDATES,
     TableKind,
     TableName,
 )
@@ -109,6 +107,7 @@ from .dataset_identity import (
     forget_dataset_identity,
     unique_name,
 )
+from .derive_rules import DERIVED_ID_FIELDS, derived_id_fields
 from .documents import envelope
 from .experimental_setup import (
     FONT_CHOICES,
@@ -1933,16 +1932,6 @@ def _wizard_filename_derive(body: DeltaGenerator, draft: WizardDraft) -> WizardD
     return draft
 
 
-#: The identity fields a derived column can fill, in the order they claim one.
-#: A column named like a stimulus fits both the Trial ID and the Text ID
-#: (`data_fields.TRIAL_CANDIDATES` and `TEXT_ID_CANDIDATES`), and the Trial ID
-#: takes it: an empty Text ID already reads as the Trial ID.
-_DERIVED_ID_FIELDS = (
-    ("trial", TRIAL_CANDIDATES),
-    ("participant", PARTICIPANT_CANDIDATES),
-    ("text_id", TEXT_ID_CANDIDATES),
-)
-
 #: ``{col_map key: column}``: the identity fields the applied derivation's own
 #: columns are detected as, by the same candidate names as a file's columns.
 #: `_render_identity_field` reads it as the field's detected value, so a picker
@@ -1974,13 +1963,7 @@ def _derived_id_proposals(
     """
     proposals: dict[str, dict[str, str]] = {}
     for table, columns in derived_by_table.items():
-        header = pd.DataFrame(columns=list(dict.fromkeys(columns)))
-        fields: dict[str, str] = {}
-        for field, candidates in _DERIVED_ID_FIELDS:
-            column = pick_column(header, candidates)
-            if column is not None and column not in fields.values():
-                fields[field] = column
-        if fields:
+        if fields := derived_id_fields(map(str, columns)):
             proposals[_TABLES[_KIND_BY_TITLE[table]].prefix] = fields
     return proposals
 
@@ -2009,7 +1992,7 @@ def _map_derived_ids(proposals: dict[str, dict[str, str]]) -> None:
     for prefix, fields in proposals.items():
         in_use = {
             mapped
-            for field, _candidates in _DERIVED_ID_FIELDS
+            for field, _candidates in DERIVED_ID_FIELDS
             for mapped in trial_mapping_columns(
                 st.session_state.get(f"{prefix}_{field}") or []
             )

@@ -4406,3 +4406,39 @@ def test_one_eye_is_numbered_from_one_in_time_order(rows, eye):
     for _, reading in kept.groupby("participant_id"):
         assert reading["order_in_trial"].tolist() == list(range(1, len(reading) + 1))
     assert data.choose_eye(kept, eye).equals(kept)
+
+
+_DERIVE_TITLES = st.sampled_from([None, "Words table", "Fixations", "Raw gaze"])
+
+
+@given(
+    table=_DERIVE_TITLES,
+    column=st.sampled_from(["source_file", "label", "source_file_2"]),
+    split=st.booleans(),
+    delimiter=st.text(min_size=1, max_size=3),
+    group=st.from_regex(r"[a-z][a-z_]{0,8}", fullmatch=True),
+    lower=st.booleans(),
+)
+def test_a_recorded_derive_line_reads_back_as_the_rule_a_script_writes(
+    table, column, split, delimiter, group, lower
+):
+    """Share → Code writes each line the import screen applied as a
+    ``derive=`` rule (`derive_rules.api_rule`); read back, the rule makes the
+    same columns from the same table as the line."""
+    from scanpath_studio.derive_rules import api_rule, parse_derive
+    from scanpath_studio.source_tables import REGEX_MODE, SPLIT_MODE
+
+    line = {
+        "table": table,
+        "column": column,
+        "mode": SPLIT_MODE if split else REGEX_MODE,
+        "delimiter": delimiter if split else None,
+        "pattern": None if split else rf"(?P<{group}>.+)",
+        "lower": lower and not split,
+    }
+    rule = api_rule(line)
+    assert rule is not None
+    (recorded,) = parse_derive(line)
+    (written,) = parse_derive(rule)
+    assert (written.table, written.line) == (recorded.table, recorded.line)
+    assert not written.recorded

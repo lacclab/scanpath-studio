@@ -540,6 +540,67 @@ def _add_schema_flags(group: argparse._ActionsContainer) -> None:
         "kept fixation column can be used by --color-by, an axis or a hover. "
         "Same as keep_columns= in api.load_scanpath_data.",
     )
+    group.add_argument(
+        "--derive",
+        action="append",
+        type=_derive_flag,
+        metavar="REGEX",
+        default=None,
+        help="Make columns from each file's name before the columns are mapped, "
+        "for IDs that are only in the file names: a regex whose named groups "
+        "become columns, e.g. '(?P<participant>[^_]+)_fixations', read from "
+        "the file names of the fixations and raw gaze you load (not the "
+        "--compare-* ones), skipping a table it matches none of; or a JSON "
+        "rule such as "
+        '\'{"table": "words", "pattern": "...", "lower": true}\' (keys: '
+        "pattern or split, table, column, lower; only a rule naming the words "
+        "table reads its file names). Repeat it to apply several, "
+        "in order. A derived column named like an ID (participant, trial, "
+        "stimulus, text_id) fills that ID when the mapping leaves it empty. "
+        "Same as derive= in api.load_scanpath_data and the app's Derive "
+        "columns from text.",
+    )
+    group.add_argument(
+        "--derive-split",
+        dest="derive",
+        action="append",
+        type=_derive_split_flag,
+        metavar="DELIMITER",
+        help="Split each file's name on DELIMITER into columns source_file_1, "
+        "source_file_2, … that the mapping can name. Applied in order with "
+        "--derive. Same as derive={'split': DELIMITER}.",
+    )
+
+
+def _refuse_builtin_derive(args: argparse.Namespace, builtin: str | None) -> None:
+    """Refuse ``--derive`` beside a bundled dataset, which has no file names
+    to read: it would change nothing, silently."""
+    if args.derive and (args.sample or args.example) and not args.raw_gaze:
+        raise SystemExit(f"{builtin} has no file names to --derive from.")
+
+
+def _derive_flag(value: str) -> str | dict[str, object]:
+    """One ``--derive``: a bare regex, or a JSON rule."""
+    from .derive_rules import parse_derive
+
+    rule: object = value
+    if value.lstrip().startswith("{"):
+        try:
+            rule = json.loads(value)
+        except json.JSONDecodeError as exc:
+            raise argparse.ArgumentTypeError(f"not a JSON rule: {exc}") from exc
+    try:
+        parse_derive(rule)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from exc
+    return cast("str | dict[str, object]", rule)
+
+
+def _derive_split_flag(value: str) -> dict[str, object]:
+    """One ``--derive-split``: the rule splitting the file names on it."""
+    if not value:
+        raise argparse.ArgumentTypeError("give a delimiter, such as _")
+    return {"split": value}
 
 
 def _add_eye_flag(group: argparse._ActionsContainer) -> None:
@@ -3930,6 +3991,7 @@ def _render_own_tables(
             image_pattern=args.image_pattern,
             trial_parts_manifest=manifest,
             keep_columns=args.keep_columns,
+            derive=args.derive,
             names="canonical",
         )
     except (ValueError, OSError) as exc:
@@ -4120,6 +4182,11 @@ def _check_render_input_choice(args: argparse.Namespace) -> None:
     if args.fix_schema is not None and not args.fixations:
         raise SystemExit(
             "--fix-schema maps the --fixations table; pass --fixations too."
+        )
+    if args.derive and not (args.words or args.fixations or args.raw_gaze):
+        raise SystemExit(
+            "--derive reads the file names of your own tables; pass --words, "
+            "--fixations or --raw-gaze too."
         )
 
 
@@ -5129,6 +5196,7 @@ def analyze(argv: list[str]) -> None:
             trial_parts_manifest=manifest,
             keep_columns=args.keep_columns,
             eye=args.eye,
+            derive=args.derive,
         )
     except (ValueError, OSError) as exc:
         raise SystemExit(_load_error_message(exc)) from exc
@@ -5327,6 +5395,7 @@ def recipe(argv: list[str]) -> None:
             args.fix_schema,
             args.trial_parts_manifest,
             args.keep_columns,
+            args.derive,
         )
     ):
         raise SystemExit(
@@ -5349,6 +5418,7 @@ def recipe(argv: list[str]) -> None:
             fix_schema=_parse_schema_arg(args.fix_schema, "--fix-schema"),
             keep_columns=args.keep_columns,
             trial_parts_manifest=manifest,
+            derive=args.derive,
         )
         result = api.run_analysis_recipe(
             saved,
@@ -5761,6 +5831,7 @@ def add(argv: list[str]) -> None:
             raw_gaze_schema=raw_gaze_schema,
             trial_parts_manifest=_trial_parts_manifest(args.trial_parts_manifest),
             keep_columns=args.keep_columns,
+            derive=args.derive,
             canvas_size=canvas,
             description=args.description,
             select=not args.no_select,
@@ -6682,7 +6753,9 @@ def _load_raw_gaze_input(
             return api.load_sample_raw_gaze()
         if args.example_raw_gaze:
             return api.load_example_raw_gaze()
-        return api.load_raw_gaze(args.raw_gaze, raw_gaze_schema=schema)
+        return api.load_raw_gaze(
+            args.raw_gaze, raw_gaze_schema=schema, derive=args.derive
+        )
     except (ValueError, OSError) as exc:
         raise SystemExit("--raw-gaze: " + _load_error_message(exc)) from exc
 
@@ -6704,6 +6777,7 @@ def _export_frames(
     for dest, source, source_flag, flag in _BUNDLED_GAZE_FLAGS:
         if getattr(args, dest) and not getattr(args, source):
             raise SystemExit(f"{flag} needs {source_flag}.")
+    _refuse_builtin_derive(args, "--sample" if args.sample else "--example")
     words = fixations = None
     try:
         if args.sample:
@@ -6719,6 +6793,7 @@ def _export_frames(
                 image_root=args.image_root,
                 image_pattern=args.image_pattern,
                 keep_columns=args.keep_columns,
+                derive=args.derive,
             )
         if args.image_root and builtin:
             words, fixations = api.attach_stimulus_images(
@@ -7295,6 +7370,7 @@ def check(argv: list[str]) -> None:
     builtin = "--sample" if args.sample else "--example" if args.example else None
     if builtin and (args.words or args.fixations or args.raw_gaze):
         raise SystemExit(f"Pass {builtin} or your own tables, not both.")
+    _refuse_builtin_derive(args, builtin)
     if not (builtin or args.words or args.fixations or args.raw_gaze):
         raise SystemExit(
             "Nothing to check: pass --words and/or --fixations (and/or "
@@ -7318,7 +7394,10 @@ def check(argv: list[str]) -> None:
     if args.raw_gaze:
         try:
             raw_gaze = api.load_raw_gaze(
-                args.raw_gaze, raw_gaze_schema=raw_gaze_schema, _row_counts=counts
+                args.raw_gaze,
+                raw_gaze_schema=raw_gaze_schema,
+                derive=args.derive,
+                _row_counts=counts,
             )
         except (ValueError, OSError) as exc:
             raise SystemExit("--raw-gaze: " + _load_error_message(exc)) from exc
@@ -7363,6 +7442,7 @@ def _checked_tables(
                 fix_schema=fix_schema,
                 trial_parts_manifest=manifest,
                 keep_columns=args.keep_columns,
+                derive=args.derive,
                 _row_counts=counts,
             )
         except (ValueError, OSError) as exc:

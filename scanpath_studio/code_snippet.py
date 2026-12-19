@@ -501,11 +501,14 @@ def upload_source(
     ]
     if any(schemas.values()):
         notes.append("The snippet includes the dataset's column mapping.")
-    notes += upload_caveats(recipe)
+    derive = replayed_derive(recipe)
+    notes += upload_caveats(recipe, derive_replayed=bool(derive))
     options: dict[str, Any] = {
         "words": UPLOAD_WORDS_PLACEHOLDER if words else None,
         "fixations": UPLOAD_FIXATIONS_PLACEHOLDER if fixations else None,
     }
+    if derive:
+        options["derive"] = derive
     if samples_only:
         options["raw_gaze"] = [_RAW_GAZE_PLACEHOLDER]
     for table, option in (
@@ -524,11 +527,33 @@ def upload_source(
     )
 
 
-def upload_caveats(recipe: dict[str, Any] | None) -> list[str]:
+def replayed_derive(recipe: dict[str, Any] | None) -> list[dict[str, object]]:
+    """The ``derive=`` rules that make the columns a dataset's mapping names
+    from its file names (``source_recipe["derive"]``, the import screen's
+    lines), as a script writes them; none when the mapping names no derived
+    column."""
+    from .derive_rules import api_rule
+
+    recipe = recipe if isinstance(recipe, dict) else {}
+    lines = recipe.get("derive") or []
+    lines = [lines] if isinstance(lines, dict) else lines
+    if not recipe.get("derived") or not isinstance(lines, list):
+        return []
+    try:
+        rules = [api_rule(line) for line in lines if isinstance(line, dict)]
+    except ValueError:
+        return []
+    return [rule for rule in rules if rule is not None]
+
+
+def upload_caveats(
+    recipe: dict[str, Any] | None, *, derive_replayed: bool = False
+) -> list[str]:
     """What adding a dataset did that loading its files with its mapping does
     not repeat: the add's own ``steps``, columns ``derived`` from the file
-    names, and fields an edit left ``unresolved``. Said of "this dataset", for
-    A's snippet and, prefixed, for a second dataset's B."""
+    names unless the snippet's ``derive=`` makes them (``derive_replayed``),
+    and fields an edit left ``unresolved``. Said of "this dataset", for A's
+    snippet and, prefixed, for a second dataset's B."""
     recipe = recipe if isinstance(recipe, dict) else {}
     steps = [str(s) for s in recipe.get("steps") or ()]
     notes = [
@@ -537,7 +562,8 @@ def upload_caveats(recipe: dict[str, Any] | None) -> list[str]:
         )
         for step in steps
     ]
-    if derived := [str(c) for c in recipe.get("derived") or ()]:
+    derived = [str(c) for c in recipe.get("derived") or ()]
+    if derived and not derive_replayed:
         fields = ", ".join(f"`{c}`" for c in derived)
         rules = recipe.get("derive") or []
         lines = [rules] if isinstance(rules, dict) else rules
@@ -637,9 +663,34 @@ def _upload_python(source: SnippetSource) -> list[str]:
         if source.options.get(name):
             lines.append(f"    {name}={_py(source.options[name])},")
     lines += _schema_python(source.options)
+    lines += _derive_python(source.options)
     lines += _keep_python(source)
     lines.append(")")
     return lines
+
+
+def _derive_python(options: Mapping[str, Any]) -> list[str]:
+    """The ``derive=`` argument that makes the columns the mapping names from
+    the file names, one rule per line."""
+    rules = options.get("derive")
+    if not rules:
+        return []
+    return ["    derive=[", *(f"        {_py(rule)}," for rule in rules), "    ],"]
+
+
+def _derive_cli(options: Mapping[str, Any]) -> list[str]:
+    """``render --derive`` for each rule: a bare pattern or delimiter when that
+    is all the rule says, else the rule as JSON."""
+    argv: list[str] = []
+    for rule in options.get("derive") or ():
+        # Joined with `=`, so a value starting with "-" is not read as a flag.
+        if set(rule) == {"pattern"}:
+            argv.append(f"--derive={rule['pattern']}")
+        elif set(rule) == {"split"}:
+            argv.append(f"--derive-split={rule['split']}")
+        else:
+            argv += ["--derive", json.dumps(rule, separators=(",", ":"))]
+    return argv
 
 
 def _upload_cli(source: SnippetSource) -> list[str]:
@@ -653,7 +704,7 @@ def _upload_cli(source: SnippetSource) -> list[str]:
         argv += [flag, str(source.options[name])]
         if schema := source.options.get(option):
             argv += [schema_flag, json.dumps(schema, separators=(",", ":"))]
-    return argv + _keep_cli(source)
+    return argv + _derive_cli(source.options) + _keep_cli(source)
 
 
 def _raw_gaze_only_python(source: SnippetSource) -> list[str]:
@@ -1881,6 +1932,8 @@ def _raw_gaze_python(source: SnippetSource) -> str:
     target = _py(_one_or_list(paths or [_RAW_GAZE_PLACEHOLDER]))
     schema = source.options.get("raw_gaze_schema")
     extra = f", raw_gaze_schema={_py(schema)}" if schema else ""
+    if derive := source.options.get("derive"):
+        extra += f", derive={_py(derive)}"
     return f"raw_gaze = sps.load_raw_gaze({target}{extra})"
 
 
@@ -1892,6 +1945,10 @@ def _raw_gaze_cli(source: SnippetSource) -> list[str]:
     schema = source.options.get("raw_gaze_schema")
     if schema:
         argv += ["--raw-gaze-schema", json.dumps(schema, separators=(",", ":"))]
+    # `--derive` serves every table, so the words' and fixations' flags
+    # (`_upload_cli`) already carry it when they are loaded too.
+    if source.kind == SOURCE_RAW_GAZE:
+        argv += _derive_cli(source.options)
     return argv
 
 

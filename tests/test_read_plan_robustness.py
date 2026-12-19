@@ -482,3 +482,90 @@ class TestTheDelimiterIsReadOffTheHeader:
         path = tmp_path / "ids.csv"
         path.write_text("participant_id\np1\np2\n")
         assert read_table(path)["participant_id"].tolist() == ["p1", "p2"]
+
+
+class TestACommentPreambleAboveTheHeader:
+    """OGAMA writes ``# File: …`` / ``# Created: …`` lines above the header:
+    the header is the first line after them."""
+
+    PREAMBLE = "# File: FixationMetrics.txt\n# Created: 4 March 2026,10:21:09\n#\n"
+    TABLE = "id\tx\ty\n1\t10\t20\n2\t30\t40\n"
+
+    @pytest.mark.parametrize("bom", ["", "\ufeff"])
+    def test_the_header_is_the_line_after_it(self, tmp_path, bom):
+        path = tmp_path / "fixations.txt"
+        path.write_text(bom + self.PREAMBLE + self.TABLE, encoding="utf-8")
+        assert read_table_columns(path) == ["id", "x", "y"]
+        assert read_table(path)["x"].tolist() == [10, 30]
+        planned = read_table(path, plan=ReadPlan(columns=("x",)))
+        assert planned["x"].tolist() == [10, 30]
+        assert data_module.read_table_sample(path)["y"].tolist() == [20, 40]
+
+    def test_an_upload_reads_the_same(self):
+        upload = io.BytesIO((self.PREAMBLE + self.TABLE).encode())
+        upload.name = "fixations.txt"
+        assert read_table_columns(upload) == ["id", "x", "y"]
+        assert read_table(upload)["y"].tolist() == [20, 40]
+        # The upload itself is left where a reader expects it.
+        assert upload.tell() == 0
+
+    def test_a_header_that_starts_with_a_hash_is_the_header(self, tmp_path):
+        path = tmp_path / "a.csv"
+        path.write_text("#fix,x,y\n1,10,20\n")
+        assert read_table_columns(path) == ["#fix", "x", "y"]
+
+    @pytest.mark.parametrize("plan", [None, ReadPlan()], ids=["whole", "planned"])
+    def test_a_bad_row_is_named_by_its_line_in_the_file(self, tmp_path, plan):
+        path = tmp_path / "fixations.txt"
+        path.write_text(self.PREAMBLE + self.TABLE + "3\t50\t60\t70\n")
+        with pytest.raises(ValueError, match="line 7"):
+            data_module.read_tables(path, plan_for=lambda _: plan)
+
+    def test_a_text_stream_with_non_ascii_comments_reads(self):
+        stream = io.StringIO("# File: Müller.txt\n" + self.TABLE)
+        stream.name = "fixations.txt"
+        assert list(read_table(stream).columns) == ["id", "x", "y"]
+
+    def test_a_header_with_no_rows_or_line_end(self, tmp_path):
+        path = tmp_path / "fixations.txt"
+        path.write_text("# File: a.txt\nid\tx\ty")
+        assert read_table_columns(path) == ["id", "x", "y"]
+
+    def test_a_hash_header_over_rows_with_a_trailing_delimiter_stays(self, tmp_path):
+        path = tmp_path / "a.csv"
+        path.write_text("#id,x\n1,10,\n2,30,\n")
+        assert read_table_columns(path)[:2] == ["#id", "x"]
+
+    def test_the_header_pass_reads_only_the_head(self, tmp_path):
+        path = tmp_path / "fixations.txt"
+        rows = "".join(f"{i}\t{i}\t{i}\n" for i in range(400_000))
+        path.write_text(self.PREAMBLE + "id\tx\ty\n" + rows)
+        source = data_module._without_preamble(
+            path, path.name, limit=data_module._HEADER_MAX_BYTES
+        )
+        assert len(source.getvalue()) <= data_module._HEADER_MAX_BYTES
+
+
+class TestATrailingDelimiter:
+    """A delimiter at the end of every line (Tobii Pro Lab, Gazepoint, OGAMA)
+    adds no column."""
+
+    def test_the_blank_column_is_left_out(self, tmp_path):
+        path = tmp_path / "fixations.tsv"
+        path.write_text("id\tx\t\n1\t10\t\n2\t30\t\n")
+        assert read_table_columns(path) == ["id", "x"]
+        assert list(read_table(path).columns) == ["id", "x"]
+        assert list(read_table(path, plan=ReadPlan()).columns) == ["id", "x"]
+
+    def test_an_unnamed_column_with_values_stays_in_a_whole_read(self, tmp_path):
+        path = tmp_path / "fixations.tsv"
+        path.write_text("id\tx\t\n1\t10\tnote\n2\t30\t\n")
+        assert read_table(path)["Unnamed: 2"].tolist()[0] == "note"
+
+    def test_a_row_with_a_field_too_many_is_still_skipped(self, tmp_path):
+        # The header pass reads no rows, so the planned read is what notes it.
+        path = tmp_path / "fixations.tsv"
+        path.write_text("id\tx\t\n1\t10\t\n2\t30\t\textra\n3\t50\t\n")
+        assert read_table_columns(path) == ["id", "x"]
+        frame = read_table(path, plan=ReadPlan(columns=("x",)))
+        assert frame["x"].tolist() == [10, 50]

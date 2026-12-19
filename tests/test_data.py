@@ -2227,6 +2227,30 @@ class TestVendorExportsAreAutoDetected:
         assert schema["timestamp"] == "Recording timestamp [ms]"
         assert schema["fixation_id"] == "Eye movement type index"
 
+    def test_ogama_fixation_export(self):
+        df = pd.DataFrame(
+            {
+                "ID": [101, 102],
+                "SubjectName": ["P01", "P01"],
+                "TrialID": [1, 1],
+                "CountInTrial": [1, 2],
+                "StartTime": [0, 264],
+                "Length": [232, 192],
+                "PosX": [412.4, 530.2],
+                "PosY": [300.1, 302.6],
+            }
+        )
+        schema = propose_fix_schema(df)
+        assert schema["participant"] == "SubjectName"
+        assert schema["fixation_id"] == "CountInTrial"
+        assert schema["timestamp"] == "StartTime"
+        assert schema["duration"] == "Length"
+
+    def test_a_bare_length_elsewhere_is_not_a_duration(self):
+        # A word's length, say, in a fixation table that isn't OGAMA's.
+        df = pd.DataFrame({"trial_id": [1], "x": [10.0], "y": [20.0], "Length": [5]})
+        assert propose_fix_schema(df)["duration"] is None
+
     def test_tobii_studio_legacy_export(self):
         df = pd.DataFrame(
             {

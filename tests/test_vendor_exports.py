@@ -19,7 +19,7 @@ import pytest
 
 import scanpath_studio as sps
 from scanpath_studio.api import SchemaError
-from scanpath_studio.data import TableReadError, read_table_sample
+from scanpath_studio.data import read_table_sample
 
 EXPORTS = Path(__file__).parent / "fixtures" / "vendor_exports"
 
@@ -54,6 +54,7 @@ def _per_reading(fixations: pd.DataFrame) -> dict[tuple[str, str], int]:
         GAZEPOINT_GAZE,
         PUPIL_FIXATIONS,
         PUPIL_SURFACE,
+        OGAMA,
         GAZEPLOTTER,
         VARJO,
     ],
@@ -230,16 +231,15 @@ class TestGazePlotterCsv:
         assert fixations["timestamp_ms"].tolist() == [0, 264, 480]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="#1002: the '#' preamble and its column names",
-    raises=(TableReadError, AssertionError),
-)
 def test_ogama_fixation_export():
+    # A `#` preamble above the header, decimal commas and a trailing tab.
+    assert "Unnamed" not in " ".join(read_table_sample(OGAMA).columns)
     fixations = _fixations(OGAMA)
     assert _per_reading(fixations) == {("P01", "1"): 3}
     assert fixations["x"].tolist() == pytest.approx([412.4, 530.2, 601.0])
     assert fixations["duration_ms"].tolist() == [232, 192, 216]
+    assert fixations["timestamp_ms"].tolist() == [0, 264, 568]
+    assert fixations["fixation_id"].tolist() == [1, 2, 3]
 
 
 def test_varjo_gaze_has_no_screen_positions_to_draw():

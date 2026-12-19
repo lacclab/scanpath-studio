@@ -6,6 +6,7 @@ recipe is offered beside the CSV and records the page's trial filters.
 
 from __future__ import annotations
 
+import io
 import json
 
 import numpy as np
@@ -309,6 +310,46 @@ def test_measure_vs_feature_replays_its_table_and_chart_unfiltered(
     cli.main(["recipe", str(saved), "--sample", "-o", str(out), "--figure", str(drawn)])
     assert out.read_bytes() == expected
     assert "Word length (letters)" in drawn.read_text(encoding="utf-8")
+
+
+@pytest.mark.timeout(240)
+def test_word_length_is_computed_when_the_words_table_has_none(monkeypatch, tmp_path):
+    """The Example study brings no word features: Measure vs feature offers
+    Word length, counted from the words, and its recipe replays from the CLI."""
+    import functools
+
+    from scanpath_studio import cli, corpus_tab
+
+    captured = {}
+
+    def capture(func, *args, **kwargs):
+        callback = functools.partial(func, *args, **kwargs)
+        if func is corpus_tab._recipe_json and args[2].startswith("feature_"):
+            captured["recipe"] = callback
+        elif func is corpus_tab._tidy_csv and {"feature", "word_id"} <= set(args[0]):
+            captured["csv"] = callback
+        return callback
+
+    monkeypatch.setattr(corpus_tab, "partial", capture)
+    at = streamlit_testing.AppTest.from_file(APP_SCRIPT)
+    at.query_params["source"] = "example"
+    at.run(timeout=90)
+    pin_view(at, "Corpus Analysis")
+    at.session_state["corpus_subtab"] = "Per text"
+    at.session_state["ptext_view"] = "Measure vs feature"
+    at.session_state["ptext_text"] = "ferry"
+    at.run(timeout=90)
+    assert not at.exception, at.exception
+    assert any("counted from the words" in caption.value for caption in at.caption)
+    table = pd.read_csv(io.BytesIO(captured["csv"]()))
+    letters = dict(zip(table["word_text"], table["feature"], strict=True))
+    # Its letters, without the full stop.
+    assert letters["eleven."] == 6
+    saved = tmp_path / "feature.recipe.json"
+    saved.write_text(captured["recipe"](), encoding="utf-8-sig")
+    out = tmp_path / "feature.csv"
+    cli.main(["recipe", str(saved), "--example", "-o", str(out)])
+    assert out.read_bytes() == captured["csv"]()
 
 
 def test_an_unfiltered_recipe_without_a_selection_replays():

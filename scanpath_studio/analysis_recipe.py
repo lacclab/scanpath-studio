@@ -874,17 +874,27 @@ def _feature_table(
 ) -> pd.DataFrame:
     """A Measure vs feature recipe's table: each word's value across readers
     beside its linguistic feature."""
-    from .aggregation import LINGUISTIC_FEATURES, word_measure_vs_feature
+    from .aggregation import (
+        COMPUTED_FEATURES,
+        LINGUISTIC_FEATURES,
+        feature_available,
+        word_measure_vs_feature,
+    )
 
     where = _recipe_text(a, words)
     label = a.get("feature")
     spec = LINGUISTIC_FEATURES.get(label) if isinstance(label, str) else None
     if spec is None:
         raise ValueError(f"Unsupported linguistic feature {label!r} in the recipe.")
-    if spec[0] not in words:
+    if not feature_available(words, spec[0]):
+        needed = (
+            f"the words' {COMPUTED_FEATURES[spec[0]][0]!r} column, which it is "
+            "counted from"
+            if spec[0] in COMPUTED_FEATURES
+            else f"the {spec[0]!r} column"
+        )
         raise ValueError(
-            f"The Words table needs the {spec[0]!r} column for the recipe's "
-            f"feature {label!r}."
+            f"The Words table needs {needed} for the recipe's feature {label!r}."
         )
     agg, norm = a.get("aggregation"), a.get("normalization")
     if agg not in ("mean", "median", "sum"):

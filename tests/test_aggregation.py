@@ -316,10 +316,15 @@ class TestMeasureRegistry:
 
     def test_available_features(self):
         feats = available_features(_tidy_words())
+        # The letters are counted from the words' text, which the frame has.
         assert feats == {
             "GPT-2 surprisal": ("gpt2_surprisal", False),
+            "Word length (letters)": ("word_letters", False),
             "Part of speech": ("universal_pos", True),
         }
+        assert "Word length (letters)" not in available_features(
+            _tidy_words().drop(columns="text")
+        )
         assert available_features(pd.DataFrame()) == {}
         assert available_features(None) == {}
         # A frame carrying every registered column gets the whole registry —
@@ -329,6 +334,7 @@ class TestMeasureRegistry:
             "GPT-2 surprisal": ("gpt2_surprisal", False),
             "Word frequency (wordfreq)": ("wordfreq_frequency", False),
             "Word length": ("word_length", False),
+            "Word length (letters)": ("word_letters", False),
             "Part of speech": ("universal_pos", True),
         }
 
@@ -626,6 +632,44 @@ class TestWordMeasureVsFeature:
             _tidy_words(), "text_id", "A", MEASURES["tfd"], "universal_pos"
         )
         assert list(out["feature"]) == ["DET", "NOUN", "VERB"]
+
+    def test_letters_are_counted_from_the_words(self):
+        words = _tidy_words().assign(
+            text=["the,", "1995", "sat", "the,", "1995", "sat", "dog"]
+        )
+        counted = word_measure_vs_feature(
+            words, "text_id", "A", MEASURES["tfd"], "word_letters"
+        )
+        # A number has no letter, so no length: the chart leaves it out.
+        assert counted["feature"].tolist()[::2] == [3.0, 3.0]
+        assert np.isnan(counted["feature"].iloc[1])
+        own = word_measure_vs_feature(
+            words.assign(word_letters=[4, 3, 3, 4, 3, 3, 3]),
+            "text_id",
+            "A",
+            MEASURES["tfd"],
+            "word_letters",
+        )
+        assert list(own["feature"]) == [4, 3, 3]
+
+    @pytest.mark.parametrize(
+        ("word", "letters"),
+        [
+            ("eleven.", 6),
+            ("e\u0301te", 3),
+            ("naïve", 5),
+            ("שָׁלוֹם", 4),
+            ("COVID-19", 5),
+            ("1995", None),
+            ("—", None),
+            ("  ", None),
+        ],
+    )
+    def test_a_words_letters(self, word, letters):
+        from scanpath_studio.aggregation import word_letters
+
+        (got,) = word_letters(pd.Series([word])).tolist()
+        assert np.isnan(got) if letters is None else got == letters
 
     def test_missing_feature_column(self):
         out = word_measure_vs_feature(

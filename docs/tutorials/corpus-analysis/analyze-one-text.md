@@ -18,7 +18,8 @@ description: "Compare how participants read the words of one text using the read
 4. In **Chart settings**, use **View** to explore the same text. **Measure on the stimulus** colors
    the words in their original positions. **Measure vs feature** compares the
    reading measure with a feature in the Words table, such as surprisal,
-   with r and n in the plot. Its **Chart layout** sets the titles, axes,
+   with r and n in the plot. **Word length (letters)** is counted from the
+   words themselves: letters only, without punctuation or digits. Its **Chart layout** sets the titles, axes,
    dots and trend line, and its recipe redraws the chart.
 5. [Download the table and recipe](index.md#keep-the-result).
 

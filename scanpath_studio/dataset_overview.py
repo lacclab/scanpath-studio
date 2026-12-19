@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import itertools
 from collections import Counter
-from collections.abc import Callable, Hashable
+from collections.abc import Callable, Hashable, Iterable
 from typing import Any, NamedTuple
 
 import numpy as np
@@ -274,8 +274,44 @@ _PASSAGE_COLUMNS = (
 )
 
 
+def text_feature_columns(words: pd.DataFrame) -> dict[str, str]:
+    """The Texts table's mean columns and the word feature each averages:
+    every numeric linguistic feature ``words`` brings or the app computes
+    from it (`aggregation.available_features`), such as word length."""
+    from .aggregation import available_features
+
+    return {
+        f"Mean {_lower_first(label)}": column
+        for label, (column, categorical) in available_features(words).items()
+        if not categorical
+    }
+
+
+def _lower_first(label: str) -> str:
+    """``label`` as the middle of a sentence: a leading acronym such as
+    GPT-2 keeps its capitals."""
+    first = label.split(" ", 1)[0]
+    return label if first[:2].isupper() else label[:1].lower() + label[1:]
+
+
+def text_screens(words: pd.DataFrame) -> list[str]:
+    """The screens the texts' words are on, in reading order (the earliest
+    ``screen_index`` of each); none for a dataset without screens."""
+    if SCREEN_ID not in words.columns:
+        return []
+    screens = words[SCREEN_ID].dropna().astype(str)
+    if SCREEN_INDEX not in words.columns:
+        return list(dict.fromkeys(screens))
+    order = pd.to_numeric(words.loc[screens.index, SCREEN_INDEX], errors="coerce")
+    first = order.groupby(screens).min()
+    return list(first.sort_values(kind="stable", na_position="last").index)
+
+
 def stimuli_table(
-    words: pd.DataFrame, *, reading_texts: pd.DataFrame | None = None
+    words: pd.DataFrame,
+    *,
+    reading_texts: pd.DataFrame | None = None,
+    screen: str | None = None,
 ) -> pd.DataFrame:
     """One row per Text ID, with the stimulus text reconstructed from its words.
 
@@ -303,15 +339,27 @@ def stimuli_table(
     a screen — or a single-screen text — that two readers saw differently is
     shown once per version, the most-seen first, each marked ``seen by`` its
     readers, and the *Differs by reader* column names those screens. *# Words*
-    counts the text as most of its readers saw it.
+    counts the text as most of its readers saw it, and each *Mean …* column
+    (:func:`text_feature_columns`) averages a word feature over those words,
+    leaving out words without a value.
+
+    ``screen`` keeps one screen of each text, such as its passage without
+    the question after it: *# Words*, the means and the text are that
+    screen's, and a text without it has no row. A screen none of the words
+    are on is refused.
     """
     empty = pd.DataFrame(columns=["Text ID", "# Words", "Text"])
     if words.empty or "text_id" not in words.columns or "text" not in words.columns:
         return empty
+    words = _one_screen(words, screen)
+    if words.empty:
+        return empty
+    means = text_feature_columns(words)
+    words = _with_features(words, means.values())
 
     multipart = SCREEN_ID in words.columns
     reading = [c for c in ("participant_id", "trial_id") if c in words.columns]
-    sub = _passage_words(words, reading, reading_texts)
+    sub = _passage_words(words, reading, reading_texts, extra=list(means.values()))
     if sub.empty:
         return empty
     if multipart:
@@ -357,24 +405,82 @@ def stimuli_table(
         rows.append(row)
 
     result = pd.DataFrame(rows)
-    ordered = ["Text ID"]
-    if has_unique:
-        ordered.append("Unique Text ID")
-    if multipart:
-        ordered.append("# Screens")
-    ordered.append("# Words")
-    if result[STIMULUS_VERSIONS_COLUMN].ne("").any():
-        ordered.append(STIMULUS_VERSIONS_COLUMN)
-    ordered.append("Text")
+    if means:
+        result = result.merge(
+            _feature_means(sub, means), on="Text ID", how="left", validate="1:1"
+        )
+    ordered = [
+        "Text ID",
+        *(["Unique Text ID"] if has_unique else []),
+        *(["# Screens"] if multipart and screen is None else []),
+        "# Words",
+        *means,
+        *(
+            [STIMULUS_VERSIONS_COLUMN]
+            if result[STIMULUS_VERSIONS_COLUMN].ne("").any()
+            else []
+        ),
+        "Text",
+    ]
     return result[[c for c in ordered if c in result.columns]]
 
 
+def _one_screen(words: pd.DataFrame, screen: str | None) -> pd.DataFrame:
+    """``words`` on ``screen`` only; all of them when ``screen`` is None."""
+    if screen is None:
+        return words
+    if SCREEN_ID not in words.columns:
+        raise ValueError("screen= picks a screen, but the words have no screens.")
+    if screen not in (screens := text_screens(words)):
+        raise ValueError(
+            f"No screen {screen!r} in the words; their screens are "
+            + ", ".join(screens)
+            + "."
+        )
+    return words[words[SCREEN_ID].astype("string").eq(screen).fillna(False)]
+
+
+def _with_features(words: pd.DataFrame, columns: Iterable[str]) -> pd.DataFrame:
+    """``words`` with each feature column, computed where the app computes it
+    (`aggregation.with_feature`)."""
+    from .aggregation import with_feature
+
+    for column in columns:
+        words = with_feature(words, column)
+    return words
+
+
+def _feature_means(sub: pd.DataFrame, means: dict[str, str]) -> pd.DataFrame:
+    """Each text's mean of every feature in ``means``, over its words as most
+    of its readers saw them (each unit's version 0) — the words *# Words*
+    counts."""
+    shown = sub[sub["_version"].eq(0) & sub["_word"].notna()]
+    values = pd.DataFrame(
+        {
+            label: pd.to_numeric(shown[column], errors="coerce")
+            for label, column in means.items()
+        },
+        index=shown.index,
+    )
+    return (
+        values.groupby(shown["text_id"], sort=False)
+        .mean()
+        .rename_axis("Text ID")
+        .reset_index()
+    )
+
+
 def _passage_words(
-    words: pd.DataFrame, reading: list[str], reading_texts: pd.DataFrame | None
+    words: pd.DataFrame,
+    reading: list[str],
+    reading_texts: pd.DataFrame | None,
+    *,
+    extra: list[str] | None = None,
 ) -> pd.DataFrame:
     """The word rows a passage is built from, each under the text it belongs
-    to; rows of no text are dropped."""
+    to, with the ``extra`` columns beside; rows of no text are dropped."""
     cols = [c for c in _PASSAGE_COLUMNS if c in words.columns]
+    cols += [c for c in extra or () if c in words.columns and c not in cols]
     if reading_texts is None:
         sub = words[[*reading, *cols]].copy()
     else:
@@ -433,9 +539,15 @@ def _distinct_words(
             subset=[*word_key, "_version", *word_position_columns(sub)]
         )
     else:
+        # A word's place and spelling tell it apart; a value carried beside
+        # it, such as a feature that differs by reader, does not.
         sub = sub.drop_duplicates(
             subset=[
-                c for c in sub.columns if c not in (SCREEN_INDEX, "x", "y", *reading)
+                c
+                for c in sub.columns
+                if c in _PASSAGE_COLUMNS
+                and c not in (SCREEN_INDEX, "x", "y", *reading)
+                or c.startswith("_")
             ]
         )
     if seen_by is not None and not seen_by.empty:

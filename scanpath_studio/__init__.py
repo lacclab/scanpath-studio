@@ -59,6 +59,7 @@ __all__ = [
     "save_figure_layers",
     "save_panel_proof",
     "save_publication",
+    "texts_table",
     "version_info",
     "write_annotations",
 ]

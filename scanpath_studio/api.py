@@ -1829,6 +1829,42 @@ def compute_word_metrics(words: pd.DataFrame, fixations: pd.DataFrame) -> pd.Dat
     return named_out(_data.compute_word_metrics(words, fixations), "words", word_names)
 
 
+def texts_table(
+    words: pd.DataFrame,
+    fixations: pd.DataFrame | None = None,
+    *,
+    raw_gaze: pd.DataFrame | None = None,
+    screen: str | None = None,
+) -> pd.DataFrame:
+    """The Texts table of 🗂️ Data Management, built from the recordings: one
+    row per text, with its readers (*# Participants*), its words (*# Words*),
+    the mean of each word feature over those words (*Mean word length
+    (letters)*, counted from the words, and any feature the words bring,
+    such as *Mean GPT-2 surprisal*) and the text itself.
+
+    ``screen`` keeps one screen of each text, as the table's *Screen* picker
+    does, such as ``"passage"`` without the question after it; a text
+    without that screen keeps its row, with no words. ``fixations`` and
+    ``raw_gaze`` add the texts that only they name and count the readers.
+    """
+    from .dataset_overview import Recordings, ids_from_data, stimuli_table
+    from .metadata import recording_keys
+
+    words, _word_names = named_in(words, "words", optional=True)
+    if fixations is None:
+        fixations = pd.DataFrame()
+    else:
+        fixations, _fix_names = named_in(fixations, "fixations", optional=True)
+    if raw_gaze is not None:
+        raw_gaze, _gaze_names = named_in(raw_gaze, "raw_gaze")
+    return ids_from_data(
+        "text",
+        Recordings(words, fixations, raw_gaze),
+        recording_keys(fixations, words, raw_gaze),
+        lambda texts: stimuli_table(words, reading_texts=texts, screen=screen),
+    )
+
+
 def trial_summary(words: pd.DataFrame, fixations: pd.DataFrame) -> pd.DataFrame:
     """Exportable one-row-per-trial reading summary, as
     [`analysis_tables`][scanpath_studio.api.analysis_tables] builds it.

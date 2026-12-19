@@ -99,6 +99,8 @@ print(words[columns].head(3))
 
 ::: scanpath_studio.api.list_parts
 
+::: scanpath_studio.api.texts_table
+
 ::: scanpath_studio.api.run_analysis_recipe
 
 ## Plot

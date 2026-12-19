@@ -446,6 +446,20 @@ Click a table name to jump to its rows. **Tables** shows fixations, words, raw
 gaze samples, participants, trials and texts on one page. When you attach a
 participant, trial or text metadata file, that table shows the complete file.
 
+Without a text metadata file, **Texts** has one row per text: its readers, its
+words (*# Words*, the text as most of its readers saw it), the mean of each word
+feature over those words, and the text itself. *Mean word length (letters)* is
+counted from the words: letters in any script, without punctuation or digits. A
+feature your Words table brings, such as GPT-2 surprisal or word frequency, gets
+its own mean. When the texts have more than one screen, **Screen** limits the
+counts, the means and the text to one screen, such as the passage without the
+question after it. `scanpath-studio texts` and
+[`texts_table`][scanpath_studio.api.texts_table] write the same table:
+
+```bash
+scanpath-studio texts --example --screen passage -o texts.csv
+```
+
 **Annotations** lets you review, import and export the
 dataset’s favorites, tags and notes. A script can read and write them too; see
 [Annotations from a script](#annotations-from-a-script).

@@ -22,10 +22,10 @@ from typing import TYPE_CHECKING, Any, cast, overload
 
 from .constants import SAMPLE_INDEX, WORD_KEY
 from .data_fields import (
-    ALL_UNIT_KEYS,
     BROUGHT_MEASURES,
     READING_MEASURE_COLUMNS,
     ROW_WORD_ORDER,
+    SETTING_KEYS,
     TableKind,
     unit_key,
 )
@@ -280,6 +280,11 @@ def humanize_column(column: str, *, unit: bool = True) -> str:
     words = text.replace("_", " ").strip()
     title = re.sub(r"\bid\b", "ID", words[:1].upper() + words[1:], flags=re.IGNORECASE)
     return f"{title} (ms)" if in_ms and unit else title
+
+
+#: How a position read as a fraction of the screen is noted: ``FPOGX`` +
+#: this.
+FRACTION_NOTE = " (fraction of the screen), in px"
 
 
 @dataclass(frozen=True)
@@ -637,6 +642,13 @@ class ColumnNames:
             for column, e in self.entries.items()
         }
 
+    @property
+    def scaled_from_fractions(self) -> bool:
+        """Whether the X position was read as a fraction of the screen and
+        scaled to pixels (`data.screen_fractions`)."""
+        entry = self.entries.get("x")
+        return entry is not None and entry.note.endswith(FRACTION_NOTE)
+
     @classmethod
     def from_payload(cls, payload: object) -> ColumnNames:
         """The inverse of :meth:`to_payload`; anything malformed reads as empty."""
@@ -928,9 +940,10 @@ def source_schema(
     out: dict[str, Any] = {}
     unresolved: list[str] = []
     for key, value in schema.items():
-        if key in ALL_UNIT_KEYS or (key == "word_order" and value == ROW_WORD_ORDER):
-            # A unit or row-order choice is not an input column. A blank unit
-            # leaves a unit restated from its column's source in place.
+        if key in SETTING_KEYS or (key == "word_order" and value == ROW_WORD_ORDER):
+            # A unit, screen size or row-order choice is not an input
+            # column. A blank unit leaves a unit restated from its column's
+            # source in place.
             if value or key not in out:
                 out[key] = value
             continue

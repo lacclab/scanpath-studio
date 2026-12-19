@@ -112,6 +112,8 @@ from .corpus_figures import (  # noqa: E402
 from .data_fields import (  # noqa: E402
     ALTERNATIVES,
     FIELD,
+    SCREEN_SIZE_KEY,
+    SCREEN_SIZE_TABLES,
     UNIT_KEYS,
     TableKind,
     TableName,
@@ -459,7 +461,8 @@ def _check_mapped_columns(
 def _known_schema_keys(kind: TableName) -> set[str]:
     """Every key a ``kind`` column mapping can set."""
     table = TableKind(kind)
-    return {f.key for f in DATA_FIELDS[table]} | {"block"} | UNIT_KEYS[table]
+    settings: set[str] = {SCREEN_SIZE_KEY} if table in SCREEN_SIZE_TABLES else set()
+    return {f.key for f in DATA_FIELDS[table]} | {"block"} | UNIT_KEYS[table] | settings
 
 
 def _unknown_schema_keys(kind: TableName, schema: dict[str, Any]) -> list[str]:
@@ -733,6 +736,7 @@ def load_scanpath_data(
     image_pattern: str = DEFAULT_STIMULUS_IMAGE_PATTERN,
     keep_columns: Iterable[str] | None = None,
     eye: str | None = None,
+    screen_size: tuple[int, int] | str | None = None,
     names: str = NAMES_SOURCE,
     include_source_cells: bool = False,
     _row_counts: dict[str, Any] | None = None,
@@ -810,6 +814,13 @@ def load_scanpath_data(
             that names each fixation's eye (a binocular EDF, SMI BeGaze's ``Eye L/R``,
             an ``EYE_USED`` column), numbered again 1, 2, … per reading. ``None`` or
             ``"Both"`` keeps every eye. The app's *Eye* trial filter; ``render --eye``.
+        screen_size: The screen, ``(width, height)`` in px or ``"1920x1080"``, that
+            fixation positions recorded as fractions of the screen (Gazepoint's
+            ``FPOGX``, Pupil Labs' normalized positions) are scaled to, when the
+            mapping gives no ``screen_size`` of its own. Left out, 2560 × 1440, and
+            the load warns that it assumed it. Pixel positions are read as they are.
+            The fixations record the screen, so a figure drawn from them is drawn
+            on it. ``--screen-size`` on the command line.
         names: ``"source"`` keeps the dataset's column names; ``"canonical"`` returns
             the internal names, the same for every dataset, for code that works across
             datasets.
@@ -849,6 +860,7 @@ def load_scanpath_data(
         keep_columns=keep_columns,
         include_source_cells=include_source_cells,
         trial_parts_manifest=trial_parts_manifest,
+        screen_size=screen_size,
     )
     loaded = {
         name: _load_table(name, table, schema, options, row_counts=_row_counts)
@@ -891,6 +903,10 @@ def load_scanpath_data(
         fixations_frame = _cn.attach(
             fixations_frame, "fixations", maps.get("fixations")
         )
+    if "fixations" in loaded and fixations_frame is not None:
+        _mark_scaled_screen(
+            fixations_frame, loaded["fixations"][1], loaded["fixations"][0].names
+        )
     return ScanpathData(words_frame, fixations_frame, maps)
 
 
@@ -917,6 +933,30 @@ class _LoadOptions:
     keep_columns: Iterable[str] | None
     include_source_cells: bool
     trial_parts_manifest: dict[str, Any] | None
+    screen_size: tuple[int, int] | str | None
+
+
+def _with_screen_size(
+    schema: dict[str, Any], screen_size: object, frame: pd.DataFrame
+) -> dict[str, Any]:
+    """``schema`` with ``screen_size=`` when ``frame``'s positions are
+    fractions of the screen and the mapping gives no screen of its own."""
+    if screen_size is None or schema.get(SCREEN_SIZE_KEY) not in (None, ""):
+        return schema
+    size = _data.declared_screen_size({SCREEN_SIZE_KEY: screen_size})
+    if size is None or _data.screen_fractions(frame, schema) is None:
+        return schema
+    return {**schema, SCREEN_SIZE_KEY: list(size)}
+
+
+def _mark_scaled_screen(
+    frame: pd.DataFrame, schema: dict[str, Any] | None, names_map: _cn.ColumnNames
+) -> None:
+    """Record on ``frame`` the screen its fractions were scaled to, so a figure
+    drawn from it without a stated size is drawn on that screen
+    (:data:`RECORDED_SCREEN_ATTR`), as the app draws it."""
+    if names_map.scaled_from_fractions:
+        frame.attrs[RECORDED_SCREEN_ATTR] = _data.fraction_screen(schema)[0]
 
 
 def _load_table(
@@ -941,7 +981,9 @@ def _load_table(
     if words:
         schema = schema or _data.propose_word_schema(frame)
     else:
-        schema = schema or _data.propose_fix_schema(frame)
+        schema = _with_screen_size(
+            schema or _data.propose_fix_schema(frame), options.screen_size, frame
+        )
     _check_mapped_columns(name, frame, schema)
     problems = (
         _data.validate_word_schema(schema)
@@ -1301,6 +1343,7 @@ def load_raw_gaze(
     *,
     raw_gaze_schema: dict[str, Any] | None = None,
     eye: str | None = None,
+    screen_size: tuple[int, int] | str | None = None,
     names: str = NAMES_SOURCE,
     _row_counts: dict[str, Any] | None = None,
     _schemas: dict[str, Any] | None = None,
@@ -1323,6 +1366,10 @@ def load_raw_gaze(
         eye: Keep the samples of one eye, ``"L"`` or ``"R"``, as
             [`load_scanpath_data`][scanpath_studio.api.load_scanpath_data]'s ``eye``
             keeps fixations. ``None`` or ``"Both"`` keeps every eye.
+        screen_size: The screen, ``(width, height)`` in px, that positions recorded as
+            fractions of the screen are scaled to, as
+            [`load_scanpath_data`][scanpath_studio.api.load_scanpath_data]'s
+            ``screen_size`` scales fixations.
         names: ``"source"`` keeps the table's column names; ``"canonical"`` returns the
             internal ones.
 
@@ -1342,7 +1389,9 @@ def load_raw_gaze(
         plan_for=_text_plan(TableKind.RAW_GAZE, raw_gaze_schema),
     )
     explicit = raw_gaze_schema is not None
-    schema = raw_gaze_schema or _data.propose_raw_gaze_schema(frame)
+    schema = _with_screen_size(
+        raw_gaze_schema or _data.propose_raw_gaze_schema(frame), screen_size, frame
+    )
     _check_mapped_columns("raw_gaze", frame, schema)
     problems = _data.validate_raw_gaze_schema(schema)
     if problems:
@@ -1354,9 +1403,10 @@ def load_raw_gaze(
     if _schemas is not None:
         _schemas["raw_gaze"] = schema
         _schemas["raw_gaze_names"] = names_map
-    if names == NAMES_CANONICAL:
-        return normalized
-    return _cn.attach(normalized, "raw_gaze", names_map)
+    if names != NAMES_CANONICAL:
+        normalized = _cn.attach(normalized, "raw_gaze", names_map)
+    _mark_scaled_screen(normalized, schema, names_map)
+    return normalized
 
 
 def choose_eye(frame: pd.DataFrame, eye: str | None) -> pd.DataFrame:
@@ -6403,6 +6453,15 @@ def clear_cache() -> dict[str, Any]:
     return cache_status()
 
 
+def _stated_screen(
+    setup: SetupSnapshot | None, canvas_size: tuple[int, int] | None
+) -> tuple[int, int] | None:
+    """The screen ``add_dataset`` was told: ``setup``'s, else ``canvas_size``."""
+    if setup is None:
+        return canvas_size
+    return int(setup.canvas_width), int(setup.canvas_height)
+
+
 def add_dataset(
     name: str,
     words: TablesLike | None = None,
@@ -6521,6 +6580,9 @@ def add_dataset(
         else _trial_metadata_payload(trial_metadata=_trial_metadata)
     )
     schemas: dict[str, Any] = {}
+    # Positions recorded as fractions of the screen are scaled to the screen
+    # the dataset is drawn on.
+    screen = _stated_screen(setup, canvas_size)
     if words is not None or fixations is not None:
         loaded = load_scanpath_data(
             words,
@@ -6529,6 +6591,7 @@ def add_dataset(
             fix_schema=fix_schema,
             trial_parts_manifest=trial_parts_manifest,
             keep_columns=keep_columns,
+            screen_size=screen,
             names=NAMES_CANONICAL,
             _schemas=schemas,
         )
@@ -6551,6 +6614,7 @@ def add_dataset(
         raw_gaze_df = load_raw_gaze(
             raw_gaze,
             raw_gaze_schema=raw_gaze_schema,
+            screen_size=screen,
             names=NAMES_CANONICAL,
             _schemas=schemas,
         )

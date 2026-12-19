@@ -706,8 +706,7 @@ _WORD_FIELDS = (
 # (MCSpx)`; SMI BeGaze: `Position X [px]` / `Fixation Position X`; Pupil Labs
 # Neon: `fixation x [px]`. Gazepoint's FPOGX and Pupil Core's `norm_pos_x` are
 # screen *fractions* (0–1), not pixels — matched so the column is found, and
-# reported as fractions by `data.screen_fraction_issues`, which is as far as the
-# load can go without knowing the screen size.
+# scaled to the screen by `data.screen_fractions` at load.
 _FIX_FIELDS = (
     *_shared(TableKind.FIXATIONS),
     # Off the form, as in the Words table.
@@ -1097,17 +1096,28 @@ UNIT_KEYS: Mapping[TableKind, frozenset[str]] = MappingProxyType(
 #: Every unit key of every table: mapping entries that name a unit, not a column.
 ALL_UNIT_KEYS = frozenset(key for keys in UNIT_KEYS.values() for key in keys)
 
+#: The mapping entry giving the screen, ``[width, height]`` in px, that X/Y
+#: positions recorded as fractions of the screen are scaled to. Stored with
+#: the mapping beside the columns, like a unit, so a saved dataset, a settings
+#: file and ``api.load_scanpath_data`` all read the positions alike.
+SCREEN_SIZE_KEY = "screen_size"
+#: The tables whose X/Y may be screen fractions: gaze positions, not boxes.
+SCREEN_SIZE_TABLES = frozenset({TableKind.FIXATIONS, TableKind.RAW_GAZE})
+#: Mapping entries that set how columns are read rather than name a column.
+SETTING_KEYS = ALL_UNIT_KEYS | {SCREEN_SIZE_KEY}
+
 
 # An explicit choice in the Words mapping, independent of the file's headers.
 ROW_WORD_ORDER = "@rows"
 
 
 def column_fields(schema: Mapping[str, Any]) -> dict[str, Any]:
-    """``schema`` without its declared units: the entries that name columns."""
+    """``schema`` without its declared units and screen size: the entries
+    that name columns."""
     return {
         k: v
         for k, v in schema.items()
-        if k not in ALL_UNIT_KEYS and not (k == "word_order" and v == ROW_WORD_ORDER)
+        if k not in SETTING_KEYS and not (k == "word_order" and v == ROW_WORD_ORDER)
     }
 
 

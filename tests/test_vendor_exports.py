@@ -261,3 +261,89 @@ def test_editing_a_dataset_read_as_one_participant_does_not_warn_again():
         data.remap_normalized_frame(
             fixations, {"participant": None, "trial": "trial_id"}, kind="fixations"
         )
+
+
+class TestScreenFractions:
+    """Gazepoint and Pupil Cloud's surface positions are fractions of the
+    screen: they load as pixels of the screen given, else of 2560 × 1440."""
+
+    def test_gazepoint_fixations_load_in_pixels_of_the_given_screen(self):
+        with pytest.warns(UserWarning, match="1920 × 1080 px screen"):
+            fixations = sps.load_scanpath_data(
+                None,
+                GAZEPOINT_FIXATIONS[0],
+                screen_size=(1920, 1080),
+                names="canonical",
+            ).fixations
+        assert fixations["x"].iloc[0] == pytest.approx(0.2146 * 1920)
+        assert fixations["y"].iloc[0] == pytest.approx(0.2778 * 1080)
+
+    def test_gazepoint_samples_load_in_pixels(self):
+        with pytest.warns(UserWarning, match="assumed"):
+            gaze = sps.load_raw_gaze(GAZEPOINT_GAZE, names="canonical")
+        assert gaze["x"].iloc[0] == pytest.approx(0.21 * 2560)
+
+    def test_pupil_surface_fixations_load_in_pixels(self):
+        with pytest.warns(UserWarning, match="2560 × 1440 px screen"):
+            fixations = _fixations(PUPIL_SURFACE)
+        assert fixations["x"].iloc[0] == pytest.approx(0.2146 * 2560)
+        assert fixations["y"].iloc[0] == pytest.approx(0.2778 * 1440)
+
+    def test_the_mapping_carries_the_screen(self):
+        schema = {
+            **sps.propose_schema(GAZEPOINT_FIXATIONS[0], "fixations"),
+            "screen_size": "1600x900",
+        }
+        with pytest.warns(UserWarning, match="1600 × 900 px screen"):
+            fixations = sps.load_scanpath_data(
+                None, GAZEPOINT_FIXATIONS[0], fix_schema=schema, names="canonical"
+            ).fixations
+        assert fixations["x"].iloc[0] == pytest.approx(0.2146 * 1600)
+
+    def test_the_mapping_s_screen_beats_the_argument(self):
+        schema = {
+            **sps.propose_schema(GAZEPOINT_FIXATIONS[0], "fixations"),
+            "screen_size": [1600, 900],
+        }
+        with pytest.warns(UserWarning, match="1600 × 900 px screen"):
+            sps.load_scanpath_data(
+                None,
+                GAZEPOINT_FIXATIONS[0],
+                fix_schema=schema,
+                screen_size="1920x1080",
+                names="canonical",
+            )
+
+    def test_the_fixations_record_the_screen_they_were_scaled_to(self):
+        from scanpath_studio.api import RECORDED_SCREEN_ATTR
+
+        with pytest.warns(UserWarning):
+            data = sps.load_scanpath_data(
+                None, GAZEPOINT_FIXATIONS[0], screen_size="1920x1080"
+            )
+        assert data.fixations.attrs[RECORDED_SCREEN_ATTR] == (1920, 1080)
+        with pytest.warns(UserWarning):
+            gaze = sps.load_raw_gaze(GAZEPOINT_GAZE, screen_size=(1280, 720))
+        assert gaze.attrs[RECORDED_SCREEN_ATTR] == (1280, 720)
+
+    def test_pixel_files_get_no_screen_size(self):
+        schemas: dict = {}
+        frame = pd.DataFrame(
+            {"trial": ["t"] * 2, "x": [100.0, 300.0], "y": [50.0, 50.0], "d": [1, 2]}
+        )
+        sps.load_scanpath_data(
+            None,
+            frame,
+            fix_schema={"trial": "trial", "x": "x", "y": "y", "duration": "d"},
+            screen_size=(1920, 1080),
+            _schemas=schemas,
+        )
+        assert "screen_size" not in schemas["fixations"]
+
+    def test_the_command_line_takes_a_screen_size_in_the_mapping(self):
+        from scanpath_studio import cli
+
+        mapping = cli._parse_schema_arg(
+            '{"x": "FPOGX", "screen_size": [1920, 1080]}', "--fix-schema"
+        )
+        assert mapping == {"x": "FPOGX", "screen_size": [1920, 1080]}

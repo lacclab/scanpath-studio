@@ -61,6 +61,7 @@ from .constants import (
     multipleye_format_enabled,
     parse_switch,
 )
+from .data_fields import column_fields
 from .export_formats import TABLE_FORMATS
 from .figure_defaults import expand_palette, figure_options, resolve_palette
 from .figure_fields import BY_NAME as FIELDS_BY_NAME
@@ -515,9 +516,12 @@ _COMPARE_SCHEMA_FLAGS = {
 }
 
 
-def _add_schema_flags(group: argparse._ActionsContainer) -> None:
-    """``--word-schema`` / ``--fix-schema`` / ``--keep-columns`` on ``render``
-    and ``analyze`` — the loader's own options."""
+def _add_schema_flags(
+    group: argparse._ActionsContainer, *, screen_size: bool = True
+) -> None:
+    """``--word-schema`` / ``--fix-schema`` / ``--keep-columns`` (and
+    ``--screen-size``, which ``add`` spells ``--canvas``) on ``render`` and
+    ``analyze`` — the loader's own options."""
     for flag, table in (("--word-schema", "--words"), ("--fix-schema", "--fixations")):
         group.add_argument(
             flag,
@@ -540,6 +544,33 @@ def _add_schema_flags(group: argparse._ActionsContainer) -> None:
         "kept fixation column can be used by --color-by, an axis or a hover. "
         "Same as keep_columns= in api.load_scanpath_data.",
     )
+    if screen_size:
+        group.add_argument(
+            "--screen-size",
+            metavar="WxH",
+            help="The screen in px, e.g. 1920x1080, that gaze positions recorded "
+            "as fractions of the screen (Gazepoint's FPOGX, Pupil Labs' "
+            "normalized positions) are scaled to, unless the column mapping "
+            "gives a screen_size. Default: --canvas where the command has it, "
+            "else 2560x1440. Pixel positions are read as they are. Same as "
+            "screen_size= in api.load_scanpath_data.",
+        )
+
+
+def _screen_size(args: argparse.Namespace) -> tuple[int, int] | None:
+    """The screen ``--screen-size`` gives, else ``--canvas``: what positions
+    recorded as fractions of the screen are scaled to."""
+    for dest, flag in (("screen_size", "--screen-size"), ("canvas", "--canvas")):
+        if size := _parse_canvas(getattr(args, dest, None), flag):
+            return int(size[0]), int(size[1])
+    return None
+
+
+def _compare_screen_size(args: argparse.Namespace) -> tuple[int, int] | None:
+    """The second dataset's screen: ``--compare-canvas``, else
+    :func:`_screen_size`'s."""
+    size = _parse_canvas(getattr(args, "compare_canvas", None), "--compare-canvas")
+    return (int(size[0]), int(size[1])) if size else _screen_size(args)
 
 
 def _add_eye_flag(group: argparse._ActionsContainer) -> None:
@@ -648,13 +679,14 @@ def _parse_schema_arg(value: str | None, flag: str) -> dict[str, Any] | None:
     def is_column(item: object) -> bool:
         return item is None or isinstance(item, str)
 
+    # A unit or the screen size is checked with the rest of the mapping.
     if not isinstance(mapping, dict) or not all(
         isinstance(key, str)
         and (
             is_column(column)
             or (isinstance(column, list) and all(isinstance(c, str) for c in column))
         )
-        for key, column in mapping.items()
+        for key, column in column_fields(mapping).items()
     ):
         raise SystemExit(
             f"{flag} expects a JSON object from each field to a column name (a "
@@ -2525,12 +2557,14 @@ def _with_own_tables(
                 word_schema=files.schemas.get("word_schema"),
                 fix_schema=files.schemas.get("fix_schema"),
                 keep_columns=args.keep_columns,
+                screen_size=reading.canvas or _screen_size(args),
                 names="canonical",
             )
         samples = (
             api.load_raw_gaze(
                 list(files.raw_gaze),
                 raw_gaze_schema=files.schemas.get("raw_gaze_schema"),
+                screen_size=reading.canvas or _screen_size(args),
                 names="canonical",
             )
             if files.raw_gaze
@@ -2623,6 +2657,7 @@ def _compare_second_dataset(
                     word_schema=schemas.get("word_schema"),
                     fix_schema=schemas.get("fix_schema"),
                     keep_columns=args.keep_columns,
+                    screen_size=_compare_screen_size(args),
                     names="canonical",
                 ),
             ),
@@ -2731,6 +2766,7 @@ def _load_compare_samples(
                 api.load_raw_gaze(
                     args.compare_raw_gaze,
                     raw_gaze_schema=_compare_schemas(args).get("raw_gaze_schema"),
+                    screen_size=_compare_screen_size(args),
                     names="canonical",
                 ),
             )
@@ -3930,6 +3966,7 @@ def _render_own_tables(
             image_pattern=args.image_pattern,
             trial_parts_manifest=manifest,
             keep_columns=args.keep_columns,
+            screen_size=_screen_size(args),
             names="canonical",
         )
     except (ValueError, OSError) as exc:
@@ -5129,6 +5166,7 @@ def analyze(argv: list[str]) -> None:
             trial_parts_manifest=manifest,
             keep_columns=args.keep_columns,
             eye=args.eye,
+            screen_size=_screen_size(args),
         )
     except (ValueError, OSError) as exc:
         raise SystemExit(_load_error_message(exc)) from exc
@@ -5349,6 +5387,7 @@ def recipe(argv: list[str]) -> None:
             fix_schema=_parse_schema_arg(args.fix_schema, "--fix-schema"),
             keep_columns=args.keep_columns,
             trial_parts_manifest=manifest,
+            screen_size=_screen_size(args),
         )
         result = api.run_analysis_recipe(
             saved,
@@ -5722,7 +5761,7 @@ def _add_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Add it to the list without opening the app on it next time.",
     )
-    _add_schema_flags(parser)
+    _add_schema_flags(parser, screen_size=False)
     return parser
 
 
@@ -6682,7 +6721,9 @@ def _load_raw_gaze_input(
             return api.load_sample_raw_gaze()
         if args.example_raw_gaze:
             return api.load_example_raw_gaze()
-        return api.load_raw_gaze(args.raw_gaze, raw_gaze_schema=schema)
+        return api.load_raw_gaze(
+            args.raw_gaze, raw_gaze_schema=schema, screen_size=_screen_size(args)
+        )
     except (ValueError, OSError) as exc:
         raise SystemExit("--raw-gaze: " + _load_error_message(exc)) from exc
 
@@ -6719,6 +6760,7 @@ def _export_frames(
                 image_root=args.image_root,
                 image_pattern=args.image_pattern,
                 keep_columns=args.keep_columns,
+                screen_size=_screen_size(args),
             )
         if args.image_root and builtin:
             words, fixations = api.attach_stimulus_images(
@@ -7318,7 +7360,10 @@ def check(argv: list[str]) -> None:
     if args.raw_gaze:
         try:
             raw_gaze = api.load_raw_gaze(
-                args.raw_gaze, raw_gaze_schema=raw_gaze_schema, _row_counts=counts
+                args.raw_gaze,
+                raw_gaze_schema=raw_gaze_schema,
+                screen_size=_screen_size(args),
+                _row_counts=counts,
             )
         except (ValueError, OSError) as exc:
             raise SystemExit("--raw-gaze: " + _load_error_message(exc)) from exc
@@ -7363,6 +7408,7 @@ def _checked_tables(
                 fix_schema=fix_schema,
                 trial_parts_manifest=manifest,
                 keep_columns=args.keep_columns,
+                screen_size=_screen_size(args),
                 _row_counts=counts,
             )
         except (ValueError, OSError) as exc:

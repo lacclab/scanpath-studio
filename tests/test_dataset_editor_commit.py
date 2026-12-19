@@ -1132,3 +1132,15 @@ def test_editing_a_stored_dataset_keeps_the_event_type_it_was_read_with():
     assert len(saved["fixations"]) == 2
     assert saved["schemas"]["fixations"]["event_type"] == "kind"
     assert saved["source_recipe"]["schemas"]["fixations"]["event_type"] == "kind"
+
+
+def test_a_changed_screen_scales_positions_read_as_fractions():
+    import pandas as pd
+
+    from scanpath_studio.dataset_editor import _rescaled
+
+    frame = pd.DataFrame({"x": [640.0, 1280.0], "y": [720.0, 360.0]})
+    out = _rescaled(frame, {"screen_size": [2560, 1440]}, {"screen_size": "1920x1080"})
+    assert out["x"].tolist() == [480, 960]
+    assert out["y"].tolist() == [540, 270]
+    assert _rescaled(frame, {}, {"screen_size": "1920x1080"}) is frame

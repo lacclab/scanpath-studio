@@ -58,7 +58,7 @@ TRIAL_COLORS = ("#1f77b4", "#e45756")
 # The views under the scanpath, two to a row.
 GRID = (
     {"compare": "Compare trials", "heatmap": "Heatmap"},
-    {"time": "Gaze over time", "illustration": "Fixation order"},
+    {"time": "Gaze over time", "illustration": "Schematic"},
 )
 N_OPTIONS = "100+"  # api.figure_options() lists over a hundred
 N_CORPUS_VIEWS = "20+"  # Corpus Analysis renders over twenty charts and tables
@@ -597,8 +597,8 @@ def _export_block(canvas: _Canvas, rect: Rect) -> None:
         ("Export", (("image", "Figures", "PNG, SVG, PDF"),
                     ("film-strip", "Replays", "GIF, MP4, HTML"),
                     ("archive", "Many trials", "in one ZIP file"))),
-        ("Share", (("sliders-horizontal", "Settings file", "for other trials"),
-                   ("link", "Link", "to this view"))),
+        ("Share", (("link", "Link", "to this view"),
+                   ("sliders-horizontal", "Settings file", "for other trials"))),
     )  # fmt: skip
     annotate_units = 1.5  # the icon row, its labels below, counted in rows
     row_h = _rows(h, 3, annotate_units + sum(len(items) for _, items in sections))

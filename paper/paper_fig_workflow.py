@@ -58,7 +58,7 @@ TRIAL_COLORS = ("#1f77b4", "#e45756")
 # The views under the scanpath, two to a row.
 GRID = (
     {"compare": "Compare trials", "heatmap": "Heatmap"},
-    {"time": "Gaze over time", "illustration": "Schematic"},
+    {"time": "Gaze over time", "illustration": "Schematic scanpath"},
 )
 N_OPTIONS = "100+"  # api.figure_options() lists over a hundred
 N_CORPUS_VIEWS = "20+"  # Corpus Analysis renders over twenty charts and tables

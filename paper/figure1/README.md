@@ -37,7 +37,7 @@ P1 and P2, trials "Trial 1" and "Trial 2").
 | Compare trials | `sentence/settings/compare.json` |
 | Heatmap | `sentence/settings/heatmap.json` |
 | Gaze over time | `sentence/settings/time.json` |
-| Schematic | `sentence/settings/illustration.json` |
+| Schematic scanpath | `sentence/settings/illustration.json` |
 
 From the command line:
 `scanpath-studio render --words sentence/words.csv --fixations sentence/fixations.csv --settings sentence/settings/scanpath.json -o scanpath.pdf`.

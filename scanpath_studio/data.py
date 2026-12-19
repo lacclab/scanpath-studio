@@ -28,6 +28,7 @@ from collections.abc import (
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field, replace
 from pathlib import Path
+from types import MappingProxyType
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -1662,9 +1663,32 @@ def _pick(frame: pd.DataFrame, wanted: Field) -> str | None:
     return pick_column(frame, wanted.candidates)
 
 
+#: Candidates matched only by their whole name, after every other candidate:
+#: as a token of a longer name, ``timestamp`` is as often an end time or a
+#: screen's own clock (``end_timestamp``, ``screen_timestamp_ms``) as a start.
+#: GazePlotter's segmented-duration CSV names its fixation starts so.
+_EXACT_ONLY_CANDIDATES: Mapping[TableKind, Mapping[str, str]] = MappingProxyType(
+    {TableKind.FIXATIONS: MappingProxyType({"timestamp": "timestamp"})}
+)
+
+
 def _propose(frame: pd.DataFrame, table: TableKind) -> dict[str, str | None]:
     """Every field of ``table`` auto-detection proposes, column or ``None``."""
-    return {f.key: _pick(frame, f) for f in FIELDS[table] if f.candidates}
+    schema = {f.key: _pick(frame, f) for f in FIELDS[table] if f.candidates}
+    for key, name in _EXACT_ONLY_CANDIDATES.get(table, {}).items():
+        if schema.get(key) is None:
+            schema[key] = next(
+                (c for c in frame.columns if _norm_col(c) == _norm_col(name)), None
+            )
+    event = schema.get("event_type")
+    # An empty column (a header read alone) cannot rule itself out.
+    if (
+        event is not None
+        and frame[event].notna().any()
+        and not names_eye_events(frame[event], event)
+    ):
+        schema["event_type"] = None
+    return schema
 
 
 def propose_fix_schema(fixations: pd.DataFrame) -> dict[str, str | None]:
@@ -3485,6 +3509,144 @@ def _id_missing(values: pd.Series) -> pd.Series:
     return missing | values.isin(blank) if len(blank) else missing
 
 
+#: An *Event type* name that marks a fixation: Tobii Pro Lab and SMI BeGaze
+#: write ``Fixation``, GazePlotter's CSV ``fixation``; a numeric code column
+#: marks one with ``0``.
+_FIXATION_EVENT_NAME = "fixation"
+#: Values that show a column names eye events, so auto-detection proposes it
+#: as the *Event type* only when it holds one: ``category`` is also an
+#: ordinary metadata name.
+_EYE_EVENT_NAMES = frozenset(
+    {"fixation", "saccade", "blink", "unclassified", "eyesnotfound"}
+)
+#: Column names (folded by :func:`_norm_col`) whose numeric codes auto-detection
+#: reads as eye events. ``category`` is left out: its numbers are as likely a
+#: condition as an event.
+_EVENT_CODE_COLUMNS = frozenset({"eyemovementtype"})
+
+
+def _event_names(values: pd.Series) -> pd.Series:
+    """Each cell of an *Event type* column as a lower-case name."""
+    return values.astype("string").str.strip().str.casefold()
+
+
+def _event_labels(values: pd.Series) -> pd.Series:
+    """Event values as the import lists them: a numeric code read as float
+    (``1.0``, from a column with a blank cell) as the whole number written."""
+    codes = pd.to_numeric(values, errors="coerce")
+    whole = codes.notna() & codes.mod(1).eq(0)
+    labels = values.astype(object).to_numpy(copy=True)
+    picked = whole.to_numpy()
+    labels[picked] = [str(int(c)) for c in codes.to_numpy()[picked]]
+    return pd.Series(labels, index=values.index, dtype="string").fillna("(empty)")
+
+
+def _names_fixation(values: pd.Series) -> pd.Series:
+    """Which cells of an *Event type* column mark a fixation, by name or by the
+    code ``0`` (``0.0`` too: a numeric column with a blank cell reads as float)."""
+    by_name = _event_names(values).eq(_FIXATION_EVENT_NAME)
+    by_code = pd.to_numeric(values, errors="coerce").eq(0)
+    return (by_name.fillna(False) | by_code).astype(bool)
+
+
+def names_eye_events(values: pd.Series, column: object = None) -> bool:
+    """Whether ``values`` hold eye-event names such as Fixation or Saccade, or,
+    in a column named like :data:`_EVENT_CODE_COLUMNS`, whole-number codes with
+    ``0`` for a fixation."""
+    values = values.dropna()
+    if _event_names(values).isin(_EYE_EVENT_NAMES).any():
+        return True
+    if _norm_col(column) not in _EVENT_CODE_COLUMNS:
+        return False
+    codes = pd.to_numeric(values, errors="coerce")
+    return bool(codes.notna().all() and codes.mod(1).eq(0).all() and codes.eq(0).any())
+
+
+@dataclass(frozen=True)
+class FixationEvents:
+    """Which rows of a Fixations table hold fixations, by its *Event type*.
+
+    ``fixation`` marks the rows the column names a fixation (every row when it
+    names none). ``keep`` marks the rows read: of those, and of the rows of one
+    fixation repeated once per gaze sample, only the first. ``notes`` say what
+    was left out."""
+
+    fixation: pd.Series
+    keep: pd.Series
+    notes: tuple[str, ...] = ()
+
+
+def _repeated_samples(
+    rows: pd.DataFrame, schema: dict[str, Any], fixation_id: str
+) -> pd.Series:
+    """The rows of ``rows`` that repeat an earlier row's fixation: the same
+    reading, screen, fixation ID, duration and position. Per-sample exports
+    repeat all of these; IDs that restart per eye or per screen differ in the
+    rest. A row
+    with no fixation ID repeats nothing."""
+    # Not the word ID: one fixation's samples can hit different words.
+    event_columns = [
+        schema[k]
+        for k in ("screen_id", "text_id", "duration", "x", "y")
+        if isinstance(schema.get(k), str) and schema[k] in rows.columns
+    ]
+    subset = [*_identity_columns(rows, schema), fixation_id, *event_columns]
+    return rows.duplicated(subset=list(dict.fromkeys(subset))) & ~_id_missing(
+        rows[fixation_id]
+    )
+
+
+def fixation_events(
+    raw: pd.DataFrame, schema: dict[str, Any], *, table: str
+) -> FixationEvents:
+    """The rows of ``raw`` the *Event type* mapping keeps (:class:`FixationEvents`).
+
+    A column with no fixation in it keeps every row and says so: reading
+    nothing is never the right answer to a wrong pick."""
+    every = pd.Series(True, index=raw.index)
+    column = schema.get("event_type")
+    if not isinstance(column, str) or column not in raw.columns:
+        return FixationEvents(every, every)
+    fixation = _names_fixation(raw[column])
+    if not fixation.any():
+        return FixationEvents(
+            every,
+            every,
+            (
+                f"{table}: **Event type** is mapped to `{column}`, but none of "
+                "its values is Fixation, so every row is read as a fixation.",
+            ),
+        )
+    notes: list[str] = []
+    if not fixation.all():
+        counts = _event_labels(raw.loc[~fixation, column])
+        breakdown = ", ".join(
+            f"{name}: {n:,}" for name, n in counts.value_counts().items()
+        )
+        notes.append(
+            f"{table}: {int((~fixation).sum()):,} rows are not fixations by "
+            f"`{column}` ({breakdown}), so they were left out."
+        )
+    keep = fixation
+    fixation_id = schema.get("fixation_id")
+    if isinstance(fixation_id, str) and fixation_id in raw.columns:
+        rows = raw.loc[fixation]
+        repeated = _repeated_samples(rows, schema, fixation_id).to_numpy()
+        if repeated.any():
+            # By position: a caller's frame can repeat index labels.
+            read = fixation.to_numpy().copy()
+            read[np.flatnonzero(read)[repeated]] = False
+            keep = pd.Series(read, index=raw.index)
+            held = int(read.sum())
+            notes.append(
+                f"{table}: {len(rows):,} rows hold {held:,} "
+                f"fixation{'' if held == 1 else 's'}, "
+                f"one row per gaze sample; each `{fixation_id}` is read once, "
+                "from its first row."
+            )
+    return FixationEvents(fixation, keep, tuple(notes))
+
+
 def _rows_missing_identity(
     source: pd.DataFrame, schema: dict[str, Any]
 ) -> tuple[pd.Series, pd.Series]:
@@ -3521,12 +3683,18 @@ def input_row_counts(
         "blank": 0,
         "missing_identity": 0,
         "missing_id_columns": [],
+        "not_fixations": 0,
+        "repeated_samples": 0,
     }
     if normalized_rows != len(source):
         blank, unkeyed = _rows_missing_identity(source, schema)
+        keyed = ~(blank | unkeyed)
+        events = fixation_events(source, schema, table="")
         counts.update(
             blank=int(blank.sum()),
             missing_identity=int(unkeyed.sum()),
+            not_fixations=int((keyed & ~events.fixation).sum()),
+            repeated_samples=int((keyed & events.fixation & ~events.keep).sum()),
             missing_id_columns=[
                 c
                 for c in _identity_columns(source, schema)
@@ -3640,8 +3808,16 @@ def normalization_issues(
     (:func:`column_parse`; kept between reruns when ``fingerprint`` is
     ``frame_fingerprint(raw)``).
     """
+    issues: list[str] = []
+    if fixations and schema.get("event_type"):
+        events = fixation_events(raw, schema, table=table)
+        issues += events.notes
+        if not events.keep.all():
+            # The checks below count the fixations the load keeps. A subset
+            # is not the frame ``fingerprint`` names.
+            raw, fingerprint = raw.loc[events.keep], None
     blank, unkeyed = _rows_missing_identity(raw, schema)
-    issues = identity_issues(raw, schema, table=table, unkeyed=unkeyed)
+    issues += identity_issues(raw, schema, table=table, unkeyed=unkeyed)
     # The value checks count the rows the load keeps, so their counts are the
     # ones *Data checks* reports on the loaded table. A mask, not a copy of
     # the table.
@@ -8571,6 +8747,17 @@ def _read_landing_positions(
             names[canonical] = SourceName((str(column),))
 
 
+def _fixation_rows_read(fixations: pd.DataFrame, schema: dict[str, Any]) -> pd.Series:
+    """The rows of a Fixations table the load reads: those with a participant
+    and trial id that are fixations by the *Event type* mapping."""
+    blank, unkeyed = _rows_missing_identity(fixations, schema)
+    # On a stored frame too: an Edit that maps Event type to a column the
+    # frame carried reads what an Add with that mapping reads.
+    return (
+        ~(blank | unkeyed) & fixation_events(fixations, schema, table="Fixations").keep
+    )
+
+
 def _normalize_fixations(
     fixations: pd.DataFrame,
     schema: dict[str, Any],
@@ -8583,8 +8770,7 @@ def _normalize_fixations(
     if not renormalizing:
         fixations = _drop_reserved_columns(fixations, schema, table="Fixations")
     _warn_normalization_issues(fixations, schema, table="Fixations", fixations=True)
-    blank, unkeyed = _rows_missing_identity(fixations, schema)
-    keep = ~(blank | unkeyed)
+    keep = _fixation_rows_read(fixations, schema)
     source = fixations
     if not keep.all():
         fixations = source.loc[keep]

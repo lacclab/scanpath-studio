@@ -878,6 +878,26 @@ _FIX_FIELDS = (
         "the word box's left edge the fixation landed, in pixels.",
         holds="horizontal offsets within word boxes in pixels",
     ),
+    # Exports of gaze samples or of every eye event put saccades, blinks and
+    # samples in the same table as fixations. This field is on the form, and
+    # the import says what it left out, so a wrong pick is seen and undone.
+    Field(
+        TableKind.FIXATIONS,
+        "event_type",
+        "Event type",
+        (
+            "eye_movement_type",  # Tobii Pro Lab
+            "category",  # SMI BeGaze event statistics
+            "eyemovementtype",  # GazePlotter's segmented-duration CSV
+        ),
+        Value.TEXT,
+        "Optional, for a table that holds more than fixations: the column that "
+        "names each row's event. Only rows whose value is Fixation (or 0) are "
+        "read; with a Fixation ID mapped as well, the rows of one fixation (one "
+        "per gaze sample, with the same ID, duration and position) are read as "
+        "one fixation.",
+        holds="event names such as Fixation and Saccade",
+    ),
     # There is deliberately no noise-flag field: it would silently drop fixations
     # with no UI to undo it.
 )
@@ -1092,6 +1112,7 @@ FORM_ORDER: Mapping[TableKind, tuple[str, ...]] = MappingProxyType(
             "timestamp",
             "fixation_id",
             "screen_fixation_id",
+            "event_type",
             "text_id",
             "word_id",
             "landing_letter",

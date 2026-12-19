@@ -897,7 +897,7 @@ class TestUnreadableNumbers:
                     named += 1
                 else:
                     assert (name, holds) == (field.key, "")
-        assert named == 22
+        assert named == 23
 
     def test_values_that_cannot_be_right_are_said_at_import(self):
         raw = self._fixations(
@@ -2324,6 +2324,93 @@ class TestVendorExportsAreAutoDetected:
         assert schema["y"] == "norm_pos_y"
         assert schema["duration"] == "duration"
         assert schema["timestamp"] == "start_timestamp"
+
+    def test_a_numbered_category_is_not_an_event_type(self):
+        # Codes count as events only in a column named for them: a numbered
+        # Category is as likely a condition.
+        df = pd.DataFrame({"duration": [200, 30], "x": [1, 2], "y": [1, 2]})
+        assert propose_fix_schema(df.assign(Category=[0, 1]))["event_type"] is None
+        assert (
+            propose_fix_schema(df.assign(EyeMovementType=[0, 1]))["event_type"]
+            == "EyeMovementType"
+        )
+        assert (
+            propose_fix_schema(df.assign(Category=["Fixation", "Saccade"]))[
+                "event_type"
+            ]
+            == "Category"
+        )
+
+    def test_an_edit_that_maps_event_type_reads_what_an_add_reads(self):
+        raw = pd.DataFrame(
+            {
+                "p": ["p1"] * 4,
+                "t": ["t1"] * 4,
+                "kind": ["Fixation", "Saccade", "Fixation", "Blink"],
+                "x": [1.0, 2.0, 3.0, 4.0],
+                "y": [1.0, 2.0, 3.0, 4.0],
+                "d": [200, 30, 210, 90],
+            }
+        )
+        schema = {"participant": "p", "trial": "t", "x": "x", "y": "y", "duration": "d"}
+        stored = normalize(
+            TableKind.FIXATIONS, raw, schema, keep_columns={"kind"}
+        ).frame
+        assert len(stored) == 4
+        remap = {
+            "participant": "participant_id",
+            "trial": "trial_id",
+            "x": "x",
+            "y": "y",
+            "duration": "duration_ms",
+            "event_type": "kind",
+        }
+        with pytest.warns(UserWarning, match="2 rows are not fixations"):
+            out = data_module.remap_normalized_frame(stored, remap, kind="fixations")
+        assert out.frame["duration_ms"].tolist() == [200, 210]
+
+    def test_row_counts_say_which_rows_event_type_left_out(self):
+        raw = pd.DataFrame(
+            {
+                "p": ["p1"] * 5,
+                "t": ["t1"] * 5,
+                "kind": ["Fixation", "Fixation", "Saccade", "Fixation", "Blink"],
+                "id": [1, 1, None, 2, None],
+                "x": [5.0, 5.0, None, 9.0, None],
+            }
+        )
+        schema = {
+            "participant": "p",
+            "trial": "t",
+            "event_type": "kind",
+            "fixation_id": "id",
+            "x": "x",
+        }
+        counts = data_module.input_row_counts(raw, schema, 2)
+        assert (counts["not_fixations"], counts["repeated_samples"]) == (2, 1)
+
+    def test_fixation_ids_that_restart_per_screen_stay_apart(self):
+        raw = pd.DataFrame(
+            {
+                "p": ["p1"] * 2,
+                "t": ["t1"] * 2,
+                "screen": [1, 2],
+                "kind": ["Fixation"] * 2,
+                "id": [5, 5],
+                "d": [200, 200],
+            }
+        )
+        schema = {
+            "participant": "p",
+            "trial": "t",
+            "screen_id": "screen",
+            "event_type": "kind",
+            "fixation_id": "id",
+            "duration": "d",
+        }
+        events = data_module.fixation_events(raw, schema, table="Fixations")
+        assert events.keep.tolist() == [True, True]
+        assert events.notes == ()
 
     def test_gazepoint_fixation_export(self):
         df = pd.DataFrame(

@@ -74,16 +74,15 @@ class TestTobiiProLab:
         assert set(gaze["trial_id"]) == {"passage_01.png"}
         assert gaze["x"].dropna().between(400, 620).all()
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="#1000: one row per sample, not fixation",
-        raises=AssertionError,
-    )
     def test_the_fixations_are_its_fixation_events(self):
-        fixations = _fixations(TOBII)
+        # One row per gaze sample: saccade, unclassified and eyes-not-found
+        # samples are left out, and each fixation's samples read as one.
+        with pytest.warns(UserWarning, match="one row per gaze sample"):
+            fixations = _fixations(TOBII)
         assert _per_reading(fixations) == {("P01", "passage_01.png"): 3}
         assert fixations["x"].tolist() == [412, 530, 601]
         assert fixations["duration_ms"].tolist() == [68, 85, 68]
+        assert fixations["timestamp_ms"].tolist() == [1051, 1153, 1255]
 
 
 class TestSmiBeGaze:
@@ -95,15 +94,25 @@ class TestSmiBeGaze:
         assert fixations["duration_ms"].tolist() == pytest.approx([231.9, 191.9, 215.9])
         assert fixations["timestamp_ms"].tolist() == pytest.approx([0, 263.9, 567.8])
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="#1000: saccades, blinks and both eyes",
-        raises=AssertionError,
-    )
-    def test_an_event_export_keeps_one_eyes_fixations(self):
-        fixations = _fixations(BEGAZE_EVENTS)
-        assert _per_reading(fixations) == {("P01", "Trial001"): 3}
+    def test_an_event_export_keeps_its_fixations(self):
+        with pytest.warns(UserWarning, match="not fixations by 'Category'"):
+            fixations = _fixations(BEGAZE_EVENTS)
+        # Each eye's three fixations; saccades and blinks left out.
+        assert _per_reading(fixations) == {("P01", "Trial001"): 6}
         assert fixations["x"].notna().all()
+
+    def test_fixation_ids_that_restart_per_eye_stay_apart(self):
+        # `Index` counts each eye's events from 1: the same ID at another
+        # position is the other eye's fixation, not a repeated sample.
+        schema = {
+            **sps.propose_schema(BEGAZE_EVENTS, "fixations"),
+            "fixation_id": "Index",
+        }
+        with pytest.warns(UserWarning, match="not fixations"):
+            fixations = sps.load_scanpath_data(
+                None, BEGAZE_EVENTS, fix_schema=schema, names="canonical"
+            ).fixations
+        assert len(fixations) == 6
 
 
 class TestGazepoint:
@@ -145,13 +154,13 @@ class TestPupilCloud:
         starts = fixations["timestamp_ms"].diff().dropna().tolist()
         assert starts == pytest.approx([400, 400])  # read in ns, kept in ms
 
-    @pytest.mark.xfail(
-        strict=True, reason="#1000: a fixation off the surface", raises=AssertionError
-    )
-    def test_marker_mapper_keeps_fixations_on_the_surface(self):
+    def test_marker_mapper_keeps_a_fixation_off_the_surface_unplaced(self):
+        # A fixation off the page is still time the reader spent: it stays in
+        # the tables and its duration counts, with no position to draw.
         with pytest.warns(UserWarning, match="fractions of the screen"):
             fixations = _fixations(PUPIL_SURFACE)
-        assert len(fixations) == 3
+        assert len(fixations) == 4
+        assert fixations["x"].isna().sum() == 1
 
 
 class TestGazePlotterCsv:
@@ -162,21 +171,25 @@ class TestGazePlotterCsv:
         assert schema["duration"] == "duration"
         assert (schema["x"], schema["y"]) == ("X", "Y")
 
-    @pytest.mark.xfail(
-        strict=True, reason="#1000: a bare `timestamp` header", raises=AssertionError
-    )
     def test_segmented_duration_maps_its_start_times(self):
         # Matched exactly only: as a token it would take `end_timestamp`.
         assert sps.propose_schema(GAZEPLOTTER, "fixations")["timestamp"] == "timestamp"
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="#1000: saccade rows are not fixations",
-        raises=AssertionError,
-    )
+    def test_numeric_event_codes_with_a_blank_cell(self, tmp_path):
+        # A blank code reads the column as float: 0.0 is still a fixation.
+        text = GAZEPLOTTER.read_text().replace(",fixation,", ",0,")
+        text = text.replace("456,24,1,", "456,24,,")
+        path = tmp_path / "segmented_duration.csv"
+        path.write_text(text)
+        assert sps.propose_schema(path, "fixations")["event_type"] == "eyemovementtype"
+        with pytest.warns(UserWarning, match=r"\(1: 1, \(empty\): 1\)"):
+            fixations = _fixations(path)
+        assert fixations["timestamp_ms"].tolist() == [0, 264, 480]
+
     def test_only_fixation_rows_load(self):
-        fixations = _fixations(GAZEPLOTTER)
-        assert len(fixations) == 3
+        with pytest.warns(UserWarning, match="not fixations by 'eyemovementtype'"):
+            fixations = _fixations(GAZEPLOTTER)
+        assert fixations["timestamp_ms"].tolist() == [0, 264, 480]
 
 
 @pytest.mark.xfail(

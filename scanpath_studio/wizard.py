@@ -4697,7 +4697,7 @@ MAP_LINES = {
     "fix": (
         ("trial", "participant", "text_id", "screen_id"),
         ("x", "y", "word_id"),
-        ("timestamp", "duration", "fixation_id"),
+        ("timestamp", "duration", "fixation_id", "event_type"),
         ("landing_letter", "landing_offset"),
     ),
     "words": (
@@ -5183,6 +5183,7 @@ _OWN_FIELDS = {
         "duration",
         "landing_letter",
         "landing_offset",
+        "event_type",
     ),
     TableKind.WORDS: ("word_id", "text", "line", "box"),
 }

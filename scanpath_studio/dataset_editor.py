@@ -836,9 +836,14 @@ def _remapped_entry(
             }
             return None
         new_entry[table_key] = remapped.frame
-        new_schemas[table_key] = schema
         earlier = ColumnNames.from_payload(new_names.get(table_key))
         recipe_schemas[table_key], missing = source_schema(schema, earlier)
+        new_schemas[table_key], recipe_schemas[table_key] = _kept_event_type(
+            schema,
+            recipe_schemas[table_key],
+            (stored.get("schemas") or {}).get(table_key),
+            (recipe.get("schemas") or {}).get(table_key),
+        )
         unresolved[table_key] = list(missing)
         new_names[table_key] = (
             remapped.names.through(earlier)
@@ -916,6 +921,26 @@ def _remapped_entry(
     # trial chips stay in sync (mirrors the wizard finalize).
     new_entry["composite_trial_columns"] = _remapped_trial_parts(new_schemas)
     return new_entry
+
+
+def _kept_event_type(
+    schema: dict[str, Any],
+    recipe_schema: dict[str, Any] | None,
+    stored_schema: dict[str, Any] | None,
+    stored_recipe: dict[str, Any] | None,
+) -> tuple[dict[str, Any], dict[str, Any] | None]:
+    """``schema`` and its ``recipe_schema`` with the *Event type* the dataset
+    was loaded with, when the edit left it blank.
+
+    The stored frame holds only the rows that mapping kept, and not its
+    column, so the edit cannot show it; it still applies, and a script
+    reading the files (Share → Code) needs it to read the same rows."""
+    applied = (stored_schema or {}).get("event_type")
+    if schema.get("event_type") or not applied:
+        return schema, recipe_schema
+    source = (stored_recipe or {}).get("event_type") or applied
+    recipe = None if recipe_schema is None else {**recipe_schema, "event_type": source}
+    return {**schema, "event_type": applied}, recipe
 
 
 def _remapped_trial_parts(schemas: dict[str, Any]) -> list[Any]:

@@ -1,5 +1,4 @@
-"""Export → Current figure's Width (mm or in) + DPI, on every surface: the
-app's PNG, `save_figure`, `render`, Share → Code and the link."""
+"""PDF page bounds and print sizes across the app, API, CLI and Share."""
 
 from __future__ import annotations
 
@@ -7,6 +6,7 @@ import re
 import shlex
 from urllib.parse import parse_qs
 
+import pypdfium2 as pdfium
 import pytest
 import streamlit
 from streamlit.testing.v1 import AppTest
@@ -68,6 +68,33 @@ def test_save_figure_writes_the_print_size(tmp_path):
     with Image.open(path) as image:
         assert image.size[0] == 4252
         assert round(image.info["dpi"][0]) == 600
+
+
+@pytest.mark.skipif(not chrome_available(), reason="needs Chrome for Kaleido")
+@pytest.mark.parametrize("framed", [True, False], ids=["default", "frame off"])
+def test_pdf_keeps_the_whole_scanpath_canvas(tmp_path, framed):
+    options = {} if framed else {"show_plot_frame": False}
+    fig = sps.plot_scanpath(
+        *sps.load_example_data(),
+        participant="p01",
+        trial="ferry",
+        screen="passage",
+        **options,
+    )
+    path = sps.save_figure(fig, tmp_path / "scanpath.pdf")
+    with pdfium.PdfDocument(path) as pdf:
+        assert len(pdf) == 1
+        page = pdf[0]
+        assert page.get_size() == (1440, 810)  # 960 × 540 at 2× and 72 pt per 96 px.
+        assert "ferry" in page.get_textpage().get_text_bounded()
+        # A PDF can contain the frame's vector path yet clip it when displayed.
+        bitmap = page.render(scale=96 / 72, grayscale=True)
+        pixels = bitmap.to_numpy()
+        for edge in (pixels[0], pixels[-1], pixels[:, 0], pixels[:, -1]):
+            if framed:
+                assert edge.max() < 128
+            else:
+                assert edge.min() > 240
 
 
 def test_render_takes_the_print_size_and_prints_it(monkeypatch, capsys, tmp_path):

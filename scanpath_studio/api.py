@@ -896,15 +896,17 @@ def load_scanpath_data(
 
 def _one_eye(frame: pd.DataFrame, eye: str | None, table: str) -> pd.DataFrame:
     """``frame``'s rows of ``eye`` (``data.choose_eye``), refusing an eye
-    choice for a table that names no eye: it would silently keep every row."""
-    if eye is None or eye == _data.BOTH_EYES or frame.empty:
+    the table does not record: it would silently keep every row."""
+    letter = _data.eye_named(eye)
+    if letter is None or frame.empty:
         return frame
-    if "eye" not in frame.columns:
+    if letter not in _data.eyes_in(frame):
+        recorded = ", ".join(_data.eyes_in(frame)) or "no eye"
         raise ValueError(
-            f"eye={eye!r}: the {table} name no eye, so there is none to choose. "
-            "Leave eye= out to keep every row."
+            f"eye={eye!r}: the {table} record {recorded} (an eye column left "
+            "out by keep_columns= names none). Leave eye= out to keep every row."
         )
-    return _data.choose_eye(frame, eye)
+    return _data.choose_eye(frame, letter)
 
 
 @dataclass(frozen=True)
@@ -1368,15 +1370,16 @@ def choose_eye(frame: pd.DataFrame, eye: str | None) -> pd.DataFrame:
 
     Args:
         frame: Fixations or raw gaze samples, as the loaders return them.
-        eye: ``"L"`` or ``"R"``, as the table spells them (a left or right eye
-            in any spelling reads as ``L`` / ``R``). ``None`` or ``"Both"``
-            returns ``frame`` as it is, and so does a table that names no eye.
+        eye: ``"L"`` or ``"R"`` (``"left"`` / ``"right"`` in any case read
+            the same). ``None`` or ``"Both"`` returns ``frame`` as it is, and
+            so does a table that records no such eye, as one table of a
+            dataset can hold an eye the other lacks.
 
     Returns:
         The rows of ``eye``.
 
     Raises:
-        ValueError: The table names its eyes and ``eye`` is not one of them.
+        ValueError: ``eye`` names no eye.
 
     Examples:
         ```python

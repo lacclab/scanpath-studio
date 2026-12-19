@@ -2194,8 +2194,10 @@ def _python_loading_lines(
     if _loads_primary_raw_gaze(state, source) and source.kind != SOURCE_RAW_GAZE:
         lines.append(_raw_gaze_python(source))
     if state.eye:
-        lines.append(f"fixations = sps.choose_eye(fixations, {_py(state.eye)})")
-        if _loads_primary_raw_gaze(state, source):
+        samples_only = source.kind == SOURCE_RAW_GAZE
+        if not samples_only:
+            lines.append(f"fixations = sps.choose_eye(fixations, {_py(state.eye)})")
+        if samples_only or _loads_primary_raw_gaze(state, source):
             lines.append(f"raw_gaze = sps.choose_eye(raw_gaze, {_py(state.eye)})")
     if other is not None:
         lines += _dataset_python(other, kept_columns(state.settings))

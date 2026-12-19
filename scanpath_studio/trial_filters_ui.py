@@ -26,9 +26,8 @@ from .constants import BOTH_EYES, DEMO_CHOICE
 from .data import (
     INTERNAL_COLUMNS,
     binocular_eyes,
-    choose_eye,
     coerce_bool_or_na,
-    eyes_in,
+    eye_rows_cached,
     frame_fingerprint,
     text_column,
 )
@@ -37,7 +36,7 @@ from .keyword_check import check_keywords
 from .rail_form import current_form, drop_stale_multi, rail_column_names
 from .readings import single_valued_columns
 from .session_keys import COMPARE_SOURCE_STATE_KEY, SINGLE_EYE
-from .widget_model import ModelMenu
+from .widget_model import ModelMenu, edit_model
 
 if TYPE_CHECKING:
     from streamlit.delta_generator import DeltaGenerator
@@ -332,6 +331,9 @@ def clear_trial_filters(prefix: str = "") -> None:
     """
     for key in _own_filter_keys(prefix):
         del st.session_state[key]
+    if not prefix:
+        # The Eye filter narrows the main pool too.
+        st.session_state.pop(SINGLE_EYE, None)
     st.session_state.pop(f"{prefix}_trial_filters", None)
     st.session_state.pop(f"{prefix}_trial_filters_raw", None)
 
@@ -2082,15 +2084,6 @@ def _binocular_eyes_cached(
     return binocular_eyes(_frame)
 
 
-@st.cache_data(show_spinner=False, max_entries=8)
-def _eye_rows(
-    _frame: pd.DataFrame,
-    eye: str,
-    cache_key: Hashable,  # noqa: ARG001 — the cache key
-) -> pd.DataFrame:
-    return choose_eye(_frame, eye)
-
-
 def apply_eye_choice(
     fixations: pd.DataFrame, raw_gaze: pd.DataFrame
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -2107,17 +2100,16 @@ def apply_eye_choice(
             offered |= set(
                 _binocular_eyes_cached(frame, cache_key=frame_fingerprint(frame))
             )
+    # Only the two eyes a link and a settings file can name; another code
+    # (``B``, a number) stays under Both.
+    offered &= {"L", "R"}
     st.session_state[DATASET_EYES_KEY] = tuple(sorted(offered))
     eye = st.session_state.get(SINGLE_EYE, BOTH_EYES)
-    if eye not in offered:
-        return fixations, raw_gaze
-
-    def _of_eye(frame: pd.DataFrame) -> pd.DataFrame:
-        if eye not in eyes_in(frame):
-            return frame
-        return _eye_rows(frame, eye, cache_key=(frame_fingerprint(frame), eye))
-
-    return _of_eye(fixations), _of_eye(raw_gaze)
+    chosen = eye if eye in offered else None
+    return (
+        eye_rows_cached(fixations, chosen, slot="eye_rows_fixations"),
+        eye_rows_cached(raw_gaze, chosen, slot="eye_rows_raw_gaze"),
+    )
 
 
 def dataset_eyes() -> tuple[str, ...]:
@@ -2127,10 +2119,21 @@ def dataset_eyes() -> tuple[str, ...]:
     return eyes if len(eyes) > 1 else ()
 
 
+def chosen_eye() -> str | None:
+    """The eye the **Eye** filter keeps of the open dataset, or ``None`` for
+    every eye."""
+    eye = st.session_state.get(SINGLE_EYE, BOTH_EYES)
+    return str(eye) if eye in dataset_eyes() else None
+
+
 def eye_chosen() -> bool:
     """Whether the **Eye** filter keeps one eye of the open dataset."""
-    eye = st.session_state.get(SINGLE_EYE, BOTH_EYES)
-    return bool(eye != BOTH_EYES and eye in st.session_state.get(DATASET_EYES_KEY, ()))
+    return chosen_eye() is not None
+
+
+def eye_filter_item(eye: str) -> dict[str, Any]:
+    """The **Eye** filter as one of the active filters (`active_filter_items`)."""
+    return {"field": "Eye", "values": [_EYE_LABELS.get(eye, eye)]}
 
 
 def render_eye_choice(host: DeltaGenerator) -> None:
@@ -2140,15 +2143,18 @@ def render_eye_choice(host: DeltaGenerator) -> None:
     if not eyes:
         return
     options = (BOTH_EYES, *eyes)
-    if st.session_state.get(SINGLE_EYE) not in options:
+    if st.session_state.get(SINGLE_EYE, BOTH_EYES) not in options:
+        # A value no link writes (an old session's), drawn as every eye.
         st.session_state[SINGLE_EYE] = BOTH_EYES
-    host.segmented_control(
+    edit_model(
+        host.segmented_control,
         "Eye",
         options=options,
         format_func=lambda eye: _EYE_LABELS.get(eye, eye),
         key=SINGLE_EYE,
         required=True,
         help="These readings were recorded with both eyes. Choose one to read "
-        "its fixations and samples in every view, numbered 1, 2, … again. Both "
+        "its fixations and samples of this dataset in every view, numbered 1, 2, … "
+        "again. Both "
         "reads the two eyes as one sequence, in time order.",
     )

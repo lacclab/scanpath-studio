@@ -2672,9 +2672,36 @@ class TestEyes:
         assert right["order_in_trial"].tolist() == [1, 2, 1, 2]
         assert data_module.choose_eye(self._two_eyes(), "Both").equals(self._two_eyes())
 
-    def test_an_eye_the_data_does_not_name_is_refused(self):
-        with pytest.raises(ValueError, match="names no eye of this data"):
+    def test_a_value_that_names_no_eye_is_refused(self):
+        with pytest.raises(ValueError, match="names no eye"):
             data_module.choose_eye(self._two_eyes(), "X")
+
+    def test_any_spelling_of_an_eye_chooses_it(self):
+        frame = self._two_eyes()
+        for spelling in ("R", "r", "right", "RIGHT"):
+            assert data_module.choose_eye(frame, spelling)["eye"].eq("R").all()
+        for every in (None, "Both", "both"):
+            assert data_module.choose_eye(frame, every) is frame
+
+    def test_a_table_without_the_eye_is_kept_whole(self):
+        left_only = self._two_eyes().query("eye == 'L'")
+        assert data_module.choose_eye(left_only, "R") is left_only
+
+    def test_a_blank_screen_stays_unnumbered(self):
+        frame = pd.DataFrame(
+            {
+                "participant_id": ["p"] * 4,
+                "trial_id": ["t"] * 4,
+                "screen_id": ["s1", None, "s1", None],
+                "eye": ["L", "L", "R", "R"],
+                "order_in_trial": [1, 2, 3, 4],
+                "order_in_screen": [1.0, float("nan"), 2.0, float("nan")],
+            }
+        )
+        kept = data_module.choose_eye(frame, "R")
+        assert kept["order_in_trial"].tolist() == [1, 2]
+        assert kept["order_in_screen"].iloc[0] == 1
+        assert pd.isna(kept["order_in_screen"].iloc[1])
 
     def test_only_a_reading_with_two_eyes_offers_a_choice(self):
         assert data_module.binocular_eyes(self._two_eyes()) == ("L", "R")
@@ -2687,7 +2714,7 @@ class TestEyes:
 
         path = tmp_path / "f.csv"
         path.write_text("participant_id,trial_id,x,y,duration_ms\np,t,1,2,200\n")
-        with pytest.raises(ValueError, match="name no eye"):
+        with pytest.raises(ValueError, match="record no eye"):
             sps.load_scanpath_data(None, path, eye="L")
 
     def test_choose_eye_keeps_the_files_own_column_names(self, tmp_path):

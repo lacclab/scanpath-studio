@@ -292,11 +292,12 @@ _SESSION_KEYS = frozenset(PLOT_CONFIG_STATE_KEYS) | {
     EXPORT_FIGURE_WIDTH_UNIT,
     EXPORT_FIGURE_DPI,
     # View preferences a link carries: whether the trial summary shows above
-    # the plot, the data panel beside it, and "keep this fixation range across
-    # trials".
+    # the plot, the data panel beside it, "keep this fixation range across
+    # trials", and the eye a binocular recording is read with.
     SINGLE_SHOW_CHIPS,
     SINGLE_DATA_PANEL,
     "single_fix_range_all_trials",
+    "single_eye",
     # The descriptions the user wrote: their own words, like the design
     # library. A plain session key so editing one never touches the stored
     # frames (see `constants.DATASET_DESCRIPTIONS_KEY`).

@@ -573,6 +573,7 @@ def _select_words(
         "annotations",
         "fixation_fields",
         "word_fields",
+        "eye",
     }
     if unknown := set(selection) - known:
         raise ValueError(f"Unsupported recipe filter: {', '.join(sorted(unknown))}.")
@@ -758,6 +759,13 @@ def analysis_recipe_table(
             "from Corpus Analysis."
         )
     selection = _object(recipe["selection"], "selection")
+    if (eye := selection.get("eye")) is not None:
+        # The fixations of the eye the table was made with (the app's Eye
+        # filter); the words carry no eye.
+        from .data import choose_eye
+
+        fixations = choose_eye(fixations, str(eye))
+        raw_gaze = None if raw_gaze is None else choose_eye(raw_gaze, str(eye))
     words = _select_words(
         words, fixations, selection, metadata, annotations, raw_gaze=raw_gaze
     )

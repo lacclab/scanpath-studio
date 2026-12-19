@@ -125,10 +125,11 @@ then matches both IDs.
 - A recording that names each fixation's eye (a binocular EDF, SMI BeGaze's
   `Eye L/R`, an `EYE_USED` column) keeps both eyes. When a reading has both,
   **Eye** in the trial filter panel (Both, Left, Right) reads one eye's
-  fixations and samples in every view, numbered 1, 2, … again; Both reads the
-  two as one sequence in time order. The same choice is `eye=` in a link,
-  `--eye` on `render` and `export`, and `eye=` on `load_scanpath_data` and
-  `load_raw_gaze` (or `choose_eye` on tables already loaded) in Python.
+  fixations and samples of the dataset in every view, numbered 1, 2, … again;
+  Both reads the two as one sequence in time order. The same choice is `eye=`
+  in a link, `--eye` on `render`, `export` and `analyze`, and `eye=` on
+  `load_scanpath_data` and `load_raw_gaze` (or `choose_eye` on tables already
+  loaded) in Python. Eye columns read as `L` and `R` whatever their spelling.
 - A word box can supply either missing coordinate for display. An existing
   coordinate stays where it was recorded. Both missing coordinates put the
   fixation at the center of the word. Exports keep the recorded coordinates.

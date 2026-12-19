@@ -551,37 +551,36 @@ def _add_eye_flag(group: argparse._ActionsContainer) -> None:
         help="Keep the fixations and samples of one eye, L or R, of a recording "
         "that names each row's eye (a binocular EDF, SMI BeGaze's Eye L/R, an "
         "EYE_USED column); its fixations are numbered again 1, 2, … per "
-        "reading. Both keeps every eye, as leaving it out does. Same as eye= in "
+        "reading. Both keeps every eye, as leaving it out does; left and right "
+        "read as L and R. Same as eye= in "
         "api.load_scanpath_data and api.load_raw_gaze, and the app's Eye filter.",
     )
 
 
 def _chosen_eye(args: argparse.Namespace, *frames: pd.DataFrame | None) -> str | None:
-    """``--eye``, or ``None`` when it keeps every eye; an eye given for data
-    that names none ends the run."""
-    from .data import BOTH_EYES, eyes_in
+    """``--eye`` as ``L`` / ``R``, or ``None`` when it keeps every eye; an eye
+    that no table records ends the run."""
+    from .data import eye_named, eyes_in
 
-    eye = cast("str | None", getattr(args, "eye", None))
-    if eye is None or eye == BOTH_EYES:
-        return None
-    if not any(eyes_in(frame) for frame in frames):
+    try:
+        eye = eye_named(cast("str | None", getattr(args, "eye", None)))
+    except ValueError as exc:
+        raise SystemExit(f"--eye: {exc}") from None
+    if eye is not None and not any(eye in eyes_in(frame) for frame in frames):
         raise SystemExit(
-            f"--eye {eye}: the data names no eye, so there is none to choose. "
+            f"--eye {args.eye}: the data records no such eye (its rows name "
+            f"{', '.join(sorted({e for f in frames for e in eyes_in(f)})) or 'none'}). "
             "Leave --eye out to keep every row."
         )
     return eye
 
 
 def _of_eye(frame: pd.DataFrame, eye: str) -> pd.DataFrame:
-    """``frame``'s rows of ``eye``, or all of them when it names no eye."""
-    from .data import choose_eye, eyes_in
+    """``frame``'s rows of ``eye``, or all of them when it records no such
+    eye (one table can hold an eye the other lacks)."""
+    from .data import choose_eye
 
-    if not eyes_in(frame):
-        return frame
-    try:
-        return choose_eye(frame, eye)
-    except ValueError as exc:
-        raise SystemExit(f"--eye: {exc}") from None
+    return choose_eye(frame, eye)
 
 
 def _eye_tables(
@@ -5100,6 +5099,7 @@ def _analyze_parser() -> argparse.ArgumentParser:
         help="Screen pixels per degree of visual angle; adds degree-valued "
         "amplitudes to the saccade table.",
     )
+    _add_eye_flag(parser)
     _add_schema_flags(parser)
     return parser
 
@@ -5121,6 +5121,7 @@ def analyze(argv: list[str]) -> None:
             fix_schema=fix_schema,
             trial_parts_manifest=manifest,
             keep_columns=args.keep_columns,
+            eye=args.eye,
         )
     except (ValueError, OSError) as exc:
         raise SystemExit(_load_error_message(exc)) from exc
@@ -5179,6 +5180,7 @@ def analyze(argv: list[str]) -> None:
         "merge_distance_chars": args.merge_distance_chars,
         "discard_blink_adjacent": args.discard_blink_adjacent,
         "pixels_per_degree": args.pixels_per_degree,
+        "eye": args.eye,
     }
     (destination / "run_config.json").write_text(
         json.dumps(config, indent=2), encoding="utf-8"

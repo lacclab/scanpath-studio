@@ -3673,15 +3673,23 @@ def _repeated_samples(
     """The rows of ``rows`` that repeat an earlier row's fixation: the same
     reading, screen, fixation ID, duration and position. Per-sample exports
     repeat all of these; IDs that restart per eye or per screen differ in the
-    rest. A row
-    with no fixation ID repeats nothing."""
+    rest. A row with no fixation ID repeats nothing."""
     # Not the word ID: one fixation's samples can hit different words.
     event_columns = [
         schema[k]
         for k in ("screen_id", "text_id", "duration", "x", "y")
         if isinstance(schema.get(k), str) and schema[k] in rows.columns
     ]
-    subset = [*_identity_columns(rows, schema), fixation_id, *event_columns]
+    # The eye too: two eyes' fixations can share an ID, duration and an
+    # unmapped position (a word-box-only export).
+    eyes = [c for c, dest, _kind, _cat in FIX_OPTIONAL_FIELDS if dest == "eye"]
+    eye_columns = [c for c in eyes if c in rows.columns]
+    subset = [
+        *_identity_columns(rows, schema),
+        fixation_id,
+        *event_columns,
+        *eye_columns,
+    ]
     return rows.duplicated(subset=list(dict.fromkeys(subset))) & ~_id_missing(
         rows[fixation_id]
     )
@@ -5835,34 +5843,46 @@ def binocular_eyes(frame: pd.DataFrame | None) -> tuple[str, ...]:
     return eyes if bool((per_reading > 1).any()) else ()
 
 
-def choose_eye(frame: pd.DataFrame, eye: str | None) -> pd.DataFrame:
-    """``frame``'s rows recorded with ``eye``, its fixations numbered again
-    1, 2, … per reading (and per screen), or ``frame`` itself for ``None`` or
-    :data:`BOTH_EYES`, and for a frame that names no eye.
+def eye_named(eye: str | None) -> str | None:
+    """``eye`` as the eye filter spells it: ``L``, ``R`` or ``None`` for every
+    eye (``None``, ``Both``, any case; ``left`` / ``right`` read as ``L`` /
+    ``R``).
 
     Raises:
-        ValueError: ``frame`` names its eyes and ``eye`` is not one of them.
+        ValueError: ``eye`` names no eye.
     """
-    if eye is None or eye == BOTH_EYES or "eye" not in frame.columns:
-        return frame
-    recorded = eyes_in(frame)
-    if eye not in recorded:
-        shown = ", ".join(recorded) or "none"
+    if eye is None or str(eye).strip().casefold() == BOTH_EYES.casefold():
+        return None
+    letter = _EYE_SPELLINGS.get(str(eye).strip().casefold())
+    if letter is None:
         raise ValueError(
-            f"eye={eye!r} names no eye of this data; its rows name {shown}. "
-            f"Use one of them, or {BOTH_EYES!r} for every eye."
+            f"eye={eye!r} names no eye: use 'L', 'R' or {BOTH_EYES!r} for every eye."
         )
-    kept = frame[frame["eye"].astype(str).str.strip().eq(eye).to_numpy()].copy()
+    return letter
+
+
+def choose_eye(frame: pd.DataFrame, eye: str | None) -> pd.DataFrame:
+    """``frame``'s rows recorded with ``eye``, its fixations numbered again
+    1, 2, … per reading (and per screen), or ``frame`` itself for every eye
+    (``None`` or :data:`BOTH_EYES`) and for a frame that records no such eye:
+    one table of a dataset can hold an eye the other lacks.
+
+    Raises:
+        ValueError: ``eye`` names no eye (:func:`eye_named`).
+    """
+    letter = eye_named(eye)
+    if letter is None or letter not in eyes_in(frame):
+        return frame
+    kept = frame[frame["eye"].astype(str).str.strip().eq(letter).to_numpy()].copy()
     for column, keys in (
         ("order_in_trial", [c for c in PARENT_KEY if c in kept.columns]),
         ("order_in_screen", grouping_columns(kept)),
     ):
         if column in kept.columns and keys and not kept.empty:
-            kept[column] = (
-                kept.groupby(keys, sort=False, dropna=False)[column]
-                .rank(method="first")
-                .astype("int64")
-            )
+            # A row with a blank screen ID has no place in a screen; it stays
+            # blank, as the load left it.
+            order = kept.groupby(keys, sort=False)[column].rank(method="first")
+            kept[column] = order if order.isna().any() else order.astype("int64")
     return kept
 
 
@@ -9892,6 +9912,28 @@ def select_trials_cached(
         return result.words, result.fixations, result.selection
 
     return TrialFilterResult(*frame_cache(slot, key, _build))
+
+
+def eye_rows_cached(frame: pd.DataFrame, eye: str | None, *, slot: str) -> pd.DataFrame:
+    """`choose_eye` over a pool's table, worked out once per change of the
+    table or of the eye.
+
+    The table is read in full (the samples run to millions of rows), so, as in
+    `filter_to_keys_cached`, the answer is kept in the `frame_cache` ``slot``
+    (one per table) and named by its input. Every eye returns the table as it
+    is and empties the slot.
+    """
+    if eye is None or eye == BOTH_EYES:
+        forget_frame_cache(slot)
+        return frame
+
+    def _build() -> pd.DataFrame:
+        progress.report()  # a miss is work: a gated card over it may show
+        return choose_eye(frame, eye)
+
+    chosen = frame_cache(slot, (frame_fingerprint(frame), eye), _build)
+    assign_derived(chosen, "choose_eye", frame, eye)
+    return chosen
 
 
 def filter_to_keys_cached(

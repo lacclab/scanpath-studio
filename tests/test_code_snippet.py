@@ -3162,3 +3162,33 @@ def test_the_eye_filter_is_reproduced_by_the_code_and_the_command(
     drawn = [x for t in scope["fig"].data if t.x is not None for x in t.x]
     assert {14, 206} <= set(drawn)
     assert not {10, 200} & set(drawn)
+
+
+def test_the_eye_filter_on_samples_alone_filters_the_samples(tmp_path):
+    """A samples-only source has no fixations to narrow; its code keeps the
+    chosen eye's samples and runs."""
+    path = tmp_path / "binocular_gaze.csv"
+    rows = [
+        f"A,1,{t},{x + (0 if eye == 'L' else 500)},100,{eye}"
+        for t, x in ((0, 10), (4, 12), (8, 14))
+        for eye in ("L", "R")
+    ]
+    path.write_text(
+        "participant_id,trial_id,timestamp_ms,x,y,eye\n" + "\n".join(rows) + "\n"
+    )
+    source = cs.SnippetSource(kind=cs.SOURCE_RAW_GAZE, options={"raw_gaze": [path]})
+    state = cs.ViewRequest(
+        mode=Mode.STATIC,
+        settings={**api.figure_options("static"), "show_raw_gaze": True},
+        participant="A",
+        trial="1",
+        eye="R",
+    )
+    python = cs.python_snippet(source, state)
+    assert "fixations = sps.choose_eye" not in python
+    assert "raw_gaze = sps.choose_eye(raw_gaze, 'R')" in python
+    scope: dict = {}
+    exec(python, scope)  # noqa: S102 — the snippet under test
+    drawn = [x for t in scope["fig"].data if t.x is not None for x in t.x]
+    assert drawn
+    assert min(drawn) >= 500

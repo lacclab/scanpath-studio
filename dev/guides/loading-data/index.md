@@ -57,7 +57,7 @@ In a **Trials** metadata table, a row applies to everyone with the same trial ID
 - Raw gaze from a sample report with a column per eye and one for the binocular average, such as EyeLink's `AVERAGE_GAZE_X`, `LEFT_GAZE_X` and `RIGHT_GAZE_X`: the average is mapped when it holds values, otherwise the eye that was recorded. A `.` in a number column reads as a missing sample.
 - Leave **Word order** on **Automatic** to use numeric Word IDs as positions. In a mixed column such as `w1` and `2`, automatic mode reads the number and leaves the text ID blank. For a column of text IDs only, the order of rows in the Words table sets their positions.
 - Choose **Row order** to keep every Word ID as a label and follow the Words table from top to bottom. Or choose a column with a distinct whole-number position for each word on the screen. Both choices match fixation IDs by their original spelling. For example, when the rows list 10, 30 and 20, **Row order** counts the movement from 30 to 20 as forward.
-- Several files for one table, such as one file per trial, are stacked into one table, with each file's name in a `source_file` column. When an ID is only in the file name, use **Derive columns from text** to extract it into a column you can map. When you click **Apply**, a derived column named like an ID, such as `participant`, `trial` or `stimulus`, fills that ID field if it is empty. With no Participant ID mapped, Fixations or Raw gaze files that hold the same trial are read as one participant, and the import says so. Some exports (Gazepoint's) name the participant only in the file name: map Participant ID to `source_file`, or derive it from part of the name.
+- Several files for one table, such as one file per trial, are stacked into one table, with each file's name in a `source_file` column. When an ID is only in the file name, use **Derive columns from text** to extract it into a column you can map. When you click **Apply**, a derived column named like an ID, such as `participant`, `trial` or `stimulus`, fills that ID field if it is empty. With no Participant ID mapped, Fixations or Raw gaze files that hold the same trial are read as one participant, and the import says so. Some exports (Gazepoint's) name the participant only in the file name: map Participant ID to `source_file`, or derive it from part of the name. In code, the loaders' `derive=` and the CLI's `--derive` do the same ([below](#ids-in-file-names)).
 - Trial and Text IDs are matched exactly, so spell them the same way in both tables, including upper and lower case. The import screen says when they differ only in case.
 - The typeface the text was shown in, as Words columns, makes the word labels match a stimulus image: `stimulus_font_px` (the font size in screen pixels), `stimulus_font_family` (a CSS font family) and `stimulus_font_weight` (a CSS weight such as `700`, or `bold` / `normal`). The weight is read per word, so one bold screen, such as OneStop's article title, is labelled in bold.
 - Words tables with one box per character, as in Chinese or Japanese: turn on **Merge character boxes into word boxes**. The import screen suggests it when a word's rows are at different positions. On a dataset that kept a copy of its files, **Edit dataset** can turn it on or off.
@@ -108,6 +108,28 @@ scanpath-studio render --words ia.csv --fixations fixations.csv --list-trials
 ```
 
 For raw gaze, metadata and explicit column mappings, see the [loaders](https://lacclab.github.io/scanpath-studio/dev/api/#load-your-data) and [CLI input options](https://lacclab.github.io/scanpath-studio/dev/cli/#flags-input).
+
+### IDs in the file names
+
+When a participant or trial ID is only in the file names, such as one export per participant named `User 1_fixations.csv` and `User 1_all_gaze.csv`, make it a column with `derive=`, as **Derive columns from text** does on the import screen. A regex's named groups become columns, read from each file's name (`source_file`) in the fixations and raw gaze; a table whose file names it matches none of is passed over. A Words file is often one for every reader, so a rule reads the Words table's names only when it names that table, as in `{"table": "words", "pattern": …}`. A derived column named like an ID fills that ID when the mapping leaves it empty, and any derived column can be named in a mapping.
+
+Python and CLI
+
+```
+pattern = r"(?P<participant>.+)_(fixations|all_gaze)$"
+words, fixations = sps.load_scanpath_data(
+    fixations="exports/*_fixations.csv", derive=pattern
+)
+raw_gaze = sps.load_raw_gaze("exports/*_all_gaze.csv", derive=pattern)
+```
+
+```
+scanpath-studio render --fixations 'exports/*_fixations.csv' \
+  --raw-gaze 'exports/*_all_gaze.csv' \
+  --derive '(?P<participant>.+)_(fixations|all_gaze)$' --list-trials
+```
+
+A rule can also be a dict: `{"split": "_"}` splits the names into `source_file_1`, `source_file_2`, …, and `"table"` (`"words"`, `"fixations"` or `"raw_gaze"`), `"column"` and `"lower": True` set which table and column it reads and whether to lowercase the values. A list of rules applies them in order. On the CLI, `--derive-split _` splits, and `--derive` takes a rule as JSON. Share → Code writes the rules of a dataset that used **Derive columns from text**.
 
 ### Add a dataset from a script
 

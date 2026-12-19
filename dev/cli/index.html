@@ -3628,6 +3628,10 @@ has a flag.</p>
 <td><code>--canvas WIDTHxHEIGHT</code>, which also scales gaze positions recorded as fractions of the screen (Gazepoint's <code>FPOGX</code>, Pupil Labs' normalized positions); <code>--screen-size WIDTHxHEIGHT</code> scales them on <code>analyze</code>, <code>export</code>, <code>check</code> and <code>recipe</code> too (default 2560x1440, and the load says it assumed it). <code>--crop-to-data</code> frames the data instead of the whole screen, with <code>--crop-margin PX</code> around it (default: 5% of the data's extent, at least 20 px)</td>
 </tr>
 <tr>
+<td>read IDs from the file names</td>
+<td><code>--derive '(?P&lt;participant&gt;[^_]+)_fixations'</code> (a regex whose named groups become columns), <code>--derive-split _</code>, or a JSON rule; see <a href="../guides/loading-data/#ids-in-file-names">IDs in the file names</a></td>
+</tr>
+<tr>
 <td>color fixations</td>
 <td><code>--color-by FIELD</code>, including a column of your own once <code>--keep-columns COLUMN…</code> carries it through loading</td>
 </tr>
@@ -4107,6 +4111,18 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td><code>COLUMN [COLUMN ...]</code></td>
 <td>—</td>
 <td>More columns to keep through loading, under the names they have in your files (e.g. a pupil size), from whichever table has them. Without it, loading keeps only the mapped and recognized fields. A kept fixation column can be used by <code>--color-by</code>, an axis or a hover. Same as keep_columns= in api.load_scanpath_data.</td>
+</tr>
+<tr>
+<td><code>--derive</code></td>
+<td><code>REGEX</code></td>
+<td>—</td>
+<td>Make columns from each file's name before the columns are mapped, for IDs that are only in the file names: a regex whose named groups become columns, e.g. '(?P&lt;participant&gt;[^_]+)_fixations', read from the file names of the fixations and raw gaze you load (not the <code>--compare-</code>* ones), skipping a table it matches none of; or a JSON rule such as '{"table": "words", "pattern": "...", "lower": true}' (keys: pattern or split, table, column, lower; only a rule naming the words table reads its file names). Repeat it to apply several, in order. A derived column named like an ID (participant, trial, stimulus, text_id) fills that ID when the mapping leaves it empty. Same as derive= in api.load_scanpath_data and the app's Derive columns from text.</td>
+</tr>
+<tr>
+<td><code>--derive-split</code></td>
+<td><code>DELIMITER</code></td>
+<td>—</td>
+<td>Split each file's name on DELIMITER into columns source_file_1, source_file_2, … that the mapping can name. Applied in order with <code>--derive</code>. Same as derive={'split': DELIMITER}.</td>
 </tr>
 <tr>
 <td><code>--screen-size</code></td>
@@ -6006,6 +6022,18 @@ and the command exits with an error that names it.</p>
 <td>More columns to keep through loading, under the names they have in your files (e.g. a pupil size), from whichever table has them. Without it, loading keeps only the mapped and recognized fields. A kept fixation column can be used by <code>--color-by</code>, an axis or a hover. Same as keep_columns= in api.load_scanpath_data.</td>
 </tr>
 <tr>
+<td><code>--derive</code></td>
+<td><code>REGEX</code></td>
+<td>—</td>
+<td>Make columns from each file's name before the columns are mapped, for IDs that are only in the file names: a regex whose named groups become columns, e.g. '(?P&lt;participant&gt;[^_]+)_fixations', read from the file names of the fixations and raw gaze you load (not the <code>--compare-</code>* ones), skipping a table it matches none of; or a JSON rule such as '{"table": "words", "pattern": "...", "lower": true}' (keys: pattern or split, table, column, lower; only a rule naming the words table reads its file names). Repeat it to apply several, in order. A derived column named like an ID (participant, trial, stimulus, text_id) fills that ID when the mapping leaves it empty. Same as derive= in api.load_scanpath_data and the app's Derive columns from text.</td>
+</tr>
+<tr>
+<td><code>--derive-split</code></td>
+<td><code>DELIMITER</code></td>
+<td>—</td>
+<td>Split each file's name on DELIMITER into columns source_file_1, source_file_2, … that the mapping can name. Applied in order with <code>--derive</code>. Same as derive={'split': DELIMITER}.</td>
+</tr>
+<tr>
 <td><code>--screen-size</code></td>
 <td><code>WxH</code></td>
 <td>—</td>
@@ -6471,6 +6499,18 @@ the regenerated CSV against the checksum in the recipe when available.</p>
 <td>More columns to keep through loading, under the names they have in your files (e.g. a pupil size), from whichever table has them. Without it, loading keeps only the mapped and recognized fields. A kept fixation column can be used by <code>--color-by</code>, an axis or a hover. Same as keep_columns= in api.load_scanpath_data.</td>
 </tr>
 <tr>
+<td><code>--derive</code></td>
+<td><code>REGEX</code></td>
+<td>—</td>
+<td>Make columns from each file's name before the columns are mapped, for IDs that are only in the file names: a regex whose named groups become columns, e.g. '(?P&lt;participant&gt;[^_]+)_fixations', read from the file names of the fixations and raw gaze you load (not the <code>--compare-</code>* ones), skipping a table it matches none of; or a JSON rule such as '{"table": "words", "pattern": "...", "lower": true}' (keys: pattern or split, table, column, lower; only a rule naming the words table reads its file names). Repeat it to apply several, in order. A derived column named like an ID (participant, trial, stimulus, text_id) fills that ID when the mapping leaves it empty. Same as derive= in api.load_scanpath_data and the app's Derive columns from text.</td>
+</tr>
+<tr>
+<td><code>--derive-split</code></td>
+<td><code>DELIMITER</code></td>
+<td>—</td>
+<td>Split each file's name on DELIMITER into columns source_file_1, source_file_2, … that the mapping can name. Applied in order with <code>--derive</code>. Same as derive={'split': DELIMITER}.</td>
+</tr>
+<tr>
 <td><code>--screen-size</code></td>
 <td><code>WxH</code></td>
 <td>—</td>
@@ -6673,6 +6713,18 @@ links and setup files never include it. A dataset added with
 <td><code>COLUMN [COLUMN ...]</code></td>
 <td>—</td>
 <td>More columns to keep through loading, under the names they have in your files (e.g. a pupil size), from whichever table has them. Without it, loading keeps only the mapped and recognized fields. A kept fixation column can be used by <code>--color-by</code>, an axis or a hover. Same as keep_columns= in api.load_scanpath_data.</td>
+</tr>
+<tr>
+<td><code>--derive</code></td>
+<td><code>REGEX</code></td>
+<td>—</td>
+<td>Make columns from each file's name before the columns are mapped, for IDs that are only in the file names: a regex whose named groups become columns, e.g. '(?P&lt;participant&gt;[^_]+)_fixations', read from the file names of the fixations and raw gaze you load (not the <code>--compare-</code>* ones), skipping a table it matches none of; or a JSON rule such as '{"table": "words", "pattern": "...", "lower": true}' (keys: pattern or split, table, column, lower; only a rule naming the words table reads its file names). Repeat it to apply several, in order. A derived column named like an ID (participant, trial, stimulus, text_id) fills that ID when the mapping leaves it empty. Same as derive= in api.load_scanpath_data and the app's Derive columns from text.</td>
+</tr>
+<tr>
+<td><code>--derive-split</code></td>
+<td><code>DELIMITER</code></td>
+<td>—</td>
+<td>Split each file's name on DELIMITER into columns source_file_1, source_file_2, … that the mapping can name. Applied in order with <code>--derive</code>. Same as derive={'split': DELIMITER}.</td>
 </tr>
 </tbody>
 </table>

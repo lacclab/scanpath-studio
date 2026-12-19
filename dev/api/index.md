@@ -129,11 +129,13 @@ load_scanpath_data(
     image_pattern=DEFAULT_STIMULUS_IMAGE_PATTERN,
     keep_columns=None,
     eye=None,
+    derive=None,
     screen_size=None,
     names=NAMES_SOURCE,
     include_source_cells=False,
     _row_counts=None,
     _schemas=None,
+    _derived=None,
 )
 ```
 
@@ -162,6 +164,7 @@ Parameters:
 - **`image_pattern`** (`str`, default: `DEFAULT_STIMULUS_IMAGE_PATTERN` ) – The file to look for under image_root, with {placeholders} naming the rows' canonical columns: "{text_id}.png", "{participant_id}/{trial_id}.png".
 - **`keep_columns`** (`Iterable[str] | None`, default: `None` ) – Further columns of your own to carry through under their own names, such as a pupil size or a detection confidence, from whichever table has them, so a figure can color, hover or plot by them. The app's Extra fields to keep; render --keep-columns.
 - **`eye`** (`str | None`, default: `None` ) – Keep the fixations of one eye, "L" or "R", of a recording that names each fixation's eye (a binocular EDF, SMI BeGaze's Eye L/R, an EYE_USED column), numbered again 1, 2, … per reading. None or "Both" keeps every eye. The app's Eye trial filter; render --eye.
+- **`derive`** (`DeriveLike | None`, default: `None` ) – Columns to make from each file's name (its source_file) before the columns are mapped, for IDs that are only in the file names: the import screen's Derive columns from text; render --derive. A regex whose named groups become columns, r"(?P<participant>[^\_]+)_fixations", reads the fixations' and raw gaze's file names, and passes over one it matches none of (with a warning when it matches nothing at all); a rule reads the Words table's only when it names it, as a Words file is often one for every reader. A dict sets more: {"pattern": …} or {"split": "_"} (columns source_file_1, source_file_2, …), with "table" ("words", "fixations" or "raw_gaze"; every table when left out), "column" (another column to read than source_file) and "lower": True (lowercase the values). A list applies its rules in order, each reading the columns made before it. A derived column named like an ID (participant, trial, stimulus, text_id …) fills that ID when the mapping leaves it empty; any derived column can also be named in word_schema / fix_schema.
 - **`screen_size`** (`tuple[int, int] | str | None`, default: `None` ) – The screen, (width, height) in px or "1920x1080", that fixation positions recorded as fractions of the screen (Gazepoint's FPOGX, Pupil Labs' normalized positions) are scaled to, when the mapping gives no screen_size of its own. Left out, 2560 × 1440, and the load warns that it assumed it. Pixel positions are read as they are. The fixations record the screen, so a figure drawn from them is drawn on it. --screen-size on the command line.
 - **`names`** (`str`, default: `NAMES_SOURCE` ) – "source" keeps the dataset's column names; "canonical" returns the internal names, the same for every dataset, for code that works across datasets.
 
@@ -174,6 +177,7 @@ Raises:
 - `ValueError` – A required field can't be found. The message names the field, the column names auto-detection looked for, and the columns the table has.
 - `ValueError` – image_root does not exist, or image_pattern is absolute or climbs out of it.
 - `ValueError` – eye names an eye the fixations do not, or they name none.
+- `ValueError` – A derive rule is malformed, or names a table that lacks its column or whose values its pattern matches none of.
 - `StimulusJoinError` – A stimulus-level Words table shares neither a trial ID nor a text_id with any trial (or, multipart, with every screen a trial has fixations on). A ValueError.
 - `UnplacedFixationsError` – The fixations have no x/y, and not one of their word IDs names a word: text IDs the Words table does not have, or numbers against a Words table of text IDs. A ValueError.
 
@@ -200,7 +204,7 @@ Load with `include_source_cells=True` to keep original inputs and row numbers. T
 ### propose_schema
 
 ```
-propose_schema(table, kind='words')
+propose_schema(table, kind='words', *, derive=None)
 ```
 
 Find the column mapping auto-detection would use for a raw table.
@@ -211,6 +215,7 @@ Parameters:
 
 - **`table`** (`TablesLike`) – A raw, not yet normalized table: a DataFrame, a path, a glob or a list of paths, as the loader takes.
 - **`kind`** (`str`, default: `'words'` ) – "words", "fixations" or "raw_gaze".
+- **`derive`** (`DeriveLike | None`, default: `None` ) – Columns to make from the file names first, as load_scanpath_data's derive makes them, so the mapping can name them.
 
 Returns:
 
@@ -275,10 +280,12 @@ load_raw_gaze(
     *,
     raw_gaze_schema=None,
     eye=None,
+    derive=None,
     screen_size=None,
     names=NAMES_SOURCE,
     _row_counts=None,
     _schemas=None,
+    _derived=None,
 )
 ```
 
@@ -291,6 +298,7 @@ Parameters:
 - **`table`** (`TablesLike`) – A DataFrame, path, glob or list of paths, as load_scanpath_data takes. Columns are auto-detected the same way.
 - **`raw_gaze_schema`** (`dict[str, Any] | None`, default: `None` ) – A mapping from field to column, replacing auto-detection. Start from propose_schema(table, "raw_gaze").
 - **`eye`** (`str | None`, default: `None` ) – Keep the samples of one eye, "L" or "R", as load_scanpath_data's eye keeps fixations. None or "Both" keeps every eye.
+- **`derive`** (`DeriveLike | None`, default: `None` ) – Columns to make from the file names, as load_scanpath_data's derive makes them; render --derive. A rule for the words or fixations alone is skipped, so one list serves both loaders.
 - **`screen_size`** (`tuple[int, int] | str | None`, default: `None` ) – The screen, (width, height) in px, that positions recorded as fractions of the screen are scaled to, as load_scanpath_data's screen_size scales fixations.
 - **`names`** (`str`, default: `NAMES_SOURCE` ) – "source" keeps the table's column names; "canonical" returns the internal ones.
 
@@ -2004,6 +2012,7 @@ add_dataset(
     raw_gaze_schema=None,
     trial_parts_manifest=None,
     keep_columns=None,
+    derive=None,
     canvas_size=None,
     setup=None,
     description=None,
@@ -2032,6 +2041,7 @@ Parameters:
 - **`raw_gaze_schema`** (`dict[str, Any] | None`, default: `None` ) – The same for the Raw gaze table, as load_raw_gaze takes it.
 - **`trial_parts_manifest`** (`dict[str, Any] | None`, default: `None` ) – As load_scanpath_data takes it.
 - **`keep_columns`** (`Iterable[str] | None`, default: `None` ) – As load_scanpath_data takes it.
+- **`derive`** (`DeriveLike | None`, default: `None` ) – Columns to make from the file names, as load_scanpath_data takes it. The dataset keeps the rules, so ✏️ Edit dataset makes the columns again and Share → Code writes them.
 - **`canvas_size`** (`tuple[int, int] | None`, default: `None` ) – The recording's screen, (width, height) px. Without it, the screen a table records is used, else one estimated from the extent of the data, as ➕ Add dataset suggests it. With replace, leaving out both this and setup keeps the saved dataset's setup.
 - **`setup`** (`SetupSnapshot | None`, default: `None` ) – The full recording setup, an experimental_setup.SetupSnapshot (screen, monitor width, text size), in place of canvas_size.
 - **`description`** (`str | None`, default: `None` ) – The sentence the 🗂️ Data page shows under its name.

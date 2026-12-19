@@ -1,0 +1,1 @@
+Character boxes can be merged into word boxes in code: merge_character_boxes=True on load_scanpath_data and add_dataset, --merge-character-boxes on the CLI, and Share → Code writes it for a dataset added with the merge.

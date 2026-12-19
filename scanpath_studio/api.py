@@ -209,7 +209,9 @@ from .plots import (  # noqa: E402
 )
 from .readings import fixation_range  # noqa: E402
 from .replay_frames import samples_in_fixation_window, timed_samples  # noqa: E402
+from .setup_file import ImportSetup, SetupFileLike, read_setup_file  # noqa: E402
 from .source_tables import (  # noqa: E402
+    AGGREGATE_STEP,
     KEPT_UPLOAD_KEY,
     KeptFile,
     KeptTable,
@@ -756,6 +758,8 @@ def load_scanpath_data(
     eye: str | None = None,
     derive: DeriveLike | None = None,
     screen_size: tuple[int, int] | str | None = None,
+    merge_character_boxes: bool = False,
+    setup_file: SetupFileLike | None = None,
     names: str = NAMES_SOURCE,
     include_source_cells: bool = False,
     _row_counts: dict[str, Any] | None = None,
@@ -859,6 +863,19 @@ def load_scanpath_data(
             the load warns that it assumed it. Pixel positions are read as they are.
             The fixations record the screen, so a figure drawn from them is drawn
             on it. ``--screen-size`` on the command line.
+        merge_character_boxes: Merge a Words table of one box per character, as
+            in Chinese or Japanese, into one box per word: the boxes of each
+            mapped word ID (within its trial, participant, text and screen) become
+            the box around them. The import screen's *Merge character boxes into
+            word boxes*; ``render --merge-character-boxes``.
+        setup_file: A setup saved with the import screen's *Download setup file*:
+            its path, or its contents as a dict. It loads the tables as that import
+            did: each table's column mapping (where ``word_schema`` /
+            ``fix_schema`` is not given; fields it leaves out are auto-detected),
+            its *Derive columns from text* lines (before ``derive``'s rules), its
+            kept fields (with ``keep_columns``, kept from whichever table has
+            them) and its character-box merge, which ``merge_character_boxes``
+            cannot turn off. ``render --setup-file``.
         names: ``"source"`` keeps the dataset's column names; ``"canonical"`` returns
             the internal names, the same for every dataset, for code that works across
             datasets.
@@ -875,6 +892,8 @@ def load_scanpath_data(
         ValueError: ``eye`` names an eye the fixations do not, or they name none.
         ValueError: A ``derive`` rule is malformed, or names a table that lacks
             its column or whose values its pattern matches none of.
+        ValueError: ``setup_file`` is not JSON or holds no saved setup.
+        FileNotFoundError: ``setup_file`` names no file. An ``OSError``.
         data.StimulusJoinError: A stimulus-level Words table shares neither a trial ID
             nor a ``text_id`` with any trial (or, multipart, with every screen a trial
             has fixations on). A ``ValueError``.
@@ -895,13 +914,18 @@ def load_scanpath_data(
         if (found := _cn.frame_names(frame)) is not None
     }
 
+    setup = None if setup_file is None else read_setup_file(setup_file)
+    screen_size = _setup_screen(screen_size, setup)
     options = _LoadOptions(
-        word_schema=word_schema,
-        keep_columns=keep_columns,
+        word_schema=_plan_schema(word_schema, setup),
+        keep_columns=_setup_keep_columns(keep_columns, setup),
         include_source_cells=include_source_cells,
         trial_parts_manifest=trial_parts_manifest,
-        derive=parse_derive(derive),
         screen_size=screen_size,
+        derive=_setup_derive(setup) + parse_derive(derive),
+        merge_character_boxes=merge_character_boxes
+        or (setup is not None and setup.merge_character_boxes),
+        setup=setup,
     )
     given = {
         name: (table, schema)
@@ -916,9 +940,10 @@ def load_scanpath_data(
         kind = TableKind(name)
         # The text plan reads the words verbatim: a word spelled "None" or
         # "NA" is a word, not a missing cell.
-        frame = as_dataframe(
-            table, name, plan_for=_text_plan(kind, schema, word_schema), kind=kind
+        plan = _text_plan(
+            kind, _plan_schema(schema, setup, kind), _plan_schema(word_schema, setup)
         )
+        frame = as_dataframe(table, name, plan_for=plan, kind=kind)
         derived[kind] = derive_table(frame, kind, options.derive)
     check_all_used(options.derive, derived)
     loaded = {
@@ -996,6 +1021,47 @@ class _LoadOptions:
     trial_parts_manifest: dict[str, Any] | None
     screen_size: tuple[int, int] | str | None
     derive: tuple[Derivation, ...] = ()
+    merge_character_boxes: bool = False
+    setup: ImportSetup | None = None
+
+
+def _setup_derive(setup: ImportSetup | None) -> tuple[Derivation, ...]:
+    """The setup file's *Derive columns from text* lines, as rules."""
+    return () if setup is None else parse_derive(list(setup.derive))
+
+
+def _setup_screen(
+    screen_size: tuple[int, int] | str | None, setup: ImportSetup | None
+) -> tuple[int, int] | str | None:
+    """``screen_size``, else the screen the setup file's recording setup
+    states: the import screen scales positions recorded as fractions of the
+    screen to its *Recording setup* screen."""
+    if screen_size is not None or setup is None or setup.recording is None:
+        return screen_size
+    return int(setup.recording.canvas_width), int(setup.recording.canvas_height)
+
+
+def _setup_keep_columns(
+    keep_columns: Iterable[str] | None, setup: ImportSetup | None
+) -> Iterable[str] | None:
+    """``keep_columns`` with the setup file's kept fields."""
+    if setup is None or not setup.keep_columns:
+        return keep_columns
+    if isinstance(keep_columns, str):
+        keep_columns = [keep_columns]
+    return list(dict.fromkeys([*(keep_columns or ()), *setup.keep_columns]))
+
+
+def _plan_schema(
+    schema: dict[str, Any] | None,
+    setup: ImportSetup | None,
+    kind: TableKind = TableKind.WORDS,
+) -> dict[str, Any] | None:
+    """The mapping a table's files are read for: the caller's, else the setup
+    file's saved fields."""
+    if schema is not None or setup is None:
+        return schema
+    return setup.saved(kind)
 
 
 def _with_screen_size(
@@ -1036,6 +1102,8 @@ def _load_table(
     kind = TableKind(name)
     words = kind is TableKind.WORDS
     frame = derived.frame
+    if schema is None and options.setup is not None:
+        schema = options.setup.mapped(kind, frame)
     explicit = schema is not None
     schema = derived_schema(schema, derived, name)
     if not words:
@@ -1048,9 +1116,12 @@ def _load_table(
     )
     if problems:
         raise _schema_error(name, frame, schema, problems, explicit=explicit)
+    boxes = frame
+    if words and options.merge_character_boxes:
+        boxes = _data.aggregate_char_boxes(frame, schema)
     normalized = _data.normalize(
         kind,
-        frame,
+        boxes,
         schema if words else _data.fixation_word_mapping(schema, options.word_schema),
         keep_columns=_with_optional_fields(
             options.keep_columns,
@@ -1058,12 +1129,13 @@ def _load_table(
         ),
         keep_source_cells=options.include_source_cells and not words,
     )
+    # Counted, and matched to the manifest's screens, as merged word rows.
     if row_counts is not None:
-        row_counts[name] = _data.input_row_counts(frame, schema, len(normalized.frame))
+        row_counts[name] = _data.input_row_counts(boxes, schema, len(normalized.frame))
     if options.trial_parts_manifest is not None:
         normalized = normalized._replace(
             frame=apply_trial_parts_manifest(
-                normalized.frame, frame, options.trial_parts_manifest, kind=name
+                normalized.frame, boxes, options.trial_parts_manifest, kind=name
             )
         )
     return normalized, schema
@@ -1401,6 +1473,7 @@ def load_raw_gaze(
     eye: str | None = None,
     derive: DeriveLike | None = None,
     screen_size: tuple[int, int] | str | None = None,
+    setup_file: SetupFileLike | None = None,
     names: str = NAMES_SOURCE,
     _row_counts: dict[str, Any] | None = None,
     _schemas: dict[str, Any] | None = None,
@@ -1432,6 +1505,10 @@ def load_raw_gaze(
             fractions of the screen are scaled to, as
             [`load_scanpath_data`][scanpath_studio.api.load_scanpath_data]'s
             ``screen_size`` scales fixations.
+        setup_file: A setup saved with the import screen's *Download setup file*,
+            as [`load_scanpath_data`][scanpath_studio.api.load_scanpath_data]
+            takes it: its Raw gaze mapping (where ``raw_gaze_schema`` is not
+            given) and its *Derive columns from text* lines.
         names: ``"source"`` keeps the table's column names; ``"canonical"`` returns the
             internal ones.
 
@@ -1445,17 +1522,24 @@ def load_raw_gaze(
         ```
     """
     _check_names_choice(names)
+    setup = None if setup_file is None else read_setup_file(setup_file)
+    screen_size = _setup_screen(screen_size, setup)
     frame = as_dataframe(
         table,
         "raw gaze",
-        plan_for=_text_plan(TableKind.RAW_GAZE, raw_gaze_schema),
+        plan_for=_text_plan(
+            TableKind.RAW_GAZE,
+            _plan_schema(raw_gaze_schema, setup, TableKind.RAW_GAZE),
+        ),
     )
-    rules = parse_derive(derive)
+    rules = _setup_derive(setup) + parse_derive(derive)
     derived = derive_table(frame, TableKind.RAW_GAZE, rules)
     check_all_used(rules, {TableKind.RAW_GAZE: derived})
     if _derived is not None:
         _derived[TableKind.RAW_GAZE] = derived
     frame = derived.frame
+    if raw_gaze_schema is None and setup is not None:
+        raw_gaze_schema = setup.mapped(TableKind.RAW_GAZE, frame)
     explicit = raw_gaze_schema is not None
     schema = _with_screen_size(
         derived_schema(raw_gaze_schema, derived, "raw_gaze"), screen_size, frame
@@ -6542,6 +6626,8 @@ def add_dataset(
     trial_parts_manifest: dict[str, Any] | None = None,
     keep_columns: Iterable[str] | None = None,
     derive: DeriveLike | None = None,
+    merge_character_boxes: bool = False,
+    setup_file: SetupFileLike | None = None,
     canvas_size: tuple[int, int] | None = None,
     setup: SetupSnapshot | None = None,
     description: str | None = None,
@@ -6586,6 +6672,12 @@ def add_dataset(
         derive: Columns to make from the file names, as ``load_scanpath_data``
             takes it. The dataset keeps the rules, so ✏️ **Edit dataset** makes the
             columns again and Share → Code writes them.
+        merge_character_boxes: As ``load_scanpath_data`` takes it. ✏️ **Edit
+            dataset** can turn it off again.
+        setup_file: A setup saved with the import screen's *Download setup file*,
+            as ``load_scanpath_data`` takes it, for all three tables. Its recording
+            setup is the dataset's when neither ``canvas_size`` nor ``setup`` is
+            given and the file states a screen.
         canvas_size: The recording's screen, ``(width, height)`` px. Without it, the
             screen a table records is used, else one estimated from the extent of
             the data, as ➕ **Add dataset** suggests it. With ``replace``, leaving
@@ -6627,20 +6719,9 @@ def add_dataset(
     """
     from . import persistence as _persistence
 
-    if not _persistence.persistence_enabled("http://localhost"):
-        raise RuntimeError(
-            f"Saving is turned off ({_persistence.PERSIST_ENV_VAR}=0), so the app "
-            "would not see the dataset. Unset it to add one."
-        )
-    if words is None and fixations is None and raw_gaze is None:
-        raise ValueError("Provide at least one of words=, fixations= or raw_gaze=.")
-    if setup is not None and canvas_size is not None:
-        raise ValueError("Pass setup= or canvas_size=, not both.")
-    if setup is not None and not isinstance(setup, SetupSnapshot):
-        raise TypeError(
-            "setup must be an experimental_setup.SetupSnapshot, got "
-            f"{type(setup).__name__}."
-        )
+    _check_add_arguments(
+        (words, fixations, raw_gaze), canvas_size=canvas_size, setup=setup
+    )
     # ``_trial_metadata`` is `add_eyelink_dataset`'s: the dataset's trial
     # table, a `TrialMetadata` or a frame keyed by ``participant_id`` and
     # ``trial_id``, stored where the app keeps one attached on the Data page.
@@ -6651,6 +6732,14 @@ def add_dataset(
         if drop_trial_metadata
         else _trial_metadata_payload(trial_metadata=_trial_metadata)
     )
+    imported = None if setup_file is None else read_setup_file(setup_file)
+    keep_columns = _setup_keep_columns(keep_columns, imported)
+    merge = words is not None and (
+        merge_character_boxes
+        or (imported is not None and imported.merge_character_boxes)
+    )
+    if setup is None and canvas_size is None and imported is not None:
+        setup = imported.recording
     schemas: dict[str, Any] = {}
     derived: dict[TableKind, Derived] = {}
     # Positions recorded as fractions of the screen are scaled to the screen
@@ -6666,6 +6755,8 @@ def add_dataset(
             keep_columns=keep_columns,
             derive=derive,
             screen_size=screen,
+            merge_character_boxes=merge,
+            setup_file=imported,
             names=NAMES_CANONICAL,
             _schemas=schemas,
             _derived=derived,
@@ -6691,6 +6782,7 @@ def add_dataset(
             raw_gaze_schema=raw_gaze_schema,
             derive=derive,
             screen_size=screen,
+            setup_file=imported,
             names=NAMES_CANONICAL,
             _schemas=schemas,
             _derived=derived,
@@ -6713,7 +6805,10 @@ def add_dataset(
     # How a script loads the files, in their own column names: a table given as
     # a frame this API already named was mapped under the internal names.
     recipe = _cn.stored_source_recipe({"schemas": schemas, "column_names": names})
-    recipe["steps"] = ["trial_parts_manifest"] if trial_parts_manifest else []
+    recipe["steps"] = [
+        *([AGGREGATE_STEP] if merge else []),
+        *(["trial_parts_manifest"] if trial_parts_manifest else []),
+    ]
     recipe.update(_derive_recipe(derived, schemas))
     payload = {
         "words": words_df,
@@ -6732,13 +6827,20 @@ def add_dataset(
         "column_names": names,
         **_kept_files(
             {
-                TableKind.WORDS: (words, word_schema),
-                TableKind.FIXATIONS: (fixations, fix_schema),
-                TableKind.RAW_GAZE: (raw_gaze, raw_gaze_schema),
+                TableKind.WORDS: (words, _plan_schema(word_schema, imported)),
+                TableKind.FIXATIONS: (
+                    fixations,
+                    _plan_schema(fix_schema, imported, TableKind.FIXATIONS),
+                ),
+                TableKind.RAW_GAZE: (
+                    raw_gaze,
+                    _plan_schema(raw_gaze_schema, imported, TableKind.RAW_GAZE),
+                ),
             },
             keep_columns,
             trial_parts_manifest,
             derived,
+            aggregate=merge,
         ),
     }
     _persistence.store_dataset(
@@ -6752,6 +6854,31 @@ def add_dataset(
         drop_trial_metadata=drop_trial_metadata,
     )
     return str(name).strip()
+
+
+def _check_add_arguments(
+    tables: tuple[TablesLike | None, ...],
+    *,
+    canvas_size: tuple[int, int] | None,
+    setup: SetupSnapshot | None,
+) -> None:
+    """Refuse what ``add_dataset`` cannot save, before reading any table."""
+    from . import persistence as _persistence
+
+    if not _persistence.persistence_enabled("http://localhost"):
+        raise RuntimeError(
+            f"Saving is turned off ({_persistence.PERSIST_ENV_VAR}=0), so the app "
+            "would not see the dataset. Unset it to add one."
+        )
+    if all(table is None for table in tables):
+        raise ValueError("Provide at least one of words=, fixations= or raw_gaze=.")
+    if setup is not None and canvas_size is not None:
+        raise ValueError("Pass setup= or canvas_size=, not both.")
+    if setup is not None and not isinstance(setup, SetupSnapshot):
+        raise TypeError(
+            "setup must be an experimental_setup.SetupSnapshot, got "
+            f"{type(setup).__name__}."
+        )
 
 
 def _text_plan(
@@ -6797,6 +6924,8 @@ def _kept_files(
     keep_columns: Iterable[str] | None,
     trial_parts_manifest: dict[str, Any] | None,
     derived: Mapping[TableKind, Derived] | None = None,
+    *,
+    aggregate: bool = False,
 ) -> dict[str, Any]:
     """``{KEPT_UPLOAD_KEY: copy}`` — a copy of the files `add_dataset` read
     the tables from, by table with the caller's mapping, which ✏️ Edit dataset
@@ -6845,7 +6974,7 @@ def _kept_files(
             ),
             files=tuple(files),
         )
-    return {KEPT_UPLOAD_KEY: KeptUpload(kept)} if kept else {}
+    return {KEPT_UPLOAD_KEY: KeptUpload(kept, aggregate)} if kept else {}
 
 
 def _trial_metadata_payload(

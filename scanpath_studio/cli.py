@@ -126,6 +126,7 @@ if TYPE_CHECKING:
     from .eyelink import StudyReport
     from .metadata import JoinReport
     from .saved_view import SavedView
+    from .setup_file import ImportSetup
     from .view_request import Comparison
 
 
@@ -517,7 +518,10 @@ _COMPARE_SCHEMA_FLAGS = {
 
 
 def _add_schema_flags(
-    group: argparse._ActionsContainer, *, screen_size: bool = True
+    group: argparse._ActionsContainer,
+    *,
+    screen_size: bool = True,
+    setup_file: bool = True,
 ) -> None:
     """``--word-schema`` / ``--fix-schema`` / ``--keep-columns`` (and
     ``--screen-size``, which ``add`` spells ``--canvas``) on ``render`` and
@@ -585,6 +589,8 @@ def _add_schema_flags(
             "else 2560x1440. Pixel positions are read as they are. Same as "
             "screen_size= in api.load_scanpath_data.",
         )
+    if setup_file:
+        _add_setup_file_flags(group)
 
 
 def _screen_size(args: argparse.Namespace) -> tuple[int, int] | None:
@@ -603,11 +609,88 @@ def _compare_screen_size(args: argparse.Namespace) -> tuple[int, int] | None:
     return (int(size[0]), int(size[1])) if size else _screen_size(args)
 
 
+def _add_setup_file_flags(group: argparse._ActionsContainer) -> None:
+    """``--merge-character-boxes`` and ``--setup-file``: what an import did
+    beyond its mapping. Not on ``recipe``, which holds its own."""
+    group.add_argument(
+        "--merge-character-boxes",
+        action="store_true",
+        default=False,
+        help="Merge a --words table of one box per character (Chinese, "
+        "Japanese) into one box per word: the boxes of each word ID become the "
+        "box around them. Same as merge_character_boxes=True in "
+        "api.load_scanpath_data and the app's Merge character boxes into word "
+        "boxes.",
+    )
+    group.add_argument(
+        "--setup-file",
+        metavar="PATH",
+        type=_setup_file_flag,
+        default=None,
+        help="A setup saved with the import screen's Download setup file: load "
+        "your --words, --fixations and --raw-gaze (not the --compare-* ones) "
+        "as that import did, with its column mapping (where --word-schema, "
+        "--fix-schema or --raw-gaze-schema is not given; fields it leaves out "
+        "are auto-detected), its Derive columns from text lines (before "
+        "--derive), its kept fields (with --keep-columns), its character-box "
+        "merge and, where --canvas is not given, its screen. Same as "
+        "setup_file= in api.load_scanpath_data.",
+    )
+
+
+def _setup_file_flag(value: str) -> ImportSetup:
+    """``--setup-file``: the setup it names, read once."""
+    from .setup_file import read_setup_file
+
+    try:
+        return read_setup_file(value)
+    except (ValueError, OSError) as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from exc
+
+
+#: The loader flags that read your own files, by their `args` destination.
+_OWN_FILE_FLAGS = (
+    ("derive", "--derive"),
+    ("setup_file", "--setup-file"),
+    ("merge_character_boxes", "--merge-character-boxes"),
+)
+
+
+def _own_file_flag(args: argparse.Namespace) -> str | None:
+    """The first loader flag given that reads your own files, or ``None``."""
+    return next(
+        (flag for dest, flag in _OWN_FILE_FLAGS if getattr(args, dest, None)), None
+    )
+
+
 def _refuse_builtin_derive(args: argparse.Namespace, builtin: str | None) -> None:
-    """Refuse ``--derive`` beside a bundled dataset, which has no file names
-    to read: it would change nothing, silently."""
-    if args.derive and (args.sample or args.example) and not args.raw_gaze:
-        raise SystemExit(f"{builtin} has no file names to --derive from.")
+    """Refuse a flag that reads your own files beside a bundled dataset, and
+    ``--merge-character-boxes`` without ``--words``: either would change
+    nothing, silently. ``--derive`` and ``--setup-file`` still serve your own
+    ``--raw-gaze``."""
+    flag = _own_file_flag(args)
+    if flag is None:
+        return
+    bundled = getattr(args, "sample", False) or getattr(args, "example", False)
+    if bundled and (not args.raw_gaze or flag == "--merge-character-boxes"):
+        raise SystemExit(f"{builtin} has no files of your own for {flag} to read.")
+    if args.merge_character_boxes and not args.words:
+        raise SystemExit(
+            "--merge-character-boxes merges the boxes of the --words table; "
+            "pass --words too."
+        )
+
+
+def _setup_canvas(args: argparse.Namespace) -> tuple[int, int] | None:
+    """The screen ``--setup-file``'s recording setup states, for ``--canvas``
+    with your own ``--words`` or ``--fixations``: a bundled dataset keeps its
+    own screen."""
+    if not (args.words or args.fixations):
+        return None
+    recording = args.setup_file.recording if args.setup_file else None
+    if recording is None:
+        return None
+    return (int(recording.canvas_width), int(recording.canvas_height))
 
 
 def _derive_flag(value: str) -> str | dict[str, object]:
@@ -4029,6 +4112,8 @@ def _render_own_tables(
             keep_columns=args.keep_columns,
             derive=args.derive,
             screen_size=_screen_size(args),
+            merge_character_boxes=args.merge_character_boxes,
+            setup_file=args.setup_file,
             names="canonical",
         )
     except (ValueError, OSError) as exc:
@@ -4171,7 +4256,7 @@ def _check_render_flags(
     _check_compare_only_flags(args, run.mode)
     run.chosen_screens = _render_screen_choice(args, run.mode)
     _check_render_labels(run)
-    run.canvas = _parse_canvas(args.canvas)
+    run.canvas = _parse_canvas(args.canvas) or _setup_canvas(args)
     _check_render_drawing(args, run.mode, run.output)
     return word_schema, fix_schema, raw_gaze_schema
 
@@ -4220,10 +4305,16 @@ def _check_render_input_choice(args: argparse.Namespace) -> None:
         raise SystemExit(
             "--fix-schema maps the --fixations table; pass --fixations too."
         )
-    if args.derive and not (args.words or args.fixations or args.raw_gaze):
+    flag = _own_file_flag(args)
+    if flag and not (args.words or args.fixations or args.raw_gaze):
         raise SystemExit(
-            "--derive reads the file names of your own tables; pass --words, "
-            "--fixations or --raw-gaze too."
+            f"{flag} reads your own tables; pass --words, --fixations or "
+            "--raw-gaze too."
+        )
+    if args.merge_character_boxes and not args.words:
+        raise SystemExit(
+            "--merge-character-boxes merges the boxes of the --words table; "
+            "pass --words too."
         )
 
 
@@ -5223,6 +5314,7 @@ def analyze(argv: list[str]) -> None:
 
     from . import api
 
+    _refuse_builtin_derive(args, None)
     manifest = _trial_parts_manifest(args.trial_parts_manifest)
     try:
         words, fixations = api.load_scanpath_data(
@@ -5235,6 +5327,8 @@ def analyze(argv: list[str]) -> None:
             eye=args.eye,
             derive=args.derive,
             screen_size=_screen_size(args),
+            merge_character_boxes=args.merge_character_boxes,
+            setup_file=args.setup_file,
         )
     except (ValueError, OSError) as exc:
         raise SystemExit(_load_error_message(exc)) from exc
@@ -5338,7 +5432,7 @@ def _recipe_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--trial-parts-manifest", help="Multipart trial manifest used at import."
     )
-    _add_schema_flags(parser)
+    _add_schema_flags(parser, setup_file=False)
     for grain in ("participant", "trial", "text"):
         parser.add_argument(
             f"--{grain}-metadata",
@@ -5433,7 +5527,7 @@ def recipe(argv: list[str]) -> None:
             args.fix_schema,
             args.trial_parts_manifest,
             args.keep_columns,
-            args.derive,
+            _own_file_flag(args),
         )
     ):
         raise SystemExit(
@@ -5850,6 +5944,7 @@ def add(argv: list[str]) -> None:
     fix_schema = _parse_schema_arg(args.fix_schema, "--fix-schema")
     raw_gaze_schema = _parse_schema_arg(args.raw_gaze_schema, "--raw-gaze-schema")
     canvas = _parse_canvas(args.canvas)
+    _refuse_builtin_derive(args, None)
 
     from . import api
 
@@ -5871,6 +5966,8 @@ def add(argv: list[str]) -> None:
             trial_parts_manifest=_trial_parts_manifest(args.trial_parts_manifest),
             keep_columns=args.keep_columns,
             derive=args.derive,
+            merge_character_boxes=args.merge_character_boxes,
+            setup_file=args.setup_file,
             canvas_size=canvas,
             description=args.description,
             select=not args.no_select,
@@ -6797,6 +6894,7 @@ def _load_raw_gaze_input(
             raw_gaze_schema=schema,
             derive=args.derive,
             screen_size=_screen_size(args),
+            setup_file=args.setup_file,
         )
     except (ValueError, OSError) as exc:
         raise SystemExit("--raw-gaze: " + _load_error_message(exc)) from exc
@@ -6837,6 +6935,8 @@ def _export_frames(
                 keep_columns=args.keep_columns,
                 derive=args.derive,
                 screen_size=_screen_size(args),
+                merge_character_boxes=args.merge_character_boxes,
+                setup_file=args.setup_file,
             )
         if args.image_root and builtin:
             words, fixations = api.attach_stimulus_images(
@@ -6938,7 +7038,7 @@ def export(argv: list[str]) -> None:
                 args.output,
                 options=options,
                 raw_gaze=raw_gaze,
-                canvas_size=_parse_canvas(args.canvas),
+                canvas_size=_parse_canvas(args.canvas) or _setup_canvas(args),
                 base_font_size=args.font_size or 16,
                 font_family=args.font_family,
                 metadata=metadata,
@@ -7441,6 +7541,7 @@ def check(argv: list[str]) -> None:
                 raw_gaze_schema=raw_gaze_schema,
                 derive=args.derive,
                 screen_size=_screen_size(args),
+                setup_file=args.setup_file,
                 _row_counts=counts,
             )
         except (ValueError, OSError) as exc:
@@ -7488,6 +7589,8 @@ def _checked_tables(
                 keep_columns=args.keep_columns,
                 derive=args.derive,
                 screen_size=_screen_size(args),
+                merge_character_boxes=args.merge_character_boxes,
+                setup_file=args.setup_file,
                 _row_counts=counts,
             )
         except (ValueError, OSError) as exc:

@@ -1132,7 +1132,8 @@ def load_recipe_sources(
     source files. ``derive`` adds rules (``api.load_scanpath_data``'s) after
     the recipe's own derive lines; ``screen_size`` is
     ``api.load_scanpath_data``'s."""
-    from . import api, data
+    from . import api
+    from .source_tables import AGGREGATE_STEP
 
     inputs = _object(_object(recipe, "recipe").get("inputs", {}), "inputs")
     schemas = _object(inputs.get("schemas", {}), "schemas")
@@ -1143,13 +1144,13 @@ def load_recipe_sources(
         if schema is not None:
             _check_column_mapping(schema)
     steps = _list(inputs.get("steps", []), "steps")
-    if any(s != "aggregate_char_boxes" for s in steps):
+    if any(s != AGGREGATE_STEP for s in steps):
         raise ValueError("Unsupported Words table preparation step in the recipe.")
     recorded = inputs.get("derive") or []
     recorded = [recorded] if isinstance(recorded, Mapping) else recorded
     if not isinstance(recorded, list):
         raise ValueError("Invalid column derivations in the recipe.")
-    if recorded or derive or steps:
+    if recorded or derive:
         derived = _derived_frames(
             _source_frames(
                 words,
@@ -1174,10 +1175,6 @@ def load_recipe_sources(
         gaze_schema = _filled_schema(
             gaze_schema, derived.get(TableKind.RAW_GAZE), TableKind.RAW_GAZE
         )
-        if "aggregate_char_boxes" in steps:
-            words = data.aggregate_char_boxes(
-                words, word_schema or data.propose_word_schema(words)
-            )
     selection = _object(recipe.get("selection", {}), "selection")
     kept = set(_list(inputs.get("keep_columns", []), "keep_columns"))
     for key in ("word_fields", "fixation_fields"):
@@ -1190,6 +1187,7 @@ def load_recipe_sources(
         keep_columns=sorted(kept | set(keep_columns or ())),
         trial_parts_manifest=trial_parts_manifest,
         screen_size=screen_size,
+        merge_character_boxes=AGGREGATE_STEP in steps,
     )
     samples = (
         api.load_raw_gaze(

@@ -4472,3 +4472,45 @@ def test_screen_fractions_scale_into_the_screen(fractions, width, height):
     assert frame["x"].between(0, width).all()
     assert frame["y"].between(0, height).all()
     assert frame["x"].to_numpy() == pytest.approx(np.array(fractions) * width)
+
+
+_FIXATION_SETUP_FIELDS = (
+    "participant",
+    "trial",
+    "text_id",
+    "word_id",
+    "x",
+    "y",
+    "duration",
+    "timestamp",
+)
+
+
+@settings(max_examples=60, deadline=None)
+@given(
+    schema=st.dictionaries(
+        st.sampled_from(_FIXATION_SETUP_FIELDS),
+        st.from_regex(r"[A-Za-z][A-Za-z0-9_ ]{0,12}", fullmatch=True),
+        min_size=1,
+    ),
+    as_file=st.booleans(),
+)
+def test_a_saved_setups_mapping_reads_back_as_the_mapping_saved(
+    schema, as_file, tmp_path_factory
+):
+    """The mapping the import screen writes into a setup file
+    (`MappingDocument.keys_for_setup`) is the one ``setup_file=`` loads with,
+    whether the file or its parsed contents are given."""
+    from scanpath_studio.data_fields import TableKind
+    from scanpath_studio.mapping_document import MappingDocument
+    from scanpath_studio.setup_file import read_setup_file
+
+    saved = MappingDocument({TableKind.FIXATIONS: dict(schema)}).keys_for_setup()
+    config = {"column_mapping": saved}
+    source: object = config
+    if as_file:
+        source = tmp_path_factory.mktemp("setup") / "setup.json"
+        source.write_text(json.dumps(config))
+    setup = read_setup_file(source)
+    assert setup.saved(TableKind.FIXATIONS) == schema
+    assert setup.saved(TableKind.WORDS) is None

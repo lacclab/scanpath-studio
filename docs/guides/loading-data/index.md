@@ -181,6 +181,7 @@ then matches both IDs.
   **Merge character boxes into word boxes**. The import screen suggests it
   when a word's rows are at different positions. On a dataset that kept a
   copy of its files, :material/edit: **Edit dataset** can turn it on or off.
+  In code, pass `merge_character_boxes=True` (`--merge-character-boxes`).
 
 ### Trials over several screens { #multipart-logical-trials }
 
@@ -224,7 +225,36 @@ Use **Copy its setup** to copy the recording setup, extra fields, column
 derivation and character-box merge setting as well. To reuse a setup on
 another computer, click :material/download: **Download setup file** before
 **Add dataset**. On the other computer, choose **Start from** → **A setup
-file** and upload the setup file and your tables.
+file** and upload the setup file and your tables. A script or the command
+line reads the same file: it loads your tables with its mapping, column
+derivation, extra fields and character-box merge.
+
+??? example "Python and CLI"
+
+    === "Python"
+
+        ```python
+        words, fixations = sps.load_scanpath_data(
+            "ia_report.csv", "fixation_report.csv", setup_file="setup.json"
+        )
+        sps.add_dataset("Pilot 3", "ia_report.csv", setup_file="setup.json")
+        ```
+
+    === "CLI"
+
+        ```bash
+        scanpath-studio render --words ia_report.csv \
+          --fixations fixation_report.csv --setup-file setup.json -o pilot.html
+        ```
+
+    A mapping you pass (`word_schema=`, `--word-schema`, …) replaces the file's
+    for that table, and fields the file leaves out are detected as on the
+    import screen. Its column derivation runs before your own `derive=`
+    rules. Positions recorded as fractions of the screen are scaled to the
+    screen it states, unless you give `screen_size=` / `--screen-size`, and
+    `add_dataset`, `render` and `export` draw on that screen when you give no
+    `canvas_size=` / `--canvas`. Kept fields are kept from
+    whichever table has them.
 
 <video class="sps-shot" controls muted loop playsinline preload="none"
        poster="../../assets/workflows/add-your-data_poster.webp" data-autoplay

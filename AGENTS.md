@@ -131,6 +131,8 @@ scanpath_studio/
 │  │                     reads again, and the one conversion (normalize + harmonize) Add and Edit run
 │  ├─ derive_rules.py    *Derive columns from text* as code writes it: the `derive=` / `--derive`
 │  │                     rules, read into the import screen's own lines and applied the same way
+│  ├─ setup_file.py      the import screen's *Download setup file*, read for `setup_file=` /
+│  │                     `--setup-file`: mapping, derive lines, kept fields, merge, screen
 │  ├─ multipart.py       trials recorded over several screens
 │  ├─ metadata.py        participant / trial / text metadata tables (never broadcast onto frames)
 │  ├─ annotations.py     favorites / tags / notes, one store per dataset

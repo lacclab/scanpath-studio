@@ -68,6 +68,7 @@ from scanpath_studio.constants import RESERVED_SOURCE_NAMES, SWITCH_OFF, SWITCH_
 from scanpath_studio.data_fields import (
     BOX_ROW,
     BROUGHT_MEASURES,
+    FIELD,
     FIELDS,
     Place,
     TableKind,
@@ -4272,3 +4273,36 @@ def test_a_corpus_figure_style_round_trips_through_a_recipe(values):
     written = json.loads(json.dumps(style.to_mapping()))
     assert corpus_style.from_mapping(written) == style
     assert corpus_style.from_mapping(written).to_mapping() == written
+
+
+_SAMPLE_REPORT_GAZE = ["AVERAGE_GAZE_X", "LEFT_GAZE_X", "RIGHT_GAZE_X"]
+_GAZE_X_CANDIDATES = FIELD[TableKind.RAW_GAZE, "x"].candidates
+
+
+@given(
+    columns=st.lists(st.sampled_from(_SAMPLE_REPORT_GAZE), unique=True, min_size=1),
+    filled=st.lists(st.booleans(), min_size=3, max_size=3),
+    rows=st.integers(min_value=0, max_value=4),
+    blank=st.sampled_from([".", "", " . ", None]),
+)
+def test_an_empty_gaze_column_gives_way_to_one_with_values(
+    columns, filled, rows, blank
+):
+    """X goes to the first candidate whose column holds a value; with none
+    holding one, to the first candidate, as without ``skip_empty``."""
+    frame = pd.DataFrame(
+        {
+            name: ["101.5" if full else blank for _ in range(rows)]
+            for name, full in zip(columns, filled, strict=False)
+        },
+        dtype=object,
+    )
+    order = [name for name in _SAMPLE_REPORT_GAZE if name in columns]
+    holding = [
+        name for name, full in zip(columns, filled, strict=False) if full and rows
+    ]
+    picked = data.pick_column(frame, _GAZE_X_CANDIDATES, skip_empty=True)
+    if holding:
+        assert picked == next(name for name in order if name in holding)
+    else:
+        assert picked == data.pick_column(frame, _GAZE_X_CANDIDATES) == order[0]

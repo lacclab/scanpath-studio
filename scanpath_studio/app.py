@@ -2685,12 +2685,17 @@ def _proposed_schema(kind: TableName, frame: pd.DataFrame) -> dict[str, Any]:
     """The auto-detected mapping for one raw table, worked out once per table.
 
     Detection reads values, not only names — a box column is ruled out when no
-    cell parses as a number — so on a corpus-sized table it costs ~1.4 s
-    (OneStop's IA report). The answer depends on nothing but the table, and
-    `prepare_data` asks again on every rerun, so it is kept per table under the
-    table's fingerprint. A copy is handed out: callers layer their own fields on.
+    cell parses as a number (~1.4 s on OneStop's IA report), and a raw gaze
+    X/Y candidate whose column is empty is passed over — so it scales with the
+    table. The answer depends on nothing but the table, and the page asks again
+    on every rerun, so it is kept per table under the table's fingerprint. A
+    copy is handed out: callers layer their own fields on.
     """
-    propose = propose_word_schema if kind == "words" else propose_fix_schema
+    propose = {
+        "words": propose_word_schema,
+        "fixations": propose_fix_schema,
+        "raw_gaze": propose_raw_gaze_schema,
+    }[kind]
     return dict(
         frame_cache(
             f"proposed_{kind}_schema",
@@ -3126,7 +3131,7 @@ def load_raw_gaze_data(
             except Exception as exc:  # unreadable file — say so, keep the page
                 say_read_error(cfg, uploaded_raw_gaze.name, exc)
                 return pd.DataFrame()
-            proposed = propose_raw_gaze_schema(raw_gaze_df)
+            proposed = _proposed_schema("raw_gaze", raw_gaze_df)
             initial_problems = validate_raw_gaze_schema(proposed)
             with cfg:
                 raw_gaze_schema = column_mapping_ui(

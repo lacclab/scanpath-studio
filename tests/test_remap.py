@@ -7,6 +7,7 @@ surfaced as a note in the Data Inspection remap editor)."""
 
 import io
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -1375,6 +1376,43 @@ def test_raw_gaze_uploaded_on_the_add_screen_keeps_its_ids_as_written(monkeypatc
     assert entry["schemas"]["raw_gaze"]["trial"] == "trial_id"
     assert set(entry["fixations"]["trial_id"]) == {"007", "008"}
     assert set(entry["raw_gaze"]["trial_id"]) == {"007", "008"}
+
+
+@pytest.mark.timeout(300)
+def test_monocular_sample_report_uploaded_on_the_add_screen_maps_its_eye(
+    monkeypatch,
+):
+    """A sample report whose binocular average and left eye are ``.``
+    throughout maps the right eye, and its blink reads as a missing sample."""
+    fixations = _UPLOADED_FIXATIONS.drop(columns="TRIAL_INDEX").rename(
+        columns={"TRIAL_PAD": "trial_id"}
+    )
+    gaze = pd.DataFrame(
+        {
+            "RECORDING_SESSION_LABEL": ["p1", "p1", "p1"],
+            "trial_id": ["007", "007", "007"],
+            "TIMESTAMP": [0, 4, 8],
+            "AVERAGE_GAZE_X": [".", ".", "."],
+            "AVERAGE_GAZE_Y": [".", ".", "."],
+            "LEFT_GAZE_X": [".", ".", "."],
+            "LEFT_GAZE_Y": [".", ".", "."],
+            "RIGHT_GAZE_X": ["10.0", ".", "12.0"],
+            "RIGHT_GAZE_Y": ["5.0", ".", "5.0"],
+        }
+    )
+    entry = added_through_the_upload_read(
+        monkeypatch,
+        {
+            "col_map_fix": Upload("fixations.csv", csv_bytes(fixations)),
+            "col_map_raw_gaze": Upload("gaze.csv", csv_bytes(gaze)),
+        },
+    )
+    schema = entry["schemas"]["raw_gaze"]
+    assert (schema["x"], schema["y"]) == ("RIGHT_GAZE_X", "RIGHT_GAZE_Y")
+    assert schema["participant"] == "RECORDING_SESSION_LABEL"
+    assert not schema.get("text")
+    x = entry["raw_gaze"]["x"].tolist()
+    assert x[0] == 10.0 and np.isnan(x[1]) and x[2] == 12.0
 
 
 def test_raw_gaze_fields_that_come_to_hold_the_proposed_ids_read_nothing_again(

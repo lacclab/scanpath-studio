@@ -2287,6 +2287,85 @@ class TestVendorExportsAreAutoDetected:
         assert schema["y"] == "L POR Y [px]"
         assert schema["timestamp"] == "Time"
 
+    @staticmethod
+    def _eyelink_sample_report(*filled: bool) -> pd.DataFrame:
+        """A Data Viewer sample report as read, every cell text. ``filled`` says
+        which of the average, left and right gaze pairs were recorded; an
+        unrecorded pair is ``.`` (missing) throughout, and the second sample is
+        a blink, missing in every pair."""
+        return pd.DataFrame(
+            {
+                "RECORDING_SESSION_LABEL": ["p1", "p1"],
+                "TRIAL_INDEX": ["1", "1"],
+                "TIMESTAMP": ["1002", "1004"],
+                "EYE_TRACKED": ["Right", "Right"],
+                **{
+                    f"{eye}_GAZE_{axis}": ["101.5" if recorded else ".", "."]
+                    for eye, recorded in zip(
+                        ("AVERAGE", "LEFT", "RIGHT"), filled, strict=True
+                    )
+                    for axis in "XY"
+                },
+                "RESOLUTION_X": ["31.2", "31.2"],
+                "SAMPLE_MESSAGE": [".", "."],
+            }
+        )
+
+    @pytest.mark.parametrize(
+        ("filled", "expected"),
+        [
+            # Binocular, or a monocular recording with cyclopean output on.
+            ((True, True, True), "AVERAGE"),
+            # Monocular, Data Viewer's default: the average is left empty.
+            ((False, False, True), "RIGHT"),
+            ((False, True, False), "LEFT"),
+            # Binocular without the average exported.
+            ((False, True, True), "LEFT"),
+        ],
+    )
+    def test_eyelink_sample_report_maps_the_eye_that_has_gaze(self, filled, expected):
+        schema = data_module.propose_raw_gaze_schema(
+            self._eyelink_sample_report(*filled)
+        )
+        assert schema["x"] == f"{expected}_GAZE_X"
+        assert schema["y"] == f"{expected}_GAZE_Y"
+        assert schema["participant"] == "RECORDING_SESSION_LABEL"
+        assert schema["trial"] == "TRIAL_INDEX"
+        assert schema["timestamp"] == "TIMESTAMP"
+        assert schema["eye"] == "EYE_TRACKED"
+        # `label` is a word-text token, but this column is the participant.
+        assert schema["text"] is None
+
+    def test_eyelink_sample_report_opening_with_track_loss_maps_its_eye(self):
+        # Past the first cells detection looks at before reading a column whole.
+        lost = 200
+        report = pd.DataFrame(
+            {
+                "AVERAGE_GAZE_X": ["."] * (lost + 1),
+                "LEFT_GAZE_X": ["."] * (lost + 1),
+                "RIGHT_GAZE_X": ["."] * lost + ["101.5"],
+            }
+        )
+        schema = data_module.propose_raw_gaze_schema(report)
+        assert schema["x"] == "RIGHT_GAZE_X"
+
+    def test_eyelink_sample_report_header_alone_takes_the_average(self):
+        header = self._eyelink_sample_report(False, False, True).iloc[:0]
+        schema = data_module.propose_raw_gaze_schema(header)
+        assert schema["x"] == "AVERAGE_GAZE_X"
+
+    def test_eyelink_sample_report_loads_missing_samples_as_nan(self, tmp_path):
+        from scanpath_studio import api
+
+        path = tmp_path / "samples.txt"
+        self._eyelink_sample_report(False, False, True).to_csv(
+            path, sep="\t", index=False
+        )
+        gaze = api.load_raw_gaze(str(path))
+        assert gaze["RIGHT_GAZE_X"].tolist()[0] == 101.5
+        assert np.isnan(gaze["RIGHT_GAZE_X"].tolist()[1])
+        assert np.isnan(gaze["RIGHT_GAZE_Y"].tolist()[1])
+
     def test_pupil_labs_neon_fixations_export(self):
         df = pd.DataFrame(
             {

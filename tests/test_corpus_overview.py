@@ -75,7 +75,8 @@ def test_figure_one_bars_span_one_sample_sd_of_six_reader_means():
     table = api.run_analysis_recipe(recipe, words, fixations)
     trace = api.plot_analysis_recipe(recipe, table).data[0]
 
-    # In this study each participant reads each text once, across all its screens.
+    # Both panels use the passage, without the comprehension question.
+    assert set(words["screen_id"]) == set(fixations["screen_id"]) == {"passage"}
     readers = (
         pd.read_csv(folder / "words.csv")
         .groupby(["text_id", "participant_id"])["total_fixation_duration_ms"]

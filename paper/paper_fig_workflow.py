@@ -61,7 +61,6 @@ GRID = (
     {"time": "Gaze over time", "illustration": "Schematic scanpath"},
 )
 N_OPTIONS = "100+"  # api.figure_options() lists over a hundred
-N_CORPUS_VIEWS = "20+"  # Corpus Analysis renders over twenty charts and tables
 
 WIDTH = 6.27  # in, the manuscript's text width
 MARGIN = 0.02  # in, between the figure edge and a block
@@ -576,7 +575,7 @@ def _summary_block(canvas: _Canvas, rect: Rect, views: dict[str, View]) -> None:
     canvas.line(
         x,
         y,
-        f"{N_CORPUS_VIEWS} charts and tables: by text, participant, group or sentence",
+        "Charts and tables by text, participant or group",
         8.5,
         color=MUTED,
     )

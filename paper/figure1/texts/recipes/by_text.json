@@ -33,7 +33,7 @@
       "n_word_rows",
       "n_participants"
     ],
-    "sha256": "69a80e09462efee391d9cdd6525ac4777f72388c9971abf1b9f30ad3295cd57c"
+    "sha256": "34655bf91d21ee5af0e300ad461ec558d1ed5a004ea2a52df46f06723f270d58"
   },
   "excludes": {
     "figure_settings": "The figure entry holds this chart's style. The Scanpath View's palette, canvas and fonts are in the settings file (Scanpath → Share → Settings file), which has no trial filters.",

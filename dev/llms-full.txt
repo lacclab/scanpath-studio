@@ -754,6 +754,7 @@ The app recognizes column names from common eye-tracker exports. Check the mappi
 - Positions in pixels
 - Times in milliseconds. A time column whose header names its unit, such as `[s]`, `[μs]` or `[ns]`, is converted. For a column whose header doesn't, pick its unit in the box under the column on the import screen, such as **In seconds**. The unit is saved with the dataset.
 - Fixations without durations, such as a model's predicted scanpath: leave **Duration (ms)** empty. Fixations then draw at one size, the heatmap counts fixations, and the replay gives each fixation 250 ms. Duration measures are left empty, while counts, skips, regressions and landing positions are still computed.
+- A table that holds more than fixations, such as an export with one row per gaze sample or one per eye event: map **Event type** to the column that names each row's event (Tobii Pro Lab's `Eye movement type`, SMI BeGaze's `Category`). Only the rows that name a fixation (`Fixation`, or `0`) are read, and with **Fixation ID** mapped too, the rows that share one fixation ID, duration and position are read as one fixation. The import, and `scanpath-studio check`, say how many rows it left out.
 - Fixations with a word ID and no x/y are drawn at the center of their word. To place each one where it landed in the word, map **Landing letter** (1 is the word's first letter) or **Landing offset (px)** (from the word box's left edge). A blank or out-of-word value uses the center, and the import says how many did.
 - Word boxes as `x/y/width/height` or EyeLink's `IA_LEFT/RIGHT/TOP/BOTTOM`
 - Word IDs as numbers, or as text such as `w1`. Text IDs must match exactly in the Fixations and Words tables. With text IDs, the order of the rows in the Words table sets the word order.
@@ -5521,6 +5522,7 @@ Developed with AI assistance. Cross-check results before publishing.
 - Compare trials draws every reading's text under the scanpaths, so text or redaction blocks no longer cover fixations, in the overlay and in side-by-side and stacked panels. Exported figure layers are listed in the same bottom-to-top order.
 - Exported PDF figures in Calibri or Carlito keep words such as "time" and "Position" searchable and copyable.
 - Corpus group names drawn in their series colors above the plot now sit on the y title's row with room for every name, and move up a row instead of running into the title.
+- Fixations tables that hold more than fixations load their fixations only: map **Event type** (found on its own for Tobii Pro Lab, SMI BeGaze and GazePlotter exports) and saccade, blink and sample rows are left out, and a fixation exported as one row per gaze sample is read once. A Fixations column named exactly `timestamp` is now proposed as the start time.
 - Gazepoint exports keep every fixation: the `USER` marker column is no longer read as the participant, which left out every row when it was empty, and gaze sample times under `TIME(…)` are read in seconds.
 - Pupil Cloud fixation exports find their trial in `section id`, so they load without mapping it by hand.
 

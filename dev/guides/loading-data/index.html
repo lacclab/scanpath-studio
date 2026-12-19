@@ -2721,6 +2721,13 @@ metadata field.</p>
   fixations, and the replay gives each fixation 250 ms. Duration measures are
   left empty, while counts, skips, regressions and landing positions are
   still computed.</li>
+<li>A table that holds more than fixations, such as an export with one row per
+  gaze sample or one per eye event: map <strong>Event type</strong> to the column that
+  names each row's event (Tobii Pro Lab's <code>Eye movement type</code>, SMI BeGaze's
+  <code>Category</code>). Only the rows that name a fixation (<code>Fixation</code>, or <code>0</code>) are
+  read, and with <strong>Fixation ID</strong> mapped too, the rows that share one
+  fixation ID, duration and position are read as one fixation. The import,
+  and <code>scanpath-studio check</code>, say how many rows it left out.</li>
 <li>Fixations with a word ID and no x/y are drawn at the center of their word.
   To place each one where it landed in the word, map <strong>Landing letter</strong> (1 is
   the word's first letter) or <strong>Landing offset (px)</strong> (from the word box's

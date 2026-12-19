@@ -2694,6 +2694,7 @@
 <li>Compare trials draws every reading's text under the scanpaths, so text or redaction blocks no longer cover fixations, in the overlay and in side-by-side and stacked panels. Exported figure layers are listed in the same bottom-to-top order.</li>
 <li>Exported PDF figures in Calibri or Carlito keep words such as "time" and "Position" searchable and copyable.</li>
 <li>Corpus group names drawn in their series colors above the plot now sit on the y title's row with room for every name, and move up a row instead of running into the title.</li>
+<li>Fixations tables that hold more than fixations load their fixations only: map <strong>Event type</strong> (found on its own for Tobii Pro Lab, SMI BeGaze and GazePlotter exports) and saccade, blink and sample rows are left out, and a fixation exported as one row per gaze sample is read once. A Fixations column named exactly <code>timestamp</code> is now proposed as the start time.</li>
 <li>Gazepoint exports keep every fixation: the <code>USER</code> marker column is no longer read as the participant, which left out every row when it was empty, and gaze sample times under <code>TIME(…)</code> are read in seconds.</li>
 <li>Pupil Cloud fixation exports find their trial in <code>section id</code>, so they load without mapping it by hand.</li>
 </ul>

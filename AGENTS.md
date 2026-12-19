@@ -122,6 +122,7 @@ scanpath_studio/
 │  ├─ wizard_watch.py    the wizard's browser guards: the lost-connection notice and the leave prompt
 │  └─ easter_egg.py      the About heading's triple-click easter egg
 ├─ Data
+│  ├─ mapping_document.py shared column mapping records for Add, Edit and setup files
 │  ├─ data.py            schema inference, normalization, filtering, the stimulus join, fingerprints
 │  ├─ data_fields.py     `TableKind`, and each column-mapping field and reading measure described once:
 │  │                     its label, auto-detection candidates, help, what blocks a mapping without it
@@ -268,7 +269,7 @@ After `data.normalize`:
   `screen_fixation_id`, and per-screen canvas metadata. Scientific grouping
   uses `(participant_id, trial_id, screen_id)`; coordinate spaces are never
   connected across screens.
-- **Text Word IDs.** A Word/IA ID column that holds text and not one number
+- **Text Word IDs.** A Word/IA ID column without any numeric key
   (`w1`, `Hello_3`) is read as keys (`data.read_word_ids`): the text goes to
   `word_key` (`constants.WORD_KEY`, shown and exported under the column's own
   name), and `word_id` stays numeric for every consumer — on the words, each
@@ -276,8 +277,10 @@ After `data.normalize`:
   reading that lists the most of the text's keys, one number for every reader
   (`data._number_word_keys`); on the fixations, the number of the word with
   exactly that key in the same trial (`data.match_text_word_ids`, in
-  `harmonize_frames`). A column with any
-  number in it is read as numbers, and its other cells as blanks.
+  `harmonize_frames`). Automatic order treats a column containing any
+  numbers as numeric and leaves nonnumeric cells blank. With **Word order**
+  set to **Row order** or an explicit position column, the IDs are exact keys
+  and the numeric positions follow the selected order.
 - `data.INTERNAL_COLUMNS` (`_aoi_trial_id`, `_base_trial_id`,
   `_stimulus_words`, …) stay in the frames and the recovery cache and are
   dropped by `data.drop_internal_columns` wherever data leaves the app (export,

@@ -151,6 +151,7 @@ from .session_keys import (
     GLOBAL_SHOW_FIXATIONS,
     LEGEND_PARAMS,
     LINK_SETUP_STATE_KEY,
+    MATCH_COLUMNS_PARAM,
     MATCH_LINK_STATE_KEY,
     MATCH_SHARE_STATE_KEY,
     MATCH_VIEW_LINK_VALUES,
@@ -3081,6 +3082,10 @@ def _link_notes(data_choice: str, params: dict[str, str], caveats: list[Any]) ->
         params[PARAM_MATCH] = str(st.session_state[MATCH_SHARE_STATE_KEY])
         if st.session_state.get(MULTI_VIEW) == MULTI_VIEW_OVERLAY:
             params[PARAM_MATCH_VIEW] = "overlay"
+    else:
+        # The grid's columns lay out the Comparisons subtab, which only a
+        # `match=` opens.
+        params.pop(MATCH_COLUMNS_PARAM, None)
 
 
 def _prune_extra_windows(params: dict[str, Any], kept: Mapping[int, int]) -> None:

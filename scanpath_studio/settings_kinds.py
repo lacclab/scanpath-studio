@@ -158,6 +158,17 @@ def _parse_saccade_classes(v: object) -> list[str]:
     return [cls for cls in SACCADE_CLASS_ORDER if cls in set(names)]
 
 
+#: The Comparisons grid's panels per row (its *Columns* slider).
+MATCH_COLUMN_BOUNDS = (1, 4)
+#: The params whose value is a list of fields: a link spells one with a comma
+#: in it as a JSON array, under ``<param>_json``.
+_FIELD_LIST_PARAMS = (
+    "word_hover_fields",
+    "fixation_hover_fields",
+    "trial_summary_fields",
+)
+
+
 def _saccade_classes_value(value: object) -> list[str]:
     """A stored class filter: the multiselect's list, or a link's text."""
     if isinstance(value, (list, tuple)):
@@ -587,6 +598,10 @@ def _settings() -> dict[str, Setting | None]:
             what="data panel",
             stored=Spelling.WORDS,
         ),
+        # The trial summary's fields, in order; the picker drops one the
+        # dataset lacks. An empty list shows no field.
+        "trial_chip_fields": Custom(read=split_field_list),
+        "multi_n_cols": Bounded(MATCH_COLUMN_BOUNDS),
         **{f"global_saccade_color_{kind}": Color() for kind in SACCADE_CLASS_EDITABLE},
         **{
             f"global_fixclass_{c}_{part}": setting
@@ -864,7 +879,7 @@ class LinkField:
                 )
             case WireType.VALUE | WireType.INT:
                 if isinstance(value, (tuple, list)):
-                    if key in ("word_hover_fields", "fixation_hover_fields"):
+                    if key in _FIELD_LIST_PARAMS:
                         fields, as_json = encode_field_list(value)
                         return f"{key}_json" if as_json else key, fields
                     return key, ",".join(map(str, value))
@@ -908,6 +923,7 @@ _LINK_READERS: Mapping[str, Callable[[str], object]] = MappingProxyType(
     {
         "word_hover_fields_json": json_field_list,
         "fixation_hover_fields_json": json_field_list,
+        "trial_summary_fields_json": json_field_list,
     }
 )
 
@@ -923,6 +939,7 @@ LINK_PARAMS: Mapping[str, str] = MappingProxyType(
         },
         "word_hover_fields_json": "global_word_hover_fields",
         "fixation_hover_fields_json": "global_fixation_hover_fields",
+        "trial_summary_fields_json": "trial_chip_fields",
     }
 )
 

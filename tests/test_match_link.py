@@ -13,8 +13,10 @@ import pytest
 
 from scanpath_studio import tabs
 from scanpath_studio.session_keys import (
+    MATCH_COLUMNS_PARAM,
     MATCH_LINK_STATE_KEY,
     MATCH_SHARE_STATE_KEY,
+    MULTI_N_COLS,
     MULTI_VIEW,
     PARAM_MATCH,
     PARAM_MATCH_VIEW,
@@ -180,3 +182,26 @@ def test_a_view_the_comparisons_tab_lacks_is_dropped_with_a_notice():
     at = _boot("same_text", match_view="pile")
     assert any("match_view=" in w.value for w in at.warning)
     assert at.session_state[MULTI_VIEW] == "Grid"
+
+
+def test_a_match_link_lays_out_its_grid_and_share_keeps_it():
+    """`match_columns=` sets the grid's *Columns*; Share writes it back beside
+    `match=` only."""
+    at = _boot("same_text", match_columns="3")
+    assert at.session_state[MULTI_N_COLS] == 3
+    at.session_state[SUBTAB_KEY] = tabs.SUBTAB_SHARE
+    at.run()
+    query, _caveats = at.session_state["_share_query_current"]
+    assert parse_qs(query).get(MATCH_COLUMNS_PARAM) == ["3"]
+    at.session_state[SUBTAB_KEY] = tabs.SUBTAB_EXPORT
+    at.run()
+    at.session_state[SUBTAB_KEY] = tabs.SUBTAB_SHARE
+    at.run()
+    query, _caveats = at.session_state["_share_query_current"]
+    assert MATCH_COLUMNS_PARAM not in parse_qs(query)
+
+
+def test_a_column_count_past_the_slider_is_held_to_it():
+    """Like every bounded link value, a count past the slider is clamped."""
+    at = _boot("same_text", match_columns="9")
+    assert at.session_state[MULTI_N_COLS] == 4

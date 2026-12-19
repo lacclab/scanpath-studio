@@ -341,7 +341,7 @@ def option_description(name: str, default: object) -> str:
     return helps[flag]
 
 
-def _json_hover_fields(value: str) -> list[str]:
+def _json_field_list(value: str) -> list[str]:
     try:
         return _cn.json_field_list(value)
     except ValueError as exc:
@@ -1398,7 +1398,7 @@ def _add_layer_flags(viz: argparse._ArgumentGroup) -> None:
             f"{flag}-json",
             dest=f"{table}_hover_fields",
             metavar="JSON",
-            type=_json_hover_fields,
+            type=_json_field_list,
             help=f"Ordered JSON array of {table} column names. Use this for names "
             "containing commas, or pass '[]' to leave the tooltip empty.",
         )
@@ -6298,6 +6298,30 @@ def _open_parser() -> argparse.ArgumentParser:
         "(grid, the default) or every match on one figure (overlay).",
     )
     parser.add_argument(
+        "--match-columns",
+        type=int,
+        metavar="N",
+        help="Panels per row in the Comparisons grid for --match, 1 to 4.",
+    )
+    summary = parser.add_mutually_exclusive_group()
+    summary.add_argument(
+        "--trial-summary-fields",
+        metavar="FIELDS",
+        type=_cn.split_field_list,
+        help="The fields the trial summary above the plot shows, in order, "
+        "comma-separated, by the app's field names: canonical columns such as "
+        "participant_id, other columns as the dataset names them, and summary "
+        "fields such as @fixation_count.",
+    )
+    summary.add_argument(
+        "--trial-summary-fields-json",
+        dest="trial_summary_fields",
+        metavar="JSON",
+        type=_json_field_list,
+        help="Ordered JSON array of the trial summary's fields. Use this for "
+        "names containing commas, or pass '[]' to hide the summary.",
+    )
+    parser.add_argument(
         "--port",
         type=int,
         default=8501,
@@ -6385,6 +6409,8 @@ def open_link(argv: list[str]) -> None:
             animate=args.animate,
             match=args.match,
             match_view=args.match_view,
+            match_columns=args.match_columns,
+            trial_summary_fields=args.trial_summary_fields,
             eye=args.eye,
             **options,
         )

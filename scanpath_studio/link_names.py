@@ -43,6 +43,10 @@ _NOT_GLOBAL = {
     "show_chips": "single_show_chips",
     # So is the data panel beside it: closed, or the table it shows.
     "data_panel": "single_data_panel",
+    # And the fields the trial summary shows, in their order.
+    "trial_summary_fields": "trial_chip_fields",
+    # Panels per row in the Comparisons grid, read beside a `match=`.
+    "match_columns": "multi_n_cols",
     # A window belongs to its reading, so the recovery cache leaves it out.
     "fix_index_range": "single_fix_range",
     "fix_index_range_b": "single_compare_fix_range",

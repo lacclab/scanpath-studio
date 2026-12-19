@@ -620,3 +620,50 @@ def test_a_link_can_name_one_eye():
     url = api.app_link("Sample data", eye="right")
     assert "eye=R" in url
     assert "eye=" not in api.app_link("Sample data", eye="Both", show_heatmap=True)
+
+
+def test_the_link_lays_out_the_match_grid(capsys):
+    """`match_columns=` rides beside `match=`; `open --match-columns` writes
+    the same."""
+    url = sps.app_link("Pilot 3", match="same_text", match_columns=3)
+    assert _query(url)["match_columns"] == "3"
+    cli.main(
+        ["open", "Pilot 3", "--match", "same_text", "--match-columns", "3", "--print"]
+    )
+    assert capsys.readouterr().out.strip() == url
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "error"),
+    [
+        ({"match_columns": 3}, ValueError),
+        ({"match": "same_text", "match_columns": 7}, ValueError),
+        ({"trial_summary_fields": "participant_id"}, TypeError),
+        ({"match": "same_text", "match_columns": 2.0}, TypeError),
+    ],
+)
+def test_a_layout_the_app_lacks_is_refused(kwargs, error):
+    with pytest.raises(error):
+        sps.app_link("Pilot 3", **kwargs)
+
+
+@pytest.mark.parametrize(
+    ("fields", "flag", "param", "value"),
+    [
+        (
+            ["participant_id", "@fixation_count"],
+            "participant_id,@fixation_count",
+            "trial_summary_fields",
+            "participant_id,@fixation_count",
+        ),
+        ([], "[]", "trial_summary_fields_json", "[]"),
+        (["a,b"], '["a,b"]', "trial_summary_fields_json", '["a,b"]'),
+    ],
+)
+def test_the_link_names_the_trial_summary(fields, flag, param, value, capsys):
+    """The summary's fields go on the link in order; a name with a comma, or
+    none at all, as JSON. `open` writes the same from the flag of that name."""
+    url = sps.app_link("Pilot 3", trial_summary_fields=fields)
+    assert _query(url)[param] == value
+    cli.main(["open", "Pilot 3", f"--{param.replace('_', '-')}", flag, "--print"])
+    assert capsys.readouterr().out.strip() == url

@@ -117,6 +117,28 @@ def test_the_trial_variables_are_stored_as_its_trial_metadata(cache_dir, study):
     assert set(restored.frame["condition"]) == {"Adv", "Ele"}
 
 
+def test_original_trialids_reach_the_study_and_saved_dataset(tmp_path, cache_dir):
+    asc = write_experiment(tmp_path)
+    text = asc.read_text(encoding="utf-8")
+    text = text.replace("TRIALID 1", "TRIALID page").replace(
+        "TRIALID 2", "TRIALID page"
+    )
+    # The experiment also logs a variable with the importer's column name.
+    text = text.replace("TRIAL_VAR item", "TRIAL_VAR eyelink_trial_id")
+    asc.write_text(text, encoding="utf-8")
+    study_dir = tmp_path / "study"
+    report = eyelink.import_eyelink(tmp_path / "exp", study_dir, workers=1)
+    assert report.failed == {}
+    data = eyelink.load_eyelink(study_dir)
+    assert data.trial_metadata["trial_id"].tolist() == ["1", "2"]
+    assert data.trial_metadata["eyelink_trial_id"].tolist() == ["page", "page"]
+    assert data.trial_metadata["source_eyelink_trial_id"].tolist() == ["1", "2"]
+    sps.add_eyelink_dataset("Readings", study_dir, select=False)
+    tables = _restored(cache_dir)[metadata.DATASET_STORE_KEY]["Readings"]
+    stored = metadata.from_payload(metadata.Grain.TRIAL, tables["trial"])
+    assert stored.frame["eyelink_trial_id"].tolist() == ["page", "page"]
+
+
 def test_add_dataset_trial_metadata_replace_keeps_it(cache_dir, study):
     data = eyelink.load_eyelink(study)
     words = data.words[data.words["screen_id"] == "screen_1"]

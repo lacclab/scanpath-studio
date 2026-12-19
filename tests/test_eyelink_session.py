@@ -9,7 +9,7 @@ import pytest
 from PIL import Image
 
 from scanpath_studio import api, eyelink
-from tests.eyelink_fixtures import _IAS, _IAS_GROUPS, EXPECTED, write_experiment
+from tests.eyelink_fixtures import _IAS, EXPECTED, write_experiment
 
 FIXATION_COLUMNS = [
     "participant_id",
@@ -67,7 +67,7 @@ def _content_id(boxes: list[tuple]) -> str:
 TEXT_IDS = {
     "1": _content_id(_IAS["IA_1.ias"]),
     "2": _content_id(_IAS["IA_2.ias"]),
-    "4": _content_id(_IAS_GROUPS["IA_4.ias"][0]),
+    "4": "trial_4",
 }
 
 
@@ -460,26 +460,25 @@ def test_repeated_trial_ids_kept_apart(tmp_path):
     text = asc.read_text(encoding="utf-8")
     asc.write_text(text.replace("TRIALID 2", "TRIALID 1"), encoding="utf-8")
     t = _tables(asc, tmp_path)
-    second = {"1_r2": EXPECTED["trials"][2]}
+    second = {"2": EXPECTED["trials"][2]}
     assert _fixation_rows(t.fixations) == _expected_fixations(
         {1: EXPECTED["trials"][1], **second}
     )
     assert _word_rows(t.words) == _expected_words({1: EXPECTED["trials"][1], **second})
     assert t.words.groupby("trial_id")["text_id"].first().to_dict() == {
         "1": TEXT_IDS["1"],
-        "1_r2": TEXT_IDS["2"],
+        "2": TEXT_IDS["2"],
     }
-    assert t.trial_metadata["trial_id"].tolist() == ["1", "1_r2"]
+    assert t.trial_metadata["trial_id"].tolist() == ["1", "2"]
     assert t.trial_metadata["condition"].tolist() == ["Adv", "Ele"]
-    # Each reading keeps its own stimulus: red text1 for 1, blue text2 for 1_r2.
+    # Each reading keeps its own stimulus: red text1 for 1, blue text2 for 2.
     with Image.open(_image_of(t.fixations, "1", 1)) as image:
         assert image.getpixel((100, 150)) == (230, 40, 40)
-    with Image.open(_image_of(t.fixations, "1_r2", 1)) as image:
+    with Image.open(_image_of(t.fixations, "2", 1)) as image:
         assert image.getpixel((100, 150)) == (40, 40, 230)
-    assert _image_of(t.words, "1_r2", 1) == _image_of(t.fixations, "1_r2", 1)
-    assert t.notes == [
-        "TRIALID 1 is logged more than once; its later readings are 1_r2."
-    ]
+    assert _image_of(t.words, "2", 1) == _image_of(t.fixations, "2", 1)
+    assert t.trial_metadata["eyelink_trial_id"].tolist() == ["1", "1"]
+    assert any("recording block" in note for note in t.notes)
 
 
 def test_loose_session_folder_is_its_own_root(tmp_path):
@@ -506,20 +505,76 @@ def test_loose_session_folder_is_its_own_root(tmp_path):
         assert image.getpixel((100, 150)) == (230, 40, 40)
 
 
-def test_repeated_trial_id_never_takes_a_logged_one(tmp_path):
-    """TRIALIDs ``1, 1, 1_r2``: the second ``1`` cannot be ``1_r2``, which the
-    third reading is logged as."""
-    asc = write_experiment(tmp_path, aborted_trial=True)
+def test_only_ambiguous_labels_use_their_actual_recording_block(tmp_path):
+    asc = write_experiment(tmp_path, aborted_trial=True, samples=True)
     text = asc.read_text(encoding="utf-8")
-    text = text.replace("TRIALID 2", "TRIALID 1").replace("TRIALID 3", "TRIALID 1_r2")
-    asc.write_text(text, encoding="utf-8")
-    t = _tables(asc, tmp_path)
-    assert t.trial_metadata["trial_id"].tolist() == ["1", "1_r3", "1_r2"]
-    assert sorted(t.fixations["trial_id"].unique()) == ["1", "1_r2", "1_r3"]
-    assert t.notes[-1] == (
-        "TRIALID 1 is logged more than once; its later readings are 1_r3 "
-        "(1_r2 is a TRIALID of its own)."
+    # Calibration has a START and END but no TRIALID. The two readings are
+    # therefore blocks 2 and 3 even though their messages are first and second.
+    text = (
+        text.replace(
+            "MSG\t990\tTRIALID 1",
+            "START\t700 \tRIGHT\tEVENTS\nEND\t950 \tEVENTS\tRES\t1\t1\nMSG\t990\tTRIALID item",
+        )
+        .replace("TRIALID 2", "TRIALID item")
+        .replace("TRIALID 3", "TRIALID 1_r2")
     )
+    asc.write_text(text, encoding="utf-8")
+    t = _tables(asc, tmp_path, raw_gaze=True)
+    assert t.trial_metadata["trial_id"].tolist() == ["2", "3", "1_r2"]
+    assert t.trial_metadata["eyelink_trial_id"].tolist() == ["item", "item", "1_r2"]
+    assert set(t.fixations["trial_id"]) == {"2", "3", "1_r2"}
+    assert set(t.words["trial_id"]) == {"2", "3"}
+    assert t.raw_gaze is not None and set(t.raw_gaze["trial_id"]) == {"2", "3"}
+    assert any("recording block" in note for note in t.notes)
+
+
+def test_a_block_number_can_displace_another_label_without_renaming_other_trials(
+    tmp_path,
+):
+    asc = write_experiment(
+        tmp_path, aborted_trial=True, multi_display=True, older_layout=True
+    )
+    text = asc.read_text(encoding="utf-8")
+    # The blank label needs 1. Its previous owner needs 2, displacing that
+    # label in turn. A numeric-looking string "01" is a separate label.
+    labels = ["", "1", "2", "01", "passage"]
+    for number, label in enumerate(labels, start=1):
+        text = text.replace(f"TRIALID {number}", f"TRIALID {label}")
+    asc.write_text(text, encoding="utf-8")
+    metadata = eyelink.trial_vars(eyelink.read_asc(asc))
+    assert metadata["trial_id"].tolist() == ["1", "2", "3", "01", "passage"]
+    assert metadata["eyelink_trial_id"].tolist() == labels
+
+
+def test_trialids_after_start_use_the_block_already_recording():
+    # Both starts precede their messages. Trial one's ID must not use
+    # block two just because it starts before the second TRIALID.
+    rec = eyelink.AscRecording(
+        messages=pd.DataFrame({"time": [15, 45], "text": ["TRIALID x", "TRIALID x"]}),
+        fixations=pd.DataFrame(columns=["offset"]),
+        blocks=pd.DataFrame({"start": [10, 40], "end": [30, 60]}),
+        samples=None,
+        display=None,
+    )
+    trials = eyelink.trial_table(rec)
+    assert trials["trial_id"].tolist() == ["1", "2"]
+    assert trials["start"].tolist() == [10, 40]
+
+
+@pytest.mark.parametrize(
+    ("blocks", "reason"),
+    [([], "no matching START"), ([(10, 100)], "recording block 1")],
+)
+def test_ambiguous_labels_need_distinct_recording_blocks(blocks, reason):
+    rec = eyelink.AscRecording(
+        messages=pd.DataFrame({"time": [20, 50], "text": ["TRIALID x", "TRIALID x"]}),
+        fixations=pd.DataFrame(columns=["offset"]),
+        blocks=pd.DataFrame(blocks, columns=["start", "end"]),
+        samples=None,
+        display=None,
+    )
+    with pytest.raises(ValueError, match=reason):
+        eyelink.trial_table(rec)
 
 
 def _screens_with(trials: dict[str, list[list[tuple]]]) -> pd.DataFrame:
@@ -563,24 +618,13 @@ def test_text_id_names_the_paragraph_not_its_question():
     assert ids["4"] == "trial_4"
 
 
-def test_text_id_takes_the_first_of_screens_with_as_many_boxes():
+def test_text_id_flags_equally_plausible_passages():
     first = [(1, 100, 150, 200, 250, "One"), (2, 200, 150, 300, 250, "two")]
     second = [(1, 100, 150, 200, 250, "Three"), (2, 200, 150, 300, 250, "four")]
-    ids = eyelink._text_ids(_screens_with({"1": [first, second]}))
-    assert ids["1"] == _content_id(first)
-
-
-def test_a_repeat_name_is_called_a_trialid_only_when_logged(tmp_path):
-    """TRIALIDs ``1, 1, 1_r2, 1``: the last passes over 1_r3, which an earlier
-    repeat was given, not a TRIALID of its own."""
-    asc = write_experiment(tmp_path, aborted_trial=True, multi_display=True)
-    text = asc.read_text(encoding="utf-8")
-    for old, new in (("TRIALID 2", "TRIALID 1"), ("TRIALID 3", "TRIALID 1_r2")):
-        text = text.replace(old, new)
-    asc.write_text(text.replace("TRIALID 4", "TRIALID 1"), encoding="utf-8")
-    t = _tables(asc, tmp_path)
-    assert t.trial_metadata["trial_id"].tolist() == ["1", "1_r3", "1_r2", "1_r4"]
-    assert (
-        "TRIALID 1 is logged more than once; its later readings are 1_r3, 1_r4 "
-        "(1_r2 is a TRIALID of its own)."
-    ) in t.notes
+    notes = []
+    ids = eyelink._text_ids(_screens_with({"1": [first, second]}), notes)
+    assert ids["1"] == "trial_1"
+    assert "different displays" in notes[0]
+    assert eyelink._text_ids(_screens_with({"1": [first, first]}))["1"] == _content_id(
+        first
+    )

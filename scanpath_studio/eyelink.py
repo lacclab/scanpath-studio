@@ -737,8 +737,9 @@ def _last_time(rec: AscRecording) -> int:
 
 
 class _Block(NamedTuple):
-    """One recording block: its START time, and its END time when logged."""
+    """A recording block's one-based position in the file and its times."""
 
+    number: int
     start: int
     end: int | None
 
@@ -754,36 +755,76 @@ class _TrialRow(Protocol):
 
 def _recording_blocks(rec: AscRecording) -> list[_Block]:
     """The recording's blocks in file order, a missing END as ``None``."""
+    times = zip(rec.blocks["start"].tolist(), rec.blocks["end"].tolist())
     return [
-        _Block(start, None if pd.isna(end) else int(end))
-        for start, end in zip(rec.blocks["start"].tolist(), rec.blocks["end"].tolist())
+        _Block(number, start, None if pd.isna(end) else int(end))
+        for number, (start, end) in enumerate(times, start=1)
     ]
 
 
-def _trial_block(
-    blocks: list[_Block], begin: int, following: int | None
-) -> _Block | None:
-    """The recording block of the trial whose TRIALID is at ``begin``."""
+def _trial_block(blocks: list[_Block], begin: int, stop: int | None) -> _Block | None:
+    """The block containing the TRIALID or starting before this trial ends."""
+    active = next((b for b in reversed(blocks) if b.start <= begin), None)
+    # A TRIALID inside a recorded START/END belongs to that block. The
+    # next block may also begin before the next trial's message.
+    if active is not None and active.end is not None and begin < active.end:
+        return active
+    # Experiment Builder can log TRIALID just before START, including
+    # when the previous block was aborted and never logged an END.
     for block in blocks:
-        if block.start >= begin and (following is None or block.start < following):
+        if block.start >= begin and (stop is None or block.start < stop):
             return block
-    for block in blocks:
-        if block.start <= begin and (block.end is None or begin <= block.end):
-            return block
+    if active is not None and (active.end is None or active.end == begin):
+        return active
     return None
 
 
-def trial_table(rec: AscRecording) -> pd.DataFrame:
-    """One row per ``TRIALID``: ``trial_id`` (its value), ``start`` (the START
-    line of its recording), ``begin`` (the TRIALID message) and ``end``.
+def _block_trial_ids(labels: list[str], blocks: list[int | None]) -> list[str] | None:
+    """Resolve only blank, duplicated or displaced TRIALIDs to block numbers.
 
-    A ``TRIALID`` value seen before gets ``_r2``, ``_r3``, … in file order;
-    ``attrs["repeated"]`` maps each repeated value to the ids it was given.
+    If a block number is already a unique label, that trial in turn needs
+    its own block number. Other labels remain unchanged, including "01".
+    """
+    counts = Counter(labels)
+    pending = [i for i, label in enumerate(labels) if not label or counts[label] > 1]
+    if not pending:
+        return None
+    unique = {
+        label: i for i, label in enumerate(labels) if label and counts[label] == 1
+    }
+    resolved = labels.copy()
+    assigned: set[int] = set()
+    while pending:
+        i = pending.pop()
+        number = blocks[i]
+        if number is None:
+            raise ValueError(
+                f"TRIALID message {i + 1} needs a recording block number but has "
+                "no matching START. Give each trial a distinct TRIALID."
+            )
+        if number in assigned:
+            raise ValueError(
+                f"Multiple trials need recording block {number} as their ID. "
+                "Give each trial a distinct TRIALID in this recording."
+            )
+        assigned.add(number)
+        resolved[i] = str(number)
+        if (displaced := unique.pop(str(number), None)) is not None:
+            pending.append(displaced)
+    return resolved
+
+
+def trial_table(rec: AscRecording) -> pd.DataFrame:
+    """One row per TRIALID message, with its recording start and trial bounds.
+
+    Unique labels stay as logged. Blank or duplicate labels use the one-based
+    recording block number (including blocks without a trial). A unique label
+    needed for a block number also moves to its own block number. In these
+    files ``eyelink_trial_id`` retains every original TRIALID for trial metadata.
 
     A trial ends at its ``TRIAL_RESULT``, else at the next ``TRIALID``, else
-    at its recording's ``END``, else at the file's last event.  Its recording
-    is the first that starts between its TRIALID and the next (Experiment
-    Builder logs TRIALID before START), else the one under way at the TRIALID.
+    at its recording's ``END``, else at the file's last event. The TRIALID
+    may come during the recording or just before its START.
     """
     messages = _sorted_messages(rec)
     text = messages["text"]
@@ -791,13 +832,16 @@ def trial_table(rec: AscRecording) -> pd.DataFrame:
     results = messages.loc[text.str.match(r"TRIAL_RESULT(\s|$)"), "time"].tolist()
     blocks = _recording_blocks(rec)
     begins = ids["time"].tolist()
+    numbers: list[int | None] = []
     rows = []
     for i, (begin, label) in enumerate(zip(begins, ids["text"])):
         following = begins[i + 1] if i + 1 < len(begins) else None
-        block = _trial_block(blocks, begin, following)
         result = next(
             (t for t in results if t >= begin and (following is None or t < following)),
             None,
+        )
+        block = _trial_block(
+            blocks, begin, result + 1 if result is not None else following
         )
         if result is not None:
             end = result
@@ -808,37 +852,15 @@ def trial_table(rec: AscRecording) -> pd.DataFrame:
         else:
             end = _last_time(rec)
         start = block.start if block is not None else begin
+        numbers.append(block.number if block is not None else None)
         rows.append((label.removeprefix("TRIALID").strip(), start, begin, end))
     table = pd.DataFrame(rows, columns=["trial_id", "start", "begin", "end"]).astype(
         {"start": "int64", "begin": "int64", "end": "int64"}
     )
-    # A TRIALID logged again is a repeated reading: its second occurrence is
-    # ``<id>_r2``, its third ``<id>_r3``, as the app names repeated readings;
-    # a number some TRIALID already is (``1, 1, 1_r2``) is passed over.
-    logged = table["trial_id"].tolist()
-    logged_ids = set(logged)
-    taken, seen = set(logged), Counter()
-    repeated: dict[str, list[str]] = {}
-    passed_over: dict[str, list[str]] = {}
-    ids = []
-    for trial_id in logged:
-        seen[trial_id] += 1
-        if seen[trial_id] == 1:
-            ids.append(trial_id)
-            continue
-        n = max(seen[trial_id], 2)
-        while f"{trial_id}_r{n}" in taken:
-            # Noted only when a TRIALID is logged under that name; one an
-            # earlier repeat was given needs no note.
-            if f"{trial_id}_r{n}" in logged_ids:
-                passed_over.setdefault(trial_id, []).append(f"{trial_id}_r{n}")
-            n += 1
-        taken.add(f"{trial_id}_r{n}")
-        ids.append(f"{trial_id}_r{n}")
-        repeated.setdefault(trial_id, []).append(f"{trial_id}_r{n}")
-    table["trial_id"] = ids
-    table.attrs["repeated"] = repeated
-    table.attrs["passed_over"] = passed_over
+    resolved = _block_trial_ids(table["trial_id"].tolist(), numbers)
+    if resolved is not None:
+        table["eyelink_trial_id"] = table["trial_id"]
+        table["trial_id"] = resolved
     return table
 
 
@@ -859,14 +881,14 @@ def _trial_messages(
 
 
 def trial_vars(rec: AscRecording, trials: pd.DataFrame | None = None) -> pd.DataFrame:
-    """``trial_id`` and one column per ``!V TRIAL_VAR name value``, in the
-    order the names first appear; values are strings.  ``trials`` is the
-    recording's `trial_table`, built when not given."""
+    """The trial key, original TRIALIDs when needed and the recording's
+    TRIAL_VARs in order of first appearance. Keep a variable that uses a key
+    column's name under an unused source_ name."""
     if trials is None:
         trials = trial_table(rec)
     rows, names = [], {}
-    for trial, messages in _trial_messages(rec, trials):
-        row = {"trial_id": trial.trial_id}
+    for _, messages in _trial_messages(rec, trials):
+        row: dict[str, str] = {}
         for text in messages["text"]:
             if text.startswith("!V TRIAL_VAR "):
                 parts = text.split(None, 3)
@@ -874,7 +896,16 @@ def trial_vars(rec: AscRecording, trials: pd.DataFrame | None = None) -> pd.Data
                     row[parts[2]] = parts[3].strip() if len(parts) > 3 else ""
                     names.setdefault(parts[2], None)
         rows.append(row)
-    table = pd.DataFrame(rows, columns=["trial_id", *names], dtype=object)
+    table = pd.DataFrame(rows, columns=list(names), dtype=object)
+    for key in ("participant_id", "trial_id", "eyelink_trial_id"):
+        if key in table:
+            field = "source_" + key
+            while field in table:
+                field = "source_" + field
+            table = table.rename(columns={key: field})
+    table.insert(0, "trial_id", trials["trial_id"].to_numpy())
+    if "eyelink_trial_id" in trials:
+        table.insert(1, "eyelink_trial_id", trials["eyelink_trial_id"].to_numpy())
     return table.where(table.notna(), None)
 
 
@@ -1409,9 +1440,9 @@ def _text_id(boxes: pd.DataFrame) -> str:
     return f"ias_{digest.hexdigest()[:12]}"
 
 
-def _text_ids(screens: pd.DataFrame) -> dict[str, str]:
+def _text_ids(screens: pd.DataFrame, notes: list[str] | None = None) -> dict[str, str]:
     """Each trial's ``text_id``: `_text_id` of the interest areas of its
-    screen with the most of them (the first such screen on a tie), else
+    unique screen with the most of them, else
     ``trial_<id>``.
 
     The screen with the most words is the passage read: a question shown
@@ -1421,13 +1452,19 @@ def _text_ids(screens: pd.DataFrame) -> dict[str, str]:
     different texts in different sessions: the id comes from what the file
     holds, not its name.
     """
-    most: dict[str, pd.DataFrame] = {}
-    for trial_id, boxes in zip(screens["trial_id"], screens["boxes"]):
-        if boxes is not None and len(boxes) > len(most.get(trial_id, ())):
-            most[trial_id] = boxes
-    ids = {trial_id: _text_id(boxes) for trial_id, boxes in most.items()}
-    for trial_id in screens["trial_id"]:
-        ids.setdefault(trial_id, f"trial_{trial_id}")
+    ids: dict[str, str] = {}
+    for trial_id, group in screens.groupby("trial_id", sort=False):
+        candidates = [
+            boxes for boxes in group["boxes"] if boxes is not None and len(boxes)
+        ]
+        largest = max(map(len, candidates), default=0)
+        names = {_text_id(boxes) for boxes in candidates if len(boxes) == largest}
+        if len(names) > 1 and notes is not None:
+            notes.append(
+                f"Trial {trial_id} has different displays with {largest} word boxes. "
+                "Check the Text ID before grouping it with other passages."
+            )
+        ids[str(trial_id)] = names.pop() if len(names) == 1 else f"trial_{trial_id}"
     return ids
 
 
@@ -1651,27 +1688,19 @@ def session_tables(
         session = session.resolve()
     trials = trial_table(rec)
     screens, notes = screen_table(rec, trials, session, experiment_dir=experiment_dir)
-    passed_over = trials.attrs.get("passed_over", {})
-    for trial_id, ids in trials.attrs.get("repeated", {}).items():
-        note = (
-            f"TRIALID {trial_id} is logged more than once; its later readings "
-            f"are {', '.join(ids)}"
+    if "eyelink_trial_id" in trials:
+        notes.append(
+            "Blank or repeated TRIALIDs use the recording block number as Trial ID. "
+            "Any trial whose label conflicts with one of those numbers also uses "
+            "its own block number. Trial metadata keeps the original labels in "
+            "eyelink_trial_id."
         )
-        if trial_id in passed_over:
-            taken = list(dict.fromkeys(passed_over[trial_id]))
-            what = (
-                "is a TRIALID of its own"
-                if len(taken) == 1
-                else "are TRIALIDs of their own"
-            )
-            note += f" ({', '.join(taken)} {what})"
-        notes.append(note + ".")
     image_paths = _screen_images(screens, rec.display, Path(image_dir), notes)
     screens = cast("Callable[..., pd.DataFrame]", screens.assign)(
         image_path=image_paths
     )
     participant = _participant(source)
-    text_ids = _text_ids(screens)
+    text_ids = _text_ids(screens, notes)
 
     def _finish(frame: pd.DataFrame, columns: list[str]) -> pd.DataFrame:
         frame = frame.assign(
@@ -1718,7 +1747,7 @@ def session_tables(
 
 #: Bumped whenever the tables read from the same recording change, so that a
 #: study folder reads every session again.
-PARSER_VERSION = 6
+PARSER_VERSION = 7
 MANIFEST_VERSION = 1
 _MANIFEST = "manifest.json"
 STUDY_MANIFEST = DocumentFormat(

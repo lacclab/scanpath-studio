@@ -4290,6 +4290,18 @@ def test_a_corpus_figure_style_round_trips_through_a_recipe(values):
     assert corpus_style.from_mapping(written).to_mapping() == written
 
 
+@given(st.lists(st.text(max_size=12) | st.none(), max_size=8))
+def test_a_word_is_as_long_as_its_letters(words):
+    """Counting the letters once per spelling gives each row its own word's
+    count, and a word with none gets no length."""
+    from scanpath_studio.aggregation import word_letters
+
+    got = word_letters(pd.Series(words, dtype=object)).tolist()
+    for word, length in zip(words, got, strict=True):
+        count = 0 if word is None else sum(ch.isalpha() for ch in word)
+        assert length == count if count else np.isnan(length)
+
+
 _SAMPLE_REPORT_GAZE = ["AVERAGE_GAZE_X", "LEFT_GAZE_X", "RIGHT_GAZE_X"]
 _GAZE_X_CANDIDATES = FIELD[TableKind.RAW_GAZE, "x"].candidates
 

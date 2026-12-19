@@ -53,6 +53,7 @@ from scanpath_studio import (
 )
 from scanpath_studio import metadata as _metadata_mod
 from scanpath_studio.aggregation import (
+    COMPUTED_FEATURES,
     MEASURES,
     RATE_SERIES,
     READING_TIME_ESTIMATED,
@@ -3011,7 +3012,7 @@ def _render_text_feature(t: _TextScope) -> None:
         st.info(
             "No linguistic features in this dataset: the view reads "
             "`gpt2_surprisal`, `wordfreq_frequency`, `word_length` and "
-            "`universal_pos`."
+            "`universal_pos`, and counts each word's letters from its text."
         )
         return
     drop_stale("ptext5_feat", list(feats))
@@ -3019,6 +3020,12 @@ def _render_text_feature(t: _TextScope) -> None:
         st.selectbox, "Feature", options=list(feats), key="ptext5_feat"
     ) or next(iter(feats))
     feature_col, categorical = feats[feat_label]
+    if feature_col in COMPUTED_FEATURES and feature_col not in t.ctx.words.columns:
+        st.caption(
+            f"{feat_label} is counted from the words: letters in any script, "
+            "without punctuation or digits. A word with no letter, such as a "
+            "number, is left out."
+        )
     df = _c_word_feature(t.ctx.words, t.where, m.key(), feature_col, t.version)
     measure_label = m.measure.value_label(normalize=m.normalize)
     layout = chart_layout(

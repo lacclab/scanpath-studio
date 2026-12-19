@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Collection, Hashable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Hashable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, cast
 
@@ -92,6 +92,7 @@ LINGUISTIC_FEATURES: dict[str, tuple[str, bool]] = {
     "GPT-2 surprisal": ("gpt2_surprisal", False),
     "Word frequency (wordfreq)": ("wordfreq_frequency", False),
     "Word length": ("word_length", False),
+    "Word length (letters)": ("word_letters", False),
     "Part of speech": ("universal_pos", True),
 }
 
@@ -110,14 +111,60 @@ def available_measures(
     return out
 
 
+def word_letters(text: pd.Series) -> pd.Series:
+    """The letters in each word: its alphabetic characters, in any script,
+    with punctuation, digits and combining marks not counted. Blank where the
+    word has no letter (a blank cell, a number, a dash), which has no length
+    in letters to plot."""
+    words = text.astype("string")
+
+    def letters(word: object) -> float:
+        count = sum(ch.isalpha() for ch in word) if isinstance(word, str) else 0
+        return float(count) if count else float("nan")
+
+    # A text repeats its words once per reader: count each spelling once.
+    unique = pd.unique(words.dropna())
+    counts = {word: letters(word) for word in unique}
+    return words.map(counts).astype("float64")
+
+
+#: The features the app computes from the Words table: column → (the column
+#: it reads, how). A dataset's own column of the same name wins. A dataset's
+#: ``word_length`` usually counts punctuation too, so the count of letters is
+#: a feature of its own.
+COMPUTED_FEATURES: dict[str, tuple[str, Callable[[pd.Series], pd.Series]]] = {
+    "word_letters": ("text", word_letters),
+}
+
+
+def feature_available(words: pd.DataFrame, column: str) -> bool:
+    """Whether ``words`` brings the feature ``column`` or the column the app
+    computes it from."""
+    if column in words.columns:
+        return True
+    source = COMPUTED_FEATURES.get(column)
+    return source is not None and source[0] in words.columns
+
+
+def with_feature(words: pd.DataFrame, column: str) -> pd.DataFrame:
+    """``words`` with the feature ``column``: the dataset's own when it has
+    one, else computed (`COMPUTED_FEATURES`)."""
+    if column in words.columns or column not in COMPUTED_FEATURES:
+        return words
+    source, compute = COMPUTED_FEATURES[column]
+    if source not in words.columns:
+        return words
+    return words.assign(**{column: compute(words[source])})
+
+
 def available_features(words: pd.DataFrame) -> dict[str, tuple[str, bool]]:
-    """Linguistic features present in this words frame."""
+    """Linguistic features in this words frame, or computed from it."""
     if words is None or words.empty:
         return {}
     return {
         label: spec
         for label, spec in LINGUISTIC_FEATURES.items()
-        if spec[0] in words.columns
+        if feature_available(words, spec[0])
     }
 
 
@@ -950,7 +997,8 @@ def word_measure_vs_feature(
 ) -> pd.DataFrame:
     """Per-word ``[word_id, value, feature, word_text]`` for a measure vs a
     bundled linguistic feature. ``value`` is the cross-reader aggregate;
-    ``feature`` is the per-word feature (constant across readers)."""
+    ``feature`` is the per-word feature (constant across readers), computed
+    when the table has none of its own (`with_feature`)."""
     per = per_reader_word_measure(
         words,
         text_col,
@@ -961,7 +1009,9 @@ def word_measure_vs_feature(
         screen_id=screen_id,
         version=version,
     )
-    sub = _text_subset(words, text_col, text_id, screen_id, version)
+    sub = with_feature(
+        _text_subset(words, text_col, text_id, screen_id, version), feature_col
+    )
     if per.empty or feature_col not in sub.columns:
         return pd.DataFrame(columns=["word_id", "value", "feature", "word_text"])
     center_agg = {"value": ("value", lambda s: aggregate_value(s.to_numpy(), agg))}

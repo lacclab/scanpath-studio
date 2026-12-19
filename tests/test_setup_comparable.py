@@ -209,7 +209,7 @@ def test_the_app_and_its_snippets_frame_each_built_in_source_on_one_screen():
     ]
     # The snippet kinds of sources that publish their screen; every other kind
     # reads the screen off the data.
-    publishes_screen = {"demo", "example", "onestop", "potec"}
+    publishes_screen = {"demo", "example", "onestop", "potec", "meco"}
     compared = set()
     for token in tokens:
         kind = url_state._snippet_source(token).kind

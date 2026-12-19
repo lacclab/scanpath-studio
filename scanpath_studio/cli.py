@@ -7145,6 +7145,35 @@ def _check_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _row_count_lines(name: str, row: dict[str, Any]) -> list[str]:
+    """How many rows of table ``name`` were read, usable and left out, and why."""
+    lines: list[str] = []
+    label = name.replace("_", " ").capitalize()
+    lines.append(
+        f"{label}: {row['read']:,} rows read, {row['eligible']:,} eligible, "
+        f"{row['checked']:,} checked."
+    )
+    if not row["read"]:
+        lines.append("  The table contained a header and no data rows.")
+    if row["blank"]:
+        lines.append(f"  Empty rows: {row['blank']:,}.")
+    if row["missing_identity"]:
+        columns = ", ".join(row["missing_id_columns"])
+        lines.append(
+            f"  Rows left out for a missing ID in {columns}: {row['missing_identity']:,}."
+        )
+    if row.get("not_fixations"):
+        lines.append(
+            f"  Rows left out as not fixations by Event type: {row['not_fixations']:,}."
+        )
+    if row.get("repeated_samples"):
+        lines.append(
+            "  Rows left out as further gaze samples of one fixation: "
+            f"{row['repeated_samples']:,}."
+        )
+    return lines
+
+
 def _health_report(
     findings: Sequence[HealthFinding], counts: dict[str, dict[str, Any]]
 ) -> str:
@@ -7159,20 +7188,7 @@ def _health_report(
     else:
         lines = [f"Data checks: every check passed ({checked})."]
     for name, row in counts.items():
-        label = name.replace("_", " ").capitalize()
-        lines.append(
-            f"{label}: {row['read']:,} rows read, {row['eligible']:,} eligible, "
-            f"{row['checked']:,} checked."
-        )
-        if not row["read"]:
-            lines.append("  The table contained a header and no data rows.")
-        if row["blank"]:
-            lines.append(f"  Empty rows: {row['blank']:,}.")
-        if row["missing_identity"]:
-            columns = ", ".join(row["missing_id_columns"])
-            lines.append(
-                f"  Rows left out for a missing ID in {columns}: {row['missing_identity']:,}."
-            )
+        lines += _row_count_lines(name, row)
     for f in findings:
         trials = f" in {_count(f.trials, 'trial')}" if f.trials else ""
         label = "note" if f.severity == "note" else "warning"

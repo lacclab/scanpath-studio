@@ -1,0 +1,6 @@
+stimulus,participant,timestamp,duration,eyemovementtype,AOI,X,Y
+passage_01,P01,0,232,0,w1,412.4,300.1
+passage_01,P01,232,32,1,,,
+passage_01,P01,264,192,fixation,w2,530.2,302.6
+passage_01,P01,456,24,1,,,
+passage_01,P01,480,216,0,w3,601.0,298.3

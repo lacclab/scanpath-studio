@@ -52,7 +52,7 @@ from scanpath_studio.data import (
     uploaded_files_total_bytes,
     zip_member_split,
 )
-from scanpath_studio.data_fields import TableKind, TableName
+from scanpath_studio.data_fields import FIELD, Place, TableKind, TableName
 from scanpath_studio.debug_log import timed
 from scanpath_studio.icons import md_literal
 from scanpath_studio.keyword_check import check_keywords
@@ -660,27 +660,11 @@ def _large_upload_declined(
     )
 
 
-#: The mapping fields a restored wizard compares each new file's columns
-#: against, with every ``measure_*`` field.
+#: Every field a person can map, excluding the setup file's widget bookkeeping.
 _DRIFT_FIELDS = frozenset(
-    {
-        "participant",
-        "trial",
-        "text_id",
-        "screen_id",
-        "word_id",
-        "duration",
-        "timestamp",
-        "text",
-        "x",
-        "y",
-        "width",
-        "height",
-        "left",
-        "right",
-        "top",
-        "bottom",
-    }
+    field.key
+    for field in FIELD.values()
+    if field.place not in (Place.RESOLVED, Place.OFF)
 )
 
 
@@ -703,11 +687,7 @@ def _warn_of_mapping_drift(
     mapping = {
         k.removeprefix(prefix): v
         for k, v in pilot.items()
-        if k.startswith(prefix)
-        and (
-            k.removeprefix(prefix) in _DRIFT_FIELDS
-            or k.removeprefix(prefix).startswith("measure_")
-        )
+        if k.startswith(prefix) and k.removeprefix(prefix) in _DRIFT_FIELDS
     }
     differences = []
     for source in files:
@@ -719,7 +699,11 @@ def _warn_of_mapping_drift(
         messages.warning(
             "These files differ from the saved column mapping. Check the affected fields before combining readings."
         )
-        messages.dataframe(pd.DataFrame(differences), hide_index=True)
+        messages.dataframe(
+            pd.DataFrame(differences),
+            hide_index=True,
+            alt="Mapped columns missing from each uploaded file and possible replacements.",
+        )
 
 
 def _say_read_notes(

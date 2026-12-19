@@ -41,7 +41,6 @@ from . import (
 from .build_info import build_info
 from .column_names import (
     ColumnNames,
-    is_multipleye_entry,
     stored_source_recipe,
 )
 from .constants import (
@@ -133,8 +132,6 @@ from .html_embed import embed_html_iframe
 from .icons import ICONS, md_literal, spoken
 from .mapping_ui import (
     ADD_ATTEMPTED_KEY,
-    BOX_FORMAT_EDGES,
-    BOX_FORMAT_ORIGIN,
     FIX_FIELD_SPECS,
     GRID_LABEL_W,
     RAW_GAZE_FIELD_SPECS,
@@ -144,10 +141,13 @@ from .mapping_ui import (
     claim_mapping,
     column_mapping_ui,
     forget_mapping_for_other_table,
+    mapping_choices,
     mapping_editor,
+    mapping_sources,
     mark_cells,
     mark_field_touched,
     multi_field_flag,
+    render_mapping_copy,
     upload_file_ids,
     value_preview_tip,
 )
@@ -2339,25 +2339,8 @@ def _mapping_keys_from_schemas(schemas: dict[str, Any]) -> dict[str, Any]:
         schema, prefix = (schemas or {}).get(kind.value), spec.prefix
         if not isinstance(schema, dict):
             continue
-        for field, value in schema.items():
-            # The identity pickers are multiselects: Trial ID everywhere, and
-            # Participant / Text ID on the Fixations and Words table rows.
-            if field == "trial" or (
-                kind is not TableKind.RAW_GAZE and field in ("participant", "text_id")
-            ):
-                value = (
-                    []
-                    if not value
-                    else [value]
-                    if isinstance(value, str)
-                    else list(value)
-                )
+        for field, value in mapping_choices(kind, schema, wizard=True).items():
             keys[f"{prefix}_{field}"] = value
-        if kind is TableKind.WORDS:
-            if schema.get("left") or schema.get("right"):
-                keys[f"{prefix}_box_format"] = BOX_FORMAT_EDGES
-            elif schema.get("width") or schema.get("height"):
-                keys[f"{prefix}_box_format"] = BOX_FORMAT_ORIGIN
     return keys
 
 
@@ -2371,17 +2354,16 @@ def _dataset_setup_config(name: str) -> dict[str, Any] | None:
     choices = entry.get(WIZARD_CHOICES_FIELD)
     choices = choices if isinstance(choices, dict) else {}
     setup = entry.get("setup")
+    recipe = stored_source_recipe(entry)
     return {
         "data_source": dataset_registry.dataset_display_name(name),
         # An older stored upload with no `source_recipe` gets one rebuilt
         # from its stored mapping (`column_names.stored_source_recipe`).
-        "column_mapping": _mapping_keys_from_schemas(
-            stored_source_recipe(entry).get("schemas") or {}
-        ),
+        "column_mapping": _mapping_keys_from_schemas(recipe.get("schemas") or {}),
         "experimental_setup": setup if isinstance(setup, dict) else None,
         "filename_derive": choices.get("filename_derive"),
         "keep_and_filter": choices.get("keep_and_filter"),
-        "steps": list(stored_source_recipe(entry).get("steps") or []),
+        "steps": list(recipe.get("steps") or []),
     }
 
 
@@ -2451,13 +2433,18 @@ def _clean_setup_config(config: dict[str, Any]) -> dict[str, Any]:
 def _setup_config_writes(config: dict[str, Any]) -> set[Any]:
     """Every session key :func:`_apply_setup_config` may write for ``config`` —
     what Undo has to be able to put back."""
-    keys = {
-        "_wizard_restored_setup",
-        "_wizard_setup_restored_applied",
-        "_wizard_setup_recall",
-        _FILENAME_DERIVE_APPLIED_KEY,
-        *_SETUP_RESTORE_WRITES,
-    }
+    keys: set[Any] = set()
+    if "experimental_setup" in config:
+        keys.update(
+            {
+                "_wizard_restored_setup",
+                "_wizard_setup_restored_applied",
+                "_wizard_setup_recall",
+                *_SETUP_RESTORE_WRITES,
+            }
+        )
+    if "filename_derive" in config:
+        keys.add(_FILENAME_DERIVE_APPLIED_KEY)
     for key in config.get("column_mapping") or {}:  # cleaned: a dict
         if (
             isinstance(key, str)
@@ -2573,11 +2560,16 @@ def _apply_setup_config(config: dict[str, Any], *, source: str, kind: str) -> No
         st.session_state["wizard_aggregate_char_boxes"] = (
             "aggregate_char_boxes" in config["steps"]
         )
+    setup_source = (st.session_state.get("_wizard_restored_meta") or {}).get(
+        "setup_source"
+    )
     if isinstance(config.get("experimental_setup"), dict):
         _apply_experimental_setup_section(config)
+        setup_source = config.get("data_source") or source
     st.session_state["_wizard_restored_meta"] = {
         "column_mapping": config.get("column_mapping") or {},
         "data_source": config.get("data_source") or source,
+        "setup_source": setup_source,
         "exported_at": config.get("exported_at"),
         "kind": kind,
         "applied": _applied_summary(config),
@@ -2611,11 +2603,13 @@ def _start_from_changed() -> None:
         _undo_setup_restore()
 
 
-def _copy_dataset_setup() -> None:
-    """*Copy its setup*: the chosen dataset's setup onto this screen."""
+def _copy_dataset_setup(*, mapping_only: bool = False) -> None:
+    """Copy the chosen dataset's mapping or its entire setup onto this screen."""
     name = st.session_state.get(_COPY_FROM_KEY)
     config = _dataset_setup_config(name) if name else None
     if name and config is not None:
+        if mapping_only:
+            config = {"column_mapping": config["column_mapping"]}
         _apply_setup_config(
             config, source=dataset_registry.dataset_display_name(name), kind="dataset"
         )
@@ -2673,11 +2667,7 @@ def _wizard_restore_config(host: DeltaGenerator) -> None:
 def _render_start_from(host: DeltaGenerator) -> None:
     """Part 2's first line: start from an empty form, or from a setup that
     exists."""
-    added = [
-        name
-        for name, entry in (st.session_state.get("_datasets") or {}).items()
-        if not is_multipleye_entry(entry)
-    ]
+    added = mapping_sources()
     options = [_START_SCRATCH, *([_START_DATASET] if added else []), _START_FILE]
     if st.session_state.get(_START_FROM_KEY) not in options:
         st.session_state[_START_FROM_KEY] = _START_SCRATCH
@@ -2689,10 +2679,8 @@ def _render_start_from(host: DeltaGenerator) -> None:
     )
     tip = tooltip(
         "Start from",
-        "Fill this screen in from a dataset you added before (its column "
-        "mapping, kept fields and recording setup) or from a file saved with "
-        "Download setup file. You can still edit everything, and Undo puts the "
-        "screen back.",
+        "Copy a dataset's column mapping or its full setup, or load a saved "
+        "setup file. You can edit the result or choose Undo.",
     )
     row.markdown(
         f'<span class="sps-fhelp" data-tip="{tip}" aria-label="{tip}">'
@@ -2709,15 +2697,11 @@ def _render_start_from(host: DeltaGenerator) -> None:
         on_change=_start_from_changed,
     )
     if choice == _START_DATASET:
-        if st.session_state.get(_COPY_FROM_KEY) not in added:
-            st.session_state[_COPY_FROM_KEY] = added[0]
-        row.selectbox(
-            "Dataset to copy from",
+        render_mapping_copy(
+            row,
             added,
-            format_func=dataset_registry.dataset_display_name,
-            key=_COPY_FROM_KEY,
-            label_visibility="collapsed",
-            width=260,
+            prefix="wizard",
+            on_copy=partial(_copy_dataset_setup, mapping_only=True),
         )
         row.button(
             "Copy its setup",
@@ -2746,7 +2730,7 @@ def _render_restored_config_caption(host: DeltaGenerator) -> None:
     exported = meta.get("exported_at")
     bits = []
     if source:
-        bits.append(f"from **{source}**")
+        bits.append(f"from **{md_literal(source)}**")
     if exported:
         try:
             from datetime import datetime
@@ -4713,7 +4697,7 @@ MAP_LINES = {
     "fix": (
         ("trial", "participant", "text_id", "screen_id"),
         ("x", "y", "word_id"),
-        ("timestamp", "duration", "fixation_id"),
+        ("timestamp", "duration", "fixation_id", "event_type"),
         ("landing_letter", "landing_offset"),
     ),
     "words": (
@@ -5199,6 +5183,7 @@ _OWN_FIELDS = {
         "duration",
         "landing_letter",
         "landing_offset",
+        "event_type",
     ),
     TableKind.WORDS: ("word_id", "text", "line", "box"),
 }
@@ -5779,9 +5764,10 @@ def _render_setup_part(part: _Parts, draft: WizardDraft) -> SetupSnapshot:
     if restored_setup is not None:
         _apply_restored_setup(restored_setup)
         meta = st.session_state.get("_wizard_restored_meta") or {}
+        source = meta.get("setup_source", meta.get("data_source"))
         s_setup.caption(
             f"{ICONS['success']} Filled in from "
-            + (f"**{meta['data_source']}**" if meta.get("data_source") else "the setup")
+            + (f"**{md_literal(source)}**" if source else "the setup")
             + ". Check it below."
         )
 

@@ -564,7 +564,12 @@ def _per_reading_stats(
         elif "duration_ms" not in frame.columns:
             continue
         else:
-            durations = grouped["duration_ms"].agg("sum" if "sum" in how else "mean")
+            times = grouped["duration_ms"]
+            durations = (
+                times.sum().where(times.count() == grouped.size())
+                if "sum" in how
+                else times.mean()
+            )
             stat = (
                 (durations / 1000.0) if how.endswith("_s") else durations.astype(float)
             )

@@ -1,0 +1,1 @@
+When sample data stands in for a missing corpus, it keeps its own metadata, filters and shared views. Opening Help preserves the current link. Saved designs and setup files keep the chosen settings without temporary controls, and Undo leaves trial-specific ranges with their reading.

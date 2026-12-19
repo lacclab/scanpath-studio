@@ -1337,7 +1337,12 @@ def _write_figure_file(zf: zipfile.ZipFile, path: str, data: bytes, fmt: str) ->
 @contextmanager
 def _figure_renderer(native_readings: int) -> Generator[_Renderer]:
     """Draw and cite native images. Multi-reading exports can reuse the plotting page."""
-    from .animation_export import KALEIDO_LOCK, chromium_browser_path, warm_calc_fig
+    from .animation_export import (
+        KALEIDO_LOCK,
+        chromium_browser_path,
+        figure_page,
+        warm_calc_fig,
+    )
 
     with KALEIDO_LOCK if native_readings else nullcontext(), ExitStack() as stack:
         calc = None
@@ -1353,27 +1358,29 @@ def _figure_renderer(native_readings: int) -> Generator[_Renderer]:
                 with suppress(Exception):
                     import kaleido
 
-                    kaleido.start_sync_server(path=path, silence_warnings=True)
+                    kaleido.start_sync_server(
+                        path=path, silence_warnings=True, page_generator=figure_page()
+                    )
                     calc = warm_calc_fig
                     server = kaleido
 
         def render(
             fig: go.Figure, fmt: str, width: int, height: int, scale: float
         ) -> bytes:
+            opts = {
+                "format": fmt,
+                "width": int(width),
+                "height": int(height),
+                "scale": scale,
+            }
             try:
                 if calc is not None:
-                    data = calc(
-                        fig,
-                        {
-                            "format": fmt,
-                            "width": int(width),
-                            "height": int(height),
-                            "scale": scale,
-                        },
-                    )
+                    data = calc(fig, opts)
                 else:
-                    data = fig.to_image(
-                        format=fmt, width=int(width), height=int(height), scale=scale
+                    import kaleido
+
+                    data = kaleido.calc_fig_sync(
+                        fig, opts=opts, kopts={"page_generator": figure_page()}
                     )
             except Exception as exc:
                 if "kaleido_scopes" in str(exc):

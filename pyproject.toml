@@ -161,6 +161,7 @@ include = ["scanpath_studio", "scanpath_studio.*"]
     "publication_assets/*.js",
     "assets/bundle_download/*.html",
     "assets/bundle_download/*.js",
+    "assets/kaleido_page/*.js",
     "assets/page_scripts/*.js",
     "assets/replay/*.js",
     # The small examples in sample_data/. Its OneStop subset (the tables, the

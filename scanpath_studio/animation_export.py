@@ -37,6 +37,7 @@ import threading
 from collections.abc import Callable, Generator, Iterable, Iterator
 from contextlib import closing
 from itertools import chain
+from pathlib import Path
 from time import perf_counter
 from typing import TYPE_CHECKING, Any, cast
 
@@ -49,6 +50,8 @@ from .file_citation import mp4_metadata_args, stamp
 
 if TYPE_CHECKING:
     from types import ModuleType
+
+    from kaleido import PageGenerator
 
 # The interactive formats live elsewhere; these are the rasterized clip formats.
 VIDEO_FORMATS: tuple[str, ...] = ("gif", "mp4")
@@ -190,6 +193,18 @@ def warm_calc_fig(fig: go.Figure, opts: dict[str, Any]) -> bytes:
     if isinstance(result, BaseException):
         raise result
     return cast("bytes", result)
+
+
+_NO_LIGATURES_JS = Path(__file__).parent / "assets" / "kaleido_page" / "no_ligatures.js"
+
+
+def figure_page() -> PageGenerator:
+    """Kaleido's page for static figures: its own, plus a script that draws
+    SVG and PDF text without ligatures, so a PDF reader can search and copy
+    every word (``assets/kaleido_page/no_ligatures.js`` says why)."""
+    from kaleido import PageGenerator
+
+    return PageGenerator(others=[_NO_LIGATURES_JS.as_uri()])
 
 
 def chromium_browser_path() -> str | None:

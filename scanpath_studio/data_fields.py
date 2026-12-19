@@ -945,7 +945,9 @@ _RAW_GAZE_FIELDS = (
             "right_gaze_x",
         ),
         Value.PIXELS,
-        "Gaze pixel X at this timepoint.",
+        "Gaze pixel X at this timepoint. With a column for each eye and one for "
+        "their average, the average is proposed when it holds values, else the "
+        "eye that was recorded.",
         required="X",
         skip_empty=True,
     ),
@@ -965,7 +967,9 @@ _RAW_GAZE_FIELDS = (
             "right_gaze_y",
         ),
         Value.PIXELS,
-        "Gaze pixel Y at this timepoint.",
+        "Gaze pixel Y at this timepoint. With a column for each eye and one for "
+        "their average, the average is proposed when it holds values, else the "
+        "eye that was recorded.",
         required="Y",
         skip_empty=True,
     ),

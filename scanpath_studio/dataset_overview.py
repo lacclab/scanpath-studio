@@ -18,8 +18,9 @@ import pandas as pd
 from pandas.api.typing import DataFrameGroupBy
 
 from . import metadata
+from .constants import WORD_KEY
 from .data import (
-    PLACEHOLDER_PARTICIPANTS,
+    participant_placeholders,
     shareable_frame,
     text_ids,
     trial_keys,
@@ -265,6 +266,7 @@ _PASSAGE_COLUMNS = (
     SCREEN_INDEX,
     "screen_kind",
     "word_id",
+    WORD_KEY,
     "line_idx",
     "x",
     "y",
@@ -294,7 +296,7 @@ def stimuli_table(
     *# Screens* column beside.
 
     A word whose id is blank is a word of its own, never merged with another
-    blank one (:func:`_blank_id_ranks`); such words follow the numbered words
+    blank one (:func:`aggregation.mark_word_positions`); such words follow the numbered words
     of their line, in the order of their place on the screen.
 
     Readers need not all have seen the same words (:func:`_reader_versions`):
@@ -414,10 +416,9 @@ def _distinct_words(
     the passage shows it (``_word``), its version (``_version``) and who saw
     that version (``_seen_by``, blank when every reader saw the same words).
     Adds its working columns to ``sub`` itself before taking the distinct rows."""
-    # The word as the passage shows it: a blank cell shows nothing.
-    sub["_word"] = sub["text"].astype("string").replace({"": pd.NA, "nan": pd.NA})
-    if "word_id" in sub.columns:
-        sub["_blank_rank"] = _blank_id_ranks(sub, [*word_key, *reading])
+    from .aggregation import mark_word_positions, word_position_columns
+
+    mark_word_positions(sub, [*word_key, *reading])
     seen_by = None
     if "word_id" in sub.columns and reading:
         sub["_version"], seen_by = _reader_versions(sub, word_key, reading)
@@ -429,7 +430,7 @@ def _distinct_words(
         # their rank, so each stays a word of its own.
         shown_first = np.argsort(sub["_word"].isna().to_numpy(), kind="stable")
         sub = sub.iloc[shown_first].drop_duplicates(
-            subset=[*word_key, "_version", "word_id", "_blank_rank"]
+            subset=[*word_key, "_version", *word_position_columns(sub)]
         )
     else:
         sub = sub.drop_duplicates(
@@ -522,40 +523,6 @@ def _passage_row(
     return row
 
 
-def _blank_id_ranks(sub: pd.DataFrame, reading: list[str]) -> np.ndarray:
-    """Each shown word's place among its reading's words that have no id.
-
-    A blank word id stays blank: it names no word, so two words without one
-    are two words, not one listed twice. Each shown word (``_word``) whose id
-    is missing gets its rank within its ``reading`` (the unit and reading
-    columns) by line, then top to bottom, left to right, then word, 0, 1, …;
-    every other row gets -1. ``y`` comes before ``x`` because ``line_idx`` is
-    often one value for every row of an IA export. Without positions the word
-    itself decides, so the order never depends on the order of the rows. The
-    rank tells such words apart where a word id would; a row listed twice
-    (same place, same word) keeps one rank, as a word id listed twice is one
-    word.
-    """
-    rank = np.full(len(sub), -1, dtype=int)
-    blank = (sub["word_id"].isna() & sub["_word"].notna()).to_numpy()
-    if not blank.any():
-        return rank
-    rows = sub.loc[blank, reading].copy()
-    order = [c for c in ("line_idx", "y", "x") if c in sub.columns]
-    for column in order:
-        rows[f"_by_{column}"] = pd.to_numeric(sub.loc[blank, column], errors="coerce")
-    rows["_by_word"] = sub.loc[blank, "_word"]
-    rows["_row"] = np.flatnonzero(blank)
-    by = [*(f"_by_{c}" for c in order), "_by_word"]
-    rows = rows.sort_values(by, kind="stable", na_position="last")
-    new = (~rows.duplicated(subset=[*reading, *by])).astype(int)
-    ranks = (
-        new.groupby([rows[c] for c in reading], sort=False, dropna=False).cumsum() - 1
-    )
-    rank[rows["_row"].to_numpy()] = ranks.to_numpy()
-    return rank
-
-
 def _reader_versions(
     sub: pd.DataFrame, unit: list[str], reading: list[str]
 ) -> tuple[np.ndarray, pd.DataFrame]:
@@ -574,32 +541,17 @@ def _reader_versions(
     words-only table's placeholder is blank). A participant who read the unit
     more than once and saw more than one version is named with the trial of each.
     """
+    from .aggregation import word_set_keys
+
     reading_id = (
         sub.groupby([*unit, *reading], sort=False, dropna=False).ngroup().to_numpy()
     )
-    word_hash = pd.util.hash_pandas_object(
-        sub[["word_id", "_blank_rank", "_word"]], index=False
-    ).to_numpy()
-    # Each reading's first shown word per word id (and rank, for a blank id);
-    # the uint64 sum wraps, so it names the set whatever the row order.
-    shown = np.flatnonzero(sub["_word"].notna().to_numpy())
-    repeated = pd.DataFrame(
-        {
-            "r": reading_id[shown],
-            "w": sub["word_id"].to_numpy()[shown],
-            "b": sub["_blank_rank"].to_numpy()[shown],
-        }
-    ).duplicated()
-    once = np.zeros(len(sub), dtype="uint64")
-    once[shown[~repeated.to_numpy()]] = 1
-    signature = (
-        pd.Series(word_hash * once).groupby(reading_id).transform("sum").to_numpy()
-    )
+
     # One row per reading from here on; ngroup numbers them 0, 1, ….
     first = np.flatnonzero(~pd.Series(reading_id).duplicated().to_numpy())
     readings = sub.iloc[first][unit].reset_index(drop=True)
     readings["_reading"] = reading_id[first]
-    readings["_signature"] = signature[first]
+    readings["_signature"] = word_set_keys(sub, reading_id)
     n_versions = readings.groupby(unit, dropna=False)["_signature"].transform("nunique")
     differs = (n_versions > 1).to_numpy()
     version = np.zeros(len(first), dtype=int)
@@ -657,8 +609,9 @@ def dataset_statistics(
     # A dataset that names no participants has only the loader's placeholder
     # reader: its participant count is unknown (None), and trials per
     # participant would describe no actual reader.
+    placeholders = participant_placeholders(*frames.values())
     per_reader = pd.Series(
-        Counter(pid for pid, _ in trials if pid not in PLACEHOLDER_PARTICIPANTS),
+        Counter(pid for pid, _ in trials if pid not in placeholders),
         dtype=int,
     )
     spread = []

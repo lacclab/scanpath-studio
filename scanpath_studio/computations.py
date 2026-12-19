@@ -150,7 +150,7 @@ REGISTER: tuple[Computation, ...] = (
         summary="Map an arbitrary fixation report onto the canonical columns.",
         formula=(
             "As `norm.words`, over the fixation candidate lists. `order_in_trial` "
-            "is assigned by sorting each trial on `timestamp_ms`; `fixation_id` is "
+            "uses recorded onsets for complete clocks and file order for incomplete ones. `fixation_id` is "
             "synthesized per trial when the export carries none."
         ),
         code="scanpath_studio/data.py:normalize",
@@ -159,8 +159,8 @@ REGISTER: tuple[Computation, ...] = (
         missing=(
             "Rows with no coordinates survive when a word/AoI id is mapped. With "
             "no Duration mapped every `duration_ms` is missing (not 0), and every "
-            "time measure of that reading with it; a blank cell in a mapped "
-            "Duration reads as 0 ms and is flagged."
+            "time measure of that reading with it. A blank duration stays missing. "
+            "A recorded zero keeps its value."
         ),
         tiers="C, D",
         status=STATUS_PARTIAL,
@@ -237,8 +237,8 @@ REGISTER: tuple[Computation, ...] = (
             "Words with no participant column are copied once per reading "
             "(participant × trial [× screen]) in the fixations, stamped with "
             "that reading's ids. Per reading, the boxes are those of the first "
-            "words trial found by its trial ID, then its trial ID before a "
-            "repeat's _r2 suffix, then its Text ID (only a Text ID the fixations "
+            "words trial found by its trial ID, then an explicitly stored legacy "
+            "base ID, then its Text ID (only a Text ID the fixations "
             "map, and never one the words give to more than one trial). A "
             "trial-ID match always stands; mapped Text IDs that disagree with "
             "it are warned about."
@@ -321,7 +321,7 @@ REGISTER: tuple[Computation, ...] = (
         category=CATEGORY_NORMALIZATION,
         summary="Read a Word ID column of text (w1, Hello_3) as keys, and number them.",
         formula=(
-            "A Word ID column with filled cells and not one number is text: "
+            "If any filled Word ID is nonnumeric, the column uses text keys. "
             "each cell, stripped, is kept in `word_key`. Words: `word_id` = 1, "
             "2, … per text (`text_id`, else the trial; and screen), one number "
             "for every reader: the keys of the reading that lists the most of "
@@ -334,8 +334,8 @@ REGISTER: tuple[Computation, ...] = (
         output="word_id, word_key",
         grouping="Words: (text_id[, screen_id]); fixations: (participant_id, trial_id[, screen_id])",
         precedence=(
-            "Only for a column with no number in it: a column with any number is "
-            "read as numbers, its other cells as blanks."
+            "Numeric columns keep their numbers. In a mixed column, every ID "
+            "keeps its spelling, including numeric-looking IDs."
         ),
         missing=(
             "A blank cell or `.` is no key, so no number. A fixation key its "
@@ -1537,7 +1537,7 @@ REGISTER: tuple[Computation, ...] = (
         ),
         code="scanpath_studio/plots.py:compute_marker_sizes",
         unit="px (marker diameter)",
-        missing="A missing duration is treated as 0 ms: the smallest marker.",
+        missing="A missing duration uses the midpoint of the marker size range.",
         precedence=(
             "One scale for single-trial figures, both comparison sides, replays "
             "and bulk exports, so a duration draws at one size in all of them; "

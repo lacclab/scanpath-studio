@@ -292,10 +292,36 @@ def _version_picker(at):
     return next((s for s in at.selectbox if s.label == "Word version"), None)
 
 
+@pytest.mark.parametrize("profile", ["text", "group"])
+def test_an_omitted_word_alone_offers_a_version_choice(profile):
+    words = _answer_screens().drop(index=5)
+    words["text"] = words["text"].replace("no", "yes")
+    if profile == "text":
+        at = _profile(words)
+    else:
+        at = AppTest.from_function(_group_word_app)
+        at.session_state["comparison"] = False
+        at.session_state["words"] = words
+        at.session_state["pgrp_view"] = "Word profile"
+        at.session_state["pgrp_mode"] = "Independent filter sets"
+        at.run()
+    assert not at.exception
+    picker = _version_picker(at)
+    assert picker is not None
+    assert [opt.split(" · ")[1] for opt in picker.options] == [
+        "2 reading(s)",
+        "1 reading(s)",
+    ]
+    picker.select_index(1).run()
+    assert not at.exception
+    assert _version_picker(at).index == 1
+
+
 def test_a_word_version_is_chosen_per_screen():
     at = _profile(_answer_screens())
     picker = _version_picker(at)
     assert picker is not None
+    assert picker.value is None
     assert [o.split(" · ")[1] for o in picker.options] == [
         "2 reading(s)",
         "1 reading(s)",
@@ -306,4 +332,4 @@ def test_a_word_version_is_chosen_per_screen():
     # Another screen's versions are other readers: the choice does not follow.
     next(s for s in at.selectbox if s.label == "Screen").select("s2").run()
     assert not at.exception
-    assert _version_picker(at).index == 0
+    assert _version_picker(at).value is None

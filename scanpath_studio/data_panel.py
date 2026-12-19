@@ -11,10 +11,10 @@ browser and never changes the figure, its exports or its settings.
 The figure lives in `tabs.render_true_scale_chart`'s same-origin iframe, so a
 small v2 component on the page reaches its Plotly graph div by id, as the
 Export subtab's image button does. Fixations are found in the figure by the
-``publication_order`` (their ``order_in_trial``) the builder stamps on each
+``publication_event`` (their within-reading key) the builder stamps on each
 fixation trace's ``meta``, at the positions the figure drew them — snapped or
 drift-corrected positions included; word boxes by the data's own rectangles
-(`measures.word_box_bounds`), which is what the figure outlines.
+(`measures.word_box_rectangles`), which is what the figure outlines.
 """
 
 from __future__ import annotations
@@ -28,9 +28,15 @@ import streamlit as st
 
 from . import chart_axes, ui_mode
 from .constants import WORD_KEY
-from .data import PER_TRIAL_CACHE_ENTRIES, FrameKey, frame_fingerprint
+from .data import (
+    PER_TRIAL_CACHE_ENTRIES,
+    FrameKey,
+    frame_fingerprint,
+    in_fixation_order,
+    recorded_fixations,
+)
 from .icons import ICONS, spoken
-from .measures import assign_fixations_to_words, fixation_clock, word_box_bounds
+from .measures import assign_fixations_to_words, fixation_clock, word_box_rectangles
 from .multipart import SCREEN_ID, grouping_columns
 from .phrases_ui import render_aoi_phrase
 from .session_keys import SINGLE_COMPARE_TOGGLE, SINGLE_DATA_PANEL
@@ -172,7 +178,7 @@ def _placed_on_words(fixations: pd.DataFrame, words: pd.DataFrame) -> pd.DataFra
 def fixation_table(fixations: pd.DataFrame, words: pd.DataFrame) -> pd.DataFrame:
     """The fixations in reading order, one row each.
 
-    ``#`` is ``order_in_trial``, the fixation's identity in the figure;
+    ``#`` is the displayed ``order_in_trial``;
     ``Onset (ms)`` is from the reading's first fixation (`measures.fixation_clock`).
     A fixation the data gives no word is placed in the word box it falls in,
     as the reading measures place it (`measures.assign_fixations_to_words`).
@@ -180,19 +186,18 @@ def fixation_table(fixations: pd.DataFrame, words: pd.DataFrame) -> pd.DataFrame
     columns = ["#", "Word", "Onset (ms)", "Duration (ms)", "X", "Y", "Word ID"]
     if fixations.empty or "order_in_trial" not in fixations.columns:
         return pd.DataFrame(columns=columns)
-    ordered = fixations.sort_values("timestamp_ms", kind="stable").reset_index(
-        drop=True
-    )
+    ordered = in_fixation_order(fixations).reset_index(drop=True)
     onsets, recorded = fixation_clock(ordered)
+    measurements = recorded_fixations(ordered)
     table = pd.DataFrame(
         {
             "#": pd.to_numeric(ordered["order_in_trial"], errors="coerce").astype(
                 "Int64"
             ),
             "Onset (ms)": np.round(onsets, 1),
-            "Duration (ms)": _rounded(ordered.get("duration_ms", pd.Series()), 1),
-            "X": _rounded(ordered["x"], 1),
-            "Y": _rounded(ordered["y"], 1),
+            "Duration (ms)": _rounded(measurements.get("duration_ms", pd.Series()), 1),
+            "X": _rounded(measurements["x"], 1),
+            "Y": _rounded(measurements["y"], 1),
         }
     )
     if recorded and SCREEN_ID in ordered:
@@ -242,12 +247,19 @@ def aoi_table(words: pd.DataFrame) -> pd.DataFrame:
 
 
 def aoi_boxes(words: pd.DataFrame) -> list[list[float] | None]:
-    """Each word's ``[x0, y0, x1, y1]`` in data units, ``None`` when incomplete."""
-    boxes: list[list[float] | None] = []
-    for edges in zip(*word_box_bounds(words.reset_index(drop=True)), strict=True):
-        boxes.append(
-            [float(v) for v in edges] if all(np.isfinite(v) for v in edges) else None
-        )
+    """Each word's rectangles as consecutive x0, y0, x1, y1 groups.
+
+    A selection is a word row. Clicking any one of its rectangles picks
+    that row, while the space between its rectangles belongs to neither.
+    """
+    boxes: list[list[float] | None] = [None] * len(words)
+    bounds, owners = word_box_rectangles(words.reset_index(drop=True))
+    for row, *edges in zip(owners, *bounds, strict=True):
+        if all(np.isfinite(v) for v in edges):
+            coords = boxes[row]
+            if coords is None:
+                boxes[row] = coords = []
+            coords.extend(float(v) for v in edges)
     return boxes
 
 
@@ -360,11 +372,15 @@ def _detail_of_rows(table: str, picked: pd.DataFrame) -> str:
     if table != PANEL_FIXATIONS:
         return f"**{len(picked)} word boxes**{on}"
     durations = pd.to_numeric(picked["Duration (ms)"], errors="coerce")
-    timing = (
-        f" · total {_num(durations.sum(), ' ms')} · mean {_num(durations.mean(), ' ms')}"
-        if durations.notna().any()
-        else ""
-    )
+    timed = int(durations.count())
+    timing = ""
+    if timed:
+        coverage = (
+            f"total {_num(durations.sum(), ' ms')}"
+            if timed == len(picked)
+            else f"{timed} of {len(picked)} timed"
+        )
+        timing = f" · {coverage} · mean {_num(durations.mean(), ' ms')}"
     return f"**{len(picked)} fixations**{timing}{on}"
 
 
@@ -423,12 +439,12 @@ export default function (component) {
     return null;
   };
 
-  // The fixation markers as drawn: order_in_trial -> {x, y, r} in data units
-  // and marker pixels, from the traces carrying `meta.publication_order`.
+  // The fixation markers as drawn: event key -> {x, y, r} in data units
+  // and marker pixels, from the traces carrying `meta.publication_event`.
   const markers = (gd) => {
     const out = new Map();
     for (const trace of gd._fullData || []) {
-      const order = trace.meta && trace.meta.publication_order;
+      const order = trace.meta && trace.meta.publication_event;
       if (!Array.isArray(order) || trace.visible !== true) continue;
       if (trace.xaxis !== 'x' || trace.yaxis !== 'y') continue;
       const size = trace.marker && trace.marker.size;
@@ -456,6 +472,12 @@ export default function (component) {
     return [(e.clientX - box.left) / scale, (e.clientY - box.top) / scale];
   };
 
+  // Each table row can own more than one disjoint rectangle.
+  function* rectangles(coords) {
+    if (!coords) return;
+    for (let i = 0; i < coords.length; i += 4) yield coords.slice(i, i + 4);
+  }
+
   const hit = (gd, e) => {
     const d = link.data;
     const [px, py] = eventPx(gd, e);
@@ -474,13 +496,14 @@ export default function (component) {
     const fl = gd._fullLayout;
     const x = fl.xaxis.p2d(px - fl.xaxis._offset), y = fl.yaxis.p2d(py - fl.yaxis._offset);
     let best = null, bestArea = Infinity;
-    d.boxes.forEach((b, row) => {
-      if (!b) return;
-      // Half-open, as `measures.word_box_contains`: a shared edge belongs to
-      // the box that starts there.
-      if (x >= b[0] && x < b[2] && y >= b[1] && y < b[3]) {
-        const area = (b[2] - b[0]) * (b[3] - b[1]);
-        if (area < bestArea) { best = row; bestArea = area; }
+    d.boxes.forEach((coords, row) => {
+      for (const b of rectangles(coords)) {
+        // Half-open, as `measures.word_box_contains`: a shared edge belongs to
+        // the box that starts there.
+        if (x >= b[0] && x < b[2] && y >= b[1] && y < b[3]) {
+          const area = (b[2] - b[0]) * (b[3] - b[1]);
+          if (area < bestArea) { best = row; bestArea = area; }
+        }
       }
     });
     return best;
@@ -538,17 +561,18 @@ export default function (component) {
       make('circle', { cx, cy, r, ...ring, stroke: '#FFC400', 'stroke-width': 3 });
       return;
     }
-    const b = d.spatial && d.boxes[row];
-    if (!b) return;
-    const [x0, y0] = toPx(gd, b[0], b[1]);
-    const [x1, y1] = toPx(gd, b[2], b[3]);
-    const rect = {
-      x: Math.min(x0, x1) - 2, y: Math.min(y0, y1) - 2,
-      width: Math.abs(x1 - x0) + 4, height: Math.abs(y1 - y0) + 4, rx: 3,
-    };
-    make('rect', { ...rect, fill: '#FFC400', 'fill-opacity': 0.22, stroke: '#111',
-                   'stroke-width': 5, 'stroke-opacity': 0.55 });
-    make('rect', { ...rect, fill: 'none', stroke: '#FFC400', 'stroke-width': 2.5 });
+    if (!d.spatial) return;
+    for (const b of rectangles(d.boxes[row])) {
+      const [x0, y0] = toPx(gd, b[0], b[1]);
+      const [x1, y1] = toPx(gd, b[2], b[3]);
+      const rect = {
+        x: Math.min(x0, x1) - 2, y: Math.min(y0, y1) - 2,
+        width: Math.abs(x1 - x0) + 4, height: Math.abs(y1 - y0) + 4, rx: 3,
+      };
+      make('rect', { ...rect, fill: '#FFC400', 'fill-opacity': 0.22, stroke: '#111',
+                     'stroke-width': 5, 'stroke-opacity': 0.55 });
+      make('rect', { ...rect, fill: 'none', stroke: '#FFC400', 'stroke-width': 2.5 });
+    }
   };
 
   // The rows a box or lasso selection encloses, in table order: a fixation
@@ -586,8 +610,13 @@ export default function (component) {
       return rows;
     }
     if (!d.spatial) return rows;
-    d.boxes.forEach((b, row) => {
-      if (b && test((b[0] + b[2]) / 2, (b[1] + b[3]) / 2)) rows.push(row);
+    d.boxes.forEach((coords, row) => {
+      for (const b of rectangles(coords)) {
+        if (test((b[0] + b[2]) / 2, (b[1] + b[3]) / 2)) {
+          rows.push(row);
+          break;
+        }
+      }
     });
     return rows;
   };
@@ -801,24 +830,21 @@ def render_panel(
         _render_link(table, orders, boxes, figure, selected)
 
 
-def _fixation_orders(frame: pd.DataFrame) -> list[int | None]:
-    """The fixation table's ``#`` column, as the component reads it."""
-    return [None if pd.isna(v) else int(v) for v in frame["#"]]
+def _fixation_orders(frame: pd.DataFrame) -> list[str]:
+    """Event keys in the underlying order Streamlit uses for row selection."""
+    return chart_axes.event_keys(frame["#"])
 
 
-def _reading_orders(fixations: pd.DataFrame) -> list[int | None]:
-    """The fixation table's ``#`` column without building the table: each
-    fixation's ``order_in_trial``, in onset order."""
+def _reading_orders(fixations: pd.DataFrame) -> list[str]:
+    """The same event keys without building a table when the panel is shut."""
     if fixations.empty or "order_in_trial" not in fixations.columns:
         return []
-    ordered = fixations.sort_values("timestamp_ms", kind="stable")["order_in_trial"]
-    values = pd.to_numeric(ordered, errors="coerce")
-    return [None if pd.isna(v) else int(v) for v in values]
+    return chart_axes.event_keys(in_fixation_order(fixations)["order_in_trial"])
 
 
 def _render_link(
     table: str,
-    orders: list[int | None],
+    orders: list[str],
     boxes: list[list[float] | None],
     figure: FigureLink,
     selected: list[int],

@@ -461,6 +461,8 @@ class TestStimuliTable:
             "[page-2 · seen by p2] Second page too"
         )
 
+        assert row["Differs by reader"] == "page-2 (2 versions)"
+
     def test_a_single_screen_text_names_who_saw_each_version(self):
         import pandas as pd
 
@@ -606,10 +608,16 @@ class TestStimuliTable:
         assert "[(no screen id) · seen by p2] Other Other" in row["Text"]
 
     def test_a_text_without_word_text_is_an_empty_passage(self):
-        words = self._paged_words(text=["", "", "nan", ""])
+        words = self._paged_words(text=["", None, float("nan"), " "])
         row = self._build(words).iloc[0]
         assert row["Text"] == "[page-10] [page-2]"
         assert row["# Words"] == 0
+
+    def test_a_literal_nan_is_shown_and_counted_as_a_word(self):
+        words = self._paged_words(text=["", "", "nan", ""])
+        row = self._build(words).iloc[0]
+        assert row["Text"] == "[page-10] nan [page-2]"
+        assert row["# Words"] == 1
 
     def test_texts_every_reader_saw_alike_have_no_version_column(self):
         table = self._build(self._paged_words(readers=("p1", "p2")))

@@ -1,0 +1,1 @@
+When fixation and gaze coordinates have different headers, hover text identifies each source; Share keeps the mapping for gaze-only data and lists the recorded steps for derived fields; in the API, pass `column_names=data.column_names` after a merge drops table metadata to keep the original names in plots.

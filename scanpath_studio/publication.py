@@ -48,7 +48,12 @@ def source(
     settings: dict[str, Any] | None = None,
     references: Sequence[str] = (),
 ) -> dict[str, Any]:
-    """Capture the figure as drawn, including its axes, reading clock and disclosures."""
+    """Capture the figure as drawn, including its axes, reading clock and disclosures.
+
+    A change to the artwork, title, description, references or view settings
+    makes a distinct source. The download format, size and export timestamp
+    do not change what was captured and keep the same draft identity.
+    """
     raw = pio.to_json(figure, validate=False, remove_uids=False, engine="json")
     content = json.loads(raw)
     from .plots import replay_page_box

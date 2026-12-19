@@ -677,3 +677,53 @@ class TestImportedMeasuresOnUnfixatedWords:
         fix = _read_words(four_word_layout, [(1, 200), (2, 150)])
         out = compute_per_word_measures(fix, words)
         assert list(out["second_pass_duration_ms"]) == [0.0, 150.0, 0.0, 0.0]
+
+
+def test_partial_duration_is_unknown_not_a_shorter_total(four_word_layout):
+    fix = _make_fixations(
+        [(140, 70, np.nan, 0), (140, 70, 100, 200), (240, 70, 0, 350)]
+    )
+    words = four_word_layout.assign(
+        first_fixation_ms=[np.nan, 8, np.nan, np.nan],
+        n_fixations=[np.nan, 1, np.nan, np.nan],
+    )
+    result = compute_per_word_measures(fix, words)
+    assert pd.isna(result.loc[0, "total_fixation_duration_ms"])
+    assert pd.isna(result.loc[0, "first_fixation_ms"])
+    assert result.loc[1, "total_fixation_duration_ms"] == 0
+    assert result.loc[1, "first_fixation_ms"] == 8
+    assert result["n_fixations_source"].tolist() == [
+        "computed",
+        "imported",
+        "computed",
+        "computed",
+    ]
+
+
+def test_assignment_across_public_frames(four_word_layout):
+    from scanpath_studio.data import FIX_WORD_ID_MAPPED, shareable_frame
+
+    fix = _make_fixations([(140, 70, 10, 0)]).assign(word_id=np.nan)
+    for supplied in (True, False):
+        fix[FIX_WORD_ID_MAPPED] = supplied
+        share = shareable_frame(fix, table="fixations")
+        restored = assign_fixations_to_words(share, four_word_layout)
+        assert bool(restored["word_id"].isna().all()) is supplied
+
+
+def test_endpoint_distance_and_reported_amplitude_have_distinct_origins():
+    from scanpath_studio.data import PLACED_COORDINATES
+
+    fix = _make_fixations(
+        [(0, 0, 30, 0), (3, 4, 30, 50), (8, 4, 30, 100), (12, 4, 30, 150)]
+    )
+    fix["word_id"] = 1
+    fix["saccade_amplitude"] = [np.nan, 12, np.nan, np.nan]
+    fix[PLACED_COORDINATES["x"]] = [False, False, False, True]
+    enriched = enrich_fixations(fix)
+    assert enriched["saccade_amplitude_source"].iloc[1:3].tolist() == [
+        "reported",
+        "endpoints",
+    ]
+    assert enriched["saccade_amplitude"].iloc[1:3].tolist() == [12, 5]
+    assert pd.isna(enriched["saccade_amplitude"].iloc[-1])

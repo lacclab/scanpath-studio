@@ -3,8 +3,7 @@
 The pickers *display* ``l37_1129_2_2_1_Adv_r1`` as ``l37_1129 · 2_2_1_Adv · r1``.
 A plain split on ``_`` cannot do that — the reader id has an underscore of its
 own — so the parts come from the ids the trial is known to be made of, and an
-id none of them matches stays as it is. The text id stays whole and a first
-reading (``r0``) is left out. Only the display changes: the selected value
+id none of them matches stays as it is. The text id stays whole. Only the display changes: the selected value
 is still the id itself.
 """
 
@@ -31,30 +30,24 @@ class TestTrialIdParts:
         assert parts == [
             ("participant", "l37_1129"),
             ("text", "2_2_1_Adv"),
-            ("reading", "r1"),
+            ("trial id", "r1"),
         ]
         assert trial_id_display(parts) == "l37_1129 · 2_2_1_Adv · r1"
 
-    def test_a_first_reading_is_not_shown(self):
-        """A dataset of first readings would show `r0` on every trial, which
-        says nothing."""
+    def test_all_trial_components_are_shown(self):
         parts = trial_id_parts(
             "l37_1129_2_2_1_Adv_r0", participant_id="l37_1129", text_id="2_2_1_Adv"
         )
-        assert parts[-1] == ("reading", "r0")
-        assert trial_id_display(parts) == "l37_1129 · 2_2_1_Adv"
+        assert parts[-1] == ("trial id", "r0")
+        assert trial_id_display(parts) == "l37_1129 · 2_2_1_Adv · r0"
 
-    def test_disambiguated_repeat_reads_as_text_and_reading(self):
-        # `data._disambiguate_repeated_readings` appends `_r2` to a text id.
+    def test_no_special_suffix_even_with_text_id(self):
         parts = trial_id_parts("3_r2", participant_id="p1", text_id="3")
-        assert parts == [("text", "3"), ("reading", "r2")]
-        assert trial_id_display(parts) == "3 · r2"
+        assert parts == [("trial id", "3_r2")]
+        assert trial_id_display(parts) == "3_r2"
 
-    def test_an_id_that_does_not_split_still_sets_its_reading_off(self):
-        """Wherever a repeat suffix is shown it reads `· r2`, not `_r2`."""
-        assert trial_id_display(trial_id_parts("someone_else_r2")) == (
-            "someone_else · r2"
-        )
+    def test_a_literal_suffix_stays_in_the_original_id(self):
+        assert trial_id_display(trial_id_parts("someone_else_r2")) == "someone_else_r2"
 
     @pytest.mark.parametrize(
         ("trial_id", "participant", "text"),
@@ -95,13 +88,12 @@ class TestTrialIdLayout:
         )
         display, names = trial_id_layout(combos)
         assert display == {
-            "l37_1129_2_2_1_Adv_r0": "l37_1129 · 2_2_1_Adv",
+            "l37_1129_2_2_1_Adv_r0": "l37_1129 · 2_2_1_Adv · r0",
             "l37_1129_2_2_2_Ele_r1": "l37_1129 · 2_2_2_Ele · r1",
         }
-        # One trial shows its reading, so the help names it.
-        assert names == ("participant", "text", "reading")
+        assert names == ("participant", "text", "trial id")
 
-    def test_first_readings_only_name_no_reading_part(self):
+    def test_a_trial_component_is_not_hidden(self):
         combos = pd.DataFrame(
             {
                 "participant_id": ["l37_1129"],
@@ -110,8 +102,8 @@ class TestTrialIdLayout:
             }
         )
         display, names = trial_id_layout(combos)
-        assert display == {"l37_1129_2_2_1_Adv_r0": "l37_1129 · 2_2_1_Adv"}
-        assert names == ("participant", "text")
+        assert display == {"l37_1129_2_2_1_Adv_r0": "l37_1129 · 2_2_1_Adv · r0"}
+        assert names == ("participant", "text", "trial id")
 
     def test_composite_columns_spell_the_id_out(self):
         combos = pd.DataFrame(
@@ -147,7 +139,7 @@ class TestTrialIdLayout:
     def test_help_names_the_parts_and_the_reading(self):
         text = trial_id_help(("participant", "text", "reading"))
         assert "participant · text · reading" in text
-        assert "`r1`" in text
+        assert "`r1`" not in text
         assert "`r1`" not in trial_id_help(("participant", "text"))
 
     def test_shown_reads_one_trials_rows(self):
@@ -159,7 +151,7 @@ class TestTrialIdLayout:
         rows["participant_id"] = "OneStop · l37_1129"
         assert (
             trial_id_shown("l37_1129_2_2_1_Adv_r0", rows, participant_id="l37_1129")
-            == "l37_1129 · 2_2_1_Adv"
+            == "l37_1129 · 2_2_1_Adv · r0"
         )
         assert trial_id_shown("t5", None) == "t5"
 
@@ -202,9 +194,9 @@ def test_the_scanpath_pickers_show_ids_by_part_and_explain_them():
     # The value is still the id itself; only the option text is split.
     assert "_" in picker.value
     assert all(" · " in option for option in picker.options), picker.options
-    # The text id is one part, and the demo's first readings show none.
+    # Every part of the supplied trial id is displayed.
     assert "participant · text" in picker.help
-    assert not any(o.endswith(" · r0") for o in picker.options), picker.options
+    assert "2_2_1_Adv" in " ".join(picker.options)
 
     compare = at.selectbox(key=editor_key(at, "single_compare_trial"))
     assert compare.label == "Trial B"

@@ -418,8 +418,7 @@ def test_stimulus_words_without_fixations_get_synthetic_participant(stimulus_wor
 
 
 def test_a_repeated_reading_gets_the_stimulus_words_too(stimulus_words_df):
-    """The second reading's id is `t1_r2`, which a table keyed by the text
-    alone never has — the broadcast must still find its boxes."""
+    """Both readings explicitly name the same stimulus."""
     fixations = pd.DataFrame(
         {
             "reader_id": [7, 7, 7, 7],
@@ -431,10 +430,20 @@ def test_a_repeated_reading_gets_the_stimulus_words_too(stimulus_words_df):
         }
     )
     words, fixations = sps.load_scanpath_data(
-        words=stimulus_words_df, fixations=fixations, names="canonical"
+        words=stimulus_words_df,
+        fixations=fixations,
+        fix_schema={
+            "participant": "reader_id",
+            "trial": "TRIAL_INDEX",
+            "text_id": "text_id",
+            "x": "x",
+            "y": "y",
+            "duration": "fixation_duration",
+        },
+        names="canonical",
     )
-    assert set(fixations["trial_id"]) == {"t1", "t1_r2"}
-    for trial in ("t1", "t1_r2"):
+    assert set(fixations["trial_id"]) == {"1", "3"}
+    for trial in ("1", "3"):
         boxes = words[(words["participant_id"] == "7") & (words["trial_id"] == trial)]
         assert boxes["text"].tolist() == ["Hello", "world"], trial
 
@@ -609,6 +618,8 @@ def test_load_potec(potec_root):
     reader0 = fixations[fixations["participant_id"] == "0"]
     assert reader0["x"].tolist() == [104.0, 156.5, 86.5]
     assert reader0["y"].tolist() == [60.0] * 3
+    assert reader0["position_source"].eq("character box center").all()
+    assert reader0["character_aoi"].notna().all()
     assert reader0["duration_ms"].tolist() == [210.0, 190.0, 250.0]
     # word ids link fixations to the word AOIs
     assert reader0["word_id"].tolist() == [1.0, 2.0, 1.0]
@@ -1309,8 +1320,8 @@ def test_onestop_repeated_reading_is_its_own_trial(tmp_path):
     )
     assert words["text_id"].nunique() == 1
     assert set(words["trial_id"]) == {
-        f"p1_{_FAKE_ONESTOP_PARAGRAPH}_r0",
-        f"p1_{_FAKE_ONESTOP_PARAGRAPH}_r1",
+        f"p1_False_{_FAKE_ONESTOP_PARAGRAPH}",
+        f"p1_True_{_FAKE_ONESTOP_PARAGRAPH}",
     }
 
 
@@ -3010,3 +3021,35 @@ def test_a_screen_only_one_report_has_is_dropped_not_fatal(tmp_path, caplog):
     assert set(fixations["participant_id"]) == {"p1"}
     assert set(words["participant_id"]) == {"p1"}
     assert "the other report does not have" in caplog.text
+    assert fixations.attrs["omitted_screens"][0][-1] == "Words"
+
+
+def test_characters_do_not_assign_the_space_between_two_rectangles():
+    from scanpath_studio.measures import assign_word_ids_single, fixation_in_text_mask
+
+    chars = pd.DataFrame(
+        dict(
+            trial=["t"] * 2,
+            word=[7, 7],
+            x=[0, 20],
+            y=[0, 0],
+            width=[10, 10],
+            height=[10, 10],
+        )
+    )
+    schema = dict(
+        trial="trial", word_id="word", x="x", y="y", width="width", height="height"
+    )
+    raw = data_module.aggregate_char_boxes(chars, schema)
+    words = data_module.normalize(data_module.TableKind.WORDS, raw, schema).frame
+    assert "word_rectangles" in words
+    fix = pd.DataFrame(
+        dict(
+            participant_id=words.participant_id.iloc[0],
+            trial_id="t",
+            x=[5, 15, 25],
+            y=[5] * 3,
+        )
+    )
+    np.testing.assert_equal(assign_word_ids_single(fix, words), [7, np.nan, 7])
+    assert fixation_in_text_mask(fix, words).tolist() == [True, False, True]

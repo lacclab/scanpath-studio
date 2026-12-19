@@ -68,7 +68,11 @@ _NORMALIZED_ID_COLUMNS = ("participant_id", "trial_id")
 
 
 def named_in(
-    frame: pd.DataFrame | None, label: str, *, optional: bool = False
+    frame: pd.DataFrame | None,
+    label: str,
+    *,
+    optional: bool = False,
+    column_names: dict[str, Any] | None = None,
 ) -> tuple[pd.DataFrame, ColumnNames | None]:
     """``(canonical frame, its map)`` for a frame handed to the API.
 
@@ -77,6 +81,9 @@ def named_in(
     map is returned for the call's options, figure text and output frames. A
     canonical frame passes as it is, with no map. ``optional`` takes ``None``
     as the empty table."""
+    layout = (column_names or {}).get(label)
+    if isinstance(layout, ColumnNames) and isinstance(frame, pd.DataFrame):
+        frame = layout.restore_layout(frame)
     found = _cn.frame_names(frame)
     frame = _cn.to_canonical_frame(frame)
     frame = (
@@ -103,16 +110,11 @@ def call_names(
     gaze's), or ``None`` when every frame was canonical. ``given`` is a
     ``column_names=`` argument (``ScanpathData.column_names``), which names
     canonical frames and wins over what the frames carry."""
-    if given:
-        return _cn.across_tables(
-            {
-                table: names
-                if isinstance(names, ColumnNames)
-                else ColumnNames.from_payload(names)
-                for table, names in given.items()
-            }
-        )
     present = {table: names for table, names in maps.items() if names is not None}
+    for table, names in (given or {}).items():
+        present[table] = (
+            names if isinstance(names, ColumnNames) else ColumnNames.from_payload(names)
+        )
     return _cn.across_tables(present) if present else None
 
 
@@ -139,8 +141,9 @@ def require_normalized(frame: object, label: str) -> pd.DataFrame:
             "Pass the frames returned by load_scanpath_data(...) (raw tables have "
             "to go through it first). A frame it returned under the dataset's own "
             "names loses that map when merged or concatenated with another table "
-            "(pandas drops DataFrame.attrs there): pass the result through "
-            "load_scanpath_data(...) again, or load with names='canonical'."
+            "(pandas drops DataFrame.attrs there). For plots, pass "
+            "column_names=data.column_names from the original load. Otherwise "
+            "load with names='canonical'."
         )
     return frame
 

@@ -14,6 +14,7 @@ import ast
 import importlib
 import pkgutil
 import re
+from collections.abc import Mapping
 from functools import cache
 from pathlib import Path
 
@@ -28,19 +29,20 @@ from scanpath_studio.constants import (
     VIEW_SCANPATH,
 )
 from scanpath_studio.session_keys import CORPUS_SUBTAB
+from scanpath_studio.widget_model import editor_bindings
 from tests.conftest import APP_SCRIPT, pin_view
 
 _ANIMATE = {"single_animate": True}
 _COMPARE = {"single_compare_toggle": True}
 
 
-def _states() -> list[tuple[str, dict, str]]:
+def _states() -> list[tuple[str, Mapping[str, object], str]]:
     """``(view, state, ui)`` for every view, subtab and mode that draws a
     popover: the plot alone, replayed and compared, in both modes; each
     Scanpath subtab; each Corpus Analysis subtab; each Data page panel."""
     from scanpath_studio.tabs import subtab_labels_for
 
-    states = [
+    states: list[tuple[str, Mapping[str, object], str]] = [
         (VIEW_SCANPATH, state, ui)
         for ui in ("full", "essentials")
         for state in ({}, _ANIMATE, _COMPARE)
@@ -103,7 +105,7 @@ def _listed(where: str) -> set[str]:
 
 
 def _keys_in(node) -> set[str]:
-    found = set()
+    found: set[str] = set()
     key = getattr(node, "key", None)
     if isinstance(key, str):
         found.add(key)
@@ -115,8 +117,9 @@ def _keys_in(node) -> set[str]:
 
 
 @cache
-def _popover_keys() -> frozenset[str]:
+def _popover_keys() -> tuple[frozenset[str], frozenset[str]]:
     keys: set[str] = set()
+    models: set[str] = set()
     for view, state, ui in _states():
         at = AppTest.from_file(APP_SCRIPT, default_timeout=180)
         at.query_params["ui"] = ui
@@ -129,15 +132,18 @@ def _popover_keys() -> frozenset[str]:
         # rerun of the same state draws the same keys.
         at.run()
         assert not at.exception, at.exception
+        bindings = editor_bindings(at.session_state)
         for popover in at.get("popover"):
-            keys |= _keys_in(popover)
-    return frozenset(keys)
+            controls = _keys_in(popover)
+            keys.update(controls)
+            models.update(bindings[key] for key in controls if key in bindings)
+    return frozenset(keys), frozenset(models)
 
 
 def _session_names(function: ast.AST) -> set[str]:
     """Names that hold session state in ``function``: ``ss`` by convention, and
     any name it binds to ``st.session_state``."""
-    names = {"ss"}
+    names: set[str] = {"ss"}
     for node in ast.walk(function):
         if isinstance(node, ast.Assign) and (
             ast.unparse(node.value) == "st.session_state"
@@ -146,13 +152,15 @@ def _session_names(function: ast.AST) -> set[str]:
     return names
 
 
-def _keys_named(key: ast.AST, module_name: str, popover: frozenset[str]) -> set:
+def _keys_named(key: ast.AST, module_name: str, popover: frozenset[str]) -> set[str]:
     if isinstance(key, ast.Constant) and isinstance(key.value, str):
         return {key.value} & popover
     if isinstance(key, ast.JoinedStr):
         # Each `{…}` as one underscore-free word, as `{prefix}` or `{idx}` is.
         pattern = "".join(
-            re.escape(part.value) if isinstance(part, ast.Constant) else "[A-Za-z0-9]*"
+            re.escape(str(part.value))
+            if isinstance(part, ast.Constant)
+            else "[A-Za-z0-9]*"
             for part in key.values
         )
         return {k for k in popover if re.fullmatch(pattern, k)}
@@ -213,11 +221,11 @@ def _direct_writes(popover: frozenset[str]) -> dict[str, set[str]]:
 def test_a_write_to_a_popover_widget_holds_against_its_echo():
     """Every plain write to a popover widget's key is listed: with why the
     browser's echo cannot undo it, or as a known hazard. Other settings use a separate editor key."""
-    popover = _popover_keys()
-    # A broken walk would find no keys and pass everything below.
-    assert any(key.startswith("_global_show_saccade_arrows_") for key in popover)
-    assert any(key.startswith("_cmp0_") for key in popover)
-    assert any(key.startswith("_anim_quality__w") for key in popover)
+    popover, models = _popover_keys()
+    # Check the settings reached by the walk, independently of which
+    # temporary control identities were used to display them.
+    assert {"global_show_saccade_arrows", "anim_quality"} <= models
+    assert any(key.startswith("cmp0_") for key in models)
 
     # A preset or a settings file writes the figure model directly. No
     # popover may send a native widget value on one of those same keys.

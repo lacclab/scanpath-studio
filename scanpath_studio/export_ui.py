@@ -19,7 +19,7 @@ from .column_names import active as active_column_names
 from .constants import GENERATED_SOURCES, computed_measures_enabled
 from .controls import selected_hover_text
 from .data import FrameKey, frame_fingerprint, text_column, vouch_for_frames
-from .data_source import current_dataset_name
+from .data_source import current_dataset_name, current_dataset_token, uploaded_stimulus
 from .export import (
     DEFAULT_PATH_PATTERN,
     DEFAULT_PRINT_DPI,
@@ -766,7 +766,6 @@ def bundle_figure_settings(
             key: viz_settings[key]
             for key in (
                 "show_stimulus_image",
-                "stimulus_image_upload_uri",
                 "stimulus_image_opacity",
                 "stimulus_image_offset_x",
                 "stimulus_image_offset_y",
@@ -776,7 +775,12 @@ def bundle_figure_settings(
             if key in viz_settings
         }
     )
-    bulk_settings["data_source"] = st.session_state.get("data_source_choice")
+    # The export may include an uploaded page while another screen is open.
+    if replacement := uploaded_stimulus():
+        target, uri = replacement
+        bulk_settings["stimulus_image_upload_target"] = target.page
+        bulk_settings["stimulus_image_upload_uri"] = uri
+    bulk_settings["data_source"] = current_dataset_token()
     bulk_settings["data_source_label"] = current_dataset_name()
     bulk_settings["dataset_references"] = dataset_credit.references(st.session_state)
     bulk_settings["synthetic_source"] = (
@@ -1256,6 +1260,11 @@ def _render_bundle_download(cache: dict[str, Any], status_slot: DeltaGenerator) 
     # What was made and what failed; a partial zip still downloads.
     built = summarize_export(built_progress, len(bundle))
     getattr(status_slot, built.level)(built.message, icon=ICONS[built.level])
+    if built_progress.missing_stimulus_images:
+        count = built_progress.missing_stimulus_images
+        st.warning(
+            f"No readable stimulus image for {count:,} exported {'screen' if count == 1 else 'screens'}. Those figures omit the image."
+        )
     if built_progress.errors:
         with st.expander(
             f"Export errors ({len(built_progress.errors):,})",

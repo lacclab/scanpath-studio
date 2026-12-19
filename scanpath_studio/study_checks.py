@@ -146,7 +146,10 @@ def reconcile_run_sheet(
         p, t, screen = key
         if screen and key not in planned and (p, t, "") in planned:
             continue
-        layers = received.get(key, set()) if screen else parents.get((p, t), set())
+        # Only a whole-trial *request* covers every screen. An observed
+        # row without a screen tells us nothing about the named pages.
+        whole_trial = key in planned and not screen
+        layers = parents.get((p, t), set()) if whole_trial else received.get(key, set())
         omission = planned.get(key, "")
         if not screen and key not in planned and (p, t) in planned_parents:
             status = "Screen unspecified"

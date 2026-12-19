@@ -761,6 +761,9 @@ def _upload_read(
     # The word-text column the user mapped by hand (the mapping widget's own
     # key) is the one to read verbatim, not the proposed one.
     picked = st.session_state.get(f"{state_prefix}_text")
+    fields = IDENTITY_SCHEMA_FIELDS
+    if st.session_state.get("col_map_words_word_order"):
+        fields = (*fields, "word_id")
     return _UploadRead(
         header,
         tuple(sorted(_columns_chosen_in_state(st.session_state, header))),
@@ -769,7 +772,7 @@ def _upload_read(
         else None,
         # Likewise the id columns picked by hand, read as text so a
         # zero-padded id keeps its zeros.
-        _picked_columns(state_prefix, IDENTITY_SCHEMA_FIELDS, header),
+        _picked_columns(state_prefix, fields, header),
     )
 
 

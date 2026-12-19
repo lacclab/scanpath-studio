@@ -113,6 +113,13 @@ def _editor_choices(viz: Mapping[str, Any], state: Mapping[str, Any]) -> dict[st
         "show_raw_gaze": bool(viz.get("show_raw_gaze", False)),
         "show_stimulus_image": bool(viz.get("show_stimulus_image", False)),
         "show_stimulus": bool(state.get("global_show_stimulus", True)),
+        # The master switch masks its children in the drawn figure. Retain
+        # their choices so showing the stimulus again restores both layers.
+        **{
+            name: bool(state[f"global_{name}"])
+            for name in ("show_word_labels", "show_stimulus_image")
+            if f"global_{name}" in state
+        },
         "show_title": bool(state.get("global_show_title", False)),
         "show_caption": bool(state.get("global_show_caption", False)),
         "reverse_x_axis": bool(state.get("global_reverse_x_axis", False)),

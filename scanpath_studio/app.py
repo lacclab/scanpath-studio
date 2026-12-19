@@ -163,7 +163,6 @@ from scanpath_studio.corpus_tab import (
 )
 from scanpath_studio.crash_report import guarded
 from scanpath_studio.data import (
-    PLACEHOLDER_PARTICIPANTS,
     TRIAL_IDENTITY_SAMPLE,
     TrialIdentityReport,
     adopt_source,
@@ -186,6 +185,7 @@ from scanpath_studio.data import (
     normalized_sample_raw_gaze,
     onestop_data_dir,
     onestop_full_bundle_exists,
+    participant_placeholders,
     position_summary,
     preprocess_fixation_stage,
     propose_fix_schema,
@@ -213,6 +213,7 @@ from scanpath_studio.data_source import (
     StimulusImages,
     cached_stimulus_images,
     dataset_stimulus_images,
+    displayed_source,
     with_dataset_stimulus_images,
 )
 from scanpath_studio.dataset_editor import (
@@ -238,6 +239,7 @@ from scanpath_studio.dataset_registry import (
     ONESTOP_REGIME_TOKEN_CHOICES,
     PLACEHOLDER_SHOWN_KEY,
     UNAVAILABLE_KEY,
+    UnavailableNote,
     dataset_about,
     dataset_display_name,
     dataset_files_present,
@@ -322,6 +324,7 @@ from scanpath_studio.mapping_ui import (
     column_mapping_ui,
 )
 from scanpath_studio.menu import (
+    remember_view_address,
     render_nav,
     render_top_menu,
     view_label,
@@ -1830,7 +1833,10 @@ def _render_desktop_update(result: update_check.UpdateCheck) -> None:
         )
         st.link_button(label, result.download.url, icon=ICONS["download"])
     if clicked and install is not None:  # offered only when nothing refused it
-        _run_desktop_update(result, install)
+        # Clicking in About can rerun just the dialog, outside main's scope.
+        # A cancelled download must still stop the run and close its card.
+        with loading.run_scope():
+            _run_desktop_update(result, install)
 
 
 def _stop_desktop_update(task_key: tuple[Any, ...]) -> None:
@@ -1915,7 +1921,7 @@ def _annotations_dataset(token: str) -> str:
 
 
 def _file_annotations_under_shown_dataset(dataset: str) -> None:
-    """After the load: point the annotation store at what is actually shown.
+    """After the load: point both stores at the dataset actually shown.
 
     ``annotations.activate_dataset`` runs before the load, when nobody knows
     yet whether ``dataset`` is on disk; the loader then reports the demo
@@ -1927,10 +1933,11 @@ def _file_annotations_under_shown_dataset(dataset: str) -> None:
 
     if st.session_state.get(PLACEHOLDER_SHOWN_KEY):
         st.session_state[_ANNOTATIONS_STANDIN_KEY] = dataset
-        _annotations.activate_dataset(st.session_state, DEMO_CHOICE, adopt=False)
     elif st.session_state.get(_ANNOTATIONS_STANDIN_KEY) == dataset:
         st.session_state.pop(_ANNOTATIONS_STANDIN_KEY, None)
-        _annotations.activate_dataset(st.session_state, dataset, adopt=False)
+    owner = displayed_source(dataset, st.session_state)
+    metadata_mod.activate_dataset(st.session_state, owner)
+    _annotations.activate_dataset(st.session_state, owner, adopt=False)
     # Only now is it known which dataset is shown, so only now may it adopt an
     # old cache's unassigned entries — which are on a built-in or public
     # corpus' trials, since every restored upload was already asked for its own.
@@ -1978,7 +1985,7 @@ def _stand_in_sentence(*, elsewhere: bool) -> str:
     return ". The app is **showing the sample data** for now."
 
 
-def _render_dataset_unavailable() -> None:
+def _render_dataset_unavailable(note: UnavailableNote | None) -> None:
     """A first-class "this corpus isn't here yet" state in the main area.
 
     When a download-on-demand corpus' files aren't present, the loaders quietly
@@ -1989,14 +1996,15 @@ def _render_dataset_unavailable() -> None:
     plainly that the demo is what's on screen meanwhile
     (`_stand_in_sentence`).
     """
-    note = st.session_state.pop(UNAVAILABLE_KEY, None)
     # Asked for from Open your recordings: the download starts on its own.
     asked = bool(st.session_state.pop(SAMPLE_DOWNLOAD_ASKED_KEY, False))
     switched = False
     if not note:
         # A corpus this server can't fetch already switched the picker to the
         # demo; its note stays while the demo does.
-        note = st.session_state.get(_UNAVAILABLE_CARRIED_KEY)
+        note = cast(
+            "UnavailableNote | None", st.session_state.get(_UNAVAILABLE_CARRIED_KEY)
+        )
         if note and st.session_state.get("data_source_choice") != DEMO_CHOICE:
             st.session_state.pop(_UNAVAILABLE_CARRIED_KEY, None)
             note = None
@@ -2052,7 +2060,7 @@ def _render_dataset_unavailable() -> None:
                         download_with_card,
                         download_slot,
                         download,
-                        note["root"],
+                        note.get("root") or "",
                         label=note["label"],
                         key=f"{note['key_prefix']}_main",
                     ),
@@ -2358,7 +2366,7 @@ def _render_sample_download_panel(host: DeltaGenerator) -> None:
     """The sample data's download (`_render_dataset_unavailable`), in ``host``:
     the frame where the figure or the charts would stand."""
     with host:
-        _render_dataset_unavailable()
+        _render_dataset_unavailable(st.session_state.pop(UNAVAILABLE_KEY, None))
 
 
 def _offer_sample_data() -> None:
@@ -4115,7 +4123,9 @@ def _dataset_counts(
     return {
         # The ids the loader fills in when a dataset names no participants
         # are not readers: such a dataset's count is unknown, not 1.
-        "Participants": _union_unique("participant_id", PLACEHOLDER_PARTICIPANTS),
+        "Participants": _union_unique(
+            "participant_id", participant_placeholders(*frames)
+        ),
         # From every table that names a text, not the words alone.
         "Texts": len(text_ids(words, fixations, raw_gaze)) or None,
         "Trials": trials,
@@ -6866,6 +6876,7 @@ def _track_author_text_edit(
     word a text edit changed."""
     from scanpath_studio.authoring import (
         default_events,
+        follow_target_words,
         layout_text,
         stale_target_words,
     )
@@ -6886,7 +6897,18 @@ def _track_author_text_edit(
         stale = st.session_state.setdefault(_AUTHOR_STALE_TARGETS_KEY, {}).setdefault(
             source, {}
         )
-        found = stale_target_words(layout_text(events_text, **layout), words, current)
+        before = layout_text(events_text, **layout)
+        found = stale_target_words(before, words, current)
+        if current is not None:
+            updated = follow_target_words(before, words, current, stale)
+            if updated is not current:
+                st.session_state["_authored_events_frame"] = updated.reset_index(
+                    drop=True
+                )
+                st.session_state["_author_events_editor_revision"] += 1
+                moved = updated["word_id"].ne(current["word_id"]).fillna(False)
+                for fixation_id in updated.loc[moved, "fixation_id"]:
+                    found.pop(int(fixation_id), None)
         # An entry already flagged keeps the word it named first, so undoing
         # the edit (or fixing it in two steps) resolves it.
         for fixation_id, entry in found.items():
@@ -7389,24 +7411,35 @@ def _activate_data_source(
 
     ``preproc_host`` is the 🧹 Preprocessing section of the Data page.
     """
-    st.session_state["_active_data_source"] = data_choice
     if st.session_state.get(_AUTHOR_EDITING_KEY) != data_choice:
         st.session_state.pop(_AUTHOR_EDITING_KEY, None)
     if not _authoring_editor_open(data_choice):
         st.session_state.pop("_author_editor_source", None)
-    preprocessing = _preprocessing_settings(preproc_host)
-    if st.session_state.get("_share_selection_source") != data_choice:
+    return _preprocessing_settings(preproc_host)
+
+
+def _source_scope(choice: str) -> tuple[str, str | None]:
+    """A public category needs its selected corpus. Other sources stand alone."""
+    public = setup_override_token(choice) if choice == PUBLIC_DATASETS_CHOICE else None
+    return choice, public
+
+
+def _activate_reading_scope(data_choice: str) -> None:
+    """Bind selections and filters to the loaded dataset, once it is known."""
+    st.session_state["_active_data_source"] = data_choice
+    source_key = _source_scope(data_choice)
+    owner = source_key[1] or data_choice
+    if st.session_state.get("_share_selection_source") != owner:
         st.session_state.pop("_share_selection", None)
-        st.session_state["_share_selection_source"] = data_choice
+        st.session_state["_share_selection_source"] = owner
 
     # The trial-filter stash is keyed per *corpus*: a filter narrowed to a value
     # only one corpus has (a text id, a reader) must not ride into the next one,
     # where no trial can satisfy it and nothing says why the pool went empty.
     # `public_dataset_choice` alone is enough for that: every corpus is its own
     # registry entry.
-    source_key = (data_choice, st.session_state.get("public_dataset_choice"))
     if st.session_state.get("_filters_for") == source_key:
-        return preprocessing
+        return
 
     previous = st.session_state.get("_filters_for")
     stash = st.session_state.setdefault("_filter_stash", {})
@@ -7423,7 +7456,6 @@ def _activate_data_source(
     restored = stash.get(source_key)
     st.session_state["_trial_filters_raw"] = dict(restored) if restored else {}
     st.session_state["_filters_for"] = source_key
-    return preprocessing
 
 
 def forget_source_state(session: MutableMapping[Any, Any], token: str) -> None:
@@ -8184,20 +8216,6 @@ def _load_builtin_source(
     # fields left over from a prior upload so the funnel falls back to the
     # built-in default conditions for these sources.
     st.session_state.pop("wizard_filter_fields", None)
-    # Re-propose the column mapping when the monitor-defining source changes.
-    # The `col_map_*` widget keys persist across reruns, so a previous corpus'
-    # mapping sticks to the next one — e.g. PoTeC maps Trial → `text_id`, and
-    # a next corpus that *also* has a `text_id` column would not be caught by
-    # the stale-column reset (which only fires when a mapped column
-    # vanishes), so its own `trial_id` would be ignored and its trials
-    # collapsed into one per text. Clearing on source change lets each
-    # corpus auto-detect its own mapping; same-source reruns (and restores)
-    # keep their keys. Mirrors the canvas re-seed in seed_canvas_state.
-    source_key = (load.data_choice, st.session_state.get("public_dataset_choice"))
-    if st.session_state.get("_colmap_seeded_for") != source_key:
-        reset_column_mapping()
-        st.session_state["_colmap_seeded_for"] = source_key
-    restore_builtin_mapping(source_key)
     raw_words_df, raw_fixations_df = load_words_and_fixations(
         source,
         participant=load.participant,
@@ -8213,6 +8231,21 @@ def _load_builtin_source(
     _switch_missing_corpus_to_demo()
     # The demo may have stood in for a corpus that isn't here.
     _file_annotations_under_shown_dataset(load.dataset_owner)
+    shown = displayed_source(load.data_choice, st.session_state)
+    # Re-propose the column mapping when the monitor-defining source changes.
+    # The `col_map_*` widget keys persist across reruns, so a previous corpus'
+    # mapping sticks to the next one — e.g. PoTeC maps Trial → `text_id`, and
+    # a next corpus that *also* has a `text_id` column would not be caught by
+    # the stale-column reset (which only fires when a mapped column
+    # vanishes), so its own `trial_id` would be ignored and its trials
+    # collapsed into one per text. Clearing on source change lets each
+    # corpus auto-detect its own mapping; same-source reruns (and restores)
+    # keep their keys. Mirrors the canvas re-seed in seed_canvas_state.
+    source_key = _source_scope(shown)
+    if st.session_state.get("_colmap_seeded_for") != source_key:
+        reset_column_mapping()
+        st.session_state["_colmap_seeded_for"] = source_key
+    restore_builtin_mapping(source_key)
     if load.dataset_card is not None and len(load.dataset_card.steps) == 3:
         if st.session_state.get(UNAVAILABLE_KEY):
             # The corpus isn't here, so the rows just read are the
@@ -8226,7 +8259,9 @@ def _load_builtin_source(
                 f"{len(raw_fixations_df):,} fixations",
             )
     declared_word_schema, declared_fix_schema = declared_schemas_for(load.data_choice)
-    mapping_editor_rendered = load.data_choice in (PUBLIC_DATASETS_CHOICE, DEMO_CHOICE)
+    mapping_editor_rendered = shown in (PUBLIC_DATASETS_CHOICE, DEMO_CHOICE)
+    # Never offer an edit of the sample mapping as a correction for a missing corpus.
+    editing = load.editing and shown == load.data_choice
     words_df, fixations_df, mapping_problems = prepare_data(
         raw_words_df,
         raw_fixations_df,
@@ -8239,7 +8274,7 @@ def _load_builtin_source(
         # while ✏️ Edit dataset shows it; every other run reads the same
         # picks from their keys.
         mapping_host=load.mapping_body_slot,
-        render_mapping=load.data_view and load.editing,
+        render_mapping=load.data_view and editing,
         # A corpus that publishes its schema starts from it, not from
         # auto-detection. The panels stay editable — this only changes what
         # they start at.
@@ -8253,12 +8288,12 @@ def _load_builtin_source(
         # dataset keeps its mapping until ✅ Save changes.
         held_schemas=(
             held_builtin_mapping(source_key)
-            if load.editing and mapping_editor_rendered
+            if editing and mapping_editor_rendered
             else None
         ),
     )
     if mapping_editor_rendered:
-        if load.editing:
+        if editing:
             st.session_state[REMAP_DIRTY_KEY] = builtin_mapping_is_dirty(source_key)
         else:
             hold_builtin_mapping(source_key)
@@ -8268,7 +8303,7 @@ def _load_builtin_source(
         words_df,
         fixations_df,
         mapping_problems,
-        mapping_editor_rendered=mapping_editor_rendered,
+        mapping_editor_rendered=mapping_editor_rendered and shown == load.data_choice,
     )
 
 
@@ -8664,6 +8699,30 @@ def _load_stored(source: data_source.Stored) -> _LoadedTables:
     return _LoadedTables(words_df, fixations_df, raw_gaze, words_df, fixations_df, [])
 
 
+@dataclass(frozen=True)
+class _LoadedSource:
+    """The requested dataset, the owner of these rows, and any load failure.
+
+    The loader's category is still needed for application choices such as
+    per-corpus setup. It is never a storage key shared by several corpora.
+    """
+
+    requested: str
+    displayed: str
+    data_choice: str
+    unavailable: UnavailableNote | None
+
+    @classmethod
+    def resolve(cls, requested: str, choice: str) -> _LoadedSource:
+        session = st.session_state
+        return cls(
+            requested,
+            displayed_source(requested, session),
+            displayed_source(choice, session),
+            session.pop(UNAVAILABLE_KEY, None),
+        )
+
+
 @dataclass(frozen=True, eq=False)
 class _Dataset:
     """The open dataset, loaded and normalized, before any trial filter.
@@ -8678,8 +8737,8 @@ class _Dataset:
     raw_gaze_all: pd.DataFrame
     #: The participant/trial/text metadata tables' readings, when any is open.
     metadata_keys: pd.DataFrame | None
-    #: The dataset whose stimulus images are drawn, and the tables before them.
-    images_owner: str
+    #: Which dataset loaded, and the tables before attaching its stimulus images.
+    source: _LoadedSource
     images_unresolved: tuple[pd.DataFrame, pd.DataFrame]
     stimulus_images: StimulusImages
 
@@ -8839,10 +8898,7 @@ class _ViewCanvas:
         # raw-gaze layer on — it's the only gaze layer there, so the plot would
         # otherwise show no gaze at all. Decided once per dataset, on the
         # unfiltered frames; a link that names the layer decides it instead.
-        raw_gaze_source_key = (
-            data_choice,
-            st.session_state.get("public_dataset_choice"),
-        )
+        raw_gaze_source_key = _source_scope(data_choice)
         seed_raw_gaze_default(
             st.session_state,
             raw_gaze_source_key,
@@ -8855,14 +8911,11 @@ class _ViewCanvas:
         geometry_frame = pool.fixations if not pool.fixations.empty else pool.raw_gaze
         # The demo standing in for a missing corpus is drawn on the demo's screen:
         # its text runs past the corpus' (PoTeC's 1680×1050 would cut it off).
-        choice = (
-            DEMO_CHOICE if st.session_state.get(PLACEHOLDER_SHOWN_KEY) else data_choice
-        )
         return cls(
             pool.words,
             geometry_frame,
-            choice,
-            *seed_canvas_state(pool.words, geometry_frame, choice),
+            data_choice,
+            *seed_canvas_state(pool.words, geometry_frame, data_choice),
         )
 
     def render(
@@ -9150,6 +9203,7 @@ class _AppRun:
 
         Only the Saved work tab renders these controls.
         """
+        remember_view_address(self.active_view)
         if guide_context is not None:
             self._render_guides(guide_context)
         if conflict := st.session_state.get(SAVE_CONFLICT_KEY):
@@ -9347,12 +9401,11 @@ class _AppRun:
         # A cancelled edit's metadata tables go back first, to the dataset they
         # were taken from, before the swap below files them away.
         apply_editor_restore()
-        _metadata.activate_dataset(st.session_state, self.dataset_owner)
+        owner = annotations_owner(self.dataset_owner)
+        _metadata.activate_dataset(st.session_state, owner)
         # Adoption of an old cache's unassigned entries waits for the load, which
         # says what is really shown (`_file_annotations_under_shown_dataset`).
-        _annotations.activate_dataset(
-            st.session_state, annotations_owner(self.dataset_owner), adopt=False
-        )
+        _annotations.activate_dataset(st.session_state, owner, adopt=False)
 
     def _draw_without_dataset(self) -> None:
         """The view with no dataset in it; the run ends here. The sample data
@@ -9616,16 +9669,13 @@ class _AppRun:
         # The demo standing in for a missing corpus draws the demo's own folder,
         # not the corpus' (the annotations follow the same rule).
         words_df, fixations_df = loaded.words, loaded.fixations
-        images_owner = (
-            DEMO_CHOICE
-            if st.session_state.get(PLACEHOLDER_SHOWN_KEY)
-            else self.dataset_owner
-        )
+        source = _LoadedSource.resolve(self.dataset_owner, self.data_choice)
+        _activate_reading_scope(source.data_choice)
         images_unresolved = (words_df, fixations_df)
         stimulus_images = StimulusImages(words_df, fixations_df)
         if local_filesystem_enabled():
             stimulus_images = with_dataset_stimulus_images(
-                images_owner, words_df, fixations_df
+                source.displayed, words_df, fixations_df
             )
             words_df, fixations_df = stimulus_images.words, stimulus_images.fixations
         # Without a mapping problem, every source has loaded both tables.
@@ -9636,7 +9686,7 @@ class _AppRun:
         raw_gaze_df = loaded.raw_gaze
         if raw_gaze_df is None:
             raw_gaze_df = load_raw_gaze_data(
-                self.data_choice,
+                source.data_choice,
                 host=self.slots.data_location_slot,
                 notices=self.notices,
             )
@@ -9646,7 +9696,7 @@ class _AppRun:
         # area, where the (demo) plot the user is actually looking at is — rather than
         # leaving it to a line on the 🗂️ Data page they may never open.
         with self.view_notices:
-            _render_dataset_unavailable()
+            _render_dataset_unavailable(source.unavailable)
 
         metadata_keys = None
         if (
@@ -9662,9 +9712,9 @@ class _AppRun:
         # log here would print on every widget touch anywhere in the app.
         log_state_change(
             "dataset",
-            (str(self.data_choice), len(words_df), len(fixations_df)),
+            (source.requested, source.displayed, len(words_df), len(fixations_df)),
             "Dataset ready",
-            source=self.data_choice,
+            source=source.displayed,
             words=len(words_df),
             fixations=len(fixations_df),
         )
@@ -9674,7 +9724,7 @@ class _AppRun:
             fixations_all=fixations_df,
             raw_gaze_all=raw_gaze_df,
             metadata_keys=metadata_keys,
-            images_owner=images_owner,
+            source=source,
             images_unresolved=images_unresolved,
             stimulus_images=stimulus_images,
         )
@@ -9962,7 +10012,7 @@ class _AppRun:
     def _view_inputs(self, ds: _Dataset, pool: _Pool) -> _ViewInputs:
         """What the views draw from, resolved without drawing a widget."""
         combos = self._trial_combos(ds, pool)
-        canvas = _ViewCanvas.resolve(self.data_choice, ds, pool)
+        canvas = _ViewCanvas.resolve(ds.source.data_choice, ds, pool)
 
         # The visualization controls live in the Scanpath screen's right-hand rail
         # (tabs.render_single_trial_tab renders them via
@@ -10004,7 +10054,7 @@ class _AppRun:
             fixations=len(pool.fixations),
         )
         return _ViewInputs(
-            data_choice=self.data_choice,
+            data_choice=ds.source.data_choice,
             words_all=ds.words_all,
             fixations_all=ds.fixations_all,
             raw_gaze_all=ds.raw_gaze_all,
@@ -10073,15 +10123,8 @@ class _AppRun:
             scope_note=dataset_table_scope_note(
                 filtered=trials_filtered,
                 stand_in_for=(
-                    md_literal(
-                        dataset_display_name(
-                            str(
-                                st.session_state.get("data_source_choice")
-                                or self.data_choice
-                            )
-                        )
-                    )
-                    if st.session_state.get(PLACEHOLDER_SHOWN_KEY)
+                    md_literal(dataset_display_name(ds.source.requested))
+                    if ds.source.requested != ds.source.displayed
                     else None
                 ),
             ),
@@ -10124,15 +10167,20 @@ class _AppRun:
         if local_filesystem_enabled():
             _render_editor_stimulus_images(
                 self._editor_part(slots.setup_stimulus_slot, "edit_stimulus"),
-                str(st.session_state.get("data_source_choice") or self.data_choice),
+                ds.source.requested,
                 ds.images_unresolved,
                 stimulus_images=ds.stimulus_images,
-                images_owner=ds.images_owner,
+                images_owner=ds.source.displayed,
             )
         with self._editor_part(slots.setup_identity_slot, "edit_identity"):
             render_trial_identity_section()
         with slots.setup_metadata_slot:
-            _render_editor_metadata(ds.metadata_keys)
+            if ds.source.requested == ds.source.displayed:
+                _render_editor_metadata(ds.metadata_keys)
+            else:
+                st.info(
+                    "Open the corpus before editing its metadata. The recordings shown belong to the sample data."
+                )
         # And the screen's one commit at its foot, in the slot
         # reserved after every section it saves.
         _render_editor_footers(

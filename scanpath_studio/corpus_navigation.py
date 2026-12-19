@@ -30,7 +30,12 @@ _DESTINATIONS = {
     CorpusSection.GROUPS: "Groups",
     CorpusSection.PER_SENTENCE: "Sentences",
 }
-_MEASURES_BY_LABEL = {measure.label: measure for measure in MEASURES.values()}
+
+
+def _measure_by_label(label: object) -> Measure | None:
+    """Read a visible label from a detail control or an older bookmark."""
+    matches = [measure for measure in MEASURES.values() if measure.label == label]
+    return matches[0] if len(matches) == 1 else None
 
 
 def destinations() -> list[str]:
@@ -63,9 +68,7 @@ def _choose_destination(*, has_text: bool) -> None:
             CorpusSection.PER_TEXT,
             CorpusSection.PER_PARTICIPANT,
         ):
-            measure = (
-                _MEASURES_BY_LABEL.get(state.get(detail_key)) if detail_key else None
-            )
+            measure = _measure_by_label(state.get(detail_key)) if detail_key else None
             measure = measure or MEASURES.get(state.get(CORPUS_MEASURE))
             if measure is not None:
                 state["cmp_measure"] = state["pgrp_measure"] = measure.label
@@ -202,7 +205,7 @@ def render_chooser(
     )
     group = _routed_group(section, group, has_text=has_text)
 
-    selected = _MEASURES_BY_LABEL.get(measure) or MEASURES.get(measure, measures[0])
+    selected = MEASURES.get(measure) or _measure_by_label(measure) or measures[0]
     detail_key = _detail_measure_key(section)
     if detail_key and (restoring or (last_address is None and query[2])):
         state[detail_key] = selected.label
@@ -240,7 +243,7 @@ def update_bookmark(*, has_text: bool, measures: list[Measure]) -> None:
     selected = MEASURES[summary_key]
     detail_key = _detail_measure_key(section)
     if detail_key:
-        selected = _MEASURES_BY_LABEL.get(state.get(detail_key), selected)
+        selected = _measure_by_label(state.get(detail_key)) or selected
         if selected in measures:
             state[CORPUS_MEASURE] = selected.key
     address = (
@@ -248,7 +251,7 @@ def update_bookmark(*, has_text: bool, measures: list[Measure]) -> None:
         group
         if section == CorpusSection.OVERVIEW and group == "Participant" and has_text
         else None,
-        selected.label if selected != measures[0] else None,
+        selected.key if selected != measures[0] else None,
     )
     if address != tuple(st.query_params.get(k) or None for k in _KEYS):
         # An empty list removes a key from the encoded URL. Unrelated and

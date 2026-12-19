@@ -653,6 +653,7 @@ def _about_script_in_a_run():
         app._about_dialog()
 
 
+@pytest.mark.filterwarnings("error::pytest.PytestUnhandledThreadExceptionWarning")
 def test_cancelling_an_update_changes_nothing_and_does_not_quit(monkeypatch):
     from streamlit.testing.v1 import AppTest
 
@@ -679,3 +680,9 @@ def test_the_update_cards_cancel_stops_the_update_task():
         app._stop_desktop_update(key)
         with pytest.raises(progress.Cancelled):
             progress.report()  # the download's next chunk
+
+
+def test_unidentified_installer_does_not_assume_pip():
+    result = updates.check_for_updates(latest=_latest(), info=DEV, kind="unknown")
+    assert result.command == ""
+    assert "installer could not be identified" in result.message

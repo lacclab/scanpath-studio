@@ -206,6 +206,21 @@ def test_the_groups_view_compares_the_two_readings(owner):
     assert by_group == {"Group A": 100.0, "Group B": 300.0}
 
 
+@pytest.mark.parametrize("mode", ["Split a field", "Independent filter sets"])
+def test_detached_metadata_never_widens_a_group(mode):
+    at = AppTest.from_function(_groups_app)
+    at.session_state["cmp_mode"] = mode
+    at.session_state["cmp_view"] = "Side-by-side summary bars"
+    if mode == "Split a field":
+        at.session_state["cmp_field"] = "trialmeta:condition"
+    else:
+        at.session_state["cmp_setA_trialmeta:condition"] = ["x"]
+    at.run(timeout=60)
+    assert not at.exception
+    assert any("condition is unavailable" in w.value for w in at.warning)
+    assert "_bars" not in at.session_state
+
+
 def _bookmarked_groups():
     at = AppTest.from_file(APP_SCRIPT, default_timeout=60)
     at._page_hash = calc_hash("corpus-analysis")

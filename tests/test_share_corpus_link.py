@@ -433,15 +433,39 @@ class TestRoundTripThroughTheApp:
             for w in at.warning
         )
 
-    def test_a_registry_corpus_round_trips_to_itself(self, public_corpora):
+    def test_a_missing_corpus_shares_the_sample_on_screen(self, public_corpora):
+        label = _native_potec_label()
+        sender = AppTest.from_file(APP_SCRIPT)
+        sender.session_state["data_source_choice"] = label
+        sender.run(timeout=60)
+        assert not sender.exception, sender.exception
+        assert sender.session_state["data_source_choice"] == label
+        query, _ = sender.session_state["_share_query_current"]
+        parsed = parse_qs(query)
+        assert parsed["source"] == ["demo"]
+        assert "corpus" not in parsed
+        assert parsed["trial_id"] == [
+            sender.session_state["_share_selection"]["trial_id"]
+        ]
+
+    def test_a_registry_corpus_round_trips_to_itself(
+        self, public_corpora, tmp_path, monkeypatch
+    ):
         """The link reopens the entry it was copied from.
 
         Round trip, not "the param appears": the second app is driven by the
         emitted query alone, and what is asserted is which corpus the picker
         ends up on.
         """
+        from scanpath_studio import datasets
+        from tests.test_cli import _write_tiny_potec
+
+        monkeypatch.setattr(datasets, "_POTEC_TEXTS", ("b0",))
+        local = tmp_path / "local"
+        _write_tiny_potec(local)
         label = _native_potec_label()
         sender = AppTest.from_file(APP_SCRIPT)
+        sender.session_state["potec_dir"] = str(local)
         sender.session_state["data_source_choice"] = label
         sender.run(timeout=60)
         assert not sender.exception, f"{label}: {sender.exception}"
@@ -451,10 +475,12 @@ class TestRoundTripThroughTheApp:
         slug = parsed["corpus"][0]
 
         recipient = AppTest.from_file(APP_SCRIPT)
+        recipient.session_state["potec_dir"] = str(local)
         for key, values in parsed.items():
             recipient.query_params[key] = values[0]
         recipient.run(timeout=60)
         assert not recipient.exception, f"{label}: {recipient.exception}"
+        assert recipient.session_state["_share_selection"]["trial_id"] == "0_b0"
         opened = recipient.session_state["public_dataset_choice"]
         assert opened == label, (
             f"the link for {label!r} (?corpus={slug}) opened {opened!r}"

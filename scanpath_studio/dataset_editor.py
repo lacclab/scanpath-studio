@@ -102,6 +102,7 @@ from scanpath_studio.data_fields import (
     ALTERNATIVES,
     BROUGHT_MEASURES,
     FIELD,
+    ROW_WORD_ORDER,
     TableKind,
     TableName,
     column_fields,
@@ -112,6 +113,7 @@ from scanpath_studio.fields import (
     switch,
 )
 from scanpath_studio.icons import ICONS, md_literal
+from scanpath_studio.mapping_document import MappingDocument
 from scanpath_studio.mapping_ui import (
     FIX_FIELD_SPECS,
     RAW_GAZE_FIELD_SPECS,
@@ -178,6 +180,7 @@ _WORD_MAPPING_LABELS = {
         "participant",
         "trial",
         "word_id",
+        "word_order",
         "text",
         "text_id",
         "line",
@@ -225,7 +228,9 @@ def _column_mapping_rows(mapping: dict[str, Any]) -> list[dict[str, Any]]:
             col = schema.get(field_key)
             if col is None:
                 continue
-            if isinstance(col, (list, tuple)):
+            if field_key == "word_order" and col == ROW_WORD_ORDER:
+                col = "Row order"
+            elif isinstance(col, (list, tuple)):
                 col = " + ".join(str(c) for c in col)
             rows.append(
                 {"Table": table_label, "Field": label, "Mapped column": str(col)}
@@ -270,6 +275,7 @@ _WORD_REMAP_CANON = {
     "participant": "participant_id",
     "trial": "trial_id",
     "word_id": "word_id",
+    "word_order": "word_order",
     "text": "text",
     "text_id": "text_id",
     "line": "line_idx",
@@ -374,7 +380,9 @@ def _remap_proposed(
     is_word_box = canon is _WORD_REMAP_CANON
     proposed: dict[str, Any] = {}
     for key, canonical in canon.items():
-        if canonical not in cols:
+        if key == "word_order" and schema.get(key) == ROW_WORD_ORDER:
+            proposed[key] = ROW_WORD_ORDER
+        elif canonical not in cols:
             proposed[key] = None
         elif is_word_box and key in _BOX_ORIGIN_KEYS:
             proposed[key] = canonical
@@ -1415,7 +1423,7 @@ def _render_missing_table_uploads(
 
 #: The mapping fields whose source columns are read as literal text: the ids
 #: (`007` stays `007`) and the word text (`NA` stays a word).
-_LITERAL_READ_FIELDS = (*IDENTITY_SCHEMA_FIELDS, "text")
+_LITERAL_READ_FIELDS = (*IDENTITY_SCHEMA_FIELDS, "text", "word_id", "word_order")
 
 
 def _added_table_picks(name: str, table_key: str) -> tuple[tuple[str, object], ...]:
@@ -1452,7 +1460,12 @@ def _added_table_plan(
         schema[field] = list(value) if isinstance(value, tuple) else value
     if table_key == "words":
         return verbatim_text_plan(names, schema)
-    return identity_text_plan(names, schema, kind=table_key)
+    order = st.session_state.get(
+        f"remap_{name}_words_word_order"
+    ) or st.session_state.get(f"remap_{name}_words_add_word_order")
+    return identity_text_plan(
+        names, schema, kind=table_key, word_schema={"word_order": order}
+    )
 
 
 def _literal_columns(
@@ -3401,19 +3414,6 @@ def commit_builtin_setup() -> None:
         save_dataset_setup_override(token, None)
 
 
-#: The editor's own widget namespace → the add screen's. The two screens run the
-#: same ``mapping_ui.column_mapping_ui`` over the same field specs, so a key is
-#: ``<prefix>_<field>`` on both sides and the whole difference is the prefix —
-#: which is what lets ⬇️ Download setup file write the *add* screen's file from the *edit*
-#: screen's state. The namespaces are deliberately separate (see
-#: ``_render_remap_fields``): an open wizard and an open editor must not
-#: overwrite each other's answers.
-_EDITOR_TO_WIZARD_PREFIX = {
-    "words": "col_map_words",
-    "fixations": "col_map_fix",
-    "raw_gaze": "col_map_raw_gaze",
-}
-
 #: Scaffolding *substrings* under those prefixes that are not part of the
 #: mapping: the per-cell confirm state (`<field>_cell_confirm`, so this cannot be
 #: a suffix test), the uploader itself, and the stashed file header.
@@ -3456,9 +3456,9 @@ def _setup_file_mapping(
     names_by_table = stored.get("column_names") or {}
     derived = _derived_text_columns(pending, stored)
     specs = {table: spec for table, _label, spec, _canon in _REMAP_TABLES}
-    mapping: dict[str, Any] = {}
+    schemas: dict[str, Any] = {}
     notes: list[str] = []
-    for table, wizard_prefix in _EDITOR_TO_WIZARD_PREFIX.items():
+    for table, field_specs in specs.items():
         schema = pending.get(table)
         if not isinstance(schema, dict):
             continue
@@ -3467,21 +3467,31 @@ def _setup_file_mapping(
             source: dict[str, Any] = dict(schema)
         else:
             source, table_notes = _restated_in_file_names(
-                label, schema, names_by_table.get(table), specs[table]
+                label, schema, names_by_table.get(table), field_specs
             )
             notes.extend(table_notes)
-        multi = {spec["key"] for spec in specs[table] if spec.get("multi")}
-        if table == "words" and (box := _words_box_format(source, box_formats)):
-            mapping[f"{wizard_prefix}_box_format"] = box
-        from_file_names = _wizard_mapping_into(
-            mapping, wizard_prefix, source, (multi, derived)
-        )
+        if (
+            table == "words"
+            and box_formats.get(table)
+            and not any(source.get(k) for k in (*_BOX_EDGE_KEYS, *_BOX_ORIGIN_KEYS))
+        ):
+            source["box_format"] = box_formats[table]
+        schemas[table] = source
+    document = MappingDocument.from_schemas(schemas)
+    for kind, fields in document.tables.items():
+        label = _SETUP_TABLE_NAMES[kind]
+        from_file_names = {
+            col
+            for value in fields.values()
+            for col in (value if isinstance(value, (tuple, list)) else [value])
+            if col in derived
+        }
         if from_file_names:
             notes.append(
                 f"{label}: {', '.join(sorted(from_file_names))} came from "
                 "*Derive columns from text*. Set it up again after restoring."
             )
-    return mapping, notes
+    return document.keys_for_setup(), notes
 
 
 def _derived_text_columns(pending: dict[str, Any], stored: dict[str, Any]) -> set[str]:
@@ -3532,52 +3542,6 @@ def _restated_in_file_names(
             f"{'it' if one else 'them'} after restoring."
         )
     return source, notes
-
-
-def _words_box_format(source: dict[str, Any], box_formats: dict[str, Any]) -> object:
-    """The Words box's format the mapping states (edges or origin), else the
-    one passed; drops the other format's fields from ``source``."""
-    from scanpath_studio.mapping_ui import BOX_FORMAT_EDGES, BOX_FORMAT_ORIGIN
-
-    if any(source.get(k) for k in _BOX_EDGE_KEYS):
-        box = BOX_FORMAT_EDGES
-    elif any(source.get(k) for k in _BOX_ORIGIN_KEYS):
-        box = BOX_FORMAT_ORIGIN
-    else:
-        box = box_formats.get("words")
-    other = _BOX_ORIGIN_KEYS if box == BOX_FORMAT_EDGES else _BOX_EDGE_KEYS
-    for key in other:
-        source.pop(key, None)
-    return box
-
-
-def _wizard_mapping_into(
-    mapping: dict[str, Any],
-    wizard_prefix: str,
-    source: dict[str, Any],
-    columns: tuple[set[Any], set[str]],
-) -> set[Any]:
-    """Each field of ``source`` as the add screen's widget value, into
-    ``mapping``; returns the mapped columns made from the files' text.
-    ``columns``: the multi-column fields, and the columns made from text."""
-    from scanpath_studio.mapping_ui import HIDDEN_MAPPING_KEYS
-
-    multi, derived = columns
-    from_file_names: set[Any] = set()
-    for key, value in source.items():
-        if key in HIDDEN_MAPPING_KEYS:
-            continue  # never a widget: the add screen detects them
-        if isinstance(value, (list, tuple)):
-            value = [str(item) for item in value]
-        elif value is not None:
-            value = str(value)
-        if key in multi and isinstance(value, str):
-            value = [value]
-        mapping[f"{wizard_prefix}_{key}"] = value
-        for column in value if isinstance(value, list) else [value]:
-            if column in derived:
-                from_file_names.add(column)
-    return from_file_names
 
 
 def _editor_setup_config(name: str) -> dict[str, Any]:
@@ -3978,8 +3942,9 @@ def _render_setup_provenance_note(host: DeltaGenerator | None = None) -> None:
             unsafe_allow_html=True,
         )
     if snapshot.px_per_degree is not None:
+        estimate = "Estimated " if snapshot.measured_px_per_degree is None else ""
         box.caption(
-            f"{snapshot.px_per_degree:.2f} px per degree using a {snapshot.monitor_width_mm:g} mm "
+            f"{estimate}{snapshot.px_per_degree:.2f} px per degree using a {snapshot.monitor_width_mm:g} mm "
             f"monitor width ({snapshot.geometry_provenance}) and a {snapshot.viewing_distance_mm:g} mm "
             f"viewing distance ({snapshot.viewing_distance_provenance or 'measurement status unknown'})."
         )

@@ -40,7 +40,6 @@ from .code_snippet import (
     SOURCE_EXAMPLE,
     SOURCE_ONESTOP,
     SOURCE_POTEC,
-    SOURCE_RAW_GAZE,
     SOURCE_SYNTHETIC,
     SOURCE_UNKNOWN,
     UNKNOWN_SOURCE_NOTE,
@@ -92,10 +91,11 @@ from .controls import (
     numeric_field_options,
 )
 from .data import share_dataset_fingerprint
+from .data_source import current_dataset_token
 from .dataset_identity import (
     dataset_share_id,
+    match_upload,
     own_dataset_names,
-    resolve_dataset_reference,
 )
 from .documents import DocumentError
 from .experimental_setup import format_provenance_param, parse_provenance_param
@@ -120,6 +120,7 @@ from .figure_style import (
     default_word_hover_fields,
 )
 from .icons import ICONS, md_literal
+from .mapping_document import MappingDocument
 from .mapping_ui import claim_mapping
 from .presets import palette_state
 from .readings import reading_key
@@ -144,7 +145,6 @@ from .session_keys import (
     COMPARE_SOURCE_STATE_KEY,
     COMPARE_STIMULUS_PARAM,
     COMPARE_STYLE_PARAMS,
-    DATA_SOURCE_CHOICE,
     EXPORT_PARAMS,
     FIX_RANGE_ALL_TRIALS_PARAM,
     FIX_RANGE_PARAM,
@@ -863,13 +863,15 @@ def resolve_link_dataset(seeded: Iterable[str], current: str | None) -> str | No
         return None
     state = st.session_state
     share_id = params.get(PARAM_DATASET_ID)
-    token = resolve_dataset_reference(state, name, share_id)
-    digest = params.get(PARAM_DATASET_DIGEST)
-    if token is not None:
-        uploads = state["_datasets"]
-        if digest is None or share_dataset_fingerprint(uploads[token]) == digest:
-            return token
-    if token is None:
+    match = match_upload(state, name, share_id, params.get(PARAM_DATASET_DIGEST))
+    if match.token is not None:
+        return match.token
+    if match.problem == "ambiguous":
+        message = (
+            f"More than one dataset matches **{md_literal(str(name))}**. "
+            "The shared view was not opened. Give each dataset a distinct name and reopen the link."
+        )
+    elif match.problem == "missing":
         message = missing_dataset_message(
             str(name), params.get("participant"), params.get("trial_id")
         )
@@ -948,6 +950,36 @@ def _linked_public_comparison(
     return label, None
 
 
+def _linked_upload_comparison(
+    name: str, share_id: str | None, digest: str | None, primary: str | None
+) -> tuple[str | None, str | None]:
+    """Validate B's upload before changing either comparison picker."""
+    notice = None
+    match = match_upload(st.session_state, name, share_id, digest)
+    token = match.token
+    if match.problem == "ambiguous":
+        notice = (
+            f"Only scanpath A is open. More than one dataset matches **{md_literal(name)}**. "
+            "Give each dataset a distinct name and reopen the link."
+        )
+    elif match.problem == "different":
+        notice = (
+            f"Only scanpath A is open. Your copy of **{md_literal(name)}** contains "
+            "different data. Ask the sender for the recording used for scanpath B, "
+            "then reopen the link."
+        )
+    elif token is None or token == primary:
+        token = None
+        shown = md_literal(name)
+        dataset = f"**{shown}**" if shown else "the linked dataset"
+        notice = (
+            f"Only scanpath A is open. Scanpath B needs {dataset}. Ask the sender "
+            f"for the files, add the dataset under the same name with "
+            f"{ICONS['add']} Add dataset → Import files, then reopen the link."
+        )
+    return token, notice
+
+
 def resolve_link_compare_source(primary: str | None) -> str | None:
     """Select a linked upload or public B after the local session is restored."""
     params = st.query_params
@@ -980,26 +1012,7 @@ def resolve_link_compare_source(primary: str | None) -> str | None:
     if kind == "public":
         token, notice = _linked_public_comparison(source, slug)
     else:
-        token = resolve_dataset_reference(state, name, share_id)
-        if token is None or token == primary:
-            token = None
-            shown = md_literal(name)
-            dataset = f"**{shown}**" if shown else "the linked dataset"
-            notice = (
-                f"Only scanpath A is open. Scanpath B needs {dataset}. Ask the sender "
-                f"for the files, add the dataset under the same name with "
-                f"{ICONS['add']} Add dataset → Import files, then reopen the link."
-            )
-        elif (
-            digest is not None
-            and share_dataset_fingerprint(state["_datasets"][token]) != digest
-        ):
-            token = None
-            notice = (
-                f"Only scanpath A is open. Your copy of **{md_literal(name)}** contains "
-                "different data. Ask the sender for the recording used for scanpath B, "
-                "then reopen the link."
-            )
+        token, notice = _linked_upload_comparison(name, share_id, digest, primary)
     available = token is not None
     state[SINGLE_COMPARE_TOGGLE] = available
     state[COMPARE_SOURCE_STATE_KEY] = (
@@ -1207,7 +1220,7 @@ def _with_demo_screen(
     from .settings_document import with_demo_screen
 
     if demo is None:
-        demo = bool(st.session_state.get(DATA_SOURCE_CHOICE) == DEMO_CHOICE)
+        demo = bool(current_dataset_token(st.session_state) == DEMO_CHOICE)
     return with_demo_screen(selection, demo=demo)
 
 
@@ -1249,7 +1262,7 @@ def _seed_demo_compare_screen(qp: Mapping[str, str]) -> None:
     ):
         return
     source_b = _source_choice_for_param(qp.get(COMPARE_SOURCE_PARAM))
-    open_is_demo = st.session_state.get(DATA_SOURCE_CHOICE) == DEMO_CHOICE
+    open_is_demo = current_dataset_token(st.session_state) == DEMO_CHOICE
     demo = source_b == DEMO_CHOICE or (not source_b and open_is_demo)
     if demo and sample_store.sample_folder() is None:
         st.session_state[_DEMO_COMPARE_WAITING_KEY] = True
@@ -1275,7 +1288,7 @@ def _demo_compare_selection(compare: dict[str, Any]) -> dict[str, Any]:
     source = builtin_token(
         compare.get("source"), lambda: own_dataset_names(st.session_state)
     )
-    open_is_demo = st.session_state.get(DATA_SOURCE_CHOICE) == DEMO_CHOICE
+    open_is_demo = current_dataset_token(st.session_state) == DEMO_CHOICE
     demo = source == DEMO_CHOICE or (source in (None, THIS_DATASET) and open_is_demo)
     return _with_demo_screen(compare, demo=demo)[0]
 
@@ -1448,7 +1461,11 @@ def apply_pending_trial_selection(
 
 
 def seed_column_mapping(
-    mapping: object, *, overwrite: bool = False, dataset: object = None
+    mapping: object,
+    *,
+    overwrite: bool = False,
+    dataset: object = None,
+    for_add: bool = False,
 ) -> None:
     """Seed the ``col_map_*`` session keys from a setup file's ``column_mapping``
     so a restored setup pre-fills the wizard mapping + kept-field choices (and
@@ -1474,13 +1491,10 @@ def seed_column_mapping(
     if not isinstance(mapping, dict):
         return
     written: set[str] = set()
-    for key, value in mapping.items():
-        if (
-            not isinstance(key, str)
-            or not key.startswith("col_map_")
-            or key.endswith("_upload")
-        ):
-            continue
+    # Add draws participant and text as multiselects. The per-table mapping
+    # form uses a single column for these choices.
+    values = MappingDocument.read(mapping).keys_for_setup(for_add=for_add)
+    for key, value in values.items():
         if overwrite or key not in st.session_state:
             st.session_state[key] = value
             written.add(key)
@@ -2418,7 +2432,7 @@ def _compare_b_problem(
     source, problem = _saved_reading_source(reading)
     if problem:
         return None, problem
-    if source in (None, "") or source == st.session_state.get("data_source_choice"):
+    if source in (None, "") or source == current_dataset_token(st.session_state):
         _row, reason = _match_selection(reading.entry(), combos)
         return None, reason
     problem = _secondary_dataset_problem(source)
@@ -2431,9 +2445,11 @@ def _saved_reading_source(reading: ComparedReading) -> tuple[str | None, str]:
     source = reading.dataset
     if not source:
         return source, ""
-    upload = resolve_dataset_reference(st.session_state, source, reading.dataset_id)
-    if upload is not None:
-        return upload, ""
+    match = match_upload(st.session_state, source, reading.dataset_id)
+    if match.token is not None:
+        return match.token, ""
+    if match.problem == "ambiguous":
+        return None, f"more than one dataset matches {source}"
     if reading.dataset_id is not None:
         return None, f"its dataset {source} is not available here"
     # A built-in reading is named by its token or by the name it was
@@ -2449,7 +2465,7 @@ def _secondary_dataset_problem(source: str) -> str:
     offered = {
         name: (ready, why)
         for name, ready, why in secondary_dataset_options(
-            exclude=st.session_state.get("data_source_choice")
+            exclude=current_dataset_token(st.session_state)
         )
     }
     if source not in offered:
@@ -3462,16 +3478,6 @@ def _corpus_snippet_source(data_choice: str) -> SnippetSource | None:
 def _stored_snippet_source(stored: object, shown: str) -> SnippetSource:
     """A dataset the user added (``stored``), named ``shown``: its own
     loader, or a placeholder when nothing is stored under the choice."""
-    if isinstance(stored, dict) and _samples_only(stored):
-        # An uploaded dataset recorded as raw gaze alone. Its snippet
-        # loads the samples (under a placeholder path — an upload has none the
-        # server could quote) and hands the builder no words or fixations,
-        # rather than the generic two-table loader it could never have run.
-        return SnippetSource(
-            kind=SOURCE_RAW_GAZE,
-            label=shown,
-            note=UNKNOWN_SOURCE_NOTE,
-        )
     if isinstance(stored, dict):
         from scanpath_studio.column_names import stored_source_recipe
 
@@ -3480,6 +3486,7 @@ def _stored_snippet_source(stored: object, shown: str) -> SnippetSource:
             stored_source_recipe(stored),
             words=_has_rows(stored.get("words")),
             fixations=_has_rows(stored.get("fixations")),
+            samples_only=_samples_only(stored),
         )
     return SnippetSource(
         kind=SOURCE_UNKNOWN,

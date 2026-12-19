@@ -635,9 +635,7 @@ class TestCorpusGroupingByAReaderAttribute:
         assert "native_language" not in selected.columns
 
     def test_a_group_matching_nobody_selects_nothing(self, monkeypatch):
-        """`group_mask` reads an empty value list as *no constraint*, so an
-        unmatched metadata group has to resolve to an impossible id instead —
-        otherwise a group that should be empty would quietly select every row."""
+        """An unmatched field must never widen the cohort to everyone."""
         from scanpath_studio import aggregation, corpus_tab
 
         attached = self._attached()
@@ -758,7 +756,7 @@ class TestCorpusGroupingByTrialAndTextAttributes:
         assert "qa_condition" not in selected.columns
 
     def test_a_reader_paired_trial_table_keeps_to_its_reading(self, monkeypatch):
-        """The headless-only kind: a row describes one reading."""
+        """A participant and trial together describe one reading."""
         from scanpath_studio import aggregation, corpus_tab
 
         frame = pd.DataFrame(
@@ -772,6 +770,9 @@ class TestCorpusGroupingByTrialAndTextAttributes:
             frame, "trial_id", participant_column="reader", source_name="trials.csv"
         )
         self._attach(monkeypatch, trials=paired)
+        assert md.matching(paired, {"qa_condition": ["easy"]}, keys=set()) == set()
+        missing = md.Grain.TRIAL.build(frame, "trial_id", participant_column="absent")
+        assert missing.keyed_by_participant and missing.frame.empty
         spec = corpus_tab._group_spec(
             "trialmeta:qa_condition", ["easy"], self.FIX, self.FIX
         )
@@ -833,9 +834,9 @@ class TestCorpusGroupingByTrialAndTextAttributes:
         assert spec["text_id"] == ["A"]
         assert aggregation.apply_group(self.FIX, spec)["duration_ms"].tolist() == [3.0]
 
-        # Two trial constraints that share no reading intersect to nothing,
-        # never to `[]` (which `group_mask` would read as "everyone").
+        # Two trial constraints that share no reading intersect to nothing.
         corpus_tab._merge_spec(spec, ("participant_id", "trial_id"), [("p9", "t9")])
+        assert spec[("participant_id", "trial_id")] == []
         assert aggregation.apply_group(self.FIX, spec).empty
 
     def test_the_picker_offers_every_grain_and_marks_each(self, monkeypatch):

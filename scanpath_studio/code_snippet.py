@@ -468,6 +468,7 @@ def upload_source(
     *,
     words: bool,
     fixations: bool,
+    samples_only: bool = False,
 ) -> SnippetSource:
     """The data half for a dataset added through the app (Share → Code).
 
@@ -492,17 +493,21 @@ def upload_source(
             for p, present in (
                 (UPLOAD_WORDS_PLACEHOLDER, words),
                 (UPLOAD_FIXATIONS_PLACEHOLDER, fixations),
+                (_RAW_GAZE_PLACEHOLDER, samples_only),
             )
             if present
         )
-        + " with your files (or a list of files, if you added several). "
-        "The snippet includes the dataset's column mapping."
+        + " with your files (or a list of files, if you added several)."
     ]
+    if any(schemas.values()):
+        notes.append("The snippet includes the dataset's column mapping.")
     notes += upload_caveats(recipe)
     options: dict[str, Any] = {
         "words": UPLOAD_WORDS_PLACEHOLDER if words else None,
         "fixations": UPLOAD_FIXATIONS_PLACEHOLDER if fixations else None,
     }
+    if samples_only:
+        options["raw_gaze"] = [_RAW_GAZE_PLACEHOLDER]
     for table, option in (
         ("words", "word_schema"),
         ("fixations", "fix_schema"),
@@ -512,7 +517,7 @@ def upload_source(
         if isinstance(schema, dict) and schema:
             options[option] = _compact_schema(schema)
     return SnippetSource(
-        kind=SOURCE_UPLOAD,
+        kind=SOURCE_RAW_GAZE if samples_only else SOURCE_UPLOAD,
         label=label,
         options=options,
         note=" ".join(n.strip() for n in notes if n.strip()),
@@ -526,15 +531,23 @@ def upload_caveats(recipe: dict[str, Any] | None) -> list[str]:
     A's snippet and, prefixed, for a second dataset's B."""
     recipe = recipe if isinstance(recipe, dict) else {}
     steps = [str(s) for s in recipe.get("steps") or ()]
-    notes = [UPLOAD_STEP_NOTES[s] for s in steps if s in UPLOAD_STEP_NOTES]
+    notes = [
+        UPLOAD_STEP_NOTES.get(
+            step, f"Repeat the import step `{step}` before running this code."
+        )
+        for step in steps
+    ]
     if derived := [str(c) for c in recipe.get("derived") or ()]:
+        fields = ", ".join(f"`{c}`" for c in derived)
+        rules = recipe.get("derive") or []
+        lines = [rules] if isinstance(rules, dict) else rules
+        instructions = [
+            _derive_instruction(line) for line in lines if isinstance(line, dict)
+        ]
         notes.append(
-            "It maps "
-            + ", ".join(f"`{c}`" for c in derived)
-            + ", made from the file names when it was added. The loader can't do "
-            "that, so add "
-            + ("those columns" if len(derived) > 1 else "that column")
-            + " to your tables first."
+            f"Before loading the tables, recreate {fields}. " + " ".join(instructions)
+            if instructions
+            else f"Before loading the tables, recreate {fields}, made from the file names or other source text."
         )
     tables = {"words": "Words", "fixations": "fixations", "raw_gaze": "raw gaze"}
     unresolved = [
@@ -551,6 +564,21 @@ def upload_caveats(recipe: dict[str, Any] | None) -> list[str]:
             + " before running it."
         )
     return notes
+
+
+def _derive_instruction(line: dict[str, Any]) -> str:
+    """The applied transformation that produced a mapped column."""
+    from .source_tables import REGEX_MODE, SPLIT_MODE
+
+    column = line.get("column", "source_file")
+    target = line.get("table") or "the original table"
+    source = "file names" if column == "source_file" else f"`{column}`"
+    if line.get("mode") == SPLIT_MODE:
+        return f"Split {source} in {target} on `{line.get('delimiter') or '_'!r}`."
+    if line.get("mode") == REGEX_MODE and line.get("pattern"):
+        lower = " and lowercase the results" if line.get("lower") else ""
+        return f"Match {source} in {target} with `{line['pattern']}`{lower}."
+    return f"Repeat the derivation from {source} in {target}."
 
 
 def multipleye_source(

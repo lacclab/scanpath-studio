@@ -44,9 +44,16 @@ def _attached_metadata_note(
     host: DeltaGenerator, attached: md.MetadataTable, *, grain: md.Grain
 ) -> None:
     """Offer a detach action when the table outlives the file picker."""
+    scope = ""
+    if grain is md.Grain.TRIAL:
+        scope = (
+            "Matched by participant and trial ID. "
+            if attached.keyed_by_participant
+            else "Matched by trial ID for all participants. "
+        )
     host.caption(
         f"**{md_literal(attached.source_name)}** · {plural(len(attached.fields), 'field')}. "
-        "Upload the file again to change its ID column or fields."
+        f"{scope}Upload the file again to change its ID column or fields."
     )
     host.button(
         "✕ Detach",
@@ -148,6 +155,11 @@ def _uploaded_metadata_frame(
         if not new_files
         else ()
     )
+    # Re-read a selected reader ID as text so e.g. 01 and 1 stay distinct.
+    if grain is md.Grain.TRIAL and not new_files:
+        participant = st.session_state.get(md.TRIAL_PARTICIPANT_KEY)
+        if participant and participant not in mapping:
+            mapping = (*mapping, participant)
     raw = st.session_state.get(grain.raw_key)
     if (
         new_files
@@ -171,7 +183,7 @@ def _uploaded_metadata_frame(
         st.session_state[grain.name_key] = _metadata_upload_name(uploads)
         st.session_state.pop(grain.id_column_key, None)
         if grain is md.Grain.TRIAL:
-            st.session_state.pop("trial_metadata_participant_column", None)
+            st.session_state.pop(md.TRIAL_PARTICIPANT_KEY, None)
 
     return raw
 
@@ -246,13 +258,9 @@ def render_metadata_section(
     mapping: pick one column, or several to build a unique id on the fly
     (joined with "_" via :func:`data.trial_id_series`).
 
-    **Trial id only, no reader column.** A trial table keyed by trial id alone
-    describes a *text*, and every reading of that text inherits its row; a
-    table keyed by reader *and* trial describes one *reading* — but this UI
-    only attaches the first kind. A row-per-reading table still reaches the app
-    headlessly, via ``--trial-metadata-participant-column``
-    (:func:`api.load_trial_metadata`), which takes the ``participant_column``
-    parameter this screen does not expose.
+    A trial table describes all readings of a trial ID unless the user
+    supplies a participant column as well. In that case the two IDs
+    together identify a reading.
 
     ``live_join=False`` is the wizard's: it defers matching until the dataset
     is saved (:func:`commit_deferred_metadata`). When supplied,
@@ -301,7 +309,11 @@ def _metadata_body(
     # Which non-id columns actually become fields — right under the id
     # picker. How many are selected is in that picker's own label (see
     # `_metadata_keep_picker`).
-    kept = _metadata_keep_picker(key_host, raw, id_columns, grain=grain)
+    participant = (
+        _trial_participant_picker(key_host, raw) if grain is md.Grain.TRIAL else None
+    )
+    identity = _identity_columns(id_columns, participant)
+    kept = _metadata_keep_picker(key_host, raw, identity, grain=grain)
     if not live_join:
         # The wizard doesn't have a finished dataset to join against yet,
         # and a join report against a *provisional* reader pool (still
@@ -310,8 +322,9 @@ def _metadata_body(
         # `commit_deferred_metadata` does that once "✅ Add dataset" is clicked.
         return
     attached = grain.build(
-        raw[[*trial_mapping_columns(id_columns), *kept]],
+        raw[[*identity, *kept]],
         id_columns,
+        participant_column=participant,
         source_name=str(st.session_state.get(grain.name_key) or f"{grain} table"),
         keys=grain.loaded_keys(readings),
     )
@@ -328,7 +341,9 @@ def _metadata_body(
     if report.is_clean or report.matched:
         # One small combined line — the distinct-id count (independent of
         # the join) and the join result together.
-        parts = _join_status_parts(_metadata_id_count(raw, id_columns), report)
+        parts = _join_status_parts(
+            _metadata_id_count(raw, id_columns, participant), report
+        )
         parts.append(_combined_rows_note(report))
         status_host.caption(" · ".join(p for p in parts if p))
     else:
@@ -392,17 +407,12 @@ def _id_column_picker(
             help="The column holding the participant id, used to join this table "
             "to your data. Required.",
         )
-    applies = (
-        " Each row applies to every participant's trial with that id."
-        if grain is md.Grain.TRIAL
-        else ""
-    )
     label = f"{grain.capitalize()} ID column *"
     row_label(
         host,
         label,
         f"The column holding this table's {grain} id, or several columns "
-        f"combined as in the data's {grain.capitalize()} ID mapping.{applies} "
+        f"combined as in the data's {grain.capitalize()} ID mapping. "
         "Required to join the table to the data.",
     )
     return editor.draw(
@@ -414,6 +424,38 @@ def _id_column_picker(
         select_all=False,  # an id is a few columns, never all
         label_visibility="collapsed",
     )
+
+
+def _trial_participant_picker(host: DeltaGenerator, raw: pd.DataFrame) -> str | None:
+    """Let a row apply to one participant's trial or to everyone with that trial ID."""
+    label = "Participant ID for this trial (optional)"
+    row_label(
+        host,
+        label,
+        "Choose a column if each row describes one participant's trial. "
+        "Leave blank to apply each row to everyone with that trial ID.",
+    )
+    columns = list(raw.columns)
+    return _metadata_editor(md.Grain.TRIAL).draw(
+        host.selectbox,
+        label,
+        options=columns,
+        index=None,
+        placeholder="All participants with this trial ID",
+        vocabulary=tuple(columns),
+        key=md.TRIAL_PARTICIPANT_KEY,
+        label_visibility="collapsed",
+    )
+
+
+def _identity_columns(
+    id_columns: str | Sequence[str], participant: str | None
+) -> list[str]:
+    """All mapped key columns, including a trial's optional participant."""
+    columns = list(map(str, trial_mapping_columns(id_columns)))
+    if participant and participant not in columns:
+        return [*columns, participant]
+    return columns
 
 
 def _join_status_parts(id_count: int | None, report: md.JoinReport) -> list[str | None]:
@@ -490,7 +532,9 @@ def _id_list(ids: Sequence[object], limit: int = 6) -> str:
 
 
 def _metadata_id_count(
-    raw: pd.DataFrame | None, mapping: str | Sequence[str] | None
+    raw: pd.DataFrame | None,
+    mapping: str | Sequence[str] | None,
+    participant: str | None = None,
 ) -> int | None:
     """Distinct values of a metadata table's own id-column mapping.
 
@@ -504,7 +548,14 @@ def _metadata_id_count(
     cols = trial_mapping_columns(mapping)
     if not cols or not all(c in raw.columns for c in cols):
         return None
-    return int(trial_id_series(raw, mapping).nunique())
+    ids = trial_id_series(raw, mapping)
+    if participant:
+        return len(
+            pd.DataFrame({"trial": ids, "reader": raw[participant]})
+            .dropna()
+            .drop_duplicates()
+        )
+    return int(ids.nunique())
 
 
 def _extra_fields(
@@ -571,6 +622,8 @@ def commit_deferred_metadata(payload: Mapping[str, object]) -> None:
             _clear_metadata(grain)
             continue
         commit_pending_choice(grain.id_column_key)
+        if grain is md.Grain.TRIAL:
+            commit_pending_choice(md.TRIAL_PARTICIPANT_KEY)
         commit_pending_choice(grain.keep_fields_key)
         raw = (
             _uploaded_metadata_frame(grain, uploads)
@@ -587,13 +640,18 @@ def commit_deferred_metadata(payload: Mapping[str, object]) -> None:
     )
     for grain, raw in pending.items():
         id_columns = _selected_id_columns(grain, raw, list(raw.columns))
-        _, kept = _extra_fields(grain, raw, id_columns)
+        participant = (
+            state.get(md.TRIAL_PARTICIPANT_KEY) if grain is md.Grain.TRIAL else None
+        )
+        identity = _identity_columns(id_columns, participant)
+        _, kept = _extra_fields(grain, raw, identity)
         if not id_columns or not kept:
             state.pop(grain.session_key, None)
             continue
         state[grain.session_key] = grain.build(
-            raw[[*trial_mapping_columns(id_columns), *kept]],
+            raw[[*identity, *kept]],
             id_columns,
+            participant_column=participant,
             source_name=str(state.get(grain.name_key) or f"{grain} table"),
             keys=grain.loaded_keys(readings),
         )

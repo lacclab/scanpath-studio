@@ -491,25 +491,23 @@ def _metadata_signature(session: MutableMapping[str, Any]) -> list[Any]:
 def _dataset_identity(session: MutableMapping[str, Any]) -> list[Any]:
     """Cheap session identity for datasets whose frames are immutable objects.
 
-    A table is known by the name it was given (`data.assigned_name`), which no
-    other table ever gets, and only failing that by its address, which a table
-    made after it was freed can reuse.
+    A stored table has an assigned revision. For an unnamed table, compare
+    contents so a replacement of the same shape cannot inherit its identity
+    when Python recycles memory. Only the local comparison uses this key.
     """
-    from .data import assigned_name
+    from .data import frame_fingerprint
 
     datasets = []
     for name, payload in sorted(dict(session.get("_datasets", {})).items()):
         frames = []
         for frame_key in _FRAME_KEYS:
             frame = payload.get(frame_key)
-            given = assigned_name(frame)
-            frames.append(
-                (
-                    frame_key,
-                    id(frame) if given is None else repr(given),
-                    tuple(frame.shape) if isinstance(frame, pd.DataFrame) else None,
+            if isinstance(frame, pd.DataFrame):
+                frames.append(
+                    (frame_key, repr(frame_fingerprint(frame)), tuple(frame.shape))
                 )
-            )
+            else:
+                frames.append((frame_key, None, None))
         if (kept := kept_upload(payload)) is not None:
             # By its files' tokens, never their bytes: a copy restored from the
             # cache is not read to save it again.

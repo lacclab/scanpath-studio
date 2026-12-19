@@ -46,12 +46,14 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
+import warnings
 import zipfile
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, SupportsInt, cast
 
+import numpy as np
 import pandas as pd
 import truststore
 
@@ -622,7 +624,14 @@ def _potec_fixations(
     frames = []
     for index, (path, centers) in enumerate(jobs, start=1):
         fixations = _read_potec_tsv(path)
-        frames.append(fixations.merge(centers, on="aoi", how="left"))
+        located = fixations.merge(centers, on="aoi", how="left")
+        located["character_aoi"] = located["aoi"]
+        located["position_source"] = np.where(
+            located["x"].notna() & located["y"].notna(),
+            "character box center",
+            "unknown",
+        )
+        frames.append(located)
         progress.report(index, len(jobs), unit="files")
     if not frames:
         raise FileNotFoundError(
@@ -1133,11 +1142,7 @@ def download_onestop(
 # The public OSF release ships **no** ``unique_paragraph_id``, so the only
 # text identity on its reports is ``paragraph_id`` — the paragraph's index
 # *within its article*, 1..7. On its own that would make paragraph 3 of
-# article 1 and paragraph 3 of article 27 the same "text" (162 paragraphs read
-# as 7), and because the same id would then repeat dozens of times per reader,
-# ``data._disambiguate_repeated_readings`` would rank the collisions apart into
-# trial ids like ``3_r17`` — an order, not an identity.
-#
+# article 1 and paragraph 3 of article 27 the same text.
 # So compose the ids the corpus's own tooling writes, in the same field order
 # ``update_sample_data.add_unique_ids`` uses for the bundled demo. The demo is a
 # subset of this corpus, so a trial must not change identity depending on which
@@ -1158,7 +1163,7 @@ _ONESTOP_ID_COLUMNS: tuple[str, ...] = (
 )
 
 
-def _compose_onestop_ids(frame: pd.DataFrame) -> pd.DataFrame:
+def compose_onestop_ids(frame: pd.DataFrame, *, mixed: bool = False) -> pd.DataFrame:
     """Give an OneStop report the ``unique_paragraph_id`` / ``unique_trial_id``
     the public release omits.
 
@@ -1168,31 +1173,27 @@ def _compose_onestop_ids(frame: pd.DataFrame) -> pd.DataFrame:
     *under* it rather than over it. A frame missing any of the composing
     columns is returned untouched: there is nothing to invent an id from.
     """
-    from . import data
-
     columns = set(frame.columns)
     if "unique_paragraph_id" not in columns:
         if not set(_ONESTOP_PARAGRAPH_ID_PARTS) <= columns:
             return frame
         frame = frame.copy()
         frame["unique_paragraph_id"] = _join_ids(frame, _ONESTOP_PARAGRAPH_ID_PARTS)
-        columns = set(frame.columns)
     if "unique_trial_id" not in columns:
         if not set(_ONESTOP_TRIAL_ID_PARTS) <= columns:
             return frame
         frame = frame.copy()
-        reading = data.coerce_flag(frame["repeated_reading_trial"]).astype(int)
-        trial = (
-            frame["participant_id"].astype(str)
-            + "_"
-            + frame["unique_paragraph_id"].astype(str)
-        )
-        # A regime is one reading — first or repeated — so in a regime's
-        # reports each reader reads a paragraph once and reader + paragraph is
-        # the trial. Only a report that mixes both readings needs the flag to
-        # tell them apart, as `_r0` / `_r1`.
-        if reading.nunique() > 1:
-            trial = trial + "_r" + reading.astype(str)
+        fields = ["participant_id", "unique_paragraph_id"]
+        if mixed:
+            # Use the supplied field, selected once for every report. Never
+            # name a trial after its row order in one of the files.
+            from .data import coerce_flag
+
+            frame["repeated_reading_trial"] = coerce_flag(
+                frame["repeated_reading_trial"]
+            )
+            fields.insert(1, "repeated_reading_trial")
+        trial = _join_ids(frame, fields)
         frame["unique_trial_id"] = trial
     return frame
 
@@ -1248,7 +1249,6 @@ def _read_onestop_part(
     # holds all four regimes' trials, so cut it to the one asked for.
     if variant == "public" and part != "Paragraph":
         frame = _keep_onestop_regime(frame, regime)
-    frame = _compose_onestop_ids(frame)
     frame["part"] = part
     if part == "QA":
         frame = frame.drop_duplicates()
@@ -1345,8 +1345,26 @@ def onestop_raw_frames(
         frame = _read_onestop_part(root, kind, regime, part, variant)
         (word_frames if kind == "ia" else fix_frames).append(frame)
         progress.report(index, len(reports), unit="reports")
-    words = pd.concat(word_frames, ignore_index=True, sort=False)
-    fixations = pd.concat(fix_frames, ignore_index=True, sort=False)
+    from .data import coerce_flag
+
+    flags = {
+        flag
+        for part_frame in [*word_frames, *fix_frames]
+        if "repeated_reading_trial" in part_frame
+        for flag in coerce_flag(
+            part_frame["repeated_reading_trial"].drop_duplicates()
+        ).dropna()
+    }
+
+    def combine(frames: list[pd.DataFrame]) -> pd.DataFrame:
+        return pd.concat(
+            [compose_onestop_ids(frame, mixed=len(flags) > 1) for frame in frames],
+            ignore_index=True,
+            sort=False,
+        )
+
+    words = combine(word_frames)
+    fixations = combine(fix_frames)
     if len(part_list) > 1:
         words, fixations = _onestop_drop_unmatched_screens(words, fixations)
     from .constants import ONESTOP_FONT_FAMILY, ONESTOP_FONT_PX
@@ -1378,12 +1396,18 @@ def _onestop_drop_unmatched_screens(
     shared = word_keys.unique().intersection(fix_keys.unique())
     keep_words = word_keys.isin(shared)
     keep_fix = fix_keys.isin(shared)
+    omitted: list[tuple[str, ...]] = []
     for name, frame, keep in (
         ("word box", words, keep_words),
         ("fixation", fixations, keep_fix),
     ):
         if not keep.all():
             dropped = frame.loc[~keep, keys].drop_duplicates()
+            missing = "Fixations" if name == "word box" else "Words"
+            omitted.extend(
+                (*row, missing)
+                for row in dropped.astype(str).itertuples(index=False, name=None)
+            )
             _LOGGER.warning(
                 "OneStop: dropped %d %s row(s) on %d screen(s) the other report "
                 "does not have (e.g. %s).",
@@ -1396,10 +1420,23 @@ def _onestop_drop_unmatched_screens(
             )
     # A fresh index: later steps align on it, and a gapped one is how a
     # positional assignment quietly lands on the wrong rows.
-    return (
-        words.loc[keep_words].reset_index(drop=True),
-        fixations.loc[keep_fix].reset_index(drop=True),
-    )
+    kept = fixations.loc[keep_fix].reset_index(drop=True)
+    _report_missing_screens(kept, omitted)
+    return words.loc[keep_words].reset_index(drop=True), kept
+
+
+def _report_missing_screens(
+    frame: pd.DataFrame, omitted: list[tuple[str, ...]]
+) -> None:
+    """Keep the scope of an incomplete report distinct from an empty recording."""
+    if omitted:
+        frame.attrs["omitted_screens"] = omitted
+        warnings.warn(
+            f"{len(omitted):,} screens were left out because a report is missing. "
+            "Check the Words and Fixations files for the same participants and screens.",
+            UserWarning,
+            stacklevel=3,
+        )
 
 
 def load_onestop(
@@ -2735,7 +2772,20 @@ def _multipleye_drop_screens_without_boxes(
             len(dropped),
             ", ".join(f"{t}/{p}" for t, p in dropped.head(3).to_numpy()),
         )
-    return fixations.loc[keep]
+    if keep.all():
+        return fixations
+    included = fixations.loc[keep].copy()
+    skipped = fixations.loc[
+        ~keep, ["participant_id", "trial_id", "page"]
+    ].drop_duplicates()
+    _report_missing_screens(
+        included,
+        [
+            (*row, "Words")
+            for row in skipped.astype(str).itertuples(index=False, name=None)
+        ],
+    )
+    return included
 
 
 def _multipleye_apply_screen_order(
@@ -2751,7 +2801,11 @@ def _multipleye_apply_screen_order(
     ``multipart.part_catalog`` sees no conflict between the two reports."""
     order = _multipleye_screen_order(fixations, by_onset=by_onset)
     keys = ["participant_id", "trial_id", "page"]
+    omissions = fixations.attrs.get("omitted_screens")
     fixations = fixations.merge(order, on=keys, how="left")
+    if omissions:
+        fixations.attrs["omitted_screens"] = omissions
+    fixations["screen_order_source"] = "first fixation" if by_onset else "page number"
     fixations["screen_timestamp_ms"] = (
         pd.to_numeric(fixations["onset"], errors="coerce") - fixations["_screen_onset"]
     )

@@ -45,6 +45,7 @@ from .data import (
     empty_fixations_frame,
     empty_words_frame,
     extract_columns_from_source_file,
+    fixation_word_mapping,
     frame_fingerprint,
     harmonize_pair,
     hashable_key,
@@ -632,7 +633,13 @@ def read_kept(
     (``read``, :func:`read_kept_table` or a cached form of it)."""
     return SourceTables(
         {
-            kind: read(table, kind, schema)
+            kind: read(
+                table,
+                kind,
+                fixation_word_mapping(schema, schemas.get(TableKind.WORDS))
+                if kind is TableKind.FIXATIONS
+                else schema,
+            )
             for kind, table in kept.tables.items()
             if (schema := schemas.get(kind))
         },
@@ -712,6 +719,8 @@ def _normalized(
     frame = table.frame
     if kind is TableKind.WORDS and sources.aggregate_char_boxes:
         frame = aggregate_char_boxes(frame, schema)
+    if kind is TableKind.FIXATIONS:
+        schema = fixation_word_mapping(schema, schemas.get(TableKind.WORDS))
     return normalize(kind, frame, schema, keep_columns=table.keep_columns(schema))
 
 

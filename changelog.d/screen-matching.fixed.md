@@ -1,0 +1,1 @@
+OneStop and MultiplEYE report omitted screens, and an EyeLink TRIALID that is blank or repeated adds its recording block number to the Trial ID (a repeated 3 in block 4 becomes 3_b4) while the original label stays in the trial metadata.

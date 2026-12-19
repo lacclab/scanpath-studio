@@ -850,6 +850,38 @@ def test_removing_a_wizard_upload_excludes_it_from_the_saved_dataset(grain):
     assert attached not in at.session_state
 
 
+@pytest.mark.parametrize("live", [False, True])
+def test_trial_metadata_can_be_keyed_by_participant_without_losing_leading_zeros(live):
+    from scanpath_studio import metadata as md
+
+    at = AppTest.from_function(_metadata_upload_app, args=(live,)).run()
+    at.file_uploader[0].upload(
+        "trial.csv", b"trial_id,reader,score\nt,01,10\nt,1,20\n"
+    ).run()
+    assert not at.exception
+    picker = at.selectbox(key=editor_key(at, md.TRIAL_PARTICIPANT_KEY))
+    assert picker.value is None
+    if live:
+        assert not at.session_state[md.TRIAL_SESSION_KEY].keyed_by_participant
+    picker.select("reader").run()
+    assert not at.exception
+    if not live:
+        at.button[0].click().run()
+    assert not at.exception
+    attached = at.session_state[md.TRIAL_SESSION_KEY]
+    assert attached.keyed_by_participant
+    assert attached.names == ("score",)
+    assert attached.frame["participant_id"].tolist() == ["01", "1"]
+    assert md.matching(attached, {"score": ["10"]}, keys={("01", "t"), ("1", "t")}) == {
+        ("01", "t")
+    }
+    at.file_uploader[0].set_value(
+        [("shared.csv", b"trial_id,reader,score\nt,1,12\n", "text/csv")]
+    ).run()
+    assert not at.exception
+    assert at.selectbox(key=editor_key(at, md.TRIAL_PARTICIPANT_KEY)).value is None
+
+
 def test_replacing_a_metadata_upload_drops_the_previous_mapping():
     from scanpath_studio import metadata as md
 

@@ -115,6 +115,10 @@ Annotations, Stimulus & context and Comparisons are absent in Essentials.
 
 | Feature | Works when |
 | --- | --- |
+| Trial ID mapping | Map the same Trial ID twice for a reader. The rows stay together unless another column is added to Trial ID. A literal T_r2 stays T_r2 in words, fixations and samples. |
+| Word order | Automatic keeps numeric IDs. Choose Row order for IDs 10, 30, 20. The second movement goes forward. Check a second reader with reversed rows, then reopen Edit and Share to confirm the mapping survives. |
+| Trial metadata | Load two readers with the same Trial ID and different scores. Choosing the participant column pairs each score with its reader. Leave it empty to share one trial row across readers. |
+| Text versions | Omit one word for a second reader. Overview and Corpus Analysis show two versions. A missing measure for that word leaves one version. |
 | Position coverage | Import unusable X coordinates without word IDs, then with matching word IDs. Check the warning, the table, and that playback needs something drawable. |
 | ➕ Add dataset wizard | Upload → map columns → validate → the dataset opens; `*` fields block only when missing; before a click, a "Still needed" line under ✅ Add dataset names every blocker |
 | Copy column mapping | Add dataset → Start from → A dataset you added, or Edit dataset → Copy from. Select another upload and click **Copy column mapping**. Check the mapped columns, any missing headers, and the unchanged recording setup. Adjust a field and save. The source stays unchanged. In Add, **Undo** restores the previous mapping and **Copy its setup** also copies recording settings. |

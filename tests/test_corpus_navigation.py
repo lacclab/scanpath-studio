@@ -185,7 +185,7 @@ def test_detail_bookmark_restores_a_fixation_measure_while_the_summary_keeps_its
     at = open_source(corpus_subtab=section, corpus_measure=word_measure)
     at.selectbox(key=editor_key(at, measure_key)).select(fixation_measure).run()
     assert not at.exception
-    assert at.query_params["corpus_measure"] == fixation_measure
+    assert at.query_params["corpus_measure"] == measure
     fresh = open_source(**at.query_params)
     assert not fresh.exception
     assert fresh.selectbox(key=editor_key(fresh, measure_key)).value == fixation_measure
@@ -203,14 +203,14 @@ def test_detail_bookmark_restores_a_fixation_measure_while_the_summary_keeps_its
         ).run()
         assert not at.exception
         assert at.selectbox(key=editor_key(at, "cmp_measure")).value == word_measure
-        assert at.query_params["corpus_measure"] == word_measure
+        assert at.query_params["corpus_measure"] == "ffd"
     at.segmented_control(key=editor_key(at, "corpus_destination")).set_value(
         "Texts"
     ).run()
     summary = at.selectbox(key=editor_key(at, "corpus_measure"))
     assert summary.value == "ffd"
     assert fixation_measure not in summary.options
-    assert at.query_params["corpus_measure"] == word_measure
+    assert at.query_params["corpus_measure"] == "ffd"
 
 
 def test_without_text_ids_participants_open_first_and_one_reading_can_still_be_inspected(
@@ -359,6 +359,20 @@ def test_a_help_action_bounces_back_to_the_open_profile():
     assert at.query_params["corpus_subtab"] == "Per text"
 
 
+def test_ambiguous_measure_labels_do_not_select_a_bookmark(monkeypatch):
+    from dataclasses import replace
+
+    from scanpath_studio import corpus_navigation
+
+    shared = MEASURES["ffd"].label
+    measures = {**MEASURES, "tfd": replace(MEASURES["tfd"], label=shared)}
+    monkeypatch.setattr(corpus_navigation, "MEASURES", measures)
+    assert corpus_navigation._measure_by_label(shared) is None
+    assert (
+        corpus_navigation._measure_by_label(MEASURES["skip"].label) == MEASURES["skip"]
+    )
+
+
 def test_late_measure_edit_cannot_change_the_next_charts_bookmark(monkeypatch):
     import streamlit as st
     from streamlit.proto.WidgetStates_pb2 import WidgetStates
@@ -381,7 +395,7 @@ def test_late_measure_edit_cannot_change_the_next_charts_bookmark(monkeypatch):
     current = at.selectbox(key=editor_key(at, "ptext_measure"))
     assert current.value == MEASURES["tfd"].label
     current.select(MEASURES["ffd"].label).run()
-    assert at.query_params["corpus_measure"] == MEASURES["ffd"].label
+    assert at.query_params["corpus_measure"] == "ffd"
 
 
 def test_profile_reads_the_measure_submitted_with_the_open_button():

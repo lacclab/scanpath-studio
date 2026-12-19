@@ -4109,6 +4109,12 @@ and help that <code>--help</code> prints. The figure flags are grouped like the
 <td>More columns to keep through loading, under the names they have in your files (e.g. a pupil size), from whichever table has them. Without it, loading keeps only the mapped and recognized fields. A kept fixation column can be used by <code>--color-by</code>, an axis or a hover. Same as keep_columns= in api.load_scanpath_data.</td>
 </tr>
 <tr>
+<td><code>--eye</code></td>
+<td><code>EYE</code></td>
+<td>—</td>
+<td>Keep the fixations and samples of one eye, L or R, of a recording that names each row's eye (a binocular EDF, SMI BeGaze's Eye L/R, an EYE_USED column); its fixations are numbered again 1, 2, … per reading. Both keeps every eye, as leaving it out does; left and right read as L and R. Same as eye= in api.load_scanpath_data and api.load_raw_gaze, and the app's Eye filter.</td>
+</tr>
+<tr>
 <td><code>--potec</code></td>
 <td><code>DIR</code></td>
 <td>—</td>
@@ -6048,6 +6054,12 @@ and the command exits with an error that names it.</p>
 <td>File name pattern inside <code>--image-root</code>, with column placeholders, e.g. '{text_id}.png' or '{participant_id}/{trial_id}.png'.</td>
 </tr>
 <tr>
+<td><code>--eye</code></td>
+<td><code>EYE</code></td>
+<td>—</td>
+<td>Keep the fixations and samples of one eye, L or R, of a recording that names each row's eye (a binocular EDF, SMI BeGaze's Eye L/R, an EYE_USED column); its fixations are numbered again 1, 2, … per reading. Both keeps every eye, as leaving it out does; left and right read as L and R. Same as eye= in api.load_scanpath_data and api.load_raw_gaze, and the app's Eye filter.</td>
+</tr>
+<tr>
 <td><code>--canvas</code></td>
 <td><code>WxH</code></td>
 <td>—</td>
@@ -6798,6 +6810,12 @@ with every match on one figure. In Python, use
 <td>switch</td>
 <td>—</td>
 <td>Print the link and exit, without opening or starting anything.</td>
+</tr>
+<tr>
+<td><code>--eye</code></td>
+<td><code>EYE</code></td>
+<td>—</td>
+<td>Keep the fixations and samples of one eye, L or R, of a recording that names each row's eye (a binocular EDF, SMI BeGaze's Eye L/R, an EYE_USED column); its fixations are numbered again 1, 2, … per reading. Both keeps every eye, as leaving it out does; left and right read as L and R. Same as eye= in api.load_scanpath_data and api.load_raw_gaze, and the app's Eye filter.</td>
 </tr>
 </tbody>
 </table>

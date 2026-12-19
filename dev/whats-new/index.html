@@ -2684,6 +2684,7 @@
 <li>Groups → Overlaid word profiles draws both groups' word profiles along one text with their spread bands, and its recipe replays the table; split groups can be given their own names (Group A name, Group B name), which charts, tables and recipes use.</li>
 <li>Charts in the Scanpath View take your own axis titles (or none), a vertical title above the plot, a tick step and suffix and a fixed axis range, and every figure takes an axis and legend text color, in the app, links, settings files, <code>render</code> and the API.</li>
 <li>Trial metadata can now match a participant and a trial together in the app. Leaving the participant column blank still applies the row to everyone with that trial ID.</li>
+<li>Recordings with both eyes keep both: <strong>Eye</strong> in the trial filter panel reads one eye's fixations and samples of the dataset in every view, numbered from 1 again (<code>eye=</code> in a link, <code>--eye</code> on <code>render</code>, <code>export</code>, <code>analyze</code> and <code>open</code>, <code>eye=</code> on <code>load_scanpath_data</code> and <code>load_raw_gaze</code>, and <code>choose_eye</code>). SMI BeGaze's <code>Eye L/R</code> column is read as the eye, and a reading's two eyes no longer look like merged trials.</li>
 <li>A Raw gaze table exported as an EyeLink sample report maps its gaze coordinates on its own: the binocular average when it has values, otherwise the recorded eye. Detection also stops proposing a column for a second field when another field names it exactly, so the participant label is no longer taken as word text.</li>
 <li>When adding or editing a dataset, you can copy another dataset's column mapping while keeping your recording setup and other settings.</li>
 <li>In Corpus Analysis, choose the observed range or one standard deviation around each mean in the Texts and Participants overviews.</li>
@@ -2694,6 +2695,7 @@
 <li>The optional <strong>Word order</strong> picker lets you keep mixed IDs as labels and use the order of rows or a position column. <strong>Automatic</strong> uses the existing rules.</li>
 <li>PoTeC records how positions were reconstructed. The EyeGenBench importer keeps every model draw and links it to the original reader and trial.</li>
 <li>Trial ID now uses exactly the columns you select in all three tables. Include session or trial index in that mapping when it distinguishes recordings. Studio no longer appends repeat numbers.</li>
+<li>An eye column (<code>EYE_USED</code>, <code>EYE_TRACKED</code>, <code>eye</code>) now reads as <code>L</code> / <code>R</code> for every spelling of the left and right eye (<code>LEFT</code>, <code>Right</code>, …), in the app, the API and exports: a script that compares it with <code>"LEFT"</code> should compare with <code>"L"</code>.</li>
 </ul>
 <h3 id="exec-19--fixed">Fixed<a class="headerlink" href="#exec-19--fixed" title="Permanent link">&para;</a></h3>
 <ul>

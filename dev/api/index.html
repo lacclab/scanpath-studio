@@ -2412,6 +2412,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#scanpath_studio.api.choose_eye" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        <code class="doc-symbol doc-symbol-toc doc-symbol-function"></code>&nbsp;choose_eye
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#scanpath_studio.api.load_participant_metadata" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3543,6 +3554,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#scanpath_studio.api.choose_eye" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        <code class="doc-symbol doc-symbol-toc doc-symbol-function"></code>&nbsp;choose_eye
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#scanpath_studio.api.load_participant_metadata" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4558,6 +4580,10 @@ builders also take the <a href="#figure-options">figure options</a> as keywords.
 <td>Load and normalize a raw, sample-level gaze table, for <code>raw_gaze=</code>.</td>
 </tr>
 <tr>
+<td><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;choose_eye&lt;/span&gt;" href="#scanpath_studio.api.choose_eye"><code>choose_eye</code></a></td>
+<td>The rows of one eye, <code>"L"</code> or <code>"R"</code>, of a loaded fixations or raw gaze table that names each row's eye, its fixations numbered again 1, 2, … per reading.</td>
+</tr>
+<tr>
 <td><a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;load_participant_metadata&lt;/span&gt;" href="#scanpath_studio.api.load_participant_metadata"><code>load_participant_metadata</code></a></td>
 <td>Load a participant-level metadata table: one row per participant.</td>
 </tr>
@@ -4872,11 +4898,12 @@ across datasets. The example below shows the names returned for the sample data:
 <a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>    <span class="n">image_root</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>    <span class="n">image_pattern</span><span class="o">=</span><span class="n">DEFAULT_STIMULUS_IMAGE_PATTERN</span><span class="p">,</span>
 <a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>    <span class="n">keep_columns</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>    <span class="n">names</span><span class="o">=</span><span class="n">NAMES_SOURCE</span><span class="p">,</span>
-<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>    <span class="n">include_source_cells</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
-<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>    <span class="n">_row_counts</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>    <span class="n">_schemas</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a><span class="p">)</span>
+<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>    <span class="n">eye</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>    <span class="n">names</span><span class="o">=</span><span class="n">NAMES_SOURCE</span><span class="p">,</span>
+<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>    <span class="n">include_source_cells</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>    <span class="n">_row_counts</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>    <span class="n">_schemas</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents first">
@@ -5022,6 +5049,19 @@ fields to keep</em>; <code>render --keep-columns</code>.</p>
           </div>
         </li>
         <li class="doc-section-item field-body">
+            <b><code>eye</code></b>
+              (<code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a> | None</code>, default:
+                  <code>None</code>
+)
+          –
+          <div class="doc-md-description">
+            <p>Keep the fixations of one eye, <code>"L"</code> or <code>"R"</code>, of a recording
+that names each fixation's eye (a binocular EDF, SMI BeGaze's <code>Eye L/R</code>,
+an <code>EYE_USED</code> column), numbered again 1, 2, … per reading. <code>None</code> or
+<code>"Both"</code> keeps every eye. The app's <em>Eye</em> trial filter; <code>render --eye</code>.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
             <b><code>names</code></b>
               (<code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a></code>, default:
                   <code><span title="scanpath_studio.api.NAMES_SOURCE">NAMES_SOURCE</span></code>
@@ -5065,6 +5105,13 @@ column names auto-detection looked for, and the columns the table has.</p>
           <div class="doc-md-description">
             <p><code>image_root</code> does not exist, or <code>image_pattern</code> is absolute or
 climbs out of it.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+              <code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/exceptions.html#ValueError">ValueError</a></code>
+            –
+          <div class="doc-md-description">
+            <p><code>eye</code> names an eye the fixations do not, or they name none.</p>
           </div>
         </li>
         <li class="doc-section-item field-body">
@@ -5358,10 +5405,11 @@ climbs out of it.</p>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">table</span><span class="p">,</span>
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>    <span class="o">*</span><span class="p">,</span>
 <a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>    <span class="n">raw_gaze_schema</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>    <span class="n">names</span><span class="o">=</span><span class="n">NAMES_SOURCE</span><span class="p">,</span>
-<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>    <span class="n">_row_counts</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>    <span class="n">_schemas</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="p">)</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>    <span class="n">eye</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>    <span class="n">names</span><span class="o">=</span><span class="n">NAMES_SOURCE</span><span class="p">,</span>
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>    <span class="n">_row_counts</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>    <span class="n">_schemas</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents first">
@@ -5399,6 +5447,18 @@ from <code>propose_schema(table, "raw_gaze")</code>.</p>
           </div>
         </li>
         <li class="doc-section-item field-body">
+            <b><code>eye</code></b>
+              (<code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a> | None</code>, default:
+                  <code>None</code>
+)
+          –
+          <div class="doc-md-description">
+            <p>Keep the samples of one eye, <code>"L"</code> or <code>"R"</code>, as
+<a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;load_scanpath_data&lt;/span&gt;" href="#scanpath_studio.api.load_scanpath_data"><code>load_scanpath_data</code></a>'s <code>eye</code>
+keeps fixations. <code>None</code> or <code>"Both"</code> keeps every eye.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
             <b><code>names</code></b>
               (<code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a></code>, default:
                   <code><span title="scanpath_studio.api.NAMES_SOURCE">NAMES_SOURCE</span></code>
@@ -5427,6 +5487,85 @@ internal ones.</p>
 <p><span class="doc-section-title">Examples:</span></p>
     <div class="highlight"><pre><span></span><code><a id="scanpath_studio.api.load_raw_gaze--__codelineno-0-1" name="scanpath_studio.api.load_raw_gaze--__codelineno-0-1" href="#scanpath_studio.api.load_raw_gaze--__codelineno-0-1"></a><span class="n">raw_gaze</span> <span class="o">=</span> <span class="n">sps</span><span class="o">.</span><span class="n">load_raw_gaze</span><span class="p">(</span><span class="s2">"gaze_samples.csv"</span><span class="p">)</span>
 <a id="scanpath_studio.api.load_raw_gaze--__codelineno-0-2" name="scanpath_studio.api.load_raw_gaze--__codelineno-0-2" href="#scanpath_studio.api.load_raw_gaze--__codelineno-0-2"></a><span class="n">fig</span> <span class="o">=</span> <span class="n">sps</span><span class="o">.</span><span class="n">plot_scanpath</span><span class="p">(</span><span class="n">words</span><span class="p">,</span> <span class="n">fixations</span><span class="p">,</span> <span class="s2">"p1"</span><span class="p">,</span> <span class="s2">"t3"</span><span class="p">,</span> <span class="n">raw_gaze</span><span class="o">=</span><span class="n">raw_gaze</span><span class="p">)</span>
+</code></pre></div>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="scanpath_studio.api.choose_eye" class="doc doc-heading">
+<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <span class="doc doc-object-name doc-function-name">choose_eye</span>
+
+
+<a href="#scanpath_studio.api.choose_eye" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">choose_eye</span><span class="p">(</span><span class="n">frame</span><span class="p">,</span> <span class="n">eye</span><span class="p">)</span>
+</code></pre></div>
+
+    <div class="doc doc-contents first">
+
+        <p>The rows of one eye, <code>"L"</code> or <code>"R"</code>, of a loaded fixations or raw gaze
+table that names each row's eye, its fixations numbered again 1, 2, … per
+reading.</p>
+<p>For a table already loaded, such as one from a corpus loader, which takes
+no <code>eye=</code>; <a class="autorefs autorefs-internal" title="&lt;code class=&quot;doc-symbol doc-symbol-heading doc-symbol-function&quot;&gt;&lt;/code&gt;            &lt;span class=&quot;doc doc-object-name doc-function-name&quot;&gt;load_scanpath_data&lt;/span&gt;" href="#scanpath_studio.api.load_scanpath_data"><code>load_scanpath_data</code></a>'s
+<code>eye</code> does the same while loading. The table keeps its column names.</p>
+
+
+<p><span class="doc-section-title">Parameters:</span></p>
+    <ul>
+        <li class="doc-section-item field-body">
+            <b><code>frame</code></b>
+              (<code><a class="autorefs autorefs-external" title="&lt;code&gt;pandas.DataFrame&lt;/code&gt;" href="https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html#pandas.DataFrame">DataFrame</a></code>)
+          –
+          <div class="doc-md-description">
+            <p>Fixations or raw gaze samples, as the loaders return them.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>eye</code></b>
+              (<code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a> | None</code>)
+          –
+          <div class="doc-md-description">
+            <p><code>"L"</code> or <code>"R"</code> (<code>"left"</code> / <code>"right"</code> in any case read
+the same). <code>None</code> or <code>"Both"</code> returns <code>frame</code> as it is, and
+so does a table that records no such eye, as one table of a
+dataset can hold an eye the other lacks.</p>
+          </div>
+        </li>
+    </ul>
+
+
+<p><span class="doc-section-title">Returns:</span></p>
+    <ul>
+        <li class="doc-section-item field-body">
+              <code><a class="autorefs autorefs-external" title="&lt;code&gt;pandas.DataFrame&lt;/code&gt;" href="https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html#pandas.DataFrame">DataFrame</a></code>
+          –
+          <div class="doc-md-description">
+            <p>The rows of <code>eye</code>.</p>
+          </div>
+        </li>
+    </ul>
+
+
+<p><span class="doc-section-title">Raises:</span></p>
+    <ul>
+        <li class="doc-section-item field-body">
+              <code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/exceptions.html#ValueError">ValueError</a></code>
+            –
+          <div class="doc-md-description">
+            <p><code>eye</code> names no eye.</p>
+          </div>
+        </li>
+    </ul>
+
+
+<p><span class="doc-section-title">Examples:</span></p>
+    <div class="highlight"><pre><span></span><code><a id="scanpath_studio.api.choose_eye--__codelineno-0-1" name="scanpath_studio.api.choose_eye--__codelineno-0-1" href="#scanpath_studio.api.choose_eye--__codelineno-0-1"></a><span class="n">words</span><span class="p">,</span> <span class="n">fixations</span> <span class="o">=</span> <span class="n">sps</span><span class="o">.</span><span class="n">load_potec</span><span class="p">(</span><span class="s2">"data/PoTeC"</span><span class="p">,</span> <span class="n">download</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<a id="scanpath_studio.api.choose_eye--__codelineno-0-2" name="scanpath_studio.api.choose_eye--__codelineno-0-2" href="#scanpath_studio.api.choose_eye--__codelineno-0-2"></a><span class="n">fixations</span> <span class="o">=</span> <span class="n">sps</span><span class="o">.</span><span class="n">choose_eye</span><span class="p">(</span><span class="n">fixations</span><span class="p">,</span> <span class="s2">"R"</span><span class="p">)</span>
 </code></pre></div>
 
 
@@ -12129,8 +12268,9 @@ added are not saved, as when two tabs change the same saved work.</p>
 <a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>    <span class="n">match</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>    <span class="n">match_view</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>    <span class="n">illustration</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
-<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>    <span class="o">**</span><span class="n">figure_options</span><span class="p">,</span>
-<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="p">)</span>
+<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>    <span class="n">eye</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>    <span class="o">**</span><span class="n">figure_options</span><span class="p">,</span>
+<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents first">
@@ -12250,6 +12390,17 @@ is ignored with a notice.</p>
           <div class="doc-md-description">
             <p>The <em>Illustration</em> design, as <code>plot_scanpath</code> takes it;
 an option given beside it wins.</p>
+          </div>
+        </li>
+        <li class="doc-section-item field-body">
+            <b><code>eye</code></b>
+              (<code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a> | None</code>, default:
+                  <code>None</code>
+)
+          –
+          <div class="doc-md-description">
+            <p>One eye, <code>"L"</code> or <code>"R"</code>, of a recording with both: the app's
+<em>Eye</em> filter (<code>None</code> or <code>"Both"</code> for every eye).</p>
           </div>
         </li>
         <li class="doc-section-item field-body">

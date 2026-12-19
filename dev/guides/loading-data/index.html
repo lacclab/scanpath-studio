@@ -2739,6 +2739,14 @@ then matches both IDs.</p>
   read, and with <strong>Fixation ID</strong> mapped too, the rows that share one
   fixation ID, duration and position are read as one fixation. The import,
   and <code>scanpath-studio check</code>, say how many rows it left out.</li>
+<li>A recording that names each fixation's eye (a binocular EDF, SMI BeGaze's
+  <code>Eye L/R</code>, an <code>EYE_USED</code> column) keeps both eyes. When a reading has both,
+  <strong>Eye</strong> in the trial filter panel (Both, Left, Right) reads one eye's
+  fixations and samples of the dataset in every view, numbered 1, 2, … again;
+  Both reads the two as one sequence in time order. The same choice is <code>eye=</code>
+  in a link, <code>--eye</code> on <code>render</code>, <code>export</code>, <code>analyze</code> and <code>open</code>, and <code>eye=</code> on
+  <code>load_scanpath_data</code> and <code>load_raw_gaze</code> (or <code>choose_eye</code> on tables already
+  loaded) in Python. Eye columns read as <code>L</code> and <code>R</code> whatever their spelling.</li>
 <li>A word box can supply either missing coordinate for display. An existing
   coordinate stays where it was recorded. Both missing coordinates put the
   fixation at the center of the word. Exports keep the recorded coordinates.
